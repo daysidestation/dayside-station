@@ -28,10 +28,7 @@ RUN apk add --no-cache python3 py3-pip \
     && pip3 install --no-cache-dir --break-system-packages "yt-dlp[default]@git+https://github.com/yt-dlp/yt-dlp.git" \
     && yt-dlp --version
 
-# Layer 4: Global npm packages
-RUN npm install -g forever
-
-# Layer 5: Copy package files for dependency caching
+# Layer 4: Copy package files for dependency caching
 COPY package*.json ./
 COPY frontend/package*.json ./frontend/
 COPY __backend/package*.json ./__backend/
@@ -74,12 +71,12 @@ COPY --chown=node:node tools/cli/ ./tools/cli/
 COPY --chown=node:node tools/api.contract.yml ./tools/api.contract.yml
 # Verify the copied image filesystem, including paths nested in an owner.
 RUN set -eu; \
-    simulation=__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs; \
-    test -f "$simulation"; \
-    node --check "$simulation"; \
+    controller=__app_modules/wellness/fitness/services/fitness-controller; \
+    shipped="$(printf '%s\n' "$controller/simulation.mjs" "$controller/src/receiverControl.mjs" "$controller/src/receiverSocket.mjs" "$controller/src/recordingSampleProjection.mjs")"; \
+    for file in $shipped; do node --check "$file"; done; \
     for owner in __app_modules/*/* __capabilities/*; do \
       if test -e "$owner/services"; then \
-        test "$(find "$owner/services" ! -type d)" = "$simulation" || { echo "Unexpected service in $owner"; exit 1; }; \
+        test "$(find "$owner/services" ! -type d | sort)" = "$shipped" || { echo "Unexpected service in $owner"; exit 1; }; \
       fi; \
       for folder in android macos esp32 chromium integrations device-profiles tools/emulator-checkpoint; do \
         test ! -e "$owner/$folder" || { echo "Unexpected device input $owner/$folder"; exit 1; }; \
@@ -90,6 +87,8 @@ COPY --chown=node:node package*.json ./
 COPY tools/scripts/install-git-hooks.mjs ./tools/scripts/install-git-hooks.mjs
 COPY tools/scripts/setup-owner-dependencies.mjs ./tools/scripts/setup-owner-dependencies.mjs
 RUN node tools/scripts/setup-owner-dependencies.mjs && node tools/scripts/setup-owner-dependencies.mjs --check
+# The recording runtime reaches into the fitness controller's sources. Load it once, so a file missing here fails the build and not the station.
+RUN node --input-type=module -e "await import('./__app_modules/wellness/recording/server/composition-station.mjs')"
 
 # Layer 8: Build frontend
 #
@@ -106,7 +105,7 @@ RUN node tools/scripts/setup-owner-dependencies.mjs && node tools/scripts/setup-
 RUN cd frontend && PREPARE_ASSETS_STRICT=1 NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
 # Layer 9: Setup entrypoint and permissions
-COPY tools/docker/entrypoint.sh /usr/src/app/
+COPY tools/docker/entrypoint.sh tools/docker/supervise.sh /usr/src/app/
 RUN chmod +x /usr/src/app/entrypoint.sh \
     && touch /usr/src/app/known_hosts \
     && chown node:node /usr/src/app/known_hosts \

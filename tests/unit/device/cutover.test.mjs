@@ -48,12 +48,16 @@ it('rejects live references to retired roots and source aliases', () => {
   }
 })
 
-it('packages only the documented fitness simulation process from independent services', () => {
+it('packages only the fitness simulation process and the shared receiver protocol from independent services', () => {
   // The service rules use a subset of globs shared by Docker and git.
   const roots = [':(glob)__app_modules/*/*/services/**', ':(glob)__capabilities/*/services/**']
   const list = (...args) => execFileSync('git', ['ls-files', '-z', ...args, '--', ...roots], {encoding: 'utf8'}).split('\0').filter(Boolean)
   const excluded = new Set(list('--cached', '--ignored', '--exclude-from=tools/docker/Dockerfile.dockerignore'))
   expect(list().filter(path => !excluded.has(path))).toEqual([
     '__app_modules/wellness/fitness/services/fitness-controller/simulation.mjs',
+    // The station's recording runtime: imagePackaging.test.mjs beside it.
+    '__app_modules/wellness/fitness/services/fitness-controller/src/receiverControl.mjs',
+    '__app_modules/wellness/fitness/services/fitness-controller/src/receiverSocket.mjs',
+    '__app_modules/wellness/fitness/services/fitness-controller/src/recordingSampleProjection.mjs',
   ])
 })

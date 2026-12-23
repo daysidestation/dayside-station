@@ -1,10 +1,11 @@
 [Unit]
-Description=Dayside recovery keypad
+Description=Dayside keypad and keyboard guard
 # Keys are sent through the kernel, so this works before anyone signs in and
 # while the display restarts.
 After=multi-user.target
 
 [Service]
+Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/usr/bin/python3 @RELEASE@/keypad/keypad.py
 Restart=always
 RestartSec=2

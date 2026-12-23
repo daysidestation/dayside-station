@@ -159,6 +159,9 @@ const continuousScan = createContinuousScanLoop({
 const DAYSIDE_HOST = process.env.DAYSIDE_HOST || 'localhost';
 const DAYSIDE_PORT = process.env.DAYSIDE_PORT || 3112;
 const SERIAL_DEVICE = process.env.SERIAL_DEVICE || '/dev/ttyUSB0';
+// The Station device whose screen hangs off SERIAL_DEVICE. Station turns it on
+// and off over the bus; without this the box ignores those requests.
+const DISPLAY_DEVICE = process.env.DISPLAY_DEVICE || '';
 const TV_ON_COMMAND = process.env.TV_ON_COMMAND || '01 30 41 30 41 30 43 02 43 32 30 33 44 36 30 30 30 31 03 73 0D';
 const TV_OFF_COMMAND = process.env.TV_OFF_COMMAND || '01 30 41 30 41 30 43 02 43 32 30 33 44 36 30 30 30 34 03 76 0D';
 
@@ -309,6 +312,15 @@ async function handleWebSocketMessage(data) {
       if (message.topic === 'bt.inventory.request') {
         console.log(`🎮 bt.inventory.request (requestId=${message.requestId ?? '-'}) — re-sending`);
         btInventoryBroadcast?.resend();
+        return;
+      }
+
+      if (message.topic === 'display.power.request') {
+        if (!DISPLAY_DEVICE || message.deviceId !== DISPLAY_DEVICE) return;
+        const command = { on: TV_ON_COMMAND, off: TV_OFF_COMMAND }[message.power];
+        const result = command ? await sendTVCommand(command) : { success: false, error: 'power must be on or off' };
+        logToStore(result.success ? 'info' : 'error', 'display.power.sent', { deviceId: DISPLAY_DEVICE, power: message.power, error: result.error });
+        sendBus('display.power.result', { requestId: message.requestId, success: result.success, error: result.error });
         return;
       }
 
@@ -506,7 +518,7 @@ const websocketSupervisor = createWebSocketSupervisor({
   onOpen: (ws) => {
     websocketClient = ws;
     logToStore('info', 'fitness.transport.connected', { ...serviceIdentity, bootId: dataPathHealth.snapshot().bootId });
-    for (const topic of ['fitness.unlock.request', 'fitness.enroll.request', 'fitness.fingerprint.delete.request', 'fitness.fingerprint.quality.request', 'bt.pair.request', 'bt.remove', 'bt.scan.request', 'bt.inventory.request']) {
+    for (const topic of ['fitness.unlock.request', 'fitness.enroll.request', 'fitness.fingerprint.delete.request', 'fitness.fingerprint.quality.request', 'bt.pair.request', 'bt.remove', 'bt.scan.request', 'bt.inventory.request', 'display.power.request']) {
       ws.send(JSON.stringify({ type: 'bus_command', action: 'subscribe', topic }));
     }
     console.log('🔐 Subscribed to unlock / enroll / delete / bt.pair / bt.remove / bt.scan / bt.inventory request topics');
@@ -562,18 +574,6 @@ app.get('/status', (req, res) => {
   };
   
   res.json(status);
-});
-
-app.get('/tv/on', async (req, res) => {
-  console.log('📺 TV ON command received');
-  const result = await sendTVCommand(TV_ON_COMMAND);
-  res.json(result);
-});
-
-app.get('/tv/off', async (req, res) => {
-  console.log('📺 TV OFF command received');
-  const result = await sendTVCommand(TV_OFF_COMMAND);
-  res.json(result);
 });
 
 // BLE control endpoints
@@ -852,7 +852,6 @@ async function startServer() {
     console.log(`✅ Fitness Controller Server running on port ${PORT}`);
     console.log(`🌐 Health check: http://localhost:${PORT}/health`);
     console.log(`📊 Status: http://localhost:${PORT}/status`);
-    console.log(`📺 TV Control: GET http://localhost:${PORT}/tv/on or /tv/off`);
     console.log(`📱 BLE Control: GET http://localhost:${PORT}/ble/start or /ble/stop`);
     console.log('🎯 Ready for ANT+ and BLE fitness monitoring!');
   });

@@ -1,0 +1,42 @@
+# Dayside terminal
+
+One page, full screen, on a Linux display. It is our own window on a pinned Electron, so no browser needs to be installed. The kiosk feature in `__capabilities/screen-host/linux/kiosk` packages and starts it.
+
+## What it does
+
+- **Kiosk:** one full-screen window on every workspace. It refuses to close, minimise or leave full screen unless told to by a command below.
+- **No way out:** the page can only go to its own site, at or below the start page's path. New windows, downloads, right-click, back-swipe, pinch zoom, developer tools and browser shortcuts are blocked. Desktop shortcuts such as Alt+F4 and Super never reach the desktop, because the [keyboard guard](../../../__docs/runbooks/fitness-keypad-remap.md) drops them first.
+- **Page access:** the start page's own site may use the camera, microphone, full screen and sound without asking. Every other site and permission is refused.
+- **Recovery:** if the page crashes, or `KIOSK_READY` has not matched for `KIOSK_TIMEOUT`, the window is made again. If the app itself stops, systemd starts it again.
+- **Storage** is kept between starts in `~/.config/dayside-terminal`.
+
+It calls itself `DaysideTerminal/1` in its browser name. A Station that limits which browsers may save workouts needs that name in `session_write_whitelist`.
+
+## Settings
+
+In `/etc/dayside/kiosk.env`:
+
+| Name | Meaning | Default |
+| --- | --- | --- |
+| `KIOSK_URL` | Start page | required |
+| `KIOSK_SCALE` | Page scale, `1.4` for 140% | `1` |
+| `KIOSK_READY` | CSS selector that is on the page once it works | anything on the page |
+| `KIOSK_TIMEOUT` | Milliseconds without that selector before starting again | `30000` |
+
+Quote a selector: `KIOSK_READY='[data-fitness-ready="true"]'`.
+
+## Commands
+
+Over the socket `/run/dayside-kiosk/control.sock`, which only root and the device account can open. There is no network port.
+
+| Command | Effect |
+| --- | --- |
+| `GET /status` | Whether the page is healthy and shown, its address, and graphics support |
+| `POST /show` | Come to the front, or open again. The desktop and taskbar icon does this |
+| `POST /reload` | Load the page again from Station |
+| `POST /desktop` | Step aside to show the desktop; again to come back |
+| `POST /close` | Unload the page and stay closed until `show`, `reload`, `desktop` or a restart |
+
+```sh
+curl --unix-socket /run/dayside-kiosk/control.sock -X POST http://terminal/reload
+```

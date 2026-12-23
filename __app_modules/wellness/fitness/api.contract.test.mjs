@@ -147,7 +147,7 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
     gateway: { callService: (...args) => { hardwareCalls.push(args); return { ok: true }; } },
   });
   let menuLibraries = new Set();
-  const fitnessConfigService = { getMenuLibraries: () => menuLibraries, showScopeDenial: () => null };
+  const fitnessConfigService = { getMenuLibraries: () => menuLibraries, showScopeDenial: () => null, mayWriteSession: () => true };
   const fitnessContentService = { listMenu: async () => ({ kind: 'found', items: [] }) };
   const memoArtifacts = new Map([['vm_mine', { ref: 'vm_mine', householdId: 'home', sessionId: '20260101000000' }],
     ['vm_other', { ref: 'vm_other', householdId: 'other', sessionId: '20260101000000' }]]);

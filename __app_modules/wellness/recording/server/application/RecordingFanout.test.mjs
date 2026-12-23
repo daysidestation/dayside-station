@@ -82,7 +82,7 @@ describe('recording fanout', () => {
     ['extra raw fields', { ...heartRate, values: { bpm: 153, serial: 'fixture' } }, grant],
     ['expired lease', heartRate, { ...grant, expiresAt: 10_000 }],
     ['before recording', heartRate, { ...grant, state: 'armed' }],
-    ['wrong participant', heartRate, { ...grant, participantId: 'other' }],
+    ['missing participant', heartRate, { ...grant, participantId: undefined }],
     ['stale', { ...heartRate, measuredAt: 5_000 }, grant],
     ['future', { ...heartRate, measuredAt: 10_001 }, grant],
   ])('discards %s before publication', async (_description, event, current) => {

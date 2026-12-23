@@ -36,12 +36,12 @@ function postSample(root, body) {
   });
 }
 
-async function station({ stockScanner = false, portHooks = {} } = {}) {
+async function station({ stockScanner = false, portHooks = {}, participantId = 'popeye' } = {}) {
   const base = realpathSync(mkdtempSync('/tmp/rt-'));
   cleanups.push(() => rmSync(base, { recursive: true, force: true }));
   const root = path.join(base, 'control');
   mkdirSync(root, { mode: 0o700 });
-  const recording = { mode: 'synthetic', root };
+  const recording = { mode: 'synthetic', root, participantId };
   provisionRecordingRuntime(recording, { instanceId: 'studio', generation: 'generation-one' });
 
   const equipment = { version: 1, mode: 'synthetic', rooms: [{
@@ -154,7 +154,7 @@ async function station({ stockScanner = false, portHooks = {} } = {}) {
   /** A selection that is valid in every way, so a refusal means the equipment or workspace is held. */
   async function select(changes = {}) {
     const { body: { confirmation } } = await send('/presentation', { ...ref, programId: 'bike-ride', takeId: changes.takeId ?? ref.takeId });
-    return { action: 'reserve-recording', ...ref, participantId: 'popeye', roomId: 'garage', programId: 'bike-ride',
+    return { action: 'reserve-recording', ...ref, participantId, roomId: 'garage', programId: 'bike-ride',
       controllerId: 'controller-1', screenId: 'garage-screen', sourceIds: ['strap', 'bike'], receiverIds: receivers,
       presentationConfirmation: { ...confirmation, affirmed: true }, ...changes };
   }
@@ -186,7 +186,7 @@ async function station({ stockScanner = false, portHooks = {} } = {}) {
     const source = grant.sources.find(({ kind }) => kind === 'heart-rate');
     const stop = grant.acquisition.stops.find(({ id }) => id === 'ble-receiver');
     const { event, ...proof } = changes;
-    return { instanceId: 'studio', participantId: 'popeye', grantId: grant.acquisition.grantId, endpoint: stop.endpoint,
+    return { instanceId: 'studio', participantId, grantId: grant.acquisition.grantId, endpoint: stop.endpoint,
       receiverId: stop.id, registrationId: stop.registrationId, ...proof,
       event: { ...ref, alias: source.alias, kind: 'heart-rate', measuredAt: now(), values: { bpm: 144 }, ...event } };
   }
@@ -244,6 +244,23 @@ describe('reserving a take', () => {
     expect(workspace().takeId).toBeNull();
     feed();
     expect(homeFrames).toHaveLength(3);
+  });
+
+  it('films the configured person and nobody else', async () => {
+    const { send, select, start, feed, runtime, ref, ledger, recording } = await station({ participantId: 'olive' });
+    expect(await send('/takes', { ...await select(), participantId: 'popeye' })).toMatchObject(refused);
+    expect(ledger().grants).toEqual([]);
+    const { read } = await start();
+    expect(ledger().grants[0]).toMatchObject({ participantId: 'olive', state: 'recording' });
+    feed();
+    feed();
+    await vi.waitFor(async () => expect((await read()).body.metrics).toEqual({ bpm: 151, rpm: 93 }));
+    const identity = { ...ref, instanceId: 'studio' };
+    expect(runtime.isRecordingDisplayAttached({ ...identity, participantId: 'olive' })).toBe(true);
+    expect(runtime.isRecordingDisplayAttached({ ...identity, participantId: 'popeye' })).toBe(false);
+    for (const participantId of [undefined, '', 'Not An Id']) {
+      expect(() => createRecordingRuntime({ recording: { ...recording, participantId } })).toThrow('Recording participant required');
+    }
   });
 
   it('accepts simulated equipment only', () => {

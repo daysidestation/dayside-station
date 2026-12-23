@@ -27,7 +27,7 @@ jobs:
       - name: Exercise invalid selections, role isolation and canary rejection
         run: |
           npm exec --offline -- vitest run --environment node \
-            tests/unit/device/{impact,resolve,android,macos,esp32,chromium,linux,terminal,terminalControl}.test.mjs
+            tests/unit/device/{impact,resolve,android,macos,esp32,chromium,linux,terminal,terminalControl,keypad}.test.mjs
       - id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -86,10 +86,6 @@ jobs:
           java-version: '17.0.18+8'
       - if: matrix.platform == 'android'
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
-      - if: matrix.terminal
-        run: |
-          curl -fsSL --retry 3 https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-linux-x64.zip -o "$RUNNER_TEMP/electron.zip"
-          echo "DAYSIDE_ELECTRON_ZIP=$RUNNER_TEMP/electron.zip" >> "$GITHUB_ENV"
       - if: matrix.platform == 'esp32'
         uses: actions/setup-python@v5
         with:

@@ -207,7 +207,7 @@
       youtube.json: __app_modules/household/share/chromium/youtube/index.json
       youtube-worker.js: __app_modules/household/share/chromium/youtube/youtube-worker.js
   baseline:
-    source: cca8d981f8db6d498f2baff7dbc1aad1990b1b8e5c03ebdda206bb0bcd37b636
+    source: 0788089e3909c80d6dc572587d21ec42d716249509eae066cd7c6f91a095f3f9
     permissions:
       Manifest V3 with YouTube: 8f46062ac20998341d93fc6bdad359b098a6c4cc7b7d70a1cee2ff7fa346fb73
     background:
@@ -218,7 +218,7 @@
       Manifest V3 with YouTube: 80a30d446f8436534a10e605ada8a724062570b4787da68648710e7b33c2c33f
     manifest_version:
       Manifest V3 with YouTube: 4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce
-    commands: 7b00f190c65f042d0c2c663be6e078d8b0081c0d798e3cd792dd5cea7fcf2747
+    commands: a46fe7f12eacf4cdbcb2421fdedc65e5c602a583c3dff0e2585b92144cb3bbea
     recipe: a62f64bc886a074bcf01a22d3185c37b876ebd6409688b01cba1d21c01a42466
     registration:
       Manifest V3 with YouTube: 05df356954005b381b227fd4307bcad006b0c6c5ceb164a619ae77042faa70e2
@@ -431,8 +431,8 @@
   fixed:
     common: src/server.mjs
   baseline:
-    source: a7cee48df9324dcf405add8c763ced5aa26b5b38e06192f99717dfdc1088edf2
-    commands: ba9eb68215d12827712d2ef95b6bffb126aba9a67ef562b279377d9dc933aac8
+    source: 9d5ec158967f75497a0d9852c612f67612451b77a325f04c65771d62b9b0f23e
+    commands: 9ab8d8fffd640dc6583110b0568b2ab0dc6501887c13e11d6128a835accfc89a
     recipe: ce28a9854bed25ab943b80e77ad34c8a55bc1a8831b91c40ceefa1520c11ac7a
     registration:
       controller: 790760481593f87b2add245a3ad6f8dc9c4f8be595c77132167261c8dc969a5d

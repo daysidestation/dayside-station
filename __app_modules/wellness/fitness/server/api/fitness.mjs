@@ -1053,7 +1053,9 @@ export function createFitnessRouter(config) {
     if (!sessionId || !clientId) {
       return res.status(400).json({ error: 'sessionId and clientId required' });
     }
-    const result = sessionLockService.acquire(sessionId, clientId);
+    const householdId = req.body.household || req.householdId || defaultHouseholdId;
+    const eligible = fitnessConfigService.mayWriteSession(householdId, req.headers['user-agent'] || '');
+    const result = sessionLockService.acquire(sessionId, clientId, { eligible });
     res.json(result);
   });
 

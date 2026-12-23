@@ -14,15 +14,15 @@ const selectionFields = new Set([
 
 function verifySelection(selection) {
   if (!selection || Object.keys(selection).some(key => !selectionFields.has(key))
-    || selection.action !== 'reserve-recording' || selection.participantId !== 'popeye'
-    || ![selection.takeId, selection.roomId, selection.programId, selection.controllerId, selection.screenId].every(isRecordingId)
+    || selection.action !== 'reserve-recording'
+    || ![selection.participantId, selection.takeId, selection.roomId, selection.programId, selection.controllerId, selection.screenId].every(isRecordingId)
     || !validRecordingIds(selection.sourceIds) || !validRecordingIds(selection.receiverIds)) {
     denyRecording('INVALID_RECORDING_SELECTION');
   }
 }
 
 function selectedRoutes(selection, observation) {
-  if (observation?.healthy !== true || observation.participantId !== 'popeye') denyRecording('TARGET_UNHEALTHY');
+  if (observation?.healthy !== true || observation.participantId !== selection.participantId) denyRecording('TARGET_UNHEALTHY');
   if (Object.hasOwn(selection, 'state') && selection.controllerBootId !== observation.controllerBootId) {
     denyRecording('CONTROLLER_REBOOT');
   }
@@ -310,7 +310,7 @@ export function createRecordingGrantService({
 
   async function acceptRecordingSample(proof) {
     if (!proof?.event || Object.keys(proof).length !== sampleProofIds.length + 3 + Number(Object.hasOwn(proof, 'ant'))
-      || !sampleProofIds.every(key => isRecordingId(proof[key])) || proof.participantId !== 'popeye'
+      || !sampleProofIds.every(key => isRecordingId(proof[key])) || !isRecordingId(proof.participantId)
       || typeof proof.instanceId !== 'string' || !proof.instanceId) return false;
 
     const { instanceId, participantId, event } = proof;
