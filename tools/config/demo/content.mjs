@@ -14,6 +14,9 @@ const FOLDER = fileURLToPath(new URL('../../../__docs/configuration/demo/content
 /** The content of one file, by its path without the ending: `readContent('personal/notes')`. */
 export const readContent = (name) => yaml.load(fs.readFileSync(path.join(FOLDER, `${name}.yml`), 'utf8'), { schema: yaml.JSON_SCHEMA });
 
+/** The full paths of a content folder's files with this ending. */
+export const contentFiles = (folder, ending) => fs.readdirSync(path.join(FOLDER, folder)).filter((name) => name.endsWith(ending)).sort().map((name) => path.join(FOLDER, folder, name));
+
 const NAMED = { yesterday: -1, today: 0, tomorrow: 1 };
 
 /** How many days after today a written date is; earlier days are negative. */
