@@ -1097,6 +1097,73 @@ describe('a piece log that is damaged', () => {
     expect(await statuses(s)).toEqual(['earned', 'earned']);
   });
 
+  /** kid-a's save carries a coin that could not be written. Answers its file. */
+  const owing = async () => {
+    const first = await both();
+    const open = fs.openSync;
+    const writes = vi.spyOn(fs, 'openSync').mockImplementation((name, ...rest) => { if (String(name).includes('coin-log')) throw new Error('ENOSPC'); return open(name, ...rest); });
+    await first.play('kid-a', TWO, 'a', 'silver');
+    writes.mockRestore();
+    return { first, save: path.join(root, 'users/kid-a/apps/piano/learn-coach', KEY, 'pending.yml') };
+  };
+  const reported = (name = 'piano.learn.owed-unreadable') => logger.warn.mock.calls.filter(([event]) => event === name).length;
+
+  it.each([['is damaged', 'earned: [: broken'], ['is empty', ''], ['has no identity', 'earned: []\n']])('a save that %s holds like one that will not open, after a restart, and is reported once', async (_what, text) => {
+    const { save } = await owing();
+    const whole = fs.readFileSync(save, 'utf8');
+    fs.writeFileSync(save, text);
+    const s = server();
+    for (let i = 0; i < 3; i += 1) expect(await statuses(s)).toEqual(['pending', 'pending']);
+    expect(await pearl(s)).toMatchObject({ status: 'indeterminate' });
+    expect(await pearl(s, 'kid-b')).not.toMatchObject({ status: 'indeterminate' });
+    expect(reported()).toBe(1);
+    // Playing another piece does not settle what this one owes, nor report it again.
+    const before = reported('piano.learn.coins-not-noted');
+    await pick(s, planOf({ m: [0, 3] }, 'files:sheets/march.mxl'), 'files-sheets-march-mxl');
+    expect(await statuses(s)).toEqual(['pending', 'pending']);
+    expect(reported()).toBe(1);
+    expect(reported('piano.learn.coins-not-noted')).toBe(before);
+    // Read again once it is mended: the coin is known to be owed, then written.
+    fs.writeFileSync(save, whole);
+    expect(await statuses(s)).toEqual(['pending', 'pending']);
+    await pick(s);
+    expect(await statuses(s)).toEqual(['earned', 'earned']);
+  });
+
+  it('a save that stays damaged holds the contest for six hours, and its child\'s pearl for as long as it lasts', async () => {
+    const { save } = await owing();
+    fs.writeFileSync(save, 'earned: [: broken');
+    const s = server({ ms: END + 6 * H - 1 });
+    expect(await statuses(s)).toEqual(['pending', 'pending']);
+    s.clock.ms = END + 6 * H;
+    expect(await statuses(s)).toEqual(['none', 'earned']);
+    expect(await pearl(s)).toMatchObject({ status: 'indeterminate' });
+  });
+
+  it('a save that could not be read once and has gone since holds nothing', async () => {
+    const { save } = await owing();
+    fs.writeFileSync(save, 'earned: [: broken');
+    const s = server();
+    expect(await statuses(s)).toEqual(['pending', 'pending']);
+    fs.renameSync(save, `${save}.gone`);
+    expect(await statuses(s)).toEqual(['none', 'earned']);
+    expect(await pearl(s)).toMatchObject({ status: 'none' });
+  });
+
+  it.each(['has gone', 'is damaged, then has gone'])('a coin known to be owed stays owed when its save %s', async (what) => {
+    const { first: s, save } = await owing();
+    // Another save will not read, so the saves are looked through again each time.
+    const other = path.join(root, 'users/kid-a/apps/piano/learn-coach/files-other-mxl/pending.yml');
+    fs.mkdirSync(path.dirname(other), { recursive: true });
+    fs.writeFileSync(other, 'earned: [: broken');
+    const restarted = server();
+    expect(await statuses(restarted)).toEqual(['pending', 'pending']);
+    if (what.startsWith('is damaged')) { fs.writeFileSync(save, 'earned: [: broken'); await statuses(restarted); }
+    for (const file of [save, other]) fs.renameSync(file, `${file}.gone`);
+    expect(await statuses(restarted)).toEqual(['pending', 'pending']);
+    expect(await statuses(s)).toEqual(['pending', 'pending']);
+  });
+
   it('saves that cannot be listed may owe a coin too: the contest waits until they can', async () => {
     const s = await both();
     const restarted = server();

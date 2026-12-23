@@ -17,8 +17,9 @@ export class PianoLearnCoachService {
   #queues = new Map();
   #seeded = new Set(); // players whose coins from before the log are known to be written
   #levelsSeeded = new Set(); // the same for their piece levels
-  #owed = new Map(); // player -> piece -> { coins, levels } its pending save still has to note
+  #owed = new Map(); // player -> piece -> { coins, levels } its pending save still has to note; `unread` when that is only feared
   #owedRead = new Set(); // players whose pending saves from before a restart have been looked for
+  #owedReported = new Set(); // `player/piece` of saves already reported as unreadable, while they stay so
   /** `skipping` reads the household's `sheetmusic.learn.skipping` policy on each call, so a config reload applies. */
   constructor({ datastore, receiptStore, attemptStore, clock, timezone, logger, pieceLog = null, coinLog = null, skipping = null, moodJudge = null }) {
     this.moodJudge = moodJudge;
@@ -115,10 +116,10 @@ export class PianoLearnCoachService {
     return written;
   }
   /** What this piece's pending save still has to note. Missing coins hold the coin contests; missing levels only the awards for whole pieces. */
-  #setOwed(userId, scoreKey, { coins = false, levels = false } = {}) {
+  #setOwed(userId, scoreKey, { coins = false, levels = false, unread = false } = {}) {
     const pieces = this.#owed.get(userId) ?? new Map();
     this.#owed.set(userId, pieces);
-    if (coins || levels) pieces.set(scoreKey, { coins, levels }); else pieces.delete(scoreKey);
+    if (coins || levels) pieces.set(scoreKey, { coins, levels, unread }); else pieces.delete(scoreKey);
     const owed = [...pieces.values()];
     if (owed.some((piece) => piece.coins)) this.coinLog?.hold?.(userId, 'an earned coin could not be written');
     else this.coinLog?.release?.(userId);
@@ -134,34 +135,45 @@ export class PianoLearnCoachService {
   }
   /**
    * Finds what saves from before a restart still owe, once per player: at their next event, or when a week is judged
-   * before that. Looked for again while a file could not be read, and a save that will not open counts as owing both
-   * until then: a contest decided without its coin could not be put right. Never throws.
+   * before that. Looked for again while anything could not be read. A save that will not open, is damaged or is empty
+   * counts as owing both until then: a contest decided without its coin could not be put right. Never throws.
    */
   #lookForOwed(userId) {
     if (this.#owedRead.has(userId)) return;
     let sure = true;
-    const guard = (work, unread) => {
-      try { work(); } catch (error) {
-        if (!/^YAML/.test(error?.name ?? '')) { sure = false; unread?.(); } // a damaged file will not read later either
-        this.logger?.warn?.('piano.learn.owed-unreadable', { userId, error: error?.message ?? String(error) });
+    const guard = (scoreKey, work) => {
+      const name = `${userId}/${scoreKey}`;
+      try { work(); this.#owedReported.delete(name); } catch (error) {
+        sure = false;
+        const known = this.#owed.get(userId)?.get(scoreKey);
+        if (!known || known.unread) this.#setOwed(userId, scoreKey, { coins: true, levels: true, unread: true });
+        if (this.#owedReported.has(name)) return; // every reading of a week looks again
+        this.#owedReported.add(name);
+        this.logger?.warn?.('piano.learn.owed-unreadable', { userId, scoreKey, error: error?.message ?? String(error) });
       }
     };
-    guard(() => {
-      const keys = this.receiptStore.listPending?.(userId) ?? [];
-      if (this.#owed.get(userId)?.has(null)) this.#setOwed(userId, null); // they could not be listed last time
-      for (const key of keys) guard(() => {
-        const missing = (this.receiptStore.loadPending(userId, key)?.earned ?? []).map((take) => this.#missing(userId, take));
-        if (missing.some((take) => !take.sure)) sure = false;
-        this.#setOwed(userId, key, { coins: missing.some((take) => take.coins), levels: missing.some((take) => take.levels) });
-      }, () => this.#setOwed(userId, key, { coins: true, levels: true }));
-    }, () => this.#setOwed(userId, null, { coins: true, levels: true }));
+    let keys = null;
+    guard(null, () => { keys = this.receiptStore.listPending?.(userId) ?? []; }); // null: the listing itself
+    // Held only because it could not be read, and gone now. What is known to be owed stays, with or without its save.
+    if (keys) for (const [scoreKey, { unread }] of [...(this.#owed.get(userId) ?? [])]) {
+      if (!unread || keys.includes(scoreKey)) continue;
+      this.#setOwed(userId, scoreKey);
+      this.#owedReported.delete(`${userId}/${scoreKey}`);
+    }
+    for (const scoreKey of keys ?? []) guard(scoreKey, () => {
+      const pending = this.receiptStore.loadPending(userId, scoreKey);
+      if (!pending?.id) throw new Error('the save is not whole');
+      const missing = (pending.earned ?? []).map((take) => this.#missing(userId, take));
+      if (missing.some((take) => !take.sure)) sure = false;
+      this.#setOwed(userId, scoreKey, { coins: missing.some((take) => take.coins), levels: missing.some((take) => take.levels) });
+    });
     if (sure) this.#owedRead.add(userId);
   }
   /** Notes what the player's other pieces are owed. None of it may cost the take at hand. */
   #noteOwed(userId, scoreKey) {
     this.#lookForOwed(userId);
-    for (const other of [...(this.#owed.get(userId)?.keys() ?? [])]) {
-      if (other === scoreKey || other === null) continue; // null: the saves could not be listed
+    for (const [other, { unread }] of [...(this.#owed.get(userId) ?? [])]) {
+      if (other === scoreKey || unread) continue; // unread: it was tried just now
       try { this.#recover(userId, other); } catch (error) {
         this.logger?.warn?.('piano.learn.coins-not-noted', { userId, error: error?.message ?? String(error) });
       }
