@@ -227,6 +227,12 @@ export function nextReconnectDelay(previousMs, { baseMs = 30000, maxMs = 600000 
   return Math.min(previousMs * 2, maxMs);
 }
 
+// Pads to retry every minute even while they sleep: BT_RECONNECT_EVERY_MINUTE,
+// a comma-separated list of addresses.
+export function everyMinute(value = '') {
+  return new Set(value.split(',').map((a) => a.trim().toUpperCase()).filter(Boolean));
+}
+
 const RECONNECT_KINDS = new Set(['gamepad', 'keyboard', 'mouse', 'tablet']);
 
 /**
@@ -264,7 +270,7 @@ export function shouldReconnect(d) {
  */
 export function startBtInventoryBroadcast({
   send, intervalMs = 3000, exec = defaultExec, readInputDevices, reconnect = true, now = Date.now,
-  unbondedMemoryMs = 120000, logger = console,
+  unbondedMemoryMs = 120000, logger = console, often = everyMinute(process.env.BT_RECONNECT_EVERY_MINUTE),
 } = {}) {
   let lastJson = null;
   let stopped = false;
@@ -301,7 +307,8 @@ export function startBtInventoryBroadcast({
       if (d.connected) { backoff.delete(d.address); continue; }
       const b = backoff.get(d.address) || { delayMs: 0, nextAt: 0 };
       if (now() < b.nextAt) continue;
-      const delayMs = nextReconnectDelay(b.delayMs);
+      const delayMs = nextReconnectDelay(b.delayMs,
+        often.has(d.address.toUpperCase()) ? { maxMs: 60000 } : {});
       backoff.set(d.address, { delayMs, nextAt: now() + delayMs });
       try {
         await exec(`timeout 8 bluetoothctl --agent off connect ${d.address}`);

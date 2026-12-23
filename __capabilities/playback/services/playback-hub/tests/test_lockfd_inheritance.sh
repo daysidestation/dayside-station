@@ -21,14 +21,14 @@ SCRIPT="$(dirname "$0")/../playback-hub.sh"
 
 # --- PART A: static assertions on the known long-lived, lock-held spawns ------
 # avrcp dispatcher must close FD 9 in its spawn subshell.
-assert_true "grep -qE '\\( *exec 9>&-; *exec python3 \"\\\$BASE_DIR/avrcp_dispatch.py\"' '$SCRIPT'" \
+assert_true "grep -qE '\\( *exec 9>&-; *exec python3 \"\\\$_SCRIPT_DIR/avrcp_dispatch.py\"' '$SCRIPT'" \
     "avrcp dispatcher spawned with FD 9 closed"
 # It must NOT be spawned as a bare backgrounded python3 (the regressed form).
-assert_false "grep -qE '^[[:space:]]*python3 \"\\\$BASE_DIR/avrcp_dispatch.py\".*&[[:space:]]*\$' '$SCRIPT'" \
+assert_false "grep -qE '^[[:space:]]*python3 \"\\\$_SCRIPT_DIR/avrcp_dispatch.py\".*&[[:space:]]*\$' '$SCRIPT'" \
     "avrcp dispatcher is NOT a bare 'python3 ... &' (would inherit the lock)"
 # mpv and the bg downloader already drop FD 9 — keep them honest.
-assert_true "grep -qE '\\( *exec 9>&-; *exec mpv' '$SCRIPT'" \
-    "mpv spawned with FD 9 closed"
+assert_true "grep -qE '\\( *exec 7>&- 9>&-; *exec mpv' '$SCRIPT'" \
+    "mpv spawned with the arm and playback locks closed"
 assert_true "grep -qE '\\( *exec 9>&-; *set \\+e' '$SCRIPT'" \
     "bg downloader subshell closes FD 9"
 

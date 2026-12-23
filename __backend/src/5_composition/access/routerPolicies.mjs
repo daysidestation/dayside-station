@@ -6,6 +6,11 @@ const browser = Object.freeze({
 const device = Object.freeze({
   callerKinds: Object.freeze(['device']), surfaces: Object.freeze(['kiosk', 'room', 'service']), proof: Object.freeze(['device']),
 });
+// Screens and speakers: a person signed in at a browser, or an enrolled device.
+const remote = Object.freeze({
+  callerKinds: Object.freeze(['account', 'device']), surfaces: Object.freeze(['browser', 'kiosk', 'room', 'service']),
+  proof: Object.freeze(['session', 'device']),
+});
 const service = Object.freeze({
   callerKinds: Object.freeze(['service']), surfaces: Object.freeze(['service']), proof: Object.freeze(['service']),
 });
@@ -53,7 +58,7 @@ const system = new Map([
 // These groups mix deployed client types or resolve resources more narrowly
 // than a household. The owning handler needs a verified adapter at dispatch.
 const specialized = new Map([
-  ['device', device],
+  ['device', remote],
   ['client-log', service], ['notifications', service], ['homebot', service],
   ['home-assistant', service], ['prewarm', service],
   ['homeline', room], ['participant-launches', room], ['state-gates', room],
@@ -403,7 +408,7 @@ export function policyForHttp(method, path) {
     }
     if (deviceControl.has(route)) {
       const status = read && (((route === 'volume' || route === 'mix') && !detail) || (route === 'screen' && detail === 'override'));
-      return policy(family, status ? 'data' : 'command', { action: 'device.control', credential: device, delegated: true });
+      return policy(family, status ? 'data' : 'command', { action: 'device.control', credential: remote, delegated: true });
     }
     if (['offline-binding', 'offline-progress'].includes(route)) {
       return policy(family, kind, { action: 'device.offline', scope: 'person', credential: device, delegated: true });

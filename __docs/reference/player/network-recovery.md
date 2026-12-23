@@ -34,18 +34,9 @@ checks do not rewrite state or change networking.
 
 ## Install
 
-Run from this directory on the hub (or copy the listed files to the hub first):
-
-```sh
-sudo install -d /usr/local/lib/playback-hub
-sudo install -m 0644 network_guard.py /usr/local/lib/playback-hub/network_guard.py
-sudo install -m 0644 contrib/systemd/playback-hub-network-guard.service /etc/systemd/system/
-sudo install -m 0644 contrib/systemd/playback-hub-network-guard.timer /etc/systemd/system/
-sudo install -m 0600 /dev/null /etc/default/playback-hub-network-guard
-sudoedit /etc/default/playback-hub-network-guard
-```
-
-Set installation-specific values in that file; keep them out of the repository:
+It ships in the [playback hub package](../../../__capabilities/playback/services/playback-hub/README.md#deployment)
+as `dayside-playback-hub-network.timer`. Set these in `/etc/dayside/playback-hub.env`
+on the hub, and keep the values out of the repository:
 
 ```sh
 HUB_WIFI_INTERFACE=<wifi-interface>
@@ -54,24 +45,20 @@ HUB_LAN_PROBE=<reliable-LAN-IPv4-address>
 ```
 
 Find the interface with `nmcli device status` and connection UUID with
-`nmcli -f NAME,UUID,DEVICE connection show`. Validate without mutating networking
-or recovery state before enabling the timer:
+`nmcli -f NAME,UUID,DEVICE connection show`. Check them as root without touching the network:
 
 ```sh
-sudo sh -c 'set -a; . /etc/default/playback-hub-network-guard; exec /usr/bin/python3 /usr/local/lib/playback-hub/network_guard.py --check-only'
-sudo systemctl daemon-reload
-sudo systemctl enable --now playback-hub-network-guard.timer
-sudo systemctl status playback-hub-network-guard.timer
-sudo journalctl -u playback-hub-network-guard.service -n 30 --no-pager
+sh -c 'set -a; . /etc/dayside/playback-hub.env; exec python3 /opt/dayside/current/playback-hub/network_guard.py --check-only'
+journalctl -u dayside-playback-hub-network.service -n 30 --no-pager
 ```
 
 Check mode returns 0 for healthy, 1 for unhealthy, and 2 for configuration or
 execution errors. The regular service also returns 1 while connectivity is
 unhealthy; the timer continues scheduling after failures. Structured JSON events
 use the `hub.network.*` prefix. To disable recovery, run
-`sudo systemctl disable --now playback-hub-network-guard.timer`. Stopping the timer
+`sudo systemctl disable --now dayside-playback-hub-network.timer`. Stopping the timer
 does not interrupt an already running recovery; stop its service as well if
 needed. NetworkManager restarts briefly affect all host interfaces.
 
 `--state-dir` overrides the state location for isolated validation. Run unit tests
-with `python3 -m unittest discover -s . -p 'test_network_guard.py'` from this directory.
+with `python3 -m unittest discover -s . -p 'test_network_guard.py'` from the hub's source directory.

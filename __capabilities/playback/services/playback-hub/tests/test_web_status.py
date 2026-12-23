@@ -168,7 +168,7 @@ with tempfile.TemporaryDirectory() as td:
 # unset (between files, while one loads), so the backend showed it idle.
 with tempfile.TemporaryDirectory() as td:
     tdp = Path(td)
-    saved = (web.SLOTS_DIR, web.pid_alive, web.mpv_command)
+    saved = (web.SLOTS_DIR, web.live_pid, web.mpv_command)
     try:
         web.SLOTS_DIR = tdp
         sd = tdp / "5"
@@ -184,7 +184,7 @@ with tempfile.TemporaryDirectory() as td:
                 return {"data": props[name], "error": "success"}
             return {"error": "property unavailable"}
 
-        web.pid_alive = lambda _p: True
+        web.live_pid = lambda _p: 4242
         web.mpv_command = fake_mpv
         dev = {"slot": 5, "mac": "11:22:33:44:55:66", "name": "10-SYNC", "color": "grey"}
         st = web.slot_status(dev)
@@ -208,7 +208,7 @@ with tempfile.TemporaryDirectory() as td:
         st = web.slot_status(dev)
         check(st["now_playing"] is None, "mpv alive with nothing loaded -> now_playing None")
     finally:
-        web.SLOTS_DIR, web.pid_alive, web.mpv_command = saved
+        web.SLOTS_DIR, web.live_pid, web.mpv_command = saved
 
 
 # --- mpv_command skips event lines ahead of the reply ------------------------

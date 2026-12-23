@@ -501,7 +501,7 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
       Host: 'station.example', 'X-Forwarded-Proto': 'https', Origin: stationOrigin, Cookie: good,
     }).expect(403);
     const contract = f.compiled.openApi.paths[base + '/{deviceId}' + contractSuffix];
-    expect.soft(contract.head.security, suffix).toEqual([{ device: [] }]);
+    expect.soft(contract.head.security, suffix).toEqual([{ session: [] }, { device: [] }]);
     expect.soft(contract.get.security, suffix).toContainEqual({ stationCookie: [] });
   }
   expect(calls).toHaveLength(beforeStationHead);

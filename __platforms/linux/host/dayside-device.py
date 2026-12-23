@@ -33,13 +33,16 @@ class Host:
         self.root, self.settle = root, settle
         self.base = self.path('opt/dayside')
         self.etc = self.path('etc/dayside')
-        self.units = self.path('etc/systemd/system')
+        self.wireplumber = self.path('etc/wireplumber')
 
     def path(self, *parts):
         return os.path.join(self.root, *parts)
 
-    def systemctl(self, *args, check=True):
-        result = subprocess.run(['systemctl', *args], capture_output=True, text=True)
+    def systemctl(self, *args, scope='system', check=True):
+        # A user service runs in the device account's own session, which is
+        # where the sound server lives.
+        where = ['--user', '-M', self.settings().get('DEVICE_USER', '') + '@.host'] if scope == 'user' else []
+        result = subprocess.run(['systemctl', *where, *args], capture_output=True, text=True)
         if check and result.returncode:
             raise Refused('systemctl %s failed: %s' % (' '.join(args), result.stderr.strip()))
         return result.stdout.strip()
@@ -102,9 +105,16 @@ class Host:
         for name in sorted({'device.env', *selection['needs'], *selection['links'].values()}):
             if not os.path.exists(os.path.join(self.etc, name)):
                 found.append('missing settings: ' + os.path.join(self.etc, name))
-        user = self.settings().get('DESKTOP_USER', '')
+        user = self.settings().get('DEVICE_USER', '')
         if not re.fullmatch(r'[a-z_][a-z0-9_-]*', user):
-            found.append('device.env needs DESKTOP_USER')
+            found.append('device.env needs DEVICE_USER')
+        elif selection['userUnits'] and not os.path.exists(self.path('var/lib/systemd/linger', user)):
+            found.append('services stop at sign-out. Run: loginctl enable-linger ' + user)
+        old = self.link('current')
+        owned = self.selection(old)['wireplumber'] if old else {}
+        for name in selection['wireplumber']:
+            if name not in owned and os.path.lexists(os.path.join(self.wireplumber, name)):
+                found.append('not installed by Dayside: ' + os.path.join(self.wireplumber, name))
         present = set()
         for path in glob.glob(self.path('sys/bus/usb/devices/*/idVendor')):
             with open(path) as vendor, open(path[:-len('idVendor')] + 'idProduct') as product:
@@ -115,46 +125,73 @@ class Host:
         return found, warnings
 
     def render(self, release):
-        user = self.settings()['DESKTOP_USER']
+        user = self.settings()['DEVICE_USER']
         import pwd
         uid = str(pwd.getpwnam(user).pw_uid)
         home = pwd.getpwnam(user).pw_dir
         out = {}
-        for unit in self.selection(release)['units']:
+        for scope, unit in units_of(self.selection(release)):
             with open(os.path.join(self.base, release, 'units', unit)) as handle:
                 text = handle.read()
-            for key, value in (('@RELEASE@', os.path.join(self.base, 'current')), ('@DESKTOP_USER@', user),
-                               ('@DESKTOP_UID@', uid), ('@DESKTOP_HOME@', home)):
+            for key, value in (('@RELEASE@', os.path.join(self.base, 'current')), ('@DEVICE_USER@', user),
+                               ('@DEVICE_UID@', uid), ('@DEVICE_HOME@', home)):
                 text = text.replace(key, value)
-            out[unit] = text
+            out[scope, unit] = text
         return out
+
+    def unit_path(self, scope, unit):
+        return self.path('etc/systemd', scope, unit)
+
+    def audio(self, old, new):
+        """Place this release's WirePlumber files. True when any changed."""
+        def digests(selection):
+            return {to: selection['files'][source] for to, source in selection['wireplumber'].items()} if selection else {}
+        before, after = digests(old), digests(new)
+        for name in set(before) - set(after):
+            path = os.path.join(self.wireplumber, name)
+            if os.path.exists(path):
+                os.unlink(path)
+        for name in after:
+            path = os.path.join(self.wireplumber, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            shutil.copyfile(os.path.join(self.base, 'current', new['wireplumber'][name]), path)
+        return before != after
 
     def activate(self, release):
         """Run exactly this release's units. None means run nothing."""
         old = self.link('current')
-        before = self.selection(old)['units'] if old else []
+        old_selection = self.selection(old) if old else None
+        selection = self.selection(release) if release else None
         rendered = self.render(release) if release else {}
-        for unit in before:
-            self.systemctl('stop', unit, check=False)
-            if unit not in rendered:
-                self.systemctl('disable', unit, check=False)
-                path = os.path.join(self.units, unit)
+        for scope, unit in units_of(old_selection):
+            self.systemctl('stop', unit, scope=scope, check=False)
+            if (scope, unit) not in rendered:
+                self.systemctl('disable', unit, scope=scope, check=False)
+                path = self.unit_path(scope, unit)
                 if os.path.exists(path):
                     os.unlink(path)
         self.point('current', release)
-        os.makedirs(self.units, exist_ok=True)
-        for unit, text in rendered.items():
-            with open(os.path.join(self.units, unit), 'w') as handle:
+        audio_changed = self.audio(old_selection, selection)
+        for (scope, unit), text in rendered.items():
+            path = self.unit_path(scope, unit)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w') as handle:
                 handle.write(text)
-        self.systemctl('daemon-reload')
-        for unit in rendered:
-            self.systemctl('reset-failed', unit, check=False)
-            self.systemctl('enable', unit)
-            self.systemctl('restart', unit)
+        for scope in sorted({scope for scope, _ in [*units_of(old_selection), *rendered]}):
+            self.systemctl('daemon-reload', scope=scope)
+        if audio_changed:
+            self.systemctl('restart', 'wireplumber.service', scope='user')
+        # A timer starts its own service, which then ends. Only the timer stays up.
+        running = [(scope, unit) for scope, unit in rendered
+                   if (scope, unit.replace('.service', '.timer')) not in rendered or unit.endswith('.timer')]
+        for scope, unit in running:
+            self.systemctl('reset-failed', unit, scope=scope, check=False)
+            self.systemctl('enable', unit, scope=scope)
+            self.systemctl('restart', unit, scope=scope)
         time.sleep(self.settle)
-        bad = [unit for unit in rendered
-               if self.systemctl('is-active', unit, check=False) != 'active'
-               or self.systemctl('show', '-p', 'NRestarts', '--value', unit, check=False) not in ('', '0')]
+        bad = [unit for scope, unit in running
+               if self.systemctl('is-active', unit, scope=scope, check=False) != 'active'
+               or self.systemctl('show', '-p', 'NRestarts', '--value', unit, scope=scope, check=False) not in ('', '0')]
         if bad:
             raise Refused('did not stay running: ' + ', '.join(bad))
 
@@ -208,6 +245,12 @@ class Host:
             raise Refused('no previous release')
         self.switch(previous)
         return previous
+
+
+def units_of(selection):
+    if not selection:
+        return []
+    return [*(('system', unit) for unit in selection['units']), *(('user', unit) for unit in selection['userUnits'])]
 
 
 def read_selection(package):
@@ -265,8 +308,8 @@ def main(argv=None):
         else:
             current = host.link('current')
             print('current  %s\nprevious %s' % (current, host.link('previous')))
-            for unit in host.selection(current)['units'] if current else []:
-                print('%-34s %s' % (unit, host.systemctl('is-active', unit, check=False)))
+            for scope, unit in units_of(host.selection(current)) if current else []:
+                print('%-40s %s' % (unit, host.systemctl('is-active', unit, scope=scope, check=False)))
         return 0
     except Refused as error:
         print('refused: %s' % error, file=sys.stderr)

@@ -55,7 +55,7 @@ import { registerLifeplanMaintenance } from "../../__app_modules/personal/life/s
 import {createMediaPlayLedger} from "../../__app_modules/media/media/server/composition/play-ledger.mjs";
 import {createMediaJobsRuntime} from "../../__app_modules/media/media/server/composition/jobs-runtime.mjs";
 import {createMediaMemoryValidator} from "../../__app_modules/media/media/server/composition/memory-validation.mjs";
-import { createMediaApiRuntime, mountHouseholdPlaylists, createMediaQueueCommands, createPlaybackAudiencePolicy } from "../../__app_modules/media/media/server/composition/api-runtime.mjs";
+import { createMediaApiRuntime, mountHouseholdPlaylists, createMediaQueueCommands, createPlaybackAudiencePolicy, playbackRuleFor } from "../../__app_modules/media/media/server/composition/api-runtime.mjs";
 import { AgendaContentId } from "../../__app_modules/household/agenda/portable/AgendaContentId.mjs";
 import { createHomelineLease, createHomelineVolumeHoldStore } from "../../__app_modules/household/homeline/server/composition.mjs";
 import { createAmbientScheduler, createAmbienceRuntime, startAmbienceReceiver, YamlAmbienceCatalog } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
@@ -956,13 +956,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
             householdId: identity.householdId, accountId: identity.actor.id, sid: identity.session.id,
           }),
         evaluator: {
-          async check({ resource, audience, operation, action }) {
-            const rules = dataService.household.readStrictEntry('auth/media', mediaOwner).value?.rules;
-            const matches = rules?.filter(rule => rule.itemId === resource.id && rule.audience === audience
-              && rule.operations.includes(operation));
-            if (matches?.length !== 1) return null;
-            const { requirements } = matches[0];
-            if (!Array.isArray(requirements)) return null;
+          async check(input) {
+            const { resource, audience, action } = input;
+            const requirements = playbackRuleFor(
+              dataService.household.readStrictEntry('auth/media', mediaOwner).value, input)?.requirements;
+            if (!requirements) return null;
             if (!requirements.length) return { effect: 'allow' };
             return accessService.domains['state-gates']?.check({
               action, resource: { ...resource, householdId: mediaOwner },

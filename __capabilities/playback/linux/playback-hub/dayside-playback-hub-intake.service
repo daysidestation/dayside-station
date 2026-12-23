@@ -1,0 +1,13 @@
+[Unit]
+Description=Dayside playback hub phone audio (each phone to its own sink)
+After=pipewire.service wireplumber.service
+
+[Service]
+Environment=PLAYBACK_HUB_DIR=@DEVICE_HOME@/playback-hub PLAYBACK_HUB_SERVICE=dayside-playback-hub.service PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/dayside/playback-hub.env
+ExecStart=/usr/bin/python3 @RELEASE@/playback-hub/intake.py run
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

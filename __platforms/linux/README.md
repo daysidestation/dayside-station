@@ -1,6 +1,6 @@
 # Linux devices
 
-Builds one package for a Linux machine that shows a screen or has hardware attached, such as a gym box. Features run as native services. There is no container on the device.
+Builds one package for a Linux machine that shows a screen or has hardware attached, such as a gym box or a Bluetooth speaker hub. A screen is optional. Features run as native services. There is no container on the device.
 
 The target is Ubuntu 24.04 or Linux Mint 22 on a 64-bit Intel or AMD machine, with Python 3.12 and Node 18. A different release of either needs a change to `runtime` in `package.mjs`, and a new build.
 
@@ -37,10 +37,11 @@ These live in `/etc/dayside`. `check` names any that are missing.
 
 | File | Holds |
 | --- | --- |
-| `device.env` | `DESKTOP_USER`, the account signed in to the desktop |
-| `kiosk.env` | `KIOSK_URL`, and optionally `KIOSK_OUTPUT`, `KIOSK_MODE`, `KIOSK_RATE`, `KIOSK_DEVICE`, `SCREENSHOT_URL` |
-| `sensor-bridge.env` | `DAYSIDE_HOST`, `DAYSIDE_PORT`, `SERIAL_DEVICE`, `FINGERPRINT_STORE`, TV commands |
+| `device.env` | `DEVICE_USER`, the account that is signed in to the desktop, or that owns the sound server on a device with no screen |
+| `kiosk.env` | `KIOSK_URL`, and optionally `KIOSK_OUTPUT`, `KIOSK_MODE`, `KIOSK_RATE`, `KIOSK_DEVICE`, `SCREENSHOT_URL`. Browser settings for the machine's graphics go here too. For hardware video on Intel: `MOZ_X11_EGL=1`, `MOZ_ENABLE_WAYLAND=0`, `MOZ_DISABLE_RDD_SANDBOX=1`, `LIBVA_DRIVER_NAME=iHD` |
+| `sensor-bridge.env` | `DAYSIDE_HOST`, `DAYSIDE_PORT`, `SERIAL_DEVICE`, `FINGERPRINT_STORE`, TV commands, and optionally `BT_RECONNECT_EVERY_MINUTE`, the addresses of gamepads to retry every minute |
 | `sensor-bridge/` | Optional local `ble-devices.json` |
+| `playback-hub.env` | See [the playback hub](../../__capabilities/playback/services/playback-hub/README.md#deployment) |
 | `keypad.yml` | The keypad's serial and what each key does |
 
 ## Install
@@ -64,7 +65,9 @@ Put `module.yml` in `<owner>/linux/<module>/` beside its code, and a profile in 
 
 | Field | Meaning |
 | --- | --- |
-| `units` | systemd services to run. Required. Names start with `dayside-` |
+| `units` | systemd services and timers to run as the system. Names start with `dayside-` |
+| `userUnits` | The same, run in the device account's own session. Anything that plays sound goes here. The account needs `loginctl enable-linger` |
+| `wireplumber` | Sound server settings to place in `/etc/wireplumber`, as `destination: source`. It restarts when they change |
 | `packages` | Operating system packages that must be installed |
 | `needs` | Settings files that must exist in `/etc/dayside` |
 | `usb` | Hardware to look for, as `vendor:product`. A missing one is a note, not a failure |
@@ -75,4 +78,6 @@ Put `module.yml` in `<owner>/linux/<module>/` beside its code, and a profile in 
 | `prepare` | A script to run on the device before the switch |
 | `links` | Folders in the package that point to a folder in `/etc/dayside` |
 
-Services can use `@RELEASE@`, `@DESKTOP_USER@`, `@DESKTOP_UID@` and `@DESKTOP_HOME@`.
+A module needs at least one entry in `units` or `userUnits`. A timer needs a service with the same name: the timer starts it, so the installer leaves that service alone and only checks the timer.
+
+Services can use `@RELEASE@`, `@DEVICE_USER@`, `@DEVICE_UID@` and `@DEVICE_HOME@`.

@@ -1,5 +1,6 @@
 import { MediaQueueCommandService } from '../application/MediaQueueCommandService.mjs';
 import { PlaybackAudiencePolicy } from '../application/PlaybackAudiencePolicy.mjs';
+export { playbackRuleFor } from '../application/PlaybackAudiencePolicy.mjs';
 import { createMediaRouter } from "../api/media.mjs";
 import { householdPersonName } from "./mediaHouse.mjs";
 import { MediaSurfaceConfigService } from "../application/MediaSurfaceConfigService.mjs";

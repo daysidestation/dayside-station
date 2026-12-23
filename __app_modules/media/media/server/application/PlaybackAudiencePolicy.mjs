@@ -42,3 +42,18 @@ export class PlaybackAudiencePolicy {
     }
   }
 }
+
+/**
+ * The household's playback rules for one request.
+ *
+ * A person or screen with no rules may play anything. Their role and content
+ * limits still apply. After the first rule for them, only listed items play.
+ * A visitor from another household always needs a rule.
+ */
+export function playbackRuleFor(entry, { ctx, resource, audience, operation, ownerId }) {
+  if (entry && !Array.isArray(entry.rules)) return null;
+  const own = (entry?.rules ?? []).filter(rule => rule.audience === audience);
+  if (!own.length) return ctx.householdId === ownerId ? { requirements: [] } : null;
+  const matches = own.filter(rule => rule.itemId === resource.id && rule.operations?.includes(operation));
+  return matches.length === 1 && Array.isArray(matches[0].requirements) ? matches[0] : null;
+}

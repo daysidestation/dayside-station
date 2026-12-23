@@ -244,33 +244,25 @@
   owner: __capabilities/playback
   variants:
     - hub
-    - headset
     - intake
     - network guard
-  command: bash -n playback-hub.sh && bash -n headset-hub.sh
+  command: bash -n playback-hub.sh
   consumers:
     - playback
   recovery: private-ledger/_extensions/playback-hub
   fixed:
     entries:
       hub: playback-hub.sh
-      headset: headset-hub.sh
-      intake: contrib/systemd/playback-hub-intake.service
-      network guard: contrib/systemd/playback-hub-network-guard.service
+      intake: intake.py
+      network guard: network_guard.py
   baseline:
-    source: 8f14965b02e25080dcd512de23e3c781bfa03d112a5f6b1189c559b2f7dce776
-    services:
-      hub: 77a37f8f68fb143edd17e282046677441fdea4465409af5181fc2005e407d41d
-      headset: 77a37f8f68fb143edd17e282046677441fdea4465409af5181fc2005e407d41d
-      intake: 77a37f8f68fb143edd17e282046677441fdea4465409af5181fc2005e407d41d
-      network guard: 77a37f8f68fb143edd17e282046677441fdea4465409af5181fc2005e407d41d
-    commands: 5941ff41ff1abdc3111d598986c2b229926180bea9de91278f79bb888dc288b4
-    recipe: d78dc673269fe45acd5bfb5e604031137131adb81fc465c0ce3fe6a3b730e09e
+    source: 941a1631a55ae70d47cf726aa101e24bd98366778a570008e17b9ab755914cca
+    commands: 26a1e25a0d7cc72d973a1f91a73bd8e66b267661a834e7d58458bc4ed5328c3e
+    recipe: 51ba60e0eb0d7cab808a9d6c8499bd2d58ea8becb2233d789c3aeedf1d4c2591
     registration:
       hub: 359040d472d7d0a79cdec3091935adb8cf187588df2a4e415aa08af62fcf944a
-      headset: 0f308e6a084fd28e40cc87571f50a8ba792738a5529dc421744ff75841c992e7
-      intake: c61c73f3a7a7d458989a00e2bb843bb993622ee670df0fe738a19e1115386f58
-      network guard: fa438dfd6875d50893d4ec883dfab17d683df996346ba7ff2e0d70042511543d
+      intake: ec5adf6b397a0d354387bc33f6ff7cbbe2bb9a2073584cd8183e41b96ce10103
+      network guard: 700395e4842b5ea0aaf0cff3cb1c98d6fdc4c377a1fece43dd34c3b2d83cad26
 - source: _extensions/audio-router
   destination: __capabilities/playback/services/audio-router
   owner: __capabilities/playback
@@ -439,8 +431,8 @@
   fixed:
     common: src/server.mjs
   baseline:
-    source: a993acf202a3c94d62d188026240c46895581193b083e42df0507a6006e06961
-    commands: 0fd2db92bb0ca12082613285bbd312b2a4f7c6761d7fc592dd89919e79093631
+    source: c03760971b99b958e758e57bb8ff4bd1d27df28671de581885d0ef25b2c9b97c
+    commands: faaced215b860761a25b19d177f0cdeb6842e174d725a4c941cfe59fada4d84a
     recipe: ce28a9854bed25ab943b80e77ad34c8a55bc1a8831b91c40ceefa1520c11ac7a
     registration:
       controller: 790760481593f87b2add245a3ad6f8dc9c4f8be595c77132167261c8dc969a5d

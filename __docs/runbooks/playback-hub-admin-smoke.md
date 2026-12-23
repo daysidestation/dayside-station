@@ -83,7 +83,7 @@ Open a second admin tab. In tab A, edit a scheduled fire's time. Save.
 Stop the hub:
 
 ```bash
-ssh {env.playback_hub_host} 'systemctl --user stop playback-hub.service'
+ssh {env.playback_hub_host} 'systemctl --user -M {account}@.host stop dayside-playback-hub.service'
 ```
 
 - [ ] Admin keeps showing the last-good data (no UI crash)
@@ -97,7 +97,7 @@ ssh {env.playback_hub_host} 'systemctl --user stop playback-hub.service'
 Restart the hub:
 
 ```bash
-ssh {env.playback_hub_host} 'systemctl --user start playback-hub.service'
+ssh {env.playback_hub_host} 'systemctl --user -M {account}@.host start dayside-playback-hub.service'
 ```
 
 - [ ] Admin recovers within ~3 s of the next successful broadcaster tick

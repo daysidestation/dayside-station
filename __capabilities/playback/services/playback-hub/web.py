@@ -4,6 +4,7 @@ Bluetooth auto-play on a Raspberry Pi."""
 
 import http.server
 import json
+import math
 import os
 import queue
 import random
@@ -19,17 +20,24 @@ from urllib.parse import urlparse, parse_qs
 
 import yaml
 
+from cache_keys import cache_key_for_content
+
 import intake
 import intake_events
 import slot_link
 
 PORT = 8080
 BASE = Path(os.environ.get("PLAYBACK_HUB_DIR") or Path.home() / "playback-hub")
+# Code sits beside this file; BASE holds only settings, music and state.
+CODE = Path(__file__).resolve().parent
+HUB_SERVICE = os.environ.get("PLAYBACK_HUB_SERVICE") or "playback-hub.service"
 DEVICES_YAML = BASE / "devices.yml"
 DEVICES_JSON_LEGACY = BASE / "devices.json"
 SLOTS_DIR = BASE / "slots"
 DEFAULT_QUEUE_BASE = "https://daylightlocal.kckern.net/api/v1/queue/plex/"
 REMOTE_ACTIONS = ("seek", "jump", "volume", "stop", "repeat")
+WATCHLIST_REF = re.compile(r"watchlist:([A-Za-z0-9_-]{1,128})")
+DISPATCH_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 # A slot's repeat mode. The daemon maps each to mpv properties (set_repeat in
 # playback-hub.sh); this file only validates and reports the word.
 REPEAT_MODES = ("off", "all", "one")
@@ -109,6 +117,12 @@ def resolve_queue_url(value):
         return ""
     if value.startswith("http://") or value.startswith("https://"):
         return value
+    if value.startswith("watchlist:"):
+        match = WATCHLIST_REF.fullmatch(value)
+        base = urlparse(queue_base())
+        if not match or base.scheme not in ("http", "https") or not base.netloc:
+            return ""
+        return f"{base.scheme}://{base.netloc}/api/v1/queue/watchlist/{match[1]}"
     return queue_base() + value
 
 def read_devices():
@@ -171,13 +185,18 @@ def is_connected(mac):
             continue
     return False
 
-def pid_alive(pid_file):
+def live_pid(pid_file):
     try:
         pid = int(Path(pid_file).read_text().strip())
-        os.kill(pid, 0)
-        return True
-    except Exception:
-        return False
+        if pid > 0:
+            os.kill(pid, 0)
+            return pid
+    except (OSError, ValueError):
+        pass
+    return None
+
+def pid_alive(pid_file):
+    return live_pid(pid_file) is not None
 
 def mpv_command(sock_path, cmd):
     """Send a JSON command to mpv's IPC socket and return parsed response."""
@@ -465,6 +484,45 @@ def _iso_to_epoch(ts):
         return None
 
 
+def dispatch_observation(armed, pid, connected, sock_path):
+    """Report actual playback for the new playlist in the armed MPV instance.
+
+    Arming acknowledges receipt. A successful load records the selected MPV
+    PID and the first ID allocated to its replacement playlist. MPV keeps
+    this sequence increasing across list replacements in the same process.
+    """
+    dispatch_id = armed.get("dispatch_id")
+    progress = armed.get("dispatch_progress")
+    if not isinstance(dispatch_id, str) or not DISPATCH_ID.fullmatch(dispatch_id) or not isinstance(progress, dict):
+        return None, None
+    phase = progress.get("phase")
+    if phase in ("connecting", "failed"):
+        return dispatch_id, phase
+
+    first_entry = progress.get("first_entry")
+    if phase != "loaded" or not connected or not pid or pid != progress.get("pid") or type(first_entry) is not int:
+        return None, None
+
+    def property_value(name):
+        return (mpv_command(sock_path, ["get_property", name]) or {}).get("data")
+
+    pos = property_value("playlist-playing-pos")
+    if type(pos) is not int or pos < 0:
+        return None, None
+    entry_property = f"playlist/{pos}/id"
+    entry = property_value(entry_property)
+    if type(entry) is not int or entry < first_entry:
+        return None, None
+    if property_value("pause") is not False or property_value("core-idle") is not False:
+        return None, None
+    playback_time = property_value("playback-time")
+    if type(playback_time) not in (int, float) or not math.isfinite(playback_time) or playback_time <= 0:
+        return None, None
+    if not property_value("audio-out-params") or property_value(entry_property) != entry:
+        return None, None
+    return dispatch_id, "started"
+
+
 def slot_status(device, bt_records=None, bt_ok=False):
     """Per-slot status. `bt_records` is one BlueZ read shared by every slot
     (slot_link.read_records); without it, fall back to the per-adapter probe."""
@@ -482,7 +540,8 @@ def slot_status(device, bt_records=None, bt_ok=False):
         # The one-call read failed but the per-adapter probe sees the link:
         # a connected slot's word doesn't depend on the bond, so say it.
         rec, words_ok = {"connected": True, "paired": True}, True
-    playing = pid_alive(pid_file)
+    player_pid = live_pid(pid_file)
+    playing = player_pid is not None
 
     # Legacy fields (consumed by this hub's own /admin web UI):
     title = None
@@ -531,16 +590,21 @@ def slot_status(device, bt_records=None, bt_ok=False):
 
     # Armed state — set by scheduled fires + /api/play. Drives the
     # public-class auto-play gate.
-    armed_source = None
-    armed_queue_id = None
-    if armed_file.exists():
-        try:
-            with open(armed_file) as f:
-                armed = json.load(f)
-            armed_source = armed.get("source")
-            armed_queue_id = armed.get("queue")
-        except Exception:
-            pass
+    armed = slot_link.read_json(armed_file, {}) or {}
+    if not isinstance(armed, dict):
+        armed = {}
+    armed_source = armed.get("source")
+    armed_queue_id = armed.get("queue")
+    dispatch_id, dispatch_phase = dispatch_observation(armed, player_pid, connected, sock_path)
+    if dispatch_id:
+        # Any polls overlapping a newer cast or a player replacement can
+        # report on the next tick, after all observations refer to one owner.
+        latest = slot_link.read_json(armed_file, {}) or {}
+        if (not isinstance(latest, dict) or latest.get("cast_id") != armed.get("cast_id")
+                or latest.get("dispatch_id") != dispatch_id
+                or latest.get("dispatch_progress") != armed.get("dispatch_progress")
+                or (dispatch_phase == "started" and live_pid(pid_file) != player_pid)):
+            dispatch_id, dispatch_phase = None, None
 
     # now_playing follows the domain's QueueRef shape. The queue id comes
     # from the armed sentinel (set by /api/play or scheduled fire) when
@@ -558,7 +622,10 @@ def slot_status(device, bt_records=None, bt_ok=False):
     loaded = bool(title) or (isinstance(playlist_pos, int) and not isinstance(playlist_pos, bool)
                              and playlist_pos >= 0)
     if playing and loaded and current_queue_id:
-        now_playing = {"queue": {"source": "plex", "id": str(current_queue_id)}}
+        watchlist_ref = WATCHLIST_REF.fullmatch(str(current_queue_id))
+        queue = ({"source": "watchlist", "id": watchlist_ref[1]} if watchlist_ref
+                 else {"source": "plex", "id": str(current_queue_id)})
+        now_playing = {"queue": queue}
         if title:
             now_playing["title"] = title
 
@@ -609,6 +676,8 @@ def slot_status(device, bt_records=None, bt_ok=False):
         "playlist_count": playlist_count,
         "track_id": track_id,
         "armed_source": armed_source,
+        "dispatch_id": dispatch_id,
+        "dispatch_phase": dispatch_phase,
         # ── Postmortem observability (Unit G) ──
         "file_playlist_count": file_count,
         "last_reconcile": reconcile_ts,
@@ -711,10 +780,11 @@ def refresh_queue(slot, queue_url, shuffle=False):
 
     lines = []
     for item in items:
-        content_id = item.get("contentId", "")
-        plex_id = re.sub(r"^plex:", "", content_id)
+        cache_key = cache_key_for_content(item.get("contentId"))
+        if not cache_key:
+            continue
         media_path = item.get("mediaUrl", "")
-        cached_file = cache_dir / f"{plex_id}.mp3"
+        cached_file = cache_dir / f"{cache_key}.mp3"
 
         if cached_file.exists() and not is_valid_audio_file(cached_file):
             cached_file.unlink(missing_ok=True)
@@ -1597,7 +1667,8 @@ def spool_event(evt, level="info", data=None, slot=None, color=None, label=None)
 # What this hub's API can do, for a caller that deploys separately (the
 # backend reads it before sending a field an older hub would ignore). Served by
 # GET /api/features; /api/status stays the bare per-slot list it always was.
-HUB_FEATURES = ("shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events", "repeat", "prewarm")
+HUB_FEATURES = ("shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events",
+                "watchlist", "dispatch_confirmation", "repeat", "prewarm")
 
 # Intake push: the D-Bus watcher (started in __main__, never on import, so
 # tests stay off the bus) notifies this; each /api/intake/events client
@@ -2085,7 +2156,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not device or not device.get("color"):
                 return self._json({"ok": False, "error": "slot not found"}, 404)
             # The daemon owns session state, so ending one goes through it.
-            cmd = [str(BASE / "playback-hub.sh"), "cmd", "stop", str(device["color"])]
+            cmd = [str(CODE / "playback-hub.sh"), "cmd", "stop", str(device["color"])]
             return self._run_hub_cmd(cmd, timeout=30)
 
         try:
@@ -2153,7 +2224,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         device = next((d for d in read_devices() if d.get("slot") == slot), None)
         if not device or not device.get("color"):
             return self._json({"ok": False, "error": "slot not found"}, 404)
-        cmd = [str(BASE / "playback-hub.sh"), "cmd", "repeat", str(device["color"]), mode]
+        cmd = [str(CODE / "playback-hub.sh"), "cmd", "repeat", str(device["color"]), mode]
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
         except subprocess.TimeoutExpired:
@@ -2216,7 +2287,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         info.update(slot=device.get("slot"), color=device["color"])
         if content_id:
             info["content_id"] = content_id
-        cmd = [str(BASE / "playback-hub.sh"), "cmd", "prewarm", str(device["color"])]
+        cmd = [str(CODE / "playback-hub.sh"), "cmd", "prewarm", str(device["color"])]
         if content_id:
             cmd.append(content_id)
         if want_link is False:
@@ -2329,7 +2400,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _service_restart(self):
         try:
             subprocess.run(
-                ["systemctl", "--user", "restart", "playback-hub.service"],
+                ["systemctl", "--user", "restart", HUB_SERVICE],
                 capture_output=True, timeout=15
             )
             self._json({"ok": True})
@@ -2387,14 +2458,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not action or not target:
             return self._json({"ok": False, "error": "action and target required"}, 400)
 
-        cmd = [str(BASE / "playback-hub.sh"), "cmd", action, target]
+        cmd = [str(CODE / "playback-hub.sh"), "cmd", action, target]
 
         # content_id is positional after target for the play action; also
         # for volume action where the value is treated as a content_id-
         # style positional by the bash dispatcher (it checks both slots).
         content_id = body.get("content_id")
         if content_id is not None:
+            if isinstance(content_id, str) and content_id.startswith("watchlist:"):
+                if action != "play" or not WATCHLIST_REF.fullmatch(content_id):
+                    return self._json({"ok": False, "error": "invalid watchlist play request"}, 400)
             cmd.append(str(content_id))
+
+        dispatch_id = body.get("dispatch_id")
+        if dispatch_id is not None:
+            if action != "play" or not isinstance(dispatch_id, str) or not DISPATCH_ID.fullmatch(dispatch_id):
+                return self._json({"ok": False, "error": "invalid playback dispatch id"}, 400)
+            cmd += ["--dispatch-id", dispatch_id]
 
         volume = body.get("volume")
         if volume is not None:

@@ -51,7 +51,7 @@ export function deviceBinding(path, policy, layer) {
       && hasEmbeddedDeviceCheck(path, handlers[0].handle)) return 'embedded';
   if (policy.id === 'device.manage.write' && policy.authority === 'admin' && policy.callerKinds.includes('account')
       && /^\/api\/v1\/device\/(?::deviceId\/(?:reboot|recover)|audio-bridge\/heal)$/.test(path)) return 'admin';
-  if (policy.scope !== 'household' || policy.callerKinds.length !== 1 || policy.callerKinds[0] !== 'device') return false;
+  if (policy.scope !== 'household' || policy.authority || !policy.callerKinds.includes('device')) return false;
   const action = policy.kind === 'data' ? 'read' : 'write';
   if (path === '/api/v1/device/:deviceId/ambience') return 'ambient';
   if (path === '/api/v1/device/:deviceId/session/handoff') return 'handoff';
@@ -64,6 +64,12 @@ export function deviceBinding(path, policy, layer) {
   return /\/(?:activities|presence|excursion|friction-ping)$/.test(path) && action === 'write' ? 'self' : 'fleet';
 }
 
+// What a signed-in person may use. A screen's reports about itself, its
+// enrollment and its stored files' own list come only from the device.
+const remoteBindings = new Set(['directory', 'fleet', 'media', 'queue', 'handoff', 'audio', 'ambient', 'storage']);
+const acceptsAccount = rule => rule.policy.callerKinds.includes('account')
+  && (rule.deviceBinding === true || remoteBindings.has(rule.deviceBinding));
+
 export function permitsDevice({ ctx, resource }) {
   if (resource.type === 'person') return permitsPersonal({ ctx, resource });
   if (resource.type === 'places') return ctx.actor?.kind === 'account' && ctx.householdId === resource.householdId
@@ -71,9 +77,69 @@ export function permitsDevice({ ctx, resource }) {
   if (resource.type === 'bot') return ctx.actor?.kind === 'service' && resource.id === 'homebot'
     && ctx.householdId === resource.householdId && ctx.credentialGrants?.some(grant =>
       grant.action === 'homebot.read' && grant.resource?.type === 'bot' && grant.resource.id === 'homebot' && grant.effect === 'allow');
+  // The grant was already checked. Only this household's own devices are left to check.
+  if (ctx.actor?.kind === 'account') return ctx.householdId === resource.householdId && ctx.membership?.active === true
+    && ['device', 'fleet', 'device-storage', 'device-ambient'].includes(resource.type);
   return ctx.actor?.kind === 'device' && ['device', 'fleet', 'device-storage', 'device-ambient'].includes(resource.type) && resource.householdId === ctx.householdId
     && ctx.credentialGrants?.some(grant => ['device.control.read', 'device.read'].includes(grant.action)
       && grant.resource?.type === resource.type && grant.resource.id === resource.id && grant.effect === 'allow');
+}
+
+const deviceType = binding => binding === 'directory' ? 'fleet'
+  : ['storage', 'ambient', 'media', 'queue', 'handoff', 'audio'].includes(binding) ? 'device-' + binding : 'device';
+
+/** A person using a screen or speaker from their own browser. */
+async function authorizeRemote({ runtime, primary, req, res, next, invoke, preview, rule }) {
+  const { deviceBinding: binding, action, policy } = rule;
+  const identity = req.authIdentity;
+  if (identity.actor?.kind !== 'account' || identity.householdId !== primary || req.householdId !== primary || req.screen) return res.sendStatus(403);
+  // Older controls are GETs, which another site's page could load with the cookie.
+  if (policy.kind === 'command' && ['cross-site', 'same-site'].includes(req.get('Sec-Fetch-Site'))) return res.sendStatus(403);
+  for (const input of [req.query, req.body]) {
+    if (['householdId', 'homeId', 'hid', 'household'].some(key => input?.[key] !== undefined && input[key] !== primary)) return res.sendStatus(403);
+  }
+  const target = () => binding === 'directory' ? primary : req.params.deviceId;
+  const id = target();
+  // `browser:<token>` is a page opened as a temporary screen.
+  if (!/^(?:browser:)?[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(id ?? '')) return res.sendStatus(403);
+  if (binding === 'storage') {
+    // The phone reports its own list. What a phone keeps is its owner's business.
+    if (/\/keeps\/?$/i.test(req.path) && policy.kind === 'command') return res.sendStatus(403);
+    if (!identity.membership?.roles?.some(role => role === 'admin' || role === 'owner')) return res.sendStatus(403);
+  }
+  const { accessService } = runtime;
+  const ctx = { ...identity, surface: 'browser' };
+  const resource = { type: deviceType(binding), id, householdId: primary };
+  const revalidate = () => target() === id && req.householdId === primary && runtime.routes.isCurrent(identity)
+    && !!runtime.sessionStore.resolve({ householdId: primary, accountId: identity.actor.id, sid: identity.session.id });
+  try {
+    if (!revalidate()) return res.sendStatus(403);
+    res.set('Cache-Control', 'private, no-store');
+    if (preview) {
+      const decision = await accessService.authorize(ctx, action, resource);
+      if (decision.effect !== 'allow') return res.sendStatus(decision.effect === 'unavailable' ? 503 : 403);
+      return invoke();
+    }
+    if (policy.kind === 'data' && req.path?.endsWith('/activities')) {
+      req.activityAccess = async deviceId => {
+        if (!revalidate() || (deviceId !== undefined && !req.activityRollout?.canPublish(primary, deviceId))) return null;
+        try {
+          const data = await accessService.resolveDataContext(ctx, action,
+            deviceId ? { type: 'device', id: deviceId, householdId: primary } : resource, action + '.response', revalidate);
+          return { policyRevision: data.policyRevision, fullQueue: true,
+            canView: (_entry, definition) => definition.privacy === 'household', canViewItem: () => true };
+        } catch { return null; }
+      };
+    }
+    if (policy.kind === 'data') {
+      req.accessData = await accessService.resolveDataContext(ctx, action, resource, action + '.response', revalidate);
+      return invoke();
+    }
+    return await accessService.runAuthorized({ ctx, action, resource, revalidate }, invoke);
+  } catch (error) {
+    if (res.headersSent) return next(error);
+    return res.sendStatus(accessErrorStatus(error) ?? 503);
+  }
 }
 
 export async function authorizeDevice({ runtime, primary, req, res, next, invoke, preview, rule }) {
@@ -87,6 +153,9 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
     // The bridge owns the one-time code, per-household token and stream lifetime.
     if (!req.householdId || req.authIdentity?.session || req.screen) return res.sendStatus(403);
     return invoke();
+  }
+  if (req.authIdentity?.session && acceptsAccount(rule)) {
+    return authorizeRemote({ runtime, primary, req, res, next, invoke, preview, rule });
   }
   const station = req.screen && req.path?.endsWith('/activities') && ['directory','fleet','self'].includes(binding)
     && stationActivityVerifier(req,rule.action);
@@ -180,8 +249,7 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
   const id = targetId();
   if (activityRoute && binding === 'self' && id !== req.params.deviceId) return res.sendStatus(403);
   const type = binding === 'content-trim' ? 'content-trims' : binding === 'homebot' ? 'bot' : binding === 'client-log' ? 'log-sink'
-    : binding === 'camera' ? 'camera' : binding === 'directory' ? 'fleet'
-    : ['storage', 'ambient', 'media', 'queue', 'handoff', 'audio'].includes(binding) ? 'device-' + binding : 'device';
+    : binding === 'camera' ? 'camera' : deviceType(binding);
   const kind = ['camera', 'homebot', 'client-log'].includes(binding) ? 'service' : 'device';
   const verifyWorkload = stationTrim ? (action, resource) => verifyStationContentTrim(req, action, resource)
     : station || (req.verifyWorkload && ((action, resource) => req.verifyWorkload(action, resource)));

@@ -843,7 +843,7 @@ def auto_repairs(device):
 
 
 def shell_repair(base):
-    script = Path(base) / "playback-hub.sh"
+    script = Path(__file__).resolve().parent / "playback-hub.sh"
 
     def repair(device, adapter, why):
         try:
@@ -857,7 +857,7 @@ def shell_repair(base):
 
 
 def shell_alert(base):
-    script = Path(base) / "playback-hub.sh"
+    script = Path(__file__).resolve().parent / "playback-hub.sh"
 
     def alert(severity, event, message):
         try:
