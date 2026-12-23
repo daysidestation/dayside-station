@@ -32,9 +32,10 @@ Over the socket `/run/dayside-kiosk/control.sock`, which only root and the devic
 | Command | Effect |
 | --- | --- |
 | `GET /status` | Whether the page is healthy and shown, its address, and graphics support |
+| `POST /show` | Come to the front, or open again. The desktop and taskbar icon does this |
 | `POST /reload` | Load the page again from Station |
 | `POST /desktop` | Step aside to show the desktop; again to come back |
-| `POST /close` | Unload the page and stay closed until `reload`, `desktop` or a restart |
+| `POST /close` | Unload the page and stay closed until `show`, `reload`, `desktop` or a restart |
 
 ```sh
 curl --unix-socket /run/dayside-kiosk/control.sock -X POST http://terminal/reload

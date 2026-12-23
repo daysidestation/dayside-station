@@ -15,7 +15,7 @@ export function control(path, actions) {
     }
     const name = req.url.slice(1)
     if (req.method === 'GET' && name === 'status') return reply(200, actions.status())
-    if (req.method !== 'POST' || !['reload', 'desktop', 'close'].includes(name)) return reply(404)
+    if (req.method !== 'POST' || !['show', 'reload', 'desktop', 'close'].includes(name)) return reply(404)
     try {
       await actions[name]()
       reply(200, actions.status())

@@ -81,6 +81,8 @@ function start() {
       healthy = false
       win.webContents.reloadIgnoringCache()
     },
+    // Come to the front, or open again after `close`.
+    show: () => win ? show() : watch.failed(),
     // Step aside for the desktop underneath, or come back.
     desktop() {
       if (!win) return watch.failed()

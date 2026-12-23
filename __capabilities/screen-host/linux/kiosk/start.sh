@@ -18,6 +18,16 @@ sound || systemctl --user restart pipewire pipewire-pulse wireplumber 2>/dev/nul
 for _ in $(seq 1 20); do sound && break; sleep 1; done
 sound || echo "no sound output after 20s; starting anyway"
 
-unset ELECTRON_RUN_AS_NODE NODE_OPTIONS
+# The launcher: in the menu, for the taskbar, and on the desktop.
 HERE=$(dirname "$0")
-exec "$HERE/electron/electron" "$HERE/terminal"
+ENTRY=dayside-terminal.desktop
+DESKTOP=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
+install -D -m 0644 "$HERE/dayside-terminal.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/dayside-terminal.svg"
+install -D -m 0755 "$HERE/$ENTRY" "$HOME/.local/share/applications/$ENTRY"
+if [ -d "$DESKTOP" ] && install -m 0755 "$HERE/$ENTRY" "$DESKTOP/$ENTRY"; then
+  # Xfce asks before opening an icon that is not marked with its own checksum.
+  gio set -t string "$DESKTOP/$ENTRY" metadata::xfce-exe-checksum "$(sha256sum "$DESKTOP/$ENTRY" | cut -d' ' -f1)" 2>/dev/null || true
+fi
+
+unset ELECTRON_RUN_AS_NODE NODE_OPTIONS
+exec "$HERE/electron/electron"
