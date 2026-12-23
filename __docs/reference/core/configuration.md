@@ -936,7 +936,9 @@ backoff until they land. A write Infisical refuses for good (a 4xx other than
 401/408/429, e.g. an identity not allowed to write that name) is dropped and
 logged `secrets.write.rejected {scope, service, status}` at error and counted in
 `status().rejectedWrites`; a missing `/user_{name}` folder is created once and
-the write retried. SIGTERM waits up to 5 s for writes. A command-line tool that
+the write retried. SIGTERM waits up to 5 s for writes; in the
+container `tools/docker/supervise.sh` passes the signal on and allows 8 s in all.
+A command-line tool that
 saves a token checks `flushSecrets()`'s `{pending}` and exits non-zero if the
 write did not land. Harvesters read user tokens with `getUserAuthFresh`, which
 re-lists that user's folder (at most every 30 s), so a token refreshed by a CLI
