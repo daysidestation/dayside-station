@@ -11,6 +11,9 @@ worked but would have been refused is logged.
 node tools/cli/iam-rollout.mjs warn on      # or: warn off, warn status
 ```
 
+In a Docker install, run it inside the app's container, so it changes the live data:
+`docker exec CONTAINER node tools/cli/iam-rollout.mjs warn off`.
+
 The running server notices within 15 seconds, without a restart. Warnings need no
 pinned release, member list or saved policy.
 
@@ -49,7 +52,7 @@ warnings within a few seconds, so roles can be corrected while warning mode runs
 | `needs_enrolled_device_or_service` | Issue the device or service its credential. |
 | `not_permitted` | A signed-in member lacks the permission. Give it to one of their roles. |
 | `no_rule_for_route` | The route has no reviewed permission. |
-| `no_permission_for_topic` | A live-update topic has no reviewed permission. |
+| `no_permission_for_topic` | A live-update topic has no reviewed permission. Roles and enrollment cannot fix this: the topic needs one in code. |
 | `rules_unavailable` | The rules could not decide, and enforcement would answer 503. |
 
 Entries hold route patterns, permission and role names, a device label and the app.
@@ -58,7 +61,7 @@ They never hold a person's name, an address with its values, a body or a credent
 To see what remains, group by kind in the log store:
 
 ```
-_time:24h event:iam.warning.would_refuse | stats by (data.permission, data.reason, data.caller) count() n | sort by (n desc)
+_time:24h _msg:"iam.warning.would_refuse" | stats by (data.permission, data.reason, data.caller) count() n | sort by (n desc)
 ```
 
 ## When it is safe to turn enforcement on
