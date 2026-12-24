@@ -120,9 +120,10 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   expect(refused.filter(entry => entry.caller === 'screen').map(({ route, reason, device }) => [route, reason, device ?? null])).toEqual([
     ['GET /api/v1/health/day', 'not_open_to_this_screen', 'den']]);
   expect(JSON.stringify(rows)).not.toContain(key);
-  expect(about('WS connect', 'nobody signed in')).toMatchObject({ reason: 'sign_in_required' });
+  expect(about('WS connect', 'nobody signed in')).toMatchObject({ reason: 'sign_in_or_enrolled_device_required' });
   expect(refused.filter(entry => entry.route.startsWith('WS subscribe'))).toEqual([
-    expect.objectContaining({ route: 'WS subscribe device-state', reason: 'no_permission_for_topic' })]);
+    expect.objectContaining({ route: 'WS subscribe device-state', reason: 'sign_in_or_enrolled_device_required' }),
+    expect.objectContaining({ route: 'WS subscribe media', reason: 'sign_in_or_enrolled_device_required' })]);
   expect(rows.filter(entry => ['iam.warning.judge_failed', 'iam.warning.unavailable'].includes(entry.event))).toEqual([]);
   expect(JSON.stringify(rows)).not.toContain('admin"');
 }, 180_000);

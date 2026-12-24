@@ -54,7 +54,7 @@ warnings within a few seconds, so roles can be corrected while warning mode runs
 | `not_open_to_this_screen` | A paired screen asked for something outside its areas. `screenArea` names the area to add. With no area, enforcement will refuse it. |
 | `not_permitted` | A signed-in member lacks the permission. Give it to one of their roles. |
 | `no_rule_for_route` | The route has no reviewed permission. |
-| `no_permission_for_topic` | A live-update topic has no reviewed permission. Roles and enrollment cannot fix this: the topic needs one in code. |
+| `no_permission_for_topic` | A live-update topic has no row in the [topic table](live-updates.md). Roles and enrollment cannot fix this: the topic needs one in code. |
 | `rules_unavailable` | The rules could not decide, and enforcement would answer 503. |
 
 `screenArea` names the [shared screen area](shared-screens.md) that would allow the
