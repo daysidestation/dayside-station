@@ -137,7 +137,7 @@ const taken = async () => { await chosen(); await press('Take the equipment'); a
 async function connected(home) {
   await taken();
   await press('Show the access code');
-  const code = await waitFor(() => { expect(shownCode()).toMatch(/^[a-f0-9]{64}$/); return shownCode(); });
+  const code = await waitFor(() => { expect(shownCode()).toMatch(/^[0-9A-HJKMNP-TV-Z]{8}$/); return shownCode(); });
   const display = await filmingScreen(home, code);
   await step('Film');
   return { code, display };
@@ -198,7 +198,7 @@ it('leads through a whole take, one step at a time', async () => {
   expect(text()).toContain(`http://127.0.0.1:${home.studio.config.displayPort}/`);
   await waitFor(() => expect(startOfMoment()).toHaveAttribute('aria-disabled', 'true'));
   await press('Show the access code');
-  const code = await waitFor(() => { expect(shownCode()).toMatch(/^[a-f0-9]{64}$/); return shownCode(); });
+  const code = await waitFor(() => { expect(shownCode()).toMatch(/^[0-9A-HJKMNP-TV-Z]{8}$/); return shownCode(); });
   const display = await filmingScreen(home, code);
 
   await step('Step 4 of 6. Film');

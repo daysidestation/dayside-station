@@ -48,6 +48,11 @@ export async function publishRecordingRuntimeInputs(recording, { equipmentFile, 
   if (equipment) await publishRecordingEquipment(root, equipment.bytes);
 }
 
+const codeLetters = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** Eight characters a person can read from one screen and type on another. It works once, until the take starts. */
+const createScreenCode = () => Array.from(randomBytes(8), byte => codeLetters[byte % 32]).join('');
+
 export function createRecordingRuntime({ recording, receiverPort, workspaceStorage, readRecordingMetrics, saveWorkout, now, leaseMs }) {
   const root = controlRoot(recording);
   const workspace = createRecordingWorkspace({ storage: workspaceStorage ?? createRecordingWorkspaceFile(root), newId: randomUUID });
@@ -59,7 +64,7 @@ export function createRecordingRuntime({ recording, receiverPort, workspaceStora
   const { acceptRecordingSample, ...operations } = createRecordingGrantRuntime({
     controlRoot: root, workspace, saveWorkout, now, leaseMs,
     receiverPort: receiverPort ?? createReceiverAcquisitionClient(root),
-    display: { createToken: () => randomBytes(32).toString('hex'), readMetrics: readRecordingMetrics },
+    display: { createToken: () => randomBytes(32).toString('hex'), createCode: createScreenCode, readMetrics: readRecordingMetrics },
     withSelectionReadiness(scope, selection, operation) {
       let pinned;
       return operation(options => {

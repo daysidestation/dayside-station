@@ -143,7 +143,7 @@ function ScreenStep({ take, display, code, held, busy, onCode, onHide, onStop })
       {!display.address && <Text size="sm" c="dimmed">If it does not open, use the station’s IP address in place of its name.</Text>}
       {code ? (
         <>
-          <Text size="sm" id="director-code-help">Type this access code there and press Connect display. It has 64 characters without spaces: digits, and letters from a to f. It works once and is shown only now.</Text>
+          <Text size="sm" id="director-code-help">Type this access code there and press Connect display. It works once and is shown only now. Capitals and the space do not matter.</Text>
           <code className="director-code" aria-describedby="director-code-help">{code.match(/.{1,4}/g).map((part, index) => <span key={index}>{part}</span>)}</code>
           <Text size="sm">Waiting for the screen. This page goes on by itself when it has connected.</Text>
           <div className="director-actions">

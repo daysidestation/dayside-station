@@ -30,7 +30,7 @@ Without the block the station creates nothing, touches no file and answers these
 | `GET /api/v1/admin/recording/status` | Signed-in administrator, permission `admin.recording.read` |
 | `POST /api/v1/admin/recording/` + `presentation`, `takes`, `acquire`, `display/bind`, `start`, `renew`, `end`, `handback`, `generation` | Signed-in administrator, permission `admin.recording.write` |
 | `POST /api/v1/recording/control` | The assigned controller, with its token for the current take |
-| `http://<station>:<displayPort>/` | The assigned screen, with its one-use access code |
+| `http://<station>:<displayPort>/` | The assigned screen, with its one-use access code of eight characters |
 
 The two permissions apply where [scoped access](../../../../__docs/reference/iam/permission-matrix.md) is enabled, and no role holds them by default. Every station also checks the stored account on each request. The administrator role the house network can hold without a sign-in is not enough. The routes are declared in [`api.contract.yml`](../api.contract.yml).
 

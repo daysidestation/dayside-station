@@ -104,11 +104,11 @@
 
 // Read from one device and typed on another: groups of four, and one word when it is copied.
 .director-code {
-  max-width: 624px; // eight groups to a line
+  justify-self: start;
   padding: var(--ds-space-lg);
   border: 1px solid var(--ds-border);
-  font-size: 24px;
-  line-height: 1.7;
+  font-size: 40px;
+  line-height: 1.2;
   user-select: all;
 
   span { display: inline-block; margin-right: 0.6em; }

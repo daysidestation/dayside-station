@@ -51,7 +51,7 @@ function recordingMetrics(readMetrics, grant) {
   };
 }
 
-export function createRecordingDisplayRoute({ withGrant, withReadiness, startRecording, createToken, readMetrics, onClose, onDisconnect, now }) {
+export function createRecordingDisplayRoute({ withGrant, withReadiness, startRecording, createToken, createCode = createToken, readMetrics, onClose, onDisconnect, now }) {
   // One current assignment per private runtime. Nothing from this route is
   // published to the ordinary device, browser storage, or casting channels.
   let binding;
@@ -134,7 +134,7 @@ export function createRecordingDisplayRoute({ withGrant, withReadiness, startRec
           entry = {
             instanceId: grant.instanceId, participantId: grant.participantId, generation, takeId, screenId, controllerId, scope, ref, program,
             grantId: grant.id ?? grant.acquisition.grantId,
-            displayToken: createToken(), controllerToken: createToken(), sessionToken: null, deadline: 0, sequence: 0,
+            displayToken: createCode(), controllerToken: createToken(), sessionToken: null, deadline: 0, sequence: 0,
             playback: { elapsedMs: 0, startedAt: null },
           };
           binding = entry;
