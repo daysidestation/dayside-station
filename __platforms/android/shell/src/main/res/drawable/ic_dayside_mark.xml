@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Dayside Station mark (sun over a section of earth), flat, from
      __docs/assets/branding/logo-sun-earth-constructed-D.svg, redrawn here as a vector with the same
-     geometry. 1 unit of the mark is 1.332 dp around the centre of the 108 dp adaptive layer: the mark's
-     radius (25 units, 33.3 dp) stays inside the 36 dp circle every launcher mask keeps, and the ground
+     geometry. 1 unit of the mark is 1.32 dp around the centre of the 108 dp adaptive layer: the mark's
+     radius (25 units, 33 dp) fills the 33 dp circle every launcher mask keeps, and the ground
      behind it is transparent. Regenerate with __docs/assets/branding/construction/export_icons.py. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="54" android:translateY="54" android:scaleX="1.332" android:scaleY="1.332">
+    <group android:translateX="54" android:translateY="54" android:scaleX="1.32" android:scaleY="1.32">
         <!-- The earth below the horizon: blue, light green, deep green. -->
         <path android:pathData="M-24.969,1.25 A25,25 0 0 0 24.969,1.25 Z" android:fillColor="#FF8FCDF4" />
         <path android:pathData="M-19.961,1.25 A20,20 0 0 0 19.961,1.25 Z" android:fillColor="#FF2F8A4E" />
