@@ -14,6 +14,11 @@ interface MediaApi {
         final boolean routeMissing;
         /** Home's reason for a refusal when it gave one (the anchor route's 409 {why}), else "". */
         final String why;
+        /**
+         * Worth sending again later: home was not well (5xx), or it did not accept who was asking (401, 403), which
+         * says nothing about the report itself. Any other 4xx is a refusal of the report: it will never be taken.
+         */
+        boolean later() { return status >= 500 || status == 401 || status == 403; }
         Refused(String route, int status) { this(route, status, false, ""); }
         Refused(String route, int status, boolean routeMissing, String why) {
             super(route + " answered " + status);
