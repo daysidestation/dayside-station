@@ -25,23 +25,25 @@ const admin = (layer) => request(express().use(express.json()).use('/api/v1/admi
 const answers = async (layer) => {
   const http = admin(layer);
   return Promise.all([http.get(`${at}/state`), http.post(`${at}/run`).send({ device: 'strap-popeye', action: 'wear' }), http.post(`${at}/stop`).send({}),
-    http.post(`${at}/fault`).send({ device: 'strap-popeye' })].map(async (call) => (await call).status));
+    http.post(`${at}/next`).send({ run: 'run-1', cue: 0 }), http.post(`${at}/fault`).send({ device: 'strap-popeye' })].map(async (call) => (await call).status));
 };
 
 describe('an ordinary household', () => {
   it.each([[null], ['something else'], ['dayside-demo-seed-v2']])('has no virtual devices and no address for them (marker: %s)', async (marker) => {
     const { layer, eventBus } = make({ marker });
     expect(layer).toBeNull();
-    expect(await answers(layer)).toEqual([404, 404, 404, 404]);
+    expect(await answers(layer)).toEqual([404, 404, 404, 404, 404]);
     expect(eventBus.publishAsClient).not.toHaveBeenCalled();
   });
 
   it('loses them at the next action when the marker goes away', async () => {
     const { layer, dataDir, eventBus } = make({ marker: 'dayside-demo-seed-v1' });
-    expect(await answers(layer)).toEqual([200, 200, 200, 200]);
+    expect(await answers(layer)).toEqual([200, 200, 200, 404, 200]);
     const sent = eventBus.publishAsClient.mock.calls.length;
     writeFileSync(path.join(dataDir, 'demo-seed.marker'), 'a real household');
     expect(layer.hardware.run({ device: 'strap-popeye', action: 'wear' })).toMatchObject({ refused: 'not_available' });
+    expect(layer.hardware.run({ scene: 'family-race' })).toMatchObject({ refused: 'not_available' });
+    expect(layer.hardware.next({ run: 'run-1', cue: 0 })).toMatchObject({ refused: 'not_available' });
     expect(layer.hardware.setFault({ device: 'strap-popeye', fault: 'stale' })).toMatchObject({ refused: 'not_available' });
     expect(eventBus.publishAsClient).toHaveBeenCalledTimes(sent);
   });
@@ -99,8 +101,19 @@ describe('a demo that points at something real', () => {
 it('opens no connection, whatever the devices do', async () => {
   const connect = vi.spyOn(net.Socket.prototype, 'connect');
   const fetch = vi.spyOn(globalThis, 'fetch');
-  const house = await virtualHouse();
+  const steer = vi.fn();
+  const house = await virtualHouse({ screens: () => ({ stateOf: () => ({ online: true, snapshot: { state: 'playing', position: 10, currentItem: { title: 'Summer', duration: 40 } } }), steer }) });
   cleanUp.push(() => house.close());
+  for (const { id, actions } of house.hardware.state().devices) {
+    for (const { id: action, values } of actions) house.hardware.run({ device: id, action, values: Object.fromEntries(values.map((value) => [value.id, value.start ?? value.min])) });
+  }
+  house.clock.pass(16 * 60_000);
+  for (const { id, cues } of house.hardware.state().scenes) {
+    const { id: run } = house.hardware.run({ scene: id }).running.find(({ scene }) => scene === id);
+    for (const cue of cues.keys()) house.hardware.next({ run, cue });
+    house.clock.pass(61 * 60_000);
+  }
+  expect(steer).toHaveBeenCalled();
   for (const { id } of house.hardware.state().sequences) { house.hardware.run({ sequence: id }); house.clock.pass(16 * 60_000); }
   expect(house.of('vibration').length).toBeGreaterThan(0);
   expect(house.of('rider_select').length).toBeGreaterThan(0);

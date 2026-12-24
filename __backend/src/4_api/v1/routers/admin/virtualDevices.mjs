@@ -3,8 +3,9 @@
  *
  * Mounted at /api/v1/admin/virtual-devices, in the demo household only.
  * Everywhere else these addresses answer 404. Every answer is the whole state.
- * - GET  /state  - the devices, the sequences, what is running, what was just done
- * - POST /run    - { device, action, values } or { sequence }
+ * - GET  /state  - the devices, the sequences and scenes, what is running, what was just done
+ * - POST /run    - { device, action, values }, { sequence } or { scene }
+ * - POST /next   - { run, cue } plays the cue that a running scene waits for
  * - POST /stop   - { run } stops one thing, {} stops everything and mends every fault
  * - POST /fault  - { device, fault }, a null fault mends it
  */
@@ -15,6 +16,9 @@ const REFUSALS = {
   unknown_device: [404, 'There is no device with this name.'],
   unknown_action: [400, 'This device cannot do that.'],
   unknown_sequence: [404, 'There is no sequence with this name.'],
+  unknown_scene: [404, 'There is no scene with this name.'],
+  unknown_run: [404, 'This scene is not running any more.'],
+  not_yet: [409, 'This cannot be played yet. Do what the scene says first, then press it again.'],
   unknown_fault: [400, 'This device does not break in that way.'],
   bad_value: [400, 'One of the values is not allowed.'],
   nobody_listens: [409, 'Nothing in the station listens to this device now.'],
@@ -37,11 +41,15 @@ export function createAdminVirtualDevicesRouter({ hardware, checkAuthority }) {
   });
 
   router.get('/state', answer(async () => { await hardware.look(); return hardware.state(); }));
-  router.post('/run', answer(async ({ device, action, values, sequence, visitor }) => {
+  router.post('/run', answer(async ({ device, action, values, sequence, scene, visitor }) => {
     await hardware.look();
     return hardware.run({
-      device: word(device), action: word(action), values: values && typeof values === 'object' ? values : {}, sequence: word(sequence), visitor: word(visitor) ?? null,
+      device: word(device), action: word(action), values: values && typeof values === 'object' ? values : {}, sequence: word(sequence), scene: word(scene), visitor: word(visitor) ?? null,
     });
+  }));
+  router.post('/next', answer(async ({ run, cue, visitor }) => {
+    await hardware.look();
+    return hardware.next({ run: word(run), cue, visitor: word(visitor) ?? null });
   }));
   router.post('/stop', answer(({ run, visitor }) => hardware.stop({ run: run == null ? null : word(run) ?? '', visitor: word(visitor) ?? null })));
   router.post('/fault', answer(({ device, fault, visitor }) => hardware.setFault({

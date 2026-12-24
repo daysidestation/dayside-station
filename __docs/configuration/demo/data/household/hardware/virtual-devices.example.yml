@@ -44,6 +44,14 @@ phrases:
       - D5 G4/0.5 A4/0.5 B4/0.5 C5/0.5 | D5 G4 G4 | E5 C5/0.5 D5/0.5 E5/0.5 F#5/0.5 | G5 G4 G4
       - G3/2 A3 | B3/3 | C4/3 | B3/3
 
+  # The scale of Robin's piano lesson, up and down.
+  - id: g-major-scale
+    name: Scale of G major
+    bpm: 88
+    hands:
+      - G4 A4 B4 C5 | D5 E5 F#5 G5 | F#5 E5 D5 C5 | B4 A4 G4/2
+      - G3/4 | G3/4 | G3/4 | G3/4
+
 # A sequence is a list of steps. `at` is the second it happens, counted from the
 # start; `device` and `action` are the ids that
 # GET /api/v1/admin/virtual-devices/state lists. `action: stop` lets go of one
@@ -96,3 +104,167 @@ sequences:
       - { at: 75, device: bag-sailor-bag, action: spar }
       - { at: 90, device: strap-mickey, action: wear, values: { bpm: 158 } }
       - { at: 135, device: bag-sailor-bag, action: stop }
+
+# A scene is a small film: it begins at one of the Director's moments
+# (content/moments.yml), opens its pages, and then waits for the people in it.
+# Admin, Demo, Director plays it.
+#
+# moment: the id of the moment. pages: `on` says whose screen a page is for.
+# cues, in order. `do` is what the people do now, and `press` is the button that
+#   goes on. When it is pressed, `then` plays: steps as in a sequence, their `at`
+#   counted from that press, or `play` with the id of a sequence. Steps of the cue
+#   before that have not come yet are left out. What a device holds, it goes on
+#   holding until a later cue changes it or the scene is stopped.
+# ends: what there is to see at the end.
+scenes:
+  - id: saturday-jobs-and-pay
+    name: Saturday morning jobs and pay
+    summary: Robin fetches his list, does a job, and is paid when Olive approves it
+    moment: saturday-jobs
+    pages:
+      - { on: Robin's tablet, open: /app/bank/robin }
+      - { on: Olive's phone, open: /admin/economy/waiting }
+    cues:
+      - do: Robin walks up to the card reader in the study with his card.
+        press: Robin taps his card
+        then:
+          - { at: 0, device: cards-study-omr, action: tap, values: { card: '04_de_00_00_00_00_01' } }
+      - do: >-
+          His list for the day comes out of the receipt printer. Virtual devices shows it as a picture.
+          Then he washes the pots, and taps "I did it" next to Wash the pots on his tablet.
+        press: He tapped it
+      - do: On her phone, Olive sees Wash the pots waiting, and presses Approve next to it.
+        press: She approved it
+    ends: Robin's tablet shows 2 more silver. The job is paid once, however often anybody taps.
+
+  - id: robin-piano-practice
+    name: Robin's piano practice
+    summary: He goes on with a lesson, plays its scale himself, and then a tune he knows
+    moment: ordinary-day
+    pages:
+      - { on: The piano's tablet, open: /piano }
+    cues:
+      - do: >-
+          Robin chooses his name at the top right, then Courses, Scales and Chords.
+          "G major, with one sharp" goes on from where he stopped two days ago.
+        press: The lesson is over
+      - do: He leaves the lesson, opens Studio and puts his hands on the keys.
+        press: Robin plays the scale
+        then:
+          - { at: 0, device: piano, action: phrase, values: { phrase: g-major-scale } }
+      - do: He opens Sheet Music, First pieces, Twinkle, Twinkle, which he has learned.
+        press: Robin plays the tune
+        then:
+          - { at: 0, device: piano, action: phrase, values: { phrase: twinkle-twinkle } }
+    ends: The keys light up as he plays, and Courses shows how far he has come.
+
+  - id: family-race
+    name: A family workout with a race
+    summary: Popeye and Robin race on two bikes, and Robin catches up when you say so
+    moment: ordinary-day
+    pages:
+      - { on: The gym screen, open: /fitness/module/cycle_game }
+    cues:
+      - do: Popeye and Robin put on their heart rate straps and sit down on the bikes.
+        press: They get on
+        then:
+          - { at: 0, device: strap-popeye, action: wear, values: { bpm: 96 } }
+          - { at: 0, device: strap-robin, action: wear, values: { bpm: 92 } }
+          - { at: 1, device: buttons-spinach-cycle, action: press, values: { button: 1_single } }
+          - { at: 2, device: buttons-greenwood-bike, action: press, values: { button: 1_single } }
+          - { at: 3, device: bike-spinach-cycle, action: pedal, values: { rpm: 45 } }
+          - { at: 3, device: bike-greenwood-bike, action: pedal, values: { rpm: 45 } }
+      - do: Both faces are on their bikes. Press Start on the gym screen and wait for the green light.
+        press: They race
+        then:
+          - { at: 0, device: bike-spinach-cycle, action: pedal, values: { rpm: 92 } }
+          - { at: 0, device: bike-greenwood-bike, action: pedal, values: { rpm: 88 } }
+          - { at: 10, device: strap-popeye, action: wear, values: { bpm: 138 } }
+          - { at: 10, device: strap-robin, action: wear, values: { bpm: 130 } }
+          - { at: 45, device: strap-popeye, action: wear, values: { bpm: 152 } }
+          - { at: 45, device: strap-robin, action: wear, values: { bpm: 146 } }
+      - do: Popeye leads. Let it go on for as long as the picture is good.
+        press: Robin catches up
+        then:
+          - { at: 0, device: bike-greenwood-bike, action: pedal, values: { rpm: 126 } }
+          - { at: 4, device: bike-spinach-cycle, action: pedal, values: { rpm: 74 } }
+          - { at: 5, device: strap-robin, action: wear, values: { bpm: 172 } }
+      - do: Wait for the finish. The race is over after five minutes at the latest.
+        press: They get off
+        then:
+          - { at: 0, device: bike-spinach-cycle, action: stop }
+          - { at: 0, device: bike-greenwood-bike, action: stop }
+          - { at: 0, device: strap-popeye, action: wear, values: { bpm: 104 } }
+          - { at: 0, device: strap-robin, action: wear, values: { bpm: 112 } }
+    ends: The gym screen shows who won and how both of them rode.
+
+  - id: mickey-worksheet
+    name: Mickey's worksheet
+    summary: Printed, filled in, marked by the reader, and paid
+    moment: worksheet-to-print
+    pages:
+      - { on: The study's screen, open: /app/school }
+      - { on: Mickey's tablet, open: /app/bank/mickey }
+      - { on: The paper printer, open: /admin/virtual-devices }
+    cues:
+      - do: >-
+          Mickey types his code at the study's screen and chooses "Print your worksheet".
+          The code is in the box at the top of this page. The sheet is then at the paper printer.
+        press: It is printed
+      - do: Mickey fills in the answer card, and gets one wrong.
+        press: The reader takes the card
+        then:
+          - { at: 0, device: answer-card-reader, action: feed, values: { answers: one-wrong } }
+    ends: The study's screen says he passed with four of five, and his tablet shows a silver more.
+
+  - id: olives-kitchen
+    name: Olive's kitchen
+    summary: She scans a can, weighs the olives, and finds both in Health
+    moment: ordinary-day
+    pages:
+      - { on: Olive's phone, open: /health }
+    cues:
+      - do: Olive takes a can of spinach from the shelf and holds it to her scanner.
+        press: She scans the can
+        then:
+          - { at: 0, device: scanner-phone-scanner-1, action: food, values: { code: '2000000000114' } }
+      - do: The spinach is in her day. Now she puts a bowl of olives on the kitchen scale.
+        press: The bowl is on the scale
+        then:
+          - { at: 0, device: scale-kitchen-scale, action: weigh, values: { grams: 60 } }
+      - do: The weight waits in Health to be told what it was.
+        press: She takes the bowl away
+        then:
+          - { at: 0, device: scale-kitchen-scale, action: stop }
+      - do: She holds the jar of olives to her scanner.
+        press: She scans the jar
+        then:
+          - { at: 0, device: scanner-phone-scanner-1, action: food, values: { code: '2000000000336' } }
+    ends: Both foods are in Olive's day, and her calories have moved.
+
+  - id: bell-during-a-film
+    name: The bell in the middle of a film
+    summary: Mickey watches, somebody is at the door, and the film goes on where it was
+    moment: episode-paused
+    pages:
+      - { on: The TV, open: /screen/living-room }
+    cues:
+      - do: Mickey chooses Slow Seasons on the TV. Summer goes on from where it stopped.
+        press: The bell rings
+        then:
+          - { at: 0, device: camera-front-door, action: person }
+          - { at: 1, device: camera-front-door, action: ring }
+      - do: The front door shows in a corner of the TV.
+        press: Mickey pauses the film
+        then:
+          - { at: 0, device: living-room-tv, action: pause }
+      - do: He opens the door, and comes back to the sofa.
+        press: The film goes on
+        then:
+          - { at: 0, device: camera-front-door, action: stop }
+          - { at: 0, device: living-room-tv, action: play }
+      - do: Watch for as long as you like.
+        press: Skip to the end
+        then:
+          - { at: 0, device: living-room-tv, action: finish }
+    ends: Summer plays its last seconds, and Autumn is next.
