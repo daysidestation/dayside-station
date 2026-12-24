@@ -105,7 +105,7 @@ Open `/app/school`. It asks for a code, which a learner normally reads off a pri
 
 | Subject | Robin Hood | Mickey Mouse | What opens |
 |---|---|---|---|
-| French | `100004` | `200004` | A five-question quiz on the screen |
+| French | `100004` | `200004` | A five-question quiz on the screen. Robin Hood's was sent back for another try |
 | Shakespeare | `100003` | | A five-question quiz on the screen |
 | Reading | `100005` | `200005` | The learner's books, to log pages |
 | Math | `100001` | `200001` | A worksheet to print |
@@ -113,6 +113,7 @@ Open `/app/school`. It asks for a code, which a learner normally reads off a pri
 
 - In a browser you can also click a subject circle next to a learner's name, without a code.
 - The codes are in a note to each learner, on the teacher's page and on that day's agenda.
+- Two of Robin Hood's quizzes were sent back, and wait for another try on every day. His last French quiz (`100004`) is answered again on the screen, all five questions. The other is a worksheet, `100001` or `100002` depending on the day: a fresh sheet is printed with the questions he missed, and handing it in takes a card reader.
 - Four correct answers out of five pass a quiz. Below that, **Try again** starts the lesson's next attempt.
 - A learner does one lesson a day in each subject, so after a pass the code says it is done until tomorrow.
 - A code can also find nothing to do: Mickey's math waits for a teacher to read one answer, and a finished subject says so.

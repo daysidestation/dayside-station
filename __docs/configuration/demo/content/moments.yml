@@ -45,7 +45,10 @@
   title: A quiz came back
   who: robin-hood
   open: /app/school
-  next: Type Robin Hood's code and try the missed questions again.
+  next: >-
+    Type Robin Hood's code and choose "Answer on the screen". It is his last French quiz,
+    where he missed two of five. Answer all five again; four right is a pass. The
+    teacher's page, /school/teacher, then shows the same try.
   start: quiz
 
 - id: episode-paused

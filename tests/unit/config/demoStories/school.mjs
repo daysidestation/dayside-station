@@ -186,8 +186,29 @@ export function schoolStory(story) {
     expect(await workOf(OTHER)).toEqual(others);
   }, 60_000);
 
-  it('returns a quiz answered on the screen, and takes the retry from the same code', async () => {
+  it('has a returned quiz that is tried again on the screen, for the student and the teacher', async () => {
     const code = codeOf('learner1', 'language');
+    const card = await desk.card(code);
+    expect(card).toMatchObject({ learner: STUDENT, actions: [{ kind: 'retry', label: 'Answer on the screen' }, { kind: 'exit' }] });
+    const lesson = card.context.taxonomy.lesson.id;
+    const [returned] = await workOf(STUDENT, lesson);
+    expect(returned).toMatchObject({ gradedPercent: 60, outcome: { result: 'needs_remediation' } });
+
+    const again = await desk.press(code, 'retry');
+    expect((await desk.takeQuiz(again.effect, ['q1'])).lesson).toMatchObject({ sessionId: again.sessionId, percent: 80, passed: true });
+    await vi.waitFor(async () => expect((await desk.card(code)).sentence).toBe('You already did this today.'), { timeout: 20_000 });
+    expect((await workOf(STUDENT, lesson)).map(({ sessionId, gradedPercent, remediationOf }) => [sessionId, gradedPercent, remediationOf]).sort()).toEqual([
+      [returned.sessionId, 60, null], [again.sessionId, 80, returned.sessionId],
+    ].sort());
+    const { state, scores } = await school.get(`teacher/sessions/${again.sessionId}`);
+    expect(state.remediationOf).toBe(returned.sessionId);
+    expect(scores.effective).toMatchObject({ percent: 80, correctCount: 4, totalCount: 5, missedItemIds: ['q1'] });
+    const row = (await school.get('teacher/day')).learners.find(({ learnerId }) => learnerId === STUDENT);
+    expect(row.sessions.filter(({ sessionId }) => sessionId === again.sessionId)).toMatchObject([{ effectiveScore: { percent: 80 }, outcome: { result: 'passed' }, remediation: { ofSessionId: returned.sessionId } }]);
+  }, 60_000);
+
+  it('returns a quiz answered on the screen, and takes the retry from the same code', async () => {
+    const code = codeOf('learner1', 'arts');
     const opened = await desk.press(code, 'screen');
     expect(opened.outcome).toBe('mount');
     expect((await desk.takeQuiz(opened.effect, ['q1', 'q2'])).lesson).toMatchObject({ percent: 60, passed: false });

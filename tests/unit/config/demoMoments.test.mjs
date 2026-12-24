@@ -64,7 +64,7 @@ describe('what each moment starts from', () => {
   const expected = {
     'popeye-one-ride-short': { ridesThisWeek: 2 },
     'piano-passage-unfinished': { learned: ['passage-1', 'passage-2'], next: 'passage-3' },
-    'quiz-sent-back': { returned: 1, missed: ['q4', 'q5'] },
+    'quiz-sent-back': { returned: 1, missed: ['q2', 'q5'] },
     'saturday-jobs': { status: 'active', jobs: ['kitchen', 'porch', 'boat-shed'], bank: true },
   };
   it.each(Object.keys(expected))('%s is at the same point on every day, on both sides of midnight', (id) => {
@@ -77,8 +77,7 @@ describe('what each moment starts from', () => {
     for (const home of Object.values(homes)) expect(storyAt('episode-paused', home)).toMatchObject({ ready: true, facts: ['finished', 'paused', 'new'] });
   });
   it('gives the code that opens the returned quiz', () => {
-    expect(storyAt('quiz-sent-back', homes.first).hint).toBe('The code is 100002.'); // science meets on Tuesdays
-    expect(storyAt('quiz-sent-back', homes.night).hint).toBe('The code is 100001.'); // and fractions on Wednesdays
+    for (const home of Object.values(homes)) expect(storyAt('quiz-sent-back', home).hint).toBe('The code is 100004.');
   });
   it('refuses a story that has not happened yet: the week\'s rides are on Monday morning', async () => {
     expect(storyAt('popeye-one-ride-short', homes.monday)).toMatchObject({ ready: false, facts: { ridesThisWeek: 0 } });
@@ -109,7 +108,7 @@ const ANOTHER_DAY = [
   [/^users\/[^/]+\/(life\/reviews\/|lifeplan-metrics\.yml$)/, 'summaries of the four weeks'],
   [/^users\/[^/]+\/apps\/piano\/(practice|attempts\/<0>)\/|^users\/[^/]+\/apps\/piano\/video-progress\.yml$/, 'today\'s practice, not yet played after midnight'],
   [/^users\/[^/]+\/(current\/todoist|lifelog\/calendar)\.yml$|^household\/calendar\/calendar\.yml$/, 'what is still to come, by the day of the week'],
-  [/^household\/school\/records\/|^household\/school\/(artifacts|runtime\/review)\/|\/apps\/school\/attempts\//, 'the returned quiz is always from the last lesson'],
+  [/^household\/school\/records\/|^household\/school\/(artifacts|runtime\/review)\/|\/apps\/school\/attempts\//, 'the returned quizzes are always from the last lesson'],
   [/^household\/agendas\/lantern-camp-awards\//, 'the camp awards, always held on the Sunday to come'],
   [/^household\/fitness\/log\/<-1>\//, 'Popeye\'s ride on Sunday evening, told once the week is over'],
   [/\/nutrition\/observations\.yml$/, 'this morning\'s weighing, which waits for its meal'],

@@ -42,15 +42,16 @@ function piano({ dataDir }) {
 
 function quiz({ dataDir }) {
   const { learners } = readContent('school/people');
-  const { id, person, returnedQuiz } = learners.find((learner) => learner.returnedQuiz);
-  const sessions = listOf(path.join(dataDir, 'household/school/records/sessions')).map((file) => reduceSession(readYaml(file).events)).filter(({ learnerId }) => learnerId === person);
+  const { id, person, returnedScreenQuiz } = learners.find((learner) => learner.returnedScreenQuiz);
+  const course = COURSES.find((entry) => entry.id === returnedScreenQuiz.course);
+  const inCourse = ({ unitId }) => course.lessons.some((lesson) => lesson.unitId === unitId);
+  const sessions = listOf(path.join(dataDir, 'household/school/records/sessions')).map((file) => reduceSession(readYaml(file).events)).filter((session) => session.learnerId === person && inCourse(session));
   const tried = new Set(sessions.map(({ remediationOf }) => remediationOf));
   const returned = sessions.filter((session) => session.outcome?.result === 'needs_remediation' && !tried.has(session.sessionId));
   const missed = returned[0]?.missedItemIds;
-  const course = returned[0] && COURSES.find(({ lessons }) => lessons.some(({ unitId }) => unitId === returned[0].unitId));
-  const code = course && readContent('school/codes').find(({ learner }) => learner === id).codes[course.subject];
+  const code = readContent('school/codes').find(({ learner }) => learner === id).codes[course.subject];
   return {
-    facts: { returned: returned.length, missed }, ready: returned.length === 1 && same(missed, returnedQuiz.missed) && Boolean(code),
+    facts: { returned: returned.length, missed }, ready: returned.length === 1 && same(missed, returnedScreenQuiz.missed) && Boolean(code),
     hint: `The code is ${code}.`, otherwise: 'No quiz is waiting for another try.',
   };
 }
