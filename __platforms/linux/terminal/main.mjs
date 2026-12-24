@@ -2,6 +2,7 @@ import { app, BrowserWindow, Menu, session } from 'electron'
 import { control } from './control.mjs'
 import { hold, lock, mayUse, policy, watchdog } from './policy.mjs'
 import { station } from './station.mjs'
+import { carrier, directions, proves, routable, whereabouts } from './address.mjs'
 import { join } from 'node:path'
 
 const env = process.env
@@ -30,6 +31,16 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => { quitting 
 // Electron becomes ready only after this file has loaded, so nothing here may wait for it.
 app.whenReady().then(start).catch(error => { log(error.message); app.exit(1) })
 
+/** Find the station by itself, with DNS as one way among others. */
+async function route(store) {
+  const target = routable(config.start)
+  if (!target) return
+  const where = whereabouts({ host: target.host, installed: env.KIOSK_ADDRESS || null, log,
+    file: join(app.getPath('userData'), 'address.json'), check: proves(target.host, target.port) })
+  const server = await carrier({ ...target, where })
+  await store.setProxy({ mode: 'pac_script', pacScript: directions(target.host, server.address().port) })
+}
+
 function start() {
   Menu.setApplicationMenu(null)
   // Kept between starts: the page stores this display's identity and volume here.
@@ -44,7 +55,9 @@ function start() {
     done({ cancel: details.resourceType === 'mainFrame' && !config.allowed(details.url) }))
 
   const identity = station({ origin: new URL(config.start).origin, file: join(app.getPath('userData'), 'station.json'),
-    setCookie: cookie => store.cookies.set(cookie), log })
+    setCookie: cookie => store.cookies.set(cookie), log,
+    // By the window's own route, so it too works with no DNS.
+    fetch: (url, options) => store.fetch(url, { ...options, credentials: 'omit' }) })
   const secure = config.start.startsWith('https://')
 
   let win = null, shown = true, healthy = false, probing = false
@@ -115,7 +128,8 @@ function start() {
 
   control(env.KIOSK_SOCKET, actions).on('error', error => { log(error.message); app.exit(1) })
   // The page asks for household information as soon as it opens, so sign in first.
-  if (secure) identity.keep().catch(error => log(error.message)).finally(open)
+  if (secure) route(store).catch(error => log('using DNS:', error.message)).then(() => identity.keep())
+    .catch(error => log(error.message)).finally(open)
   else open()
 
   setInterval(() => {

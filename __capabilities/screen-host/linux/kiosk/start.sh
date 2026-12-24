@@ -3,13 +3,15 @@
 # Settings come from /etc/dayside/kiosk.env.
 set -u
 : "${KIOSK_URL:?}"
-HOST=${KIOSK_URL#*://}; HOST=${HOST%%/*}; HOST=${HOST%%:*}
 
 for _ in $(seq 1 100); do xset -q >/dev/null 2>&1 && break; sleep 0.1; done
 xset -q >/dev/null 2>&1 || echo "display is not answering after 10s; continuing"
 xrandr --output "${KIOSK_OUTPUT:-HDMI-1}" --mode "${KIOSK_MODE:-1920x1080}"
 
-until ping -c 1 -W 2 "$HOST" >/dev/null 2>&1; do echo "waiting for $HOST"; sleep 2; done
+# Only the network, never a name: the terminal finds the station with no DNS, and keeps trying.
+network() { ip -4 route show default 2>/dev/null | grep -q .; }
+for _ in $(seq 1 60); do network && break; sleep 1; done
+network || echo "no network after 60s; starting anyway"
 
 # With no sound output at launch, a browser's audio fails and games freeze on a
 # white screen. Restart sound once if needed, then start anyway after 20s.
