@@ -2557,12 +2557,12 @@ and the screen remote.
     album or playlist, or a show with no last episode, plays as a queue; a film as one item. A long press pins it or takes the pin off (`screen-pin`, a
     household favourite scoped to the player; a pinned tile wears a pin).
   - **Other:** the household's own hardware and services, from `GET /api/v1/fleet/status` (the
-    payload's `fleet` op; backend `FleetStatusService`): the home server (uptime), the playback
+    payload's `fleet` op; backend [device registry](../devices/registry.md)): the home server (uptime), the playback
     hub (up while its 3 s status poll succeeds), the kitchen relay (online within 5 min of a
     frame), and the answer-sheet reader, car OBD relay and garage sensor bridge, which send no
     keepalive and so rest at "Last heard 3 h ago" rather than Offline. Each row: its kind's icon,
     its name, Online / Last heard … / Offline · last heard … / Not heard from yet, and a dot in
-    the state's colour. Last-heard is kept in the server's memory, so the pane says since when.
+    the state's colour. The server saves when each was last heard, so a deploy does not forget it.
     Asked when the pane opens and every 20 s while it is shown; the last answer is kept in prefs.
   The icons are Material icons (Apache 2.0) in shell-kit. The list is drawn at once from the last answer
   (prefs `dayside.home`) and refreshed.

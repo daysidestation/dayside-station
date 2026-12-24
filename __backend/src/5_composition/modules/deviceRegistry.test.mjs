@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createFleetStatus } from './fleetMembers.mjs';
+import { createDeviceRegistry } from './deviceRegistry.mjs';
 
 const bus = { onClientMessage() {}, onClientDisconnection() {} };
-const household = (files) => ({ household: { read: (a) => { if (a in files) return files[a]; const e = new Error('nope'); e.code = 'ENOENT'; throw e; } } });
+const household = (files) => ({ household: { write: () => {}, read: (a) => { if (a in files) return files[a]; const e = new Error('nope'); e.code = 'ENOENT'; throw e; } } });
 
-describe('fleet members', () => {
+describe('device registry sources', () => {
   it('splits the machine from the app, counts paired speakers, and finds the e-ink panels and HA readers', async () => {
     const recent = new Date(Date.now() - 3_600_000).toISOString();
-    const fleet = createFleetStatus({
+    const fleet = createDeviceRegistry({
       eventBus: bus,
       playbackHubContainer: { broadcaster: { getLastSnapshot: () => ({ fetchedAt: new Date(), devices: [
         { color: 'green', status_code: 'playing', status: 'Playing' },
@@ -31,9 +31,41 @@ describe('fleet members', () => {
     expect(hub.info.map((i) => i.label)).not.toContain('Yoto lane');
   });
 
+  it('gathers screens, Android apps, phones, speakers and the step mat, one record each', async () => {
+    const readAndroidStatus = vi.fn(async () => ({ summary: { appVersion: '2026.1.1', batteryLevel: 80, plugged: true, storageFree: 1, storageTotal: 4 } }));
+    const fleet = createDeviceRegistry({
+      eventBus: bus, readAndroidStatus, isPhonePresent: () => true,
+      readScreen: (id) => (id === 'den-tv' ? { online: true, lastSeenAt: '2026-01-01T00:00:00.000Z' } : null),
+      playbackHubContainer: { broadcaster: { getLastSnapshot: () => ({ fetchedAt: new Date(), devices: [
+        { color: 'red', status_code: 'absent', status: 'Speaker off or out of range' }, { color: 'blue', status_code: 'playing', status: 'Playing' }] }) } },
+      dataService: household({
+        'hardware/pressure-mats/config': { pressure_mats: { 'sample-mat': {} } },
+        'hardware/device-builds': { targets: { 'wall-tablet': { id: '2026.1.2' } } },
+        'hardware/devices': { devices: {
+          'den-tv': { name: 'Den', type: 'linux-pc', fleet: true }, phone: { type: 'phone', content_control: { provider: 'phone-inbox' } },
+          'wall-tablet': { type: 'android-tablet', content_control: { provider: 'dayside-android' } },
+          'speaker-red': { type: 'speaker', fleet: true }, 'speaker-blue': { type: 'speaker', fleet: true },
+        } },
+      }),
+    });
+    const by = Object.fromEntries((await fleet.devices()).devices.map((d) => [d.id, d]));
+    expect(by['den-tv']).toMatchObject({ connection: { state: 'connected' }, software: { state: 'none' } });
+    expect(by.phone).toMatchObject({ connection: { state: 'connected' }, software: { state: 'unknown' } });
+    expect(by['wall-tablet']).toMatchObject({ software: { state: 'behind', build: { version: '2026.1.1' } },
+      vitals: { batteryPercent: 80, charging: true, diskPercent: 75 } });
+    expect(by['speaker-red']).toMatchObject({ via: 'playback-hub', connection: { state: 'asleep' }, software: { state: 'none' } });
+    expect(by['speaker-blue'].connection.state).toBe('connected');
+    expect(by['sample-mat'].software.state).toBe('unknown');
+    expect(by.app).toBeUndefined();
+    expect(by.server.sources).toEqual(['server', 'app']);
+    await fleet.devices();
+    expect(readAndroidStatus).toHaveBeenCalledTimes(1);
+    expect((await fleet.status()).members.map((m) => m.id)).not.toContain('speaker-blue');
+  });
+
   describe('a board polled over HTTP', () => {
     afterEach(() => vi.unstubAllGlobals());
-    const make = () => createFleetStatus({
+    const make = () => createDeviceRegistry({
       eventBus: bus,
       dataService: household({ 'hardware/fleet': { polled: [
         { id: 'office-ir', name: 'Office IR blaster', health: 'http://board.example/health', via: 'Home Assistant' },

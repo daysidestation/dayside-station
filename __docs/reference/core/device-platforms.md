@@ -104,7 +104,7 @@ The shared `install`, `flash` and `logs` commands need a trusted host that suppl
 | `profiles --platform NAME` | Lists every profile for a platform |
 | `inspect ID` | Resolves a device and explains the selection. Add `--json` for the manifest |
 | `validate ID` | Checks the selection, the platform limits and the toolchain |
-| `build ID --out DIR` | Writes a verified build to a private folder |
+| `build ID --out DIR` | Writes a verified build to a private folder. For a Linux host, `--list FILE` also records it as the newest build in the household's `hardware/device-builds.yml`, which the [device registry](../devices/registry.md) compares each host with |
 | `install ID`, `flash ID`, `logs ID` | Trusted hosts only |
 
 Tell it where the records are:
