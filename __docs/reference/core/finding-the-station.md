@@ -78,6 +78,12 @@ It covers a stopped proxy. Nothing covers a stopped server.
 The shared rules are in [address.mjs](../../../__platforms/linux/terminal/address.mjs) and the mDNS question in
 [announced.mjs](../../../__platforms/linux/terminal/announced.mjs).
 
+## Changing a screen's address
+
+A browser keeps saved settings and game progress apart by address. When a Linux screen moves to another name, set
+`KIOSK_PREVIOUS_URL` to its old start page: the terminal copies what was saved there once, before it opens. The old copy
+stays, so going back is safe. A pairing belongs to one address, so pair the screen again after the move.
+
 ## When a screen cannot find the station
 
 1. Its log names each new place: `station is at <address>:<port>`. With no such line, nothing passed the checks.
