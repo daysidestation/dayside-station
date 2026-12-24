@@ -1,0 +1,56 @@
+# What the demo's virtual devices can play out: Admin, Demo, Devices.
+# The devices themselves come from the household's other settings: a strap or a
+# bike in fitness/config.yml, a mat in hardware/pressure-mats/config.yml.
+#
+# A sequence is a list of steps. `at` is the second it happens, counted from the
+# start; `device` and `action` are the ids that
+# GET /api/v1/admin/virtual-devices/state lists. `action: stop` lets go of one
+# device, and at `seconds` everything in the sequence is let go of.
+sequences:
+  - id: popeye-rides
+    name: Popeye's ride
+    summary: Warm up, a hard effort, cool down
+    place: Gym
+    seconds: 240
+    steps:
+      - { at: 0, device: strap-popeye, action: wear, values: { bpm: 95 } }
+      - { at: 2, device: buttons-spinach-cycle, action: press, values: { button: 1_single } }
+      - { at: 5, device: bike-spinach-cycle, action: pedal, values: { rpm: 60 } }
+      - { at: 45, device: bike-spinach-cycle, action: pedal, values: { rpm: 80 } }
+      - { at: 45, device: strap-popeye, action: wear, values: { bpm: 128 } }
+      - { at: 90, device: bike-spinach-cycle, action: pedal, values: { rpm: 105 } }
+      - { at: 90, device: strap-popeye, action: wear, values: { bpm: 166 } }
+      - { at: 170, device: bike-spinach-cycle, action: pedal, values: { rpm: 60 } }
+      - { at: 170, device: strap-popeye, action: wear, values: { bpm: 118 } }
+      - { at: 215, device: bike-spinach-cycle, action: stop }
+      - { at: 215, device: strap-popeye, action: wear, values: { bpm: 98 } }
+  - id: race-of-two
+    name: Popeye and Robin race
+    summary: Two bikes and two hearts, and Robin passes him near the end
+    place: Gym
+    seconds: 180
+    steps:
+      - { at: 0, device: strap-popeye, action: wear, values: { bpm: 110 } }
+      - { at: 0, device: strap-robin, action: wear, values: { bpm: 105 } }
+      - { at: 1, device: buttons-spinach-cycle, action: press, values: { button: 1_single } }
+      - { at: 2, device: buttons-greenwood-bike, action: press, values: { button: 1_single } }
+      - { at: 5, device: bike-spinach-cycle, action: pedal, values: { rpm: 90 } }
+      - { at: 5, device: bike-greenwood-bike, action: pedal, values: { rpm: 82 } }
+      - { at: 60, device: strap-popeye, action: wear, values: { bpm: 150 } }
+      - { at: 60, device: strap-robin, action: wear, values: { bpm: 142 } }
+      - { at: 120, device: bike-spinach-cycle, action: pedal, values: { rpm: 78 } }
+      - { at: 120, device: bike-greenwood-bike, action: pedal, values: { rpm: 112 } }
+      - { at: 120, device: strap-robin, action: wear, values: { bpm: 172 } }
+  - id: rope-then-bag
+    name: Mickey skips, then boxes
+    summary: A minute of skipping rope, then rounds at the bag
+    place: Gym
+    seconds: 150
+    steps:
+      - { at: 0, device: strap-mickey, action: wear, values: { bpm: 100 } }
+      - { at: 3, device: rope-skipping-rope, action: skip, values: { pace: 110 } }
+      - { at: 30, device: strap-mickey, action: wear, values: { bpm: 145 } }
+      - { at: 65, device: rope-skipping-rope, action: stop }
+      - { at: 75, device: bag-sailor-bag, action: spar }
+      - { at: 90, device: strap-mickey, action: wear, values: { bpm: 158 } }
+      - { at: 135, device: bag-sailor-bag, action: stop }

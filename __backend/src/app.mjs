@@ -329,6 +329,7 @@ import { CONNECTABLE_SERVICES, createServiceConnections } from '#composition/ser
 import { connectionBody } from '#api/v1/routers/admin/integrations.mjs';
 import { createRecordingStation } from '../../__app_modules/wellness/recording/server/composition-station.mjs';
 import { createDemoDirectorRouter } from './5_composition/demoDirector.mjs';
+import { createVirtualHardware } from './5_composition/virtualHardware.mjs';
 import { createAdminRecheck, createStarterLibraryStation, installedStarterLibraryRouter, starterLibrarySettings } from '#composition/starterLibrary.mjs';
 import { createRelayInputPolicy } from '#composition/modules/relayInputs.mjs';
 import { createPressureMatRelay } from '#apps/hardware/pressureMatRelay.mjs';
@@ -2806,8 +2807,18 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     }
     server?.once?.('close', () => { for (const inputs of householdInputs.values()) inputs.close(); });
   }
+  const displayNameOf = id => configService.getUserProfile(id)?.display_name ?? id;
+  // The demo household's virtual devices. Null everywhere else, and then the
+  // adapters below connect to the household's broker as they always do.
+  const virtualHardware = createVirtualHardware({
+    dataDir: configService.getDataDir(), configService, householdId, eventBus, busListens: () => !socketAccess,
+    nameOf: displayNameOf,
+    logger: rootLogger.child({ module: 'virtual-hardware' }),
+  });
+  server?.once?.('close', () => virtualHardware?.close());
   const hardwareAdapters = createHardwareAdapters({
     mqtt: {
+      connect: virtualHardware?.mqttConnect,
       host: legacyMqtt ? mqtt.host || '' : '',
       port: mqtt.port || 1883,
       logsPath: mediaBasePath ? `${mediaBasePath}/logs` : null
@@ -5859,7 +5870,6 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
     sessions: authSessionStore, roles: authConfig?.roles,
   });
-  const displayNameOf = id => configService.getUserProfile(id)?.display_name ?? id;
   // Recording takes: off unless system config has a `recording` block.
   const recordingStation = createRecordingStation({
     config: configService.get('recording'), householdId: configService.getDefaultHouseholdId(), checkAuthority,
@@ -5881,6 +5891,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       nameOf: displayNameOf,
       readTake: recordingStation?.readTake, logger: rootLogger.child({ module: 'demo-director' }),
     }),
+    virtualDevicesRouter: virtualHardware?.createRouter({ checkAuthority }),
     serviceConnections: createServiceConnections({ configService }),
     nfcManager: phoneNfcTagAdmin.manager,
     appSetup: createAppSetup({ configService, householdAdminService, logger: adminApiLogger }),
