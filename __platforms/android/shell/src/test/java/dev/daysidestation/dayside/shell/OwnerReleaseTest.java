@@ -22,7 +22,6 @@ public class OwnerReleaseTest {
         @Override public void clearPreferredHome() throws Exception { call("home"); }
         @Override public void clearLockTaskPackages() throws Exception { call("lockTaskPackages"); }
         @Override public void enableStatusBar() throws Exception { call("statusBar"); }
-        @Override public void enableKeyguard() throws Exception { call("keyguard"); }
         @Override public void stopLockTask() throws Exception { call("stopLockTask"); }
         @Override public boolean hasNativeHome() { return nativeHome; }
         @Override public void disableHomeAlias() throws Exception { call("alias"); }
@@ -44,7 +43,8 @@ public class OwnerReleaseTest {
         JSONObject o = new JSONObject(r.body);
         assertTrue(o.getBoolean("released"));
         // The hold first: a payload that is still running re-applies within seconds otherwise.
-        assertEquals(java.util.Arrays.asList("hold", "home", "lockTaskPackages", "statusBar", "keyguard", "stopLockTask"), d.calls);
+        assertEquals(java.util.Arrays.asList("hold", "home", "lockTaskPackages", "statusBar", "stopLockTask"), d.calls);
+        assertTrue(r.body.contains("keyguard left disabled"));
         assertEquals(5, o.getJSONArray("done").length());
         assertEquals(0, o.getJSONArray("failed").length());
     }

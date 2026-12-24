@@ -54,7 +54,6 @@ public class CrashLoopGuardTest {
             @Override public void clearPreferredHome() { calls.add("home"); }
             @Override public void clearLockTaskPackages() { calls.add("lockTaskPackages"); }
             @Override public void enableStatusBar() { calls.add("statusBar"); }
-            @Override public void enableKeyguard() { calls.add("keyguard"); }
             @Override public void stopLockTask() { calls.add("stopLockTask"); }
             @Override public boolean hasNativeHome() { return true; }
             @Override public void disableHomeAlias() { calls.add("alias"); }

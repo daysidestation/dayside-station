@@ -12,9 +12,8 @@ import org.json.JSONObject;
  * The payload's own release (POST /device-owner/release) undoes every policy. This
  * one undoes what locks a person out of the device: the persistent preferred HOME (and,
  * on a build with the native home, its HOME alias, so the system launcher is the only
- * home again), the lock-task packages, the disabled status bar and keyguard, and lock
- * task itself. On a build with the native home the keyguard stays disabled: that home
- * replaces Android's lock screen, and a release must not bring back a swipe or PIN screen. It also sets the owner hold, so a payload that comes back does not apply
+ * home again), the lock-task packages, the disabled status bar, and lock
+ * task itself. The keyguard stays disabled: a release must not bring back a swipe or PIN screen. It also sets the owner hold, so a payload that comes back does not apply
  * the policy again. User restrictions and hidden packages are the payload's to undo.
  *
  * Android is behind an interface so the order and the reporting are tested on the JVM.
@@ -27,7 +26,6 @@ final class OwnerRelease {
         void clearPreferredHome() throws Exception;
         void clearLockTaskPackages() throws Exception;
         void enableStatusBar() throws Exception;
-        void enableKeyguard() throws Exception;
         /** Ask the kiosk Activity, when there is one, to leave lock task. */
         void stopLockTask() throws Exception;
         /** The build has the native home, whose HOME alias the release switches off. */
@@ -56,8 +54,7 @@ final class OwnerRelease {
             if (device.hasNativeHome()) step(done, failed, "home alias disabled", device::disableHomeAlias);
             step(done, failed, "lock-task packages cleared", device::clearLockTaskPackages);
             step(done, failed, "status bar enabled", device::enableStatusBar);
-            if (device.hasNativeHome()) done.put("keyguard left disabled (the native home is the lock screen)");
-            else step(done, failed, "keyguard enabled", device::enableKeyguard);
+            done.put("keyguard left disabled (a kiosk never shows Android's lock screen)");
             step(done, failed, "lock task stopped", device::stopLockTask);
             ShellLog.note("OWNER", "release (" + why + "): done=" + done + " failed=" + failed);
             JSONObject o = new JSONObject().put("ok", failed.length() == 0).put("released", failed.length() == 0)
