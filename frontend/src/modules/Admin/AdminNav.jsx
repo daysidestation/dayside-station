@@ -30,7 +30,7 @@ export const navSections = [
     label: 'DEMO',
     items: [
       { label: 'Director', icon: IconMovie, to: '/admin/director', demo: true },
-      { label: 'Devices', icon: IconDeviceRemote, to: '/admin/virtual-devices', demo: true },
+      { label: 'Virtual devices', icon: IconDeviceRemote, to: '/admin/virtual-devices', demo: true },
     ],
   },
   {

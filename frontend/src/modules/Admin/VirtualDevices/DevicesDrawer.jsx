@@ -44,7 +44,7 @@ function Drawer({ pathname, onClose }) {
   return (
     <aside ref={panel} className="vd-drawer" aria-label="Devices" tabIndex={-1}>
       <header>
-        <h1>Devices</h1>
+        <h1>Virtual devices</h1>
         <ActionIcon className="ds-touch-target" variant="subtle" onClick={onClose} aria-label="Close"><UiIcon name="close" /></ActionIcon>
       </header>
       {signedOut ? <p>Only somebody who runs the household can use its devices. <a href="/admin/virtual-devices">Sign in as an administrator</a>, then come back.</p>

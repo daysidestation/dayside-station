@@ -1,6 +1,6 @@
 # Virtual devices
 
-In the demo household a person with only a browser can make the house's devices do something. The controls are at **Admin > Demo > Devices** and in the **Devices** drawer beside every app. An ordinary household has neither, nor the API behind them.
+In the demo household a person with only a browser can make the house's devices do something. The controls are at **Admin > Demo > Virtual devices** and in the **Devices** drawer beside every app. An ordinary household has neither, nor the API behind them.
 
 ## How a signal travels
 

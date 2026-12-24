@@ -1,5 +1,5 @@
 # Food scales that report weights to the nutrition log. The demo's scale is
-# virtual: Admin > Demo > Devices puts food on it. The density, container and
+# virtual: Admin > Demo > Virtual devices puts food on it. The density, container and
 # timing settings for scale logging (a `nutribot:` block) are left out: the
 # server's defaults apply until a real scale is tuned.
 #

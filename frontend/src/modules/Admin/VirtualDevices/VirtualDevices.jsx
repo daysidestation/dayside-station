@@ -21,7 +21,7 @@ function DevicesPage() {
   return (
     <Stack gap="lg">
       <div>
-        <div className="ds-page-header"><h1 className="ds-page-title">Devices</h1></div>
+        <div className="ds-page-header"><h1 className="ds-page-title">Virtual devices</h1></div>
         <Text size="sm" c="dimmed">Make any device in the house do something. To watch an app react, open the app and use the Devices button at its edge: the same controls are there.</Text>
       </div>
       {error && <Text size="sm" role="alert">{[401, 403].includes(error.status)

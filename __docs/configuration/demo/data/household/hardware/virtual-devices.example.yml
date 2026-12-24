@@ -1,4 +1,4 @@
-# What the demo's virtual devices can play out: Admin, Demo, Devices.
+# What the demo's virtual devices can play out: Admin, Demo, Virtual devices.
 # The devices themselves come from the household's other settings: a strap or a
 # bike in fitness/config.yml, a mat in hardware/pressure-mats/config.yml, a
 # scanner in hardware/devices.yml, a card in triggers/bindings/nfc.

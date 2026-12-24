@@ -1,5 +1,5 @@
 # Pressure mats (step and stomp sensors used by fitness games). The demo's one
-# mat is a virtual device (Admin, Demo, Devices), so it has no address.
+# mat is a virtual device (Admin, Demo, Virtual devices), so it has no address.
 #
 # A mat is listed by the id its board reports, for example:
 #

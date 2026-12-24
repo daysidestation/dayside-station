@@ -1,7 +1,7 @@
 # Everything the family eats, and what one usual helping holds. Protein, carbs, fat, fiber and
 # sugar are in grams, sodium in milligrams. The numbers are made up and are not advice.
 #
-# barcode: made up, for a food that can be scanned: Admin, Demo, Devices.
+# barcode: made up, for a food that can be scanned: Admin, Demo, Virtual devices.
 # color: green = eat freely, yellow = in good measure, orange = a little goes far.
 # icon: the drawing beside the food, a file in icons/. The other drawings there are for what visitors log.
 
