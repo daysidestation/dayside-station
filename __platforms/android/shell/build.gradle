@@ -329,7 +329,29 @@ androidComponents {
                 new File(assets, 'payload-baked.proof').setText(signed, 'US-ASCII')
             }
         }
-        tasks.matching { it.name == "merge${variantName}Assets" }.configureEach { dependsOn sign }
+        // A full merge every time: the incremental one does not see the proof change, and packs
+        // the previous build's proof beside the new payload.
+        tasks.matching { it.name == "merge${variantName}Assets" }.configureEach {
+            dependsOn sign
+            outputs.upToDateWhen { false }
+        }
+        // An app whose proof names another payload installs, then refuses to start it: a kiosk
+        // left with its lifeline only. Read both back out of the finished APK.
+        tasks.matching { it.name == "package${variantName}" }.configureEach {
+            doLast {
+                outputs.files.files.collectMany { it.isDirectory() ? (it.listFiles() as List) : [it] }
+                        .findAll { it.name.endsWith('.apk') }.each { apk ->
+                    new java.util.zip.ZipFile(apk).withCloseable { zip ->
+                        def read = { name -> zip.getInputStream(zip.getEntry("assets/${name}")).bytes }
+                        def packed = java.security.MessageDigest.getInstance('SHA-256')
+                                .digest(read('payload-baked.jar')).encodeHex().toString()
+                        def named = new String(read('payload-baked.proof'), 'US-ASCII').readLines()[5]
+                        if (packed != named) throw new GradleException("${apk.name}: the payload is ${packed.take(12)} " +
+                                "but its proof names ${named.take(12)}. Run :shell:clean and build again.")
+                    }
+                }
+            }
+        }
         if (variant.buildType == 'debug') {
             gradle.projectsEvaluated {
                 payload.tasks.named("payload${cap}") { dependsOn sign }
