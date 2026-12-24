@@ -237,7 +237,6 @@ public class ShellServerTest {
             @Override public void clearPreferredHome() { calls.add("home"); }
             @Override public void clearLockTaskPackages() { calls.add("lockTaskPackages"); }
             @Override public void enableStatusBar() { calls.add("statusBar"); }
-            @Override public void enableKeyguard() { calls.add("keyguard"); }
             @Override public void stopLockTask() { calls.add("stopLockTask"); }
         };
         loader = null;                                   // the payload is what is broken

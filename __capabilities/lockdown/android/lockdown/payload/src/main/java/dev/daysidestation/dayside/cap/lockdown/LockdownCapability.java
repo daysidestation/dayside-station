@@ -415,6 +415,9 @@ public final class LockdownCapability implements Capability, LockdownControl {
         listenToAccessibility();
         syncHomeKeys();
         refreshFacts();
+        // Held or in app mode too: Android's lock screen is never in the way of a kiosk.
+        String keyguard = owner.keyguardOff();
+        if (keyguard != null) note("keyguard not disabled: " + keyguard);
         applyLocked(locked());
 
         timer = new Timer("dayside-lockdown", true);

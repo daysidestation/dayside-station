@@ -34,7 +34,9 @@ public class OwnerPolicyTest {
         assertEquals(new TreeSet<>(HIDE), device.hidden);
 
         assertNull(policy.release(HIDE));
-        assertEquals("release undid every policy apply set", before, device.state());
+        assertTrue("a release brings back no lock screen", device.keyguardDisabled);
+        device.keyguardDisabled = false;
+        assertEquals("release undid every other policy apply set", before, device.state());
         assertTrue("the persistent preferred HOME is cleared", device.calls.contains("clearPersistentPreferredActivities " + OWN));
     }
 
@@ -46,17 +48,18 @@ public class OwnerPolicyTest {
         policy.apply(LOCK_TASK, HomeAlias.NAME, true, HIDE);
         policy.apply(Collections.singleton(OWN), HomeAlias.NAME, true, HIDE);
         assertNull(policy.release(HIDE));
+        device.keyguardDisabled = false;
         assertEquals(before, device.state());
     }
 
-    @Test public void aReleaseForTheNativeHomeLeavesTheKeyguardDisabled() {
+    @Test public void theKeyguardGoesOffWithoutTheRestOfTheOwnerPolicy() {
         FakeDevicePolicy device = new FakeDevicePolicy();
-        OwnerPolicy policy = new OwnerPolicy(device, OWN);
-        assertNull(policy.apply(LOCK_TASK, null, Collections.singletonList("no_safe_boot"), Collections.<String>emptyList()));
-        assertNull(policy.release(Collections.singletonList("no_safe_boot"), Collections.<String>emptyList(), true));
-        assertTrue(device.keyguardDisabled);
-        assertFalse(device.statusBarDisabled);
-        assertTrue(device.restrictions.isEmpty());
+        assertNull(new OwnerPolicy(device, OWN).keyguardOff());
+        assertEquals(Collections.singletonList("setKeyguardDisabled true"), device.calls);
+        FakeDevicePolicy other = new FakeDevicePolicy();
+        other.owner = false;
+        assertNull(new OwnerPolicy(other, OWN).keyguardOff());
+        assertTrue(other.calls.isEmpty());
     }
 
     @Test public void relaxIsForAnUnlockWindowAndKeepsTheRest() {
@@ -80,15 +83,15 @@ public class OwnerPolicyTest {
 
     @Test public void aReleaseStepThatFailsDoesNotStopTheOthers() {
         FakeDevicePolicy device = new FakeDevicePolicy() {
-            @Override public void setKeyguardDisabled(boolean disabled) {
+            @Override public boolean setStatusBarDisabled(boolean disabled) {
                 if (!disabled) throw new SecurityException("refused");
-                super.setKeyguardDisabled(disabled);
+                return super.setStatusBarDisabled(disabled);
             }
         };
         OwnerPolicy policy = new OwnerPolicy(device, OWN);
         policy.apply(LOCK_TASK, HomeAlias.NAME, true, HIDE);
         String failed = policy.release(HIDE);
-        assertEquals("could not enable the keyguard (SecurityException)", failed);
+        assertEquals("could not enable the status bar (SecurityException)", failed);
         assertTrue("the steps after it still ran", device.restrictions.isEmpty());
         assertTrue(device.hidden.isEmpty());
         assertTrue(device.preferredHome.isEmpty());

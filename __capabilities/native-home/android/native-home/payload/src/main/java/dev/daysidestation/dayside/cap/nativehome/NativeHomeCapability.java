@@ -644,7 +644,7 @@ public final class NativeHomeCapability implements Capability {
         HomeHost h = host;
         if (h != null) h.setLockTask(false);
         if (o == null) return null;
-        String failed = o.isOwner() ? o.release(RESTRICTIONS, RETROARCH, true) : null;
+        String failed = o.isOwner() ? o.release(RESTRICTIONS, RETROARCH) : null;
         lockApplied = false;
         MainThread.post(() -> screen.setUnlocked(true));
         lockError = null;

@@ -864,7 +864,7 @@ device's own launcher.
 **The lock screen.** The home replaces Android's lock screen. Whenever it claims HOME it
 disables the keyguard (`setKeyguardDisabled`), whether or not the lock is on, and nothing
 enables it again: not `POST /device-owner/release`, not the lifeline's `POST /owner/release`
-or the crash-loop guard (on a build with the native home), not commit-confirm. A wake (the
+or the crash-loop guard, not commit-confirm. A wake (the
 power button, or home's `POST /screen {on:true}`) lands on the home with no swipe or PIN
 screen. A small **Screen off** icon in the top corner (`home.screen_off` in UiTelemetry)
 turns the display off (`lockNow`, as device owner). Screen on is the power button or home's
@@ -1180,7 +1180,7 @@ newly installed APK (`lastUpdateTime` changed), so updates sent one after anothe
 it. At 5 starts in a row without such
 a run, a device-owner build runs the same release as the lifeline's `POST /owner/release`
 (the persistent HOME, the HOME alias where the build has the native home, lock-task
-packages, the status bar, the keyguard), sets the owner hold so no payload applies the
+packages, the status bar), sets the owner hold so no payload applies the
 policy again, logs `CRASHLOOP` in the shell log, and starts counting from zero. The
 payload's own rollback (3 starts in 10 minutes on one payload) runs first; the guard is for
 a death the rollback did not end, such as a broken shell. The lifeline's `/status` shows
@@ -1654,7 +1654,7 @@ Served by the shell on `control.lifelinePort`.
 | POST | `/restart` | Stop and start the current payload in place |
 | POST | `/settings/reset` | Stop the payload, delete every stored settings override and its backup, start the payload again (the baked one when none is current) |
 | POST | `/update?url=<apk-url>&sha256=<64 hex>` | Install a new shell APK with no payload: the same checks as the control API's `POST /update` (the `sha256` is required here; this app's package; a `versionCode` at or above the installed one). `200 {state: installing \| awaiting_confirmation, bytes, sha256Verified}`: installing as device owner, which needs no tap. `400` for a missing or malformed `sha256`, `409` for a refused APK or an update already running, `502` when the download failed, `504` when it timed out. As device owner the app is replaced at once and the answer can be lost with the old process: read `versionCode` from `/status` afterwards |
-| POST | `/owner/release` | Where this app is device owner: set the owner hold, clear the persistent home preference and the lock-task packages, enable the status bar and the keyguard, and ask the kiosk Activity to leave lock task. Needs no payload. `409 not_device_owner` elsewhere; `500 release_incomplete` with what failed |
+| POST | `/owner/release` | Where this app is device owner: set the owner hold, clear the persistent home preference and the lock-task packages, enable the status bar, and ask the kiosk Activity to leave lock task. Needs no payload. `409 not_device_owner` elsewhere; `500 release_incomplete` with what failed |
 | GET | `/log` | The tail of the shell's log, as plain text |
 
 Swap, rollback, restart and settings reset are accepted and then run in the background. An
@@ -1722,8 +1722,8 @@ Try these in order. `dd` is the fleet CLI for the device (next section).
 2. **The lifeline answers and the screen is held by lockdown.**
    - `dd lockdown unlock 30` (control port). It relocks by itself.
    - This app is device owner and the payload is broken: `dd lifeline owner-release`.
-     The shell clears the home preference, the lock-task list, the status-bar and
-     keyguard policies and leaves lock task, with no payload involved.
+     The shell clears the home preference, the lock-task list and the status-bar
+     policy, and leaves lock task, with no payload involved.
 3. **Nothing answers on either port.**
    - Is the device on the network at all? Check the router's client list. The
      Portal drops off the network with its display off unless this app holds its
