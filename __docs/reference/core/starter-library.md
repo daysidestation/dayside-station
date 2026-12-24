@@ -2,7 +2,7 @@
 
 Optional packs of reviewed media and lessons that install into a station and then work offline. The code is in `__capabilities/starter-library/`, composed by `__backend/src/5_composition/starterLibrary.mjs`.
 
-A station that configures nothing and has never installed a pack mounts no library routes and does no extra file checks.
+A station that configures nothing and has never installed a pack does no extra file checks. `GET /api/v1/starter-library/items` answers an empty list there; no other library route is mounted.
 
 ## Trust
 

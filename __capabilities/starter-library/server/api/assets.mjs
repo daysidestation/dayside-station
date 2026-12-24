@@ -24,6 +24,13 @@ export function serveStarterAsset(req, res, resource) {
   return res.status(404).json({ code: 'starter_asset_unavailable' });
 }
 
+/** A station without a library: the list is empty, and no item or file exists. */
+export function createEmptyStarterLibraryRouter() {
+  const router = express.Router();
+  router.get('/items', (_req, res) => { res.set('Cache-Control', 'no-store').json({ items: [] }); });
+  return router;
+}
+
 export function createStarterAssetsRouter({ library }) {
   const router = express.Router();
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
