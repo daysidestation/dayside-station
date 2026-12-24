@@ -3,7 +3,7 @@ import { Button, UnstyledButton } from '@mantine/core';
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { useRefreshableRead } from '../../../lib/hooks/useRefreshableRead.js';
 import { useVisibleRefresh } from '../../../lib/hooks/useVisibleRefresh.js';
-import { createAppLogger, EmptyState, ErrorState, LoadingState } from '@/lib/ui';
+import { Callout, createAppLogger, EmptyState, ErrorState, LoadingState } from '@/lib/ui';
 import { ago, byPlace, failedFirst, nextWaiting, RESULTS, isAwake, resultLine, startingWith, tally, waitingLine } from './hardwareCheckModel.js';
 import './HardwareCheck.scss';
 
@@ -97,7 +97,7 @@ export default function HardwareCheck() {
 
   return (
     <div className="hardware-check">
-      {error && <p className="hardware-check__offline" role="status">Station is not answering. Trying again.</p>}
+      {error && <Callout tone="warning" role="status" className="hardware-check__offline">Station is not answering. Trying again.</Callout>}
       {!running && <Plan rooms={rooms} total={checks.length} now={now} start={start} busy={busy} />}
       {current && <Step check={current} room={rooms.find(([place]) => place === current.place)[1]} now={now} answer={answer} busy={busy} />}
       {running && !current && !count.waiting && <Results rooms={rooms} total={checks.length} count={count} choose={choose} start={start} busy={busy} />}
@@ -145,12 +145,16 @@ function Step({ check, room, now, answer, busy }) {
       <p className="hardware-check__place">{check.place}<span>{room.indexOf(check) + 1} of {room.length}</span></p>
       <Strip list={room} current={check} />
       <h1>{check.name}</h1>
-      <p className="hardware-check__do">{check.do}</p>
-      {waiting && check.help && <p className="hardware-check__help">{check.help}</p>}
-      {check.automatic && <Trace state={waiting ? (isAwake(check, now) ? 'awake' : 'waiting') : check.state} />}
-      <p className={check.automatic ? 'hardware-check__signal' : 'hardware-check__ask'} aria-live="polite">
-        {waiting ? waitingLine(check, now) : resultLine(check)}
-      </p>
+      <div className="hardware-check__task">
+        <p className="hardware-check__do">{check.do}</p>
+        {waiting && check.help && <p className="hardware-check__help">{check.help}</p>}
+      </div>
+      {check.automatic ? (
+        <figure className="hardware-check__monitor">
+          <Trace state={waiting ? (isAwake(check, now) ? 'awake' : 'waiting') : check.state} />
+          <figcaption aria-live="polite">{waiting ? waitingLine(check, now) : resultLine(check)}</figcaption>
+        </figure>
+      ) : <p className="hardware-check__ask" aria-live="polite">{waiting ? waitingLine(check, now) : resultLine(check)}</p>}
       {waiting && (
         <div className="hardware-check__answers">
           {!check.automatic && <Button size="lg" onClick={() => answer('passed')} disabled={busy}>Yes</Button>}

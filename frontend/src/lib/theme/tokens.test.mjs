@@ -2,7 +2,7 @@
 import { fileURLToPath } from 'node:url';
 import * as sass from 'sass';
 import { describe, it, expect } from 'vitest';
-import { DS_TOKENS, dsCssVars, dsRootCss } from './tokens.mjs';
+import { DS_TOKENS, darkRamp, dsCssVars, dsRootCss, packForScheme } from './tokens.mjs';
 import { installRootTokens } from './installRootTokens.js';
 import { ADMIN_PACK } from '../../modules/Admin/adminTheme.js';
 import { PACKS } from './packs.mjs';
@@ -93,13 +93,14 @@ describe('DS token contract', () => {
   });
 
   it('keeps app typography in the shared theme pack and emits its CSS token', () => {
-    expect(dsCssVars(PACKS.auto)['--ds-font-family']).toBe(PACKS.auto.fontFamily);
-    expect(createAppTheme(PACKS.auto).fontFamily).toBe(PACKS.auto.fontFamily);
-    expect(createAppTheme(PACKS.home).fontFamily).toBe(PACKS.home.fontFamily);
-    expect(createAppTheme(PACKS.admin).fontFamily).toBe(PACKS.admin.fontFamily);
+    expect(dsCssVars(PACKS.finance)['--ds-font-family']).toBe(PACKS.finance.fontFamily);
+    for (const pack of [null, PACKS.admin, PACKS.health, PACKS.home, PACKS.auto]) {
+      expect(createAppTheme(pack).fontFamily).toBe(DS_TOKENS.fontBody);
+      expect(createAppTheme(pack).headings.fontFamily).toBe(DS_TOKENS.fontHeading);
+      expect(dsCssVars(pack)['--ds-font-family']).toBe(DS_TOKENS.fontBody);
+    }
     expect(createAppTheme(PACKS.admin).fontFamilyMonospace).toBe(PACKS.admin.fontFamilyMonospace);
     expect(createAppTheme(PACKS.admin).headings).toMatchObject(PACKS.admin.headings);
-    expect(dsCssVars(PACKS.health)['--ds-font-family']).toBeUndefined();
     expect(dsCssVars(PACKS.admin)['--ds-font-family-monospace']).toBe(PACKS.admin.fontFamilyMonospace);
   });
 
@@ -115,16 +116,47 @@ describe('DS token contract', () => {
   it('createAppTheme builds a Mantine theme with semantic ramps', () => {
     const theme = createAppTheme(PACKS.health);
     expect(theme.primaryColor).toBe('blue');
+    expect(theme.colors.blue).toEqual(DS_TOKENS.blue);
     expect(theme.colors.surface).toHaveLength(10);
     expect(theme.other.success).toBe(DS_TOKENS.status.success);
   });
+});
+
+const luminance = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+  .map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+
+it('paints Mantine controls from the pack, never from its neutral grey', () => {
+  for (const pack of [null, PACKS.admin, PACKS.health, PACKS.home, PACKS.life, PACKS.school]) {
+    const { dark } = createAppTheme(pack).colors;
+    expect(dark).toEqual(darkRamp({ ...DS_TOKENS.colors, ...pack?.colors }));
+    for (const hex of dark.slice(3, 9)) {
+      expect(parseInt(hex.slice(5, 7), 16), `${pack?.name} ${hex} is not blue`).toBeGreaterThan(parseInt(hex.slice(1, 3), 16));
+    }
+  }
+  for (const pack of [PACKS.finance, PACKS.feed]) expect(createAppTheme(pack).colors.dark).not.toEqual(darkRamp({ ...DS_TOKENS.colors, ...pack.colors }));
+});
+
+it('keeps text readable: 4.5:1 on Admin panels and on the main button', () => {
+  for (const role of ['textHigh', 'textMid', 'textLow']) expect(contrast(PACKS.admin.colors[role], PACKS.admin.colors.surface), role).toBeGreaterThanOrEqual(4.5);
+  for (const shade of [6, 7, 8, 9]) expect(contrast('#ffffff', DS_TOKENS.blue[shade])).toBeGreaterThanOrEqual(4.5);
+});
+
+it('light mode keeps every text and status colour readable on its panels', () => {
+  const { colors, status, accent } = packForScheme(PACKS.admin, 'light');
+  for (const hex of [colors.textHigh, colors.textMid, colors.textLow, accent, ...Object.values(status)]) {
+    expect(contrast(hex, colors.surface), hex).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(packForScheme(PACKS.health, 'light')).toBe(PACKS.health);
+  expect(packForScheme(PACKS.admin, 'dark')).toBe(PACKS.admin);
 });
 
 it('supplies the Admin palette to CSS and keeps both semantic and branded Mantine ramps', () => {
   const theme = createAppTheme(ADMIN_PACK);
   expect(dsCssVars(PACKS.admin)['--ds-border']).toBe('#2A2E3D');
   expect(theme.colors.border[0]).toBe('#2A2E3D');
-  expect(theme.colors['ds-blue'][4]).toBe('#4A7BF7');
+  expect(theme.colors['ds-blue'][4]).toBe('#4a7bf7');
   expect(theme.components.Portal.defaultProps.target).toBe('#admin-portals');
 });
 

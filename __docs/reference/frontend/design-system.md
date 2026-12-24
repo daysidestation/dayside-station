@@ -145,6 +145,37 @@ A day navigator receives calendar keys in `YYYY-MM-DD` form. The shared `addCale
 Use `localDateKey()` to initialize a date field with the browser's current calendar day. Preserve a stored `YYYY-MM-DD` value when displaying it. Convert a timestamp to a local calendar day before using it to prefill a date field. Auto uses these rules for fuel and service records and for fill-ups logged from a drive.
 
 
+## Use of space
+
+Space is earned. An item's size comes from its content and its importance, never from the width of the screen. A form
+where every field is a full-width row hides which fields belong together, turns a few settings into a long scroll, and
+gives no hint of what each field expects.
+
+1. **Size to the longest realistic value.** Names, notes and addresses take a whole line. A number or a room does not.
+2. **A row fills its line.** Short, related fields share one and split it evenly: wrap them in `FieldRow`. They stack
+   when a share gets too narrow. A short field alone on its line stays short; the stylesheet does this for
+   `NumberInput` and `Select` in a `Stack`.
+3. **Buttons and tabs fit their labels.** A button in a `Stack` no longer stretches. Pass `fullWidth` where a full-width
+   target helps, such as the one main action on a phone.
+4. **Saved space has a purpose:** less scrolling, or more useful information in view.
+5. **Tight, not cramped.** Touch targets stay 44px, and the gap between groups stays, because it shows what belongs
+   together.
+
+Test a screen by asking whether someone could see or do more here without scrolling, and whether each item's size tells
+them something. A row that is mostly empty box fails.
+
+## Where text goes
+
+Empty space is not a place to put a sentence. Every piece of text belongs to something you can point at:
+
+- **a control:** its label, or its `description`;
+- **a heading:** one line under it that says what you are looking at;
+- **a `Callout`:** a boxed note with an icon beside the thing it affects, for news, warnings and consequences. At most one
+  per section, and only when it changes what the person would do;
+- **an `EmptyState`:** when the whole area is empty.
+
+If it fits none of these, cut it.
+
 ## Token contract
 
 `frontend/src/lib/theme/tokens.mjs` defines the base roles, motion values and control geometry. App packs in
@@ -183,6 +214,11 @@ The contract reaches consumers through Mantine, scoped CSS or the document root.
   values. A provider's `.ds-root` restates them with its pack applied and wins
   by nesting.
 
+**Mantine's own ramps come from the pack too.** Mantine paints default buttons, tabs, disabled controls and hovers from
+its `dark` and `gray` ramps, which are a neutral grey. `createAppTheme()` replaces them: `darkRamp()` in `tokens.mjs`
+derives `dark` from the pack's seven roles, and `DS_TOKENS.gray` and `DS_TOKENS.blue` are the house ramps. A pack with
+`defaultColorScheme: 'light'` (Finance, Feed) keeps Mantine's, and Media supplies its own.
+
 The base contract carries an `accent` (the blue a surface gets when no pack
 names one); a pack's `accent` replaces it.
 
@@ -192,15 +228,15 @@ therefore live in a shared place, never in whichever app happened to define
 it first:
 
 - **Tokens** belong in `lib/theme/tokens.mjs`.
-- **App typography** belongs in the app's theme pack (`fontFamily` and, when
-  needed, `fontFamilyMonospace` and `headings`). `createAppTheme()` applies
+- **Typography:** Roboto Condensed is the body face (`--ds-font-family`) and Gabarito, the brand face, is for page titles
+  and big headings (`--ds-font-heading`, Mantine `Title` orders 1 to 3). Small headings, labels and buttons stay in the
+  body face. An app with its own faces names them in its theme pack (`fontFamily`, `fontFamilyMonospace`, `headings`). `createAppTheme()` applies
   these settings to Mantine and `dsCssVars()` exposes the family tokens to
-  app SCSS. Home, Admin and Auto use this contract. Keep reading-mode and
+  app SCSS. Keep reading-mode and
   player typography local to Feed and Media, where those choices are part of
   the content or playback experience.
-- **Web fonts used by more than one app** belong in the single font `<link>`
-  in `frontend/index.html`. Roboto Condensed, Inter, IBM Plex Sans and
-  JetBrains Mono are there. A font only one module uses (ArtMode's
+- **Web fonts used by more than one app** belong in `frontend/public/fonts/ui/ui.css`, which `frontend/index.html`
+  links. Gabarito, Roboto Condensed, Inter, IBM Plex Sans and JetBrains Mono are there, served by Station itself. A font only one module uses (ArtMode's
   Garamonds, the clock's Droid Sans Mono, School's Kongtext) stays with that
   module.
 - Admin's palette and typography live in its pack. `frontend/src/modules/Admin/Admin.variables.scss` defines scoped aliases for editors: the Admin-only names are `--admin-*`, and the legacy `--ds-*` aliases stay in `.admin-theme` for the piano admin, fitness config, content-catalog, party-games and chess consumers that still read them. The provider encloses an Admin portal target so controls and dialogs inherit the same colors.
@@ -229,6 +265,19 @@ color: #f85149; /* data-color: over-budget */
 ```
 
 Without the annotation, the same line is a violation.
+
+## Dark and light
+
+Dark is the default. A pack offers light mode by naming a `light` set in `packs.mjs`: an empty object takes the house
+light colours (`DS_TOKENS.light`), and any `colors`, `status` or `accent` in it replaces them. `AppThemeProvider` then
+follows the person's choice, and the same `--ds-*` names carry the light values, so a stylesheet that uses the tokens
+needs no second set of rules. A pack without a `light` set keeps its one look.
+
+The choice (`dark`, `light` or `auto` to match the device) lives in `lib/theme/colorScheme.js`, is kept on that browser,
+and is shared by every app that offers light mode, so a wall screen has its own. Put `ColorSchemeMenu` in an app's header
+to change it. `forceColorScheme` pins one scheme and ignores the choice.
+
+Add a `light` set only after looking at the app's screens in both schemes. Admin offers it today.
 
 ## Packs
 
@@ -305,7 +354,10 @@ Use `frontend/src/lib/ui/index.js` for shared layout, cards and feedback. Import
 | `ToastRegion` / `Toast` | Feedback on something the person just did ("Moved to Lunch", an Undo, a failed send). Out of flow, so it never shifts the page: just above the bottom tabs on mobile, bottom-right on tablet-up; portals into `.ds-root` so it keeps the theme colours. The app owns the state; `Toast` only shows it, so an action's busy state stays live. `autoCloseMs` is for pure information; a toast with an action never auto-closes. Errors are `role="alert"`, the rest `role="status"`. | Anything that arrived on its own schedule and waits on the person (a question, a pending review): give it a reserved slot in the page instead. A section's load failure is an `ErrorState`, not a toast. |
 | `BootSurface` | The one look a page has before its app paints: every gate in the boot path (setup check, route chunk, supervision check, a screen's config and initial action) renders it, so a kiosk shows one continuous surface. `tone="screen"` is black, `tone="app"` the DS background; `fill="parent"` covers a positioned ancestor. `status` is a short line for a slow or faulted boot; `children` replace the spinner (an `ErrorState` with retry). See `__docs/reference/core/screen-framework.md` (Boot surface). | Loading a section inside a painted app: use `LoadingState`. |
 | `LoadingState` / `ErrorState` / `EmptyState` | The only sanctioned way to render an async section's loading, failure, and no-data states. `ErrorState` throws if `onRetry` is missing — a dead-end error with no next step is a spec violation, not a shortcut. | A field-level validation error (that's inline form feedback, not a section state) or a state that isn't loading/error/empty (e.g. a partial/degraded state needs its own explicit UI). |
-| `SectionCard` | A surface panel for one logical group. Use `variant="form"` for an elevated editor panel with a monospace heading and additional padding. Omit the title when a grouped editor already provides labeled fields in its body, as in [Shopping retailers](../../../__app_modules/money/finance/browser/admin/ShoppingConfig.jsx). | A simple list item or dense table row. |
+| `SectionCard` | A surface panel for one logical group. Use `variant="form"` for an elevated editor panel with additional padding. Omit the title when a grouped editor already provides labeled fields in its body, as in [Shopping retailers](../../../__app_modules/money/finance/browser/admin/ShoppingConfig.jsx). | A simple list item or dense table row. |
+| `ColorSchemeMenu` | The dark/light switch for an app's header. | An app whose pack has no `light` set: it would change nothing there. |
+| `FieldRow` | Short, related fields on one line with equal shares (room beside a number, start beside end). They stack when a share would be narrower than `min` (default 9rem). | Long text: a name, a note or an address takes its own line. |
+| `Callout` | A boxed note with an icon beside what it affects. `tone` is `info`, `success`, `warning` or `danger`; `icon` replaces the default; `action` holds one control. | Help for one field (use its `description`), a failed section (`ErrorState`), or feedback on something just done (`Toast`). |
 | `StatCard` | A label + big tabular number, with optional unit, trend, and sparkline. `emphasis` is the one louder variant a screen may use — at most once per screen. | You need more than one emphasized stat on the same screen — pick the single most important number, or the hierarchy collapses. |
 | `Skeleton` | A loading placeholder shaped like the content it stands in for. Mantine-compatible props (`height`, `width`, `radius`, `circle`) for a drop-in swap. Replaces Mantine's own `Skeleton`, which reads as a bright flash on these dark panels. | An indeterminate spinner is more honest than a shaped placeholder (e.g. content whose eventual layout is genuinely unknown). |
 | `DateStepper` | Paging a single day backward/forward with a "Today"/"Yesterday" label and a clamp at `max`. | A date *range* picker or multi-date selection — this is single-day stepping only. |

@@ -50,6 +50,49 @@ html[data-browser-app-viewport] {
   }
 }
 
+// The house text box (theme `inputLook`). The repeated class outranks Mantine's own scheme rule; an
+// error keeps Mantine's red border.
+.ds-well.ds-well.ds-well[data-variant='default'] {
+  --input-bg: var(--mantine-color-background-0);
+  &:not([data-error]) { --input-bd: var(--mantine-color-border-0); }
+}
+
+// Space is earned: a control is as wide as what it holds, not as wide as the page.
+.ds-root {
+  // A stack stretches its children. A button fits its label unless it asks for the full width.
+  .mantine-Stack-root[style*='--stack-align: stretch'] > .mantine-Button-root:not([data-block]) { align-self: flex-start; }
+  // A short value alone on its line stays short. Side by side (FieldRow, Group, grid) it fills its share.
+  .mantine-Stack-root > .mantine-NumberInput-root > .mantine-NumberInput-wrapper { max-width: 10rem; }
+  .mantine-Stack-root > .mantine-Select-root > .mantine-Select-wrapper { max-width: 22rem; }
+}
+
+// Short, related fields share one line and split it evenly. They stack when a share gets too narrow.
+.ds-field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--field-min, 9rem), 100%), 1fr));
+  gap: var(--ds-space-lg);
+  align-items: start;
+}
+
+// News, a warning or a consequence, beside the thing it affects.
+.ds-callout {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-md);
+  padding: var(--ds-space-md) var(--ds-space-lg);
+  border: 1px solid var(--ds-border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ds-text-high) 6%, transparent); // raised a little on any panel
+  color: var(--ds-text-high);
+  line-height: 1.45;
+
+  &__icon { flex: none; display: flex; color: var(--ds-info); }
+  &__body { flex: 1; min-width: 0; }
+  &--success &__icon { color: var(--ds-success); }
+  &--warning &__icon { color: var(--ds-warning); }
+  &--danger &__icon { color: var(--ds-danger); }
+}
+
 .ds-state {
   display: flex;
   flex-direction: column;
@@ -88,7 +131,6 @@ html[data-browser-app-viewport] {
       margin-bottom: var(--ds-space-lg);
 
       > .ds-card__title {
-        font-family: var(--mantine-font-family-monospace, monospace);
         font-size: var(--ds-type-label);
         line-height: 1.55;
         letter-spacing: 0.02em;

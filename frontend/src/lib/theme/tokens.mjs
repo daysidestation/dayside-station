@@ -21,6 +21,16 @@ export const DS_TOKENS = Object.freeze({
     info:    '#58a6ff',
     live:    '#ff6b6b',
   }),
+  // The same roles on a light page. A pack offers light mode by naming a `light` set (packs.mjs).
+  light: Object.freeze({
+    colors: Object.freeze({
+      background: '#ffffff', surface: '#f3f5f9', surfaceAlt: '#ffffff', border: '#cdd3df',
+      textHigh: '#1a2030', textMid: '#566074', textLow: '#667086',
+    }),
+    status: Object.freeze({ success: '#1a7f37', warning: '#8a5a00', danger: '#c62832', info: '#2c62d6', live: '#d1242f' }),
+    skeleton: Object.freeze({ base: 'rgb(26 32 48 / 8%)', sheen: 'rgb(26 32 48 / 3%)' }),
+    accent: '#3563e0',
+  }),
   // Placeholder block and its travelling highlight (Skeleton). Translucent white,
   // so the block reads on any of the app's dark panels.
   // The surface every kiosk screen boots on, before its theme `screen-bg` is known (BootSurface).
@@ -46,14 +56,68 @@ export const DS_TOKENS = Object.freeze({
     spin:   '1100ms',
     easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
   }),
+  // The house faces. Headings are page titles and big headings only; everything else is the body face.
+  fontBody: '"Roboto Condensed", system-ui, sans-serif',
+  fontHeading: 'Gabarito, "Roboto Condensed", system-ui, sans-serif',
   // Monospace stack for code, IDs and tabular figures. A pack's fontFamilyMonospace wins.
   fontMono: '"JetBrains Mono", "Fira Code", monospace',
   // The accent a surface gets when no pack names one (kiosk screens, auth,
   // anything outside an AppThemeProvider). Packs override it.
   accent: '#4a7bf7',
+  // Mantine's own ramps, in the house hues. `blue` drives the main buttons (white text on 6-9 is at
+  // least 4.5:1); `gray` replaces a neutral grey that looks dirty beside the midnight panels.
+  blue: Object.freeze(['#e9effe', '#c9d8fc', '#a4bdf9', '#7c9ef6', '#4a7bf7', '#3f6de8', '#3563e0', '#3563e0', '#2c55c7', '#2347a8']),
+  gray: Object.freeze(['#f7f8fb', '#eef1f6', '#e3e7ef', '#d7dce6', '#cdd3df', '#98a1b3', '#667086', '#566074', '#343c4e', '#1a2030']),
   // Regenerate the Sass projection with node frontend/scripts/generate-browser-breakpoints.mjs.
   breakpoints: Object.freeze({ md: 768, lg: 1200 }),
 });
+
+const channels = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+
+/** `amount` of the way from one hex colour to another. */
+export function mixHex(from, to, amount) {
+  const b = channels(to);
+  return `#${channels(from).map((v, i) => Math.round(v + (b[i] - v) * amount).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * Mantine's `dark` ramp, from a pack's own roles. Mantine paints its default buttons, tabs, disabled
+ * controls and hovers from this ramp; left alone it is a neutral grey that matches no pack.
+ * @param {Object} colors - the seven semantic roles
+ * @returns {string[]} ten steps, text first
+ */
+export function darkRamp({ background, surface, border, textHigh, textMid, textLow }) {
+  return [
+    textHigh,
+    mixHex(textHigh, textMid, 0.5),
+    textMid,
+    textLow,
+    mixHex(border, textLow, 0.14), // borders
+    mixHex(border, textLow, 0.05), // hover, selected tab
+    mixHex(border, surface, 0.17), // default button
+    surface,                       // body, menus
+    background,                    // wells, tab track
+    mixHex(background, '#000000', 0.45),
+  ];
+}
+
+/**
+ * A pack as it looks in one colour scheme: its own values, or its `light` set over the house light roles.
+ * A pack without a `light` set has one look, and is returned as it is.
+ * @param {Object|null} pack
+ * @param {'light'|'dark'} scheme
+ */
+export function packForScheme(pack, scheme) {
+  if (scheme !== 'light' || !pack?.light) return pack;
+  const { light } = DS_TOKENS;
+  return {
+    ...pack,
+    accent: pack.light.accent || light.accent,
+    colors: { ...light.colors, ...pack.light.colors },
+    status: { ...light.status, ...pack.light.status },
+    skeleton: light.skeleton,
+  };
+}
 
 /**
  * Emit the token set as --ds-* CSS custom properties, with pack overrides
@@ -82,11 +146,12 @@ export function dsCssVars(pack = null) {
   vars['--ds-motion-spin'] = DS_TOKENS.motion.spin;
   vars['--ds-motion-easing'] = DS_TOKENS.motion.easing;
   vars['--ds-screen-background'] = DS_TOKENS.screenBackground;
-  vars['--ds-skeleton-base'] = DS_TOKENS.skeleton.base;
-  vars['--ds-skeleton-sheen'] = DS_TOKENS.skeleton.sheen;
+  vars['--ds-skeleton-base'] = (pack?.skeleton || DS_TOKENS.skeleton).base;
+  vars['--ds-skeleton-sheen'] = (pack?.skeleton || DS_TOKENS.skeleton).sheen;
   vars['--ds-accent'] = pack?.accent || DS_TOKENS.accent;
+  vars['--ds-font-heading'] = pack?.headings?.fontFamily || DS_TOKENS.fontHeading;
   vars['--ds-font-mono'] = pack?.fontFamilyMonospace || DS_TOKENS.fontMono;
-  if (pack?.fontFamily) vars['--ds-font-family'] = pack.fontFamily;
+  vars['--ds-font-family'] = pack?.fontFamily || DS_TOKENS.fontBody;
   if (pack?.fontFamilyMonospace) vars['--ds-font-family-monospace'] = pack.fontFamilyMonospace;
   return vars;
 }

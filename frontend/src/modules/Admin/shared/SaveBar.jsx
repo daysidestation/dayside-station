@@ -35,7 +35,7 @@ function SaveBar({ title, dirty, saving, disabled = false, saveDisabled = false,
     >
       <Group gap="xs">
         {typeof title === 'string'
-          ? <Text fw={600} size="lg" ff="var(--ds-font-mono)">{title}</Text>
+          ? <Text fw={600} size="lg" ff="var(--ds-font-heading)">{title}</Text>
           : title}
         {dirty && (
           <Badge color="yellow" variant="light" size="sm">

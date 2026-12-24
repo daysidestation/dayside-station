@@ -155,13 +155,12 @@ function AdminNav({ opened, onDismiss }) {
       {/* Brand */}
       <Box className="ds-nav-brand" py="md" px="md" mb="sm">
         <Text
-          ff="var(--ds-font-mono)"
+          ff="var(--ds-font-heading)"
           fw={600}
-          size="sm"
+          size="lg"
           c="var(--ds-text-high)"
-          style={{ letterSpacing: '0.12em' }}
         >
-          <span style={{ color: 'var(--ds-warning)' }}>&#9679;</span>{' '}DAYSIDE
+          <span style={{ color: 'var(--mantine-color-yellow-5)' }}>&#9679;</span>{' '}Dayside Station
         </Text>
       </Box>
 
@@ -171,7 +170,6 @@ function AdminNav({ opened, onDismiss }) {
             className="ds-nav-section-label"
             size="10px"
             fw={500}
-            ff="var(--ds-font-mono)"
             c="var(--ds-text-low)"
             tt="uppercase"
             px="md"

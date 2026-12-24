@@ -1,27 +1,15 @@
 import { PACKS } from '../../lib/theme/packs.mjs';
-
-const DS_BLUE = [
-  '#e8f0fe', '#c4d7fc', '#9ebcfa', '#789ff7', PACKS.admin.accent, // data-color: Mantine ramp for the admin accent (5th stop is the pack accent)
-  '#3d6be0', '#3360cc', '#2952b3', '#1f4499', '#163680' // data-color: Mantine ramp for the admin accent
-];
-
-/** Every admin text-entry field: one surface and border, so none shows Mantine's grey fill. */
-const inputLook = {
-  defaultProps: { radius: 'sm' },
-  styles: {
-    input: {
-      backgroundColor: 'var(--ds-background)',
-      borderColor: 'var(--ds-border)',
-    },
-  },
-};
+import { DS_TOKENS } from '../../lib/theme/tokens.mjs';
+import { sharedComponents } from '../../lib/theme/createAppTheme.js';
 
 const themeExtras = {
   primaryColor: 'ds-blue',
   defaultRadius: 'sm',
   components: {
     Portal: { defaultProps: { target: '#admin-portals' } },
+    ...sharedComponents,
     Button: {
+      ...sharedComponents.Button,
       defaultProps: { radius: 'sm' },
     },
     Paper: {
@@ -33,13 +21,6 @@ const themeExtras = {
         },
       },
     },
-    TextInput: inputLook,
-    NumberInput: inputLook,
-    Select: inputLook,
-    Autocomplete: inputLook,
-    Textarea: inputLook,
-    TagsInput: inputLook,
-    MultiSelect: inputLook,
     Badge: {
       defaultProps: { radius: 'sm', variant: 'light' },
     },
@@ -57,10 +38,7 @@ const themeExtras = {
     Table: {
       styles: {
         th: {
-          fontFamily: '"JetBrains Mono", monospace',
-          fontSize: '11px',
-          textTransform: 'uppercase',
-          letterSpacing: '0.05em',
+          fontWeight: 500,
           color: 'var(--ds-text-mid)',
         },
       },
@@ -68,4 +46,4 @@ const themeExtras = {
   },
 };
 
-export const ADMIN_PACK = { ...PACKS.admin, colorRamps: { 'ds-blue': DS_BLUE }, themeExtras };
+export const ADMIN_PACK = { ...PACKS.admin, colorRamps: { 'ds-blue': [...DS_TOKENS.blue] }, themeExtras };

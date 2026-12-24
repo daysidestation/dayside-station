@@ -1,7 +1,10 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { afterEach, describe, it, expect } from 'vitest';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { useMantineColorScheme } from '@mantine/core';
 import { AppThemeProvider } from './AppThemeProvider.jsx';
+import { ColorSchemeMenu } from './ColorSchemeMenu.jsx';
+import { setColorSchemePreference } from '../theme/colorScheme.js';
+import { DS_TOKENS } from '../theme/tokens.mjs';
 
 // Reads/flips the color scheme from inside the tree, so the assertions
 // exercise real Mantine color-scheme machinery (MantineProvider's own
@@ -64,4 +67,26 @@ it('renders two scoped packs together with independent accents and shared contro
     expect(root.getPropertyValue('--ds-control-touch-target')).toBe('44px');
     expect(root.getPropertyValue('--ds-surface')).toBeTruthy();
   }
+});
+
+describe('the dark/light choice', () => {
+  afterEach(() => act(() => setColorSchemePreference('dark')));
+  const surface = id => document.getElementById(id).style.getPropertyValue('--ds-surface');
+
+  it('is dark until someone picks light, then every app that offers it follows', async () => {
+    render(<>
+      <AppThemeProvider pack="admin" scopeId="offers"><ColorSchemeMenu /></AppThemeProvider>
+      <AppThemeProvider pack="health" scopeId="one-look"><span>Health</span></AppThemeProvider>
+      <AppThemeProvider pack="admin" scopeId="pinned" forceColorScheme="dark"><span>Pinned</span></AppThemeProvider>
+    </>);
+    const [dark, health] = [surface('offers'), surface('one-look')];
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Light' }));
+    expect(surface('offers')).toBe(DS_TOKENS.light.colors.surface);
+    expect(document.getElementById('offers').dataset.mantineColorScheme).toBe('light');
+    expect(document.documentElement.dataset.mantineColorScheme).toBe('light');
+    expect(surface('one-look')).toBe(health);
+    expect(surface('pinned')).toBe(dark);
+    expect(localStorage.getItem('ds-color-scheme')).toContain('light');
+  });
 });

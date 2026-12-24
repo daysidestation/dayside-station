@@ -12,6 +12,8 @@ RuntimeDirectory=dayside-kiosk
 RuntimeDirectoryMode=0700
 Environment=KIOSK_SOCKET=/run/dayside-kiosk/control.sock
 ExecStart=/bin/bash @RELEASE@/kiosk/start.sh
+# Ask only the app to stop: it crashes when its helper processes are told at the same moment.
+KillMode=mixed
 Restart=always
 RestartSec=3
 

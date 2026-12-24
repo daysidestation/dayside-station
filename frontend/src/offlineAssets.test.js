@@ -20,5 +20,5 @@ it('every face of the interface font is bundled', () => {
     expect(file).toMatch(/^\/fonts\/ui\//);
     expect(existsSync(at('public' + file)), file).toBe(true);
   }
-  for (const family of ['Roboto Condensed', 'Inter', 'IBM Plex Sans', 'JetBrains Mono', 'Cormorant Garamond']) expect(css).toContain(`'${family}'`);
+  for (const family of ['Roboto Condensed', 'Inter', 'IBM Plex Sans', 'JetBrains Mono', 'Cormorant Garamond', 'Gabarito']) expect(css).toContain(`'${family}'`);
 });

@@ -6,9 +6,9 @@
   align-items: stretch;
   gap: 16px;
 
-  h1, h2, p, ul, ol, dl, dd { margin: 0; }
+  h1, h2, p, ul, ol, dl, dd, figure { margin: 0; }
   ul, ol { padding: 0; list-style: none; }
-  h1 { font-size: 3rem; line-height: 1; letter-spacing: -0.02em; color: var(--ds-text-high); }
+  h1 { font-family: var(--ds-font-heading); font-weight: 600; font-size: 2.75rem; line-height: 1; letter-spacing: -0.02em; color: var(--ds-text-high); }
   h2 { font-size: 1rem; font-weight: 400; color: var(--ds-text-mid); }
 }
 
@@ -17,12 +17,23 @@
 .hardware-check__trace {
   width: 100%;
   height: 88px;
-  margin-top: 8px;
   color: var(--ds-text-low);
   path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
   &.is-awake { color: var(--ds-text-high); }
   &.is-passed { color: var(--ds-success); path { stroke-width: 4; } }
 }
+
+// The trace and what it means are one instrument.
+.hardware-check__monitor {
+  border: 1px solid var(--ds-border);
+  border-radius: 6px;
+  background: var(--ds-background);
+  overflow: hidden;
+
+  figcaption { padding: 10px 16px; border-top: 1px solid var(--ds-border); text-align: center; color: var(--ds-text-high); }
+}
+
+.hardware-check__task { display: grid; gap: 4px; }
 
 .hardware-check__place { display: flex; justify-content: space-between; color: var(--ds-text-mid); }
 
@@ -41,8 +52,7 @@
 .hardware-check__do, .hardware-check__ask { font-size: 1.375rem; line-height: 1.35; }
 .hardware-check__do { color: var(--ds-text-high); }
 .hardware-check__ask { color: var(--ds-text-high); margin-top: 16px !important; }
-.hardware-check__help, .hardware-check__signal { color: var(--ds-text-mid); }
-.hardware-check__offline { color: var(--ds-warning); }
+.hardware-check__help { color: var(--ds-text-mid); }
 
 .hardware-check__answers {
   display: flex;
@@ -100,6 +110,7 @@
     align-items: start;
   }
   .hardware-check__offline { grid-column: 1 / -1; }
+  .hardware-check__step > button { align-self: flex-start; }
   .hardware-check__plan { margin-top: 0 !important; max-width: 34rem; }
   .hardware-check__all {
     margin-top: 0;
