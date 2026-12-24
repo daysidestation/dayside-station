@@ -8,7 +8,7 @@ import {contentRequiresCamera} from '../../../../__backend/src/5_composition/pol
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { WakeAndLoadService } from '#apps/devices/services/WakeAndLoadService.mjs';
 import { DeviceStartStatusService } from '#apps/devices/services/DeviceStartStatusService.mjs';
-import { EventBusDeviceTransportGateway } from '#adapters/devices/EventBusDeviceTransportGateway.mjs';
+import { WaitingDeviceGateway } from '../../../_lib/waitingDeviceGateway.mjs';
 import { testApplicationRuntime } from '../../../_lib/applicationRuntime.mjs';
 
 const DEVICE = 'livingroom-tv';
@@ -84,7 +84,7 @@ describe('WakeAndLoadService — cold URL load confirmation', () => {
       ...testApplicationRuntime(),
       deviceService: { get: () => device },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       commandHandlerLivenessService: { isFresh: () => false },
       prewarmService: {
         prewarm: vi.fn().mockResolvedValue({ status: 'ok', token: 'tok', contentId: EPISODE, queueContentIds: [EPISODE, 'plex:266152'] }),
