@@ -6,6 +6,7 @@ import {
 } from '../../../../../__capabilities/screen-host/browser/commands.mjs';
 import { DeviceStatePublisher } from '../../../../../__capabilities/screen-host/browser/publishers.mjs';
 import { usePianoMix } from './usePianoMix.js';
+import { useStage } from './stage/StageContext.js';
 
 let _logger;
 function logger() {
@@ -22,11 +23,15 @@ const NOTHING_PLAYING = Object.freeze({ ok: false, code: 'PLAYBACK_OWNER_UNAVAIL
  *     Seek, stop and speed are NOT taken: a lesson's skip governor and speed gate live in the kiosk's own controls and
  *     a phone must not step round them.
  *   - config volume: the kiosk's media level (the software level of its video/karaoke audio), 0..100 -> 0..1.
+ *   - stage: a card, a score or a song for a live event run from a phone (stage/StageProvider.jsx). Not on the
+ *     advertisement: the contract lists no word for it. A page that is not the tablet returns nothing, so it never acks.
  * No queue edits, no load, no input: the kiosk has no handler for them, so the phone is told so at once.
  *
- * @param {{ setMediaLevel?: (level: number) => void }} deps  read at command time
+ * @param {object} deps
+ * @param {() => ((level: number) => void)|undefined} [deps.getSetMediaLevel]  read at command time
+ * @param {(envelope: object) => object|Promise<object>|undefined} [deps.runStage]
  */
-export function createPianoHandlers({ getSetMediaLevel = () => undefined } = {}) {
+export function createPianoHandlers({ getSetMediaLevel = () => undefined, runStage = () => undefined } = {}) {
   const transport = (envelope, ctx) => {
     const op = ctx.word; // 'play' | 'pause': the Player's own op names
     const pending = getPlayerQueueOpRegistry().dispatchForResult({ op, commandId: envelope.commandId });
@@ -51,6 +56,7 @@ export function createPianoHandlers({ getSetMediaLevel = () => undefined } = {})
     config: { volume },
     input: {},
     load: {},
+    other: { stage: (envelope) => runStage(envelope) },
   };
 }
 
@@ -59,10 +65,15 @@ export const PIANO_CAST_CAPABILITIES = Object.freeze(Object.fromEntries(
   Object.entries(deriveCapabilities(createPianoHandlers())).map(([group, words]) => [group, Object.freeze(words)]),
 ));
 
-export function usePianoCastReceiverOptions({ deviceId, setMediaLevel } = {}) {
+export function usePianoCastReceiverOptions({ deviceId, setMediaLevel, runStage } = {}) {
   const levelRef = useRef(setMediaLevel);
   levelRef.current = setMediaLevel;
-  const handlers = useMemo(() => createPianoHandlers({ getSetMediaLevel: () => levelRef.current }), []);
+  const stageRef = useRef(runStage);
+  stageRef.current = runStage;
+  const handlers = useMemo(() => createPianoHandlers({
+    getSetMediaLevel: () => levelRef.current,
+    runStage: (envelope) => stageRef.current?.(envelope),
+  }), []);
   return useMemo(() => ({
     deviceId,
     handlers,
@@ -82,7 +93,8 @@ export function usePianoCastReceiverOptions({ deviceId, setMediaLevel } = {}) {
  */
 export function PianoCastReceiver({ deviceId }) {
   const { setMediaLevel } = usePianoMix();
-  const options = usePianoCastReceiverOptions({ deviceId, setMediaLevel });
+  const { run: runStage } = useStage();
+  const options = usePianoCastReceiverOptions({ deviceId, setMediaLevel, runStage });
   return <DeviceCommandReceiver {...options} state={<DeviceStatePublisher deviceId={deviceId ?? null} />} />;
 }
 

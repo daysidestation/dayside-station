@@ -23,6 +23,7 @@ export default class PlayerBoundary extends Component {
         componentStack: typeof info?.componentStack === 'string' ? info.componentStack.slice(0, 2000) : null,
       },
     });
+    this.props.onFailed?.();
   }
   render() {
     if (this.state.failed) {

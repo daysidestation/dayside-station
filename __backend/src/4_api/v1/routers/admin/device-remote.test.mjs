@@ -48,6 +48,15 @@ function build(overrides = {}, { authorize = false } = {}) {
 }
 
 describe('Admin device console router', () => {
+  it('passes on who asked for an action', async () => {
+    const performAction = vi.fn(async () => ({ ok: true }));
+    const app = express();
+    app.use(express.json(), (req, _res, next) => { req.user = { sub: 'test-parent' }; next(); });
+    app.use('/devices/:deviceId/console', createAdminDeviceRemoteRouter({ service: { performAction }, logger: {} }));
+    await request(app).post('/devices/tablet/console/actions/kiosk-unlock').send({}).expect(200);
+    expect(performAction).toHaveBeenCalledWith('tablet', 'kiosk-unlock', {}, 'test-parent');
+  });
+
   it('returns status for the merged device parameter', async () => {
     const { app, service } = build();
     const response = await request(app)
@@ -98,7 +107,7 @@ describe('Admin device console router', () => {
       .expect(200);
 
     expect(response.body).toMatchObject({ ok: true, action: 'load-url' });
-    expect(service.performAction).toHaveBeenCalledWith('tablet', 'load-url', { url: 'https://example.test/' });
+    expect(service.performAction).toHaveBeenCalledWith('tablet', 'load-url', { url: 'https://example.test/' }, null);
   });
 
   it('forwards a setting key and its value', async () => {

@@ -43,9 +43,6 @@ public class LockdownCapabilityTest {
         volatile boolean resumed;
         int broughtToFront, lockTaskOn, lockTaskOff, homeAhead, homeCancelled;
         Boolean immersive;
-        TouchObserver touches;
-        String promptTitle;
-        PinCallback prompt;
 
         @Override public boolean attached() { return true; }
         @Override public boolean inForeground() { return resumed; }
@@ -58,8 +55,6 @@ public class LockdownCapabilityTest {
         @Override public void setKeepScreenOn(boolean on) { }
         @Override public void setImmersive(boolean on) { immersive = on; }
         @Override public void setLockTask(boolean on) { if (on) lockTaskOn++; else lockTaskOff++; }
-        @Override public void observeTouches(TouchObserver observer) { touches = observer; }
-        @Override public void promptPin(String title, PinCallback callback) { promptTitle = title; prompt = callback; }
         @Override public void syntheticHomeAhead() { homeAhead++; }
         @Override public void syntheticHomeCancelled() { homeCancelled++; }
         int homeKeys;
@@ -231,8 +226,6 @@ public class LockdownCapabilityTest {
         assertEquals("", core.settings().get("lockdown.allowedApps"));
         assertEquals(0, core.settings().get("lockdown.recallGraceMs"));
         assertEquals(60, core.settings().get("lockdown.maxUnlockMin"));
-        assertEquals(10, core.settings().get("lockdown.pinUnlockMin"));
-        assertEquals("", core.settings().get("lockdown.exitPin"));
         assertEquals(Boolean.TRUE, core.settings().get("lockdown.immersive"));
         assertEquals(Boolean.TRUE, core.settings().get("lockdown.statusBarShield"));
         assertEquals(Boolean.TRUE, core.settings().get("lockdown.selfEnableAccessibility"));
@@ -382,11 +375,9 @@ public class LockdownCapabilityTest {
         assertTrue(s.getString("modeError").contains("not device owner"));
     }
 
-    @Test public void theExitPinIsASecret() throws Exception {
-        core.settings().set("lockdown.exitPin", "2468");
-        String listed = call("GET", "/settings", null).toString();
-        assertFalse(listed.contains("2468"));
-        assertFalse(call("GET", "/lockdown", null).toString().contains("2468"));
+    @Test public void thereIsNoPinToSet() throws Exception {
+        assertFalse(call("GET", "/settings", null).toString().toLowerCase(java.util.Locale.ROOT).contains("pin\""));
+        assertEquals(404, call("POST", "/settings", "{\"key\":\"lockdown.exitPin\",\"value\":\"2468\"}").getInt("_status"));
     }
 
     // ── a real start, over a fake Android context ─────────────────────────────
@@ -410,7 +401,6 @@ public class LockdownCapabilityTest {
         assertEquals("the watcher's timer runs", 1, FakeContext.liveThreads("dayside-lockdown"));
         assertEquals("hears the kiosk window lose focus", busBefore + 1, core.events().subscribers());
         assertEquals("hears window events from the accessibility service", 1, core.accessibility().eventListenerCount());
-        assertNotNull("watches touches for the exit gesture", surface.touches);
         assertEquals("locked: immersive is asked of the kiosk window", Boolean.TRUE, surface.immersive);
         assertTrue(core.services().find(PackageGate.class).ready());
         assertEquals("running", call("GET", "/lockdown", null).getString("watcher"));
@@ -421,7 +411,6 @@ public class LockdownCapabilityTest {
         assertEquals(0, FakeContext.liveThreads("dayside-lockdown"));
         assertEquals(busBefore, core.events().subscribers());
         assertEquals(0, core.accessibility().eventListenerCount());
-        assertNull(surface.touches);
         assertFalse(core.services().find(PackageGate.class).ready());
         assertEquals("stopped", call("GET", "/lockdown", null).getString("watcher"));
         cap.stop();
@@ -514,116 +503,15 @@ public class LockdownCapabilityTest {
         assertFalse(core.services().find(PackageGate.class).ready());
     }
 
-    // ── the exit gesture ──────────────────────────────────────────────────────
-
-    private static void sevenTaps(FakeSurface surface) {
-        for (int i = 0; i < 7; i++) surface.touches.onTouchDown(10, 10, 1280, 800);
-    }
-
-    @Test public void withNoPinTheGestureDoesNothing() throws Exception {
+    @Test public void anUnlockLastsAsLongAsAskedAndNeverPastTheCeiling() throws Exception {
         File dir = tmp.newFolder();
-        FakeSurface surface = startForReal(new FakeContext(dir), dir);
-        sevenTaps(surface);
-        assertNull("no PIN, no prompt: the way out is the API", surface.prompt);
-    }
-
-    @Test public void theGestureAsksForThePinAndOnlyTheRightOneUnlocks() throws Exception {
-        File dir = tmp.newFolder();
-        FakeSurface surface = startForReal(new FakeContext(dir), dir);
-        core.settings().set("lockdown.exitPin", "2468");
-        sevenTaps(surface);
-        assertNotNull(surface.prompt);
-        surface.prompt.onPin("1111");
-        assertTrue(cap.locked());
-        surface.prompt.onPin("2468");
-        assertFalse(cap.locked());
-        long relockAt = call("GET", "/lockdown", null).getLong("relockAtMs");
-        assertTrue("a PIN unlock ends too", relockAt <= System.currentTimeMillis() + HOUR);
-        for (String note : ((FakeShell) core.shell()).notes) {
-            assertFalse("the PIN is never written to the log", note.contains("2468") || note.contains("1111"));
-        }
-    }
-
-    @Test public void aPinUnlockIsShorterThanAnApiUnlock() throws Exception {
-        File dir = tmp.newFolder();
-        FakeSurface surface = startForReal(new FakeContext(dir), dir);
-        core.settings().set("lockdown.exitPin", "2468");
+        startForReal(new FakeContext(dir), dir);
         long before = System.currentTimeMillis();
-        sevenTaps(surface);
-        surface.prompt.onPin("2468");
-        long relockAt = call("GET", "/lockdown", null).getLong("relockAtMs");
-        assertTrue("ten minutes by default, not the hour an API unlock gets",
-                relockAt >= before + 10 * 60_000L && relockAt <= System.currentTimeMillis() + 10 * 60_000L);
-
-        // The API unlock keeps its own length, up to the ceiling.
-        call("POST", "/lockdown/lock", null);
-        long api = call("POST", "/lockdown/unlock", "{\"forMs\":" + (45 * 60_000L) + "}").getLong("relockAtMs");
-        assertTrue(api >= before + 45 * 60_000L);
+        long asked = call("POST", "/lockdown/unlock", "{\"forMs\":" + (45 * 60_000L) + "}").getLong("relockAtMs");
+        assertTrue(asked >= before + 45 * 60_000L && asked <= System.currentTimeMillis() + 45 * 60_000L);
         assertTrue(call("POST", "/lockdown/unlock", null).getLong("relockAtMs") >= before + HOUR);
-    }
-
-    @Test public void thePinUnlockLengthIsASettingHeldToOneToSixtyMinutesAndToTheCeiling() throws Exception {
-        for (String bad : new String[] { "0", "61", "-1" }) {
-            JSONObject refused = call("POST", "/settings", "{\"key\":\"lockdown.pinUnlockMin\",\"value\":" + bad + "}");
-            assertEquals("value " + bad, 400, refused.getInt("_status"));
-            assertEquals("invalid_setting", refused.getString("error"));
-        }
-        File dir = tmp.newFolder();
-        FakeSurface surface = startForReal(new FakeContext(dir), dir);
-        core.settings().set("lockdown.exitPin", "2468");
-        core.settings().set("lockdown.pinUnlockMin", 3);
-        long before = System.currentTimeMillis();
-        sevenTaps(surface);
-        surface.prompt.onPin("2468");
-        long relockAt = call("GET", "/lockdown", null).getLong("relockAtMs");
-        assertTrue(relockAt >= before + 3 * 60_000L && relockAt <= System.currentTimeMillis() + 3 * 60_000L);
-
-        // A PIN unlock never outlasts the ceiling, whatever the two settings say.
-        call("POST", "/lockdown/lock", null);
-        core.settings().set("lockdown.pinUnlockMin", 30);
         core.settings().set("lockdown.maxUnlockMin", 2);
-        sevenTaps(surface);
-        surface.prompt.onPin("2468");
-        assertTrue(call("GET", "/lockdown", null).getLong("relockAtMs") <= System.currentTimeMillis() + 2 * 60_000L);
-    }
-
-    @Test public void fiveWrongPinsLockThePromptOut() throws Exception {
-        File dir = tmp.newFolder();
-        FakeSurface surface = startForReal(new FakeContext(dir), dir);
-        core.settings().set("lockdown.exitPin", "2468");
-        sevenTaps(surface);
-        for (int i = 0; i < ExitGesture.MAX_WRONG; i++) surface.prompt.onPin("0000");
-        surface.prompt.onPin("2468");
-        assertTrue("the right PIN is refused during the lockout", cap.locked());
-    }
-
-    @Test public void thePinLockoutIsLoggedAsAWarningOnceAndNeverWithThePin() throws Exception {
-        File dir = tmp.newFolder();
-        FakeSurface surface = startForReal(new FakeContext(dir), dir);
-        core.settings().set("lockdown.exitPin", "2468135791");
-        final java.util.List<JSONObject> warnings = new java.util.ArrayList<>();
-        core.events().subscribe((topic, detail) -> {
-            if ("lockdown".equals(topic) && "warn".equals(detail.optString("level"))) warnings.add(detail);
-        });
-        sevenTaps(surface);
-        for (int i = 0; i < ExitGesture.MAX_WRONG - 1; i++) surface.prompt.onPin("0000111122");
-        assertTrue("four wrong PINs are not a lockout", warnings.isEmpty());
-        surface.prompt.onPin("0000111122");
-        assertEquals(1, warnings.size());
-        assertEquals("lockdown.pin.lockout", warnings.get(0).getString("event"));
-        JSONObject data = warnings.get(0).getJSONObject("data");
-        assertEquals(ExitGesture.MAX_WRONG, data.getInt("wrongAttempts"));
-        assertTrue(data.getLong("untilMs") > System.currentTimeMillis());
-        surface.prompt.onPin("2468135791");           // refused: locked out
-        surface.prompt.onPin("0000111122");
-        assertEquals("attempts during the lockout add no second warning", 1, warnings.size());
-
-        String events = call("GET", "/log", null).getJSONArray("events").toString();
-        assertTrue("the lockout is in the event log", events.contains("lockdown.pin.lockout"));
-        // Ten digits each: the log holds clock times in milliseconds, and a four-digit
-        // PIN turns up inside one of those by chance about once in a few hundred runs.
-        String everything = events + warnings + ((FakeShell) core.shell()).notes;
-        assertFalse("neither the PIN nor what was typed is logged", everything.contains("2468135791") || everything.contains("0000111122"));
+        assertTrue(call("POST", "/lockdown/unlock", null).getLong("relockAtMs") <= System.currentTimeMillis() + 2 * 60_000L);
     }
 
     // ── the package gate (lease-gate) ─────────────────────────────────────────
@@ -932,7 +820,6 @@ public class LockdownCapabilityTest {
     @Test public void turningLockdownOffInOwnerModeLeavesLockTaskAndGivesTheStatusBarBack() throws Exception {
         FakeDevicePolicy policy = new FakeDevicePolicy();
         realPolicy = policy;
-        realOverrides.put("lockdown.exitPin", "4711");
         File dir = tmp.newFolder();
         FakeSurface surface = startForReal(new FakeContext(dir), dir);
         assertEquals("owner", call("GET", "/lockdown", null).getString("mode"));
@@ -946,30 +833,20 @@ public class LockdownCapabilityTest {
         assertTrue(policy.lockTaskPackages.isEmpty());
     }
 
-    @Test public void ownerModeDoesNotLockWithoutAnExitPinAndSaysWhy() throws Exception {
+    @Test public void anOwnerLocksFullyWithNoPinAndAnApiUnlockLetsGo() throws Exception {
         FakeDevicePolicy policy = new FakeDevicePolicy();
         realPolicy = policy;
         File dir = tmp.newFolder();
         FakeSurface surface = startForReal(new FakeContext(dir), dir);
-        JSONObject status = call("GET", "/lockdown", null);
-        assertEquals("owner", status.getString("mode"));
-        assertTrue(status.getString("ownerRefused"), status.getString("ownerRefused").contains("lockdown.exitPin"));
-        assertEquals("no lock task", 0, surface.lockTaskOn);
-        assertFalse(policy.statusBarDisabled);
-        assertTrue("nothing is on the lock-task list: " + policy.calls, policy.lockTaskPackages.isEmpty());
-        assertFalse(policy.keyguardDisabled);
-        assertTrue(((FakeShell) core.shell()).notes.toString().contains("lockdown.exitPin is empty"));
-        assertTrue("lockdown itself still holds, in app mode's way", status.getBoolean("locked"));
-        assertEquals(Boolean.TRUE, surface.immersive);
-
-        // Setting the PIN is applied at once.
-        // Ten digits, so a clock time in an answer cannot contain it by chance.
-        core.settings().set("lockdown.exitPin", "4711047110");
-        assertTrue(policy.statusBarDisabled);
+        assertEquals("owner", call("GET", "/lockdown", null).getString("mode"));
         assertEquals(1, surface.lockTaskOn);
-        assertFalse(call("GET", "/lockdown", null).has("ownerRefused"));
-        assertFalse("the PIN is never in an answer or a log line", call("GET", "/lockdown", null).toString().contains("4711047110"));
-        assertFalse(((FakeShell) core.shell()).notes.toString().contains("4711047110"));
+        assertTrue(policy.statusBarDisabled);
+        assertTrue(policy.lockTaskPackages.contains(OWN));
+
+        assertEquals(200, call("POST", "/lockdown/unlock", null).getInt("_status"));
+        assertEquals(1, surface.lockTaskOff);
+        assertFalse(policy.statusBarDisabled);
+        assertTrue(policy.lockTaskPackages.isEmpty());
     }
 
     // ── releasing and transferring device ownership ──────────────────────────
@@ -993,11 +870,10 @@ public class LockdownCapabilityTest {
         return holder().resumeOwnerPolicy();
     }
 
-    /** Owner mode, locked, with an exit PIN, the HOME alias enabled and the Portal's hide list. */
+    /** Owner mode, locked, the HOME alias enabled and the Portal's hide list. */
     private FakeDevicePolicy lockedAsOwner(File dir) throws Exception {
         FakeDevicePolicy policy = new FakeDevicePolicy();
         realPolicy = policy;
-        realOverrides.put("lockdown.exitPin", "4711");
         realDefaults = new JSONObject("{\"lockdown.ownerRestrictions\":true,\"lockdown.ownerHidePackages\":\"com.android.chrome,com.android.systemui\"}");
         FakeAlias alias = new FakeAlias();
         alias.state = HomeAlias.ENABLED;

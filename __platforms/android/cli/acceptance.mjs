@@ -694,8 +694,8 @@ export function buildChecks(deviceFile, opts = {}) {
   add('keys.sleep-wake', 'the double volume-down sleep and wake gesture', async ({ state }) => manual(
     `Press volume-down twice quickly: the screen goes off. Press again: it comes on.${settingOn(state, 'keys.screenToggleEnabled') ? '' : ' [keys.screenToggleEnabled is off: set it first if the gesture is wanted]'}`,
   ), has('volume-keys'));
-  add('touch.page', 'touch works on the page and the exit gesture raises the PIN prompt', async () => manual(
-    'Tap through the page: buttons respond. Seven quick taps top-left: the PIN prompt (only with lockdown.exitPin set).',
+  add('touch.page', 'touch works on the page', async () => manual(
+    'Tap through the page: buttons respond. Seven quick taps top-left do nothing special.',
   ), kiosk && id !== 'shield');
   add('keys.remote', 'remote keys reach the page', async () => manual(
     'D-pad, select, back, play/pause on the menu: the D-pad moves the focus, select opens, Back steps back, play/pause toggles playback.',

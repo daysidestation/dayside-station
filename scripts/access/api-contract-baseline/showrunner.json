@@ -1,0 +1,34 @@
+[
+  {
+    "id": "showrunner.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.showrunner","channel":"http","operation":"GET /api/v1/showrunner","variant":"","operationId":"showrunner.shows.get"},
+      {"surfaceId":"http.showrunner","channel":"http","operation":"HEAD /api/v1/showrunner","variant":"","operationId":"showrunner.shows.head"},
+      {"surfaceId":"http.showrunner","channel":"http","operation":"GET /api/v1/showrunner/live","variant":"","operationId":"showrunner.live.get"},
+      {"surfaceId":"http.showrunner","channel":"http","operation":"HEAD /api/v1/showrunner/live","variant":"","operationId":"showrunner.live.head"}
+    ],
+    "sensitive": false,
+    "effects": ["read"],
+    "serviceId": "showrunner",
+    "authority": null
+  },
+  {
+    "id": "showrunner.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": ["admin","owner"],
+    "operations": [
+      {"surfaceId":"http.showrunner","channel":"http","operation":"POST /api/v1/showrunner/open","variant":"","operationId":"showrunner.open.post"},
+      {"surfaceId":"http.showrunner","channel":"http","operation":"POST /api/v1/showrunner/scene","variant":"","operationId":"showrunner.scene.post"},
+      {"surfaceId":"http.showrunner","channel":"http","operation":"POST /api/v1/showrunner/trigger","variant":"","operationId":"showrunner.trigger.post"},
+      {"surfaceId":"http.showrunner","channel":"http","operation":"POST /api/v1/showrunner/control","variant":"","operationId":"showrunner.control.post"}
+    ],
+    "sensitive": false,
+    "effects": ["read","write","execute"],
+    "serviceId": "showrunner",
+    "authority": null
+  }
+]

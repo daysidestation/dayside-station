@@ -10,6 +10,7 @@ import {
   isSystemAction,
   isInputAction,
   isInputDirection,
+  isStageAction,
   isRepeatMode,
   isFitMode,
   TRANSPORT_INTENTS,
@@ -280,6 +281,23 @@ function validateCommandParams(command, params, errors) {
     if (p.action !== 'navigate' && p.direction !== undefined) {
       errors.push('params.direction: only navigate takes a direction');
     }
+    return;
+  }
+
+  if (command === 'stage') {
+    if (!isStageAction(p.action)) {
+      errors.push('params.action: required stage action (rest, up-next, applause, score, karaoke)');
+      return;
+    }
+    if (p.action !== 'rest' && !isStr(p.userId)) errors.push(`params.userId: required for action "${p.action}"`);
+    if ((p.action === 'score' || p.action === 'karaoke') && !isStr(p.contentId)) {
+      errors.push(`params.contentId: required for action "${p.action}"`);
+    }
+    if (p.play !== undefined && p.play !== 'perform') errors.push('params.play: must be "perform" when present');
+    for (const key of ['title', 'piece']) {
+      if (p[key] !== undefined && typeof p[key] !== 'string') errors.push(`params.${key}: must be a string when present`);
+    }
+    if (p.askParent !== undefined && !isBool(p.askParent)) errors.push('params.askParent: must be a boolean when present');
     return;
   }
 

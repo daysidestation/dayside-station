@@ -66,8 +66,6 @@ public class DebugToolsCapabilityTest {
         @Override public void setKeepScreenOn(boolean on) { }
         @Override public void setImmersive(boolean on) { }
         @Override public void setLockTask(boolean on) { }
-        @Override public void observeTouches(TouchObserver observer) { }
-        @Override public void promptPin(String title, PinCallback callback) { }
     }
 
     private static final class FakeSpeech implements DebugToolsCapability.Speech {
