@@ -72,7 +72,7 @@ it('runs the speaker hub in the device account and leaves its tests out', async 
 
 it('packages selected files only and notices a change', async ctx => {
   const { dir, m, adapter, path } = build(ctx, ['hid-input/keypad'])
-  expect(readdirSync(join(dir, 'release')).sort()).toEqual(['dayside-device.py', 'keypad', 'selection.json', 'units', 'station'])
+  expect(readdirSync(join(dir, 'release')).sort()).toEqual(['dayside-device.py', 'keypad', 'selection.json', 'station', 'units'])
   expect((await adapter.inspectArtifact(path)).modules).toEqual(m.modules.map(x => x.id))
   writeFileSync(join(dir, 'release/keypad/keypad.py'), 'changed')
   expect(() => adapter.inspectArtifact(adapter.compile(dir))).toThrow('Invalid packaged file')
