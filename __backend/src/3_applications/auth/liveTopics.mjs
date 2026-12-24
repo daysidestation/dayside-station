@@ -132,3 +132,77 @@ export function liveTopicRefusal(topic, { screen = null, member = null } = {}) {
   if (hears.includes('every') || hears.some(area => screen.areas.includes(area))) return null;
   return hears.includes('own') && row.id === screen.id ? null : 'not_open_to_this_screen';
 }
+
+/**
+ * Who may send each message to the server. A message is known by its `source` when a
+ * sensor or relay names itself, otherwise by its topic or type. The words are those of
+ * `hears`, with these differences: an area needs the right to act there, `own` means a
+ * message about the screen itself, and `service` means a sensor program or relay with a
+ * credential of its own.
+ */
+const sender = by => Object.freeze([].concat(by));
+const service = sender('service');
+
+export const LIVE_SOURCES = Object.freeze({
+  fitness: service, piano: service, 'food-scale-relay': service, 'kitchen-relay': service, 'barcode-relay': service,
+  'omr-relay': service, 'obd-relay': service, 'ir-relay': service, 'pressure-mat-relay': service, 'mat-relay': service, 'ble-relay': service, 'playback-hub': service,
+  'fitness-simulator': sender('fitness'), 'playback-logger': sender('every'),
+});
+
+export const LIVE_SENDS = Object.freeze({
+  // A page's own logs, and what it is showing.
+  logging: sender('every'),
+  playback_state: sender('every'),
+  'screen.presence': sender('own'),
+  'device-state': sender('own'),
+  'device-ack': sender('own'),
+  'command-handler-presence': sender('own'),
+  'display.power.result': sender('own'),
+  'kiosk.launch.result': sender('own'),
+  homeline: sender('own'),
+  // One connection or call, which the bus checks itself.
+  'client-control': sender('connection'),
+  'client-ack': sender('connection'),
+  'homeline-call': sender('connection'),
+  'homeline-authorize': sender('connection'),
+  'push.hello': sender('connection'),
+  'push.ack': sender('connection'),
+  // Control
+  'media:command': sender('media'),
+  'kiosk.launch': sender('parent'),
+  pose_log: sender('fitness'),
+  'bt.inventory.request': sender('fitness'),
+  'bt.scan.request': sender('fitness'),
+  'bt.pair.request': sender('fitness'),
+  'bt.remove': sender('fitness'),
+  // Answers and readings from a sensor program.
+  bt_inventory: service, 'bt.pair.progress': service, 'bt.remove.result': service, 'bt.scan.progress': service,
+  'bt.remote.key': service, 'fitness.transport.health': service, 'biometric.scan': service,
+  'fitness.unlock.result': service, 'fitness.enroll.progress': service, 'fitness.enroll.result': service,
+  'fitness.fingerprint.delete.result': service, 'fitness.fingerprint.quality.result': service,
+});
+
+/** What a client message is, for the table and the log: its name, and who may send it. */
+export function liveSend(message) {
+  const known = (table, name) => typeof name === 'string' && Object.hasOwn(table, name) ? { name, by: table[name] } : null;
+  const { source, topic, type } = message ?? {};
+  const family = typeof topic === 'string' ? topic.split(':')[0] : undefined;
+  return known(LIVE_SOURCES, source) ?? known(LIVE_SENDS, topic) ?? known(LIVE_SENDS, family) ?? known(LIVE_SENDS, type)
+    ?? { name: [family, type, source].find(name => typeof name === 'string' && name) ?? 'other', by: null };
+}
+
+/** Whether a caller could send this message, answered as `liveTopicRefusal` answers. */
+export function liveSendRefusal(message, { screen = null, member = null } = {}) {
+  const { by } = liveSend(message);
+  if (!by) return 'no_permission_for_topic';
+  if (by.includes('service')) return 'needs_enrolled_device_or_service';
+  if (!screen && !member) return 'sign_in_or_enrolled_device_required';
+  if (by.includes('connection')) return 'unchecked';
+  if (member) return by.includes('parent') && !member.roles.some(role => PARENTS.includes(role)) ? 'not_permitted' : null;
+  if (by.includes('every') || by.some(area => screen.acts.includes(area))) return null;
+  if (!by.includes('own')) return 'not_open_to_this_screen';
+  // Every name in the message must be the screen itself, so one cannot hide behind another.
+  const topicId = typeof message.topic === 'string' && message.topic.includes(':') ? message.topic.slice(message.topic.indexOf(':') + 1) : undefined;
+  const names = [message.deviceId, topicId].filter(name => name !== undefined);
+  return names.length > 0 && names.every(name => name === screen.id) ? null : 'not_open_to_this_screen';
+}

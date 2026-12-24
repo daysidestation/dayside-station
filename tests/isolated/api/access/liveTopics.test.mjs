@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
-import { LIVE_TOPICS, liveTopic, liveTopicRefusal } from '#apps/auth/liveTopics.mjs';
+import { LIVE_SENDS, LIVE_SOURCES, LIVE_TOPICS, liveSendRefusal, liveTopic, liveTopicRefusal } from '#apps/auth/liveTopics.mjs';
 import { SHARED_SCREEN_AREAS, sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
 import { socketJudge } from '#composition/access/accessWarningMode.mjs';
 
@@ -60,6 +60,30 @@ it('has a row for every topic the code sends or listens to by name', () => {
   expect([...missing].join("\n")).toBe("");
 });
 
+it('lets a screen send only about itself, and act only where it may', () => {
+  const gym = { screen: { id: 'gym', areas: ['fitness', 'media'], acts: ['fitness'] } };
+  const yes = [{ topic: 'device-state', deviceId: 'gym' }, { topic: 'homeline:gym' }, { topic: 'logging' }, { topic: 'bt.scan.request' },
+    { type: 'screen.presence', deviceId: 'gym' }, { topic: 'command-handler-presence:gym', deviceId: 'gym' }];
+  for (const message of yes) expect(liveSendRefusal(message, gym), JSON.stringify(message)).toBeNull();
+  const no = [{ topic: 'device-state', deviceId: 'den' }, { topic: 'device-state' }, { topic: 'homeline:den' }, { topic: 'homeline:den', deviceId: 'gym' },
+    { topic: 'media:command' }, { topic: 'kiosk.launch', deviceId: 'gym' }];
+  for (const message of no) expect(liveSendRefusal(message, gym), JSON.stringify(message)).toBe('not_open_to_this_screen');
+  expect(liveSendRefusal({ topic: 'homeline-call:c1' }, gym)).toBe('unchecked');
+});
+
+it('takes a sensor reading only from a sensor program, whoever else asks', () => {
+  for (const message of [{ source: 'fitness', topic: 'logging' }, { source: 'omr-relay', type: 'sheet' }, { topic: 'biometric.scan' }]) {
+    for (const caller of [{}, member('owner'), { screen: { id: 'gym', areas: ['fitness'], acts: ['fitness'] } }]) {
+      expect(liveSendRefusal(message, caller)).toBe('needs_enrolled_device_or_service');
+    }
+  }
+  expect(liveSendRefusal({ topic: 'kiosk.launch' }, member('member'))).toBe('not_permitted');
+  expect(liveSendRefusal({ topic: 'kiosk.launch' }, member('parent'))).toBeNull();
+  for (const message of [null, {}, { topic: 'constructor' }, { topic: 5 }]) expect(liveSendRefusal(message, member('owner'))).toBe('no_permission_for_topic');
+  const words = new Set([...SHARED_SCREEN_AREAS, 'every', 'own', 'parent', 'service', 'connection']);
+  for (const by of [...Object.values(LIVE_SENDS), ...Object.values(LIVE_SOURCES)]) expect(by.every(word => words.has(word))).toBe(true);
+});
+
 it('judges each connection as the screen or person that opened it', async () => {
   const record = vi.fn();
   const stations = { registry: { verifyStation: vi.fn(async key => key === 'good'
@@ -79,6 +103,12 @@ it('judges each connection as the screen or person that opened it', async () => 
   expect(await refusals('c', { cookie: '__Host-dayside_station=revoked' }, ['fitness'])).toEqual([
     ['WS connect', 'sign_in_or_enrolled_device_required', 'nobody signed in', null],
     ['WS subscribe fitness', 'sign_in_or_enrolled_device_required', 'nobody signed in', null]]);
+  record.mockClear();
+  await judge.sent('a', { topic: 'device-state', deviceId: 'den', snapshot: 'secret' });
+  await judge.sent('a', { topic: 'bad name <x>' });
+  expect(record.mock.calls.map(([row]) => [row.route, row.reason])).toEqual([
+    ['WS send device-state', 'not_open_to_this_screen'], ['WS send other', 'no_permission_for_topic']]);
+  expect(JSON.stringify(record.mock.calls)).not.toContain('secret');
   record.mockClear();
   judge.closed('a');
   await judge.subscribed('a', ['midi']);

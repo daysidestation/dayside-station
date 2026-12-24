@@ -13,7 +13,7 @@ import { readService } from '#api/middleware/serviceAccess.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { serviceFacts } from './workloads.mjs';
-import { liveTopicRefusal } from '#apps/auth/liveTopics.mjs';
+import { liveSend, liveSendRefusal, liveTopicRefusal } from '#apps/auth/liveTopics.mjs';
 import { sharedScreenArea, sharedScreenAreas } from '#apps/auth/sharedScreen.mjs';
 import { starterPolicy } from '#apps/auth/starterPolicy.mjs';
 import { createAccessFoundation, installedContracts } from './foundation.mjs';
@@ -289,6 +289,11 @@ export function watchRoutes({ routes, judge, warnings, logger }) {
 export function socketJudge({ runtime, warnings, signedIn, stations = null }) {
   const callers = new Map();
   const about = { permission: null, needs: ['account', 'device'], app: null, device: null };
+  const screenOf = ({ id, grants }) => {
+    const chosen = sharedScreenAreas(grants);
+    return { id, areas: chosen.map(area => area.id), acts: chosen.filter(area => area.act).map(area => area.id) };
+  };
+  const safeName = name => /^[\w.*-]{1,64}$/.test(name) ? name : 'other';
   async function callerOf(headers) {
     const user = signedIn(headers);
     const identity = user && runtime.identityFor({ user });
@@ -296,10 +301,12 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null }) {
     const cookie = /(?:^|;)\s*__Host-dayside_station=([^;\s]+)/.exec(headers.cookie ?? '')?.[1];
     const station = cookie && stations?.registry ? await stations.registry.verifyStation(cookie, runtime.primary) : null;
     if (station?.kind === 'device') return { kind: 'screen', device: station.id,
-      screen: { id: station.id, areas: sharedScreenAreas(station.grants).map(({ id }) => id) } };
+      screen: screenOf(station) };
     return { kind: user ? 'member without an account' : 'nobody signed in' };
   }
   const nobody = Object.freeze({ kind: 'nobody signed in' });
+  const note = (reason, row) => warnings.record(reason === null ? { effect: 'allow' } : reason === 'unchecked' ? { effect: 'unchecked' }
+    : { ...about, effect: 'refuse', reason, ...row });
   return {
     async connected(id, { headers }) {
       // Kept as a promise, so a subscription sent at once waits for the answer.
@@ -316,11 +323,14 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null }) {
       for (const name of names) {
         const reason = liveTopicRefusal(name, { member, screen });
         // Some topics carry an id after the colon. The family is enough to act on.
-        const family = String(name).split(':')[0];
-        warnings.record(reason === null ? { effect: 'allow' } : reason === 'unchecked' ? { effect: 'unchecked' }
-          : { ...about, effect: 'refuse', reason, caller: kind, device,
-            route: 'WS subscribe ' + (/^[\w.*-]{1,64}$/.test(family) ? family : 'other') });
+        note(reason, { caller: kind, device, route: 'WS subscribe ' + safeName(String(name).split(':')[0]) });
       }
+    },
+    /** What a client sends. Only its name is kept, never what it says. */
+    async sent(id, message) {
+      if (!callers.has(id)) return warnings.record({ effect: 'unchecked' });
+      const { kind, device = null, member, screen } = await callers.get(id);
+      note(liveSendRefusal(message, { member, screen }), { caller: kind, device, route: 'WS send ' + safeName(liveSend(message).name) });
     },
     closed: id => callers.delete(id),
   };
@@ -371,6 +381,7 @@ export function createWarningMode({ configService, dataService, clock, logger, a
   const watching = work => work?.catch(error => logger?.error?.('iam.warning.judge_failed', { route: 'WS', error: error.message }));
   eventBus?.onClientConnection?.((id, _meta, req) => watching(active?.sockets.connected(id, req)));
   eventBus?.onClientSubscription?.((id, names) => watching(active?.sockets.subscribed(id, [].concat(names))));
+  eventBus?.onClientMessage?.((id, message) => watching(active?.sockets.sent(id, message)));
   eventBus?.onClientDisconnection?.(id => active?.sockets.closed(id));
   const poll = setTimer(check, checkEveryMs);
   poll?.unref?.();
