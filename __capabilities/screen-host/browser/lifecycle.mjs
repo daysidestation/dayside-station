@@ -8,3 +8,5 @@ export { ActionLoadingShell } from "./ActionLoadingShell.jsx";
 export { layoutOwnsRouting } from "./layoutOwnsRouting.js";
 export { BROWSE_NAV_TYPES } from "./screenActivity.js";
 export { resolveScreenDevice, screenName, startScreenAnnounce, BROWSER_SCREEN_ID, routeScreenId, screenFrame, lockPageScroll, ADHOC_SCREEN_ID } from "./identity/adhocScreen.js";
+export { ScreenPreviewFrame } from "./identity/ScreenPreviewFrame.jsx";
+export { lockTouchZoom } from "./identity/touchZoom.js";
