@@ -49,10 +49,10 @@ device_colors:
 equipment:
   - { id: spinach_cycle, name: The Spinach Cycle, type: stationary_bike, cadence: 91001, wheel_circumference_m: 2.1, max_rpm: 120 }
   - { id: greenwood_bike, name: The Greenwood Bike, type: stationary_bike, cadence: 91002, wheel_circumference_m: 1.8, max_rpm: 130 }
-  - { id: skipping_rope, name: Skipping Rope, type: jumprope }
+  - { id: skipping_rope, name: Skipping Rope, type: jumprope, ble: demo-rope-1 }
   - { id: sailor_bag, name: The Sailor's Bag, type: punching_bag, sensor: { type: vibration, mqtt_topic: demo-gym/sailor-bag } }
   - { id: honey_ball, name: Honey Pot Ball, type: punching_ball }
-  - { id: low_step, name: The Low Step, type: step_platform }
+  - { id: low_step, name: The Low Step, type: step_platform, sensor: { type: pressure_mat, pressure_mat: low-step-mat } }
 
 # The four buttons on each bike's handlebar: who a press or a hold signs on.
 selectors:

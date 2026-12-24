@@ -85,7 +85,7 @@ describe('Admin on the demo household', () => {
   it('lists devices, app setup and connectable services', async () => {
     const { devices } = await get('/household/devices');
     expect(devices.length).toBeGreaterThan(0);
-    expect(devices.map((device) => device.name)).toEqual(["Olive's phone", "Popeye's phone", 'Front door', 'Harbor']);
+    expect(devices.map((device) => device.name)).toEqual(['Living-room TV', "Olive's phone", "Popeye's phone", 'Front door', 'Harbor']);
     for (const { id } of devices) await get(`/household/devices/${id}`);
     expect((await get('/setup')).apps.length).toBeGreaterThan(3);
     expect((await get('/integrations')).integrations.map((item) => item.provider)).toEqual(expect.arrayContaining(['immich', 'plex']));

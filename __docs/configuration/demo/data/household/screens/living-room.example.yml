@@ -12,6 +12,13 @@ resolution:
 input:
   type: keyboard
 
+# Other devices may play something here: the Media app, a scanned label, a sticker.
+websocket:
+  commands: true
+  publishState: true
+  guardrails:
+    device: living-room-tv
+
 screensaver:
   widget: art
   idle: 600

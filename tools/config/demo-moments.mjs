@@ -31,7 +31,7 @@ import {
 } from './demo/retakeFolder.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const HELPERS = ['demo-finger-reader', 'demo-receipt-printer', 'demo-cameras', 'demo-mail-and-todos', 'demo-feed-server', 'demo-gym-sensors'].map((name) => `${name}.mjs`);
+const HELPERS = ['demo-finger-reader', 'demo-receipt-printer', 'demo-cameras', 'demo-mail-and-todos', 'demo-feed-server'].map((name) => `${name}.mjs`);
 
 function run(command, args) {
   const { status, error, stderr } = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 26 });

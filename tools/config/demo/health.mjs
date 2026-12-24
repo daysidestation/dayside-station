@@ -143,12 +143,13 @@ function planScale(role, meals, dates, open) {
 /** The saved foods as they stand on the first run. */
 function catalogEntries(userId, meals) {
   const byFood = Map.groupBy(meals, row => row.name);
-  return [...byFood].map(([name, rows]) => {
+  const scannable = Object.keys(FOODS).filter(name => FOODS[name].barcode && !byFood.has(name)).map(name => [name, []]);
+  return [...byFood, ...scannable].map(([name, rows]) => {
     const { grams, color: _color, name: _name, icon, ...nutrients } = foodRow(name);
     const usage = Map.groupBy(rows, row => row.mealTime);
     return new FoodCatalogEntry({
-      id: idFor('catalog', userId, name), name, nutrients, icon, baseGrams: grams, source: 'manual',
-      useCount: rows.length, lastUsed: rows.at(-1).date, createdAt: rows[0].createdAt,
+      id: idFor('catalog', userId, name), name, nutrients, icon, baseGrams: grams, source: 'manual', barcodeUpc: FOODS[name].barcode,
+      useCount: rows.length, lastUsed: rows.at(-1)?.date ?? meals[0].date, createdAt: rows[0]?.createdAt ?? meals[0].createdAt,
       usageByBucket: Object.fromEntries([...usage].map(([bucket, used]) => [bucket, {
         count: used.length, lastUsed: used.at(-1).date, quantity: { grams, unit: 'g', amount: grams },
       }])),

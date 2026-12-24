@@ -1,12 +1,10 @@
-# Food scales that report weights to the nutrition log. The demo household
-# has no scale, so the list is empty. The density, container and timing
-# settings for scale logging (a `nutribot:` block) are left out: the server's
-# defaults apply until a real scale is tuned.
+# Food scales that report weights to the nutrition log. The demo's scale is
+# virtual: Admin > Demo > Devices puts food on it. The density, container and
+# timing settings for scale logging (a `nutribot:` block) are left out: the
+# server's defaults apply until a real scale is tuned.
 #
-# A scale is listed by the id its board reports, for example:
-#
-#   scales:
-#     kitchen-scale:
-#       label: Kitchen scale
-#       topic: food-scale
-scales: {}
+# A scale is listed by the id its board reports.
+scales:
+  kitchen-scale:
+    label: Kitchen scale
+    topic: food-scale

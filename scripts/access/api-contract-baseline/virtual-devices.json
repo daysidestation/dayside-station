@@ -1,0 +1,31 @@
+[
+  {
+    "id": "admin.virtual-devices.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.virtual-devices","channel":"http","operation":"GET /api/v1/admin/virtual-devices/state","variant":"","operationId":"admin.virtual-devices.state.get"},
+      {"surfaceId":"http.virtual-devices","channel":"http","operation":"HEAD /api/v1/admin/virtual-devices/state","variant":"","operationId":"admin.virtual-devices.state.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "virtual-devices",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.virtual-devices.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.virtual-devices","channel":"http","operation":"POST /api/v1/admin/virtual-devices/fault","variant":"","operationId":"admin.virtual-devices.fault.post"},
+      {"surfaceId":"http.virtual-devices","channel":"http","operation":"POST /api/v1/admin/virtual-devices/run","variant":"","operationId":"admin.virtual-devices.run.post"},
+      {"surfaceId":"http.virtual-devices","channel":"http","operation":"POST /api/v1/admin/virtual-devices/stop","variant":"","operationId":"admin.virtual-devices.stop.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "virtual-devices",
+    "authority": "admin"
+  }
+]

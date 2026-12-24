@@ -119,6 +119,7 @@
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/system/scheduler","variant":"","operationId":"browser.admin.system.scheduler"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/system/scheduler/:jobId","variant":"","operationId":"browser.admin.system.scheduler.jobId"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/test/combobox","variant":"","operationId":"browser.admin.test.combobox"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/virtual-devices","variant":"","operationId":"browser.admin.virtual-devices"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/auto","variant":"","operationId":"browser.auto"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/auto/*","variant":"","operationId":"browser.auto.splat"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"nested:/admin/*","variant":"","operationId":"browser.admin.nested-fallback"}

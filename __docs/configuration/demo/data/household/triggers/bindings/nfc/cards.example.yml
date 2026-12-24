@@ -1,0 +1,8 @@
+# The household's cards and stickers. The numbers are made up.
+
+# A learner's card names the person; the reader decides what happens.
+04_de_00_00_00_00_01: { note: Robin's card, school_learner: robin }
+04_de_00_00_00_00_02: { note: Mickey's card, school_learner: mickey }
+
+# A sticker that plays something on the reader's TV.
+04_de_00_00_00_00_03: { note: Music Box sticker, content: 'program:music-box' }

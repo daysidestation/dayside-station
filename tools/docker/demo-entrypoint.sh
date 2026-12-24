@@ -48,8 +48,6 @@ keep_running demo-cameras.mjs &
 keep_running demo-mail-and-todos.mjs &
 # The Feed Reader reads from a FreshRSS server. This is a small one of our own.
 keep_running demo-feed-server.mjs &
-# The gym's MQTT broker, and somebody at the punching bag now and then.
-keep_running demo-gym-sensors.mjs &
 
 # The server is started through demo-bin/node, which first moves a prepared retake in.
 PATH="/usr/src/app/tools/docker/demo-bin:$PATH" exec /usr/src/app/entrypoint.sh

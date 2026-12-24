@@ -1,5 +1,5 @@
-# Pressure mats (step and stomp sensors used by fitness games). The demo
-# household has none, so the list is empty.
+# Pressure mats (step and stomp sensors used by fitness games). The demo's one
+# mat is a virtual device (Admin, Demo, Devices), so it has no address.
 #
 # A mat is listed by the id its board reports, for example:
 #
@@ -9,4 +9,5 @@
 #       topic: pressure-mat
 #       device:
 #         host: the mat's LAN address, for its reset and calibrate commands
-pressure_mats: {}
+pressure_mats:
+  low-step-mat: { label: The Low Step, topic: pressure-mat }

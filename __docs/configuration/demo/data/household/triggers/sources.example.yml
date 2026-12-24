@@ -1,0 +1,10 @@
+# What each reader in the house is for. The demo household has no real reader:
+# its scanners and its card reader are virtual ones, worked from Admin, Demo,
+# Devices. See __docs/reference/trigger/schema.md for every setting.
+
+# The card reader on the study desk. A learner's card prints that learner's agenda.
+study: { modality: nfc, target: living-room-tv, action: play, learner_action: print-agenda }
+
+# A label scanned with either parent's phone plays on the living-room TV.
+phone-scanner-1: { modality: barcode, target: living-room, action: play }
+phone-scanner-2: { modality: barcode, target: living-room, action: play }
