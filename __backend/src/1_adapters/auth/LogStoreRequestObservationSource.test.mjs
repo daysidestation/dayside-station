@@ -31,7 +31,7 @@ describe('access inventory CLI and log source', () => {
     await expect(source.read({ since, until })).rejects.toMatchObject({ code: 'access_inventory_log_unavailable' });
 
     const run = report => main(['inventory', '--since', since, '--until', until], {
-      env: { DAYSIDE_LOGSTORE: baseUrl },
+      env: { DAYSIDE_LOGSTORE: baseUrl, DAYSIDE_DATA_PATH: import.meta.dirname }, // A folder with no installation in it.
       output: { write: vi.fn() }, errors: { write: vi.fn() },
       createInventory: () => ({ report }),
     });
