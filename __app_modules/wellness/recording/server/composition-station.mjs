@@ -30,15 +30,39 @@ function readSettings({ mode, root, participantId, instanceId, screenId, display
  * `checkAuthority(req)` asks the stored account whether the caller is still an
  * administrator. The routers refuse everything until `start()` has succeeded
  * and again once `close()` is called.
+ *
+ * `saveWorkout(workout)` turns a take that ended normally into a workout. It is
+ * used only while `isDemoHousehold()` answers true; otherwise no reading is kept.
  */
-export function createRecordingStation({ config, householdId, checkAuthority, reservedPorts = [], logger }) {
+export function createRecordingStation({
+  config, householdId, checkAuthority, reservedPorts = [], isDemoHousehold = () => false, saveWorkout, logger,
+}) {
   if (config === undefined || config === null) return null;
+
+  const saving = new Set();
+  const inDemo = () => isDemoHousehold() === true;
+  async function keepWorkout(workout) {
+    const { instanceId } = settings;
+    try {
+      const { saved, reason } = inDemo() ? await saveWorkout(workout) : { saved: false, reason: 'not-demo' };
+      if (saved) logger.info('recording.workout.saved', { instanceId });
+      else logger.info('recording.workout.skipped', { instanceId, reason });
+    } catch (error) {
+      // The message could quote what was being saved.
+      logger.error('recording.workout.failed', { instanceId, error: error.name, code: error.code });
+    }
+  }
+  function trackWorkout(workout) {
+    const task = keepWorkout(workout).finally(() => saving.delete(task));
+    saving.add(task);
+    return task;
+  }
 
   let settings;
   let runtime;
   try {
     settings = readSettings(config, reservedPorts);
-    runtime = createRecordingRuntime({ recording: settings.recording });
+    runtime = createRecordingRuntime({ recording: settings.recording, ...(saveWorkout && inDemo() && { saveWorkout: trackWorkout }) });
     const provisioned = runtime.openOperatorScope({ authenticated: true, admin: true });
     if (provisioned.instanceId !== settings.instanceId) throw new Error('Recording root belongs to another instanceId');
   } catch (error) {
@@ -77,6 +101,7 @@ export function createRecordingStation({ config, householdId, checkAuthority, re
     display = undefined;
     listener = undefined;
     try { await shown?.close(); } finally { await owned?.close(); }
+    await Promise.all(saving);
   }
 
   function start() {
@@ -110,6 +135,11 @@ export function createRecordingStation({ config, householdId, checkAuthority, re
   }
 
   return Object.freeze({
+    /** The state of the current take, for a page that only shows it. An ended take is no longer open. */
+    async readTake() {
+      const take = await runtime.recordingHandbackStatus(runtime.openOperatorScope({ authenticated: true, admin: true }));
+      return take && { state: take.state, open: !['ended', 'returning'].includes(take.state) };
+    },
     operatorRouter: http.operator,
     controlRouter: http.control,
     start,

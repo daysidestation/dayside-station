@@ -212,18 +212,19 @@ describe('demo media reruns', () => {
     const mediaDir = path.join(other.work, 'films-only');
     const run = (options) => seedMedia({ ...other, mediaDir: undefined, today: TODAY, seed: 'test', timeZone: TIME_ZONE, ...options });
     const mentions = () => Object.entries(snapshotTree(other.dataDir))
-      .filter(([name, body]) => /^(content|household.(media|history))/.test(name) && /slow-films|film-night/.test(Buffer.from(body, 'base64').toString())).map(([name]) => name);
+      .filter(([name, body]) => /^(content|household.(media|history))/.test(name) && /slow-films|film-night|slow-seasons/.test(Buffer.from(body, 'base64').toString())).map(([name]) => name);
     const tv = path.join(other.dataDir, 'content/lists/menus/tv.yml');
     try {
-      expect(await run()).toMatchObject({ films: 0, filmsSkipped: 3 });
+      expect(await run()).toMatchObject({ films: 0, filmsSkipped: 3, episodes: 0, episodesSkipped: 3 });
       expect(mentions()).toEqual([]);
       // Stand-ins: whether the files are there is all the seeder asks.
       for (const title of ['Evening Tide', 'Green Meadow', 'Moonrise']) {
         fs.mkdirSync(path.join(mediaDir, 'video/slow-films'), { recursive: true });
         fs.writeFileSync(path.join(mediaDir, 'video/slow-films', `${title}.mp4`), 'x');
       }
-      expect(await run({ mediaDir, ffmpeg: 'no-such-program' })).toMatchObject({ films: 3, filmsSkipped: 0 });
+      expect(await run({ mediaDir, ffmpeg: 'no-such-program' })).toMatchObject({ films: 3, filmsSkipped: 0, episodes: 0, episodesSkipped: 3 });
       expect(fs.readFileSync(tv, 'utf8')).toContain('watchlist:film-night');
+      expect(mentions().filter((name) => fs.readFileSync(path.join(other.dataDir, name), 'utf8').includes('slow-seasons'))).toEqual([]);
       expect(fs.existsSync(path.join(other.dataDir, 'content/lists/watchlists/film-night.yml'))).toBe(true);
       fs.appendFileSync(tv, '# ours now\n');
       await run();

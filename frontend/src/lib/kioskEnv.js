@@ -1,18 +1,17 @@
-// kioskEnv — single place to answer "are we running on the garage fitness kiosk?"
+// kioskEnv — single place to answer "is this one of our own displays?"
 //
-// The garage fitness display is a fullscreen Firefox (NOT the Android kiosk app), served
-// from a non-localhost host. Dev/test runs in Chrome and/or on localhost. We use
-// that to keep governance (HR locks + the fingerprint UnlockPrompt) KIOSK-ONLY,
-// so a developer never gets locked out of content while working.
+// Dayside's own window says so itself: it adds `DaysideTerminal/<n>` to its user
+// agent (__platforms/linux/terminal/main.mjs). Nothing here guesses from the make of
+// browser. On a display, governance (HR locks, the fingerprint UnlockPrompt, the
+// presence gate) applies, sessions start by themselves and the simulator is hidden;
+// in any other browser a developer is never locked out.
 //
-// Overrides (for testers who DO want to exercise the locked flow off-kiosk, or
-// force it off on the kiosk):
+// Overrides, for testing one from the other:
 //   ?kiosk      / ?kiosk=1   → force kiosk ON
 //   ?kiosk=0    / ?nokiosk   → force kiosk OFF
 //
-// Memoized: the environment doesn't change within a page session. (The mutable
-// "touch switches to kiosk UI" affordance in FitnessApp is a cursor/UX concern,
-// intentionally separate from this governance gate.)
+// Memoized: the environment doesn't change within a page session. (The "touch hides
+// the cursor" affordance in FitnessApp is a UX concern on top of this.)
 
 let _cached;
 
@@ -32,12 +31,7 @@ function computeKioskEnv() {
     }
     const host = window.location.hostname;
     if (host === 'localhost' || host === '127.0.0.1') return false;
-    // Mirrors FitnessApp's kioskUI base detection.
-    const isFirefox = typeof InstallTrigger !== 'undefined'
-      || (typeof navigator !== 'undefined'
-          && navigator.userAgent
-          && navigator.userAgent.toLowerCase().includes('firefox'));
-    return Boolean(isFirefox);
+    return /\bDaysideTerminal\//.test(window.navigator?.userAgent || '');
   } catch {
     return false;
   }
@@ -55,9 +49,9 @@ export default isKioskEnv;
  * skipped for "not being the kiosk".
  *
  * Deliberately NOT the inverse of isKioskEnv. That answers a presentation
- * question (is this the Firefox kiosk, so hide the cursor?) and is false on every
+ * question (is this our own display, so hide the cursor?) and is false on every
  * phone, tablet and laptop in the house. The arcade's admin gate once used it as
- * its exemption, so any browser that was not the garage Firefox opened games with
+ * its exemption, so any browser that was not the garage display opened games with
  * no approval at all.
  */
 export function isLocalDevHost() {

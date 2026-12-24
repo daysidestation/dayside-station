@@ -1,7 +1,7 @@
 # Runbook: Fingerprint Unlock — Hardware-Free Simulation
 
 Exercise the **entire** fingerprint action-unlock chain — kiosk tap → backend
-`POST /api/v1/fitness/unlock` → eventbus → garage `dayside-fitness` container → result →
+`POST /api/v1/fitness/unlock` → eventbus → garage `dayside-sensor-bridge` service → result →
 UI unlock — **without** the physical DigitalPersona reader. Only the on-box *identify* step
 is simulated; everything else is the real wiring.
 
@@ -10,19 +10,18 @@ is simulated; everything else is the real wiring.
 
 ## Prerequisites
 
-1. The feature is deployed (backend + frontend built; `dayside-fitness` container updated).
+1. The feature is deployed (backend + frontend built; `dayside-sensor-bridge` installed).
 2. The fitness config has the `locks` map (e.g. `dance_party: [<user>]`) — see
    `data/household/config/fitness.yml`.
 3. At least one authorized user has an enrolled (or simulated) fingerprint in
    `data/users/<user>/profile.yml` under `identities.fingerprints[]`. The seed entry
-   `sim-kckern-0001` exists for this purpose. **Config is loaded at container/app startup —
+   `sim-kckern-0001` exists for this purpose. **Config is loaded at service/app startup —
    a newly added fingerprint needs a config reload/restart to be visible** (same rule as
    `devices.yml`).
 
-## 1. Put the garage container into simulation mode
+## 1. Put the garage service into simulation mode
 
-Set `FINGERPRINT_SIM` on the `dayside-fitness` container (see the env in the extension's
-`docker-compose.yaml` on the garage box) to one of:
+Set `FINGERPRINT_SIM` in `/etc/dayside/sensor-bridge.env` on the garage box to one of:
 
 | Value | Behavior |
 |-------|----------|
@@ -31,33 +30,33 @@ Set `FINGERPRINT_SIM` on the `dayside-fitness` container (see the env in the ext
 | `auto-deny` | Immediately reject every request. |
 | _(unset)_ | Real on-box identify (requires the hardware + Task 1.4 helper). |
 
-On the garage box, set the env and restart the container, e.g.:
+Then restart the service:
 
 ```bash
-ssh {env.prod_host_garage}   # the garage box that runs dayside-fitness
-# edit /opt/fitness-controller/docker-compose.yaml → environment: FINGERPRINT_SIM=interactive
-cd /opt/fitness-controller && docker compose up -d
+ssh {env.prod_host_garage}   # the garage box
+# edit /etc/dayside/sensor-bridge.env → FINGERPRINT_SIM=interactive
+systemctl restart dayside-sensor-bridge
 ```
 
 ## 2. End-to-end test recipe (interactive mode)
 
-1. On the kiosk (garage Firefox), open the Fitness app and tap a gated control — e.g.
+1. On the kiosk (the garage display), open the Fitness app and tap a gated control — e.g.
    **Dance Party** in the module menu. The `<UnlockPrompt>` overlay appears ("Place finger
-   to unlock"). The request is now pending in the container (the prompt waits ~15s).
+   to unlock"). The request is now pending in the service (the prompt waits ~15s).
 2. From your workstation (or on the box), simulate the scan within that window:
 
    ```bash
    # success (picks the sim-/first candidate):
-   ssh {env.prod_host_garage} 'node /opt/fitness-controller/simulate.mjs match'
+   ssh {env.prod_host_garage} 'node /opt/dayside/current/sensor-bridge/app/simulate.mjs match'
 
    # success for a specific enrolled uuid:
-   ssh {env.prod_host_garage} 'node /opt/fitness-controller/simulate.mjs match sim-kckern-0001'
+   ssh {env.prod_host_garage} 'node /opt/dayside/current/sensor-bridge/app/simulate.mjs match sim-kckern-0001'
 
    # rejection:
-   ssh {env.prod_host_garage} 'node /opt/fitness-controller/simulate.mjs deny'
+   ssh {env.prod_host_garage} 'node /opt/dayside/current/sensor-bridge/app/simulate.mjs deny'
 
    # inspect what's pending:
-   ssh {env.prod_host_garage} 'node /opt/fitness-controller/simulate.mjs pending'
+   ssh {env.prod_host_garage} 'node /opt/dayside/current/sensor-bridge/app/simulate.mjs pending'
    ```
 
    (`FP_HOST`/`FP_PORT` env override the default `127.0.0.1:3000` if needed.)
@@ -81,7 +80,7 @@ unlocks. `auto-deny` confirms the denied path.
 
 Once the reader is connected and the on-box identify helper (Task 1.4) is in place:
 
-1. **Unset `FINGERPRINT_SIM`** on the container and restart it. The unlock handler falls
+1. **Unset `FINGERPRINT_SIM`** on the service and restart it. The unlock handler falls
    through to the real `libfprint` identify path.
 2. Optionally remove the `sim-…` entry from the test user's `profile.yml` (or leave it — a
    `sim-` uuid never matches a real capture).
@@ -89,8 +88,8 @@ Once the reader is connected and the on-box identify helper (Task 1.4) is in pla
 ## Troubleshooting
 
 - `simulate.mjs` reports a failed request / `no-pending-request`: no request is currently
-  pending (the prompt timed out, or the container isn't in `interactive` mode), or the
-  container is down. Check `simulate.mjs pending` and the container's `/status`.
+  pending (the prompt timed out, or the service isn't in `interactive` mode), or the
+  service is down. Check `simulate.mjs pending` and the service's `/status`.
 - Prompt never appears on tap: the lock isn't configured/loaded — confirm `locks.<name>` in
   `fitness.yml` and that the config was reloaded; confirm the authorized user has a
   fingerprint entry and the config was reloaded since it was added.

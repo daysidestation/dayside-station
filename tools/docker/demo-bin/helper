@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs one of the demo's helper programs on the data folder: helper <file>
+#
+# It says who it is first and only then looks for a retake that is being moved
+# in. So either the retake finds this process and stops it, or it does not start.
+echo $$ > "$DEMO_RUN_DIR/$1.pid"
+[ ! -e data/.demo-retake/swap.json ] || exit 0
+exec node --no-warnings "tools/config/$1" data

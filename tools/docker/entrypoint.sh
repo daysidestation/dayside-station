@@ -75,4 +75,4 @@ fi
 
 # Drop privileges and start app
 cd __backend
-exec su-exec node forever index.js
+exec su-exec node sh /usr/src/app/supervise.sh node index.js

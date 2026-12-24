@@ -28,6 +28,7 @@ import { validateLesson } from '../../../__capabilities/learning/portable/lesson
 import { readContent } from '../../../tools/config/demo/content.mjs';
 import { seedSchool } from '../../../tools/config/demo/school.mjs';
 import { COURSES } from '../../../tools/config/demo/school-courses.mjs';
+import { historyDates } from '../../../tools/config/demo/script.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const TODAY = '2026-12-22';
@@ -205,12 +206,46 @@ describe('demo School', () => {
         offered[code] = card.actions.map(action => action.kind).filter(kind => kind !== 'exit');
       }
     }
-    // The returned quiz prints again, the waiting one waits, and today's science is done.
+    // One returned quiz prints again and one opens on the screen, the waiting one waits, and today's science is done.
     expect(offered).toEqual({
-      100001: ['print'], 100002: ['retry'], 100003: ['screen'], 100004: ['screen'], 100005: ['program'],
+      100001: ['print'], 100002: ['retry'], 100003: ['screen'], 100004: ['retry'], 100005: ['program'],
       200001: [], 200002: [], 200004: ['screen'], 200005: ['program'],
     });
   });
+
+  // Four whole weeks: every script day, weekends, a month end and a year end.
+  it.each([
+    ...historyDates('2027-01-17').map(day => [day, `${day}T17:00:00.000Z`]),
+    // Just after midnight on a Friday and a Saturday, and just before it on a Friday.
+    ['2027-01-08', '2027-01-08T05:10:00.000Z'], ['2027-01-09', '2027-01-09T05:10:00.000Z'], ['2027-01-08', '2027-01-09T04:50:00.000Z'],
+  ])('has a returned quiz that is retried and passed on the screen on %s at %s', async (today, now) => {
+    const other = render();
+    await seed(other, { today, now: new Date(now) });
+    const open = await openSchool(other, now);
+    const visitor = visit(open);
+    const code = codesOf('learner1').language;
+    const card = await visitor.type(code);
+    expect(card).toMatchObject({ ok: true, learner: learner1, actions: [{ kind: 'retry', label: 'Answer on the screen' }, { kind: 'exit' }] });
+
+    // The printed one waits beside it.
+    const { math, science } = codesOf('learner1');
+    const worksheets = [await visitor.type(math), await visitor.type(science)].flatMap(({ actions }) => actions.filter(({ kind }) => kind === 'retry'));
+    expect(worksheets.map(({ label }) => label)).toEqual(['Print a fresh sheet']);
+
+    const opened = await visitor.press(code, 'retry');
+    expect(opened).toMatchObject({ outcome: 'mount', effect: { kind: 'bank', learnerId: learner1 } });
+    expect((await visitor.takeQuiz(opened)).lesson).toMatchObject({ sessionId: opened.sessionId, percent: 100, passed: true });
+    await vi.waitFor(async () => {
+      const rows = (await open.lifecycle.stores.sessions.listForLearner(learner1)).filter(({ unitId }) => unitId === opened.effect.unitId);
+      expect(rows).toHaveLength(2);
+      const second = rows.find(({ sessionId }) => sessionId === opened.sessionId);
+      const first = rows.find(({ sessionId }) => sessionId === second.remediationOf);
+      expect([first.gradedPercent, second.gradedPercent, second.outcome.result]).toEqual([60, 100, 'passed']);
+    }, { timeout: 10_000 });
+    const day = await open.teacherDay.execute({ version: 'v2' });
+    expect(day.learners.find(row => row.learnerId === learner1).sessions.map(({ sessionId }) => sessionId)).toContain(opened.sessionId);
+    expect((await visitor.type(code)).sentence).toBe('You already did this today.');
+  }, 60_000);
 
   it('shows the codes in the notes and on the agenda, every day', async () => {
     const other = render();
@@ -301,7 +336,7 @@ describe('demo School', () => {
   it('writes nothing on a dry run', async () => {
     const other = render();
     const before = snapshot(other.work);
-    expect(await seed(other, { dryRun: true })).toMatchObject({ courses: 4, learners: 3, returned: 1, waitingForReview: 1 });
+    expect(await seed(other, { dryRun: true })).toMatchObject({ courses: 4, learners: 3, returned: 2, waitingForReview: 1 });
     expect(snapshot(other.work)).toEqual(before);
   });
 
@@ -360,9 +395,9 @@ describe('demo School', () => {
         returned: (await open.lifecycle.stores.sessions.listForLearner(learner1)).filter(row => !row.terminal).length,
       };
     };
-    expect(await at('07')).toMatchObject({ sessions: 0, firstReads: false, state: 'incomplete', stories: '0 of 2 stories', waiting: 1, returned: 1 });
-    expect(await at('13')).toMatchObject({ sessions: 1, firstReads: false, state: 'incomplete', stories: '1 of 2 stories', waiting: 1, returned: 1 });
-    expect(await at('21')).toMatchObject({ sessions: 1, firstReads: true, state: 'complete', storiesDone: true, waiting: 1, returned: 1 });
+    expect(await at('07')).toMatchObject({ sessions: 0, firstReads: false, state: 'incomplete', stories: '0 of 2 stories', waiting: 1, returned: 2 });
+    expect(await at('13')).toMatchObject({ sessions: 1, firstReads: false, state: 'incomplete', stories: '1 of 2 stories', waiting: 1, returned: 2 });
+    expect(await at('21')).toMatchObject({ sessions: 1, firstReads: true, state: 'complete', storiesDone: true, waiting: 1, returned: 2 });
 
     // Three visits come to the same thing as one in the evening.
     const evening = snapshot(other.dataDir);
@@ -448,7 +483,7 @@ describe('demo School', () => {
     expect(sessions(other)).toEqual(sessions(single));
     const later = await openSchool(other, '2027-01-26T02:00:00.000Z');
     expect((await later.api.get('/lifecycle/review')).body.items).toHaveLength(1);
-    expect((await later.lifecycle.stores.sessions.listForLearner(learner1)).filter(row => !row.terminal)).toHaveLength(1);
+    expect((await later.lifecycle.stores.sessions.listForLearner(learner1)).filter(row => !row.terminal)).toHaveLength(2);
     const { body } = await later.api.get(`/lifecycle/learners/${learner1}/term`);
     expect(body.today).toBe('2027-01-25');
   }, 120_000);

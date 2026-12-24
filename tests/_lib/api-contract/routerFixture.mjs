@@ -19,9 +19,10 @@ const roles = { member: ['member'], other: ['member'], admin: ['admin'], owner: 
  * No grants exist at first: call `grant(action)` to allow an account.
  * `state.current = false` ends the session; `state.installationOwner = false`
  * removes installation authority from the `owner` account.
+ * `people` names other accounts and the roles each one holds.
  */
-export async function routerFixture({ owner, count, owned, mount, json = true, partial = false }) {
-  const members = Object.entries(roles).map(([id, held]) => ({ householdId: 'home', personId: id, storageKey: id,
+export async function routerFixture({ owner, count, owned, mount, json = true, partial = false, people = roles }) {
+  const members = Object.entries(people).map(([id, held]) => ({ householdId: 'home', personId: id, storageKey: id,
     accountId: id, ageClass: 'adult', active: true, roles: held }));
   const directory = new MembershipDirectory({ memberships: { read: () => ({ members }) } });
   const catalog = new ActionCatalog([]);

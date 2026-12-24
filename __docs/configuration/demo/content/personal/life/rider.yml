@@ -40,10 +40,11 @@ plan:
       rank: 4
       description: Spinach grows at its own speed.
       alignment: reconsidering
+  # The ride goal is the one content/fitness/week.yml keeps: three a week.
   # The steps say when the goal reached each stage.
   goals:
-    - id: four-rides
-      name: Ride four times a week
+    - id: weekly-rides
+      name: Ride three times a week
       quality: dependable
       why: I am better company after a hill.
       steps:
@@ -53,10 +54,10 @@ plan:
       sacrifice: The warm half of the morning
       deadline: in 35 days
       metrics:
-        - { name: Rides this week, current: 3, target: 4 }
+        - { name: Full weeks in a row, current: 11, target: 12 }
       milestones:
-        - { name: Three weeks at three rides, completed: true, completed_date: 45 days ago }
-        - { name: First full week at four, completed: false, target_date: in 5 days }
+        - { name: Six full weeks, completed: true, completed_date: 45 days ago }
+        - { name: Twelve full weeks, completed: false, target_date: in 5 days }
 
     - id: lighthouse-hill
       name: Climb Lighthouse Hill without stopping
@@ -170,7 +171,7 @@ plan:
     - id: too-tired
       nightmare: Too worn out to carry a sleepy child up the stairs.
       motivates_goals:
-        - four-rides
+        - weekly-rides
       warning_signals:
         - Two weeks without a ride
         - Elevator at the library
@@ -184,9 +185,9 @@ plan:
 
     - type: friction
       date: 2 days ago
-      content: Three rides again. The fourth keeps hiding on Saturday.
+      content: Two rides by Monday again. The third keeps hiding until Sunday.
       related_goals:
-        - four-rides
+        - weekly-rides
 
     - type: observation
       date: 23 days ago

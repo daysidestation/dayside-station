@@ -45,7 +45,7 @@ export class ANTPlusManager {
    * @param {Function} broadcastCallback
    * @param {{ logEvent?: (level: string, event: string, data: object) => void }} [options]
    *   logEvent ships a structured event to the app's log store. This
-   *   container's own stdout never reaches it, which is how a spike packet
+   *   service's own stdout never reaches it, which is how a spike packet
    *   went unrecorded on 2026-10-22.
    *   The remaining options come from the recording receiver control. Without
    *   them every sensor goes to home, as it always has.
@@ -99,7 +99,7 @@ export class ANTPlusManager {
      * sensor arriving or going away. So a silent sensor was indistinguishable
      * from a still bike at every layer above, and a child got forfeited from a
      * race with "Stopped pedaling for 30s" while pedalling. Diagnosing that
-     * took diffing race telemetry against raw container output by hand, because
+     * took diffing race telemetry against raw service output by hand, because
      * the absence of a line is not something you can grep for.
      *
      * A wildcard scanner has no connection to lose, so presence IS recency:

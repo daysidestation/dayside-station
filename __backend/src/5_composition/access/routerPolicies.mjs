@@ -83,7 +83,7 @@ const household = new Set([
 const installationAdmin = new Set(['config', 'integrations', 'scheduler', 'notifications']);
 const householdAdmin = new Set([
   'content', 'economy', 'people', 'household', 'apps', 'art', 'sheet-music', 'images', 'state-gates',
-  'starter-library', 'recording',
+  'starter-library', 'recording', 'director',
 ]);
 const homeEffects = new Set(['tv', 'office_tv', 'vol', 'volume', 'audio', 'cmd', 'keyboard', 'ha/script']);
 const homeData = new Set(['entropy', 'weather', 'status', 'ha/state']);

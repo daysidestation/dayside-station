@@ -803,18 +803,6 @@ export class ListAdapter {
   async _buildListItems(items, listPrefix, listName, listMetadata = {}, ctx = this._visibilityCtx()) {
     const isWatchlist = listPrefix === 'watchlist';
 
-    // Map source names to watch state categories (for watchlist enrichment)
-    const watchCategoryMap = {
-      plex: 'plex',
-      list: null,
-      primary: 'songs',
-      hymn: 'songs',
-      scripture: 'scripture',
-      talk: 'talks',
-      files: 'files',
-      media: 'files'
-    };
-
     const results = [];
     if (typeof listMetadata?.resume === 'boolean' || Number.isFinite(listMetadata?.seconds)) {
       this.logger?.debug?.('list.playback-start-policy', {
@@ -822,22 +810,27 @@ export class ListAdapter {
       });
     }
 
-    // Bulk-load progress once per namespace/category instead of one disk read
-    // per child. mediaProgressMemory.findProgress() → _readFile() does an uncached
-    // fs.readFileSync + yaml.load on EVERY call, so the old per-item lookup
-    // re-parsed the same YAML N times (a 447-child scripture watchlist re-read
-    // scriptures.yml 447×, ~4.3s). Mirror the bulk-load in
-    // _getNextPlayableFromChild(): read each category file once into a Map.
-    const progressByCategory = new Map(); // watchCategory -> Map(assetId -> MediaProgress)
-    const getCategoryProgress = async (watchCategory) => {
-      let map = progressByCategory.get(watchCategory);
-      if (!map) {
-        map = new Map();
-        const all = await this.mediaProgressMemory.listProgress(watchCategory);
-        for (const p of all) map.set(p.contentId, p);
-        progressByCategory.set(watchCategory, map);
+    // Saved places are keyed by the owning source's full id (`files:a/b.mp4`), so an
+    // alias prefix in the list is resolved first. Each store is loaded once, not once
+    // per child: a 447-child scripture watchlist re-read its file 447 times (~4.3 s).
+    const loadedProgress = new Map(); // store -> Promise<Map(contentId -> MediaProgress)>
+    const loadProgress = (store, load) => {
+      if (!loadedProgress.has(store)) {
+        loadedProgress.set(store, load().then(all => new Map(all.map(p => [p.contentId, p]))));
       }
-      return map;
+      return loadedProgress.get(store);
+    };
+    const findWatchState = async (source, assetId) => {
+      const resolved = this.registry?.resolve(`${source}:${assetId}`);
+      const owner = resolved?.adapter?.source ?? source;
+      const id = `${owner}:${resolved?.localId ?? assetId}`;
+      const memory = this.mediaProgressMemory;
+      // Plex keeps one store per library, and asking which one costs a request per item.
+      if (!listMetadata?.namespace && owner === 'plex') {
+        return (await loadProgress('source:plex', () => memory.listSourceProgress('plex'))).get(id) ?? null;
+      }
+      const store = listMetadata?.namespace || await resolved?.adapter?.getStoragePath?.(id) || owner;
+      return (await loadProgress(store, () => memory.listProgress(store))).get(id) ?? null;
     };
 
     for (const item of items) {
@@ -864,18 +857,6 @@ export class ListAdapter {
       let lastPlayed = null;
       let priority = item.priority || 'medium';
 
-      if (isWatchlist && this.mediaProgressMemory) {
-        const watchCategory = listMetadata?.namespace || watchCategoryMap[source] || source;
-        if (watchCategory) {
-          const progressMap = await getCategoryProgress(watchCategory);
-          const watchState = progressMap.get(assetId) || null;
-          percent = watchState?.percent ?? 0;
-          playhead = watchState?.playhead ?? 0;
-          lastPlayed = watchState?.lastPlayed ?? null;
-          priority = this._calculatePriority(item, watchState);
-        }
-      }
-
       // Version-aware enrichment — delegates to adapter if it supports version context
       let versionState = null;
       let contentIdOverride = null;
@@ -892,6 +873,13 @@ export class ListAdapter {
             contentIdOverride = vCtx.contentIdOverride;
           }
         }
+      }
+
+      if (isWatchlist && this.mediaProgressMemory) {
+        // A version context has already judged the item's progress.
+        const watchState = versionState ? null : await findWatchState(source, assetId);
+        if (watchState) ({ percent, playhead, lastPlayed } = watchState);
+        priority = this._calculatePriority(item, watchState);
       }
 
       // Nomusic overlay for watchlist plex items

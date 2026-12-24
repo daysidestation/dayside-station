@@ -1,6 +1,6 @@
 /**
  * Punching-ball telemetry: one readable stdout line per thing that happens
- * (`docker logs`), and structured `fitness.punching_ball.*` events to the
+ * (`journalctl -u dayside-sensor-bridge`), and structured `fitness.punching_ball.*` events to the
  * app's log store through the satellite's logEvent (topic 'logging').
  *
  * The ball sleeps and drops its link a second or three after the last punch,

@@ -1909,6 +1909,8 @@ export function createFitnessRouter(config) {
   if (typeof fitnessWebhookService?.challenge === 'function' && typeof fitnessWebhookService?.event === 'function') {
     recordEmbeddedAuthority(router, 'fitness', ['get /provider/webhook', 'post /provider/webhook']);
   }
+  // The one save path for sessions, for callers in this process that have no request.
+  router.sessionOperations = fitnessSessionOperations;
   return router;
 }
 

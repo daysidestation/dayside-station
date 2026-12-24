@@ -177,7 +177,7 @@ test('a sustained fault streak raises the wedged-reader alert exactly once', asy
   await loop.run();
   const alerts = logger.errors.filter((m) => /likely wedged/.test(m));
   assert.equal(alerts.length, 1, 'alert fires once, not every iteration past threshold');
-  assert.match(alerts[0], /restart the dayside-fitness container/);
+  assert.match(alerts[0], /restart dayside-sensor-bridge/);
 });
 
 test('reader-busy logs once on transition, not every iteration', async () => {

@@ -23,9 +23,13 @@ learners:
     secondTries:
       days: [9]
       missed: [q2, q4]
-    # The latest quiz was sent back for another try, which is still to do.
-    returnedQuiz:
+    # The latest printed quiz was sent back for another try, still to do.
+    returnedWorksheet:
       missed: [q4, q5]
+    # So was the latest quiz of this course, which is answered on the screen.
+    returnedScreenQuiz:
+      course: everyday-french-phrases
+      missed: [q2, q5]
 
   - id: learner2
     person: mickey

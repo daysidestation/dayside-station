@@ -112,6 +112,7 @@ import { publicResourceUrl } from '#api/v1/presenters/publicResourceRefs.mjs';
 
 // Infrastructure imports
 import { configService } from "./0_system/config/index.mjs";
+import { isDemoHousehold } from "./0_system/config/demoHousehold.mjs";
 import { dataService, userService } from '#composition/runtimePersistence.mjs';
 import { ConfigUserResolver as UserResolver } from '#adapters/identity/ConfigUserResolver.mjs';
 import { UserIdentityService } from "./2_domains/messaging/services/UserIdentityService.mjs";
@@ -327,6 +328,7 @@ import { createMemberAccess } from '#composition/memberAccess.mjs';
 import { CONNECTABLE_SERVICES, createServiceConnections } from '#composition/serviceConnections.mjs';
 import { connectionBody } from '#api/v1/routers/admin/integrations.mjs';
 import { createRecordingStation } from '../../__app_modules/wellness/recording/server/composition-station.mjs';
+import { createDemoDirectorRouter } from './5_composition/demoDirector.mjs';
 import { createAdminRecheck, createStarterLibraryStation, starterLibrarySettings } from '#composition/starterLibrary.mjs';
 import { createRelayInputPolicy } from '#composition/modules/relayInputs.mjs';
 import { createPressureMatRelay } from '#apps/hardware/pressureMatRelay.mjs';
@@ -615,10 +617,11 @@ const __dirname = path.dirname(new URL(import.meta.url).pathname);
  * @param {Object} options.configPaths - Resolved config paths { configDir, dataDir }
  * @param {boolean} options.configExists - Whether config files exist
  * @param {boolean} [options.enableScheduler=true] - Whether to start the scheduler (false for toggle mode)
+ * @param {Object|null} [options.demo=null] - The demo's fence (demoFence.mjs); null in every other household
  * @param {boolean} [options.enableMqtt=true] - Whether to enable MQTT (false for toggle mode - legacy handles it)
  * @returns {Promise<express.Application>} Configured Express app
  */
-export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory, contractRegistry, registerRuntimeStart, registerWarningMode, clock: installationClock = systemClock, harness = null }) {
+export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory, contractRegistry, registerRuntimeStart, registerWarningMode, clock: installationClock = systemClock, harness = null, demo = null }) {
   const assetProbe = new FilesystemAssetProbe();
   const isDocker = assetProbe.exists('/.dockerenv');
   // Transitional legacy consumers still expect this narrow persistence object.
@@ -764,6 +767,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   authService.ensureAuthenticationConfiguration();
   const authConfig = withHomeAssistantBridgeAuthenticationConfiguration(withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(dataService.system.read('config/auth') || {})))));
   const jwtSecret = authConfig?.jwt?.secret || '';
+  // Study links, game tickets and the like. Sign-ins keep the plain secret.
+  const grantSecret = demo ? demo.grantSecret(jwtSecret) : jwtSecret;
   const jwtConfig = authConfig?.jwt || { issuer: 'dayside-station', expiry: '10y', algorithm: 'HS256' };
   const rollout = createInstallationRollout({
     ids: configService.getAllHouseholdIds(), iam: authConfig.iam, dataService,
@@ -1183,6 +1188,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     path: '/ws',
     logger: rootLogger,
     observeUpgrade: accessObservation?.record,
+    refuseUpgrade: demo?.refusesSocket,
     // Same allow-list as the HTTP cross-site guard: pages from other sites
     // may not open the bus. __docs/reference/core/network-exposure.md.
     allowedOrigins,
@@ -2662,7 +2668,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     haGateway: householdAdapters?.has?.('home_automation') ? householdAdapters.get('home_automation') : null,
     lightingHold: fitnessServices?.ambientLedController ?? null,
     // ROM tickets (romTickets.mjs) must outlive a restart: a kiosk keeps its library for days.
-    ticketSecret: jwtSecret || null,
+    ticketSecret: grantSecret || null,
   });
 
   // Eink router — renders panels for hardware e-paper displays (Seeed reTerminal).
@@ -3232,7 +3238,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // so a gate misfiring at 8pm would otherwise need a container restart to
   // relieve — the worst possible recovery story for a control that will
   // sometimes be wrong. `gate.force: open|closed|auto` is the parent's lever.
-  const { schoolStudyGrants, schoolReelGrants, schoolCubeGrants, schoolBookGrants, schoolBookPanelGrants, schoolLaunchPreviewTokens, schoolDebriefGrants, schoolGratitudeGrants, languageReelService, rubiksCubeService, languageTranscription, languageStudyService } = await createSchoolLanguageRuntime({ configService, rootLogger, jwtSecret, PANEL_BOOK_GRANT_TTL_MS, createLanguageTranscriptionService, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, schoolFullConfig, eventBus, presenceStore });
+  const { schoolStudyGrants, schoolReelGrants, schoolCubeGrants, schoolBookGrants, schoolBookPanelGrants, schoolLaunchPreviewTokens, schoolDebriefGrants, schoolGratitudeGrants, languageReelService, rubiksCubeService, languageTranscription, languageStudyService } = await createSchoolLanguageRuntime({ configService, rootLogger, jwtSecret: grantSecret, PANEL_BOOK_GRANT_TTL_MS, createLanguageTranscriptionService, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, schoolFullConfig, eventBus, presenceStore });
   // School lifecycle (+ its report/print-service/router mounting) moved
   // further down this function (Task 13) — it now depends on the real,
   // household-level DoNow service, which itself depends on seams
@@ -3250,7 +3256,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     garagePublisher ??= ActivityPublisher(deviceLivenessService.activityService,{deviceId:garageDevice,slot:'garage-speaker'});
     garagePublisher.replace([],{speaker:{reachable}});
   };
-  const { stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention, identityRelay: fitnessIdentityRelay } = await createFitnessApiRuntime({ observeSpeaker, installedLibrary: starterLibrary?.installedLibrary ?? null, onEvidenceChanged: onEarningsEvidenceChanged, makePushSender: (options) => createPushSender({ notificationService: notificationStack.notificationService, ...options }), peopleDirectory, parentalSupervision:parentalSupervision.enabled?{service:parentalSupervision.service,garageDeviceId:parentalSupervision.configuration.garage_device_id,scopeId:parentalSupervision.configuration.scope_id,verifyScan:parentalSupervision.verifyScan}:null, createSchoolLearnerDirectory, stateGatesModule, get fitnessStateGatesProducer() { return fitnessStateGatesProducer; }, configService, rootLogger, axios, NodeApplicationScheduler, get householdAdapters() { return householdAdapters; }, userService, harvesterServices, v1Routers, eventBus, loadFitnessConfig, householdId, exerciseLibrary, fitnessServices, userDataService, contentRegistry, contentServices, get createFitnessReceiptCanvas() { return createFitnessReceiptCanvas; }, hardwareAdapters, fingerprintProfileWriter, fitnessPlayableModule });
+  const { stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention, identityRelay: fitnessIdentityRelay, saveRecordedWorkout } = await createFitnessApiRuntime({ observeSpeaker, installedLibrary: starterLibrary?.installedLibrary ?? null, onEvidenceChanged: onEarningsEvidenceChanged, makePushSender: (options) => createPushSender({ notificationService: notificationStack.notificationService, ...options }), peopleDirectory, parentalSupervision:parentalSupervision.enabled?{service:parentalSupervision.service,garageDeviceId:parentalSupervision.configuration.garage_device_id,scopeId:parentalSupervision.configuration.scope_id,verifyScan:parentalSupervision.verifyScan}:null, createSchoolLearnerDirectory, stateGatesModule, get fitnessStateGatesProducer() { return fitnessStateGatesProducer; }, configService, rootLogger, axios, NodeApplicationScheduler, get householdAdapters() { return householdAdapters; }, userService, harvesterServices, v1Routers, eventBus, loadFitnessConfig, householdId, exerciseLibrary, fitnessServices, userDataService, contentRegistry, contentServices, get createFitnessReceiptCanvas() { return createFitnessReceiptCanvas; }, hardwareAdapters, fingerprintProfileWriter, fitnessPlayableModule });
   // Household market (spending side): bind the ports composed after the
   // economy — state gates, printers, users, the garage fingerprint reader —
   // then start its sweeps and feed polling. Inert while `market.mode` is off.
@@ -3789,7 +3795,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // one repository and one resolver.
   const books = createBooksModule({ configService, logger: rootLogger });
 
-  const { schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ installedSchool, learning, getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: jwtSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
+  const { schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ installedSchool, learning, getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: grantSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
   // A week of each learner's school work (books, lessons, printed pages, card
   // ladder, piano lessons, sentence ladder) for weekly review's TV cards. Null
   // when School is not wired.
@@ -5654,6 +5660,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     jwtSecret,
     jwtConfig,
     roles: authConfig?.roles ?? {},
+    demo: isDemoHousehold(configService.getDataDir()),
     sessionStore: authSessionStore,
     scopedAuth: scopedAuthRuntime?.routes,
     authPublicContext: new AuthPublicContextService({
@@ -5848,6 +5855,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const recordingStation = createRecordingStation({
     config: configService.get('recording'), householdId: configService.getDefaultHouseholdId(), checkAuthority,
     reservedPorts: [configService.getAppPort(), configService.getAppPort() + 1],
+    // A filmed take leaves a workout in the demo household and nowhere else.
+    isDemoHousehold: () => isDemoHousehold(configService.getDataDir()), saveWorkout: saveRecordedWorkout,
     logger: rootLogger.child({ module: 'recording' }),
   });
   if (recordingStation) {
@@ -5857,6 +5866,11 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   v1Routers.admin = createAdminRouter({
     checkAuthority,
     recordingRouter: recordingStation?.operatorRouter,
+    directorRouter: createDemoDirectorRouter({
+      dataDir: configService.getDataDir(), mediaDir: configService.getMediaDir(), checkAuthority,
+      nameOf: id => configService.getUserProfile(id)?.display_name ?? id,
+      readTake: recordingStation?.readTake, logger: rootLogger.child({ module: 'demo-director' }),
+    }),
     serviceConnections: createServiceConnections({ configService }),
     nfcManager: phoneNfcTagAdmin.manager,
     appSetup: createAppSetup({ configService, householdAdminService, logger: adminApiLogger }),
@@ -6113,7 +6127,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       let frameAncestorsSetting = true;
       try { frameAncestorsSetting = configService.get('http.frame_ancestors') ?? true; } catch { frameAncestorsSetting = true; }
       const frameAncestors = frameAncestorsPolicy({ enabled: frameAncestorsSetting !== false, allowedOrigins });
-      app.use(createFrontendStaticRouter({ frontendPath, frameAncestors }));
+      app.use(createFrontendStaticRouter({ frontendPath, frameAncestors, pages: demo?.pages(frontendPath) }));
       registerRuntimeSurfaceInventory?.('spa', () => {
         const file = join(frontendPath, '.dayside-browser-routes.json');
         return inspectBuiltBrowserSurfaces(assetProbe.readJson(file), scopedAuthRuntime.catalog);

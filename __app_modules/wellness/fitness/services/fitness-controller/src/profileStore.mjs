@@ -3,7 +3,7 @@
 // A fingerprint entry is the durable uuid registry that links a libfprint
 // template (stored on the garage box as /var/lib/dayside-unlock/<uuid>.tpl) to a
 // user. The backend resolves an unlock request's authorized users into a gallery
-// of { uuid, username } candidates from these entries; the garage container then
+// of { uuid, username } candidates from these entries; the garage service then
 // captures one finger and identifies it against the matching .tpl files.
 //
 // Kept pure (no I/O) so it is unit-testable without hardware or a filesystem.

@@ -6,6 +6,7 @@ import { createRecordingFanout } from './RecordingFanout.mjs';
 import { createRecordingDisplayRoute } from './RecordingDisplayRoute.mjs';
 import { createSourceAcquisitionService, verifyCurrentReceiverRegistrations, verifySourceAcquisition } from './SourceAcquisitionService.mjs';
 import { createTakeSensorAliases } from './TakeSensorAliases.mjs';
+import { createRecordingWorkout } from './RecordingWorkout.mjs';
 
 const selectionFields = new Set([
   'action', 'generation', 'takeId', 'roomId', 'programId', 'participantId', 'controllerId', 'screenId', 'sourceIds', 'receiverIds',
@@ -59,7 +60,7 @@ function recordingSampleSource(grant, proof, now) {
 }
 
 export function createRecordingGrantService({
-  store, workspace, withSelectionReadiness, receiverPort, verifyAcquisition, verifyDisplay, display,
+  store, workspace, withSelectionReadiness, receiverPort, verifyAcquisition, verifyDisplay, display, saveWorkout,
   scheduleSampleExpiry, now = Date.now, leaseMs = 120_000,
 }) {
   const issuedReceipts = new WeakSet();
@@ -263,9 +264,11 @@ export function createRecordingGrantService({
   function startRecording(scope, ref, receipt) {
     return withGrant(scope, ref, async (grant, { persist, assertActive }) => {
       if (grant.state !== 'armed') denyRecording('INVALID_TRANSITION');
-      const start = () => {
+      const start = title => {
         assertActive();
-        return persist({ state: 'recording' });
+        const started = persist({ state: 'recording' });
+        workout?.begin(started, now(), title);
+        return started;
       };
       if (displayRoute) return displayRoute.withConfirmedDisplay(scope, grant, receipt, assertActive, start);
       if (await verifyDisplay?.(structuredClone(grant), receipt) !== true) denyRecording('DISPLAY_UNCONFIRMED');
@@ -273,17 +276,28 @@ export function createRecordingGrantService({
     });
   }
 
+  // Without a save port no reading outlives the live display.
+  const workout = saveWorkout && display && createRecordingWorkout();
+  function clearReadings() {
+    fanout?.clear();
+    workout?.clear();
+  }
+
   const fanout = display && createRecordingFanout({
     isDisplayAttached: identity => displayRoute.operations.isRecordingDisplayAttached(identity), now, scheduleSampleExpiry,
   });
   const displayRoute = display && createRecordingDisplayRoute({
-    ...display, readMetrics: display.readMetrics ?? fanout.readRecordingMetrics, onClose: fanout.clear,
+    ...display, readMetrics: display.readMetrics ?? fanout.readRecordingMetrics, onClose: clearReadings,
     withGrant, withReadiness: withVerifiedDisplayReadiness, startRecording, now,
     onDisconnect: (grantId, time) => recovery.interruptTake({ grantId, reason: 'display-lost', now: time }),
   });
 
   const recovery = createRecordingRecoveryService({
-    store, captureFence: receiverPort && (grant => receiverPort.captureFence(grant)), neutralize: grant => displayRoute?.neutralize(grant),
+    store, captureFence: receiverPort && (grant => receiverPort.captureFence(grant)),
+    neutralize(grant) {
+      if (workout?.holds() === grant.id) workout.clear();
+      displayRoute?.neutralize(grant);
+    },
   });
 
   const handback = receiverPort && createRecordingHandbackService({
@@ -320,9 +334,29 @@ export function createRecordingGrantService({
     return displayRoute.withRecordingSampleDisplay(identity, async grant => {
       const source = recordingSampleSource(grant, proof, now());
       if (!source || !receiverPort.matchesSampleTransport(grant, source.sourceId, proof)) return false;
-      return (await fanout.accept(event, grant, proof.ant)).delivered === 1;
+      const delivered = (await fanout.accept(event, grant, proof.ant)).delivered === 1;
+      if (delivered) workout?.add(grant, event);
+      return delivered;
     });
   }
+
+  /** A finished workout is saved after the ledger says so and its locks are free. */
+  async function endTake(scope, { takeId, reason, grantId }) {
+    let finished = null;
+    let ended = false;
+    try {
+      return await handback.endTake(scope, takeId, reason, grantId, {
+        beforeEnd(grant, at) {
+          const live = grant.state === 'recording' && displayRoute?.operations.isRecordingDisplayAttached(grant);
+          finished = live ? workout?.finish(grant, at) : null;
+        },
+        onEnded() { ended = true; },
+      });
+    } finally {
+      if (ended && finished) await saveWorkout(finished);
+    }
+  }
+
   return Object.freeze({
     readActivePresentation(scope, { generation, takeId, takeGrantId }) {
       assertGeneration(scope, generation);
@@ -340,14 +374,18 @@ export function createRecordingGrantService({
     async checkInterruptions(instanceId) {
       await recovery.expireLeases(instanceId, now());
       await displayRoute?.expireDisplay(now());
+      // Publishing a new topology can interrupt a take from another process.
+      const held = workout?.holds();
+      if (held && !store.list().some(grant => grant.id === held && grant.state === 'recording')) workout.clear();
     },
+    clearReadings,
     ...displayRoute?.operations,
     ...(displayRoute && { acceptRecordingSample }),
     ...(receiverPort && { acquireRecordingSources, recordingHandbackStatus,
       endTake(scope, ref) {
         if (!ref || Object.keys(ref).length !== 4 || !isRecordingId(ref.grantId)) denyRecording('INVALID_RECORDING_SELECTION');
         assertGeneration(scope, ref.generation);
-        return handback.endTake(scope, ref.takeId, ref.reason, ref.grantId);
+        return endTake(scope, ref);
       },
       handbackToHome(scope, ref) {
         if (!ref || Object.keys(ref).length !== 4) denyRecording('INVALID_RECORDING_SELECTION');

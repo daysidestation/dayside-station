@@ -1,0 +1,31 @@
+[
+  {
+    "id": "admin.director.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.director","channel":"http","operation":"GET /api/v1/admin/director/moments","variant":"","operationId":"admin.director.moments.get"},
+      {"surfaceId":"http.director","channel":"http","operation":"HEAD /api/v1/admin/director/moments","variant":"","operationId":"admin.director.moments.head"},
+      {"surfaceId":"http.director","channel":"http","operation":"GET /api/v1/admin/director/status","variant":"","operationId":"admin.director.status.get"},
+      {"surfaceId":"http.director","channel":"http","operation":"HEAD /api/v1/admin/director/status","variant":"","operationId":"admin.director.status.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "director",
+    "authority": "admin"
+  },
+  {
+    "id": "admin.director.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.director","channel":"http","operation":"POST /api/v1/admin/director/start","variant":"","operationId":"admin.director.start.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "director",
+    "authority": "admin"
+  }
+]

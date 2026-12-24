@@ -673,7 +673,7 @@ let installedSocketAccess = null;
  * @returns {Promise<WebSocketEventBus>}
  */
 export async function createEventBus(config) {
-  const { httpServer, path = '/ws', logger = console, allowedOrigins = [], observeUpgrade, socketAccess } = config;
+  const { httpServer, path = '/ws', logger = console, allowedOrigins = [], observeUpgrade, refuseUpgrade, socketAccess } = config;
 
   if (eventBusInstance) {
     if ((socketAccess ?? null) !== installedSocketAccess) {
@@ -683,7 +683,7 @@ export async function createEventBus(config) {
     return eventBusInstance;
   }
 
-  eventBusInstance = new WebSocketEventBus({ path, logger, allowedOrigins, observeUpgrade, socketAccess });
+  eventBusInstance = new WebSocketEventBus({ path, logger, allowedOrigins, observeUpgrade, refuseUpgrade, socketAccess });
   installedSocketAccess = socketAccess ?? null;
   await eventBusInstance.start(httpServer);
 

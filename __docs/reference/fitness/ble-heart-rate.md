@@ -161,9 +161,9 @@ The simulator sends data directly via WebSocket, bypassing the BLE scan layer. U
 
 ### Real Device Testing
 
-1. Ensure the fitness extension container has Bluetooth access (privileged mode, host network, dbus mounts)
+1. Ensure `dayside-sensor-bridge` is running on the garage box and Bluetooth is powered on
 2. The BLE HR user must have an active Workout session on their device (Apple Watch only broadcasts HR during workouts)
-3. Check logs: `docker logs dayside-fitness --tail=50 -f`
+3. Check logs: `journalctl -u dayside-sensor-bridge -n 50 -f`
 4. Look for: `Found BLE HR device`, `Matched HR device`, `BLE HR (userId): N bpm`
 
 ## Limitations

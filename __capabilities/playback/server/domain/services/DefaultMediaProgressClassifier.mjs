@@ -34,14 +34,14 @@ export class DefaultMediaProgressClassifier extends MediaProgressClassificationS
       remainingSecondsThreshold
     } = this.config;
 
-    // Previously completed = watched (even if current playhead is mid-episode)
-    if (progress.playCount > 0) {
+    // Finished once = watched, even while it is played again. A skip counts as done.
+    if (progress.completedAt || progress.skipped) {
       return 'watched';
     }
 
-    // No progress = unwatched
-    if (!playhead || playhead === 0) {
-      return 'unwatched';
+    // playCount counts starts, so it says "watched" only when no place was kept.
+    if (!playhead) {
+      return progress.playCount > 0 ? 'watched' : 'unwatched';
     }
 
     // Insufficient actual watch time (anti-seeking protection)
@@ -59,8 +59,9 @@ export class DefaultMediaProgressClassifier extends MediaProgressClassificationS
     // Check remaining time
     const remaining = contentDuration > 0 ? contentDuration - playhead : Infinity;
 
-    // Watched if percent threshold met OR less than threshold seconds remaining
-    if (percent >= percentThreshold || (remaining < remainingSecondsThreshold && remaining >= 0)) {
+    // Watched at the percent threshold, or in the last minutes of a long item. A short
+    // item can have less than that left from its first second.
+    if (percent >= percentThreshold || (!isShortform && remaining < remainingSecondsThreshold && remaining >= 0)) {
       return 'watched';
     }
 

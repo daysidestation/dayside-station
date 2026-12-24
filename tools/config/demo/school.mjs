@@ -1,7 +1,7 @@
 /**
  * School for the demo household: four short courses, who is enrolled in them,
- * four weeks of quizzes and reading, one quiz sent back for another try and
- * one answer waiting for a teacher. The courses, people, books, stories, notes,
+ * four weeks of quizzes and reading, two quizzes sent back for another try (one
+ * on paper, one on the screen) and one answer waiting for a teacher. The courses, people, books, stories, notes,
  * codes, prepared lessons and timetable are written in __docs/configuration/demo/content/school.
  *
  * It follows the clock. A date always gets the same lesson, answers and pages
@@ -29,6 +29,7 @@ import { createTokenRecord } from '../../../__app_modules/learning/school/server
 import { validateStoryTimeEnrollment } from '../../../__app_modules/learning/school/server/domain/storyTime.mjs';
 import { MANUAL_SOURCE, createBookRecord } from '../../../__capabilities/book-catalog/server/domain/BookRecord.mjs';
 import { dateOf, readContent } from './content.mjs';
+import { writeCovers } from './courseCovers.mjs';
 import { localStamp, localToIso } from './localTime.mjs';
 import { makeRandom, shiftDate } from './random.mjs';
 import { COURSES } from './school-courses.mjs';
@@ -187,19 +188,25 @@ function lessonOn(course, date) {
 
 /** Every quiz one learner takes in the window, whether or not it has happened yet. */
 function planLearner({ learner, days, today, seed }) {
-  const { id: role, secondTries, returnedQuiz, unreadableAnswer } = learner;
+  const { id: role, secondTries, returnedWorksheet, returnedScreenQuiz, unreadableAnswer } = learner;
   const courses = learner.courses.map(courseOf);
   const meets = (course, day) => course.meets.includes(weekday(day));
   const last = some => [...days].reverse().find(day => day < today && some.some(course => meets(course, day)));
   const due = courses.filter(course => meets(course, today));
-  // The returned quiz is from a course that meets today, if any, so its retry
-  // is due today. The waiting answer is from a course that does not.
-  const returned = returnedQuiz ? last(due.length ? due : courses) : null;
+  const printed = courses.filter(course => !onScreen(course));
+  const printedDue = printed.filter(course => due.includes(course));
+  // The returned worksheet is from a printed course that meets today, if any, so
+  // its retry is due today. The waiting answer is from a course that does not.
+  const sentBack = [
+    ...(returnedWorksheet ? [{ courses: printedDue.length ? printedDue : printed, missed: returnedWorksheet.missed }] : []),
+    // Always from the same course, so one code opens it on every day.
+    ...(returnedScreenQuiz ? [{ courses: [courseOf(returnedScreenQuiz.course)], missed: returnedScreenQuiz.missed }] : []),
+  ].map(entry => ({ ...entry, day: last(entry.courses) }));
   const waiting = unreadableAnswer ? last(courses.filter(course => !due.includes(course) && !onScreen(course))) : null;
   const work = [];
   for (const day of days) {
     for (const course of courses.filter(entry => meets(entry, day))) {
-      if (returnedQuiz && day === today) continue; // Held up by the returned quiz.
+      if (sentBack.length && day === today) continue; // Held up by the returned quizzes.
       const script = scriptDay(day);
       const random = makeRandom(`${seed}:school:${role}:${course.id}:${script}`);
       const lesson = lessonOn(course, day);
@@ -210,8 +217,9 @@ function planLearner({ learner, days, today, seed }) {
         missed: random() < 0.45 ? [lesson.items[Math.floor(random() * 5)].id] : [],
       };
       work.push(first);
-      if (day === returned) {
-        first.missed = returnedQuiz.missed;
+      const back = sentBack.find(entry => entry.day === day && entry.courses.includes(course));
+      if (back) {
+        first.missed = back.missed;
         first.returned = true;
       } else if (day === waiting) {
         first.unclear = unreadableAnswer;
@@ -345,37 +353,6 @@ function readOn({ shelf, planned, ledger }) {
       if (finished) Object.assign(saved, { status: 'finished', finishedOn: entry.on });
     }
   }
-}
-
-/** Plain colored covers, drawn here so no picture has to be supplied. */
-async function writePosters(mediaDir) {
-  const { createCanvas } = await import('canvas');
-  let written = 0;
-  for (const course of COURSES) {
-    const file = path.join(mediaDir, 'school', course.subject, course.id, 'poster.jpg');
-    if (fs.existsSync(file)) continue;
-    const canvas = createCanvas(400, 600);
-    const ink = canvas.getContext('2d');
-    ink.fillStyle = course.posterColor;
-    ink.fillRect(0, 0, 400, 600);
-    ink.fillStyle = 'rgba(255,255,255,0.12)';
-    for (let ring = 0; ring < 5; ring += 1) {
-      ink.beginPath();
-      ink.arc(300, 440, 40 + ring * 45, 0, Math.PI * 2);
-      ink.fill();
-    }
-    ink.fillStyle = '#ffffff';
-    ink.font = 'bold 46px "Roboto Condensed", sans-serif';
-    let line = '';
-    let y = 90;
-    for (const word of course.title.split(' ')) {
-      if (line && ink.measureText(`${line} ${word}`).width > 330) { ink.fillText(line, 34, y); y += 54; line = word; } else line = line ? `${line} ${word}` : word;
-    }
-    ink.fillText(line, 34, y);
-    writeWhole(file, canvas.toBuffer('image/jpeg', { quality: 0.85 }));
-    written += 1;
-  }
-  return written;
 }
 
 /** The term covers whole weeks of the history and the weeks ahead. A visitor's own term wins. */
@@ -528,7 +505,7 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
       profile: SETTINGS.worksheet, passing: course.passPercent, schedule: { daysOfWeek: course.meets },
     })));
   }
-  if (mediaDir) counts.posters = await writePosters(mediaDir);
+  if (mediaDir) counts.posters = writeCovers(mediaDir);
   await writeTerm({ periodStore: new YamlAcademicPeriodStore(options), ledger, termStart, stamp });
   for (const person of everyone) {
     await onceFile(household('school', 'plans', 'learners', `${person.person}.yml`), () => writePlan({ person, assignments, start, stamp }));

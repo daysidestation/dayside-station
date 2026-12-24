@@ -2,6 +2,7 @@
 # controllers and remotes, the fingerprint reader and TV power.
 copy:
   app/src: services/fitness-controller/src
+  app/simulate.mjs: services/fitness-controller/simulate.mjs
   app/package.json: services/fitness-controller/package.json
   app/package-lock.json: services/fitness-controller/package-lock.json
 npm: app

@@ -739,7 +739,7 @@ rules `bt_pair_match.py` and `bt_nearby.py` have no D-Bus imports).
 
 ## Logs
 
-- Satellite (`docker logs` of the fitness satellite container):
+- Garage box (`journalctl -u dayside-sensor-bridge`):
   `🎮 bt.scan …`, `🎮 bt.pair …`, `🎮 bt.inventory.request …`, `🎮 bt.reconnect …`.
 - Frontend (component `fitness-bluetooth`): `fitness.bt.scan-request`,
   `.scan-progress`, `.scan-nearby` (sampled), `.scan-stop`, `.scan-no-response`
