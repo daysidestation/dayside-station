@@ -8,6 +8,9 @@ import { ANTPlusManager } from '../../../__app_modules/wellness/fitness/services
 import { createFitnessReceiverControl } from '../../../__app_modules/wellness/fitness/services/fitness-controller/src/receiverControl.mjs';
 import { provisionRecordingRuntime, publishRecordingRuntimeInputs } from '../../../__app_modules/wellness/recording/server/composition-runtime.mjs';
 
+export const STRAP = 48101;
+export const BIKE = 48102;
+
 export async function freePort() {
   const probe = createServer().listen(0, '127.0.0.1');
   await new Promise(resolve => probe.once('listening', resolve));
@@ -17,13 +20,13 @@ export async function freePort() {
 }
 
 /** `cleanups` collects what the test has to undo, in order of creation. */
-export async function simulatedStudio(cleanups) {
+export async function simulatedStudio(cleanups, { participantId = 'popeye' } = {}) {
   // The path of a private socket is short, so this cannot use the long macOS temp folder.
   const base = realpathSync(mkdtempSync('/tmp/rs-'));
   cleanups.push(() => rmSync(base, { recursive: true, force: true }));
   const root = path.join(base, 'control');
   mkdirSync(root, { mode: 0o700 });
-  const config = { mode: 'synthetic', root, participantId: 'popeye', instanceId: 'studio', screenId: 'studio-screen', displayPort: await freePort() };
+  const config = { mode: 'synthetic', root, participantId, instanceId: 'studio', screenId: 'studio-screen', displayPort: await freePort() };
   provisionRecordingRuntime(config, { instanceId: 'studio', generation: 'generation-1' });
   const input = (name, value) => {
     const file = path.join(base, name);
@@ -35,10 +38,10 @@ export async function simulatedStudio(cleanups) {
       id: 'studio-room', healthy: true, activeHomeWorkoutIds: [], receiverIds: ['receiver-1'],
       controller: { id: 'controller-1', paired: true },
       screen: { id: 'studio-screen', confirmed: true, instanceId: 'studio', generation: 'generation-1' },
-      sources: [{ id: 'strap', kind: 'heart-rate', receiverIds: ['receiver-1'] }],
+      sources: [{ id: 'strap', kind: 'heart-rate', receiverIds: ['receiver-1'] }, { id: 'bike', kind: 'cadence', receiverIds: ['receiver-1'] }],
     }] }),
     topologyFile: input('topology.json', { version: 1,
-      collectors: { first: { 'ant:0': 'receiver-1' } }, sources: { strap: [{ transport: 'ant', deviceId: 101 }] } }),
+      collectors: { first: { 'ant:0': 'receiver-1' } }, sources: { strap: [{ transport: 'ant', deviceId: STRAP }], bike: [{ transport: 'ant', deviceId: BIKE }] } }),
     programsFile: input('programs.json', { version: 1, programs: [{ id: 'bike-ride', title: 'Synthetic ride', durationSeconds: 1200, approved: true }] }),
   });
 
@@ -51,12 +54,18 @@ export async function simulatedStudio(cleanups) {
   await ant.setupSensorScanning({ getChannel: () => channel }, 0, {});
 
   const ref = { generation: 'generation-1', takeId: 'take-1' };
+  let count = 0;
   return {
-    base, root, config, ref,
+    base, root, config, ref, homeFrames,
+    feed({ bpm, rpm }) {
+      count += 1;
+      channel.emit('data', 'HR', STRAP, { ComputedHeartRate: bpm, BeatCount: count % 256 });
+      channel.emit('data', 'CAD', BIKE, { CalculatedCadence: rpm, CumulativeCadenceRevolutionCount: count });
+    },
     ledger: () => JSON.parse(readFileSync(path.join(root, 'reservations.json'), 'utf8')),
     listening: () => existsSync(path.join(root, 'samples.sock')),
-    selection: reportDigest => ({ action: 'reserve-recording', ...ref, participantId: 'popeye', roomId: 'studio-room', programId: 'bike-ride',
-      controllerId: 'controller-1', screenId: 'studio-screen', sourceIds: ['strap'], receiverIds: ['receiver-1'],
+    selection: reportDigest => ({ action: 'reserve-recording', ...ref, participantId, roomId: 'studio-room', programId: 'bike-ride',
+      controllerId: 'controller-1', screenId: 'studio-screen', sourceIds: ['strap', 'bike'], receiverIds: ['receiver-1'],
       presentationConfirmation: { affirmed: true, reportDigest } }),
   };
 }

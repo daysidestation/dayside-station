@@ -8,6 +8,7 @@ import { createInstalledWeeklyMeasures } from '../../../../__backend/src/5_compo
 import { EventBusImpl } from '../../../../__backend/src/0_system/eventbus/index.mjs';
 import { PersistenceManager } from '../../../../__app_modules/wellness/fitness/browser/hooks/fitness/PersistenceManager.js';
 import { createFitnessApiRouter } from '../../../../__app_modules/wellness/fitness/server/composition/fitnessApi.mjs';
+import { createRecordedWorkoutSaver } from '../../../../__app_modules/wellness/fitness/server/composition/recordedWorkout.mjs';
 import { createFitnessServices } from '../../../../__app_modules/wellness/fitness/server/composition/runtime.mjs';
 import { createSchoolLearnerDirectory } from '../../../../__app_modules/learning/school/server/composition/learner-directory.mjs';
 import { isInWindow, studyDayFor } from '../../../../__app_modules/learning/school/server/study-calendar.mjs';
@@ -22,17 +23,17 @@ const RIDER = mainRider.user;
 const OTHER = secondRider.user;
 
 /** The Fitness, coins and weekly review services over one household, joined by the station's own event bus. */
-async function openFitness(house) {
+export async function openFitness(house, { haGateway = null, ...ports } = {}) {
   const { configService, householdId, userService, dataService } = house;
   const eventBus = new EventBusImpl();
   const loadFitnessConfig = () => configService.getHouseholdAppConfig(householdId, 'fitness');
   const fitnessServices = createFitnessServices({
-    configService, mediaRoot: house.mediaDir, defaultHouseholdId: householdId, haGateway: null, loadFitnessConfig, logger: quiet,
+    configService, mediaRoot: house.mediaDir, defaultHouseholdId: householdId, haGateway, loadFitnessConfig, logger: quiet,
   });
   const learners = createSchoolLearnerDirectory({ userService, configService, householdId, logger: quiet });
   const fitness = createFitnessApiRouter({
     fitnessServices, userService, configService, fitnessConfig: loadFitnessConfig(), eventBus, logger: quiet,
-    createSchoolLearnerDirectory: () => learners,
+    createSchoolLearnerDirectory: () => learners, ...ports,
   });
   const economyApi = createEconomyApi({ configService, timezone: ZONE, processTimezone: null, eventBus, logger: quiet });
   economyApi.market.bind({ userService, listUsers: () => configService.getHouseholdUsers(householdId) });
@@ -58,7 +59,9 @@ async function openFitness(house) {
     return body;
   };
   return {
-    app, get, ledger: economyApi.market.ledger,
+    app, get, eventBus, ledger: economyApi.market.ledger, coins: person => economyApi.economyService.getHistory(person),
+    settle: learnerId => earnings.payoutService.settle({ learnerId, week: null, fresh: true }),
+    saveRecordedWorkout: createRecordedWorkoutSaver({ fitnessRouter: fitness, fitnessServices, configService, loadFitnessConfig, householdId }),
     /** This week's rides, as the Fitness home screen lists them. */
     rides: async (person) => (await get('/api/v1/fitness/sessions?since=14d&limit=200')).sessions
       .filter((session) => session.date >= MONDAY && session.participants[person]),

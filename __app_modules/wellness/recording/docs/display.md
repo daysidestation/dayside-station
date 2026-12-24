@@ -54,7 +54,7 @@ Publish the equipment, programs and topology the same way with `publishRecording
 |---|---|
 | `provisionRecordingRuntime(recording, { instanceId })` | Prepare the directory once. It never resets an existing one. |
 | `publishRecordingRuntimeInputs(recording, files)` | Publish the equipment, program and receiver topology files. |
-| `createRecordingRuntime({ recording })` | The operations below. |
+| `createRecordingRuntime({ recording, saveWorkout })` | The operations below. Without `saveWorkout` no reading outlives the live display. |
 | `listenRecordingRuntime({ recording, runtime, instanceId })` | Take ownership, interrupt unfinished takes, accept samples and expire leases. |
 
 `recording` is `{ mode: 'synthetic', root }`. `createRecordingRuntime` also needs `participantId`: the one household member being filmed. A take for anyone else is refused. The input files are JSON with `version: 1`:
@@ -92,7 +92,7 @@ The sample receiver checks the current acquisition, receiver registrations, work
 
 Lease expiry, a failed acquisition, a lost display or assigned receiver, and changes to the selected equipment can interrupt the take. A synthetic controller inventory can supply a distinct `controller.bootId` on each boot. When supplied, the grant pins it and a changed or withdrawn identifier invalidates the prior controller capability. Report pairing loss, ambiguous equipment and source removal in the trusted inventory. A silent ANT transmitter can leave the receiver registration open. Its reading expires independently while the take relies on the reported assignment, registration and lease signals.
 
-On restart, the runtime marks its unfinished grants interrupted before reopening the sample socket, including grants whose leases still have time left. A missed display heartbeat or lost connection clears the screen on its next denied read or within its four-second local watchdog. The interrupted grant keeps its generation, selection and receiver fence while rejecting queued recording samples, display and controller capabilities, and renewals. The workspace take stays claimed, so a new generation and a new take are refused until explicit operator handback. The grant ledger contains only control metadata. Display readings live in memory for the Popeye take and are cleared when the display closes.
+On restart, the runtime marks its unfinished grants interrupted before reopening the sample socket, including grants whose leases still have time left. A missed display heartbeat or lost connection clears the screen on its next denied read or within its four-second local watchdog. The interrupted grant keeps its generation, selection and receiver fence while rejecting queued recording samples, display and controller capabilities, and renewals. The workspace take stays claimed, so a new generation and a new take are refused until explicit operator handback. The grant ledger contains only control metadata. Display readings live in memory for the current take and are cleared when the display closes.
 
 The packaged collector includes Python 3 for its per-collector startup lock. A recording-enabled collector launched from a bare checkout needs `python3` on its executable path. A configured collector can reopen its endpoint after an abrupt exit. Startup confirms that the same owned socket still has no listener before reclaiming its entry. The replacement collector registers anew. Unrelated inputs can resume and the previous take's selected inputs stay fenced until handback.
 
@@ -115,3 +115,23 @@ The stock wildcard scanner continues to serve ordinary input. For renewable reco
 The trusted receiver topology uses a separate `ant:device:<deviceId>` receiver key per inventory source. Match that alias and source kind in the recording equipment selection. The exact inventory must account for every ANT receiver key on the collector. Each stick needs one reported hardware channel per listed source plus a spare. A missing or ambiguous assignment, a profile mismatch, or insufficient capacity makes the affected selection unavailable before reservation.
 
 The opt-in path uses the checked channel interface from `incyclist-ant-plus@0.3.5`. It reserves a different slot for a source return, waits for closure and unassignment of the previous slot, and admits observations only after the new exact channel acknowledges opening. A slot with an unconfirmed close or unassignment stays reserved. The return can be retried after confirmation arrives. No other subscription needs to close for that return. Hardware capacity, timing and acknowledgements require the separately authorized physical rehearsal.
+
+## The workout a take leaves behind
+
+In the demo household, a take that ends normally becomes one finished Fitness workout for `participantId`. It has the take's heart rate, cadence, zones, rings and length. The session list, the week, the recap and the ring earnings then read it like any other ride.
+
+**Only the demo.** The station checks for the file `demo-seed.marker` in its data folder, with the exact text the [demo template](../../../../__docs/configuration/demo/README.md) puts there. The demo's own generator refuses to run without the same file. There is no setting to turn this on. Without the marker a take is filmed as described above, no reading is kept, and nothing is saved. The marker is read when the station starts and again just before saving. The person must also be a member of the household.
+
+**During the take** the station keeps at most one heart rate and one cadence value for each second, in memory, for up to four hours. A longer take gives a four-hour workout. These readings are dropped when the take ends or is interrupted, when another take starts, and when the station stops or loses its directory. They are never written to the take's files or the logs.
+
+**Ending.** `POST /end` saves the workout before it answers, and its answer is the same as before. The workout runs from `start` to `end`: pausing or restarting playback does not change it. Sending `end` again, or handing back, saves nothing more. An interrupted take saves nothing, and ending it afterwards does not change that. The same is true if the lease or the screen's heartbeat has run out by the time `end` arrives.
+
+**Too short to count.** Fitness does not keep a ride under a minute long, or one with less than a minute of heart rate. Neither does this.
+
+**What is saved** goes through the same save as the Fitness app. It names the person and holds no sensor, take, grant or receiver identifier. Cadence is stored under the person because a bike's own series is named after its sensor.
+
+| Log event | Meaning |
+|---|---|
+| `recording.workout.saved` | The workout is in Fitness. |
+| `recording.workout.skipped` | Nothing was saved. `reason` is `too-short`, `too-little-heart-rate`, `unknown-person`, `no-zones`, `forbidden` (the household's `session_write_whitelist` does not list `Dayside recording`) or `not-demo`. |
+| `recording.workout.failed` | Fitness could not save it. The take has still ended and the readings are gone, so film it again. |

@@ -112,6 +112,7 @@ import { publicResourceUrl } from '#api/v1/presenters/publicResourceRefs.mjs';
 
 // Infrastructure imports
 import { configService } from "./0_system/config/index.mjs";
+import { isDemoHousehold } from "./0_system/config/demoHousehold.mjs";
 import { dataService, userService } from '#composition/runtimePersistence.mjs';
 import { ConfigUserResolver as UserResolver } from '#adapters/identity/ConfigUserResolver.mjs';
 import { UserIdentityService } from "./2_domains/messaging/services/UserIdentityService.mjs";
@@ -3250,7 +3251,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     garagePublisher ??= ActivityPublisher(deviceLivenessService.activityService,{deviceId:garageDevice,slot:'garage-speaker'});
     garagePublisher.replace([],{speaker:{reachable}});
   };
-  const { stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention, identityRelay: fitnessIdentityRelay } = await createFitnessApiRuntime({ observeSpeaker, installedLibrary: starterLibrary?.installedLibrary ?? null, onEvidenceChanged: onEarningsEvidenceChanged, makePushSender: (options) => createPushSender({ notificationService: notificationStack.notificationService, ...options }), peopleDirectory, parentalSupervision:parentalSupervision.enabled?{service:parentalSupervision.service,garageDeviceId:parentalSupervision.configuration.garage_device_id,scopeId:parentalSupervision.configuration.scope_id,verifyScan:parentalSupervision.verifyScan}:null, createSchoolLearnerDirectory, stateGatesModule, get fitnessStateGatesProducer() { return fitnessStateGatesProducer; }, configService, rootLogger, axios, NodeApplicationScheduler, get householdAdapters() { return householdAdapters; }, userService, harvesterServices, v1Routers, eventBus, loadFitnessConfig, householdId, exerciseLibrary, fitnessServices, userDataService, contentRegistry, contentServices, get createFitnessReceiptCanvas() { return createFitnessReceiptCanvas; }, hardwareAdapters, fingerprintProfileWriter, fitnessPlayableModule });
+  const { stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention, identityRelay: fitnessIdentityRelay, saveRecordedWorkout } = await createFitnessApiRuntime({ observeSpeaker, installedLibrary: starterLibrary?.installedLibrary ?? null, onEvidenceChanged: onEarningsEvidenceChanged, makePushSender: (options) => createPushSender({ notificationService: notificationStack.notificationService, ...options }), peopleDirectory, parentalSupervision:parentalSupervision.enabled?{service:parentalSupervision.service,garageDeviceId:parentalSupervision.configuration.garage_device_id,scopeId:parentalSupervision.configuration.scope_id,verifyScan:parentalSupervision.verifyScan}:null, createSchoolLearnerDirectory, stateGatesModule, get fitnessStateGatesProducer() { return fitnessStateGatesProducer; }, configService, rootLogger, axios, NodeApplicationScheduler, get householdAdapters() { return householdAdapters; }, userService, harvesterServices, v1Routers, eventBus, loadFitnessConfig, householdId, exerciseLibrary, fitnessServices, userDataService, contentRegistry, contentServices, get createFitnessReceiptCanvas() { return createFitnessReceiptCanvas; }, hardwareAdapters, fingerprintProfileWriter, fitnessPlayableModule });
   // Household market (spending side): bind the ports composed after the
   // economy — state gates, printers, users, the garage fingerprint reader —
   // then start its sweeps and feed polling. Inert while `market.mode` is off.
@@ -5848,6 +5849,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const recordingStation = createRecordingStation({
     config: configService.get('recording'), householdId: configService.getDefaultHouseholdId(), checkAuthority,
     reservedPorts: [configService.getAppPort(), configService.getAppPort() + 1],
+    // A filmed take leaves a workout in the demo household and nowhere else.
+    isDemoHousehold: () => isDemoHousehold(configService.getDataDir()), saveWorkout: saveRecordedWorkout,
     logger: rootLogger.child({ module: 'recording' }),
   });
   if (recordingStation) {

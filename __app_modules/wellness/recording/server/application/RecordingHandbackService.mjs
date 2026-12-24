@@ -13,7 +13,7 @@ const completedReceipt = completion =>
 const needsVerification = receipt => ({ ...receipt, verificationRequired: true });
 
 export function createRecordingHandbackService({ store, receiverPort, withTakeHandback, neutralize, now }) {
-  async function endTake(scope, takeId, reason, grantId) {
+  async function endTake(scope, takeId, reason, grantId, { beforeEnd, onEnded } = {}) {
     if (!isRecordingId(takeId) || !isRecordingId(reason)) denyRecording('INVALID_RECORDING_SELECTION');
     const { instanceId, generation } = scope;
     return store.update({ instanceId, generation, takeId }, (grant, persist, assertLedger) =>
@@ -25,8 +25,12 @@ export function createRecordingHandbackService({ store, receiverPort, withTakeHa
         const id = grant.id ?? grant.acquisition?.grantId ?? uuid();
         const { stops: _stops, ...fence } = grant.acquisition ?? receiverPort.captureFence(grant);
         const acquisition = { ...fence, grantId: id, status: 'blocked' };
+        const at = now();
+        beforeEnd?.(grant, at);
         neutralize(grant);
-        return endReceipt(persist({ id, state: 'ended', end: { reason, at: now() }, acquisition }));
+        const ended = persist({ id, state: 'ended', end: { reason, at }, acquisition });
+        onEnded?.();
+        return endReceipt(ended);
       }, { grantId: grant.id ?? grant.acquisition?.grantId }));
   }
 

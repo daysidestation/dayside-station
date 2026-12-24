@@ -14,6 +14,7 @@ import { FitnessIdentityChannel as FitnessIdentityChannel } from "../adapters/ev
 import { YamlWorkoutRepository as YamlWorkoutRepository } from "../adapters/YamlWorkoutRepository.mjs";
 import { SaveWorkout as SaveWorkout } from "../application/usecases/SaveWorkout.mjs";
 import { createFitnessApiRouter as createFitnessApiRouter } from "./fitnessApi.mjs";
+import { createRecordedWorkoutSaver } from "./recordedWorkout.mjs";
 
 export async function createFitnessApiRuntime(dependencies) {
   const { configService, rootLogger, axios, NodeApplicationScheduler, userService, harvesterServices, v1Routers, eventBus, loadFitnessConfig, householdId, exerciseLibrary, fitnessServices, userDataService, contentRegistry, contentServices, hardwareAdapters, fingerprintProfileWriter, fitnessPlayableModule } = dependencies;
@@ -284,5 +285,6 @@ let providerWebhookAdapters = {};
     })(change),
     logger: rootLogger.child({ module: 'fitness-api' })
   });
-  return { stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention: parentalIntervention?.authority, identityRelay };
+  const saveRecordedWorkout = createRecordedWorkoutSaver({ fitnessRouter: v1Routers.fitness, fitnessServices, configService, loadFitnessConfig, householdId });
+  return { stravaEnrichmentService, stravaReconciliationService, stravaSyncHealth, adminIntervention: parentalIntervention?.authority, identityRelay, saveRecordedWorkout };
 }

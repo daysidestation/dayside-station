@@ -48,7 +48,7 @@ export async function publishRecordingRuntimeInputs(recording, { equipmentFile, 
   if (equipment) await publishRecordingEquipment(root, equipment.bytes);
 }
 
-export function createRecordingRuntime({ recording, receiverPort, workspaceStorage, readRecordingMetrics, now, leaseMs }) {
+export function createRecordingRuntime({ recording, receiverPort, workspaceStorage, readRecordingMetrics, saveWorkout, now, leaseMs }) {
   const root = controlRoot(recording);
   const workspace = createRecordingWorkspace({ storage: workspaceStorage ?? createRecordingWorkspaceFile(root), newId: randomUUID });
   const { participantId } = recording;
@@ -57,7 +57,7 @@ export function createRecordingRuntime({ recording, receiverPort, workspaceStora
   const equipmentFile = path.join(root, 'equipment.json');
 
   const { acceptRecordingSample, ...operations } = createRecordingGrantRuntime({
-    controlRoot: root, workspace, now, leaseMs,
+    controlRoot: root, workspace, saveWorkout, now, leaseMs,
     receiverPort: receiverPort ?? createReceiverAcquisitionClient(root),
     display: { createToken: () => randomBytes(32).toString('hex'), readMetrics: readRecordingMetrics },
     withSelectionReadiness(scope, selection, operation) {
@@ -98,6 +98,7 @@ export async function listenRecordingRuntime({ recording, runtime, instanceId, c
   function close() {
     closing ??= (async () => {
       clearInterval(watchdog);
+      runtime.clearReadings();
       await checking;
       try { await samples?.close(); } finally { await ownership.release(); }
     })();
@@ -108,6 +109,7 @@ export async function listenRecordingRuntime({ recording, runtime, instanceId, c
     try { ownership.assertCurrent(); } catch {
       // Another process may own this directory now. Stop taking its samples.
       clearInterval(watchdog);
+      runtime.clearReadings();
       const lost = samples;
       samples = undefined;
       await lost.close();

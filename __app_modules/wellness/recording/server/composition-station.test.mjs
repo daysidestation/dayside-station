@@ -4,12 +4,13 @@ import { createServer } from 'node:net';
 import path from 'node:path';
 import express from 'express';
 import supertest from 'supertest';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiRouter } from '#api/v1/routers/api.mjs';
 import { createAdminRouter } from '#api/v1/routers/admin/index.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createAdminRecheck } from '#composition/starterLibrary.mjs';
 import { simulatedStudio } from '../../../../tests/_lib/recording/simulatedStudio.mjs';
+import { filmingStation, forward, startTake } from '../../../../tests/_lib/recording/filmTake.mjs';
 import { createRecordingStation } from './composition-station.mjs';
 
 const cleanups = [];
@@ -168,4 +169,120 @@ it('is wired into the server from system config', () => {
   expect(app).toContain('recordingRouter: recordingStation?.operatorRouter');
   expect(app).toContain('v1Routers.recording = recordingStation.controlRouter');
   expect(app).toContain('recordingStation.follow(server)');
+  expect(app).toContain('isDemoHousehold: () => isDemoHousehold(configService.getDataDir()), saveWorkout: saveRecordedWorkout');
+});
+
+describe('the workout a take leaves behind', () => {
+  beforeEach(() => vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+
+  const readings = { heartRate: second => 131 + second, cadence: second => 87 + second % 2 };
+
+  async function film({ demo = () => true, saveWorkout = vi.fn(async () => ({ saved: true })) } = {}) {
+    const studio = await simulatedStudio(cleanups);
+    const logger = { info: vi.fn(), error: vi.fn() };
+    const filming = await filmingStation({ studio, cleanups, logger, isDemoHousehold: demo, saveWorkout });
+    const take = await startTake({ studio, ...filming });
+    const events = () => [...logger.info.mock.calls, ...logger.error.mock.calls].filter(([event]) => event.startsWith('recording.workout.'));
+    return { studio, logger, saveWorkout, take, events, ...filming };
+  }
+
+  it('is saved once when the take ends, however often it is ended and handed back', async () => {
+    const { take, saveWorkout, events } = await film();
+    const began = Date.now();
+    await take.ride(30, readings);
+    const receipt = await take.end();
+    expect(receipt).toEqual({ takeId: 'take-1', grantId: take.grantId, generation: 'generation-1', blocked: true, sessionStatus: 'ended' });
+    expect(saveWorkout).toHaveBeenCalledTimes(1);
+    const [workout] = saveWorkout.mock.calls[0];
+    expect(Object.keys(workout).sort()).toEqual(['cadence', 'endedAt', 'heartRate', 'participantId', 'startedAt']);
+    expect(workout).toMatchObject({ participantId: 'popeye', startedAt: began, endedAt: began + 30_000 });
+    expect(workout.heartRate.filter(Boolean)).toEqual([131, 134, 137, 140, 143, 146, 149, 152, 155, 158]);
+    expect(workout.cadence.filter(Boolean)).toEqual([87, 88, 87, 88, 87, 88, 87, 88, 87, 88]);
+
+    expect(await take.end()).toEqual(receipt);
+    expect(await take.handback()).toMatchObject({ restored: true });
+    await take.handback();
+    expect(saveWorkout).toHaveBeenCalledTimes(1);
+    expect(events()).toEqual([['recording.workout.saved', { instanceId: 'studio' }]]);
+  });
+
+  it('is never made outside the demo household', async () => {
+    for (const demo of [undefined, () => false, () => 'yes']) {
+      const saveWorkout = vi.fn();
+      const { take, events } = await film({ demo: demo ?? (() => undefined), saveWorkout });
+      await take.ride(9, readings);
+      expect((await take.end()).sessionStatus).toBe('ended');
+      expect(saveWorkout).not.toHaveBeenCalled();
+      expect(events()).toEqual([]);
+    }
+  });
+
+  it('is dropped if the household stops being the demo during the take', async () => {
+    let demo = true;
+    const { take, saveWorkout, events } = await film({ demo: () => demo });
+    await take.ride(9, readings);
+    demo = false;
+    await take.end();
+    expect(saveWorkout).not.toHaveBeenCalled();
+    expect(events()).toEqual([['recording.workout.skipped', { instanceId: 'studio', reason: 'not-demo' }]]);
+  });
+
+  it.each([
+    ['the screen closes', ({ take }) => take.detach()],
+    ['the screen stops answering', () => forward(4_001)],
+    ['the lease runs out', () => forward(121_000)],
+    ['the station restarts', async f => {
+      await f.station.close();
+      Object.assign(f, await filmingStation({ studio: f.studio, cleanups, logger: f.logger, isDemoHousehold: () => true, saveWorkout: f.saveWorkout }));
+    }],
+  ])('is not made when %s, whether or not the operator then ends the take', async (_name, interrupt) => {
+    const filming = await film();
+    await filming.take.ride(30, readings);
+    await interrupt(filming);
+    await filming.send('/end', { ...filming.take.ref, grantId: filming.take.grantId, reason: 'operator-ended' });
+    await filming.send('/handback', { generation: 'generation-1', grantId: filming.take.grantId, receivers: ['receiver-1'], operatorConfirmed: true });
+    expect(filming.saveWorkout).not.toHaveBeenCalled();
+    expect(filming.events()).toEqual([]);
+  });
+
+  it('starts empty for the next take', async () => {
+    const filming = await film();
+    await filming.take.ride(12, readings);
+    await filming.take.detach();
+    await filming.take.handback();
+    const second = await startTake(filming, 'take-2');
+    await second.ride(6, { heartRate: second => 99 + second, cadence: second => 60 + second });
+    await second.end();
+    expect(filming.saveWorkout).toHaveBeenCalledTimes(1);
+    expect(filming.saveWorkout.mock.calls[0][0].heartRate).toEqual([99, null, null, 102, null, null]);
+  });
+
+  it('keeps every reading out of the logs and the take’s files, also when saving fails', async () => {
+    const saveWorkout = vi.fn(async workout => { throw Object.assign(new Error('could not save ' + workout.heartRate.join()), { code: 'EIO' }); });
+    const { take, studio, logger, events } = await film({ saveWorkout });
+    const files = () => readdirSync(studio.root, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
+      .map(entry => readFileSync(path.join(entry.parentPath, entry.name), 'utf8')).join('\n');
+    await take.ride(30, readings);
+    const during = files();
+    expect((await take.end()).sessionStatus).toBe('ended');
+    expect(events()).toEqual([['recording.workout.failed', { instanceId: 'studio', error: 'Error', code: 'EIO' }]]);
+    for (const text of [during, files(), JSON.stringify([logger.info.mock.calls, logger.error.mock.calls])]) {
+      expect(text).not.toMatch(/bpm|rpm|heartRate|cadence":\[|\b(131|134|137|140|143|146|149|152|155|158|87|88)\b/);
+    }
+  });
+
+  it('is finished saving before the station has closed', async () => {
+    let finish;
+    const { take, station } = await film({ saveWorkout: () => new Promise(resolve => { finish = () => resolve({ saved: true }); }) });
+    await take.ride(6, readings);
+    const ending = take.end();
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    let closed = false;
+    const closing = station.close().then(() => { closed = true; });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(closed).toBe(false);
+    finish();
+    await Promise.all([ending, closing]);
+  });
 });

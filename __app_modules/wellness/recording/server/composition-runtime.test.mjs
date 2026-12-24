@@ -77,7 +77,8 @@ async function station({ stockScanner = false, portHooks = {}, participantId = '
   let offset = 0;
   const now = () => Date.now() + offset;
   const client = createReceiverAcquisitionClient(root);
-  const runtime = createRecordingRuntime({ recording, now, receiverPort: {
+  const saveWorkout = vi.fn(async () => {});
+  const runtime = createRecordingRuntime({ recording, now, saveWorkout, receiverPort: {
     ...client,
     async stopHomeDelivery(...args) {
       const ack = await client.stopHomeDelivery(...args);
@@ -190,7 +191,7 @@ async function station({ stockScanner = false, portHooks = {}, participantId = '
       receiverId: stop.id, registrationId: stop.registrationId, ...proof,
       event: { ...ref, alias: source.alias, kind: 'heart-rate', measuredAt: now(), values: { bpm: 144 }, ...event } };
   }
-  return { base, root, recording, runtime, client, equipment, topology, programs, publish, first, second, collector, feed, beat, homeFrames, health,
+  return { base, root, recording, runtime, saveWorkout, client, equipment, topology, programs, publish, first, second, collector, feed, beat, homeFrames, health,
     send, select, arm, bind, start, show, otherDisplayApp, displayApp, ref, ledger, workspace, strapProof, now, listener,
     advance: ms => { offset += ms; } };
 }
@@ -423,6 +424,7 @@ describe('interruption', () => {
     ['a receiver registers again', async s => { await s.second.control.close(); await s.collector('second'); }],
     ['the controller restarts', s => s.publish({ equipment: room(s.equipment, { controller: { ...s.equipment.rooms[0].controller, bootId: 'boot-two' } }) })],
     ['the strap disconnects', s => s.first.ble({ status: 'disconnected' })],
+    ['the receiver mapping is published again', s => s.publish({ topology: { ...s.topology, sources: { ...s.topology.sources, spare: [{ transport: 'ant', deviceId: 104 }] } } })],
     ['the screen closes', (_s, take) => take.detach()],
     ['the screen stops answering', s => s.advance(4_001)],
     ['the lease runs out', s => s.advance(121_000)],
@@ -448,6 +450,9 @@ describe('interruption', () => {
     }
     expect(s.runtime.isRecordingDisplayAttached({ ...s.ref, instanceId: 'studio', participantId: 'popeye' })).toBe(false);
     expect(JSON.stringify(s.ledger())).not.toMatch(/bpm|rpm/);
+    // Ending it afterwards does not turn it into a workout.
+    expect((await s.send('/end', { ...s.ref, grantId: s.ledger().grants[0].id, reason: 'operator-ended' })).body.sessionStatus).toBe('interrupted');
+    expect(s.saveWorkout).not.toHaveBeenCalled();
   });
 });
 
