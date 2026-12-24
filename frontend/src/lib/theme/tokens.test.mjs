@@ -2,7 +2,7 @@
 import { fileURLToPath } from 'node:url';
 import * as sass from 'sass';
 import { describe, it, expect } from 'vitest';
-import { DS_TOKENS, darkRamp, dsCssVars, dsRootCss } from './tokens.mjs';
+import { DS_TOKENS, darkRamp, dsCssVars, dsRootCss, packForScheme } from './tokens.mjs';
 import { installRootTokens } from './installRootTokens.js';
 import { ADMIN_PACK } from '../../modules/Admin/adminTheme.js';
 import { PACKS } from './packs.mjs';
@@ -141,6 +141,15 @@ it('paints Mantine controls from the pack, never from its neutral grey', () => {
 it('keeps text readable: 4.5:1 on Admin panels and on the main button', () => {
   for (const role of ['textHigh', 'textMid', 'textLow']) expect(contrast(PACKS.admin.colors[role], PACKS.admin.colors.surface), role).toBeGreaterThanOrEqual(4.5);
   for (const shade of [6, 7, 8, 9]) expect(contrast('#ffffff', DS_TOKENS.blue[shade])).toBeGreaterThanOrEqual(4.5);
+});
+
+it('light mode keeps every text and status colour readable on its panels', () => {
+  const { colors, status, accent } = packForScheme(PACKS.admin, 'light');
+  for (const hex of [colors.textHigh, colors.textMid, colors.textLow, accent, ...Object.values(status)]) {
+    expect(contrast(hex, colors.surface), hex).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(packForScheme(PACKS.health, 'light')).toBe(PACKS.health);
+  expect(packForScheme(PACKS.admin, 'dark')).toBe(PACKS.admin);
 });
 
 it('supplies the Admin palette to CSS and keeps both semantic and branded Mantine ramps', () => {

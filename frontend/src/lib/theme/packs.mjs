@@ -21,6 +21,8 @@ export const PACKS = Object.freeze({
       background: '#0C0E14', surface: '#12141C', surfaceAlt: '#1A1D28', border: '#2A2E3D',
       textHigh: '#E8EAF0', textMid: '#9BA1B0', textLow: '#7F879B',
     }),
+    // Offers light mode, in the house light colours.
+    light: Object.freeze({}),
     status: Object.freeze({ success: '#34D399', warning: '#FBBF24', danger: '#F87171', info: '#60A5FA' }),
   }),
   health: Object.freeze({

@@ -157,7 +157,7 @@ function AdminNav({ opened, onDismiss }) {
           size="lg"
           c="var(--ds-text-high)"
         >
-          <span style={{ color: 'var(--ds-warning)' }}>&#9679;</span>{' '}Dayside Station
+          <span style={{ color: 'var(--mantine-color-yellow-5)' }}>&#9679;</span>{' '}Dayside Station
         </Text>
       </Box>
 
