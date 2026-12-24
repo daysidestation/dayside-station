@@ -23,6 +23,30 @@ times:
 chores:
   waiting: feed-cat # done every morning
 
+# Small things through the week, in the order of the clock, so that everybody has bought, given, saved
+# and invested something lately. Each happens only if that person has the coins for it.
+#   buy: an offer from store.yml, for `coins` of that kind.
+#   give: silver, `to` somebody else.
+#   save: gold into the jar below, when they have none growing.
+#   invest: gold, `in` a company from store.yml, if at least as much stays in the purse.
+# chance: how likely it is each time; without it, always.
+errands:
+  - { on: monday, at: "16:10", who: mickey, buy: honey-toast, coins: silver }
+  - { on: monday, at: "16:15", who: robin, invest: 2, in: burger-cart }
+  - { on: monday, at: "16:20", who: winnie, save: 2 }
+  - { on: monday, at: "16:25", who: mickey, save: 2 }
+  - { on: tuesday, at: "16:10", who: robin, buy: game-time-20, coins: silver }
+  - { on: tuesday, at: "16:15", who: mickey, invest: 1, in: windmill-power }
+  - { on: tuesday, at: "16:20", who: winnie, buy: honey-toast, coins: silver }
+  - { on: wednesday, at: "16:10", who: mickey, buy: game-time-20, coins: silver }
+  - { on: wednesday, at: "16:15", who: robin, save: 5 }
+  - { on: wednesday, at: "16:20", who: winnie, give: 1, to: robin, note: For the hat }
+  - { on: thursday, at: "16:10", who: robin, buy: honey-toast, coins: silver }
+  - { on: thursday, at: "16:15", who: mickey, give: 2, to: winnie, note: For more honey }
+  - { on: thursday, at: "16:20", who: winnie, invest: 1, in: every-shop-in-town }
+  - { on: friday, at: "16:10", who: winnie, buy: game-time-20, coins: silver }
+  - { on: saturday, at: "16:10", who: robin, buy: stay-up-late, coins: silver, chance: 0.5 }
+
 # How likely each person is to do one of their other jobs. School work, workouts
 # and games are paid by the earning rules in store.yml, for what is really there.
 people:
@@ -54,7 +78,7 @@ pools:
     goal: A second coat for the dinghy
 pool_offer: family-outing # what a full pool is spent on
 
-jar_offer: four-week-jar # where the saver's gold goes
+jar_offer: four-week-jar # where saved gold goes
 
 # Gold the house sets aside to pay interest from.
 reserve: { gold: 40, note: Set aside to pay interest }

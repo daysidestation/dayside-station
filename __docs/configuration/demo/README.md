@@ -53,6 +53,7 @@ The easiest way to run it is the demo image, which renders the household on firs
 - Coins for the current UTC day are added only at start-up. After that they arrive once the day is over, so the generator never writes the coin file the server is using.
 - Coins are live: the running app pays for a finished workout, School work and an approved job. Before the server starts, the generator pays for all the work it made up, with the app's own rules and payment names ([earned.mjs](../../../tools/config/demo/household/earned.mjs)), so the app finds it paid. Work the generator adds while the server runs is paid by the app, once.
 - Robin, Mickey and Winnie have jobs ([store.yml](content/household/store.yml)). At each start the past ones are paid, one waits for a grown-up and today's others are still to do. While the server runs, jobs belong to the visitors.
+- What they buy, give, save and invest is planned by weekday in [coins.yml](content/household/coins.yml) and goes through the app's own shop, bank and ledger. The companies in [store.yml](content/household/store.yml) are made up, and their prices move by weekday without the internet.
 - Most activity follows a four-week script that repeats ([script.mjs](../../../tools/config/demo/script.mjs)), so a date always shows the same events. Stories that must be current, such as a returned worksheet, are placed a number of days before today.
 - Today fills in as the day goes on. Entries that people add while trying the demo are kept.
 
