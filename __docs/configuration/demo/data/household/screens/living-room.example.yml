@@ -19,6 +19,16 @@ websocket:
   guardrails:
     device: living-room-tv
 
+# When a bell rings, its camera shows in a corner for a while, over whatever plays.
+subscriptions:
+  doorbell:
+    on:
+      event: ring
+    response:
+      overlay: camera
+      mode: pip
+      pip: { position: top-right, size: 30, timeout: 20 }
+
 screensaver:
   widget: art
   idle: 600

@@ -52,6 +52,7 @@ describe('a demo that points at something real', () => {
   const cases = {
     'an MQTT broker': () => services({ mqtt: { default: 'mqtt://broker.example.test:1883' } }),
     'Home Assistant': () => services({ homeassistant: { default: 'http://home.example.test:8123' } }),
+    'Home Assistant, even on this machine': () => services({ homeassistant: { default: 'http://127.0.0.1:8123' } }),
     'a playback hub': () => services({ playback_hub: { default: 'http://192.0.2.7:8080' } }),
     'a receipt printer': () => demoSettings({ adapters: { thermal_printers: { kitchen: { host: '192.0.2.8', port: 9100 } } } }),
     'a printer for School': () => demoSettings({ school: { printing: { host: '192.0.2.10' } } }),

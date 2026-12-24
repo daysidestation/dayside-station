@@ -1,7 +1,9 @@
 /**
  * Turns what a virtual device says into the message the real device sends, and
  * delivers it where the real one's arrives: on the event bus as a client's
- * message, or on the in-process MQTT hub. Nothing here opens a connection.
+ * message, or on the in-process MQTT hub. A TV is told through the station's own
+ * remote control, and what a camera sees is kept in memory. Nothing here opens
+ * a connection.
  */
 import { IVirtualSignalGateway } from '#apps/virtual-hardware/ports/IVirtualSignalGateway.mjs';
 
@@ -60,22 +62,34 @@ const PAYLOADS = {
 };
 
 export class VirtualSignalGateway extends IVirtualSignalGateway {
-  #eventBus; #hub; #busListens; #now;
+  #eventBus; #hub; #cameras; #screens; #busListens; #now;
 
-  /** @param {{eventBus: Object, hub: Object, busListens?: () => boolean, now?: () => number}} deps `busListens` is false where the bus takes no unsigned device messages */
-  constructor({ eventBus, hub, busListens = () => true, now = Date.now }) {
+  /** @param {{eventBus: Object, hub: Object, cameras?: Object, screens?: () => Object|null, busListens?: () => boolean, now?: () => number}} deps `screens` steers the household's screens and knows which are open. `busListens` is false where the bus takes no unsigned device messages */
+  constructor({ eventBus, hub, cameras = null, screens = () => null, busListens = () => true, now = Date.now }) {
     super();
     if (typeof eventBus?.publishAsClient !== 'function') throw new TypeError('VirtualSignalGateway requires eventBus.publishAsClient');
     this.#eventBus = eventBus;
     this.#hub = hub;
+    this.#cameras = cameras;
+    this.#screens = screens;
     this.#busListens = busListens;
     this.#now = now;
   }
 
   /** A device that is `here` is an object in this server, which its apps use directly. */
-  reaches({ topic, here }) { return here || (topic ? this.#hub.hasListener(topic) : this.#busListens()); }
+  reaches({ topic, here, camera, screen }) {
+    if (here || camera) return true;
+    if (screen) return this.#screens()?.stateOf(screen)?.online === true;
+    return topic ? this.#hub.hasListener(topic) : this.#busListens();
+  }
 
   send(device, signal) {
+    if (device.camera) {
+      if (signal.as === 'ring') this.#eventBus.broadcast('doorbell', { event: 'ring', cameraId: device.camera });
+      else this.#cameras.show(device.camera, signal.sees);
+      return;
+    }
+    if (device.screen) { this.#screens().steer(device.screen, signal.action, signal.value); return; }
     if (device.topic) { this.#hub.publish(device.topic, PAYLOADS[signal.as](signal)); return; }
     this.#eventBus.publishAsClient(`virtual:${device.id}`, FRAMES[signal.as](device, signal, this.#now()));
   }

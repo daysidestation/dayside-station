@@ -2730,6 +2730,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // Read when somebody looks, long after the trigger settings below are loaded.
     cards: () => ({ readers: nfcReaderLocations, ...triggerConfig.nfc }),
     school: () => schoolLifecycle.virtualConsole ?? null,
+    screens: () => ({
+      stateOf: (id) => sessionControlService.getSnapshot(id),
+      steer: (id, action, value) => sessionControlService.transport(id, { action, value, commandId: crypto.randomUUID(), origin: { kind: 'device', id: 'virtual-remote' } })
+        .catch((error) => rootLogger.warn('virtual_hardware.remote_failed', { screen: id, action, error: error.message })),
+    }),
     logger: rootLogger.child({ module: 'virtual-hardware' }),
   });
   server?.once?.('close', () => virtualHardware?.close());
@@ -4588,6 +4593,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     configService,
     householdId,
     haGateway: homeAutomationAdapters.haGateway,
+    stateGateway: virtualHardware?.cameraState,
     logger: rootLogger.child({ module: 'camera' }),
   });
 

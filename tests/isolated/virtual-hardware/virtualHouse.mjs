@@ -65,7 +65,7 @@ export function dataFolder(marker) {
   return { dataDir, remove: () => rmSync(dataDir, { recursive: true, force: true }) };
 }
 
-export async function virtualHouse({ marker = 'dayside-demo-seed-v1', settings = demoSettings(), busListens, logger = quiet, clock = handClock(), cards, school } = {}) {
+export async function virtualHouse({ marker = 'dayside-demo-seed-v1', settings = demoSettings(), busListens, logger = quiet, clock = handClock(), cards, school, screens } = {}) {
   const { dataDir, remove } = dataFolder(marker);
   const eventBus = new WebSocketEventBus({ logger: quiet });
   registerClientIngress({ eventBus, getCallLeaseService: () => null, frontendLogIngestion: { ingest() {} }, getFitnessPresence: () => null, logger: quiet });
@@ -76,7 +76,7 @@ export async function virtualHouse({ marker = 'dayside-demo-seed-v1', settings =
   }
   const configService = configFor(settings, dataDir);
   const layer = createVirtualHardware({
-    dataDir, configService, householdId: 'home', eventBus, busListens, nameOf: (id) => NAMES[id] ?? id, cards, school: () => school?.(layer) ?? null, scheduler: clock, now: clock.now, logger,
+    dataDir, configService, householdId: 'home', eventBus, busListens, nameOf: (id) => NAMES[id] ?? id, cards, school: () => school?.() ?? null, screens, scheduler: clock, now: clock.now, logger,
   });
   const adapters = layer ? createHardwareAdapters({
     mqtt: { host: '127.0.0.1', port: 1883, connect: layer.mqttConnect }, selectors: settings.fitness.selectors, logger: quiet,
