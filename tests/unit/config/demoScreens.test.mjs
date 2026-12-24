@@ -85,7 +85,7 @@ describe('demo screens', () => {
     const { registry } = createContentRegistry(
       { mediaBasePath: home.mediaDir, dataPath: path.join(home.dataDir, 'content'), listDataPath: home.dataDir }, { configService: withMedia, logger },
     );
-    for (const id of ['menu:tv', 'menu:office', 'menu:sing-together', 'watchlist:poems-to-hear', 'program:evening-wind-down', 'program:music-box']) {
+    for (const id of ['menu:tv', 'menu:office', 'menu:sing-together', 'menu:kitchen', 'menu:bedtime', 'watchlist:poems-for-children', 'watchlist:classic-poems', 'watchlist:calm-sounds', 'program:cooking-music', 'program:good-morning', 'watchlist:poems-to-hear', 'program:evening-wind-down', 'program:music-box']) {
       const list = await registry.resolve(id).adapter.getList(id);
       const entries = list.children ?? list;
       expect(entries.length, id).toBeGreaterThan(1);

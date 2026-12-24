@@ -24,6 +24,9 @@
  *    pixels, not a `qrcode` item, so anything reading "what can be scanned
  *    off this receipt" from item types alone would see none.
  *
+ * Earlier receipts are read back from the capture dir on start, and numbering
+ * goes on after them.
+ *
  * Faults:
  *  - `offline` — unreachable. `print` resolves FALSE (the real adapter never
  *    rejects on a failed job), ping/getStatus report the connection failure.
@@ -38,6 +41,7 @@ import { nowTs24 } from '#system/utils/index.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { transcribeEscPosItems } from '#system/utils/escposTranscript.mjs';
 import { ensureDirAsync, writeTextFileAsync } from '#system/utils/FileIO.mjs';
+import { readSavedCaptures } from '../savedCaptures.mjs';
 import { ThermalPrinterAdapter } from './ThermalPrinterAdapter.mjs';
 
 const FAULTS = Object.freeze(['offline', 'jam']);
@@ -77,6 +81,7 @@ export class VirtualThermalPrinterAdapter extends ThermalPrinterAdapter {
     this.#jobDelayMs = config.jobDelayMs ?? 0;
     this.#logger = options.logger || console;
     this.#clock = options.clock || (() => new Date());
+    ({ captures: this.#receipts, last: this.#seq } = readSavedCaptures(config.captureDir, 'receipt', this.#logger));
   }
 
   get captureDir() { return this.#captureDir; }

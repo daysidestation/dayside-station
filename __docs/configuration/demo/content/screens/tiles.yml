@@ -31,6 +31,17 @@ tiles:
   demo-office-rain: { picture: rain, color: slate }
   demo-office-poems: { picture: book, color: green }
 
+  # The kitchen menu
+  demo-kitchen-waltz: { picture: cup, color: rust }
+  demo-kitchen-cooking: { picture: musicBox, color: gold }
+  demo-kitchen-sing: { picture: note, color: teal }
+  demo-kitchen-gratitude: { picture: heart, color: rose }
+
+  # The bedtime menu
+  demo-bedtime-evening: { picture: moon, color: night }
+  demo-bedtime-poems: { picture: book, color: plum }
+  demo-bedtime-sounds: { picture: waves, color: teal }
+
   # Songs
   demo-sing-hymn-1: { picture: sun, color: gold }
   demo-sing-hymn-2: { picture: flower, color: green }
@@ -66,6 +77,20 @@ tiles:
   demo-evening-song: { picture: star, color: night }
   demo-evening-poem: { picture: bed, color: plum }
   demo-evening-surf: { picture: waves, color: teal }
+
+  # Calm sounds
+  demo-calm-1: { picture: rain, color: slate }
+  demo-calm-2: { picture: waves, color: teal }
+
+  # Cooking music
+  demo-cooking-waltz: { picture: cup, color: rust }
+  demo-cooking-row: { picture: boat, color: teal }
+  demo-cooking-stairs: { picture: stairs, color: green }
+
+  # Good morning
+  demo-morning-song: { picture: bell, color: gold }
+  demo-morning-poem: { picture: swing, color: teal }
+  demo-morning-hymn: { picture: flower, color: green }
 
   # Music box tracks
   demo-music-1: { picture: musicBox, color: night }
