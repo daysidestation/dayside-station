@@ -8,7 +8,7 @@ export const recordingDisplayPage = `<!doctype html>
 <main>
   <form id="connect" autocomplete="off">
     <label for="access-code">Display access code</label>
-    <input id="access-code" type="password" autocomplete="off" pattern="[a-f0-9]{64}" required>
+    <input id="access-code" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" required>
     <button>Connect display</button>
     <p id="status" role="status"></p>
   </form>
@@ -127,7 +127,8 @@ function runDisplay() {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     button.disabled = true;
-    const token = access.value;
+    // Spaces, dashes and look-alike letters are how people type a code.
+    const token = access.value.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
     const epoch = pageEpoch;
     access.value = '';
     status.textContent = '';
@@ -142,7 +143,7 @@ function runDisplay() {
       form.hidden = true;
       void poll();
     } catch {
-      if (epoch === pageEpoch) detach('Display unavailable');
+      if (epoch === pageEpoch) detach('That did not connect. Check the code and type it again.');
     } finally {
       button.disabled = false;
     }

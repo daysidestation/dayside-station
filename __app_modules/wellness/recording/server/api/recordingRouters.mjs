@@ -48,6 +48,7 @@ export function createRecordingOperatorRouter({ runtime, authorizeOperator }) {
 
   const post = (route, operation) => router.post(route, guarded((req, res) => operation(res.locals.recordingScope, req.body, res)));
   router.get('/status', guarded((_req, res) => runtime.recordingHandbackStatus(res.locals.recordingScope)));
+  router.get('/overview', guarded((_req, res) => runtime.readRecordingOverview(res.locals.recordingScope)));
   post('/presentation', runtime.reviewPresentation);
   post('/takes', async (scope, body, res) => {
     const grant = await runtime.beginTake(scope, body);

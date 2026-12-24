@@ -5851,12 +5851,14 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
     sessions: authSessionStore, roles: authConfig?.roles,
   });
+  const displayNameOf = id => configService.getUserProfile(id)?.display_name ?? id;
   // Recording takes: off unless system config has a `recording` block.
   const recordingStation = createRecordingStation({
     config: configService.get('recording'), householdId: configService.getDefaultHouseholdId(), checkAuthority,
     reservedPorts: [configService.getAppPort(), configService.getAppPort() + 1],
     // A filmed take leaves a workout in the demo household and nowhere else.
     isDemoHousehold: () => isDemoHousehold(configService.getDataDir()), saveWorkout: saveRecordedWorkout,
+    nameOf: displayNameOf,
     logger: rootLogger.child({ module: 'recording' }),
   });
   if (recordingStation) {
@@ -5868,7 +5870,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     recordingRouter: recordingStation?.operatorRouter,
     directorRouter: createDemoDirectorRouter({
       dataDir: configService.getDataDir(), mediaDir: configService.getMediaDir(), checkAuthority,
-      nameOf: id => configService.getUserProfile(id)?.display_name ?? id,
+      nameOf: displayNameOf,
       readTake: recordingStation?.readTake, logger: rootLogger.child({ module: 'demo-director' }),
     }),
     serviceConnections: createServiceConnections({ configService }),

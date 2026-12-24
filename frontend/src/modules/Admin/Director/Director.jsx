@@ -11,6 +11,7 @@ import { createAppLogger } from '../../../lib/ui/createAppLogger.js';
 import { ErrorState, LoadingState } from '../../../lib/ui/states.jsx';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { MemberAvatar } from '../shared/MemberAvatar.jsx';
+import { Recording } from './Recording.jsx';
 import './Director.scss';
 
 const PATH = 'api/v1/admin/director';
@@ -175,7 +176,7 @@ function DemoDirector() {
         <Text size="sm" c="dimmed">Start the demo at a named moment, show or film it, and do it again as often as you like.</Text>
       </div>
       {take && <Alert color={take.open ? 'yellow' : 'gray'} id="director-take" title={TAKE_STATES[take.state] ?? 'A recording is not finished'}>
-        {take.open && 'Nothing can be started until it has ended, because a start replaces the household.'}
+        {take.open && `Nothing can be started until ${take.state === 'interrupted' ? 'its equipment is handed back' : 'it has ended'}, because a start replaces the household.`}
       </Alert>}
       <div role="status" id="director-now">
         <Progress last={last} away={Boolean(error?.transient)} heading={heading} open={moments.find(({ id }) => id === last?.moment)?.open ?? '/'} />
@@ -183,6 +184,7 @@ function DemoDirector() {
       {error && !busy && <Text size="sm" role="alert">{error.status === 401 || error.status === 403
         ? 'You are no longer signed in as an administrator.' : 'The demo does not answer right now. Trying again.'}</Text>}
       {failure && <Alert color="red" role="alert" withCloseButton closeButtonLabel="Close" onClose={() => setFailure(null)}>{failure}</Alert>}
+      <Recording again={moments.find(isAgain)} onAgain={setChoice} onChange={reload} />
       <ol className="director-list" aria-label="Moments">
         {moments.map((moment, index) => <Moment key={moment.id} number={index + 1} moment={moment} again={isAgain(moment)} blocked={busy || Boolean(take?.open)}
           why={busy ? 'director-now' : 'director-take'} onStart={setChoice} />)}

@@ -22,7 +22,8 @@ export async function filmingStation({ studio, cleanups, logger, ...options }) {
   const send = async (route, body, status = 200) => (await request(app).post(route).send(body).expect(status)).body;
   const origin = `http://127.0.0.1:${studio.config.displayPort}`;
   const show = (method, body) => request(origin).post('/display/' + method).set('Origin', origin).send(body);
-  return { station, send, show };
+  const look = route => request(app).get(route).expect(200);
+  return { station, send, show, look };
 }
 
 /** Reserves, acquires, shows and starts a take. */

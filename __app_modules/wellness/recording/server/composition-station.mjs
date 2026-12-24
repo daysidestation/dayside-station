@@ -9,7 +9,21 @@ import { createRecordingRuntime, listenRecordingRuntime } from './composition-ru
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 const loopback = '127.0.0.1';
 
-function readSettings({ mode, root, participantId, instanceId, screenId, displayPort, displayHost = loopback }, reservedPorts) {
+/** The address to open on the filming screen, or null when only the reader knows this station's name. */
+function screenAddress(displayAddress, host, port) {
+  if (displayAddress !== undefined) return displayAddress;
+  if (host === '0.0.0.0' || host === '::') return null;
+  return `http://${isIP(host) === 6 ? `[${host}]` : host}:${port}/`;
+}
+
+function isPlainAddress(value) {
+  const url = typeof value === 'string' && URL.canParse(value) ? new URL(value) : null;
+  return ['http:', 'https:'].includes(url?.protocol) && value === `${url.origin}/`;
+}
+
+function readSettings({
+  mode, root, participantId, instanceId, screenId, displayPort, displayHost = loopback, displayAddress,
+}, reservedPorts) {
   if (mode !== 'synthetic') throw new Error('Recording mode must be synthetic');
   if (typeof root !== 'string' || !path.isAbsolute(root)) throw new Error('Recording root must be an absolute path');
   const inside = path.relative(repoRoot, root);
@@ -20,7 +34,8 @@ function readSettings({ mode, root, participantId, instanceId, screenId, display
   if (!Number.isInteger(displayPort) || displayPort < 1 || displayPort > 65535) throw new Error('Recording displayPort is missing or invalid');
   if (reservedPorts.includes(displayPort)) throw new Error('Recording displayPort belongs to the station');
   if (!isIP(displayHost)) throw new Error('Recording displayHost must be an IP address');
-  return { recording: { mode, root, participantId }, instanceId, screenId, displayPort, displayHost };
+  if (displayAddress !== undefined && !isPlainAddress(displayAddress)) throw new Error('Recording displayAddress must look like http://station.example:3190/');
+  return { recording: { mode, root, participantId }, instanceId, screenId, displayPort, displayHost, displayAddress };
 }
 
 /**
@@ -33,9 +48,12 @@ function readSettings({ mode, root, participantId, instanceId, screenId, display
  *
  * `saveWorkout(workout)` turns a take that ended normally into a workout. It is
  * used only while `isDemoHousehold()` answers true; otherwise no reading is kept.
+ *
+ * `nameOf(personId)` gives the name an operator knows the filmed person by.
  */
 export function createRecordingStation({
-  config, householdId, checkAuthority, reservedPorts = [], isDemoHousehold = () => false, saveWorkout, logger,
+  config, householdId, checkAuthority, reservedPorts = [], isDemoHousehold = () => false, saveWorkout,
+  nameOf = id => id, logger,
 }) {
   if (config === undefined || config === null) return null;
 
@@ -84,6 +102,14 @@ export function createRecordingStation({
       submitRecordingControl(...input) {
         if (!running) throw new Error('Recording is not running');
         return runtime.submitRecordingControl(...input);
+      },
+      async readRecordingOverview(scope) {
+        const { participantId: id } = recording;
+        return {
+          participant: { id, name: nameOf(id) },
+          display: { port, address: screenAddress(settings.displayAddress, host, port), stationOnly: !settings.displayAddress && /^(127\.|::1$)/.test(host) },
+          ...await runtime.readRecordingOverview(scope, { screenId }),
+        };
       },
     },
     // The house network can hold the admin role without anyone signing in.

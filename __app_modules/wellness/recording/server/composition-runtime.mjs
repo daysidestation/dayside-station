@@ -5,7 +5,7 @@ import {
   acquireRecordingRuntimeOwnership, publishRecordingEquipment, publishRecordingPrograms, provisionRecordingGrantFile, readRecordingInput,
 } from './adapters/RecordingGrantFile.mjs';
 import { createRecordingWorkspaceFile, provisionRecordingWorkspaceFile } from './adapters/RecordingWorkspaceFile.mjs';
-import { inspectRecordingSelection, parseRecordingEquipment } from './application/RecordingEquipment.mjs';
+import { inspectRecordingSelection, listRecordingRooms, parseRecordingEquipment } from './application/RecordingEquipment.mjs';
 import { isRecordingId } from './application/RecordingGrantStore.mjs';
 import { createRecordingPrograms } from './application/RecordingPrograms.mjs';
 import { createRecordingWorkspace } from './application/RecordingWorkspace.mjs';
@@ -48,6 +48,11 @@ export async function publishRecordingRuntimeInputs(recording, { equipmentFile, 
   if (equipment) await publishRecordingEquipment(root, equipment.bytes);
 }
 
+const codeLetters = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/** Eight characters a person can read from one screen and type on another. It works once, until the take starts. */
+const createScreenCode = () => Array.from(randomBytes(8), byte => codeLetters[byte % 32]).join('');
+
 export function createRecordingRuntime({ recording, receiverPort, workspaceStorage, readRecordingMetrics, saveWorkout, now, leaseMs }) {
   const root = controlRoot(recording);
   const workspace = createRecordingWorkspace({ storage: workspaceStorage ?? createRecordingWorkspaceFile(root), newId: randomUUID });
@@ -59,7 +64,7 @@ export function createRecordingRuntime({ recording, receiverPort, workspaceStora
   const { acceptRecordingSample, ...operations } = createRecordingGrantRuntime({
     controlRoot: root, workspace, saveWorkout, now, leaseMs,
     receiverPort: receiverPort ?? createReceiverAcquisitionClient(root),
-    display: { createToken: () => randomBytes(32).toString('hex'), readMetrics: readRecordingMetrics },
+    display: { createToken: () => randomBytes(32).toString('hex'), createCode: createScreenCode, readMetrics: readRecordingMetrics },
     withSelectionReadiness(scope, selection, operation) {
       let pinned;
       return operation(options => {
@@ -75,8 +80,30 @@ export function createRecordingRuntime({ recording, receiverPort, workspaceStora
     },
   });
 
+  function readable(read) {
+    try { return read(); } catch { return null; }
+  }
+
+  /**
+   * What an operator can film, what stands in the way, and the take in
+   * progress. `rooms` or `programs` is null when its file cannot be read.
+   */
+  async function readRecordingOverview(scope, { screenId }) {
+    const take = operations.describeRecordingTake(scope) ?? await operations.recordingHandbackStatus(scope);
+    const rooms = readable(() => listRecordingRooms(parseRecordingEquipment(text(readRecordingInput(equipmentFile))), scope, { screenId }));
+    // During a take its own steps check the receivers.
+    if (!take && rooms) {
+      await Promise.all(rooms.flatMap(room => room.sensors).map(async sensor => {
+        const { id: sourceId, kind, receiverIds } = sensor;
+        sensor.unavailableReceivers = sensor.problems.length ? [] : await operations.unavailableReceivers({ sourceId, kind, receiverIds });
+      }));
+    }
+    return { instanceId: scope.instanceId, generation: scope.generation, take, rooms, programs: readable(programs.list) };
+  }
+
   return Object.freeze({
     ...operations,
+    readRecordingOverview,
     openOperatorScope: workspace.openScope,
     advanceGeneration: workspace.advanceGeneration,
     reviewPresentation: programs.reviewPresentation,
