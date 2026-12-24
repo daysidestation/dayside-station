@@ -3,6 +3,7 @@ import { MantineProvider } from '@mantine/core';
 import { createAppTheme } from '../theme/createAppTheme.js';
 import { dsCssVars } from '../theme/tokens.mjs';
 import { PACKS } from '../theme/packs.mjs';
+import './ds.scss';
 
 /**
  * Wraps an app in its themed MantineProvider and a .ds-root div carrying

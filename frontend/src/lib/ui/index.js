@@ -16,6 +16,8 @@ export { DismissStackProvider } from './dismiss/DismissStackProvider.jsx';
 export { useDismissLayer } from './dismiss/useDismissLayer.js';
 export { LoadingState, ErrorState, EmptyState, StateMessage } from './states.jsx';
 export { BootSurface } from './BootSurface.jsx';
+export { Callout } from './Callout.jsx';
+export { FieldRow } from './FieldRow.jsx';
 export { SectionCard, StatCard } from './cards.jsx';
 export { default as Skeleton } from './Skeleton.jsx';
 export { DateStepper } from './DateStepper.jsx';

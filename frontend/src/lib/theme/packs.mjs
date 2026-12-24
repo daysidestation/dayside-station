@@ -9,11 +9,8 @@ export const PACKS = Object.freeze({
     character: 'Compact technical workspace with blue selection and elevated, bordered editors.',
     primaryColor: 'blue',
     accent: '#4A7BF7',
-    fontFamily: '"IBM Plex Sans", -apple-system, sans-serif',
     fontFamilyMonospace: '"JetBrains Mono", "Fira Code", monospace',
     headings: Object.freeze({
-      fontFamily: '"JetBrains Mono", monospace',
-      fontWeight: '600',
       sizes: Object.freeze({
         h1: Object.freeze({ fontSize: '24px', lineHeight: '1.3' }),
         h2: Object.freeze({ fontSize: '20px', lineHeight: '1.35' }),
@@ -22,7 +19,7 @@ export const PACKS = Object.freeze({
     }),
     colors: Object.freeze({
       background: '#0C0E14', surface: '#12141C', surfaceAlt: '#1A1D28', border: '#2A2E3D',
-      textHigh: '#E8EAF0', textMid: '#8B90A0', textLow: '#555A6E',
+      textHigh: '#E8EAF0', textMid: '#9BA1B0', textLow: '#7F879B',
     }),
     status: Object.freeze({ success: '#34D399', warning: '#FBBF24', danger: '#F87171', info: '#60A5FA' }),
   }),
@@ -47,7 +44,6 @@ export const PACKS = Object.freeze({
       + 'amber-green accent for OK states; built for a phone held in one hand.',
     primaryColor: 'teal',
     accent: '#2dd4bf',
-    fontFamily: '"Roboto Condensed", system-ui, sans-serif',
   }),
   home: Object.freeze({
     name: 'home',
@@ -55,7 +51,6 @@ export const PACKS = Object.freeze({
       + 'chrome, nothing demands interaction.',
     primaryColor: 'gray',
     accent: '#94a3b8',
-    fontFamily: '"IBM Plex Sans", system-ui, sans-serif',
   }),
   feed: Object.freeze({
     name: 'feed',

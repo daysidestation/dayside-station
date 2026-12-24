@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Anchor, Stack, NumberInput, TagsInput, Text } from '@mantine/core';
 import { SectionCard } from '../../../../../frontend/src/lib/ui/cards.jsx';
+import { FieldRow } from '../../../../../frontend/src/lib/ui/FieldRow.jsx';
 import ConfigFormWrapper from "../../../../../frontend/src/modules/Admin/shared/ConfigFormWrapper.jsx";
 import GuardedLink from "../../../../../frontend/src/modules/Admin/shared/GuardedLink.jsx";
 import { configPath } from "../../../../../frontend/src/modules/Admin/utils/adminConfigPaths.js";
@@ -83,7 +84,7 @@ function FinanceConfigContent({ data, setData }) {
 
       {/* Buxfer Integration */}
       <SectionCard variant="form" title="Buxfer Integration">
-        <Stack gap="sm">
+        <FieldRow>
           <NumberInput
             label="Payroll Account ID"
             value={buxfer.payroll_account_id ?? ''}
@@ -103,7 +104,7 @@ function FinanceConfigContent({ data, setData }) {
             min={0}
             max={1}
           />
-        </Stack>
+        </FieldRow>
       </SectionCard>
 
       {/* ClickUp Integration */}

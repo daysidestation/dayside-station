@@ -5,14 +5,14 @@
 // the main bundle.
 import { useRef, useState } from 'react';
 import { useHotkey } from '../../lib/hooks/useHotkey.js';
-import { Checkbox, Chip, Group, Menu, Radio, Stack, TextInput } from '@mantine/core';
+import { Button as MantineButton, Checkbox, Chip, Group, Menu, NumberInput, Radio, SegmentedControl, Select as MantineSelect, Stack, Switch, TextInput, Title } from '@mantine/core';
 import { IconAdjustments, IconLayoutDashboard, IconListCheck } from '@tabler/icons-react';
 import {
   AppThemeProvider, AppChrome, Sheet, DismissStackProvider,
-  LoadingState, ErrorState, EmptyState, StateMessage, SectionCard, StatCard,
+  LoadingState, ErrorState, EmptyState, StateMessage, SectionCard, StatCard, Callout, FieldRow,
   DateStepper, Button, Select, UiIcon, ConfirmModal, FormDialog, ActionMenu,
   Toast, ToastRegion, Skeleton, TouchButton, SubmitButton, PlaybackFrame,
-  TopMoreList, TopMoreMenu, BootSurface,
+  TopMoreList, TopMoreMenu, BootSurface, Kbd, ProportionBar, ContextMenu,
 } from '../../lib/ui/index.js';
 import { PlayerHeldCard, heldRecoveryModel } from '../../../../__capabilities/playback/browser/public.mjs';
 
@@ -28,6 +28,47 @@ const tabs = [
 // own component built from lib/ui parts); the test checks them separately.
 function Demo({ primitives, patterns, children }) {
   return <div data-ds-demo={primitives} data-ds-pattern={patterns}>{children}</div>;
+}
+
+/** A whole form, the way every app should lay one out: sized to its content, one callout, one main button. */
+function FormExample() {
+  return (
+    <Demo primitives="Callout FieldRow">
+      <Stack gap="lg" maw={420}>
+        <Title order={1}>Punching ball</Title>
+        <TextInput label="Name" defaultValue="Punching ball" />
+        <FieldRow>
+          <MantineSelect label="Room" data={['Garage', 'Kitchen', 'Bedrooms']} defaultValue="Garage" />
+          <NumberInput label="Ask again after" defaultValue={30} suffix=" sec" />
+        </FieldRow>
+        <Switch label="Include it in the hardware check" defaultChecked />
+        <SegmentedControl data={['All', 'Screens', 'Speakers', 'Boards']} style={{ alignSelf: 'flex-start' }} />
+        <Callout>This device is asleep. Changes apply the next time it wakes up.</Callout>
+        <Group gap="xs">
+          <MantineButton>Save changes</MantineButton>
+          <MantineButton variant="default">Test it now</MantineButton>
+          <MantineButton variant="subtle" color="gray">Cancel</MantineButton>
+          <MantineButton variant="default" disabled>Restart</MantineButton>
+        </Group>
+      </Stack>
+    </Demo>
+  );
+}
+
+function SmallPartsExample() {
+  const [at, setAt] = useState(null);
+  return (
+    <Demo primitives="Kbd ProportionBar ContextMenu">
+      <SectionCard title="Keys, proportions and the right-click menu">
+        <Stack gap="var(--ds-space-md)">
+          <span>Press <Kbd keys={['Shift', 'I']} /> to mark the start.</span>
+          <ProportionBar parts={[{ label: 'working', value: 18, tone: 'success' }, { label: 'not tried', value: 5 }]} />
+          <Button variant="secondary" onContextMenu={e => { e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); }}>Right-click here</Button>
+          <ContextMenu at={at} onClose={() => setAt(null)} items={[{ label: 'Duplicate', onSelect: () => {} }, 'divider', { label: 'Delete', danger: true, onSelect: () => {} }]} />
+        </Stack>
+      </SectionCard>
+    </Demo>
+  );
 }
 
 function OverlayExamples() {
@@ -307,6 +348,8 @@ export default function DsGallery() {
         >
           {tab === 'choices' ? <ChoiceExamples /> : (
             <div style={{ display: 'grid', gap: 'var(--ds-space-md)' }} data-testid="gallery-grid">
+              <FormExample />
+              <SmallPartsExample />
               <Demo primitives="SectionCard Button Select UiIcon Sheet"><SectionCard title="Controls">
                 <Stack gap="var(--ds-space-sm)">
                   <TextInput label="Search term" description="Use at least two characters."

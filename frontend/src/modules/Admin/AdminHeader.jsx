@@ -51,7 +51,6 @@ function AdminHeader({ opened, toggle, opener }) {
             aria-hidden="true"
             size="12px"
             c="var(--ds-text-low)"
-            ff="var(--ds-font-mono)"
             mx={6}
           >
             /
@@ -63,7 +62,6 @@ function AdminHeader({ opened, toggle, opener }) {
             aria-current="page"
             size="12px"
             fw={500}
-            ff="var(--ds-font-mono)"
             c="var(--ds-text-high)"
           >
             {label}
@@ -73,7 +71,6 @@ function AdminHeader({ opened, toggle, opener }) {
             component={GuardedLink}
             to={path}
             size="12px"
-            ff="var(--ds-font-mono)"
             c="var(--ds-text-mid)"
             underline="never"
           >
