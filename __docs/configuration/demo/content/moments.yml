@@ -36,7 +36,9 @@
   title: The piano passage left unfinished
   who: mickey
   open: /piano
-  next: Open the Minuet in G and choose Learn. The third passage is half learned and comes next.
+  next: >-
+    Choose Mickey at the top right. Then open Sheet Music, Recital pieces, Minuet in G.
+    It goes on with the third passage, C, which is half learned.
   start: piano
 
 - id: quiz-sent-back
