@@ -51,6 +51,26 @@
   .titlecard__overlay { background: transparent; }
 }
 
+.titlecard--theme-christmas {
+  background: radial-gradient(ellipse at 50% 35%, #1f4a33 0%, #0e2a1c 45%, #04100a 100%);
+
+  .titlecard-tpl__title {
+    color: #f7e7c1;
+    font-family: Georgia, 'Times New Roman', serif;
+    text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6);
+  }
+  .titlecard-tpl__subtitle,
+  .titlecard-tpl__line {
+    color: #e9c9a0;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-style: italic;
+  }
+  // Over a photo the card dims it, darkest behind the words.
+  .titlecard__bg + .titlecard__overlay {
+    background: radial-gradient(ellipse at center, rgba(4, 16, 10, 0.72) 0%, rgba(4, 16, 10, 0.35) 100%);
+  }
+}
+
 .titlecard--theme-minimal {
   .titlecard-tpl__title { color: #fff; font-weight: 200; }
   .titlecard-tpl__subtitle { color: rgba(255,255,255,0.6); font-weight: 200; }
