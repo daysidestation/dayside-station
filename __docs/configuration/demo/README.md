@@ -107,6 +107,16 @@ The server writes the id into each page it serves, and the page sends it back wi
 
 An ordinary household has no id, and none of this applies to it. The same is true in development, where Vite serves the pages. The code is [demoFence.mjs](../../../__backend/src/0_system/http/demoFence.mjs) and [demoPage.mjs](../../../__backend/src/0_system/http/demoPage.mjs).
 
+## Trying Fitness
+
+Open `/fitness`. A browser has no heart rate strap and no bike, so the gear in the bottom left corner opens a small panel that pretends to be both. It belongs to the page it was opened from: open the page first, then the gear, and open it again after a reload.
+
+- **A live workout:** open `/fitness/users`, then the gear, and press **Ambient Workout**. Everybody gets a heart rate and both bikes turn. **Stop All** ends it.
+- **Skyline Glider** (`/fitness/module/skyline_glider`): tap a rider and Start in the game, then the gear, and set The Spinach Cycle to 80 under **Bikes**. Faster climbs, slower sinks. Robin, Mickey and Winnie have to finish their schoolwork first; Popeye, Olive and Dorothy can always fly.
+- **Vibration monitor** (`/fitness/module/vibration_monitor`): somebody hits the Sailor's Bag about twice a minute.
+- **Camera** (`/fitness/module/camera_view`) shows your own camera, if you allow it.
+- What the panel sends reaches everyone who has Fitness open on this demo.
+
 ## Trying School
 
 Open `/app/school`. It asks for a code, which a learner normally reads off a printed agenda. These codes always work, and each opens whatever that learner has next in the subject:
