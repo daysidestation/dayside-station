@@ -189,7 +189,8 @@ export class QueryAdapter {
    * @returns {PlayableItem}
    */
   #buildTitleCardItem(entry, queryName, index) {
-    const imageUrl = entry.image ? this.#resolveImageUrl(entry.image) : null;
+    const image = this.#pickOne(entry.image);
+    const imageUrl = image ? this.#resolveImageUrl(image) : null;
 
     const item = new PlayableItem({
       id: `titlecard:${queryName}:${index}`,
@@ -221,14 +222,20 @@ export class QueryAdapter {
     return item;
   }
 
+  /** A list of pictures shows a different one each time; a single one is itself. */
+  #pickOne(value) {
+    return Array.isArray(value) ? value[Math.floor(this.#random() * value.length)] : value;
+  }
+
   /**
    * Resolve a query's `cover` to a menu-tile URL: an Immich asset at preview
    * size, a site path as given, any other content id via /display. No absolute
    * URLs — /display rewrites their host onto this source's proxy.
-   * @param {string|undefined} cover
+   * @param {string|string[]|undefined} covers - A list picks one at random
    * @returns {string|null}
    */
-  #resolveCoverUrl(cover) {
+  #resolveCoverUrl(covers) {
+    const cover = this.#pickOne(covers);
     if (typeof cover !== 'string' || !cover) return null;
     const immich = cover.match(/^immich:(.+)$/);
     if (immich) return `/api/v1/proxy/immich/assets/${immich[1]}/thumbnail?size=preview`;
@@ -787,7 +794,7 @@ export class QueryAdapter {
       }
     }
 
-    // `mixWithin: month` keeps the sorted months in order and shuffles inside
+    // `mixWithin: month` (or year, or season) keeps those in order and shuffles inside
     // each, so near-identical shots of one sequence do not play back to back.
     if (query.mixWithin && query.sort !== 'random') {
       filtered = mixBursts(filtered, { dateOf: getDate, within: query.mixWithin, random: this.#random });

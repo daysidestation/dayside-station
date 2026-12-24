@@ -10,8 +10,15 @@ import { avoidNeighbourRepeats } from './surroundSegments.mjs';
 
 const BURST_GAP_MS = 15 * 60 * 1000;
 
-/** Bucket by calendar period, in the order the periods first appear. */
-const PERIOD_CHARS = { month: 7, year: 4 };
+/**
+ * The period a date falls in. A season runs July to June, so one winter's
+ * holidays stay together: early January belongs with the December before it.
+ */
+const PERIOD_OF = {
+  month: date => date.slice(0, 7),
+  year: date => date.slice(0, 4),
+  season: date => String(Number(date.slice(0, 4)) - (date.slice(5, 7) < '07' ? 1 : 0)),
+};
 
 function burstsOf(items, dateOf) {
   const dated = items.map(item => ({ item, at: Date.parse(dateOf(item)) }))
@@ -41,17 +48,17 @@ function mix(items, dateOf, random) {
  * @param {Object[]} items - Already in show order
  * @param {Object} options
  * @param {(item: Object) => string} options.dateOf - Capture time, ISO text
- * @param {'month'|'year'} [options.within] - Shuffle inside each period and keep
+ * @param {'month'|'year'|'season'} [options.within] - Shuffle inside each period and keep
  *   the periods in order; absent, the whole list is one mix
  * @param {() => number} options.random - Uniform [0, 1)
  * @returns {Object[]}
  */
 export function mixBursts(items, { dateOf, within, random }) {
-  const chars = PERIOD_CHARS[within];
-  if (!chars) return mix(items, dateOf, random);
+  const periodOf = PERIOD_OF[within];
+  if (!periodOf) return mix(items, dateOf, random);
   const periods = new Map();
   for (const item of items) {
-    const key = dateOf(item).slice(0, chars);
+    const key = periodOf(dateOf(item));
     if (!periods.has(key)) periods.set(key, []);
     periods.get(key).push(item);
   }
