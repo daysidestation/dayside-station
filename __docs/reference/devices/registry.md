@@ -23,8 +23,12 @@ All three need the installation owner's `installation.fleet.read`.
 A device can have several sources. The garage screen and its sensor bridge are one box, so they share one record. A
 source marked `listed: false` stays out of `/status`.
 
-`hardware/device-heard.yml` keeps when each source was last heard and the build it last named, so a restart forgets
-nothing. The server writes it: at once for a new build, otherwise at most every ten minutes.
+`now` is what a player says is on, from its last heartbeat. `usedAt` lists the quarter hours it was playing in the last
+day; it counts playback only, so a screen showing an app with nothing playing does not count as used.
+
+`hardware/device-heard.yml` keeps when each source was last heard, the build it last named and those quarter hours, so a
+restart forgets nothing. The server writes it: at once for a new build or a new quarter hour of use, otherwise at most
+every ten minutes. A task reads every source every five minutes, whether or not anyone is looking.
 
 ## Two answers, never mixed
 
