@@ -63,9 +63,8 @@ export function dataFolder(marker) {
   return { dataDir, remove: () => rmSync(dataDir, { recursive: true, force: true }) };
 }
 
-export async function virtualHouse({ marker = 'dayside-demo-seed-v1', settings = demoSettings(), busListens, logger = quiet } = {}) {
+export async function virtualHouse({ marker = 'dayside-demo-seed-v1', settings = demoSettings(), busListens, logger = quiet, clock = handClock() } = {}) {
   const { dataDir, remove } = dataFolder(marker);
-  const clock = handClock();
   const eventBus = new WebSocketEventBus({ logger: quiet });
   registerClientIngress({ eventBus, getCallLeaseService: () => null, frontendLogIngestion: { ingest() {} }, getFitnessPresence: () => null, logger: quiet });
   new PressureMatAdapter({ eventBus, config: settings['pressure-mats'], logger: quiet, now: clock.now }).start();

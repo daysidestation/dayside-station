@@ -102,6 +102,7 @@ export class VirtualHardware {
     const { kind, actions } = device;
     const fault = this.#faults.get(device.id);
     const memory = this.#memories.get(device.id);
+    const run = this.#runOf(device.id);
     return {
       id: device.id, name: device.name, kind: kind.kind, place: device.place ?? kind.place, apps: kind.apps,
       actions: actions.map(({ id, label, type, values }) => ({ id, label, type, values })),
@@ -111,7 +112,7 @@ export class VirtualHardware {
       ...(kind.battery ? { battery: fault?.id === 'low-battery' ? LOW_BATTERY : FULL_BATTERY } : {}),
       reading: (memory && kind.reading?.(memory, device)) || null,
       ...(kind.output && memory ? { output: kind.output(memory) } : {}),
-      running: this.#runOf(device.id)?.id ?? null,
+      running: run?.id ?? null, ...(run ? { doing: run.holds.get(device.id).does.id } : {}),
     };
   }
 

@@ -16,7 +16,7 @@ import {
   IconRobot, IconDeviceGamepad2, IconBroadcast, IconPhoto, IconBell, IconPrinter,
   IconChecklist, IconHistory, IconBooks, IconShieldHalf, IconMusic,
   IconBuildingBank, IconMoodKid, IconHourglass, IconListDetails, IconAdjustmentsHorizontal,
-  IconArrowBackUp, IconHelpCircle, IconRocket, IconTimeline, IconToggleRight, IconMovie
+  IconArrowBackUp, IconHelpCircle, IconRocket, IconTimeline, IconToggleRight, IconMovie, IconDeviceRemote
 } from '@tabler/icons-react';
 
 /** A section's overview (`exact`) is active only on its own path, not under its children. */
@@ -28,7 +28,10 @@ export function isNavItemActive(item, pathname) {
 export const navSections = [
   {
     label: 'DEMO',
-    items: [{ label: 'Director', icon: IconMovie, to: '/admin/director', demo: true }],
+    items: [
+      { label: 'Director', icon: IconMovie, IconDeviceRemote, to: '/admin/director', demo: true },
+      { label: 'Devices', icon: IconDeviceRemote, to: '/admin/virtual-devices', demo: true },
+    ],
   },
   {
     label: 'CONTENT',

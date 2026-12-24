@@ -1,0 +1,137 @@
+@use '../../../styles/breakpoints' as bp;
+
+.vd {
+  display: grid;
+  gap: var(--ds-space-lg);
+  container: vd / inline-size;
+
+  h2, h3, p, ul { margin: 0; padding: 0; }
+  ul { list-style: none; }
+  h2 { font-size: 18px; line-height: 1.35; }
+  h3 { font-size: 16px; line-height: 1.35; }
+  small { display: block; color: var(--ds-text-mid); font-size: 14px; font-weight: 400; }
+}
+
+.vd-button.ds-touch { min-height: 44px; min-width: 72px; font-size: 15px; }
+
+.vd-running {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-md) var(--ds-space-lg);
+  border: 1px solid var(--ds-border);
+  border-radius: 9px;
+  background: var(--ds-surface);
+
+  &__head { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-md); min-height: 44px; }
+}
+.vd-last { color: var(--ds-text-mid); font-size: 14px; }
+
+.vd-running li, .vd-sequences li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-md);
+  min-height: 52px;
+  border-top: 1px solid var(--ds-border);
+}
+
+.vd-places { display: flex; flex-wrap: wrap; gap: var(--ds-space-sm); }
+.vd-place { display: grid; gap: var(--ds-space-md); }
+
+.vd-devices {
+  display: grid;
+  gap: var(--ds-space-md);
+  @container vd (min-width: 720px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.vd-device {
+  display: grid;
+  align-content: start;
+  gap: var(--ds-space-sm);
+  padding: var(--ds-space-md) var(--ds-space-lg);
+  border: 1px solid var(--ds-border);
+  border-radius: 9px;
+  background: var(--ds-surface);
+
+  &--on { border-color: var(--ds-accent); }
+  &--broken &__head p { color: var(--ds-warning); }
+  &__head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--ds-space-md); min-height: 48px; }
+  &__head p { color: var(--ds-text-mid); font-size: 14px; font-variant-numeric: tabular-nums; }
+}
+
+.vd-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-sm) var(--ds-space-md); }
+.vd-choices { display: flex; flex-wrap: wrap; gap: var(--ds-space-sm); }
+.vd-field.ds-select { flex: 1 1 160px; min-width: 0; min-height: 44px; font-size: 16px; }
+.vd-fault.ds-select { width: 112px; min-height: 44px; font-size: 14px; text-overflow: ellipsis; color: var(--ds-text-mid); background: transparent; }
+.vd-device--broken .vd-fault.ds-select { border-color: var(--ds-warning); }
+
+.vd-number {
+  flex: 1 1 200px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--ds-space-md);
+
+  label { font-size: 14px; color: var(--ds-text-mid); }
+  output { font-weight: 600; font-variant-numeric: tabular-nums; }
+  output small { display: inline; margin-left: 0.35em; }
+  input { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: var(--ds-accent); cursor: pointer; }
+}
+
+.vd-output { font-size: 14px; a { display: inline-flex; align-items: center; min-height: 44px; } }
+
+// Over any app, whatever it draws full screen (the fitness emulator is at 2000).
+.vd-open, .vd-drawer {
+  position: fixed;
+  z-index: 2100;
+  color: var(--ds-text-high);
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+}
+
+.vd-open {
+  right: 0;
+  top: 40%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  width: 44px;
+  padding: var(--ds-space-md) 0;
+  border-right: 0;
+  border-radius: 9px 0 0 9px;
+  cursor: pointer;
+
+  span { writing-mode: vertical-rl; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; }
+  &:focus-visible { outline: var(--ds-focus-width) solid var(--ds-accent); outline-offset: 2px; }
+}
+
+.vd-drawer {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 55dvh;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--ds-space-lg) var(--ds-space-lg);
+  border-width: 1px 0 0;
+  outline: none;
+
+  @include bp.tablet-up {
+    top: 0;
+    left: auto;
+    width: 380px;
+    height: auto;
+    border-width: 0 0 0 1px;
+  }
+
+  > header { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
+  h1 { margin: 0; font-size: 18px; }
+  // On a phone it would cover half of the drawer.
+  .vd-running { @include bp.mobile-only { position: static; } }
+  a { color: var(--ds-accent); }
+}
