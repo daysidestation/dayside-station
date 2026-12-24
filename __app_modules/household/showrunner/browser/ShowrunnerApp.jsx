@@ -101,7 +101,6 @@ function RunningShow({ show }) {
         {scene ? <SceneControls scene={scene} live={live} taps={taps} show={show} enabled={isLive && !offline}
           said={problems.map(problem => problem.message)} />
           : <p className="sr-empty">This show has no scenes yet.</p>}
-        {scene && isLive && <ScreenCards scene={scene} live={live} taps={taps} show={show} enabled={!offline} />}
       </div>
     </main>
     <div className="sr-dock">
@@ -113,6 +112,7 @@ function RunningShow({ show }) {
         </ActionButton>
         {startState.status === 'failed' && <Reason>{startState.reason}</Reason>}
       </div>}
+      {scene && isLive && <ScreenCards scene={scene} live={live} taps={taps} show={show} enabled={!offline} />}
       <NowNextBar show={show} viewed={scene} />
     </div>
   </div>;

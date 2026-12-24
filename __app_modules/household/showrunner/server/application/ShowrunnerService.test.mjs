@@ -201,7 +201,21 @@ describe('the cards of a show', () => {
     expect(titled.live.rooms.piano.now).toMatchObject({ kind: 'title', status: 'on' });
     expect(h.gateways.piano.card).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ kind: 'title', ref: 'art:opener', image: '/f.jpg' }), expect.anything());
     expect((await h.control('concert', 'black')).live.rooms.piano.now).toMatchObject({ kind: 'black', title: 'Black screen' });
-    expect((await h.control('concert', 'rest')).live.rooms.piano.now).toMatchObject({ kind: 'rest' });
+    expect((await h.control('concert', 'background')).live.rooms.piano.now).toMatchObject({ kind: 'background' });
+    // In a scene that rests on a look of its own, Background is still the show's.
+    await h.scene('dinner');
+    await h.control('dinner', 'background');
+    expect(h.gateways.screen.card).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ ref: 'art:village' }), expect.anything());
+    expect((await h.control('dinner', 'rest')).live.rooms.hall.now).toMatchObject({ kind: 'look' });
+  });
+
+  it('takes the resting look for a background when the show has none', async () => {
+    const h = home();
+    await h.service.open('winter');
+    await h.scene('film');
+    await h.control('film', 'background');
+    expect(h.gateways.screen.card).not.toHaveBeenCalled();
+    expect(h.gateways.screen.rest).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ look: 'art:late' }));
   });
 
   it('says so when a show has no title card, and keeps what was on when a screen refuses', async () => {
