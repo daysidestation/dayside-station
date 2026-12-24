@@ -204,6 +204,9 @@ trusted computer. After an expiry, pair again with `first`. Installing an app th
 does not have the pairing yet cuts the server off until `first` has run, so run it
 straight after the install.
 
+Check the device's clock first (`adb shell date`). The 30 days count from its own clock, and
+a tablet that starts with an old date and then corrects itself would expire the pair at once.
+
 **Controller commands, one step at a time**
 
 Run these from the repository root. Set `PAIR` to a new file path in an
