@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import { StarterCredits } from "../../../../../../__capabilities/starter-library/browser/public.mjs";
 import getLogger from '@/lib/logging/Logger.js';
 import { installCueAudioUnlock } from "../../player/hooks/audioCuePlayer.js";
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import { useFitnessSelector } from "../../context/FitnessContext.jsx";
 import RestTimer from "./RestTimer.jsx";
 import { resolveExercise, targetLabel } from "./workoutRunnerDisplay.js";
@@ -364,7 +365,7 @@ export default function WorkoutRunner({
                 <img
                   className="workout-runner__demo-img"
                   data-testid="workout-runner-demo"
-                  src={exercise.image}
+                  src={DaysideMediaPath(exercise.image)}
                   alt={exercise.name}
                 />
               ) : (

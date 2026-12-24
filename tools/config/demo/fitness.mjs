@@ -37,6 +37,7 @@ import { MediaProgress } from '../../../__capabilities/content-catalog/server/pr
 import { dDay } from './script.mjs';
 import { readContent } from './content.mjs';
 import { WORKOUT_SHOWS, makeClips } from './fitnessClips.mjs';
+import { drawExercises } from './exercisePictures.mjs';
 
 const TICK_S = 5;
 // The home screen's calendar shows three months, longer than most apps look back.
@@ -331,7 +332,7 @@ export async function seedFitness({ dataDir, mediaDir, today, now, seed, timeZon
   const counts = {
     sessions: sessions.length, races: races.length, gliderRuns: gliderRuns.length,
     invaderRuns: invaderRuns.length, ballRuns: ballRuns.length, workouts: open.first ? WORKOUTS.length : 0,
-    ...makeClips({ mediaDir, ffmpeg, dryRun }),
+    ...makeClips({ mediaDir, ffmpeg, dryRun }), exercisePictures: drawExercises({ mediaDir, dryRun }),
   };
   if (dryRun) return counts;
 
