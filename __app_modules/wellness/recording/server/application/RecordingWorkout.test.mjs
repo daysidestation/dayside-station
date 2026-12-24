@@ -7,7 +7,7 @@ const at = (second, values, extra = 0) => ({ alias: 'sensor-one', measuredAt: ST
 
 function open(options) {
   const workout = createRecordingWorkout(options);
-  workout.begin(grant, START);
+  workout.begin(grant, START, 'Easy Ride with Popeye');
   return workout;
 }
 
@@ -19,7 +19,7 @@ describe('the readings of one take', () => {
     workout.add(grant, at(2, { bpm: 95 }));
     workout.add(grant, at(1, { rpm: 80.4 }));
     expect(workout.finish(grant, START + 4_000)).toEqual({
-      participantId: 'popeye', startedAt: START, endedAt: START + 4_000,
+      participantId: 'popeye', title: 'Easy Ride with Popeye', startedAt: START, endedAt: START + 4_000,
       heartRate: [92, null, 95, null], cadence: [null, 80.4, null, null],
     });
   });

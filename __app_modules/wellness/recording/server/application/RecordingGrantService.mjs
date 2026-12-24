@@ -264,10 +264,10 @@ export function createRecordingGrantService({
   function startRecording(scope, ref, receipt) {
     return withGrant(scope, ref, async (grant, { persist, assertActive }) => {
       if (grant.state !== 'armed') denyRecording('INVALID_TRANSITION');
-      const start = () => {
+      const start = title => {
         assertActive();
         const started = persist({ state: 'recording' });
-        workout?.begin(started, now());
+        workout?.begin(started, now(), title);
         return started;
       };
       if (displayRoute) return displayRoute.withConfirmedDisplay(scope, grant, receipt, assertActive, start);

@@ -9,6 +9,8 @@ import { snapshotTree } from '../../../_lib/demoHousehold.mjs';
 import { filmingStation, forward, startTake } from '../../../_lib/recording/filmTake.mjs';
 import { BIKE, STRAP, simulatedStudio } from '../../../_lib/recording/simulatedStudio.mjs';
 import { readContent } from '../../../../tools/config/demo/content.mjs';
+import { resolveSessionTitle } from '../../../../__app_modules/wellness/fitness/browser/widgets/FitnessSessionsWidget/sessionDisplay.js';
+import { headerFromDetail } from '../../../../__app_modules/wellness/fitness/browser/widgets/FitnessSessionDetailWidget/sessionHeader.js';
 import { openFitness } from './workout.mjs';
 
 const { mainRider, secondRider } = readContent('fitness/people');
@@ -70,10 +72,13 @@ export function filmedWorkoutStory(story) {
     expect(rides).toHaveLength(3);
     const saved = rides.find(({ sessionId }) => !before.rides.some(each => each.sessionId === sessionId));
     expect(saved).toMatchObject({ sessionId: TODAY.replaceAll('-', '') + '170000', durationMs: MINUTES * 60_000 });
+    // The list and the page of the ride call it by its program's title.
+    expect(resolveSessionTitle(saved)).toBe('Synthetic ride');
     expect(Object.keys(saved.participants)).toEqual([rider]);
     expect(saved.participants[rider].rings).toBe(saved.totalRings);
     expect(saved.totalRings).toBeGreaterThan(200);
     const { session } = await fitness.get(`/api/v1/fitness/sessions/${saved.sessionId}`);
+    expect(headerFromDetail(session)).toMatchObject({ title: 'Synthetic ride', thumbUrl: null, posterUrl: null });
     const series = session.timeline.series;
     expect(series[`${rider}:hr`]).toHaveLength(MINUTES * 12);
     expect(series[`${rider}:rpm`].filter(rpm => rpm >= 80)).toHaveLength(MINUTES * 12);

@@ -4,8 +4,9 @@ const CLIENT = 'Dayside recording';
 
 /**
  * Saves a ride somebody else measured as one finished Fitness session, through
- * the same save the browser uses. The caller gives only the person, the start,
- * the end and one reading per second, so nothing else can reach the session.
+ * the same save the browser uses. The caller gives only the person, the title of
+ * the program, the start, the end and one reading per second, so nothing else can
+ * reach the session.
  */
 export class SaveRecordedWorkout {
   /**
@@ -19,14 +20,14 @@ export class SaveRecordedWorkout {
   }
 
   /** @returns {Promise<{saved: true}|{saved: false, reason: string}>} */
-  async execute({ participantId, startedAt, endedAt, heartRate, cadence }) {
+  async execute({ participantId, title, startedAt, endedAt, heartRate, cadence }) {
     const person = this.findPerson(participantId);
     if (!person) return { saved: false, reason: 'unknown-person' };
     const { zones, ring_time_unit_ms: intervalMs = 5000 } = this.loadConfig() ?? {};
     if (!zones?.length) return { saved: false, reason: 'no-zones' };
 
     const build = start => buildRecordedSession({
-      workout: { participantId, startedAt: start, endedAt: endedAt + start - startedAt, heartRate, cadence },
+      workout: { participantId, title, startedAt: start, endedAt: endedAt + start - startedAt, heartRate, cadence },
       displayName: person.display_name ?? participantId,
       zones, zoneOverrides: person.apps?.fitness?.heart_rate_zones ?? {}, intervalMs, timezone: this.getTimezone(),
     });

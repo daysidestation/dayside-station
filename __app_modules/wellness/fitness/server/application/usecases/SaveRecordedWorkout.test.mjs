@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { SaveRecordedWorkout } from './SaveRecordedWorkout.mjs';
 
 const startedAt = Date.UTC(2026, 11, 22, 22, 0, 0);
-const workout = { participantId: 'popeye', startedAt, endedAt: startedAt + 120_000, heartRate: Array(120).fill(130), cadence: Array(120).fill(80) };
+const workout = { participantId: 'popeye', title: 'Easy Ride with Popeye', startedAt, endedAt: startedAt + 120_000, heartRate: Array(120).fill(130), cadence: Array(120).fill(80) };
 const config = { zones: [{ id: 'cool', min: 0, color: 'blue', rings: 0 }, { id: 'warm', min: 120, color: 'yellow', rings: 2 }] };
 
 function setup({ taken = [], answer = { kind: 'saved' }, loadConfig = () => config } = {}) {
@@ -18,7 +18,7 @@ it('saves one finished session through Fitness, with the rider’s own zones', a
   expect(sessions.save).toHaveBeenCalledTimes(1);
   const [{ sessionData, householdId, userAgent }] = sessions.save.mock.calls[0];
   expect({ householdId, userAgent }).toEqual({ householdId: 'home', userAgent: 'Dayside recording' });
-  expect(sessionData).toMatchObject({ sessionId: '20261222170000', finalized: true, participants: { popeye: { display_name: 'Popeye', is_primary: true } }, treasureBox: { totalRings: 0 } });
+  expect(sessionData).toMatchObject({ sessionId: '20261222170000', finalized: true, participants: { popeye: { display_name: 'Popeye', is_primary: true } }, treasureBox: { totalRings: 0 }, summary: { media: [{ title: 'Easy Ride with Popeye', primary: true }] } });
 });
 
 it('never replaces a workout that began in the same second', async () => {

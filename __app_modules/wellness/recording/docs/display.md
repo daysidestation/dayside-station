@@ -118,7 +118,7 @@ The opt-in path uses the checked channel interface from `incyclist-ant-plus@0.3.
 
 ## The workout a take leaves behind
 
-In the demo household, a take that ends normally becomes one finished Fitness workout for `participantId`. It has the take's heart rate, cadence, zones, rings and length. The session list, the week, the recap and the ring earnings then read it like any other ride.
+In the demo household, a take that ends normally becomes one finished Fitness workout for `participantId`. It has the program's title and the take's heart rate, cadence, zones, rings and length. The session list, the week, the recap and the ring earnings then read it like any other ride.
 
 **Only the demo.** The station checks for the file `demo-seed.marker` in its data folder, with the exact text the [demo template](../../../../__docs/configuration/demo/README.md) puts there. The demo's own generator refuses to run without the same file. There is no setting to turn this on. Without the marker a take is filmed as described above, no reading is kept, and nothing is saved. The marker is read when the station starts and again just before saving. The person must also be a member of the household.
 
@@ -128,7 +128,7 @@ In the demo household, a take that ends normally becomes one finished Fitness wo
 
 **Too short to count.** Fitness does not keep a ride under a minute long, or one with less than a minute of heart rate. Neither does this.
 
-**What is saved** goes through the same save as the Fitness app. It names the person and holds no sensor, take, grant or receiver identifier. Cadence is stored under the person because a bike's own series is named after its sensor.
+**What is saved** goes through the same save as the Fitness app. It names the person and the program, and holds no sensor, take, grant or receiver identifier. Cadence is stored under the person because a bike's own series is named after its sensor.
 
 | Log event | Meaning |
 |---|---|

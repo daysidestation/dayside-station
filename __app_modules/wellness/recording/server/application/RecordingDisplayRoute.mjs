@@ -213,7 +213,7 @@ export function createRecordingDisplayRoute({ withGrant, withReadiness, startRec
         assertBinding(receipt, grant, true);
         assertAvailable(grant, assertActive, readCurrent);
         assertBinding(receipt, grant, true);
-        const started = start();
+        const started = start(receipt.program.title);
         receipt.started = true;
         receipt.expiresAt = started.expiresAt;
         return started;
