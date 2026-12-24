@@ -21,6 +21,8 @@ const failed = (status, body, more) => Object.assign(new Error('no'), { status, 
 /** What the server would answer now. A function or an error for `status` and `start` too. */
 let server;
 beforeEach(() => {
+  // A station without recording. tests/isolated/composition/directorRecording.test.jsx has one with it.
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
   server = { status: { current: null, last: null, take: null }, start: () => ({ current: null, last: lastStart('making'), take: null }) };
   api.mockReset().mockImplementation(async (path, data, method) => {
     if (path === `${PATH}/moments`) { if (server.moments) throw server.moments; return { moments }; }
@@ -31,7 +33,7 @@ beforeEach(() => {
     return value;
   });
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 function Address() { const { pathname, search } = useLocation(); return <div data-testid="address">{pathname + search}</div>; }
 const show = ({ auth = { data: {}, demo: true }, at = '/admin/director' } = {}) => render(<MantineProvider><MemoryRouter initialEntries={[at]}>

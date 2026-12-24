@@ -11,6 +11,7 @@ import { createAppLogger } from '../../../lib/ui/createAppLogger.js';
 import { ErrorState, LoadingState } from '../../../lib/ui/states.jsx';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { MemberAvatar } from '../shared/MemberAvatar.jsx';
+import { Recording } from './Recording.jsx';
 import './Director.scss';
 
 const PATH = 'api/v1/admin/director';
@@ -183,6 +184,7 @@ function DemoDirector() {
       {error && !busy && <Text size="sm" role="alert">{error.status === 401 || error.status === 403
         ? 'You are no longer signed in as an administrator.' : 'The demo does not answer right now. Trying again.'}</Text>}
       {failure && <Alert color="red" role="alert" withCloseButton closeButtonLabel="Close" onClose={() => setFailure(null)}>{failure}</Alert>}
+      <Recording again={moments.find(isAgain)} onAgain={setChoice} onChange={reload} />
       <ol className="director-list" aria-label="Moments">
         {moments.map((moment, index) => <Moment key={moment.id} number={index + 1} moment={moment} again={isAgain(moment)} blocked={busy || Boolean(take?.open)}
           why={busy ? 'director-now' : 'director-take'} onStart={setChoice} />)}
