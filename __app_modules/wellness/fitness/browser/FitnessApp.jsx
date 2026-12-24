@@ -15,6 +15,7 @@ import FitnessNavbar from "./nav/FitnessNavbar.jsx";
 import FitnessShow, { useDeniedShows } from "./player/FitnessShow.jsx";
 import FitnessPlayer from "./player/FitnessPlayer.jsx";
 import HRSimTrigger from "./nav/HRSimTrigger.jsx";
+import { isKioskEnv } from '@/lib/kioskEnv.js';
 import FitnessModuleContainer from "./player/FitnessModuleContainer.jsx";
 import { GarageHumanActivityPublisher } from "./GarageHumanActivityPublisher.jsx";
 import { getModuleManifest } from "./index.js";
@@ -141,14 +142,7 @@ const FitnessApp = () => {
     if (activeSchoolAttempt) saveActiveSchoolAttempt(activeSchoolAttempt);
     else clearActiveSchoolAttempt();
   }, [activeSchoolAttempt]);
-  const [kioskUI, setKioskUI] = useState(() => {
-    const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-    if (isLocalhost) return false;
-    // Check if Firefox on initial load - use more robust detection
-    const isFirefox = typeof InstallTrigger !== 'undefined' ||
-                     (navigator.userAgent && navigator.userAgent.toLowerCase().indexOf('firefox') > -1);
-    return isFirefox;
-  });
+  const [kioskUI, setKioskUI] = useState(isKioskEnv);
   const viewportRef = useRef(null);
   // The player overlay renders beside the home screen's ScreenDataProvider, not
   // inside it, so its useScreenDataRefetch() would get the no-op default. Route

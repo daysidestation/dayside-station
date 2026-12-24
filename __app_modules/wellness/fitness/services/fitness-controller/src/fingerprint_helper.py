@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""In-container libfprint enroll/identify helper for the fitness unlock flow.
+"""On-box libfprint enroll/identify helper for the fitness unlock flow.
 
-Runs inside the dayside-fitness container (which carries libfprint +
+Runs inside the dayside-sensor-bridge service (whose box carries libfprint +
 gir1.2-fprint-2.0 + python3-gi and gets the U.are.U reader via /dev passthrough).
 The host keeps NO fingerprint stack — host `fprintd` must be stopped/masked so
 this process is the sole libfprint claimant of the device.

@@ -103,8 +103,8 @@ export function hostProvider(files, file, spec) {
       ['ticables.h','ticalcs.h','tifiles.h','types86.h'].includes(spec))
     return { provider:'tilibs@20240415.7c4858d', variants:['graph-link'] }
   const fitness = '__app_modules/wellness/fitness/services/fitness-controller/'
-  if (file === fitness + 'src/bz3score.c' && digest(fitness + 'Dockerfile') ===
-      '419a016b6c300b70d9eb2ed4746d25f49065d7a702814da8f7c87756ee47464d' &&
+  if (file === fitness + 'src/bz3score.c' && digest('__app_modules/wellness/fitness/linux/sensor-bridge/build-scorer.sh') ===
+      '090d23a366498e827fce04c5c40def878a16f2abf70a73477fa6e84b77ba8335' &&
       ['string.h','bozorth.h'].includes(spec))
     return { provider:spec === 'string.h' ? 'libc6-dev (C standard)' : 'libfprint@1.94.5', variants:['bz3'] }
 }

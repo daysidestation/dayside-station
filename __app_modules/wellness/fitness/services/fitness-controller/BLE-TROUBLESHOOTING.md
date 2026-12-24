@@ -38,7 +38,7 @@ sudo systemctl restart bluetooth
 
 ## A Monitor Hangs Silently (2026-12-18)
 
-**Symptom:** a device's `docker logs` lines stop for good (for the ball, the last line was `[ball punching_ball] not found; next look in 3s` at boot), the device is awake and advertising, and the app never sees it. The monitor's `python3` process is alive, sleeping in `ep_poll`, with no D-Bus traffic (`strace -p <pid>` shows nothing).
+**Symptom:** a device's `journalctl -u dayside-sensor-bridge` lines stop for good (for the ball, the last line was `[ball punching_ball] not found; next look in 3s` at boot), the device is awake and advertising, and the app never sees it. The monitor's `python3` process is alive, sleeping in `ep_poll`, with no D-Bus traffic (`strace -p <pid>` shows nothing).
 
 **Cause:** a BlueZ D-Bus reply that never came. The monitor awaited it with no timeout, and nothing watched the monitor.
 
@@ -91,21 +91,16 @@ HeartCast broadcasts standard BLE HR service (`0x180D`) from the iPhone as a bri
 
 ## Renpho R-Q008 Jumprope
 
-- BLE address: household config, never code. The controller monitors every fitness-config `equipment` entry that has a `ble:` address and a `type` with a decoder (`jumprope`), read from `GET /api/v1/fitness` at startup. The GATT characteristic is the decoder's (`ble_characteristic:` on the entry overrides it). With no such entry, or the app unreachable at boot, it falls back to an optional host-local `config/ble-devices.json` (`{ <key>: { name, address, type, characteristic? } }`) mounted read-only into the container.
+- BLE address: household config, never code. The controller monitors every fitness-config `equipment` entry that has a `ble:` address and a `type` with a decoder (`jumprope`), read from `GET /api/v1/fitness` at startup. The GATT characteristic is the decoder's (`ble_characteristic:` on the entry overrides it). With no such entry, or the app unreachable at boot, it falls back to an optional host-local `config/ble-devices.json` (`{ <key>: { name, address, type, characteristic? } }`) mounted read-only into the service.
 - Custom characteristic UUID: `00005303-0000-0041-4c50-574953450000` (`RenphoJumpropeDecoder.CHARACTERISTIC`)
 - Only advertises when powered on (bluetooth icon flashing on LCD)
 - GATT services only discoverable on first connection after power-on if BlueZ cache is stale (see cache fix above)
 - Data comes as two alternating packet types (0xAD = jump data, 0xAF = status)
 
-## Docker Container BLE Access
+## Bluetooth access
 
-The container uses the host's BlueZ daemon via D-Bus mounts:
-- `/run/dbus:/run/dbus:rw`
-- `/var/run/dbus:/var/run/dbus:rw`
-
-Required Docker capabilities: `NET_ADMIN`, `NET_RAW`, `SYS_ADMIN`
-
-The container's `bluetoothctl` is a client — the actual `bluetoothd` runs on the host. BlueZ version mismatch between container and host is generally not an issue.
+`dayside-sensor-bridge` runs on the box itself and uses its BlueZ daemon over D-Bus.
+`bluetoothctl` on the box talks to the same daemon.
 
 ## Verifying BLE Hardware
 
@@ -140,7 +135,7 @@ arrives, `BLEManager.adoptAppEquipment` starts the app's devices, keeps a
 monitor already on the same address, and stops one the app no longer lists.
 The log says `BLE devices from app-config adopted after a late start`.
 
-**By hand:** `docker restart daylight-fitness` on the garage box.
+**By hand:** `systemctl restart dayside-sensor-bridge` on the garage box.
 
 ## What the Bridge Reports About Each Device
 

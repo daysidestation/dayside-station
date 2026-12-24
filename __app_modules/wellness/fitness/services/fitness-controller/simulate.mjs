@@ -3,11 +3,11 @@
  * Fingerprint unlock SIMULATION CLI — fire from the garage box (or via SSH).
  *
  * Resolves the most-recent pending fingerprint-unlock request held by the
- * dayside-fitness container when it runs with FINGERPRINT_SIM=interactive,
+ * dayside-sensor-bridge service when it runs with FINGERPRINT_SIM=interactive,
  * letting you test the entire unlock chain (kiosk tap -> backend -> eventbus ->
- * container -> result -> unlock) WITHOUT the physical reader.
+ * bridge -> result -> unlock) WITHOUT the physical reader.
  *
- * Prereq: the container must be started with FINGERPRINT_SIM=interactive.
+ * Prereq: the service must be started with FINGERPRINT_SIM=interactive.
  *
  * Usage (on the garage box):
  *   node simulate.mjs match            # simulate a successful scan (sim-/first candidate)
@@ -16,9 +16,9 @@
  *   node simulate.mjs pending          # list the currently-pending unlock requests
  *
  * From your workstation over SSH:
- *   ssh garage 'node /opt/fitness-controller/simulate.mjs match'
+ *   ssh garage 'node /opt/dayside/current/sensor-bridge/app/simulate.mjs match'
  *
- * Override the container host/port via env: FP_HOST=127.0.0.1 FP_PORT=3000
+ * Override the service host/port via env: FP_HOST=127.0.0.1 FP_PORT=3000
  *
  * (This is a .mjs rather than a .sh because *.sh is gitignored repo-wide; Node 18+
  *  is already required by this extension and `fetch` is built in.)
@@ -64,6 +64,6 @@ try {
   }
 } catch (err) {
   console.error(`✗ ${err.message}`);
-  console.error('  (is the container up with FINGERPRINT_SIM=interactive, and is a request pending?)');
+  console.error('  (is the service up with FINGERPRINT_SIM=interactive, and is a request pending?)');
   process.exit(1);
 }

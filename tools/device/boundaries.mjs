@@ -71,7 +71,6 @@ const contractReads = new Map([
     '__app_modules/wellness/fitness/esp32/pressure-mat/test/detector.cpp',
     '__app_modules/media/media/services/ytdlp-fetch/server.mjs',
   ]],
-  ['tests/unit/device/dependencies.test.mjs', ['__app_modules/wellness/fitness/services/fitness-controller/Dockerfile']],
   ['tests/unit/device/build.test.mjs', [feature('webview-host') + 'payload/build.gradle']],
 ])
 

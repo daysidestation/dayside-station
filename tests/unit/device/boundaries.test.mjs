@@ -392,9 +392,9 @@ it('keeps missing host code and nested device hints blocking, recognizes data ta
   ])
 })
 
-it('limits recipe inspection to the build contract and its actual Dockerfile', () => {
-  const from = 'tests/unit/device/dependencies.test.mjs'
-  const to = '__app_modules/wellness/fitness/services/fitness-controller/Dockerfile'
+it('limits recipe inspection to the build contract and its actual recipe', () => {
+  const from = 'tests/unit/device/build.test.mjs'
+  const to = '__capabilities/screen-host/android/webview-host/payload/build.gradle'
   expect(classify({from,to,kind:'read'})).toBe('allow')
   expect(classify({from,to,kind:'import'})).toBe('deny')
   expect(classify({from,to:to+'.js',kind:'read'})).toBe('deny')

@@ -18,12 +18,17 @@ describe('isKioskEnv', () => {
     expect(isKioskEnv()).toBe(false);
   });
 
-  it('is true for a non-localhost Firefox host (the garage kiosk)', () => {
-    setLocation({ hostname: 'daylightlocal.kckern.net', search: '' });
-    Object.defineProperty(navigator, 'userAgent', {
-      value: 'Mozilla/5.0 (X11; Linux) Gecko/20100101 Firefox/126.0', configurable: true,
-    });
-    expect(isKioskEnv()).toBe(true);
+  const as = value => {
+    setLocation({ hostname: 'station.example.net' });
+    Object.defineProperty(navigator, 'userAgent', { value, configurable: true });
+    return isKioskEnv();
+  };
+  it('is true in our own window, which says so itself', () => {
+    expect(as('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 DaysideTerminal/1')).toBe(true);
+  });
+  it.each(['Mozilla/5.0 (X11; Linux) Gecko/20100101 Firefox/126.0',
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'])('is false in an ordinary browser: %s', ua => {
+    expect(as(ua)).toBe(false);
   });
 
   it('?kiosk=1 forces kiosk on even from localhost', () => {
