@@ -10,6 +10,7 @@ One page, full screen, on a Linux display. It is our own window on a pinned Elec
 - **Recovery:** if the page crashes, or `KIOSK_READY` has not matched for `KIOSK_TIMEOUT`, the window is made again. If the app itself stops, systemd starts it again.
 - **Sign-in:** a paired display signs itself in before the page opens. Its private key stays in `station.json` in the folder below.
 - **Finding the station:** with an HTTPS start page it needs no DNS and no internet. It tries the address that worked last, then `KIOSK_ADDRESS`, then DNS, then every address on its own home network. It accepts only a machine that holds the station's certificate, and remembers where it was. If the station moves, the display follows within about a minute. If only the internet route works, it uses that and keeps looking at home every ten minutes.
+- **Background programs** find it the same way when their unit starts Node with `--import @RELEASE@/station/lookup.mjs`. It covers HTTPS on port 443 and needs `DAYSIDE_HOST`, `DAYSIDE_PORT` and a `StateDirectory`.
 - **Storage** is kept between starts in `~/.config/dayside-terminal`.
 
 It calls itself `DaysideTerminal/1` in its browser name. A Station that limits which browsers may save workouts needs that name in `session_write_whitelist`.
