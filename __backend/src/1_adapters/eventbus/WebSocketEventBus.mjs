@@ -90,6 +90,7 @@ export class WebSocketEventBus {
   #logger;
   #allowedOrigins;
   #observeUpgrade;
+  #refuseUpgrade;
   #running = false;
   #pingInterval = null;
   #broadcastLog;
@@ -143,6 +144,7 @@ export class WebSocketEventBus {
    * @param {Object} [options.livenessService] - DeviceLivenessService for snapshot replay
    * @param {Set<string>|string[]} [options.allowedOrigins] - Other sites' pages allowed to
    *   connect (`http.allowed_origins`); every other web page must be this app's own.
+   * @param {(req: Object) => boolean} [options.refuseUpgrade] - Set only by the demo (demoFence.mjs)
    */
   constructor(options = {}) {
     this.#path = options.path || '/ws';
@@ -154,6 +156,7 @@ export class WebSocketEventBus {
       : originAllowList(options.allowedOrigins || [], { logger: this.#logger });
     this.#livenessService = options.livenessService || null;
     this.#observeUpgrade = options.observeUpgrade;
+    this.#refuseUpgrade = options.refuseUpgrade;
     this.#socketAccess = options.socketAccess;
   }
 
@@ -222,6 +225,7 @@ export class WebSocketEventBus {
       verifyClient: async (info, accept) => {
         this.#observeUpgrade?.({ host: info.req.headers.host, ingress: 'websocket' });
         const origin = this.#verifyOrigin(info.req);
+        if (origin[0] && this.#refuseUpgrade?.(info.req)) return accept(false, 409, 'Conflict');
         if (!origin[0] || !this.#socketAccess) return accept(...origin);
         let identity;
         try { identity = await this.#socketAccess.connect(info.req); } catch { /* Fail closed. */ }

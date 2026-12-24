@@ -65,6 +65,7 @@ describe('starting a moment while the demo runs', () => {
   it('restarts the server on the new household, again and again', async () => {
     startServer();
     await expect.poll(starts, { timeout: 15_000 }).toEqual(['old']);
+    const ids = new Set();
     for (const round of [1, 2]) {
       put(app, { 'data/household/visitor.yml': { round } });
       const { child, ended } = command('start', 'new-household');
@@ -80,6 +81,8 @@ describe('starting a moment while the demo runs', () => {
       // What the old server saved on its way out went with the old household.
       expect(read(last, 'label.json')).toMatchObject({ saved: true });
       expect(read(app, 'data/label.json')).toEqual({ label: 'new' });
+      ids.add(readText(app, 'data/system/demo-seed/household-id'));
+      expect(ids.size).toBe(round);
     }
     expect(starts()).toEqual(['old', 'new', 'new']);
   }, 120_000);

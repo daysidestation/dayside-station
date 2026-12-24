@@ -36,6 +36,7 @@ import { StartupMetricSamplingPolicy } from '#apps/logging/StartupMetricSampling
 import { createLogger } from '#system/logging/logger.mjs';
 import { resolveGeneralFileSinks } from '#system/logging/generalSinks.mjs';
 import { createSecretsProvider } from '#adapters/secrets/createSecretsProvider.mjs';
+import { openDemoFence } from '#system/http/demoFence.mjs';
 import { openSyntheticFence } from '#system/boot/syntheticFence.mjs';
 import { systemClock } from '#system/clock/index.mjs';
 import { createDeferredLogger } from '#system/logging/deferredLogger.mjs';
@@ -252,6 +253,9 @@ export async function main() {
   const fence = openSyntheticFence({ env: process.env, dataDir });
   const harness = fence && (await import('./harness/harnessRuntime.mjs')).createHarness({ fence, dispatcher });
 
+  // Null unless this is the demo. In development Vite serves the pages, so they could not get the id.
+  const demo = isDocker ? openDemoFence({ dataDir, logger }) : null;
+
   const server = createServer();
   const accessObservation = createAccessObservationCounts({ logger });
 
@@ -291,6 +295,7 @@ export async function main() {
     accessObservation,
     clock: harness?.clock ?? systemClock,
     harness,
+    demo,
   });
   const capture = await captureExpressAssembly({
     policyRuntime: () => routeBinding,
@@ -329,7 +334,8 @@ export async function main() {
   // Request Routing
   // ==========================================================================
 
-  server.on('request', createServerRequestHandler({ app, observe: accessObservation.record }));
+  const handleRequest = createServerRequestHandler({ app, observe: accessObservation.record });
+  server.on('request', demo ? demo.guard(handleRequest) : handleRequest);
 
   // ==========================================================================
   // Start Server
