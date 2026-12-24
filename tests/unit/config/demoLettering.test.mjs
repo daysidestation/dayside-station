@@ -24,7 +24,7 @@ it('has its fonts registered, and stops when one is missing', () => {
 it('uses those fonts in every demo file that writes words on a picture', () => {
   const writers = fs.readdirSync(TOOLS, { recursive: true }).filter((name) => name.endsWith('.mjs'))
     .map((name) => [name, fs.readFileSync(TOOLS + name, 'utf8')]).filter(([, code]) => /\b(fill|stroke)Text\(/.test(code));
-  expect(writers.map(([name]) => name).sort()).toEqual(['demo-cameras.mjs', 'demo/courseCovers.mjs']);
+  expect(writers.map(([name]) => name).sort()).toEqual(['demo-cameras.mjs', 'demo/courseCovers.mjs', 'demo/pianoClips.mjs']);
   for (const [name, code] of writers) {
     const fonts = [...code.matchAll(/\.font = (.*);/g)].map(([, value]) => value);
     expect(fonts.length, name).toBeGreaterThan(0);
