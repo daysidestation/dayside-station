@@ -25,6 +25,10 @@ export class InMemoryPushDeviceRegistry extends IPushDeviceRegistry {
     }
   }
 
+  forgetDevice(deviceId) {
+    this.#byDevice.delete(deviceId);
+  }
+
   devicesFor(username) {
     return [...this.#byDevice.values()]
       .filter(d => d.username === username)

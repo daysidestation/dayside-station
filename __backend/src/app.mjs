@@ -1230,6 +1230,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // fleet and the picker, device-ack for the dispatch). Only devices whose
   // content_control.provider is phone-inbox are served.
   const householdAuthReader = new YamlHouseholdAuthReader({ configService });
+  // Asked at request time, once the device trust module below is there.
+  const isLostDevice = deviceId => deviceTrustModule.isLost(deviceId);
   getPhoneInboxService({ logger: rootLogger.child?.({ module: 'phone-inbox' }) ?? rootLogger }).connect({
     serves: (deviceId) => configService.getDeviceConfig?.(deviceId)?.content_control?.provider === 'phone-inbox',
     publish: (message) => eventBus.publishAsClient?.(`phone-inbox:${message.deviceId}`, message),
@@ -1245,6 +1247,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // (default true: the transition to phone builds that send one; logged). A token
     // that is present and wrong: 401.
     authorize: createDeviceTokenCheck({
+      isLost: isLostDevice,
       tokenFor: createHouseholdTokenLookup({
         configService,
         readFresh: (ref) => householdAuthReader.read(ref),
@@ -1252,7 +1255,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       }),
       logger: rootLogger.child?.({ module: 'phone-inbox' }) ?? rootLogger,
     }),
-    allowUnauthenticated: (deviceId) => configService.getDeviceConfig?.(deviceId)?.content_control?.allow_unauthenticated !== false,
+    allowUnauthenticated: (deviceId) => !isLostDevice(deviceId) && configService.getDeviceConfig?.(deviceId)?.content_control?.allow_unauthenticated !== false,
     // "Keep on this phone" commands, installs and what the phone says it keeps
     // survive a restart. An unreadable file leaves the inbox read-only, never empty.
     store: new YamlPhoneInboxStore({ resolvePath: (rel) => dataService.household.resolvePath(rel) }),
@@ -1821,6 +1824,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     keysPath: () => configService.getHouseholdPath('device-trust/keys'),
     ownerOf: (deviceId) => configService.getDeviceConfig?.(deviceId)?.owner ?? null,
     checkDeviceToken: createDeviceTokenCheck({
+      isLost: isLostDevice,
       tokenFor: createHouseholdTokenLookup({
         configService,
         readFresh: (ref) => householdAuthReader.read(ref),
@@ -1830,6 +1834,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     }),
     readConfig: () => configService.reloadHouseholdAppConfig?.(null, 'device-trust')
       ?? configService.getHouseholdAppConfig(null, 'device-trust'),
+    endAccess: (deviceId) => {
+      notificationStack.pushDevices.forgetDevice(deviceId);
+      authSessionStore.revokeDevice(deviceId);
+    },
     sendOwnerPush: (push) => deviceTrustOwnerPush?.(push),
     logger: rootLogger,
   });
@@ -1853,6 +1861,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // A push.hello speaks for a device with that device's inbox token (as the
     // phone inbox checks it) and must name the device's owner (devices.yml `owner:`).
     checkDeviceToken: createDeviceTokenCheck({
+      isLost: isLostDevice,
       tokenFor: createHouseholdTokenLookup({
         configService,
         readFresh: (ref) => householdAuthReader.read(ref),
@@ -1908,6 +1917,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // devices.yml binds it to users with `location: {users: [...]}`.
     deviceConfig: (deviceKey) => configService.getDeviceConfig?.(deviceKey) ?? null,
     checkDeviceToken: createDeviceTokenCheck({
+      isLost: isLostDevice,
       tokenFor: createHouseholdTokenLookup({
         configService,
         readFresh: (ref) => householdAuthReader.read(ref),
@@ -3877,6 +3887,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       configService, householdId, deviceProofs: deviceTrustModule, getProfile: id => userService.getProfile(id),
     }) : null,
     phoneNfcTokenCheck: createDeviceTokenCheck({
+      isLost: isLostDevice,
       tokenFor: createHouseholdTokenLookup({
         configService, householdId: mediaOwner,
         readFresh: ref => configService.getHouseholdAuth(ref, mediaOwner),
@@ -5701,6 +5712,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   // Auth router
   const ownedDeviceTokenCheck = createDeviceTokenCheck({
+    isLost: isLostDevice,
     tokenFor: createHouseholdTokenLookup({
       configService,
       readFresh: (ref) => householdAuthReader.read(ref),
@@ -5717,6 +5729,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       const owner = configService.getDeviceConfig?.(deviceId)?.owner;
       return owner && ownedDeviceTokenCheck(deviceId, token) === true ? owner : null;
     },
+    deviceLost: ({ deviceId, token }) => ownedDeviceTokenCheck(deviceId, token) === 'device_lost',
     authService,
     jwtSecret,
     jwtConfig,

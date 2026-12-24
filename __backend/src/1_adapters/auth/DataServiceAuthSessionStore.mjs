@@ -79,12 +79,13 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
       id, username, createdAt: at, lastSeenAt: at,
       userAgent: typeof userAgent === 'string' ? userAgent.slice(0, 180) : null,
       ip: typeof ip === 'string' ? ip.slice(0, 60) : null,
+      ...(deviceId && { deviceId }),
     };
     if (accountId !== undefined || householdId !== undefined) {
       if (!isAccessIdentifier(accountId) || !isAccessIdentifier(householdId)) throw new Error('Invalid session scope');
       const policy = this.#policyFor(householdId);
       row = {
-        ...row, accountId, householdId, credentialRevision, ...(membershipRevision === undefined ? {} : { membershipRevision }), authMethod, factorRevision, ...(deviceId && { deviceId }), proofAt: now, issuedAt: now, lastActivityAt: now,
+        ...row, accountId, householdId, credentialRevision, ...(membershipRevision === undefined ? {} : { membershipRevision }), authMethod, factorRevision, proofAt: now, issuedAt: now, lastActivityAt: now,
         absoluteDeadline: now + policy.absoluteLifetimeMs, idleLimitMs: policy.idleTimeoutMs,
       };
     }
@@ -181,6 +182,13 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
     const legacy = typeof keep === 'string' || keep == null;
     const sid = legacy ? keep : keep.sid;
     return { removed: this.#remove(row => row.id !== sid && inScope(row, legacy ? undefined : keep)) };
+  }
+
+  /** End every session a household device holds, whichever sign-in made it. */
+  revokeDevice(deviceId) {
+    const removed = deviceId ? this.#remove(row => row.deviceId === deviceId) : 0;
+    if (removed) this.#logger.info?.('auth.session.device_revoked', { deviceId, removed });
+    return { removed };
   }
 
   revokeAccount(accountId) {

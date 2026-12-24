@@ -21,7 +21,7 @@ const unauthorized = res => res.status(401).json({ code: 'unauthenticated' });
 const validLogin = (username, password) => typeof username === 'string' && username.length > 0 && username.length <= 128
   && typeof password === 'string' && password.length > 0 && password.length <= 1024;
 
-export function createScopedSessionRouter({ authService, sessionStore, scopedAuth, deviceOwner = null, deviceProofs = null, logger, demo = false }) {
+export function createScopedSessionRouter({ authService, sessionStore, scopedAuth, deviceOwner = null, deviceLost = null, deviceProofs = null, logger, demo = false }) {
   const router = Router();
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -93,7 +93,7 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
     const device = presentedDevice(req);
     const owner = device && deviceOwner?.(device);
     const user = owner && req.householdId ? authService.factorAccount(req.householdId, { loginName: owner }) : null;
-    if (!Number.isSafeInteger(user?.credentialRevision)) return refuseDevice(req, res, logger);
+    if (!Number.isSafeInteger(user?.credentialRevision)) return refuseDevice(req, res, logger, deviceLost);
     // The device's token is in the header, so the session it holds is read from the cookie here.
     const cookieToken = cookieValue(req, SESSION_COOKIE);
     const held = cookieToken ? scopedAuth.accountSessions?.authenticate({

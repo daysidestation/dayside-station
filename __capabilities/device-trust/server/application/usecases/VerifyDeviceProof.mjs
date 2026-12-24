@@ -2,6 +2,7 @@
  * VerifyDeviceProof: does this proof show that the device's confirmed key signed
  * this decision, once, just now? The checks of spec 7.3, in order:
  *
+ *   device    is not marked lost (DEVICE_LOST)
  *   key       exists (KEY_UNKNOWN), belongs to the device (KEY_WRONG_DEVICE), is
  *             active (KEY_NOT_ACTIVE), and meets `needs` (KEY_PURPOSE; a biometric
  *             key meets `device`)
@@ -56,6 +57,7 @@ export class VerifyDeviceProof {
 
   async #check({ deviceId, context, subject, decision, proof, needs }) {
     if (!proof || typeof proof !== 'object') return { ok: false, code: 'PROOF_MISSING' };
+    if (this.#keys.lost(deviceId)) return { ok: false, code: 'DEVICE_LOST' };
     if (!PROOF_CONTEXTS.includes(context) || typeof subject !== 'string' || !subject
       || !KEY_ID.test(proof.keyId ?? '') || !NONCE_ID.test(proof.nonceId ?? '')
       || !SIGNED_AT.test(proof.signedAt ?? '') || !SIGNATURE.test(proof.signature ?? '')) {

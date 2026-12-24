@@ -24,22 +24,25 @@ export function getPhoneInboxService({ logger } = {}) {
  * constant time over digests, so neither the length nor the content leaks. On a miss
  * the token is asked for again with `fresh` (at most once a minute per device): see
  * createHouseholdTokenLookup for what that re-reads. Never logs either token.
- * @param {{tokenFor:(deviceId:string, opts?:{fresh?:boolean})=>string, now?:()=>number, logger?:Object}} deps
+ * The right token of a device the household marked lost answers `device_lost`. The app
+ * wipes itself on that answer, so nobody without the token can draw it.
+ * @param {{tokenFor:(deviceId:string, opts?:{fresh?:boolean})=>string, now?:()=>number, isLost?:(deviceId:string)=>boolean, logger?:Object}} deps
  */
-export function createDeviceTokenCheck({ tokenFor, now = () => Date.now(), logger = null }) {
+export function createDeviceTokenCheck({ tokenFor, isLost = () => false, now = () => Date.now(), logger = null }) {
   const digest = (v) => createHash('sha256').update(String(v)).digest();
   const lastFresh = new Map();
   const matches = (expected, presented) => !!expected && timingSafeEqual(digest(expected), digest(presented));
   return (deviceId, presented) => {
     if (typeof presented !== 'string' || !presented) return 'no_token';
+    const held = () => (isLost(deviceId) ? 'device_lost' : true);
     let expected = tokenFor(deviceId);
-    if (matches(expected, presented)) return true;
+    if (matches(expected, presented)) return held();
     const at = now();
     if (at - (lastFresh.get(deviceId) ?? -Infinity) >= 60_000) {
       lastFresh.set(deviceId, at);
       expected = tokenFor(deviceId, { fresh: true });
       logger?.info?.('phone-inbox.token.reloaded', { deviceId, configured: !!expected });
-      if (matches(expected, presented)) return true;
+      if (matches(expected, presented)) return held();
     }
     return expected ? 'wrong_token' : 'no_token_configured';
   };

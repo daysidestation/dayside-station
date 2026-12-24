@@ -44,13 +44,22 @@ Not finished: the phone app has no `unlock` key yet and cannot sign this challen
 
 ## Ending it
 
-The device token now opens everything its owner can open, so keep the app file private. For a lost
-phone, do both:
+The device token now opens everything its owner can open, so keep the app file private.
 
-- Change the device's token at home. Without this the app signs itself in again.
-- End its session in the list of signed-in devices.
+**A lost phone:** open it in Admin, Household, Devices, and press "Mark as lost"
+(`PUT /api/v1/device-trust/devices/<id>/lost`). From that moment:
 
-Removing `owner:` from the device also stops new sessions.
+- its own token gets `403 {"code": "device_lost"}` on every route it uses, and the app wipes what it holds on that
+  answer. Only the right token hears it; any other gets the usual refusal;
+- its push connection is told `push.refused {code: "device_lost"}` at its next hello and gets no more messages;
+- nothing it signs is accepted, and the sessions it opened end.
+
+It stays that way until somebody presses "I found it". Sessions opened before a session carried its device (December
+2026) do not end by themselves: end those in the list of signed-in devices.
+
+Not finished: the phone app does not act on `device_lost` yet. It is only refused.
+
+Removing `owner:` from the device stops new sessions, but does not end the ones it holds.
 
 ## Limits
 

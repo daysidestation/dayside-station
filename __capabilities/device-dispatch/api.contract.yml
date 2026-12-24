@@ -325,7 +325,7 @@ operations:
               schema: {$ref: '#/components/schemas/NfcOutcome'}
         '400': {description: Malformed request or unknown command}
         '401': {description: Invalid device credential or signing proof}
-        '403': {description: Device eligibility or current access refused}
+        '403': {description: 'Device eligibility or current access refused, or device_lost for a phone marked lost'}
         '404': {description: Device is unavailable}
         '409': {description: Refresh required after assignment change}
         '428': {description: Signing challenge required}

@@ -187,9 +187,11 @@ when it last changed.
   confirmations answer `key_not_active`.
 - **A new phone or a reinstall.** The Keystore keys are gone. The new install enrolls
   fresh keys; confirm them. Revoke the old phone's keys if they are still `active`.
-- **A lost phone.** Revoke both keys. Its next hello is refused once its connection
-  closes; a connection already proven stays accepted until it closes, so restart the
-  backend's link (or wait for the phone to drop) when that matters.
+- **A lost phone.** Mark it lost in Admin, or with `device-keys lost <deviceId>`; `found`
+  undoes it. The mark sits beside its keys (`devices.<id>.lost: {at, by}`). While it is
+  there no proof by any of its keys is accepted (`DEVICE_LOST`), its token is refused, and
+  it gets no push. The command leaves its open sessions; Admin ends them. See
+  [ownership](../devices/ownership.md#ending-it).
 - **A new signing key for the APK.** Add its digest to `allowed_signers` before
   installing; keep the old one until every device has re-enrolled.
 

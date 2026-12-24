@@ -18,6 +18,7 @@ import { DEVICE_TYPES, deviceTypeBadgeColor } from '../utils/constants.js';
 import { adminDraftOwnerKey, clearAdminDraft, useAdminDraftState } from '../shared/useAdminDraftState.js';
 import { useAdminSessionKey } from '../shared/useAdminSessionKey.js';
 import DeviceMixSection from './DeviceMixSection.jsx';
+import LostDeviceSection from './LostDeviceSection.jsx';
 
 /**
  * Section wrapper for grouping related fields.
@@ -417,6 +418,9 @@ function DeviceDraft({ deviceId, sessionKey, initialDevice }) {
 
       {/* The device's sound mix, live (hidden for a device with no mix). */}
       <DeviceMixSection deviceId={deviceId} />
+
+      {/* Only somebody's own device can be lost: a household screen has no owner. */}
+      {original?.owner && <LostDeviceSection deviceId={deviceId} />}
 
       {/* Type-specific sections */}
       {device.type === 'shield-tv' && (

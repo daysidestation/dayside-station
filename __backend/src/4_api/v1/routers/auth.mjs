@@ -14,11 +14,11 @@ const CLAIM_ERRORS = Object.freeze({
   administrator_required: 403, store_unreadable: 503,
 });
 
-export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles = {}, scopedAuth = null, sessionStore = null, deviceOwner = null, deviceProofs = null, demo = false, logger = console }) {
+export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles = {}, scopedAuth = null, sessionStore = null, deviceOwner = null, deviceLost = null, deviceProofs = null, demo = false, logger = console }) {
   if (scopedAuth) {
-    const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, deviceOwner, deviceProofs, demo, logger });
+    const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, deviceOwner, deviceLost, deviceProofs, demo, logger });
     if (!scopedAuth.enabledFor) return scoped;
-    const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles, sessionStore, deviceOwner, demo, logger });
+    const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles, sessionStore, deviceOwner, deviceLost, demo, logger });
     return express.Router().use(markRouterChoice((req, res, next) => (scopedAuth.enabledFor(req) ? scoped : legacy)(req, res, next), scoped));
   }
   const router = express.Router();
@@ -50,7 +50,7 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
    *  Every path that mints a
    *  token signs the person in; returning one without the cookie is what left
    *  each app to store and attach it itself. */
-  const issueSession = (req, res, user, token) => {
+  const issueSession = (req, res, user, token, deviceId = null) => {
     // The cookie carries a token naming a REVOCABLE session, when there is a
     // store to revoke against. Without one it carries the caller's token
     // unchanged, so a deployment with no session store still signs people in.
@@ -60,6 +60,7 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
         username: user.username,
         userAgent: req.get('user-agent') ?? null,
         ip: req.ip ?? null,
+        deviceId,
       });
       cookieToken = issueToken(user, id);
     }
@@ -108,12 +109,12 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
     const device = presentedDevice(req);
     const owner = device && deviceOwner?.(device);
     const user = owner ? authService.accountForDeviceOwner(owner, device.householdId) : null;
-    if (!user) return refuseDevice(req, res, logger);
+    if (!user) return refuseDevice(req, res, logger, deviceLost);
     // One session per install: a cookie that still works is kept, so opening the app
     // does not add a row to the list of signed-in devices each time.
     const held = verifyToken(cookieValue(req, SESSION_COOKIE), jwtSecret, { issuer: jwtConfig.issuer, algorithms: [jwtConfig.algorithm] });
     if (held?.sid && held.sub === user.username && sessionStore?.isActive(held.sid)) return res.json({ user: user.username, renewed: false });
-    issueSession(req, res, user, issueToken(user));
+    issueSession(req, res, user, issueToken(user), device.deviceId);
     logger.info('auth.device-session.issued', { deviceId: device.deviceId, username: user.username });
     return res.json({ user: user.username, renewed: true });
   });

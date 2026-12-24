@@ -10,7 +10,10 @@ export function presentedDevice(req) {
   return secure && deviceId && token ? { deviceId, token, householdId: req.householdId ?? null } : null;
 }
 
-export function refuseDevice(req, res, logger) {
+/** `deviceLost(device)`: whether this is the right token of a device marked lost. */
+export function refuseDevice(req, res, logger, deviceLost = null) {
+  const device = presentedDevice(req);
+  if (device && deviceLost?.(device)) return res.status(403).json({ code: 'device_lost' });
   logger?.warn?.('auth.device-session.refused', { device: req.get('X-Dayside-Device')?.slice(0, 100) ?? null });
   return res.status(401).json({ code: 'unauthenticated' });
 }
