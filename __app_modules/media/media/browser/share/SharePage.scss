@@ -10,6 +10,10 @@
     border-radius: var(--mantine-radius-md);
   }
   summary { cursor: pointer; font-size: .875rem; }
+  &__recent { border-top: 1px solid var(--mantine-color-default-border); padding-top: 1rem; }
+  &__recent-row { min-height: 3rem; }
+  &__recent-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: .75rem; padding-block: .25rem; text-align: left; }
+  &__recent-cover { flex: none; width: 4.5rem; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--mantine-radius-sm); background: var(--mantine-color-dark-6); }
   &__notes { border-top: 1px solid var(--mantine-color-default-border); padding-top: 1rem; }
   @media (max-width: 28rem) {
     margin-block: 1rem;

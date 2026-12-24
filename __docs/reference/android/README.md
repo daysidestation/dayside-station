@@ -181,7 +181,30 @@ above with action `dayside.control.REVOKE` and no extras. Pair locally again
 to restore access. Offline devices retain existing authority until local
 expiry or acknowledgment of a change.
 
-**Controller commands**
+**Pair and renew with one command**
+
+Use this for every kiosk and tablet. It needs `adb` authorized on the device, your own
+`infisical login`, `INFISICAL_PROJECT_ID`, and `DAYSIDE_INFISICAL_DOMAIN` when
+the CLI login does not already name a self-hosted server.
+
+```sh
+mkdir -p -m 700 ~/.config/dayside/pending
+node __platforms/android/cli/enroll.mjs "$DEVICE" first ~/.config/dayside/pending
+```
+
+It stages the pair over ADB, proves it, saves it to `DAYSIDE_ANDROID_PRIVATE` (for
+every entry with the same host, so aliases stay right) and reads it back. If it stops
+in between, run the same command again: it finishes with the same pair. The server
+picks the new pair up within about 30 seconds.
+
+`renew` in place of `first` uses the current recovery token. Credentials stop working
+30 days after each pairing, so renew every week with
+`bash __platforms/android/tools/renew-credentials.sh <device>...` from a scheduled job on a
+trusted computer. After an expiry, pair again with `first`. Installing an app that
+does not have the pairing yet cuts the server off until `first` has run, so run it
+straight after the install.
+
+**Controller commands, one step at a time**
 
 Run these from the repository root. Set `PAIR` to a new file path in an
 owner-only directory outside the repository. Use a trusted workstation and
