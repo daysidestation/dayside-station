@@ -340,6 +340,7 @@ try {
         resultArtifacts: schoolSessionResultArtifacts,
         renderMachineResult: renderSessionResultPng,
         openRemediation: dependencies.schoolLifecycle.useCases?.openRemediation ?? null,
+        timezone: configService.getTimezone?.() || null,
         logger: rootLogger.child({ module: 'school-print-scan-record' }),
       });
       dependencies.schoolLifecycle.useCases?.reviewHeldCardScan?.bindOutcomeRecorder(recordCardScanOutcome);
