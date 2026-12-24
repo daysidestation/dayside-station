@@ -1061,9 +1061,67 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         errorPage = false;
         final long gen = loads.begin(url, System.currentTimeMillis(), loadId);
         CompletableFuture<LoadTracker.Result> waiter = loads.waiter(gen);
-        web.loadUrl(url);
+        openSignedIn(url);
         armDeadline(gen);
         return waiter;
+    }
+
+    /** Whether this process has asked home who its pages are signed in as. Main thread. */
+    private boolean ownerAsked;
+
+    /**
+     * The first page of a process opens signed in as the device's owner (OwnerSession). Home
+     * not answering never keeps a page back for longer than OwnerSession.WAIT_MS.
+     */
+    private void openSignedIn(final String url) {
+        final OwnerSession owner = ownerAsked ? null : ownerSession();
+        if (owner == null) { web.loadUrl(url); return; }
+        ownerAsked = true;
+        final boolean wait = owner.mustWait();
+        final boolean[] opened = { !wait };
+        final Runnable open = () -> {
+            if (opened[0]) return;
+            opened[0] = true;
+            // A later load has its own page to open, and its own place in line.
+            if (web != null && !errorPage) web.loadUrl(intendedUrl);
+        };
+        if (!wait) web.loadUrl(url);
+        else ui.postDelayed(open, OwnerSession.WAIT_MS);
+        Thread t = new Thread(() -> {
+            final OwnerSession.Outcome outcome = owner.signIn();
+            ui.post(() -> {
+                note("owner session: " + outcome.name().toLowerCase(java.util.Locale.ROOT));
+                // Asked again at the next load when home could not say.
+                if (outcome == OwnerSession.Outcome.UNREACHABLE) ownerAsked = false;
+                if (!opened[0]) { ui.removeCallbacks(open); open.run(); }
+                else if (outcome == OwnerSession.Outcome.SIGNED_IN && web != null && !errorPage) web.reload();
+            });
+        }, "dayside-owner-session");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Null on a device nobody owns, so nothing about its pages changes. */
+    private OwnerSession ownerSession() {
+        try {
+            final dev.daysidestation.dayside.core.backend.Backend home = dev.daysidestation.dayside.core.backend.Backend.from(core);
+            final String credential = dev.daysidestation.dayside.core.backend.Backend.phoneCredential(core);
+            if (home.user().isEmpty() || home.onEmulator() || credential.isEmpty() || !home.configured()) return null;
+            final String origin = home.baseUrl();
+            return new OwnerSession(new OwnerSession.Site() {
+                @Override public boolean owned() { return true; }
+                @Override public String origin() { return origin; }
+                @Override public String credential() { return credential; }
+                @Override public String cookies() { return android.webkit.CookieManager.getInstance().getCookie(origin); }
+                @Override public void setCookie(String cookie) {
+                    android.webkit.CookieManager jar = android.webkit.CookieManager.getInstance();
+                    jar.setCookie(origin, cookie);
+                    jar.flush();
+                }
+            }, dev.daysidestation.dayside.core.backend.BackendHttp.fast(home::deviceHeader, 4_000, 10_000));
+        } catch (RuntimeException | LinkageError notConfigured) {
+            return null;
+        }
     }
 
     /** A load that has not finished by the deadline is stopped and counted as a failure. */
