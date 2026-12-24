@@ -1923,7 +1923,11 @@ export async function createSchoolLifecycle({
   // Only when the doubles exist; the factory itself also refuses to register a
   // route for a device it was not handed.
   const virtualConsole = useVirtual
-    ? new VirtualSchoolDeviceConsole({ ...devices, getFormMap: (formId) => stores.formMaps.get(formId) })
+    ? new VirtualSchoolDeviceConsole({
+      ...devices,
+      getFormMap: (formId) => stores.formMaps.get(formId),
+      recordCompletion: (played) => recordMediaCompletion.execute(played),
+    })
     : null;
   const devicesRouter = virtualConsole
     ? createSchoolVirtualDevicesRouter({ consoleOperations: virtualConsole, logger })

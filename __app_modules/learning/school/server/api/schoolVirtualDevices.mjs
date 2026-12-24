@@ -183,7 +183,7 @@ export function createSchoolVirtualDevicesRouter({
     }));
 
     router.post('/playback/:dispatchId/complete', asyncHandler(async (req, res) => {
-      res.json(callDouble(() => consoleOperations.complete(req.params.dispatchId)));
+      res.json(await callDoubleAsync(() => consoleOperations.complete(req.params.dispatchId)));
     }));
 
     router.post('/playback/:dispatchId/interrupt', asyncHandler(async (req, res) => {

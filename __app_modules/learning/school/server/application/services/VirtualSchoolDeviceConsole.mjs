@@ -1,12 +1,13 @@
 /** Semantic console over the gated virtual hardware doubles. */
 export class VirtualSchoolDeviceConsole {
   constructor({ laserPrinter = null, thermalPrinter = null, scanner = null, playback = null,
-    omrReader = null, getFormMap = null } = {}) {
+    omrReader = null, getFormMap = null, recordCompletion = async () => {} } = {}) {
     this.laser = laserPrinter;
     this.thermal = thermalPrinter;
     this.scanner = scanner;
     this.playback = playback;
     this.omr = omrReader;
+    this.recordCompletion = recordCompletion;
     this.getFormMap = getFormMap;
   }
 
@@ -60,7 +61,12 @@ export class VirtualSchoolDeviceConsole {
   scan(code, options) { return this.scanner.scan(code, options); }
   scans() { return { scans: this.scanner.listScans(), cards: this.scanner.listCards() }; }
   dispatches() { return this.playback.listDispatches(); }
-  complete(dispatchId) { return this.playback.playToEnd(dispatchId); }
+  /** The lesson plays to its end, and School hears of it as it does from the screen that played it. */
+  async complete(dispatchId) {
+    const played = this.playback.playToEnd(dispatchId);
+    await this.recordCompletion({ sessionId: played.sessionId, learnerId: played.learnerId, dispatchId });
+    return played;
+  }
   interrupt(dispatchId) { return this.playback.interrupt(dispatchId); }
   advance(dispatchId, seconds) { return this.playback.advance(dispatchId, seconds); }
 

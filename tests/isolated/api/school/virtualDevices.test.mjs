@@ -280,6 +280,16 @@ describe('virtual device console, fully wired', () => {
       expect(bus.broadcasts.some((b) => b.payload.type === 'complete' && b.payload.dispatchId === id)).toBe(true);
     });
 
+    it('tells School that the lesson of a completed dispatch was watched', async () => {
+      const heard = [];
+      const playback = new VirtualPlaybackAdapter({ eventBus: makeBus(), logger: silent });
+      const { dispatchId } = playback.dispatch({ target: 'tv', contentId: 'plex:1', sessionId: 'ws-1', learnerId: 'robin', durationSec: 60 });
+      const wired = await serve(createRouter({ playback, recordCompletion: async (played) => { heard.push(played); }, logger: silent }));
+      expect((await post(wired.base, `/playback/${dispatchId}/complete`)).status).toBe(200);
+      await wired.close();
+      expect(heard).toEqual([{ sessionId: 'ws-1', learnerId: 'robin', dispatchId }]);
+    });
+
     it('advances the playhead without completing', async () => {
       const id = dispatch();
       const r = await post(base, `/playback/${id}/advance`, { seconds: 120 });
