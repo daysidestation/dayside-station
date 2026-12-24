@@ -328,6 +328,7 @@
     // of its random walk — so the RPM buttons/slider override the simulator. Cleared
     // per bike by the AUTO button, and wholesale at the start of each race.
     const rpmOverride = {};
+    let raceRunning = false;           // the race driver re-sends the cadence itself
 
     function init() {
       if (!window.opener) { showError('Open this panel from the Fitness app'); return; }
@@ -355,6 +356,11 @@
     //     recovery (release all throttle to drain any latent lock), then escalates;
     //   • live per-bike distance/state is shown in the banner so progress is visible.
     async function runCycleGameRace() {
+      if (raceRunning) return;
+      raceRunning = true;
+      try { await driveCycleGameRace(); } finally { raceRunning = false; }
+    }
+    async function driveCycleGameRace() {
       const win = window.__cgWin || 'time';
       const value = win === 'time' ? 60 : 100;
       const opener = window.opener;
@@ -520,7 +526,7 @@
       setRaceStatus('', false);
     }
     function runAmbient(){ controller.startAmbientWorkout(); render(); }
-    function stopAll(){ controller.stopEverything(); render(); }
+    function stopAll(){ Object.keys(rpmOverride).forEach((id)=>delete rpmOverride[id]); controller.stopEverything(); render(); }
 
     // ----- Tabs -----
     function setTab(t){ activeTab = t; render(); }
@@ -531,10 +537,12 @@
     function setZone(id,z){ controller.setZone(id,z); }
     function startSession(id){ controller.startAutoSession(id); }
     function stopDevice(id){ controller.stopDevice(id); }
-    function onRpmInput(id,v){ const r=parseInt(v,10); rpmSliderValues[id]=r; rpmOverride[id]=r; const l=document.getElementById('rpm-'+id); if(l)l.textContent=r+' rpm'; controller.setRpm(id,r); }
-    function onRpmChange(id,v){ const r=parseInt(v,10); rpmSliderValues[id]=r; rpmOverride[id]=r; activeRpmSlider=null; controller.setRpm(id,r); }
-    function setRpmQuick(id,r){ rpmOverride[id]=r; controller.setRpm(id,r); const s=document.getElementById('rpms-'+id); if(s)s.value=r; const l=document.getElementById('rpm-'+id); if(l)l.textContent=r+' rpm'; rpmSliderValues[id]=r; render(); }
-    function clearRpmOverride(id){ delete rpmOverride[id]; render(); } // hand the bike back to the auto-sim
+    // A bike keeps the chosen speed until it is changed: a single reading goes stale after a few seconds.
+    function holdRpm(id,r){ rpmOverride[id]=r; raceRunning ? controller.setRpm(id,r) : controller.driveRpmArc(id,{base:r,amp:0}); }
+    function onRpmInput(id,v){ const r=parseInt(v,10); rpmSliderValues[id]=r; const l=document.getElementById('rpm-'+id); if(l)l.textContent=r+' rpm'; holdRpm(id,r); }
+    function onRpmChange(id,v){ const r=parseInt(v,10); rpmSliderValues[id]=r; activeRpmSlider=null; holdRpm(id,r); }
+    function setRpmQuick(id,r){ holdRpm(id,r); const s=document.getElementById('rpms-'+id); if(s)s.value=r; const l=document.getElementById('rpm-'+id); if(l)l.textContent=r+' rpm'; rpmSliderValues[id]=r; render(); }
+    function clearRpmOverride(id){ delete rpmOverride[id]; if(!raceRunning) controller.driveRpmArc(id); render(); } // hand the bike back to the auto-sim
     function stopEquipment(id){ delete rpmOverride[id]; controller.stopRpmArc(id); render(); }
     function setRider(id,u){ if(u) controller.setEquipmentRider(id,u); render(); }
 

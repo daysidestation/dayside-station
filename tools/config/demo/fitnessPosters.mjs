@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 /** The app's drawing library, or null where it is not installed. */
-function loadCanvas() {
+export function loadCanvas() {
   try { return createRequire(import.meta.url)('canvas').createCanvas; } catch { return null; }
 }
 
@@ -74,9 +74,9 @@ function drawTitle(pen, title, { x, y, width, height, lines: most }) {
   return y + unit * lines.length * 8.2;
 }
 
-const dot = (pen, x, y, radius) => { pen.beginPath(); pen.arc(x, y, radius, 0, Math.PI * 2); pen.fill(); };
+export const dot = (pen, x, y, radius) => { pen.beginPath(); pen.arc(x, y, radius, 0, Math.PI * 2); pen.fill(); };
 const ring = (pen, x, y, radius) => { pen.beginPath(); pen.arc(x, y, radius, 0, Math.PI * 2); pen.stroke(); };
-const limbs = (pen, lines, width = 6) => { pen.lineWidth = width; for (const line of lines) stroke(pen, pointsOf(line), 2); };
+export const limbs = (pen, lines, width = 6) => { pen.lineWidth = width; for (const line of lines) stroke(pen, pointsOf(line), 2); };
 
 // Each figure fills a box 100 wide and 100 tall, standing on y = 96.
 const FIGURES = {
