@@ -454,7 +454,7 @@ test('FHE Charades completes all eighteen remote-controlled casual turns', async
     await expectFits(stage);
     await expectActionRail(/Next clue|Next performer|Finish game/);
     if (turn === 0) await page.screenshot({path:testInfo.outputPath('reveal.png')});
-    await expect(stage).not.toContainText(/score committed|guessed it|not guessed|wins/i);
+    await expect(stage).not.toContainText(/score committed|guessed it|not guessed|winner/i);
     await expect(stage.getByRole('button', {name:/Next clue|Next performer|Finish game/}).locator('svg')).toBeVisible();
     await focusRemote(/next|finish|complete/i);
     await page.keyboard.press('ArrowRight');
@@ -483,7 +483,7 @@ test('FHE Charades completes all eighteen remote-controlled casual turns', async
   const terminal = await read();
   expect(terminal.state.phase).toBe('complete');
   expect(terminal.result).toMatchObject({scores:[],outcome:{kind:'completed'}});
-  await expect(page.getByTestId('results')).not.toContainText(/wins|tie|score|rank/i);
+  await expect(page.getByTestId('results')).not.toContainText(/winner|tie|score|rank/i);
   await page.screenshot({path:testInfo.outputPath('casual-results.png')});
   await focusRemote(/exit|return|back to fhe/i);
   await page.keyboard.press('Enter');

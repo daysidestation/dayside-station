@@ -329,7 +329,7 @@ import { CONNECTABLE_SERVICES, createServiceConnections } from '#composition/ser
 import { connectionBody } from '#api/v1/routers/admin/integrations.mjs';
 import { createRecordingStation } from '../../__app_modules/wellness/recording/server/composition-station.mjs';
 import { createDemoDirectorRouter } from './5_composition/demoDirector.mjs';
-import { createAdminRecheck, createStarterLibraryStation, starterLibrarySettings } from '#composition/starterLibrary.mjs';
+import { createAdminRecheck, createStarterLibraryStation, installedStarterLibraryRouter, starterLibrarySettings } from '#composition/starterLibrary.mjs';
 import { createRelayInputPolicy } from '#composition/modules/relayInputs.mjs';
 import { createPressureMatRelay } from '#apps/hardware/pressureMatRelay.mjs';
 import { PressureMatOperations } from '#apps/hardware/PressureMatOperations.mjs';
@@ -5622,8 +5622,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
   if (starterLibrary) {
     v1Routers.canvas = [starterLibrary.starterAssetAliases.canvas, v1Routers.canvas];
-    v1Routers.starterLibrary = starterLibrary.starterLibraryRouter;
   }
+  v1Routers.starterLibrary = installedStarterLibraryRouter(starterLibrary);
 
   // Screens router for screen configurations
   const screensLogger = rootLogger.child({ module: 'screens-api' });

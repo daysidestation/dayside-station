@@ -314,7 +314,7 @@ The list router enriches items with watch state via `ContentQueryService.enrichW
 - Drag-and-drop reordering via `@dnd-kit`
 - Section collapsing, splitting, adding, deleting, reordering
 - Per-item inline editing
-- **Progress column** — shown only for `watchlists` type, exposing watch state (`percent`/`progress`)
+- **Progress column** — shown only for `watchlists` type: the household's saved place in each item, read from `GET /api/v1/list/watchlist/{name}` (`useSavedProgress`). A `progress` written in the list itself wins. Display only; it is never saved into the list
 - Content metadata preloading for each item's content ID
 
 CRUD operations come from the `useAdminLists` hook (`frontend/src/hooks/admin/useAdminLists.js`).

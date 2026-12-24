@@ -25,6 +25,7 @@ import { ListReadError } from './ListReadError.jsx';
 import { ActionMenu } from "../../../../frontend/src/lib/ui/ActionMenu.jsx";
 import { EmptyItemRow } from "./EmptyItemRow.jsx";
 import { useCatalogContentInfo } from './catalogContentInfo.js';
+import { useSavedProgress } from './useSavedProgress.js';
 import { swapContentPayloads } from "./listConstants.js";
 
 let _log;
@@ -113,6 +114,8 @@ function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl }) {
     fetchList, addItem, updateItem, swapItems, deleteItem, reorderItems, toggleItemActive,
     deleteList, updateListSettings, addSection, updateSection, deleteSection, reorderSections, moveItem, splitSection
   } = useAdminLists(type, listName);
+
+  const savedProgressOf = useSavedProgress(type, listName, flatItems);
 
   const active = useRef(false);
   useLayoutEffect(() => {
@@ -513,6 +516,7 @@ function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl }) {
               onToggleActive={() => mutate('lists.toggle_active', 'Could not toggle item', () => toggleItemActive(sectionIndex, itemIndex), { fieldEdit: true })}
               onDuplicate={() => handleDuplicateItem(sectionIndex, item)}
               isWatchlist={type === 'watchlists'}
+              savedProgress={savedProgressOf(item)}
               onEdit={() => { setEditingItem({ ...item, sectionIndex, itemIndex }); setEditorOpen(true); }}
               onSplit={split}
               sectionIndex={sectionIndex}

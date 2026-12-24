@@ -66,6 +66,7 @@
 import { reduceSession, createEvent } from "../../domain/sessions/sessionEvents.mjs";
 import { createAttempt } from "../../domain/attempt.mjs";
 import { GATE_SATISFIED } from "../../domain/companionCode.mjs";
+import { studyDayForInstant } from "../../domain/studyDay.mjs";
 import { shortId } from '#system/utils/id.mjs';
 
 /** Session states from which this bridge may advance toward `graded`. */
@@ -145,7 +146,7 @@ function keyAlignmentRubric({
 }
 
 export class RecordCardScanOutcome {
-  #datastore; #sessions; #reviewQueue; #resultArtifacts; #renderMachineResult; #openRemediation; #clock; #logger; #newAttemptId;
+  #datastore; #sessions; #reviewQueue; #resultArtifacts; #renderMachineResult; #openRemediation; #timezone; #clock; #logger; #newAttemptId;
 
   /**
    * @param {object} deps
@@ -169,12 +170,14 @@ export class RecordCardScanOutcome {
    * @param {{execute: Function}} [deps.openRemediation] - `OpenRemediation`;
    *   optional — without it a corrected re-feed of a failed sheet is refused
    *   the way it always was (see `#openCorrectedRetake`).
+   * @param {string|null} [deps.timezone] - the household's zone; dates an
+   *   attempt whose session names no study day
    * @param {() => Date} [deps.clock]
    * @param {object} [deps.logger]
    */
   constructor({
     datastore, sessions = null, reviewQueue = null, resultArtifacts = null, renderMachineResult = null,
-    openRemediation = null,
+    openRemediation = null, timezone = null,
     clock = () => new Date(), newAttemptId = () => `att_${shortId(8)}`, logger = console,
   } = {}) {
     if (!datastore?.appendAttempt) throw new Error('RecordCardScanOutcome requires datastore.appendAttempt');
@@ -184,6 +187,7 @@ export class RecordCardScanOutcome {
     this.#resultArtifacts = resultArtifacts;
     this.#renderMachineResult = renderMachineResult;
     this.#openRemediation = openRemediation;
+    this.#timezone = timezone;
     this.#clock = clock;
     this.#newAttemptId = newAttemptId;
     this.#logger = logger;
@@ -408,6 +412,8 @@ export class RecordCardScanOutcome {
     const subjectId = card.subjectId ?? (documentSegments.length > 1 ? documentSegments[0] : null);
     const courseId = card.courseId ?? (documentSegments.length > 2 ? documentSegments[1] : null);
 
+    const studyDay = preReadState?.studyDay
+      ?? studyDayForInstant(Date.parse(preReadState?.firstIssuedAt ?? preReadState?.createdAt ?? at), { timezone: this.#timezone });
     const attemptIds = [];
     // itemId -> attempt id, for the verdict sheet's `attemptId` field. Built
     // from THIS call's fresh appends first, then backfilled from attempts
@@ -425,7 +431,7 @@ export class RecordCardScanOutcome {
         id: this.#newAttemptId(),
         at,
         processedAt: at,
-        studyDay: preReadState?.studyDay ?? (preReadState?.firstIssuedAt ?? preReadState?.createdAt ?? at).slice(0, 10),
+        studyDay,
         sessionId: card.sessionId ?? null,
         bankId: `${card.documentId}@${card.rev}`,
         itemId: row.itemId,

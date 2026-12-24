@@ -1393,6 +1393,11 @@ describe('the four partitions', () => {
     expect(onOpenSegment).toHaveBeenCalledWith('learner1', expect.objectContaining({ subject: 'math' }));
   });
 
+  it('a disc that opens something wears the interactive green; a read-only one does not', () => {
+    expect(styleRule('.school-status-board__pill:has(> .school-status-board__pill-door)')).toContain('outline: 2px solid var(--school-accent)');
+    expect(styleRule('.school-status-board__pill')).not.toContain('--school-accent');
+  });
+
   // CSS rules asserted (jsdom cannot see layout). The pins size their disc
   // from `cqw`; inside the day cell that measured the whole cell, so the big
   // count beside the pins pushed a wide day out of the card. The room is an
