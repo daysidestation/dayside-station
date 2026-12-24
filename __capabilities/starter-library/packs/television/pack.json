@@ -3,7 +3,7 @@
   "version": "1",
   "category": "tv",
   "releaseStatus": "pending-rights",
-  "bytes": 65224256,
+  "bytes": 65220659,
   "requires": [],
   "items": [
     {
@@ -32,7 +32,7 @@
             "creator": "Pablo Vazquez, Beorn Leonard and Francesco Siddi",
             "statedSourceLicense": "CC-BY-3.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-            "attribution": "Pablo Vazquez, Beorn Leonard, Francesco Siddi. Music and sound by Jan Morgenstern.",
+            "attribution": "Caminandes 1: Llama Drama. Pablo Vazquez, Beorn Leonard, Francesco Siddi. Music and sound by Jan Morgenstern. CC BY 3.0.",
             "projectAuthored": false,
             "grantEvidence": null,
             "releaseLicense": null,
@@ -53,7 +53,7 @@
             ],
             "notes": "Wikimedia 480p VP9 rendition. Original episode 1. Preserve title and credits.",
             "modified": true,
-            "changes": "Single frame decoded to JPEG at the original dimensions. No text, crop or added artwork.",
+            "changes": "Single frame decoded to JPEG at the original dimensions. No text, crop or added artwork. JPEG written by ffmpeg with -q:v 2 (encoder tag Lavc63.24.100).",
             "sourceEditionId": "tv-s01-e01-video-edition-1",
             "frameSeconds": 72,
             "reuse": "Same frame for series and season, stored and counted once per display file."
@@ -90,7 +90,7 @@
             "creator": "Pablo Vazquez, Beorn Leonard and Francesco Siddi",
             "statedSourceLicense": "CC-BY-3.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-            "attribution": "Pablo Vazquez, Beorn Leonard, Francesco Siddi. Music and sound by Jan Morgenstern.",
+            "attribution": "Caminandes 1: Llama Drama. Pablo Vazquez, Beorn Leonard, Francesco Siddi. Music and sound by Jan Morgenstern. CC BY 3.0.",
             "projectAuthored": false,
             "grantEvidence": null,
             "releaseLicense": null,
@@ -111,7 +111,7 @@
             ],
             "notes": "Wikimedia 480p VP9 rendition. Original episode 1. Preserve title and credits.",
             "modified": true,
-            "changes": "Single frame decoded to JPEG at the original dimensions. No text, crop or added artwork.",
+            "changes": "Single frame decoded to JPEG at the original dimensions. No text, crop or added artwork. JPEG written by ffmpeg with -q:v 2 (encoder tag Lavc63.24.100).",
             "sourceEditionId": "tv-s01-e01-video-edition-1",
             "frameSeconds": 72,
             "reuse": "Same frame for series and season, stored and counted once per display file."
@@ -144,8 +144,7 @@
           "role": "video",
           "mime": "video/webm",
           "children": [
-            "tv-s01-e01-poster",
-            "tv-s01-e01-en"
+            "tv-s01-e01-poster"
           ],
           "bytes": 4749930,
           "sha256": "d30c326b12fa69506c0ce386413392473c29421f73c8fc3273d237a2dbe1bb2d",
@@ -156,7 +155,7 @@
             "creator": "Pablo Vazquez, Beorn Leonard and Francesco Siddi",
             "statedSourceLicense": "CC-BY-3.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-            "attribution": "Pablo Vazquez, Beorn Leonard, Francesco Siddi. Music and sound by Jan Morgenstern.",
+            "attribution": "Caminandes 1: Llama Drama. Pablo Vazquez, Beorn Leonard, Francesco Siddi. Music and sound by Jan Morgenstern. CC BY 3.0.",
             "projectAuthored": false,
             "grantEvidence": null,
             "releaseLicense": null,
@@ -177,7 +176,7 @@
                 "sha256": "cb740c0a4ff04b019d717ab38107d0bdf625f0a78f811aaac481e6876c1644d8"
               }
             ],
-            "notes": "Wikimedia 480p VP9 rendition. Original episode 1. Preserve title and credits.",
+            "notes": "Wikimedia 480p VP9 rendition. Original episode 1. Preserve title and credits. The film has no speech, so the first release has no caption file.",
             "modified": false,
             "changes": "Original file unchanged."
           }
@@ -198,7 +197,7 @@
             "creator": "Pablo Vazquez, Beorn Leonard and Francesco Siddi",
             "statedSourceLicense": "CC-BY-3.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-            "attribution": "Pablo Vazquez, Beorn Leonard, Francesco Siddi. Music and sound by Jan Morgenstern.",
+            "attribution": "Caminandes 1: Llama Drama. Pablo Vazquez, Beorn Leonard, Francesco Siddi. Music and sound by Jan Morgenstern. CC BY 3.0.",
             "projectAuthored": false,
             "grantEvidence": null,
             "releaseLicense": null,
@@ -219,56 +218,10 @@
             ],
             "notes": "Wikimedia 480p VP9 rendition. Original episode 1. Preserve title and credits.",
             "modified": true,
-            "changes": "Single frame decoded to JPEG at the original dimensions. No text, crop or added artwork.",
+            "changes": "Single frame decoded to JPEG at the original dimensions. No text, crop or added artwork. JPEG written by ffmpeg with -q:v 2 (encoder tag Lavc63.24.100).",
             "sourceEditionId": "tv-s01-e01-video-edition-1",
             "frameSeconds": 17
           }
-        },
-        {
-          "id": "tv-s01-e01-en",
-          "editionId": "tv-s01-e01-en-edition-1",
-          "path": "llama-drama.en.vtt",
-          "role": "captions",
-          "mime": "text/vtt",
-          "children": [],
-          "bytes": 1442,
-          "sha256": "7850126fee292b28f07076db2fdc4b2f09602628ef7713f1008ee4308c28ad79",
-          "reviewCandidate": {
-            "kind": "captions",
-            "source": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/d0/Caminandes-_Llama_Drama_-_Short_Movie.ogv/Caminandes-_Llama_Drama_-_Short_Movie.ogv.480p.vp9.webm",
-            "sourceSha256": "d30c326b12fa69506c0ce386413392473c29421f73c8fc3273d237a2dbe1bb2d",
-            "creator": "Dayside Station contributors",
-            "statedSourceLicense": "CC-BY-3.0",
-            "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-            "attribution": "English sound descriptions for Caminandes 1 · Llama Drama",
-            "projectAuthored": true,
-            "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-project-grant",
-            "territories": [
-              "US"
-            ],
-            "parts": [
-              "Caminandes 1 · Llama Drama · d30c326b12fa69506c0ce386413392473c29421f73c8fc3273d237a2dbe1bb2d"
-            ],
-            "evidence": [
-              {
-                "file": "llama-drama.html",
-                "url": "https://commons.wikimedia.org/wiki/File:Caminandes-_Llama_Drama_-_Short_Movie.ogv",
-                "bytes": 138592,
-                "sha256": "cb740c0a4ff04b019d717ab38107d0bdf625f0a78f811aaac481e6876c1644d8"
-              }
-            ],
-            "notes": "Wikimedia 480p VP9 rendition. Original episode 1. Preserve title and credits.",
-            "modified": true,
-            "changes": "New timed English descriptions of the soundtrack.",
-            "sourceEditionId": "tv-s01-e01-video-edition-1",
-            "sourceAttribution": "Pablo Vazquez, Beorn Leonard, Francesco Siddi. Music and sound by Jan Morgenstern.",
-            "cueCount": 21,
-            "language": "en",
-            "contributionLicense": null
-          },
-          "language": "en"
         }
       ]
     },
@@ -280,7 +233,7 @@
       "alias": "starter:tv/s01/e02",
       "metadata": {
         "title": "Caminandes 3 · Llamigos",
-        "creator": "Blender",
+        "creator": "Blender Institute, directed by Pablo Vazquez",
         "duration": 151,
         "showId": "starter:tv/series",
         "seasonId": "starter:tv/s01",
@@ -297,8 +250,7 @@
           "role": "video",
           "mime": "video/webm",
           "children": [
-            "tv-s01-e02-poster",
-            "tv-s01-e02-en"
+            "tv-s01-e02-poster"
           ],
           "bytes": 59968030,
           "sha256": "0fa2c62bc28e5f93ce6fed296efce050b22f0d5d57b568b2c2d4d5345685f1e7",
@@ -306,10 +258,10 @@
             "kind": "video",
             "source": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm",
             "sourceSha256": "0fa2c62bc28e5f93ce6fed296efce050b22f0d5d57b568b2c2d4d5345685f1e7",
-            "creator": "Blender",
-            "statedSourceLicense": "CC-BY-3.0",
-            "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-            "attribution": "Blender, Caminandes 3: Llamigos",
+            "creator": "Blender Institute, directed by Pablo Vazquez",
+            "statedSourceLicense": "CC-BY-4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+            "attribution": "Caminandes 3: Llamigos. Blender Institute. Directed by Pablo Vazquez, produced by Ton Roosendaal. Music by Torin Borrowdale, sound design by Sander Houtman. caminandes.com. CC BY 4.0.",
             "projectAuthored": false,
             "grantEvidence": null,
             "releaseLicense": null,
@@ -330,7 +282,7 @@
                 "sha256": "2a09b3061bf38db10d215562b40de6b35204a79c9f1123dccf5d934c3fc4673c"
               }
             ],
-            "notes": "Unchanged full WebM. This is original episode 3 and slot 2 in a two-short selection. Show the original episode number. The intervening ShareAlike file is excluded.",
+            "notes": "Unchanged full WebM. This is original episode 3 and slot 2 in a two-short selection. Show the original episode number. The intervening ShareAlike file is excluded. The end card of the film states Creative Commons Attribution 4.0. The YouTube and Wikimedia copy is labelled CC BY 3.0. The film’s own statement is used here. The film has no speech, so the first release has no caption file.",
             "modified": false,
             "changes": "Original file unchanged."
           }
@@ -348,10 +300,10 @@
             "kind": "episode-art",
             "source": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm",
             "sourceSha256": "0fa2c62bc28e5f93ce6fed296efce050b22f0d5d57b568b2c2d4d5345685f1e7",
-            "creator": "Blender",
-            "statedSourceLicense": "CC-BY-3.0",
-            "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-            "attribution": "Blender, Caminandes 3: Llamigos",
+            "creator": "Blender Institute, directed by Pablo Vazquez",
+            "statedSourceLicense": "CC-BY-4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+            "attribution": "Caminandes 3: Llamigos. Blender Institute. Directed by Pablo Vazquez, produced by Ton Roosendaal. Music by Torin Borrowdale, sound design by Sander Houtman. caminandes.com. CC BY 4.0.",
             "projectAuthored": false,
             "grantEvidence": null,
             "releaseLicense": null,
@@ -370,58 +322,12 @@
                 "sha256": "2a09b3061bf38db10d215562b40de6b35204a79c9f1123dccf5d934c3fc4673c"
               }
             ],
-            "notes": "Unchanged full WebM. This is original episode 3 and slot 2 in a two-short selection. Show the original episode number. The intervening ShareAlike file is excluded.",
+            "notes": "Unchanged full WebM. This is original episode 3 and slot 2 in a two-short selection. Show the original episode number. The intervening ShareAlike file is excluded. The end card of the film states Creative Commons Attribution 4.0. The YouTube and Wikimedia copy is labelled CC BY 3.0. The film’s own statement is used here.",
             "modified": true,
-            "changes": "Single frame decoded to JPEG at the original dimensions. No text, crop or added artwork.",
+            "changes": "Single frame decoded to JPEG at the original dimensions. No text, crop or added artwork. JPEG written by ffmpeg with -q:v 2 (encoder tag Lavc63.24.100).",
             "sourceEditionId": "tv-s01-e02-video-edition-1",
             "frameSeconds": 54.4
           }
-        },
-        {
-          "id": "tv-s01-e02-en",
-          "editionId": "tv-s01-e02-en-edition-1",
-          "path": "llamigos.en.vtt",
-          "role": "captions",
-          "mime": "text/vtt",
-          "children": [],
-          "bytes": 2155,
-          "sha256": "d38e1af481be683070e1cb7fe1e945832d7e59a4dc43926db8eaea848eaba8d6",
-          "reviewCandidate": {
-            "kind": "captions",
-            "source": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm",
-            "sourceSha256": "0fa2c62bc28e5f93ce6fed296efce050b22f0d5d57b568b2c2d4d5345685f1e7",
-            "creator": "Dayside Station contributors",
-            "statedSourceLicense": "CC-BY-3.0",
-            "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-            "attribution": "English sound descriptions for Caminandes 3 · Llamigos",
-            "projectAuthored": true,
-            "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-project-grant",
-            "territories": [
-              "US"
-            ],
-            "parts": [
-              "Caminandes 3 · Llamigos · 0fa2c62bc28e5f93ce6fed296efce050b22f0d5d57b568b2c2d4d5345685f1e7"
-            ],
-            "evidence": [
-              {
-                "file": "llamigos.html",
-                "url": "https://commons.wikimedia.org/wiki/File:Caminandes_3_-_Llamigos_-_Blender_Animated_Short.webm",
-                "bytes": 139545,
-                "sha256": "2a09b3061bf38db10d215562b40de6b35204a79c9f1123dccf5d934c3fc4673c"
-              }
-            ],
-            "notes": "Unchanged full WebM. This is original episode 3 and slot 2 in a two-short selection. Show the original episode number. The intervening ShareAlike file is excluded.",
-            "modified": true,
-            "changes": "New timed English descriptions of the soundtrack.",
-            "sourceEditionId": "tv-s01-e02-video-edition-1",
-            "sourceAttribution": "Blender, Caminandes 3: Llamigos",
-            "cueCount": 31,
-            "language": "en",
-            "contributionLicense": null
-          },
-          "language": "en"
         }
       ]
     }
