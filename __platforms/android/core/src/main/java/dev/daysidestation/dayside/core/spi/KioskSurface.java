@@ -8,9 +8,6 @@ import android.content.Intent;
  * {@link FrontSurface}, which the native home provides too.
  */
 public interface KioskSurface extends FrontSurface {
-    interface TouchObserver { void onTouchDown(float x, float y, int width, int height); }
-    interface PinCallback { void onPin(String entered); }
-
     /** An Activity is hosting the page. */
     boolean attached();
 
@@ -54,10 +51,4 @@ public interface KioskSurface extends FrontSurface {
 
     void setImmersive(boolean on);
 
-
-    /** Called on the main thread for every touch-down on the kiosk window. Null clears. */
-    void observeTouches(TouchObserver observer);
-
-    /** Show a native numeric prompt over the page. */
-    void promptPin(String title, PinCallback callback);
 }

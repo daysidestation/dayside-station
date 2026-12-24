@@ -82,7 +82,7 @@ export function createAdminDeviceRemoteRouter({ service, logger = console } = {}
   }));
 
   router.post('/actions/:action', asyncHandler(async (req, res) => {
-    res.json(await service.performAction(req.params.deviceId, req.params.action, req.body || {}));
+    res.json(await service.performAction(req.params.deviceId, req.params.action, req.body || {}, req.user?.sub ?? null));
   }));
 
   router.put('/settings/:key', asyncHandler(async (req, res) => {

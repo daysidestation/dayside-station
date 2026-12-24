@@ -11,7 +11,6 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -28,7 +27,6 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -116,7 +114,6 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     private volatile BridgeAvailability bridge;
     /** The renderer was ended on request (POST /kiosk/renderer/reset): not a crash to count. */
     private boolean resetRequested;
-    private volatile TouchObserver touches;
     private String shortcutLaunch;
     private volatile boolean resumed, rendererAlive, errorPage, keepScreenOn, immersive;
     private volatile String mainUrl = "", intendedUrl = "", backMode = DEFAULT_BACK_MODE, lastLaunched;
@@ -1431,10 +1428,6 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
 
         @Override public boolean dispatchTouchEvent(MotionEvent ev) {
             if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) { touched(); lastInputAt = System.currentTimeMillis(); }
-            TouchObserver o = touches;
-            if (o != null && ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                try { o.onTouchDown(ev.getX(), ev.getY(), getWidth(), getHeight()); } catch (Throwable ignored) { }
-            }
             return super.dispatchTouchEvent(ev);
         }
     }
@@ -2017,20 +2010,6 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
             if (activity == null) return;
             try { if (on) activity.startLockTask(); else activity.stopLockTask(); }
             catch (Exception e) { note("lock task " + (on ? "start" : "stop") + " failed: " + e.getMessage()); }
-        });
-    }
-
-    @Override public void observeTouches(TouchObserver observer) { touches = observer; }
-
-    @Override public void promptPin(final String title, final PinCallback callback) {
-        ui.post(() -> {
-            if (activity == null) return;
-            final EditText input = new EditText(activity);
-            input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-            new AlertDialog.Builder(activity).setTitle(title).setView(input)
-                    .setPositiveButton(android.R.string.ok, (dialog, which) -> callback.onPin(input.getText().toString()))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
         });
     }
 }
