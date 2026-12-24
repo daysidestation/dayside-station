@@ -94,8 +94,7 @@ it('reconciles mounted School handlers and preserves registered subject and teac
         }
         next();
       });
-      app.use('/api/v1', roomAccess({ registry: { verifyStation: () => station }, stationOrigin: origin,
-        installationHousehold: 'home', scopedAuth: runtime,
+      app.use('/api/v1', roomAccess({ registry: { verifyStation: () => station },         installationHousehold: 'home', scopedAuth: runtime,
         activitySeats: { issueRoomSeat: () => 'seat', recordActivity: async (input, _screen, current) => {
           if (input.seatId !== 'seat' || !await current()) return null;
           stationEffects.push(input.eventId); return { groupReceipt: 'receipt-1' };

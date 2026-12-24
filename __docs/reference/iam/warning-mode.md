@@ -51,7 +51,6 @@ warnings within a few seconds, so roles can be corrected while warning mode runs
 | `sign_in_or_enrolled_device_required` | Sign in, or enroll the screen. |
 | `needs_enrolled_device_or_service` | Issue the device or service its credential. |
 | `not_on_the_service_list` | A [background service](background-services.md) used its key for a call its list lacks. Add the call in code, or stop the service making it. |
-| `screen_not_paired` | The page is open at the screens' own address, and that screen has no working pairing. [Pair it](shared-screens.md#pair-a-screen). |
 | `not_open_to_this_screen` | A paired screen asked for something outside its areas. `screenArea` names the area to add. With no area, enforcement will refuse it. |
 | `not_permitted` | A signed-in member lacks the permission. Give it to one of their roles. |
 | `no_rule_for_route` | The route has no reviewed permission. |

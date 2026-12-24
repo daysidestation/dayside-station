@@ -43,8 +43,7 @@ it('Keep shared activities and personal credit separate', async () => {
   app.set('trust proxy', 'loopback');
   app.use(express.json(), (req, res, next) => { req.householdId = 'host'; next(); });
   const origin = 'https://station.example';
-  app.use(roomAccess({ registry: { verifyStation: () => station }, stationOrigin: origin,
-    installationHousehold: 'host', scopedAuth: { routes: { enabledFor: () => true } }, activitySeats }));
+  app.use(roomAccess({ registry: { verifyStation: () => station },     installationHousehold: 'host', scopedAuth: { routes: { enabledFor: () => true } }, activitySeats }));
   app.use('/fitness', createFitnessRouter({}));
   app.use('/school', createSchoolRouter({}));
   app.use('/piano', createPianoRouter({ pianoContainer: {}, producerRecords: {}, idFactory: vi.fn() }));
@@ -160,8 +159,7 @@ it('issues guest and signed reader seats through installed room composition', as
       if (req.get('test-account')) req.authIdentity = { actor: { kind: 'account', id: 'adult' } };
       next();
     });
-    app.use('/api/v1', roomAccess({ registry, stationOrigin: origin,
-      installationHousehold: householdId, scopedAuth: { catalog, routes: { enabledFor: req => !req.get('test-disabled') } },
+    app.use('/api/v1', roomAccess({ registry,       installationHousehold: householdId, scopedAuth: { catalog, routes: { enabledFor: req => !req.get('test-disabled') } },
       activitySeats }));
     app.use('/api/v1/fitness', createFitnessRouter({}));
     app.use('/api/v1/school', createSchoolRouter({}));
@@ -173,10 +171,11 @@ it('issues guest and signed reader seats through installed room composition', as
   const post = (path, body) => request(app).post('/api/v1/' + path)
     .set({ Host: 'station.example', Origin: origin, 'X-Forwarded-Proto': 'https', Cookie: good }).send(body);
   for (const id of ['fitness', 'piano']) await post(id + '/activity/seat', {}).set('Cookie', partial).expect(403);
-  await post('fitness/activity/seat', {}).unset('Cookie').expect(401);
+  // Only a paired screen with nobody signed in is served a seat. For anyone else there is no such page.
+  await post('fitness/activity/seat', {}).unset('Cookie').expect(404);
   await post('fitness/activity/seat', {}).set('test-household', 'home').expect(401);
-  await post('fitness/activity/seat', {}).set('test-account', 'yes').expect(403);
-  await post('fitness/activity/seat', {}).set('test-disabled', 'yes').expect(403);
+  await post('fitness/activity/seat', {}).set('test-account', 'yes').expect(404);
+  await post('fitness/activity/seat', {}).set('test-disabled', 'yes').expect(404);
   expect(issue).not.toHaveBeenCalled();
   for (const id of ['school', 'piano']) {
     const { body } = await post(id + '/activity/seat', {}).expect(200);

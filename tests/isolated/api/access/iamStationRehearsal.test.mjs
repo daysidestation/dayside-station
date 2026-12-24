@@ -25,7 +25,7 @@ it('refreshes a shared TV and idle piano in Chromium and stops delivery on stati
   const registry = { verifyStation: async key => active && key === 'synthetic' ? station : null };
   app.get('/', (_req, res) => res.type('html').send('<title>Station</title>'));
   app.use((req, res, next) => { req.householdId = householdId; next(); });
-  app.use(roomAccess({ registry, stationOrigin, installationHousehold: householdId,
+  app.use(roomAccess({ registry, installationHousehold: householdId,
     scopedAuth: { routes: { enabledFor: () => true } } }));
   app.use('/screens', createScreensRouter({ screensQueryService: new ScreensQueryService({ screensRepository: {}, logger: {} }) }));
   let deliveries = 0;

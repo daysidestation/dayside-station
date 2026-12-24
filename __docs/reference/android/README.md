@@ -2018,16 +2018,14 @@ access. Revoke at the server as well, especially for lost or offline devices.
   enter the issued phone credential. The shell stores it in app-private preferences
   excluded from backups. Use a release build and a dedicated emulator identity for tests.
 * For a station, set a literal public HTTPS `webview.startUrl` in the device defaults
-  before building. Use a dedicated household hostname with no untrusted services
+  before building. Use a household hostname with no untrusted services
   on other ports because cookies span ports. Check the displayed origin and enter
   a fresh single-use claim for this device id. The shell enrolls a new P-256 key
   in Android Keystore and refreshes its session every two minutes. Reload the kiosk
   after pairing. If redemption consumed the claim but local enrollment failed,
   rotate the claim and pair again. Neither pairing nor renewal requires a restart.
 
-Set `station_origin` in server auth configuration to the same canonical HTTPS
-origin, without a trailing slash. Map that dedicated host to the enrolled
-household. The trusted proxy must preserve Host and set the HTTPS protocol.
+Map that host to the enrolled household. The trusted proxy must preserve Host and set the HTTPS protocol.
 The server verifies the Secure, HttpOnly, SameSite=Strict `__Host-dayside_station`
 cookie on each scoped API request. A session lasts at most five minutes and
 server revocation takes precedence over the cookie's lifetime.

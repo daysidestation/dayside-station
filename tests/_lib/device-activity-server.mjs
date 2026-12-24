@@ -79,7 +79,7 @@ export async function stationFixture(stationOrigin, {rollout, viewerGrants} = {}
         next();
       },
         workloadResolver(registry,workloadScope),
-        roomAccess({registry,stationOrigin,scopedAuth:runtime,installationHousehold:primary,appRoutes}),
+        roomAccess({registry,scopedAuth:runtime,installationHousehold:primary,appRoutes}),
         permissionGate({appRoutes,requireAdmission:true,inheritedAdmission:(...args)=>runtime.inheritedAdmission(...args)}));
       app.use('/api/v1/device',createDeviceRouter({activityService}));
       return app;

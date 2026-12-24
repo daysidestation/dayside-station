@@ -189,7 +189,7 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
         next();
       });
       app.use('/api/v1', roomAccess({ registry: { verifyStation: token => token === 'station-fixture' ? station : null },
-        stationOrigin: origin, scopedAuth: runtime, installationHousehold: 'home', activitySeats: seats }));
+        scopedAuth: runtime, installationHousehold: 'home', activitySeats: seats }));
       const router = createFitnessRouter({ defaultHouseholdId: 'home', logger, fitnessConfigService, fitnessContentService, voiceMemoOperations, skylineGliderRuns, printFitnessReceipt, skylineGliderProgress,
         skylineGliderCourses, skylineInvadersProgress, skylineInvadersLevels, browseExerciseLibrary,
         sessionLockService, fitnessWebhookService, garageHumanActivity, fitnessSchoolCourseService: school, sessionService: { getSession: id => ({ participants: { [id]: {} } }) } });

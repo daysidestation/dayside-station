@@ -16,8 +16,6 @@ const firstPort = 23213;
 const port = firstPort + 1;
 const host = 'default.test:' + port;
 
-const station = 'https://station.test';
-const atStation = { host: 'station.test', origin: station, 'x-forwarded-proto': 'https' };
 
 function call(path, { cookie, body, key, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
@@ -52,9 +50,7 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   const keyFile = join(root, 'worker.key');
   await promisify(execFile)(process.execPath, ['tools/cli/service-key.cli.mjs', 'issue', 'content-filter-worker', '--out', keyFile], { env });
   const key = readFileSync(keyFile, 'utf8').trim();
-  const auth = join(data, 'system/config/auth.yml');
-  writeFileSync(auth, JSON.stringify({ ...JSON.parse(readFileSync(auth, 'utf8')), station_origin: station }));
-  writeFileSync(join(data, 'system/config/domains.yml'), `domain_mapping:\n  ${host}: default\n  station.test: default\n`);
+  const atStation = { origin: 'https://' + host, 'x-forwarded-proto': 'https' };
   writeFileSync(join(data, 'household/hardware/devices.yml'), 'devices:\n  den: {type: screen, fleet: true}\n');
   const file = join(root, 'server.log');
   const out = openSync(file, 'w');
@@ -88,7 +84,8 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     const { origin: _origin, ...page } = atStation;
     const screen = { cookie: '__Host-dayside_station=' + credential, headers: page };
     for (const path of ['/home/weather', '/health/day']) expect((await call(path, screen)).status, path).toBeLessThan(400);
-    expect((await call('/health/day', { headers: page })).status).toBe(200);
+    // Its owner, signed in on it, is judged as themselves.
+    expect((await call('/home/events', { headers: page, cookie: screen.cookie + '; ' + cookie })).status).toBeLessThan(400);
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { host } });
     await new Promise((resolve, reject) => socket.once('open', resolve).once('error', reject));
     socket.send(JSON.stringify({ type: 'bus_command', action: 'subscribe', topics: ['device-state:den', 'media:queue'] }));
@@ -119,9 +116,9 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   // Its own calls are ready for enforcement, and anything else is named.
   expect(refused.filter(entry => entry.caller === 'service')).toEqual([expect.objectContaining({
     route: 'GET /api/v1/calendar/events', device: 'content-filter-worker', reason: 'not_on_the_service_list' })]);
-  // The paired screen has its own area and nothing more. The same page unpaired is named as such.
+  // The paired screen has its own area and nothing more.
   expect(refused.filter(entry => entry.caller === 'screen').map(({ route, reason, device }) => [route, reason, device ?? null])).toEqual([
-    ['GET /api/v1/health/day', 'not_open_to_this_screen', 'den'], ['GET /api/v1/health/day', 'screen_not_paired', null]]);
+    ['GET /api/v1/health/day', 'not_open_to_this_screen', 'den']]);
   expect(JSON.stringify(rows)).not.toContain(key);
   expect(about('WS connect', 'nobody signed in')).toMatchObject({ reason: 'sign_in_required' });
   expect(refused.filter(entry => entry.route.startsWith('WS subscribe'))).toEqual([

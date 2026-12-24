@@ -1461,7 +1461,7 @@ export function stationRouter(registry) {
 }
 
 /** `ahead`: enforcement is off. Screens can be paired and removed, and no other credential can be managed. */
-export function workloadManagementRouter(registry, { screensFor = () => [], stationOrigin = null, ahead = false, identify = req => req.authIdentity } = {}) {
+export function workloadManagementRouter(registry, { screensFor = () => [], ahead = false, identify = req => req.authIdentity } = {}) {
   const router = express.Router();
   const screen = row => ({ id: row.id, name: row.name ?? row.id });
   const projected = (row, name) => ({ id: row.id, name, paired: Boolean(row.credentialId), credentialId: row.credentialId ?? null,
@@ -1473,7 +1473,7 @@ export function workloadManagementRouter(registry, { screensFor = () => [], stat
     try {
       const known = screensFor(req.householdId).map(screen);
       const rows = await registry.stations({ householdId: req.householdId, ids: known.map(row => row.id) });
-      return res.json({ stationOrigin, ...(ahead && { ahead }), areas: SHARED_SCREEN_AREAS, screens: rows.map((row, i) => projected(row, known[i].name)) });
+      return res.json({ ...(ahead && { ahead }), areas: SHARED_SCREEN_AREAS, screens: rows.map((row, i) => projected(row, known[i].name)) });
     } catch { return res.sendStatus(503); }
   });
   for (const [path, method] of [['pair', 'pairStation'], ['areas', 'changeStation']]) {

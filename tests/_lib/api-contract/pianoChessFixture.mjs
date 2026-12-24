@@ -154,7 +154,7 @@ export async function pianoChessFixture() {
         next();
       });
       app.use('/api/v1', roomAccess({ registry: { verifyStation: token => token === 'station-fixture' ? station : null },
-        stationOrigin: origin, scopedAuth: runtime, installationHousehold: 'home', activitySeats: seats }));
+        scopedAuth: runtime, installationHousehold: 'home', activitySeats: seats }));
       const chess = createChessRouter({ configService, resumeService, logger,
         archiveStore: { save: (record, user) => { archives.push({ game: 'chess', user, record: structuredClone(record) }); return true; } },
         commentaryService: { react: ({ userId, gameId, ply, level, playerColor, game, dialogue: prior }) =>

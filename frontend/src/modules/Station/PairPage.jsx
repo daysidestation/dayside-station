@@ -71,8 +71,8 @@ export default function PairPage({ go = path => window.location.assign(path) }) 
             {code.slice(0, 4)}-{code.slice(4)}
           </Text>
         </> : wrongAddress ? <>
-          <Title order={1} ta="center">Screens pair at a different address</Title>
-          <Text size="xl" ta="center">Admin shows the address on its Screens page.</Text>
+          <Title order={1} ta="center">This screen cannot pair at this address</Title>
+          <Text size="xl" ta="center">Open the station at an address that starts with https, then add /pair.</Text>
         </> : <Text size="xl" ta="center">{offline ? 'Cannot reach the station. Trying again.' : 'Getting a code.'}</Text>}
       </Stack>
     </Center>

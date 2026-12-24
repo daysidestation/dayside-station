@@ -21,7 +21,7 @@ it('restricts emulator effects to a current station with explicit app and effect
       app.set('trust proxy', 'loopback');
       app.use((req, _res, next) => { req.householdId = 'home'; next(); });
       app.use('/api/v1', roomAccess({
-        scopedAuth: runtime, installationHousehold: 'home', stationOrigin, registry: { verifyStation },
+        scopedAuth: runtime, installationHousehold: 'home', registry: { verifyStation },
       }));
       app.post('/api/v1/emulator/effects/:effectId', (req, res) => {
         effect(req.screen.id, req.params.effectId);

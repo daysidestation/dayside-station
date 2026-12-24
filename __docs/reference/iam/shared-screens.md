@@ -10,10 +10,8 @@ early opens nothing new, and keeps working on the day enforcement starts.
 
 ## Pair a screen
 
-Screens need their own web address, so that a screen's session never mixes with a
-person's sign-in. Point one extra HTTPS name at the station and set it as `station_origin`
-in the server's sign-in settings, for example `https://screens.example.com`. If the station's
-`domains.yml` maps addresses to households, add this name there too, or it answers 404.
+Pair a screen at the HTTPS address it normally opens. The pairing belongs to that address:
+a screen that moves to another one is paired again.
 
 1. On the screen, open `/pair` at that address. It shows an eight-letter code.
    Add `?next=/screen/den` to go straight to a page once it is paired.
@@ -33,6 +31,10 @@ the TVs, tablets and computers under Devices, without phones and speakers.
 | Stop it | **Remove**. It stops at once and can be paired again. |
 
 Clearing the browser's site data also removes the pairing. Pair the screen again.
+
+Someone can sign in on a paired screen. Until they sign out, the page is theirs: it opens
+what their account may open and nothing by right of the screen. After that it is the
+screen's again.
 
 The browser makes a private key that cannot be copied out and asks with the public half.
 Approval ties that key to the screen. The page then signs a fresh challenge each minute for
