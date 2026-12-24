@@ -5138,7 +5138,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // `relay_watchdog.boot` whenever the NVS boot counter moves — that is where a
   // TASK_WDT (loop wedged, watchdog recovered it) or BROWNOUT (bad supply)
   // reset shows up.
-  if ((acceptsRelay(scalesConfig) || acceptsRelay(barcodeRelayConfig))
+  // A virtual scale rests for days between visitors, so nobody is told about that.
+  if (!virtualHardware && (acceptsRelay(scalesConfig) || acceptsRelay(barcodeRelayConfig))
     && agentsServices.scheduler && notificationStack?.notificationService) {
     const relayWatchdog = createRelayWatchdog({
       relayGateway: new RelayWatchdogFirmwareGateway({ eventBus }),

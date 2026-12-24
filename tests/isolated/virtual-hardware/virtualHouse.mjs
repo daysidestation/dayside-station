@@ -44,7 +44,7 @@ export function handClock(start = Date.parse('2026-12-24T15:00:00Z')) {
 export function demoSettings(change = {}) {
   const household = (name) => demoFile(`data/household/${name}.example.yml`);
   return {
-    fitness: household('fitness/config'), 'pressure-mats': household('hardware/pressure-mats/config'), 'virtual-devices': household('hardware/virtual-devices'), piano: household('piano/config'),
+    fitness: household('fitness/config'), 'pressure-mats': household('hardware/pressure-mats/config'), 'virtual-devices': household('hardware/virtual-devices'), piano: household('piano/config'), scales: household('hardware/scales'),
     services: demoFile('data/system/config/services.example.yml'), adapters: demoFile('data/system/config/adapters.example.yml'),
     devices: household('hardware/devices'), ...change,
   };
@@ -70,7 +70,7 @@ export async function virtualHouse({ marker = 'dayside-demo-seed-v1', settings =
   registerClientIngress({ eventBus, getCallLeaseService: () => null, frontendLogIngestion: { ingest() {} }, getFitnessPresence: () => null, logger: quiet });
   new PressureMatAdapter({ eventBus, config: settings['pressure-mats'], logger: quiet, now: clock.now }).start();
   const heard = [];
-  for (const topic of ['fitness', 'vibration', 'rider_select', 'pressure-mat', 'midi', 'sensor']) {
+  for (const topic of ['fitness', 'vibration', 'rider_select', 'pressure-mat', 'midi', 'sensor', 'food-scale']) {
     eventBus.subscribe(topic, (message) => heard.push({ ...message, topic: message.topic ?? topic }));
   }
   const configService = configFor(settings);

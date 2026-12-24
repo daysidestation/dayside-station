@@ -25,7 +25,7 @@ Ages are set relative to 2026 so every feature has someone to use it.
 | `PUBLIC_HOST` | `system/config/domains.yml`, `household/hardware/devices.yml` | `dayside.example.com` (the name people open in a browser) |
 | `LAN_HOST` | `system/config/domains.yml` | `192.0.2.20:3111` (host and port on the LAN; use your server's own address) |
 
-Also included: a kitchen display at `/screen/kitchen` (`household/screens/kitchen.yml`) built only from widgets that need no outside service, a device list with the parents' phones and two stand-in cameras (no TV, tablet or speaker), a job list with one job that is off and stays inside the station (`system/config/jobs.yml`; most jobs reach an outside service, so the demo runs none), and the player config (`household/player/config.yml`: automatic quality step-down and the playback context, see [Playback quality](../../reference/player/playback-quality.md#playback-context)), and the Library page (`household/media/config.yml` with `household/media/library.yml`: shelves of the household's libraries grouped by use, see [Library](../../reference/media/library.md)).
+Also included: a kitchen display at `/screen/kitchen` (`household/screens/kitchen.yml`) built only from widgets that need no outside service, a device list with the parents' phones, two stand-in cameras and the living room TV, which is any browser with `/screen/living-room` open (no tablet or speaker), a job list with one job that is off and stays inside the station (`system/config/jobs.yml`; most jobs reach an outside service, so the demo runs none), and the player config (`household/player/config.yml`: automatic quality step-down and the playback context, see [Playback quality](../../reference/player/playback-quality.md#playback-context)), and the Library page (`household/media/config.yml` with `household/media/library.yml`: shelves of the household's libraries grouped by use, see [Library](../../reference/media/library.md)).
 
 ## Render it
 
@@ -107,15 +107,24 @@ The server writes the id into each page it serves, and the page sends it back wi
 
 An ordinary household has no id, and none of this applies to it. The same is true in development, where Vite serves the pages. The code is [demoFence.mjs](../../../__backend/src/0_system/http/demoFence.mjs) and [demoPage.mjs](../../../__backend/src/0_system/http/demoPage.mjs).
 
+## Trying the devices
+
+Open any app and press **Devices** at the right edge of the page, or open **Devices** in the demo's Admin (`/admin/virtual-devices`). Every device the house owns is there: heart rate straps, bikes and their buttons, the punching bag, the step, the skipping rope, scanners, cards, fingers, the kitchen scale and the piano. What it does reaches the app the way the real device's messages do. Sign in as `olive` to use it.
+
+- **Everybody shares them.** The top of the panel shows what is running and who started it. Anybody can press **Stop everything**, and whatever is held ends by itself after 15 minutes.
+- **Break one:** choose Disconnected, Low battery or Stuck on its last reading beside its name.
+- **Scan something to play:** open `/screen/living-room` in another tab first, then scan Kitchen Waltz or Rain on the Roof. It starts there after a few seconds.
+- **Scan a food** with Olive's or Popeye's scanner, and it is in that parent's Health for today.
+- **Play the piano:** open a Piano page, then touch the keys or play a tune. The piano itself makes no sound. A MIDI keyboard plugged into your own computer works as well.
+
+What the devices are and how to add one is in [Virtual devices](../../reference/devices/virtual-devices.md).
+
 ## Trying Fitness
 
-Open `/fitness`. A browser has no heart rate strap and no bike, so the gear in the bottom left corner opens a small panel that pretends to be both. It belongs to the page it was opened from: open the page first, then the gear, and open it again after a reload.
-
-- **A live workout:** open `/fitness/users`, then the gear, and press **Ambient Workout**. Everybody gets a heart rate and both bikes turn. **Stop All** ends it.
-- **Skyline Glider** (`/fitness/module/skyline_glider`): tap a rider and Start in the game, then the gear, and set The Spinach Cycle to 80 under **Bikes**. Faster climbs, slower sinks. Robin, Mickey and Winnie have to finish their schoolwork first; Popeye, Olive and Dorothy can always fly.
-- **Vibration monitor** (`/fitness/module/vibration_monitor`): somebody hits the Sailor's Bag about twice a minute.
+- **A live workout:** open `/fitness/users`, press **Devices** and play **Popeye and Robin race**.
+- **Skyline Glider** (`/fitness/module/skyline_glider`): tap a rider and Start in the game, then set The Spinach Cycle to 80 in the Devices panel and press Pedal. Faster climbs, slower sinks. Robin, Mickey and Winnie have to finish their schoolwork first; Popeye, Olive and Dorothy can always fly.
+- **Vibration monitor** (`/fitness/module/vibration_monitor`): hit The Sailor's Bag from the Devices panel, once or in rounds.
 - **Camera** (`/fitness/module/camera_view`) shows your own camera, if you allow it.
-- What the panel sends reaches everyone who has Fitness open on this demo.
 
 ## Trying School
 

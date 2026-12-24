@@ -40,6 +40,7 @@ const FRAMES = {
   }),
   scan: ({ scanner }, { code, route, number }) => ({ source: 'barcode-relay', type: 'scan', device: scanner, route, code, eventId: number }),
   card: ({ reader }, { uid }) => ({ source: 'omr-relay', type: 'nfc', id: reader, uid: uid.replaceAll(/[^0-9a-f]/gi, '') }),
+  weight: ({ scale }, { grams, settled }) => ({ source: 'food-scale-relay', type: 'scale', id: scale, grams, stable: settled, unit: 'g' }),
   note: (_device, { on, note, force, sitting }, at) => piano('note', sitting, { event: on ? 'note_on' : 'note_off', note, velocity: force }, at),
   sitting: ({ name }, { begins, sitting, played, seconds }, at) => piano('session', sitting, begins
     ? { event: 'session_start', sessionId: sitting, device: name }
