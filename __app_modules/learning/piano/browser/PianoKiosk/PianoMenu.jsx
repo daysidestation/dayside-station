@@ -68,7 +68,7 @@ export function PianoMenu() {
   const gameAccess = useSchoolGameAccess(currentUser, {
     schoolLearner: (users || []).find((u) => u.id === currentUser)?.schoolLearner,
   });
-  const karaokeAccess = useKaraokeSchoolAccess();
+  const karaokeAccess = useKaraokeSchoolAccess(currentUser);
   const kb = config?.keyboard || { startNote: 21, endNote: 108 };
   const logger = useMemo(() => getLogger().child({ component: 'piano-menu' }), []);
   const cols = balancedColumns(PIANO_MODES.length); // 10 → 5
@@ -199,12 +199,14 @@ export function PianoMenu() {
               const schoolLocked = m.id === 'games' && !gamesOff && !gameAccess.unlocked && !lockReachable;
               const karaokeLocked = m.id === 'singalong' && !karaokeAccess.unlocked;
               const videosLocked = m.id === 'videos' && videosCapped;
-              const disabled = m.disabled || gamesOffTile || schoolLocked || karaokeLocked || videosLocked || curfew || pending;
+              // A parent's profile can open a closed karaoke with the parent code.
+              const karaokeAskable = karaokeLocked && karaokeAccess.canAskParent;
+              const disabled = m.disabled || gamesOffTile || schoolLocked || (karaokeLocked && !karaokeAskable) || videosLocked || curfew || pending;
               // The count is the whole message. "Videos are locked" invites an
               // argument; "2 of 2 lessons today" is a fact the child can check
               // against the discs on the wall panel, which is the same number.
               const blurb = karaokeLocked
-                ? (karaokeAccess.reason === 'supervisor' ? KARAOKE_SUPERVISOR_TILE : 'Everyone must finish schoolwork first')
+                ? (karaokeAskable ? 'Parent code opens it' : karaokeAccess.reason === 'supervisor' ? KARAOKE_SUPERVISOR_TILE : 'Everyone must finish schoolwork first')
                 : gamesOffTile
                 ? 'Not part of your piano'
                 : videosLocked
@@ -232,7 +234,7 @@ export function PianoMenu() {
                     label={m.label}
                     blurb={blurb}
                     disabled={disabled}
-                    onClick={disabled ? undefined : () => open(m.id)}
+                    onClick={disabled ? undefined : karaokeAskable ? () => karaokeAccess.askParent({ then: () => open(m.id) }) : () => open(m.id)}
                   />
                 </li>
               );

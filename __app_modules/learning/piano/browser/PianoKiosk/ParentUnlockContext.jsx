@@ -26,7 +26,7 @@ import {
  */
 const ParentUnlockContext = createContext(null);
 
-const AREA_TITLE = Object.freeze({ games: 'Unlock Games', curfew: 'Lift the curfew' });
+const AREA_TITLE = Object.freeze({ games: 'Unlock Games', curfew: 'Lift the curfew', karaoke: 'Open Karaoke' });
 
 function phoneMessage(reason) {
   return ({
@@ -129,6 +129,11 @@ export function ParentUnlockProvider({ children }) {
     users.find((u) => u.id === userId) ?? (userId ? { id: userId } : null),
     { parents, kioskDeviceId: KIOSK_DEVICE_ID, signedInUserId: signedInUserId() },
   ), [users, currentUser, parents]);
+
+  /** Whether this profile is a parent's (the only kind that can open karaoke or Games by code). */
+  const isParentProfile = useCallback((userId = currentUser) => Boolean(
+    userId && Array.isArray(parents) && parents.includes(userId),
+  ), [parents, currentUser]);
 
   /** Locks everything on this kiosk, on the server too. `announce` bumps lockSeq (the shell leaves for home). */
   const lockAll = useCallback((reason = 'kiosk', { announce = true } = {}) => {
@@ -348,8 +353,8 @@ export function ParentUnlockProvider({ children }) {
   // Ready once the parent list answered (or could not be read) and the roster is in.
   const ready = status !== undefined && users.length > 0;
   const value = useMemo(() => ({
-    isUnlocked, gamesLocked, requestUnlock, dismissUnlock, lockAll, anyUnlocked, lockSeq, ready,
-  }), [isUnlocked, gamesLocked, requestUnlock, dismissUnlock, lockAll, anyUnlocked, lockSeq, ready]);
+    isUnlocked, gamesLocked, isParentProfile, requestUnlock, dismissUnlock, lockAll, anyUnlocked, lockSeq, ready,
+  }), [isUnlocked, gamesLocked, isParentProfile, requestUnlock, dismissUnlock, lockAll, anyUnlocked, lockSeq, ready]);
 
   const padProfile = pad ? resolveProfile(users, pad.subjectId) ?? { id: pad.subjectId, name: pad.subjectId } : null;
   const phones = pad ? Object.entries(status?.phones ?? {})
