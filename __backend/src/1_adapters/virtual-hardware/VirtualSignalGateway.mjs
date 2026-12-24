@@ -69,7 +69,8 @@ export class VirtualSignalGateway extends IVirtualSignalGateway {
     this.#now = now;
   }
 
-  reaches({ topic }) { return topic ? this.#hub.hasListener(topic) : this.#busListens(); }
+  /** A device that is `here` is an object in this server, which its apps use directly. */
+  reaches({ topic, here }) { return here || (topic ? this.#hub.hasListener(topic) : this.#busListens()); }
 
   send(device, signal) {
     if (device.topic) { this.#hub.publish(device.topic, PAYLOADS[signal.as](signal)); return; }

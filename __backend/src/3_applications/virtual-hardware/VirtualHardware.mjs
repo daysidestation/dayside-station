@@ -80,6 +80,12 @@ export class VirtualHardware {
     return does ? readValues(does.values, values) : null;
   }
 
+  /** Lets kinds read what has to be waited for, such as the sheets School printed, before the state is asked for. */
+  async look() {
+    const household = this.#household();
+    await Promise.all(this.#kinds.map((kind) => kind.look?.(household)));
+  }
+
   state() {
     const household = this.#household();
     const devices = this.#devices(household);
@@ -110,8 +116,8 @@ export class VirtualHardware {
       fault: fault ? { id: fault.id, endsAt: new Date(fault.endsAt).toISOString() } : null,
       connected: fault?.id !== 'disconnected' && this.#gateway.reaches(device),
       ...(kind.battery ? { battery: fault?.id === 'low-battery' ? LOW_BATTERY : FULL_BATTERY } : {}),
-      reading: (memory && kind.reading?.(memory, device)) || null,
-      ...(kind.output && memory ? { output: kind.output(memory) } : {}),
+      reading: (memory && kind.reading?.(memory, device)) || device.now || null,
+      ...(kind.output ? { output: kind.output(device) } : {}),
       running: run?.id ?? null, ...(run ? { doing: run.holds.get(device.id).does.id } : {}),
     };
   }
@@ -259,10 +265,17 @@ export class VirtualHardware {
     }
     const busy = this.#runs.size + this.#faults.size;
     for (const run of [...this.#runs.values()]) this.#end(run);
-    for (const { cancel } of this.#faults.values()) cancel();
-    this.#faults.clear();
+    for (const each of [...this.#faults.keys()]) this.#mend(each);
     if (busy) this.#note('Stopped everything', visitor);
     return this.state();
+  }
+
+  #mend(deviceId) {
+    const fault = this.#faults.get(deviceId);
+    if (!fault) return;
+    fault.cancel();
+    this.#faults.delete(deviceId);
+    fault.device.kind.breaks?.(fault.device, null);
   }
 
   /** Breaks a device in one of the ways its kind can break, or mends it with a null fault. */
@@ -272,19 +285,16 @@ export class VirtualHardware {
     const device = this.#devices().get(deviceId);
     if (!device) return { refused: 'unknown_device' };
     if (fault !== null && !device.kind.faults.includes(fault)) return { refused: 'unknown_fault' };
-    this.#faults.get(deviceId)?.cancel();
-    this.#faults.delete(deviceId);
+    this.#mend(deviceId);
     if (fault) {
       this.#faults.set(deviceId, {
-        id: fault, endsAt: this.#now() + HOLD_MS, cancel: this.#scheduler.after(HOLD_MS, () => this.#faults.delete(deviceId)),
+        id: fault, device, endsAt: this.#now() + HOLD_MS, cancel: this.#scheduler.after(HOLD_MS, () => this.#mend(deviceId)),
       });
+      device.kind.breaks?.(device, fault);
     }
     this.#note(`${device.name}: ${fault ? FAULTS[fault].toLowerCase() : 'works again'}`, visitor);
     return this.state();
   }
-
-  /** The fault a device has now, for a stand-in that has to act on it. */
-  faultOf(deviceId) { return this.#faults.get(deviceId)?.id ?? null; }
 
   close() { this.stop(); }
 }

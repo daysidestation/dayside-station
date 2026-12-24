@@ -54,6 +54,7 @@ describe('a demo that points at something real', () => {
     'Home Assistant': () => services({ homeassistant: { default: 'http://home.example.test:8123' } }),
     'a playback hub': () => services({ playback_hub: { default: 'http://192.0.2.7:8080' } }),
     'a receipt printer': () => demoSettings({ adapters: { thermal_printers: { kitchen: { host: '192.0.2.8', port: 9100 } } } }),
+    'a printer for School': () => demoSettings({ school: { printing: { host: '192.0.2.10' } } }),
     'a camera': () => demoSettings({ devices: { devices: { door: { type: 'ip-camera', host: '192.0.2.9' } } } }),
     'a screen, deeper in its settings': () => demoSettings({ devices: { devices: { tv: { device_control: { displays: [{ provider: { host: 'tv.example.test' } }] } } } } }),
   };

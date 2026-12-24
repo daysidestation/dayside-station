@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { VirtualThermalPrinterAdapter } from '#adapters/hardware/thermal-printer/VirtualThermalPrinterAdapter.mjs';
 import { InProcessMqttHub } from '#adapters/virtual-hardware/InProcessMqttHub.mjs';
 import { VirtualSignalGateway } from '#adapters/virtual-hardware/VirtualSignalGateway.mjs';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
@@ -5,11 +7,12 @@ import { createAdminVirtualDevicesRouter } from '#api/v1/routers/admin/virtualDe
 import { VirtualHardware } from '#apps/virtual-hardware/VirtualHardware.mjs';
 import { GYM_KINDS } from '#apps/virtual-hardware/kinds/gym.mjs';
 import { KITCHEN_KINDS } from '#apps/virtual-hardware/kinds/kitchen.mjs';
+import { PAPER_KINDS } from '#apps/virtual-hardware/kinds/paper.mjs';
 import { PIANO_KINDS } from '#apps/virtual-hardware/kinds/piano.mjs';
 import { READER_KINDS } from '#apps/virtual-hardware/kinds/readers.mjs';
 import { isDemoHousehold } from '#system/config/demoHousehold.mjs';
 
-const KINDS = [...GYM_KINDS, ...READER_KINDS, ...KITCHEN_KINDS, ...PIANO_KINDS];
+const KINDS = [...GYM_KINDS, ...PAPER_KINDS, ...READER_KINDS, ...KITCHEN_KINDS, ...PIANO_KINDS];
 /** A setting named like an address holds one, whatever it looks like: `tv`, `mosquitto`, a serial number. */
 const ADDRESS_FIELD = /(^|_)(ip|mac|url|uri|host|hostname|server|broker|serial|address|endpoint)$/;
 /** Text that is an address, whatever the setting is called: a URL, an IP or MAC address, or a name with a port or a home network's ending. */
@@ -39,6 +42,7 @@ function targetsOf(configService, householdId) {
   return [
     ...service('mqtt'), ...service('homeassistant'), ...service('playback_hub'),
     ...addressesIn(thermal, 'receipt printer'), ...addressesIn(laser, 'paper printer'),
+    ...addressesIn(configService.getHouseholdAppConfig(householdId, 'school')?.printing, 'School\'s printer'),
     ...Object.entries(devices).flatMap(([id, device]) => addressesIn(device, `device ${id}`)),
   ];
 }
@@ -51,7 +55,7 @@ function targetsOf(configService, householdId) {
  * sent. Both are asked again before every action, because an administrator can
  * change the settings while the server runs.
  */
-export function createVirtualHardware({ dataDir, configService, householdId, eventBus, busListens, nameOf, cards = () => ({}), scheduler = new NodeApplicationScheduler(), now, logger }) {
+export function createVirtualHardware({ dataDir, configService, householdId, eventBus, busListens, nameOf, cards = () => ({}), school = () => null, scheduler = new NodeApplicationScheduler(), now, logger }) {
   if (!isDemoHousehold(dataDir)) return null;
   const refusal = () => {
     if (!isDemoHousehold(dataDir)) return 'not the demo household';
@@ -66,7 +70,7 @@ export function createVirtualHardware({ dataDir, configService, householdId, eve
   const settings = (name) => configService.getHouseholdAppConfig(householdId, name) ?? {};
   const hardware = new VirtualHardware({
     household: () => ({
-      fitness: settings('fitness'), mats: settings('pressure-mats'), piano: settings('piano'), scales: settings('scales'), script: settings('virtual-devices'), nameOf, cards: cards() ?? {},
+      fitness: settings('fitness'), mats: settings('pressure-mats'), piano: settings('piano'), scales: settings('scales'), script: settings('virtual-devices'), nameOf, cards: cards() ?? {}, school: school(),
       devices: configService.getHouseholdDevices(householdId)?.devices ?? {}, people: configService.getAllUserProfiles(),
     }),
     kinds: KINDS, gateway: new VirtualSignalGateway({ eventBus, hub, busListens, now }), refusal, scheduler, now, logger,
@@ -74,6 +78,8 @@ export function createVirtualHardware({ dataDir, configService, householdId, eve
   return {
     /** What the sensor and selector adapters use in place of a connection to a broker. */
     mqttConnect: hub.connect,
+    /** What every app prints its receipts on in place of a printer on the network. */
+    receiptPrinter: new VirtualThermalPrinterAdapter({ captureDir: path.join(configService.getHouseholdPath('school/artifacts/captures'), 'thermal') }, { logger }),
     createRouter: ({ checkAuthority }) => createAdminVirtualDevicesRouter({ hardware, checkAuthority }),
     hardware,
     close: () => hardware.close(),

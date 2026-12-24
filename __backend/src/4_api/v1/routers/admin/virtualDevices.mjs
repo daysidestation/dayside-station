@@ -36,10 +36,13 @@ export function createAdminVirtualDevicesRouter({ hardware, checkAuthority }) {
     return res.status(refusal).json({ code: outcome.refused, error });
   });
 
-  router.get('/state', answer(() => hardware.state()));
-  router.post('/run', answer(({ device, action, values, sequence, visitor }) => hardware.run({
-    device: word(device), action: word(action), values: values && typeof values === 'object' ? values : {}, sequence: word(sequence), visitor: word(visitor) ?? null,
-  })));
+  router.get('/state', answer(async () => { await hardware.look(); return hardware.state(); }));
+  router.post('/run', answer(async ({ device, action, values, sequence, visitor }) => {
+    await hardware.look();
+    return hardware.run({
+      device: word(device), action: word(action), values: values && typeof values === 'object' ? values : {}, sequence: word(sequence), visitor: word(visitor) ?? null,
+    });
+  }));
   router.post('/stop', answer(({ run, visitor }) => hardware.stop({ run: run == null ? null : word(run) ?? '', visitor: word(visitor) ?? null })));
   router.post('/fault', answer(({ device, fault, visitor }) => hardware.setFault({
     device: word(device), fault: fault ?? null, visitor: word(visitor) ?? null,
