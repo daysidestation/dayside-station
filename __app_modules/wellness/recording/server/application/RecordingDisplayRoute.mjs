@@ -36,6 +36,12 @@ function playbackPosition({ program, playback }, time) {
   return Math.min(program.durationSeconds * 1000, playback.elapsedMs + elapsed);
 }
 
+function playbackState(entry, time) {
+  const elapsedMs = playbackPosition(entry, time);
+  const ended = elapsedMs === entry.program.durationSeconds * 1000;
+  return { program: entry.program, elapsedMs, playback: ended ? 'complete' : entry.playback.startedAt === null ? 'paused' : 'playing' };
+}
+
 function recordingMetrics(readMetrics, grant) {
   const { instanceId, generation, takeId, participantId } = grant;
   const { bpm, rpm } = readMetrics?.({ instanceId, generation, takeId, participantId }) ?? {};
@@ -168,10 +174,7 @@ export function createRecordingDisplayRoute({ withGrant, withReadiness, startRec
       const time = now();
       const state = { generation: grant.generation, validForMs: Math.min(displayLeaseMs, grant.expiresAt - time) };
       if (grant.state === 'recording') {
-        state.program = entry.program;
-        state.elapsedMs = playbackPosition(entry, time);
-        state.playback = state.elapsedMs === entry.program.durationSeconds * 1000
-          ? 'complete' : entry.playback.startedAt === null ? 'paused' : 'playing';
+        Object.assign(state, playbackState(entry, time));
         state.metrics = recordingMetrics(readMetrics, grant);
       }
       assertActive();
@@ -179,6 +182,14 @@ export function createRecordingDisplayRoute({ withGrant, withReadiness, startRec
       entry.expiresAt = grant.expiresAt;
       return state;
     });
+  }
+
+  /** What the operator may know of the assigned screen. It names no token. */
+  function describeDisplay(grant) {
+    if (!sameIdentity(binding, grant, takeFields)) return { screen: 'unassigned' };
+    const time = now();
+    const screen = !binding.sessionToken ? 'waiting' : binding.deadline > time ? 'connected' : 'lost';
+    return { screen, ...(grant.state === 'recording' && playbackState(binding, time)) };
   }
 
   async function detachRecordingDisplay(token, request) {
@@ -245,7 +256,7 @@ export function createRecordingDisplayRoute({ withGrant, withReadiness, startRec
   }
 
   return {
-    withConfirmedDisplay, neutralize, expireDisplay, assertRenewableDisplay,
+    withConfirmedDisplay, neutralize, expireDisplay, assertRenewableDisplay, describeDisplay,
     refreshLease(grant) {
       if (sameIdentity(binding, grant, takeFields)) binding.expiresAt = grant.expiresAt;
     },

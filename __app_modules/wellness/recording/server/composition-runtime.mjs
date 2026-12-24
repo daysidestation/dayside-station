@@ -5,7 +5,7 @@ import {
   acquireRecordingRuntimeOwnership, publishRecordingEquipment, publishRecordingPrograms, provisionRecordingGrantFile, readRecordingInput,
 } from './adapters/RecordingGrantFile.mjs';
 import { createRecordingWorkspaceFile, provisionRecordingWorkspaceFile } from './adapters/RecordingWorkspaceFile.mjs';
-import { inspectRecordingSelection, parseRecordingEquipment } from './application/RecordingEquipment.mjs';
+import { inspectRecordingSelection, listRecordingRooms, parseRecordingEquipment } from './application/RecordingEquipment.mjs';
 import { isRecordingId } from './application/RecordingGrantStore.mjs';
 import { createRecordingPrograms } from './application/RecordingPrograms.mjs';
 import { createRecordingWorkspace } from './application/RecordingWorkspace.mjs';
@@ -75,8 +75,30 @@ export function createRecordingRuntime({ recording, receiverPort, workspaceStora
     },
   });
 
+  function readable(read) {
+    try { return read(); } catch { return null; }
+  }
+
+  /**
+   * What an operator can film, what stands in the way, and the take in
+   * progress. `rooms` or `programs` is null when its file cannot be read.
+   */
+  async function readRecordingOverview(scope, { screenId }) {
+    const take = operations.describeRecordingTake(scope) ?? await operations.recordingHandbackStatus(scope);
+    const rooms = readable(() => listRecordingRooms(parseRecordingEquipment(text(readRecordingInput(equipmentFile))), scope, { screenId }));
+    // During a take its own steps check the receivers.
+    if (!take && rooms) {
+      await Promise.all(rooms.flatMap(room => room.sensors).map(async sensor => {
+        const { id: sourceId, kind, receiverIds } = sensor;
+        sensor.unavailableReceivers = sensor.problems.length ? [] : await operations.unavailableReceivers({ sourceId, kind, receiverIds });
+      }));
+    }
+    return { instanceId: scope.instanceId, generation: scope.generation, take, rooms, programs: readable(programs.list) };
+  }
+
   return Object.freeze({
     ...operations,
+    readRecordingOverview,
     openOperatorScope: workspace.openScope,
     advanceGeneration: workspace.advanceGeneration,
     reviewPresentation: programs.reviewPresentation,

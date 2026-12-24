@@ -5,6 +5,8 @@
     "scope": "household",
     "defaultRoles": [],
     "operations": [
+      {"surfaceId":"http.recording","channel":"http","operation":"GET /api/v1/admin/recording/overview","variant":"","operationId":"recording.overview.get"},
+      {"surfaceId":"http.recording","channel":"http","operation":"HEAD /api/v1/admin/recording/overview","variant":"","operationId":"recording.overview.head"},
       {"surfaceId":"http.recording","channel":"http","operation":"GET /api/v1/admin/recording/status","variant":"","operationId":"recording.status.get"},
       {"surfaceId":"http.recording","channel":"http","operation":"HEAD /api/v1/admin/recording/status","variant":"","operationId":"recording.status.head"}
     ],

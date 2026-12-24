@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import express from 'express';
@@ -42,14 +42,15 @@ function api(config, { logger = { info: vi.fn(), error: vi.fn() } } = {}) {
   } }));
   const http = supertest(app);
   const status = (headers = {}) => http.get(operator + '/status').set(headers);
-  return { station, http, status, logger, live };
+  const overview = (headers = {}) => http.get(operator + '/overview').set(headers);
+  return { station, http, status, overview, logger, live };
 }
 const admin = { 'X-Session': 'popeye live-popeye' };
 
 it.each([undefined, null])('does nothing at all without a recording block (%s)', async config => {
-  const { station, http, status, logger } = api(config);
+  const { station, http, status, overview, logger } = api(config);
   expect(station).toBeNull();
-  await status(admin).expect(404).expect(response => expect(response.body).toEqual({}));
+  for (const read of [status, overview]) await read(admin).expect(404).expect(response => expect(response.body).toEqual({}));
   await http.post(control).send({}).expect(404).expect(response => expect(response.body).toEqual({}));
   expect(logger.info).not.toHaveBeenCalled();
   expect(logger.error).not.toHaveBeenCalled();
@@ -86,13 +87,17 @@ it('refuses a bad block with one clear error, touches no file and leaves the oth
 
 it('opens the operator routes only to a signed-in administrator of this household', async () => {
   const { config } = await simulatedStudio(cleanups);
-  const { station, http, status, live } = api(config);
+  const { station, http, status, overview, live } = api(config);
   const refused = { code: 'recording_unavailable' };
   await status(admin).expect(404, refused);
   await station.start();
   await status(admin).expect(200, 'null');
   await status().expect(401);
   await status({ 'X-Session': 'olive live-olive' }).expect(403);
+  await overview(admin).expect(200);
+  await overview().expect(401);
+  await overview({ 'X-Session': 'olive live-olive' }).expect(403);
+  await overview({ 'X-House': '1' }).expect(404, refused);
   await status({ 'X-House': '1' }).expect(404, refused);
   await status({ 'X-Session': 'popeye' }).expect(404, refused);
   await status({ ...admin, 'X-Household': 'away' }).expect(404, refused);
@@ -169,7 +174,106 @@ it('is wired into the server from system config', () => {
   expect(app).toContain('recordingRouter: recordingStation?.operatorRouter');
   expect(app).toContain('v1Routers.recording = recordingStation.controlRouter');
   expect(app).toContain('recordingStation.follow(server)');
+  expect(app).toContain('nameOf: displayNameOf');
   expect(app).toContain('isDemoHousehold: () => isDemoHousehold(configService.getDataDir()), saveWorkout: saveRecordedWorkout');
+});
+
+describe('what the operator sees', () => {
+  async function open(options, change) {
+    const studio = await simulatedStudio(cleanups);
+    Object.assign(studio.config, change);
+    const logger = { info: vi.fn(), error: vi.fn() };
+    const filming = await filmingStation({ studio, cleanups, logger, nameOf: id => ({ popeye: 'Popeye' })[id], ...options });
+    return { studio, logger, ...filming, see: async () => (await filming.look('/overview')).body };
+  }
+
+  it('is everything there is to choose, ready to send back', async () => {
+    const { see, studio } = await open();
+    expect(await see()).toEqual({
+      participant: { id: 'popeye', name: 'Popeye' },
+      display: { port: studio.config.displayPort, address: `http://127.0.0.1:${studio.config.displayPort}/`, stationOnly: true },
+      instanceId: 'studio', generation: 'generation-1', take: null,
+      programs: [{ id: 'bike-ride', title: 'Synthetic ride', durationSeconds: 1200, approved: true }],
+      rooms: [{ id: 'studio-room', controllerId: 'controller-1', screenId: 'studio-screen', problems: [], sensors: [
+        { id: 'strap', kind: 'heart-rate', receiverIds: ['receiver-1'], problems: [], unavailableReceivers: [] },
+        { id: 'bike', kind: 'cadence', receiverIds: ['receiver-1'], problems: [], unavailableReceivers: [] },
+      ] }],
+    });
+  });
+
+  it.each([
+    ['an unhealthy room', ([room]) => { room.healthy = false; }, ['room-unhealthy']],
+    ['an unpaired controller', ([room]) => { room.controller.paired = false; }, ['controller-unpaired']],
+    ['a controller that two rooms claim', rooms => { rooms.push({ ...rooms[0], id: 'other-room', screen: undefined, sources: [] }); }, ['equipment-unclear']],
+    ['a screen from an earlier generation', ([room]) => { room.screen.generation = 'generation-0'; }, ['screen-unconfirmed']],
+    ['a screen this station does not serve', ([room]) => { room.screen.id = 'other-screen'; }, ['screen-elsewhere']],
+    ['a workout at home', ([room]) => { room.activeHomeWorkoutIds = ['controller-1']; }, ['home-workout-active']],
+  ])('names %s, and a take is refused there', async (_name, change, problems) => {
+    const { see, studio, send } = await open();
+    await studio.publish(({ rooms }) => change(rooms));
+    expect((await see()).rooms[0].problems).toEqual(problems);
+    if (problems[0] === 'screen-elsewhere') return;
+    const { confirmation } = await send('/presentation', { ...studio.ref, programId: 'bike-ride' });
+    await send('/takes', studio.selection(confirmation.reportDigest), 404);
+  });
+
+  it('names a sensor that cannot be used, and why', async () => {
+    const { see, studio } = await open();
+    await studio.publish(({ rooms: [room], programs }) => {
+      room.sources[1].receiverIds = ['receiver-9'];
+      room.activeHomeWorkoutIds = ['strap'];
+      programs[0].approved = false;
+    });
+    const { rooms: [room], programs } = await see();
+    expect(room.problems).toEqual([]);
+    expect(room.sensors.map(({ problems }) => problems)).toEqual([['home-workout-active'], ['sensor-unclear']]);
+    expect(programs[0].approved).toBe(false);
+    await studio.publish(({ rooms: [changed] }) => { changed.activeHomeWorkoutIds = []; });
+    await studio.disconnect();
+    expect((await see()).rooms[0].sensors[0].unavailableReceivers).toEqual(['receiver-1']);
+  });
+
+  it('still shows the take when a list cannot be read', async () => {
+    const filming = await open();
+    const take = await startTake(filming);
+    for (const file of ['equipment.json', 'programs.json']) writeFileSync(path.join(filming.studio.root, file), '{');
+    const seen = await filming.see();
+    expect([seen.rooms, seen.programs]).toEqual([null, null]);
+    expect(seen.take).toMatchObject({ grantId: take.grantId, state: 'recording' });
+  });
+
+  it('holds no code, token, sensor number or registration at any point of a take', async () => {
+    const filming = await open();
+    const seen = [JSON.stringify(await filming.see())];
+    const take = await startTake(filming);
+    seen.push(JSON.stringify(await filming.see()));
+    await filming.studio.publish(({ rooms: [room] }) => { room.healthy = false; });
+    await take.read().expect(404);
+    const { take: interrupted } = await filming.see();
+    expect(interrupted).toMatchObject({ state: 'interrupted', interruption: { reason: expect.any(String) } });
+    seen.push(JSON.stringify(interrupted));
+    for (const text of seen) {
+      expect(text).not.toMatch(/[a-f0-9]{64}|token|registration|endpoint|sourceKeys|48101|48102/i);
+      expect(text).not.toContain(filming.studio.root);
+    }
+  });
+
+  it.each([
+    [{ displayAddress: 'https://screen.example/' }, { address: 'https://screen.example/', stationOnly: false }],
+    [{ displayHost: '0.0.0.0' }, { address: null, stationOnly: false }],
+  ])('gives the address to open on the filming screen: %j', async (change, expected) => {
+    const { see } = await open({}, change);
+    expect((await see()).display).toMatchObject(expected);
+  });
+
+  it('refuses an address that is more than an address', async () => {
+    const { config } = await simulatedStudio(cleanups);
+    for (const displayAddress of ['screen.example', 'ftp://screen.example/', 'http://popeye:spinach@screen.example/', 'http://screen.example/?code=1', 7]) {
+      const { station, logger } = api({ ...config, displayAddress });
+      expect(station, String(displayAddress)).toBeNull();
+      expect(logger.error).toHaveBeenCalledWith('recording.config.invalid', expect.objectContaining({ error: expect.stringContaining('displayAddress') }));
+    }
+  });
 });
 
 describe('the workout a take leaves behind', () => {
