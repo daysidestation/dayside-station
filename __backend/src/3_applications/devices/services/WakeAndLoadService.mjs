@@ -1063,7 +1063,7 @@ export class WakeAndLoadService {
             if (typeof device.cancelPendingContent === 'function' && device.cancelPendingContent(dispatchId)) {
               this.#emitProgress(deviceId, dispatchId, 'load', 'failed', { error: 'Not picked up' });
               this.#logger.warn?.('wake-and-load.load.not-picked-up', { deviceId, dispatchId });
-              result.error = ack?.ok === false && ack?.error && !/timeout/i.test(ack.error) ? ack.error : 'Not picked up';
+              result.error = ack?.ok === false && ack?.error && !/time(?:d )?out/i.test(ack.error) ? ack.error : 'Not picked up';
               result.failedStep = 'load';
               result.notDelivered = true;
               result.totalElapsedMs = this.#clock.now() - startTime;
