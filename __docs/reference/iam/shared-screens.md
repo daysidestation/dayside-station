@@ -55,7 +55,7 @@ screen can also act there.
 | `fitness` | Workouts, sessions, races, standings, the emergency lock | Runs and saves a workout, controls the fan and lights |
 | `piano` | Lessons, songs, games, each player's progress | Saves practice, recordings and games; asks a parent for more time |
 | `school` | Lessons, books, each learner's work and report | Does and saves school work, prints |
-| Every screen | The layout that names it, its own state, profile pictures and icons | Its own volume, and reports what it is showing |
+| Every screen | The layout that names it, its own state, profile pictures and icons | Its own volume, sound mix and power; reports what it is showing and a page that failed to start |
 
 Pairing is enough for a screen to report on itself. A household `deny` on `device.write` that
 names the screen stops it.
