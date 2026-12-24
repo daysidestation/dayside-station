@@ -13,7 +13,7 @@ early opens nothing new, and keeps working on the day enforcement starts.
 Nobody has to touch these screens. List them once in a private file, outside the repository:
 
 ```yaml
-server: [ssh, server.example, docker, exec, dayside-station]  # how to run a command where the server runs
+server: [ssh, server.example, docker, exec, -u, node, dayside-station]  # run it as the account the server uses, or it cannot read the result
 screens:
   den-tv: { adb: "192.0.2.4:5555", package: com.example.screen, areas: "media,home:use" }
   garage: { ssh: garage.example, areas: "fitness:use,media" }
