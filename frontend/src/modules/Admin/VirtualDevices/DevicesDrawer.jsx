@@ -11,7 +11,7 @@ import { DeviceControls } from './DeviceControls.jsx';
 import { useVirtualDevices } from './useVirtualDevices.js';
 
 /** Where the app on the page is used, so that the drawer opens on the devices it listens to. */
-const APP_AT = [[/^\/fitness/, 'Fitness'], [/^\/piano/, 'Piano'], [/^\/(app\/)?school/, 'School'], [/^\/health/, 'Health'], [/^\/app\/bank/, 'Bank']];
+const APP_AT = [[/^\/fitness/, 'Fitness'], [/^\/piano/, 'Piano'], [/^\/(app\/)?school/, 'School'], [/^\/health/, 'Health'], [/^\/app\/bank/, 'Bank'], [/^\/screen/, 'TV']];
 const NOT_HERE = /^\/(admin\/virtual-devices|setup|invite|pair)(\/|$)/;
 
 /**

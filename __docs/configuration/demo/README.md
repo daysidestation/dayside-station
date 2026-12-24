@@ -110,15 +110,34 @@ An ordinary household has no id, and none of this applies to it. The same is tru
 
 ## Trying the devices
 
-Open any app and press **Devices** at the right edge of the page, or open **Devices** in the demo's Admin (`/admin/virtual-devices`). Every device the house owns is there: heart rate straps, bikes and their buttons, the punching bag, the step, the skipping rope, scanners, cards, fingers, the kitchen scale and the piano. What it does reaches the app the way the real device's messages do. Sign in as `olive` to use it.
+Open any app and press **Devices** at the right edge of the page, or open **Devices** in the demo's Admin (`/admin/virtual-devices`). Every device the house owns is there: heart rate straps, bikes and their buttons, the punching bag, the step, the skipping rope, scanners, cards, fingers, the kitchen scale, the piano, the printers, the answer card reader, the TV and the cameras. What it does reaches the app the way the real device's messages do. Sign in as `olive` to use it.
 
 - **Everybody shares them.** The top of the panel shows what is running and who started it. Anybody can press **Stop everything**, and whatever is held ends by itself after 15 minutes.
 - **Break one:** choose Disconnected, Low battery or Stuck on its last reading beside its name.
 - **Scan something to play:** open `/screen/living-room` in another tab first, then scan Kitchen Waltz or Rain on the Roof. It starts there after a few seconds.
 - **Scan a food** with Olive's or Popeye's scanner, and it is in that parent's Health for today.
-- **Play the piano:** open a Piano page, then touch the keys or play a tune. The piano itself makes no sound. A MIDI keyboard plugged into your own computer works as well.
+- **Play the piano:** open a Piano page, then touch the keys or play a tune. It sounds in the browser that shows the piano, once you have touched that page. A MIDI keyboard plugged into your own computer works as well.
+
+- **Print and read back:** print a worksheet in School, open it under Paper printer, then feed its answer card to the reader: all right, one wrong or blank. Choose Out of paper or Offline beside a printer, and the app says that nothing came out.
+- **Steer the TV:** with `/screen/living-room` open and something playing, skip ahead, pause it, or play the last seconds to see it finish.
+- **Ring the bell:** the front door shows in a corner of `/screen/living-room` for a few seconds. Somebody who comes, a cat or a car shows as a badge on the camera at `/home`, under Cameras.
 
 What the devices are and how to add one is in [Virtual devices](../../reference/devices/virtual-devices.md).
+
+## Filming a scene
+
+Admin, Demo, Director lists **scenes** above the moments. Press **Set the scene**: the demo starts at the scene's moment and the pages for everybody in it open in windows of their own. When it says Ready, press **Begin**. Each step says what the people do now and waits for **Next**, for up to an hour. **Again from the top** puts everything back.
+
+| Scene | Begins at |
+|---|---|
+| Saturday morning jobs and pay | Saturday jobs |
+| Robin's piano practice | An ordinary day |
+| A family workout with a race | An ordinary day |
+| Mickey's worksheet, printed, marked and paid | A worksheet to do |
+| Olive's kitchen: scan, weigh, see it in Health | An ordinary day |
+| The bell in the middle of a film | The episode paused half way (needs ffmpeg) |
+
+A page for somebody else's tablet can be opened there instead: its address is under the scene. The scenes are written in [virtual-devices.example.yml](data/household/hardware/virtual-devices.example.yml).
 
 ## Trying Fitness
 
@@ -141,11 +160,11 @@ Open `/app/school`. It asks for a code, which a learner normally reads off a pri
 
 - In a browser you can also click a subject circle next to a learner's name, without a code.
 - The codes are in a note to each learner, on the teacher's page and on that day's agenda.
-- Two of Robin's quizzes were sent back, and wait for another try on every day. His last French quiz (`100004`) is answered again on the screen, all five questions. The other is a worksheet, `100001` or `100002` depending on the day: a fresh sheet is printed with the questions he missed, and handing it in takes a card reader.
+- Two of Robin's quizzes were sent back, and wait for another try on every day. His last French quiz (`100004`) is answered again on the screen, all five questions. The other is a worksheet, `100001` or `100002` depending on the day: a fresh sheet is printed with the questions he missed, and its card goes into the answer card reader under Devices.
 - Four correct answers out of five pass a quiz. Below that, **Try again** starts the lesson's next attempt.
 - A learner does one lesson a day in each subject, so after a pass the code says it is done until tomorrow.
 - A code can also find nothing to do: Mickey's math waits for a teacher to read one answer, and a finished subject says so.
-- No printer is attached. What is printed is kept, and can be opened under Admin, School, Virtual console. The latest worksheets of the made-up lessons are there from the start.
+- What is printed is kept, and can be opened under Admin, Virtual devices, Paper printer. The latest worksheets of the made-up lessons are there from the start.
 - **My lessons** and **Admin, Lessons** hold lessons people write themselves: a parent's draft, two that students are preparing, and one waiting for review.
 
 The codes are written in [codes.yml](content/school/codes.yml) and the lessons in [lessons.yml](content/school/lessons.yml).

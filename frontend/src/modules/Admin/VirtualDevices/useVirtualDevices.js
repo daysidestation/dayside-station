@@ -52,6 +52,7 @@ export function useVirtualDevices() {
     state, error, refusal, reload,
     dismiss: useCallback(() => setRefusal(null), []),
     run: useCallback((body) => ask('run', body), [ask]),
+    next: useCallback((run, cue) => ask('next', { run, cue }), [ask]),
     stop: useCallback((run) => ask('stop', run ? { run } : {}), [ask]),
     setFault: useCallback((device, fault) => ask('fault', { device, fault }), [ask]),
   };
