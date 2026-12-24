@@ -3,6 +3,7 @@ import { useCallback, useContext, useState } from 'react';
 import { getUser } from '../../lib/auth.js';
 import { ErrorState, LoadingState, StateMessage } from '../../lib/ui/states.jsx';
 import LoginScreen from './LoginScreen.jsx';
+import DetailedAccessOff from './DetailedAccessOff.jsx';
 import AccountFactorInput from './methods/AccountFactorInput.jsx';
 import { PublicAuthContext } from './PublicAuthContext.jsx';
 import { AccessSessionContext, scopedSessionKey, useAccessSession } from './useAccessSession.js';
@@ -67,7 +68,9 @@ export default function AuthGate({ app, children, renderOffline, scopedOnly = fa
   }
   if (context?.error) return <ErrorState error={context.error} onRetry={context.reload} label="Session check" />;
   if (!context?.data) return <LoadingState label="session" rows={2} />;
-  if (scopedOnly) return <AccessDenied app={app} />;
+  if (scopedOnly) return <DetailedAccessOff detail="Your own list of sign-ins opens here once scoped sign-in is turned on for the server. Until then, an administrator can see and end sign-ins in Admin, under Sessions.">
+    <a href="/">Available apps</a>
+  </DetailedAccessOff>;
   const access = context.data.browserAccess;
   const legacyApp = app === 'auto' ? 'admin' : app;
   if (access && ['admin', 'finance'].includes(legacyApp)) {

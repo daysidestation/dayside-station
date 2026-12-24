@@ -25,7 +25,7 @@ Ages are set relative to 2026 so every feature has someone to use it.
 | `PUBLIC_HOST` | `system/config/domains.yml`, `household/hardware/devices.yml` | `dayside.example.com` (the name people open in a browser) |
 | `LAN_HOST` | `system/config/domains.yml` | `192.0.2.20:3111` (host and port on the LAN; use your server's own address) |
 
-Also included: a kitchen display at `/screen/kitchen` (`household/screens/kitchen.yml`) built only from widgets that need no outside service, an empty device list, a job list with one job that is off and stays inside the station (`system/config/jobs.yml`; most jobs reach an outside service, so the demo runs none), and the player config (`household/player/config.yml`: automatic quality step-down and the playback context, see [Playback quality](../../reference/player/playback-quality.md#playback-context)), and the Library page (`household/media/config.yml` with `household/media/library.yml`: shelves of the household's libraries grouped by use, see [Library](../../reference/media/library.md)).
+Also included: a kitchen display at `/screen/kitchen` (`household/screens/kitchen.yml`) built only from widgets that need no outside service, a device list with the parents' phones and two stand-in cameras (no TV, tablet or speaker), a job list with one job that is off and stays inside the station (`system/config/jobs.yml`; most jobs reach an outside service, so the demo runs none), and the player config (`household/player/config.yml`: automatic quality step-down and the playback context, see [Playback quality](../../reference/player/playback-quality.md#playback-context)), and the Library page (`household/media/config.yml` with `household/media/library.yml`: shelves of the household's libraries grouped by use, see [Library](../../reference/media/library.md)).
 
 ## Render it
 
@@ -125,7 +125,7 @@ Open `/app/school`. It asks for a code, which a learner normally reads off a pri
 - Four correct answers out of five pass a quiz. Below that, **Try again** starts the lesson's next attempt.
 - A learner does one lesson a day in each subject, so after a pass the code says it is done until tomorrow.
 - A code can also find nothing to do: Mickey's math waits for a teacher to read one answer, and a finished subject says so.
-- No printer is attached. What is printed is kept, and can be opened under Admin, School, Virtual console.
+- No printer is attached. What is printed is kept, and can be opened under Admin, School, Virtual console. The latest worksheets of the made-up lessons are there from the start.
 - **My lessons** and **Admin, Lessons** hold lessons people write themselves: a parent's draft, two that students are preparing, and one waiting for review.
 
 The codes are written in [codes.yml](content/school/codes.yml) and the lessons in [lessons.yml](content/school/lessons.yml).

@@ -8,6 +8,8 @@ times:
   morning: "07:40" # yesterday's jobs are approved, and the cat is fed
   lessons: "15:45" # when the day's School work is paid
   chores: "18:45" # when the other jobs are done
+  noticed: "18:50" # a parent sees that a payment was wrong
+  put-right: "18:55"
   friday: "19:00"
   toast: "19:00"
   gift: "19:05"
@@ -22,6 +24,16 @@ times:
 # morning, so "waiting" is always waiting for a yes, and today's others are still to do.
 chores:
   waiting: feed-cat # done every morning
+
+# Payments a parent corrects by hand, each on one evening of the four weeks. They are listed
+# under Admin, Economy, Corrections. A negative amount takes coins away, and "undone" was
+# taken back at once.
+corrections:
+  - { on: week 1 tuesday, at: noticed, person: robin, currency: silver, amount: 3, reason: "Swept the porch as well, and nobody wrote it down" }
+  - { on: week 2 thursday, at: noticed, person: mickey, currency: silver, amount: -1, reason: "Paid twice for the same plates" }
+  - { on: week 3 wednesday, at: noticed, person: winnie, currency: silver, amount: 4, undone: true, reason: "Helped wash the truck" }
+  - { on: week 3 wednesday, at: put-right, person: mickey, currency: silver, amount: 4, reason: "Helped wash the truck. It was Mickey, not Winnie" }
+  - { on: week 4 monday, at: noticed, person: robin, currency: silver, amount: 2, reason: "Carried in the neighbor's shopping" }
 
 # How likely each person is to do one of their other jobs. School work, workouts
 # and games are paid by the earning rules in store.yml, for what is really there.

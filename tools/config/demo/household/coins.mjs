@@ -19,6 +19,7 @@ import { YamlEarnRulesStore } from '../../../../__app_modules/money/economy/serv
 import { YamlMarketStore } from '../../../../__app_modules/money/economy/server/adapters/persistence/YamlMarketStore.mjs';
 import { MarketCalendar } from '../../../../__app_modules/money/economy/server/adapters/market/MarketCalendar.mjs';
 import { MarketFacts } from '../../../../__app_modules/money/economy/server/adapters/market/MarketFacts.mjs';
+import { CorrectionsService } from '../../../../__app_modules/money/economy/server/application/admin/CorrectionsService.mjs';
 import { EarnRulesService } from '../../../../__app_modules/money/economy/server/application/EarnRulesService.mjs';
 import { EconomyService } from '../../../../__app_modules/money/economy/server/application/EconomyService.mjs';
 import { ChoreService } from '../../../../__app_modules/money/economy/server/application/market/ChoreService.mjs';
@@ -32,7 +33,7 @@ import { houseId, movementLines, walletId } from '../../../../__app_modules/mone
 import { readContent } from '../content.mjs';
 import { makeRandom, pick, shiftDate } from '../random.mjs';
 import { localStamp, localToIso } from '../localTime.mjs';
-import { SEEDED, dayName, isSeeded, minutesOf, noLogger, readYaml, writeYaml } from './files.mjs';
+import { SEEDED, dayName, isSeeded, minutesOf, noLogger, readYaml, scriptWeek, writeYaml } from './files.mjs';
 import { earnedSoFar } from './earned.mjs';
 import { HISTORY_DAYS } from '../script.mjs';
 import { openWindow, wallClock } from './progress.mjs';
@@ -110,6 +111,8 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
   const money = new MoneyService({ ledger, market: shop, facts, logger: noLogger, newId });
   const savings = new SavingsService({ ledger, market: shop, facts, logger: noLogger, newId });
 
+  const corrections = new CorrectionsService({ ledger, ledgerStore: () => config.ledger, newId: () => newId('batch'), logger: noLogger });
+
   const economy = new EconomyService({
     datastore: new JournalEconomyDatastore({ legacy: { readWallet: () => null, writeWallet() {} }, ledger, hasUser: (id) => earners.includes(id) }),
     configProjection: { policy: () => null, hasUser: (id) => earners.includes(id) },
@@ -166,6 +169,14 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
     }
   }
 
+  /** A parent puts a mistake right, as on Admin's Corrections page. */
+  async function correct({ person, currency, amount, reason, undone }) {
+    const [actor] = parents;
+    const batch = await corrections.plan({ kind: 'adjust', actor, person, currency, delta: amount, reason });
+    await corrections.apply({ id: batch.id, actor });
+    if (undone) await corrections.undo({ id: batch.id, actor });
+  }
+
   async function closeWeek() {
     for (const person of earners) {
       const wallet = walletId(person, 'silver');
@@ -217,6 +228,9 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
         lines: [{ account: houseId('reserve', 'gold'), delta: -COINS.reserve.gold }, { account: houseId('interest', 'gold'), delta: COINS.reserve.gold }] }));
     }
     if (!serverRunning && mode !== 'off') await at('morning', (random) => morningChores(random));
+    for (const correction of COINS.corrections) {
+      if (correction.on === `${scriptWeek(day)} ${which}` && here(correction.person)) await at(correction.at, () => correct(correction));
+    }
     if (which === 'friday' && here(giver)) {
       const { usually, sometimes, chance_of_sometimes: chance } = COINS.friday_treat;
       await at('friday', (random) => buy(giver, random() < chance ? sometimes : usually, 'silver'));
