@@ -222,6 +222,7 @@ git rev-parse HEAD > {env.ops_docs}/docs-last-updated.txt
 | Testing infrastructure | `__docs/ai-context/testing.md` |
 | Backend architecture (DDD layers) | `__docs/reference/core/backend-architecture.md` |
 | Config system | `__docs/reference/core/configuration.md` |
+| How a device finds the server with no DNS or internet, the mDNS announcement, the second HTTPS port | `__docs/reference/core/finding-the-station.md` |
 | Coding standards | `__docs/reference/core/coding-standards.md` |
 | Layer guidelines | `__docs/reference/core/layers-of-abstraction/*.md` |
 | Player surround (classical chrome: sidecars, movement detection) | `__docs/reference/player/surround/classical/README.md` |

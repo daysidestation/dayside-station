@@ -413,6 +413,19 @@ operations:
     effectTarget: job.fitness.voice-memo-retry
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
+- operationId: job.hardware.device-registry
+  surfaceId: delegated-job
+  channel: job
+  operation: 'hardware:device-registry'
+  variant: ''
+  access: protected
+  action: job.run
+  registeredDispatch:
+    owner: hardware
+    kind: command
+    effectTarget: job.hardware.device-registry
+    workloadAuthority: agent_scheduler
+    source: __backend/src/app.mjs
 - operationId: job.hardware.relay-watchdog
   surfaceId: delegated-job
   channel: job
