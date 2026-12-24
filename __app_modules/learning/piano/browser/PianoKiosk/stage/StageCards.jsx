@@ -1,5 +1,8 @@
+import { useState } from 'react';
+import { DaysideMediaPath } from '../../../../../../frontend/src/lib/api.mjs';
 import ProfileAvatar from '../../../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
 import { stageNameOf } from './stageState.js';
+import { StageMounted } from './StageContext.js';
 import { Burst, VillageScene, Wreath } from './StageScene.jsx';
 
 /** Names set large, one size down for each step in length, so a long one still fits its line. */
@@ -14,13 +17,35 @@ function Performer({ profile }) {
   );
 }
 
-export function RestCard({ title }) {
+/** The tablet's own card: a village, and the show's title. */
+function VillageCard({ title }) {
   return (
     <section className="piano-stage__card" data-testid="stage-rest">
       <VillageScene village />
       {title && <h1 className="piano-stage__title">{title}</h1>}
     </section>
   );
+}
+
+/** A picture of the show, edge to edge. It counts as shown once it is drawn; one that will not load leaves the village. */
+export function PictureCard({ image, title, token }) {
+  const [state, setState] = useState('loading');
+  return (
+    <>
+      {state === 'failed' ? <VillageCard title={title} /> : (
+        <section className="piano-stage__card" data-testid="stage-picture">
+          <img className="piano-stage__picture" src={DaysideMediaPath(image)} alt="" draggable="false"
+            onLoad={() => setState('shown')} onError={() => setState('failed')} />
+        </section>
+      )}
+      {state !== 'loading' && <StageMounted token={token} />}
+    </>
+  );
+}
+
+export function RestCard({ title, image, token }) {
+  if (image) return <PictureCard key={image} image={image} title={title} token={token} />;
+  return <><VillageCard title={title} /><StageMounted token={token} /></>;
 }
 
 export function UpNextCard({ profile, piece }) {

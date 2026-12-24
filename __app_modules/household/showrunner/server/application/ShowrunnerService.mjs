@@ -1,4 +1,4 @@
-import { nextTrigger, parseShow } from '../domain/parseShow.mjs';
+import { BLACK, nextTrigger, parseShow } from '../domain/parseShow.mjs';
 import { observeItem, sameContent } from '../domain/itemEnd.mjs';
 import { RoomLane } from './RoomLane.mjs';
 import { failed, screenName } from './outcomes.mjs';
@@ -10,7 +10,15 @@ const ANSWER_MS = 78_000;
 // How long a film that was still starting when its tap was answered is looked out for.
 const LATE_MS = 5 * 60_000;
 const PRESSES = ['up', 'down', 'left', 'right', 'select', 'back'];
-const REST_TITLE = 'Resting look';
+const REST_TITLE = 'Background';
+const CARDS = {
+  title: (show) => ({ kind: 'title', title: 'Title card', ...show.titleCard }),
+  black: () => ({ kind: 'black', title: 'Black screen', ref: BLACK }),
+};
+/** What the phone needs to know of the show. */
+const showWords = ({ id, title, date, titleCard }) => ({ id, title, date, hasTitleCard: Boolean(titleCard) });
+/** What a resting card needs of the show. */
+const facts = (plan) => ({ title: plan?.show.title, image: plan?.show.background?.image ?? undefined });
 const NO_ROOM = '';
 
 const emptyState = (showId = null) => ({ showId, sceneId: null, done: {}, onNow: {} });
@@ -56,7 +64,7 @@ export class ShowrunnerService {
     const shows = this.#store.listShows().map((id) => {
       const plan = this.#parse(id, this.#store.readShow(id), (raw) => this.#content.known(raw));
       // What is only not looked up yet is no fault of the file.
-      return { ...plan.show, sceneCount: plan.scenes.length, problems: plan.problems.filter((p) => p.message !== 'The songs are still loading.') };
+      return { ...showWords(plan.show), sceneCount: plan.scenes.length, problems: plan.problems.filter((p) => p.message !== 'The songs are still loading.') };
     });
     shows.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || a.title.localeCompare(b.title));
     return { shows, openShowId: shows.some((show) => show.id === this.#state.showId) ? this.#state.showId : null };
@@ -89,7 +97,7 @@ export class ShowrunnerService {
     if (!plan) return { show: null, problems: [], revision, sceneId: null, scenes: [], rooms: {}, inFlight: [] };
     const { done, onNow, sceneId } = this.#state;
     return {
-      show: plan.show, problems: plan.problems, revision,
+      show: showWords(plan.show), problems: plan.problems, revision,
       sceneId: plan.scenes.some((scene) => scene.id === sceneId) ? sceneId : null,
       scenes: plan.scenes.map((scene) => ({
         id: scene.id, title: scene.title, type: scene.type, room: scene.room, note: scene.note, state: scene.state,
@@ -122,7 +130,7 @@ export class ShowrunnerService {
         key: `scene:${sceneId}`, urgent: true, info: this.#info(tapId, sceneId),
         task: this.#guarded(async (signal) => {
           this.#announce();
-          const outcome = room ? await this.#gateways[room.kind].rest(room, { title: plan.show.title, look: scene.look ?? undefined, signal, until }) : { ok: true, status: 'on' };
+          const outcome = room ? await this.#gateways[room.kind].rest(room, { ...facts(plan), look: scene.look ?? undefined, signal, until }) : { ok: true, status: 'on' };
           if (!outcome.ok || signal.cancelled) return outcome;
           const left = this.#roomOf(plan, this.#state.sceneId);
           if (room) this.#putRest(plan, room, sceneId, scene.look);
@@ -150,7 +158,7 @@ export class ShowrunnerService {
           // The show may have gone to another scene while this one waited.
           if (notLive()) return notLive();
           this.#announce();
-          const outcome = await this.#gateways[room.kind].run(room, trigger, { operatorId, signal, until });
+          const outcome = await this.#gateways[room.kind].run(room, trigger, { operatorId, signal, until, show: facts(plan) });
           if (signal.cancelled) return outcome;
           if (!outcome.ok) {
             if (outcome.late) this.#late.set(room.id, { room, scene, trigger, signal, since: this.#clock.now() });
@@ -170,12 +178,26 @@ export class ShowrunnerService {
       const room = plan.rooms[scene.room];
       if (!room) return failed('NO_ROOM', 'This scene has no screen.');
       const gateway = this.#gateways[room.kind];
+      if (CARDS[action]) {
+        const card = CARDS[action](plan.show);
+        if (!card.ref) return failed('NO_PICTURE', 'This show has no title card.');
+        return this.#ask(room.id, {
+          key: action, urgent: true,
+          task: this.#guarded(async (signal) => {
+            const outcome = await gateway.card(room, card, { signal, until });
+            if (!outcome.ok || signal.cancelled) return outcome;
+            this.#putNow(room, { scene: sceneId, trigger: null, kind: card.kind, title: card.title, status: 'on' });
+            this.#changed({ save: true });
+            return outcome;
+          }),
+        });
+      }
       if (action !== 'rest') return this.#guarded(() => gateway.control(room, action, value))({ cancelled: false });
       return this.#ask(room.id, {
         key: 'rest', urgent: true,
         task: this.#guarded(async (signal) => {
           const look = this.#lookAfter(plan, room);
-          const outcome = await gateway.rest(room, { title: plan.show.title, look, signal, until });
+          const outcome = await gateway.rest(room, { ...facts(plan), look, signal, until });
           if (!outcome.ok || signal.cancelled) return outcome;
           this.#rested(room, look);
           return outcome;
@@ -235,7 +257,7 @@ export class ShowrunnerService {
         own = signal;
         if (this.#state.onNow[room.id] !== now) return failed('SUPERSEDED', 'Something else is on.');
         const look = this.#lookAfter(this.#plan, room);
-        const outcome = await this.#gateways[room.kind].settle(room, { title: this.#plan?.show.title, look, signal });
+        const outcome = await this.#gateways[room.kind].settle(room, { ...facts(this.#plan), look, signal });
         if (signal.cancelled || this.#state.onNow[room.id] !== now) return outcome;
         if (outcome.ok) this.#rested(room, look);
         else this.#say(room, `“${now.title}” ended, but the resting look did not come up. Tap Stop to try again.`);
@@ -252,7 +274,7 @@ export class ShowrunnerService {
     void this.#ask(room.id, {
       key: 'settle', urgent: true, yields: true,
       task: this.#guarded(async (signal) => {
-        const outcome = await this.#gateways[room.kind].settle(room, { title: plan.show.title, look: room.rest, signal });
+        const outcome = await this.#gateways[room.kind].settle(room, { ...facts(plan), look: room.rest, signal });
         if (signal.cancelled) return outcome;
         if (outcome.ok) this.#rested(room);
         else this.#say(room, `${screenName(room)} did not go back to its resting look.`);
@@ -279,7 +301,7 @@ export class ShowrunnerService {
   #fired(room, scene, trigger, status) {
     const ends = trigger.kind === 'play';
     this.#putNow(room, {
-      scene: scene.id, trigger: trigger.id, kind: trigger.kind, title: trigger.kind === 'announce' || trigger.kind === 'applause'
+      scene: scene.id, trigger: trigger.id, kind: trigger.kind, title: ['announce', 'applause', 'background'].includes(trigger.kind)
         ? `${trigger.label}: ${trigger.person.name}` : trigger.title ?? trigger.label,
       status, ...(ends ? { content: trigger.content } : {}),
     });
@@ -369,7 +391,7 @@ export class ShowrunnerService {
 
   #parse(id, file, resolve) {
     if (file?.error) {
-      return { show: { id, title: id, date: null }, rooms: {}, scenes: [], problems: [{ scene: null, trigger: null, message: 'The show file could not be read. Check its layout.' }] };
+      return { show: { id, title: id, date: null, titleCard: null, background: null }, rooms: {}, scenes: [], problems: [{ scene: null, trigger: null, message: 'The show file could not be read. Check its layout.' }] };
     }
     return parseShow(file?.raw, { id, people: this.#people, deviceKnown: this.#deviceKnown, resolved: resolve(file?.raw) });
   }

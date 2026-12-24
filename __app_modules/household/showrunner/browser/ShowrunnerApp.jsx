@@ -5,7 +5,7 @@ import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { ActionButton, Reason } from './ActionButton.jsx';
 import { NowNextBar } from './NowNextBar.jsx';
-import { SceneControls } from './scenes.jsx';
+import { SceneControls, ScreenCards } from './scenes.jsx';
 import { ConfirmSheet, ShowList } from './ShowList.jsx';
 import logger from './showrunnerLogger.js';
 import { useBodyTouch, useScreenOn } from './touch.js';
@@ -101,6 +101,7 @@ function RunningShow({ show }) {
         {scene ? <SceneControls scene={scene} live={live} taps={taps} show={show} enabled={isLive && !offline}
           said={problems.map(problem => problem.message)} />
           : <p className="sr-empty">This show has no scenes yet.</p>}
+        {scene && isLive && <ScreenCards scene={scene} live={live} taps={taps} show={show} enabled={!offline} />}
       </div>
     </main>
     <div className="sr-dock">

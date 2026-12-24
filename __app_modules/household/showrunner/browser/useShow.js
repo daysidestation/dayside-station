@@ -184,7 +184,7 @@ export function useShow() {
     const sameTap = !press && before?.status === 'failed' && before.unreachable && before.signature === signature;
     const tapId = sameTap ? before.tapId : newTapId();
     // Stop, a scene start or another item: what was still waiting for the game is off.
-    if (path !== 'control' || body.action === 'rest') padWaiting.current = [];
+    if (path !== 'control' || ['rest', 'title', 'black'].includes(body.action)) padWaiting.current = [];
     const tap = {
       tapId, signature, sceneId: body.sceneId, triggerId: body.triggerId ?? null,
       sinceBefore: sameTap ? before.sinceBefore : nowOf(liveRef.current, body.sceneId, body.triggerId)?.since,

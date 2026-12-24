@@ -33,14 +33,35 @@ describe('a show file', () => {
   it('becomes triggers for every kind of scene', () => {
     const plan = parse();
     expect(plan.problems).toEqual([]);
-    expect(plan.show).toEqual({ id: 'winter', title: 'Winter show', date: '2026-12-24' });
-    expect(scene(plan, 'concert').triggers.map((t) => t.id)).toEqual(['p0.announce', 'p0.open', 'p0.applause', 'p1.announce', 'p1.applause']);
+    expect(plan.show).toEqual({ id: 'winter', title: 'Winter show', date: '2026-12-24', titleCard: null, background: null });
+    expect(scene(plan, 'concert').triggers.map((t) => t.id)).toEqual(['p0.announce', 'p0.open', 'p0.applause', 'p1.announce', 'p1.open', 'p1.applause']);
+    expect(scene(plan, 'concert').triggers[4]).toMatchObject({ kind: 'background', label: 'Background', content: null });
     expect(scene(plan, 'concert').triggers[1]).toMatchObject({ kind: 'open', person: { id: 'test-learner', name: 'Test Learner' }, title: 'Jingle Bells', content: score });
     expect(scene(plan, 'songs').triggers).toMatchObject([{ id: 'play.plex:11', kind: 'play', title: 'A song', image: '/a.jpg', duration: 200 }]);
     expect(scene(plan, 'dinner').triggers).toMatchObject([{ id: 'look', content: 'art:dinner' }]);
     expect(scene(plan, 'games').triggers).toMatchObject([{ id: 'start', content: 'party-games/charades:fhe' }]);
     expect(scene(plan, 'film')).toMatchObject({ after: 'art:late', triggers: [{ id: 'play', title: 'The Film', duration: 5000 }] });
     expect(scene(plan, 'present')).toMatchObject({ state: 'ready', triggers: [], note: 'Everyone opens one' });
+  });
+
+  it('takes a title card and a background, and rests its TVs on the background', () => {
+    const file = { ...raw(), title_card: 'art:opener', background: 'art:village' };
+    delete file.rooms.hall.rest;
+    const looks = { 'art:opener': { state: 'found', image: '/opener.jpg' }, 'art:village': { state: 'found', image: '/village.jpg' } };
+    const plan = parse(file, { ...resolved(), looks });
+    expect(plan.show).toMatchObject({ titleCard: { ref: 'art:opener', image: '/opener.jpg' }, background: { ref: 'art:village', image: '/village.jpg' } });
+    expect(plan.rooms.hall.rest).toBe('art:village');
+    expect(plan.rooms.piano.rest).toBeNull();
+    expect(showReferences(file).looks).toEqual(expect.arrayContaining(['art:opener', 'art:village']));
+    const lost = parse(file, { ...resolved(), looks: { ...looks, 'art:opener': { state: 'missing' } } });
+    expect(lost.show.titleCard).toBeNull();
+    expect(lost.problems).toEqual([{ scene: null, trigger: null, message: 'The title card of this show was not found.' }]);
+  });
+
+  it('never looks up the black screen, which every home has', () => {
+    const file = raw(); file.scenes[2].look = 'art:black';
+    expect(showReferences(file).looks).not.toContain('art:black');
+    expect(scene(parse(file), 'dinner').triggers[0].problem).toBeNull();
   });
 
   it('names every reference that has to be looked up', () => {
@@ -54,7 +75,7 @@ describe('a show file', () => {
     const plan = parse(file, { ...resolved(), items: { [score]: { state: 'missing' }, 'plex:9': { state: 'missing' } } });
     const concert = scene(plan, 'concert');
     expect(concert.state).toBe('ready');
-    expect(concert.triggers.map((t) => Boolean(t.problem))).toEqual([false, true, false, true, true]);
+    expect(concert.triggers.map((t) => Boolean(t.problem))).toEqual([false, true, false, true, true, true]);
     expect(plan.problems).toEqual([
       { scene: 'concert', trigger: 'p0.open', message: 'The music for Jingle Bells was not found.' },
       { scene: 'concert', trigger: 'p1.announce', message: '“nobody” is not a person in this home.' },

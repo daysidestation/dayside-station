@@ -84,6 +84,8 @@ export class ShowContent {
   async look(ref) {
     const answer = await this.#looks.getPreset(ref.slice(4));
     if (answer?.kind === 'not_found') return { state: 'missing' };
-    return answer?.kind === 'found' ? { state: 'found', title: answer.value?.title ?? answer.value?.label ?? null, image: answer.value?.thumbnail ?? null } : null;
+    if (answer?.kind !== 'found') return null;
+    const picture = answer.value?.thumbnail ?? (await this.item(ref).catch(() => null))?.image;
+    return { state: 'found', title: answer.value?.title ?? answer.value?.label ?? null, image: picture ?? null };
   }
 }

@@ -12,7 +12,9 @@ export const COMMAND_KINDS = Object.freeze([
 ]);
 
 /** What a `stage` command puts on the piano tablet. */
-export const STAGE_ACTIONS = Object.freeze(['rest', 'up-next', 'applause', 'score', 'karaoke']);
+export const STAGE_ACTIONS = Object.freeze(['rest', 'picture', 'black', 'up-next', 'applause', 'score', 'karaoke']);
+/** The stage actions that are about one person. */
+export const STAGE_PERSON_ACTIONS = Object.freeze(['up-next', 'applause', 'score', 'karaoke']);
 export const isStageAction = (v) => STAGE_ACTIONS.includes(v);
 
 /** The presses an `input` command carries: a TV remote's D-pad, OK and Back. */

@@ -31,7 +31,7 @@ function KaraokeGate({ userId, onAccess }) {
  */
 export default function StageSong({ view }) {
   const { seq, contentId } = view;
-  const { title, toRest, refuseSong, speakerLost } = useStage();
+  const { title, backdrop, toRest, refuseSong, speakerLost } = useStage();
   const { currentUser } = usePianoUser();
   const { speakerConnected } = usePianoMidi();
   const unlocks = useParentUnlock();
@@ -81,7 +81,7 @@ export default function StageSong({ view }) {
           <SingalongPlayer lecture={lecture} onBack={onBack} onFailed={onBack} startFresh />
           <StageMounted token={seq} />
         </>
-      ) : <RestCard title={title} />}
+      ) : <RestCard title={title} image={backdrop} />}
     </>
   );
 }

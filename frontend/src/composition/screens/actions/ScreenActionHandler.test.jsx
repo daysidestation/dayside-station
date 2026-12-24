@@ -1270,6 +1270,22 @@ describe('ScreenActionHandler', () => {
     spy.mockRestore();
   });
 
+  it('shows a plain black screen for a black preset, and says that it is up', async () => {
+    const spy = vi.spyOn(apiModule, 'DaysideAPI').mockResolvedValue({ black: true });
+    const applied = vi.fn();
+    const off = getActionBus().subscribe('display:applied', applied);
+    const { findByTestId } = render(
+      <ScreenOverlayProvider>
+        <ScreenActionHandler />
+      </ScreenOverlayProvider>
+    );
+    await act(async () => { getActionBus().emit('display:content', { id: 'art:black', commandId: 'c1' }); });
+    expect(await findByTestId('black-scene')).toBeTruthy();
+    expect(applied).toHaveBeenCalledWith(expect.objectContaining({ commandId: 'c1' }));
+    off?.();
+    spy.mockRestore();
+  });
+
   it('ignores non-art display:content ids', async () => {
     const spy = vi.spyOn(apiModule, 'DaysideAPI').mockResolvedValue({});
     render(
