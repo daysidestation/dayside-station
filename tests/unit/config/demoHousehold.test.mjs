@@ -143,6 +143,11 @@ describe('the demo household apps', () => {
     const approvers = new Set(economy.market.ledger.transactions().filter((txn) => txn.authorized_by.kind === 'parent').map((txn) => txn.authorized_by.person));
     expect([...approvers].sort()).toEqual([PEOPLE.keeper, PEOPLE.rider].sort());
     expect((await economy.earnRulesService.get()).rules.length).toBeGreaterThanOrEqual(4);
+
+    const corrections = economy.market.corrections.list();
+    expect(corrections.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(corrections.map((batch) => batch.status))).toEqual(new Set(['applied', 'undone']));
+    expect(corrections.every((batch) => batch.actor === PEOPLE.keeper && batch.reason)).toBe(true);
   });
 
   it('the agendas show past meetings and the coming turn-takers', async () => {

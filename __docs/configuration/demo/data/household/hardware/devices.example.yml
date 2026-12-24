@@ -10,7 +10,7 @@ daysideHost: https://{{PUBLIC_HOST}}
 daysideHostInternal: http://localhost:3111
 
 devices:
-  phone-scanner-1: { type: barcode-scanner, transport: phone, owner: olive, routes: [content, nutribot] }
-  phone-scanner-2: { type: barcode-scanner, transport: phone, owner: popeye, routes: [content, nutribot] }
-  front-door: { type: ip-camera, manufacturer: Demo, model: Drawn picture, host: 127.0.0.2 }
-  harbor: { type: ip-camera, manufacturer: Demo, model: Drawn picture, host: 127.0.0.3 }
+  phone-scanner-1: { name: "Olive's phone", type: barcode-scanner, transport: phone, owner: olive, routes: [content, nutribot] }
+  phone-scanner-2: { name: "Popeye's phone", type: barcode-scanner, transport: phone, owner: popeye, routes: [content, nutribot] }
+  front-door: { name: Front door, type: ip-camera, manufacturer: Demo, model: Drawn picture, host: 127.0.0.2 }
+  harbor: { name: Harbor, type: ip-camera, manufacturer: Demo, model: Drawn picture, host: 127.0.0.3 }

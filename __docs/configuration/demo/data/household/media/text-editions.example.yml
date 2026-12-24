@@ -1,0 +1,4 @@
+# Which edition of a text the household reads, for texts that come in more than one:
+#   <collection>: { <volume>: <edition> }
+# The demo's hymns and poems each have a single edition, so nothing is chosen.
+{}
