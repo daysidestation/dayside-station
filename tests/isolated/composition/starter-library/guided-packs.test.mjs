@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { StarterWorkoutOverlay } from '../../../../__app_modules/wellness/fitness/server/adapters/StarterWorkoutOverlay.mjs';
 import { PrepareWorkoutRun } from '../../../../__app_modules/wellness/fitness/server/application/usecases/PrepareWorkoutRun.mjs';
@@ -51,4 +51,21 @@ it('keeps a household workout that already uses the ride id', async () => {
   const shelf = new StarterWorkoutOverlay({ installedLibrary: installed('fitness-foundations'), workoutRepository: { list: () => [mine], get: () => mine } });
   expect(await shelf.list('home')).toEqual([mine]);
   expect(await shelf.get(mine.id, 'home')).toBe(mine);
+});
+
+it('pins every pack file kept in the repository by its exact size and digest', () => {
+  let checked = 0;
+  for (const packId of readdirSync(root)) {
+    const pack = JSON.parse(readFileSync(new URL(packId + '/pack.json', root)));
+    const assets = pack.items.flatMap(item => item.assets);
+    expect(assets.reduce((total, asset) => total + asset.bytes, 0), packId).toBe(pack.bytes);
+    for (const asset of assets) {
+      const file = new URL(packId + '/' + asset.path, root);
+      if (!existsSync(file)) continue;
+      const bytes = readFileSync(file);
+      expect({ id: asset.id, bytes: bytes.length, sha256: digest(bytes) }).toEqual({ id: asset.id, bytes: asset.bytes, sha256: asset.sha256 });
+      checked += 1;
+    }
+  }
+  expect(checked).toBeGreaterThan(0);
 });

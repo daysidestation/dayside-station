@@ -3,7 +3,7 @@
   "version": "1",
   "category": "school",
   "releaseStatus": "pending-rights",
-  "bytes": 93451,
+  "bytes": 193550,
   "requires": [],
   "items": [
     {
@@ -115,20 +115,22 @@
         },
         {
           "id": "school-count-five-media-v1",
-          "editionId": "school-count-five-media-1",
+          "editionId": "school-count-five-media-2",
           "path": "lesson/count.webm",
           "role": "video",
           "children": [],
           "mime": "video/webm",
-          "bytes": 91745,
-          "sha256": "dc519334694aabf9f57ce683f1fe1f4affdea871928c4f777d350b94b78f73ca",
+          "bytes": 191844,
+          "sha256": "65e80965bae76714465e5f140d33881a1497fb115b09e12d13217ba1223a1bbc",
           "reviewCandidate": {
             "kind": "media",
             "source": "lesson/count.webm",
             "projectAuthored": true,
             "reviewStatus": "pending-rights",
             "releaseLicense": null,
-            "grantEvidence": null
+            "grantEvidence": null,
+            "changes": "Remade as a drawn, silent 22-second counting animation. It uses no outside pictures, font files or sound.",
+            "modified": false
           }
         }
       ]

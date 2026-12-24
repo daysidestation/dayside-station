@@ -3,7 +3,7 @@
   "version": "1",
   "category": "books",
   "releaseStatus": "pending-rights",
-  "bytes": 8514571,
+  "bytes": 8514531,
   "requires": [],
   "items": [
     {
@@ -21,12 +21,12 @@
       "assets": [
         {
           "id": "first-reader-pages",
-          "editionId": "first-reader-pages-edition-1",
+          "editionId": "first-reader-pages-edition-1-r2",
           "path": "pages.json",
           "role": "manifest",
           "mime": "application/json",
-          "bytes": 5213,
-          "sha256": "90c3080df06afa73c40d5060cd5b01b3bf3121b286dac48425633ece781dcd82",
+          "bytes": 5173,
+          "sha256": "d0ecd7fe5a9ce9027ea7bc631ba0aa8d398ed42bfacb43d63eb8af0af854f6aa",
           "children": [
             "pigs-image-01",
             "pigs-image-02",

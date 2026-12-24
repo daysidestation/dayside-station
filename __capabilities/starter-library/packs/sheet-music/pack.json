@@ -3,7 +3,7 @@
   "version": "1",
   "category": "sheet-music",
   "releaseStatus": "pending-rights",
-  "bytes": 50886,
+  "bytes": 33394,
   "requires": [],
   "items": [
     {
@@ -19,12 +19,12 @@
       "assets": [
         {
           "id": "first-minuet-xml",
-          "editionId": "first-minuet-xml-edition-1",
+          "editionId": "first-minuet-xml-edition-2",
           "path": "first-minuet.musicxml",
           "role": "score",
           "mime": "application/vnd.recordare.musicxml+xml",
-          "bytes": 50629,
-          "sha256": "48521a843d888380bbf3c540bbbc3dc8061ddbd392155ac54a84c6005af0faa1",
+          "bytes": 33206,
+          "sha256": "91845efdd5f3ae995666edd4a40b1a1dac6e6578f0af5cba48d42de1db64bf86",
           "children": [
             "first-minuet-practice"
           ],
@@ -40,7 +40,7 @@
               "US"
             ],
             "modified": true,
-            "changes": "Converted the specified LilyPond notation to two-staff MusicXML. Compared 165 sounding notes to the reference MIDI.",
+            "changes": "Converted the specified LilyPond notation to two-staff MusicXML. All 165 sounding notes match the reference MIDI in pitch, length and start.",
             "projectAuthored": true,
             "releaseLicense": null,
             "grantEvidence": null,
@@ -52,17 +52,22 @@
               "specific Mutopia notation artifact"
             ],
             "notes": "The 1894 source edition predates the US publication cutoff. Mutopia and the LilyPond source explicitly mark this typesetting public domain. Preserve the edition credit. Treat its Bach attribution as a source credit. Any subsequent MusicXML conversion or practice arrangement needs its own hash and review.",
-            "associatedMedia": "No separate poster or audio recording."
+            "associatedMedia": "No separate poster or audio recording.",
+            "evidence": [
+              {
+                "url": "https://www.mutopiaproject.org/legal.html"
+              }
+            ]
           }
         },
         {
           "id": "first-minuet-practice",
-          "editionId": "first-minuet-practice-edition-1",
+          "editionId": "first-minuet-practice-edition-2",
           "path": "first-minuet.learn.json",
           "role": "practice",
           "mime": "application/json",
-          "bytes": 257,
-          "sha256": "3dd711d510919e3c226cdd79e36bf88639dcadeebfb04c22c6b0acd10b140d41",
+          "bytes": 188,
+          "sha256": "f08e2eca58e2fc5c7d781d377101a8ff94c4f9610845fdd4ef7f95691e141622",
           "children": [],
           "reviewCandidate": {
             "kind": "practice",
@@ -76,14 +81,14 @@
               "US"
             ],
             "modified": true,
-            "changes": "Opening four measures in inclusive, zero-based positions. No changes to notes.",
+            "changes": "The pickup and opening four measures, as inclusive, zero-based positions. No changes to notes.",
             "projectAuthored": true,
             "releaseLicense": null,
             "grantEvidence": null,
             "contributor": "Dayside Station contributors",
             "reviewStatus": "pending-project-grant",
-            "sourceEditionId": "first-minuet-xml-edition-1",
-            "scoreSha256": "48521a843d888380bbf3c540bbbc3dc8061ddbd392155ac54a84c6005af0faa1"
+            "sourceEditionId": "first-minuet-xml-edition-2",
+            "scoreSha256": "91845efdd5f3ae995666edd4a40b1a1dac6e6578f0af5cba48d42de1db64bf86"
           }
         }
       ]
