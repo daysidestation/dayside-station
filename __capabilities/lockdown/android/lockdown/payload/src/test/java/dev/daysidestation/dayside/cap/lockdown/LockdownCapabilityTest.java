@@ -692,13 +692,14 @@ public class LockdownCapabilityTest {
         assertEquals("foreground unknown", call("GET", "/lockdown", null).getJSONObject("lastRecall").getString("reason"));
     }
 
-    @Test public void anUnknownFrontUnderTheKeyguardIsNotRecalledOver() throws Exception {
+    @Test public void theKioskComesBackOverAndroidsLockScreen() throws Exception {
         File dir = tmp.newFolder();
         FakeSurface surface = startForReal(new FakeContext(dir), dir);
         cap.useKeyguardForTest(true);
         cap.useWindowsForTest(java.util.Collections::emptyList);
         cap.tick(1_000_000);
-        assertEquals(0, surface.broughtToFront);
+        assertEquals(1, surface.broughtToFront);
+        assertEquals("lock screen", call("GET", "/lockdown", null).getJSONObject("lastRecall").getString("reason"));
     }
 
     @Test public void aTickThatThrowsStillEndsInARecall() throws Exception {

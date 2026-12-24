@@ -349,7 +349,7 @@ back. The decision, in order:
      another app beside the kiosk in split screen the kiosk's own lifecycle says
      "in front" while the other app is in use.
 3. The kiosk Activity is resumed: stay.
-4. Android's keyguard is showing: stay.
+4. Android's lock screen is showing: **recall**. The page shows over it, PIN or not.
 5. The accessibility service is not bound, or this second's sample identified no
    application window: **recall**. The watcher fails closed. The front is what
    this sample saw and never the last package seen earlier.
@@ -501,7 +501,7 @@ missing; and every write is forced to disk before it replaces the file.
   before, but for the keyguard. **Android's lock screen stays off for good**: this app turns it
   off at every start where it is device owner, in either mode and under a hold, and
   no release turns it back on. Android ignores that while a PIN or pattern is set; the
-  page then shows over it (`webview.showWhenLocked`). It also sets an **owner hold**: a marker beside the payload's state that
+  page then shows over it (`webview.showWhenLocked`), and comes back over it after a Home press. It also sets an **owner hold**: a marker beside the payload's state that
   survives restarts, payload swaps and a settings reset. While it exists this app
   reports `mode: app` and applies no owner policy, though it is still the owner.
   `POST /device-owner/resume` clears it, and lockdown applies its policy again if the

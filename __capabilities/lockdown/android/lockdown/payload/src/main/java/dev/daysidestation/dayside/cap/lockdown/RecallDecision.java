@@ -76,8 +76,9 @@ final class RecallDecision {
             return new Decision(true, (in.kioskResumed ? "not allowed beside the kiosk: " : "not allowed: ") + in.front);
         }
         if (in.kioskResumed) return new Decision(false, "kiosk in front");
-        // Android's own lock screen has no application window. Recalling over it does nothing.
-        if (in.keyguardShowing) return new Decision(false, "keyguard");
+        // Android's own lock screen has no application window. The kiosk window shows over it
+        // (webview.showWhenLocked), PIN or not, so it is recalled like anything else in the way.
+        if (in.keyguardShowing) return new Decision(true, "lock screen");
         if (!known) return new Decision(true, "foreground unknown");
         // The sample says our own package and the Activity says it is not resumed: a
         // dialog of ours (the PIN prompt) or the moment between the two. Not an escape.

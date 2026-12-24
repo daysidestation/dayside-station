@@ -209,12 +209,14 @@ public class RecallDecisionTest {
         assertRecall("foreground unknown", in);
     }
 
-    @Test public void theKeyguardIsNotRecalledOver() {
+    @Test public void theLockScreenIsRecalledOver() {
         RecallDecision.Input in = away(null, null);
         in.sampleAgeMs = Long.MAX_VALUE;
         in.keyguardShowing = true;
-        assertStay("keyguard", in);
-        // The keyguard excuses an unknown front only. Something identified is still judged.
+        assertRecall("lock screen", in);
+        in.screenOn = false;
+        assertStay("display off", in);
+        // Something identified is judged by what it is.
         RecallDecision.Input known = away("com.android.vending", null);
         known.keyguardShowing = true;
         assertRecall("not allowed: com.android.vending", known);
