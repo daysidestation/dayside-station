@@ -56,3 +56,24 @@ Station's own latest commit is never compared with a device. The rules are in
 itself. Only `deviceId` and `build` are required. Readings out of range are dropped, so a missing number is shown as
 missing. No route takes these reports yet: today the sources above read what devices already send, through the same
 build and vitals rules.
+
+## The Devices page
+
+`/admin/household/devices` reads `GET /api/v1/fleet/devices` every 15 seconds while it is on screen. If Station stops
+answering, the page keeps the last answer and says so. `devicesModel.js` decides what it says; it has no React in it.
+
+A device appears once, in the first section that fits:
+
+| Section | Who is in it |
+| --- | --- |
+| Playing now | Something is playing or paused. The button uses the normal session transport command |
+| Needs a look | A Break in progress; not heard from for over an hour; an older build; overheating; storage 90% full; battery at 15% or less and not charging |
+| Used in the last 24 hours | In use during the last day, shown by the quarter hour |
+| Not in use | The other screens and speakers |
+| Boards, Other gear | Everything else, folded to one line |
+| Stop controls | Timed Stop and what each device made of it |
+
+Needs a look has one row per cause. A hub that is missing explains its speakers, so they are not listed too.
+
+`?device=<id>` opens one device: beside the list where there is room, in its place on a phone. The panel shows only what
+the device has reported, and only the actions that work for it today.
