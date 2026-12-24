@@ -883,7 +883,10 @@ public class LockdownCapabilityTest {
 
     @Test public void ownerReleaseUndoesEveryPolicyAndStaysReleased() throws Exception {
         File dir = tmp.newFolder();
-        String untouched = new FakeDevicePolicy().state();
+        // As before, but for Android's lock screen: no release brings that back.
+        FakeDevicePolicy bare = new FakeDevicePolicy();
+        bare.keyguardDisabled = true;
+        String untouched = bare.state();
         FakeDevicePolicy policy = lockedAsOwner(dir);
         assertFalse("the device is under owner policy", untouched.equals(policy.state()));
         assertEquals(1, policy.preferredHome.size());
@@ -911,7 +914,8 @@ public class LockdownCapabilityTest {
 
         // The next payload over the same state directory.
         FakeDevicePolicy next = lockedAsOwner(dir);
-        assertEquals("the hold is on disk: the new payload applies nothing", released, next.state());
+        assertEquals("the hold is on disk: the new payload applies nothing but the lock screen off", released, next.state());
+        assertTrue(next.keyguardDisabled);
         assertEquals("app", call("GET", "/lockdown", null).getString("mode"));
 
         assertNull(resume());
@@ -958,7 +962,10 @@ public class LockdownCapabilityTest {
 
     @Test public void transferReleasesThisAppsPolicyFirstAndThenHandsOwnershipOver() throws Exception {
         File dir = tmp.newFolder();
-        String untouched = new FakeDevicePolicy().state();
+        // As before, but for Android's lock screen: no release brings that back.
+        FakeDevicePolicy bare = new FakeDevicePolicy();
+        bare.keyguardDisabled = true;
+        String untouched = bare.state();
         FakeDevicePolicy policy = lockedAsOwner(dir);
         core.settings().set("lockdown.ownerTransferTarget", OLD_OWNER);
         policy.calls.clear();
@@ -977,7 +984,10 @@ public class LockdownCapabilityTest {
 
     @Test public void aTransferTheSystemRefusesIsReportedAndThePolicyStaysReleased() throws Exception {
         File dir = tmp.newFolder();
-        String untouched = new FakeDevicePolicy().state();
+        // As before, but for Android's lock screen: no release brings that back.
+        FakeDevicePolicy bare = new FakeDevicePolicy();
+        bare.keyguardDisabled = true;
+        String untouched = bare.state();
         FakeDevicePolicy policy = lockedAsOwner(dir);
         core.settings().set("lockdown.ownerTransferTarget", OLD_OWNER);
         policy.transferFails = new IllegalArgumentException("Provided new admin does not support transfer");
@@ -1008,7 +1018,10 @@ public class LockdownCapabilityTest {
         // What the admin receiver does when ownership is transferred to this app.
         File dir = tmp.newFolder();
         dev.daysidestation.dayside.api.OwnerHold.set(dir, "device ownership was transferred to this app");
-        String untouched = new FakeDevicePolicy().state();
+        // As before, but for Android's lock screen: no release brings that back.
+        FakeDevicePolicy bare = new FakeDevicePolicy();
+        bare.keyguardDisabled = true;
+        String untouched = bare.state();
         FakeDevicePolicy policy = lockedAsOwner(dir);
         for (int i = 1; i <= 6; i++) cap.tick(3_000_000 + i * 1_000L);
         assertEquals(untouched, policy.state());

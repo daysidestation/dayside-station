@@ -493,12 +493,15 @@ missing; and every write is forced to disk before it replaces the file.
 **Releasing and moving device ownership.** Where this app is device owner:
 
 - `POST /device-owner/release` (the `device-owner` capability's route, which calls
-  lockdown as one of its owner-policy holders) undoes every policy owner mode sets: the
+  lockdown as one of its owner-policy holders) undoes the policies owner mode sets: the
   persistent preferred HOME, the lock-task packages and features, the status-bar
-  and keyguard policies, the four user restrictions and every package in
+  policy, the four user restrictions and every package in
   `lockdown.ownerHidePackages`. A test over a recording stand-in for
   `DevicePolicyManager` shows the state after apply and release equals the state
-  before. It also sets an **owner hold**: a marker beside the payload's state that
+  before, but for the keyguard. **Android's lock screen stays off for good**: this app turns it
+  off at every start where it is device owner, in either mode and under a hold, and
+  no release turns it back on. Android ignores that while a PIN or pattern is set; the
+  page then shows over it (`webview.showWhenLocked`). It also sets an **owner hold**: a marker beside the payload's state that
   survives restarts, payload swaps and a settings reset. While it exists this app
   reports `mode: app` and applies no owner policy, though it is still the owner.
   `POST /device-owner/resume` clears it, and lockdown applies its policy again if the
@@ -508,7 +511,7 @@ missing; and every write is forced to disk before it replaces the file.
   relock.
 - The lifeline's `POST /owner/release` is for a payload that is broken. The shell
   does the minimum itself, with no payload: it sets the hold, clears the home
-  preference and the lock-task packages, enables the status bar and the keyguard,
+  preference and the lock-task packages, enables the status bar,
   and asks the kiosk Activity to leave lock task. Restrictions and hidden packages
   are the payload's to undo.
 - `POST /lockdown/owner/transfer` hands ownership to another admin with

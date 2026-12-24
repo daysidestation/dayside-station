@@ -230,7 +230,6 @@ public class ShellService extends Service implements ShellServer.Host {
             @Override public void clearPreferredHome() { dpm.clearPackagePersistentPreferredActivities(admin, getPackageName()); }
             @Override public void clearLockTaskPackages() { dpm.setLockTaskPackages(admin, new String[0]); }
             @Override public void enableStatusBar() { dpm.setStatusBarDisabled(admin, false); }
-            @Override public void enableKeyguard() { dpm.setKeyguardDisabled(admin, false); }
             @Override public boolean hasNativeHome() { return BuildConfig.NATIVE_HOME; }
             @Override public void disableHomeAlias() {
                 getPackageManager().setComponentEnabledSetting(

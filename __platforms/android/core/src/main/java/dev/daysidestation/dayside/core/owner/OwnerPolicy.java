@@ -62,6 +62,21 @@ public final class OwnerPolicy {
     }
 
     /**
+     * Turn Android's lock screen off, in any lockdown mode. Returns null when done or when
+     * this app is not device owner. Android ignores it while a PIN or pattern is set; the
+     * kiosk window then shows over the lock screen (webview.showWhenLocked).
+     */
+    public String keyguardOff() {
+        if (!isOwner()) return null;
+        try {
+            dpm.setKeyguardDisabled(true);
+            return null;
+        } catch (Exception e) {
+            return e.getClass().getSimpleName() + ": " + e.getMessage();
+        }
+    }
+
+    /**
      * For an unlock window: leave lock task available to nothing and give the status bar
      * back, so the device can be worked on. Restrictions, hidden packages and the home
      * preference stay; the relock puts lock task and the status bar policy back.
@@ -81,10 +96,10 @@ public final class OwnerPolicy {
     public static final int LOCK_TASK_FEATURES_DEFAULT = 16;
 
     /**
-     * Undo everything apply() sets, so the device is as it was before this app held
-     * it: the persistent preferred HOME (without this the device would keep resolving
+     * Undo what apply() sets, except the keyguard: a kiosk never shows Android's lock
+     * screen, locked or released. Undone: the persistent preferred HOME (without this the device would keep resolving
      * Home to this app whatever was chosen later, and after an uninstall to nothing),
-     * the lock-task packages and features, the keyguard and status-bar policies, the
+     * the lock-task packages and features, the status-bar policy, the
      * four user restrictions and every hidden package. Each step is tried even when
      * one before it failed. Returns null when all of them were done, else what failed.
      *
@@ -96,21 +111,11 @@ public final class OwnerPolicy {
 
     /** As above, clearing the user restrictions named. */
     public String release(List<String> restrictions, List<String> hidePackages) {
-        return release(restrictions, hidePackages, false);
-    }
-
-    /**
-     * As above. {@code keyguardStaysOff}: leave the keyguard disabled, for a device whose
-     * home replaces Android's lock screen (the native home), where a release must not bring
-     * back a swipe or PIN screen.
-     */
-    public String release(List<String> restrictions, List<String> hidePackages, boolean keyguardStaysOff) {
         if (!isOwner()) return "not device owner";
         StringBuilder failed = new StringBuilder();
         step(failed, "clear the home preference", () -> dpm.clearPersistentPreferredActivities(ownPackage));
         step(failed, "clear the lock-task packages", () -> dpm.setLockTaskPackages(new String[0]));
         if (dpm.sdk() >= 28) step(failed, "reset the lock-task features", () -> dpm.setLockTaskFeatures(LOCK_TASK_FEATURES_DEFAULT));
-        if (!keyguardStaysOff) step(failed, "enable the keyguard", () -> dpm.setKeyguardDisabled(false));
         step(failed, "enable the status bar", () -> dpm.setStatusBarDisabled(false));
         for (final String r : restrictions) step(failed, "clear " + r, () -> dpm.clearUserRestriction(r));
         for (final String p : hidePackages) step(failed, "show " + p, () -> dpm.setApplicationHidden(p, false));
