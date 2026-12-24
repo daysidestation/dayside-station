@@ -6,8 +6,8 @@
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"http.director","channel":"http","operation":"GET /api/v1/admin/director/moments","variant":"","operationId":"admin.director.moments.get"},
-      {"surfaceId":"http.director","channel":"http","operation":"GET /api/v1/admin/director/status","variant":"","operationId":"admin.director.status.get"},
       {"surfaceId":"http.director","channel":"http","operation":"HEAD /api/v1/admin/director/moments","variant":"","operationId":"admin.director.moments.head"},
+      {"surfaceId":"http.director","channel":"http","operation":"GET /api/v1/admin/director/status","variant":"","operationId":"admin.director.status.get"},
       {"surfaceId":"http.director","channel":"http","operation":"HEAD /api/v1/admin/director/status","variant":"","operationId":"admin.director.status.head"}
     ],
     "sensitive": true,
