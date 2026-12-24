@@ -68,6 +68,10 @@ Then start the container and sign in as `olive` after setting a password for tha
 
 To film or show something more than once, start from a named moment. Each time, the demo gets a whole new household at the same point of the same story, dated from now.
 
+In the demo's Admin, open **Director** (`/admin/director`), choose a moment and press Start. The page follows the start through the restart, then shows what to do next and an Open button. Only a household administrator can use it, and only the demo household has it. Starting is off while a recording take is open.
+
+The same from a terminal:
+
 ```bash
 docker exec dayside-demo demo-moment list
 docker exec dayside-demo demo-moment start popeye-one-ride-short
@@ -81,6 +85,8 @@ docker exec dayside-demo demo-moment start popeye-one-ride-short
 - **If something is missing, nothing changes.** The command says why: the paused episode needs ffmpeg, a filmed take has to be ended and handed back first, and a demo with separate household accounts (Identity & Access) cannot be retaken yet.
 - **Popeye's ride starts on Monday at a quarter to nine.** Before that he has not ridden this week. On other days it always works.
 - **If the container stops half way**, the next start finishes the move before the server runs.
+
+How the last start went is in `data/.demo-retake/last-start.json`, whichever way it was started. That folder stays in place when the household is replaced. If the command is killed, the Director shows the start as stopped.
 
 The moments are written in [moments.yml](content/moments.yml). A new one can start from `new-household`, `established` or one of the stories there; a new kind of story also needs a check in [moments.mjs](../../../tools/config/demo/moments.mjs).
 

@@ -81,6 +81,7 @@
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/segments/edit","variant":"","operationId":"browser.admin.content.segments.edit"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/sheet-music","variant":"","operationId":"browser.admin.content.sheet.music"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/content/sheet-music/view/*","variant":"","operationId":"browser.admin.content.sheet.music.view.splat"},
+      {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/director","variant":"","operationId":"browser.admin.director"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/director/audio","variant":"","operationId":"browser.admin.director.audio"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy","variant":"","operationId":"browser.admin.economy"},
       {"owner":"frontend","surfaceId":"admin","channel":"spa","operation":"/admin/economy/corrections","variant":"","operationId":"browser.admin.economy.corrections"},
