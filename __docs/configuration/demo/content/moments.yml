@@ -61,9 +61,10 @@
 
 - id: saturday-jobs
   title: Saturday jobs
-  who: olive
-  open: /admin/economy/corrections
+  who: robin-hood
+  open: /app/bank/robin-hood
   next: >-
-    Under Agendas, Saturday Jobs says whose turn the kitchen floor is. Prepare 2 silver
-    for them with "Kitchen floor" as the reason, then approve it.
+    Under "Today's jobs", tap "I did it" next to Wash the pots. It now waits for a
+    grown-up. Then open /admin/economy/waiting and press Approve next to Wash the pots.
+    Robin Hood's silver goes up by 2, once. (Mickey's job on that page was already waiting.)
   start: jobs

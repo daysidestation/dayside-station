@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { reduceSession } from '../../../__app_modules/learning/school/server/domain/sessions/sessionEvents.mjs';
+import { choreRef } from '../../../__app_modules/money/economy/server/domain/market/chores.mjs';
 import { practiceKeyOfScore } from '../../../__app_modules/learning/piano/portable/music/practiceKey.mjs';
 import { readContent } from './content.mjs';
 import { PEOPLE } from './household/people.mjs';
@@ -69,11 +70,16 @@ function episode({ dataDir, mediaDir }) {
   return { facts, ready: same(facts, ['finished', 'paused', 'new']), otherwise: 'Slow Seasons could not be made, so there is nothing to go on with.' };
 }
 
-function jobs({ dataDir }) {
-  const file = path.join(dataDir, 'household/agendas/saturday-jobs.yml');
-  const agenda = fs.existsSync(file) ? readYaml(file) : null;
-  const facts = { status: agenda?.status, jobs: agenda?.sections[0].items, bank: fs.existsSync(path.join(dataDir, 'household/apps/economy/market/balances.yml')) };
-  return { facts, ready: facts.status === 'active' && facts.jobs.includes('kitchen') && facts.bank, otherwise: 'The Saturday jobs or the bank could not be made.' };
+/** Robin Hood's daily job is still to do, and one job of somebody else already waits. */
+function jobs({ dataDir, today }) {
+  const read = (relative) => { const file = path.join(dataDir, 'household', relative); return fs.existsSync(file) ? readYaml(file) : null; };
+  const chore = read('economy/config.yml')?.market.chores?.find(({ id, days }) => id === 'wash-pots' && !days);
+  const records = Object.values(read('apps/economy/market/state/approvals.yml') ?? {});
+  const facts = {
+    job: chore?.title, state: records.find(({ id }) => id === choreRef('wash-pots', PEOPLE.giver, today))?.state ?? 'to-do',
+    waiting: records.filter(({ state }) => state === 'pending').map(({ title }) => title),
+  };
+  return { facts, ready: Boolean(facts.job) && facts.state === 'to-do' && facts.waiting.length === 1, otherwise: 'Today\'s jobs could not be made.' };
 }
 
 const nothingToCheck = () => ({ facts: {}, ready: true });

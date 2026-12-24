@@ -1,13 +1,13 @@
 # How coins are earned and used over a week. What the store sells and what it
 # costs is in store.yml. A chance of 0.75 means three days in four.
 
-# When things happen. Lessons are on weekdays, "friday" on Friday, the next four
+# When things happen. Lessons are on school days, "friday" on Friday, the next four
 # on Saturday, and everything from "interest" down on Sunday.
 times:
   reserve: "07:00" # once, on the first day
-  morning: "08:00"
-  lessons: "15:45"
-  evening: "18:45"
+  morning: "07:40" # yesterday's jobs are approved, and the cat is fed
+  lessons: "15:45" # when the day's School work is paid
+  chores: "18:45" # when the other jobs are done
   friday: "19:00"
   toast: "19:00"
   gift: "19:05"
@@ -18,48 +18,17 @@ times:
   week-close: "23:00"
   expiry: "23:01"
 
+# The jobs themselves are in store.yml. A parent approves the day's jobs the next
+# morning, so "waiting" is always waiting for a yes, and today's others are still to do.
 chores:
-  morning:
-    - Fed the cat
-    - Made the bed
-    - Emptied the dishwasher
-    - Watered the porch plants
-    - Took out the bins
-  evening:
-    - Set the table
-    - Washed the pots
-    - Swept the kitchen
-    - Folded the towels
-    - Raked the leaves
-    - Tidied the bookshelf
-  little: # for the youngest, in the evening
-    - Put the blocks away
-    - Matched the socks
-    - Wiped up the honey
-    - Helped set the table
+  waiting: feed-cat # done every morning
 
-# Silver for one chore.
-chore_pay: { morning: 1, evening: 2, little: 1 }
-
-# How likely each person is to do a chore, and the lessons they are paid for.
-lesson_chance: 0.88
+# How likely each person is to do one of their other jobs. School work, workouts
+# and games are paid by the earning rules in store.yml, for what is really there.
 people:
-  robin-hood:
-    morning_chance: 0.75
-    evening_chance: 0.7
-    lessons:
-      - { note: Finished the day's lessons, silver: 3 }
-      - { note: Archery practice log, silver: 1 }
-  mickey:
-    morning_chance: 0.7
-    evening_chance: 0.6
-    lessons:
-      - { note: Finished the day's lessons, silver: 2 }
-      - { note: Piano practice, silver: 2 }
-  winnie:
-    morning_chance: 0
-    evening_chance: 0.55
-    lessons: []
+  robin-hood: { chore_chance: 0.8 }
+  mickey: { chore_chance: 0.75 }
+  winnie: { chore_chance: 0.6 }
 
 # What the giver buys on Friday: usually the first, sometimes the second.
 friday_treat: { usually: game-time-20, sometimes: pick-the-film, chance_of_sometimes: 0.3 }
