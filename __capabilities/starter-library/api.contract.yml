@@ -14,7 +14,6 @@ operationGroups:
     variant: ""
     action: "starter-library.read"
     access: "protected"
-    installed: "when-configured"
     registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "starter-library.read.response"}
     http:
       description: "List installed library items."
@@ -30,7 +29,6 @@ operationGroups:
     variant: ""
     action: "starter-library.read"
     access: "protected"
-    installed: "when-configured"
     registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "starter-library.read.response"}
     http:
       description: "List installed library items."
