@@ -12,6 +12,7 @@ import { createHealthServices } from '../../../__app_modules/wellness/health/ser
 import { createHealthBudget } from '../../../__app_modules/wellness/health/server/composition/budget.mjs';
 import { YamlMealTemplateDatastore } from '../../../__app_modules/wellness/health/server/adapters/persistence/yaml/YamlMealTemplateDatastore.mjs';
 import { YamlMedicalReadingsDatastore } from '../../../__app_modules/wellness/health/server/adapters/persistence/yaml/YamlMedicalReadingsDatastore.mjs';
+import { IconManifestStore } from '../../../__app_modules/wellness/health/server/adapters/persistence/IconManifestStore.mjs';
 import { YamlObservationStore } from '../../../__app_modules/wellness/health/server/adapters/persistence/yaml/YamlObservationStore.mjs';
 import { MedicalReadingsService } from '../../../__app_modules/wellness/health/server/application/health/MedicalReadingsService.mjs';
 
@@ -173,6 +174,25 @@ describe('the demo Health data', () => {
     expect(between.meals).toContain('evening');
     expect((await look(TODAY)).complete).toBe(true);
     expect((await look(later)).complete).toBe(false);
+  }, 60000);
+
+  it('has a picture for every food, served by the app', async () => {
+    const [home, mediaDir] = [path.join(work, 'icons'), path.join(work, 'icons-media')];
+    await seed(home, TODAY, { mediaDir });
+    const { nutriListStore, catalogService, dataService } = appFor(home);
+    const icons = new IconManifestStore({ dataService, mediaRoot: mediaDir, logger: noLog });
+    const rows = (await Promise.all(Object.values(PEOPLE).map((userId) => nutriListStore.findByDateRange(userId, shiftDate(TODAY, -HISTORY_DAYS), TODAY)))).flat();
+    const saved = await catalogService.getRecent(PEOPLE.planner, 50);
+    const wanted = new Set([...rows, ...saved].map((row) => row.icon));
+    expect(wanted.size).toBeGreaterThan(20);
+    for (const icon of wanted) expect((await icons.resolveRendered(icon))?.contentType, icon).toBe('image/png');
+    expect(icons.list().length).toBeGreaterThan(wanted.size); // and more for what visitors log
+
+    // The household's own list stays.
+    const manifest = path.join(home, 'household/apps/health/icon-manifest.yml');
+    fs.writeFileSync(manifest, 'icons: {}\n');
+    await seed(home, TODAY, { mediaDir });
+    expect(fs.readFileSync(manifest, 'utf8')).toBe('icons: {}\n');
   }, 60000);
 
   it('writes nothing on a dry run', async () => {
