@@ -76,7 +76,7 @@ it('admits only current station cookies with both exact grants for the mounted t
         }
         next();
       }, workloadResolver(registry, workloadScope));
-      app.use('/api/v1', roomAccess({ registry, stationOrigin, installationHousehold: householdId, scopedAuth: runtime, appRoutes }),
+      app.use('/api/v1', roomAccess({ registry, installationHousehold: householdId, scopedAuth: runtime, appRoutes }),
         permissionGate({ requireAdmission: true, appRoutes, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }),
         async (req, res, next) => {
           if (req.get('test-rewrite')) req.url = '/device/screen-a/mix';
@@ -100,7 +100,7 @@ it('admits only current station cookies with both exact grants for the mounted t
   await put().unset('Origin').expect(403);
   await put().set('X-Forwarded-Proto', 'http').expect(403);
   await put().set('Host', 'other.example').expect(403);
-  await put().unset('Cookie').expect(401);
+  await put().unset('Cookie').expect(403);
   await put().set('Cookie', good + '; ' + good).expect(401);
   await put().set('test-household', 'east').expect(401);
   await put().set('test-disabled', 'yes').expect(403);

@@ -18,8 +18,10 @@ public class StationSessionTest {
         verify.initVerify(pair.getPublic());
         verify.update(challenge.getBytes("UTF-8"));
         assertTrue(verify.verify(Base64.getDecoder().decode(StationSession.sign(identity,challenge,1000,pair.getPrivate()))));
+        // An administrator changed its areas: a new version of the same screen.
+        StationSession.sign(identity, challenge.replace("~2~","~3~"), 1000, pair.getPrivate());
         for (String bad : new String[]{challenge.replace("home","away"),challenge.replace("screen","other"),
-                challenge.replace("~2~","~3~"),challenge.replace("61000","999"),challenge.replace("61000","92000"),"unrelated"}) {
+                challenge.replace("~2~","~"),challenge.replace("~2~","~x~"),challenge.replace("61000","999"),challenge.replace("61000","92000"),"unrelated"}) {
             try { StationSession.sign(identity,bad,1000,pair.getPrivate()); fail(); }
             catch (SecurityException expected) {}
         }

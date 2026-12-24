@@ -28,8 +28,8 @@ beforeEach(() => {
   app = express();
   app.set('trust proxy', 'loopback');
   app.use(express.json(), (req, _res, next) => { req.householdId = 'home'; req.user = user; req.roles = networkRoles; next(); });
-  app.use('/station', stationIngress(origin), stationRouter(ahead.registry));
-  app.use('/manage', workloadManagementRouter(ahead.registry, { ahead: true, identify: ahead.identify, stationOrigin: origin,
+  app.use('/station', stationIngress(), stationRouter(ahead.registry));
+  app.use('/manage', workloadManagementRouter(ahead.registry, { ahead: true, identify: ahead.identify,
     screensFor: () => [{ id: 'den', name: 'Den TV' }] }));
 });
 const station = (path, body, headers = {}) => request(app).post('/station/' + path)
@@ -55,7 +55,7 @@ it('pairs, changes and removes a screen while enforcement is off', async () => {
   const { body: session } = await (await den.open(credentialId));
   expect(await ahead.registry.verifyStation(session.credential, 'home')).toMatchObject({ id: 'den', kind: 'device' });
   const { body } = await manage('screens').expect(200);
-  expect(body).toMatchObject({ ahead: true, stationOrigin: origin, screens: [{ id: 'den', paired: true, version: 1, areas }] });
+  expect(body).toMatchObject({ ahead: true, screens: [{ id: 'den', paired: true, version: 1, areas }] });
   await manage('areas', { screenId: 'den', expectedVersion: 1, areas: [{ id: 'media', act: true }] }).expect(200);
   await manage('revoke', { credentialId, expectedVersion: 2 }).expect(200);
   expect(await den.open(credentialId)).toBeNull();
@@ -74,7 +74,7 @@ it('takes only a signed-in administrator, and never the house network alone', as
   await pair().expect(200);
 });
 
-it('manages no other credential, and pairs only at the screens\' own address', async () => {
+it('manages no other credential, and pairs only from its own page over HTTPS', async () => {
   for (const path of ['issue', 'rotate', 'metadata', 'bindOwner']) await manage(path, { credentialId: 'x' }).expect(404);
   await station('pair', { publicKey: 'x' }, { Host: 'home.example' }).expect(403);
   await station('pair', { publicKey: 'x' }, { 'X-Forwarded-Proto': 'http' }).expect(403);

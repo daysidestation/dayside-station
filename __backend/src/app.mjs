@@ -413,6 +413,7 @@ import { ContentAccessService } from "../../__capabilities/content-catalog/serve
 import { DataServiceAuthAccountRepository } from '#adapters/auth/DataServiceAuthAccountRepository.mjs';
 import { YamlSetupClaimStore } from '#adapters/auth/YamlSetupClaimStore.mjs';
 import { SetupClaims } from '#apps/auth/SetupClaims.mjs';
+import { pairableScreens } from '#apps/auth/sharedScreen.mjs';
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
@@ -916,12 +917,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       runAuthorized: scopedAuthRuntime.accessService.runAuthorized.bind(scopedAuthRuntime.accessService),
       record: body => contentServices.recordPlaybackProgress.execute(body),
     }));
-    app.use('/api/v1/device/station', stationIngress(authConfig?.station_origin), stationRouter(workloads));
+    app.use('/api/v1/device/station', stationIngress(), stationRouter(workloads));
     app.use('/api/v1', markHttpMiddleware(workloadResolver(workloads, workloadScope)), markHttpMiddleware(installedDispatch({
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
     })));
   } else if (pairAhead) {
-    app.use('/api/v1/device/station', stationIngress(authConfig?.station_origin), stationRouter(pairAhead.registry));
+    app.use('/api/v1/device/station', stationIngress(), stationRouter(pairAhead.registry));
   }
 
   // 2. networkTrustResolver assigns household roles for LAN requests
@@ -1005,7 +1006,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     }));
     app.use('/api/v1', roomAccess({
       activitySeats: createRoomActivities({ runtime: scopedAuthRuntime, dataService, dataDir: configService.getDataDir(), clock: installationClock.epoch }),
-      registry: workloads, scopedAuth: scopedAuthRuntime, stationOrigin: authConfig?.station_origin,
+      registry: workloads, scopedAuth: scopedAuthRuntime,
       installationHousehold: configService.getDefaultHouseholdId(), appRoutes: authConfig?.app_routes,
     }));
     app.use('/api/v1', sensitiveBrowserAccess({
@@ -5915,10 +5916,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (workloads || pairAhead) {
     v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads ?? pairAhead.registry, {
       ...(pairAhead && { ahead: true, identify: pairAhead.identify }),
-      stationOrigin: authConfig?.station_origin ?? null,
-      screensFor: hid => Object.entries(configService.getHouseholdDevices(hid)?.devices ?? {})
-        .filter(([, row]) => (row?.content_control || row?.fleet === true) && !['phone', 'speaker'].includes(row.type))
-        .map(([id, row]) => ({ id, name: row.label ?? row.name ?? id })),
+      screensFor: hid => pairableScreens(configService.getHouseholdDevices(hid)),
     }));
   }
   if (scopedAuthRuntime) {
@@ -6348,7 +6346,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   registerWarningMode?.({
     configService, dataService, eventBus, clock: installationClock.epoch, appRoutes: authConfig?.app_routes,
     releasePinned: rollout.required,
-    stations: pairAhead && { registry: pairAhead.registry, stationOrigin: authConfig?.station_origin },
+    stations: pairAhead && { registry: pairAhead.registry },
     signedIn(headers) {
       const req = { headers, householdId: configService.getDefaultHouseholdId() };
       resolveToken(req, null, () => {});

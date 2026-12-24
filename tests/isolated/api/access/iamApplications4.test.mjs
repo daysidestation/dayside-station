@@ -17,7 +17,7 @@ it('Separate rooms and private controls', async () => {
   const registry = { verifyStation: vi.fn(async () => station) };
   const grant = id => station.grants = [{ action: 'room.view', scope: 'resource', resource: { type: 'app', id } }];
   app.use((req, res, next) => { Object.assign(req, { householdId: 'one', isLocal: true, deviceId: 'fleet:foreign', deviceIdSource: 'header' }); next(); });
-  app.use(roomAccess({ registry, stationOrigin: 'https://station.example', installationHousehold: 'one',
+  app.use(roomAccess({ registry, installationHousehold: 'one',
     scopedAuth: { routes: { enabledFor: () => true } } }));
   app.use(screenIdentityResolver({ isDeclaredScreen: () => true, scoped: () => true }));
   app.use('/screens', createScreensRouter({ screensQueryService: new ScreensQueryService({ screensRepository: {
@@ -52,7 +52,6 @@ it('Separate rooms and private controls', async () => {
     await request(app).get(path).set(headers).expect(403);
   }
   await request(app).post('/home-dashboard/toggle').set(headers).set('Origin', 'https://other.example').expect(403);
-  await request(app).get('/piano/display-config').set({ ...headers, Host: 'other.example' }).expect(403);
   registry.verifyStation.mockResolvedValue(null);
   await request(app).get('/piano/display-config').set(headers).expect(401);
   expect(effects).not.toHaveBeenCalled();
@@ -129,7 +128,7 @@ it('limits Piano to its own screen state and same-origin power operations', asyn
     override: vi.fn(() => ({ override: { state: 'off' } })), clearOverride: vi.fn(() => ({ ok: true })) };
   const fleetService = { state: vi.fn(() => ({ state: { content: { screenOn: true, private: true } } })) };
   app.use((req, res, next) => { req.householdId = 'one'; next(); },
-    roomAccess({ registry: { verifyStation: () => station }, stationOrigin: origin, installationHousehold: 'one',
+    roomAccess({ registry: { verifyStation: () => station }, installationHousehold: 'one',
       appRoutes, scopedAuth: { routes: { enabledFor: () => true } } }),
     sensitiveBrowserAccess({ appRoutes, installationHousehold: 'one',
       scopedAuth: { catalog, authorization: ports => createAuthorization({ catalog, ...ports }), routes: { enabledFor: () => true } },

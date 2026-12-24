@@ -39,7 +39,7 @@ function AreaChoice({ areas, value, onChange, disabled }) {
   </Stack>;
 }
 
-function ScreenForm({ screen, areas, stationOrigin, busy, onSubmit, onCancel }) {
+function ScreenForm({ screen, areas, busy, onSubmit, onCancel }) {
   const [chosen, setChosen] = useState(screen.areas);
   const [code, setCode] = useState('');
   const [pairing, setPairing] = useState(!screen.paired);
@@ -51,7 +51,7 @@ function ScreenForm({ screen, areas, stationOrigin, busy, onSubmit, onCancel }) 
   }}>
     <Title order={4}>{screen.name}</Title>
     {pairing && <>
-      <Text size="sm">On that screen, open <Text span ff="monospace" style={{ overflowWrap: 'anywhere' }}>{stationOrigin}/pair</Text></Text>
+      <Text size="sm">On that screen, open the address it normally uses with /pair at the end, such as <Text span ff="monospace" style={{ overflowWrap: 'anywhere' }}>{window.location.origin}/pair</Text></Text>
       <TextInput label="Code on the screen" placeholder="ABCD-EFGH" value={code} maxLength={12} autoComplete="off" spellCheck={false}
         disabled={busy} w={220} styles={{ input: { textTransform: 'uppercase', fontFamily: 'monospace' } }}
         onChange={event => setCode(event.currentTarget.value)} />
@@ -103,7 +103,7 @@ export default function ScreensIndex() {
   if (state.status === 403) return <StateMessage title="Only an administrator can pair screens"
     detail="Sign in as the person who set up this station." />;
   if (!state.data) return <ErrorState error={new Error('The screens could not be loaded.')} onRetry={() => { setState({ loading: true }); void reload(); }} label="Screens" />;
-  const { screens, areas, stationOrigin, ahead } = state.data;
+  const { screens, areas, ahead } = state.data;
   const selected = screens.find(row => row.id === editing);
   return <Stack>
     <Title order={2}>Screens</Title>
@@ -111,11 +111,8 @@ export default function ScreensIndex() {
     {ahead && <Alert title="Pairing is optional for now">
       Every screen works without it until detailed access control is turned on. A screen paired before then keeps working on that day.
     </Alert>}
-    {!stationOrigin && <Alert color="yellow" title="Screens need their own web address first">
-      Set <code>station_origin</code> in the station's sign-in settings. Pairing works once that address opens this station.
-    </Alert>}
     {notice && <Alert role={notice.failed ? 'alert' : 'status'} color={notice.failed ? 'red' : 'green'}>{notice.text}</Alert>}
-    {selected && <SectionCard><ScreenForm key={selected.id + selected.version} screen={selected} areas={areas} stationOrigin={stationOrigin} busy={busy}
+    {selected && <SectionCard><ScreenForm key={selected.id + selected.version} screen={selected} areas={areas} busy={busy}
       onCancel={() => setEditing(null)}
       onSubmit={(name, body) => change(name, body, name === 'pair' ? `${selected.name} is paired.`
         : `${selected.name} is updated. The screen follows within a minute.`)} /></SectionCard>}
@@ -128,7 +125,7 @@ export default function ScreensIndex() {
             <Table.Td><Badge variant="light" color={screen.paired ? 'green' : 'gray'}>{screen.paired ? 'Paired' : 'Not paired'}</Badge></Table.Td>
             <Table.Td>{screen.paired ? areaText(screen.areas) : ''}</Table.Td>
             <Table.Td><Group gap="xs" justify="flex-end">
-              <Button size="compact-sm" variant="light" disabled={busy || !stationOrigin} aria-label={`${screen.paired ? 'Change' : 'Pair'} ${screen.name}`}
+              <Button size="compact-sm" variant="light" disabled={busy} aria-label={`${screen.paired ? 'Change' : 'Pair'} ${screen.name}`}
                 onClick={() => { setNotice(null); setEditing(screen.id); }}>{screen.paired ? 'Change' : 'Pair'}</Button>
               {screen.paired && <Button size="compact-sm" variant="subtle" color="red" disabled={busy} aria-label={`Remove ${screen.name}`}
                 onClick={() => setRemoving(screen)}>Remove</Button>}

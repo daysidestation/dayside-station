@@ -8,12 +8,36 @@ screens work with no pairing. Pair them anyway, before you turn it on: a pairing
 early opens nothing new, and keeps working on the day enforcement starts.
 [Warning mode](warning-mode.md) then shows what each paired screen would lose.
 
-## Pair a screen
+## Pair screens you reach over ADB or SSH
 
-Screens need their own web address, so that a screen's session never mixes with a
-person's sign-in. Point one extra HTTPS name at the station and set it as `station_origin`
-in the server's sign-in settings, for example `https://screens.example.com`. If the station's
-`domains.yml` maps addresses to households, add this name there too, or it answers 404.
+Nobody has to touch these screens. List them once in a private file, outside the repository:
+
+```yaml
+server: [ssh, server.example, docker, exec, dayside-station]  # how to run a command where the server runs
+screens:
+  den-tv: { adb: "192.0.2.4:5555", package: com.example.screen, areas: "media,home:use" }
+  garage: { ssh: garage.example, areas: "fitness:use,media" }
+```
+
+Then run `node tools/cli/pair-screens.cli.mjs fleet.yml`. Name screens after the file to pair
+only those. A screen that already works is skipped, so run it again after any install.
+
+- Names are the device ids under Devices. `:use` lets people operate an area as well as see it.
+- Each screen makes its own private key and keeps it. Only the public half is read over ADB
+  or SSH and registered with `tools/cli/screen-key.cli.mjs` on the server.
+- A screen that was wiped keeps its areas. Leave `areas` out, or use `--again` to change them.
+- Restart or reload the screen's page afterwards, so it loads as a paired screen.
+
+This needs our Android app with an HTTPS start page, or the [Linux terminal](../../../__platforms/linux/terminal/README.md).
+Install a version that has it first. For any other browser, use the code below.
+
+Whoever can run a command on the server, and reach a screen this way, can pair it. That is
+also true of everything else on both, so protect those two logins.
+
+## Pair a screen with a code
+
+Pair a screen at the HTTPS address it normally opens. The pairing belongs to that address:
+a screen that moves to another one is paired again.
 
 1. On the screen, open `/pair` at that address. It shows an eight-letter code.
    Add `?next=/screen/den` to go straight to a page once it is paired.
@@ -33,6 +57,10 @@ the TVs, tablets and computers under Devices, without phones and speakers.
 | Stop it | **Remove**. It stops at once and can be paired again. |
 
 Clearing the browser's site data also removes the pairing. Pair the screen again.
+
+Someone can sign in on a paired screen. Until they sign out, the page is theirs: it opens
+what their account may open and nothing by right of the screen. After that it is the
+screen's again.
 
 The browser makes a private key that cannot be copied out and asks with the public half.
 Approval ties that key to the screen. The page then signs a fresh challenge each minute for

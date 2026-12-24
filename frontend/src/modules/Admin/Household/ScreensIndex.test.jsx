@@ -12,7 +12,7 @@ let list, status;
 const calls = name => daysideApiResponse.mock.calls.filter(([path]) => path.endsWith('/' + name)).map(([, init]) => init.data);
 
 beforeEach(() => {
-  list = { stationOrigin: 'https://station.example', areas: ['media', 'home', 'fitness'], screens: [den, hall] };
+  list = { areas: ['media', 'home', 'fitness'], screens: [den, hall] };
   status = 200;
   daysideApiResponse.mockReset().mockImplementation(async path => {
     const code = path.endsWith('/screens') ? 200 : status;
@@ -25,7 +25,7 @@ it('pairs a screen with the code it shows and the chosen areas', async () => {
   show();
   fireEvent.click(await screen.findByRole('button', { name: 'Pair Den TV' }));
   const form = screen.getByRole('form', { name: 'Den TV' });
-  expect(form.textContent).toContain('https://station.example/pair');
+  expect(form.textContent).toContain(window.location.origin + '/pair');
   const submit = within(form).getByRole('button', { name: 'Pair screen' });
   fireEvent.change(within(form).getByLabelText('Code on the screen'), { target: { value: 'abcd-efgh' } });
   expect(submit.disabled).toBe(true);
@@ -73,9 +73,8 @@ it('can pair before detailed access control is on, and says so', async () => {
   await screen.findByText(/Only a signed-in administrator/);
 });
 
-it('explains when the station has no address for screens', async () => {
-  list = { ...list, stationOrigin: null };
+it('names the page to open on the screen', async () => {
   show();
-  await screen.findByText('Screens need their own web address first');
-  expect(screen.getByRole('button', { name: 'Pair Den TV' }).disabled).toBe(true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Pair Den TV' }));
+  expect(screen.getByText(window.location.origin + '/pair')).toBeTruthy();
 });

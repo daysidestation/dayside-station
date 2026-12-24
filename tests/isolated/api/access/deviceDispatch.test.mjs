@@ -228,7 +228,7 @@ it('keeps station projections narrow and rechecks exact targets and grants after
       app.set('trust proxy', 'loopback');
       const appRoutes = { piano: ['piano/*'], admin: ['device/*'] };
       app.use('/api/v1', (req, _res, next) => { current = station; req.householdId = 'home'; next(); },
-        roomAccess({ registry, stationOrigin: 'https://station.example', installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
+        roomAccess({ registry, installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
         permissionGate({ requireAdmission: true, appRoutes,
           inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }),
         async (req, res, next) => {
@@ -286,7 +286,7 @@ it('takes a paired screen\'s own report with no household grant, and nobody else
         req.householdId = 'home';
         req.activityRollout = { canPublish: () => true };
         next();
-      }, roomAccess({ registry, stationOrigin: 'https://station.example', installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
+      }, roomAccess({ registry, installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
       permissionGate({ requireAdmission: true, appRoutes, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
       app.use('/api/v1/device', createDeviceRouter({ activityService }));
       return app;

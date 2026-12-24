@@ -382,7 +382,7 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
       }
     },
     beforeGate(app, { registry, runtime, appRoutes }) {
-      app.use('/api/v1', roomAccess({ registry, stationOrigin, installationHousehold: 'home', scopedAuth: runtime, appRoutes, activitySeats }));
+      app.use('/api/v1', roomAccess({ registry, installationHousehold: 'home', scopedAuth: runtime, appRoutes, activitySeats }));
     },
     mount(app) {
       app.use('/api/v1/device', createDeviceRouter({ fleetService, presenceService, sessionService, screenService, dispatchService,
@@ -469,7 +469,8 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   await seat('fitness', partial).expect(403);
   await seat('fitness', roomOnly).expect(403);
   await seat('fitness').set('Origin', 'https://foreign.example').expect(403);
-  await seat('fitness').set('as', 'adult').expect(403);
+  // Someone signed in on the screen is not the screen, and nothing else serves a seat.
+  await seat('fitness').set('as', 'adult').expect(503);
   expect(issue).not.toHaveBeenCalled();
   for (const app of ['piano', 'fitness', 'school']) {
     const res = await seat(app).expect(200);
@@ -1027,7 +1028,7 @@ it('keeps secure station ingress and one-use claim and key proof authoritative a
   const original = await repository.read('home', 'fixture-station');
   const wrongTarget = await send('redeem', redeem, { household: 'other' }).expect(401);
   verify('redeem', wrongTarget);
-  for (const options of [{ secure: false }, { host: 'wrong.example' }, { origin: 'https://foreign.example' }]) {
+  for (const options of [{ secure: false }, { origin: 'https://foreign.example' }]) {
     verify('redeem', await send('redeem', redeem, options).expect(403));
   }
   verify('redeem', await send('redeem', { claim, publicKey: 'invalid' }).expect(401));
@@ -1053,13 +1054,13 @@ it('keeps secure station ingress and one-use claim and key proof authoritative a
   const missing = await send('challenge', { credentialId: 'unknown' }).expect(401);
   verify('challenge', missing);
   await send('challenge', { credentialId: 'fixture-station' }, { household: 'other' }).expect(401);
-  for (const options of [{ secure: false }, { host: 'wrong.example' }, { origin: 'https://foreign.example' }]) {
+  for (const options of [{ secure: false }, { origin: 'https://foreign.example' }]) {
     verify('challenge', await send('challenge', { credentialId: 'fixture-station' }, options).expect(403));
   }
   const cross = await challengeFor('fixture-station', {});
   await send('session', { challenge: cross, signature: signature(cross) }, { household: 'other' }).expect(401);
   const body = { challenge: cross, signature: signature(cross) };
-  for (const options of [{ secure: false }, { host: 'wrong.example' }, { origin: 'https://foreign.example' }]) {
+  for (const options of [{ secure: false }, { origin: 'https://foreign.example' }]) {
     verify('session', await send('session', body, options).expect(403));
   }
   const accepted = await send('session', body).expect(200);
@@ -1080,7 +1081,7 @@ it('keeps secure station ingress and one-use claim and key proof authoritative a
   // Pairing by code: asking grants nothing until an administrator approves.
   const screenKey = { publicKey: otherKey.publicKey.export({ type: 'spki', format: 'der' }).toString('base64') };
   verify('pair', await send('pair', { publicKey: 'invalid' }).expect(401));
-  for (const options of [{ secure: false }, { host: 'wrong.example' }, { origin: 'https://foreign.example' }]) {
+  for (const options of [{ secure: false }, { origin: 'https://foreign.example' }]) {
     verify('pair', await send('pair', screenKey, options).expect(403));
   }
   const asked = await send('pair', screenKey).expect(200);

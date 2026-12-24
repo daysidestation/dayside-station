@@ -7,7 +7,7 @@ import { resolveScope } from '#domains/access/services/HouseholdResolution.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { runWithRequestContext } from '#system/runtime/requestContext.mjs';
 import { personalAccess } from '#api/middleware/personalAccess.mjs';
-import { roomAccess, roomOperation } from '#api/middleware/screenIdentityResolver.mjs';
+import { isSignInPath, roomAccess, roomOperation } from '#api/middleware/screenIdentityResolver.mjs';
 import { isAdminPath } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { readService } from '#api/middleware/serviceAccess.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
@@ -126,11 +126,10 @@ function answerSheet() {
 
 export function createJudge({ runtime, rules, appRoutes, serviceFor = async () => null, stations = null }) {
   const { primary } = runtime;
-  const { stationOrigin, registry } = stations ?? {};
-  const asScreen = stationOrigin && roomAccess({ registry, stationOrigin, scopedAuth: runtime, installationHousehold: primary, appRoutes });
-  const stationHost = stationOrigin && new URL(stationOrigin).host;
+  const { registry } = stations ?? {};
+  const asScreen = registry && roomAccess({ registry, scopedAuth: runtime, installationHousehold: primary, appRoutes });
   const sessionOf = req => /(?:^|;)\s*__Host-dayside_station=([^;\s]+)/.exec(req.get('Cookie') ?? '')?.[1] ?? null;
-  const fromScreen = req => stationHost && (req.get('Host')?.toLowerCase() === stationHost || sessionOf(req) !== null);
+  const pairedScreen = req => registry && sessionOf(req) ? registry.verifyStation(sessionOf(req), primary) : null;
   const personal = personalAccess({ scopedAuth: runtime, sessionCurrent: () => true, appRoutes });
 
   // A copy the checks may write on. Its own headers and address, everything else read through.
@@ -195,14 +194,14 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
       return service.calls.some(call => call.operation === operation) ? { ...known, effect: 'allow' }
         : { ...known, effect: 'refuse', reason: 'not_on_the_service_list' };
     }
-    // The screens' own address answers only a paired screen, and only for its areas.
-    if (fromScreen(copy) && !/^\/device\/station\//.test(copy.path)) {
+    // A paired screen opens its areas and nothing else.
+    // Someone signed in on a screen is judged as themselves.
+    const paired = req.user?.sub ? null : await pairedScreen(copy);
+    if (paired && !isSignInPath(copy.path) && !/^\/device\/station\//.test(copy.path)) {
       const door = await passes((res, next) => asScreen(copy, res, next));
-      // A refused screen is not named on the request, and its name is what the reader needs.
-      const paired = await registry.verifyStation(sessionOf(copy), primary);
-      const known = { ...about, caller: 'screen', device: paired?.id ?? about.device };
+      const known = { ...about, caller: 'screen', device: paired.id };
       const refuse = reason => ({ ...known, effect: 'refuse', reason, screenArea: sharedScreenArea(row.mountedOperation ?? row.operation) });
-      if (door) return refuse(door >= 500 ? 'rules_unavailable' : door === 401 ? 'screen_not_paired' : 'not_open_to_this_screen');
+      if (door) return refuse(door >= 500 ? 'rules_unavailable' : 'not_open_to_this_screen');
       if (!rule) return { ...known, effect: 'allow' };
       if (rule.nativeContract || rule.deviceBinding === 'embedded' || rule.stationEffect || rule.stationActivity) return { ...known, effect: 'unchecked' };
       return await passes((res, next) => rules.authorize(rule, copy, res, next, () => next(), true)) ? refuse('not_open_to_this_screen')

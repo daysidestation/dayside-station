@@ -60,7 +60,7 @@ async function emulator() {
     mount: app => {
       app.set('trust proxy', 'loopback');
       // The installed screen gate. Its activity seat paths belong to another owner, so they are not mounted here.
-      const gate = roomAccess({ registry: { verifyStation: async token => token === 'station-fixture' ? station.current : null }, stationOrigin: origin, scopedAuth: { routes: { enabledFor: () => true } }, installationHousehold: 'home' });
+      const gate = roomAccess({ registry: { verifyStation: async token => token === 'station-fixture' ? station.current : null }, scopedAuth: { routes: { enabledFor: () => true } }, installationHousehold: 'home' });
       app.use('/api/v1', (req, res, next) => gate(req, res, next));
       app.use(base, createEmulatorRouter({ logger, emulatorResources: resources, checkpointService, effectService, publishBtPair, makeRequestId: () => 'pair-1',
         emulatorLibrary: new EmulatorLibraryService({ loadConfig: () => config, buildCatalog, resolveGameRules, logger }), romTickets: createRomTickets({ sign: text => createHmac('sha256', 'fixture').update(text).digest('base64url') }),

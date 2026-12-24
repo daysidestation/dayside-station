@@ -1,7 +1,7 @@
 // @vitest-environment node
 import express from 'express';
 import request from 'supertest';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { policyForHttp } from '#composition/access/routerPolicies.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
@@ -12,9 +12,9 @@ import { permissionGate } from '#api/middleware/permissionGate.mjs';
 const origin = 'https://station.example';
 const grant = (action, id) => ({ action, scope: 'resource', effect: 'allow', resource: { type: 'app', id } });
 const ran = vi.fn();
-let app, current, atHandler;
+let app, current, atHandler, person;
 
-const routes = ['GET /home/weather', 'GET /home/events', 'POST /home/ha/script/:scriptId', 'GET /home/keyboard{/:keyboard_id}', 'POST /home/ha/call',
+const routes = ['GET /home/weather', 'GET /auth/context', 'GET /home/events', 'POST /home/ha/script/:scriptId', 'GET /home/keyboard{/:keyboard_id}', 'POST /home/ha/call',
   'GET /finance/data/daytoday', 'GET /economy/users/:userId/bank', 'GET /lifelog/weight', 'GET /health/daily', 'GET /admin/apps',
   'GET /fitness/sessions/:sessionId', 'DELETE /fitness/sessions/:sessionId', 'GET /fitness/sessions/dates', 'POST /play/log', 'GET /list/:source{/*splat}',
   'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/:deviceId/off', 'PUT /device/:deviceId/mix', 'GET /device/:deviceId/on', 'POST /device/:deviceId/load',
@@ -26,6 +26,7 @@ const routes = ['GET /home/weather', 'GET /home/events', 'POST /home/ha/script/:
 beforeEach(async () => {
   ran.mockClear();
   atHandler = null;
+  person = null;
   current = { kind: 'device', householdId: 'home', id: 'den', credentialId: 'key', version: 1,
     grants: [grant('room.view', 'home'), grant('activity.record', 'home')] };
   const catalog = createFoundationActionCatalog();
@@ -38,13 +39,13 @@ beforeEach(async () => {
     assemble() {
       const server = express();
       server.set('trust proxy', 'loopback');
-      server.use('/api/v1', express.json(), (req, _res, next) => { req.householdId = 'home'; next(); },
-        roomAccess({ registry: { verifyStation: () => current }, stationOrigin: origin, installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
+      server.use('/api/v1', express.json(), (req, _res, next) => { req.householdId = 'home'; if (person) req.user = person; next(); },
+        roomAccess({ registry: { verifyStation: () => current }, installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
         permissionGate({ requireAdmission: true, appRoutes, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }),
         (_req, _res, next) => { atHandler?.(); next(); });
       for (const row of routes) {
         const [method, path] = row.split(' ');
-        server[method.toLowerCase()]('/api/v1' + path, (req, res) => { ran(row); res.json({ screen: req.screen.id }); });
+        server[method.toLowerCase()]('/api/v1' + path, (req, res) => { ran(row); res.json({ screen: req.screen?.id }); });
       }
       return server;
     } });
@@ -53,6 +54,7 @@ beforeEach(async () => {
 const call = (method, path, headers = {}) => request(app)[method]('/api/v1' + path).set({ Host: 'station.example',
   'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=synthetic', ...headers });
 const own = { Origin: origin };
+const refused = res => { if (![401, 403, 503].includes(res.status)) throw new Error(`${res.request.method} ${res.request.url} answered ${res.status} ${res.text}`); };
 
 it('shows the household on the wall, and nothing of one person', async () => {
   await call('get', '/home/weather').expect(200, { screen: 'den' });
@@ -109,6 +111,31 @@ it('lets a screen control itself, whatever its areas, and no other screen', asyn
   await call('post', '/system/reload', own).expect(403);
   await call('get', '/proxy/media/private/file.mp4').expect(403);
   expect(ran).not.toHaveBeenCalled();
+});
+
+describe('beside everyone else at the station\'s address', () => {
+  it('opens the same list at whatever name the station answers, and lets a person sign in', async () => {
+    await call('get', '/home/weather', { Host: 'house.example' }).expect(200, { screen: 'den' });
+    await call('post', '/home/ha/script/lamp', { Host: 'house.example', Origin: 'https://house.example' }).expect(200);
+    await call('post', '/home/ha/script/lamp', { Host: 'house.example', Origin: origin }).expect(403);
+    await call('get', '/auth/context').expect(200, {});
+  });
+
+  it('is nobody without a working pairing or over plain HTTP', async () => {
+    await call('get', '/home/weather', { 'X-Forwarded-Proto': 'http' }).expect(refused);
+    await call('get', '/home/weather', { Cookie: '' }).expect(refused);
+    await call('get', '/home/weather', { Cookie: '__Host-dayside_station=a; __Host-dayside_station=b' }).expect(refused);
+    current = null;
+    await call('get', '/home/weather').expect(refused);
+    expect(ran).not.toHaveBeenCalled();
+  });
+
+  it('gives a signed-in person nothing from the screen they sit at', async () => {
+    person = { sub: 'pat' };
+    await call('get', '/home/weather').expect(refused);
+    await call('post', '/home/ha/script/lamp', own).expect(refused);
+    expect(ran).not.toHaveBeenCalled();
+  });
 });
 
 it('stops a screen that was revoked, changed or re-paired after it was let in', async () => {

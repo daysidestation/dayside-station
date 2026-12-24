@@ -282,7 +282,7 @@ it('captures room seat mutations and preserves the station refusal and allowed e
   await post('/api/v1/piano/activity/seat').set('Cookie', cookie).unset('Origin').expect(403);
   await post('/api/v1/piano/activity/seat').set('Cookie', cookie).set('Origin', 'https://other.example').expect(403);
   await post('/api/v1/piano/activity/seat').set('Cookie', cookie + '; ' + cookie).expect(401);
-  await post('/api/v1/piano/activity/seat').set('Cookie', cookie).set('X-Forwarded-Proto', 'http').expect(403);
+  await post('/api/v1/piano/activity/seat').set('Cookie', cookie).set('X-Forwarded-Proto', 'http').expect(401);
   await post('/api/v1/piano/activity/seat/').set('Cookie', cookie).expect(403);
   await post('/api/v1/unknown/activity/seat').set('Cookie', cookie).expect(403);
   await post('/alias/piano/activity/seat').set('Cookie', cookie).expect(403);

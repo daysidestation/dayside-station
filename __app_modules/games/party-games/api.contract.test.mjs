@@ -43,7 +43,7 @@ async function gaming() {
   const fixture = await routerFixture({ owner: '__app_modules/games/party-games', count: 45, owned: row => row.operation.split(' ')[1].startsWith(base + '/'),
     mount: app => {
       app.set('trust proxy', 'loopback');
-      const gate = roomAccess({ registry: { verifyStation: async token => token === 'station-fixture' ? station.current : null }, stationOrigin: origin, scopedAuth: { routes: { enabledFor: () => true } }, installationHousehold: 'home' });
+      const gate = roomAccess({ registry: { verifyStation: async token => token === 'station-fixture' ? station.current : null }, scopedAuth: { routes: { enabledFor: () => true } }, installationHousehold: 'home' });
       app.use('/api/v1', (req, res, next) => gate(req, res, next));
       // The admin account stands for a game host. The host role is separate from the household grant.
       app.use((req, _res, next) => { if (req.user?.sub === 'admin') req.roles = ['gaming-host']; next(); });

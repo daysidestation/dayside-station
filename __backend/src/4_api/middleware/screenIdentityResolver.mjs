@@ -72,10 +72,11 @@ export function isStationIngress(handler) {
 }
 
 // Android's native challenge exchange sends no browser Origin.
-export function stationIngress(stationOrigin) {
+// Screens pair at whatever secure address the station answers on.
+export function stationIngress() {
   const handler = markHttpMiddleware((req, res, next) => {
-    if (!stationOrigin || !req.secure || 'https://' + req.get('Host')?.toLowerCase() !== stationOrigin
-        || (req.get('Origin') !== undefined && req.get('Origin') !== stationOrigin)) return res.sendStatus(403);
+    const here = 'https://' + req.get('Host')?.toLowerCase();
+    if (!req.secure || (req.get('Origin') !== undefined && req.get('Origin') !== here)) return res.sendStatus(403);
     return next();
   });
   stationIngressHandlers.add(handler);
@@ -83,6 +84,9 @@ export function stationIngress(stationOrigin) {
 }
 
 const stationRequests = new WeakMap();
+
+/** Where a person signs in, on a paired screen as anywhere else. */
+export const isSignInPath = path => /^\/auth(?:\/|$)/i.test(path);
 
 export function admittedStationRequest(req) {
   const admission = stationRequests.get(req);
@@ -143,17 +147,19 @@ export async function verifyStationContentTrim(req, action, resource) {
   return eligible() ? principal : null;
 }
 
-// The station host is dedicated. Even a valid person cookie cannot widen its API.
-export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth, installationHousehold, appRoutes = {} }) {
-  const origin = stationOrigin && new URL(stationOrigin);
-  if (origin && (origin.protocol !== 'https:' || origin.origin !== stationOrigin)) {
-    throw new Error('station_origin must be a canonical HTTPS origin');
-  }
+/**
+ * Lets a paired screen through to what its areas allow.
+ *
+ * Screens share the station's address with everyone else. Someone who signs in on a
+ * screen is then that person until they sign out, and a request is never both: a
+ * screen's cookie beside a person's sign-in counts for nothing.
+ */
+export function roomAccess({ activitySeats, registry, scopedAuth, installationHousehold, appRoutes = {} }) {
   const activities = ['piano', 'fitness', 'school'];
   const seatAction = 'activity.record';
-  const seats = origin ? activities.map(activity => ({
+  const seats = activities.map(activity => ({
     method: 'POST', path: `/${activity}/activity/seat`,
-  })) : [];
+  }));
   const catalog = scopedAuth.catalog;
   if (seats.length && typeof activitySeats?.issueRoomSeat === 'function' && catalog) {
     catalog.registerAction({
@@ -171,10 +177,20 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
     const { householdId } = req;
     const cookies = (req.get('Cookie') ?? '').split(';').map(s => s.trim())
       .filter(s => s.startsWith('__Host-dayside_station='));
-    const dedicated = origin && req.get('Host')?.toLowerCase() === origin.host;
-    let station;
+    const host = req.get('Host')?.toLowerCase();
+    const stationOrigin = 'https://' + host;
+    const isPerson = Boolean(req.user || req.authIdentity);
+    let station = null;
+    // Signing in is the one thing beyond a screen's areas, and works whatever its pairing.
+    if (cookies.length && req.secure && !isPerson && !isSignInPath(req.path) && scopedAuth.routes.enabledFor(req)) {
+      if (cookies.length === 1) station = await registry.verifyStation(cookies[0].split('=').slice(1).join('='), householdId);
+      if (station?.kind !== 'device' || station.householdId !== householdId) {
+        res.set('Cache-Control', 'private, no-store');
+        return res.sendStatus(401);
+      }
+    }
     const admit = (action = null, verifyActivity = null, verifyContentTrim = null, shared = null) => {
-      if (dedicated && req.screen) {
+      if (station && req.screen) {
         const screen = Object.freeze(req.screen);
         const { id, credentialId, version } = station;
         const current = async () => {
@@ -193,14 +209,9 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       admitScopedApplication(req, resolveRouteApp(req.path, appRoutes));
       return next();
     };
-    if (dedicated || cookies.length) {
+    if (station) {
       res.set('Cache-Control', 'private, no-store');
-      if (!dedicated || !req.secure || !scopedAuth.routes.enabledFor(req)
-        || (req.get('Origin') && req.get('Origin') !== stationOrigin)) return res.sendStatus(403);
-      if (cookies.length !== 1) return res.sendStatus(401);
-      station = await registry.verifyStation(cookies[0].split('=').slice(1).join('='), householdId);
-      if (!station || station.kind !== 'device' || station.householdId !== householdId) return res.sendStatus(401);
-      if (req.user || req.authIdentity) return res.sendStatus(403);
+      if (req.get('Origin') && req.get('Origin') !== stationOrigin) return res.sendStatus(403);
       const granted = id => station.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
         && g.resource.type === 'app' && g.resource.id === id);
       const activity = activityPath.exec(req.path)?.[1];
@@ -290,7 +301,7 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
         const operation = req.method + ' ' + req.path;
         if (operation === 'PUT ' + device + '/mix/content-trim') {
           const cookie = req.get('Cookie');
-          const currentOrigin = () => req.secure && req.get('Host')?.toLowerCase() === origin.host
+          const currentOrigin = () => req.secure && req.get('Host')?.toLowerCase() === host
             && req.get('Origin') === stationOrigin && req.get('Cookie') === cookie
             && scopedAuth.routes.enabledFor(req);
           if (!currentOrigin() || !station.credentialId) return res.sendStatus(403);
@@ -331,10 +342,10 @@ export function roomAccess({ activitySeats, registry, stationOrigin, scopedAuth,
       if (householdId === installationHousehold && req.get('Authorization') === undefined) {
         const { method, path } = req;
         // A picked name must be someone in this household. `guest` keeps no records.
-        const isPerson = person => person === 'guest' || (typeof person === 'string'
+        const isMember = person => person === 'guest' || (typeof person === 'string'
           && [scopedAuth.directory?.member(householdId, person), scopedAuth.directory?.storageOwner(householdId, person)].some(row => row?.active));
         const inputs = [req.query, req.body];
-        const matches = grants => sharedScreenMatches({ method, path, screenId: station.id, grants, inputs, isPerson });
+        const matches = grants => sharedScreenMatches({ method, path, screenId: station.id, grants, inputs, isPerson: isMember });
         const acts = matches(station.grants);
         const foreign = [req.query, req.body].some(data => [data?.hid, data?.household, data?.householdId, data?.homeId]
           .some(id => id !== undefined && id !== householdId));

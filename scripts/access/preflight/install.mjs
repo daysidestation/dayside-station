@@ -61,7 +61,6 @@ export async function install(root, { bridgePassword, ownerPassword, firstPort =
   appendFileSync(join(config, 'system.yml'), `\napp:\n  port: ${appPort}\n`);
   writeFileSync(join(config, 'domains.yml'), `domain_mapping:\n  default.test:${serverPort}: default\n  east.test:${serverPort}: east\n  default.test: default\n  east.test: east\n  station.test: default\n`);
   writeFileSync(join(config, 'auth.yml'), JSON.stringify({
-    ...(!bridgePassword && { station_origin: 'https://station.test' }),
     jwt: { secret: randomBytes(32).toString('hex'), issuer: 'dayside-station', expiry: '1h', algorithm: 'HS256' },
     iam: bridgePassword ? undefined : {
       factors: { enabled: true, directory: join(privateDir, 'factors'),

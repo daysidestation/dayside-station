@@ -8,6 +8,8 @@ One page, full screen, on a Linux display. It is our own window on a pinned Elec
 - **No way out:** the page can only go to its own site, at or below the start page's path. New windows, downloads, right-click, back-swipe, pinch zoom, developer tools and browser shortcuts are blocked. Desktop shortcuts such as Alt+F4 and Super never reach the desktop, because the [keyboard guard](../../../__docs/runbooks/fitness-keypad-remap.md) drops them first.
 - **Page access:** the start page's own site may use the camera, microphone, full screen and sound without asking. Every other site and permission is refused.
 - **Recovery:** if the page crashes, or `KIOSK_READY` has not matched for `KIOSK_TIMEOUT`, the window is made again. If the app itself stops, systemd starts it again.
+- **Sign-in:** a paired display signs itself in before the page opens. Its private key stays in `station.json` in the folder below.
+- **Finding the station:** with an HTTPS start page it needs no DNS and no internet. It tries the address that worked last, then `KIOSK_ADDRESS`, then DNS, then every address on its own home network. It accepts only a machine that holds the station's certificate, and remembers where it was. If the station moves, the display follows within about a minute. If only the internet route works, it uses that and keeps looking at home every ten minutes.
 - **Storage** is kept between starts in `~/.config/dayside-terminal`.
 
 It calls itself `DaysideTerminal/1` in its browser name. A Station that limits which browsers may save workouts needs that name in `session_write_whitelist`.
@@ -19,6 +21,7 @@ In `/etc/dayside/kiosk.env`:
 | Name | Meaning | Default |
 | --- | --- | --- |
 | `KIOSK_URL` | Start page | required |
+| `KIOSK_ADDRESS` | The station's address on the home network, for a first start with no DNS | none |
 | `KIOSK_SCALE` | Page scale, `1.4` for 140% | `1` |
 | `KIOSK_READY` | CSS selector that is on the page once it works | anything on the page |
 | `KIOSK_TIMEOUT` | Milliseconds without that selector before starting again | `30000` |
@@ -35,6 +38,7 @@ Over the socket `/run/dayside-kiosk/control.sock`, which only root and the devic
 | `POST /show` | Come to the front, or open again. The desktop and taskbar icon does this |
 | `POST /reload` | Load the page again from Station |
 | `POST /desktop` | Step aside to show the desktop; again to come back |
+| `POST /station/check`, `/station/offer`, `/station/accept` | Pair this display with Station. An installer [does this over SSH](../../../__docs/reference/iam/shared-screens.md). HTTPS start pages only |
 | `POST /close` | Unload the page and stay closed until `show`, `reload`, `desktop` or a restart |
 
 ```sh

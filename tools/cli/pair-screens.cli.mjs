@@ -1,0 +1,91 @@
+#!/usr/bin/env node
+/**
+ * Pairs screens this computer already reaches over ADB or SSH. No code, and nobody
+ * at the screen. Each screen makes its own key, and only the public half travels.
+ * __docs/reference/iam/shared-screens.md
+ */
+import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { parseArgs, promisify } from 'node:util';
+import { parse } from 'yaml';
+
+const usage = `Usage: pair-screens <fleet file> [screen...] [--again]
+--again pairs a screen that already works, for example to change its areas.`;
+const SAFE = { id: /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/, key: /^[A-Za-z0-9+/]{80,200}={0,2}$/, areas: /^[a-z-]+(:use)?(,[a-z-]+(:use)?)*$/,
+  package: /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/, host: /^[A-Za-z0-9][A-Za-z0-9_.@:-]*$/ };
+const check = (kind, value, what) => {
+  if (typeof value !== 'string' || !SAFE[kind].test(value)) throw new Error(`${what} is missing or not valid`);
+  return value;
+};
+
+// ADB and SSH both hand their arguments to a shell on the other side. Everything
+// that reaches one is checked against SAFE first.
+const overAdb = (run, { adb, package: name }) => {
+  const serial = check('host', adb, 'adb address'), app = check('package', name, 'package');
+  const send = async (action, extras = []) => {
+    const { stdout } = await run('adb', ['-s', serial, 'shell', 'am', 'broadcast', '-n', `${app}/dev.daysidestation.dayside.shell.PairControl`,
+      '-a', 'dayside.station.' + action, ...extras]);
+    return /result=1, data="([^"]*)"/.exec(stdout)?.[1] ?? null;
+  };
+  return {
+    works: async () => await send('CHECK') === 'paired',
+    offer: () => send('OFFER'),
+    accept: async ({ householdId, credentialId }) => await send('ACCEPT', ['--es', 'household', householdId, '--es', 'credential', credentialId]) === 'paired',
+  };
+};
+
+const overSsh = (run, { ssh, socket = '/run/dayside-kiosk/control.sock' }) => {
+  const host = check('host', ssh, 'ssh host');
+  if (!/^\/[A-Za-z0-9_./-]+$/.test(socket)) throw new Error('socket is not valid');
+  const send = async (action, body = {}) => {
+    const { stdout } = await run('ssh', [host, `curl -sf --max-time 30 --unix-socket ${socket} -d '${JSON.stringify(body)}' http://terminal/station/${action}`]);
+    return JSON.parse(stdout);
+  };
+  return {
+    works: async () => (await send('check')).paired,
+    offer: async () => (await send('offer')).publicKey,
+    accept: async granted => (await send('accept', granted)).paired,
+  };
+};
+
+export async function pairScreens({ fleet, only = [], again = false, run, log = () => {} }) {
+  const { server, screens = {} } = fleet ?? {};
+  if (!Array.isArray(server) || !server.length || !server.every(part => typeof part === 'string')) throw new Error('The fleet file needs a server command');
+  const unknown = only.filter(id => !Object.hasOwn(screens, id));
+  if (unknown.length) throw new Error(`Not in the fleet file: ${unknown.join(', ')}`);
+  const failed = [];
+  for (const id of only.length ? only : Object.keys(screens)) {
+    try {
+      const row = screens[id] ?? {};
+      check('id', id, 'name');
+      const areas = row.areas === undefined ? [] : ['--areas', check('areas', row.areas, 'areas')];
+      const screen = row.adb ? overAdb(run, row) : overSsh(run, row);
+      if (!again && await screen.works()) { log(`${id}: already paired`); continue; }
+      const key = check('key', await screen.offer(), 'The key from the screen');
+      const { stdout } = await run(server[0], [...server.slice(1), 'node', 'tools/cli/screen-key.cli.mjs', 'pair', id, '--key', key, ...areas]);
+      const { householdId, credentialId } = JSON.parse(stdout.trim().split('\n').at(-1));
+      const granted = { householdId: check('id', householdId, 'household'), credentialId: check('id', credentialId, 'pairing') };
+      if (!await screen.accept(granted)) throw new Error('the screen could not sign in with its new key');
+      log(`${id}: paired`);
+    } catch (error) {
+      failed.push(id);
+      log(`${id}: failed, ${(error.stderr || error.message).trim().split('\n')[0]}`);
+    }
+  }
+  return failed;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const { positionals: [file, ...only], values } = parseArgs({ allowPositionals: true, options: { again: { type: 'boolean', default: false } } });
+    if (!file) throw new Error(usage);
+    const execute = promisify(execFile);
+    const failed = await pairScreens({ fleet: parse(readFileSync(file, 'utf8')), only, again: values.again,
+      run: (command, args) => execute(command, args, { timeout: 60_000 }), log: console.log });
+    if (failed.length) process.exitCode = 1;
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}
