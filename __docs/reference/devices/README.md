@@ -11,6 +11,9 @@ heard, which build it runs and how it is doing.
 See [Virtual devices](virtual-devices.md) for how the demo household makes its
 devices do something without any hardware.
 
+See [Directing a demo from a real house](directing-a-demo.md) for a proposed way to
+play the demo's scenes from another household's Admin. It is not built.
+
 ## Device software
 
 A device record in the installation inventory names a platform and the features
