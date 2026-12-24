@@ -50,7 +50,7 @@ afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
 
 describe('the list of moments', () => {
   it('has a new household, the ordinary demo and each story', () => {
-    expect(moments.map(({ start }) => start)).toEqual(['new-household', 'established', 'ride', 'piano', 'quiz', 'episode', 'jobs']);
+    expect(moments.map(({ start }) => start)).toEqual(['new-household', 'established', 'ride', 'piano', 'quiz', 'worksheet', 'episode', 'jobs']);
   });
   it.each([
     ['id', { id: 'No Spaces' }], ['who', { who: 'nobody' }], ['open', { open: 'https://example.com' }], ['start', { start: 'constructor' }], ['next', { next: '' }], ['needs', { needs: ['sh'] }],
@@ -76,6 +76,10 @@ describe('what each moment starts from', () => {
   it.runIf(hasFfmpeg)('episode-paused has one episode finished, one paused and one new', () => {
     for (const home of Object.values(homes)) expect(storyAt('episode-paused', home)).toMatchObject({ ready: true, facts: ['finished', 'paused', 'new'] });
   });
+  it.each([['a Monday', '2027-02-22T20:00'], ['a Wednesday', '2027-02-17T12:00'], ['a Sunday', '2027-02-21T09:00']])('worksheet-to-print has one to print on %s', async (_day, time) => {
+    const { story } = await make(`sheet-${time.slice(0, 10)}`, 'worksheet-to-print', at(time));
+    expect(story).toMatchObject({ ready: true, hint: expect.stringMatching(/^The code is \d{6}\.$/) });
+  }, 120_000);
   it('gives the code that opens the returned quiz', () => {
     for (const home of Object.values(homes)) expect(storyAt('quiz-sent-back', home).hint).toBe('The code is 100004.');
   });

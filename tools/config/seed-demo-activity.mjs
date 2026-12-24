@@ -54,6 +54,7 @@ function usage() {
     '  --future-days=<number> Calendar days after today (default: 14)',
     '  --areas=<names>        Only these areas, comma separated: ' + Object.keys(AREAS).join(', '),
     '  --server-running       Leave alone the files a running server writes itself',
+    '  --start=<story>        The story the demo was started from; "worksheet" leaves one to print',
     '  --dry-run              Print counts without writing files',
   ].join('\n');
 }
@@ -64,6 +65,7 @@ function parseArgs(argv) {
     mediaDir: null,
     areas: Object.keys(AREAS),
     seed: 'dayside-demo-v1',
+    start: null,
     today: null,
     now: null,
     pastDays: DEFAULT_PAST_DAYS,
@@ -76,7 +78,7 @@ function parseArgs(argv) {
   while (args.length > 0) {
     let arg = args.shift();
     // Accept "--name value" as well as "--name=value".
-    if (/^--(data-dir|media-dir|areas|seed|today|now|past-days|future-days)$/.test(arg)) {
+    if (/^--(data-dir|media-dir|areas|seed|start|today|now|past-days|future-days)$/.test(arg)) {
       if (args.length === 0 || args[0].startsWith('--')) throw new Error(arg + ' needs a value');
       arg += '=' + args.shift();
     }
@@ -92,13 +94,14 @@ function parseArgs(argv) {
       options.dryRun = true;
       continue;
     }
-    const match = arg.match(/^--(data-dir|media-dir|areas|seed|today|now|past-days|future-days)=(.*)$/);
+    const match = arg.match(/^--(data-dir|media-dir|areas|seed|start|today|now|past-days|future-days)=(.*)$/);
     if (!match) throw new Error('Unknown option: ' + arg);
     const [, key, value] = match;
     if (key === 'data-dir') options.dataDir = value;
     else if (key === 'media-dir') options.mediaDir = value;
     else if (key === 'areas') options.areas = value.split(',').map((name) => name.trim()).filter(Boolean);
     else if (key === 'seed') options.seed = value;
+    else if (key === 'start') options.start = value;
     else if (key === 'today') options.today = value;
     else if (key === 'now') options.now = value;
     else if (key === 'past-days') options.pastDays = Number(value);
@@ -359,6 +362,7 @@ async function main() {
     dataDir, mediaDir: options.mediaDir ? path.resolve(options.mediaDir) : undefined,
     today, now: moment, seed: options.seed, timeZone, users, dryRun: options.dryRun,
     serverRunning: options.serverRunning,
+    start: options.start,
   };
   const areas = {};
   const failed = [];

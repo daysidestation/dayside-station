@@ -43,7 +43,7 @@ const GENERATOR = ['--no-warnings', path.join(HERE, 'seed-demo-activity.mjs')];
 /** Makes a moment's household in an empty folder and checks it. Gives what its story looks like. */
 export async function makeHousehold({ moment, folder, mediaDir, template, now }) {
   run('bash', [path.join(HERE, 'demo/render.sh'), template, folder]);
-  if (moment.start !== 'new-household') run(process.execPath, [...GENERATOR, '--data-dir', folder, '--media-dir', mediaDir, '--now', now.toISOString()]);
+  if (moment.start !== 'new-household') run(process.execPath, [...GENERATOR, '--start', moment.start, '--data-dir', folder, '--media-dir', mediaDir, '--now', now.toISOString()]);
   openDemo(folder); // the marker came along
   giveId(folder);
 
@@ -140,8 +140,9 @@ async function refresh({ dataDir, mediaDir, serverRunning }) {
   try {
     if (isPending(demo)) return;
     const file = path.join(demo.dataDir, MOMENT);
-    if (fs.existsSync(file) && readYaml(file).start === 'new-household') return;
-    const { status } = spawnSync(process.execPath, [...GENERATOR, '--data-dir', demo.dataDir, '--media-dir', mediaDir, ...(serverRunning ? ['--server-running'] : [])], { stdio: 'inherit' });
+    const story = fs.existsSync(file) ? readYaml(file).start : null;
+    if (story === 'new-household') return;
+    const { status } = spawnSync(process.execPath, [...GENERATOR, ...(story ? ['--start', story] : []), '--data-dir', demo.dataDir, '--media-dir', mediaDir, ...(serverRunning ? ['--server-running'] : [])], { stdio: 'inherit' });
     if (status !== 0) process.exitCode = 1;
   } finally { await lock.release(); }
 }

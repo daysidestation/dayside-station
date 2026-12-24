@@ -1,12 +1,14 @@
 /** A student finds a quiz that was sent back, tries it again, and the teacher sees the same try. */
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
 import express from 'express';
 import { parse, stringify } from 'yaml';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ZONE, at, browserApi, copyOf, openHousehold, quiet } from '../../../_lib/demoStories.mjs';
+import { TODAY, ZONE, at, browserApi, copyOf, openHousehold, quiet, seedHouseholdAt } from '../../../_lib/demoStories.mjs';
 import { routerFixture } from '../../../_lib/api-contract/routerFixture.mjs';
 import { readContent } from '../../../../tools/config/demo/content.mjs';
+import { earnedSoFar } from '../../../../tools/config/demo/household/earned.mjs';
+import { storyOf } from '../../../../tools/config/demo/moments.mjs';
 import { YamlBookRepository } from '../../../../__capabilities/book-catalog/server/adapters/persistence/YamlBookRepository.mjs';
 import { YamlAcademicPeriodStore } from '../../../../__app_modules/learning/school/server/adapters/persistence/YamlAcademicPeriodStore.mjs';
 import { YamlSchoolDatastore } from '../../../../__app_modules/learning/school/server/adapters/persistence/YamlSchoolDatastore.mjs';
@@ -37,13 +39,8 @@ function messages() {
   };
 }
 
-/** What the card reader sends for one answer card: seven columns of card number, then 25 columns of answers. */
-function filledCard({ cardId, answers }) {
-  const marks = [...cardId].map((digit) => 1 << (9 - Number(digit)));
-  for (let column = 1; column <= 25; column += 1) {
-    const bit = (row, top) => (answers[row] ? 1 << (top - 'ABCDE'.indexOf(answers[row])) : 0);
-    marks.push(bit(column, 10) | bit(column + 25, 4));
-  }
+/** What the card reader sends for one answer card. */
+function readCard(marks) {
   return { source: 'omr-relay', event: 'sheet', id: 'virtual-omr', ts: new Date().toISOString(), columns: marks.length, markedColumns: marks.filter(Boolean).length, marks };
 }
 
@@ -105,12 +102,11 @@ function student(school) {
     card: (code) => post('self-service/resolve', { code }),
     results: (person) => get(`users/${person}/results`),
     /** Fill in the printed worksheet and feed its answer card. The reader's answer is what the screen shows next. */
-    async handIn(sessionId) {
-      const { omr, questions } = await lifecycle.stores.worksheetInstances.findBySession(sessionId);
-      const answers = Object.fromEntries(questions.map(({ options }, index) => [omr.rowRange.start + index, options.find(({ correct }) => correct).letter]));
+    async handIn(sessionId, filled) {
+      const { id } = await lifecycle.stores.worksheetInstances.findBySession(sessionId);
+      await lifecycle.virtualConsole.lookUpSheets();
       const from = bus.sent.length;
-      const card = filledCard({ cardId: omr.cardId, answers });
-      bus.broadcast('omr', card);
+      bus.broadcast('omr', readCard(lifecycle.virtualConsole.fillIn(id, filled)));
       const heard = () => bus.sent.slice(from).find(({ event }) => event?.startsWith('scan-'));
       await vi.waitFor(() => expect(heard()).toBeTruthy(), { timeout: 20_000 });
       return heard();
@@ -290,4 +286,30 @@ export function schoolStory(story) {
     }));
     expect(noQuestions.title).toBe('Parts of a plant');
   }, 60_000);
+
+  it.each([['a school day', TODAY], ['a Sunday', '2026-12-27']])('from the moment with a worksheet to do, on %s: Mickey prints it, its card is read as it was filled in, and he is paid once', async (_day, today) => {
+    vi.setSystemTime(at('17:10', today));
+    const home = seedHouseholdAt(at('17:00', today), { more: ['--areas', 'school,household', '--start', 'worksheet'] });
+    onTestFinished(() => home.dispose());
+    const moment = storyOf({ start: 'worksheet' }, { dataDir: home.dataDir, today });
+    expect(moment).toMatchObject({ ready: true, hint: `The code is ${codeOf('learner2', 'science')}.` });
+    const school = await openSchool(await openHousehold(home));
+    const desk = student(school);
+    const code = codeOf('learner2', 'science');
+    const { title } = await desk.card(code);
+    const { sessionId } = await desk.press(code, 'print');
+    const paper = school.lifecycle.virtualConsole;
+    await paper.lookUpSheets();
+    expect(paper.printedSheets()[0].title).toBe(`${title}, for Mickey Mouse`);
+    expect(paper.listCaptures().find(({ kind }) => kind === 'laser').title).toBe(`${title}, for Mickey Mouse`);
+
+    expect(await desk.handIn(sessionId, { blank: true })).toMatchObject({ learnerId: OTHER });
+    const marked = await desk.handIn(sessionId, { wrong: 1 });
+    expect(marked).toMatchObject({ event: 'scan-graded', learnerId: OTHER, sessionId, correctCount: marked.totalCount - 1, result: 'passed' });
+
+    const owed = await earnedSoFar({ dataDir: home.dataDir, timeZone: ZONE, since: '2026-12-21', now: at('17:12', today), people: [OTHER], lessonsAt: '17:00' });
+    // A payment names the week's total for its rule, one silver for each day.
+    const { payment } = owed.filter((each) => each.payment.ref.includes('science-daily')).at(-1);
+    expect([payment.currency, payment.amount, payment.meta.days.at(-1)]).toEqual(['silver', payment.meta.days.length, today]);
+  }, 180_000);
 }

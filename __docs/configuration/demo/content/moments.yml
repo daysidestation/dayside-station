@@ -7,6 +7,7 @@
 # start: what the household looks like at that moment.
 #   new-household    the people have moved in, and almost nothing has happened yet
 #   established      the ordinary demo: weeks of family life up to this minute
+#   worksheet        the ordinary demo, with today's printed lesson of Mickey's still to do
 #   ride, piano, quiz, episode, jobs
 #                    the ordinary demo, checked to be at that point of the story
 # needs: programs that have to be installed. Without them the moment is refused.
@@ -50,6 +51,16 @@
     where he missed two of five. Answer all five again; four right is a pass. The
     teacher's page, /school/teacher, then shows the same try.
   start: quiz
+
+- id: worksheet-to-print
+  title: A worksheet to do
+  who: mickey
+  open: /app/school
+  next: >-
+    Type Mickey's code and choose "Print your worksheet". Then open Virtual devices in Admin:
+    the sheet is at the paper printer, and its answer card can be fed to the reader.
+    All right, or one wrong of five, is a pass, and pays Mickey a silver.
+  start: worksheet
 
 - id: episode-paused
   title: The episode paused half way
