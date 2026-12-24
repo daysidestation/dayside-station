@@ -6,7 +6,14 @@ export const COMMAND_KINDS = Object.freeze([
   // A remote-control press from another device (the phone's D-pad): delivered to the
   // screen exactly like a gamepad press (ActionBus first, else a synthetic keydown).
   'input',
+  // A live event run from a phone: puts a card, a score or a song on the piano
+  // tablet (piano reference: "The stage command"). Only the piano takes it.
+  'stage',
 ]);
+
+/** What a `stage` command puts on the piano tablet. */
+export const STAGE_ACTIONS = Object.freeze(['rest', 'up-next', 'applause', 'score', 'karaoke']);
+export const isStageAction = (v) => STAGE_ACTIONS.includes(v);
 
 /** The presses an `input` command carries: a TV remote's D-pad, OK and Back. */
 // `home` = Back, repeated until the screen is at its root view (one press).

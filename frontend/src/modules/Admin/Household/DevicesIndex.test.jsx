@@ -1,0 +1,79 @@
+import React from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { MemoryRouter } from 'react-router-dom';
+
+const api = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: api, DaysideMediaPath: path => path }));
+import DevicesIndex from './DevicesIndex.jsx';
+
+const at = new Date().toISOString();
+const device = (id, name, more = {}) => ({ id, name, type: 'shield-tv', place: null, icon: null, via: null, now: null, usedAt: [], bootedAt: null,
+  vitals: {}, sources: [id], connection: { state: 'connected', lastSeenAt: at, detail: '' }, software: { state: 'none', build: null }, ...more });
+const devices = [
+  device('red', 'Red headset', { type: 'speaker', now: { state: 'playing', title: 'Guitar Medley', image: null, position: 145, duration: 406 } }),
+  device('panel', 'Kitchen panel', { type: 'display', connection: { state: 'not-heard', lastSeenAt: '2026-08-23T12:00:00Z', detail: 'wakes every 15 min' } }),
+  device('tablet', 'Game tablet', { type: 'android-tablet' }),
+];
+let fleet;
+beforeEach(() => {
+  fleet = async () => ({ ok: true, at, devices });
+  api.mockImplementation(async (path, body) => {
+    if (path === '/api/v1/fleet/devices') return fleet();
+    if (path.startsWith('/api/v1/fleet/')) return { logs: { available: true, events: [{ at, level: 'info', event: 'screen.opened' }] } };
+    if (path === '/api/v1/admin/household/devices') return { devices: [{ id: 'tablet', content_control: { provider: 'dayside-android' } }] };
+    return body?.action ? { ok: true } : {};
+  });
+});
+afterEach(() => { cleanup(); api.mockReset(); });
+const show = (url = '/') => render(<MantineProvider><MemoryRouter initialEntries={[url]}><DevicesIndex /></MemoryRouter></MantineProvider>);
+
+it('says what is on and what is wrong, and pauses a player', async () => {
+  show();
+  expect(await screen.findByText('One is playing, and one needs a look')).toBeVisible();
+  expect(screen.getByText('2:25 of 6:46')).toBeVisible();
+  expect(screen.getByText('last heard from on August 23')).toBeVisible();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Pause Red headset' })));
+  expect(api).toHaveBeenCalledWith('/api/v1/device/red/session/transport', { action: 'pause', commandId: expect.any(String) }, 'POST');
+});
+
+it('opens a device from the address, with only the actions that device has', async () => {
+  show('/?device=tablet');
+  const panel = await screen.findByRole('complementary', { name: 'Game tablet' });
+  expect(await within(panel).findByRole('link', { name: 'Open console' })).toHaveAttribute('href', '/admin/household/devices/tablet/console');
+  expect(await within(panel).findByText('screen.opened')).toBeVisible();
+  fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Kitchen panel' }));
+  const other = await screen.findByRole('complementary', { name: 'Kitchen panel' });
+  expect(within(other).queryByRole('link', { name: 'Open console' })).toBeNull();
+});
+
+it('narrows by tab and by search', async () => {
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: /^Speakers/ }));
+  expect(screen.queryByText('Game tablet')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^All/ }));
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Find a device' }), { target: { value: 'nothing here' } });
+  expect(screen.getByText('No device matches')).toBeVisible();
+});
+
+it('says so when there are no devices', async () => {
+  fleet = async () => ({});
+  show();
+  expect(await screen.findByText('No devices found')).toBeVisible();
+});
+
+it('keeps the last answer when Station stops answering, and offers a retry when there was none', async () => {
+  fleet = async () => { throw new Error('offline'); };
+  const { unmount } = show();
+  await waitFor(() => expect(screen.getByRole('button', { name: /retry|try again/i })).toBeVisible());
+  unmount();
+  fleet = async () => ({ ok: true, at, devices });
+  show();
+  await screen.findByText('Game tablet');
+  fleet = async () => { throw new Error('offline'); };
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Pause Red headset' })));
+  expect(await screen.findByText('Devices failed to load')).toBeVisible();
+  expect(screen.getByText('Game tablet')).toBeVisible();
+});

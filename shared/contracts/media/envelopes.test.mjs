@@ -719,3 +719,29 @@ describe('a transport play that asks to override the workout lock', () => {
     expect(validateCommandEnvelope(pause).valid).toBe(false);
   });
 });
+
+describe('a stage command (a live event run from a phone)', () => {
+  const stage = (params) => validateCommandEnvelope(buildCommandEnvelope({ targetDevice: 'piano-tab', command: 'stage', commandId: 's1', params }));
+  it.each([
+    ['rest', { action: 'rest' }],
+    ['rest with a title', { action: 'rest', title: 'Christmas Eve' }],
+    ['up-next', { action: 'up-next', userId: 'test-learner', piece: 'Jingle Bells' }],
+    ['up-next without a piece', { action: 'up-next', userId: 'test-learner' }],
+    ['applause', { action: 'applause', userId: 'test-learner' }],
+    ['score', { action: 'score', userId: 'test-learner', contentId: 'files:docs/sheet-music/a.musicxml', play: 'perform' }],
+    ['karaoke', { action: 'karaoke', userId: 'test-parent', contentId: 'plex:1', title: 'A song', askParent: true }],
+  ])('takes %s', (_name, params) => expect(stage(params)).toEqual({ valid: true, errors: [] }));
+  it.each([
+    ['no action', {}],
+    ['an unknown action', { action: 'curtain' }],
+    ['a title that is not text', { action: 'rest', title: 3 }],
+    ['up-next without a person', { action: 'up-next', piece: 'Jingle Bells' }],
+    ['applause without a person', { action: 'applause' }],
+    ['a score without content', { action: 'score', userId: 'test-learner', play: 'perform' }],
+    ['a score without a person', { action: 'score', contentId: 'files:a.musicxml', play: 'perform' }],
+    ['a score in another mode', { action: 'score', userId: 'test-learner', contentId: 'files:a.musicxml', play: 'listen' }],
+    ['karaoke without content', { action: 'karaoke', userId: 'test-parent', title: 'A song' }],
+    ['karaoke without a person', { action: 'karaoke', contentId: 'plex:1', title: 'A song' }],
+    ['askParent that is not a boolean', { action: 'karaoke', userId: 'test-parent', contentId: 'plex:1', title: 'A song', askParent: 'yes' }],
+  ])('refuses %s', (_name, params) => expect(stage(params).valid).toBe(false));
+});

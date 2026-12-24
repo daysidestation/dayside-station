@@ -32,14 +32,14 @@ const recent = (name) => getRecentEvents(300).filter((e) => e.event === name);
 // SheetMusic renders its own <Routes>, so mount it under a "sheetmusic/*" route
 // inside a MemoryRouter — mirroring how PianoShell mounts it (path="sheetmusic/*").
 // The score id lives in the URL; assertions check the right view per path.
-const renderSheet = (sheetmusic, initialEntry = '/sheetmusic') => render(
+const renderSheet = (sheetmusic, initialEntry = '/sheetmusic', props = {}) => render(
   <MemoryRouter initialEntries={[initialEntry]}>
     <ActivePianoProvider
       pianoId="test"
       config={{ videos: { plexCollection: null }, music: {}, sheetmusic, voices: [], midi: {}, inactivityMinutes: 10 }}
     >
       <Routes>
-        <Route path="sheetmusic/*" element={<SheetMusic />} />
+        <Route path="sheetmusic/*" element={<SheetMusic {...props} />} />
       </Routes>
     </ActivePianoProvider>
   </MemoryRouter>
@@ -261,6 +261,27 @@ describe('SheetMusic mode', () => {
       expect(failures[0].data).toMatchObject({ error: 'learn 500' });
       expect(failures[0].context).toMatchObject({ app: 'piano-sheetmusic', sessionLog: true });
       expect(recent('session-log.start').length).toBe(startsBefore);
+    });
+
+    it('tells onLoad once the score has loaded, and when either fetch fails', async () => {
+      const onLoad = vi.fn();
+      let resolveLearn;
+      routeApi(() => new Promise((r) => { resolveLearn = r; }));
+      apiText.mockResolvedValue('<score-partwise/>');
+      const first = renderSheet({ collection: 'files:docs/sheet-music' }, deepLink, { onLoad });
+      await waitFor(() => expect(learnCalls()).toBe(1));
+      expect(onLoad).not.toHaveBeenCalled();
+      resolveLearn({});
+      await waitFor(() => expect(onLoad.mock.calls).toEqual([[true]]));
+      first.unmount();
+      for (const [learn, text] of [[() => Promise.resolve({}), () => Promise.reject(new Error('404'))], [() => Promise.reject(new Error('500')), () => Promise.resolve('<score-partwise/>')]]) {
+        onLoad.mockClear();
+        routeApi(learn);
+        apiText.mockImplementation(text);
+        const { unmount } = renderSheet({ collection: 'files:docs/sheet-music' }, deepLink, { onLoad });
+        await waitFor(() => expect(onLoad.mock.calls).toEqual([[false]]));
+        unmount();
+      }
     });
 
     it('retries the Learn fetch once, and {} opens the score with no segments', async () => {

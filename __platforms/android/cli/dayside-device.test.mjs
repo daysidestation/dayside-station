@@ -331,7 +331,7 @@ test('payload and update', () => {
 test('settings get reads one key out of the list', async () => {
   const parsed = parseArgs(['settings', 'get', 'webview.backButton']);
   assert.deepEqual([parsed.method, parsed.path, parsed.pick], ['GET', '/settings', 'webview.backButton']);
-  const listing = JSON.stringify({ ok: true, settings: [{ key: 'webview.backButton', value: 'reload' }, { key: 'lockdown.exitPin', value: '(set)' }] });
+  const listing = JSON.stringify({ ok: true, settings: [{ key: 'webview.backButton', value: 'reload' }, { key: 'presence.token', value: '(set)' }] });
   const out = sink();
   assert.equal(await send(buildRequest(portal(), ports, parsed), fakeFetch(200, listing), out, parsed), 0);
   assert.deepEqual(out.lines, ['webview.backButton = "reload"']);

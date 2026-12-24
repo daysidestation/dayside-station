@@ -80,8 +80,8 @@ test('Admin contains compact navigation and a portaled form at 320px', async ({ 
   await expectInsideInsets(page.getByRole('navigation', { name: 'Primary', exact: true }), edges);
   await page.keyboard.press('Escape');
   await expect(toggle).toBeFocused();
-  await page.getByRole('button', { name: 'Add Device', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Add Device' });
+  await page.getByRole('button', { name: 'Add a device', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a device' });
   await expectInsideInsets(dialog, edges);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

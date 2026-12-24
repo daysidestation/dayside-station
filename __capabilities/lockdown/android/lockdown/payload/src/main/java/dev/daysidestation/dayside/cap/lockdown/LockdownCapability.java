@@ -15,7 +15,6 @@ import dev.daysidestation.dayside.core.AccessibilityHub;
 import dev.daysidestation.dayside.core.Capability;
 import dev.daysidestation.dayside.core.CoreContext;
 import dev.daysidestation.dayside.core.EventBus;
-import dev.daysidestation.dayside.core.LogEvents;
 import dev.daysidestation.dayside.core.MainThread;
 import dev.daysidestation.dayside.core.Replies;
 import dev.daysidestation.dayside.core.Requests;
@@ -63,8 +62,6 @@ public final class LockdownCapability implements Capability, LockdownControl {
     private static final long TICK_MS = 1_000L;
     /** No unlock outlasts this, whatever was asked for and whatever is stored. */
     static final int MAX_UNLOCK_MIN = 60;
-    /** While the PIN prompt may be up, the kiosk window losing focus is our own doing. */
-    private static final long PIN_PROMPT_MS = 60_000L;
 
     private CoreContext core;
     private volatile Context context;
@@ -73,7 +70,6 @@ public final class LockdownCapability implements Capability, LockdownControl {
 
     private A11yFace a11y;
     private final Exemptions exemptions = new Exemptions();
-    private final ExitGesture gesture = new ExitGesture();
     private final HomeState home = new HomeState();
     /** Keeps Home from Android while the locked kiosk is in front; see {@link HomeKeyFilter}. */
     final HomeKeyFilter homeKeys = new HomeKeyFilter(this::keepsHomeKey, this::homeKeyPressed);
@@ -103,9 +99,6 @@ public final class LockdownCapability implements Capability, LockdownControl {
     void useDevicePolicyForTest(DevicePolicy p) { devicePolicyForTest = p; }
     void useWindowsForTest(Supplier<List<ForegroundTrail.Win>> windows) { windowsForTest = windows; watcherBoundForTest = windows != null; }
     void useKeyguardForTest(boolean showing) { keyguardForTest = showing; }
-    /** Why owner mode is not being applied although this app is the owner, or null. */
-    private volatile String ownerRefused;
-    private boolean ownerRefusalNoted;
     private volatile StatusBarShield shield;
     private volatile HomeAlias homeAlias;
     /** Test seam: the JVM has no package manager. */
@@ -119,7 +112,7 @@ public final class LockdownCapability implements Capability, LockdownControl {
     private long ticks, awaySinceMs;
     private int consecutiveRecalls, selfEnableAttempts;
     private volatile String front, ownerError;
-    private volatile long frontAtMs, pinPromptAtMs;
+    private volatile long frontAtMs;
     private volatile JSONObject lastRecall;
     // Refreshed by the watcher every 5 s, so GET /lockdown never makes a system call.
     private volatile boolean factAdmin, factOwner, factLockTask, factOverlay, factAdminFeature;
@@ -129,8 +122,8 @@ public final class LockdownCapability implements Capability, LockdownControl {
         if (!"kiosk-focus".equals(topic) || detail.optBoolean("focused", true)) return;
         Context c = context;
         if (c == null || !running || !locked()) return;
-        // Not over our own PIN prompt, and not over a pairing dialog the page asked for.
-        if (System.currentTimeMillis() - pinPromptAtMs < PIN_PROMPT_MS || pairingDialogAllowed()) return;
+        // Not over a pairing dialog the page asked for.
+        if (pairingDialogAllowed()) return;
         try { c.sendBroadcast(new Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)); } catch (Exception ignored) { }
     };
 
@@ -171,7 +164,7 @@ public final class LockdownCapability implements Capability, LockdownControl {
     /** Settings whose change alters what "locked" does to the device. */
     private static final Set<String> APPLIED_ON_CHANGE = new java.util.HashSet<>(java.util.Arrays.asList(
             "lockdown.enabled", "lockdown.mode", "lockdown.immersive", "lockdown.statusBarShield",
-            "lockdown.ownerRestrictions", "lockdown.ownerHidePackages", "lockdown.allowedApps", "lockdown.exitPin"));
+            "lockdown.ownerRestrictions", "lockdown.ownerHidePackages", "lockdown.allowedApps"));
 
     /** Lockdown is in force: the device file requires it, or the setting is on. */
     private boolean enforced() { return bool("lockdown.required") || bool("lockdown.enabled"); }
@@ -212,10 +205,6 @@ public final class LockdownCapability implements Capability, LockdownControl {
         s.declare("lockdown.recallGraceMs", Type.INTEGER, 0, SettingsRegistry.range(0, 60_000));
         // The ceiling and the default length of an unlock. It cannot be switched off.
         s.declare("lockdown.maxUnlockMin", Type.INTEGER, MAX_UNLOCK_MIN, SettingsRegistry.range(1, MAX_UNLOCK_MIN));
-        // How long the PIN gesture unlocks for. Shorter than an API unlock, and never past the ceiling.
-        s.declare("lockdown.pinUnlockMin", Type.INTEGER, 10, SettingsRegistry.range(1, MAX_UNLOCK_MIN));
-        // A secret: never returned, never compiled in. Empty means the gesture is off.
-        s.declareSecret("lockdown.exitPin");
         s.declare("lockdown.immersive", Type.BOOLEAN, true);
         s.declare("lockdown.statusBarShield", Type.BOOLEAN, true);
         s.declare("lockdown.selfEnableAccessibility", Type.BOOLEAN, true);
@@ -425,8 +414,6 @@ public final class LockdownCapability implements Capability, LockdownControl {
         a11y.onWindowsChanged(this::onWindowsChanged);
         listenToAccessibility();
         syncHomeKeys();
-        KioskSurface s = surface();
-        if (s != null) s.observeTouches(this::onTouchDown);
         refreshFacts();
         applyLocked(locked());
 
@@ -465,10 +452,6 @@ public final class LockdownCapability implements Capability, LockdownControl {
         try { core.events().unsubscribe(onFocus); } catch (Throwable ignored) { }
         try { MainThread.post(() -> core.accessibility().removeEventListener(a11y)); } catch (Throwable ignored) { }
         try { syncHomeKeys(); } catch (Throwable ignored) { }
-        try {
-            KioskSurface s = surface();
-            if (s != null && context != null) s.observeTouches(null);
-        } catch (Throwable ignored) { }
         StatusBarShield sh = shield;
         if (sh != null) sh.set(false);
     }
@@ -580,7 +563,7 @@ public final class LockdownCapability implements Capability, LockdownControl {
             refreshFacts();
             observeHome();
             OwnerPolicy o = owner;
-            if (locked && o != null && ownerMode() && ownerMayLock()) {
+            if (locked && o != null && ownerMode()) {
                 enforceOwner();
                 if (surface != null && surface.inForeground() && !o.lockTaskActive()) surface.setLockTask(true);
             }
@@ -861,30 +844,9 @@ public final class LockdownCapability implements Capability, LockdownControl {
         }
     }
 
-    /**
-     * Owner mode holds the device in lock task with the status bar and the keyguard
-     * disabled. With no exit PIN the only way out is the control API, and a device that
-     * has lost its network then has no exit at all. So owner mode does not lock until a
-     * PIN is set; lockdown still runs in app mode's way (watcher, immersive, shield).
-     */
-    private boolean ownerMayLock() {
-        boolean ok = !str("lockdown.exitPin").isEmpty();
-        ownerRefused = ok ? null
-                : "owner mode is not applied: lockdown.exitPin is empty, and without it a locked device with no network has no exit. "
-                        + "Set it with `settings set lockdown.exitPin <digits>`";
-        if (ok) {
-            ownerRefusalNoted = false;
-        } else if (!ownerRefusalNoted) {
-            ownerRefusalNoted = true;
-            note(ownerRefused);
-        }
-        return ok;
-    }
-
     private void enforceOwner() {
         OwnerPolicy o = owner;
         if (o == null) return;
-        if (!ownerMayLock()) return;
         Set<String> packages = new TreeSet<>();
         packages.add(ownPackage);
         packages.addAll(AllowRules.parseOrEmpty(str("lockdown.allowedApps")).exactPackages());
@@ -907,7 +869,7 @@ public final class LockdownCapability implements Capability, LockdownControl {
             // together with the fact, so the two are never out of step.
             readOwnerHold();
             if (ownerMode()) {
-                if (locked && ownerMayLock()) {
+                if (locked) {
                     enforceOwner();
                     if (surface != null) surface.setLockTask(true);
                 } else {
@@ -920,7 +882,7 @@ public final class LockdownCapability implements Capability, LockdownControl {
         if (sh != null) sh.set(locked && bool("lockdown.statusBarShield"));
     }
 
-    /** Every unlock ends: with no duration it gets the ceiling, and a longer one is cut to it. The PIN gesture asks for lockdown.pinUnlockMin. */
+    /** Every unlock ends: with no duration it gets the ceiling, and a longer one is cut to it. */
     private long unlock(Long forMs, String why) {
         long relockAt;
         synchronized (lockGuard) {
@@ -930,39 +892,6 @@ public final class LockdownCapability implements Capability, LockdownControl {
         applyLocked(false);
         note("unlocked by " + why + " relockAtMs=" + relockAt);
         return relockAt;
-    }
-
-    /** Main thread, every touch-down on the kiosk window. */
-    private void onTouchDown(float x, float y, int width, int height) {
-        // No PIN, no gesture: the only way out is then the token-protected API.
-        if (str("lockdown.exitPin").isEmpty() || !locked()) return;
-        if (!gesture.tap(x, y, width, height, System.currentTimeMillis())) return;
-        KioskSurface surface = surface();
-        if (surface == null) return;
-        pinPromptAtMs = System.currentTimeMillis();
-        surface.promptPin("Enter PIN", entered -> {
-            pinPromptAtMs = 0;
-            // The PIN is read when it is checked, and neither it nor what was typed is logged.
-            long lockedOutBefore = gesture.lockedOutUntilMs();
-            ExitGesture.Pin result = gesture.attempt(entered, str("lockdown.exitPin"), System.currentTimeMillis());
-            note("exit gesture: " + result);
-            long lockedOutUntil = gesture.lockedOutUntilMs();
-            if (lockedOutUntil != lockedOutBefore) warnPinLockout(lockedOutUntil);
-            if (result == ExitGesture.Pin.OK) unlock(integer("lockdown.pinUnlockMin") * 60_000L, "PIN");
-        });
-    }
-
-    /**
-     * Five wrong PINs in a row: someone is guessing at the kiosk. Said once, as a warning,
-     * in the event log, on the event bus and to the log store. Never the PIN or what was typed.
-     */
-    private void warnPinLockout(long untilMs) {
-        try {
-            JSONObject data = new JSONObject().put("wrongAttempts", ExitGesture.MAX_WRONG).put("untilMs", untilMs);
-            core.log().add("lockdown.pin.lockout " + data);
-            core.events().publish("lockdown", new JSONObject().put("event", "lockdown.pin.lockout").put("level", "warn").put("data", data));
-            LogEvents.emit("lockdown.pin.lockout", "warn", data);
-        } catch (Throwable ignored) { }
     }
 
     /** Caller holds lockGuard. */
@@ -1037,7 +966,6 @@ public final class LockdownCapability implements Capability, LockdownControl {
                 .put("lockTaskActive", factLockTask)
                 .put("overlayGranted", factOverlay)
                 .put("shieldShown", sh != null && sh.shown)
-                .put("exitGesture", !str("lockdown.exitPin").isEmpty())
                 .put("trail", t == null ? new JSONArray() : t.trail());
         o.put("inputLock", inputLockJson(new JSONObject()));
         if (relockAt > 0) o.put("relockAtMs", relockAt);
@@ -1045,8 +973,6 @@ public final class LockdownCapability implements Capability, LockdownControl {
         if (allowError != null) o.put("allowedAppsError", allowError);
         String ownerErr = ownerError;
         if (ownerErr != null) o.put("ownerError", ownerErr);
-        String refused = ownerRefused;
-        if (refused != null) o.put("ownerRefused", refused);
         String hold = ownerHold;
         o.put("ownerHold", hold == null ? JSONObject.NULL : hold);
         String modeError = LockMode.error(str("lockdown.mode"), factOwner);

@@ -259,7 +259,8 @@ export class DeviceRemoteAdministrationService {
     return Array.isArray(typed) ? typed : [];
   }
 
-  async performAction(deviceId, action, params = {}) {
+  /** `actorId` is the signed-in account that asked, or null when nobody was signed in. It is only logged. */
+  async performAction(deviceId, action, params = {}, actorId = null) {
     const normalize = ACTIONS[action];
     if (!normalize) throw invalid(`Unsupported device action: ${action}`, 'action');
     const normalized = normalize(params ?? {});
@@ -276,6 +277,7 @@ export class DeviceRemoteAdministrationService {
       this.#logger.info?.('admin.deviceRemote.action.completed', {
         deviceId,
         action,
+        actorId,
         ok: true,
         durationMs: Date.now() - startedAt,
       });
@@ -284,6 +286,7 @@ export class DeviceRemoteAdministrationService {
       this.#logger.warn?.('admin.deviceRemote.action.failed', {
         deviceId,
         action,
+        actorId,
         code: error?.code,
         durationMs: Date.now() - startedAt,
       });

@@ -1,0 +1,117 @@
+# Showrunner: a parent's phone runs a live family event. Every operation also needs a parent of this home.
+version: 1
+owner: __app_modules/household/showrunner
+components:
+  schemas:
+    ShowProblem: {"type":"object","properties":{"scene":{"anyOf":[{"type":"string"},{"type":"null"}]},"trigger":{"anyOf":[{"type":"string"},{"type":"null"}]},"message":{"type":"string"}},"required":["scene","trigger","message"]}
+    ShowTrigger: {"type":"object","properties":{"id":{"type":"string"},"kind":{"enum":["announce","open","applause","play","look","start"]},"label":{"type":"string"},"title":{"anyOf":[{"type":"string"},{"type":"null"}]},"person":{"anyOf":[{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id","name"]},{"type":"null"}]},"image":{"anyOf":[{"type":"string"},{"type":"null"}]},"duration":{"anyOf":[{"type":"number"},{"type":"null"}]},"doneAt":{"anyOf":[{"type":"string"},{"type":"null"}]},"problem":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","kind","label","title","person","image","duration","doneAt","problem"]}
+    ShowScene: {"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"type":{"type":"string"},"room":{"anyOf":[{"type":"string"},{"type":"null"}]},"note":{"anyOf":[{"type":"string"},{"type":"null"}]},"state":{"enum":["ready","broken"]},"triggers":{"type":"array","items":{"$ref":"#/components/schemas/ShowTrigger"}},"next":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","title","type","room","note","state","triggers","next"]}
+    ShowRoom: {"type":"object","properties":{"label":{"type":"string"},"kind":{"enum":["piano","screen"]},"online":{"type":"boolean"},"message":{"anyOf":[{"type":"string"},{"type":"null"}]},"volume":{"anyOf":[{"type":"number"},{"type":"null"}]},"now":{"anyOf":[{"type":"object","properties":{"sceneId":{"type":"string"},"triggerId":{"anyOf":[{"type":"string"},{"type":"null"}]},"kind":{"type":"string"},"title":{"type":"string"},"since":{"type":"string"},"status":{"type":"string"}},"required":["sceneId","triggerId","kind","title","since","status"]},{"type":"null"}]},"media":{"anyOf":[{"type":"object","properties":{"state":{"anyOf":[{"type":"string"},{"type":"null"}]},"position":{"anyOf":[{"type":"number"},{"type":"null"}]},"duration":{"anyOf":[{"type":"number"},{"type":"null"}]}},"required":["state","position","duration"]},{"type":"null"}]}},"required":["label","kind","online","message","volume","now","media"]}
+    ShowLive: {"type":"object","properties":{"show":{"anyOf":[{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"date":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["id","title","date"]},{"type":"null"}]},"problems":{"type":"array","items":{"$ref":"#/components/schemas/ShowProblem"}},"revision":{"type":"integer"},"sceneId":{"anyOf":[{"type":"string"},{"type":"null"}]},"scenes":{"type":"array","items":{"$ref":"#/components/schemas/ShowScene"}},"rooms":{"type":"object","additionalProperties":{"$ref":"#/components/schemas/ShowRoom"}},"inFlight":{"type":"array","items":{"type":"object","properties":{"tapId":{"type":"string"},"sceneId":{"type":"string"},"triggerId":{"anyOf":[{"type":"string"},{"type":"null"}]},"startedAt":{"type":"string"}},"required":["tapId","sceneId","triggerId","startedAt"]}}},"required":["show","problems","revision","sceneId","scenes","rooms","inFlight"]}
+    ShowList: {"type":"object","properties":{"shows":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"date":{"anyOf":[{"type":"string"},{"type":"null"}]},"sceneCount":{"type":"integer"},"problems":{"type":"array","items":{"$ref":"#/components/schemas/ShowProblem"}}},"required":["id","title","date","sceneCount","problems"]}},"openShowId":{"anyOf":[{"type":"string"},{"type":"null"}]}},"required":["shows","openShowId"]}
+    ShowResult: {"type":"object","properties":{"ok":{"type":"boolean"},"status":{"enum":["on","sent","failed"]},"code":{"type":"string"},"reason":{"type":"string"},"live":{"$ref":"#/components/schemas/ShowLive"}},"required":["ok","status","live"]}
+    ShowError: {"type":"object","properties":{"error":{"type":"string"}},"required":["error"]}
+permissions:
+- {"id":"showrunner.read","serviceId":"showrunner","resourceType":"router","scope":"household","defaultRoles":["admin","owner"],"sensitive":false,"resolver":"registered.dispatch","effects":["read"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+- {"id":"showrunner.write","serviceId":"showrunner","resourceType":"router","scope":"household","defaultRoles":["admin","owner"],"sensitive":false,"resolver":"registered.dispatch","effects":["read","write","execute"],"callerKinds":["account"],"surfaces":["browser"],"proof":["session"],"authority":null,"relationship":null}
+operations:
+- surfaceId: http.showrunner
+  channel: http
+  operation: "GET /api/v1/showrunner"
+  variant: ""
+  operationId: showrunner.shows.get
+  action: showrunner.read
+  access: protected
+  registeredDispatch: {"owner":"showrunner","kind":"data","projectionId":"showrunner.read.response"}
+  http:
+    description: "List the shows written for this home."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The shows, and which one is open","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowList"},"examples":{"sample":{"value":{"shows":[{"id":"winter","title":"Winter show","date":"2026-12-24","sceneCount":5,"problems":[]}],"openShowId":null}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the person is not a parent"}}
+- surfaceId: http.showrunner
+  channel: http
+  operation: "HEAD /api/v1/showrunner"
+  variant: ""
+  operationId: showrunner.shows.head
+  action: showrunner.read
+  access: protected
+  registeredDispatch: {"owner":"showrunner","kind":"data","projectionId":"showrunner.read.response"}
+  http:
+    description: "List the shows written for this home."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The shows, and which one is open"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the person is not a parent"}}
+- surfaceId: http.showrunner
+  channel: http
+  operation: "GET /api/v1/showrunner/live"
+  variant: ""
+  operationId: showrunner.live.get
+  action: showrunner.read
+  access: protected
+  registeredDispatch: {"owner":"showrunner","kind":"data","projectionId":"showrunner.read.response"}
+  http:
+    description: "Read where the open show is, what is on each screen, and the taps still on their way."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The open show, or no show","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowLive"},"examples":{"sample":{"value":{"show":{"id":"winter","title":"Winter show","date":"2026-12-24"},"problems":[],"revision":4,"sceneId":"dinner","scenes":[{"id":"dinner","title":"Dinner","type":"ambient","room":"hall","note":null,"state":"ready","triggers":[{"id":"look","kind":"look","label":"Show","title":"Dinner","person":null,"image":null,"duration":null,"doneAt":null,"problem":null}],"next":null}],"rooms":{"hall":{"label":"Hall","kind":"screen","online":true,"message":null,"volume":30,"now":{"sceneId":"dinner","triggerId":null,"kind":"rest","title":"Resting look","since":"2026-12-24T18:00:00.000Z","status":"on"},"media":null}},"inFlight":[]}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the person is not a parent"}}
+- surfaceId: http.showrunner
+  channel: http
+  operation: "HEAD /api/v1/showrunner/live"
+  variant: ""
+  operationId: showrunner.live.head
+  action: showrunner.read
+  access: protected
+  registeredDispatch: {"owner":"showrunner","kind":"data","projectionId":"showrunner.read.response"}
+  http:
+    description: "Read where the open show is, what is on each screen, and the taps still on their way."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    responses: {"200":{"description":"The open show, or no show"},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the person is not a parent"}}
+- surfaceId: http.showrunner
+  channel: http
+  operation: "POST /api/v1/showrunner/open"
+  variant: ""
+  operationId: showrunner.open.post
+  action: showrunner.write
+  access: protected
+  registeredDispatch: {"owner":"showrunner","kind":"command","effectTarget":"showrunner.write"}
+  http:
+    description: "Open a show. No screen changes. Another show, or a restart, clears the check marks."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"showId":{"type":"string","minLength":1,"maxLength":300},"restart":{"type":"boolean"}},"required":["showId"]},"examples":{"sample":{"value":{"showId":"winter"}}}}}}
+    responses: {"200":{"description":"The show that is now open","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowLive"},"examples":{"sample":{"value":{"show":{"id":"winter","title":"Winter show","date":"2026-12-24"},"problems":[],"revision":4,"sceneId":"dinner","scenes":[{"id":"dinner","title":"Dinner","type":"ambient","room":"hall","note":null,"state":"ready","triggers":[{"id":"look","kind":"look","label":"Show","title":"Dinner","person":null,"image":null,"duration":null,"doneAt":null,"problem":null}],"next":null}],"rooms":{"hall":{"label":"Hall","kind":"screen","online":true,"message":null,"volume":30,"now":{"sceneId":"dinner","triggerId":null,"kind":"rest","title":"Resting look","since":"2026-12-24T18:00:00.000Z","status":"on"},"media":null}},"inFlight":[]}}}}}},"400":{"description":"A field is missing or out of range","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowError"},"examples":{"sample":{"value":{"error":"tapId is required."}}}}}},"404":{"description":"The show no longer has this","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowError"},"examples":{"sample":{"value":{"error":"That scene is no longer in the show."}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the person is not a parent"}}
+- surfaceId: http.showrunner
+  channel: http
+  operation: "POST /api/v1/showrunner/scene"
+  variant: ""
+  operationId: showrunner.scene.post
+  action: showrunner.write
+  access: protected
+  registeredDispatch: {"owner":"showrunner","kind":"command","effectTarget":"showrunner.write"}
+  http:
+    description: "Start a scene: its room goes to the resting look, then the room just left does."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"sceneId":{"type":"string","minLength":1,"maxLength":300},"tapId":{"type":"string","minLength":1,"maxLength":300}},"required":["sceneId","tapId"]},"examples":{"sample":{"value":{"sceneId":"dinner","tapId":"tap-1"}}}}}}
+    responses: {"200":{"description":"What the screen made of it, once it has settled. A refusal is ok false with the reason.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowResult"},"examples":{"on":{"value":{"ok":true,"status":"on","live":{"show":{"id":"winter","title":"Winter show","date":"2026-12-24"},"problems":[],"revision":4,"sceneId":"dinner","scenes":[{"id":"dinner","title":"Dinner","type":"ambient","room":"hall","note":null,"state":"ready","triggers":[{"id":"look","kind":"look","label":"Show","title":"Dinner","person":null,"image":null,"duration":null,"doneAt":null,"problem":null}],"next":null}],"rooms":{"hall":{"label":"Hall","kind":"screen","online":true,"message":null,"volume":30,"now":{"sceneId":"dinner","triggerId":null,"kind":"rest","title":"Resting look","since":"2026-12-24T18:00:00.000Z","status":"on"},"media":null}},"inFlight":[]}}},"failed":{"value":{"ok":false,"status":"failed","code":"DEVICE_OFFLINE","reason":"The hall TV is not answering. Is it on?","live":{"show":{"id":"winter","title":"Winter show","date":"2026-12-24"},"problems":[],"revision":4,"sceneId":"dinner","scenes":[{"id":"dinner","title":"Dinner","type":"ambient","room":"hall","note":null,"state":"ready","triggers":[{"id":"look","kind":"look","label":"Show","title":"Dinner","person":null,"image":null,"duration":null,"doneAt":null,"problem":null}],"next":null}],"rooms":{"hall":{"label":"Hall","kind":"screen","online":true,"message":null,"volume":30,"now":{"sceneId":"dinner","triggerId":null,"kind":"rest","title":"Resting look","since":"2026-12-24T18:00:00.000Z","status":"on"},"media":null}},"inFlight":[]}}}}}}},"400":{"description":"A field is missing or out of range","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowError"},"examples":{"sample":{"value":{"error":"tapId is required."}}}}}},"404":{"description":"The show no longer has this","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowError"},"examples":{"sample":{"value":{"error":"That scene is no longer in the show."}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the person is not a parent"}}
+- surfaceId: http.showrunner
+  channel: http
+  operation: "POST /api/v1/showrunner/trigger"
+  variant: ""
+  operationId: showrunner.trigger.post
+  action: showrunner.write
+  access: protected
+  registeredDispatch: {"owner":"showrunner","kind":"command","effectTarget":"showrunner.write"}
+  http:
+    description: "Fire one trigger of the scene that is live. The same tapId answers with the first result."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"sceneId":{"type":"string","minLength":1,"maxLength":300},"triggerId":{"type":"string","minLength":1,"maxLength":300},"tapId":{"type":"string","minLength":1,"maxLength":300}},"required":["sceneId","triggerId","tapId"]},"examples":{"sample":{"value":{"sceneId":"dinner","triggerId":"look","tapId":"tap-2"}}}}}}
+    responses: {"200":{"description":"What the screen made of it, once it has settled. A refusal is ok false with the reason.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowResult"},"examples":{"on":{"value":{"ok":true,"status":"on","live":{"show":{"id":"winter","title":"Winter show","date":"2026-12-24"},"problems":[],"revision":4,"sceneId":"dinner","scenes":[{"id":"dinner","title":"Dinner","type":"ambient","room":"hall","note":null,"state":"ready","triggers":[{"id":"look","kind":"look","label":"Show","title":"Dinner","person":null,"image":null,"duration":null,"doneAt":null,"problem":null}],"next":null}],"rooms":{"hall":{"label":"Hall","kind":"screen","online":true,"message":null,"volume":30,"now":{"sceneId":"dinner","triggerId":null,"kind":"rest","title":"Resting look","since":"2026-12-24T18:00:00.000Z","status":"on"},"media":null}},"inFlight":[]}}},"failed":{"value":{"ok":false,"status":"failed","code":"DEVICE_OFFLINE","reason":"The hall TV is not answering. Is it on?","live":{"show":{"id":"winter","title":"Winter show","date":"2026-12-24"},"problems":[],"revision":4,"sceneId":"dinner","scenes":[{"id":"dinner","title":"Dinner","type":"ambient","room":"hall","note":null,"state":"ready","triggers":[{"id":"look","kind":"look","label":"Show","title":"Dinner","person":null,"image":null,"duration":null,"doneAt":null,"problem":null}],"next":null}],"rooms":{"hall":{"label":"Hall","kind":"screen","online":true,"message":null,"volume":30,"now":{"sceneId":"dinner","triggerId":null,"kind":"rest","title":"Resting look","since":"2026-12-24T18:00:00.000Z","status":"on"},"media":null}},"inFlight":[]}}}}}}},"400":{"description":"A field is missing or out of range","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowError"},"examples":{"sample":{"value":{"error":"tapId is required."}}}}}},"404":{"description":"The show no longer has this","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowError"},"examples":{"sample":{"value":{"error":"That scene is no longer in the show."}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the person is not a parent"}}
+- surfaceId: http.showrunner
+  channel: http
+  operation: "POST /api/v1/showrunner/control"
+  variant: ""
+  operationId: showrunner.control.post
+  action: showrunner.write
+  access: protected
+  registeredDispatch: {"owner":"showrunner","kind":"command","effectTarget":"showrunner.write"}
+  http:
+    description: "Work the screen of a scene: stop, pause and play, volume, or a remote's press."
+    security: [{"session":[]},{"sessionCookie":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"sceneId":{"type":"string","minLength":1,"maxLength":300},"action":{"enum":["rest","pause","play","volume","up","down","left","right","select","back"]},"value":{"type":"number","minimum":0,"maximum":100},"tapId":{"type":"string","minLength":1,"maxLength":300}},"required":["sceneId","action","tapId"]},"examples":{"sample":{"value":{"sceneId":"dinner","action":"volume","value":30,"tapId":"tap-3"}}}}}}
+    responses: {"200":{"description":"What the screen made of it, once it has settled. A refusal is ok false with the reason.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowResult"},"examples":{"on":{"value":{"ok":true,"status":"on","live":{"show":{"id":"winter","title":"Winter show","date":"2026-12-24"},"problems":[],"revision":4,"sceneId":"dinner","scenes":[{"id":"dinner","title":"Dinner","type":"ambient","room":"hall","note":null,"state":"ready","triggers":[{"id":"look","kind":"look","label":"Show","title":"Dinner","person":null,"image":null,"duration":null,"doneAt":null,"problem":null}],"next":null}],"rooms":{"hall":{"label":"Hall","kind":"screen","online":true,"message":null,"volume":30,"now":{"sceneId":"dinner","triggerId":null,"kind":"rest","title":"Resting look","since":"2026-12-24T18:00:00.000Z","status":"on"},"media":null}},"inFlight":[]}}},"failed":{"value":{"ok":false,"status":"failed","code":"DEVICE_OFFLINE","reason":"The hall TV is not answering. Is it on?","live":{"show":{"id":"winter","title":"Winter show","date":"2026-12-24"},"problems":[],"revision":4,"sceneId":"dinner","scenes":[{"id":"dinner","title":"Dinner","type":"ambient","room":"hall","note":null,"state":"ready","triggers":[{"id":"look","kind":"look","label":"Show","title":"Dinner","person":null,"image":null,"duration":null,"doneAt":null,"problem":null}],"next":null}],"rooms":{"hall":{"label":"Hall","kind":"screen","online":true,"message":null,"volume":30,"now":{"sceneId":"dinner","triggerId":null,"kind":"rest","title":"Resting look","since":"2026-12-24T18:00:00.000Z","status":"on"},"media":null}},"inFlight":[]}}}}}}},"400":{"description":"A field is missing or out of range","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowError"},"examples":{"sample":{"value":{"error":"tapId is required."}}}}}},"404":{"description":"The show no longer has this","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ShowError"},"examples":{"sample":{"value":{"error":"That scene is no longer in the show."}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused, or the person is not a parent"}}

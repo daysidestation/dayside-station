@@ -15,7 +15,8 @@
       {"surfaceId":"personal","channel":"spa","operation":"/media","variant":"","operationId":"browser.media"},
       {"surfaceId":"personal","channel":"spa","operation":"/notes","variant":"","operationId":"browser.notes"},
       {"surfaceId":"personal","channel":"spa","operation":"/scan","variant":"","operationId":"browser.scan"},
-      {"surfaceId":"personal","channel":"spa","operation":"/share","variant":"","operationId":"browser.share"}
+      {"surfaceId":"personal","channel":"spa","operation":"/share","variant":"","operationId":"browser.share"},
+      {"surfaceId":"personal","channel":"spa","operation":"/showrunner","variant":"","operationId":"browser.showrunner"}
     ],
     "sensitive": true,
     "effects": ["read"],

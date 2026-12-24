@@ -17,6 +17,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/learning/portable/surfaces.mjs': null,
 
   '__app_modules/personal/notes/browser/NotesApp.jsx': null,
+  '__app_modules/household/showrunner/browser/ShowrunnerApp.jsx': null,
   '__app_modules/personal/notes/server/composition.mjs': 'composition',
   '__app_modules/media/media/cli/contentfilter/rehearsal.mjs': null,
   '__app_modules/media/media/server/composition/occasions-job.mjs': 'composition',
@@ -284,6 +285,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/money/economy/server/composition/economyApi.mjs': 'composition',
   '__app_modules/household/donow/server/composition/donow.mjs': 'composition',
   '__app_modules/household/share/server/composition/share.mjs': 'composition',
+  '__app_modules/household/showrunner/server/composition/showrunner.mjs': 'composition',
   '__app_modules/media/media/server/composition/playback-hub.mjs': 'composition',
   '__app_modules/media/media/server/composition/intake.mjs': 'composition',
   '__app_modules/wellness/fitness/server/application/measures/fitnessRingsProvider.mjs': 'application',

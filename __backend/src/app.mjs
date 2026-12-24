@@ -3741,6 +3741,40 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }
 
   // ==========================================================================
+  // Showrunner — a parent's phone runs a live family event on the piano tablet
+  // and the TV. It plays nothing itself: every command goes through the device
+  // services above. __docs/reference/household/showrunner.md
+  // ==========================================================================
+  try {
+    const { createShowrunner } = await import("../../__app_modules/household/showrunner/server/composition/showrunner.mjs");
+    const { DeviceScreenControlService } = await import('#apps/devices/services/DeviceScreenControlService.mjs');
+    const { createPianoScreenHoldPolicy } = await import("../../__app_modules/learning/piano/server/application/screenHoldPolicy.mjs");
+    const showrunnerLogger = rootLogger.child({ module: 'showrunner' });
+    const showrunner = createShowrunner({
+      directory: configService.getHouseholdPath('showrunner', householdId),
+      householdId, userService, displayName: personDisplayName,
+      deviceKnown: (id) => Boolean(deviceServices.deviceService.get(id)),
+      contentCatalog: contentServices.contentCatalog, artService,
+      sessions: sessionControlService, tracker: screenContentTracker, wakeAndLoad: wakeAndLoadService, fleet: deviceFleetService,
+      receivers: commandHandlerLivenessService, hasActiveCall,
+      sendCommand: (targetDevice, command, params, commandId) => sessionControlService.sendCommand(
+        devicePresenceGateway.buildCommand({ targetDevice, commandId, command, params })),
+      // The hold itself lives in the household's one screen override, which the device routes use too.
+      screen: new DeviceScreenControlService({
+        devices: deviceServices.deviceService, screenOverrides: getScreenOverrideService(), midiWake: pianoMidiWakeService,
+        holdPolicy: createPianoScreenHoldPolicy({ getPianoConfig: () => configService.getHouseholdAppConfig?.(null, 'piano') || {} }),
+        logger: showrunnerLogger,
+      }),
+      scheduler: new NodeApplicationScheduler(), publish: (message) => eventBus.broadcast('showrunner', message),
+      newId: () => crypto.randomUUID(), logger: showrunnerLogger,
+    });
+    v1Routers.showrunner = showrunner.router;
+    server?.once?.('close', () => showrunner.stop());
+  } catch (err) {
+    rootLogger.error('showrunner.wiring-failed', { error: err.message });
+  }
+
+  // ==========================================================================
   // School physical console (printed agenda → worksheet/media → graded →
   // receipt). Fails closed: unwired unless school.yml sets
   // `lifecycle.enabled: true` AND the document renderer is present. Moved

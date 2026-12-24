@@ -18,6 +18,10 @@ for (const resource of ['members', 'devices']) {
           { id: 'living-room', name: 'Living Room', type: 'shield-tv' },
         ] } });
       }
+      if (path === '/api/v1/fleet/devices') {
+        return route.fulfill({ json: { devices: [{ id: 'living-room', name: 'Living Room', type: 'shield-tv', usedAt: [], vitals: {}, sources: [],
+          connection: { state: 'connected', detail: '' }, software: { state: 'none', build: null } }] } });
+      }
       if (path === '/api/v1/admin/household/members/alice') {
         return route.fulfill({ json: { member: { username: 'alice', display_name: 'Alice', type: 'family_member' } } });
       }
@@ -30,7 +34,9 @@ for (const resource of ['members', 'devices']) {
     await page.goto(`/admin/household/${resource}`);
     const label = resource === 'members' ? 'Alice' : 'Living Room';
     const editorPath = resource === 'members' ? '/admin/household/members/alice' : '/admin/household/devices/living-room';
-    const link = page.getByRole('link', { name: label, exact: true });
+    // A device opens its panel first; Settings there leads to the editor.
+    if (resource === 'devices') await page.getByRole('link', { name: label, exact: true }).press('Enter');
+    const link = page.getByRole('link', { name: resource === 'devices' ? 'Settings' : label, exact: true }).last();
     await expect(link).toHaveAttribute('href', editorPath);
     await link.focus();
     await page.keyboard.press('Enter');

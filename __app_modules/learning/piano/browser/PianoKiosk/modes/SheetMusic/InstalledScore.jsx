@@ -37,7 +37,7 @@ export async function readInstalledScore(id, { signal } = {}) {
 const RECHECK_MS = 5000;
 const DEADLINE_MS = 5000;
 
-export default function InstalledScore({ contentId }) {
+export default function InstalledScore({ contentId, onLoad }) {
   const [state, setState] = useState(null);
   const [invalid, setInvalid] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -71,6 +71,9 @@ export default function InstalledScore({ contentId }) {
     setState(null); check();
     return () => { cancelled = true; clearTimeout(timer); clearTimeout(deadline); controller?.abort(); };
   }, [contentId, retry, invalid]);
+  const settled = invalid || state !== null;
+  const loaded = !invalid && Boolean(state);
+  useEffect(() => { if (settled) onLoad?.(loaded); }, [settled, loaded, onLoad]);
   if (!invalid && state === null) return <SkeletonStage />;
   if (invalid || !state) return <PianoEmpty message="Could not load this score." actionLabel="Try again" onAction={() => { setState(null); setInvalid(false); setRetry(n => n + 1); }} />;
   return <><ScorePlayer score={{ id: contentId, musicXml: state.xml, sourceXml: state.xml, learnFile: state.plan, requireApprovedPlan: true }} onUnavailable={rejectPlan} /><StarterCredits records={state.item.credits} label="Score credits" /></>;

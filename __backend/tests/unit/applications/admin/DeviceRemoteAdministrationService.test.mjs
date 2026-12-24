@@ -338,6 +338,20 @@ describe('DeviceRemoteAdministrationService: the kiosk-loss drill', () => {
   });
 });
 
+describe('DeviceRemoteAdministrationService: who asked', () => {
+  it('logs the account on success and on failure, and null when nobody was signed in', async () => {
+    const log = { info: vi.fn(), warn: vi.fn() };
+    const executeAction = vi.fn(async () => ({}));
+    const service = new DeviceRemoteAdministrationService({ gateway: buildGateway({ executeAction }), logger: log });
+    await service.performAction('tablet', 'kiosk-unlock', {}, 'test-parent');
+    await service.performAction('tablet', 'kiosk-unlock');
+    expect(log.info.mock.calls.map(([, data]) => data.actorId)).toEqual(['test-parent', null]);
+    executeAction.mockRejectedValue(new Error('down'));
+    await expect(service.performAction('tablet', 'kiosk-unlock', {}, 'test-parent')).rejects.toThrow('down');
+    expect(log.warn).toHaveBeenCalledWith('admin.deviceRemote.action.failed', expect.objectContaining({ actorId: 'test-parent' }));
+  });
+});
+
 describe('DeviceRemoteAdministrationService: the piano power drill', () => {
   const logger = () => ({ info: vi.fn(), warn: vi.fn() });
   const idle = { gameOnScreen: false, childActive: false };

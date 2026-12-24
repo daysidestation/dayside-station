@@ -43,6 +43,10 @@ import { usePianoSound } from './PianoKiosk/usePianoSound.js';
 import { getDeviceId } from '../../../../frontend/src/lib/deviceIdentity.js';
 import { useActivityPublisher } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
 import { PianoCastReceiver } from './PianoKiosk/pianoCastReceiver.jsx';
+import { StageProvider } from './PianoKiosk/stage/StageProvider.jsx';
+import { useStage } from './PianoKiosk/stage/StageContext.js';
+import { PianoStage } from './PianoKiosk/stage/PianoStage.jsx';
+import StageScore from './PianoKiosk/stage/StageScore.jsx';
 import { useDeviceAudience } from "../../../../__capabilities/playback/browser/sessions.mjs";
 import { pianoAudience } from "./pianoAudience.js";
 import { PianoBreadcrumbProvider } from './PianoKiosk/PianoBreadcrumbContext.jsx';
@@ -56,7 +60,6 @@ import { installBridgeWifiProbe } from './PianoKiosk/bridgeWifiProbe.js';
 import { applyPianoBodyTheme } from "./pianoBodyTheme.js";
 import { Videos } from './PianoKiosk/modes/Videos/Videos.jsx';
 import { Music } from './PianoKiosk/modes/Music/Music.jsx';
-import { SheetMusic } from './PianoKiosk/modes/SheetMusic/SheetMusic.jsx';
 import { Games } from './PianoKiosk/modes/Games/Games.jsx';
 import { Exercises } from './PianoKiosk/modes/Exercises/Exercises.jsx';
 import { Studio } from './PianoKiosk/modes/Studio/Studio.jsx';
@@ -196,6 +199,10 @@ function PianoShell() {
   // declares over this as 'game').
   useDeviceAudience(pianoAudience(currentProfile, 'lesson'));
   const [whoOpen, setWhoOpen] = useState(false);
+  // A live event run from a phone: its commands win over whatever is open, and while it
+  // has the screen the shell's own prompts and returns wait.
+  const { onStage, held: stageHeld, commandSeq: stageSeq } = useStage();
+  useEffect(() => { if (stageSeq) setWhoOpen(false); }, [stageSeq]);
   // A parent pressed Lock: everything parent-locked closed again; leave
   // whatever is on screen (a game; board games save as they go) for home.
   const { lockSeq = 0 } = useParentUnlock() ?? {};
@@ -230,7 +237,7 @@ function PianoShell() {
     // this, the one moment the prompt is most likely to fire is the middle of a
     // game, and answering it hands the game to somebody else. The chrome chip
     // was already locked; this was the other door into the same picker.
-    if (videoActive || playing || playerLocks.length > 0) return;
+    if (videoActive || playing || playerLocks.length > 0 || stageHeld) return;
     logger.info('piano.who-is-playing.prompt', { pianoId });
     setWhoOpen(true);
   });
@@ -256,6 +263,10 @@ function PianoShell() {
   useInactivityReturn(activeNotes, noteHistory.length, config.inactivityMinutes, () => {
     const home = basePath;
     if (location.pathname !== home) {
+      if (stageHeld) {
+        logger.info('piano.inactivity-preserved', { route: location.pathname, pianoId, reason: 'stage' });
+        return;
+      }
       if (shouldPreserveCurfewRoute(location.pathname, basePath, curfewActive)) {
         logger.info('piano.inactivity-preserved', { route: 'sheetmusic', pianoId, reason: 'curfew' });
         return;
@@ -298,7 +309,7 @@ function PianoShell() {
   useEffect(() => installBridgeWifiProbe(), []);
 
   return (
-      <PianoActivity mode={modeKey ?? 'menu'} profile={currentProfile} voice={deviceVoice?.name}>
+      <PianoActivity mode={onStage ? 'stage' : (modeKey ?? 'menu')} profile={currentProfile} voice={deviceVoice?.name}>
       <PianoBreadcrumbProvider>
         <div className="piano-app" data-fullscreen={fullscreen ? 'true' : undefined}>
           <ProfilePicker
@@ -308,14 +319,17 @@ function PianoShell() {
             onDismiss={() => { setCurrentUser('guest'); setWhoOpen(false); }}
             onScreenOff={handleScreenOff}
           />
-          <PianoChrome modeLabel={modeLabel} modeKey={modeKey} />
+          {/* The stage draws its own way out. Keyed by stage command: one that opens a score
+              also closes any sheet or picker the header had open. */}
+          {!onStage && <PianoChrome key={stageSeq} modeLabel={modeLabel} modeKey={modeKey} />}
           <Routes>
             <Route index element={<PianoMenu />} />
             <Route path="videos/*" element={<Videos />} />
             <Route path="playalong/*" element={<Playalong />} />
             <Route path="singalong/*" element={<Singalong />} />
             <Route path="music/*" element={<Music />} />
-            <Route path="sheetmusic/*" element={<SheetMusic />} />
+            <Route path="sheetmusic/*" element={<StageScore />} />
+            <Route path="stage" element={<PianoStage />} />
             <Route path="games/*" element={<ParentAreaGate area="games"><Games /></ParentAreaGate>} />
             <Route path="exercises/*" element={<Exercises />} />
             <Route path="placement" element={<PianoChallengePlacement />} />
@@ -381,6 +395,8 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
               that flag is the only signal keeping the screen awake mid-piece. */}
           <PianoScreenControlProvider>
             <PianoPlaybackProvider>
+              {/* Above the receiver and the routes: it runs the phone's stage commands. */}
+              <StageProvider>
               <ScreensaverDriver />
               <KioskLaunchListener />
               {/* Key-mash watch: shell level, every screen (config `mashing:`; off when absent). */}
@@ -395,6 +411,7 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
                   </PianoConnectionProvider>
                 </PianoSoundProvider>
               </PianoMixProvider>
+              </StageProvider>
             </PianoPlaybackProvider>
           </PianoScreenControlProvider>
         </PianoWakeLockProvider>

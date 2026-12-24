@@ -14,7 +14,7 @@ const idOf = (raw) => String(raw || '').replace(/^plex:/, '');
  * H3), and `list` for the child page images. A load failure offers a retry (M6);
  * pages load lazily (M7).
  */
-export default function ScoreViewer({ score }) {
+export default function ScoreViewer({ score, onLoad }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-sheetmusic-viewer' }), []);
   const [pages, setPages] = useState(null); // null = loading, [] = none, [...] = pages
   const [title, setTitle] = useState(score?.title || null);
@@ -67,6 +67,10 @@ export default function ScoreViewer({ score }) {
     })();
     return () => { cancelled = true; };
   }, [logger, score?.id, score?.image, score?.thumbnail, retryKey]);
+
+  const loaded = pages !== null && pages.length > 0;
+  const settled = failed || pages !== null;
+  useEffect(() => { if (settled) onLoad?.(loaded && !failed); }, [settled, loaded, failed, onLoad]);
 
   const onRetry = useCallback(() => setRetryKey((k) => k + 1), []);
 
