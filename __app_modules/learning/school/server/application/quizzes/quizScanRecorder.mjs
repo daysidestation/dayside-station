@@ -113,6 +113,21 @@ export function decodeQuizSheet(marks) {
 }
 
 /**
+ * The card as a person fills it in: what `decodeQuizSheet` reads back.
+ *
+ * @param {{ cardId: string, answers?: Record<number, string> }} card the seven
+ *   digits printed on it, and a letter for each answered question number
+ * @returns {number[]} one 12-bit mask per column
+ */
+export function encodeQuizSheet({ cardId, answers = {} }) {
+  const bubble = (question, topBit) => (answers[question] ? 1 << (topBit - LETTERS.indexOf(answers[question])) : 0);
+  return [
+    ...[...cardId].map((digit) => 1 << (ID_DIGIT_TOP_BIT - Number(digit))),
+    ...Array.from({ length: QUESTION_COLUMNS }, (_, i) => bubble(i + 1, UPPER_BANK_TOP_BIT) | bubble(i + 1 + QUESTION_COLUMNS, LOWER_BANK_TOP_BIT)),
+  ];
+}
+
+/**
  * Live decoder: subscribes to the relay's bus topic(s) and appends a decoded
  * record per sheet to {quizzesDir}/{reader-id}/{YYYY-MM-DD}.yml. Same
  * constructor shape and config file (omr-readers.yml) as createOmrRelay.

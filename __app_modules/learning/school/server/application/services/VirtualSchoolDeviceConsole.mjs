@@ -1,14 +1,23 @@
+import { SUBJECT_IDS } from "../../domain/curriculum/unitValidation.mjs";
+import { encodeQuizSheet } from "../quizzes/quizScanRecorder.mjs";
+
+/** A worksheet's id, at the end of the name of its print job. */
+const SHEET_ID = new RegExp(`-((?:${SUBJECT_IDS.join('|')})/[^/]+/ws-[^/]+)$`);
+const SHEETS_LOOKED_UP = 8;
+
 /** Semantic console over the gated virtual hardware doubles. */
 export class VirtualSchoolDeviceConsole {
   constructor({ laserPrinter = null, thermalPrinter = null, scanner = null, playback = null,
-    omrReader = null, getFormMap = null, recordCompletion = async () => {} } = {}) {
+    omrReader = null, getFormMap = null, getSheet = async () => null, recordCompletion = async () => {} } = {}) {
     this.laser = laserPrinter;
     this.thermal = thermalPrinter;
     this.scanner = scanner;
     this.playback = playback;
     this.omr = omrReader;
-    this.recordCompletion = recordCompletion;
     this.getFormMap = getFormMap;
+    this.getSheet = getSheet;
+    this.recordCompletion = recordCompletion;
+    this.sheetsById = new Map();
   }
 
   get available() { return Boolean(this.laser || this.thermal || this.scanner || this.playback || this.omr); }
@@ -30,7 +39,7 @@ export class VirtualSchoolDeviceConsole {
 
   listCaptures() {
     const laser = (this.laser?.listJobs() || []).map((job) => ({
-      kind: 'laser', id: job.jobId, at: job.at, title: job.jobName, requestedBy: job.requestedBy,
+      kind: 'laser', id: job.jobId, at: job.at, title: this.#sheetOf(job)?.title ?? job.jobName, requestedBy: job.requestedBy,
       copies: job.copies, pageCount: job.pageCount, bytes: job.bytes, contentType: 'application/pdf',
     }));
     const thermal = (this.thermal?.listReceipts() || []).map((receipt) => ({
@@ -56,6 +65,37 @@ export class VirtualSchoolDeviceConsole {
       return receipt ? { kind: 'thermal', receipt, image: () => this.thermal.readImage(id) } : { kind: 'not_found', capture: 'receipt', id };
     }
     return { kind: 'invalid_kind' };
+  }
+
+  #sheetOf({ jobName }) { return this.sheetsById.get(SHEET_ID.exec(jobName)?.[1]) ?? null; }
+
+  /** Finds the worksheets behind the latest prints. A sheet never changes, so each is read once. */
+  async lookUpSheets() {
+    const ids = (this.laser?.listJobs() ?? []).slice(-SHEETS_LOOKED_UP).map(({ jobName }) => SHEET_ID.exec(jobName)?.[1]);
+    for (const id of new Set(ids)) {
+      if (!id || this.sheetsById.has(id)) continue;
+      const sheet = await this.getSheet(id);
+      if (sheet) this.sheetsById.set(id, sheet);
+    }
+  }
+
+  /** The printed worksheets with an answer card, newest first. */
+  printedSheets() {
+    const sheets = (this.laser?.listJobs() ?? []).slice(-SHEETS_LOOKED_UP).reverse().map((job) => this.#sheetOf(job)).filter((sheet) => sheet?.omr);
+    return [...new Set(sheets)].map(({ id, title }) => ({ id, title }));
+  }
+
+  /**
+   * A printed worksheet's answer card, filled in: all right, the first `wrong`
+   * questions wrong, or left blank. Null for a sheet that did not come out.
+   */
+  fillIn(sheetId, { wrong = 0, blank = false } = {}) {
+    if (!this.printedSheets().some(({ id }) => id === sheetId)) return null;
+    const { omr, questions } = this.sheetsById.get(sheetId);
+    const answers = blank ? {} : Object.fromEntries(questions.map(({ options }, index) => [
+      omr.rowRange.start + index, options.find(({ correct }) => Boolean(correct) === (index >= wrong)).letter,
+    ]));
+    return encodeQuizSheet({ cardId: omr.cardId, answers });
   }
 
   scan(code, options) { return this.scanner.scan(code, options); }

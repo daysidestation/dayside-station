@@ -8,15 +8,20 @@ import { VirtualLaserPrinterAdapter } from '#adapters/hardware/laser-printer/Vir
 import { MarketPrinter } from '../../../__app_modules/money/economy/server/adapters/market/MarketPrinter.mjs';
 import { ReadPrinterHealth } from '../../../__app_modules/learning/school/server/application/usecases/ReadPrinterHealth.mjs';
 import { VirtualSchoolDeviceConsole } from '../../../__app_modules/learning/school/server/application/services/VirtualSchoolDeviceConsole.mjs';
+import { OmrFirmwareGateway } from '#adapters/hardware/firmware/EventBusFirmwareRelayGateways.mjs';
+import { createOmrRelay } from '#apps/hardware/omrRelay.mjs';
+import { decodeQuizSheet } from '../../../__app_modules/learning/school/server/application/quizzes/quizScanRecorder.mjs';
 import { quiet, virtualHouse } from './virtualHouse.mjs';
 
 const PDF = Buffer.from('%PDF-1.4\n/Type /Page \n%%EOF');
+const question = (right) => ({ options: ['A', 'B', 'C'].map((letter) => ({ letter, correct: letter === right })) });
+const SHEET = { id: 'science/botany/ws-1', title: 'Stems, for Robin', omr: { cardId: '0012345', rowRange: { start: 24 } }, questions: [question('B'), question('A'), question('C')] };
 let house; let laser; let voucher; let school;
 beforeEach(async () => {
   school = null;
   house = await virtualHouse({ school: () => school });
   laser = new VirtualLaserPrinterAdapter({ captureDir: path.join(house.dataDir, 'laser'), logger: quiet });
-  school = new VirtualSchoolDeviceConsole({ laserPrinter: laser, thermalPrinter: house.receiptPrinter });
+  school = new VirtualSchoolDeviceConsole({ laserPrinter: laser, thermalPrinter: house.receiptPrinter, getSheet: async (id) => (id === SHEET.id ? SHEET : null) });
   const printerRegistry = new ThermalPrinterRegistry({ logger: quiet });
   printerRegistry.register('kitchen', house.receiptPrinter, { isDefault: true });
   const market = new MarketPrinter({ printerRegistry, logger: quiet });
@@ -63,4 +68,27 @@ it('mends a printer by itself, and with "Stop everything"', async () => {
   fault('receipt-printer', 'paper-out');
   house.hardware.stop();
   expect(await voucher()).toMatchObject({ ok: true });
+});
+
+it('feeds the card of a printed worksheet to the reader, filled in as chosen', async () => {
+  const read = [];
+  createOmrRelay({ relayGateway: new OmrFirmwareGateway({ eventBus: house.eventBus }), dayLog: { append: async () => {} }, logger: quiet });
+  house.eventBus.subscribe('omr', ({ event, marks }) => read.push({ event, ...decodeQuizSheet(marks) }));
+  await house.hardware.look();
+  expect(house.device('answer-card-reader')).toMatchObject({ actions: [], reading: 'Print a worksheet in School first' });
+
+  await laser.printPdf(PDF, { jobName: `school-stems-${SHEET.id}` });
+  await laser.printPdf(PDF, { jobName: 'A maze' });
+  await house.hardware.look();
+  expect(house.device('paper-printer').output.map(({ label }) => label)).toEqual(['A maze', 'Stems, for Robin']);
+  const feed = (values) => house.hardware.run({ device: 'answer-card-reader', action: 'feed', values });
+  expect(feed({ sheet: SHEET.id, answers: 'right' }).recent[0].text).toBe('Answer card reader: read Stems, for Robin, all right');
+  feed({ sheet: SHEET.id, answers: 'one-wrong' });
+  feed({ sheet: SHEET.id, answers: 'blank' });
+  expect(feed({ sheet: 'science/botany/ws-2', answers: 'right' })).toEqual({ refused: 'bad_value' });
+  expect(read).toEqual([
+    { event: 'sheet', testId: '0012345', answers: { 24: 'B', 25: 'A', 26: 'C' } },
+    { event: 'sheet', testId: '0012345', answers: { 24: 'A', 25: 'A', 26: 'C' } },
+    { event: 'sheet', testId: '0012345', answers: {} },
+  ]);
 });

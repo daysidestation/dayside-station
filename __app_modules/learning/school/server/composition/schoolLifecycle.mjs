@@ -1927,6 +1927,12 @@ export async function createSchoolLifecycle({
       ...devices,
       getFormMap: (formId) => stores.formMaps.get(formId),
       recordCompletion: (played) => recordMediaCompletion.execute(played),
+      getSheet: async (id) => {
+        const sheet = await worksheetInstances.get(id);
+        if (!sheet) return null;
+        const unit = await curriculum.getUnit(sheet.lessonId);
+        return { ...sheet, title: `${unit?.title ?? sheet.lessonId}, for ${await schoolRoster.displayName(sheet.learnerId) ?? sheet.learnerId}` };
+      },
     })
     : null;
   const devicesRouter = virtualConsole
