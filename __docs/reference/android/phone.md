@@ -4605,6 +4605,9 @@ removed.
   the phone (`positions.json`, `pending-progress.json`) are written beside and renamed, the
   oldest heard goes first past 200, never one still kept. A play sends waiting reports after
   it starts, one flush at a time, and resumes from an unsent place on this phone.
+  A phone with nothing paired sends them without asking for an owner binding; a paired one
+  asks first. A 401 or 403 keeps a report waiting, since home refused the sign-in and not
+  the report. Any other 4xx drops it.
 - **Kept automatically while you listen** (spec §3.10; `AutoKeeper`, `AutoKeepRules`,
   `KeepStore.autoKeep`). Long items are heard over many sittings, often where the
   connection is worst, so the phone keeps what you are in the middle of:

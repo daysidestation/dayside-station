@@ -307,6 +307,9 @@ public class ShellService extends Service implements ShellServer.Host {
         @Override public String stationOrigin() { return BuildConfig.STATION_ORIGIN; }
         @Override public boolean mediaReplayAllowed() {
             if (!"none".equals(BuildConfig.CONTROL_BIND)) return true;
+            // Nothing paired: there is no owner partition to confirm, and a home without scoped sign-in has no
+            // binding route to ask (it answers 404), so what waited here would never be sent.
+            if (dev.daysidestation.dayside.api.MediaPartition.shared()) return true;
             String credential = phoneCredential(phoneOrigin());
             if (credential.isEmpty()) return false;
             try {
