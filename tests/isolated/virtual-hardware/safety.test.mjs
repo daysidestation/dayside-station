@@ -66,6 +66,18 @@ describe('a demo that points at something real', () => {
     expect(JSON.stringify(logger.error.mock.calls)).not.toMatch(/example\.test|192\.0\.2/);
   });
 
+  const device = (more) => demoSettings({ devices: { devices: { tv: { type: 'browser', ...more } } } });
+  it.each([
+    { hostname: 'tv' }, { baseUrl: 'http://192.0.2.4' }, { base_url: 'tv.example.test' }, { broker: 'mosquitto' }, { mqttBroker: 'mosquitto' }, { serial: 'R58M123456' },
+    { adb_serial: 'R58M123456' }, { mac: '02:00:00:00:00:01' }, { ipAddress: '192.0.2.4' }, { HOST: 'tv' }, { hosts_seen: ['192.0.2.4'] }, { host: ['tv'] },
+    { anything: 'tv.local' }, { anything: 'tv.example.test:8123' }, { anything: '192.0.2.4:5555' }, { anything: 'mqtt://mosquitto' }, { anything: '2001:db8::1' }, { deeper: [{ list: ['ws://192.0.2.4/x'] }] },
+  ])('refuses to start with a device that has %j', (more) => { expect(make({ marker: 'dayside-demo-seed-v1', settings: device(more) }).layer).toBeNull(); });
+
+  it('takes no ordinary setting for an address', () => {
+    const more = { screen_path: '/screen/living-room', topic: 'screen:living-room-tv', name: 'Living-room TV', at: '07:40', clip: 'front', ownership: 'shared', routes: ['content', 'nutribot'], owner: 'olive', host: '127.0.0.2', urls: ['http://localhost:3111'] };
+    expect(make({ marker: 'dayside-demo-seed-v1', settings: device(more) }).layer).not.toBeNull();
+  });
+
   it('refuses the next action when such an address is added while it runs', () => {
     const settings = demoSettings();
     const { layer, eventBus } = make({ marker: 'dayside-demo-seed-v1', settings });

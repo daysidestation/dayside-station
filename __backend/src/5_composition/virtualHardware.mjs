@@ -10,7 +10,10 @@ import { READER_KINDS } from '#apps/virtual-hardware/kinds/readers.mjs';
 import { isDemoHousehold } from '#system/config/demoHousehold.mjs';
 
 const KINDS = [...GYM_KINDS, ...READER_KINDS, ...KITCHEN_KINDS, ...PIANO_KINDS];
-const ADDRESS_FIELD = /^(host|ip|address|url)$|_(host|ip|url)$/;
+/** A setting named like an address holds one, whatever it looks like: `tv`, `mosquitto`, a serial number. */
+const ADDRESS_FIELD = /(^|_)(ip|mac|url|uri|host|hostname|server|broker|serial|address|endpoint)$/;
+/** Text that is an address, whatever the setting is called: a URL, an IP or MAC address, or a name with a port or a home network's ending. */
+const ADDRESS_TEXT = /^[a-z][a-z0-9+.-]*:\/\/|^\[?[0-9a-f]*(:[0-9a-f]*){2,}\]?(:\d+)?$|^\d{1,3}(\.\d{1,3}){3}(:\d+)?$|^(?=[^:]*[a-z])[a-z0-9-]+(\.[a-z0-9-]+)*:\d{1,5}$|\.(local|lan|home|internal)(:\d+)?$/i;
 
 /** Whether an address stays inside this machine. Anything that cannot be read does not. */
 export function staysHere(address) {
@@ -19,10 +22,13 @@ export function staysHere(address) {
   return host === 'localhost' || host === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
 }
 
-function addressesIn(value, name) {
+const snakeCase = (key) => key.replaceAll(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+
+function addressesIn(value, name, field = '') {
+  if (typeof value === 'string') return ADDRESS_FIELD.test(snakeCase(field)) || ADDRESS_TEXT.test(value) ? [[name, value]] : [];
   if (!value || typeof value !== 'object') return [];
-  return Object.entries(value).flatMap(([key, each]) => (
-    typeof each === 'string' && ADDRESS_FIELD.test(key) ? [[name, each]] : addressesIn(each, name)));
+  // A list belongs to the setting it stands in.
+  return Object.entries(value).flatMap(([key, each]) => addressesIn(each, name, Array.isArray(value) ? field : key));
 }
 
 /** Every device address an app may act on after a virtual device spoke: [name, address]. */
