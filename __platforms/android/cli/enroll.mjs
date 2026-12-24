@@ -46,15 +46,21 @@ export async function enroll({ device, mode, dir }, { adb, load, save, request =
   if (mode === 'renew' && !current.recoveryToken) throw new Error(`${device} was never enrolled: use "first"`);
   const serial = `${current.host}:5555`;
   const file = join(dir, `${device}.json`);
-  const port = (await adb(['-s', serial, 'forward', 'tcp:0', 'tcp:8781'])).trim();
+  // The ADB tunnel when there is one. Otherwise the lifeline over the home network, which can
+  // renew a pair or finish one the device already holds, and can never start a first pairing.
+  await adb(['connect', serial]).catch(() => {});
+  const tunnel = await adb(['-s', serial, 'forward', 'tcp:0', 'tcp:8781']).then(out => out.trim(), () => null);
+  if (!tunnel) log(`${device}: no ADB, using the home network`);
   try {
-    const step = action => trust([action, device, file, port], { request, active: async () => current });
+    const step = action => trust([action, device, file, tunnel ?? '8781'],
+      { request, active: async () => current, host: tunnel ? '127.0.0.1' : current.host });
     const resumed = existsSync(file);
     if (!resumed) await trust(['generate', device, file]);
     const pair = JSON.parse(readFileSync(file, 'utf8'));
     const live = resumed && await step('verify').then(() => true, () => false);
     if (!live) {
       if (mode === 'first') {
+        if (!tunnel) throw new Error('a first pairing needs ADB, and the device does not answer it');
         const out = await adb(['-s', serial, 'shell', 'am', 'broadcast',
           '-n', `dev.daysidestation.dayside.${device}/${PAIR}`, '-a', 'dayside.control.STAGE',
           '--es', 'control', digest(pair.controlToken), '--es', 'recovery', digest(pair.recoveryToken)]);
@@ -70,7 +76,7 @@ export async function enroll({ device, mode, dir }, { adb, load, save, request =
     unlinkSync(file);
     log(`${device}: saved`);
   } finally {
-    await adb(['-s', serial, 'forward', '--remove', `tcp:${port}`]).catch(() => {});
+    if (tunnel) await adb(['-s', serial, 'forward', '--remove', `tcp:${tunnel}`]).catch(() => {});
   }
 }
 

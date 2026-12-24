@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
@@ -98,4 +98,30 @@ test('renewing a device that was never enrolled is refused', async t => {
 
 test('an unknown device is refused', () => {
   assert.throws(() => withPair(FILE, 'nope', {}), /unknown device/);
+});
+
+const withoutAdb = w => { w.deps.adb = async args => { w.adbCalls.push(args); throw new Error('no device'); }; };
+
+test('with no ADB a renewal goes over the home network', async t => {
+  const w = world(t);
+  await w.go('first');
+  const before = parse(w.text).shield.controlToken;
+  withoutAdb(w);
+  const urls = [];
+  const request = w.deps.request;
+  w.deps.request = (url, options) => { urls.push(url); return request(url, options); };
+  await w.go('renew');
+  assert.notEqual(parse(w.text).shield.controlToken, before);
+  assert.ok(urls.length && urls.every(url => url.startsWith('http://192.0.2.1:8781/')));
+});
+
+test('with no ADB a first pairing is refused, unless the device already holds the pair', async t => {
+  const w = world(t);
+  withoutAdb(w);
+  await assert.rejects(w.go('first'), /needs ADB/);
+  assert.equal(w.text, FILE);
+  const pair = JSON.parse(readFileSync(join(w.dir, 'shield.json'), 'utf8'));
+  w.active = [sha(pair.controlToken), sha(pair.recoveryToken)];
+  await w.go('first');
+  assert.equal(parse(w.text).shield.controlToken, pair.controlToken);
 });
