@@ -90,12 +90,12 @@ it('offers an editable journal note for text without sending it to preview', () 
 
 it('keeps a link share in the address, follows back/forward, and lists recent shares', async () => {
   localStorage.clear();
-  localStorage.setItem('dayside.share.history', JSON.stringify([{ url: 'https://youtu.be/old', title: 'Old one', screen: 'Living Room TV', action: 'play', at: Date.now() }]));
+  localStorage.setItem('dayside.share.history', JSON.stringify([{ url: 'https://video.example/old', title: 'Old one', screen: 'Living Room TV', action: 'play', at: Date.now() }]));
   const href = 'http://localhost/share#url=' + encodeURIComponent(url);
   render(<MantineProvider><MemoryRouter><SharePage takeEntry={() => href} Notes={() => null} /></MemoryRouter></MantineProvider>);
   await waitFor(() => expect(location.hash).toBe('#url=' + encodeURIComponent(url)));
   fireEvent.click(await screen.findByLabelText('Share again: Old one'));
-  await waitFor(() => expect(location.hash).toBe('#url=' + encodeURIComponent('https://youtu.be/old')));
+  await waitFor(() => expect(location.hash).toBe('#url=' + encodeURIComponent('https://video.example/old')));
   fireEvent.click(screen.getByText('Clear'));
   await waitFor(() => expect(location.hash).toBe(''));
   expect(screen.getByLabelText('Share again: Old one')).toBeTruthy();

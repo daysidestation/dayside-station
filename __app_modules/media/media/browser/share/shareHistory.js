@@ -1,5 +1,5 @@
 // Recently shared links, kept on this device so a share can be sent again
-// with one tap. Only links are kept: Zoom invitations carry passcodes and
+// with one tap. Only links are kept: Meeting invitations carry passcodes and
 // free text may be private, so neither is ever written here.
 const KEY = 'dayside.share.history';
 const MAX = 30;
