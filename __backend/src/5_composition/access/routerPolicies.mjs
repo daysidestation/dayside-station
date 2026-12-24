@@ -77,7 +77,7 @@ const specialized = new Map([
 const household = new Set([
   'art', 'entropy', 'household',
   'eink', 'canvas', 'newsreporter', 'printer', 'pressure-mats', 'qrcode', 'entitlements',
-  'provenance', 'books', 'status',
+  'provenance', 'books', 'status', 'showrunner',
 ]);
 
 const installationAdmin = new Set(['config', 'integrations', 'scheduler', 'notifications']);

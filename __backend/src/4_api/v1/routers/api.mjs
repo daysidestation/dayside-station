@@ -180,6 +180,7 @@ export function createApiRouter(config) {
     '/content-filter': 'content-filter',
     '/provenance': 'provenance',
     '/share': 'share',  // Share router: the phone's share sheet — see __docs/reference/core/share.md
+    '/showrunner': 'showrunner',  // A live family event run from a parent's phone
     '/wikipedia': 'wikipedia',
     '/shutdown': 'shutdown',
     '/supervision': 'supervision',

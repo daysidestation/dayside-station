@@ -11,7 +11,6 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -28,7 +27,6 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -116,7 +114,6 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     private volatile BridgeAvailability bridge;
     /** The renderer was ended on request (POST /kiosk/renderer/reset): not a crash to count. */
     private boolean resetRequested;
-    private volatile TouchObserver touches;
     private String shortcutLaunch;
     private volatile boolean resumed, rendererAlive, errorPage, keepScreenOn, immersive;
     private volatile String mainUrl = "", intendedUrl = "", backMode = DEFAULT_BACK_MODE, lastLaunched;
@@ -1064,9 +1061,67 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         errorPage = false;
         final long gen = loads.begin(url, System.currentTimeMillis(), loadId);
         CompletableFuture<LoadTracker.Result> waiter = loads.waiter(gen);
-        web.loadUrl(url);
+        openSignedIn(url);
         armDeadline(gen);
         return waiter;
+    }
+
+    /** Whether this process has asked home who its pages are signed in as. Main thread. */
+    private boolean ownerAsked;
+
+    /**
+     * The first page of a process opens signed in as the device's owner (OwnerSession). Home
+     * not answering never keeps a page back for longer than OwnerSession.WAIT_MS.
+     */
+    private void openSignedIn(final String url) {
+        final OwnerSession owner = ownerAsked ? null : ownerSession();
+        if (owner == null) { web.loadUrl(url); return; }
+        ownerAsked = true;
+        final boolean wait = owner.mustWait();
+        final boolean[] opened = { !wait };
+        final Runnable open = () -> {
+            if (opened[0]) return;
+            opened[0] = true;
+            // A later load has its own page to open, and its own place in line.
+            if (web != null && !errorPage) web.loadUrl(intendedUrl);
+        };
+        if (!wait) web.loadUrl(url);
+        else ui.postDelayed(open, OwnerSession.WAIT_MS);
+        Thread t = new Thread(() -> {
+            final OwnerSession.Outcome outcome = owner.signIn();
+            ui.post(() -> {
+                note("owner session: " + outcome.name().toLowerCase(java.util.Locale.ROOT));
+                // Asked again at the next load when home could not say.
+                if (outcome == OwnerSession.Outcome.UNREACHABLE) ownerAsked = false;
+                if (!opened[0]) { ui.removeCallbacks(open); open.run(); }
+                else if (outcome == OwnerSession.Outcome.SIGNED_IN && web != null && !errorPage) web.reload();
+            });
+        }, "dayside-owner-session");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Null on a device nobody owns, so nothing about its pages changes. */
+    private OwnerSession ownerSession() {
+        try {
+            final dev.daysidestation.dayside.core.backend.Backend home = dev.daysidestation.dayside.core.backend.Backend.from(core);
+            final String credential = dev.daysidestation.dayside.core.backend.Backend.phoneCredential(core);
+            if (home.user().isEmpty() || home.onEmulator() || credential.isEmpty() || !home.configured()) return null;
+            final String origin = home.baseUrl();
+            return new OwnerSession(new OwnerSession.Site() {
+                @Override public boolean owned() { return true; }
+                @Override public String origin() { return origin; }
+                @Override public String credential() { return credential; }
+                @Override public String cookies() { return android.webkit.CookieManager.getInstance().getCookie(origin); }
+                @Override public void setCookie(String cookie) {
+                    android.webkit.CookieManager jar = android.webkit.CookieManager.getInstance();
+                    jar.setCookie(origin, cookie);
+                    jar.flush();
+                }
+            }, dev.daysidestation.dayside.core.backend.BackendHttp.fast(home::deviceHeader, 4_000, 10_000));
+        } catch (RuntimeException | LinkageError notConfigured) {
+            return null;
+        }
     }
 
     /** A load that has not finished by the deadline is stopped and counted as a failure. */
@@ -1431,10 +1486,6 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
 
         @Override public boolean dispatchTouchEvent(MotionEvent ev) {
             if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) { touched(); lastInputAt = System.currentTimeMillis(); }
-            TouchObserver o = touches;
-            if (o != null && ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                try { o.onTouchDown(ev.getX(), ev.getY(), getWidth(), getHeight()); } catch (Throwable ignored) { }
-            }
             return super.dispatchTouchEvent(ev);
         }
     }
@@ -2017,20 +2068,6 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
             if (activity == null) return;
             try { if (on) activity.startLockTask(); else activity.stopLockTask(); }
             catch (Exception e) { note("lock task " + (on ? "start" : "stop") + " failed: " + e.getMessage()); }
-        });
-    }
-
-    @Override public void observeTouches(TouchObserver observer) { touches = observer; }
-
-    @Override public void promptPin(final String title, final PinCallback callback) {
-        ui.post(() -> {
-            if (activity == null) return;
-            final EditText input = new EditText(activity);
-            input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-            new AlertDialog.Builder(activity).setTitle(title).setView(input)
-                    .setPositiveButton(android.R.string.ok, (dialog, which) -> callback.onPin(input.getText().toString()))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
         });
     }
 }

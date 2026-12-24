@@ -27,10 +27,17 @@ export function clearToken() {
   for (const listener of tokenListeners) listener();
 }
 
+// Who the server says this page is, when the sign-in is only a cookie: an owned
+// device (its phone app signs it in) never typed a password, so it has no token.
+let sessionUser = null;
+export function setSessionUser(user) {
+  sessionUser = user && typeof user.sub === 'string' ? user : null;
+}
+
 export function getUser() {
   try {
     const token = getToken();
-    if (!token) return null;
+    if (!token) return sessionUser;
     const payload = JSON.parse(atob(token.split('.')[1]));
     return payload;
   } catch {

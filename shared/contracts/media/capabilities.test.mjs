@@ -32,8 +32,8 @@ describe('capabilityOfCommand', () => {
     expect(capabilityOfCommand(env('queue', { op: 'add' }))).toEqual({ group: 'load', word: 'add' });
     expect(capabilityOfCommand(env('display', { contentId: 'x' }))).toEqual({ group: 'load', word: 'display' });
   });
-  it('is null for kinds receivers do not list (system, session, handoff, adopt-snapshot)', () => {
-    for (const k of ['system', 'session', 'handoff', 'adopt-snapshot']) expect(capabilityOfCommand(env(k, { action: 'wake' }))).toBeNull();
+  it('is null for kinds receivers do not list (system, session, handoff, adopt-snapshot, stage)', () => {
+    for (const k of ['system', 'session', 'handoff', 'adopt-snapshot', 'stage']) expect(capabilityOfCommand(env(k, { action: 'wake' }))).toBeNull();
   });
 });
 

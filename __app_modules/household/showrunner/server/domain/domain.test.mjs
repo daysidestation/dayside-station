@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import { nextTrigger, parseShow, showReferences } from './parseShow.mjs';
+import { observeItem, sameContent } from './itemEnd.mjs';
+import { isParent } from './isParent.mjs';
+
+const score = 'files:docs/sheet-music/beginner/jingle-bells.musicxml';
+const raw = () => ({
+  title: 'Winter show', date: new Date('2026-12-24T00:00:00Z'),
+  rooms: {
+    piano: { label: 'Piano', device: 'piano-tablet', kind: 'piano' },
+    hall: { label: 'Hall', device: 'hall-tv', kind: 'screen', rest: 'art:winter' },
+  },
+  scenes: [
+    { id: 'concert', title: 'Concert', type: 'performers', room: 'piano', performers: [
+      { person: 'test-learner', piece: 'Jingle Bells', content: score }, { person: 'test-parent', piece: 'A poem' }] },
+    { id: 'songs', title: 'Karaoke', type: 'board', room: 'piano', source: 'plex:1', player: 'karaoke' },
+    { id: 'dinner', title: 'Dinner', type: 'ambient', room: 'hall', look: 'art:dinner' },
+    { id: 'games', title: 'Games', type: 'game', room: 'hall', open: 'party-games/charades:fhe' },
+    { id: 'film', title: 'Film', type: 'feature', room: 'hall', content: 'plex:9', after: 'art:late' },
+    { id: 'present', title: 'One present', type: 'ambient', room: 'hall', note: 'Everyone opens one' },
+  ],
+});
+const people = (id) => ({ 'test-learner': { id, name: 'Test Learner' }, 'test-parent': { id, name: 'Test Parent' } })[id] ?? null;
+const resolved = () => ({
+  items: { [score]: { state: 'found' }, 'plex:9': { state: 'found', title: 'The Film', image: '/film.jpg', duration: 5000 } },
+  boards: { 'plex:1': { state: 'found', items: [{ id: 'plex:11', title: 'A song', image: '/a.jpg', duration: 200 }] } },
+  looks: {},
+});
+const parse = (file = raw(), found = resolved(), extra = {}) => parseShow(file, { id: 'winter', people, resolved: found, ...extra });
+const scene = (plan, id) => plan.scenes.find((entry) => entry.id === id);
+
+describe('a show file', () => {
+  it('becomes triggers for every kind of scene', () => {
+    const plan = parse();
+    expect(plan.problems).toEqual([]);
+    expect(plan.show).toEqual({ id: 'winter', title: 'Winter show', date: '2026-12-24' });
+    expect(scene(plan, 'concert').triggers.map((t) => t.id)).toEqual(['p0.announce', 'p0.open', 'p0.applause', 'p1.announce', 'p1.applause']);
+    expect(scene(plan, 'concert').triggers[1]).toMatchObject({ kind: 'open', person: { id: 'test-learner', name: 'Test Learner' }, title: 'Jingle Bells', content: score });
+    expect(scene(plan, 'songs').triggers).toMatchObject([{ id: 'play.plex:11', kind: 'play', title: 'A song', image: '/a.jpg', duration: 200 }]);
+    expect(scene(plan, 'dinner').triggers).toMatchObject([{ id: 'look', content: 'art:dinner' }]);
+    expect(scene(plan, 'games').triggers).toMatchObject([{ id: 'start', content: 'party-games/charades:fhe' }]);
+    expect(scene(plan, 'film')).toMatchObject({ after: 'art:late', triggers: [{ id: 'play', title: 'The Film', duration: 5000 }] });
+    expect(scene(plan, 'present')).toMatchObject({ state: 'ready', triggers: [], note: 'Everyone opens one' });
+  });
+
+  it('names every reference that has to be looked up', () => {
+    expect(showReferences(raw())).toEqual({ boards: ['plex:1'], items: [score, 'plex:9'], looks: ['art:winter', 'art:dinner', 'art:late'] });
+    expect(showReferences('words')).toEqual({ boards: [], items: [], looks: [] });
+  });
+
+  it('turns off a trigger with a reason and leaves the rest working', () => {
+    const file = raw();
+    file.scenes[0].performers[1].person = 'nobody';
+    const plan = parse(file, { ...resolved(), items: { [score]: { state: 'missing' }, 'plex:9': { state: 'missing' } } });
+    const concert = scene(plan, 'concert');
+    expect(concert.state).toBe('ready');
+    expect(concert.triggers.map((t) => Boolean(t.problem))).toEqual([false, true, false, true, true]);
+    expect(plan.problems).toEqual([
+      { scene: 'concert', trigger: 'p0.open', message: 'The music for Jingle Bells was not found.' },
+      { scene: 'concert', trigger: 'p1.announce', message: '“nobody” is not a person in this home.' },
+      { scene: 'film', trigger: 'play', message: 'This film was not found.' },
+    ]);
+  });
+
+  it('does not call content missing when the check has no answer yet', () => {
+    const plan = parse(raw(), {});
+    expect(plan.problems).toEqual([{ scene: 'songs', trigger: null, message: 'The songs are still loading.' }]);
+  });
+
+  it('a look that is not there is no look for the scene', () => {
+    expect(scene(parse(raw(), { ...resolved(), looks: { 'art:dinner': { state: 'missing' } } }), 'dinner').look).toBeNull();
+  });
+
+  it('says so when a board is empty', () => {
+    expect(parse(raw(), { ...resolved(), boards: { 'plex:1': { state: 'found', items: [] } } }).problems)
+      .toEqual([{ scene: 'songs', trigger: null, message: 'No songs were found.' }]);
+  });
+
+  it('keeps a bad scene in the list, marked broken', () => {
+    const file = raw();
+    file.scenes[1].room = 'attic';
+    file.scenes[3].type = 'juggling';
+    file.scenes[4].room = 'piano';
+    file.scenes.push('words');
+    const plan = parse(file);
+    expect(plan.scenes.map((s) => s.state)).toEqual(['ready', 'broken', 'ready', 'broken', 'broken', 'ready', 'broken']);
+    expect(scene(plan, 'songs').triggers[0].problem).toMatch('attic');
+  });
+
+  it('reports bad rooms and a bad resting look for the whole show', () => {
+    const file = raw();
+    file.rooms.attic = { label: 'Attic' };
+    const plan = parse(file, { ...resolved(), looks: { 'art:winter': { state: 'missing' }, 'art:late': { state: 'missing' } } }, { deviceKnown: (id) => id !== 'piano-tablet' });
+    expect(plan.rooms.hall.rest).toBeNull();
+    expect(scene(plan, 'dinner').look).toBe('art:dinner');
+    expect(scene(plan, 'film').after).toBeNull();
+    expect(plan.problems.filter((p) => !p.scene)).toHaveLength(3);
+    expect(scene(plan, 'concert').state).toBe('broken');
+  });
+
+  it.each([null, 'words', ['a'], 7])('gives one problem for a file that is not a show (%j)', (file) => {
+    expect(parse(file)).toMatchObject({ show: { id: 'winter', title: 'winter' }, scenes: [], problems: [{ scene: null, trigger: null }] });
+  });
+
+  it('knows what comes next, and leaves boards and looks to the hand', () => {
+    const plan = parse();
+    const done = new Set(['p0.announce']);
+    expect(nextTrigger(scene(plan, 'concert'), (id) => done.has(id))).toBe('p0.open');
+    expect(nextTrigger(scene(plan, 'songs'), () => false)).toBeNull();
+    expect(nextTrigger(scene(plan, 'dinner'), () => false)).toBeNull();
+    expect(nextTrigger(scene(plan, 'film'), () => true)).toBeNull();
+  });
+});
+
+describe('the end of an item', () => {
+  const at = (watch, state, content, now, online = true) => observeItem(watch, { online, state, content }, now);
+  it('needs the item seen playing first, then three seconds of being over', () => {
+    let step = at({ content: 'plex:9' }, 'idle', null, 0);
+    expect(at(step.watch, 'idle', null, 9000).outcome).toBeNull();
+    step = at(step.watch, 'playing', 'plex:9', 10_000);
+    step = at(step.watch, 'idle', null, 11_000);
+    expect(step.outcome).toBeNull();
+    expect(at(step.watch, 'idle', null, 13_999).outcome).toBeNull();
+    expect(at(step.watch, 'idle', null, 14_000).outcome).toBe('ended');
+  });
+  it.each(['buffering', 'stalled', 'loading', 'paused'])('is not over while %s', (state) => {
+    const step = at({ content: 'plex:9', seen: true }, state, 'plex:9', 0);
+    expect(at(step.watch, state, 'plex:9', 60_000).outcome).toBeNull();
+  });
+  it.each([['ready', 'plex:9'], ['idle', 'plex:9']])('is over when the screen says %s with the item still set', (state, content) => {
+    const step = at({ content: 'plex:9', seen: true }, state, content, 0);
+    expect(step.outcome).toBeNull();
+    expect(at(step.watch, state, content, 3000).outcome).toBe('ended');
+    expect(at({ content: 'plex:9' }, state, content, 9000).outcome).toBeNull();
+  });
+  it('is not over because the screen went away, and the count starts again', () => {
+    let step = at({ content: 'plex:9', seen: true }, 'stopped', 'plex:9', 0);
+    step = at(step.watch, 'stopped', 'plex:9', 60_000, false);
+    expect(step.outcome).toBeNull();
+    expect(at(step.watch, 'stopped', 'plex:9', 61_000).outcome).toBeNull();
+  });
+  it('notices something else playing', () => {
+    const step = at({ content: 'plex:9', seen: true }, 'playing', 'plex:8', 0);
+    expect(at(step.watch, 'playing', 'plex:8', 3000).outcome).toBe('other');
+  });
+  it('compares ids with and without their source', () => {
+    expect(sameContent('plex:9', '9')).toBe(true);
+    expect(sameContent('plex:9', 'files:9')).toBe(false);
+  });
+});
+
+it('a parent is the owner or has a parent role', () => {
+  expect([{ type: 'owner' }, { roles: ['parent'] }, { role: 'guardian' }].every(isParent)).toBe(true);
+  expect([null, {}, { roles: ['child'] }, { type: 'family_member' }].some(isParent)).toBe(false);
+});

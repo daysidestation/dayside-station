@@ -349,6 +349,12 @@ public final class OneTapActionsCapability implements Capability, ActionList {
         if (id.startsWith("{")) {
             JSONObject request = new JSONObject(id);
             actionId = request.getString("id");
+            if ("link".equals(request.getString("op"))) {
+                // The home's own rows perform an action through the link its pinned icon would carry.
+                Action wanted = catalog(null).find(actionId);
+                if (wanted == null) throw new IllegalArgumentException("Unknown action");
+                return new JSONObject().put("link", uri(wanted)).toString();
+            }
             requestId = request.getString("requestId");
             if (!"pin".equals(request.getString("op"))
                     || !java.util.UUID.fromString(requestId).toString().equals(requestId)) {

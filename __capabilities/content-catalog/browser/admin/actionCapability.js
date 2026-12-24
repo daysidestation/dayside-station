@@ -31,7 +31,8 @@
  * Add it here only once an adapter actually reports the capability.
  */
 export const ACTION_CAPABILITIES = {
-  Play: ['playable'],
+  // Play on an album, artist or season plays its queue, so a container is as good as a single item.
+  Play: ['playable', 'queueable'],
   // Only containers report `queueable`; a playable leaf is queueable in
   // practice, so accept either rather than flag every single-item Queue row.
   Queue: ['queueable', 'playable'],

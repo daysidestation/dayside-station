@@ -384,16 +384,21 @@ add-user and apps-control restrictions, plus hiding the packages in
 are never hidden. Asking for `owner` without ownership runs `app` and says so in
 `modeError`.
 
-**Owner mode needs an exit PIN.** With `lockdown.exitPin` empty, owner mode does
-not lock: no lock task, no disabled status bar. `GET /lockdown` carries
-`ownerRefused` with the reason and the shell log has it once. A device in lock
-task with no PIN can be left only through the control API, and one that has lost
-its network would then have no exit. Lockdown itself still runs in `app` mode's
-way. Setting the PIN is applied at once.
+**Owner mode has two exits, and no PIN.** Children overlook, guess and remember PINs,
+and a shared code cannot say who used it.
+
+1. **Unlock** from Admin or `POST /lockdown/unlock`, while the server or a trusted
+   computer reaches the device. It ends by itself.
+2. **Owner release over ADB** from a computer the device trusts, which works over a
+   cable with no network: `adb forward tcp:18781 tcp:8781`, then `POST /owner/release`
+   on that port with the recovery token. `POST /device-owner/resume` undoes it. With
+   expired tokens, pair again first (`README.md`, "Authentication").
+
+Prove the ADB exit once on a device before leaving it in owner mode.
 
 **Settings are applied when they change.** `lockdown.enabled`, `lockdown.mode`,
-`lockdown.immersive`, `lockdown.statusBarShield`, the owner settings, the
-allowlist and the PIN take effect when they are set. Turning lockdown off in owner
+`lockdown.immersive`, `lockdown.statusBarShield`, the owner settings and
+the allowlist take effect when they are set. Turning lockdown off in owner
 mode leaves lock task and gives the status bar back without a payload restart.
 
 | Device | What is possible |
@@ -456,7 +461,7 @@ is not logged.
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
-| GET | `/lockdown` | | The contract's `locked`, `mode`, `homeIsKiosk`, `allowedApps`, `foreground`, `foregroundActivity`, `kioskInForeground`, `recallsSinceBoot`, `lastRecall` (null before the first recall; `{atMs, from, reason, how, a11yBound}`). Also `enabled`, `required`, `watcher` (`running` or `stopped`), `homeAlias`, `home`, `exemptions`, `blockedPackages`, `packageHiding` `{supported, reason}`, `pairingDialogAllowed`, `recallsHeldBack`, `a11yBound`, `adminActive`, `deviceOwner`, `lockTaskActive`, `overlayGranted`, `shieldShown`, `exitGesture`, `inputLock`, `trail`, `ownerHold` (null, or why owner policy is held back), and when they apply `relockAtMs`, `allowedAppsError`, `ownerError`, `ownerRefused`, `modeError` |
+| GET | `/lockdown` | | The contract's `locked`, `mode`, `homeIsKiosk`, `allowedApps`, `foreground`, `foregroundActivity`, `kioskInForeground`, `recallsSinceBoot`, `lastRecall` (null before the first recall; `{atMs, from, reason, how, a11yBound}`). Also `enabled`, `required`, `watcher` (`running` or `stopped`), `homeAlias`, `home`, `exemptions`, `blockedPackages`, `packageHiding` `{supported, reason}`, `pairingDialogAllowed`, `recallsHeldBack`, `a11yBound`, `adminActive`, `deviceOwner`, `lockTaskActive`, `overlayGranted`, `shieldShown`, `inputLock`, `trail`, `ownerHold` (null, or why owner policy is held back), and when they apply `relockAtMs`, `allowedAppsError`, `ownerError`, `modeError` |
 | POST | `/lockdown/lock` | | `{locked:true, mode}`; 501 with reason `lockdown.enabled is false` when lockdown is neither enabled nor required |
 | POST | `/lockdown/unlock` | `{forMs?}` | `{locked:false, relockAtMs}`; 501 as above; 400 for a `forMs` that is not a positive number |
 | POST | `/lockdown/home` | `{enabled}` | `{homeAlias, homeIsKiosk, home, note}`; 400 without a boolean; 409 `not_ready` before lockdown has started; 500 `home_alias_failed` with `message` when the package manager refused |
@@ -525,20 +530,7 @@ missing; and every write is forced to disk before it replaces the file.
 minutes; a longer `forMs` is cut to that. The setting takes 1 to 60 and cannot be
 switched off. The unlock is stored and survives a restart; a stored unlock with no
 end, with an end beyond the ceiling, or that cannot be read, is locked. The page
-bridge has no way to unlock: unlocking is this route, behind the token, or the PIN.
-
-**Exit gesture.** Seven quick taps in the top-left corner raise a native PIN prompt.
-`lockdown.exitPin` is a secret setting with no compiled default; with no PIN there
-is no gesture and the only way out is the API (and owner mode does not lock). The PIN is compared in constant
-time and never logged. A correct PIN unlocks for `lockdown.pinUnlockMin` minutes
-(10 by default, and never past `lockdown.maxUnlockMin`), which is shorter than an
-API unlock on purpose: the gesture is for a person standing at the device.
-
-Five wrong PINs in a row lock the prompt for five minutes, the right PIN
-included. The count is kept in memory only. The lockout is reported once, as a
-warning with the event name `lockdown.pin.lockout` and `{wrongAttempts, untilMs}`:
-in the device's event log (`GET /log`), on the event bus, and to the log store.
-Neither the PIN nor what was typed is in it.
+bridge has no way to unlock: unlocking is this route, behind the token.
 
 **`POST /lockdown/input`** is beyond the control API contract. It is the ordered
 stop and release the Portal's old helper used to take on `PUT /lockdown`: while the input
@@ -588,8 +580,6 @@ the accessibility service only while the setting is on.
 | `lockdown.allowedApps` | empty | What may stay in front: `com.example.app`, `com.example.*`, `com.example.app/.Activity`, comma-separated. A list that does not parse allows nothing and is reported in `allowedAppsError` |
 | `lockdown.recallGraceMs` | 0 | Grace before recalling |
 | `lockdown.maxUnlockMin` | 60 | Length of an API unlock with no `forMs`, and the ceiling for every unlock. 1 to 60 |
-| `lockdown.pinUnlockMin` | 10 | Length of an unlock by the PIN gesture. 1 to 60, and never past the ceiling |
-| `lockdown.exitPin` | none (secret) | PIN for the exit gesture. Owner mode does not lock while it is empty |
 | `lockdown.immersive` | true | Immersive fullscreen while locked |
 | `lockdown.statusBarShield` | true | A touch-eating strip over the status bar while locked; needs `SYSTEM_ALERT_WINDOW` |
 | `lockdown.selfEnableAccessibility` | true | Put the accessibility service back when it is found unbound; needs `WRITE_SECURE_SETTINGS` |

@@ -31,6 +31,10 @@ describe('capabilityMismatch', () => {
     expect(capabilityMismatch('Queue', ['queueable'])).toBeNull();
   });
 
+  it('accepts an album or artist for Play, which plays its queue', () => {
+    expect(capabilityMismatch('Play', ['displayable', 'listable', 'queueable'])).toBeNull();
+  });
+
   it('never judges Read', () => {
     // No adapter emits `readable` — readalong reports playable/displayable.
     // Asserting a capability nothing produces is a guaranteed false alarm.
@@ -55,7 +59,7 @@ describe('capabilityMismatch', () => {
     // ListAdapter: `const actionType = (item.action || 'Play')`.
     expect(capabilityMismatch('', ['displayable'])).toEqual({
       action: 'Play',
-      accepts: ['playable'],
+      accepts: ['playable', 'queueable'],
     });
     expect(capabilityMismatch('', ['playable'])).toBeNull();
   });

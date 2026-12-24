@@ -1,0 +1,117 @@
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import express from 'express';
+import request from 'supertest';
+import { expect, it, vi } from 'vitest';
+import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
+import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mjs';
+import { createShowrunner, signedInPerson } from './server/composition/showrunner.mjs';
+
+const root = '/api/v1/showrunner';
+const logger = { debug() {}, info() {}, warn() {}, error() {} };
+const profiles = { member: { roles: ['parent'] }, owner: { type: 'owner' }, other: { roles: ['child'] }, admin: { roles: ['sysadmin'] } };
+
+const SHOW = `
+title: Winter show
+date: 2026-12-24
+rooms:
+  piano: { label: Piano, device: piano-tablet, kind: piano }
+  hall: { label: Hall, device: hall-tv, kind: screen, rest: art:winter }
+scenes:
+  - id: concert
+    title: Concert
+    type: performers
+    room: piano
+    performers: [{ person: other, piece: Jingle Bells, content: "files:jingle.musicxml" }]
+  - { id: dinner, title: Dinner, type: ambient, room: hall, look: "art:winter" }
+`;
+
+/** The real module over stand-in devices: nothing here wakes or plays anything. */
+function module({ show = SHOW } = {}) {
+  const directory = mkdtempSync(path.join(tmpdir(), 'showrunner-'));
+  if (show) { mkdirSync(path.join(directory, 'shows')); writeFileSync(path.join(directory, 'shows', 'winter.yml'), show); }
+  const sendCommand = vi.fn(async () => ({ ok: true }));
+  const showrunner = createShowrunner({
+    directory, householdId: 'home', userService: { getProfile: (id) => profiles[id] ?? null }, displayName: (_profile, id) => id, deviceKnown: () => true,
+    contentCatalog: { resolve: async (ref) => ({ source: 'files', localId: ref }), findItem: async () => ({ item: { title: 'x' }, presence: 'found' }) },
+    artService: { getPreset: async () => ({ kind: 'found', value: {} }) },
+    sessions: { getSnapshot: () => null, transport: async () => ({ ok: true }), input: async () => ({ ok: true }) }, sendCommand,
+    screen: { setOverride: async () => ({}), clearOverride() {} },
+    tracker: { current: () => ({ scene: { kind: 'art', ref: 'art:winter', ready: true, paused: false }, lastSeen: Date.now() }) },
+    wakeAndLoad: { execute: vi.fn() },
+    fleet: { state: async () => ({ state: { power: { displays: { tv: 'on' } } } }), volume: async (_id, level) => ({ kind: 'ok', result: { ok: true }, level }), volumeState: async () => ({ kind: 'ok', result: { ok: true, level: 20 } }) },
+    receivers: { isFresh: () => true, isWarm: () => true }, hasActiveCall: () => false, scheduler: new NodeApplicationScheduler(),
+    publish() {}, newId: () => crypto.randomUUID(), logger,
+  });
+  showrunner.stop();
+  return { ...showrunner, sendCommand };
+}
+
+async function mounted() {
+  let showrunner;
+  const fixture = await routerFixture({ owner: '__app_modules/household/showrunner', count: 8, json: false, owned: () => true,
+    mount: (app) => {
+      showrunner = module(); // inside the capture, which notes the file each route comes from
+      app.use(root, showrunner.router);
+    } });
+  return { ...fixture, sendCommand: showrunner.sendCommand };
+}
+
+const calls = [
+  ['get', '/'], ['head', '/'], ['get', '/live'], ['head', '/live'],
+  ['post', '/open', { showId: 'winter' }], ['post', '/scene', { sceneId: 'dinner', tapId: 'a' }],
+  ['post', '/trigger', { sceneId: 'dinner', triggerId: 'look', tapId: 'b' }], ['post', '/control', { sceneId: 'dinner', action: 'volume', value: 30, tapId: 'c' }],
+];
+const at = (route) => root + (route === '/' ? '' : route);
+const send = (as, account, [method, route, body]) => { const call = as(account)[method](at(route)); return body ? call.send(body) : call; };
+
+it('needs a signed-in caller with the grant, who is also a parent', async () => {
+  const { as, grant, sendCommand, valid } = await mounted();
+  for (const call of calls) {
+    expect((await send(as, null, call)).status, 'signed out ' + call[1]).toBe(401);
+    expect((await send(as, 'member', call)).status, 'no grant ' + call[1]).toBe(403);
+  }
+  for (const action of ['showrunner.read', 'showrunner.write']) for (const account of ['member', 'other', 'admin']) grant(action, account);
+  for (const call of calls) for (const account of ['other', 'admin']) expect((await send(as, account, call)).status, account + ' ' + call[1]).toBe(403);
+  expect(sendCommand).not.toHaveBeenCalled();
+  for (const call of calls) {
+    const response = await send(as, 'member', call);
+    expect(response.status, call[1] + ' ' + JSON.stringify(response.body)).toBe(200);
+    expect(response.headers['cache-control']).toContain('no-store');
+    if (call[0] !== 'head') valid(call[0], at(call[1]), response);
+    if (call[0] === 'post' && call[1] !== '/open') expect(response.body).toMatchObject({ ok: true, status: 'on', live: { sceneId: 'dinner' } });
+  }
+});
+
+it('answers what it cannot do as declared', async () => {
+  const { as, grant, valid, sendCommand } = await mounted();
+  grant('showrunner.read'); grant('showrunner.write');
+  const post = async (route, body, status) => { const response = await as('member').post(root + route).send(body); expect(response.status, route + JSON.stringify(body)).toBe(status); return valid('post', root + route, response); };
+  await post('/open', {}, 400);
+  await post('/open', { showId: '../state' }, 404);
+  await post('/open', { showId: 'winter' }, 200);
+  await post('/scene', { sceneId: 'dinner' }, 400);
+  await post('/scene', { sceneId: 'nowhere', tapId: 'a' }, 404);
+  await post('/trigger', { sceneId: 'concert', triggerId: 'p0.solo', tapId: 'b' }, 404);
+  for (const body of [{ action: 'explode' }, { action: 'volume' }, { action: 'volume', value: 101 }, { action: 'volume', value: '5' }]) await post('/control', { sceneId: 'dinner', tapId: 'c', ...body }, 400);
+  sendCommand.mockResolvedValue({ ok: false, code: 'DEVICE_REFUSED', error: 'Timeout waiting for ack' });
+  expect(await post('/scene', { sceneId: 'concert', tapId: 'd' }, 200)).toMatchObject({ ok: false, status: 'failed', reason: 'The piano tablet is not answering. Is it on?', live: { sceneId: null } });
+  sendCommand.mockResolvedValue({ ok: true });
+  await post('/scene', { sceneId: 'concert', tapId: 'e' }, 200);
+  expect(await post('/trigger', { sceneId: 'concert', triggerId: 'p0.announce', tapId: 'f' }, 200)).toMatchObject({ ok: true, live: { rooms: { piano: { now: { triggerId: 'p0.announce' } } } } });
+  expect(sendCommand).toHaveBeenLastCalledWith('piano-tablet', 'stage', { action: 'up-next', userId: 'other', piece: 'Jingle Bells' }, expect.any(String));
+});
+
+it('takes the older sign-in, and nobody for being at home or for holding a device', async () => {
+  const app = express();
+  app.use((req, _res, next) => { Object.assign(req, JSON.parse(req.get('X-Who') ?? '{}')); next(); });
+  app.use(root, module({ show: null }).router);
+  const ask = async (who) => (await request(app).get(root).set('X-Who', JSON.stringify(who))).status;
+  expect(await ask({ user: { sub: 'member', hid: 'home' } })).toBe(200);
+  expect(await ask({ user: { sub: 'other', hid: 'home' } })).toBe(403);
+  expect(await ask({ user: { sub: 'member', hid: 'elsewhere' } })).toBe(401);
+  expect(await ask({ roles: ['sysadmin'] })).toBe(401);
+  expect(await ask({ authIdentity: { householdId: 'home', actor: { kind: 'device', id: 'member' } }, user: { sub: 'member', hid: 'home' } })).toBe(401);
+  expect(signedInPerson({ authIdentity: { householdId: 'home', actor: { kind: 'account', id: 'account-1' }, membership: { personId: 'person-1', storageKey: 'member' } } }, 'home')).toBe('member');
+});

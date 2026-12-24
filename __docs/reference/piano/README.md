@@ -328,6 +328,57 @@ A few components appear across many modes because they are the kiosk's visual vo
 
 ---
 
+## The stage command
+
+A live event (a concert, a sing-along) is run from a parent's phone. The `stage` command puts one
+thing at a time on the tablet, through the same receiver as the phone's play, pause and volume
+(`pianoCastReceiver.jsx`). Its shape is in `shared/contracts/media/envelopes.mjs`; the rules are in
+`PianoKiosk/stage/StageProvider.jsx`.
+
+| `params.action` | Other params | On the tablet |
+|---|---|---|
+| `rest` | `title?` | The resting card: a snowy village, with the title if there is one |
+| `up-next` | `userId`, `piece?` | "Up next", the person's picture, name and piece |
+| `applause` | `userId` | "Bravo, (name)!" |
+| `score` | `userId`, `contentId`, `play: 'perform'` | Selects that profile, then opens the score in Perform |
+| `karaoke` | `userId`, `contentId`, `title?`, `askParent?` | Selects that profile, then plays the song in the karaoke player |
+
+The cards and songs are at `<piano>/stage`; a score opens on its own page with `?stage=<id>`. A card
+does not change the selected profile. When a song ends, fails, or is ended by hand, the resting card
+comes back, never the song list. It keeps the last title a `rest` gave, also after a song, a score or a reload.
+
+**Answers.** `{ ok: true }` once the view has mounted (a score: once its music has loaded), or a refusal whose `error` is a sentence for the
+parent. Every command is answered within 3.8 s (the server waits 5 s).
+
+| Code | Meaning |
+|---|---|
+| `UNKNOWN_USER` | No such profile here. Nothing changed |
+| `UNSUPPORTED_CONTENT` | The score id has no `source:` prefix. Nothing changed |
+| `SCORE_NOT_LOADED` | The score's music or its practice plan could not be fetched |
+| `SPEAKER_OFF` | The piano speaker is not connected, so the song did not start |
+| `KARAOKE_CLOSED` | The karaoke gate is closed; the error is the kiosk's own sentence |
+| `STAGE_NOT_APPLIED` | Not on screen in time, or a newer command took its place |
+
+**Rules.**
+
+- Only the tablet acts and answers (`KIOSK_DEVICE_ID` equals the configured `screensaver.deviceId`). Any other
+  open `/piano` page ignores the command without an answer.
+- Every command is a fresh start: the same score or song sent twice begins again.
+- A command wins over what is open: playback stops, hanging notes are released, and the who-is-playing
+  prompt, a parent code pad, a header sheet or a full-screen video closes.
+- When a command changes the profile, the page before it closes first, so nobody's score or song is shown as the next person's.
+- What is on stage is held in memory only. Reloading `/stage`, or leaving it and coming back, shows the resting card.
+- The karaoke gate is the same one the Karaoke mode uses and is never bypassed; if it closes during a song, the
+  resting card returns. While the gate is only being read again, a playing song goes on for up to 2 s, and one failed
+  read is retried in that time. With `askParent` on a parent's own profile, a closed gate also asks that parent's
+  phone to approve area `karaoke`; the tablet checks for the answer every 3 s, and the parent taps the song again.
+  Song commands and a playing song count as use, so the unlock does not lapse during a song; it still locks after
+  the usual idle time and at the server's hour cap.
+- On the stage, and on a score it opened, the who-is-playing prompt, the idle return, auto-Studio and the
+  key-mash "home" action wait, and the screen stays awake, for up to 3 h after the last stage command. A reload does not extend that.
+
+---
+
 ## The kiosk runtime and resilience
 
 Running unattended on a fixed appliance means the app has to manage its own environment and

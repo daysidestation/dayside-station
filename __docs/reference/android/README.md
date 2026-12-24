@@ -146,8 +146,9 @@ or incorrect token on an ordinary route returns 401.
 and use an authenticated encrypted tunnel terminating on the device. An
 operator with authorized USB debugging can use `adb forward tcp:18781 tcp:8781`
 for a lifeline on port 8781. A LAN listener exposes bearer credentials to anyone
-who can observe traffic. Trust changes require a loopback peer even on LAN
-builds. Keep tokens out of URLs, command arguments, logs and browser scripts.
+who can observe traffic. First pairing and revoking require a loopback peer even on LAN
+builds. A renewal may come from the network: it needs the recovery token in force. Its commit
+carries the new pair, so anyone who can read that traffic can read the pair, as with any other request. Keep tokens out of URLs, command arguments, logs and browser scripts.
 
 **Pairing and recovery**
 
@@ -163,7 +164,7 @@ builds. Keep tokens out of URLs, command arguments, logs and browser scripts.
      -a dayside.control.STAGE --es control CONTROL_HASH --es recovery RECOVERY_HASH
    ```
 
-3. For routine rotation, replace step 2 with a tunneled lifeline
+3. For routine rotation, replace step 2 with a lifeline (through a tunnel where there is one)
    `POST /trust/stage` using the current recovery token and headers
    `X-Dayside-Control-Hash` and `X-Dayside-Recovery-Hash`.
 4. Within five minutes (and before the current recovery token expires for a remote rotation), send a tunneled lifeline `POST /trust/commit` using
@@ -181,7 +182,35 @@ above with action `dayside.control.REVOKE` and no extras. Pair locally again
 to restore access. Offline devices retain existing authority until local
 expiry or acknowledgment of a change.
 
-**Controller commands**
+**Pair and renew with one command**
+
+Use this for every kiosk and tablet. It needs `adb` authorized on the device, your own
+`infisical login`, `INFISICAL_PROJECT_ID`, and `DAYSIDE_INFISICAL_DOMAIN` when
+the CLI login does not already name a self-hosted server.
+
+```sh
+mkdir -p -m 700 ~/.config/dayside/pending
+node __platforms/android/cli/enroll.mjs "$DEVICE" first ~/.config/dayside/pending
+```
+
+It stages the pair over ADB, proves it, saves it to `DAYSIDE_ANDROID_PRIVATE` (for
+every entry with the same host, so aliases stay right) and reads it back. If it stops
+in between, run the same command again: it finishes with the same pair. The server
+picks the new pair up within about 30 seconds.
+
+`renew` in place of `first` uses the current recovery token. It goes through the ADB tunnel when
+the device answers ADB and over the home network when it does not. `first` always needs ADB.
+Credentials stop working
+30 days after each pairing, so renew every week with
+`bash __platforms/android/tools/renew-credentials.sh <device>...` from a scheduled job on a
+trusted computer. After an expiry, pair again with `first`. Installing an app that
+does not have the pairing yet cuts the server off until `first` has run, so run it
+straight after the install.
+
+Check the device's clock first (`adb shell date`). The 30 days count from its own clock, and
+a tablet that starts with an old date and then corrects itself would expire the pair at once.
+
+**Controller commands, one step at a time**
 
 Run these from the repository root. Set `PAIR` to a new file path in an
 owner-only directory outside the repository. Use a trusted workstation and
@@ -537,7 +566,7 @@ breaks a rule fails the build's tests. Settings with a rule today:
 | `midi.reconnectDelayMs` | 250 to 600000 |
 | `mic.port` | 1024 to 65535, and never this device's control or lifeline port |
 | `lockdown.mode` | `auto`, `app` or `owner` |
-| `lockdown.maxUnlockMin`, `lockdown.pinUnlockMin` | 1 to 60 |
+| `lockdown.maxUnlockMin` | 1 to 60 |
 | `lockdown.recallGraceMs` | 0 to 60000 |
 | `power.screenVerifyMs` | 0 to 60000 |
 | `power.wakeCooldownMs` | 0 to 3600000 |
@@ -636,8 +665,6 @@ declare none.
 | `lockdown` | `lockdown.allowedApps` | STRING | empty |  |
 | `lockdown` | `lockdown.recallGraceMs` | INTEGER | 0 | 0 to 60000 |
 | `lockdown` | `lockdown.maxUnlockMin` | INTEGER | 60 | 1 to 60 |
-| `lockdown` | `lockdown.pinUnlockMin` | INTEGER | 10 | 1 to 60 |
-| `lockdown` | `lockdown.exitPin` | STRING, secret | empty | no compiled default |
 | `lockdown` | `lockdown.immersive` | BOOLEAN | true |  |
 | `lockdown` | `lockdown.statusBarShield` | BOOLEAN | true |  |
 | `lockdown` | `lockdown.selfEnableAccessibility` | BOOLEAN | true |  |
@@ -690,7 +717,7 @@ declare none.
 | `lease-gate` | `lease.packageName` | STRING | empty |  |
 | `lease-gate` | `lease.credential` | STRING, secret | empty | no compiled default |
 
-**Secret settings.** `presence.token`, `lease.credential` and `lockdown.exitPin` are secrets. A secret
+**Secret settings.** `presence.token` and `lease.credential` are secrets. A secret
 is a string setting with an empty fallback that differs from the others in three
 ways: its value is never returned (`GET /settings`, and the answers to `POST` and
 `DELETE`, show `"(set)"` or an empty string); it cannot have a default in a device
@@ -1657,7 +1684,7 @@ The lifeline has no route that runs commands. It is kept small on purpose.
 
 `POST /settings/reset` is the way out when a stored setting keeps the payload from
 starting. It removes all overrides, secrets included (`presence.token`,
-`lease.credential`, `lockdown.exitPin`), so those have to be set again afterwards,
+`lease.credential`), so those have to be set again afterwards,
 and every coexistence switch goes back to the device file's value. It does not
 switch lockdown off on a device built with `lockdown.required: true`, and it does
 not remove an owner hold.
@@ -1688,14 +1715,12 @@ Try these in order. `dd` is the fleet CLI for the device (next section).
      `dd lifeline rollback`, then `dd lifeline restart`.
    - The payload cannot start with the stored settings: `dd lifeline reset-settings`.
      This deletes every stored override and its backup; secrets
-     (`lockdown.exitPin`, `presence.token`, `lease.credential`) must be set again
+     (`presence.token`, `lease.credential`) must be set again
      afterwards. Lockdown stays enforced on a device built with
      `lockdown.required: true`.
    - `dd lifeline log | tail -40` says what the shell did last.
 2. **The lifeline answers and the screen is held by lockdown.**
    - `dd lockdown unlock 30` (control port). It relocks by itself.
-   - No control port: on a touch device, seven quick taps in the top-left corner
-     and the exit PIN.
    - This app is device owner and the payload is broken: `dd lifeline owner-release`.
      The shell clears the home preference, the lock-task list, the status-bar and
      keyguard policies and leaves lock task, with no payload involved.
@@ -1976,8 +2001,6 @@ What the JVM tests of the review fixes do not show, and a device has to:
 - `POST /debug/eval` runs with the page's own authority: it can read anything the
   page can. It is behind the device token like every route; treat the token
   accordingly.
-- The exit PIN is a runtime setting only. A device has no exit gesture until
-  `settings set lockdown.exitPin <pin>` is run against it.
 - **Only a debug build exists.** Every APK is debuggable and signed with the
   Android debug key; no release signing is configured. Accepted, with this
   consequence: where ADB is enabled, `run-as <package>` reads the app's private
