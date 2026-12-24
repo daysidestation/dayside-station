@@ -18,6 +18,17 @@ afterEach(async () => {
   await rm(captureDir, { recursive: true, force: true });
 });
 
+describe('after a restart', () => {
+  it('still lists the earlier receipts and numbers new ones after them', async () => {
+    await printer.print({ items: [{ type: 'text', content: 'First' }] });
+    const restarted = new VirtualThermalPrinterAdapter({ captureDir }, { logger: silent });
+    expect(restarted.listReceipts()).toEqual(printer.listReceipts());
+    await restarted.print({ items: [{ type: 'text', content: 'Second' }] });
+    expect(restarted.listReceipts().map((receipt) => receipt.receiptId)).toEqual(['receipt_0001', 'receipt_0002']);
+    expect(restarted.readReceipt('receipt_0001').transcript).toContain('First');
+  });
+});
+
 describe('surface parity with ThermalPrinterAdapter', () => {
   it('exposes every public method the real adapter does', () => {
     const surface = (proto) => Object.getOwnPropertyNames(proto)

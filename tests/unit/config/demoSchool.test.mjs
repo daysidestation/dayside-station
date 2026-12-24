@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import request from 'supertest';
 import { parse, stringify } from 'yaml';
+import { VirtualLaserPrinterAdapter } from '../../../__backend/src/1_adapters/hardware/laser-printer/VirtualLaserPrinterAdapter.mjs';
 import { YamlBookRepository } from '../../../__capabilities/book-catalog/server/adapters/persistence/YamlBookRepository.mjs';
 import { YamlAcademicPeriodStore } from '../../../__app_modules/learning/school/server/adapters/persistence/YamlAcademicPeriodStore.mjs';
 import { YamlMilestoneStore } from '../../../__app_modules/learning/school/server/adapters/persistence/YamlMilestoneStore.mjs';
@@ -180,6 +181,17 @@ describe('demo School', () => {
     const rendered = await school.lifecycle.renderIssuedArtifact.execute({ artifactId: `${recent.sessionId}-sheet` });
     expect(Buffer.from(rendered.bytes).subarray(0, 4).toString()).toBe('%PDF');
     if (process.env.DEMO_PDF) fs.writeFileSync(process.env.DEMO_PDF, rendered.bytes);
+  });
+
+  it('has the latest worksheets in the simulated printer, and adds none while a server runs', async () => {
+    const laser = () => new VirtualLaserPrinterAdapter({ captureDir: path.join(home.dataDir, 'household/school/artifacts/captures/laser'), logger: noLogs });
+    const jobs = laser().listJobs();
+    expect(jobs.length).toBeGreaterThan(1);
+    expect(jobs.map(job => job.at)).toEqual(jobs.map(job => job.at).sort());
+    expect((await laser().readJob(jobs[0].jobId)).pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    await seed(home, { serverRunning: true });
+    await seed(home);
+    expect(laser().listJobs()).toEqual(jobs);
   });
 
   it('keeps answers, a reading shelf, notes and goals', async () => {

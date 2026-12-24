@@ -1,35 +1,75 @@
-# A small exercise shelf written for the demo: words only, no pictures or video.
+# A small exercise shelf written for the demo. Each picture is drawn when the demo starts, by tools/config/demo/exercisePictures.mjs.
 version: 1
 exercises:
-  air-squat: { slug: air-squat, name: Air Squat, description: Sit back as if a chair had been promised., instructions: [Stand with feet shoulder width apart., Bend your knees and lower your hips., Press the floor away and stand tall.], targetMuscles: [thighs], groups: [legs], equipment: [body-weight] }
-  calf-raise: { slug: calf-raise, name: Calf Raise, description: Look over the hedge., instructions: [Stand near a wall for balance., Rise onto your toes., Lower slowly.], targetMuscles: [calves], groups: [legs], equipment: [body-weight] }
-  forearm-curl: { slug: forearm-curl, name: Forearm Curl, description: The sailor's favorite. The can is optional., instructions: [Hold a weight with your palm up., Curl your wrist toward you., Lower slowly.], targetMuscles: [forearms], groups: [arms], equipment: [dumbbell] }
-  plank: { slug: plank, name: Plank, description: Lie very still and call it exercise., instructions: [Rest on your forearms and toes., Keep a straight line from head to heels., Breathe.], targetMuscles: [abdominals], groups: [core], equipment: [body-weight] }
-  star-jump: { slug: star-jump, name: Star Jump, description: Pretend to be a star. Then stop. Then do it again., instructions: [Stand tall., Jump with arms and legs out wide., Jump back in.], targetMuscles: [thighs, calves], groups: [legs], equipment: [body-weight] }
-  wall-push-up: { slug: wall-push-up, name: Wall Push-Up, description: Try to move the house., instructions: [Place your hands on a wall., Bend your elbows and lean in., Push back out.], targetMuscles: [chest], groups: [arms], equipment: [body-weight] }
+  air-squat: { slug: air-squat, name: Air Squat, image: assets/air-squat.png, description: Sit back as if a chair had been promised., instructions: [Stand with feet shoulder width apart., Bend your knees and lower your hips., Press the floor away and stand tall.], targetMuscles: [thighs], groups: [legs], equipment: [body-weight] }
+  bent-over-row: { slug: bent-over-row, name: Bent-Over Row, image: assets/bent-over-row.png, description: Start the lawn mower. It never starts., instructions: [Lean forward with a flat back., Pull the weights up to your ribs., Lower them with control.], targetMuscles: [upper-back, biceps], groups: [back], equipment: [dumbbell] }
+  biceps-curl: { slug: biceps-curl, name: Biceps Curl, image: assets/biceps-curl.png, description: For opening jars and showing off., instructions: [Stand with a weight in each hand., Bend your elbows and lift., Lower slowly.], targetMuscles: [biceps], groups: [arms], equipment: [dumbbell] }
+  bird-dog: { slug: bird-dog, name: Bird Dog, image: assets/bird-dog.png, description: Point at something interesting with both ends., instructions: [Start on your hands and knees., Reach one arm forward and the other leg back., Return and change sides.], targetMuscles: [lower-back, abdominals], groups: [back, core], equipment: [body-weight] }
+  calf-raise: { slug: calf-raise, name: Calf Raise, image: assets/calf-raise.png, description: Look over the hedge., instructions: [Stand near a wall for balance., Rise onto your toes., Lower slowly.], targetMuscles: [calves], groups: [legs], equipment: [body-weight] }
+  chair-dip: { slug: chair-dip, name: Chair Dip, image: assets/chair-dip.png, description: Almost sit down. Change your mind., instructions: [Hold the front edge of a steady chair., Slide your hips forward and bend your elbows., Press back up.], targetMuscles: [triceps], groups: [arms], equipment: [chair] }
+  crunch: { slug: crunch, name: Crunch, image: assets/crunch.png, description: Look at your knees. They are still there., instructions: [Lie on your back with your knees bent., Curl your shoulders off the floor., Lower slowly.], targetMuscles: [abdominals], groups: [core], equipment: [body-weight] }
+  dead-bug: { slug: dead-bug, name: Dead Bug, image: assets/dead-bug.png, description: Much livelier than it sounds., instructions: [Lie on your back with your arms and knees up., Lower one arm and the other leg., Return and change sides.], targetMuscles: [abdominals], groups: [core], equipment: [body-weight] }
+  forearm-curl: { slug: forearm-curl, name: Forearm Curl, image: assets/forearm-curl.png, description: The sailor's favorite. The can is optional., instructions: [Hold a weight with your palm up., Curl your wrist toward you., Lower slowly.], targetMuscles: [forearms], groups: [arms], equipment: [dumbbell] }
+  forward-lunge: { slug: forward-lunge, name: Forward Lunge, image: assets/forward-lunge.png, description: Propose to nobody in particular., instructions: [Take a long step forward., Bend both knees until the back one nearly touches the floor., Push off the front foot and stand.], targetMuscles: [thighs, glutes], groups: [legs], equipment: [body-weight] }
+  glute-bridge: { slug: glute-bridge, name: Glute Bridge, image: assets/glute-bridge.png, description: Let a toy car drive under., instructions: [Lie on your back with your knees bent., Press your feet down and lift your hips., Lower slowly.], targetMuscles: [glutes, hamstrings], groups: [legs], equipment: [body-weight] }
+  high-knees: { slug: high-knees, name: High Knees, image: assets/high-knees.png, description: March as if the grass were wet., instructions: [Stand tall., Run on the spot and lift each knee to your hip., Swing your arms.], targetMuscles: [thighs, calves], groups: [legs], equipment: [body-weight] }
+  lateral-raise: { slug: lateral-raise, name: Lateral Raise, image: assets/lateral-raise.png, description: Flap slowly. You will not take off., instructions: [Stand with the weights at your sides., Lift your arms out to shoulder height., Lower slowly.], targetMuscles: [shoulders], groups: [back], equipment: [dumbbell] }
+  mountain-climber: { slug: mountain-climber, name: Mountain Climber, image: assets/mountain-climber.png, description: All of the climbing and none of the view., instructions: [Start in a push-up position., Bring one knee toward your chest., Change legs quickly.], targetMuscles: [abdominals, thighs], groups: [core], equipment: [body-weight] }
+  overhead-press: { slug: overhead-press, name: Overhead Press, image: assets/overhead-press.png, description: Put it on the top shelf. Take it down again., instructions: [Hold the weights at your shoulders., Press them up until your arms are straight., Lower them to your shoulders.], targetMuscles: [shoulders, triceps], groups: [back], equipment: [dumbbell] }
+  plank: { slug: plank, name: Plank, image: assets/plank.png, description: Lie very still and call it exercise., instructions: [Rest on your forearms and toes., Keep a straight line from head to heels., Breathe.], targetMuscles: [abdominals], groups: [core], equipment: [body-weight] }
+  push-up: { slug: push-up, name: Push-Up, image: assets/push-up.png, description: The floor is not going anywhere. Push it anyway., instructions: [Start with straight arms and your hands under your shoulders., Lower your chest toward the floor., Push back up in one straight line.], targetMuscles: [chest, triceps], groups: [arms], equipment: [body-weight] }
+  side-lunge: { slug: side-lunge, name: Side Lunge, image: assets/side-lunge.png, description: Step over a puddle that is wider than it looked., instructions: [Stand with your feet together., Step wide to one side and bend that knee., Push back to the middle.], targetMuscles: [thighs, glutes], groups: [legs], equipment: [body-weight] }
+  side-plank: { slug: side-plank, name: Side Plank, image: assets/side-plank.png, description: A plank that heard something., instructions: [Lie on one side and rest on your forearm., Lift your hips until your body is straight., Hold and change sides.], targetMuscles: [obliques], groups: [core], equipment: [body-weight] }
+  star-jump: { slug: star-jump, name: Star Jump, image: assets/star-jump.png, description: Pretend to be a star. Then stop. Then do it again., instructions: [Stand tall., Jump with arms and legs out wide., Jump back in.], targetMuscles: [thighs, calves], groups: [legs], equipment: [body-weight] }
+  step-up: { slug: step-up, name: Step-Up, image: assets/step-up.png, description: Climb the same stair all morning., instructions: [Stand in front of a low step., Put one whole foot on it and stand up., Step down and change legs.], targetMuscles: [thighs, glutes], groups: [legs], equipment: [step] }
+  superman: { slug: superman, name: Superman, image: assets/superman.png, description: Fly very low over the carpet., instructions: [Lie on your front with your arms ahead of you., Lift your arms and legs a little., Hold for a breath and lower.], targetMuscles: [lower-back, glutes], groups: [back], equipment: [body-weight] }
+  wall-push-up: { slug: wall-push-up, name: Wall Push-Up, image: assets/wall-push-up.png, description: Try to move the house., instructions: [Place your hands on a wall., Bend your elbows and lean in., Push back out.], targetMuscles: [chest], groups: [arms], equipment: [body-weight] }
+  wall-sit: { slug: wall-sit, name: Wall Sit, image: assets/wall-sit.png, description: There is no chair. Be polite about it., instructions: [Lean your back against a wall., Slide down until your knees are at a right angle., Stay there and breathe.], targetMuscles: [thighs], groups: [legs], equipment: [body-weight] }
 muscles:
   abdominals: { slug: abdominals, name: Abdominals, group: core }
+  biceps: { slug: biceps, name: Biceps, group: arms }
   calves: { slug: calves, name: Calves, group: legs }
   chest: { slug: chest, name: Chest, group: arms }
   forearms: { slug: forearms, name: Forearms, group: arms }
+  glutes: { slug: glutes, name: Glutes, group: legs }
+  hamstrings: { slug: hamstrings, name: Hamstrings, group: legs }
+  lower-back: { slug: lower-back, name: Lower Back, group: back }
+  obliques: { slug: obliques, name: Obliques, group: core }
+  shoulders: { slug: shoulders, name: Shoulders, group: back }
   thighs: { slug: thighs, name: Thighs, group: legs }
+  triceps: { slug: triceps, name: Triceps, group: arms }
+  upper-back: { slug: upper-back, name: Upper Back, group: back }
 muscleGroups:
-  arms: { slug: arms, name: Arms and Chest, muscles: [chest, forearms] }
-  core: { slug: core, name: Core, muscles: [abdominals] }
-  legs: { slug: legs, name: Legs, muscles: [calves, thighs] }
+  arms: { slug: arms, name: Arms and Chest, muscles: [biceps, chest, forearms, triceps] }
+  back: { slug: back, name: Back and Shoulders, muscles: [lower-back, shoulders, upper-back] }
+  core: { slug: core, name: Core, muscles: [abdominals, obliques] }
+  legs: { slug: legs, name: Legs, muscles: [calves, glutes, hamstrings, thighs] }
 equipment:
   body-weight: { slug: body-weight, name: No Equipment }
+  chair: { slug: chair, name: Chair }
   dumbbell: { slug: dumbbell, name: Dumbbell }
+  step: { slug: step, name: Low Step }
 byGroup:
-  arms: [forearm-curl, wall-push-up]
-  core: [plank]
-  legs: [air-squat, calf-raise, star-jump]
+  arms: [biceps-curl, chair-dip, forearm-curl, push-up, wall-push-up]
+  back: [bent-over-row, bird-dog, lateral-raise, overhead-press, superman]
+  core: [bird-dog, crunch, dead-bug, mountain-climber, plank, side-plank]
+  legs: [air-squat, calf-raise, forward-lunge, glute-bridge, high-knees, side-lunge, star-jump, step-up, wall-sit]
 byMuscle:
-  abdominals: [plank]
-  calves: [calf-raise, star-jump]
-  chest: [wall-push-up]
+  abdominals: [bird-dog, crunch, dead-bug, mountain-climber, plank]
+  biceps: [bent-over-row, biceps-curl]
+  calves: [calf-raise, high-knees, star-jump]
+  chest: [push-up, wall-push-up]
   forearms: [forearm-curl]
-  thighs: [air-squat, star-jump]
+  glutes: [forward-lunge, glute-bridge, side-lunge, step-up, superman]
+  hamstrings: [glute-bridge]
+  lower-back: [bird-dog, superman]
+  obliques: [side-plank]
+  shoulders: [lateral-raise, overhead-press]
+  thighs: [air-squat, forward-lunge, high-knees, mountain-climber, side-lunge, star-jump, step-up, wall-sit]
+  triceps: [chair-dip, overhead-press, push-up]
+  upper-back: [bent-over-row]
 byEquipment:
-  body-weight: [air-squat, calf-raise, plank, star-jump, wall-push-up]
-  dumbbell: [forearm-curl]
+  body-weight: [air-squat, bird-dog, calf-raise, crunch, dead-bug, forward-lunge, glute-bridge, high-knees, mountain-climber, plank, push-up, side-lunge, side-plank, star-jump, superman, wall-push-up, wall-sit]
+  chair: [chair-dip]
+  dumbbell: [bent-over-row, biceps-curl, forearm-curl, lateral-raise, overhead-press]
+  step: [step-up]

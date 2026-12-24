@@ -1,7 +1,7 @@
 /**
  * The household coin economy: chores, lessons and workouts pay silver, silver
- * becomes gold on Sunday, and the store, gifts, savings and a shared pool take
- * it from there. Every entry goes through the app's own ledger and services.
+ * becomes gold on Sunday, and the store, gifts, savings, made-up companies and a
+ * shared pool take it from there. Every entry goes through the app's own ledger and services.
  *
  * The journal only ever grows: each run adds the moments since the last one and
  * leaves everyone else's entries alone. A moment's choices and ids depend on
@@ -19,6 +19,7 @@ import { YamlEarnRulesStore } from '../../../../__app_modules/money/economy/serv
 import { YamlMarketStore } from '../../../../__app_modules/money/economy/server/adapters/persistence/YamlMarketStore.mjs';
 import { MarketCalendar } from '../../../../__app_modules/money/economy/server/adapters/market/MarketCalendar.mjs';
 import { MarketFacts } from '../../../../__app_modules/money/economy/server/adapters/market/MarketFacts.mjs';
+import { CorrectionsService } from '../../../../__app_modules/money/economy/server/application/admin/CorrectionsService.mjs';
 import { EarnRulesService } from '../../../../__app_modules/money/economy/server/application/EarnRulesService.mjs';
 import { EconomyService } from '../../../../__app_modules/money/economy/server/application/EconomyService.mjs';
 import { ChoreService } from '../../../../__app_modules/money/economy/server/application/market/ChoreService.mjs';
@@ -32,7 +33,7 @@ import { houseId, movementLines, walletId } from '../../../../__app_modules/mone
 import { readContent } from '../content.mjs';
 import { makeRandom, pick, shiftDate } from '../random.mjs';
 import { localStamp, localToIso } from '../localTime.mjs';
-import { SEEDED, dayName, isSeeded, minutesOf, noLogger, readYaml, writeYaml } from './files.mjs';
+import { SEEDED, dayName, isSeeded, minutesOf, noLogger, readYaml, scriptWeek, writeYaml } from './files.mjs';
 import { earnedSoFar } from './earned.mjs';
 import { HISTORY_DAYS } from '../script.mjs';
 import { openWindow, wallClock } from './progress.mjs';
@@ -86,8 +87,8 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
   let moment = '';
   let serial = 0;
   const newId = (kind) => `${SEEDED}${kind}-${day}-${moment}-${serial += 1}`;
-  const at = async (name, act) => {
-    const minute = minutesOf(COINS.times[name]);
+  const at = async (name, act, time = COINS.times[name]) => {
+    const minute = minutesOf(time);
     if (!window.includes(day, minute)) return;
     const instantOf = Date.parse(localToIso(localStamp(day, minute), timeZone));
     await payEarned(instantOf);
@@ -109,6 +110,8 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
   facts.bindMarket(shop);
   const money = new MoneyService({ ledger, market: shop, facts, logger: noLogger, newId });
   const savings = new SavingsService({ ledger, market: shop, facts, logger: noLogger, newId });
+
+  const corrections = new CorrectionsService({ ledger, ledgerStore: () => config.ledger, newId: () => newId('batch'), logger: noLogger });
 
   const economy = new EconomyService({
     datastore: new JournalEconomyDatastore({ legacy: { readWallet: () => null, writeWallet() {} }, ledger, hasUser: (id) => earners.includes(id) }),
@@ -140,6 +143,22 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
     await shop.purchase({ person, quote, intentId: `demo:${day}:${offer}`, authorizedBy: self(person) });
   };
 
+  const give = (from, to, amount, note) => money.transfer({ from, to, currency: 'silver', amount, intentId: `demo:${day}`, authorizedBy: self(from), note });
+  const openJars = (person) => savings.accountsFor(person).filter((account) => account.kind === 'deposit' && account.state === 'open').length;
+  const fillJar = (person, amount) => savings.openDeposit({ person, offerId: COINS.jar_offer, amount, intentId: `demo:${day}`, authorizedBy: self(person) });
+  const sellsJar = Boolean(config.market.deposit_offers?.[COINS.jar_offer]);
+
+  /** One of the small things written in coins.yml, if there are coins for it. */
+  async function errand({ who: person, buy: offer, coins, give: gift, to, note, save, invest, in: company, chance = 1 }, random) {
+    if (random() >= chance) return;
+    if (offer) await buy(person, offer, coins);
+    if (gift && earners.includes(to) && has(person, 'silver', gift)) await give(person, to, gift, note);
+    if (save && sellsJar && !openJars(person) && has(person, 'gold', save)) await fillJar(person, save);
+    if (invest && config.market.investing?.enabled && config.market.assets?.[company] && has(person, 'gold', invest * 2)) {
+      await savings.buy({ person, assetId: company, amount: invest, intentId: `demo:${day}`, authorizedBy: self(person) });
+    }
+  }
+
   /** Yesterday's jobs were done and are approved now. The one that waits is done now. */
   async function morningChores(random) {
     const morning = now;
@@ -164,6 +183,14 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
         if (!waits && records()[id].state === 'pending') await approve(id);
       }
     }
+  }
+
+  /** A parent puts a mistake right, as on Admin's Corrections page. */
+  async function correct({ person, currency, amount, reason, undone }) {
+    const [actor] = parents;
+    const batch = await corrections.plan({ kind: 'adjust', actor, person, currency, delta: amount, reason });
+    await corrections.apply({ id: batch.id, actor });
+    if (undone) await corrections.undo({ id: batch.id, actor });
   }
 
   async function closeWeek() {
@@ -217,6 +244,12 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
         lines: [{ account: houseId('reserve', 'gold'), delta: -COINS.reserve.gold }, { account: houseId('interest', 'gold'), delta: COINS.reserve.gold }] }));
     }
     if (!serverRunning && mode !== 'off') await at('morning', (random) => morningChores(random));
+    for (const [index, item] of COINS.errands.entries()) {
+      if (item.on === which && here(item.who)) await at(`errand${index + 1}`, (random) => errand(item, random), item.at);
+    }
+    for (const correction of COINS.corrections) {
+      if (correction.on === `${scriptWeek(day)} ${which}` && here(correction.person)) await at(correction.at, () => correct(correction));
+    }
     if (which === 'friday' && here(giver)) {
       const { usually, sometimes, chance_of_sometimes: chance } = COINS.friday_treat;
       await at('friday', (random) => buy(giver, random() < chance ? sometimes : usually, 'silver'));
@@ -227,8 +260,7 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
         await at('gift', async (random) => {
           const others = earners.filter((id) => id !== giver);
           if (!others.length || !has(giver, 'silver', COINS.gift.silver)) return;
-          await money.transfer({ from: giver, to: pick(random, others), currency: 'silver', amount: COINS.gift.silver, intentId: `demo:${day}`, authorizedBy: self(giver),
-            note: pick(random, COINS.gift.notes) });
+          await give(giver, pick(random, others), COINS.gift.silver, pick(random, COINS.gift.notes));
         });
       }
       if (here(saver)) await at('games', async (random) => { if (random() < COINS.saver_treat.chance) await buy(saver, COINS.saver_treat.offer, 'silver'); });
@@ -237,12 +269,11 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
     if (which === 'sunday') {
       await at('interest', () => savings.accrueAndMature());
       await at('pool', () => addToPool());
-      if (here(saver) && config.market.deposit_offers?.[COINS.jar_offer]) {
+      if (here(saver) && sellsJar) {
         await at('jar', async () => {
           const jar = Math.floor(shop.spendable(saver, 'gold')) - 1;
-          const open = savings.accountsFor(saver).filter((account) => account.state === 'open').length;
-          if (jar < JAR.min || open >= 2) return;
-          await savings.openDeposit({ person: saver, offerId: COINS.jar_offer, amount: Math.min(jar, JAR.max), intentId: `demo:${day}`, authorizedBy: self(saver) });
+          if (jar < JAR.min || openJars(saver) >= 2) return;
+          await fillJar(saver, Math.min(jar, JAR.max));
         });
       }
       await at('week-close', () => closeWeek());

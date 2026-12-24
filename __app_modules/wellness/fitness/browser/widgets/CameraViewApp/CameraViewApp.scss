@@ -27,6 +27,17 @@
       object-fit: cover;
     }
 
+    .camera-problem {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      margin: 0;
+      padding: 1rem;
+      text-align: center;
+      color: #fff;
+    }
+
     .snapshot-status {
       position: absolute;
       top: 1rem;

@@ -15,7 +15,6 @@ const WITHOUT_EXAMPLE = {
   school: 'written by the demo generator (tools/config/demo/school.mjs)',
   'state-gates': 'the built-in policy applies; a copy here would replace it and go stale',
   'audio-mix': 'optional; the code defaults apply',
-  'text-editions': 'optional; chosen in Admin',
   'home-assistant-bridge': 'optional; needs Home Assistant',
   'supervisor-presence': 'optional; needs a presence source',
 };

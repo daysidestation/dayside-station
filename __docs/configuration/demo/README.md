@@ -25,7 +25,7 @@ Ages are set relative to 2026 so every feature has someone to use it.
 | `PUBLIC_HOST` | `system/config/domains.yml`, `household/hardware/devices.yml` | `dayside.example.com` (the name people open in a browser) |
 | `LAN_HOST` | `system/config/domains.yml` | `192.0.2.20:3111` (host and port on the LAN; use your server's own address) |
 
-Also included: a kitchen display at `/screen/kitchen` (`household/screens/kitchen.yml`) built only from widgets that need no outside service, an empty device list, a job list with one job that is off and stays inside the station (`system/config/jobs.yml`; most jobs reach an outside service, so the demo runs none), and the player config (`household/player/config.yml`: automatic quality step-down and the playback context, see [Playback quality](../../reference/player/playback-quality.md#playback-context)), and the Library page (`household/media/config.yml` with `household/media/library.yml`: shelves of the household's libraries grouped by use, see [Library](../../reference/media/library.md)).
+Also included: a kitchen display at `/screen/kitchen` (`household/screens/kitchen.yml`) built only from widgets that need no outside service, a device list with the parents' phones and two stand-in cameras (no TV, tablet or speaker), a job list with one job that is off and stays inside the station (`system/config/jobs.yml`; most jobs reach an outside service, so the demo runs none), and the player config (`household/player/config.yml`: automatic quality step-down and the playback context, see [Playback quality](../../reference/player/playback-quality.md#playback-context)), and the Library page (`household/media/config.yml` with `household/media/library.yml`: shelves of the household's libraries grouped by use, see [Library](../../reference/media/library.md)).
 
 ## Render it
 
@@ -53,6 +53,7 @@ The easiest way to run it is the demo image, which renders the household on firs
 - Coins for the current UTC day are added only at start-up. After that they arrive once the day is over, so the generator never writes the coin file the server is using.
 - Coins are live: the running app pays for a finished workout, School work and an approved job. Before the server starts, the generator pays for all the work it made up, with the app's own rules and payment names ([earned.mjs](../../../tools/config/demo/household/earned.mjs)), so the app finds it paid. Work the generator adds while the server runs is paid by the app, once.
 - Robin, Mickey and Winnie have jobs ([store.yml](content/household/store.yml)). At each start the past ones are paid, one waits for a grown-up and today's others are still to do. While the server runs, jobs belong to the visitors.
+- What they buy, give, save and invest is planned by weekday in [coins.yml](content/household/coins.yml) and goes through the app's own shop, bank and ledger. The companies in [store.yml](content/household/store.yml) are made up, and their prices move by weekday without the internet.
 - Most activity follows a four-week script that repeats ([script.mjs](../../../tools/config/demo/script.mjs)), so a date always shows the same events. Stories that must be current, such as a returned worksheet, are placed a number of days before today.
 - Today fills in as the day goes on. Entries that people add while trying the demo are kept.
 
@@ -107,6 +108,16 @@ The server writes the id into each page it serves, and the page sends it back wi
 
 An ordinary household has no id, and none of this applies to it. The same is true in development, where Vite serves the pages. The code is [demoFence.mjs](../../../__backend/src/0_system/http/demoFence.mjs) and [demoPage.mjs](../../../__backend/src/0_system/http/demoPage.mjs).
 
+## Trying Fitness
+
+Open `/fitness`. A browser has no heart rate strap and no bike, so the gear in the bottom left corner opens a small panel that pretends to be both. It belongs to the page it was opened from: open the page first, then the gear, and open it again after a reload.
+
+- **A live workout:** open `/fitness/users`, then the gear, and press **Ambient Workout**. Everybody gets a heart rate and both bikes turn. **Stop All** ends it.
+- **Skyline Glider** (`/fitness/module/skyline_glider`): tap a rider and Start in the game, then the gear, and set The Spinach Cycle to 80 under **Bikes**. Faster climbs, slower sinks. Robin, Mickey and Winnie have to finish their schoolwork first; Popeye, Olive and Dorothy can always fly.
+- **Vibration monitor** (`/fitness/module/vibration_monitor`): somebody hits the Sailor's Bag about twice a minute.
+- **Camera** (`/fitness/module/camera_view`) shows your own camera, if you allow it.
+- What the panel sends reaches everyone who has Fitness open on this demo.
+
 ## Trying School
 
 Open `/app/school`. It asks for a code, which a learner normally reads off a printed agenda. These codes always work, and each opens whatever that learner has next in the subject:
@@ -125,7 +136,7 @@ Open `/app/school`. It asks for a code, which a learner normally reads off a pri
 - Four correct answers out of five pass a quiz. Below that, **Try again** starts the lesson's next attempt.
 - A learner does one lesson a day in each subject, so after a pass the code says it is done until tomorrow.
 - A code can also find nothing to do: Mickey's math waits for a teacher to read one answer, and a finished subject says so.
-- No printer is attached. What is printed is kept, and can be opened under Admin, School, Virtual console.
+- No printer is attached. What is printed is kept, and can be opened under Admin, School, Virtual console. The latest worksheets of the made-up lessons are there from the start.
 - **My lessons** and **Admin, Lessons** hold lessons people write themselves: a parent's draft, two that students are preparing, and one waiting for review.
 
 The codes are written in [codes.yml](content/school/codes.yml) and the lessons in [lessons.yml](content/school/lessons.yml).

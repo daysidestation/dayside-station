@@ -21,6 +21,8 @@ describe('blocks render smoke', () => {
     render(<BudgetHoldings setDrawerContent={() => {}} budget={budget} />);
     expect(screen.getByText('$1,234')).toBeInTheDocument();
     expect(screen.getByText('Fidelity Sweep')).toBeInTheDocument();
+    // The day it was dated, west of London too.
+    expect(screen.getByText(new Date(2026, 3, 5).toLocaleDateString())).toBeInTheDocument();
   });
 
   test('BudgetSpending renders its empty state when there is nothing to chart', () => {

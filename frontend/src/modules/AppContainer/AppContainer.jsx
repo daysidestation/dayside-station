@@ -88,12 +88,14 @@ export default function AppContainer({ open, clear, participantLaunch, standalon
   const appProps = { clear, ...launchProps, ...appPropsFromOpen(entry, open) };
 
   const activityId = app === 'school' ? 'school:workspace' : `app:${app}`;
+  const mounted = <Component {...appProps} />;
   return (
     <PreviewContext.Provider value={Boolean(preview)}>
       <SupervisedActivity activityId={activityId}>
         <Suspense fallback={null}>
           {!preview && <RouteActivity key={app} appId={app} embedded={!standalone} />}
-          <Component {...appProps} />
+          {/* These apps fill the screen that holds them. On a page of its own, the window is that screen. */}
+          {standalone ? <div className="app-container-page">{mounted}</div> : mounted}
         </Suspense>
       </SupervisedActivity>
     </PreviewContext.Provider>

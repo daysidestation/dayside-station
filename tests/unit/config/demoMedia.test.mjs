@@ -85,7 +85,7 @@ describe('demo media library', () => {
 
   withFfmpeg('fills every list, and every entry in it leads to something', async () => {
     const lists = registry.get('list') ?? registry.resolve('menu:tv').adapter;
-    for (const id of ['menu:tv', 'menu:office', 'menu:sing-together', 'watchlist:film-night', 'watchlist:poems-to-hear', 'program:evening-wind-down', 'program:music-box']) {
+    for (const id of ['menu:tv', 'menu:office', 'menu:sing-together', 'menu:kitchen', 'menu:bedtime', 'watchlist:poems-for-children', 'watchlist:classic-poems', 'watchlist:calm-sounds', 'program:cooking-music', 'program:good-morning', 'watchlist:film-night', 'watchlist:poems-to-hear', 'program:evening-wind-down', 'program:music-box']) {
       const list = await lists.getList(id);
       const children = list.children ?? list;
       expect(children.length, id).toBeGreaterThan(1);

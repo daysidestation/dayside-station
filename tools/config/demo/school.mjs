@@ -33,6 +33,7 @@ import { writeCovers } from './courseCovers.mjs';
 import { localStamp, localToIso } from './localTime.mjs';
 import { makeRandom, shiftDate } from './random.mjs';
 import { COURSES } from './school-courses.mjs';
+import { printLatest } from './school-prints.mjs';
 import { SCRIPT_DAYS, dDay, historyDates, scriptDay } from './script.mjs';
 import { writeWhole } from './wholeFile.mjs';
 
@@ -455,7 +456,7 @@ function writeLessons({ dataDir, ledger, today, stamp, present }) {
   }
 }
 
-export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo', timeZone = 'UTC', users = [], dryRun = false }) {
+export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo', timeZone = 'UTC', users = [], dryRun = false, serverRunning = false }) {
   const household = (...parts) => path.join(dataDir, 'household', ...parts);
   const names = new Map(users.map(user => [user.id, user.name]));
   const present = ({ person }) => !users.length || names.has(person);
@@ -580,6 +581,13 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
       const root = household('school', 'artifacts', folder);
       for (const file of listFiles(root)) if (path.relative(root, file).split(path.sep).some(part => parts.has(part))) fs.unlinkSync(file);
     }
+  }
+
+  // A running server numbers its own prints and would not see these.
+  if (!serverRunning) {
+    const sheets = allWork.flatMap(({ entry, events }) => events.filter(step => step.type === 'issued')
+      .map(step => ({ artifactId: step.artifactId, unitId: entry.lesson.unitId, learnerId: events[0].learnerId, day: entry.day, at: step.at })));
+    counts.prints = await printLatest({ dataDir, today, sheets, ...stores, logger: noLogs });
   }
 
   // School keeps a summary of older days. Drop it when one of them changed; it is worked out again when asked for.

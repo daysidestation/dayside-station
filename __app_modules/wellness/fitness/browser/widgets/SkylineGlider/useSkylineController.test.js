@@ -62,3 +62,23 @@ it('words a card hint as a sentence, only for a specific hold or double press',(
  expect(hint('kid')).toBe('Double-press for Gran');
  expect(hint('pal')).toBe('');
 });
+it('gives a rider picked on the screen a bike in a household without rider buttons',()=>{
+ const onEffect=vi.fn(),turning=new Set();
+ const ctx={selectorInputRouter:createSelectorInputRouter(),riderSelectors:[],users:[{id:'dad'},{id:'child'}],equipment:[{id:'rope'},{id:'one',cadence:7},{id:'two',cadence:8}],
+  fitnessSessionInstance:{getEquipmentCadence:id=>({connected:turning.has(id),rpm:turning.has(id)?70:0,ts:Date.now()})}};
+ const {result}=renderHook(()=>useSkylineController({ctx,courses:[{id:'act'}],access:{unlocked:true},onEffect}));
+ const press=position=>act(()=>result.current.dispatch({type:'PRESS',position,source:'touch'}));
+ press(1);
+ expect(result.current.state.phase).toBe('roster');
+ press(4);
+ expect(result.current.state.phase).toBe('flights');
+ expect(onEffect.mock.calls.find(([e])=>e.type==='assign-rider')[0]).toMatchObject({riderId:'dad',equipmentId:'one'});
+ press(3);turning.add('two');press(1);press(4);
+ expect(result.current.state.equipmentId).toBe('two');
+});
+it('says that there is no bike, and does not ask for an administrator',()=>{
+ const ctx={selectorInputRouter:createSelectorInputRouter(),users:[{id:'dad'}],equipment:[{id:'rope'}]};
+ const {result}=renderHook(()=>useSkylineController({ctx,courses:[{id:'act'}],access:{unlocked:false,status:'locked',state:'no_identity',riderId:null},onEffect:vi.fn()}));
+ for(const position of [1,4])act(()=>result.current.dispatch({type:'PRESS',position,source:'touch'}));
+ expect(result.current.state).toMatchObject({phase:'denied',accessReason:'No bike is set up for this rider.'});
+});
