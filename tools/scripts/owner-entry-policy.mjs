@@ -853,6 +853,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/screen-host/browser/session.mjs': null,
   '__capabilities/screen-host/browser/ambient.mjs': null,
   '__capabilities/screen-host/browser/lifecycle.mjs': null,
+  '__capabilities/screen-host/browser/preview.mjs': null,
   '__capabilities/screen-host/browser/publishers.mjs': null,
   '__capabilities/screen-host/browser/activity.mjs': null,
   '__capabilities/screen-host/browser/actions.mjs': null,

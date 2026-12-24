@@ -182,6 +182,41 @@ If `resolution` is omitted, the screen fills 100% of the viewport (legacy behavi
 
 The `screen-viewport` wrapper handles centering with flexbox. The `screen-root` inside it gets fixed width/height from the config.
 
+### Seeing a room's screen from a desktop browser
+
+```yaml
+resolution:
+  width: 960
+  height: 540
+desktop: preview
+```
+
+`desktop: preview` says the screen is one physical display. On that display nothing
+changes. A desktop browser that opens the same URL gets a **preview**: the same config,
+menu, art and proportions, enlarged to fill the window.
+
+- **Who gets it.** `isScreenPreview` (`screen-host/browser/identity/screenPreview.js`) reads
+  the user agent: a desktop system that is not Android or a Dayside kiosk. Window size is
+  never the test. When it is unclear, the page is the screen.
+- **Scaling.** `ScreenPreviewFrame` loads the page again in a frame of exactly `resolution`
+  and scales the frame. Viewport units, `innerWidth` and fixed positioning inside it
+  therefore measure what the real display measures.
+- **No device.** `previewConfig` takes off the device name, commands, playback reports and
+  `room`, and leaves out panels bound to a room (`props.location`), so a preview cannot
+  answer a session in that room. It is not listed as a device. This differs from an ad-hoc
+  screen, which is a device of its own with its own content.
+- **Read-only.** `makeReadOnly` wraps the frame's `fetch`. Reads go through. Background
+  records (watch progress, menu choices) are dropped, and every other write is refused with
+  `SCREEN_PREVIEW`, so a tile cannot launch something in the room. Add a write that only
+  asks a question to `ASKS`. Blocked requests are logged as `screen.preview.blocked`.
+
+A preview is an independent copy. It does not show what the display is showing.
+
+### Touch screens stay fixed
+
+A screen with `input: { type: touch }` blocks pinch and double-tap zoom while it is
+mounted (`lockTouchZoom`). One-finger scrolling still works.
+
 ## Panel Layout System
 
 The layout tree is recursive. Each node is either a **panel** (has `children`) or a **widget** (has `widget`). Panels render as flex containers. Widgets resolve to registered React components.
