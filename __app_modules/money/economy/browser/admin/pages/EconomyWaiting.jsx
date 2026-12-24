@@ -1,46 +1,64 @@
 /**
- * Economy Admin: what is waiting on a grown-up. Approvals (gifts and cash-outs
- * over the limit), unpaid certificates (hand over the cash, then mark it
+ * Economy Admin: what is waiting on a grown-up. Approvals (finished chores,
+ * gifts and cash-outs over the limit), unpaid certificates (hand over the cash, then mark it
  * paid), recording cash a child handed in, family time on a device, and the
  * household switch that pauses spending. The admin session is the proof.
  */
 import { useEffect, useState } from 'react';
-import { Alert, Autocomplete, Badge, Button, Group, Modal, NumberInput, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Autocomplete, Badge, Button, Grid, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { LoadingState, ErrorState } from '@/lib/ui/states.jsx';
 import { SectionCard } from '@/lib/ui/cards.jsx';
 import { economyAdminApi } from '../economyAdminApi.js';
-import { Amount, PersonBadge, formatUsd, journalNotLive, formatWhen, notifyFail, notifyOk, rosterKids, useLoad, usePageLogger } from '../components.jsx';
+import { Amount, PersonBadge, formatDay, formatUsd, journalNotLive, formatWhen, notifyFail, notifyOk, rosterKids, useLoad, usePageLogger } from '../components.jsx';
+
+/** What a grown-up is asked to say yes to. */
+function ApprovalWhat({ a, names }) {
+  if (a.kind === 'transfer') return <Text size="sm">Gift of <Amount currency={a.currency} n={a.amount} /> to {names[a.to] || a.to}{a.note ? ` · ${a.note}` : ''}</Text>;
+  if (a.kind !== 'chore') return <Text size="sm">Cash out {formatUsd(a.usd)}</Text>;
+  return (
+    <>
+      <Group gap={8}><Text size="sm">{a.title}</Text><Amount currency={a.currency} n={a.amount} /></Group>
+      <Text size="xs" c="dimmed">Chore for {formatDay(a.day)}</Text>
+      {a.mode === 'dry-run' && <Text size="xs" c="yellow">Dry run: approving pays nothing.</Text>}
+      {a.mode === 'off' && <Text size="xs" c="yellow">Earning is off: turn it on to approve.</Text>}
+    </>
+  );
+}
 
 function ApprovalRow({ a, names, onDecided, logger }) {
   const [busy, setBusy] = useState(null);
   const [note, setNote] = useState('');
+  const chore = a.kind === 'chore';
   const decide = async (approve) => {
     setBusy(approve ? 'approve' : 'decline');
     logger.info('economy.admin.waiting.decide', { id: a.id, kind: a.kind, approve, note: !!note.trim() });
     const r = await economyAdminApi.waiting.decide(a.id, approve, note.trim() || null);
     setBusy(null);
-    if (!r.ok) { notifyFail(approve ? 'Not approved' : 'Not declined', r); return; }
-    notifyOk(approve ? 'Approved' : 'Declined');
+    if (!r.ok) {
+      notifyFail(approve ? 'Not approved' : `Not ${chore ? 'sent back' : 'declined'}`, r);
+      // Somebody else decided it first: show what is waiting now.
+      if (r.code === 'NO_APPROVAL' || r.code === 'ALREADY_PAID') onDecided();
+      return;
+    }
+    notifyOk(approve ? 'Approved' : chore ? 'Sent back' : 'Declined');
     onDecided();
   };
   const who = a.from || a.person;
   return (
-    <Table.Tr>
-      <Table.Td><PersonBadge id={who} name={names[who]} size={22} /></Table.Td>
-      <Table.Td>
-        {a.kind === 'transfer'
-          ? <Text size="sm">Gift of <Amount currency={a.currency} n={a.amount} /> to {names[a.to] || a.to}{a.note ? ` · ${a.note}` : ''}</Text>
-          : <Text size="sm">Cash out {formatUsd(a.usd)}</Text>}
-      </Table.Td>
-      <Table.Td>{formatWhen(a.createdAt)}</Table.Td>
-      <Table.Td align="right">
-        <Group gap="xs" justify="flex-end" wrap="nowrap">
-          <TextInput size="xs" placeholder="Note (optional)" aria-label={`Note for ${names[who] || who}`} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-          <Button size="xs" loading={busy === 'approve'} disabled={!!busy} onClick={() => decide(true)}>Approve</Button>
-          <Button size="xs" variant="default" loading={busy === 'decline'} disabled={!!busy} onClick={() => decide(false)}>Decline</Button>
+    <Grid align="center" gutter="xs" role="listitem">
+      <Grid.Col span={{ base: 12, sm: 2 }}><PersonBadge id={who} name={names[who]} size={22} /></Grid.Col>
+      <Grid.Col span={{ base: 12, sm: 3 }}><ApprovalWhat a={a} names={names} /></Grid.Col>
+      <Grid.Col span={{ base: 12, sm: 2 }}><Text size="xs" c="dimmed">Asked {formatWhen(a.createdAt)}</Text></Grid.Col>
+      <Grid.Col span={{ base: 12, sm: 5 }}>
+        <Group gap="xs" justify="flex-end">
+          <TextInput size="xs" flex="1 1 140px" placeholder="Note (optional)" aria-label={`Note for ${names[who] || who}`} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+          <Group gap="xs" wrap="nowrap">
+            <Button size="xs" loading={busy === 'approve'} disabled={!!busy} onClick={() => decide(true)}>Approve</Button>
+            <Button size="xs" variant="default" loading={busy === 'decline'} disabled={!!busy} onClick={() => decide(false)}>{chore ? 'Send back' : 'Decline'}</Button>
+          </Group>
         </Group>
-      </Table.Td>
-    </Table.Tr>
+      </Grid.Col>
+    </Grid>
   );
 }
 
@@ -128,10 +146,9 @@ export default function EconomyWaiting() {
 
       <SectionCard title="Approvals">
         {(o.approvals || []).length === 0 ? <Text size="sm">Nothing to approve.</Text> : (
-          <Table aria-label="Approvals">
-            <Table.Thead><Table.Tr><Table.Th>Who</Table.Th><Table.Th>What</Table.Th><Table.Th>Asked</Table.Th><Table.Th /></Table.Tr></Table.Thead>
-            <Table.Tbody>{o.approvals.map((a) => <ApprovalRow key={a.id} a={a} names={names} onDecided={reload} logger={logger} />)}</Table.Tbody>
-          </Table>
+          <Stack gap="lg" role="list" aria-label="Approvals">
+            {o.approvals.map((a) => <ApprovalRow key={a.id} a={a} names={names} onDecided={reload} logger={logger} />)}
+          </Stack>
         )}
       </SectionCard>
 
@@ -154,7 +171,7 @@ export default function EconomyWaiting() {
         )}
       </SectionCard>
 
-      <Group grow align="flex-start">
+      <SimpleGrid cols={{ base: 1, sm: 2 }}>
         <SectionCard title="Record cash">
           <Stack gap="sm">
             <Select label="Child" data={kidOptions} value={cashKid} onChange={setCashKid} searchable />
@@ -171,7 +188,7 @@ export default function EconomyWaiting() {
             <Group><Button onClick={familyTime} loading={busy === 'family'} disabled={!device.trim()}>Start family time</Button></Group>
           </Stack>
         </SectionCard>
-      </Group>
+      </SimpleGrid>
 
       <SectionCard title="Switches">
         <Group>

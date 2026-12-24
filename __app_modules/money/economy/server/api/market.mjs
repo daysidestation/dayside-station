@@ -8,12 +8,14 @@ import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/in
  * a fingerprint at the reader confirms (IntentService); parent actions need a
  * parent's confirmed `identify` intent (parentIntentId) or a parent scan within
  * the relay's admin session window. Consumers (the arcade) open grants only
- * from a confirmed intent or a remote-start code.
+ * from a confirmed intent or a remote-start code. The one exception is a chore
+ * the household set to `approval: false`: marking it done pays it.
  *
  * Kid surfaces
  *   GET    /people                                  who has a bank: the children, [{id, name}]
  *   GET    /people/:id/bank                         the bank read model (incl. this week's statement)
  *   POST   /people/:id/statement/print              print this week's statement
+ *   POST   /people/:id/chores/:choreId/done  {day}    today's job is done; no coins move until a grown-up says yes
  *   POST   /quotes            {person, offer, currency}
  *   POST   /intents           {owner, action, details, offer?, currency?}   → intent (waiting for a finger)
  *   GET    /intents/:id                             poll an intent's state/result
@@ -49,6 +51,7 @@ export const STATUS = {
   NEEDS_AGREEMENT: 409, NOT_A_MEMBER: 409, NOT_A_CONSUMER: 403, UNKNOWN_ACTION: 400, BAD_REQUEST: 400,
   NO_APPROVAL: 404, UNKNOWN_TXN: 404, UNKNOWN_ENTITLEMENT: 404, NOT_YOURS: 403,
   NOT_PRINTABLE: 409, NOT_REPRINTABLE: 409, NOT_REFUNDABLE: 409, NOT_REVERSIBLE: 409, PARTIAL_DUPLICATE: 409, BAD_RULE: 400,
+  NO_CHORE: 404, NOT_TODAY: 409, CHORES_OFF: 409, ALREADY_PAID: 409,
   INSUFFICIENT: 402, UNKNOWN_CURRENCY: 409, ZERO_LINE: 400,
   // Config problems the household can fix: the service is unavailable, not broken.
   CORRUPT_JOURNAL: 503, NO_RULE: 503, UNKNOWN_SOURCE: 503, BAD_FORMULA: 503, CYCLE: 503,
@@ -74,7 +77,7 @@ const route = (fn) => asyncHandler(async (req, res) => {
   }
 });
 
-export function createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, getMigration = () => null, parentCheck, logger = console }) {
+export function createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, getMigration = () => null, parentCheck, chores = null, logger = console }) {
   const router = express.Router();
 
   // Scoped activity routes are already bound to this verified storage key.
@@ -107,6 +110,11 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
   router.get('/people/:id/bank', route((req) => bank.forPerson(req.params.id)));
 
   router.post('/people/:id/statement/print', route(async (req) => money.printStatement({ person: req.params.id, statement: bank.statement(req.params.id) })));
+
+  router.post('/people/:id/chores/:choreId/done', route((req) => {
+    if (!chores || !owns(req, req.params.id)) throw new HttpRefusal('NOT_YOURS', 'That job is for somebody else.');
+    return chores.markDone({ person: req.params.id, chore: req.params.choreId, day: req.body?.day ?? null });
+  }));
 
   router.post('/quotes', route(async (req) => {
     const { person, offer, currency } = req.body || {};

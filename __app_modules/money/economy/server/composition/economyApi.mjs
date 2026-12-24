@@ -74,7 +74,14 @@ export function createEconomyApi({ configService, logger = console, clock = () =
     events: economyEvents,
     logger,
   });
-  market.bind({ legacyDatastore: perUserDatastore });
+  market.bind({
+    legacyDatastore: perUserDatastore,
+    earnings: {
+      mode: () => configProjection.catalog().mode,
+      mint: (person, args) => economyService.mint(person, args),
+      payment: (person, ref) => economyService.payment(person, ref),
+    },
+  });
   // The household earn rules (weekly earnings preview; the future payout).
   // Built here so every surface that edits or reads them shares one instance.
   const earnRulesService = new EarnRulesService({

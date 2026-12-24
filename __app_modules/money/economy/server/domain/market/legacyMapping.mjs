@@ -18,9 +18,11 @@ const MAP = {
  * Who a legacy entry was authorized by. A payout an Admin correction batch
  * made (`meta.correction`, PayoutService.settle) names the grown-up, the
  * batch and the school week it paid for, so the batch can find its own
- * transactions and the week's paid figure counts them in that week.
+ * transactions and the week's paid figure counts them in that week. A payment
+ * a grown-up said yes to (`meta.approvedBy`, a chore) names them.
  */
 function authorizedByOf(txn) {
+  if (txn.meta?.approvedBy) return { kind: 'parent', person: txn.meta.approvedBy, job: 'economy', source: txn.source || null };
   const c = txn.meta?.correction;
   if (c?.batch) return { kind: 'admin', person: c.actor ?? null, batch: c.batch, week: c.week ?? null, job: 'economy', source: txn.source || null };
   return { kind: 'system', job: 'economy', source: txn.source || null };

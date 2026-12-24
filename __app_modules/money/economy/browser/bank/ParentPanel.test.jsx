@@ -78,6 +78,16 @@ describe('Grown-up panel', () => {
     expect(screen.getByText('offers.gt-15: price source missing')).toBeInTheDocument();
   });
 
+  it('names a finished job, and says when approving it pays nothing', async () => {
+    const chore = { id: 'j1', kind: 'chore', person: 'kid1', title: 'Set the table', currency: 'silver', amount: 2, mode: 'live' };
+    api.overview.mockResolvedValue({ ok: true, value: { ...OVERVIEW, approvals: [chore, { ...chore, id: 'j2', mode: 'dry-run' }] } });
+    await openPanel();
+    expect(screen.getByTestId('approval-j1')).toHaveTextContent('Kid One did a job: Set the table (2 silver)');
+    expect(screen.getByTestId('approval-j2')).toHaveTextContent('(practice, pays nothing)');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Send back' })[0]);
+    await waitFor(() => expect(api.decide).toHaveBeenCalledWith('j1', false, 'identify-1'));
+  });
+
   it('approve and decline carry the parent intent, then reload', async () => {
     await openPanel();
     fireEvent.click(screen.getAllByRole('button', { name: 'Approve' })[0]);

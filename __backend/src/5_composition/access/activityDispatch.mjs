@@ -18,6 +18,7 @@ const best = req => req.query?.userId;
 
 const market = new Map([
   ['people/:id/bank', marketPerson], ['people/:id/statement/print', marketPerson],
+  ['people/:id/chores/:choreId/done', marketPerson],
   ['quotes', quotedPerson], ['intents', intentOwner], ['intents/:id', userKey],
   ['transfers/preview', sender], ['cash-out/quote', queryPerson], ['deposits/preview', queryPerson],
 ]);

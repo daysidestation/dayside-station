@@ -37,12 +37,38 @@ describe('EconomyWaiting', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
     await waitFor(() => expect(api.waiting.decide).toHaveBeenCalledWith('a1', false, null));
     await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ color: 'red', message: 'That approval is gone.' })));
+    await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(2)); // already gone: look again
     api.waiting.decide.mockResolvedValueOnce({ ok: true, value: { state: 'approved' } });
     // an optional note goes with the decision
     fireEvent.change(screen.getByLabelText('Note for Kid One'), { target: { value: 'ok, it is a birthday' } });
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(api.waiting.decide).toHaveBeenLastCalledWith('a1', true, 'ok, it is a birthday'));
-    await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(3));
+  });
+
+  it('approves a finished chore or sends it back with a note', async () => {
+    const chore = { id: 'chore:set-table:kid-one:2026-11-28', kind: 'chore', title: 'Set the table', person: 'kid-one', day: '2026-11-28', currency: 'silver', amount: 2, mode: 'live', createdAt: '2026-11-29T01:00:00Z' };
+    api.overview.mockResolvedValue({ ok: true, value: { ...OVERVIEW, approvals: [chore] } });
+    renderPage(<EconomyWaiting />);
+    expect(await screen.findByText('Set the table')).toBeInTheDocument();
+    expect(screen.getByText('Chore for Saturday, Nov 28')).toBeInTheDocument();
+    expect(screen.queryByText(/pays nothing/)).toBeNull();
+    api.waiting.decide.mockResolvedValue({ ok: true, value: {} });
+    fireEvent.change(screen.getByLabelText('Note for Kid One'), { target: { value: 'Forks too' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send back' }));
+    await waitFor(() => expect(api.waiting.decide).toHaveBeenCalledWith(chore.id, false, 'Forks too'));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Sent back' })));
+  });
+
+  it('says that a dry run pays nothing, and drops a chore somebody else already decided', async () => {
+    const chore = { id: 'chore:a', kind: 'chore', title: 'Set the table', person: 'kid-one', day: '2026-11-28', currency: 'silver', amount: 2, mode: 'dry-run', createdAt: '2026-11-29T01:00:00Z' };
+    api.overview.mockResolvedValueOnce({ ok: true, value: { ...OVERVIEW, approvals: [chore] } });
+    api.overview.mockResolvedValue({ ok: true, value: { ...OVERVIEW, approvals: [] } });
+    renderPage(<EconomyWaiting />);
+    expect(await screen.findByText('Dry run: approving pays nothing.')).toBeInTheDocument();
+    api.waiting.decide.mockResolvedValue({ ok: false, code: 'NO_APPROVAL', message: 'nothing waiting with that id' });
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText('Nothing to approve.')).toBeInTheDocument();
   });
 
   it('pays out a certificate after the grown-up confirms the handover', async () => {
