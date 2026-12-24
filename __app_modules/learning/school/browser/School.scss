@@ -3316,9 +3316,8 @@
 
     .school-icon { width: 90%; height: 90%; }
   }
-  // The disc as a button, in a grown-up's browser only: the same disc, ringed
-  // in the interactive green, which the read-only board never shows.
-  &__pill:has(> &__pill-door) { outline: 2px solid var(--school-accent); }
+  // The disc as a button, in a grown-up's browser only: the same disc, the
+  // whole disc, no chrome of its own — the cursor is the only tell.
   &__pill-door {
     all: unset; display: flex; align-items: center; justify-content: center;
     width: 100%; height: 100%; border-radius: 50%; cursor: pointer;
