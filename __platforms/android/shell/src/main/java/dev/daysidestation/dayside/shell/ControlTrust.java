@@ -22,6 +22,7 @@ final class ControlTrust {
     private long expires;
     private String nextControl, nextRecovery;
     private long deadline;
+    private boolean stagedLocally;
 
     ControlTrust(Clock clock, Store store) {
         this.clock = clock;
@@ -56,11 +57,15 @@ final class ControlTrust {
     }
 
     synchronized boolean stageLocal(String a, String b) {
-        return stage(a, b, Long.MAX_VALUE);
+        boolean ok = stage(a, b, Long.MAX_VALUE);
+        if (ok) stagedLocally = true;
+        return ok;
     }
 
     synchronized boolean stageRecovery(String a, String b) {
-        return stage(a, b, expires);
+        boolean ok = stage(a, b, expires);
+        if (ok) stagedLocally = false;
+        return ok;
     }
 
     private boolean stage(String a, String b, long authorityExpiry) {
@@ -73,6 +78,9 @@ final class ControlTrust {
         deadline = Math.min(authorityExpiry, now + TimeUnit.MINUTES.toMillis(5));
         return true;
     }
+
+    /** A pair staged over local ADB is finished through the tunnel too, never from the network. */
+    synchronized boolean pendingIsLocal() { return stagedLocally && nextControl != null; }
 
     synchronized boolean commit(String normal, String privileged) {
         if (clock.millis() >= deadline || !TokenCheck.accepts(nextControl, digest(normal))

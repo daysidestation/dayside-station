@@ -141,11 +141,20 @@ public final class ShellServer extends NanoHTTPD {
         return newFixedLengthResponse(status, r.contentType, r.body);
     }
 
+    /**
+     * Renewal (stage, then commit) is taken from any peer: staging needs the recovery token in
+     * force and carries only hashes, and a commit must prove both staged tokens. A device whose
+     * network ADB is closed could not be renewed otherwise. First pairing and an expired pair
+     * still need local ADB (PairControl), and revoking still needs a tunnel.
+     */
     Reply changeTrust(String method, String uri, String peer, Map<String, String> headers) {
-        if (trust == null || !"POST".equals(method) || !"127.0.0.1".equals(peer))
+        boolean renewal = "/trust/stage".equals(uri) || "/trust/commit".equals(uri);
+        if (trust == null || !"POST".equals(method) || !(renewal || "127.0.0.1".equals(peer)))
             return error(403, "forbidden");
         String key = headers.get("x-dayside-token");
         synchronized (trust) {
+            if (!"127.0.0.1".equals(peer) && "/trust/commit".equals(uri) && trust.pendingIsLocal())
+                return error(403, "forbidden");
             boolean ok;
             if ("/trust/commit".equals(uri)) {
                 ok = trust.commit(headers.get("x-dayside-control"), key);

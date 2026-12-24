@@ -25,7 +25,7 @@ function pending(file, device, generate) {
   }
 }
 
-export async function trust([action, device, file, port, ...extra], { request = fetch, active } = {}) {
+export async function trust([action, device, file, port, ...extra], { request = fetch, active, host = '127.0.0.1' } = {}) {
   if (!device || !file || extra.length) throw new Error();
   if (action === 'generate' && !port) {
     const pair = pending(file, device, true);
@@ -43,7 +43,7 @@ export async function trust([action, device, file, port, ...extra], { request = 
   if (action === 'commit') headers['X-Dayside-Control'] = pair.controlToken;
   const verify = action === 'verify';
   const path = verify ? '/status' : '/trust/' + action;
-  const res = await request(`http://127.0.0.1:${port}${path}`, {
+  const res = await request(`http://${host}:${port}${path}`, {
     headers, method: verify ? 'GET' : 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
   });
   if (res.status !== 200) throw new Error();
