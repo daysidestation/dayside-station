@@ -103,6 +103,16 @@ it('the hub plays music and switches only its own speakers', async () => {
   await call('post', '/home/ha/call', { domain: 'notify', data: { message: 'x' } }).expect(403);
 });
 
+it('the garage sensors read their configuration and nothing else', async () => {
+  const call = await issued('garage-sensors');
+  await call('get', '/fitness').expect(200);
+  await call('get', '/emulator/input/report-decoders').expect(200);
+  for (const [method, path] of [['post', '/fitness/kiosk_screenshot'], ['get', '/health/day'], ['get', '/finance/accounts'], ['get', '/queue/plex/1']]) {
+    await call(method, path).expect(403);
+  }
+  expect(ran).toHaveBeenCalledTimes(2);
+});
+
 it('stops at the handler when the key was revoked after the request came in', async () => {
   const call = await issued('content-filter-worker');
   atHandler = () => keys.revoke('content-filter-worker');

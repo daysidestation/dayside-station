@@ -23,6 +23,7 @@ import { createDataPathHealth, createFitnessDataBroadcaster } from "./dataPathHe
 import { createFitnessReceiverControl } from "./receiverControl.mjs";
 import { buildBridgeHealth, createWebSocketSupervisor } from "./webSocketSupervisor.mjs";
 import { createFitnessConfigLoader } from "./fitnessConfigLoader.mjs";
+import { createStationFetch } from "./stationFetch.mjs";
 import { startBleStatusBroadcast, createBleStatusSender } from "./bleStatusBroadcast.mjs";
 import { exec as nodeExec } from 'child_process';
 import { promisify } from 'util';
@@ -752,7 +753,9 @@ async function startServer() {
   // users. Without it (the server restarting), start on the local file and
   // keep asking: the app's devices take over when it answers.
   const protocol = DAYSIDE_PORT == 443 ? 'https' : 'http';
+  const stationFetch = createStationFetch();
   fitnessConfigLoader = createFitnessConfigLoader({
+    fetchImpl: stationFetch,
     url: `${protocol}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/api/v1/fitness`,
     log: (level, message) => console.log(`${level === 'warn' ? '⚠️ ' : '✅'} ${message}`),
   });
@@ -823,6 +826,7 @@ async function startServer() {
   // specs fetched from the app.
   const gattReports = new BluezGattReportSource();
   remoteDecoders = startDecoderRefresh({
+    fetchImpl: stationFetch,
     url: `${DAYSIDE_PORT == 443 ? 'https' : 'http'}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/api/v1/emulator/input/report-decoders`,
     apply: (entries) => {
       const n = gattReports.setDecoders(entries);

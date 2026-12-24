@@ -9,6 +9,7 @@ is in [`backgroundService.mjs`](../../../__backend/src/3_applications/auth/backg
 | `content-filter-worker` | Claim filter and clip jobs, report progress, deliver clips |
 | `playback-hub` | Read a queue, stream audio, send its logs, read and switch its own speakers' plugs, send its one alert |
 | `garage-keypad` | File a screenshot of the fitness kiosk |
+| `garage-sensors` | Read the fitness configuration and the remote-control decoders |
 
 The hub's plugs are the `ha_entity_id` values in the household's playback hub
 configuration, and its alert is `alerts.channels.ha_notify.service`. A plug or alert
@@ -35,11 +36,12 @@ to the service's machine over a private channel and delete the copy.
 |---|---|---|
 | `playback-hub` | `/etc/dayside/playback-hub.key`, or the file named by `PLAYBACK_HUB_KEY_FILE` | Yes |
 | `garage-keypad` | `/etc/dayside/garage-keypad.key` | Yes |
+| `garage-sensors` | `/etc/dayside/garage-sensors.key`, or the file named by `GARAGE_SENSORS_KEY_FILE` | Yes |
 | `content-filter-worker` | The `DAYSIDE_SERVICE_KEY` environment variable | No |
 
 `--header` writes the line `Authorization: Bearer <key>`, which `curl -H @file` reads
 without showing the key in the process list. The hub sends its key only to the
-station's own HTTPS address. Without a key, each service calls as it did before.
+station's own HTTPS address. The garage sensors' live connection does not use the key yet. Without a key, each service calls as it did before.
 
 ## Replace or revoke
 
