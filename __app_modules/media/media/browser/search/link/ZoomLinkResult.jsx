@@ -40,6 +40,7 @@ export function ZoomLinkResult({ url }) {
   const fleet = useContext(FleetContext);
   const [targets, setTargets] = useState(null);
   const [eligible, setEligible] = useState(null);
+  const [why, setWhy] = useState([]);
   const { submit, pending, message } = useZoomJoin();
 
   useEffect(() => {
@@ -50,11 +51,12 @@ export function ZoomLinkResult({ url }) {
       if (signal.aborted) return;
       setTargets(answer);
       const ids = [...new Set((answer?.targets ?? []).map(t => t?.device).filter(Boolean))];
-      const available = await Promise.all(ids.map(async id =>
-        (await zoomAvailability(id, { signal })).available ? id : null));
-      if (!signal.aborted) setEligible(new Set(available));
+      const answers = await Promise.all(ids.map(async id => [id, await zoomAvailability(id, { signal })]));
+      if (signal.aborted) return;
+      setWhy(answers.filter(([, a]) => !a.available).map(([id, a]) => `${id}: ${a.reason ?? 'unavailable'}`));
+      setEligible(new Set(answers.filter(([, a]) => a.available).map(([id]) => id)));
     }
-    discover().catch(() => { if (!signal.aborted) setEligible(new Set()); });
+    discover().catch(() => { if (!signal.aborted) { setWhy(['screens: could not be listed']); setEligible(new Set()); } });
     return () => ctrl.abort();
   }, []);
 
@@ -70,7 +72,9 @@ export function ZoomLinkResult({ url }) {
         ))}
       </Group>
       {message ? <Text role="status">{message}</Text> : pending ? <Text role="status">Opening Zoom…</Text>
-        : !rooms.length && <Text role="status">{eligible ? 'No screens available for Zoom.' : 'Checking screens…'}</Text>}
+        : !rooms.length && <Text role="status">{eligible
+          ? `No screens available for Zoom.${why.length ? ` (${why.join('; ')})` : targets && !(targets.targets ?? []).length ? ' (no screens listed)' : ''}`
+          : 'Checking screens…'}</Text>}
     </>
   );
 }

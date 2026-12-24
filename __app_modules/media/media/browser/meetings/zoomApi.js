@@ -16,7 +16,7 @@ async function request(deviceId, signal, data) {
       signal: abort.signal, method: data ? 'POST' : 'GET', data,
     }, directFetch);
     const body = await response.json();
-    return abort.signal.aborted ? null : { ok: response.ok, body };
+    return abort.signal.aborted ? null : { ok: response.ok, body, http: response.status };
   } catch {
     return null;
   } finally {
@@ -27,9 +27,9 @@ async function request(deviceId, signal, data) {
 
 export async function zoomAvailability(deviceId, { signal } = {}) {
   const result = await request(deviceId, signal);
-  return result?.ok && result.body?.available === true
-    ? { available: true, wakeable: result.body.wakeable === true }
-    : { available: false };
+  if (result?.ok && result.body?.available === true) return { available: true, wakeable: result.body.wakeable === true };
+  // Say why, so a person is not left with a bare "none": only the HTTP code or that nothing answered; the server's own words stay out.
+  return { available: false, reason: result ? `http ${result.http}` : 'no answer' };
 }
 
 export async function joinZoom(deviceId, { url, dispatchId, signal }) {

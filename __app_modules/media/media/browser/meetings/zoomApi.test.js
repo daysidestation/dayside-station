@@ -43,6 +43,6 @@ it('stops waiting after wake and launch time out, without a retry', async () => 
 it('discards server details from a refusal and hides unauthorized targets', async () => {
   daysideApiResponse.mockResolvedValueOnce(Response.json({ available: true }, { status: 403 }))
     .mockResolvedValueOnce(Response.json({ status: 'busy', detail: url }, { status: 409 }));
-  expect(await zoomAvailability('tv')).toEqual({ available: false });
+  expect(await zoomAvailability('tv')).toEqual({ available: false, reason: 'http 403' });
   expect(await joinZoom('tv', { url, dispatchId })).toEqual({ status: 'busy' });
 });
