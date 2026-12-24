@@ -189,9 +189,18 @@ video. A window outside the video is ignored and the whole video plays.
 ### `sort`
 
 `date_asc`, `date_desc`, `day_desc_time_asc`, `day_asc_time_desc`, or `random`
-(a new order each time the queue is built). `random` shuffles within its entry,
-so title cards around it keep their places. `?shuffle=1` on the queue URL
+(a new order each time the queue is built, with shots of one sequence kept
+apart). `random` shuffles within its entry, so title cards around it keep their
+places. `?shuffle=1` on the queue URL
 shuffles everything, cards included.
+
+### `mixWithin`
+
+`month` or `year`. Keeps the sorted periods in order and shuffles inside each
+one, spreading shots taken within 15 minutes of each other so near-identical
+pictures do not play back to back. A month holding only one such sequence has
+nothing to put between its shots. Use it with `sort: date_asc` for a show that
+runs through the years.
 
 ### `instance`
 

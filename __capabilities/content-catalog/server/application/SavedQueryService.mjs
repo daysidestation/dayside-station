@@ -73,6 +73,8 @@ export class SavedQueryService {
           ...(raw.css != null && { css: raw.css }),
         }),
         ...(raw.sort != null && { sort: raw.sort }),
+        ...(raw.mixWithin != null && { mixWithin: raw.mixWithin }),
+        ...(raw.clips != null && { clips: raw.clips }),
         ...(raw.take != null && { take: raw.take }),
         ...(raw.exclude != null && { exclude: raw.exclude }),
         ...(raw.slideshow != null && { slideshow: raw.slideshow }),

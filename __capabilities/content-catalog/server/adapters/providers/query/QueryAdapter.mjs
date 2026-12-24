@@ -7,6 +7,7 @@ import { PlayableItem } from "../../../items.mjs";
 import { rotateGroups } from "../../../domain/services/reviewedRotation.mjs";
 import { localDay } from "#shared/calendar/seasonCalendar.mjs";
 import { avoidNeighbourRepeats, segmentItems } from "../../../domain/services/surroundSegments.mjs";
+import { mixBursts } from "../../../domain/services/burstMix.mjs";
 import { listItemMatchesDay } from "../../../domain/services/ListPlaybackPolicy.mjs";
 
 /** Percentage threshold above which a video is considered "watched". */
@@ -761,17 +762,14 @@ export class QueryAdapter {
     }
 
     // Sort if specified
+    const getDate = (item) => item.metadata?.localDateTime
+      || item.metadata?.capturedAt || item.title || '';
     if (query.sort) {
-      const getDate = (item) => item.metadata?.localDateTime
-        || item.metadata?.capturedAt || item.title || '';
       const getDay = (item) => getDate(item).slice(0, 10);
       const getTime = (item) => getDate(item).slice(10);
 
       if (query.sort === 'random') {
-        for (let i = filtered.length - 1; i > 0; i--) {
-          const j = Math.floor(this.#random() * (i + 1));
-          [filtered[i], filtered[j]] = [filtered[j], filtered[i]];
-        }
+        filtered = mixBursts(filtered, { dateOf: getDate, random: this.#random });
       } else if (query.sort === 'date_desc') {
         filtered.sort((a, b) => getDate(b).localeCompare(getDate(a)));
       } else if (query.sort === 'date_asc') {
@@ -787,6 +785,12 @@ export class QueryAdapter {
           return dayCmp !== 0 ? dayCmp : getTime(b).localeCompare(getTime(a));
         });
       }
+    }
+
+    // `mixWithin: month` keeps the sorted months in order and shuffles inside
+    // each, so near-identical shots of one sequence do not play back to back.
+    if (query.mixWithin && query.sort !== 'random') {
+      filtered = mixBursts(filtered, { dateOf: getDate, within: query.mixWithin, random: this.#random });
     }
 
     // Named windows (`clips`) play one chosen part of a video. They are set
