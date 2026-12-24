@@ -5,7 +5,7 @@
 # Who fills which part. To swap a person, change the username here only.
 demo_people:
   main_rider: &main_rider popeye
-  second_rider: &second_rider robin-hood
+  second_rider: &second_rider robin
   walker: &walker olive
   gamer: &gamer mickey
   smallest: &smallest winnie

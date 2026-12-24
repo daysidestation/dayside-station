@@ -70,7 +70,7 @@ function episode({ dataDir, mediaDir }) {
   return { facts, ready: same(facts, ['finished', 'paused', 'new']), otherwise: 'Slow Seasons could not be made, so there is nothing to go on with.' };
 }
 
-/** Robin Hood's daily job is still to do, and one job of somebody else already waits. */
+/** Robin's daily job is still to do, and one job of somebody else already waits. */
 function jobs({ dataDir, today }) {
   const read = (relative) => { const file = path.join(dataDir, 'household', relative); return fs.existsSync(file) ? readYaml(file) : null; };
   const chore = read('economy/config.yml')?.market.chores?.find(({ id, days }) => id === 'wash-pots' && !days);

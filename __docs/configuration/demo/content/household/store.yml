@@ -91,11 +91,11 @@ market:
         - { per: day, minutes: 40 }
       message: That is enough game time for today.
 
-  # Robin Hood, Mickey and Winnie each have a job every day. A parent says yes.
+  # Robin, Mickey and Winnie each have a job every day. A parent says yes.
   chores:
-    - { id: wash-pots, title: Wash the pots, who: [robin-hood], coins: 2 }
-    - { id: bins, title: Take out the bins, who: [robin-hood], days: [mon, thu], coins: 1 }
-    - { id: rake-leaves, title: Rake the leaves, who: [robin-hood], days: [sat], coins: 4 }
+    - { id: wash-pots, title: Wash the pots, who: [robin], coins: 2 }
+    - { id: bins, title: Take out the bins, who: [robin], days: [mon, thu], coins: 1 }
+    - { id: rake-leaves, title: Rake the leaves, who: [robin], days: [sat], coins: 4 }
     - { id: feed-cat, title: Feed the cat, who: [mickey], coins: 1 }
     - { id: set-table, title: Set the table, who: [mickey], coins: 2 }
     - { id: blocks, title: Put the blocks away, who: [winnie], coins: 1 }

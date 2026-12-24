@@ -45,7 +45,7 @@ plays:
     to: '19:30'
     chance: 0.35
     screen: office
-    who: [robin-hood, sherlock]
+    who: [robin, sherlock]
 
   - wholeList: programs/evening-wind-down
     from: '19:35'
@@ -80,7 +80,7 @@ plays:
     to: '10:40'
     days: [Sun]
     screen: tv
-    who: [olive, popeye, mickey, robin-hood]
+    who: [olive, popeye, mickey, robin]
 
   - oneOf: songs/carols
     from: '18:00'

@@ -26,7 +26,7 @@ chores:
 # How likely each person is to do one of their other jobs. School work, workouts
 # and games are paid by the earning rules in store.yml, for what is really there.
 people:
-  robin-hood: { chore_chance: 0.8 }
+  robin: { chore_chance: 0.8 }
   mickey: { chore_chance: 0.75 }
   winnie: { chore_chance: 0.6 }
 

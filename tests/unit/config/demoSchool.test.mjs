@@ -309,7 +309,7 @@ describe('demo School', () => {
     const lessons = open();
     const rows = await lessons.list();
     expect(Object.fromEntries(rows.map(row => [row.id, [row.student, row.status, row.due]]))).toEqual({
-      'tying-a-bowline': [undefined, undefined, undefined], 'how-an-arrow-flies': ['robin-hood', 'preparing', '2026-12-26'],
+      'tying-a-bowline': [undefined, undefined, undefined], 'how-an-arrow-flies': ['robin', 'preparing', '2026-12-26'],
       'how-to-whistle': ['mickey', 'waiting', '2026-12-23'], 'spinach-in-a-pot': ['olive', 'preparing', '2026-12-28'],
     });
     expect((await lessons.workflow.mine({ id: 'olive' })).map(row => row.id)).toEqual(['spinach-in-a-pot']);

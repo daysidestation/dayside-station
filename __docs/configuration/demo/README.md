@@ -6,7 +6,7 @@ A complete household of fictional people, so Dayside Station can be shown, teste
 |---|---|---|---|---|
 | `olive` | Olive Oyl | Runs the household; the administrator. Teaches, plans, pays the bills. | owner | primary |
 | `popeye` | Popeye | Rides the bike; one ride short of the weekly goal. Eats his spinach. | adult | primary |
-| `robin-hood` | Robin Hood | 13: the main School learner; archery, workouts, and gives his coins away. | child | primary |
+| `robin` | Robin | 13: the main School learner; archery, workouts, and gives his coins away. | child | primary |
 | `mickey` | Mickey Mouse | 10: whistles, plays piano and games, and saves his coins. | child | primary |
 | `winnie` | Winnie the Pooh | 4: preschool apps, humming, and a great deal of honey. | child | primary |
 | `sherlock` | Sherlock Holmes | A guest: chess, puzzles, and very thorough notes. | adult | family |
@@ -52,7 +52,7 @@ The easiest way to run it is the demo image, which renders the household on firs
 - What people wrote, own, plan and like is data: readable files in [content](content). Their dates count from the day the demo runs, such as `2 days ago` or `in 3 days`. The scripts only turn those into real dates and add what has to be worked out, such as heart rates and balances.
 - Coins for the current UTC day are added only at start-up. After that they arrive once the day is over, so the generator never writes the coin file the server is using.
 - Coins are live: the running app pays for a finished workout, School work and an approved job. Before the server starts, the generator pays for all the work it made up, with the app's own rules and payment names ([earned.mjs](../../../tools/config/demo/household/earned.mjs)), so the app finds it paid. Work the generator adds while the server runs is paid by the app, once.
-- Robin Hood, Mickey and Winnie have jobs ([store.yml](content/household/store.yml)). At each start the past ones are paid, one waits for a grown-up and today's others are still to do. While the server runs, jobs belong to the visitors.
+- Robin, Mickey and Winnie have jobs ([store.yml](content/household/store.yml)). At each start the past ones are paid, one waits for a grown-up and today's others are still to do. While the server runs, jobs belong to the visitors.
 - Most activity follows a four-week script that repeats ([script.mjs](../../../tools/config/demo/script.mjs)), so a date always shows the same events. Stories that must be current, such as a returned worksheet, are placed a number of days before today.
 - Today fills in as the day goes on. Entries that people add while trying the demo are kept.
 
@@ -111,9 +111,9 @@ An ordinary household has no id, and none of this applies to it. The same is tru
 
 Open `/app/school`. It asks for a code, which a learner normally reads off a printed agenda. These codes always work, and each opens whatever that learner has next in the subject:
 
-| Subject | Robin Hood | Mickey Mouse | What opens |
+| Subject | Robin | Mickey Mouse | What opens |
 |---|---|---|---|
-| French | `100004` | `200004` | A five-question quiz on the screen. Robin Hood's was sent back for another try |
+| French | `100004` | `200004` | A five-question quiz on the screen. Robin's was sent back for another try |
 | Shakespeare | `100003` | | A five-question quiz on the screen |
 | Reading | `100005` | `200005` | The learner's books, to log pages |
 | Math | `100001` | `200001` | A worksheet to print |
@@ -121,7 +121,7 @@ Open `/app/school`. It asks for a code, which a learner normally reads off a pri
 
 - In a browser you can also click a subject circle next to a learner's name, without a code.
 - The codes are in a note to each learner, on the teacher's page and on that day's agenda.
-- Two of Robin Hood's quizzes were sent back, and wait for another try on every day. His last French quiz (`100004`) is answered again on the screen, all five questions. The other is a worksheet, `100001` or `100002` depending on the day: a fresh sheet is printed with the questions he missed, and handing it in takes a card reader.
+- Two of Robin's quizzes were sent back, and wait for another try on every day. His last French quiz (`100004`) is answered again on the screen, all five questions. The other is a worksheet, `100001` or `100002` depending on the day: a fresh sheet is printed with the questions he missed, and handing it in takes a card reader.
 - Four correct answers out of five pass a quiz. Below that, **Try again** starts the lesson's next attempt.
 - A learner does one lesson a day in each subject, so after a pass the code says it is done until tomorrow.
 - A code can also find nothing to do: Mickey's math waits for a teacher to read one answer, and a finished subject says so.

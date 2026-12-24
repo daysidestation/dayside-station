@@ -43,10 +43,10 @@
 
 - id: quiz-sent-back
   title: A quiz came back
-  who: robin-hood
+  who: robin
   open: /app/school
   next: >-
-    Type Robin Hood's code and choose "Answer on the screen". It is his last French quiz,
+    Type Robin's code and choose "Answer on the screen". It is his last French quiz,
     where he missed two of five. Answer all five again; four right is a pass. The
     teacher's page, /school/teacher, then shows the same try.
   start: quiz
@@ -61,10 +61,10 @@
 
 - id: saturday-jobs
   title: Saturday jobs
-  who: robin-hood
-  open: /app/bank/robin-hood
+  who: robin
+  open: /app/bank/robin
   next: >-
     Under "Today's jobs", tap "I did it" next to Wash the pots. It now waits for a
     grown-up. Then open /admin/economy/waiting and press Approve next to Wash the pots.
-    Robin Hood's silver goes up by 2, once. (Mickey's job on that page was already waiting.)
+    Robin's silver goes up by 2, once. (Mickey's job on that page was already waiting.)
   start: jobs

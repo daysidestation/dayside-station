@@ -78,7 +78,7 @@ afterAll(() => home?.dispose());
 describe('Admin on the demo household', () => {
   it('lists the seven people, each with a profile to open', async () => {
     const { members } = await get('/household');
-    expect(members.map((member) => member.username).sort()).toEqual(['dorothy', 'mickey', 'olive', 'popeye', 'robin-hood', 'sherlock', 'winnie']);
+    expect(members.map((member) => member.username).sort()).toEqual(['dorothy', 'mickey', 'olive', 'popeye', 'robin', 'sherlock', 'winnie']);
     for (const { username } of members) await get(`/household/members/${username}`);
   });
 

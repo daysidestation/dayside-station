@@ -8,7 +8,7 @@
 - id: popeye
   role: rider # drives the harbor truck
   group: parents
-- id: robin-hood
+- id: robin
   role: giver # earns the most coins and gives them away
   group: earners
 - id: mickey

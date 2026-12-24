@@ -36,7 +36,7 @@
 - id: how-an-arrow-flies
   objective: Explain why an arrow has feathers
   assignment:
-    student: robin-hood
+    student: robin
     preparer: olive
     due: in 4 days
     prompt: Teach us something you know better than we do. Three or four slides and one question.
