@@ -142,7 +142,10 @@ EXPOSE 3111
 # container is healthy at its first answer. 90 s was shorter than a boot on a
 # loaded host (~3 min measured at load average 45-50), so autoheal killed every
 # boot just before it listened and the app looped down for 20+ minutes.
-HEALTHCHECK --interval=30s --timeout=8s --start-period=360s --retries=3 \
+# At a load average of 60-76 a start was not ready after nearly 8 minutes. With 360 s, a host that
+# restarts unhealthy containers stops it before it is ready, again and again (2026-12-24).
+# The first good answer ends this period, so a normal start is not affected.
+HEALTHCHECK --interval=30s --timeout=8s --start-period=1200s --retries=3 \
   CMD curl -fsS http://localhost:3111/ || exit 1
 
 ENTRYPOINT ["/usr/src/app/entrypoint.sh"]
