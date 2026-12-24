@@ -41,6 +41,9 @@ import { NOTE, PLAYERS, seedPiano } from '../../../tools/config/demo/piano.mjs';
 import { CLIP_COUNT, COURSES } from '../../../tools/config/demo/pianoClips.mjs';
 import { PIECES, TUNES } from '../../../tools/config/demo/pianoMusic.mjs';
 
+// Several tests here draw and play every piece, which takes a busy machine over 20 s.
+vi.setConfig({ testTimeout: 90_000 });
+
 // The app's score reader runs in a browser; its XML parser is all it needs from one.
 globalThis.DOMParser = new JSDOM().window.DOMParser;
 
