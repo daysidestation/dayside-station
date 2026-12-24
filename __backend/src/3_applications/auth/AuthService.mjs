@@ -55,6 +55,13 @@ export class AuthService {
     };
   }
 
+  /** The account a device's owner signs in as; null when it is not one of this household's. */
+  accountForDeviceOwner(username, householdId = null) {
+    const account = username ? this.#accounts.getAccount(username) : null;
+    if (!account || (householdId && account.householdId !== householdId)) return null;
+    return { username: account.username, householdId: account.householdId, roles: account.roles };
+  }
+
   async #loginScoped({ householdId, loginName, password }) {
     const membership = this.#memberships?.forLogin(householdId, loginName);
     if (!membership?.accountId) return null;

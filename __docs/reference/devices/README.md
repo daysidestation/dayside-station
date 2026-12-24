@@ -1,5 +1,7 @@
 # Devices
 
+A device belongs to a person or to the household, and that decides who its pages are signed in as: see [who a device belongs to](ownership.md).
+
 See [DeviceSnapshot v1](device-snapshot.md) for concurrent activities, access,
 reporting, discovery, clip clocks and the complete schema catalog.
 

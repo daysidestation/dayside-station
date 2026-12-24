@@ -5697,7 +5697,21 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
 
   // Auth router
+  const ownedDeviceTokenCheck = createDeviceTokenCheck({
+    tokenFor: createHouseholdTokenLookup({
+      configService,
+      readFresh: (ref) => householdAuthReader.read(ref),
+      authRefFor: (deviceId) => configService.getDeviceConfig?.(deviceId)?.content_control?.auth_ref,
+    }),
+    logger: rootLogger.child({ module: 'auth-api' }),
+  });
   v1Routers.auth = createAuthRouter({
+    // A device with an `owner:` is that person, on every page (__docs/reference/devices/ownership.md).
+    signInDevice: ({ deviceId, token, householdId: requestHousehold }) => {
+      const owner = configService.getDeviceConfig?.(deviceId)?.owner;
+      if (!owner || ownedDeviceTokenCheck(deviceId, token) !== true) return null;
+      return authService.accountForDeviceOwner(owner, requestHousehold);
+    },
     authService,
     jwtSecret,
     jwtConfig,

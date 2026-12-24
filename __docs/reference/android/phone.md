@@ -114,6 +114,8 @@ the shell supplies an empty token.
 **No pairing step:** with `phone.builtInCredential: true` under `defaults:` in
 `devices/phone.yml`, the build carries `phone.token` from the private file, and the
 app is signed in as soon as it is installed. The build fails if the token is missing.
+This covers the web pages it opens too: they are signed in as the phone's owner
+([who a device belongs to](../devices/ownership.md)).
 Anyone who gets the APK can read the credential, so keep the APK private; to revoke,
 change the token at home and rebuild. A paired credential wins over the built-in one.
 When scoped sign-in is turned on, this phone needs a build or pairing with its new
