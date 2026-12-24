@@ -2813,6 +2813,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const virtualHardware = createVirtualHardware({
     dataDir: configService.getDataDir(), configService, householdId, eventBus, busListens: () => !socketAccess,
     nameOf: displayNameOf,
+    // Read when somebody looks, long after the trigger settings below are loaded.
+    cards: () => ({ readers: nfcReaderLocations, ...triggerConfig.nfc }),
     logger: rootLogger.child({ module: 'virtual-hardware' }),
   });
   server?.once?.('close', () => virtualHardware?.close());
@@ -4462,18 +4464,19 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // other reader in the house uses. What a learner card MEANS is the reader
   // location's `learner_action`, resolved in NfcResolver.
   const { createNfcTapIngress } = await import('#composition/modules/nfcTapIngress.mjs');
+  // Reader id -> trigger location. Was a single global `location`, which
+  // assumed every reader on this bus was in one room. The fallback names the
+  // one reader that exists today so the study card keeps working without a
+  // config edit; add a key here (or in school.yml) for each new relay reader.
+  const nfcReaderLocations = configService.getHouseholdAppConfig?.(householdId, 'school')?.lifecycle?.nfcReaderLocations
+    ?? { 'study-omr': 'study' };
   const nfcTapIngress = createNfcTapIngress({
     eventBus,
     topics: ['omr'],
     triggerDispatchService,
     shutdownService,
     getShutdownConfig: readShutdownConfig,
-    // Reader id -> trigger location. Was a single global `location`, which
-    // assumed every reader on this bus was in one room. The fallback names the
-    // one reader that exists today so the study card keeps working without a
-    // config edit; add a key here (or in school.yml) for each new relay reader.
-    readerLocations: configService.getHouseholdAppConfig?.(householdId, 'school')?.lifecycle?.nfcReaderLocations
-      ?? { 'study-omr': 'study' },
+    readerLocations: nfcReaderLocations,
     logger: rootLogger.child({ module: 'nfc-tap' }),
   });
 

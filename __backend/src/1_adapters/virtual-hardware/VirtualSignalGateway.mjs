@@ -17,6 +17,8 @@ const ant = (profile, { sensor }, { seconds, battery: level }, data, at) => ({
   },
 });
 
+const piano = (type, sessionId, data, at) => ({ source: 'piano', topic: 'midi', type, timestamp: new Date(at).toISOString(), sessionId, data });
+
 /** Frames that arrive on the event bus. */
 const FRAMES = {
   'heart-rate': (device, said, at) => {
@@ -36,6 +38,13 @@ const FRAMES = {
     voltage: on ? 1.9 : 0.4, rest_voltage: 0.4, delta_v: on ? 1.5 : 0, gradient_vps: event === 'stomped' ? 24 : on ? 9 : 0,
     classified_stomp: event === 'stomped', detection_state: on ? 'pressed' : 'ready', occupancy_known: true,
   }),
+  scan: ({ scanner }, { code, route, number }) => ({ source: 'barcode-relay', type: 'scan', device: scanner, route, code, eventId: number }),
+  card: ({ reader }, { uid }) => ({ source: 'omr-relay', type: 'nfc', id: reader, uid: uid.replaceAll(/[^0-9a-f]/gi, '') }),
+  note: (_device, { on, note, force, sitting }, at) => piano('note', sitting, { event: on ? 'note_on' : 'note_off', note, velocity: force }, at),
+  sitting: ({ name }, { begins, sitting, played, seconds }, at) => piano('session', sitting, begins
+    ? { event: 'session_start', sessionId: sitting, device: name }
+    : { event: 'session_end', sessionId: sitting, duration: seconds, noteCount: played }, at),
+  finger: (_device, { finger }) => ({ topic: 'biometric.scan', modality: 'fingerprint', matched: true, uuid: finger }),
 };
 
 /** Payloads that arrive on the device's own MQTT topic. */

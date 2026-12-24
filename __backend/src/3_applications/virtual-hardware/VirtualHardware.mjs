@@ -120,7 +120,7 @@ export class VirtualHardware {
   #hands(device, values, wait) {
     const memory = this.#memory(device.id);
     return {
-      device, values, memory, nowMs: this.#now(), chance: this.#chance, household: this.#household,
+      device, values, memory, nowMs: this.#now(), now: this.#now, chance: this.#chance, household: this.#household,
       say: (signal) => this.#say(device, memory, signal),
       after: wait,
     };
@@ -137,7 +137,10 @@ export class VirtualHardware {
   }
 
   #note(text, visitor) {
-    this.#recent = [{ at: new Date(this.#now()).toISOString(), text, visitor }, ...this.#recent].slice(0, RECENT);
+    // The same thing again, such as key after key, is one line.
+    const [last, ...older] = this.#recent;
+    const before = last?.text === text && last.visitor === visitor ? older : this.#recent;
+    this.#recent = [{ at: new Date(this.#now()).toISOString(), text, visitor }, ...before].slice(0, RECENT);
     this.#logger.info('virtual_hardware.done', { text });
   }
 
@@ -156,7 +159,7 @@ export class VirtualHardware {
     const given = readValues(does.values, values);
     if (!given) return { refused: 'bad_value' };
     if (!this.#gateway.reaches(device)) return { refused: 'nobody_listens' };
-    const label = `${device.name}: ${(does.describe?.(given) ?? does.label).toLowerCase()}`;
+    const label = `${device.name}: ${does.describe?.(given) ?? does.label.toLowerCase()}`;
     if (does.type === 'event') {
       does.perform(this.#hands(device, given, (ms, then) => this.#scheduler.after(ms, then)));
       this.#note(this.#faults.get(device.id)?.id === 'disconnected' ? `${label} (disconnected, so nothing arrived)` : label, visitor);

@@ -25,6 +25,22 @@ function NumberInput({ input, value, onChange, onSettle }) {
   );
 }
 
+const BLACK = new Set([1, 3, 6, 8, 10]);
+const PITCH = ['C', 'C sharp', 'D', 'D sharp', 'E', 'F', 'F sharp', 'G', 'G sharp', 'A', 'A sharp', 'B'];
+
+/** A keyboard that sounds a key the moment it is touched. */
+function Keyboard({ device, input, onPlay }) {
+  const notes = Array.from({ length: input.max - input.min + 1 }, (_, index) => input.min + index);
+  return (
+    <div className="vd-keyboard" role="group" aria-label={device.name} tabIndex={-1}>
+      {notes.map((note) => <Button key={note} bare activation="press" data-black={BLACK.has(note % 12) || undefined}
+        aria-label={`${PITCH[note % 12]} ${Math.floor(note / 12) - 1}`} onClick={() => onPlay(note)}>
+        {note % 12 === 0 ? `C${note / 12 - 1}` : null}
+      </Button>)}
+    </div>
+  );
+}
+
 /** One thing a device can do. A held one is changed while it runs by moving its slider. */
 function Action({ device, action, run, onRun, onStop }) {
   const [values, setValues] = useState(() => startOf(action.values));
@@ -33,6 +49,7 @@ function Action({ device, action, run, onRun, onStop }) {
   const held = Boolean(run) && run.action === action.id;
   const [only] = action.values;
 
+  if (only?.type === 'keys') return <Keyboard device={device} input={only} onPlay={(note) => go({ [only.id]: note })} />;
   if (action.type === 'event' && action.values.length === 1 && only.type === 'choice') {
     return (
       <div className="vd-choices" role="group" aria-label={`${device.name}: ${action.label}`}>

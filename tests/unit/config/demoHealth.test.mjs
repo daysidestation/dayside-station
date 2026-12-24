@@ -13,6 +13,7 @@ import { createHealthBudget } from '../../../__app_modules/wellness/health/serve
 import { YamlMealTemplateDatastore } from '../../../__app_modules/wellness/health/server/adapters/persistence/yaml/YamlMealTemplateDatastore.mjs';
 import { YamlMedicalReadingsDatastore } from '../../../__app_modules/wellness/health/server/adapters/persistence/yaml/YamlMedicalReadingsDatastore.mjs';
 import { YamlObservationStore } from '../../../__app_modules/wellness/health/server/adapters/persistence/yaml/YamlObservationStore.mjs';
+import { LogFoodFromUPC } from '../../../__app_modules/wellness/nutribot/server/application/usecases/LogFoodFromUPC.mjs';
 import { MedicalReadingsService } from '../../../__app_modules/wellness/health/server/application/health/MedicalReadingsService.mjs';
 
 const TODAY = '2026-12-22';
@@ -90,6 +91,19 @@ describe('the demo Health data', () => {
     const scale = new YamlObservationStore({ dataService, logger: noLog }).listByDate(PEOPLE.planner, TODAY);
     expect(scale.map((row) => row.status).sort()).toEqual(['consumed', 'open']);
     expect(await app.nutriListStore.findByUuid(PEOPLE.planner, scale.find((row) => row.pairedEntryUuid).pairedEntryUuid)).toBeTruthy();
+  });
+
+  it('knows every food a visitor can scan, whole, so that nothing is looked up outside', async () => {
+    const upcGateway = { lookup: () => { throw new Error('A scanned demo food was looked up outside.'); } };
+    const scan = new LogFoodFromUPC({ messagingGateway: {}, upcGateway, foodLogStore: { save: async () => {} }, catalogService: app.catalogService, logger: noLog });
+    const scannable = Object.entries(readContent('health/foods')).filter(([, { barcode }]) => barcode);
+    expect(scannable).toHaveLength(5);
+    for (const userId of [PEOPLE.planner, PEOPLE.rider]) {
+      for (const [name, { barcode, grams }] of scannable) {
+        const { success, product } = await scan.execute({ userId, conversationId: 'c', upc: barcode, headless: true });
+        expect([success, product.name, product.serving]).toEqual([true, name, { size: grams, unit: 'g' }]);
+      }
+    }
   });
 
   it('is repeatable, moves forward without doubles, and keeps what people added', async () => {

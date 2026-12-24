@@ -1,5 +1,7 @@
 /** The inputs an action asks for, as data the page draws its controls from. */
 export const number = (id, label, { min, max, step = 1, start, unit }) => ({ id, label, type: 'number', min, max, step, start, unit });
+/** One key of a keyboard, by its MIDI number. */
+export const keys = (id, label, { min, max, start }) => ({ id, label, type: 'keys', min, max, step: 1, start });
 export const choice = (id, label, options, start = options[0]?.id) => ({ id, label, type: 'choice', options, start });
 export const text = (id, label, { max = 80, hint } = {}) => ({ id, label, type: 'text', max, ...(hint ? { hint } : {}) });
 
@@ -8,8 +10,8 @@ export function readValues(inputs = [], given = {}) {
   const values = {};
   for (const input of inputs) {
     const value = given?.[input.id] ?? input.start;
-    if (input.type === 'number') {
-      if (typeof value !== 'number' || !Number.isFinite(value) || value < input.min || value > input.max) return null;
+    if (input.type === 'number' || input.type === 'keys') {
+      if (typeof value !== 'number' || !Number.isFinite(value) || (input.type === 'keys' && !Number.isInteger(value)) || value < input.min || value > input.max) return null;
     } else if (input.type === 'choice') {
       if (!input.options.some(({ id }) => id === value)) return null;
     } else if (typeof value !== 'string' || !value.trim() || value.length > input.max) return null;

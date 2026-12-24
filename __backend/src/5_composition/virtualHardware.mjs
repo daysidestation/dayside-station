@@ -4,9 +4,11 @@ import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationSc
 import { createAdminVirtualDevicesRouter } from '#api/v1/routers/admin/virtualDevices.mjs';
 import { VirtualHardware } from '#apps/virtual-hardware/VirtualHardware.mjs';
 import { GYM_KINDS } from '#apps/virtual-hardware/kinds/gym.mjs';
+import { PIANO_KINDS } from '#apps/virtual-hardware/kinds/piano.mjs';
+import { READER_KINDS } from '#apps/virtual-hardware/kinds/readers.mjs';
 import { isDemoHousehold } from '#system/config/demoHousehold.mjs';
 
-const KINDS = [...GYM_KINDS];
+const KINDS = [...GYM_KINDS, ...READER_KINDS, ...PIANO_KINDS];
 const ADDRESS_FIELD = /^(host|ip|address|url)$|_(host|ip|url)$/;
 
 /** Whether an address stays inside this machine. Anything that cannot be read does not. */
@@ -42,7 +44,7 @@ function targetsOf(configService, householdId) {
  * sent. Both are asked again before every action, because an administrator can
  * change the settings while the server runs.
  */
-export function createVirtualHardware({ dataDir, configService, householdId, eventBus, busListens, nameOf, scheduler = new NodeApplicationScheduler(), now, logger }) {
+export function createVirtualHardware({ dataDir, configService, householdId, eventBus, busListens, nameOf, cards = () => ({}), scheduler = new NodeApplicationScheduler(), now, logger }) {
   if (!isDemoHousehold(dataDir)) return null;
   const refusal = () => {
     if (!isDemoHousehold(dataDir)) return 'not the demo household';
@@ -57,7 +59,8 @@ export function createVirtualHardware({ dataDir, configService, householdId, eve
   const settings = (name) => configService.getHouseholdAppConfig(householdId, name) ?? {};
   const hardware = new VirtualHardware({
     household: () => ({
-      fitness: settings('fitness'), mats: settings('pressure-mats'), script: settings('virtual-devices'), nameOf,
+      fitness: settings('fitness'), mats: settings('pressure-mats'), piano: settings('piano'), script: settings('virtual-devices'), nameOf, cards: cards() ?? {},
+      devices: configService.getHouseholdDevices(householdId)?.devices ?? {}, people: configService.getAllUserProfiles(),
     }),
     kinds: KINDS, gateway: new VirtualSignalGateway({ eventBus, hub, busListens, now }), refusal, scheduler, now, logger,
   });

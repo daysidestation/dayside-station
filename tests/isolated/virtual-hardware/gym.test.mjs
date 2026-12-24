@@ -23,7 +23,7 @@ function fitnessPage() {
 }
 
 it('lists what the household owns, in words a visitor knows', () => {
-  const { devices } = house.hardware.state();
+  const devices = house.hardware.state().devices.filter(({ place }) => place === 'Gym');
   expect(devices.map(({ name }) => name)).toEqual([
     "Popeye's heart rate strap", "Robin's heart rate strap", "Olive's heart rate strap", "Mickey's heart rate strap", "Dorothy's heart rate strap",
     'The Spinach Cycle', 'The Greenwood Bike', 'Buttons on The Spinach Cycle', 'Buttons on The Greenwood Bike', "The Sailor's Bag", 'The Low Step', 'Skipping Rope',

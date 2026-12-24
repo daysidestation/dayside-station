@@ -1,6 +1,5 @@
 # What a scanned code may do, and which printed web links the household
-# claims. The demo household has no barcode scanner, so nothing reads this
-# until one is added; the values below are the server's own defaults.
+# claims. The values below are the server's own defaults.
 
 # The actions a content scan may ask for.
 actions:

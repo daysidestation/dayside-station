@@ -44,7 +44,7 @@ export function handClock(start = Date.parse('2026-12-24T15:00:00Z')) {
 export function demoSettings(change = {}) {
   const household = (name) => demoFile(`data/household/${name}.example.yml`);
   return {
-    fitness: household('fitness/config'), 'pressure-mats': household('hardware/pressure-mats/config'), 'virtual-devices': household('hardware/virtual-devices'),
+    fitness: household('fitness/config'), 'pressure-mats': household('hardware/pressure-mats/config'), 'virtual-devices': household('hardware/virtual-devices'), piano: household('piano/config'),
     services: demoFile('data/system/config/services.example.yml'), adapters: demoFile('data/system/config/adapters.example.yml'),
     devices: household('hardware/devices'), ...change,
   };
@@ -54,6 +54,7 @@ export const configFor = (settings) => ({
   resolveServiceUrl: (name) => settings.services?.[name]?.default ?? null,
   getAllAdapterConfigs: () => settings.adapters,
   getHouseholdDevices: () => settings.devices ?? {},
+  getAllUserProfiles: () => new Map(Object.keys(NAMES).map((id) => [id, demoFile(`data/users/${id}/profile.example.yml`)])),
 });
 
 export function dataFolder(marker) {
@@ -63,7 +64,7 @@ export function dataFolder(marker) {
   return { dataDir, remove: () => rmSync(dataDir, { recursive: true, force: true }) };
 }
 
-export async function virtualHouse({ marker = 'dayside-demo-seed-v1', settings = demoSettings(), busListens, logger = quiet, clock = handClock() } = {}) {
+export async function virtualHouse({ marker = 'dayside-demo-seed-v1', settings = demoSettings(), busListens, logger = quiet, clock = handClock(), cards } = {}) {
   const { dataDir, remove } = dataFolder(marker);
   const eventBus = new WebSocketEventBus({ logger: quiet });
   registerClientIngress({ eventBus, getCallLeaseService: () => null, frontendLogIngestion: { ingest() {} }, getFitnessPresence: () => null, logger: quiet });
@@ -74,7 +75,7 @@ export async function virtualHouse({ marker = 'dayside-demo-seed-v1', settings =
   }
   const configService = configFor(settings);
   const layer = createVirtualHardware({
-    dataDir, configService, householdId: 'home', eventBus, busListens, nameOf: (id) => NAMES[id] ?? id, scheduler: clock, now: clock.now, logger,
+    dataDir, configService, householdId: 'home', eventBus, busListens, nameOf: (id) => NAMES[id] ?? id, cards, scheduler: clock, now: clock.now, logger,
   });
   const adapters = layer ? createHardwareAdapters({
     mqtt: { host: '127.0.0.1', port: 1883, connect: layer.mqttConnect }, selectors: settings.fitness.selectors, logger: quiet,
