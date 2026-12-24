@@ -29,6 +29,7 @@ import { createTokenRecord } from '../../../__app_modules/learning/school/server
 import { validateStoryTimeEnrollment } from '../../../__app_modules/learning/school/server/domain/storyTime.mjs';
 import { MANUAL_SOURCE, createBookRecord } from '../../../__capabilities/book-catalog/server/domain/BookRecord.mjs';
 import { dateOf, readContent } from './content.mjs';
+import { writeCovers } from './courseCovers.mjs';
 import { localStamp, localToIso } from './localTime.mjs';
 import { makeRandom, shiftDate } from './random.mjs';
 import { COURSES } from './school-courses.mjs';
@@ -354,37 +355,6 @@ function readOn({ shelf, planned, ledger }) {
   }
 }
 
-/** Plain colored covers, drawn here so no picture has to be supplied. */
-async function writePosters(mediaDir) {
-  const { createCanvas } = await import('canvas');
-  let written = 0;
-  for (const course of COURSES) {
-    const file = path.join(mediaDir, 'school', course.subject, course.id, 'poster.jpg');
-    if (fs.existsSync(file)) continue;
-    const canvas = createCanvas(400, 600);
-    const ink = canvas.getContext('2d');
-    ink.fillStyle = course.posterColor;
-    ink.fillRect(0, 0, 400, 600);
-    ink.fillStyle = 'rgba(255,255,255,0.12)';
-    for (let ring = 0; ring < 5; ring += 1) {
-      ink.beginPath();
-      ink.arc(300, 440, 40 + ring * 45, 0, Math.PI * 2);
-      ink.fill();
-    }
-    ink.fillStyle = '#ffffff';
-    ink.font = 'bold 46px "Roboto Condensed", sans-serif';
-    let line = '';
-    let y = 90;
-    for (const word of course.title.split(' ')) {
-      if (line && ink.measureText(`${line} ${word}`).width > 330) { ink.fillText(line, 34, y); y += 54; line = word; } else line = line ? `${line} ${word}` : word;
-    }
-    ink.fillText(line, 34, y);
-    writeWhole(file, canvas.toBuffer('image/jpeg', { quality: 0.85 }));
-    written += 1;
-  }
-  return written;
-}
-
 /** The term covers whole weeks of the history and the weeks ahead. A visitor's own term wins. */
 async function writeTerm({ periodStore, ledger, termStart, stamp }) {
   const term = {
@@ -535,7 +505,7 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
       profile: SETTINGS.worksheet, passing: course.passPercent, schedule: { daysOfWeek: course.meets },
     })));
   }
-  if (mediaDir) counts.posters = await writePosters(mediaDir);
+  if (mediaDir) counts.posters = writeCovers(mediaDir);
   await writeTerm({ periodStore: new YamlAcademicPeriodStore(options), ledger, termStart, stamp });
   for (const person of everyone) {
     await onceFile(household('school', 'plans', 'learners', `${person.person}.yml`), () => writePlan({ person, assignments, start, stamp }));
