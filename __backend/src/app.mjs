@@ -328,6 +328,7 @@ import { createMemberAccess } from '#composition/memberAccess.mjs';
 import { CONNECTABLE_SERVICES, createServiceConnections } from '#composition/serviceConnections.mjs';
 import { connectionBody } from '#api/v1/routers/admin/integrations.mjs';
 import { createRecordingStation } from '../../__app_modules/wellness/recording/server/composition-station.mjs';
+import { createDemoDirectorRouter } from './5_composition/demoDirector.mjs';
 import { createAdminRecheck, createStarterLibraryStation, starterLibrarySettings } from '#composition/starterLibrary.mjs';
 import { createRelayInputPolicy } from '#composition/modules/relayInputs.mjs';
 import { createPressureMatRelay } from '#apps/hardware/pressureMatRelay.mjs';
@@ -5659,6 +5660,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     jwtSecret,
     jwtConfig,
     roles: authConfig?.roles ?? {},
+    demo: isDemoHousehold(configService.getDataDir()),
     sessionStore: authSessionStore,
     scopedAuth: scopedAuthRuntime?.routes,
     authPublicContext: new AuthPublicContextService({
@@ -5864,6 +5866,11 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   v1Routers.admin = createAdminRouter({
     checkAuthority,
     recordingRouter: recordingStation?.operatorRouter,
+    directorRouter: createDemoDirectorRouter({
+      dataDir: configService.getDataDir(), mediaDir: configService.getMediaDir(), checkAuthority,
+      nameOf: id => configService.getUserProfile(id)?.display_name ?? id,
+      readTake: recordingStation?.readTake, logger: rootLogger.child({ module: 'demo-director' }),
+    }),
     serviceConnections: createServiceConnections({ configService }),
     nfcManager: phoneNfcTagAdmin.manager,
     appSetup: createAppSetup({ configService, householdAdminService, logger: adminApiLogger }),

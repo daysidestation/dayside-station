@@ -157,7 +157,7 @@ describe('what is refused leaves the demo running as it was', () => {
     fs.symlinkSync(process.execPath, path.join(app, 'bin/node'));
     env = { ...env, PATH: path.join(app, 'bin') };
     await untouched(run('start', 'episode-paused'), /needs ffmpeg/);
-    expect(fs.existsSync(path.join(app, 'data/.demo-retake'))).toBe(false);
+    expect(fs.readdirSync(path.join(app, 'data/.demo-retake')).filter((name) => /^\d/.test(name))).toEqual([]);
   }, 60_000);
 
   it('a new household that cannot be made, or that lacks somebody', async () => {

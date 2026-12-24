@@ -59,6 +59,7 @@ it('runs a whole take through its declared routes', async () => {
   for (const action of ['admin.recording.read', 'admin.recording.write']) f.grant(action, 'admin');
   const { ref } = f.studio;
   const post = async (route, body, status = 200) => f.valid('post', admin + route, await f.as('admin').post(admin + route).send(body).expect(status));
+  expect(await f.station.readTake()).toBeNull();
   const { confirmation } = await post('/presentation', { ...ref, programId: 'bike-ride' });
   await post('/takes', { ...f.studio.selection(confirmation.reportDigest), participantId: 'olive' }, 404);
   const { id: grantId } = await post('/takes', f.studio.selection(confirmation.reportDigest), 201);
@@ -67,6 +68,7 @@ it('runs a whole take through its declared routes', async () => {
   const { body: { sessionToken } } = await f.show('attach', { token: displayToken }).expect(200);
   await post('/renew', ref);
   expect(await post('/start', ref)).toEqual({ state: 'recording' });
+  expect(await f.station.readTake()).toEqual({ state: 'recording', open: true });
 
   // The controller carries no account. Its token opens this one route and nothing else.
   const command = { ...ref, instanceId: 'studio', screenId: 'studio-screen', controllerId: 'controller-1', sequence: 1, action: 'play' };
@@ -79,6 +81,7 @@ it('runs a whole take through its declared routes', async () => {
 
   expect(f.valid('get', admin + '/status', await f.as('admin').get(admin + '/status').expect(200))).toMatchObject({ grantId, state: 'recording' });
   await post('/end', { ...ref, grantId, reason: 'operator-ended' });
+  expect(await f.station.readTake()).toEqual({ state: 'ended', open: false });
   await f.show('read', { sessionToken, ...ref }).expect(404);
   await post('/generation', {}, 404);
   expect(await post('/handback', { generation: ref.generation, grantId, receivers: ['receiver-1'], operatorConfirmed: true })).toMatchObject({ restored: true });

@@ -16,6 +16,7 @@ export function SetupCheck({ children, fallback = null }) {
   const [result, setResult] = useState(null);
   // Kept across rereads, so a page never flickers between shown and turned off.
   const [featuresOff, setFeaturesOff] = useState(NONE);
+  const [demo, setDemo] = useState(false);
 
   const settle = useCallback(outcome => {
     setResult({ ...outcome, pathname });
@@ -35,11 +36,12 @@ export function SetupCheck({ children, fallback = null }) {
       // This public read uses same-origin cookies before a login mode is known.
       const response = await daysideApiResponse('/api/v1/auth/context', { signal });
       if (!response.ok) throw new Error('The public context request failed.');
-      const { needsSetup, newHousehold, setupAdmin, householdName, householdId, sessionMode, factorsEnabled, browserAccess, featuresOff: off } = await response.json();
+      const { needsSetup, newHousehold, setupAdmin, householdName, householdId, sessionMode, factorsEnabled, browserAccess, featuresOff: off, demo: isDemo } = await response.json();
       if (typeof needsSetup !== 'boolean' || (setupAdmin != null && typeof setupAdmin !== 'string')) {
         throw new Error('The public context has an invalid setup state.');
       }
       if (isCurrent()) setFeaturesOff(Array.isArray(off) && off.length ? off : NONE);
+      if (isCurrent()) setDemo(isDemo === true);
       if (isCurrent()) settle({ data: {
         ...(browserAccess && { browserAccess }),
         ...(sessionMode === 'scoped' && { sessionMode, householdId, factorMethods: factorsEnabled ? ['passkey', 'totp'] : [] }),
@@ -69,7 +71,7 @@ export function SetupCheck({ children, fallback = null }) {
   if (setup && (!data?.needsSetup || data.setupAdmin)) return <Navigate to="/" replace />;
   if (!setup && !bypass && data?.needsSetup && !data.setupAdmin) return <Navigate to="/setup" replace />;
 
-  return <PublicAuthContext.Provider value={{ data, error: current?.error, pending: !bypass && !current, featuresOff, reload }}>
+  return <PublicAuthContext.Provider value={{ data, error: current?.error, pending: !bypass && !current, featuresOff, demo, reload }}>
     {children}
   </PublicAuthContext.Provider>;
 }

@@ -135,6 +135,11 @@ export function createRecordingStation({
   }
 
   return Object.freeze({
+    /** The state of the current take, for a page that only shows it. An ended take is no longer open. */
+    async readTake() {
+      const take = await runtime.recordingHandbackStatus(runtime.openOperatorScope({ authenticated: true, admin: true }));
+      return take && { state: take.state, open: !['ended', 'returning'].includes(take.state) };
+    },
     operatorRouter: http.operator,
     controlRouter: http.control,
     start,

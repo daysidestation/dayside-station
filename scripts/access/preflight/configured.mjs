@@ -62,6 +62,8 @@ export function configureEverything(env) {
   write('household/economy/config', { week_close: { cron: '0 3 1 1 *' }, digest: { cron: '0 3 1 1 *' } });
   write('household/newsreporter/config', { sample: { schedule: '0 3 1 1 *' } });
   write('household/triage/config', { triage: { enabled: true, users: { admin: { schedule: '0 3 1 1 *' } } } });
+  // The Director is mounted in the demo household only. This file is what makes it one.
+  writeFileSync(join(data, 'demo-seed.marker'), 'dayside-demo-seed-v1\n');
   // Simulated recording only. Its directory stays outside the data tree.
   const recordingRoot = join(realpathSync(env.HOME), 'recording');
   mkdirSync(recordingRoot, { mode: 0o700 });

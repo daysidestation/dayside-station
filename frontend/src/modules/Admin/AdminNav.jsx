@@ -16,7 +16,7 @@ import {
   IconRobot, IconDeviceGamepad2, IconBroadcast, IconPhoto, IconBell, IconPrinter,
   IconChecklist, IconHistory, IconBooks, IconShieldHalf, IconMusic,
   IconBuildingBank, IconMoodKid, IconHourglass, IconListDetails, IconAdjustmentsHorizontal,
-  IconArrowBackUp, IconHelpCircle, IconRocket, IconTimeline, IconToggleRight
+  IconArrowBackUp, IconHelpCircle, IconRocket, IconTimeline, IconToggleRight, IconMovie
 } from '@tabler/icons-react';
 
 /** A section's overview (`exact`) is active only on its own path, not under its children. */
@@ -26,6 +26,10 @@ export function isNavItemActive(item, pathname) {
 }
 
 export const navSections = [
+  {
+    label: 'DEMO',
+    items: [{ label: 'Director', icon: IconMovie, to: '/admin/director', demo: true }],
+  },
   {
     label: 'CONTENT',
     items: [
@@ -118,7 +122,7 @@ export const navSections = [
 function AdminNav({ opened, onDismiss }) {
   const auth = React.useContext(PublicAuthContext);
   const scoped = auth?.data?.sessionMode === 'scoped';
-  const hidden = item => (item.explorer && !explorerCatalog) || (item.to === '/admin/household/access' && !scoped)
+  const hidden = item => (item.explorer && !explorerCatalog) || (item.demo && !auth?.demo) || (item.to === '/admin/household/access' && !scoped)
     || (auth?.featuresOff ?? []).some(feature => feature.admin.some(path => isUnder(item.to, path)));
   const { catalog: explorerCatalog } = useExplorerCatalog();
   const list = useRef(null);

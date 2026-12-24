@@ -2,7 +2,7 @@
 /**
  * Puts the demo household at a named moment, as often as you like.
  *
- *   demo-moment list
+ *   demo-moment list [--json]
  *   demo-moment start <id>
  *
  * A retake makes a whole new household beside the current one and checks it.
@@ -20,6 +20,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createRecordingGrantFile } from '../../__app_modules/wellness/recording/server/adapters/RecordingGrantFile.mjs';
+import { DEMO_MOMENT_FILE as MOMENT, saveDemoStart } from '../../__backend/src/0_system/utils/demoStart.mjs';
 import { createConfigService } from '../../__backend/src/0_system/config/index.mjs';
 import { createSecretsProvider } from '../../__backend/src/1_adapters/secrets/createSecretsProvider.mjs';
 import { PEOPLE } from './demo/household/people.mjs';
@@ -30,8 +31,6 @@ import {
 } from './demo/retakeFolder.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-/** What was started last, kept inside the household so that it moves with it. */
-const MOMENT = 'system/demo-seed/moment.json';
 const HELPERS = ['demo-finger-reader', 'demo-receipt-printer', 'demo-cameras', 'demo-mail-and-todos', 'demo-feed-server'].map((name) => `${name}.mjs`);
 
 function run(command, args) {
@@ -81,13 +80,16 @@ async function betweenRecordings(demo, change = () => {}) {
 async function start(id, options, say) {
   const moment = readMoments().find((each) => each.id === id);
   if (!moment) throw new Refusal(`There is no moment called "${id}". See: demo-moment list`);
-  for (const program of moment.needs ?? []) {
-    if (spawnSync(program, ['-version']).status !== 0) throw new Refusal(`"${moment.title}" needs ${program}, which is not installed.`);
-  }
   const demo = openDemo(options.dataDir);
   const lock = await holdLock(path.join(demo.room, 'retake.lock'));
   if (!lock) throw new Refusal('Another retake is running.');
+  let record = { id: randomBytes(8).toString('hex'), pid: process.pid, moment: id, title: moment.title, startedAt: new Date().toISOString(), step: 'making' };
+  const note = (change) => { record = { ...record, ...change }; saveDemoStart(demo.dataDir, record); };
   try {
+    note();
+    for (const program of moment.needs ?? []) {
+      if (spawnSync(program, ['-version']).status !== 0) throw new Refusal(`"${moment.title}" needs ${program}, which is not installed.`);
+    }
     if (isPending(demo)) throw new Refusal('The last retake is still being moved in.');
     checkAccounts(demo);
     const server = () => runningProgram(path.join(options.runDir, 'server.pid'), 'index.js');
@@ -105,10 +107,12 @@ async function start(id, options, say) {
       if (options.now) break;
     }
 
+    const next = [moment.next, story.hint].filter(Boolean).join(' ');
     say('It is ready. Restarting the server.');
     await betweenRecordings(demo, async () => {
       const old = server();
       if (!old) throw new Refusal('The server is restarting by itself. Try again in a moment.');
+      note({ step: 'restarting', retake: retake.id, next });
       announce(demo, retake.id);
       // From here on the next start of the server decides, whatever happens to this command.
       try { await stopProgram(old, options.graceMs); } catch (error) { throw Object.assign(error, { fromChange: true }); }
@@ -119,8 +123,12 @@ async function start(id, options, say) {
     await wait(() => !fs.existsSync(demo.note));
     if (!fs.existsSync(path.join(retake.folder, 'done.json'))) throw new Error('The retake was called off, and the demo is as it was. See the container\'s log.');
     await wait(async () => server() && fetch(options.url).then(({ ok }) => ok, () => false));
+    note({ step: 'ready', endedAt: new Date().toISOString() });
     tidy(demo);
-    say(`\n${moment.title}\n  Open  ${moment.open}\n  Next  ${[moment.next, story.hint].filter(Boolean).join(' ')}\n\nPages that were open reload by themselves.`);
+    say(`\n${moment.title}\n  Open  ${moment.open}\n  Next  ${next}\n\nPages that were open reload by themselves.`);
+  } catch (error) {
+    try { note({ step: 'off', reason: error.message.slice(0, 1000), endedAt: new Date().toISOString() }); } catch { /* the disk is full: the reason is still printed */ }
+    throw error;
   } finally { await lock.release(); }
 }
 
@@ -144,14 +152,16 @@ export async function main(argv, say = console.log) {
       'data-dir': { type: 'string', default: 'data' }, 'media-dir': { type: 'string', default: 'media' },
       'run-dir': { type: 'string', default: process.env.DEMO_RUN_DIR ?? '/tmp/demo-run' }, template: { type: 'string', default: 'demo-household' },
       url: { type: 'string', default: 'http://localhost:3111/' }, now: { type: 'string' },
-      'grace-seconds': { type: 'string', default: '8' }, 'wait-seconds': { type: 'string', default: '300' }, 'server-running': { type: 'boolean', default: false },
+      'grace-seconds': { type: 'string', default: '8' }, 'wait-seconds': { type: 'string', default: '300' }, 'server-running': { type: 'boolean', default: false }, json: { type: 'boolean', default: false },
     },
   });
   const options = {
     dataDir: values['data-dir'], mediaDir: values['media-dir'], runDir: values['run-dir'], template: values.template, url: values.url, now: values.now,
     graceMs: Number(values['grace-seconds']) * 1000, waitMs: Number(values['wait-seconds']) * 1000, serverRunning: values['server-running'],
   };
-  if (command === 'list') {
+  if (command === 'list' && values.json) {
+    say(JSON.stringify(readMoments().map(({ id: name, title, who, open, next }) => ({ id: name, title, who, open, next }))));
+  } else if (command === 'list') {
     for (const moment of readMoments()) say(`${moment.id.padEnd(26)}${moment.title}`);
   } else if (command === 'start' && id) await start(id, options, say);
   else if (command === 'refresh') await refresh(options);
