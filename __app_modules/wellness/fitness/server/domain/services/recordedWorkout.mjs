@@ -36,12 +36,12 @@ function runningTotal(values) {
  * `{ session }`, or `{ reason }` when Fitness would not keep a ride this short.
  *
  * @param {Object} input
- * @param {{participantId: string, startedAt: number, endedAt: number, heartRate: Array, cadence: Array}} input.workout
+ * @param {{participantId: string, title: string, startedAt: number, endedAt: number, heartRate: Array, cadence: Array}} input.workout
  * @param {Array<{id: string, min: number, color: string, rings: number}>} input.zones
  * @param {Object<string, number>} input.zoneOverrides - this person's own zone starts
  */
 export function buildRecordedSession({ workout, displayName, zones, zoneOverrides, intervalMs, timezone }) {
-  const { participantId, startedAt, endedAt } = workout;
+  const { participantId, title, startedAt, endedAt } = workout;
   const durationMs = endedAt - startedAt;
   if (durationMs < MIN_DURATION_MS) return { reason: 'too-short' };
 
@@ -96,7 +96,8 @@ export function buildRecordedSession({ workout, displayName, zones, zoneOverride
         zone_minutes: Object.fromEntries(Object.entries(zoneTicks)
           .map(([zone, count]) => [zone, Math.round(count * intervalMs / 600) / 100])),
       } },
-      media: [],
+      // The program the rider followed. It is not in the library, so it has no content id.
+      media: [{ title, mediaType: 'video', durationMs, primary: true }],
       rings: { total: totalRings, buckets },
       challenges: { total: 0, succeeded: 0, failed: 0 },
       voiceMemos: [],

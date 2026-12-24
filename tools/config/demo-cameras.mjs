@@ -13,11 +13,11 @@ import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
+import { createCanvas } from '@napi-rs/canvas';
 import yaml from 'js-yaml';
+import { TEXT } from './demo/lettering.mjs';
 
 const [WIDTH, HEIGHT] = [1280, 720];
-GlobalFonts.registerFromPath(fileURLToPath(new URL('../../__backend/assets/fonts/roboto-condensed/RobotoCondensed-Regular.ttf', import.meta.url)), 'Roboto Condensed');
 
 const mix = (from, to, share) => `rgb(${from.map((part, i) => Math.round(part + (to[i] - part) * share)).join(',')})`;
 /** 0 at night, 1 in full day, in between for an hour around 6:30 and 18:30. */
@@ -112,7 +112,7 @@ export function drawView(scene, { now, timeZone }) {
   const ctx = canvas.getContext('2d');
   SCENES[scene](ctx, { hour: Number(parts.hour) + Number(parts.minute) / 60, minute: Number(parts.minute) });
   const stamp = `${parts.year}-${parts.month}-${parts.day}  ${parts.hour}:${parts.minute}:${parts.second}`;
-  ctx.font = '30px "Roboto Condensed"';
+  ctx.font = `30px ${TEXT}`;
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
   ctx.fillRect(16, 14, ctx.measureText(stamp).width + 24, 44);
   ctx.fillStyle = '#fff';

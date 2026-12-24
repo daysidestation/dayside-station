@@ -14,7 +14,7 @@ const minute = 60_000;
 function filmed({ minutes = 6, bpm = second => 90 + Math.floor(second / 4), rpm = () => 81.4, ...changes } = {}) {
   const seconds = Array.from({ length: minutes * 60 }, (_, second) => second);
   return buildRecordedSession({
-    workout: { participantId: 'popeye', startedAt, endedAt: startedAt + minutes * minute, heartRate: seconds.map(bpm), cadence: seconds.map(rpm) },
+    workout: { participantId: 'popeye', title: 'Easy Ride with Popeye', startedAt, endedAt: startedAt + minutes * minute, heartRate: seconds.map(bpm), cadence: seconds.map(rpm) },
     displayName: 'Popeye', zones, zoneOverrides: {}, intervalMs: 5000, timezone, ...changes,
   });
 }
@@ -45,7 +45,10 @@ describe('a filmed ride as a Fitness session', () => {
   it('is what the browser would have saved for the same ride', async () => {
     const { session } = filmed();
     const browser = await fromBrowser(session);
-    expect({ ...session, sessionId: 'fs_' + session.sessionId }).toEqual(browser);
+    // Only the program differs: a browser names the videos it played itself.
+    const { media, ...summary } = session.summary;
+    expect(media).toEqual([{ title: 'Easy Ride with Popeye', mediaType: 'video', durationMs: 6 * minute, primary: true }]);
+    expect({ ...session, sessionId: 'fs_' + session.sessionId, summary: { ...summary, media: [] } }).toEqual(browser);
     expect(checkSessionIntegrity(session)).toEqual({ ok: true, violations: [] });
   });
 

@@ -195,8 +195,8 @@ describe('the workout a take leaves behind', () => {
     expect(receipt).toEqual({ takeId: 'take-1', grantId: take.grantId, generation: 'generation-1', blocked: true, sessionStatus: 'ended' });
     expect(saveWorkout).toHaveBeenCalledTimes(1);
     const [workout] = saveWorkout.mock.calls[0];
-    expect(Object.keys(workout).sort()).toEqual(['cadence', 'endedAt', 'heartRate', 'participantId', 'startedAt']);
-    expect(workout).toMatchObject({ participantId: 'popeye', startedAt: began, endedAt: began + 30_000 });
+    expect(Object.keys(workout).sort()).toEqual(['cadence', 'endedAt', 'heartRate', 'participantId', 'startedAt', 'title']);
+    expect(workout).toMatchObject({ participantId: 'popeye', title: 'Synthetic ride', startedAt: began, endedAt: began + 30_000 });
     expect(workout.heartRate.filter(Boolean)).toEqual([131, 134, 137, 140, 143, 146, 149, 152, 155, 158]);
     expect(workout.cadence.filter(Boolean)).toEqual([87, 88, 87, 88, 87, 88, 87, 88, 87, 88]);
 
