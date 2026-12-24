@@ -1404,7 +1404,13 @@ active a volume key is consumed and goes nowhere.
 `POST /accessibility/silence-beep` removes, now, any other enabled accessibility
 service whose component name contains `KeyEvent` (the vendor service that beeps on
 volume keys). The same pass runs at each start and whenever the list of enabled
-services changes. This app's own service is never removed. `/status` carries
+services changes. This app's own service is never removed.
+
+Android can keep such a service connected after its entry has left the list, and it
+then still beeps. So the guard also reads which services are bound, 5, 30 and 120
+seconds after each start or removal, and on each request. When it finds a stale one it puts the entry
+back for half a second and removes it again, which makes Android disconnect it. The
+answer to the request then lists it under `disconnecting`. `/status` carries
 `keysSeen`, `otherKeysSeen` and `displayOn`.
 
 ### `audio-guard`
@@ -1883,7 +1889,7 @@ much that shows differs by capability:
 | Capability | What the JVM test starts and sees released | What it cannot see |
 |---|---|---|
 | `mic-bridge` | The stream socket bound and freed; overlapping restarts; a microphone opened late or held at stop (with a fake `AudioRecord`) | The overlay window, and capture from a real microphone |
-| `volume-keys` | The key filter added to and removed from the accessibility hub; the filter's decisions | The beep guard's content observer, real key events |
+| `volume-keys` | The key filter added to and removed from the accessibility hub; the filter's decisions; the beep guard's decisions over a fake accessibility manager | The beep guard's content observer, Android dropping a stale binding, real key events |
 | `hid-input` | Both broadcast receivers registered and unregistered | USB reads, the permission dialog on screen, Bluetooth |
 | `lease-gate` | The loop over a fake platform: blocked at start, wake lock held and released, nothing running after stop | The real wake lock, the HTTPS request, a real package gate |
 | `webview-host` | The event subscription and the offer of the session to the Activity | Everything past the Activity completing the attach: the WebView, its detach on stop, the network callback |
