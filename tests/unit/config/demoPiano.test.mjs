@@ -141,6 +141,10 @@ describe('the demo piano', () => {
     expect(listed).toEqual(PIECES.map(({ folder, slug }) => `files:docs/sheet-music/${folder}/${slug}.musicxml`).sort());
   });
 
+  it('has six pieces on each shelf', () => {
+    for (const folder of ['first-pieces', 'recital-pieces']) expect(PIECES.filter((piece) => piece.folder === folder), folder).toHaveLength(6);
+  });
+
   it('engraves scores the app can read, with both hands and every bar', () => {
     for (const piece of PIECES) {
       const score = parseMusicXml(fs.readFileSync(path.join(home.mediaDir, 'docs/sheet-music', piece.folder, `${piece.slug}.musicxml`), 'utf8'));
@@ -149,6 +153,10 @@ describe('the demo piano', () => {
       expect(score.parts[0].staves).toBe(2);
       expect(score.parts[0].measures).toHaveLength(piece.bars);
       expect(new Set(score.parts[0].notes.map((note) => note.staff))).toEqual(new Set([1, 2]));
+      // Both hands fill every bar, and the passages Learn teaches cover the piece.
+      for (const hand of [piece.rh, piece.lh]) expect(Math.max(...hand.map((note) => note.beat + note.beats))).toBe(piece.bars * piece.beats);
+      expect(piece.passages.flatMap(({ from, to }) => Array.from({ length: to - from + 1 }, (_, index) => from + index)))
+        .toEqual(Array.from({ length: piece.bars }, (_, index) => index + 1));
     }
   });
 
@@ -195,6 +203,9 @@ describe('the demo piano', () => {
     const { takes } = await api.get(`/users/${PLAYERS.main}/studio`);
     expect(takes).toHaveLength(7);
     expect(takes.every((take) => take.eventCount > 20 && take.durationMs > 5000)).toBe(true);
+    // Whoever writes tunes also has something of their own to listen to in the Studio.
+    expect((await api.get(`/users/${PLAYERS.parent}/studio`)).takes.map((take) => take.title)).toContain('Washing Line Waltz');
+    expect((await api.get(`/users/${PLAYERS.parent}/compositions`)).compositions).toHaveLength(2);
     for (const tune of TUNES) {
       const listing = await api.get(`/users/${PLAYERS[tune.who]}/compositions`);
       expect(JSON.stringify(listing)).toContain(tune.title);
@@ -210,7 +221,7 @@ describe('the demo piano', () => {
   });
 });
 
-describe.skipIf(!hasFfmpeg)('the demo piano, with ffmpeg: courses, backing tracks and an album', () => {
+describe.skipIf(!hasFfmpeg)('the demo piano, with ffmpeg: courses, backing tracks and albums', () => {
   const settings = async () => (await api.get('/display-config')).parsed;
   const openCourse = async (title, userId = 'guest') => {
     const wall = await api.fetchPath(listPath((await settings()).videos.collections[0].collections[0]));
@@ -261,15 +272,19 @@ describe.skipIf(!hasFfmpeg)('the demo piano, with ffmpeg: courses, backing track
     expect((await openCourse('Scales and Chords', PLAYERS.main)).items[0].userWatched).toBe(false);
   });
 
-  it('lists backing tracks for Play-along and an album with its tracks for Music', async () => {
+  it('lists backing tracks for Play-along, and albums with their tracks for Music', async () => {
     const { playalong, music } = await settings();
     const { items } = await api.get(`/courses/${idSegment(playalong.show)}/playable?userId=guest`);
-    expect(items.map((item) => item.title)).toEqual(['Ode to Joy (left hand only)', 'Twinkle, Twinkle (left hand only)']);
-    const albums = await api.fetchPath(listPath(music.collection));
-    expect(albums.items.map((item) => item.title)).toEqual(['Pieces We Play']);
-    const tracks = toMusicTracks(await api.fetchPath(queuePath(albums.items[0].id)));
-    expect(tracks.map((track) => track.title)).toEqual(PIECES.map((piece) => piece.title));
-    expect(tracks.every((track) => track.duration > 5 && track.album === 'Pieces We Play')).toBe(true);
+    expect(items.map((item) => item.title)).toEqual(['Ode to Joy', 'Twinkle, Twinkle', 'Greensleeves', 'Rainy Window Waltz', 'Canon in D', 'Largo from the New World']
+      .map((title) => `${title} (left hand only)`));
+    const { items: albums } = await api.fetchPath(listPath(music.collection));
+    expect(albums.map((item) => item.title).sort()).toEqual(['Nearly Asleep', 'Old Songs', 'Pieces We Play', 'Written at Home']);
+    for (const album of albums) {
+      expect(decodeURIComponent(album.thumbnail)).toMatch(/show\.jpg$/);
+      const tracks = toMusicTracks(await api.fetchPath(queuePath(album.id)));
+      expect(tracks.length, album.title).toBeGreaterThanOrEqual(4);
+      expect(tracks.every((track) => track.title && track.duration > 5 && track.album === album.title), album.title).toBe(true);
+    }
   });
 });
 

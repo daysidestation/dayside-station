@@ -34,7 +34,8 @@ export const PIECES = pieces.map(({ piece, folder, passages }) => ({ ...readScor
 /** Short tunes for the Composer shelf. `who` is a role in players.yml. */
 export const TUNES = tunes.map(({ tune, ...about }) => ({ ...readScore('tunes', tune), ...about }));
 
-export const pieceBySlug = (slug) => PIECES.find((piece) => piece.slug === slug);
+/** A piece or a tune. */
+export const pieceBySlug = (slug) => [...PIECES, ...TUNES].find((piece) => piece.slug === slug);
 export const scoreIdOf = ({ folder, slug }) => `files:docs/sheet-music/${folder}/${slug}.musicxml`;
 
 /** Notes played from one bar number to another, with their beat from the start of the range. */
