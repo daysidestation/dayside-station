@@ -3,6 +3,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useWebMidiBLE } from '../../../../../__app_modules/learning/piano/browser/PianoKiosk/useWebMidiBLE.js';
 import { offerVirtualPiano } from './virtualPiano.js';
+import { createPianoVoice } from './pianoVoice.js';
 
 const bus = vi.hoisted(() => ({ hear: null, stop: null }));
 vi.mock('../../../services/WebSocketService.js', () => ({ wsService: { subscribe: (_topics, hear) => { bus.hear = hear; return bus.stop; } } }));
@@ -36,4 +37,47 @@ it("keeps a visitor's own piano working, and gives the browser back afterwards",
   undo(); undo = null;
   expect(bus.stop).toHaveBeenCalled();
   expect(navigator.requestMIDIAccess).toBe(real);
+});
+
+/** A browser's sound, as far as the voice uses it: which notes were begun and let go. */
+function fakeSound() {
+  const strings = [];
+  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} });
+  vi.stubGlobal('AudioContext', class {
+    constructor() { Object.assign(this, { currentTime: 0, state: 'running', destination: {}, close: vi.fn() }); }
+    createGain() { return { gain: param(), connect() {} }; }
+    createOscillator() { const string = { frequency: param(), connect() {}, start() {}, stops: 0, stop() { string.stops += 1; } }; strings.push(string); return string; }
+  });
+  return { sounding: () => strings.filter(({ stops }) => stops === 1).length };
+}
+
+it('sounds in a tab with a piano page, and nowhere else', async () => {
+  const { sounding } = fakeSound();
+  undo = offerVirtualPiano({ voice: createPianoVoice({ load: () => Promise.reject(new Error('not installed')) }) });
+  says('note_on', 60);
+  expect(sounding()).toBe(0);
+  render(<Page />);
+  await act(() => midi.connect());
+  act(() => says('note_on', 60));
+  expect(sounding()).toBe(2);
+  act(() => says('note_off', 60, 0));
+  expect(sounding()).toBe(0);
+  vi.unstubAllGlobals();
+});
+
+it("plays the app's own piano once it is there, also what the page sends to the piano", async () => {
+  fakeSound();
+  const synth = { noteOn: vi.fn(), noteOff: vi.fn(), dispose: vi.fn() };
+  const voice = createPianoVoice({ load: async () => synth });
+  voice.play([0x90, 60, 80]); voice.play([0x80, 60, 0]);
+  await Promise.resolve(); await Promise.resolve();
+  voice.play([0xb0, 7, 100]);
+  voice.play([0x90, 64, 80]);
+  voice.play([0x90, 67, 80], performance.now() + 60_000);
+  expect(synth.noteOn.mock.calls).toEqual([[0, 64, 80]]);
+  voice.hush();
+  expect(synth.noteOff).toHaveBeenCalledWith(0, 64);
+  voice.close();
+  expect(synth.dispose).toHaveBeenCalled();
+  vi.unstubAllGlobals();
 });
