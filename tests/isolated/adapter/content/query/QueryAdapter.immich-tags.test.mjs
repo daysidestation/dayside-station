@@ -50,6 +50,30 @@ describe('QueryAdapter Immich tag mode', () => {
     expect(orders.size).toBeGreaterThan(20);
   });
 
+  it('keeps one moment apart when a second camera is hours off', async () => {
+    const hours = ['2016-12-17T16', '2016-12-17T19', '2016-12-24T09'];
+    const items = hours.flatMap((hour, b) => [0, 1, 2].slice(0, b === 2 ? 3 : 2).map(m => asset(`${b}-${m}`, `${hour}:3${m}:00.000Z`)));
+    for (let seed = 1; seed <= 25; seed += 1) {
+      const list = ids(await resolve({ sort: 'random', params: { tags: ['A'] } }, async () => ({ items }), seeded(seed * 7919993)));
+      const day = id => (id[0] === '2' ? 'b' : 'a');
+      expect([...list].sort()).toEqual(ids(items));
+      expect(list.filter((id, i) => i && day(id) === day(list[i - 1]))).toEqual([]);
+    }
+  });
+
+  it('mixWithin: season keeps one winter together across New Year', async () => {
+    const winter = ['2019-12-24T09', '2020-01-02T09', '2020-12-24T18', '2021-01-01T08'];
+    const items = winter.flatMap((hour, b) => [0, 1, 2].map(m => asset(`${b}-${m}`, `${hour}:0${m}:00.000Z`)));
+    const firsts = new Set();
+    for (let seed = 1; seed <= 25; seed += 1) {
+      const list = ids(await resolve({ sort: 'date_asc', mixWithin: 'season', params: { tags: ['A'] } }, async () => ({ items }), seeded(seed * 7919993)));
+      expect(list.slice(0, 6).every(id => id[0] < '2')).toBe(true);
+      expect(list.slice(6).every(id => id[0] >= '2')).toBe(true);
+      firsts.add(list[0][0]);
+    }
+    expect([...firsts].sort()).toEqual(['0', '1']);
+  });
+
   it('mixWithin: month keeps months in order and separates each sequence inside them', async () => {
     for (let seed = 1; seed <= 25; seed += 1) {
       const list = ids(await resolve({ sort: 'date_asc', mixWithin: 'month', params: { tags: ['A'] } }, search, seeded(seed)));
@@ -77,5 +101,22 @@ describe('QueryAdapter clips', () => {
     const items = await resolve({ params: { tags: ['A'] }, clips: { long: { start: 280, end: 999 }, other: { start: 50, end: 20 } } }, search);
     expect(items[0].segment).toMatchObject({ start: 280, end: 300 });
     expect(items[1].segment).toBeUndefined();
+  });
+});
+
+describe('QueryAdapter posters', () => {
+  it('a list of covers or card images shows a different one from time to time', async () => {
+    let turn = 0;
+    const adapter = new QueryAdapter({
+      savedQueryService: { getQuery: () => ({
+        title: 'Lookback', cover: ['immich:a', 'immich:b'],
+        items: [{ type: 'titlecard', image: ['immich:c', 'immich:d'], text: { title: 'Hi' } }],
+      }) },
+      random: () => [0, 0.99][turn++ % 2],
+    });
+    expect(await adapter.getThumbnailUrl('query:x')).toContain('/a/thumbnail');
+    expect(await adapter.getThumbnailUrl('query:x')).toContain('/b/thumbnail');
+    const [card] = await adapter.resolvePlayables('query:x');
+    expect(card.titlecard.imageUrl).toBe('/api/v1/proxy/immich/assets/c/original');
   });
 });

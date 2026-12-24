@@ -111,7 +111,7 @@ A flat query without `items:` is normalized internally into a single-element arr
 | `text.lines` | string[] | — | Array of lines (used by `credits` template) |
 | `effect` | string | — | Animation effect: `kenburns` or `none` (default: `none`) |
 | `zoom` | number | — | Ken Burns zoom scale (default: `1.2`) |
-| `image` | string | — | Background image contentId (resolved server-side to URL) |
+| `image` | string or list | — | Background image contentId (resolved server-side to URL). A list shows one of them at random each time; the query's `cover:` takes a list the same way |
 | `theme` | string | — | Named theme preset (default: `default`) |
 | `css` | object | — | Per-element inline style overrides (keys: `title`, `subtitle`, `container`, `lines`) |
 
@@ -196,9 +196,11 @@ shuffles everything, cards included.
 
 ### `mixWithin`
 
-`month` or `year`. Keeps the sorted periods in order and shuffles inside each
+`month`, `year` or `season` (July to June, so early January stays with the December
+before it: one Christmas at a time). Keeps the sorted periods in order and shuffles inside each
 one, spreading shots taken within 15 minutes of each other so near-identical
-pictures do not play back to back. A month holding only one such sequence has
+pictures do not play back to back. Shots within four hours are kept apart too where the
+period has enough else to show. A month holding only one such sequence has
 nothing to put between its shots. Use it with `sort: date_asc` for a show that
 runs through the years.
 

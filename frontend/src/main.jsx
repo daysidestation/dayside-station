@@ -21,11 +21,16 @@ import AuthGate from './modules/Auth/AuthGate.jsx';
 import { BootSurface } from './lib/ui/BootSurface.jsx';
 import { isPairedScreen, startStation } from './modules/Station/stationSession.js';
 import { getLogger } from './lib/logging/Logger.js';
+import { inPreviewFrame, makeReadOnly } from '../../__capabilities/screen-host/browser/preview.mjs';
 import { prefetchScreenConfig, screenIdFromPath } from './composition/screens/screenConfigPrefetch.js';
 // A screen being set up shows only its code. It has no session yet, so nothing
 // else on this page could load.
 const pairing = /^\/pair\/*$/i.test(window.location.pathname);
 // A paired screen signs itself in before the page asks for anything.
+// A screen preview (a room's screen seen from a desktop browser) reads and never writes.
+if (inPreviewFrame(window)) {
+  makeReadOnly(window, { onBlocked: detail => getLogger().info('screen.preview.blocked', detail) });
+}
 const station = !pairing && isPairedScreen() ? startStation({ logger: getLogger() }) : null;
 // Every route is its own chunk: a page downloads the app it shows, not all
 // of them (the single bundle had grown past 11 MB). A long-lived tab whose
