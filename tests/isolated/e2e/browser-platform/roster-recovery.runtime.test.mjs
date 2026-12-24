@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test';
 
 test.use({ serviceWorkers: 'block' });
 
+/** A device as the registry gives it (GET /api/v1/fleet/devices). */
+const reported = (id, name) => ({ id, name, type: 'shield-tv', place: null, via: null, now: null, usedAt: [], bootedAt: null, vitals: {}, sources: [],
+  connection: { state: 'connected', lastSeenAt: null, detail: '' }, software: { state: 'none', build: null } });
+
 const adminCases = [
   {
     name: 'Member',
@@ -43,17 +47,18 @@ const adminCases = [
   },
   {
     name: 'Device',
+    canCreateAfterInitialError: true,
     link: 'Devices',
     route: '/admin/household/devices',
-    roster: '/api/v1/admin/household/devices',
+    roster: '/api/v1/fleet/devices',
     create: '/api/v1/admin/household/devices',
-    open: 'Add Device',
-    submit: 'Add Device',
+    open: 'Add a device',
+    submit: 'Add device',
     fields: { 'Device ID': 'fixture' },
     initial: { devices: [] },
-    previous: { devices: [{ id: 'previous', name: 'Previous Device', type: 'shield-tv' }] },
+    previous: { devices: [reported('previous', 'Previous Device')] },
     previousRow: 'Previous Device',
-    updated: { devices: [{ id: 'fixture', name: 'Fixture Device', type: 'shield-tv' }] },
+    updated: { devices: [reported('fixture', 'Fixture Device')] },
     row: 'Fixture Device',
     empty: 'No devices found',
     error: 'Devices failed to load',
@@ -73,7 +78,7 @@ for (const width of [390, 1440]) {
         await page.route('**/api/**', route => {
           const request = route.request();
           const { pathname, search } = new URL(request.url());
-          if (pathname !== fixture.roster && pathname !== fixture.create) {
+          if (pathname !== fixture.roster && !(pathname === fixture.create && request.method() !== 'GET')) {
             return route.fulfill({ json: pathname.endsWith('/supervision/bootstrap') ? { enabled: false } : {} });
           }
           requests.push([request.method(), pathname + search]);
@@ -113,7 +118,7 @@ for (const width of [390, 1440]) {
         const requests = [];
         const readErrorStatus = fixture.name === 'Device' ? 500 : 503;
         const startWithRows = width === 1440;
-        const keepsPreviousRows = startWithRows && fixture.name !== 'Device';
+        const keepsPreviousRows = startWithRows;
         let pendingRetry;
         let failRefresh;
         const releaseRefresh = new Promise(resolve => { failRefresh = resolve; });
@@ -327,6 +332,7 @@ test('Admin Devices leaves a slow enforcement poll alone while the visible statu
   });
 
   await page.goto('/admin/household/devices');
+  await page.getByText('Stop controls').click();
   await expect(page.getByText('Fixture device — Power: acknowledged (ready)', { exact: true })).toBeVisible();
   await page.clock.runFor(2000);
   await expect.poll(() => statusReads.length).toBe(2);

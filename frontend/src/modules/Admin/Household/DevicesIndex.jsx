@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Anchor, TextInput, UnstyledButton } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -6,7 +6,8 @@ import { EnforcementStatus } from '../../../../../__app_modules/household/superv
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { useRefreshableRead } from '../../../lib/hooks/useRefreshableRead.js';
 import { useVisibleRefresh } from '../../../lib/hooks/useVisibleRefresh.js';
-import { Callout, createAppLogger, EmptyState, ErrorState, LoadingState } from '@/lib/ui';
+import { createAppLogger, EmptyState, ErrorState, LoadingState } from '@/lib/ui';
+import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
 import { runWithFeedback } from '../shared/feedback.js';
 import { useAdminRoster } from '../shared/useAdminRoster.js';
 import { AddDevice } from './AddDevice.jsx';
@@ -29,6 +30,7 @@ function breakLabel({ deviceId, lockedUntil, hold, kind }, names) {
 /** Every device the registry knows, kept fresh while the page is visible. A failed refresh keeps the last answer. */
 function useFleet() {
   const [fleet, setFleet] = useState({ data: null, error: null });
+  const [loading, setLoading] = useState(true);
   const read = useCallback(async (isCurrent, signal) => {
     try {
       const data = await DaysideAPI('/api/v1/fleet/devices', {}, 'GET', { signal });
@@ -40,9 +42,16 @@ function useFleet() {
     }
   }, []);
   const { reload, poll } = useRefreshableRead(read);
-  useEffect(() => { reload(); }, [reload]);
+  // A read someone is waiting for. A poll changes nothing on screen until it answers.
+  const load = useCallback(async () => {
+    setLoading(true);
+    setFleet(previous => ({ ...previous, error: null }));
+    await reload();
+    setLoading(false);
+  }, [reload]);
+  useEffect(() => { load(); }, [load]);
   useVisibleRefresh({ intervalMs: POLL_MS, reload, poll });
-  return { ...fleet, reload };
+  return { ...fleet, loading, reload: load };
 }
 
 /** Timed Stop, what each device made of it, and the Breaks running now. */
@@ -89,6 +98,14 @@ export default function DevicesIndex() {
   const fleet = useFleet();
   const stops = useStops();
   const roster = useAdminRoster(ROSTER, { retryTransient: true });
+  // A device added here changes the household's list, even when the page was left and reopened meanwhile.
+  const knownRoster = useRef(null);
+  const reloadFleet = fleet.reload;
+  useEffect(() => {
+    if (!roster.data) return;
+    if (knownRoster.current && knownRoster.current !== roster.data) reloadFleet();
+    knownRoster.current = roster.data;
+  }, [roster.data, reloadFleet]);
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState('all');
   const [search, setSearch] = useState('');
@@ -96,7 +113,8 @@ export default function DevicesIndex() {
   const [busy, setBusy] = useState(null);
   const [ending, setEnding] = useState(null);
 
-  const devices = fleet.data?.devices;
+  const { regionProps, retry } = useRetryRegion(fleet.reload, fleet.loading);
+  const devices = useMemo(() => fleet.data && (fleet.data.devices ?? []), [fleet.data]);
   const now = Date.parse(fleet.data?.at) || stops.nowMs;
   const household = useMemo(() => new Map((roster.data?.devices ?? []).map(d => [d.id, d])), [roster.data]);
   const names = useMemo(() => Object.fromEntries([...household.values(), ...(devices ?? [])].map(d => [d.id, d.name ?? d.id])), [household, devices]);
@@ -160,28 +178,30 @@ export default function DevicesIndex() {
                 leftSection={<IconSearch size={16} aria-hidden="true" />} onChange={event => setSearch(event.currentTarget.value)} />
             </div>
           )}
-          {fleet.error && devices && <Callout tone="warning" className="devices__section">Station has stopped answering. This is what it last said.</Callout>}
 
-          {shown?.playing.length > 0 && (
-            <Section title="Playing now">
-              {shown.playing.map(device => <PlayingRow key={device.id} device={device} selected={selected} busy={busy === device.id} onTransport={transport} />)}
-            </Section>
-          )}
-          {(breaks.length > 0 || looks.length > 0) && (
-            <Section title="Needs a look">
-              {breaks}
-              {looks.map(row => <LookRow key={row.cause} row={row} selected={selected} />)}
-            </Section>
-          )}
-          {shown?.used.length > 0 && (
-            <Section title="Used in the last 24 hours" aside={<UseMarks now={now} />}>
-              {shown.used.map(device => <UsedRow key={device.id} device={device} now={now} selected={selected} />)}
-            </Section>
-          )}
-          {shown?.idle.length > 0 && (
-            <section className="devices__section">
-              <h2>Not in use</h2>
-              <RestingList devices={shown.idle} now={now} selected={selected} />
+          <section aria-label="Devices" {...regionProps}>
+            {fleet.error && <ErrorState label="Devices" error={fleet.error} onRetry={retry} />}
+            {!devices && !fleet.error && <LoadingState label="devices" />}
+            {shown?.playing.length > 0 && (
+              <Section title="Playing now">
+                {shown.playing.map(device => <PlayingRow key={device.id} device={device} selected={selected} busy={busy === device.id} onTransport={transport} />)}
+              </Section>
+            )}
+            {(breaks.length > 0 || looks.length > 0) && (
+              <Section title="Needs a look">
+                {breaks}
+                {looks.map(row => <LookRow key={row.cause} row={row} selected={selected} />)}
+              </Section>
+            )}
+            {shown?.used.length > 0 && (
+              <Section title="Used in the last 24 hours" aside={<UseMarks now={now} />}>
+                {shown.used.map(device => <UsedRow key={device.id} device={device} now={now} selected={selected} />)}
+              </Section>
+            )}
+            {shown?.idle.length > 0 && (
+              <section className="devices__section">
+                <h2>Not in use</h2>
+                <RestingList devices={shown.idle} now={now} selected={selected} />
             </section>
           )}
           {shown?.boards.length > 0 && (
@@ -195,12 +215,10 @@ export default function DevicesIndex() {
             </FoldedSection>
           )}
 
-          {!devices && (fleet.error
-            ? <ErrorState label="Devices" error={fleet.error} onRetry={fleet.reload} />
-            : <LoadingState label="devices" />)}
           {nothing && (narrowed
             ? <EmptyState title="No device matches" hint="Try another word or tab." />
             : <EmptyState title="No devices found" hint="Add a device to get started." />)}
+          </section>
 
           {!narrowed && (
             <FoldedSection title="Stop controls" line={stops.status?.locked ? 'Timed Stop requested' : stops.status ? 'No active timed Stop' : 'Not available'}>
@@ -214,7 +232,7 @@ export default function DevicesIndex() {
             hasConsole={household.get(open.id)?.content_control?.provider === 'dayside-android'} onClose={() => setParams({})} />
         )}
       </div>
-      <AddDevice opened={adding} onClose={() => setAdding(false)} onAdded={() => { roster.invalidateAfterWrite(); fleet.reload(); }} />
+      <AddDevice opened={adding} onClose={() => setAdding(false)} onAdded={roster.invalidateAfterWrite} />
     </div>
   );
 }

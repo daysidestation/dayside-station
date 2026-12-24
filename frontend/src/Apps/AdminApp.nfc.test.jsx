@@ -18,7 +18,7 @@ it('opens the registered NFC route directly and returns to Devices through histo
   </MemoryRouter>);
   expect(await screen.findByRole('tab', {name:'Media'})).toBeTruthy();
   fireEvent.click(screen.getByText('Browser back'));
-  expect(await screen.findByRole('button',{name:'Add Device'})).toBeTruthy();
+  expect(await screen.findByRole('button',{name:'Add a device'})).toBeTruthy();
   fireEvent.click(screen.getAllByRole('link',{name:'NFC tags'}).at(-1));
   expect(await screen.findByRole('tab', {name:'Media'})).toBeTruthy();
 });

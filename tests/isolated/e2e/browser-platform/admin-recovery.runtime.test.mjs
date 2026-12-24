@@ -44,31 +44,32 @@ test('Admin Virtual Console completes a dispatched scan without refreshing a dep
 test('Devices retries list errors and preserves a rejected creation for resubmission', async ({ page }) => {
   let reads = 0;
   const writes = [];
-  await page.route('**/admin/household/devices', route => {
+  await page.route('**/api/v1/admin/household/devices', route => {
     const request = route.request();
-    if (!new URL(request.url()).pathname.startsWith('/api/')) return route.continue();
-    if (request.method() === 'POST') {
-      writes.push(request.postDataJSON());
-      return writes.length === 1
-        ? route.fulfill({ status: 409, json: { message: 'Device ID is already in use' } })
-        : route.fulfill({ json: { ok: true } });
-    }
+    if (request.method() !== 'POST') return route.fulfill({ json: { devices: [] } });
+    writes.push(request.postDataJSON());
+    return writes.length === 1
+      ? route.fulfill({ status: 409, json: { message: 'Device ID is already in use' } })
+      : route.fulfill({ json: { ok: true } });
+  });
+  await page.route('**/api/v1/fleet/devices', route => {
     if (++reads === 1) return route.fulfill({ status: 500, json: { message: 'Device list unavailable' } });
-    return route.fulfill({ json: { devices: writes.length === 2 ? [writes[1]] : [] } });
+    return route.fulfill({ json: { devices: writes.length < 2 ? [] : [{ ...writes[1], name: writes[1].id, usedAt: [], vitals: {}, sources: [],
+      connection: { state: 'connected', detail: '' }, software: { state: 'none', build: null } }] } });
   });
   await page.goto('/admin/household/devices');
   await expect(page.getByRole('alert')).toContainText('Devices failed to load');
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByText('No devices found')).toBeVisible();
-  await page.getByRole('button', { name: 'Add Device' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Add Device' });
+  await page.getByRole('button', { name: 'Add a device' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a device' });
   const id = dialog.getByRole('textbox', { name: 'Device ID' });
   await id.fill('old-room');
   await id.press('Enter');
   await expect(dialog.getByRole('alert')).toContainText('Device ID is already in use');
   await expect(id).toHaveValue('old-room');
   await id.fill('new-room');
-  await dialog.getByRole('button', { name: 'Add Device' }).click();
+  await dialog.getByRole('button', { name: 'Add device' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText('new-room', { exact: true })).toBeVisible();
   expect(writes).toEqual([

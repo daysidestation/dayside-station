@@ -60,7 +60,7 @@ build and vitals rules.
 ## The Devices page
 
 `/admin/household/devices` reads `GET /api/v1/fleet/devices` every 15 seconds while it is on screen. If Station stops
-answering, the page keeps the last answer and says so. `devicesModel.js` decides what it says; it has no React in it.
+answering, the page keeps the last answer, says so and offers Retry. `devicesModel.js` decides what it says; it has no React in it.
 
 A device appears once, in the first section that fits:
 

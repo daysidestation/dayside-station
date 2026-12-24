@@ -58,6 +58,12 @@ it('narrows by tab and by search', async () => {
   expect(screen.getByText('No device matches')).toBeVisible();
 });
 
+it('says so when there are no devices', async () => {
+  fleet = async () => ({});
+  show();
+  expect(await screen.findByText('No devices found')).toBeVisible();
+});
+
 it('keeps the last answer when Station stops answering, and offers a retry when there was none', async () => {
   fleet = async () => { throw new Error('offline'); };
   const { unmount } = show();
@@ -68,6 +74,6 @@ it('keeps the last answer when Station stops answering, and offers a retry when 
   await screen.findByText('Game tablet');
   fleet = async () => { throw new Error('offline'); };
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Pause Red headset' })));
-  expect(await screen.findByText(/Station has stopped answering/)).toBeVisible();
+  expect(await screen.findByText('Devices failed to load')).toBeVisible();
   expect(screen.getByText('Game tablet')).toBeVisible();
 });

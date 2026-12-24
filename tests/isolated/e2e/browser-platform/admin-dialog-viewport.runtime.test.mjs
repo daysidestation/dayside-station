@@ -25,9 +25,9 @@ const dialogs = [
   },
   {
     route: '/admin/household/devices',
-    open: 'Add Device',
+    open: 'Add a device',
     fields: { 'Device ID': 'fixture' },
-    submit: 'Add Device',
+    submit: 'Add device',
     method: 'POST',
     writePath: '/api/v1/admin/household/devices',
     body: { id: 'fixture' },
