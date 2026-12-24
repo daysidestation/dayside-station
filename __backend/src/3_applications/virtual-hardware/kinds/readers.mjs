@@ -55,6 +55,8 @@ export const cardReader = {
   }],
 };
 
+const STRANGER = { id: 'nobody', label: 'A finger nobody knows', finger: null };
+
 export const fingerprintReader = {
   kind: 'fingerprint-reader', place: 'Scanners and cards', apps: ['Bank', 'Fitness'], faults: ['disconnected'],
   devices({ people, nameOf }) {
@@ -62,7 +64,7 @@ export const fingerprintReader = {
       const finger = profile?.identities?.fingerprints?.[0]?.id;
       return finger ? [{ id: person, label: `${whose(nameOf(person))} finger`, finger }] : [];
     });
-    return fingers.length ? [{ id: 'fingerprint-reader', name: 'Fingerprint reader', fingers }] : [];
+    return fingers.length ? [{ id: 'fingerprint-reader', name: 'Fingerprint reader', fingers: [...fingers, STRANGER] }] : [];
   },
   actions: ({ fingers }) => [{
     id: 'touch', label: 'Touch the reader', type: 'event', values: [choice('person', 'Finger', fingers.map(({ id, label }) => ({ id, label })))],

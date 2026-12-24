@@ -50,7 +50,7 @@ const FRAMES = {
   sitting: ({ name }, { begins, sitting, played, seconds }, at) => piano('session', sitting, begins
     ? { event: 'session_start', sessionId: sitting, device: name }
     : { event: 'session_end', sessionId: sitting, duration: seconds, noteCount: played }, at),
-  finger: (_device, { finger }) => ({ topic: 'biometric.scan', modality: 'fingerprint', matched: true, uuid: finger }),
+  finger: (_device, { finger }) => ({ topic: 'biometric.scan', modality: 'fingerprint', ...(finger ? { matched: true, uuid: finger } : { matched: false }) }),
 };
 
 /** Payloads that arrive on the device's own MQTT topic. */
