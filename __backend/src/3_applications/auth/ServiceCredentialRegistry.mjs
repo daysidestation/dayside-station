@@ -344,7 +344,7 @@ export class ServiceCredentialRegistry {
   async #admitStation({ ctx, householdId, id, grants, publicKey }) {
     const { credentialId, record: current } = await this.#stationRecord(householdId, id);
     const held = grants ?? current?.grants;
-    if (!held?.length) throw new ValidationError('Choose what this screen may show', { code: 'areas_required' });
+    if (!held) throw new ValidationError('Choose what this screen may show', { code: 'areas_required' });
     // The same screen asking again changes nothing, and keeps its session.
     if (current?.stationKey === publicKey && isDeepStrictEqual(held, current.grants)) return current;
     const next = normalizeServiceCredential({
