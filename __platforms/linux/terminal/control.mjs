@@ -1,6 +1,12 @@
 import { rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 
+async function json(req) {
+  let text = ''
+  for await (const part of req) if ((text += part).length > 4096) throw new Error('too long')
+  return text ? JSON.parse(text) : {}
+}
+
 /**
  * Local commands for the window, over a Unix socket. There is no network port:
  * the socket's folder belongs to the device account, so only that account and
@@ -15,8 +21,9 @@ export function control(path, actions) {
     }
     const name = req.url.slice(1)
     if (req.method === 'GET' && name === 'status') return reply(200, actions.status())
-    if (req.method !== 'POST' || !['show', 'reload', 'desktop', 'close'].includes(name)) return reply(404)
+    if (req.method !== 'POST' || !Object.hasOwn(actions, name) || name === 'status') return reply(404)
     try {
+      if (name.startsWith('station/')) return reply(200, await actions[name](await json(req)))
       await actions[name]()
       reply(200, actions.status())
     } catch { reply(503) }

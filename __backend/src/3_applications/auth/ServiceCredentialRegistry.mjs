@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { sha256Text } from '#system/utils/sha256.mjs';
 import { ValidationError } from '#domains/core/errors/ValidationError.mjs';
 import { AuthorizationError, ConflictError, NotFoundError, OperationUnavailableError } from '#apps/common/errors/SemanticErrors.mjs';
@@ -323,17 +324,37 @@ export class ServiceCredentialRegistry {
       const wanted = typeof code === 'string' ? code.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
       const pending = this.#pairing(householdId, row => row.code === wanted && !row.paired);
       if (!pending) throw new NotFoundError('Pairing code', null, { code: 'pairing_code_not_found' });
-      const { credentialId, record: current } = await this.#stationRecord(householdId, id);
-      const next = normalizeServiceCredential({
-        householdId, credentialId, kind: 'device', id, usages: ['station'], grants, owner: null, bindingRevision: 0,
-        version: (current?.version ?? 0) + 1, revoked: false, previous: null,
-        verifierDigest: this.#secrets.digest(pending.publicKey), stationKey: pending.publicKey, claimExpiresAt: null,
-      });
-      await this.#publish(ctx, 'pair', next, current?.version ?? null);
-      pending.paired = Object.freeze({ householdId, credentialId, id, version: next.version });
-      this.#log('paired', next, ctx);
+      const next = await this.#admitStation({ ctx, householdId, id, grants, publicKey: pending.publicKey });
+      pending.paired = Object.freeze({ householdId, credentialId: next.credentialId, id, version: next.version });
       return metadata(next);
     });
+  }
+
+  /**
+   * For an installer that already runs the screen and has read its public key there.
+   * With no `grants` a screen keeps what it had, so one that was wiped comes back as it was.
+   */
+  enrollStation({ ctx, householdId, id, grants = null, publicKey }) {
+    return this.#manage({ ctx, householdId, credentialId: 'screen.' + id }, 'pair', async () => {
+      if (!this.#secrets.validStationKey(publicKey)) throw new ValidationError('Not a screen key', { code: 'invalid_station_key' });
+      return metadata(await this.#admitStation({ ctx, householdId, id, grants, publicKey }));
+    });
+  }
+
+  async #admitStation({ ctx, householdId, id, grants, publicKey }) {
+    const { credentialId, record: current } = await this.#stationRecord(householdId, id);
+    const held = grants ?? current?.grants;
+    if (!held?.length) throw new ValidationError('Choose what this screen may show', { code: 'areas_required' });
+    // The same screen asking again changes nothing, and keeps its session.
+    if (current?.stationKey === publicKey && isDeepStrictEqual(held, current.grants)) return current;
+    const next = normalizeServiceCredential({
+      householdId, credentialId, kind: 'device', id, usages: ['station'], grants: held, owner: null, bindingRevision: 0,
+      version: (current?.version ?? 0) + 1, revoked: false, previous: null,
+      verifierDigest: this.#secrets.digest(publicKey), stationKey: publicKey, claimExpiresAt: null,
+    });
+    await this.#publish(ctx, 'pair', next, current?.version ?? null);
+    this.#log('paired', next, ctx);
+    return next;
   }
 
   /** Change what a paired screen may show. It keeps its key and gets a new session by itself. */

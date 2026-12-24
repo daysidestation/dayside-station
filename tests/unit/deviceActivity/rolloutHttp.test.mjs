@@ -12,7 +12,7 @@ it('uses the same gate for paired stations', async () => {
   const read = ({app,viewer}) => get(app).set('Cookie','__Host-dayside_station='+viewer.credential);
   const disabled = await read(await stationFixture(origin));
   const station = await stationFixture(origin,{rollout});
-  await get(station.app).expect(401);
+  await get(station.app).expect(403);
   const enabled = await read(station);
   await station.viewer.revoke();
   const revoked = await read(station);

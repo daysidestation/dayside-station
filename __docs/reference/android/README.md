@@ -2024,6 +2024,9 @@ access. Revoke at the server as well, especially for lost or offline devices.
   in Android Keystore and refreshes its session every two minutes. Reload the kiosk
   after pairing. If redemption consumed the claim but local enrollment failed,
   rotate the claim and pair again. Neither pairing nor renewal requires a restart.
+* A station reached over ADB needs no claim and nobody at the screen:
+  [`pair-screens`](../iam/shared-screens.md#pair-screens-you-reach-over-adb-or-ssh) uses the
+  DUMP-protected `PairControl` receiver, and only the public key leaves the device.
 
 Map that host to the enrolled household. The trusted proxy must preserve Host and set the HTTPS protocol.
 The server verifies the Secure, HttpOnly, SameSite=Strict `__Host-dayside_station`

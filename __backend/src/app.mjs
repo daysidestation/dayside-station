@@ -413,6 +413,7 @@ import { ContentAccessService } from "../../__capabilities/content-catalog/serve
 import { DataServiceAuthAccountRepository } from '#adapters/auth/DataServiceAuthAccountRepository.mjs';
 import { YamlSetupClaimStore } from '#adapters/auth/YamlSetupClaimStore.mjs';
 import { SetupClaims } from '#apps/auth/SetupClaims.mjs';
+import { pairableScreens } from '#apps/auth/sharedScreen.mjs';
 import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationPrimitives.mjs';
 import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
@@ -5910,9 +5911,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (workloads || pairAhead) {
     v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads ?? pairAhead.registry, {
       ...(pairAhead && { ahead: true, identify: pairAhead.identify }),
-      screensFor: hid => Object.entries(configService.getHouseholdDevices(hid)?.devices ?? {})
-        .filter(([, row]) => (row?.content_control || row?.fleet === true) && !['phone', 'speaker'].includes(row.type))
-        .map(([id, row]) => ({ id, name: row.label ?? row.name ?? id })),
+      screensFor: hid => pairableScreens(configService.getHouseholdDevices(hid)),
     }));
   }
   if (scopedAuthRuntime) {

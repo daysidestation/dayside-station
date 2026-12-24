@@ -71,6 +71,54 @@ final class StationSession {
         if (next != null) refresh(next);
     }
 
+    /**
+     * The public half of a key made here for an installer to register. The same key is offered until it is
+     * used, so an interrupted install can start again.
+     */
+    static String offer(Context context) throws Exception {
+        if (ORIGIN.isEmpty()) throw new SecurityException();
+        KeyStore keys = KeyStore.getInstance(STORE);
+        keys.load(null);
+        String alias = prefs(context).getString("offered", "");
+        if (alias.isEmpty() || !keys.containsAlias(alias)) {
+            alias = "station-" + UUID.randomUUID();
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("EC", STORE);
+            generator.initialize(new KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
+                    .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
+                    .setDigests(KeyProperties.DIGEST_SHA256).build());
+            generator.generateKeyPair();
+            if (!prefs(context).edit().putString("offered", alias).commit()) throw new IOException();
+        }
+        return encode(keys.getCertificate(alias).getPublicKey().getEncoded());
+    }
+
+    /** Uses the offered key once the server accepts it for this name. Until then the old pairing stays. */
+    static void accept(Context context, String householdId, String credentialId) throws Exception {
+        SharedPreferences prefs = prefs(context);
+        String alias = prefs.getString("offered", "");
+        if (ORIGIN.isEmpty() || alias.isEmpty()
+                || !credentialId.matches("screen\\." + java.util.regex.Pattern.quote(BuildConfig.DEVICE_ID) + "(\\.[0-9]{1,3})?")) {
+            throw new SecurityException();
+        }
+        JSONObject next = new JSONObject().put("householdId", householdId).put("credentialId", credentialId).put("alias", alias);
+        refresh(next);
+        String old = prefs.getString("station", "");
+        if (!prefs.edit().putString("station", next.toString()).remove("offered").commit()) throw new IOException();
+        if (!old.isEmpty()) {
+            KeyStore keys = KeyStore.getInstance(STORE);
+            keys.load(null);
+            keys.deleteEntry(new JSONObject(old).getString("alias"));
+        }
+    }
+
+    /** Whether the server still accepts this screen's own key. */
+    static boolean works(Context context) throws Exception {
+        String record = prefs(context).getString("station", "");
+        if (record.isEmpty()) return false;
+        refresh(new JSONObject(record));
+        return true;
+    }
+
     private static void refresh(JSONObject identity) throws Exception {
         KeyStore keys = KeyStore.getInstance(STORE);
         keys.load(null);
@@ -85,13 +133,14 @@ final class StationSession {
 
     static String sign(JSONObject identity, String challenge, long now, PrivateKey key) throws Exception {
         String prefix = "dayside.station.session.v1~" + identity.getString("householdId") + "~"
-                + identity.getString("credentialId") + "~" + identity.getLong("version") + "~";
+                + identity.getString("credentialId") + "~";
         if (!challenge.startsWith(prefix)) throw new SecurityException();
+        // The version moves when an administrator changes what this screen may show. The key stays.
         String[] parts = challenge.substring(prefix.length()).split("~", -1);
-        if (parts.length != 2 || !parts[0].matches("[0-9]{1,15}") || parts[1].isEmpty())
-            throw new SecurityException();
+        if (parts.length != 3 || !parts[0].matches("[1-9][0-9]{0,14}") || !parts[1].matches("[0-9]{1,15}")
+                || parts[2].isEmpty()) throw new SecurityException();
         // Server TTL is 60 seconds. Allow up to 30 seconds of device clock lag.
-        long expiry = Long.parseLong(parts[0]);
+        long expiry = Long.parseLong(parts[1]);
         if (expiry <= now || expiry > now + 60000 + 30000) throw new SecurityException();
         Signature signature = Signature.getInstance("SHA256withECDSA");
         signature.initSign(key);

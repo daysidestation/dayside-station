@@ -1,6 +1,8 @@
 import { app, BrowserWindow, Menu, session } from 'electron'
 import { control } from './control.mjs'
 import { hold, lock, mayUse, policy, watchdog } from './policy.mjs'
+import { station } from './station.mjs'
+import { join } from 'node:path'
 
 const env = process.env
 const config = policy({
@@ -40,6 +42,10 @@ function start() {
   store.on('will-download', event => event.preventDefault())
   store.webRequest.onBeforeRequest((details, done) =>
     done({ cancel: details.resourceType === 'mainFrame' && !config.allowed(details.url) }))
+
+  const identity = station({ origin: new URL(config.start).origin, file: join(app.getPath('userData'), 'station.json'),
+    setCookie: cookie => store.cookies.set(cookie), log })
+  const secure = config.start.startsWith('https://')
 
   let win = null, shown = true, healthy = false, probing = false
   const watch = watchdog(config.timeout, () => { log('page is not healthy; starting it again'); open() })
@@ -97,6 +103,8 @@ function start() {
       shown = healthy = false
       old?.destroy()
     },
+    // Pairing, for an installer on this machine. Shown pages pick it up when they load again.
+    ...(secure && { 'station/check': identity.check, 'station/offer': identity.offer, 'station/accept': identity.accept }),
   }
   function show() {
     shown = true
@@ -106,7 +114,9 @@ function start() {
   }
 
   control(env.KIOSK_SOCKET, actions).on('error', error => { log(error.message); app.exit(1) })
-  open()
+  // The page asks for household information as soon as it opens, so sign in first.
+  if (secure) identity.keep().catch(error => log(error.message)).finally(open)
+  else open()
 
   setInterval(() => {
     if (!win) return

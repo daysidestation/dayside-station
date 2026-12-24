@@ -305,6 +305,11 @@ export function sharedScreenGrants(screenId, chosen) {
     ...chosen.flatMap(({ id, act }) => AREA_ACTIONS.slice(0, act ? 2 : 1).map(action => allow(id, action, { type: 'app', id })))];
 }
 
+/** The household's devices that can be paired: what shows pages, without phones and speakers. */
+export const pairableScreens = config => Object.entries(config?.devices ?? {})
+  .filter(([, row]) => (row?.content_control || row?.fleet === true) && !['phone', 'speaker'].includes(row.type))
+  .map(([id, row]) => ({ id, name: row.label ?? row.name ?? id }));
+
 /** The areas a screen holds, in the form an administrator chooses them. */
 export const sharedScreenAreas = grants => SHARED_SCREEN_AREAS.filter(id => holds(grants, 'room.view', id))
   .map(id => ({ id, act: holds(grants, 'activity.record', id) }));
