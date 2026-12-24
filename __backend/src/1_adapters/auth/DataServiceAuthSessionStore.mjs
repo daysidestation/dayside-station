@@ -33,11 +33,14 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
   #idFn;
   #logger;
   #policyFor;
+  #deviceLost;
 
-  constructor({ dataService, clock = Date.now, idFn = randomUUID, logger = console, policyFor = resolveBrowserSessionPolicy }) {
+  /** `deviceLost(deviceId)`: a session on a device the household marked lost has ended, however it was marked. */
+  constructor({ dataService, deviceLost = () => false, clock = Date.now, idFn = randomUUID, logger = console, policyFor = resolveBrowserSessionPolicy }) {
     super();
     if (!dataService) throw new Error('DataServiceAuthSessionStore requires dataService');
     this.#data = dataService.system;
+    this.#deviceLost = deviceLost;
     this.#clock = clock;
     this.#idFn = idFn;
     this.#logger = logger;
@@ -45,6 +48,15 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
   }
 
   #all() {
+    return this.#stored().filter(row => !row.deviceId || !this.#lost(row.deviceId));
+  }
+
+  // A mark that cannot be read ends the session: that device signs itself in again.
+  #lost(deviceId) {
+    try { return this.#deviceLost(deviceId); } catch { return true; }
+  }
+
+  #stored() {
     try {
       const entry = this.#data.readStrictEntry(PATH);
       if (!entry.found) {
@@ -186,7 +198,11 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
 
   /** End every session a household device holds, whichever sign-in made it. */
   revokeDevice(deviceId) {
-    const removed = deviceId ? this.#remove(row => row.deviceId === deviceId) : 0;
+    // The stored rows: those of a lost device are already hidden from every other read.
+    const sessions = this.#stored();
+    const next = sessions.filter(row => !deviceId || row.deviceId !== deviceId);
+    const removed = sessions.length - next.length;
+    if (removed) this.#save(next);
     if (removed) this.#logger.info?.('auth.session.device_revoked', { deviceId, removed });
     return { removed };
   }

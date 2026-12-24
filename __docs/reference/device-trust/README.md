@@ -190,7 +190,7 @@ when it last changed.
 - **A lost phone.** Mark it lost in Admin, or with `device-keys lost <deviceId>`; `found`
   undoes it. The mark sits beside its keys (`devices.<id>.lost: {at, by}`). While it is
   there no proof by any of its keys is accepted (`DEVICE_LOST`), its token is refused, and
-  it gets no push. The command leaves its open sessions; Admin ends them. See
+  it gets no push. The sessions it opened end either way. See
   [ownership](../devices/ownership.md#ending-it).
 - **A new signing key for the APK.** Add its digest to `allowed_signers` before
   installing; keep the old one until every device has re-enrolled.

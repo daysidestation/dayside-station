@@ -797,6 +797,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     clock: installationClock.epoch,
     operator: operatorEnrollment ? { consumeBootstrap: (...args) => operatorAuthority.consumeBootstrap(...args) } : null,
     configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
+    deviceLost: deviceId => deviceTrustModule.isLost(deviceId),
     // Asked at each decision, long after device trust below is built.
     deviceUnlocks: ({ deviceId, username }) => configService.getDeviceConfig?.(deviceId)?.owner === username
       && deviceTrustModule.hasActiveKey(deviceId, 'unlock'),
@@ -937,7 +938,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // 3. tokenResolver parses JWT, merges roles
   const { DataServiceAuthSessionStore } = await import('#adapters/auth/DataServiceAuthSessionStore.mjs');
   const authSessionStore = scopedAuthRuntime?.sessionStore ?? new DataServiceAuthSessionStore({
-    dataService, logger: rootLogger.child({ module: 'auth-sessions' }),
+    dataService, logger: rootLogger.child({ module: 'auth-sessions' }), deviceLost: deviceId => deviceTrustModule.isLost(deviceId),
   });
   const resolveToken = tokenResolver({
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,

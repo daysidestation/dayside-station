@@ -25,7 +25,7 @@ const USAGE = `usage:
   device-keys list [deviceId]
   device-keys confirm <deviceId> <keyId> [--by <name>]
   device-keys revoke <deviceId> <keyId> [--reason <text>] [--by <name>]
-  device-keys lost|found <deviceId> [--by <name>]   (sessions it holds end only when Admin marks it)
+  device-keys lost|found <deviceId> [--by <name>]
   options: --keys <path to keys file, without .yml>`;
 
 function parse(argv) {
