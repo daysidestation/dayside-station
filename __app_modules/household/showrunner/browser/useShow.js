@@ -3,7 +3,7 @@ import { DaysideAPI } from '@/lib/api.mjs';
 import { useWebSocketSubscription } from '@/hooks/useWebSocket.js';
 import { whileDocumentVisible } from '@/lib/hooks/useVisibleRefresh.js';
 import logger from './showrunnerLogger.js';
-import { controlKey, localToday, newTapId, sceneKey, triggerKey } from './words.js';
+import { controlKey, newTapId, sceneKey, triggerKey } from './words.js';
 
 const base = '/api/v1/showrunner';
 const POLL_MS = 4000;
@@ -50,7 +50,6 @@ export function useShow() {
   const offlineRef = useRef(false);
   const choosingRef = useRef(false);
   const openingRef = useRef(false);
-  const autoOpened = useRef(false);
   const read = useRef(null);
   const readAgain = useRef(false);
   const applied = useRef(0);
@@ -146,11 +145,6 @@ export function useShow() {
         const shows = await DaysideAPI(base, {}, 'GET', options);
         if (read.current !== controller) return;
         setList(shows);
-        const today = shows.shows.filter(show => show.date === localToday());
-        if (!shows.openShowId && today.length === 1 && !autoOpened.current && !choosingRef.current) {
-          autoOpened.current = true;
-          void openShow(today[0].id);
-        }
       }
       setAccess(null);
       markOffline(false);

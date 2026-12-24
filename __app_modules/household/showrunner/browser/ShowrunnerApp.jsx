@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconAlertTriangle, IconDotsVertical, IconRefresh, IconSwitchHorizontal, IconWifiOff } from '@tabler/icons-react';
+import { IconAlertTriangle, IconChevronLeft, IconDotsVertical, IconRefresh, IconWifiOff } from '@tabler/icons-react';
 import { AppThemeProvider, BootSurface, Button, Sheet } from '@/lib/ui';
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
@@ -45,7 +45,6 @@ function ShowMenu({ show }) {
     <Button bare className="sr-icon-button" aria-label="Show menu" onClick={() => setOpen(true)}><IconDotsVertical size={26} aria-hidden="true" /></Button>
     <Sheet open={open} onClose={() => setOpen(false)} title={title}>
       <div className="sr-sheet">
-        <Button bare className="sr-button sr-button--row" onClick={() => { setOpen(false); show.choose(true); }}><IconSwitchHorizontal size={22} aria-hidden="true" />Change show</Button>
         <Button bare className="sr-button sr-button--row" disabled={show.offline} onClick={() => { setOpen(false); setAsking(true); }}><IconRefresh size={22} aria-hidden="true" />Start over</Button>
       </div>
     </Sheet>
@@ -88,6 +87,7 @@ function RunningShow({ show }) {
 
   return <div className="sr-show-page" data-offline={offline || undefined}>
     <header className="sr-head">
+      <Button bare className="sr-icon-button" aria-label="All shows" onClick={() => show.choose(true)}><IconChevronLeft size={28} aria-hidden="true" /></Button>
       {offline
         ? <p className="sr-head__offline" role="alert"><IconWifiOff size={22} aria-hidden="true" />Can&apos;t reach home. Trying again.</p>
         : <h1>{live.show.title}</h1>}
@@ -119,7 +119,7 @@ function RunningShow({ show }) {
 
 function Page() {
   const show = useShow();
-  const { live, list, access, offline, opening } = show;
+  const { live, list, access, offline } = show;
   useDocumentTitle(live?.show?.title ?? 'Showrunner');
   useScreenOn(Boolean(live?.show));
 
@@ -132,11 +132,7 @@ function Page() {
     <Button bare className="sr-button sr-button--primary" onClick={() => show.setAccess('sign-in')}>Sign in as a parent</Button>
   </main>;
   if (live?.show && !show.choosing) return <RunningShow show={show} />;
-  if (list || show.choosing) {
-    // Tonight's one show opens by itself; do not flash the list on the way.
-    if (opening && !live?.show && list?.shows.length === 1) return <BootSurface tone="app" />;
-    return <ShowList show={show} />;
-  }
+  if (list || show.choosing) return <ShowList show={show} />;
   if (offline) return <main className="sr-gate"><IconWifiOff size={40} aria-hidden="true" /><h1>Can&apos;t reach home. Trying again.</h1></main>;
   return <BootSurface tone="app" />;
 }

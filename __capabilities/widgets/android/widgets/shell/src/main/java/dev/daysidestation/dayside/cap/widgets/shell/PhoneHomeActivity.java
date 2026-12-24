@@ -657,51 +657,46 @@ public class PhoneHomeActivity extends Activity {
         }
     }
 
-    /** Rows for items, with the ones already on the home screen grouped first when there are any. */
-    private void addGrouped(List<JSONObject> items, java.util.function.Function<JSONObject, Runnable> addAction) {
-        List<JSONObject> added = new ArrayList<>(), rest = new ArrayList<>();
-        java.util.Set<String> pinned = pinnedOnHome();
-        JSONArray onHomeIds = new JSONArray(), staleRecords = new JSONArray();
-        for (JSONObject item : items) {
-            String id = item.optString("id");
-            boolean recorded = placements.isAdded(id);
-            boolean onHome = pinned != null ? pinned.contains(id) : recorded;
-            if (onHome) onHomeIds.put(id);
-            if (pinned != null && recorded != onHome) staleRecords.put(id);
-            (onHome ? added : rest).add(item);
-        }
-        placementEvent("home.on_home", new String[] {"tab", String.valueOf(tab),
-                "source", pinned != null ? "android" : "records", "launcher", launcherPackage()},
-                "ids", onHomeIds, "disagree", staleRecords);
-        if (!added.isEmpty()) {
-            section("On your home screen");
-            for (JSONObject item : added) {
-                row(item.optString("label"), "On your home screen", item.optString("icon"), "✓",
-                        () -> showAddedSheet(item.optString("id"), item.optString("label")));
-            }
-            if (!rest.isEmpty()) section("Available");
-        }
-        for (JSONObject item : rest) {
-            row(item.optString("label"), "Add to home screen", item.optString("icon"), "+", addAction.apply(item));
-        }
+    /**
+     * A page or a capture: a tap opens it. Putting its icon on the Home screen is the second
+     * choice, behind the item's own ⋮ (or touch and hold).
+     */
+    private void openable(JSONObject item, Runnable open, Runnable pin) {
+        String id = item.optString("id"), label = item.optString("label");
+        Runnable more = () -> showItemSheet(id, label, pin);
+        TextView dots = PlaylistPicker.glyph(this, "⋮", 20, t.inkMuted);
+        dots.setGravity(Gravity.CENTER);
+        dots.setMinWidth(dp(48));
+        dots.setMinHeight(dp(48));
+        dots.setBackground(t.pressable(null));
+        dots.setContentDescription("More for " + label);
+        dots.setOnClickListener(v -> more.run());
+        ListItem box = new ListItem(this, t).boxed()
+                .leadingIcon(drawable(item.optString("icon")))
+                .headline(label)
+                .headlineStyle(Type.BODY, false)
+                .describe(label)
+                .onClick(() -> {
+                    placementEvent("home.open", new String[] {"id", id});
+                    open.run();
+                })
+                .trailingAction(dots);
+        box.setOnLongClickListener(v -> { more.run(); return true; });
+        gridFor(GRID_BOXES).addItem(box);
     }
 
-    /** What to do with something already on the home screen. */
-    private void showAddedSheet(String id, String label) {
-        placementEvent("placement.added_sheet", new String[] {"id", id});
-        new Sheet(this).heading(label, "On your home screen")
-                .note("To take it off, touch and hold its icon on Home and choose Remove. "
-                        + "Can't find it? Add it again and Android puts another one on Home.")
-                .button("Go to Home", Sheet.Style.PRIMARY, () -> {
-                    placementEvent("placement.added_sheet.go_home", new String[] {"id", id});
-                    startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                })
-                .button("Add it again", Sheet.Style.TONAL, () -> {
-                    placementEvent("placement.added_sheet.add_again", new String[] {"id", id});
-                    confirmShortcut(id, label);
-                })
+    private void showItemSheet(String id, String label, Runnable pin) {
+        java.util.Set<String> pinned = pinnedOnHome();
+        boolean onHome = pinned != null ? pinned.contains(id) : placements.isAdded(id);
+        new Sheet(this).heading(label, onHome ? "Its icon is on your Home screen" : "")
+                .button(onHome ? "Add another icon to Home screen" : "Add to Home screen", Sheet.Style.TONAL, pin)
                 .show();
+    }
+
+    /** Opens one of the app's own links, as its Home screen icon does. */
+    private void openLink(String link) {
+        startActivity(SurfaceCache.viewIntent(this, link)
+                .setClassName(this, "dev.daysidestation.dayside.cap.notifications.shell.LinkActivity"));
     }
 
     /** The launcher Home opens to (Apex, One UI Home): pins and widgets behave differently per launcher. */
@@ -742,16 +737,11 @@ public class PhoneHomeActivity extends Activity {
             }
             return;
         }
-        // The one line of explanation the header used to give every tab: true of Services only.
-        TextView why = label("Pages of the household site. Tap + to add one to your Android home screen.", Type.BODY, t.inkMuted);
-        why.setPadding(0, dp(4), 0, dp(8));
-        column.addView(why);
-        List<JSONObject> items = new ArrayList<>();
         for (int i = 0; i < pages.length(); i++) {
             JSONObject page = pages.optJSONObject(i);
-            if (page != null) items.add(page);
+            if (page == null) continue;
+            openable(page, () -> openLink("dayside://bookmark/" + page.optString("id")), () -> pinPage(page));
         }
-        addGrouped(items, page -> () -> pinPage(page));
     }
 
     private static final String CAPTURE_STATUS = "dev.daysidestation.dayside.cap.quickinput.shell.CaptureStatusActivity";
@@ -806,7 +796,6 @@ public class PhoneHomeActivity extends Activity {
 
     private void addCapture() {
         if (!launcherPicker) addCaptureStatus();
-        List<JSONObject> items = new ArrayList<>();
         for (int i = 0; i < configuredActions.length(); i++) {
             JSONObject action = configuredActions.optJSONObject(i);
             if (action == null || !("INPUT".equals(action.optString("kind")) || "meal-barcode".equals(action.optString("id")))) continue;
@@ -815,10 +804,13 @@ public class PhoneHomeActivity extends Activity {
                 row(action.optString("label"), "Choose shortcut", action.optString("icon"), "›",
                         () -> returnCaptureShortcut(action));
             } else {
-                items.add(action);
+                String id = action.optString("id");
+                // The link carries this install's key, so it is asked for at the tap and never kept.
+                openable(action, () -> call("phone-pin-action", request("link", "id", id).toString(),
+                                answer -> openLink(answer.optString("link"))),
+                        () -> confirmShortcut(id, action.optString("label")));
             }
         }
-        if (!launcherPicker) addGrouped(items, action -> () -> confirmShortcut(action.optString("id"), action.optString("label")));
     }
 
 
@@ -3789,6 +3781,7 @@ public class PhoneHomeActivity extends Activity {
         LauncherPlacement current = placements.get(placement.requestId);
         if (current != null && current.status(System.currentTimeMillis()) != LauncherPlacement.Status.ADDED) {
             placements.write(current.refuse(), 0);
+            toast("Couldn't add " + placement.title + " to your Home screen");
         }
     }
 
@@ -3847,7 +3840,8 @@ public class PhoneHomeActivity extends Activity {
         for (LauncherPlacement request : LauncherPlacement.visible(requests, now)) {
             LauncherPlacement.Status status = request.status(now);
             // A finished placement is shown by where the item sits (On your home screen), not a banner.
-            if (status == LauncherPlacement.Status.ADDED) continue;
+            // A refused one was said once, when it happened (refused()).
+            if (status == LauncherPlacement.Status.ADDED || status == LauncherPlacement.Status.REFUSED) continue;
             if (status == LauncherPlacement.Status.UNCONFIRMED && unconfirmedLogged.add(request.requestId)) {
                 placementEvent("placement.unconfirmed", new String[] {"id", request.contentId,
                         "request", request.requestId, "launcher", launcherPackage()});
@@ -3866,15 +3860,13 @@ public class PhoneHomeActivity extends Activity {
         switch (status) {
             case CONFIRM: message = "Confirm in Android"; break;
             // (UNCONFIRMED is logged once per request in drawPlacement.)
-            case UNCONFIRMED: message = "Placement unconfirmed. Check Android Home before trying again."; break;
-            case REFUSED: message = "Android was not asked to place it. Tap the item to try again."; break;
+            case UNCONFIRMED: message = "The icon may not have been added. Check your Home screen."; break;
             case EXTRA_WIDGET:
                 message = "Two widgets were added for this placement. If both are still on Android Home, touch and hold the extra widget, then choose Remove.";
                 break;
             default: message = "Added to your home screen";
         }
-        boolean problem = status == LauncherPlacement.Status.UNCONFIRMED || status == LauncherPlacement.Status.REFUSED
-                || status == LauncherPlacement.Status.EXTRA_WIDGET;
+        boolean problem = status == LauncherPlacement.Status.UNCONFIRMED || status == LauncherPlacement.Status.EXTRA_WIDGET;
         // A banner, not a loose line: a check on good news, an amber card for anything to act on.
         LinearLayout banner = new LinearLayout(this);
         banner.setOrientation(LinearLayout.VERTICAL);
@@ -3895,10 +3887,6 @@ public class PhoneHomeActivity extends Activity {
         banner.addView(top);
         TextView detail = PlaylistPicker.text(this, message, Type.LABEL, t.ink, false);
         banner.addView(detail);
-        if (status == LauncherPlacement.Status.UNCONFIRMED || status == LauncherPlacement.Status.REFUSED) {
-            TextView retry = PlaylistPicker.text(this, "Tap the item below to retry, or check your launcher's shortcuts.", Type.LABEL, t.inkMuted, false);
-            banner.addView(retry);
-        }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(10);
         placementPanel.addView(banner, params);
@@ -3983,7 +3971,6 @@ public class PhoneHomeActivity extends Activity {
                 .describe(action.equals(name) ? name : action + ", " + name)
                 .onClick(click);
         gridFor(GRID_BOXES).addItem(box);
-        if (placementPanel != null) setupRows.add(box);
     }
 
     /**

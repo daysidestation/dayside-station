@@ -2738,14 +2738,12 @@ home is a new file (lifecycle spec §3.5). Contract:
   start opens on; the selected one is ink on a soft indicator, the others muted. There is no
   app header: the top bar holds the section's icon (24 dp, muted), its name and its actions
   (Play: Search). The mini player sits directly above the bar. A flick sideways moves to the
-  neighbouring section in the bar's order. Services and Capture list what is already on the
-  home screen first, then what is Available. "On the home screen" is Android's own list of
-  pinned shortcuts (enabled `pin-<id>`), as on the Games tab, so an icon removed on Home moves
-  back to Available by itself; the placement records stand in only when that list cannot be read. A placement banner shows only when it needs an
-  answer (confirm, failed, extra widget). Tapping a ✓ row opens a sheet: Go to Home, or
-  **Add it again**, which asks Android to place another (for an icon the launcher still holds
-  but that cannot be found on Home: in a folder, on another page). Each step of a placement is
-  logged (see Telemetry: `placement.*`, `home.on_home`).
+  neighbouring section in the bar's order. In Services and Capture a tap **opens** the page or
+  starts the capture, as its icon on the Home screen would. **⋮** on an item (or touch and hold)
+  offers **Add to Home screen**, and says so when Android already holds its icon (enabled
+  `pin-<id>` shortcuts; the placement records stand in when that list cannot be read). A placement
+  banner shows only when it needs an answer (confirm, not confirmed, extra widget); a refused one is a line that goes away. Each step of a
+  placement is logged (see Telemetry: `placement.*`).
 - **Continue** (owner, phones 391 to 393): one grid, audio and video together, newest first by
   when each was last played (`ContinueList`, `ContinueGrid`; both payload reads carry
   `lastPlayed`). 16:9 cards, 3 across and 2 rows to a page, 8 dp between columns and rows
@@ -6547,7 +6545,7 @@ then on every activity of the app is covered without code of its own. It records
 | `player.stage.overflow` | A visible stage view draws outside the stage (its lists may reach into the page margin by a flat list item's padding, no further): `view`, `overflowPx`, `side` (`left`, `top`, `right`, `bottom`), `drawn`, `stageBox`, `stage`, `device`, `remoteReach`, `hasItem`, `startShownFor`, `recent`. Once per view and target, at most one every 10 s |
 | `player.position.drift` | Every 30 s while a screen or a speaker plays: the drawn position (`PositionClock`) just before each tick's report against the report (`PositionDrift`). `device`, `speaker`, `windowMs`, `ticks`, `landings` (ticks 100 ms or more off), `meanAbsMs` and `maxAbsMs` over the landings, `snaps` (1 s or more, shown at once), `behind` (landings where the report was behind the drawn position), `backward` (ticks where the drawn position went back) and `maxBackMs` |
 | `player.start` (`how`: `play`, `queue` or `handoff`; `start`: a list started at one item; `shuffle`), `player.shuffle` (`on`, `target`: `local` or `screen`, `items`), `player.shuffle-refused` (`why`: `locked` or `one-item`), `player.view-context` (`level`: `season` or `show`) | A start on a screen (or a hand-off from this phone showing its Starting frame); a shuffle toggle; a tap on a dimmed shuffle (a hub speaker that refuses it, or a screen with one item queued); View season / View show |
-| `home.on_home` | Each time Capture or Services is drawn: `tab`, `source` (`android`, Android's pinned list; `records`, the fallback), `launcher` (the Home package), `ids` on the home screen, `disagree` (ids where Dayside's placement records and Android's list differ) |
+| `home.open` | A tap on an item of Services or Capture: `id` |
 | `placement.request`, `placement.added`, `placement.refused`, `placement.unconfirmed`, `placement.busy` | A shortcut placement: `id`, `request`, `kind` (`action` or `bookmark`), `launcher`; `added` (from Android's callback) adds `waitedMs`; `refused` adds `why`; `unconfirmed` is logged once per request when Android never answered; `busy` when another placement was still waiting |
 | `placement.added_sheet`, `placement.added_sheet.go_home`, `placement.added_sheet.add_again` | The sheet a ✓ row opens and its two buttons, with `id` |
 | `remote.command`, `remote.command.failed` | Every command to another device, from the one place they all pass (`PayloadMedia.screenCommand`: Now playing, the remote service, speaker starts, queue verbs; ⋮'s power and the volume buttons through `PayloadMedia.screenPower` / `screenVolume`, `command` `screen-power` / `screen-volume`, `control` `power`, `volume-up`, `volume-down`): `device`, `command`, `control`, `action`, `status`, `accepted`, `code`, `ms`; a failure has `error` |

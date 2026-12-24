@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { IconAlertTriangle, IconChevronLeft } from '@tabler/icons-react';
+import { IconAlertTriangle, IconChevronRight } from '@tabler/icons-react';
 import { Button, Sheet } from '@/lib/ui';
-import { ActionButton, Reason } from './ActionButton.jsx';
-import { dateWords, localToday } from './words.js';
+import { Reason, Spinner } from './ActionButton.jsx';
+import { dateWords } from './words.js';
 
 /** Asks before something that throws away where the show is. */
 export function ConfirmSheet({ open, title, message, confirm, onConfirm, onClose }) {
@@ -38,20 +38,21 @@ export function ShowList({ show }) {
   };
   return <main className="sr-list">
     <header className="sr-list__head">
-      {current && <Button bare className="sr-icon-button" aria-label={`Back to ${current.title}`} onClick={() => show.choose(false)}><IconChevronLeft size={28} aria-hidden="true" /></Button>}
       <h1>Shows</h1>
     </header>
     {offline && <Reason>Can&apos;t reach home. Trying again.</Reason>}
     {list && !list.shows.length && <p className="sr-empty">No shows yet. Shows are files in the household data folder.</p>}
     <ul>
       {(list?.shows ?? []).map(item => <li key={item.id} className="sr-show">
-        <div className="sr-show__words">
-          <h2>{item.title}</h2>
-          <p>{[item.id === current?.id ? 'Open now' : dateWords(item.date), `${item.sceneCount} ${item.sceneCount === 1 ? 'scene' : 'scenes'}`].filter(Boolean).join(', ')}</p>
-        </div>
-        <ActionButton label={item.id === current?.id ? 'Go back' : 'Open'} primary={item.id !== current?.id && item.date === localToday()}
-          state={opening === item.id ? { status: 'sending' } : null} disabled={offline || Boolean(opening && opening !== item.id)}
-          aria-label={`${item.id === current?.id ? 'Go back to' : 'Open'} ${item.title}`} onPress={() => press(item)} />
+        <Button bare className="sr-show__open" disabled={offline || Boolean(opening)} aria-busy={opening === item.id} onClick={() => press(item)}>
+          <span className="sr-show__words">
+            <span className="sr-show__title">{item.title}</span>
+            <span className="sr-show__line">{item.id === current?.id
+              ? <><span className="sr-dot" aria-hidden="true" />Running now</>
+              : [dateWords(item.date), `${item.sceneCount} ${item.sceneCount === 1 ? 'scene' : 'scenes'}`].filter(Boolean).join(', ')}</span>
+          </span>
+          {opening === item.id ? <Spinner size={24} /> : <IconChevronRight size={24} aria-hidden="true" />}
+        </Button>
         <Problems problems={item.problems} />
         {openError?.showId === item.id && !offline && <Reason>{openError.message}</Reason>}
       </li>)}

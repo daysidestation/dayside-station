@@ -46,17 +46,22 @@ const posts = kind => server.post.mock.calls.filter(([path]) => path === kind).m
 describe('opening a show', () => {
   beforeEach(() => { server.live = { ...sampleLive(), show: null, sceneId: null, scenes: [], rooms: {} }; });
 
-  it('opens the one show dated today by itself, once', async () => {
+  it('always lets you pick the show, even when only one is dated today', async () => {
     server.list.shows = [{ id: 'a', title: 'Tonight', date: localToday(), sceneCount: 5, problems: [] }, { id: 'b', title: 'Old', date: '2020-01-01', sceneCount: 1, problems: [] }];
     server.post.mockImplementation(async () => { server.live = sampleLive(); return server.live; });
-    await open();
+    render(<ShowrunnerApp />);
+    const tonight = await screen.findByRole('button', { name: /Tonight/ });
+    expect(button(/Old/)).toBeEnabled();
+    expect(posts('open')).toEqual([]);
+    fireEvent.click(tonight);
+    await screen.findByRole('navigation', { name: 'Scenes' });
     expect(posts('open')).toEqual([{ showId: 'a' }]);
   });
 
-  it('lists the shows when none is dated today, and opens on a tap', async () => {
+  it('says what is wrong with a show, and still opens it', async () => {
     server.list.shows = [{ id: 'b', title: 'Old', date: '2020-01-01', sceneCount: 1, problems: [{ message: 'Unknown person' }] }];
     render(<ShowrunnerApp />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Old' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Old/ }));
     await waitFor(() => expect(posts('open')).toEqual([{ showId: 'b' }]));
     expect(screen.getByText('1 thing to fix')).toBeInTheDocument();
   });
@@ -72,9 +77,8 @@ describe('opening a show', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Start over' }));
     await waitFor(() => expect(posts('open')).toEqual([{ showId: 'sample', restart: true }]));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    fireEvent.click(button('Show menu'));
-    fireEvent.click(button('Change show'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Other' }));
+    fireEvent.click(button('All shows'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Other/ }));
     expect(posts('open')).toHaveLength(1);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Open Other' }));
     await waitFor(() => expect(posts('open').at(-1)).toEqual({ showId: 'b' }));
