@@ -13,8 +13,9 @@
  *   - `device` is the device it speaks for; its own id when not given.
  *   - `ours` says our software runs there; `sleeps` that long silences are normal; `listed: false` keeps a
  *     screen or a speaker out of `status()`.
- *   - `read(now)` answers `{ state, lastSeenAt?, detail?, asleep?, build?, bootedAt?, vitals? }` (may be async), where
+ *   - `read(now)` answers `{ state, lastSeenAt?, detail?, asleep?, build?, bootedAt?, vitals?, now? }` (may be async), where
  *     state is:
+ *     `now` is what it is playing (`{ state, title, image, position, duration }`), and the state:
  *       'online'  heard from within its window, or its link is open now
  *       'quiet'   heard from, but not lately. For a board that sends no keepalive this is its resting state, not
  *                 a fault: `keepalive: false` says so.
@@ -30,10 +31,10 @@
  * 'quiet' with the saved time, and its last known build stays, marked with when it was said.
  */
 import { parseBuild, parseVitals } from '#shared-contracts/devices/deviceReport.mjs';
-import { connectionState, softwareState } from '#domains/devices/deviceState.mjs';
+import { connectionState, recentUse, softwareState, USE_SLOT_MS } from '#domains/devices/deviceState.mjs';
 
 const READ_TIMEOUT_MS = 3000;
-/** A last-heard time is only worth a write this often. A new build is written at once. */
+/** A last-heard time is only worth a write this often. A new build, or a new quarter hour of use, is written at once. */
 const SAVE_EVERY_MS = 10 * 60_000;
 const STATE_RANK = { online: 3, quiet: 2, offline: 1, unknown: 0 };
 
@@ -139,6 +140,8 @@ export class DeviceRegistryService {
       connection: { state: connectionState({ state: best?.reading.state ?? 'unknown',
         asleep: best?.reading.asleep === true, sleeps: best?.source.sleeps === true, lastSeenAt }), lastSeenAt, detail: best?.reading.detail ?? '' },
       software: { state: softwareState({ ours, build, newest }), build, saidAt: build ? reported.buildSaidAt : null, newest },
+      now: said.find(({ reading }) => reading.now)?.reading.now ?? null,
+      usedAt: [...new Set(heard.flatMap(({ reading }) => reading.used))].sort((a, b) => a - b).map((slot) => iso(slot * USE_SLOT_MS)),
       bootedAt: said.find(({ reading }) => reading.bootedAt)?.reading.bootedAt ?? null,
       vitals: Object.assign({}, ...said.map(({ reading }) => reading.vitals).reverse()),
       sources: heard.map(({ source }) => source.id),
@@ -170,6 +173,8 @@ export class DeviceRegistryService {
       buildSaidAt: build ? lastSeenAt ?? iso(now) : before?.buildSaidAt ?? null,
       asleep: read.asleep === true,
       bootedAt: iso(read.bootedAt),
+      now: read.now ?? null,
+      used: recentUse(before?.used, now, read.now?.state === 'playing'),
       vitals: parseVitals(read.vitals),
     };
     this.#remember(source.id, reading, before);
@@ -182,13 +187,13 @@ export class DeviceRegistryService {
     return this.#saved;
   }
 
-  #remember(id, { lastSeenAt, build, buildSaidAt }, before) {
-    if (!lastSeenAt && !build) return;
-    const next = { lastSeenAt, ...(build ? { build, buildSaidAt } : {}) };
+  #remember(id, { lastSeenAt, build, buildSaidAt, used }, before) {
+    if (!lastSeenAt && !build && !used.length) return;
+    const next = { lastSeenAt, ...(build ? { build, buildSaidAt } : {}), ...(used.length ? { used } : {}) };
     this.#heard()[id] = next;
     const now = this.#clock.now();
-    const newBuild = build?.id !== before?.build?.id;
-    if (newBuild || (lastSeenAt !== before?.lastSeenAt && now - (this.#writtenAt.get(id) ?? -Infinity) >= SAVE_EVERY_MS)) {
+    const news = build?.id !== before?.build?.id || used.at(-1) !== before?.used?.at(-1);
+    if (news || (lastSeenAt !== before?.lastSeenAt && now - (this.#writtenAt.get(id) ?? -Infinity) >= SAVE_EVERY_MS)) {
       this.#writtenAt.set(id, now);
       this.#dirty = true;
     }

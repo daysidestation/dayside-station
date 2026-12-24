@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectionState, softwareState } from './deviceState.mjs';
+import { connectionState, recentUse, softwareState, USE_SLOT_MS } from './deviceState.mjs';
 
 const build = (id, builtAt) => ({ id, builtAt });
 
@@ -29,5 +29,14 @@ describe('connection state', () => {
     expect(connectionState({ state: 'quiet' })).toBe('not-heard');
     expect(connectionState({ state: 'unknown' })).toBe('unknown');
     expect(connectionState({ state: 'unknown', lastSeenAt: 1 })).toBe('not-heard');
+  });
+});
+
+describe('recent use', () => {
+  const now = 1000 * USE_SLOT_MS + 5;
+  it('adds this quarter hour once, and forgets what is over a day old', () => {
+    expect(recentUse([1000 - 96, 1000 - 95, 'x'], now, true)).toEqual([905, 1000]);
+    expect(recentUse([1000], now, true)).toEqual([1000]);
+    expect(recentUse(undefined, now, false)).toEqual([]);
   });
 });

@@ -92,7 +92,7 @@ describe('parent-locked areas on the kiosk', () => {
     await typeCode('123456');
     await screen.findByText('the game');
     const post = calls.find((c) => c.path === 'api/v1/state-gates/parent-unlock' && c.method === 'POST');
-    expect(post.body).toMatchObject({ subjectId: 'parent_1', areas: ['games', 'curfew'], code: '123456' });
+    expect(post.body).toMatchObject({ subjectId: 'parent_1', areas: ['games', 'curfew', 'karaoke'], code: '123456' });
     expect(api.anyUnlocked).toBe(true);
     expect(api.isUnlocked('curfew')).toBe(true);
   });
@@ -149,7 +149,7 @@ describe('parent-locked areas on the kiosk', () => {
     act(() => api.lockAll('header'));
     expect(api.anyUnlocked).toBe(false);
     expect(api.lockSeq).toBe(seq + 1);
-    expect(calls.find((c) => c.path.endsWith('/parent-unlock/lock')).body).toMatchObject({ subjectId: 'parent_1', areas: ['games', 'curfew'], reason: 'header' });
+    expect(calls.find((c) => c.path.endsWith('/parent-unlock/lock')).body).toMatchObject({ subjectId: 'parent_1', areas: ['games', 'curfew', 'karaoke'], reason: 'header' });
     await screen.findByTestId('parent-code-pad');
     // The shell goes home on Lock: the area's pad goes with it, nothing left asking.
     act(() => { window.__navigate('/piano/test'); });

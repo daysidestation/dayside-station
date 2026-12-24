@@ -25,6 +25,7 @@ import MembersIndex from '../modules/Admin/Household/MembersIndex.jsx';
 import MemberEditor from '../modules/Admin/Household/MemberEditor.jsx';
 import NfcTags from "../modules/Admin/Household/NfcTags.jsx";
 import DevicesIndex from '../modules/Admin/Household/DevicesIndex.jsx';
+import HardwareCheck from '../modules/Admin/Household/HardwareCheck.jsx';
 import SessionsIndex, { SessionRevocationProvider } from '../modules/Admin/Household/SessionsIndex.jsx';
 import ScreensIndex from '../modules/Admin/Household/ScreensIndex.jsx';
 import DeviceEditor from '../modules/Admin/Household/DeviceEditor.jsx';
@@ -131,6 +132,7 @@ function AdminApp() {
               <Route path="household/screens" element={<ScreensIndex />} />
               <Route path="household/nfc" element={<NfcTags />} />
               <Route path="household/devices" element={<DevicesIndex />} />
+              <Route path="household/hardware-check" element={<HardwareCheck />} />
               <Route path="household/devices/:deviceId/console" element={<DeviceConsole />} />
               <Route path="household/devices/:deviceId" element={<DeviceEditor />} />
 

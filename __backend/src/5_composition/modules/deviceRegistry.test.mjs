@@ -35,7 +35,8 @@ describe('device registry sources', () => {
     const readAndroidStatus = vi.fn(async () => ({ summary: { appVersion: '2026.1.1', batteryLevel: 80, plugged: true, storageFree: 1, storageTotal: 4 } }));
     const fleet = createDeviceRegistry({
       eventBus: bus, readAndroidStatus, isPhonePresent: () => true,
-      readScreen: (id) => (id === 'den-tv' ? { online: true, lastSeenAt: '2026-01-01T00:00:00.000Z' } : null),
+      readScreen: (id) => (id === 'den-tv' ? { online: true, lastSeenAt: '2026-01-01T00:00:00.000Z',
+        snapshot: { state: 'playing', position: 5, currentItem: { title: 'A film', duration: 60 } } } : null),
       playbackHubContainer: { broadcaster: { getLastSnapshot: () => ({ fetchedAt: new Date(), devices: [
         { color: 'red', status_code: 'absent', status: 'Speaker off or out of range' }, { color: 'blue', status_code: 'playing', status: 'Playing' }] }) } },
       dataService: household({
@@ -49,7 +50,8 @@ describe('device registry sources', () => {
       }),
     });
     const by = Object.fromEntries((await fleet.devices()).devices.map((d) => [d.id, d]));
-    expect(by['den-tv']).toMatchObject({ connection: { state: 'connected' }, software: { state: 'none' } });
+    expect(by['den-tv']).toMatchObject({ connection: { state: 'connected' }, software: { state: 'none' },
+      now: { state: 'playing', title: 'A film', image: null, position: 5, duration: 60 } });
     expect(by.phone).toMatchObject({ connection: { state: 'connected' }, software: { state: 'unknown' } });
     expect(by['wall-tablet']).toMatchObject({ software: { state: 'behind', build: { version: '2026.1.1' } },
       vitals: { batteryPercent: 80, charging: true, diskPercent: 75 } });

@@ -9,9 +9,14 @@ phone, and State Gates decides through entitlements.
 |---|---|---|---|
 | `games` | A parent profile's Games (a child's Games stay on schoolwork, `piano.games`) | `piano.parent-games` | `parent.games-unlocked` |
 | `curfew` | The evening curfew, for whoever is selected, child or parent | `piano.curfew-lift` | `parent.curfew-lifted` |
+| `karaoke` | Karaoke past the household gate (`piano.karaoke`, everyone finished schoolwork), on a parent profile only | `piano.parent-karaoke` | `parent.karaoke-unlocked` |
 
 Lifting the curfew for a child opens their tiles and cards again; it never bypasses their
-schoolwork gate. Everything else on a parent profile (courses, music, sheet music, studio,
+schoolwork gate. Karaoke is the one household-wide gate a parent can step past: it normally
+opens only when every enrolled learner has finished (`school.all-learners-complete`), which
+stays shut on a holiday while any one child still owes scripture. On a parent profile the
+closed tile (and the closed Singalong card) offers the parent code, and the unlock opens karaoke
+on that kiosk for the unlock's life. The household gate itself is untouched. Everything else on a parent profile (courses, music, sheet music, studio,
 composer, playalong, exercises) needs no code.
 
 ## The gate
@@ -19,12 +24,12 @@ composer, playalong, exercises) needs no code.
 | Piece | Id | Meaning |
 |---|---|---|
 | Publishers | `parent-code`, `parent-phone` | Made inside State Gates composition; only `ParentUnlocks` holds their principals |
-| Claim types | `parent-unlock.games`, `parent-unlock.curfew` | Boolean, subject `learner` (the selected user), period `interval`, accepted from both publishers |
+| Claim types | `parent-unlock.games`, `parent-unlock.curfew`, `parent-unlock.karaoke` | Boolean, subject `learner` (the selected user), period `interval`, accepted from both publishers |
 | Period | `parent-unlock:<deviceId>` | One per kiosk, `startsAt: 0, endsAt: null`; the assertion's `validUntil` ends it |
-| Gates | `parent.games-unlocked`, `parent.curfew-lifted` | `any` of the area's claim from either publisher |
-| Entitlements | `piano.parent-games`, `piano.curfew-lift` | `fail_closed` |
+| Gates | `parent.games-unlocked`, `parent.curfew-lifted`, `parent.karaoke-unlocked` | `any` of the area's claim from either publisher |
+| Entitlements | `piano.parent-games`, `piano.curfew-lift`, `piano.parent-karaoke` | `fail_closed` |
 
-One unlock per kiosk, for one user: a parent's unlock opens `games` and `curfew`, anyone
+One unlock per kiosk, for one user: a parent's unlock opens `games`, `curfew` and `karaoke`, anyone
 else's `curfew` only. It lasts five minutes, renewed while the kiosk is used, never past an
 hour. Lock (`false` on every area, both publishers) comes from the kiosk's Lock button, five
 minutes without a touch, key or note, choosing another user, or a new unlock for another user.
@@ -52,8 +57,8 @@ the selected profile.
   kiosk. The same ask again is the same request. A pending ask is never re-bound: a different
   user or area withdraws it (approvals `withdraw`, the card is dismissed) and raises a new one,
   at most every 15 s, so switching users cannot spam a phone.
-- **The card names who and what**: the request's item is "Unlock Games for Sam on the piano"
-  or "Lift the curfew for Sam on the piano", and a self-approved card shows exactly that.
+- **The card names who and what**: the request's item is "Unlock Games for Sam on the piano",
+  "Open Karaoke for Sam on the piano" or "Lift the curfew for Sam on the piano", and a self-approved card shows exactly that.
 - **A lockout asks the phones by itself** (a wrong code alone does not): every parent with a
   phone of their own that can approve gets the approval, under the same rules, so a parent need not walk to the piano.
 - **A code already used** in its 30 s step is answered `used` ("wait for the next code") and

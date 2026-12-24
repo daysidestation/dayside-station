@@ -23,6 +23,17 @@ export function softwareState({ ours, build = null, newest = null }) {
   return 'behind';
 }
 
+/** Use is kept by the quarter hour, for a day. */
+export const USE_SLOT_MS = 15 * 60_000;
+const USE_SLOTS = 96;
+
+/** The quarter hours a device was in use, as slot numbers: the last day's, with this one added when it is in use now. */
+export function recentUse(slots, now, inUse) {
+  const current = Math.floor(now / USE_SLOT_MS);
+  const kept = (Array.isArray(slots) ? slots : []).filter(slot => Number.isInteger(slot) && slot > current - USE_SLOTS && slot <= current);
+  return inUse && !kept.includes(current) ? [...kept, current] : kept;
+}
+
 /**
  * 'connected'  heard from within its window, or its link is open now
  * 'asleep'     between wakes, or not heard lately, which is normal for it
