@@ -52,9 +52,12 @@ it("carries a program to the station's own port when the proxy fails, with the c
     listen: async () => [proxy, own].map(port => ({ address: '127.0.0.1', port })),
     check: async ({ port }) => await status(port) === 200 ? 'ready' : 'here' })
   expect(await where.find()).toEqual({ address: '127.0.0.1', port: own })
-  const free = await serve(200, '')
-  const open = localBridge(where, { address: '127.0.0.1', port: free + 1 })
+  // A port that was free a moment ago. The one after a used port may belong to another test.
+  const free = await new Promise(done => {
+    const probe = createServer(pem).listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => done(port)) })
+  })
+  const open = localBridge(where, { address: '127.0.0.1', port: free })
   expect(await open()).toBe('127.0.0.1')
   expect(await open()).toBe('127.0.0.1')
-  expect(await status(free + 1)).toBe(200)
+  expect(await status(free)).toBe(200)
 })
