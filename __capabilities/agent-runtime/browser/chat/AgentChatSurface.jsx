@@ -31,6 +31,8 @@ const RETRY_ATTACHMENTS_KEY = 'submittedAgentAttachments';
  *   { fetchUrl: string, categories: Array<{key, label, icon}>, buildAttachment: fn }
  *   When present, wraps the composer in Unstable_TriggerPopoverRoot and
  *   fetches suggestions on mount. When absent, the bare composer renders.
+ * @param {string} [props.starterIntro] — what an empty conversation says above its prompts
+ * @param {string[]} [props.starterPrompts] — prompts an empty conversation offers to draft
  */
 export function useAgentConversation({ agentId, userId, onComplete, context = null, persistSession = false }) {
   const pendingMentionsRef = useRef([]);
@@ -155,7 +157,7 @@ function OwnedAgentChatSurface(props) {
   </AgentConversationProvider>;
 }
 
-function AgentChatView({ conversation, variant = 'light', style, mentions, starterPrompts = [] }) {
+function AgentChatView({ conversation, variant = 'light', style, mentions, starterIntro, starterPrompts = [] }) {
   const { pendingMentionsRef } = conversation;
   const inputRef = useRef(null);
 
@@ -167,7 +169,7 @@ function AgentChatView({ conversation, variant = 'light', style, mentions, start
       <ThreadPrimitive.Root className="coach-chat__thread">
         <ThreadPrimitive.Viewport className="coach-chat__viewport">
           {starterPrompts.length ? <ThreadPrimitive.Empty><div className="coach-chat__starters">
-            <p>Ask about your food log, portions, or progress.</p>
+            {starterIntro && <p>{starterIntro}</p>}
             {starterPrompts.map(prompt => <button type="button" key={prompt} onClick={() => {
               pendingMentionsRef.current = [];
               conversation.runtime.thread.composer.setText(prompt);
@@ -336,12 +338,22 @@ function AssistantMessage() {
       <AssistantMessageToolCalls />
       <MessagePrimitive.Error>
         <div className="coach-chat__message-error" role="alert">
-          <span>The reply didn’t finish.</span>
+          <AssistantMessageFailure />
           <ActionBarPrimitive.Reload className="coach-chat__retry">Retry reply</ActionBarPrimitive.Reload>
         </div>
       </MessagePrimitive.Error>
     </MessagePrimitive.Root>
   );
+}
+
+// The model library's own words when the station holds no key for its AI service.
+const NO_AI_SERVICE = /could not find api key|api key is missing/i;
+
+function AssistantMessageFailure() {
+  const error = useMessage((state) => state?.status?.error);
+  return <span>{NO_AI_SERVICE.test(String(error?.message ?? error ?? ''))
+    ? 'No AI service is set up on this station, so nobody can answer here yet. Whoever runs the server can add one.'
+    : 'The reply didn’t finish.'}</span>;
 }
 
 function AssistantMessageToolCalls() {
