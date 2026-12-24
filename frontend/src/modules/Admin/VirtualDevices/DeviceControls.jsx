@@ -2,6 +2,7 @@ import React, { useEffect, useId, useState } from 'react';
 import { Alert } from '@mantine/core';
 import { Button } from '../../../lib/ui/Button.jsx';
 import { Select } from '../../../lib/ui/Select.jsx';
+import { SceneCue } from './SceneCue.jsx';
 import { visitorName } from './useVirtualDevices.js';
 import './VirtualDevices.scss';
 
@@ -103,16 +104,19 @@ function Device({ device, running, onRun, onStop, onFault }) {
           {device.faults.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
         </Select>}
       </div>
-      {device.actions.map((action) => <Action key={action.id} device={device} action={action}
-        run={run?.sequence ? null : run && { ...run, action: device.doing }} onRun={onRun} onStop={onStop} />)}
+      <div className="vd-actions">
+        {device.actions.map((action) => <Action key={action.id} device={device} action={action}
+          run={run?.sequence || run?.scene ? null : run && { ...run, action: device.doing }} onRun={onRun} onStop={onStop} />)}
+      </div>
       {device.output?.length > 0 && <Output output={device.output} />}
     </li>
   );
 }
 
 /** What is going on now, whoever began it. Everybody can stop everything. */
-export function Running({ state, onStop }) {
+export function Running({ state, onStop, onNext }) {
   const { running, devices, recent, now } = state;
+  const sceneOf = (run) => state.scenes.find(({ id }) => id === run.scene);
   const broken = devices.filter(({ fault }) => fault);
   const me = visitorName();
   const who = (visitor) => (visitor && visitor === me ? 'you' : 'another visitor');
@@ -126,6 +130,7 @@ export function Running({ state, onStop }) {
         {running.map((run) => <li key={run.id}>
           <span><strong>{run.label}</strong><small>Started by {who(run.visitor)}, ends by itself in {minutes(run.endsAt, now)}</small></span>
           <Act onClick={() => onStop(run.id)} aria-label={`Stop ${run.label}`}>Stop</Act>
+          {sceneOf(run) && <SceneCue run={run} scene={sceneOf(run)} onNext={onNext} />}
         </li>)}
       </ul>}
       {broken.length > 0 && <p>{broken.length === 1 ? `${broken[0].name} has a fault.` : `${broken.length} devices have a fault.`}</p>}
@@ -172,7 +177,7 @@ export function DeviceControls({ control, first }) {
   const place = places.includes(chosen) ? chosen : places[0];
   return (
     <div className="vd">
-      <Running state={state} onStop={control.stop} />
+      <Running state={state} onStop={control.stop} onNext={control.next} />
       {refusal && <Alert color="red" role="alert" withCloseButton closeButtonLabel="Close" onClose={control.dismiss}>{refusal}</Alert>}
       {oneAtATime && places.length > 1 && <div className="vd-places" role="group" aria-label="Place">
         {places.map((each) => <Act key={each} variant={each === place ? 'primary' : 'secondary'} aria-pressed={each === place} onClick={() => setChosen(each)}>{each}</Act>)}

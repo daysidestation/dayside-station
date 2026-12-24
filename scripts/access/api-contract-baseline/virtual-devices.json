@@ -20,6 +20,7 @@
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"http.virtual-devices","channel":"http","operation":"POST /api/v1/admin/virtual-devices/fault","variant":"","operationId":"admin.virtual-devices.fault.post"},
+      {"surfaceId":"http.virtual-devices","channel":"http","operation":"POST /api/v1/admin/virtual-devices/next","variant":"","operationId":"admin.virtual-devices.next.post"},
       {"surfaceId":"http.virtual-devices","channel":"http","operation":"POST /api/v1/admin/virtual-devices/run","variant":"","operationId":"admin.virtual-devices.run.post"},
       {"surfaceId":"http.virtual-devices","channel":"http","operation":"POST /api/v1/admin/virtual-devices/stop","variant":"","operationId":"admin.virtual-devices.stop.post"}
     ],

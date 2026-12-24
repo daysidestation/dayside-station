@@ -23,3 +23,6 @@ export const COURSES = readContent('school/courses').map(({ folder, posterColor,
     }),
   };
 });
+
+/** A course whose questions list their choices is answered on the screen; one with decoys is printed. */
+export const onScreen = course => course.lessons[0].items.every(item => item.choices);

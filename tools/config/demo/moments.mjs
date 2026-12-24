@@ -13,7 +13,7 @@ import { practiceKeyOfScore } from '../../../__app_modules/learning/piano/portab
 import { readContent } from './content.mjs';
 import { PEOPLE } from './household/people.mjs';
 import { shiftDate } from './random.mjs';
-import { COURSES } from './school-courses.mjs';
+import { COURSES, onScreen } from './school-courses.mjs';
 import { readYaml } from './retakeFolder.mjs';
 
 const listOf = (folder) => (fs.existsSync(folder) ? fs.readdirSync(folder, { recursive: true }).map((name) => path.join(folder, name)).filter((file) => file.endsWith('.yml')) : []);
@@ -57,6 +57,20 @@ function quiz({ dataDir }) {
   };
 }
 
+/** Mickey has a lesson to print today. Which one, and so its code, depends on the weekday. */
+function worksheet({ dataDir, today }) {
+  const { learners } = readContent('school/people');
+  const { id, person } = learners.find((learner) => learner.unreadableAnswer);
+  const { codes } = readContent('school/codes').find(({ learner }) => learner === id);
+  const sessions = listOf(path.join(dataDir, 'household/school/records/sessions')).map((file) => reduceSession(readYaml(file).events)).filter((session) => session.learnerId === person);
+  const free = COURSES.filter((course) => {
+    const mine = sessions.filter(({ unitId }) => course.lessons.some((lesson) => lesson.unitId === unitId));
+    return !onScreen(course) && mine.length && !mine.some((session) => session.studyDay === today || !session.outcome);
+  });
+  const code = codes[free[0]?.subject];
+  return { facts: { toPrint: free.length }, ready: Boolean(code), hint: `The code is ${code}.`, otherwise: 'Mickey has no worksheet to print today.' };
+}
+
 function episode({ dataDir, mediaDir }) {
   const episodes = readContent('media/episodes');
   const memory = path.join(dataDir, 'household/media/memory/files.yml');
@@ -83,7 +97,7 @@ function jobs({ dataDir, today }) {
 }
 
 const nothingToCheck = () => ({ facts: {}, ready: true });
-const STARTS = { 'new-household': nothingToCheck, established: nothingToCheck, ride, piano, quiz, episode, jobs };
+const STARTS = { 'new-household': nothingToCheck, established: nothingToCheck, ride, piano, quiz, worksheet, episode, jobs };
 
 /** Every moment, checked for mistakes in the file. */
 export function readMoments(moments = readContent('moments')) {

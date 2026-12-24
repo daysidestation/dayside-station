@@ -6,10 +6,15 @@
  * device does one held thing at a time, the newest request wins, and whatever
  * is held or broken ends by itself after a while, because two visitors share
  * one household and the first one may be gone.
+ *
+ * A sequence plays by the clock. A scene is played by people: it has cues, and
+ * each cue plays its steps when somebody says "next".
  */
 import { readValues } from './kinds/values.mjs';
 
 export const HOLD_MS = 15 * 60_000;
+/** How long a scene waits for its next cue. An actor may take their time. */
+export const SCENE_MS = 60 * 60_000;
 const RECENT = 12;
 const LOW_BATTERY = 8;
 const FULL_BATTERY = 88;
@@ -27,6 +32,8 @@ export class VirtualHardware {
   #runs = new Map();
   #faults = new Map();
   #recent = [];
+  /** The scenes begun since the server started, which is also when a moment is set. */
+  #played = new Set();
   #nextRun = 1;
 
   /**
@@ -74,10 +81,36 @@ export class VirtualHardware {
     });
   }
 
+  /**
+   * Scenes whose every device is in the house. What a step asks of its device is
+   * looked at when its cue comes, because a worksheet cannot be read before it is printed.
+   */
+  #scenes(household, devices) {
+    const { scenes = [], sequences = [] } = household.script ?? {};
+    return scenes.flatMap((scene) => {
+      const cues = (scene?.cues ?? []).map(({ do: told, press, play, then = [] }) => {
+        const sequence = play && sequences.find(({ id }) => id === play);
+        const steps = sequence ? [...sequence.steps, ...[...new Set(sequence.steps.map(({ device }) => device))].map((device) => ({ at: sequence.seconds, device, action: 'stop' }))] : then;
+        return { told, press, steps, possible: Boolean(told && press && (!play || sequence)) };
+      });
+      const used = [...new Set(cues.flatMap(({ steps }) => steps.map(({ device }) => device)))];
+      const possible = scene?.id && scene.name && scene.moment && scene.pages?.length && cues.length && cues.every((cue) => cue.possible
+        && cue.steps.every(({ at }) => Number(at) >= 0 && at * 1000 < SCENE_MS)) && used.every((id) => devices.has(id));
+      if (!possible) this.#logger.warn('virtual_hardware.scene_unusable', { scene: scene?.id });
+      return possible ? [{ ...scene, cues, used }] : [];
+    });
+  }
+
   #valuesOf(devices, { device, action, values }) {
     if (action === 'stop') return devices.has(device) ? {} : null;
     const does = devices.get(device)?.actions.find(({ id }) => id === action);
     return does ? readValues(does.values, values) : null;
+  }
+
+  /** Lets kinds read what has to be waited for, such as the sheets School printed, before the state is asked for. */
+  async look() {
+    const household = this.#household();
+    await Promise.all(this.#kinds.map((kind) => kind.look?.(household)));
   }
 
   state() {
@@ -90,13 +123,19 @@ export class VirtualHardware {
         id, name, place, seconds, ...(summary ? { summary } : {}),
         devices: [...new Set(steps.map((step) => devices.get(step.device).name))],
       })),
-      running: [...this.#runs.values()].map(({ id, label, startedAt, endsAt, visitor, holds, sequence }) => ({
-        id, label, visitor, ...(sequence ? { sequence } : {}), devices: [...holds.keys()],
+      scenes: this.#scenes(household, devices).map(({ id, name, summary = '', moment, pages, cues, ends = '', used }) => ({
+        id, name, summary, moment, pages, ends, cues: cues.map(({ told, press }) => ({ do: told, press })), played: this.#played.has(id),
+        devices: used.map((each) => ({ id: each, name: devices.get(each).name, connected: this.#connected(devices.get(each)) })),
+      })),
+      running: [...this.#runs.values()].map(({ id, label, startedAt, endsAt, visitor, holds, sequence, scene, cue }) => ({
+        id, label, visitor, ...(sequence ? { sequence } : {}), ...(scene ? { scene, cue } : {}), devices: [...holds.keys()],
         startedAt: new Date(startedAt).toISOString(), endsAt: new Date(endsAt).toISOString(),
       })),
       recent: this.#recent,
     };
   }
+
+  #connected(device) { return this.#faults.get(device.id)?.id !== 'disconnected' && this.#gateway.reaches(device); }
 
   #show(device) {
     const { kind, actions } = device;
@@ -108,10 +147,10 @@ export class VirtualHardware {
       actions: actions.map(({ id, label, type, values }) => ({ id, label, type, values })),
       faults: kind.faults.map((id) => ({ id, label: FAULTS[id] })),
       fault: fault ? { id: fault.id, endsAt: new Date(fault.endsAt).toISOString() } : null,
-      connected: fault?.id !== 'disconnected' && this.#gateway.reaches(device),
+      connected: this.#connected(device),
       ...(kind.battery ? { battery: fault?.id === 'low-battery' ? LOW_BATTERY : FULL_BATTERY } : {}),
-      reading: (memory && kind.reading?.(memory, device)) || null,
-      ...(kind.output && memory ? { output: kind.output(memory) } : {}),
+      reading: (memory && kind.reading?.(memory, device)) || device.now || null,
+      ...(kind.output ? { output: kind.output(device) } : {}),
       running: run?.id ?? null, ...(run ? { doing: run.holds.get(device.id).does.id } : {}),
     };
   }
@@ -145,11 +184,12 @@ export class VirtualHardware {
   }
 
   /** Gives `{ refused }` with a reason, or the state with the request under way. */
-  run({ device: deviceId, action, values, sequence, visitor = null }) {
+  run({ device: deviceId, action, values, sequence, scene, visitor = null }) {
     const why = this.#refusal();
     if (why) return { refused: 'not_available', why };
     const household = this.#household();
     const devices = this.#devices(household);
+    if (scene) return this.#runScene(this.#scenes(household, devices).find(({ id }) => id === scene), visitor);
     if (sequence) return this.#runSequence(this.#sequences(household, devices).find(({ id }) => id === sequence), devices, visitor);
 
     const device = devices.get(deviceId);
@@ -166,8 +206,8 @@ export class VirtualHardware {
       return this.state();
     }
     const before = this.#runOf(device.id);
-    const same = before && !before.sequence && before.holds.get(device.id).does.id === does.id;
-    if (before && !same) this.#end(before);
+    const same = before && !before.sequence && !before.scene && before.holds.get(device.id).does.id === does.id;
+    if (before && !same) this.#yield(before, device.id);
     const run = same ? before : this.#begin({ label, visitor });
     run.label = label;
     run.visitor = visitor;
@@ -181,10 +221,17 @@ export class VirtualHardware {
     if (!sequence) return { refused: 'unknown_sequence' };
     const used = [...new Set(sequence.steps.map(({ device }) => device))];
     if (used.some((id) => !this.#gateway.reaches(devices.get(id)))) return { refused: 'nobody_listens' };
-    for (const id of used) { const before = this.#runOf(id); if (before) this.#end(before); }
+    for (const id of used) { const before = this.#runOf(id); if (before) this.#yield(before, id); }
     const run = this.#begin({ label: sequence.name, visitor, sequence: sequence.id });
     this.#until(run, sequence.seconds * 1000);
-    for (const { at, device: id, action, values } of sequence.steps) {
+    this.#play(run, devices, sequence.steps);
+    this.#note(sequence.name, visitor);
+    return this.state();
+  }
+
+  /** Does the steps of a sequence or a cue, each at its time. */
+  #play(run, devices, steps) {
+    for (const { at, device: id, action, values } of steps) {
       const device = devices.get(id);
       const step = () => {
         if (action === 'stop') { this.#release(run, id); return; }
@@ -194,12 +241,49 @@ export class VirtualHardware {
       };
       if (at > 0) run.waits.push(this.#scheduler.after(at * 1000, step)); else step();
     }
-    this.#note(sequence.name, visitor);
+  }
+
+  /** Begins a scene, or begins it again. Nothing happens until its first cue. */
+  #runScene(scene, visitor) {
+    if (!scene) return { refused: 'unknown_scene' };
+    const devices = this.#devices();
+    if (scene.used.some((id) => !this.#connected(devices.get(id)))) return { refused: 'nobody_listens' };
+    for (const run of [...this.#runs.values()]) if (run.scene) this.#end(run);
+    const run = this.#begin({ label: scene.name, visitor, scene: scene.id });
+    this.#until(run, SCENE_MS);
+    this.#played.add(scene.id);
+    this.#note(`${scene.name}: from the top`, visitor);
     return this.state();
   }
 
-  #begin({ label, visitor, sequence = null }) {
-    const run = { id: `run-${this.#nextRun++}`, label, visitor, sequence, startedAt: this.#now(), endsAt: 0, holds: new Map(), waits: [], cancelEnd: null };
+  /** Plays the cue the person saw. A cue that somebody else has just given is not given twice. */
+  next({ run: id, cue: seen, visitor = null }) {
+    const why = this.#refusal();
+    if (why) return { refused: 'not_available', why };
+    const run = this.#runs.get(id);
+    if (!run?.scene) return { refused: 'unknown_run' };
+    const household = this.#household();
+    const devices = this.#devices(household);
+    const scene = this.#scenes(household, devices).find((each) => each.id === run.scene);
+    if (!scene) return { refused: 'unknown_scene' };
+    const cue = scene.cues[run.cue];
+    if (seen !== run.cue || !cue) return this.state();
+    const steps = cue.steps.map((step) => ({ ...step, values: this.#valuesOf(devices, step) }));
+    if (steps.some(({ values }) => !values)) return { refused: 'not_yet' };
+    for (const each of new Set(steps.map(({ device }) => device))) {
+      const before = this.#runOf(each);
+      if (before && before !== run) this.#yield(before, each);
+    }
+    for (const cancel of run.waits.splice(0)) cancel();
+    run.cue += 1;
+    this.#until(run, SCENE_MS);
+    this.#play(run, devices, steps);
+    this.#note(`${scene.name}: ${cue.press}`, visitor);
+    return this.state();
+  }
+
+  #begin({ label, visitor, sequence = null, scene = null }) {
+    const run = { id: `run-${this.#nextRun++}`, label, visitor, sequence, scene, cue: 0, startedAt: this.#now(), endsAt: 0, holds: new Map(), waits: [], cancelEnd: null };
     this.#runs.set(run.id, run);
     return run;
   }
@@ -235,6 +319,9 @@ export class VirtualHardware {
     does.rest?.(this.#hands(device, values, (ms, then) => this.#scheduler.after(ms, then)));
   }
 
+  /** Somebody else wants a device. A scene gives up that one and goes on; anything else is over. */
+  #yield(run, deviceId) { if (run.scene) this.#release(run, deviceId); else this.#end(run); }
+
   #release(run, deviceId) {
     const held = run.holds.get(deviceId);
     if (!held) return;
@@ -259,10 +346,17 @@ export class VirtualHardware {
     }
     const busy = this.#runs.size + this.#faults.size;
     for (const run of [...this.#runs.values()]) this.#end(run);
-    for (const { cancel } of this.#faults.values()) cancel();
-    this.#faults.clear();
+    for (const each of [...this.#faults.keys()]) this.#mend(each);
     if (busy) this.#note('Stopped everything', visitor);
     return this.state();
+  }
+
+  #mend(deviceId) {
+    const fault = this.#faults.get(deviceId);
+    if (!fault) return;
+    fault.cancel();
+    this.#faults.delete(deviceId);
+    fault.device.kind.breaks?.(fault.device, null);
   }
 
   /** Breaks a device in one of the ways its kind can break, or mends it with a null fault. */
@@ -272,19 +366,16 @@ export class VirtualHardware {
     const device = this.#devices().get(deviceId);
     if (!device) return { refused: 'unknown_device' };
     if (fault !== null && !device.kind.faults.includes(fault)) return { refused: 'unknown_fault' };
-    this.#faults.get(deviceId)?.cancel();
-    this.#faults.delete(deviceId);
+    this.#mend(deviceId);
     if (fault) {
       this.#faults.set(deviceId, {
-        id: fault, endsAt: this.#now() + HOLD_MS, cancel: this.#scheduler.after(HOLD_MS, () => this.#faults.delete(deviceId)),
+        id: fault, device, endsAt: this.#now() + HOLD_MS, cancel: this.#scheduler.after(HOLD_MS, () => this.#mend(deviceId)),
       });
+      device.kind.breaks?.(device, fault);
     }
     this.#note(`${device.name}: ${fault ? FAULTS[fault].toLowerCase() : 'works again'}`, visitor);
     return this.state();
   }
-
-  /** The fault a device has now, for a stand-in that has to act on it. */
-  faultOf(deviceId) { return this.#faults.get(deviceId)?.id ?? null; }
 
   close() { this.stop(); }
 }

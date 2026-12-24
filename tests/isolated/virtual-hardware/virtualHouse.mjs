@@ -49,7 +49,8 @@ export function demoSettings(change = {}) {
     devices: household('hardware/devices'), ...change,
   };
 }
-export const configFor = (settings) => ({
+export const configFor = (settings, dataDir = '/nowhere') => ({
+  getHouseholdPath: (name) => path.join(dataDir, 'household', name),
   getHouseholdAppConfig: (_id, name) => settings[name] ?? null,
   resolveServiceUrl: (name) => settings.services?.[name]?.default ?? null,
   getAllAdapterConfigs: () => settings.adapters,
@@ -64,7 +65,7 @@ export function dataFolder(marker) {
   return { dataDir, remove: () => rmSync(dataDir, { recursive: true, force: true }) };
 }
 
-export async function virtualHouse({ marker = 'dayside-demo-seed-v1', settings = demoSettings(), busListens, logger = quiet, clock = handClock(), cards } = {}) {
+export async function virtualHouse({ marker = 'dayside-demo-seed-v1', settings = demoSettings(), busListens, logger = quiet, clock = handClock(), cards, school, screens } = {}) {
   const { dataDir, remove } = dataFolder(marker);
   const eventBus = new WebSocketEventBus({ logger: quiet });
   registerClientIngress({ eventBus, getCallLeaseService: () => null, frontendLogIngestion: { ingest() {} }, getFitnessPresence: () => null, logger: quiet });
@@ -73,9 +74,9 @@ export async function virtualHouse({ marker = 'dayside-demo-seed-v1', settings =
   for (const topic of ['fitness', 'vibration', 'rider_select', 'pressure-mat', 'midi', 'sensor', 'food-scale']) {
     eventBus.subscribe(topic, (message) => heard.push({ ...message, topic: message.topic ?? topic }));
   }
-  const configService = configFor(settings);
+  const configService = configFor(settings, dataDir);
   const layer = createVirtualHardware({
-    dataDir, configService, householdId: 'home', eventBus, busListens, nameOf: (id) => NAMES[id] ?? id, cards, scheduler: clock, now: clock.now, logger,
+    dataDir, configService, householdId: 'home', eventBus, busListens, nameOf: (id) => NAMES[id] ?? id, cards, school: () => school?.() ?? null, screens, scheduler: clock, now: clock.now, logger,
   });
   const adapters = layer ? createHardwareAdapters({
     mqtt: { host: '127.0.0.1', port: 1883, connect: layer.mqttConnect }, selectors: settings.fitness.selectors, logger: quiet,

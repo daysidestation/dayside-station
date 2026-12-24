@@ -268,6 +268,17 @@ describe('fault: offline — drives the print-pending recovery path', () => {
   });
 });
 
+describe('fault: paper-out — jobs wait in the printer', () => {
+  it('says the tray is empty, and lets the waiting jobs out when it is filled', async () => {
+    printer.setFault('paper-out');
+    expect(await printer.printPdf(makePdf())).toMatchObject({ ok: true });
+    expect(await printer.getStatus()).toMatchObject({ state: 'stopped', stateReasons: ['media-empty'], accepting: false });
+    expect(printer.listJobs()).toEqual([]);
+    printer.setFault(null);
+    expect(printer.listJobs()).toHaveLength(1);
+  });
+});
+
 describe('fault: jam — reachable printer, stopped transport', () => {
   beforeEach(() => printer.setFault('jam'));
 

@@ -200,6 +200,16 @@ earning_rules:
     kind: section-day
     match: { subject: arts }
     reward: { silver: 2 }
+  - id: math-daily
+    label: Math worksheet, each day done
+    kind: section-day
+    match: { subject: math }
+    reward: { silver: 1 }
+  - id: science-daily
+    label: Science worksheet, each day done
+    kind: section-day
+    match: { subject: science }
+    reward: { silver: 1 }
   - id: full-day
     label: Every lesson done today
     kind: day-met

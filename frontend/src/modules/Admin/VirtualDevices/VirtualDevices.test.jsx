@@ -21,7 +21,7 @@ const bike = (more) => device('bike', 'The Spinach Cycle', { actions: [{ id: 'pe
 const buttons = device('buttons', 'Buttons on The Spinach Cycle', { actions: [{ id: 'press', label: 'Press a button', type: 'event', values: [{ id: 'button', label: 'Button', type: 'choice', options: [{ id: '1_single', label: 'Press button 1: Popeye' }, { id: '4_long', label: 'Hold button 4: Dorothy' }], start: '1_single' }] }] });
 const scanner = device('scanner', 'Kitchen scanner', { place: 'Kitchen', apps: ['Health'] });
 const running = (visitor) => ({ id: 'run-1', label: 'The Spinach Cycle: pedal', visitor, devices: ['bike'], startedAt: T, endsAt: '2026-12-24T15:14:00.000Z' });
-const quietState = { now: T, devices: [bike(), buttons, scanner], sequences: [{ id: 'ride', name: "Popeye's ride", summary: 'Warm up and cool down', place: 'Gym', seconds: 240, devices: [] }], running: [], recent: [] };
+const quietState = { now: T, devices: [bike(), buttons, scanner], sequences: [{ id: 'ride', name: "Popeye's ride", summary: 'Warm up and cool down', place: 'Gym', seconds: 240, devices: [] }], scenes: [], running: [], recent: [] };
 
 let state;
 beforeEach(() => {
@@ -37,6 +37,16 @@ const button = (name) => screen.getByRole('button', { name });
 const sent = () => api.mock.calls.filter(([, , method]) => method === 'POST').map(([path, { visitor, ...body }]) => [path.slice(PATH.length + 1), body]);
 
 describe('the page', () => {
+  it('gives the next cue of a scene that is running, so that it can be played from beside any app', async () => {
+    const scene = { id: 'race', name: 'The race', ends: 'Somebody won.', cues: [{ do: 'They sit down.', press: 'They get on' }] };
+    state = { ...quietState, scenes: [scene], running: [{ ...running('one'), label: scene.name, scene: scene.id, cue: 0 }] };
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Next: They get on' }));
+    await waitFor(() => expect(sent()).toEqual([['next', { run: 'run-1', cue: 0 }]]));
+    state = { ...state, running: [{ ...state.running[0], cue: 1 }] };
+    expect(await screen.findByText('Somebody won.', {}, { timeout: 4000 })).toBeTruthy();
+  });
+
   it('groups devices by place and makes one do something', async () => {
     page();
     const card = within(await screen.findByRole('listitem', { name: 'The Spinach Cycle' }));

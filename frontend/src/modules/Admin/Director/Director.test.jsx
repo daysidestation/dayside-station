@@ -11,6 +11,7 @@ import Director from './Director.jsx';
 import AdminNav from '../AdminNav.jsx';
 
 const PATH = 'api/v1/admin/director';
+const DEVICES = 'api/v1/admin/virtual-devices';
 const moments = [
   { id: 'ordinary-day', title: 'An ordinary day with the family', who: { id: 'olive', name: 'Olive Oyl' }, open: '/home', next: 'Look around.' },
   { id: 'popeye-one-ride-short', title: 'Popeye is one ride short', who: { id: 'popeye', name: 'Popeye' }, open: '/fitness', next: 'Finish a ride.' },
@@ -23,8 +24,9 @@ let server;
 beforeEach(() => {
   // A station without recording. tests/isolated/composition/directorRecording.test.jsx has one with it.
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
-  server = { status: { current: null, last: null, take: null }, start: () => ({ current: null, last: lastStart('making'), take: null }) };
+  server = { devices: { scenes: [], running: [] }, status: { current: null, last: null, take: null }, start: () => ({ current: null, last: lastStart('making'), take: null }) };
   api.mockReset().mockImplementation(async (path, data, method) => {
+    if (path.startsWith(DEVICES)) { if (method === 'POST') server.devices = server.play(path.slice(DEVICES.length + 1), data); return server.devices; }
     if (path === `${PATH}/moments`) { if (server.moments) throw server.moments; return { moments }; }
     const answer = method === 'POST' ? server.start : server.status;
     const value = typeof answer === 'function' ? answer(data) : answer;
@@ -153,4 +155,86 @@ it('is no page, and no menu entry, in an ordinary household', async () => {
     expect(Boolean(screen.queryByRole('link', { name: 'Director' }))).toBe(demo);
     cleanup();
   }
+});
+
+const race = {
+  id: 'family-race', name: 'The family race', summary: 'Two bikes', moment: 'popeye-one-ride-short', ends: 'Somebody won.', played: false,
+  pages: [{ on: 'The gym screen', open: '/fitness' }, { on: 'Robin\'s tablet', open: '/app/bank/robin' }],
+  cues: [{ do: 'They sit down.', press: 'They get on' }, { do: 'Wait for the light.', press: 'They race' }],
+  devices: [{ id: 'bike', name: 'The Spinach Cycle', connected: true }],
+};
+const sceneRow = () => within(screen.getByRole('listitem', { name: 'The family race' }));
+const withScene = (change = {}) => {
+  let cue = null;
+  let begun = false;
+  const state = () => ({ scenes: [{ ...race, ...change, played: change.played || begun }], running: cue === null ? [] : [{ id: 'run-1', scene: race.id, cue }] });
+  server.devices = state();
+  server.play = (what, body) => { begun = true; cue = what === 'run' ? 0 : what === 'stop' ? null : body.cue + 1; return state(); };
+};
+
+it('sets a scene: opens its pages, puts the demo at its moment, and is ready only when both are true', async () => {
+  withScene();
+  const open = vi.spyOn(window, 'open').mockImplementation((url) => (url === '/fitness' ? {} : null));
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Set the scene: The family race' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Set “The family race”?' });
+  expect(dialog.textContent).toMatch(/Gone: everything/);
+  expect(open).not.toHaveBeenCalled();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Set the scene' }));
+  await tick(100);
+  expect(open.mock.calls.map(([url]) => url)).toEqual(['/fitness', '/app/bank/robin']);
+  expect(posts()).toEqual([[`${PATH}/start`, { moment: race.moment }, 'POST']]);
+  expect(screen.getByTestId('address').textContent).toBe('/admin/director?start=one&scene=family-race');
+  expect(sceneRow().getByText(/is being put at/)).toBeTruthy();
+  expect(sceneRow().queryByRole('button', { name: 'Begin' })).toBeNull();
+
+  server.status = { current: race.moment, last: ready, take: null };
+  await tick(2100);
+  expect(sceneRow().getByRole('status').textContent).toBe('Ready');
+  expect(sceneRow().getByText(/held back some windows/)).toBeTruthy();
+  expect(sceneRow().getByRole('link', { name: 'Open Robin\'s tablet' })).toHaveAttribute('href', '/app/bank/robin');
+  expect(document.activeElement.textContent).toBe('The family race');
+  expect(screen.getByTestId('address').textContent).toBe('/admin/director?scene=family-race');
+  open.mockRestore();
+});
+
+it('is not ready while a device is not listened to, or once it was played', async () => {
+  server.status = { current: race.moment, last: ready, take: null };
+  withScene({ devices: [{ id: 'tv', name: 'Living-room TV', connected: false }] });
+  show({ at: '/admin/director?scene=family-race' });
+  expect((await screen.findByText('Not ready yet')).textContent).toBeTruthy();
+  expect(sceneRow().getByText(/Nothing listens yet to: Living-room TV/)).toBeTruthy();
+  expect(button('Begin')).toBeDisabled();
+  cleanup();
+  withScene({ played: true });
+  show({ at: '/admin/director?scene=family-race' });
+  expect(await screen.findByText(/was played already/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Begin' })).toBeNull();
+  fireEvent.click(button('Again from the top'));
+  expect(await screen.findByRole('dialog', { name: 'Set “The family race”?' })).toBeTruthy();
+});
+
+it('plays the steps one press at a time, to the end or until it is stopped', async () => {
+  server.status = { current: race.moment, last: ready, take: null };
+  withScene();
+  show({ at: '/admin/director?scene=family-race' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Begin' }));
+  expect(await sceneRow().findByText('They sit down.')).toBeTruthy();
+  fireEvent.click(button('Next: They get on'));
+  expect(await sceneRow().findByText('Step 2 of 2')).toBeTruthy();
+  fireEvent.click(button('Next: They race'));
+  expect(await sceneRow().findByText('Somebody won.')).toBeTruthy();
+  expect(posts().map(([path, body]) => [path.split('/').pop(), body.scene ?? body.cue])).toEqual([['run', 'family-race'], ['next', 0], ['next', 1]]);
+  expect(button('Again from the top')).toBeTruthy();
+  fireEvent.click(button('Stop'));
+  expect(await sceneRow().findByText(/was played already/)).toBeTruthy();
+});
+
+it('cannot be put at another moment during a film take, and says what the take does not show', async () => {
+  server.status = { current: 'ordinary-day', last: null, take: { state: 'recording', open: true } };
+  withScene();
+  show();
+  expect(await screen.findByRole('button', { name: 'Set the scene: The family race' })).toBeDisabled();
+  expect(screen.getByText(/its own collector only/)).toBeTruthy();
 });

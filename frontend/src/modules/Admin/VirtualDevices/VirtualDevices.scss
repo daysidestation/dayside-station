@@ -38,6 +38,17 @@
   border-top: 1px solid var(--ds-border);
 }
 
+.vd-cue {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--ds-space-md);
+  padding-bottom: var(--ds-space-md);
+
+  p { margin: 0; font-size: 18px; line-height: 1.4; max-width: 62ch; }
+  small { display: block; color: var(--ds-text-mid); font-size: 14px; }
+  &__next.ds-touch { justify-self: start; min-height: 52px; padding-inline: var(--ds-space-lg); font-size: 17px; }
+}
+
 .vd-places { display: flex; flex-wrap: wrap; gap: var(--ds-space-sm); }
 .vd-place { display: grid; gap: var(--ds-space-md); }
 
@@ -49,6 +60,7 @@
 
 .vd-device {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--ds-space-sm);
   padding: var(--ds-space-md) var(--ds-space-lg);
@@ -62,6 +74,9 @@
   &__head p { color: var(--ds-text-mid); font-size: 14px; font-variant-numeric: tabular-nums; }
 }
 
+// Plain buttons share a row. Anything with a field has its own.
+.vd-actions { display: flex; flex-wrap: wrap; gap: var(--ds-space-sm); > * { min-width: 0; max-width: 100%; } }
+.vd-actions > .vd-action:has(input, select), .vd-actions > .vd-choices, .vd-actions > .vd-keyboard { flex: 1 1 100%; }
 .vd-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-sm) var(--ds-space-md); }
 .vd-choices { display: flex; flex-wrap: wrap; gap: var(--ds-space-sm); }
 .vd-field.ds-select { flex: 1 1 160px; min-width: 0; min-height: 44px; font-size: 16px; }

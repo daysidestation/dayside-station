@@ -12,12 +12,13 @@ import { createLearnerActions } from '../../../__capabilities/device-dispatch/se
 import { createTriggerApiRouter } from '../../../__capabilities/device-dispatch/server/composition/triggerApi.mjs';
 import { FitnessIdentityChannel } from '../../../__app_modules/wellness/fitness/server/adapters/eventbus/FitnessIdentityChannel.mjs';
 import { createIdentityRelay } from '../../../__app_modules/wellness/fitness/server/application/identityRelay.mjs';
+import { EmergencyLockdownService } from '../../../__app_modules/wellness/fitness/server/application/services/EmergencyLockdownService.mjs';
 import { configFor, demoFile, demoSettings, quiet, virtualHouse } from './virtualHouse.mjs';
 
 const noLog = { append: async () => {}, record: async () => {} };
 const errors = [];
 const logger = { ...quiet, error: (event, data) => errors.push([event, data]), child: () => logger };
-let house; let trigger; let calls; let relays;
+let house; let trigger; let calls; let relays; let identity;
 
 beforeEach(async () => {
   errors.length = 0;
@@ -50,7 +51,8 @@ beforeEach(async () => {
     createNfcTapIngress({ eventBus, topics: ['omr'], triggerDispatchService: trigger.triggerDispatchService, readerLocations: readers, logger: quiet }),
   ];
   const profiles = configFor(demoSettings()).getAllUserProfiles();
-  createIdentityRelay({
+  // Wired as the gym is where there is no Home Assistant, which this layer refuses.
+  identity = createIdentityRelay({
     identityChannel: new FitnessIdentityChannel({ eventBus }), userService: { getAllProfiles: () => profiles },
     loadFitnessConfig: () => house.settings.fitness, logger: quiet,
   });
@@ -123,4 +125,16 @@ it('a disconnected reader reads nothing', async () => {
   }
   await settle();
   expect([calls.food, calls.people]).toEqual([[], []]);
+});
+
+it('cannot lock the gym, however often a finger nobody knows touches the reader', async () => {
+  const signs = [];
+  for (const topic of ['fitness.emergency.ceremony', 'fitness.emergency.locked']) house.eventBus.subscribe(topic, () => signs.push(topic));
+  for (let touch = 0; touch < 6; touch += 1) run('fingerprint-reader', 'touch', { person: 'nobody' });
+  await settle();
+  // The question is asked once, on the gym's own screen, and goes away by itself.
+  expect(signs).toEqual(['fitness.emergency.ceremony']);
+  const gym = new EmergencyLockdownService({ access: { consumeCommitAuthorization: () => ({ userId: identity.consumeArmedCommit()?.userId ?? 'olive' }) }, logger: quiet });
+  expect(await gym.commit('home')).toEqual({ kind: 'unavailable' });
+  expect(await gym.current()).toEqual({ locked: false });
 });

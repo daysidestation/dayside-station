@@ -17,7 +17,7 @@ const ride = { device: 'bike-spinach-cycle', action: 'pedal', values: { rpm: 80 
 
 it('answers an administrator with the grants as declared, and nobody else', async () => {
   const spies = ['state', 'run', 'stop', 'setFault'].map((name) => vi.spyOn(house.hardware, name));
-  const area = await backendArea({ paths: [at], count: 5, mount: (app) => { app.use(at, house.createRouter({ checkAuthority: allowed })); } });
+  const area = await backendArea({ paths: [at], count: 6, mount: (app) => { app.use(at, house.createRouter({ checkAuthority: allowed })); } });
   await area.guard('admin.virtual-devices.read', (client) => client.get(`${at}/state`), { account: 'admin', spies: [spies[0]], without: ['admin.virtual-devices.write'] });
   await area.guard('admin.virtual-devices.write', (client) => client.post(`${at}/run`).send(ride), { account: 'admin', spies: [spies[1]], without: ['admin.virtual-devices.read'] });
   const post = (path, value, status = 200) => area.allowed('admin', 'post', `${at}/${path}`, { build: body(value), status });
@@ -32,6 +32,11 @@ it('answers an administrator with the grants as declared, and nobody else', asyn
   await post('fault', { device: ride.device, fault: 'stale' });
   await post('fault', { device: ride.device, fault: 'on fire' }, 400);
   await post('fault', { device: 'nothing', fault: 'stale' }, 404);
+  await post('run', { scene: 'nothing' }, 404);
+  const { running } = (await post('run', { scene: 'family-race' })).body;
+  const { id: scene } = running.find((each) => each.scene === 'family-race');
+  expect((await post('next', { run: scene, cue: 0 })).body.running).toContainEqual(expect.objectContaining({ scene: 'family-race', cue: 1 }));
+  await post('next', { run: 'run-99', cue: 0 }, 404);
   await area.allowed('admin', 'get', `${at}/state`);
   expect((await post('stop', {})).body).toMatchObject({ running: [] });
   area.complete();
@@ -42,7 +47,7 @@ it('asks the stored account itself, like the Director', async () => {
   const recheck = createAdminRecheck({ roles, sessions: { isActive: () => true }, accounts: { getAccount: async () => ({ roles: ['member'] }) } });
   const as = (who) => request(express().use(express.json(), (req, _res, next) => { Object.assign(req, who); next(); }, house.createRouter({ checkAuthority: recheck })));
   for (const [who, status] of [[{ user: { sub: 'popeye' } }, 403], [{ roles: [] }, 401]]) {
-    for (const call of [as(who).get('/state'), as(who).post('/run').send(ride), as(who).post('/stop'), as(who).post('/fault').send({ device: ride.device })]) await call.expect(status);
+    for (const call of [as(who).get('/state'), as(who).post('/run').send(ride), as(who).post('/next').send({ run: 'run-1', cue: 0 }), as(who).post('/stop'), as(who).post('/fault').send({ device: ride.device })]) await call.expect(status);
   }
   expect(house.heard).toEqual([]);
   await as({ roles: ['sysadmin'] }).get('/state').expect(200);

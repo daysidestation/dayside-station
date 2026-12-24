@@ -2721,6 +2721,24 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   };
   const mqtt = parseUrl(mqttUrl);
 
+  const displayNameOf = id => configService.getUserProfile(id)?.display_name ?? id;
+  // The demo household's virtual devices. Null everywhere else, and then the
+  // adapters below connect to the household's broker and printers as they always do.
+  const virtualHardware = createVirtualHardware({
+    dataDir: configService.getDataDir(), configService, householdId, eventBus, busListens: () => !socketAccess,
+    nameOf: displayNameOf,
+    // Read when somebody looks, long after the trigger settings below are loaded.
+    cards: () => ({ readers: nfcReaderLocations, ...triggerConfig.nfc }),
+    school: () => schoolLifecycle.virtualConsole ?? null,
+    screens: () => ({
+      stateOf: (id) => sessionControlService.getSnapshot(id),
+      steer: (id, action, value) => sessionControlService.transport(id, { action, value, commandId: crypto.randomUUID(), origin: { kind: 'device', id: 'virtual-remote' } })
+        .catch((error) => rootLogger.warn('virtual_hardware.remote_failed', { screen: id, action, error: error.message })),
+    }),
+    logger: rootLogger.child({ module: 'virtual-hardware' }),
+  });
+  server?.once?.('close', () => virtualHardware?.close());
+
   // Build thermal printer registry from adapters.yml (multi-printer support)
   const hardwareLogger = rootLogger.child({ module: 'hardware' });
   const adaptersConfig = configService.getAllAdapterConfigs() || {};
@@ -2745,7 +2763,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       hardwareLogger.warn('thermalPrinter.skipNoHost', { name });
       continue;
     }
-    const adapter = new ThermalPrinterAdapter(
+    const adapter = virtualHardware?.receiptPrinter ?? new ThermalPrinterAdapter(
       {
         host: cfg.host,
         port: cfg.port || 9100,
@@ -2807,17 +2825,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     }
     server?.once?.('close', () => { for (const inputs of householdInputs.values()) inputs.close(); });
   }
-  const displayNameOf = id => configService.getUserProfile(id)?.display_name ?? id;
-  // The demo household's virtual devices. Null everywhere else, and then the
-  // adapters below connect to the household's broker as they always do.
-  const virtualHardware = createVirtualHardware({
-    dataDir: configService.getDataDir(), configService, householdId, eventBus, busListens: () => !socketAccess,
-    nameOf: displayNameOf,
-    // Read when somebody looks, long after the trigger settings below are loaded.
-    cards: () => ({ readers: nfcReaderLocations, ...triggerConfig.nfc }),
-    logger: rootLogger.child({ module: 'virtual-hardware' }),
-  });
-  server?.once?.('close', () => virtualHardware?.close());
   const hardwareAdapters = createHardwareAdapters({
     mqtt: {
       connect: virtualHardware?.mqttConnect,
@@ -3810,7 +3817,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // one repository and one resolver.
   const books = createBooksModule({ configService, logger: rootLogger });
 
-  const { schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ installedSchool, learning, getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: grantSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
+  const { schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ installedSchool, learning, getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: grantSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, virtualReceiptPrinter: virtualHardware?.receiptPrinter ?? null, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
   // A week of each learner's school work (books, lessons, printed pages, card
   // ladder, piano lessons, sentence ladder) for weekly review's TV cards. Null
   // when School is not wired.
@@ -4586,6 +4593,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     configService,
     householdId,
     haGateway: homeAutomationAdapters.haGateway,
+    stateGateway: virtualHardware?.cameraState,
     logger: rootLogger.child({ module: 'camera' }),
   });
 

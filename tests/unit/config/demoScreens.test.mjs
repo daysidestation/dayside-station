@@ -135,7 +135,7 @@ describe('demo screens', () => {
     expect(fs.existsSync(empty)).toBe(false);
   });
 
-  it('puts every panel to use except the two that need something else', async () => {
+  it('puts every panel to use', async () => {
     const used = new Set();
     for (const id of IDS) {
       const { screen } = await service.getScreen(id);
@@ -152,8 +152,7 @@ describe('demo screens', () => {
       used.add(app);
     }
     const known = [...fs.readFileSync(WIDGETS, 'utf8').matchAll(/registry\.register\('([^']+)'/g)].map((match) => match[1]);
-    // The camera panel opens only when a camera reports something.
-    expect(known.filter((name) => !used.has(name))).toEqual(['camera']);
+    expect(known.filter((name) => !used.has(name))).toEqual([]);
   });
 
   it('has something for each panel to show', async () => {
