@@ -9,14 +9,7 @@ set -e
 cd /usr/src/app
 
 if [ -z "$(ls -A data 2>/dev/null)" ]; then
-    VALUES="$(mktemp)"
-    {
-        echo "HOUSEHOLD_NAME=${DEMO_HOUSEHOLD_NAME:-The Oyl House}"
-        echo "TIMEZONE=${DEMO_TIMEZONE:-America/New_York}"
-        echo "PUBLIC_HOST=${DEMO_PUBLIC_HOST:-localhost}"
-        echo "LAN_HOST=${DEMO_LAN_HOST:-localhost:3111}"
-    } > "$VALUES"
-    bash tools/config/render-examples.sh demo-household data "$VALUES"
+    bash tools/config/demo/render.sh demo-household data
 elif [ ! -f data/demo-seed.marker ]; then
     echo "[Demo] The data folder holds a household that is not the demo. Not starting." >&2
     exit 1
@@ -24,28 +17,36 @@ fi
 mkdir -p media
 chown -R node:node data media
 
-generate() {
-    su-exec node node --no-warnings tools/config/seed-demo-activity.mjs --data-dir data --media-dir media "$@" \
-        || echo "[Demo] Some of today's activity could not be written. See the error above." >&2
+# Which process is which, so that a retake can stop them. Kept in the container, not in the data.
+export DEMO_RUN_DIR=/tmp/demo-run
+mkdir -p "$DEMO_RUN_DIR"
+chown node:node "$DEMO_RUN_DIR"
+
+# If the container stopped in the middle of a retake, this finishes it.
+demo-moment finish
+
+refresh() {
+    demo-moment refresh "$@" || echo "[Demo] Some of today's activity could not be written. See the error above." >&2
 }
 
-generate
-while sleep 900; do generate --server-running; done &
+refresh
+while sleep 900; do refresh --server-running; done &
 keep_running() {
     while true; do
-        su-exec node node --no-warnings "$1" data || true
+        su-exec node sh tools/docker/demo-bin/helper "$1" || true
         sleep 10
     done
 }
 # Visitors have no fingerprint reader, so this touches one for them at the bank.
-keep_running tools/config/demo-finger-reader.mjs &
+keep_running demo-finger-reader.mjs &
 # Vouchers and agendas are printed; this printer takes every job.
-keep_running tools/config/demo-receipt-printer.mjs &
+keep_running demo-receipt-printer.mjs &
 # The front door and the harbor, drawn for the time of day.
-keep_running tools/config/demo-cameras.mjs &
+keep_running demo-cameras.mjs &
 # Life triage answers mail and to-dos; this is the mailbox and the list.
-keep_running tools/config/demo-mail-and-todos.mjs &
+keep_running demo-mail-and-todos.mjs &
 # The Feed Reader reads from a FreshRSS server. This is a small one of our own.
-keep_running tools/config/demo-feed-server.mjs &
+keep_running demo-feed-server.mjs &
 
-exec /usr/src/app/entrypoint.sh
+# The server is started through demo-bin/node, which first moves a prepared retake in.
+PATH="/usr/src/app/tools/docker/demo-bin:$PATH" exec /usr/src/app/entrypoint.sh

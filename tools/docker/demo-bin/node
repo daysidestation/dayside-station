@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stands in front of node in the demo container, on the server's PATH only.
+#
+# The supervisor starts the server as "node index.js". No server runs at that
+# moment, so a household that a retake prepared is moved in first. If that is
+# not finished, the server does not start: the supervisor tries again.
+app="$(cd "$(dirname "$0")/../../.." && pwd)"
+PATH="$(printf %s "$PATH" | sed "s|$app/tools/docker/demo-bin:||g")"
+export PATH
+if [ "$1" = index.js ]; then
+    if [ -e "$app/data/.demo-retake/swap.json" ]; then
+        (cd "$app" && node --no-warnings tools/config/demo-moments.mjs finish) || exit 1
+    fi
+    echo $$ > "$DEMO_RUN_DIR/server.pid"
+fi
+exec node "$@"

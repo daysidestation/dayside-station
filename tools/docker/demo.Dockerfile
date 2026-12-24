@@ -17,7 +17,9 @@ COPY --chown=node:node tools/config/ ./tools/config/
 COPY --chown=node:node __docs/configuration/demo/data/ ./demo-household/
 COPY --chown=node:node __docs/configuration/demo/content/ ./__docs/configuration/demo/content/
 COPY tools/docker/demo-entrypoint.sh /usr/src/app/
-RUN chmod +x /usr/src/app/demo-entrypoint.sh
+COPY tools/docker/demo-bin/ ./tools/docker/demo-bin/
+RUN chmod +x /usr/src/app/demo-entrypoint.sh tools/docker/demo-bin/* \
+  && ln -s /usr/src/app/tools/docker/demo-bin/demo-moment /usr/local/bin/demo-moment
 
 # The first start also draws the pictures and films and writes four weeks of
 # activity, which can take several minutes on a slow or busy machine.

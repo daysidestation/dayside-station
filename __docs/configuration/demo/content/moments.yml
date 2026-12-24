@@ -1,0 +1,64 @@
+# The moments a retake can start from. See "Do it again" in the demo README.
+#
+# id: what you type. It never changes.
+# who: the username of the person it is about.
+# open: the page to open once the demo is back.
+# next: what to do there.
+# start: what the household looks like at that moment.
+#   new-household    the people have moved in, and almost nothing has happened yet
+#   established      the ordinary demo: weeks of family life up to this minute
+#   ride, piano, quiz, episode, jobs
+#                    the ordinary demo, checked to be at that point of the story
+# needs: programs that have to be installed. Without them the moment is refused.
+
+- id: new-household
+  title: A family that has just moved in
+  who: olive
+  open: /admin
+  next: Show the first things a new household sets up.
+  start: new-household
+
+- id: ordinary-day
+  title: An ordinary day with the family
+  who: olive
+  open: /home
+  next: Look around. Today is filled in up to this minute.
+  start: established
+
+- id: popeye-one-ride-short
+  title: Popeye is one ride short
+  who: popeye
+  open: /fitness
+  next: Start a ride on the Spinach Cycle and finish it. It is his third this week, which makes his goal.
+  start: ride
+
+- id: piano-passage-unfinished
+  title: The piano passage left unfinished
+  who: mickey
+  open: /piano
+  next: Open the Minuet in G and choose Learn. The third passage is half learned and comes next.
+  start: piano
+
+- id: quiz-sent-back
+  title: A quiz came back
+  who: robin-hood
+  open: /app/school
+  next: Type Robin Hood's code and try the missed questions again.
+  start: quiz
+
+- id: episode-paused
+  title: The episode paused half way
+  who: mickey
+  open: /screen/living-room
+  next: Choose Slow Seasons. Summer goes on from where it stopped, and Autumn is next.
+  start: episode
+  needs: [ffmpeg]
+
+- id: saturday-jobs
+  title: Saturday jobs
+  who: olive
+  open: /admin/economy/corrections
+  next: >-
+    Under Agendas, Saturday Jobs says whose turn the kitchen floor is. Prepare 2 silver
+    for them with "Kitchen floor" as the reason, then approve it.
+  start: jobs
