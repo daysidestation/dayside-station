@@ -1014,6 +1014,15 @@ describe('destination labels answer the pick-up', () => {
     });
   });
 
+  it('keeps the piece in hand recognizable when its artwork is not installed', async () => {
+    const { container, rerender } = render(makeElement());
+    await playChord(rerender, notesFor('e2'));
+    await playChord(rerender, notesFor('e2'));
+    const inHand = container.querySelector('.piano-chess__hand-piece');
+    fireEvent.error(inHand);
+    expect(decodeURIComponent(inHand.getAttribute('src'))).toContain('♟');
+  });
+
   it('stays dark when the config turns the labels off — pick-up and all', async () => {
     fetchChessConfig.mockResolvedValue({ feedback: { show_destination_labels: false } });
     const { container, rerender } = render(makeElement());
