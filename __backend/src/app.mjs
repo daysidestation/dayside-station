@@ -799,7 +799,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
     // Asked at each decision, long after device trust below is built.
     deviceUnlocks: ({ deviceId, username }) => configService.getDeviceConfig?.(deviceId)?.owner === username
-      && deviceTrustModule.hasActiveKey(deviceId, 'biometric'),
+      && deviceTrustModule.hasActiveKey(deviceId, 'unlock'),
   }) : null;
 
   if (scopedAuthRuntime) registerHttpPolicy?.({

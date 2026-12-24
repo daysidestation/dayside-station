@@ -30,14 +30,17 @@ Being signed in as the owner does not open Admin. With [IAM](../iam/README.md) e
 house asks for it, also want the owner to unlock the phone: a finger, or the phone's own screen lock. No password.
 
 1. The page asks `POST /api/v1/auth/device-unlock` and gets a challenge for its own session.
-2. The phone signs it with the key its lock protects ([device trust](../device-trust/README.md), context `admin:unlock`).
+2. The phone signs it with its `unlock` key ([device trust](../device-trust/README.md)), which opens Admin and nothing
+   else. Anyone who knows the phone's PIN can do this, so the PIN protects Admin too.
 3. The page sends the signature as `proof`. That session is unlocked for 15 minutes, and for changes to roles,
    permissions, invitations and exports for 5.
 
 Revoking the phone's key locks Admin again at once. A `409 no_device_lock` means the session is not on an owned device
 with a confirmed key; the page then offers a passkey or a code.
 
-Not finished: the phone app cannot sign this challenge yet, and its prompt accepts a finger but not the screen lock.
+Confirm the phone's `unlock` key before IAM is enforced, while Admin still opens without it.
+
+Not finished: the phone app has no `unlock` key yet and cannot sign this challenge.
 
 ## Ending it
 

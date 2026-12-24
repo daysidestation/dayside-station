@@ -44,7 +44,7 @@ export class VerifyDeviceProof {
    * @param {string} input.subject - the request, tap, notification or challenge id
    * @param {{decision?: string, terms?: unknown, message?: string}|null} [input.decision]
    * @param {{keyId: string, nonceId: string, signedAt: string, signature: string}|null} input.proof
-   * @param {'device'|'biometric'} [input.needs]
+   * @param {'device'|'biometric'|'unlock'} [input.needs]
    */
   async execute({ deviceId, context, subject, decision = null, proof, needs = 'device' }) {
     const outcome = await this.#check({ deviceId, context, subject, decision, proof, needs });
@@ -68,7 +68,8 @@ export class VerifyDeviceProof {
       return { ok: false, code: elsewhere ? 'KEY_WRONG_DEVICE' : 'KEY_UNKNOWN' };
     }
     if (!key.active) return { ok: false, code: 'KEY_NOT_ACTIVE' };
-    if (!key.satisfies(needs)) return { ok: false, code: 'KEY_PURPOSE' };
+    // Admin's lock and its key belong to each other, whatever the caller asked for.
+    if (!key.satisfies(needs) || (context === 'admin:unlock') !== (key.purpose === 'unlock')) return { ok: false, code: 'KEY_PURPOSE' };
 
     const nowMs = this.#clock.nowMs();
     const consumed = this.#challenges.consume(proof.nonceId);

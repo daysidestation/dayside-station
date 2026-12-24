@@ -16,13 +16,13 @@
  *
  * @typedef {(input: {deviceId: string, context: string, subject: string,
  *   decision?: {decision?: string, terms?: unknown, message?: string}|null,
- *   proof: DeviceProof|null, needs?: 'device'|'biometric'})
+ *   proof: DeviceProof|null, needs?: 'device'|'biometric'|'unlock'})
  *   => Promise<{ok: true, actor: DeviceActor}|{ok: false, code: string}>} VerifyProof
  *
  * @typedef {(input: {deviceId: string, context: string, subject?: string|null, ttlMs?: number})
  *   => {ok: true, challenge: {id: string, nonce: string, expiresAt: string}}|{ok: false, code: string}} IssueProofChallenge
  *
- * @typedef {(deviceId: string, needs?: 'device'|'biometric') => Promise<boolean>} HasActiveKey
+ * @typedef {(deviceId: string, needs?: 'device'|'biometric'|'unlock') => Promise<boolean>} HasActiveKey
  *
  * @module device-trust/application/contracts/deviceProof
  */

@@ -44,10 +44,10 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   let now = Date.now();
   let lock = true;
   const deviceProofs = {
-    hasActiveKey: async (id, needs) => lock && id === 'phone' && needs === 'biometric',
+    hasActiveKey: async (id, needs) => lock && id === 'phone' && needs === 'unlock',
     issueChallenge: ({ subject }) => ({ ok: true, challenge: { id: 'c-' + subject, nonce: 'n', expiresAt: 'soon' } }),
     verifyProof: async ({ deviceId, context, subject, proof, needs }) => (deviceId === 'phone' && context === 'admin:unlock'
-      && needs === 'biometric' && proof.nonceId === 'c-' + subject && proof.signature === 'finger'
+      && needs === 'unlock' && proof.nonceId === 'c-' + subject && proof.signature === 'finger'
       ? { ok: true, actor: { userId: 'sam' } } : { ok: false, code: 'SIGNATURE_INVALID' }),
   };
   const browserCutover = {
@@ -58,7 +58,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
     const scopedAuth = createScopedAuthRuntime({
       configService: { getAllHouseholdIds: () => ['home'], householdExists: id => id === 'home' },
       dataService, enabledHouseholds: ['home'], logger: {}, browserCutover, clock: () => now,
-      deviceUnlocks: ({ deviceId, username }) => username === 'sam' && deviceProofs.hasActiveKey(deviceId, 'biometric'),
+      deviceUnlocks: ({ deviceId, username }) => username === 'sam' && deviceProofs.hasActiveKey(deviceId, 'unlock'),
     });
     const { sessionStore } = scopedAuth;
     const app = express();

@@ -115,7 +115,7 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
     const identity = verified(req);
     const deviceId = identity?.session.deviceId;
     if (!identity || req.get('authorization')) return unauthorized(res);
-    if (!deviceId || !deviceProofs || !await deviceProofs.hasActiveKey(deviceId, 'biometric')) {
+    if (!deviceId || !deviceProofs || !await deviceProofs.hasActiveKey(deviceId, 'unlock')) {
       return res.status(409).json({ code: 'no_device_lock' });
     }
     const about = { deviceId, context: 'admin:unlock', subject: identity.session.id };
@@ -124,7 +124,7 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
       const issued = deviceProofs.issueChallenge(about);
       return issued.ok ? res.json({ ...about, challenge: issued.challenge }) : unavailable(res);
     }
-    const verdict = await deviceProofs.verifyProof({ ...about, proof, needs: 'biometric' });
+    const verdict = await deviceProofs.verifyProof({ ...about, proof, needs: 'unlock' });
     const user = authService.factorAccount(req.householdId, { accountId: identity.actor.id });
     if (!verdict.ok || !user || verdict.actor.userId !== user.username) return res.status(403).json({ code: 'not_unlocked' });
     return newSession(req, res, { ...user, authMethod: 'device-unlock', replaceSid: identity.session.id }, false);
