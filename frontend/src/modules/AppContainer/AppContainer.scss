@@ -1,6 +1,23 @@
 // AppContainer styles
 // Art app styles removed — display content now handled by __app_modules/Displayer/
 
+// An app on a page of its own (/app/<id>): the window is its screen. A longer app scrolls inside.
+.app-container-page {
+  height: 100vh;
+  height: 100dvh;
+  overflow: auto;
+
+  // An app that has only something to say, such as a failed switch-off, says it in the middle.
+  > .ds-state {
+    box-sizing: border-box;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0;
+    text-align: center;
+  }
+}
+
 // An address that names no app: words in place of the app.
 .app-container-missing {
   display: grid;

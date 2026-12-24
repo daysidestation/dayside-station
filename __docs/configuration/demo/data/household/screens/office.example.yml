@@ -44,6 +44,7 @@ layout:
       gap: 1rem
       children:
         - widget: clock
+          shrink: 0
         - widget: calendar
           grow: 1
         - widget: entropy

@@ -12,7 +12,7 @@
 #     the demo goes without this piece.
 #   todayTakes: how many takes today holds. With `todayIsHard` none comes out clean, so the next lesson
 #     stays the same all day.
-# recordings: takes in the Studio. `unevenness` is how far the timing wanders (0 is a metronome).
+# recordings: takes in the Studio, of a piece or a tune. `unevenness` is how far the timing wanders (0 is a metronome).
 # games: board games at the piano over four weeks, the last one this evening. `wins` is the chance of
 #   winning one.
 
@@ -93,6 +93,11 @@ recordings:
   - { who: beginner, piece: hot-cross-buns, when: 5 days ago, unevenness: 0.2, favorite: true }
   - { who: visitor, piece: rainy-window-waltz, when: 18 days ago, unevenness: 0.03, favorite: false }
   - { who: main, piece: minuet-in-g, when: today, unevenness: 0.08, favorite: false }
+  - { who: parent, piece: washing-line, when: 5 days ago, unevenness: 0.04, favorite: true }
+  - { who: parent, piece: greensleeves, when: 4 days ago, unevenness: 0.06, favorite: true }
+  - { who: parent, piece: new-world-largo, when: 10 days ago, unevenness: 0.05, favorite: false }
+  - { who: parent, piece: soup-on-sunday, when: 12 days ago, unevenness: 0.09, favorite: false }
+  - { who: second, piece: the-long-way-home, when: 7 days ago, unevenness: 0.06, favorite: true }
 
 games:
   - game: checkers

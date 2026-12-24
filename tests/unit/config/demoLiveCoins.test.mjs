@@ -62,7 +62,7 @@ async function boot(home) {
   startEconomyPayouts({ payoutService, config: economyApi.configProjection, scheduler: { registerTask: (_key, _cron, run) => { hourly = run; } }, logger: { ...quiet, warn: log, error: log } });
   const { ledger } = economyApi.market;
   return {
-    ledger, failures,
+    ledger, failures, market: economyApi.market,
     /** One hourly payout. School judges past days in the background, so this waits for that and pays again. */
     async hour() {
       await hourly();
@@ -117,6 +117,60 @@ describe('a household that was just made', () => {
   }, 120_000);
 });
 
+/** Everything that moved coins in or out of one person's purse, by kind of entry. */
+const movesOf = (ledger, person) => Map.groupBy(ledger.transactions().filter((txn) => txn.lines.some((line) => line.account.startsWith(`acct:${person}:wallet:`))), (txn) => txn.type);
+
+describe('what the children did with their coins', () => {
+  it.each([
+    ['a Monday', '2026-12-28'], ['a Tuesday', TODAY], ['a Wednesday', '2026-12-23'], ['a Thursday', '2026-12-24'],
+    ['a Friday', '2027-01-15'], ['a Saturday', '2026-12-26'], ['a Sunday', '2027-01-03'],
+  ])('is there to see on %s, and adds up', async (_name, day) => {
+    const { home } = seedAt('12:00', day);
+    const { ledger, market } = await boot(home);
+    for (const child of CHILDREN) {
+      const moves = movesOf(ledger, child);
+      const bought = new Set((moves.get('purchase') ?? []).map((txn) => txn.links.offer));
+      expect([...bought], child).toContain('game-time-20');
+      expect([...bought].some((offer) => offer !== 'game-time-20'), `${child} bought a treat`).toBe(true);
+      expect(moves.get('transfer')?.some((txn) => txn.links.from === child), `${child} gave something`).toBe(true);
+
+      const bank = await market.bank.forPerson(child);
+      expect(bank.deposits.length, `${child} has a jar`).toBeGreaterThan(0);
+      for (const jar of bank.deposits) expect(jar.balance).toBeCloseTo(jar.principal + jar.interestPaid, 6);
+      for (const amount of Object.values(bank.exact)) expect(amount).toBeGreaterThanOrEqual(0);
+      // The bank's page lists the last thirty entries: spending is among them, whatever day it is.
+      const spent = bank.history.slice(0, 30).filter((row) => ['purchase', 'transfer', 'trade', 'deposit-open'].includes(row.type) && Object.values(row.amounts).some((delta) => delta < 0));
+      expect(spent.length, `${child} spent lately`).toBeGreaterThan(1);
+    }
+    const owned = CHILDREN.flatMap((child) => market.savings.positionsFor(child));
+    expect(new Set(owned.map((position) => position.owner)).size).toBeGreaterThan(1);
+    for (const position of owned) {
+      expect(position.stale).toBe(false);
+      expect(ledger.balance(`position:${position.id}:gold`)).toBeCloseTo(position.costBasis, 6);
+    }
+    expect(ledger.integrity()).toEqual([]);
+  }, 120_000);
+
+  it('grows in the jars once a week, whoever pays it', async () => {
+    const { home, now } = seedAt('12:00', '2026-12-23');
+    for (const days of [0, 3, 5, 9, 12]) {
+      const later = new Date(Number(now) + days * 24 * HOUR);
+      vi.setSystemTime(later);
+      const app = await boot(home);
+      await app.market.jobs.sweep(); // the app's own round
+      runGenerator({ dataDir: home.dataDir }, later, ['--server-running']);
+      const again = await boot(home);
+      await again.market.jobs.sweep();
+      for (const jar of Object.values(again.market.savings.accounts()).filter(({ kind }) => kind === 'deposit')) {
+        const paid = again.ledger.transactions().filter((txn) => txn.type === 'interest' && txn.links.deposit === jar.id).map((txn) => txn.links.period);
+        const weeks = Math.min(4, Math.floor((Number(later) - Date.parse(jar.openedAt)) / (7 * 24 * HOUR)));
+        expect(paid, `${jar.id} after ${days} days`).toEqual(Array.from({ length: weeks }, (_, index) => index + 1));
+      }
+      expect(again.ledger.integrity()).toEqual([]);
+    }
+  }, 300_000);
+});
+
 it('over the next days, with restarts, nothing is ever paid twice', async () => {
   const { home, now } = seedAt('17:00', '2026-12-26'); // a Saturday
   let app = await boot(home);
@@ -127,7 +181,7 @@ it('over the next days, with restarts, nothing is ever paid twice', async () => 
   for (const [hours, restart] of [[8, false], [24, true], [40, false], [48, true], [72, false]]) {
     const later = new Date(Number(now) + hours * HOUR);
     vi.setSystemTime(later);
-    runGenerator(home, later, restart ? [] : ['--server-running']);
+    runGenerator({ dataDir: home.dataDir }, later, restart ? [] : ['--server-running']);
     if (restart) app = await boot(home);
     const before = app.amounts();
     await app.hour();
