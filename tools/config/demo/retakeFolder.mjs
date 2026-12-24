@@ -9,20 +9,21 @@
  *   .demo-retake/<id>/retake.json   says that a retake made this folder
  *   .demo-retake/<id>/new/          the prepared household, until it is moved in
  *   .demo-retake/<id>/old/          the household it replaced
+ *   .demo-retake/last-start.json    how the last start went (demoStart.mjs)
  */
-import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import yaml from 'js-yaml';
 import { DEMO_ID_FILE, demoHouseholdId } from '../../../__backend/src/0_system/config/demoHousehold.mjs';
+import { DEMO_ROOM as ROOM } from '../../../__backend/src/0_system/utils/demoStart.mjs';
 import { syncDirectory, writeBinaryAtomic } from '../../../__backend/src/0_system/utils/FileIO.mjs';
 import { acquireExclusiveFileLock } from '../../../__backend/src/0_system/utils/exclusiveFileLock.mjs';
+import { commandOf } from '../../../__backend/src/0_system/utils/processCommand.mjs';
 
 const MARKER = 'demo-seed.marker';
 const MARKER_TEXT = 'dayside-demo-seed-v1\n';
-const ROOM = '.demo-retake';
 const SEED_LOCK = 'demo-seed.lock';
 export const REFRESH_LOCK = 'refresh.lock';
 /** The same in every demo household, or in use while one is exchanged. */
@@ -89,11 +90,6 @@ export async function holdLock(file, waitMs = 0) {
 }
 
 // ---- programs of the demo -------------------------------------------------
-
-function commandOf(pid) {
-  if (!fs.existsSync('/proc/self/cmdline')) return spawnSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim();
-  try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' ').trim(); } catch { return ''; }
-}
 
 /** The process a pid file names, if it still is the program we think it is. */
 export function runningProgram(pidFile, words) {

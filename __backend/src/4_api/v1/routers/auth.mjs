@@ -12,11 +12,11 @@ const CLAIM_ERRORS = Object.freeze({
   administrator_required: 403, store_unreadable: 503,
 });
 
-export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles = {}, scopedAuth = null, sessionStore = null, logger = console }) {
+export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles = {}, scopedAuth = null, sessionStore = null, demo = false, logger = console }) {
   if (scopedAuth) {
-    const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, logger });
+    const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, demo, logger });
     if (!scopedAuth.enabledFor) return scoped;
-    const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles, sessionStore, logger });
+    const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles, sessionStore, demo, logger });
     return express.Router().use(markRouterChoice((req, res, next) => (scopedAuth.enabledFor(req) ? scoped : legacy)(req, res, next), scoped));
   }
   const router = express.Router();
@@ -187,6 +187,7 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
       authMethod: 'password',
       ...(req.browserAccess && { browserAccess: req.browserAccess }),
       ...(req.featuresOff?.length && { featuresOff: req.featuresOff }),
+      ...(demo && { demo }),
       isLocal: req.isLocal || false,
       needsSetup,
       setupAdmin: context.setupAdmin

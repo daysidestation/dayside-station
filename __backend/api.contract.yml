@@ -185,6 +185,8 @@ permissions:
 - {"id": "installation.config.write", "serviceId": "config", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "admin.apps.read", "serviceId": "apps", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "admin.apps.write", "serviceId": "apps", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "admin.director.read", "serviceId": "director", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "admin.director.write", "serviceId": "director", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "admin.images.read", "serviceId": "images", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "admin.images.write", "serviceId": "images", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "installation.integrations.read", "serviceId": "integrations", "resourceType": "router", "scope": "system", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
@@ -1333,6 +1335,72 @@ operations:
     parameters: [{"name": "id", "in": "path", "required": true, "description": "Feature ID.", "schema": {"type": "string"}, "example": "feed"}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"on": {"type": "boolean"}}, "required": ["on"]}, "examples": {"sample": {"value": {"on": false}}}}}}
     responses: {"200": {"description": "The switch as saved", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "on": {"type": "boolean"}, "since": {"type": "string"}, "by": {"type": ["string", "null"]}}, "required": ["id", "on"]}, "examples": {"sample": {"value": {"id": "feed", "on": false, "since": "2026-01-01T00:00:00.000Z", "by": "sample-person"}}}}}}, "400": {"description": "The state is not true or false", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "invalid_state", "error": "Say whether the feature is on or off."}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}, "404": {"description": "There is no such feature", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "unknown_feature", "error": "There is no feature with this name."}}}}}}, "503": {"description": "The saved switches cannot be read", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "field": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "features_unreadable", "error": "The saved switches could not be read."}}}}}}}
+- surfaceId: "http.director"
+  channel: "http"
+  operation: "GET /api/v1/admin/director/moments"
+  variant: ""
+  operationId: "admin.director.moments.get"
+  action: "admin.director.read"
+  access: "protected"
+  installed: "when-configured"
+  registeredDispatch: {"owner": "director", "kind": "data", "projectionId": "admin.director.read.response"}
+  http:
+    description: "List the moments the demo household can be started from. Mounted in the demo household only."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "The moments, in order", "content": {"application/json": {"schema": {"type": "object", "properties": {"moments": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "who": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}, "open": {"type": "string"}, "next": {"type": "string"}}, "required": ["id", "title", "who", "open", "next"]}}}, "required": ["moments"]}, "examples": {"sample": {"value": {"moments": [{"id": "popeye-one-ride-short", "title": "Popeye is one ride short", "who": {"id": "popeye", "name": "Popeye"}, "open": "/fitness", "next": "Start a ride and finish it."}]}}}}}}, "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "login_required", "error": "Sign in as an administrator to continue."}}}}}}, "403": {"description": "The caller is not a household administrator or lacks the grant.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "forbidden", "error": "Sign in as an administrator to continue."}}}}}}}
+- surfaceId: "http.director"
+  channel: "http"
+  operation: "HEAD /api/v1/admin/director/moments"
+  variant: ""
+  operationId: "admin.director.moments.head"
+  action: "admin.director.read"
+  access: "protected"
+  installed: "when-configured"
+  registeredDispatch: {"owner": "director", "kind": "data", "projectionId": "admin.director.read.response"}
+  http:
+    description: "List the moments the demo household can be started from. Mounted in the demo household only."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "The moments, in order"}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}}
+- surfaceId: "http.director"
+  channel: "http"
+  operation: "GET /api/v1/admin/director/status"
+  variant: ""
+  operationId: "admin.director.status.get"
+  action: "admin.director.read"
+  access: "protected"
+  installed: "when-configured"
+  registeredDispatch: {"owner": "director", "kind": "data", "projectionId": "admin.director.read.response"}
+  http:
+    description: "Show how the last start of the demo went, the moment it is at and the recording take. Mounted in the demo household only."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "The last start, or null", "content": {"application/json": {"schema": {"type": "object", "properties": {"current": {"type": ["string", "null"], "description": "The moment the household was started from."}, "last": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "moment": {"type": "string"}, "title": {"type": "string"}, "state": {"enum": ["making", "restarting", "ready", "off"]}, "startedAt": {"type": "string"}, "endedAt": {"type": ["string", "null"]}, "next": {"type": "string"}, "reason": {"type": "string"}}, "required": ["id", "moment", "title", "state", "startedAt", "endedAt"]}, "take": {"type": ["object", "null"], "properties": {"state": {"type": "string"}, "open": {"type": "boolean"}}, "required": ["state", "open"]}}, "required": ["current", "last", "take"]}, "examples": {"sample": {"value": {"current": null, "last": {"id": "0123456789abcdef", "moment": "popeye-one-ride-short", "title": "Popeye is one ride short", "state": "making", "startedAt": "2026-01-01T00:00:00.000Z", "endedAt": null}, "take": null}}}}}}, "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "login_required", "error": "Sign in as an administrator to continue."}}}}}}, "403": {"description": "The caller is not a household administrator or lacks the grant.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "forbidden", "error": "Sign in as an administrator to continue."}}}}}}}
+- surfaceId: "http.director"
+  channel: "http"
+  operation: "HEAD /api/v1/admin/director/status"
+  variant: ""
+  operationId: "admin.director.status.head"
+  action: "admin.director.read"
+  access: "protected"
+  installed: "when-configured"
+  registeredDispatch: {"owner": "director", "kind": "data", "projectionId": "admin.director.read.response"}
+  http:
+    description: "Show how the last start of the demo went, the moment it is at and the recording take. Mounted in the demo household only."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "The last start, or null"}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller is not a household administrator or lacks the grant."}}
+- surfaceId: "http.director"
+  channel: "http"
+  operation: "POST /api/v1/admin/director/start"
+  variant: ""
+  operationId: "admin.director.start.post"
+  action: "admin.director.write"
+  access: "protected"
+  installed: "when-configured"
+  registeredDispatch: {"owner": "director", "kind": "command", "effectTarget": "admin.director.write"}
+  http:
+    description: "Replace the demo household with a new one at a named moment. What people added since the last start is gone, and the server restarts. Mounted in the demo household only."
+    security: [{"session": []}, {"sessionCookie": []}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"moment": {"type": "string"}}, "required": ["moment"]}, "examples": {"sample": {"value": {"moment": "popeye-one-ride-short"}}}}}}
+    responses: {"202": {"description": "The start is under way", "content": {"application/json": {"schema": {"type": "object", "properties": {"current": {"type": ["string", "null"], "description": "The moment the household was started from."}, "last": {"type": ["object", "null"], "properties": {"id": {"type": "string"}, "moment": {"type": "string"}, "title": {"type": "string"}, "state": {"enum": ["making", "restarting", "ready", "off"]}, "startedAt": {"type": "string"}, "endedAt": {"type": ["string", "null"]}, "next": {"type": "string"}, "reason": {"type": "string"}}, "required": ["id", "moment", "title", "state", "startedAt", "endedAt"]}, "take": {"type": ["object", "null"], "properties": {"state": {"type": "string"}, "open": {"type": "boolean"}}, "required": ["state", "open"]}}, "required": ["current", "last", "take"]}, "examples": {"sample": {"value": {"current": null, "last": {"id": "0123456789abcdef", "moment": "popeye-one-ride-short", "title": "Popeye is one ride short", "state": "making", "startedAt": "2026-01-01T00:00:00.000Z", "endedAt": null}, "take": null}}}}}}, "400": {"description": "There is no such moment", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "unknown_moment", "error": "There is no moment with this name."}}}}}}, "401": {"description": "Sign in again: a current session is required.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}, "application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "login_required", "error": "Sign in as an administrator to continue."}}}}}}, "403": {"description": "The caller is not a household administrator or lacks the grant.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "forbidden", "error": "Sign in as an administrator to continue."}}}}}}, "409": {"description": "Another start is in progress, or a recording take is open", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "start_in_progress", "error": "Another start is in progress."}}}}}}, "500": {"description": "The start did not begin, and the demo is as it was", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}, "error": {"type": "string"}}, "required": ["code", "error"]}, "examples": {"sample": {"value": {"code": "start_failed", "error": "The start did not begin, and the demo is as it was."}}}}}}}
 - surfaceId: "http.device"
   channel: "http"
   operation: "DELETE /api/v1/device/:deviceId/screen/override"

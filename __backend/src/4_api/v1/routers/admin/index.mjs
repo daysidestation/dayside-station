@@ -58,6 +58,7 @@ import { createAdminDeviceRemoteRouter } from './device-remote.mjs';
  * @param {express.Router} [config.oauthRouter] - Prebuilt OAuth reconnect router (optional)
  * @param {express.Router} [config.starterLibraryRouter] - Starter Library packs and reviews (absent without a library)
  * @param {express.Router} [config.recordingRouter] - Recording-take operator routes (absent unless the station config sets recording up)
+ * @param {express.Router} [config.directorRouter] - Starts the demo from a named moment (present in the demo household only)
  * @param {Object} [config.logger=console] - Logger instance
  * @returns {express.Router}
  */
@@ -96,6 +97,7 @@ export function createAdminRouter(config) {
   if (agendaRouter) router.use('/content/agendas', agendaRouter);
   if (starterLibraryRouter) router.use('/starter-library', starterLibraryRouter);
   if (config.recordingRouter) router.use('/recording', config.recordingRouter);
+  if (config.directorRouter) router.use('/director', config.directorRouter);
   if (lessonsRouter) router.use('/content/lessons', lessonsRouter);
   if (contentSegmentsRouter) router.use('/content/segments', contentSegmentsRouter);
   if (healthCoachAdminRouter) router.use('/health-coach', healthCoachAdminRouter);

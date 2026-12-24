@@ -20,7 +20,7 @@ const unauthorized = res => res.status(401).json({ code: 'unauthenticated' });
 const validLogin = (username, password) => typeof username === 'string' && username.length > 0 && username.length <= 128
   && typeof password === 'string' && password.length > 0 && password.length <= 1024;
 
-export function createScopedSessionRouter({ authService, sessionStore, scopedAuth, logger }) {
+export function createScopedSessionRouter({ authService, sessionStore, scopedAuth, logger, demo = false }) {
   const router = Router();
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -89,6 +89,7 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
   router.get('/context', (req, res) => res.json({
     ...scopedAuth.publicContext(req.householdId),
     ...(req.featuresOff?.length && { featuresOff: req.featuresOff }),
+    ...(demo && { demo }),
   }));
   router.get('/setup-status', (req, res) => {
     res.json({ needsSetup: scopedAuth.publicContext(req.householdId).needsSetup === true });
