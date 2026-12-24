@@ -38,7 +38,8 @@
             "projectAuthored": true,
             "reviewStatus": "pending-rights",
             "releaseLicense": null,
-            "grantEvidence": null
+            "grantEvidence": null,
+            "attribution": "Dayside Station contributors"
           }
         },
         {
@@ -56,7 +57,8 @@
             "projectAuthored": true,
             "reviewStatus": "pending-rights",
             "releaseLicense": null,
-            "grantEvidence": null
+            "grantEvidence": null,
+            "attribution": "Dayside Station contributors"
           }
         },
         {
@@ -74,7 +76,8 @@
             "projectAuthored": true,
             "reviewStatus": "pending-rights",
             "releaseLicense": null,
-            "grantEvidence": null
+            "grantEvidence": null,
+            "attribution": "Dayside Station contributors"
           }
         },
         {
@@ -92,7 +95,8 @@
             "projectAuthored": true,
             "reviewStatus": "pending-rights",
             "releaseLicense": null,
-            "grantEvidence": null
+            "grantEvidence": null,
+            "attribution": "Dayside Station contributors"
           }
         },
         {
@@ -110,7 +114,8 @@
             "projectAuthored": true,
             "reviewStatus": "pending-rights",
             "releaseLicense": null,
-            "grantEvidence": null
+            "grantEvidence": null,
+            "attribution": "Dayside Station contributors"
           }
         },
         {
@@ -130,7 +135,8 @@
             "releaseLicense": null,
             "grantEvidence": null,
             "changes": "Remade as a drawn, silent 22-second counting animation. It uses no outside pictures, font files or sound.",
-            "modified": false
+            "modified": false,
+            "attribution": "Dayside Station contributors"
           }
         }
       ]

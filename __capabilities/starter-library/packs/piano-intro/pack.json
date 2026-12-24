@@ -41,7 +41,8 @@
             "grantEvidence": null,
             "sourceEditionId": "oercommons-lesson-120741",
             "modified": true,
-            "changes": "Adapted for interactive practice with new exercises, illustrations and synthesized audio."
+            "changes": "Adapted for interactive practice with new exercises, illustrations and synthesized audio.",
+            "attribution": "Dayside Station contributors. Based on Introduction to Piano by Evan Roth, CC BY 4.0."
           }
         },
         {
@@ -61,7 +62,8 @@
             "creator": "Evan Roth",
             "statedSourceLicense": "CC-BY-4.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-            "evidence": null
+            "evidence": null,
+            "attribution": "Introduction to Piano, Evan Roth, CC BY 4.0"
           }
         },
         {
@@ -79,7 +81,8 @@
             "projectAuthored": true,
             "reviewStatus": "pending-rights",
             "releaseLicense": null,
-            "grantEvidence": null
+            "grantEvidence": null,
+            "attribution": "Dayside Station contributors"
           }
         },
         {
@@ -97,7 +100,8 @@
             "projectAuthored": true,
             "reviewStatus": "pending-rights",
             "releaseLicense": null,
-            "grantEvidence": null
+            "grantEvidence": null,
+            "attribution": "Dayside Station contributors"
           }
         },
         {
@@ -115,7 +119,8 @@
             "projectAuthored": true,
             "reviewStatus": "pending-rights",
             "releaseLicense": null,
-            "grantEvidence": null
+            "grantEvidence": null,
+            "attribution": "Dayside Station contributors"
           }
         },
         {
@@ -133,7 +138,8 @@
             "projectAuthored": true,
             "reviewStatus": "pending-rights",
             "releaseLicense": null,
-            "grantEvidence": null
+            "grantEvidence": null,
+            "attribution": "Dayside Station contributors"
           }
         }
       ]
