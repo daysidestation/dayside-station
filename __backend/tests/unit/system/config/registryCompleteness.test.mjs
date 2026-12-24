@@ -45,7 +45,8 @@ function requireDataDir() {
 // audio/mix.yml; each device's own `mix:` block lives in devices.yml.
 // Supervisor presence is off without its list: the location capability reads
 // nobody and publishes nothing (PublishSupervisorPresence, logged once).
-const OPTIONAL_CONFIGS = new Set(['state-gates', 'supervision', 'agenda', 'feedback', 'device-trust', 'intake', 'home-assistant-bridge', 'audio-mix', 'supervisor-presence']);
+// A demo station is an address that Admin links to; without it Admin shows no link.
+const OPTIONAL_CONFIGS = new Set(['state-gates', 'supervision', 'agenda', 'feedback', 'device-trust', 'intake', 'home-assistant-bridge', 'audio-mix', 'supervisor-presence', 'demo-station']);
 
 it('every registered app config exists on disk at its registered path', () => {
   const dataDir = requireDataDir();

@@ -12,6 +12,7 @@ import { ErrorState, LoadingState } from '../../../lib/ui/states.jsx';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { useVirtualDevices } from '../VirtualDevices/useVirtualDevices.js';
 import { MemberAvatar } from '../shared/MemberAvatar.jsx';
+import { DemoStationLink } from './DemoStationLink.jsx';
 import { Recording } from './Recording.jsx';
 import { Scenes, openPages } from './Scenes.jsx';
 import './Director.scss';
@@ -121,9 +122,9 @@ function Moment({ number, moment, again, blocked, why, onStart }) {
 
 export default function Director() {
   const auth = useContext(PublicAuthContext);
-  // Any other household answers this address like one that does not exist.
-  return auth?.data && !auth.demo ? <NoSuchPage /> : <DemoDirector />;
+  return auth?.data && !auth.demo ? <DemoStationLink missing={<NoSuchPage />} /> : <DemoDirector />;
 }
+// A household without a demo answers this address like one that does not exist.
 const NoSuchPage = () => <Navigate to="/admin/content/lists/menus" replace />;
 
 function DemoDirector() {
