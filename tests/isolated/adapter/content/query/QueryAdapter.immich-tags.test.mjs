@@ -31,10 +31,32 @@ describe('QueryAdapter Immich tag mode', () => {
     expect(await resolve({ params: { tags: ['Nope'] } }, search)).toEqual([]);
   });
 
-  it('sort: random shuffles with the injected generator', async () => {
-    const search = async () => ({ items: ['a', 'b', 'c'].map(id => asset(id, '2020-12-25')) });
-    const items = await resolve({ sort: 'random', params: { tags: ['A'] } }, search, () => 0);
-    expect(items.map(i => i.id)).toEqual(['immich:b', 'immich:c', 'immich:a']);
+  // Four bursts of three shots a minute apart, two in each month.
+  const bursts = ['2020-11-20T09', '2020-11-21T09', '2020-12-24T18', '2020-12-25T08'];
+  const shots = bursts.flatMap((hour, b) => [0, 1, 2].map(m => asset(`${b}-${m}`, `${hour}:0${m}:00.000Z`)));
+  const search = async () => ({ items: shots });
+  const seeded = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const ids = (items) => items.map(i => i.id.slice('immich:'.length));
+  const touching = (list) => list.filter((id, i) => i && id[0] === list[i - 1][0]);
+
+  it('sort: random keeps every shot and never plays one sequence back to back', async () => {
+    const orders = new Set();
+    for (let seed = 1; seed <= 25; seed += 1) {
+      const list = ids(await resolve({ sort: 'random', params: { tags: ['A'] } }, search, seeded(seed)));
+      expect([...list].sort()).toEqual(ids(shots));
+      expect(touching(list)).toEqual([]);
+      orders.add(list.join());
+    }
+    expect(orders.size).toBeGreaterThan(20);
+  });
+
+  it('mixWithin: month keeps months in order and separates each sequence inside them', async () => {
+    for (let seed = 1; seed <= 25; seed += 1) {
+      const list = ids(await resolve({ sort: 'date_asc', mixWithin: 'month', params: { tags: ['A'] } }, search, seeded(seed)));
+      expect(list.slice(0, 6).every(id => id[0] < '2')).toBe(true);
+      expect(list.slice(6).every(id => id[0] >= '2')).toBe(true);
+      expect(touching(list.slice(0, 6)).concat(touching(list.slice(6)))).toEqual([]);
+    }
   });
 });
 
