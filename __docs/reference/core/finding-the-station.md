@@ -57,7 +57,8 @@ serve HTTPS itself ([secondDoor.mjs](../../../__backend/src/0_system/http/second
 
 - Use the certificate the proxy uses. Mount it read-only, publish the port to the home network, and do not forward the
   port on the router. With certbot, `live/<name>` holds links into `archive/<name>`, so mount both under one parent.
-- The certificate is read again every hour, so a renewal needs no restart.
+- The key can stay readable by root alone. At start, and every 30 minutes, the container copies both files to a folder
+  only the app can read. The app reads that copy again every hour, so a renewal needs no restart.
 - It serves the same requests under the same access rules. Forwarding headers are dropped, since no proxy is in front.
 - It opens only in the container of a real installation: not in development, the demo or a test harness.
 - If it cannot open, the server starts as usual and logs `server.second_door.not_opened` or `server.second_door.failed`.
@@ -76,6 +77,12 @@ It covers a stopped proxy. Nothing covers a stopped server.
 
 The shared rules are in [address.mjs](../../../__platforms/linux/terminal/address.mjs) and the mDNS question in
 [announced.mjs](../../../__platforms/linux/terminal/announced.mjs).
+
+## Changing a screen's address
+
+A browser keeps saved settings and game progress apart by address. When a Linux screen moves to another name, set
+`KIOSK_PREVIOUS_URL` to its old start page: the terminal copies what was saved there once, before it opens. The old copy
+stays, so going back is safe. A pairing belongs to one address, so pair the screen again after the move.
 
 ## When a screen cannot find the station
 

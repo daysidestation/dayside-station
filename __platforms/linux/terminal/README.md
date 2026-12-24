@@ -23,6 +23,7 @@ In `/etc/dayside/kiosk.env`:
 | --- | --- | --- |
 | `KIOSK_URL` | Start page | required |
 | `KIOSK_ADDRESS` | The station's address on the home network, for a first start with no DNS | none |
+| `KIOSK_PREVIOUS_URL` | The start page this display used before. What its pages saved there is copied to the new address once | none |
 | `KIOSK_SCALE` | Page scale, `1.4` for 140% | `1` |
 | `KIOSK_READY` | CSS selector that is on the page once it works | anything on the page |
 | `KIOSK_TIMEOUT` | Milliseconds without that selector before starting again | `30000` |

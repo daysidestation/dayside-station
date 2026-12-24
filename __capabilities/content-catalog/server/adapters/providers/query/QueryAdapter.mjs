@@ -7,6 +7,7 @@ import { PlayableItem } from "../../../items.mjs";
 import { rotateGroups } from "../../../domain/services/reviewedRotation.mjs";
 import { localDay } from "#shared/calendar/seasonCalendar.mjs";
 import { avoidNeighbourRepeats, segmentItems } from "../../../domain/services/surroundSegments.mjs";
+import { mixBursts } from "../../../domain/services/burstMix.mjs";
 import { listItemMatchesDay } from "../../../domain/services/ListPlaybackPolicy.mjs";
 
 /** Percentage threshold above which a video is considered "watched". */
@@ -188,7 +189,8 @@ export class QueryAdapter {
    * @returns {PlayableItem}
    */
   #buildTitleCardItem(entry, queryName, index) {
-    const imageUrl = entry.image ? this.#resolveImageUrl(entry.image) : null;
+    const image = this.#pickOne(entry.image);
+    const imageUrl = image ? this.#resolveImageUrl(image) : null;
 
     const item = new PlayableItem({
       id: `titlecard:${queryName}:${index}`,
@@ -220,14 +222,20 @@ export class QueryAdapter {
     return item;
   }
 
+  /** A list of pictures shows a different one each time; a single one is itself. */
+  #pickOne(value) {
+    return Array.isArray(value) ? value[Math.floor(this.#random() * value.length)] : value;
+  }
+
   /**
    * Resolve a query's `cover` to a menu-tile URL: an Immich asset at preview
    * size, a site path as given, any other content id via /display. No absolute
    * URLs — /display rewrites their host onto this source's proxy.
-   * @param {string|undefined} cover
+   * @param {string|string[]|undefined} covers - A list picks one at random
    * @returns {string|null}
    */
-  #resolveCoverUrl(cover) {
+  #resolveCoverUrl(covers) {
+    const cover = this.#pickOne(covers);
     if (typeof cover !== 'string' || !cover) return null;
     const immich = cover.match(/^immich:(.+)$/);
     if (immich) return `/api/v1/proxy/immich/assets/${immich[1]}/thumbnail?size=preview`;
@@ -561,7 +569,8 @@ export class QueryAdapter {
    * Resolve an immich query.
    * Date mode loops from yearFrom to the current year, searching each year for the
    * given month/day. People mode (`params.personIds`) gathers every photo of the
-   * listed people. `query.instance` picks the Immich server (default `immich`).
+   * listed people. Tag mode (`params.tags`) gathers a hand-picked set: only the
+   * assets carrying one of those tags. `query.instance` picks the Immich server (default `immich`).
    * @param {Object} query - Normalized query definition with params
    * @returns {Promise<Array>}
    */
@@ -578,10 +587,11 @@ export class QueryAdapter {
       return [];
     }
 
-    const { mediaType, month, day, yearFrom, yearTo, includeTags = [], personIds = [] } = query.params || {};
-    const timeFiltered = personIds.length
-      ? await this.#searchImmichPeople(adapter, query.params)
-      : await this.#searchImmichDates(adapter, query);
+    const { mediaType, month, day, yearFrom, yearTo, tags = [], includeTags = [], personIds = [] } = query.params || {};
+    let timeFiltered;
+    if (tags.length) timeFiltered = await this.#searchImmichTags(adapter, query.params);
+    else if (personIds.length) timeFiltered = await this.#searchImmichPeople(adapter, query.params);
+    else timeFiltered = await this.#searchImmichDates(adapter, query);
     if (!timeFiltered) return [];
 
     // Tags are explicit inclusions (OR), independent of every date/time filter.
@@ -644,6 +654,31 @@ export class QueryAdapter {
       if (yearTo && !(year <= yearTo)) return false;
       return true;
     });
+  }
+
+  /**
+   * Tag mode: only the assets carrying one of the listed tags, within the
+   * optional `yearFrom`/`yearTo` capture years. A tag that does not exist (or a
+   * failed search) contributes nothing; it never widens the selection.
+   * @returns {Promise<Array>}
+   */
+  async #searchImmichTags(adapter, params) {
+    const { tags, mediaType, yearFrom, yearTo } = params;
+    const results = await Promise.all(tags.map(tag =>
+      adapter.search({ tags: [tag], mediaType: mediaType || undefined }).catch(err => {
+        console.warn(`[QueryAdapter] Immich tag search failed for ${tag}:`, err.message);
+        return { items: [] };
+      })
+    ));
+    const byId = new Map();
+    for (const item of results.flatMap(r => r.items || [])) {
+      if (item.itemType === 'container' || !item.mediaType) continue;
+      const year = Number((item.metadata?.localDateTime || item.metadata?.capturedAt || '').slice(0, 4));
+      if (yearFrom && !(year >= yearFrom)) continue;
+      if (yearTo && !(year <= yearTo)) continue;
+      byId.set(item.id, item);
+    }
+    return [...byId.values()];
   }
 
   /**
@@ -734,13 +769,15 @@ export class QueryAdapter {
     }
 
     // Sort if specified
+    const getDate = (item) => item.metadata?.localDateTime
+      || item.metadata?.capturedAt || item.title || '';
     if (query.sort) {
-      const getDate = (item) => item.metadata?.localDateTime
-        || item.metadata?.capturedAt || item.title || '';
       const getDay = (item) => getDate(item).slice(0, 10);
       const getTime = (item) => getDate(item).slice(10);
 
-      if (query.sort === 'date_desc') {
+      if (query.sort === 'random') {
+        filtered = mixBursts(filtered, { dateOf: getDate, random: this.#random });
+      } else if (query.sort === 'date_desc') {
         filtered.sort((a, b) => getDate(b).localeCompare(getDate(a)));
       } else if (query.sort === 'date_asc') {
         filtered.sort((a, b) => getDate(a).localeCompare(getDate(b)));
@@ -757,6 +794,16 @@ export class QueryAdapter {
       }
     }
 
+    // `mixWithin: month` (or year, or season) keeps those in order and shuffles inside
+    // each, so near-identical shots of one sequence do not play back to back.
+    if (query.mixWithin && query.sort !== 'random') {
+      filtered = mixBursts(filtered, { dateOf: getDate, within: query.mixWithin, random: this.#random });
+    }
+
+    // Named windows (`clips`) play one chosen part of a video. They are set
+    // before videoRules, whose even sampling then leaves those videos alone.
+    if (query.clips) filtered = filtered.map(item => this.#applyClip(item, query.clips));
+
     // Expand long videos into segments if videoRules specified
     if (query.videoRules) {
       const { maxDuration, segmentCount, segmentLength, shader } = query.videoRules;
@@ -768,7 +815,7 @@ export class QueryAdapter {
       if (maxDuration && segmentCount && segmentLength) {
         const expanded = [];
         for (const item of filtered) {
-          if (item.mediaType !== 'video' || !item.duration || item.duration <= maxDuration * 1.1) {
+          if (item.segment || item.mediaType !== 'video' || !item.duration || item.duration <= maxDuration * 1.1) {
             expanded.push(item);
             continue;
           }
@@ -793,6 +840,33 @@ export class QueryAdapter {
     }
 
     return filtered;
+  }
+
+  /**
+   * Cut a video to the window the query names for it: `clips: { <asset>: { start, end } }`,
+   * in seconds of the recording. A window that is not inside the video is ignored,
+   * so a typo plays the whole video instead of nothing.
+   */
+  #applyClip(item, clips) {
+    const assetId = item.id?.slice(item.id.indexOf(':') + 1);
+    const clip = clips[assetId];
+    if (!clip || item.mediaType !== 'video') return item;
+    const start = Number(clip.start ?? 0);
+    const end = Math.min(Number(clip.end ?? item.duration), item.duration || Infinity);
+    if (!(start >= 0) || !Number.isFinite(end) || !(end > start)) {
+      console.warn(`[QueryAdapter] Ignoring clip window for ${item.id}: ${clip.start}-${clip.end}`);
+      return item;
+    }
+    return {
+      ...item,
+      id: `${item.id}#clip`,
+      duration: end - start,
+      clipSource: {
+        contentId: item.id, duration: item.duration, title: item.title,
+        thumbnail: item.thumbnail, description: item.description,
+      },
+      segment: { start, end, index: 0, total: 1 },
+    };
   }
 
   /**
