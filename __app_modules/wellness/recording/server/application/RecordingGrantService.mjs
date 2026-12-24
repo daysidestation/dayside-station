@@ -304,9 +304,25 @@ export function createRecordingGrantService({
     store, receiverPort, withTakeHandback: workspace.withTakeHandback, now, neutralize: grant => displayRoute?.neutralize(grant),
   });
 
-  function recordingHandbackStatus(scope) {
+  function currentGrant(scope) {
     workspace.assertAuthorizedScope(scope);
-    const grant = store.list().find(entry => entry.instanceId === scope.instanceId && entry.generation === scope.generation);
+    return store.list().find(entry => entry.instanceId === scope.instanceId && entry.generation === scope.generation);
+  }
+
+  /** The current take as its operator sees it, or null. Tokens and sensor keys stay out. */
+  function describeRecordingTake(scope) {
+    const grant = currentGrant(scope);
+    if (!grant) return null;
+    const { id, acquisition, takeId, generation, state, receiverIds, roomId, programId, controllerId, screenId, routes, interruption, end } = grant;
+    return {
+      grantId: id ?? acquisition?.grantId, takeId, generation, state, receivers: receiverIds, roomId, programId, controllerId, screenId,
+      sensors: routes.map(({ sourceId, kind, receiverIds: through }) => ({ id: sourceId, kind, receiverIds: through })),
+      ...(interruption && { interruption }), ...(end && { end }), ...displayRoute?.describeDisplay(grant),
+    };
+  }
+
+  function recordingHandbackStatus(scope) {
+    const grant = currentGrant(scope);
     if (grant) {
       const { id, acquisition, takeId, generation, state, receiverIds } = grant;
       return { grantId: id ?? acquisition?.grantId, takeId, generation, state, receivers: receiverIds };
@@ -381,7 +397,10 @@ export function createRecordingGrantService({
     clearReadings,
     ...displayRoute?.operations,
     ...(displayRoute && { acceptRecordingSample }),
-    ...(receiverPort && { acquireRecordingSources, recordingHandbackStatus,
+    ...(receiverPort && { acquireRecordingSources, recordingHandbackStatus, describeRecordingTake,
+      /** The receivers that a take of this sensor would be refused for right now. */
+      unavailableReceivers: route => checkHandbackCapability({ routes: [route], receiverIds: route.receiverIds })
+        .then(() => [], error => error.receivers),
       endTake(scope, ref) {
         if (!ref || Object.keys(ref).length !== 4 || !isRecordingId(ref.grantId)) denyRecording('INVALID_RECORDING_SELECTION');
         assertGeneration(scope, ref.generation);

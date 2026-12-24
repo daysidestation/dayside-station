@@ -33,16 +33,20 @@ export async function simulatedStudio(cleanups, { participantId = 'popeye' } = {
     writeFileSync(file, JSON.stringify(value), { mode: 0o600 });
     return file;
   };
+  const rooms = [{
+    id: 'studio-room', healthy: true, activeHomeWorkoutIds: [], receiverIds: ['receiver-1'],
+    controller: { id: 'controller-1', paired: true },
+    screen: { id: 'studio-screen', confirmed: true, instanceId: 'studio', generation: 'generation-1' },
+    sources: [{ id: 'strap', kind: 'heart-rate', receiverIds: ['receiver-1'] }, { id: 'bike', kind: 'cadence', receiverIds: ['receiver-1'] }],
+  }];
+  const programs = [{ id: 'bike-ride', title: 'Synthetic ride', durationSeconds: 1200, approved: true }];
+  const equipmentInput = () => input('equipment.json', { version: 1, mode: 'synthetic', rooms });
+  const programsInput = () => input('programs.json', { version: 1, programs });
   await publishRecordingRuntimeInputs(config, {
-    equipmentFile: input('equipment.json', { version: 1, mode: 'synthetic', rooms: [{
-      id: 'studio-room', healthy: true, activeHomeWorkoutIds: [], receiverIds: ['receiver-1'],
-      controller: { id: 'controller-1', paired: true },
-      screen: { id: 'studio-screen', confirmed: true, instanceId: 'studio', generation: 'generation-1' },
-      sources: [{ id: 'strap', kind: 'heart-rate', receiverIds: ['receiver-1'] }, { id: 'bike', kind: 'cadence', receiverIds: ['receiver-1'] }],
-    }] }),
+    equipmentFile: equipmentInput(),
     topologyFile: input('topology.json', { version: 1,
       collectors: { first: { 'ant:0': 'receiver-1' } }, sources: { strap: [{ transport: 'ant', deviceId: STRAP }], bike: [{ transport: 'ant', deviceId: BIKE }] } }),
-    programsFile: input('programs.json', { version: 1, programs: [{ id: 'bike-ride', title: 'Synthetic ride', durationSeconds: 1200, approved: true }] }),
+    programsFile: programsInput(),
   });
 
   const control = createFitnessReceiverControl({ root, collectorId: 'first' });
@@ -57,6 +61,13 @@ export async function simulatedStudio(cleanups, { participantId = 'popeye' } = {
   let count = 0;
   return {
     base, root, config, ref, homeFrames,
+    /** Changes the lists in place and publishes them, as whoever looks after the station would. */
+    async publish(change) {
+      change({ rooms, programs });
+      await publishRecordingRuntimeInputs(config, { equipmentFile: equipmentInput(), programsFile: programsInput() });
+    },
+    /** The receiver goes away, as when its collector stops. */
+    disconnect: () => control.close(),
     feed({ bpm, rpm }) {
       count += 1;
       channel.emit('data', 'HR', STRAP, { ComputedHeartRate: bpm, BeatCount: count % 256 });

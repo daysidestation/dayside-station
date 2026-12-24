@@ -362,7 +362,9 @@ describe('the display', () => {
     };
     dom.window.eval(recordingDisplayScript);
     const el = id => dom.window.document.getElementById(id);
-    el('access-code').value = displayToken;
+    expect(displayToken).toMatch(/^[0-9A-HJKMNP-TV-Z]{8}$/);
+    // As a person types it: small letters, a space, and letters that look like digits.
+    el('access-code').value = `${displayToken.slice(0, 4)} ${displayToken.slice(4)}`.toLowerCase().replace(/0/g, 'o').replace(/1/g, 'l');
     el('connect').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
     await vi.waitFor(() => expect(el('connect').hidden).toBe(true));
     expect(el('ride').hidden).toBe(true);

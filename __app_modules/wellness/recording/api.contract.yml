@@ -14,6 +14,32 @@ permissions:
 operations:
 - surfaceId: http.recording
   channel: http
+  operation: "GET /api/v1/admin/recording/overview"
+  variant: ""
+  operationId: recording.overview.get
+  action: admin.recording.read
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner": "recording", "kind": "data", "projectionId": "admin.recording.read.response"}
+  http:
+    description: "Show what can be filmed, what stands in the way and the take in progress, for the operator's page. It holds no token and no sensor hardware number."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "What the operator's page shows.", "content": {"application/json": {"schema": {"type": "object", "properties": {"participant": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}, "display": {"type": "object", "properties": {"port": {"type": "integer"}, "address": {"type": ["string", "null"], "description": "What to open on the filming screen. Null when it is this station's own name with the port."}, "stationOnly": {"type": "boolean"}}, "required": ["port", "address", "stationOnly"]}, "instanceId": {"type": "string"}, "generation": {"type": "string"}, "take": {"type": ["object", "null"], "properties": {"grantId": {"type": "string"}, "takeId": {"type": "string"}, "generation": {"type": "string"}, "state": {"enum": ["preparing", "armed", "recording", "interrupted", "ended", "returning"]}, "receivers": {"type": "array", "items": {"type": "string"}}, "roomId": {"type": "string"}, "programId": {"type": "string"}, "controllerId": {"type": "string"}, "screenId": {"type": "string"}, "sensors": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "receiverIds": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "kind", "receiverIds"]}}, "interruption": {"type": "object", "properties": {"reason": {"type": "string"}, "at": {"type": "integer"}}, "required": ["reason", "at"]}, "end": {"type": "object", "properties": {"reason": {"type": "string"}, "at": {"type": "integer"}}, "required": ["reason", "at"]}, "screen": {"enum": ["unassigned", "waiting", "connected", "lost"], "description": "Whether the filming screen has a code to use and has used it."}, "program": {"type": "object", "properties": {"title": {"type": "string"}, "durationSeconds": {"type": "number"}}, "required": ["title", "durationSeconds"]}, "elapsedMs": {"type": "number"}, "playback": {"enum": ["playing", "paused", "complete"]}}, "required": ["grantId", "takeId", "generation", "state", "receivers"]}, "rooms": {"type": ["array", "null"], "description": "Null when the equipment list cannot be read.", "items": {"type": "object", "properties": {"id": {"type": "string"}, "controllerId": {"type": ["string", "null"]}, "screenId": {"type": ["string", "null"]}, "problems": {"type": "array", "items": {"enum": ["room-unhealthy", "controller-unpaired", "equipment-unclear", "screen-elsewhere", "screen-unconfirmed", "home-workout-active"]}}, "sensors": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "receiverIds": {"type": "array", "items": {"type": "string"}}, "problems": {"type": "array", "items": {"enum": ["sensor-unclear", "home-workout-active"]}}, "unavailableReceivers": {"type": "array", "items": {"type": "string"}}}, "required": ["id", "kind", "receiverIds", "problems"]}}}, "required": ["id", "controllerId", "screenId", "problems", "sensors"]}}, "programs": {"type": ["array", "null"], "description": "Null when the program list cannot be read.", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "durationSeconds": {"type": "number"}, "approved": {"type": "boolean"}}, "required": ["id", "title", "durationSeconds", "approved"]}}}, "required": ["participant", "display", "instanceId", "generation", "take", "rooms", "programs"]}, "examples": {"sample": {"value": {"participant": {"id": "popeye", "name": "Popeye"}, "display": {"port": 3190, "address": null, "stationOnly": false}, "instanceId": "studio", "generation": "generation-1", "take": null, "rooms": [{"id": "studio-room", "controllerId": "controller-1", "screenId": "studio-screen", "problems": [], "sensors": [{"id": "strap", "kind": "heart-rate", "receiverIds": ["receiver-1"], "problems": [], "unavailableReceivers": []}]}], "programs": [{"id": "bike-ride", "title": "Synthetic ride", "durationSeconds": 1200, "approved": true}]}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Only a household administrator may do this.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "Refused. Every refusal reads the same.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RecordingUnavailable"}, "examples": {"sample": {"value": {"code": "recording_unavailable"}}}}}}}
+- surfaceId: http.recording
+  channel: http
+  operation: "HEAD /api/v1/admin/recording/overview"
+  variant: ""
+  operationId: recording.overview.head
+  action: admin.recording.read
+  access: protected
+  installed: when-configured
+  registeredDispatch: {"owner": "recording", "kind": "data", "projectionId": "admin.recording.read.response"}
+  http:
+    description: "Show what can be filmed, what stands in the way and the take in progress, for the operator's page. It holds no token and no sensor hardware number."
+    security: [{"session": []}, {"sessionCookie": []}]
+    responses: {"200": {"description": "What the operator's page shows."}, "401": {"description": "Sign in first."}, "403": {"description": "Only a household administrator may do this."}, "404": {"description": "Refused. Every refusal reads the same."}}
+- surfaceId: http.recording
+  channel: http
   operation: "GET /api/v1/admin/recording/status"
   variant: ""
   operationId: recording.status.get

@@ -38,3 +38,32 @@ export function inspectRecordingSelection(inventory, scope, selection) {
   const homeWorkoutActive = inventory.rooms.some(entry => entry.activeHomeWorkoutIds.some(id => selected.includes(id)));
   return { healthy: true, screenConfirmed, routes, homeWorkoutActive, controllerBootId };
 }
+
+/**
+ * Every room as an operator can choose it, with what stands in the way of a
+ * take there. `inspectRecordingSelection` decides; this only names its reasons.
+ */
+export function listRecordingRooms(inventory, scope, { screenId }) {
+  return inventory.rooms.map(room => {
+    const { controller, screen } = room;
+    const inspect = (sourceIds, receiverIds) => inspectRecordingSelection(inventory, scope,
+      { roomId: room.id, controllerId: controller?.id, screenId: screen?.id, sourceIds, receiverIds });
+    const seen = inspect([], []);
+    const problems = [];
+    if (room.healthy !== true) problems.push('room-unhealthy');
+    if (controller?.paired !== true) problems.push('controller-unpaired');
+    if (!problems.length && !seen.healthy) problems.push('equipment-unclear');
+    // The station serves one screen, whatever the list says about others.
+    if (screen?.id !== screenId) problems.push('screen-elsewhere');
+    else if (seen.healthy && !seen.screenConfirmed) problems.push('screen-unconfirmed');
+    if (seen.homeWorkoutActive) problems.push('home-workout-active');
+    const sensors = room.sources.filter(source => isRecordingId(source?.id)).map(({ id, kind, receiverIds }) => {
+      const through = ids(receiverIds) ? receiverIds : [];
+      const { routes = [], homeWorkoutActive } = inspect([id], through);
+      const usable = !seen.healthy || (through.length > 0 && routes.length === 1);
+      return { id, kind: String(kind), receiverIds: through,
+        problems: [...(usable ? [] : ['sensor-unclear']), ...(homeWorkoutActive && !seen.homeWorkoutActive ? ['home-workout-active'] : [])] };
+    });
+    return { id: room.id, controllerId: controller?.id ?? null, screenId: screen?.id ?? null, sensors, problems };
+  });
+}

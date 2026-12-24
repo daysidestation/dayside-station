@@ -28,6 +28,7 @@ export function createRecordingPrograms({ readCatalog, digest, workspace, partic
 
   return Object.freeze({
     validateCatalog: parseCatalog,
+    list: () => parseCatalog(readCatalog()).map(({ id, title, durationSeconds, approved }) => ({ id, title, durationSeconds, approved })),
 
     reviewPresentation(scope, { generation, takeId, programId } = {}) {
       workspace.assertAuthorizedScope(scope);
