@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, rm, readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { VirtualThermalPrinterAdapter } from '#adapters/hardware/thermal-printer/VirtualThermalPrinterAdapter.mjs';
@@ -221,7 +221,32 @@ describe('fault: offline', () => {
   });
 });
 
-describe('fault: jam — out of paper, still reachable', () => {
+describe('fault: paper-out', () => {
+  it('refuses the job as the real adapter does, and prints nothing until it is mended', async () => {
+    printer.setFault('paper-out');
+    expect(await printer.print({ items: [{ type: 'text', content: 'x' }] })).toMatchObject({ dispatched: false, verified: false, verification: 'faulted', faults: ['no_paper'] });
+    expect(printer.listReceipts()).toEqual([]);
+    expect(await printer.getStatus()).toMatchObject({ success: true, online: true, paperPresent: false });
+    printer.setFault(null);
+    expect(await printer.print({ items: [{ type: 'text', content: 'x' }] })).toBe(true);
+  });
+});
+
+describe('a receipt that is a picture', () => {
+  it('keeps the picture after whoever printed it deletes its own file', async () => {
+    const file = path.join(captureDir, 'theirs.bin');
+    await writeFile(file, 'picture');
+    await printer.print({ items: [{ type: 'image', path: file }], transcript: 'Lesson card' });
+    await rm(file);
+    expect(printer.listReceipts()).toMatchObject([{ picture: true, transcript: 'Lesson card' }]);
+    expect((await printer.readImage('receipt_0001')).toString()).toBe('picture');
+    await printer.print({ items: [{ type: 'image', path: file }] });
+    expect(printer.readReceipt('receipt_0002')).toMatchObject({ picture: false });
+    expect(await printer.readImage('receipt_0002')).toBeNull();
+  });
+});
+
+describe('fault: jam — cover open, still reachable', () => {
   beforeEach(() => printer.setFault('jam'));
 
   it('accepts the job — the printer takes the bytes either way', async () => {

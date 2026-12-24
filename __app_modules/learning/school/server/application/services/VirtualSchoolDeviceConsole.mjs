@@ -35,6 +35,7 @@ export class VirtualSchoolDeviceConsole {
     const thermal = (this.thermal?.listReceipts() || []).map((receipt) => ({
       kind: 'thermal', id: receipt.receiptId, at: receipt.at,
       title: (receipt.transcript ?? '').split('\n').find((line) => line.trim()) || null,
+      picture: receipt.picture === true,
       itemCount: receipt.itemCount, imageCount: receipt.images?.length ?? 0,
       bytes: Buffer.byteLength(receipt.transcript ?? '', 'utf8'), transcript: receipt.transcript ?? '',
       contentType: 'application/json',
@@ -51,7 +52,7 @@ export class VirtualSchoolDeviceConsole {
     if (kind === 'thermal') {
       if (!this.thermal) return { kind: 'device_not_wired', device: 'thermal' };
       const receipt = this.thermal.readReceipt(id);
-      return receipt ? { kind: 'thermal', receipt } : { kind: 'not_found', capture: 'receipt', id };
+      return receipt ? { kind: 'thermal', receipt, image: () => this.thermal.readImage(id) } : { kind: 'not_found', capture: 'receipt', id };
     }
     return { kind: 'invalid_kind' };
   }

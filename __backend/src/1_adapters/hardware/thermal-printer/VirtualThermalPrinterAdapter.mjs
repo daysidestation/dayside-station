@@ -10,7 +10,7 @@
  * the real ones, so a capture is built from exactly the item list the real
  * printer would have encoded.
  *
- * Each job is captured twice:
+ * Each job is captured:
  *  - `<captureDir>/{receiptId}.json` — the raw item list plus metadata.
  *  - `<captureDir>/{receiptId}.txt`  — a decoded plain-text transcript. Tests and
  *    the e2e harness assert on this ("the receipt told the child to rescan and
@@ -23,6 +23,8 @@
  *    `items`. Likewise `codes`, if the job carries it: a raster job's QR is
  *    pixels, not a `qrcode` item, so anything reading "what can be scanned
  *    off this receipt" from item types alone would see none.
+ *  - `<captureDir>/{receiptId}.png`  — the first image, for a job that has one.
+ *    Whoever printed it deletes its own file afterwards.
  *
  * Earlier receipts are read back from the capture dir on start, and numbering
  * goes on after them.
@@ -30,9 +32,10 @@
  * Faults:
  *  - `offline` — unreachable. `print` resolves FALSE (the real adapter never
  *    rejects on a failed job), ping/getStatus report the connection failure.
- *  - `jam` — out of paper / cover fault. The printer still accepts the bytes on
- *    the wire, exactly as the real one does, so the fault surfaces only through
- *    `getStatus`.
+ *  - `jam` — a cover fault. The printer still accepts the bytes on the wire,
+ *    exactly as the real one does, so the fault surfaces only through `getStatus`.
+ *  - `paper-out` — the printer says so when it is asked, and the real adapter asks
+ *    before it sends. `print` resolves that refusal, and nothing comes out.
  *
  * @module adapters/hardware/thermal-printer
  */
@@ -40,11 +43,11 @@ import path from 'path';
 import { nowTs24 } from '#system/utils/index.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { transcribeEscPosItems } from '#system/utils/escposTranscript.mjs';
-import { ensureDirAsync, writeTextFileAsync } from '#system/utils/FileIO.mjs';
+import { ensureDirAsync, readBinaryFromPathAsync, writeBinaryAsync, writeTextFileAsync } from '#system/utils/FileIO.mjs';
 import { readSavedCaptures } from '../savedCaptures.mjs';
 import { ThermalPrinterAdapter } from './ThermalPrinterAdapter.mjs';
 
-const FAULTS = Object.freeze(['offline', 'jam']);
+const FAULTS = Object.freeze(['offline', 'jam', 'paper-out']);
 const VIRTUAL_HOST = 'virtual-thermal.local';
 
 export class VirtualThermalPrinterAdapter extends ThermalPrinterAdapter {
@@ -92,7 +95,7 @@ export class VirtualThermalPrinterAdapter extends ThermalPrinterAdapter {
 
   /**
    * @param {import('./ThermalPrinterAdapter.mjs').PrintJob} printJob
-   * @returns {Promise<boolean>} false on any failure — never rejects
+   * @returns {Promise<boolean|Object>} false on any failure, or the real adapter's refusal when there is no paper — never rejects
    */
   async print(printJob) {
     // Same serialization guarantee as the real adapter: one job at a time,
@@ -124,13 +127,13 @@ export class VirtualThermalPrinterAdapter extends ThermalPrinterAdapter {
     if (this.#fault === 'offline') {
       return { success: false, error: 'Connection failed', details: `connect ECONNREFUSED ${this.#host}:${this.#port}` };
     }
-    const jammed = this.#fault === 'jam';
+    const stopped = this.#fault !== null;
     return {
       success: true,
       online: true,
       feedButtonEnabled: 'unknown',
-      paperPresent: !jammed,
-      errors: jammed ? ['auto_recoverable_error'] : [],
+      paperPresent: !stopped,
+      errors: this.#fault === 'jam' ? ['auto_recoverable_error'] : [],
       coverOpen: false,
       cutterOk: true,
       rawResponses: [],
@@ -156,12 +159,18 @@ export class VirtualThermalPrinterAdapter extends ThermalPrinterAdapter {
     return found ? { ...found } : null;
   }
 
+  /** @returns {Promise<Buffer|null>} the receipt as the picture it was printed from */
+  async readImage(receiptId) {
+    if (!this.readReceipt(receiptId)?.picture) return null;
+    return readBinaryFromPathAsync(path.join(this.#captureDir, `${receiptId}.png`));
+  }
+
   /** @returns {string|null} decoded transcript of the most recent receipt */
   lastTranscript() {
     return this.#receipts.length ? this.#receipts[this.#receipts.length - 1].transcript : null;
   }
 
-  /** @param {'offline'|'jam'|null} fault */
+  /** @param {'offline'|'jam'|'paper-out'|null} fault */
   setFault(fault) {
     if (fault !== null && !FAULTS.includes(fault)) {
       throw new InfrastructureError(`unknown thermal printer fault: ${fault} (expected ${FAULTS.join('|')} or null)`, {
@@ -172,7 +181,7 @@ export class VirtualThermalPrinterAdapter extends ThermalPrinterAdapter {
     this.#logger.info?.('virtual-thermal.fault', { fault });
   }
 
-  /** @returns {'offline'|'jam'|null} */
+  /** @returns {'offline'|'jam'|'paper-out'|null} */
   getFault() { return this.#fault; }
 
   // -------------------------------------------------------------------------
@@ -189,6 +198,10 @@ export class VirtualThermalPrinterAdapter extends ThermalPrinterAdapter {
     if (this.#fault === 'offline') {
       this.#logger.error?.('virtual-thermal.connect.failed', { host: this.#host });
       return false;
+    }
+    if (this.#fault === 'paper-out') {
+      this.#logger.warn?.('virtual-thermal.refused', { faults: ['no_paper'] });
+      return { dispatched: false, verified: false, verification: 'faulted', faults: ['no_paper'], printerState: await this.getStatus() };
     }
 
     const receiptId = `receipt_${String(++this.#seq).padStart(4, '0')}`;
@@ -216,6 +229,8 @@ export class VirtualThermalPrinterAdapter extends ThermalPrinterAdapter {
         height: item.height ?? null,
       }));
 
+    await ensureDirAsync(this.#captureDir);
+    const picture = await this.#keepPicture(receiptId, images[0]?.path);
     const capture = {
       receiptId,
       at: this.#clock().toISOString(),
@@ -225,6 +240,7 @@ export class VirtualThermalPrinterAdapter extends ThermalPrinterAdapter {
       footer: printJob.footer ?? null,
       items: printJob.items,
       images,
+      picture,
       transcript,
       // Pass-through, not derived: a raster job's scannable codes live in
       // drawn pixels, not in `qrcode`/`barcode` items, so anything that wants
@@ -235,13 +251,23 @@ export class VirtualThermalPrinterAdapter extends ThermalPrinterAdapter {
       codes: printJob.codes ?? null,
     };
 
-    await ensureDirAsync(this.#captureDir);
     await writeTextFileAsync(path.join(this.#captureDir, `${receiptId}.json`), `${JSON.stringify(capture, null, 2)}\n`);
     await writeTextFileAsync(path.join(this.#captureDir, `${receiptId}.txt`), transcript);
     this.#receipts.push(capture);
 
     this.#logger.info?.('virtual-thermal.receipt-captured', { receiptId, itemCount: printJob.items.length });
     return true;
+  }
+
+  async #keepPicture(receiptId, from) {
+    if (!from) return false;
+    try {
+      await writeBinaryAsync(path.join(this.#captureDir, `${receiptId}.png`), await readBinaryFromPathAsync(from));
+      return true;
+    } catch (error) {
+      this.#logger.warn?.('virtual-thermal.picture-missing', { receiptId, error: error.message });
+      return false;
+    }
   }
 }
 
