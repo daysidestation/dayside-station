@@ -101,7 +101,7 @@ Eight UTF-8 lines joined by `\n`, no trailing newline:
 dayside-proof/v1
 <deviceId>
 <keyId>
-<context>          approval:decide | nfc:tap | nfc:admin | push:hello | notification:press
+<context>          approval:decide | nfc:tap | nfc:admin | push:hello | notification:press | admin:unlock
 <subject>          what is decided: a challenge id, a sticker, a notification id
 <digest>           base64url SHA-256 of canonical JSON
 <nonce>            the challenge's nonce

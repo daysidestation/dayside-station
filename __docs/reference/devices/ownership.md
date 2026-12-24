@@ -24,6 +24,21 @@ device's setup or in this page's subject, not a step for the person to do.
 The first page waits up to 5 seconds for the answer, and only when the app holds no session. A session
 that still works is kept. One that was ended is replaced at the next app start.
 
+## Admin has its own lock
+
+Being signed in as the owner does not open Admin. With [IAM](../iam/README.md) enforced, Admin, and Finance where the
+house asks for it, also want the owner to unlock the phone: a finger, or the phone's own screen lock. No password.
+
+1. The page asks `POST /api/v1/auth/device-unlock` and gets a challenge for its own session.
+2. The phone signs it with the key its lock protects ([device trust](../device-trust/README.md), context `admin:unlock`).
+3. The page sends the signature as `proof`. That session is unlocked for 15 minutes, and for changes to roles,
+   permissions, invitations and exports for 5.
+
+Revoking the phone's key locks Admin again at once. A `409 no_device_lock` means the session is not on an owned device
+with a confirmed key; the page then offers a passkey or a code.
+
+Not finished: the phone app cannot sign this challenge yet, and its prompt accepts a finger but not the screen lock.
+
 ## Ending it
 
 The device token now opens everything its owner can open, so keep the app file private. For a lost
@@ -37,6 +52,4 @@ Removing `owner:` from the device also stops new sessions.
 ## Limits
 
 - An emulator running the phone's build is never signed in.
-- With [IAM](../iam/README.md) enforced, this sign-in counts as no second factor. Admin, and Finance where the
-  house asks for it, still want a passkey or a code on the phone.
 - Links that open in another app on the phone, such as Chrome, use that app's own session.

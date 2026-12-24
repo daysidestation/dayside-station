@@ -14,9 +14,9 @@ const CLAIM_ERRORS = Object.freeze({
   administrator_required: 403, store_unreadable: 503,
 });
 
-export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles = {}, scopedAuth = null, sessionStore = null, deviceOwner = null, demo = false, logger = console }) {
+export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles = {}, scopedAuth = null, sessionStore = null, deviceOwner = null, deviceProofs = null, demo = false, logger = console }) {
   if (scopedAuth) {
-    const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, deviceOwner, demo, logger });
+    const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, deviceOwner, deviceProofs, demo, logger });
     if (!scopedAuth.enabledFor) return scoped;
     const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles, sessionStore, deviceOwner, demo, logger });
     return express.Router().use(markRouterChoice((req, res, next) => (scopedAuth.enabledFor(req) ? scoped : legacy)(req, res, next), scoped));

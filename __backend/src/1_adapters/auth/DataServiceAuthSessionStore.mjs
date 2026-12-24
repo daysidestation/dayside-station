@@ -72,7 +72,7 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
     if (!this.#data.writeAtomic(PATH, { sessions })) throw unavailable();
   }
 
-  create({ id = this.#idFn(), username, accountId, householdId, userAgent = null, ip = null, credentialRevision = null, membershipRevision, authMethod = 'password', factorRevision = null, replaceSid = null }) {
+  create({ id = this.#idFn(), username, accountId, householdId, userAgent = null, ip = null, credentialRevision = null, membershipRevision, authMethod = 'password', factorRevision = null, deviceId = null, replaceSid = null }) {
     const now = Number(this.#clock());
     const at = new Date(now).toISOString();
     let row = {
@@ -84,7 +84,7 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
       if (!isAccessIdentifier(accountId) || !isAccessIdentifier(householdId)) throw new Error('Invalid session scope');
       const policy = this.#policyFor(householdId);
       row = {
-        ...row, accountId, householdId, credentialRevision, ...(membershipRevision === undefined ? {} : { membershipRevision }), authMethod, factorRevision, proofAt: now, issuedAt: now, lastActivityAt: now,
+        ...row, accountId, householdId, credentialRevision, ...(membershipRevision === undefined ? {} : { membershipRevision }), authMethod, factorRevision, ...(deviceId && { deviceId }), proofAt: now, issuedAt: now, lastActivityAt: now,
         absoluteDeadline: now + policy.absoluteLifetimeMs, idleLimitMs: policy.idleTimeoutMs,
       };
     }

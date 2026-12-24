@@ -42,6 +42,14 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   });
   dataService.household.writeAtomic('auth/access', { schema: 'household-access/v1', revision: 1, grants: foundationGrants() });
   let now = Date.now();
+  let lock = true;
+  const deviceProofs = {
+    hasActiveKey: async (id, needs) => lock && id === 'phone' && needs === 'biometric',
+    issueChallenge: ({ subject }) => ({ ok: true, challenge: { id: 'c-' + subject, nonce: 'n', expiresAt: 'soon' } }),
+    verifyProof: async ({ deviceId, context, subject, proof, needs }) => (deviceId === 'phone' && context === 'admin:unlock'
+      && needs === 'biometric' && proof.nonceId === 'c-' + subject && proof.signature === 'finger'
+      ? { ok: true, actor: { userId: 'sam' } } : { ok: false, code: 'SIGNATURE_INVALID' }),
+  };
   const browserCutover = {
     requiresFactor: () => true,
     surface: () => ({ enabledFor: req => req.householdId === 'home', captureAvailability: () => () => {} }),
@@ -50,6 +58,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
     const scopedAuth = createScopedAuthRuntime({
       configService: { getAllHouseholdIds: () => ['home'], householdExists: id => id === 'home' },
       dataService, enabledHouseholds: ['home'], logger: {}, browserCutover, clock: () => now,
+      deviceUnlocks: ({ deviceId, username }) => username === 'sam' && deviceProofs.hasActiveKey(deviceId, 'biometric'),
     });
     const { sessionStore } = scopedAuth;
     const app = express();
@@ -66,7 +75,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
     app.use('/api/v1', permissionGate({ roles: config.roles, appRoutes: config.app_routes }));
     app.use('/api/v1/auth', createAuthRouter({
       ...signing, scopedAuth: scopedAuth.routes, logger: { info() {} },
-      deviceOwner: ({ deviceId, token }) => (deviceId === 'phone' && token === 'phone-token' ? 'sam' : null),
+      deviceProofs, deviceOwner: ({ deviceId, token }) => (deviceId === 'phone' && token === 'phone-token' ? 'sam' : null),
       authService: { login: async () => ({ username: 'old', householdId: 'legacy', roles: ['admin'] }) },
     }));
     app.get('/api/v1/admin/private', (req, res) => res.json({ person: req.user.sub }));
@@ -101,7 +110,29 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   await get('admin/private', phoneCookie).expect(403, { code: 'strong_sign_in_required' });
   const kept = await phone(phoneCookie).expect(200, { user: 'sam', renewed: false });
   expect(kept.headers['set-cookie']).toBeUndefined();
-  await post('logout', {}, phoneCookie).expect(200);
+
+  // Admin on the phone has its own lock: a finger or the phone's screen lock, for 15 minutes.
+  await post('device-unlock', {}).expect(401);
+  await post('device-unlock', {}, weak).expect(409, { code: 'no_device_lock' });
+  const { body: ask } = await post('device-unlock', {}, phoneCookie).expect(200);
+  expect([ask.deviceId, ask.context]).toEqual(['phone', 'admin:unlock']);
+  const signed = (signature, nonceId = ask.challenge.id) => ({ proof: { keyId: 'k', nonceId, signedAt: 'now', signature } });
+  await post('device-unlock', signed('guess'), phoneCookie).expect(403, { code: 'not_unlocked' });
+  await post('device-unlock', signed('finger', 'c-other'), phoneCookie).expect(403);
+  const unlocked = cookie(await post('device-unlock', signed('finger'), phoneCookie).expect(204));
+  await get('admin/private', phoneCookie).expect(401);
+  await get('admin/private', unlocked).expect(200, { person: 'sam' });
+  lock = false;
+  await get('admin/private', unlocked).expect(403, { code: 'strong_sign_in_required' });
+  lock = true;
+  const opened = now;
+  now += 15 * 60_000;
+  await get('admin/private', unlocked).expect(200);
+  now += 1;
+  await get('admin/private', unlocked).expect(403, { code: 'strong_sign_in_required' });
+  await get('identity', unlocked).expect(200).expect(({ body }) => expect(body.person).toBe('sam'));
+  now = opened;
+  await post('logout', {}, unlocked).expect(200);
   await phone(phoneCookie).expect(200, { user: 'sam', renewed: true });
   for (const wrong of [{ device: 'tablet' }, { token: 'nope' }, { proto: 'http' }]) await phone('', wrong).expect(401);
   const { claim } = await scopedAuth.accountFactors.issueClaim({ accountId: 'adult', householdId: 'home' });

@@ -21,7 +21,7 @@ const unauthorized = res => res.status(401).json({ code: 'unauthenticated' });
 const validLogin = (username, password) => typeof username === 'string' && username.length > 0 && username.length <= 128
   && typeof password === 'string' && password.length > 0 && password.length <= 1024;
 
-export function createScopedSessionRouter({ authService, sessionStore, scopedAuth, deviceOwner = null, logger, demo = false }) {
+export function createScopedSessionRouter({ authService, sessionStore, scopedAuth, deviceOwner = null, deviceProofs = null, logger, demo = false }) {
   const router = Router();
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -100,12 +100,34 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
       token: cookieToken, householdId: req.householdId, householdBinding: req.householdBinding,
     }) : null;
     if (held?.actor.id === user.accountId) return res.json({ user: user.username, renewed: false });
-    const session = sessionStore.create({ ...user, authMethod: 'device', userAgent: req.get('user-agent'), ip: req.ip });
+    const session = sessionStore.create({ ...user, authMethod: 'device', deviceId: device.deviceId, userAgent: req.get('user-agent'), ip: req.ip });
     if (!session) return unauthorized(res);
     issueFor(req, res, user, session);
     if (res.headersSent) return undefined;
     logger?.info?.('auth.device-session.issued', { deviceId: device.deviceId, accountId: user.accountId });
     return res.json({ user: user.username, renewed: true });
+  });
+
+  // Admin's own lock on an owned device. The first call answers with a challenge; the
+  // device signs it after a finger or its own screen lock, and the second call brings
+  // the signature. It unlocks this session only, on the device that holds it.
+  router.post('/device-unlock', async (req, res) => {
+    const identity = verified(req);
+    const deviceId = identity?.session.deviceId;
+    if (!identity || req.get('authorization')) return unauthorized(res);
+    if (!deviceId || !deviceProofs || !await deviceProofs.hasActiveKey(deviceId, 'biometric')) {
+      return res.status(409).json({ code: 'no_device_lock' });
+    }
+    const about = { deviceId, context: 'admin:unlock', subject: identity.session.id };
+    const { proof } = req.body ?? {};
+    if (!proof) {
+      const issued = deviceProofs.issueChallenge(about);
+      return issued.ok ? res.json({ ...about, challenge: issued.challenge }) : unavailable(res);
+    }
+    const verdict = await deviceProofs.verifyProof({ ...about, proof, needs: 'biometric' });
+    const user = authService.factorAccount(req.householdId, { accountId: identity.actor.id });
+    if (!verdict.ok || !user || verdict.actor.userId !== user.username) return res.status(403).json({ code: 'not_unlocked' });
+    return newSession(req, res, { ...user, authMethod: 'device-unlock', replaceSid: identity.session.id }, false);
   });
 
   router.get('/context', (req, res) => res.json({

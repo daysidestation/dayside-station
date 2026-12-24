@@ -6945,6 +6945,18 @@ operations:
     responses: {"200": {"description": "Signed in as the owner. The session cookie is set when renewed is true.", "content": {"application/json": {"schema": {"type": "object", "properties": {"user": {"type": "string"}, "renewed": {"type": "boolean"}}, "required": ["user", "renewed"]}, "examples": {"sample": {"value": {"user": "sample", "renewed": true}}}}}}, "401": {"description": "The device token is wrong, or nobody owns this device.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}}
 - surfaceId: http.platform
   channel: http
+  operation: "POST /api/v1/auth/device-unlock"
+  variant: ""
+  operationId: auth.device-unlock.post
+  action: null
+  access: public
+  reason: "The handler checks the caller's own session, and unlocks only that session with a proof from the device that holds it."
+  http:
+    description: "Unlock Admin on an owned device, with a finger or the device's own screen lock."
+    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"proof": {"type": "object", "properties": {"keyId": {"type": "string"}, "nonceId": {"type": "string"}, "signedAt": {"type": "string"}, "signature": {"type": "string"}}, "required": ["keyId", "nonceId", "signedAt", "signature"]}}}, "examples": {"ask": {"value": {}}}}}}
+    responses: {"200": {"description": "What the device must sign.", "content": {"application/json": {"schema": {"type": "object", "properties": {"deviceId": {"type": "string"}, "context": {"type": "string"}, "subject": {"type": "string"}, "challenge": {"type": "object", "properties": {"id": {"type": "string"}, "nonce": {"type": "string"}, "expiresAt": {"type": "string"}}, "required": ["id", "nonce", "expiresAt"]}}, "required": ["deviceId", "context", "subject", "challenge"]}, "examples": {"sample": {"value": {"deviceId": "phone", "context": "admin:unlock", "subject": "session-1", "challenge": {"id": "c-1", "nonce": "sample", "expiresAt": "2026-12-24T12:00:00.000Z"}}}}}}}, "204": {"description": "Unlocked. The session cookie is replaced."}, "401": {"description": "The caller is not signed in.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "403": {"description": "The proof was not accepted.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "not_unlocked"}}}}}}, "409": {"description": "This session is not on an owned device with a confirmed lock.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "no_device_lock"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
+- surfaceId: http.platform
+  channel: http
   operation: "POST /api/v1/auth/logout"
   variant: ""
   operationId: auth.logout.post

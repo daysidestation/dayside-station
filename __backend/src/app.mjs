@@ -797,6 +797,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     clock: installationClock.epoch,
     operator: operatorEnrollment ? { consumeBootstrap: (...args) => operatorAuthority.consumeBootstrap(...args) } : null,
     configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
+    // Asked at each decision, long after device trust below is built.
+    deviceUnlocks: ({ deviceId, username }) => configService.getDeviceConfig?.(deviceId)?.owner === username
+      && deviceTrustModule.hasActiveKey(deviceId, 'biometric'),
   }) : null;
 
   if (scopedAuthRuntime) registerHttpPolicy?.({
@@ -5707,6 +5710,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
   v1Routers.auth = createAuthRouter({
     // A device with an `owner:` is that person, on every page (__docs/reference/devices/ownership.md).
+    deviceProofs: deviceTrustModule,
     // Devices are this household's own, so they sign nobody in to another one.
     deviceOwner: ({ deviceId, token, householdId: requestHousehold }) => {
       if (requestHousehold && requestHousehold !== configService.getDefaultHouseholdId()) return null;
