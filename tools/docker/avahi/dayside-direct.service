@@ -1,0 +1,10 @@
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- The station's own HTTPS port. See __docs/reference/core/finding-the-station.md -->
+<service-group>
+  <name>Dayside Station direct</name>
+  <service protocol="ipv4">
+    <type>_dayside._tcp</type>
+    <port>3443</port>
+  </service>
+</service-group>

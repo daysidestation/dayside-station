@@ -36,6 +36,7 @@ import { StartupMetricSamplingPolicy } from '#apps/logging/StartupMetricSampling
 import { createLogger } from '#system/logging/logger.mjs';
 import { resolveGeneralFileSinks } from '#system/logging/generalSinks.mjs';
 import { createSecretsProvider } from '#adapters/secrets/createSecretsProvider.mjs';
+import { openSecondDoor } from '#system/http/secondDoor.mjs';
 import { openDemoFence } from '#system/http/demoFence.mjs';
 import { openSyntheticFence } from '#system/boot/syntheticFence.mjs';
 import { systemClock } from '#system/clock/index.mjs';
@@ -346,6 +347,10 @@ export async function main() {
   // In dev: Vite serves on app.port, backend hides on app.port + 1
   const appPort = configService.getAppPort();
   const port = isDocker ? appPort : appPort + 1;
+  // Only a real station in its container: not development, the demo or a harness.
+  if (isDocker && !demo && !harness) {
+    openSecondDoor({ server, logger, directory: process.env.DAYSIDE_TLS_DIR, port: Number(process.env.DAYSIDE_TLS_PORT) || undefined });
+  }
   server.listen(port, '0.0.0.0', () => {
     server.once('close', accessObservation.start());
     // Devices get a full liveness window from here before any offline verdict.

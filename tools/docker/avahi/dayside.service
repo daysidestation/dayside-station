@@ -1,0 +1,10 @@
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- The reverse proxy. See __docs/reference/core/finding-the-station.md -->
+<service-group>
+  <name>Dayside Station</name>
+  <service protocol="ipv4">
+    <type>_dayside._tcp</type>
+    <port>443</port>
+  </service>
+</service-group>

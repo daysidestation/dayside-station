@@ -7,57 +7,83 @@ import { beforeEach, expect, it, onTestFinished } from 'vitest'
 import { carrier, directions, neighbours, routable, whereabouts } from '../../../__platforms/linux/terminal/address.mjs'
 
 const host = 'station.example', outside = '203.0.113.7'
-let file, now, at, named, asked
+let file, now, at, named, asked, claims
 const make = options => whereabouts({ host, file, clock: () => now, resolve: async () => named, nearby: () => ['192.168.1.20', '192.168.1.30'],
-  check: async address => { asked.push(address); return at.includes(address) }, ...options })
+  listen: async () => claims, check: async ({ address, port }) => { asked.push(address); return at[address + ':' + port] ?? at[address] ?? false }, ...options })
+const place = (address, port = 443) => ({ address, port })
 
 beforeEach(() => {
   const root = mkdtempSync(join(tmpdir(), 'address-'))
   onTestFinished(() => rmSync(root, { recursive: true, force: true }))
   file = join(root, 'address.json')
   now = 0
-  at = ['192.168.1.10']
+  at = { '192.168.1.10': 'ready' }
+  claims = []
   named = []
   asked = []
 })
 
 it('starts with no DNS from the installed address, then from the one that worked', async () => {
-  expect(await make({ installed: '192.168.1.10' }).find()).toBe('192.168.1.10')
-  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ address: '192.168.1.10' })
-  asked = []
-  expect(await make({ installed: '192.168.1.99' }).find()).toBe('192.168.1.10')
-  expect(asked).toEqual(['192.168.1.10'])
+  expect(await make({ installed: '192.168.1.10' }).find()).toEqual(place('192.168.1.10'))
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ address: '192.168.1.10', ports: [443] })
+  at['192.168.1.99'] = 'ready'
+  expect(await make({ installed: '192.168.1.99' }).find()).toEqual(place('192.168.1.10'))
 })
 
 it('follows the station to a new address with no DNS and no internet', async () => {
   const where = make({ installed: '192.168.1.10', resolve: async () => { throw new Error('offline') } })
   await where.find()
-  at = ['192.168.1.30']
-  expect(await where.find()).toBe('192.168.1.10')
+  at = { '192.168.1.30': 'ready' }
+  expect(await where.find()).toEqual(place('192.168.1.10'))
   now = 60_000
-  expect(await where.find()).toBe('192.168.1.30')
-  expect(await make().find()).toBe('192.168.1.30')
+  expect(await where.find()).toEqual(place('192.168.1.30'))
+  expect(await make().find()).toEqual(place('192.168.1.30'))
 })
 
 it('uses the internet route without waiting, then finds its way home', async () => {
-  at = [outside, '192.168.1.30']
+  at = { [outside]: 'ready', '192.168.1.30': 'ready' }
   named = [outside]
   const where = make({ installed: '192.168.1.10' })
-  expect(await where.find()).toBe(outside)
-  await expect.poll(() => where.find()).toBe('192.168.1.30')
+  expect(await where.find()).toEqual(place(outside))
+  await expect.poll(() => where.find()).toEqual(place('192.168.1.30'))
   // An outside address is never the one remembered.
-  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ address: '192.168.1.30' })
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ address: '192.168.1.30', ports: [443] })
 })
 
 it('gives up plainly when the station is off, searches once a minute, and recovers', async () => {
   const where = make({ installed: '192.168.1.10' })
-  at = []
+  at = {}
   expect(await where.find()).toBeNull()
   const first = asked.length
   expect(await where.find()).toBeNull()
   expect(asked.length - first).toBe(1)
-  at = ['192.168.1.10']
-  expect(await where.find()).toBe('192.168.1.10')
+  at = { '192.168.1.10': 'ready' }
+  expect(await where.find()).toEqual(place('192.168.1.10'))
+})
+
+it('believes an announcement only when the station answers there', async () => {
+  at = { '192.168.1.40': 'ready' }
+  claims = [place('192.168.1.66'), place('192.168.1.40'), place('192.168.1.40', 3443)]
+  expect(await make().find()).toEqual(place('192.168.1.40'))
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ address: '192.168.1.40', ports: [443, 3443] })
+  expect(asked).not.toContain('192.168.1.20')
+})
+
+it("goes to the station's own port when the proxy stops or has nothing behind it", async () => {
+  claims = [place('192.168.1.10'), place('192.168.1.10', 3443)]
+  for (const proxy of [false, 'here']) {
+    at = { '192.168.1.10:443': proxy, '192.168.1.10:3443': 'ready' }
+    expect(await make({ installed: '192.168.1.10' }).find(), String(proxy)).toEqual(place('192.168.1.10', 3443))
+  }
+  // Known now, so it needs no announcement.
+  claims = []
+  expect(await make().find()).toEqual(place('192.168.1.10', 3443))
+})
+
+it('stays with a station that is only restarting', async () => {
+  at = { '192.168.1.10': 'here' }
+  expect(await make({ installed: '192.168.1.10' }).find()).toEqual(place('192.168.1.10'))
+  expect(asked).toEqual(['192.168.1.10'])
 })
 
 it('searches only the home network it is on', () => {
@@ -71,7 +97,7 @@ it('carries only the station, tries once more when an address stops answering, a
   const station = createServer(socket => socket.on('error', () => {}).pipe(socket))
   await new Promise(done => station.listen(0, '127.0.0.1', done))
   const { port } = station.address()
-  const answers = ['127.0.0.1']
+  const answers = [place('127.0.0.1', port)]
   let lost = 0
   const server = await carrier({ host, port, where: { find: async () => answers.shift() ?? null, lost: () => { lost += 1 } }, timeout: 500 })
   onTestFinished(() => { server.close(); server.closeAllConnections(); station.close() })
@@ -85,10 +111,10 @@ it('carries only the station, tries once more when an address stops answering, a
   socket.destroy()
   expect((await ask('elsewhere.example:443')).status).toBe(403)
   expect((await ask(`${host}:${port}`)).status).toBe(502)
-  answers.push('127.0.0.2', '127.0.0.1')
+  answers.push(place('127.0.0.1', 1), place('127.0.0.1', port))
   const again = await ask(`${host}:${port}`)
   expect(again.status).toBe(200)
-  expect(lost).toBe(process.platform === 'linux' ? 0 : 1)
+  expect(lost).toBe(1)
   again.socket.destroy()
 })
 

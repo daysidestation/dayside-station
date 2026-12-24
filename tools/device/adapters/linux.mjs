@@ -73,7 +73,7 @@ function generate(m, dir, root) {
     if (module.npm) npm(join(target, module.npm))
     if (module.wheels) wheels(target, module.wheels)
   }
-  for (const file of ['address.mjs', 'lookup.mjs']) copy(root, '__platforms/linux/terminal/' + file, join(out, 'station', file))
+  for (const file of ['address.mjs', 'announced.mjs', 'lookup.mjs']) copy(root, '__platforms/linux/terminal/' + file, join(out, 'station', file))
   copy(root, '__platforms/linux/host/dayside-device.py', join(out, 'dayside-device.py'))
   const files = Object.fromEntries([...walk(out)].map(file => [file, hash(readFileSync(join(out, file)))]))
   writeFileSync(join(out, 'selection.json'), JSON.stringify({
