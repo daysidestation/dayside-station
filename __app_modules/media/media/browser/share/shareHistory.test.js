@@ -27,8 +27,8 @@ it('survives unreadable storage', () => {
 });
 
 it('puts only plain links in the address', () => {
-  expect(shareHref({ kind: 'link', url: 'https://youtu.be/x?t=62' })).toBe('/share#url=' + encodeURIComponent('https://youtu.be/x?t=62'));
-  expect(shareHref({ kind: 'join', url: 'https://zoom.us/j/1?pwd=secret' })).toBe('/share');
+  expect(shareHref({ kind: 'link', url: 'https://video.example/x?t=62' })).toBe('/share#url=' + encodeURIComponent('https://video.example/x?t=62'));
+  expect(shareHref({ kind: 'join', url: 'https://meet.example/j/1?pwd=secret' })).toBe('/share');
   expect(shareHref({ kind: 'text', text: 'private' })).toBe('/share');
   expect(shareHref({ kind: 'empty' })).toBe('/share');
 });

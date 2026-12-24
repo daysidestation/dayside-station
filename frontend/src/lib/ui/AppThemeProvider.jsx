@@ -1,7 +1,8 @@
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { createAppTheme } from '../theme/createAppTheme.js';
-import { dsCssVars } from '../theme/tokens.mjs';
+import { dsCssVars, packForScheme } from '../theme/tokens.mjs';
+import { useChosenColorScheme } from '../theme/colorScheme.js';
 import { PACKS } from '../theme/packs.mjs';
 import './ds.scss';
 
@@ -9,14 +10,30 @@ import './ds.scss';
  * Wraps an app in its themed MantineProvider and a .ds-root div carrying
  * the --ds-* custom properties, so both Mantine components and plain SCSS
  * consume the same token contract.
+ *
+ * A pack with a `light` set follows the person's dark/light choice (theme/colorScheme.js) unless
+ * `forceColorScheme` pins it. Any other pack keeps its one look.
  */
 export function AppThemeProvider({ pack = 'health', forceColorScheme, scopeId, className = '', style, children }) {
   const rootRef = useRef(null);
-  const packDef = typeof pack === 'string' ? PACKS[pack] : pack;
+  const basePack = typeof pack === 'string' ? PACKS[pack] : pack;
+  const chosen = useChosenColorScheme();
+  const forced = forceColorScheme || (basePack?.light ? chosen : undefined);
+  const packDef = useMemo(() => packForScheme(basePack, forced), [basePack, forced]);
+  // Mantine's own rules read the scheme from any ancestor, so a light app under a dark <html> would get
+  // some dark controls. The document says what the app chose while the app is on screen.
+  const follows = basePack?.light && !forceColorScheme;
+  useLayoutEffect(() => {
+    if (!follows) return undefined;
+    const { dataset } = document.documentElement;
+    const before = dataset.mantineColorScheme;
+    dataset.mantineColorScheme = chosen;
+    return () => { if (before) dataset.mantineColorScheme = before; else delete dataset.mantineColorScheme; };
+  }, [follows, chosen]);
   const theme = useMemo(() => createAppTheme(packDef), [packDef]);
   const vars = useMemo(() => dsCssVars(packDef), [packDef]);
   return (
-    <MantineProvider theme={theme} defaultColorScheme={packDef?.defaultColorScheme || 'dark'} forceColorScheme={forceColorScheme}
+    <MantineProvider theme={theme} defaultColorScheme={packDef?.defaultColorScheme || 'dark'} forceColorScheme={forced}
       cssVariablesSelector={scopeId ? `#${scopeId}` : undefined}
       getRootElement={scopeId ? () => rootRef.current : undefined}
     >

@@ -53,6 +53,13 @@
   --admin-z-sticky:   10;
 }
 
+// Shadows that give depth on midnight panels look like dirt on a light page.
+.admin-theme[data-mantine-color-scheme='light'] {
+  --admin-shadow-card:     0 1px 2px color-mix(in srgb, var(--ds-text-high) 8%, transparent);
+  --admin-shadow-elevated: 0 4px 16px color-mix(in srgb, var(--ds-text-high) 14%, transparent);
+  --admin-shadow-inset:    none;
+}
+
 // Legacy names for consumers OUTSIDE modules/Admin that render inside the
 // admin theme (piano and fitness admin pages, content-catalog combobox and
 // lists, party-games schedule editor). Do not use these in modules/Admin;

@@ -12,7 +12,7 @@ import {
   LoadingState, ErrorState, EmptyState, StateMessage, SectionCard, StatCard, Callout, FieldRow,
   DateStepper, Button, Select, UiIcon, ConfirmModal, FormDialog, ActionMenu,
   Toast, ToastRegion, Skeleton, TouchButton, SubmitButton, PlaybackFrame,
-  TopMoreList, TopMoreMenu, BootSurface, Kbd, ProportionBar, ContextMenu,
+  TopMoreList, TopMoreMenu, BootSurface, Kbd, ProportionBar, ContextMenu, ColorSchemeMenu,
 } from '../../lib/ui/index.js';
 import { PlayerHeldCard, heldRecoveryModel } from '../../../../__capabilities/playback/browser/public.mjs';
 
@@ -58,9 +58,10 @@ function FormExample() {
 function SmallPartsExample() {
   const [at, setAt] = useState(null);
   return (
-    <Demo primitives="Kbd ProportionBar ContextMenu">
+    <Demo primitives="Kbd ProportionBar ContextMenu ColorSchemeMenu">
       <SectionCard title="Keys, proportions and the right-click menu">
         <Stack gap="var(--ds-space-md)">
+          <ColorSchemeMenu />
           <span>Press <Kbd keys={['Shift', 'I']} /> to mark the start.</span>
           <ProportionBar parts={[{ label: 'working', value: 18, tone: 'success' }, { label: 'not tried', value: 5 }]} />
           <Button variant="secondary" onContextMenu={e => { e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); }}>Right-click here</Button>

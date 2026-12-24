@@ -21,6 +21,16 @@ export const DS_TOKENS = Object.freeze({
     info:    '#58a6ff',
     live:    '#ff6b6b',
   }),
+  // The same roles on a light page. A pack offers light mode by naming a `light` set (packs.mjs).
+  light: Object.freeze({
+    colors: Object.freeze({
+      background: '#ffffff', surface: '#f3f5f9', surfaceAlt: '#ffffff', border: '#cdd3df',
+      textHigh: '#1a2030', textMid: '#566074', textLow: '#667086',
+    }),
+    status: Object.freeze({ success: '#1a7f37', warning: '#8a5a00', danger: '#c62832', info: '#2c62d6', live: '#d1242f' }),
+    skeleton: Object.freeze({ base: 'rgb(26 32 48 / 8%)', sheen: 'rgb(26 32 48 / 3%)' }),
+    accent: '#3563e0',
+  }),
   // Placeholder block and its travelling highlight (Skeleton). Translucent white,
   // so the block reads on any of the app's dark panels.
   // The surface every kiosk screen boots on, before its theme `screen-bg` is known (BootSurface).
@@ -92,6 +102,24 @@ export function darkRamp({ background, surface, border, textHigh, textMid, textL
 }
 
 /**
+ * A pack as it looks in one colour scheme: its own values, or its `light` set over the house light roles.
+ * A pack without a `light` set has one look, and is returned as it is.
+ * @param {Object|null} pack
+ * @param {'light'|'dark'} scheme
+ */
+export function packForScheme(pack, scheme) {
+  if (scheme !== 'light' || !pack?.light) return pack;
+  const { light } = DS_TOKENS;
+  return {
+    ...pack,
+    accent: pack.light.accent || light.accent,
+    colors: { ...light.colors, ...pack.light.colors },
+    status: { ...light.status, ...pack.light.status },
+    skeleton: light.skeleton,
+  };
+}
+
+/**
  * Emit the token set as --ds-* CSS custom properties, with pack overrides
  * applied. This is how non-Mantine SCSS consumes the same contract.
  * @param {Object} [pack] - a PACKS entry (may override colors, adds accent)
@@ -118,8 +146,8 @@ export function dsCssVars(pack = null) {
   vars['--ds-motion-spin'] = DS_TOKENS.motion.spin;
   vars['--ds-motion-easing'] = DS_TOKENS.motion.easing;
   vars['--ds-screen-background'] = DS_TOKENS.screenBackground;
-  vars['--ds-skeleton-base'] = DS_TOKENS.skeleton.base;
-  vars['--ds-skeleton-sheen'] = DS_TOKENS.skeleton.sheen;
+  vars['--ds-skeleton-base'] = (pack?.skeleton || DS_TOKENS.skeleton).base;
+  vars['--ds-skeleton-sheen'] = (pack?.skeleton || DS_TOKENS.skeleton).sheen;
   vars['--ds-accent'] = pack?.accent || DS_TOKENS.accent;
   vars['--ds-font-heading'] = pack?.headings?.fontFamily || DS_TOKENS.fontHeading;
   vars['--ds-font-mono'] = pack?.fontFamilyMonospace || DS_TOKENS.fontMono;

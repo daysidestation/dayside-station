@@ -266,6 +266,19 @@ color: #f85149; /* data-color: over-budget */
 
 Without the annotation, the same line is a violation.
 
+## Dark and light
+
+Dark is the default. A pack offers light mode by naming a `light` set in `packs.mjs`: an empty object takes the house
+light colours (`DS_TOKENS.light`), and any `colors`, `status` or `accent` in it replaces them. `AppThemeProvider` then
+follows the person's choice, and the same `--ds-*` names carry the light values, so a stylesheet that uses the tokens
+needs no second set of rules. A pack without a `light` set keeps its one look.
+
+The choice (`dark`, `light` or `auto` to match the device) lives in `lib/theme/colorScheme.js`, is kept on that browser,
+and is shared by every app that offers light mode, so a wall screen has its own. Put `ColorSchemeMenu` in an app's header
+to change it. `forceColorScheme` pins one scheme and ignores the choice.
+
+Add a `light` set only after looking at the app's screens in both schemes. Admin offers it today.
+
 ## Packs
 
 A pack (`frontend/src/lib/theme/packs.mjs`) is the only thing that varies
@@ -342,6 +355,7 @@ Use `frontend/src/lib/ui/index.js` for shared layout, cards and feedback. Import
 | `BootSurface` | The one look a page has before its app paints: every gate in the boot path (setup check, route chunk, supervision check, a screen's config and initial action) renders it, so a kiosk shows one continuous surface. `tone="screen"` is black, `tone="app"` the DS background; `fill="parent"` covers a positioned ancestor. `status` is a short line for a slow or faulted boot; `children` replace the spinner (an `ErrorState` with retry). See `__docs/reference/core/screen-framework.md` (Boot surface). | Loading a section inside a painted app: use `LoadingState`. |
 | `LoadingState` / `ErrorState` / `EmptyState` | The only sanctioned way to render an async section's loading, failure, and no-data states. `ErrorState` throws if `onRetry` is missing — a dead-end error with no next step is a spec violation, not a shortcut. | A field-level validation error (that's inline form feedback, not a section state) or a state that isn't loading/error/empty (e.g. a partial/degraded state needs its own explicit UI). |
 | `SectionCard` | A surface panel for one logical group. Use `variant="form"` for an elevated editor panel with additional padding. Omit the title when a grouped editor already provides labeled fields in its body, as in [Shopping retailers](../../../__app_modules/money/finance/browser/admin/ShoppingConfig.jsx). | A simple list item or dense table row. |
+| `ColorSchemeMenu` | The dark/light switch for an app's header. | An app whose pack has no `light` set: it would change nothing there. |
 | `FieldRow` | Short, related fields on one line with equal shares (room beside a number, start beside end). They stack when a share would be narrower than `min` (default 9rem). | Long text: a name, a note or an address takes its own line. |
 | `Callout` | A boxed note with an icon beside what it affects. `tone` is `info`, `success`, `warning` or `danger`; `icon` replaces the default; `action` holds one control. | Help for one field (use its `description`), a failed section (`ErrorState`), or feedback on something just done (`Toast`). |
 | `StatCard` | A label + big tabular number, with optional unit, trend, and sparkline. `emphasis` is the one louder variant a screen may use — at most once per screen. | You need more than one emphasized stat on the same screen — pick the single most important number, or the hierarchy collapses. |

@@ -11,7 +11,7 @@ const PUBLIC_EXPORTS = [
   'useFocusAfterRemoval', 'useFocusRegion', 'useRetryRegion',
   'DismissStackProvider', 'useDismissLayer',
   'LoadingState', 'ErrorState', 'EmptyState', 'StateMessage', 'BootSurface',
-  'Callout', 'FieldRow', 'SectionCard', 'StatCard', 'Skeleton', 'DateStepper', 'createAppLogger',
+  'Callout', 'ColorSchemeMenu', 'FieldRow', 'SectionCard', 'StatCard', 'Skeleton', 'DateStepper', 'createAppLogger',
   'TouchButton', 'ToastRegion', 'Toast', 'Button', 'SubmitButton', 'Select', 'UiIcon', 'Kbd', 'ProportionBar', 'ContextMenu',
   'splitTopMore', 'TopMoreList', 'TopMoreMenu',
 ];
