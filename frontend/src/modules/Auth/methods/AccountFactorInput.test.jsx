@@ -4,8 +4,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest';
 import AccountFactorInput from './AccountFactorInput.jsx';
 
-const web = vi.hoisted(() => ({ startAuthentication: vi.fn(), startRegistration: vi.fn(), cancelCeremony: vi.fn() }));
-vi.mock('@simplewebauthn/browser', () => ({ startAuthentication: web.startAuthentication, startRegistration: web.startRegistration,
+const web = vi.hoisted(() => ({ startAuthentication: vi.fn(), startRegistration: vi.fn(), cancelCeremony: vi.fn(), supported: vi.fn(() => true) }));
+vi.mock('@simplewebauthn/browser', () => ({ browserSupportsWebAuthn: web.supported, startAuthentication: web.startAuthentication, startRegistration: web.startRegistration,
   WebAuthnAbortService: { cancelCeremony: web.cancelCeremony } }));
 
 const json = (value, init = {}) => new Response(JSON.stringify(value), { ...init, headers: { 'Content-Type': 'application/json', ...init.headers } });
@@ -16,6 +16,7 @@ const renderFactor = props => render(<MantineProvider><AccountFactorInput househ
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  web.supported.mockReturnValue(true);
 });
 
 it('uses the password to open a ceremony and submits only the six-digit code for step-up', async () => {
@@ -88,4 +89,15 @@ it('shows setup material only after enrollment authorization and removes it when
   fireEvent.click(button('Cancel'));
   expect(onCancel).toHaveBeenCalledOnce();
   expect(screen.queryByLabelText('Authenticator setup key')).not.toBeInTheDocument();
+});
+
+it('offers only the code where passkeys do not work, and says so when a passkey is the only way', () => {
+  web.supported.mockReturnValue(false);
+  const { unmount } = renderFactor({ purpose: 'step-up' });
+  expect(screen.getByLabelText('Password')).toBeInTheDocument();
+  expect(screen.queryByText(/passkey/i)).not.toBeInTheDocument();
+  unmount();
+  renderFactor({ purpose: 'step-up', methods: ['passkey'] });
+  expect(screen.getByText(/passkeys do not work here/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Continue/ })).not.toBeInTheDocument();
 });
