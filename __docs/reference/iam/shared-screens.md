@@ -103,6 +103,8 @@ household, or be `guest`. Program assignments, game settings, the school calenda
 cards, teacher tools and coin balances still need a person to sign in.
 
 A piano or school screen usually needs `media` as well, for its videos and songs.
+A play record that names a player can finish their piano lesson and pay coins, so it needs
+`piano:use` too. A record without a name needs only `media:use`.
 
 A screen reads a layout when its `websocket.guardrails.device` is that screen. The layout may
 hold cards the screen cannot open. Those cards stay empty.

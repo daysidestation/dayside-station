@@ -187,6 +187,24 @@ it('lets a child pick a name at the piano and at school, but only someone of thi
   await call('get', '/school/report?learnerId=pat').expect(403);
 });
 
+it('files a play for a named person only from a screen that may act at the piano', async () => {
+  // A play that names somebody can finish their piano lesson, and that pays.
+  const media = [grant('room.view', 'media'), grant('activity.record', 'media')];
+  const log = body => call('post', '/play/log', own).send({ type: 'plex', assetId: 'plex:1', percent: 95, ...body });
+  current = { ...current, grants: media };
+  await log({}).expect(200);
+  await log({ userId: '' }).expect(200);
+  await log({ userId: 'pat' }).expect(403);
+  current = { ...current, grants: [...media, grant('room.view', 'piano')] };
+  await log({ userId: 'pat' }).expect(403);
+  current = { ...current, grants: [...media, grant('room.view', 'piano'), grant('activity.record', 'piano')] };
+  await log({ userId: 'pat' }).expect(200);
+  await log({ userId: 'guest' }).expect(200);
+  await log({ userId: 'stranger' }).expect(403);
+  await log({ userId: ['pat', 'stranger'] }).expect(403);
+  await log({ userId: { toString: 'pat' } }).expect(403);
+});
+
 it('refuses a deny grant and a caller with a second identity', async () => {
   current = { ...current, grants: [{ ...grant('room.view', 'home'), effect: 'deny' }] };
   await call('get', '/home/weather').expect(403);
