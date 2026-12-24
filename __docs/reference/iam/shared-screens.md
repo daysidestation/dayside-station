@@ -22,7 +22,7 @@ screens:
 Then run `node tools/cli/pair-screens.cli.mjs fleet.yml`. Name screens after the file to pair
 only those. A screen that already works is skipped, so run it again after any install.
 
-- Names are the device ids under Devices. `:use` lets people operate an area as well as see it.
+- Names are the device ids under Devices. `:use` lets people operate an area as well as see it. A room where people do things needs it: a gym screen with `fitness` alone shows workouts and cannot save one.
 - Each screen makes its own private key and keeps it. Only the public half is read over ADB
   or SSH and registered with `tools/cli/screen-key.cli.mjs` on the server.
 - A screen that was wiped keeps its areas. Leave `areas` out, or use `--again` to change them.

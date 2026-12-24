@@ -317,8 +317,9 @@ export const sharedScreenAreas = grants => SHARED_SCREEN_AREAS.filter(id => hold
 const holds = (grants, action, area) => grants.some(grant => grant.action === action && grant.scope === 'resource'
   && grant.effect !== 'deny' && grant.resource?.type === 'app' && (area ? grant.resource.id === area : Object.hasOwn(areas, grant.resource.id)));
 
+// A screen's own controls need no second grant: being paired with any area is enough.
 const permits = (grants, { area, kind }) => holds(grants, 'room.view', area)
-  && (kind === 'view' || holds(grants, 'activity.record', area));
+  && (kind === 'view' || area === anyArea || holds(grants, 'activity.record', area));
 
 const personFields = ['userId', 'user_id', 'learnerId', 'toLearnerId', 'learner', 'user', 'username'];
 

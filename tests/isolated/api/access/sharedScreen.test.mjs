@@ -17,7 +17,7 @@ let app, current, atHandler, person;
 const routes = ['GET /home/weather', 'GET /auth/context', 'GET /home/events', 'POST /home/ha/script/:scriptId', 'GET /home/keyboard{/:keyboard_id}', 'POST /home/ha/call',
   'GET /finance/data/daytoday', 'GET /economy/users/:userId/bank', 'GET /lifelog/weight', 'GET /health/daily', 'GET /admin/apps',
   'GET /fitness/sessions/:sessionId', 'DELETE /fitness/sessions/:sessionId', 'GET /fitness/sessions/dates', 'POST /play/log', 'GET /list/:source{/*splat}',
-  'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/:deviceId/off', 'PUT /device/:deviceId/mix', 'GET /device/:deviceId/on', 'POST /device/:deviceId/load',
+  'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/:deviceId/off', 'GET /device/:deviceId/screen/toggle', 'GET /device/:deviceId/screen/:state', 'PUT /device/:deviceId/mix', 'GET /device/:deviceId/on', 'POST /device/:deviceId/load',
   'POST /device/:deviceId/session/item-action/:operationId/:action', 'POST /system/boot-error', 'POST /system/reload',
   'GET /shutdown/status', 'GET /proxy/media{/*splat}', 'GET /device/config', 'GET /home/calendar', 'GET /static/img/*splat',
   'GET /piano/users/:userId/progress', 'PUT /piano/users/:userId/preferences', 'PUT /piano/users/:userId/program-assignments',
@@ -92,6 +92,19 @@ it('opens only the areas it was given, and only its own device', async () => {
   await call('get', '/list/plex/1').expect(200);
   await call('post', '/play/log', own).expect(200);
   await call('get', '/home/weather').expect(403);
+});
+
+it('lets a screen that may only show things control itself, and nothing in its areas', async () => {
+  current = { ...current, grants: [grant('room.view', 'home')] };
+  await call('put', '/device/den/mix/surface', own).expect(200);
+  await call('put', '/device/den/mix', own).expect(200);
+  await call('get', '/device/den/off', { 'Sec-Fetch-Site': 'same-origin' }).expect(200);
+  await call('get', '/device/den/screen/on', { 'Sec-Fetch-Site': 'same-origin' }).expect(200);
+  // It fits the same path pattern, and is refused where the route is selected.
+  await call('get', '/device/den/screen/toggle', { 'Sec-Fetch-Site': 'same-origin' }).expect(403);
+  await call('put', '/device/tv/mix/surface', own).expect(403);
+  await call('post', '/home/ha/script/lamp', own).expect(403);
+  await call('put', '/device/den/mix/surface').expect(403);
 });
 
 it('lets a screen control itself, whatever its areas, and no other screen', async () => {

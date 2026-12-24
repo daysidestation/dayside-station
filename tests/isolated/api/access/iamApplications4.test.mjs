@@ -142,7 +142,8 @@ it('limits Piano to its own screen state and same-origin power operations', asyn
   await request(app).get('/device/den/screen/on').set(headers).set('Sec-Fetch-Site', 'same-origin').expect(200);
   await request(app).get('/device/den/screen/off').set(headers).expect(403);
   await request(app).delete('/device/den/screen/override').set(headers).expect(403);
-  for (const path of ['/device/other', '/device/other/screen/on', '/device/den/session', '/device/den/screen/toggle']) {
+  // sharedScreen.test.mjs covers screen/toggle, with the check at the handler that refuses it.
+  for (const path of ['/device/other', '/device/other/screen/on', '/device/den/session']) {
     await request(app).get(path).set(headers).set('Origin', origin).expect(403);
   }
   expect(screenService.setScreen.mock.calls).toEqual([['den', 'on']]);
