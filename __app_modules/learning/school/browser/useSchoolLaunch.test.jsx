@@ -5,15 +5,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // useKioskLaunchCommand.test.js) — capture the subscriber callback so tests
 // can push WS messages at it directly.
 const h = vi.hoisted(() => ({ handlers: [] }));
+// Hoisted too: the socket service asks for a logger as soon as it is imported.
+const { info, debugFn, child, getLoggerMock } = vi.hoisted(() => {
+  const info = vi.fn(), debugFn = vi.fn();
+  const child = vi.fn(() => ({ info, debug: debugFn, warn: vi.fn(), error: vi.fn() }));
+  return { info, debugFn, child, getLoggerMock: vi.fn(() => ({ child })) };
+});
 
 vi.mock("../../../../frontend/src/hooks/useWebSocket.js", () => ({
   useWebSocketSubscription: (_topic, cb) => { h.handlers[0] = cb; },
 }));
 
-const info = vi.fn();
-const debugFn = vi.fn();
-const child = vi.fn(() => ({ info, debug: debugFn, warn: vi.fn(), error: vi.fn() }));
-const getLoggerMock = vi.fn(() => ({ child }));
 vi.mock("../../../../frontend/src/lib/logging/Logger.js", () => ({
   default: (...args) => getLoggerMock(...args),
 }));
