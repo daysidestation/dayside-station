@@ -97,4 +97,36 @@ public class ControlTrustTest {
         assertFalse(new ControlTrust(clock, store).accepts(D, true));
         assertFalse(trust.accepts(C, false));
     }
+
+    @Test public void aRenewalWorksFromTheNetworkButPairingAndRevokingDoNot() {
+        Storage store = new Storage();
+        Clock clock = Clock.systemUTC();
+        store.data = ControlTrust.digest(A) + ":" + ControlTrust.digest(B) + ":" + (clock.millis() + 60_000);
+        ControlTrust trust = new ControlTrust(clock, store);
+        ShellServer server = new ShellServer(null, LOCAL, 0, trust);
+        String lan = "192.0.2.1";
+        Map<String, String> headers = new HashMap<>();
+        headers.put("x-dayside-control-hash", ControlTrust.digest(C));
+        headers.put("x-dayside-recovery-hash", ControlTrust.digest(D));
+        headers.put("x-dayside-control", C);
+        for (String wrong : new String[]{null, A, D}) {
+            headers.put("x-dayside-token", wrong);
+            assertEquals(401, server.changeTrust("POST", "/trust/stage", lan, headers).status);
+        }
+        headers.put("x-dayside-token", B);
+        assertEquals(403, server.changeTrust("GET", "/trust/stage", lan, headers).status);
+        assertEquals(403, server.changeTrust("POST", "/trust/revoke", lan, headers).status);
+        assertEquals(200, server.changeTrust("POST", "/trust/stage", lan, headers).status);
+        assertEquals("the old recovery token cannot finish it", 403, server.changeTrust("POST", "/trust/commit", lan, headers).status);
+        headers.put("x-dayside-token", D);
+        assertEquals(200, server.changeTrust("POST", "/trust/commit", lan, headers).status);
+        assertTrue(trust.accepts(C, false));
+
+        // Staged over ADB, as in a first pairing: not from the network.
+        assertTrue(trust.stageLocal(ControlTrust.digest(A), ControlTrust.digest(B)));
+        headers.put("x-dayside-control", A);
+        headers.put("x-dayside-token", B);
+        assertEquals(403, server.changeTrust("POST", "/trust/commit", lan, headers).status);
+        assertEquals(200, server.changeTrust("POST", "/trust/commit", LOCAL, headers).status);
+    }
 }

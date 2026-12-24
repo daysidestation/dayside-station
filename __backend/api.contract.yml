@@ -6934,6 +6934,17 @@ operations:
     responses: {"204": {"description": "The session was renewed."}, "401": {"description": "The caller is not signed in, or the name or password is wrong.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}, "404": {"description": "This address has no household.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unknown_household"}}}}}}, "503": {"description": "Sign-in is not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "policy_adapter_unavailable"}}}}}}}
 - surfaceId: http.platform
   channel: http
+  operation: "POST /api/v1/auth/device-session"
+  variant: ""
+  operationId: auth.device-session.post
+  action: null
+  access: public
+  reason: "Signing in cannot need a permission. The handler checks the device's own token and signs in only its listed owner."
+  http:
+    description: "Sign a device's web pages in as the person who owns the device."
+    responses: {"200": {"description": "Signed in as the owner. The session cookie is set when renewed is true.", "content": {"application/json": {"schema": {"type": "object", "properties": {"user": {"type": "string"}, "renewed": {"type": "boolean"}}, "required": ["user", "renewed"]}, "examples": {"sample": {"value": {"user": "sample", "renewed": true}}}}}}, "401": {"description": "The device token is wrong, or nobody owns this device.", "content": {"application/json": {"schema": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}, "examples": {"sample": {"value": {"code": "unauthenticated"}}}}}}}
+- surfaceId: http.platform
+  channel: http
   operation: "POST /api/v1/auth/logout"
   variant: ""
   operationId: auth.logout.post

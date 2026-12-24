@@ -109,9 +109,8 @@
 .sr-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   min-block-size: var(--sr-control);
-  padding-inline-start: 1rem;
+  > .sr-icon-button:last-of-type { margin-inline-start: auto; }
   h1 { font-size: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   &__offline { display: flex; align-items: center; gap: 0.5rem; color: var(--ds-danger); font-weight: 600; }
 }
@@ -409,19 +408,27 @@
   margin-inline: auto;
   overflow-y: auto;
   padding: calc(0.5rem + var(--browser-safe-area-top)) 1rem calc(1.5rem + var(--browser-safe-area-bottom));
-  &__head { display: flex; align-items: center; min-block-size: var(--sr-control); .sr-icon-button { margin-inline-start: -0.75rem; } h1 { font-size: 1.75rem; } }
+  &__head { display: flex; align-items: center; min-block-size: var(--sr-control); h1 { font-size: 1.75rem; } }
 }
 .sr-show {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  padding-block: 0.875rem;
   & + & { border-block-start: 1px solid var(--ds-border); }
-  h2 { font-size: 1.3125rem; }
-  p { color: var(--ds-text-mid); }
-  .sr-button { min-inline-size: 6.5rem; }
-  > .sr-problems, > .sr-reason { grid-column: 1 / -1; }
+  > .sr-reason { padding-block-end: 0.875rem; }
+  // The whole row opens the show.
+  &__open {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    inline-size: calc(100% + 2rem);
+    margin-inline: -1rem;
+    padding: 1rem;
+    text-align: start;
+    > svg { flex: none; color: var(--ds-text-mid); }
+    &:active { background: var(--sr-pressed); }
+  }
+  &__words { display: grid; gap: 0.125rem; min-inline-size: 0; }
+  &__title { font-size: 1.3125rem; font-weight: 600; }
+  &__line { display: flex; align-items: center; gap: 0.5rem; color: var(--ds-text-mid); }
 }
 .sr-problems {
   summary { display: flex; align-items: center; gap: 0.5rem; min-block-size: var(--sr-control); color: var(--ds-warning); cursor: pointer; }

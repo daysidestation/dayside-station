@@ -146,8 +146,9 @@ or incorrect token on an ordinary route returns 401.
 and use an authenticated encrypted tunnel terminating on the device. An
 operator with authorized USB debugging can use `adb forward tcp:18781 tcp:8781`
 for a lifeline on port 8781. A LAN listener exposes bearer credentials to anyone
-who can observe traffic. Trust changes require a loopback peer even on LAN
-builds. Keep tokens out of URLs, command arguments, logs and browser scripts.
+who can observe traffic. First pairing and revoking require a loopback peer even on LAN
+builds. A renewal may come from the network: it needs the recovery token in force. Its commit
+carries the new pair, so anyone who can read that traffic can read the pair, as with any other request. Keep tokens out of URLs, command arguments, logs and browser scripts.
 
 **Pairing and recovery**
 
@@ -163,7 +164,7 @@ builds. Keep tokens out of URLs, command arguments, logs and browser scripts.
      -a dayside.control.STAGE --es control CONTROL_HASH --es recovery RECOVERY_HASH
    ```
 
-3. For routine rotation, replace step 2 with a tunneled lifeline
+3. For routine rotation, replace step 2 with a lifeline (through a tunnel where there is one)
    `POST /trust/stage` using the current recovery token and headers
    `X-Dayside-Control-Hash` and `X-Dayside-Recovery-Hash`.
 4. Within five minutes (and before the current recovery token expires for a remote rotation), send a tunneled lifeline `POST /trust/commit` using
@@ -197,7 +198,9 @@ every entry with the same host, so aliases stay right) and reads it back. If it 
 in between, run the same command again: it finishes with the same pair. The server
 picks the new pair up within about 30 seconds.
 
-`renew` in place of `first` uses the current recovery token. Credentials stop working
+`renew` in place of `first` uses the current recovery token. It goes through the ADB tunnel when
+the device answers ADB and over the home network when it does not. `first` always needs ADB.
+Credentials stop working
 30 days after each pairing, so renew every week with
 `bash __platforms/android/tools/renew-credentials.sh <device>...` from a scheduled job on a
 trusted computer. After an expiry, pair again with `first`. Installing an app that
