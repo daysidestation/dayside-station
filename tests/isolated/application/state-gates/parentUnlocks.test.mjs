@@ -332,7 +332,22 @@ describe('parent-locked areas through a real State Gates module and the installe
     const { definitions } = await gates.administrationOperations.getCurrentEntitlements(HOME);
     expect(definitions.find((d) => d.capabilityId === 'piano.parent-games')).toMatchObject({ gateId: 'parent.games-unlocked', failurePosture: 'fail_closed' });
     expect(definitions.find((d) => d.capabilityId === 'piano.curfew-lift')).toMatchObject({ gateId: 'parent.curfew-lifted', failurePosture: 'fail_closed' });
+    expect(definitions.find((d) => d.capabilityId === 'piano.parent-karaoke')).toMatchObject({ gateId: 'parent.karaoke-unlocked', failurePosture: 'fail_closed' });
     expect(definitions.find((d) => d.capabilityId === 'piano.adult-profile')).toBeUndefined();
+    gates.dispose();
+  });
+
+  it('the code opens karaoke on a parent\'s profile for that kiosk only; a child never gets the karaoke area', async () => {
+    const { gates, decision, unlock } = await rig();
+    expect((await unlock({ subjectId: 'child_1', areas: ['karaoke'], code: codeAt(T0) })).status).toBe(403);
+    expect((await decision('piano.parent-karaoke', 'child_1'))?.decision ?? 'none').not.toBe('granted');
+    const opened = await unlock({ subjectId: 'parent_1', areas: ['karaoke', 'games', 'curfew'], code: codeAt(T0) });
+    expect(opened.body).toMatchObject({ ok: true, areas: ['karaoke', 'games', 'curfew'] });
+    expect(await decision('piano.parent-karaoke', 'parent_1')).toMatchObject({ decision: 'granted', basisState: 'satisfied' });
+    expect(await decision('piano.parent-karaoke', 'parent_1', 'other-kiosk')).toBeNull();
+    vi.setSystemTime(T0 + 300_001);
+    await gates.administrationOperations.evaluateGates(HOME, 'validity_boundary');
+    expect(await decision('piano.parent-karaoke', 'parent_1')).toMatchObject({ decision: 'denied' });
     gates.dispose();
   });
 

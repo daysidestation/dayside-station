@@ -20,13 +20,14 @@ const sameAreas = (a = [], b = []) => a.length === b.length && a.every((x) => b.
 /**
  * Parent-locked areas on a shared kiosk.
  *
- * A parent unlocks an area (`games`, `curfew`; domain PARENT_UNLOCK_AREAS) for
+ * A parent unlocks an area (`games`, `curfew`, `karaoke`; domain PARENT_UNLOCK_AREAS) for
  * whoever is selected on one kiosk: claim `parent-unlock.<area> = true` for that
  * user on the kiosk's period (`parent-unlock:<deviceId>`), valid for `idleMs`.
  * The kiosk renews it while in use (never past `maxMs` from the unlock) and
  * locks it, every area at once, when the parent is done, after `idleMs` idle,
  * or when the selection changes. What an area opens is the household policy's
- * business (entitlements `piano.parent-games`, `piano.curfew-lift`). `games` is
+ * business (entitlements `piano.parent-games`, `piano.curfew-lift`,
+ * `piano.parent-karaoke`). `games` and `karaoke` are
  * only for a parent's own profile; a child's games stay on schoolwork.
  *
  * Who proves it. The selected user may be a child, so the proof is about a
@@ -467,7 +468,7 @@ export class ParentUnlocks {
   async #cardItem(householdId, { deviceId, subjectId, areas }) {
     let name = subjectId;
     try { name = (await this.#directory.displayName?.(subjectId)) || subjectId; } catch { /* the id stands */ }
-    const what = areas.includes('games') ? 'Unlock Games' : 'Lift the curfew';
+    const what = areas[0] === 'karaoke' ? 'Open Karaoke' : areas.includes('games') ? 'Unlock Games' : 'Lift the curfew';
     return { contentId: `parent-unlock:${deviceId}:${subjectId}:${areas.join('+')}`, label: `${what} for ${name} on the piano` };
   }
 

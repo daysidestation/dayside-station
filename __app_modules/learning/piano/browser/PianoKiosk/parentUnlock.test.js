@@ -14,8 +14,8 @@ describe('parent-locked areas, the pure rules', () => {
     expect(gamesLockedFor({ id: 'y', schoolLearner: true }, { kioskDeviceId: 'piano' })).toBe(false);
   });
 
-  it('a parent unlock opens both areas, anyone else only the curfew', () => {
-    expect(areasFor('parent_1', ['parent_1'])).toEqual(['games', 'curfew']);
+  it('a parent unlock opens every area, anyone else only the curfew', () => {
+    expect(areasFor('parent_1', ['parent_1'])).toEqual(['games', 'curfew', 'karaoke']);
     expect(areasFor('child_1', ['parent_1'])).toEqual(['curfew']);
   });
 
