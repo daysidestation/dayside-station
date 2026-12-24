@@ -10,7 +10,8 @@ EnvironmentFile=/etc/dayside/sensor-bridge.env
 Environment=PYTHONPATH=@RELEASE@/sensor-bridge/python
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=BZ3_SCORER=@RELEASE@/sensor-bridge/libbz3score.so
-ExecStart=/usr/bin/node src/server.mjs
+StateDirectory=dayside-sensor-bridge
+ExecStart=/usr/bin/node --import @RELEASE@/station/lookup.mjs src/server.mjs
 Restart=always
 RestartSec=5
 

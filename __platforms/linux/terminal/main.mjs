@@ -2,7 +2,7 @@ import { app, BrowserWindow, Menu, session } from 'electron'
 import { control } from './control.mjs'
 import { hold, lock, mayUse, policy, watchdog } from './policy.mjs'
 import { station } from './station.mjs'
-import { carrier, directions, proves, routable, whereabouts } from './address.mjs'
+import { carrier, directions, routable, whereabouts } from './address.mjs'
 import { join } from 'node:path'
 
 const env = process.env
@@ -35,8 +35,8 @@ app.whenReady().then(start).catch(error => { log(error.message); app.exit(1) })
 async function route(store) {
   const target = routable(config.start)
   if (!target) return
-  const where = whereabouts({ host: target.host, installed: env.KIOSK_ADDRESS || null, log,
-    file: join(app.getPath('userData'), 'address.json'), check: proves(target.host, target.port) })
+  const where = whereabouts({ ...target, installed: env.KIOSK_ADDRESS || null, log,
+    file: join(app.getPath('userData'), 'address.json') })
   const server = await carrier({ ...target, where })
   await store.setProxy({ mode: 'pac_script', pacScript: directions(target.host, server.address().port) })
 }

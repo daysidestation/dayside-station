@@ -57,6 +57,7 @@
       {"surfaceId":"delegated-job","channel":"job","operation":"fitness:transport-incident-retry","variant":"","operationId":"job.fitness.transport-incident-retry"},
       {"surfaceId":"delegated-job","channel":"job","operation":"fitness:trash-retention","variant":"","operationId":"job.fitness.trash-retention"},
       {"surfaceId":"delegated-job","channel":"job","operation":"fitness:voice-memo-retry","variant":"","operationId":"job.fitness.voice-memo-retry"},
+      {"surfaceId":"delegated-job","channel":"job","operation":"hardware:device-registry","variant":"","operationId":"job.hardware.device-registry"},
       {"surfaceId":"delegated-job","channel":"job","operation":"hardware:relay-watchdog","variant":"","operationId":"job.hardware.relay-watchdog"},
       {"surfaceId":"delegated-job","channel":"job","operation":"health-coach:daily-dashboard","variant":"","operationId":"job.health-coach.daily-dashboard"},
       {"surfaceId":"delegated-job","channel":"job","operation":"health:catalog-audit","variant":"","operationId":"job.health.catalog-audit"},

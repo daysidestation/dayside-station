@@ -40,7 +40,7 @@ These live in `/etc/dayside`. `check` names any that are missing.
 | --- | --- |
 | `device.env` | `DEVICE_USER`, the account that is signed in to the desktop, or that owns the sound server on a device with no screen |
 | `kiosk.env` | `KIOSK_URL`, and optionally `KIOSK_ADDRESS`, `KIOSK_SCALE`, `KIOSK_READY`, `KIOSK_TIMEOUT`, `KIOSK_OUTPUT`, `KIOSK_MODE`, `KIOSK_RATE`, `KIOSK_DEVICE`, `SCREENSHOT_URL`. See [the terminal](terminal/README.md#settings). For hardware video on Intel add `LIBVA_DRIVER_NAME=iHD` |
-| `sensor-bridge.env` | `DAYSIDE_HOST`, `DAYSIDE_PORT`, `SERIAL_DEVICE`, `DISPLAY_DEVICE` (the Station id of the screen on that serial port), `FINGERPRINT_STORE`, TV commands, and optionally `BT_RECONNECT_EVERY_MINUTE`, the addresses of gamepads to retry every minute |
+| `sensor-bridge.env` | `DAYSIDE_HOST`, `DAYSIDE_PORT`, optionally `DAYSIDE_ADDRESS` (the station's home address, for a first start with no DNS), `SERIAL_DEVICE`, `DISPLAY_DEVICE` (the Station id of the screen on that serial port), `FINGERPRINT_STORE`, TV commands, and optionally `BT_RECONNECT_EVERY_MINUTE`, the addresses of gamepads to retry every minute |
 | `sensor-bridge/` | Optional local `ble-devices.json` |
 | `playback-hub.env` | See [the playback hub](../../__capabilities/playback/services/playback-hub/README.md#deployment) |
 | `keypad.yml` | Which pads have bindings, what each key does, and whether the keyboard guard is on. See [the keypad runbook](../../__docs/runbooks/fitness-keypad-remap.md) |

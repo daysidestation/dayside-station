@@ -44,6 +44,7 @@ DAYSIDE_ENV={env.prod_host}                    # Environment name
 | Variable | Purpose | Example |
 |----------|---------|---------|
 | `DAYSIDE_BASE_PATH` | Root directory | `/media/{user}/.../DaysideStation` |
+| `DAYSIDE_TLS_DIR`, `DAYSIDE_TLS_PORT` | Certificate folder and port of the [second HTTPS door](finding-the-station.md#the-second-door) | not set, `3443` |
 | `DAYSIDE_ENV` | Selects `system-local.{ENV}.yml` | `docker`, `{env.prod_host}`, `{env.dev_host}` |
 
 ---
