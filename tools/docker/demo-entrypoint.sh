@@ -4,7 +4,8 @@
 # The household's activity (today's budget, meals, workouts, notes) only makes
 # sense if it follows the clock, so the generator runs once before the server
 # starts and again every 15 minutes. It adds what has "happened" since and
-# leaves visitors' own entries alone. The server knows nothing about it.
+# leaves visitors' own entries alone. The server knows nothing about
+# the generator.
 set -e
 cd /usr/src/app
 

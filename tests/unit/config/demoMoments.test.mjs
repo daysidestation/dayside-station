@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DEMO_ID_FILE } from '../../../__backend/src/0_system/config/demoHousehold.mjs';
 import { makeHousehold } from '../../../tools/config/demo-moments.mjs';
 import { readMoments, storyOf } from '../../../tools/config/demo/moments.mjs';
 import { snapshotTree } from '../../_lib/demoHousehold.mjs';
@@ -92,6 +93,7 @@ describe('what each moment starts from', () => {
 
 /** Files that may differ, and why. Anything else that differs fails the test. */
 const RUNNING_CLOCK = [
+  [/^system\/demo-seed\/household-id$/, 'every household has its own'],
   [/^household\/apps\/demo\/household-progress\.yml$/, 'how far the generator has got'],
   [/^household\/history\/demo-seed\/piano\.yml$/, 'how far the generator has got'],
   [/^users\/[^/]+\/apps\/health\/meal-templates\.yml$/, 'made at the moment of the start'],
@@ -126,8 +128,14 @@ it('reuses the pictures, films and sounds that are already there', () => {
 });
 
 describe('the same moment twice', () => {
-  it('is the same household, byte for byte, at the same time of the same day', () => {
-    expect(snapshotTree(homes.again.folder)).toEqual(snapshotTree(homes.first.folder));
+  it('is the same household, byte for byte, at the same time of the same day, under another id', () => {
+    const [first, again] = [homes.first, homes.again].map(({ folder }) => {
+      const { [DEMO_ID_FILE]: id, ...rest } = snapshotTree(folder);
+      return { id: Buffer.from(id ?? '', 'base64').toString(), rest };
+    });
+    expect(again.rest).toEqual(first.rest);
+    for (const { id } of [first, again]) expect(id).toMatch(/^[0-9a-f]{32}$/);
+    expect(again.id).not.toBe(first.id);
   });
   it('differs a few minutes later only in what the clock itself moves', () => {
     expect(surprises(homes.first, homes.later, RUNNING_CLOCK)).toEqual([]);

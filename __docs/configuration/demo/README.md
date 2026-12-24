@@ -46,7 +46,7 @@ The files above are the household's settings. Its activity (today's budget, meal
 
 The easiest way to run it is the demo image, which renders the household on first start and keeps it current. See the comments in [demo.Dockerfile](../../../tools/docker/demo.Dockerfile).
 
-- The demo container runs the generator before the server starts and every 15 minutes after that ([demo-entrypoint.sh](../../../tools/docker/demo-entrypoint.sh)). The server has one piece of demo code: a [filmed ride](../../../__app_modules/wellness/recording/docs/display.md#the-workout-a-take-leaves-behind) is saved as a workout only here.
+- The demo container runs the generator before the server starts and every 15 minutes after that ([demo-entrypoint.sh](../../../tools/docker/demo-entrypoint.sh)). The server has two pieces of demo code: a [filmed ride](../../../__app_modules/wellness/recording/docs/display.md#the-workout-a-take-leaves-behind) is saved as a workout only here, and [pages from before a retake](#pages-that-were-open) are refused only here.
 - The generator needs the `demo-seed.marker` file, which only this template carries. Without it, nothing is generated and filmed rides are not saved.
 - The normal server image does not contain the generator.
 - What people wrote, own, plan and like is data: readable files in [content](content). Their dates count from the day the demo runs, such as `2 days ago` or `in 3 days`. The scripts only turn those into real dates and add what has to be worked out, such as heart rates and balances.
@@ -76,13 +76,28 @@ docker exec dayside-demo demo-moment start popeye-one-ride-short
 `dayside-demo` is the name of your demo container. The command says which page to open and what to do there. The demo stays up while the new household is made, then the server restarts.
 
 - **You stay signed in.** The account and password of the household's head (`olive`) are kept. Everybody else is signed out, and what people added or changed is gone.
-- **Reload every open page afterwards**, on phones and screens too. A page from before the retake can still send what it was holding into the new household.
+- **Open pages reload by themselves**, on phones and screens too, usually within a minute of the restart. What they were still holding for the old household is dropped. See [Pages that were open](#pages-that-were-open).
 - **The previous household is kept** in `data/.demo-retake/<time>/old`, one retake back. Older ones are removed.
 - **If something is missing, nothing changes.** The command says why: the paused episode needs ffmpeg, a filmed take has to be ended and handed back first, and a demo with separate household accounts (Identity & Access) cannot be retaken yet.
 - **Popeye's ride starts on Monday at a quarter to nine.** Before that he has not ridden this week. On other days it always works.
 - **If the container stops half way**, the next start finishes the move before the server runs.
 
 The moments are written in [moments.yml](content/moments.yml). A new one can start from `new-household`, `established` or one of the stories there; a new kind of story also needs a check in [moments.mjs](../../../tools/config/demo/moments.mjs).
+
+### Pages that were open
+
+Every demo household has a random id in `data/system/demo-seed/household-id`. A retake brings a new one. A demo from before there were ids gets one the next time its container starts; reload its pages once then.
+
+The server writes the id into each page it serves, and the page sends it back with every request and WebSocket. The server refuses another household's id with `409` and the code `demo_restarted`, before anything has read the request. The page then reloads. If three reloads within a minute do not help, it shows a bar to tap and tries once a minute.
+
+- **Changes and WebSockets** from a page need the id. A page without one is refused too.
+- **Reads** are refused only with another household's id. Pictures and films cannot carry one.
+- **What a page saved in the browser** is kept apart for each household, so a later one never finds it. The sign-in and the name of the screen are carried over.
+- **Study links and game tickets** from before the retake no longer work. Get new ones from the new household.
+- **Programs and devices** need no id and keep working: `dscli`, sensor bridges, relays, the phone app and the demo's own helpers. A phone that was enrolled in the old household has to be enrolled again. The phone app may still send playback positions it kept while it was offline.
+- **The recording display** has its own port and its own access code. A take has to be over before a retake, so its page asks for a new code.
+
+An ordinary household has no id, and none of this applies to it. The same is true in development, where Vite serves the pages. The code is [demoFence.mjs](../../../__backend/src/0_system/http/demoFence.mjs) and [demoPage.mjs](../../../__backend/src/0_system/http/demoPage.mjs).
 
 ## Trying School
 

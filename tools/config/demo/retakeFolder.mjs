@@ -11,10 +11,12 @@
  *   .demo-retake/<id>/old/          the household it replaced
  */
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import yaml from 'js-yaml';
+import { DEMO_ID_FILE, demoHouseholdId } from '../../../__backend/src/0_system/config/demoHousehold.mjs';
 import { syncDirectory, writeBinaryAtomic } from '../../../__backend/src/0_system/utils/FileIO.mjs';
 import { acquireExclusiveFileLock } from '../../../__backend/src/0_system/utils/exclusiveFileLock.mjs';
 
@@ -50,6 +52,13 @@ export function openDemo(folder) {
   if (isThere(room) && !fs.lstatSync(room).isDirectory()) throw new Refusal(`${room} is not a folder of ours.`);
   fs.mkdirSync(room, { recursive: true, mode: 0o700 });
   return { dataDir, room, note: path.join(room, 'swap.json') };
+}
+
+/** Gives a demo household its id, unless it has one. The server tells its pages apart by it. */
+export function giveId(dataDir) {
+  if (demoHouseholdId(dataDir)) return;
+  fs.mkdirSync(path.join(dataDir, path.dirname(DEMO_ID_FILE)), { recursive: true });
+  save(path.join(dataDir, DEMO_ID_FILE), randomBytes(16).toString('hex'));
 }
 
 /** The media folder by its real path. Refuses one with a link out of it, because generated files are written there. */

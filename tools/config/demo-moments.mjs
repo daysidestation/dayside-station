@@ -25,7 +25,7 @@ import { createSecretsProvider } from '../../__backend/src/1_adapters/secrets/cr
 import { PEOPLE } from './demo/household/people.mjs';
 import { readMoments, storyOf } from './demo/moments.mjs';
 import {
-  REFRESH_LOCK, Refusal, announce, checkAccounts, finishRetake, holdLock, isPending, newRetake, openDemo, openMedia,
+  REFRESH_LOCK, Refusal, announce, checkAccounts, finishRetake, giveId, holdLock, isPending, newRetake, openDemo, openMedia,
   readYaml, recordingRoots, runningProgram, stopProgram, tidy,
 } from './demo/retakeFolder.mjs';
 
@@ -46,6 +46,7 @@ export async function makeHousehold({ moment, folder, mediaDir, template, now })
   run('bash', [path.join(HERE, 'demo/render.sh'), template, folder]);
   if (moment.start !== 'new-household') run(process.execPath, [...GENERATOR, '--data-dir', folder, '--media-dir', mediaDir, '--now', now.toISOString()]);
   openDemo(folder); // the marker came along
+  giveId(folder);
 
   const config = await createConfigService(folder, { secretsProviderFactory: createSecretsProvider });
   const missing = Object.values(PEOPLE).filter((id) => !config.getUserProfile(id));
@@ -119,7 +120,7 @@ async function start(id, options, say) {
     if (!fs.existsSync(path.join(retake.folder, 'done.json'))) throw new Error('The retake was called off, and the demo is as it was. See the container\'s log.');
     await wait(async () => server() && fetch(options.url).then(({ ok }) => ok, () => false));
     tidy(demo);
-    say(`\n${moment.title}\n  Open  ${moment.open}\n  Next  ${[moment.next, story.hint].filter(Boolean).join(' ')}\n\nReload every page that was open before the retake.`);
+    say(`\n${moment.title}\n  Open  ${moment.open}\n  Next  ${[moment.next, story.hint].filter(Boolean).join(' ')}\n\nPages that were open reload by themselves.`);
   } finally { await lock.release(); }
 }
 
@@ -154,7 +155,10 @@ export async function main(argv, say = console.log) {
     for (const moment of readMoments()) say(`${moment.id.padEnd(26)}${moment.title}`);
   } else if (command === 'start' && id) await start(id, options, say);
   else if (command === 'refresh') await refresh(options);
-  else if (command === 'finish') await finishRetake(options.dataDir, { runDir: options.runDir, helpers: HELPERS });
+  else if (command === 'finish') {
+    await finishRetake(options.dataDir, { runDir: options.runDir, helpers: HELPERS });
+    giveId(openDemo(options.dataDir).dataDir); // a demo from before there were ids
+  }
   else throw new Refusal('Use: demo-moment list, or demo-moment start <id>');
 }
 

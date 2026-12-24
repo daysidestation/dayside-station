@@ -46,9 +46,20 @@ export function setFrontendDocumentHeaders(res, { frameAncestors = null } = {}) 
   if (frameAncestors) res.setHeader('Content-Security-Policy', frameAncestors);
 }
 
-export function createFrontendStaticRouter({ frontendPath, frameAncestors = null }) {
+/**
+ * @param {Map<string, string>} [options.pages] - The demo's own copy of every HTML page, by path
+ *   (demoFence.mjs). Without it, pages are sent as the files they are.
+ */
+export function createFrontendStaticRouter({ frontendPath, frameAncestors = null, pages = null }) {
   if (!frontendPath) throw new Error('createFrontendStaticRouter requires frontendPath');
   const router = express.Router();
+  const sendPage = (res, name) => {
+    setFrontendDocumentHeaders(res, { frameAncestors });
+    return res.type('html').send(pages.get(name));
+  };
+  if (pages) {
+    router.use((req, res, next) => (/^(GET|HEAD)$/.test(req.method) && pages.has(req.path) ? sendPage(res, req.path) : next()));
+  }
   // Hashed asset filenames are immutable; only the document gets these headers.
   router.use(express.static(frontendPath, {
     setHeaders: (res, filePath) => {
@@ -63,6 +74,7 @@ export function createFrontendStaticRouter({ frontendPath, frameAncestors = null
     const lastSegment = req.path.slice(req.path.lastIndexOf('/') + 1);
     if (/^\/share(?:\/|$)/.test(req.path)) res.set('Referrer-Policy', 'no-referrer');
     else if (STATIC_ASSET_EXTENSION.test(lastSegment)) return next();
+    if (pages) return sendPage(res, '/index.html');
     setFrontendDocumentHeaders(res, { frameAncestors });
     // With `root`, an installation inside a dot-folder still gets its pages.
     return res.sendFile('index.html', { root: frontendPath });
