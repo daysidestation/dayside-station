@@ -50,6 +50,17 @@ describe('QueryAdapter Immich tag mode', () => {
     expect(orders.size).toBeGreaterThan(20);
   });
 
+  it('keeps one moment apart when a second camera is hours off', async () => {
+    const hours = ['2016-12-17T16', '2016-12-17T19', '2016-12-24T09'];
+    const items = hours.flatMap((hour, b) => [0, 1, 2].slice(0, b === 2 ? 3 : 2).map(m => asset(`${b}-${m}`, `${hour}:3${m}:00.000Z`)));
+    for (let seed = 1; seed <= 25; seed += 1) {
+      const list = ids(await resolve({ sort: 'random', params: { tags: ['A'] } }, async () => ({ items }), seeded(seed * 7919993)));
+      const day = id => (id[0] === '2' ? 'b' : 'a');
+      expect([...list].sort()).toEqual(ids(items));
+      expect(list.filter((id, i) => i && day(id) === day(list[i - 1]))).toEqual([]);
+    }
+  });
+
   it('mixWithin: season keeps one winter together across New Year', async () => {
     const winter = ['2019-12-24T09', '2020-01-02T09', '2020-12-24T18', '2021-01-01T08'];
     const items = winter.flatMap((hour, b) => [0, 1, 2].map(m => asset(`${b}-${m}`, `${hour}:0${m}:00.000Z`)));

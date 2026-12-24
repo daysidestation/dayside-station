@@ -199,7 +199,8 @@ shuffles everything, cards included.
 `month`, `year` or `season` (July to June, so early January stays with the December
 before it: one Christmas at a time). Keeps the sorted periods in order and shuffles inside each
 one, spreading shots taken within 15 minutes of each other so near-identical
-pictures do not play back to back. A month holding only one such sequence has
+pictures do not play back to back. Shots within four hours are kept apart too where the
+period has enough else to show. A month holding only one such sequence has
 nothing to put between its shots. Use it with `sort: date_asc` for a show that
 runs through the years.
 
