@@ -7,12 +7,13 @@
  * invalid config leaves the economy read-only (the caller enforces that).
  */
 import { MARKET_DEFAULTS as D } from './defaults.mjs';
+import { CHORE_CURRENCY, resolveChores } from './chores.mjs';
 
 const TOP_KEYS = new Set([
   'mode', 'currencies', 'tranches', 'price_sources', 'quote_ttl_ms', 'price_rounding', 'products', 'offers',
   'policies', 'policy_check_at', 'entitlement', 'metered', 'multiplayer', 'transfers', 'pools', 'cash_in',
   'cash_out', 'deposit_offers', 'assets', 'investing', 'reserve', 'identity', 'certificate', 'week', 'gates',
-  'jobs', 'surfaces', 'parents', 'arcade', 'redemption', 'statements', 'admin',
+  'jobs', 'surfaces', 'parents', 'arcade', 'redemption', 'statements', 'admin', 'chores',
 ]);
 const PRODUCT_KINDS = new Set(['metered', 'unit', 'voucher', 'collective', 'cash-out', 'asset', 'deposit']);
 const SOURCE_KINDS = new Set(['fixed', 'schedule', 'formula', 'feed', 'peg']);
@@ -148,7 +149,10 @@ export function resolveMarketConfig(raw = {}) {
     redemption: section(raw, 'redemption', used),
     statements: section(raw, 'statements', used),
     admin: section(raw, 'admin', used),
+    // A household without chores has nothing on a default: the list is not reported.
+    chores: resolveChores(raw.chores, err),
   };
+  if (config.chores.length && !currencies[CHORE_CURRENCY]) err('chores', `chores pay ${CHORE_CURRENCY}, which is not one of the currencies`);
   if (config.cash_out.enabled && config.cash_out.currency && !currencies[config.cash_out.currency]) err('cash_out.currency', `unknown currency ${config.cash_out.currency}`);
   if (config.cash_in.enabled && config.cash_in.currency && !currencies[config.cash_in.currency]) err('cash_in.currency', `unknown currency ${config.cash_in.currency}`);
 

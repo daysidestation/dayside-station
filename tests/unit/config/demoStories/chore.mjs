@@ -1,19 +1,15 @@
-/**
- * The station has no chore that a member marks done and a parent approves. What
- * it has is the agenda, which says whose turn a job is, and the bank's admin
- * page, where a parent prepares a payment and then approves it.
- */
+/** A child marks a job done, a parent approves it, and it is paid once. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import express from 'express';
-import path from 'node:path';
-import { ZONE, at, browserApi, copyOf, openHousehold, quiet } from '../../../_lib/demoStories.mjs';
-import { createSeriesRuntime, fakeDirectory } from '../../../../__app_modules/household/agenda/server/testing/seriesRuntime.mjs';
+import { TODAY, ZONE, at, browserApi, copyOf, openHousehold, quiet, runGenerator } from '../../../_lib/demoStories.mjs';
 import { createEconomyApi } from '../../../../__app_modules/money/economy/server/composition/economyApi.mjs';
 import { PEOPLE } from '../../../../tools/config/demo/household/people.mjs';
 
-const SATURDAY = '2026-12-26';
 const PARENT = PEOPLE.keeper;
-const JOB = 'Kitchen floor';
+const CHILD = PEOPLE.giver;
+const OTHERS = [PEOPLE.saver, PEOPLE.littlest];
+const JOB = 'wash-pots';
+const PAYS = 2;
 
 /** The bank, with its admin page signed in as `parent`. */
 function openBank({ configService, userService, householdId }, parent = PARENT) {
@@ -28,65 +24,70 @@ function openBank({ configService, userService, householdId }, parent = PARENT) 
   return {
     bank,
     silver: async (person) => (await bank(person)).balances.silver,
-    prepare: (person, delta, reason) => call('api/v1/admin/economy/corrections/plan', { method: 'POST', body: { kind: 'adjust', person, currency: 'silver', delta, reason } }),
-    approve: (id) => call(`api/v1/admin/economy/corrections/${id}/apply`, { method: 'POST', body: { confirm: true } }),
-    entries: (person) => call(`api/v1/admin/economy/ledger?person=${person}&from=${SATURDAY}`),
+    job: async (person, id = JOB) => (await bank(person)).chores.items.find((item) => item.id === id),
+    done: (person, id = JOB) => call(`api/v1/economy/market/people/${person}/chores/${id}/done`, { method: 'POST', body: {} }),
+    waiting: () => call('api/v1/admin/economy/overview'),
+    approve: (id) => call(`api/v1/admin/economy/waiting/approvals/${encodeURIComponent(id)}`, { method: 'POST', body: { approve: true } }),
     ledger: economy.market.ledger,
   };
 }
 
-/** Who the agenda gives each of Saturday's jobs to. */
-async function turns({ dataDir, configService, householdId }) {
-  const ids = configService.getHouseholdUsers(householdId);
-  const { service } = createSeriesRuntime({ dir: path.join(dataDir, 'household'), directory: fakeDirectory(ids.map((id) => `user:${id}`)) });
-  return service.table({ householdId: 'default', seriesId: 'saturday-jobs', from: SATURDAY, count: 1 });
-}
-
 export function choreStory(story) {
-  beforeEach(() => { vi.useFakeTimers({ now: at('10:30', SATURDAY), toFake: ['Date'] }); });
+  beforeEach(() => { vi.useFakeTimers({ now: at('17:00'), toFake: ['Date'] }); });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('names whose job it is, and pays only them, once, when a parent approves it', async () => {
+  it('has jobs paid in past weeks, one that waits and one still to do', async () => {
+    const bank = openBank(await copyOf(story.home));
+    expect((await bank.bank(CHILD)).chores.mode).toBe('live');
+    expect(await bank.job(CHILD)).toMatchObject({ state: 'to-do', title: 'Wash the pots', coins: PAYS });
+    expect(await bank.job(PEOPLE.saver, 'feed-cat')).toMatchObject({ state: 'waiting' });
+    const paid = bank.ledger.transactions().filter((txn) => String(txn.meta?.legacy?.ref).startsWith('chore:'));
+    for (const person of [CHILD, ...OTHERS]) {
+      const days = new Set(paid.map((txn) => txn.meta.legacy.ref.split(':')).filter(([, , who]) => who === person).map(([, , , day]) => day));
+      expect(days.size, person).toBeGreaterThan(8);
+      expect([...days].every((day) => day < TODAY), person).toBe(true);
+    }
+    expect(new Set(paid.map((txn) => txn.meta.legacy.ref)).size).toBe(paid.length);
+    // What they earn is enough for the saver's jar and the shared pool.
+    expect((await bank.bank(PEOPLE.saver)).deposits.length).toBeGreaterThan(0);
+    expect((await bank.bank(PEOPLE.saver)).pools.length).toBeGreaterThan(0);
+  });
+
+  it('pays the child once when the parent approves, and nobody else', async () => {
     const house = await copyOf(story.home);
-    const [saturday] = (await turns(house)).columns;
-    expect(saturday.date).toBe(SATURDAY);
-    const doer = saturday.rows.find((row) => row.rowId === 'kitchen').item.input.replace('app:family-selector/', '');
-    const others = [PEOPLE.giver, PEOPLE.saver, PEOPLE.littlest].filter((person) => person !== doer);
-    expect(others).toHaveLength(2);
-
     const bank = openBank(house);
-    const start = Object.fromEntries(await Promise.all([doer, ...others].map(async (person) => [person, await bank.silver(person)])));
+    const before = Object.fromEntries(await Promise.all([CHILD, ...OTHERS].map(async (person) => [person, await bank.silver(person)])));
     const entries = bank.ledger.transactions().length;
-    const unpaid = async () => {
-      for (const person of [doer, ...others]) expect(await bank.silver(person)).toBe(start[person]);
-      expect(bank.ledger.transactions()).toHaveLength(entries);
-    };
 
-    // Nobody is paid by asking without signing in, or by a payment still waiting for its approval.
-    await expect(openBank(house, null).prepare(doer, 2, JOB)).rejects.toMatchObject({ status: 401 });
-    const forgotten = await bank.prepare(others[0], 2, 'Porch and bins');
-    const payment = await bank.prepare(doer, 2, JOB);
-    expect(payment).toMatchObject({ status: 'planned', actor: PARENT, reason: JOB });
-    await unpaid();
-    await expect(openBank(house, null).approve(payment.id)).rejects.toMatchObject({ status: 401 });
-    await unpaid();
+    await expect(bank.done(PEOPLE.saver)).rejects.toMatchObject({ status: 403 });
+    await bank.done(CHILD);
+    await bank.done(CHILD); // a second tap
+    expect(await bank.job(CHILD)).toMatchObject({ state: 'waiting' });
+    expect(bank.ledger.transactions()).toHaveLength(entries);
+    const { approvals } = await bank.waiting();
+    const [request] = approvals.filter((each) => each.person === CHILD);
+    expect(approvals.filter((each) => each.person === CHILD)).toHaveLength(1);
+    await expect(openBank(house, null).approve(request.id)).rejects.toMatchObject({ status: 401 });
+    expect(bank.ledger.transactions()).toHaveLength(entries);
 
-    // Approved, and approved again by a second tap. The other one, prepared before it, has to be looked at afresh.
-    expect((await bank.approve(payment.id)).status).toBe('applied');
-    await expect(bank.approve(payment.id)).rejects.toMatchObject({ status: 409, body: { code: 'BATCH_APPLIED' } });
-    await expect(bank.approve(forgotten.id)).rejects.toMatchObject({ status: 409, body: { code: 'STALE_PREVIEW' } });
+    await bank.approve(request.id);
+    await expect(bank.approve(request.id)).rejects.toMatchObject({ status: 404 });
 
-    // The balance, the bank's history and the ledger tell the same story, also after a restart.
-    for (const station of [bank, openBank(await openHousehold(house))]) {
-      expect(await station.silver(doer)).toBe(start[doer] + 2);
-      for (const person of others) expect(await station.silver(person)).toBe(start[person]);
+    const isPaidOnce = async (station) => {
+      expect(await station.silver(CHILD)).toBe(before[CHILD] + PAYS);
+      for (const person of OTHERS) expect(await station.silver(person)).toBe(before[person]);
       expect(station.ledger.transactions()).toHaveLength(entries + 1);
       expect(station.ledger.integrity()).toEqual([]);
-      const { items } = await station.entries(doer);
-      expect(items.filter((row) => row.note === JOB)).toMatchObject([{ type: 'adjust', authorized_by: { kind: 'admin', person: PARENT, batch: payment.id } }]);
-      const { history } = await station.bank(doer);
-      expect(history[0].text).toContain(JOB);
-      expect(history.filter((row) => row.text === history[0].text)).toHaveLength(1);
-    }
-  });
+      expect(await station.job(CHILD)).toMatchObject({ state: 'approved', paid: PAYS });
+      expect((await station.bank(CHILD)).history[0].text).toContain('Wash the pots');
+    };
+    await isPaidOnce(bank);
+    // Also after a restart, and after the demo refreshes itself while the server runs and before it starts.
+    await isPaidOnce(openBank(await openHousehold(house)));
+    vi.setSystemTime(at('17:20'));
+    runGenerator(house, at('17:15'), ['--areas', 'household', '--server-running']);
+    await isPaidOnce(openBank(await openHousehold(house)));
+    runGenerator(house, at('17:20'), ['--areas', 'household']);
+    await isPaidOnce(openBank(await openHousehold(house)));
+  }, 60_000);
 }

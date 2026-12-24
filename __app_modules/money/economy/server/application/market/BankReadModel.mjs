@@ -23,14 +23,16 @@ const idWords = (id) => sentenceCase(String(id).replace(/[-_]+/g, ' ').trim());
 
 /**
  * What a ledger entry was for, in words a child reads. A payout is named by
- * its earn rule's label (`ruleLabels`: rule id → label), else its id in
- * words; a child never sees `payout:` or a dashed id.
+ * its chore's title or its earn rule's label (`ruleLabels`: rule id → label),
+ * else its id in words; a child never sees `payout:` or a dashed id.
  */
 export function whatFor(t, person, names = {}, offers = {}, ruleLabels = {}) {
   const action = t.meta?.legacy?.action;
   let what = TYPE_WORDS[t.type] || idWords(t.type);
   if (typeof action === 'string' && action) {
-    if (action.startsWith('payout:')) {
+    const chore = t.meta.legacy.meta?.chore?.title;
+    if (chore) what = chore;
+    else if (action.startsWith('payout:')) {
       const rule = action.slice('payout:'.length);
       what = ruleLabels?.[rule] || idWords(rule);
     } else what = LEGACY_WORDS[action] || idWords(action);
@@ -103,16 +105,16 @@ export function weeklyStatement(txns, person, currencies, sinceMs, untilMs = Inf
 export class BankReadModel {
   #ledger; #market; #money; #savings; #intents; #people;
 
-  #calendar; #ruleLabels;
+  #calendar; #ruleLabels; #chores;
 
   /**
    * @param {object} deps
    * @param {(() => Promise<object>|object)|null} [deps.ruleLabels] earn rule id → label, for history wording.
    *   Optional: without it a payout reads as its rule id in words.
    */
-  constructor({ ledger, market, money, savings, intents, people, calendar = null, ruleLabels = null }) {
+  constructor({ ledger, market, money, savings, intents, people, calendar = null, ruleLabels = null, chores = null }) {
     this.#ledger = ledger; this.#market = market; this.#money = money; this.#savings = savings; this.#intents = intents; this.#people = people; this.#calendar = calendar;
-    this.#ruleLabels = ruleLabels;
+    this.#ruleLabels = ruleLabels; this.#chores = chores;
   }
 
   async #labels() {
@@ -147,6 +149,7 @@ export class BankReadModel {
       .filter((t) => t.lines.some((l) => l.account.startsWith(`acct:${person}:wallet:`)))
       .slice(-historyLimit).reverse()
       .map((t) => historySentence(t, person, cfg.currencies, names, cfg.offers, ruleLabels)).filter(Boolean);
+    const chores = this.#chores?.forPerson(person) ?? null;
     return {
       person,
       name: names[person] || this.#people.profile(person)?.name || person,
@@ -184,6 +187,8 @@ export class BankReadModel {
       openIntents: this.#intents.open().filter((i) => i.owner === person),
       history,
       statement: this.statement(person),
+      // Only a child with something to do, or waiting, has this at all.
+      ...(chores ? { chores } : {}),
     };
   }
 
@@ -219,7 +224,7 @@ export class BankReadModel {
       // Every child in the household, with or without coins yet: who a grown-up
       // can record cash for or give time to.
       roster: people.map((p) => ({ person: p, name: this.#people.profile(p)?.name || p })),
-      approvals: this.#money.approvals('pending'),
+      approvals: this.#money.approvals('pending').map((a) => (a.kind === 'chore' ? { ...a, mode: this.#chores?.mode() ?? 'off' } : a)),
       reserveUsd: this.#money.reserveUsd(),
       openCertificates: Object.values(this.#money.instruments()).filter((i) => i.kind === 'certificate' && i.state === 'issued'),
       promisedInterest: promised,

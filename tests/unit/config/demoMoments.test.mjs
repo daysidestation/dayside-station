@@ -65,7 +65,7 @@ describe('what each moment starts from', () => {
     'popeye-one-ride-short': { ridesThisWeek: 2 },
     'piano-passage-unfinished': { learned: ['passage-1', 'passage-2'], next: 'passage-3' },
     'quiz-sent-back': { returned: 1, missed: ['q2', 'q5'] },
-    'saturday-jobs': { status: 'active', jobs: ['kitchen', 'porch', 'boat-shed'], bank: true },
+    'saturday-jobs': { job: 'Wash the pots', state: 'to-do', waiting: ['Feed the cat'] },
   };
   it.each(Object.keys(expected))('%s is at the same point on every day, on both sides of midnight', (id) => {
     for (const [name, home] of Object.entries(homes)) {

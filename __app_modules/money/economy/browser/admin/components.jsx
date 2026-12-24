@@ -61,6 +61,11 @@ export function formatWhen(iso) {
   return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString();
 }
 
+/** A calendar day (`YYYY-MM-DD`) in words. */
+export function formatDay(day) {
+  return new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+}
+
 /** The coin or gem for a currency; any other currency draws as a gold coin. */
 export function CurrencyIcon({ currency, size = 16 }) {
   if (currency === 'gems' || currency === 'gem') return <GemIcon size={size} label={currency} />;

@@ -4,7 +4,7 @@
 
 settings:
   ledger: journal
-  mode: dry-run # shows what everyone holds but pays nothing itself: the demo's earnings are written by its generator
+  mode: live # the app pays for new work; the generator pays for its own before the app starts
   week_close:
     convert:
       - { from: silver, to: gold, rate: 0.1 } # the same rate as silver-to-gold below
@@ -21,6 +21,11 @@ market:
       display: { name: Gold, icon: coin-gold, rounding: floor }
       mint_by: [conversion]
       spendable_on: [metered, unit, voucher, collective, deposit]
+    gems: # a prize for the week's best; not for spending
+      precision: 0
+      display: { name: Gems, icon: gem, rounding: floor }
+      mint_by: [payout]
+      spendable_on: []
 
   price_sources:
     game-minute: { kind: fixed, value: 0.5, unit: silver/min }
@@ -85,6 +90,15 @@ market:
       limits:
         - { per: day, minutes: 40 }
       message: That is enough game time for today.
+
+  # Robin Hood, Mickey and Winnie each have a job every day. A parent says yes.
+  chores:
+    - { id: wash-pots, title: Wash the pots, who: [robin-hood], coins: 2 }
+    - { id: bins, title: Take out the bins, who: [robin-hood], days: [mon, thu], coins: 1 }
+    - { id: rake-leaves, title: Rake the leaves, who: [robin-hood], days: [sat], coins: 4 }
+    - { id: feed-cat, title: Feed the cat, who: [mickey], coins: 1 }
+    - { id: set-table, title: Set the table, who: [mickey], coins: 2 }
+    - { id: blocks, title: Put the blocks away, who: [winnie], coins: 1 }
 
   transfers:
     enabled: true

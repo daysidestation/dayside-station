@@ -829,3 +829,57 @@
 .bank-asset-tiles { gap: 0.5em; }
 .bank-tiles .bank-tile__pic > .bank-asset-pic { height: 100%; width: auto; max-width: 100%; aspect-ratio: 1 / 1; }
 .bank-today .bank-link { align-self: flex-start; }
+
+// Today's jobs: one card each, side by side, between the coins and the verbs.
+.bank-home.has-jobs {
+  grid-template-areas: "coins time" "jobs jobs" "tiles tiles" "today today";
+  grid-template-rows: auto auto minmax(7.5em, 1fr) auto;
+  &.is-earlier { grid-template-rows: auto auto minmax(7.5em, 1fr) minmax(6em, 1.2fr); }
+}
+.bank-jobs {
+  grid-area: jobs;
+  display: flex; flex-direction: column; gap: 0.4em;
+  &__title { margin: 0; font-size: 1.15em; }
+  &__practice { margin: 0; color: #ffe3a1; font-weight: 700; }
+  &__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26em), 1fr)); gap: 0.5em; max-height: 8.2em; overflow-y: auto; }
+  &__item {
+    display: flex; align-items: center; gap: 0.8em;
+    min-height: 3.6em; padding: 0.35em 0.7em 0.35em 1em;
+    border-radius: 0.9em;
+    background: var(--bank-card);
+    border: 0.08em solid var(--bank-line);
+  }
+  &__what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  &__name { font-size: 1.15em; font-weight: 700; line-height: 1.15; }
+  &__note { font-size: 0.9em; color: #ffe3a1; }
+  &__state {
+    display: inline-flex; align-items: center; gap: 0.35em; font-weight: 700; color: var(--bank-mid);
+    svg { width: 1.3em; height: 1.3em; flex: 0 0 auto; }
+  }
+  &__item.is-approved .bank-jobs__state { color: var(--bank-good); }
+}
+
+// On a phone Home is one column and the page scrolls.
+@container (max-width: 640px) {
+  .bank-app > * { font-size: 16px; }
+  .bank-home, .bank-home.is-earlier, .bank-home.has-jobs, .bank-home.has-jobs.is-earlier {
+    flex: 0 0 auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "coins" "time" "tiles" "today";
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+  }
+  .bank-home.has-jobs, .bank-home.has-jobs.is-earlier { grid-template-areas: "coins" "jobs" "time" "tiles" "today"; }
+  .bank-coins-hero { padding: 0.4em 0; }
+  .bank-coins-hero__tiles { flex-wrap: wrap; }
+  .bank-coin-tile--xl { font-size: 1.25em; }
+  .bank-time-card { grid-template-columns: 5.5em minmax(0, 1fr); padding: 0.8em 1em; }
+  .bank-time-card__clock { width: 5.5em; height: 5.5em; }
+  .bank-jobs__list { max-height: none; }
+  .bank-jobs__item { flex-wrap: wrap; row-gap: 0.4em; padding: 0.6em 0.8em; }
+  .bank-jobs__what { flex-basis: 100%; }
+  .bank-jobs__item > .ds-touch, .bank-jobs__state { margin-left: auto; }
+  .bank-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bank-tiles .bank-tile__pic { flex: 0 0 4.5em; }
+  .bank-today__list { max-height: none; }
+}

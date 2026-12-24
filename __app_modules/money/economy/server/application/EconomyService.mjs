@@ -365,6 +365,13 @@ export class EconomyService {
     }), (out) => (out.minted > 0 ? 'mint' : null));
   }
 
+  /** The entry that paid `ref`, or null: never paid, or taken back since. */
+  payment(userId, ref) {
+    this.#assertUser(userId);
+    const entries = this.#ds.readAllTransactions(userId, { strict: true }).filter((t) => paidRefOf(t) === ref);
+    return entries.reduce((sum, t) => sum + t.delta, 0) > 0 ? entries.find((t) => PAID_KINDS.has(t.kind)) : null;
+  }
+
   /**
    * Convert a wallet's whole `from` balance into `to` at `rate` (the week
    * close: silver → gold). Writes a pair of `convert` entries with one `at`:

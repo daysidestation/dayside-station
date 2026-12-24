@@ -8,6 +8,7 @@ import { YamlMarketStore } from '../adapters/persistence/YamlMarketStore.mjs';
 import { resolveMarketConfig } from '../domain/market/config.mjs';
 import { MarketLedger } from '../application/market/MarketLedger.mjs';
 import { MarketService } from '../application/market/MarketService.mjs';
+import { ChoreService } from '../application/market/ChoreService.mjs';
 import { MoneyService } from '../application/market/MoneyService.mjs';
 import { SavingsService } from '../application/market/SavingsService.mjs';
 import { IntentService } from '../application/market/IntentService.mjs';
@@ -63,7 +64,7 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
   const ledger = new MarketLedger({ store, getConfig, clock, events, logger: log });
 
   // Late-bound ports.
-  const ports = { stateGates: null, householdId: null, printerRegistry: null, userService: null, parents: () => [], listUsers: () => [], dayTypeFor: null };
+  const ports = { stateGates: null, householdId: null, printerRegistry: null, userService: null, parents: () => [], listUsers: () => [], dayTypeFor: null, earnings: null };
   const calendar = new MarketCalendar({ timezone, boundaryHour, getConfig, dayTypeFor: (d) => ports.dayTypeFor?.(d) ?? null });
   const people = new MarketPeople({ userService: { getProfile: (id) => ports.userService?.getProfile?.(id) }, parents: () => getConfig().config.parents || ports.parents(), listUsers: () => ports.listUsers() });
   const gates = {
@@ -79,7 +80,16 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
   const market = new MarketService({ ledger, facts, calendar, quotes, events, logger: log });
   facts.bindMarket(market);
   const printer = { print: (lines, opts) => (ports.printerRegistry ? new MarketPrinter({ printerRegistry: ports.printerRegistry, logger: log }).print(lines, opts) : Promise.resolve({ ok: false, error: 'no printer registry' })) };
-  const money = new MoneyService({ ledger, market, facts, printer, people, events, logger: log });
+  // Chores pay on the earning side, which is built after the market: until it is bound they are off.
+  const chores = new ChoreService({
+    ledger, calendar, people, events, logger: log,
+    earnings: {
+      mode: () => ports.earnings?.mode() ?? 'off',
+      mint: (person, args) => ports.earnings.mint(person, args),
+      payment: (person, ref) => ports.earnings?.payment(person, ref) ?? null,
+    },
+  });
+  const money = new MoneyService({ ledger, market, facts, printer, people, events, logger: log, chores });
   const savings = new SavingsService({ ledger, market, facts, events, logger: log });
   const intents = new IntentService({ ledger, market, money, savings, people, events, logger: log });
   // History names a payout by its earn rule's label. The rules arrive late
@@ -90,7 +100,7 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
     const d = earnRulesPort ? await earnRulesPort.describe() : null;
     return Object.fromEntries((d?.ruleset?.rules ?? []).filter((r) => r?.id && r.label).map((r) => [r.id, r.label]));
   };
-  const bank = new BankReadModel({ ledger, market, money, savings, intents, people, calendar, ruleLabels });
+  const bank = new BankReadModel({ ledger, market, money, savings, intents, people, calendar, ruleLabels, chores });
   const jobs = new MarketJobs({ ledger, market, money, savings, intents, scheduler: new NodeApplicationScheduler(), calendar, bank, isParent: (p) => people.isParent(p), logger: log, events });
   let migration = null;
   let unsubscribeIdentity = null;
@@ -122,10 +132,10 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
     admin = { router: createUnavailableAdminRouter(error.message), read: null, settings: null, corrections: null, bind() {} };
   }
 
-  const router = createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, getMigration: () => migration, parentCheck, logger: log });
+  const router = createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, getMigration: () => migration, parentCheck, chores, logger: log });
 
   return {
-    store, ledger, market, money, savings, intents, bank, jobs, quotes, getConfig, router, arcadeGrants,
+    store, ledger, market, money, chores, savings, intents, bank, jobs, quotes, getConfig, router, arcadeGrants,
     facts, calendar, people,
     adminRouter: admin.router, adminRead: admin.read, settings: admin.settings, corrections: admin.corrections,
     /**
@@ -147,7 +157,7 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
       }
       return money.redeem({ token, parent: `scanner:${device}` });
     },
-    bind({ stateGates, householdId, printerRegistry, userService, parents, listUsers, dayTypeFor, identityRelay, legacyDatastore } = {}) {
+    bind({ stateGates, householdId, printerRegistry, userService, parents, listUsers, dayTypeFor, identityRelay, legacyDatastore, earnings } = {}) {
       if (stateGates) ports.stateGates = stateGates;
       if (householdId) ports.householdId = householdId;
       if (printerRegistry) ports.printerRegistry = printerRegistry;
@@ -155,6 +165,7 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
       if (parents) ports.parents = parents;
       if (listUsers) ports.listUsers = listUsers;
       if (dayTypeFor) ports.dayTypeFor = dayTypeFor;
+      if (earnings) ports.earnings = earnings;
       if (legacyDatastore && !migration) migration = new LegacyLedgerMigration({ legacyDatastore, ledger, listUsers: () => ports.listUsers(), logger: log });
       if (identityRelay?.onMatched && !unsubscribeIdentity) {
         relay = identityRelay;
@@ -164,6 +175,7 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
     },
     start() {
       jobs.start();
+      chores.recover().catch((error) => log.error?.('economy.chore.recover-failed', { error: error.message, code: error.code ?? null }));
       quotes.start(getConfig().config.jobs?.feed_poll_every_ms ?? 300000);
       log.info?.('economy.market.started', { mode: getConfig().config.mode, valid: getConfig().valid, baseDir: path.basename(baseDir) });
     },

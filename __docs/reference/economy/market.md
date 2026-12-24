@@ -325,6 +325,52 @@ person (others join with their own finger).
   the heading it sits under on the Bank's Invest screen (groups in config order,
   ungrouped assets first); it also appears as a field on the Admin Savings form.
 
+## Chores
+
+`market.chores` is a list of jobs. A household without it has no chores: no
+section in the Bank, nothing waiting, and nothing in the config status.
+
+```yaml
+chores:
+  - id: set-table
+    title: Set the table
+    who: [kid-one, kid-two]   # each of them does it, and each is paid
+    days: [mon, wed, fri]     # sun … sat; left out: every day
+    coins: 2                  # whole silver, 1 or more
+    approval: true            # left out: true
+```
+
+`ChoreService` keeps what became of one chore, for one person, on one
+**calendar day of the household** (its timezone, midnight to midnight), as an
+item with `kind: chore` in `approvals.yml`, next to the gifts and cash-outs a
+grown-up decides:
+
+| The child sees | The item | Reached by |
+|---|---|---|
+| to do | none | |
+| waiting for a grown-up | `pending` | the child marks it done |
+| done and paid | `approved`, with `paid` | a grown-up approves |
+| not yet, with the note | `declined` | a grown-up sends it back; the child can mark it done again |
+
+- **Who.** A person marks only their own bank's jobs, only a job that names
+  them, only on its day. The page sends the day it was showing, so a list left
+  open over midnight is refused (`NOT_TODAY`). A child has no route to a
+  decision, and nobody decides their own job (`NOT_PARENT`).
+- **Paid once.** The item's id, `chore:<chore>:<person>:<day>`, is also the ref
+  of the payment, made by the earning side's `mint`, which pays a ref once. The
+  payment comes first and the saved state second. After a crash between them the
+  item still waits, and whatever comes next finishes it without a second entry:
+  approving again, sending it back (`ALREADY_PAID`), or the next start.
+- **The price** is the one that stood when the child marked it done.
+- **`approval: false`** pays on the child's own word, without a finger at the
+  reader.
+- **Mode.** Chores follow the *earning* mode (the top-level `mode`), not the
+  market's. `off`: no chores in the Bank, and nothing can be approved. `dry-run`:
+  every step works and no coins move; the Bank and the Admin both say so, and a
+  job approved then is never paid later. `live`: pays.
+- A waiting job stays until it is decided, also after its day. Decided items are
+  dropped after 45 days; the ledger keeps the payments.
+
 ## The Bank (Fitness app, `fitness:bank`)
 
 The economy module's Bank (`browser/bank/`), registered by Fitness through
@@ -436,11 +482,15 @@ the reviews it answers: `ops:docs/_wip/audits/2026-11-29-garage-bank-v3-kids-ux-
   words and a next step: the coins still missing, and "Pay 2 gold coins instead"
   when the other coin would pay.
 - **Grown-up panel:** a parent touches, then touches again (a parent identify
-  intent), and gets: approvals (gifts, cash-outs), spending paused, record
+  intent), and gets: approvals (finished chores, gifts, cash-outs), spending paused, record
   cash (the child then touches to take the coins), free game time, family time
   on a screen, unpaid certificates with **Paid out** (hand over the cash, then
   press), the reserve and the config status. Closes after `config.parentIdleMs`
   (60 s) or Done.
+
+- **Today's jobs** (only for a child with chores): each job, its coins, and
+  **I did it**. While a job waits, Home looks for the answer every 10 s.
+- **On a phone** (under 640 px) Home is one column and scrolls.
 
 - **This week:** the statement (earned, spent, gave away, got as gifts, put
   away, interest, investments, cashed out) since the last week close, with
@@ -465,7 +515,8 @@ Logs: `bank.opened` / `bank.closed` (reason `done` or `idle`) and `bank.screen`
 
 ## API (`/api/v1/economy/market`)
 
-Kid surfaces: `GET people` (the children who have a bank, `[{id, name}]`), `GET people/:id/bank`, `POST quotes`, `POST intents`,
+Kid surfaces: `GET people` (the children who have a bank, `[{id, name}]`), `GET people/:id/bank` (with `chores` for a child who has any today or waiting),
+`POST people/:id/chores/:choreId/done {day?}` → `{state: waiting|approved}`, `POST quotes`, `POST intents`,
 `GET|DELETE intents/:id`, `GET transfers/preview`, `GET cash-out/quote`,
 `GET deposits/preview`. Consumers: `POST grants` (from a confirmed intent or a
 remote-start code), `GET grants[?device=]`, `GET grants/:id`,
@@ -475,7 +526,7 @@ remote-start code), `GET grants[?device=]`, `GET grants/:id`,
 `parent/reprint/:id`, `parent/grants`, `GET|POST parent/migration`. Also
 `GET status`, `GET integrity`. Refusals answer with a status and
 `{error, code, …}`: 402 `UNAFFORDABLE`/`NO_TIME`, 409 policy and state refusals,
-403 `NOT_PARENT`/`NOT_CONFIRMED`, 502 `PRINT_FAILED`, 503 `FEED_STALE`/`CONFIG_INVALID`.
+403 `NOT_PARENT`/`NOT_CONFIRMED`/`NOT_YOURS`, 404 `NO_CHORE`, 409 `NOT_TODAY`/`CHORES_OFF`/`ALREADY_PAID`, 502 `PRINT_FAILED`, 503 `FEED_STALE`/`CONFIG_INVALID`.
 
 ### Admin API (`/api/v1/admin/economy`)
 
@@ -513,7 +564,7 @@ If the Admin cannot be built at boot, the error is logged
 
 **Settings.** One draft at a time, stored in the market's
 `state/settings-draft.yml`. A draft edit names an area (`money`, `rates`,
-`store`, `rules`, `game-time`, `money-movement`, `savings`, `plumbing`); a key
+`store`, `rules`, `chores`, `game-time`, `money-movement`, `savings`, `plumbing`); a key
 outside it is `400 WRONG_AREA`. `market.mode` belongs to no area: going live is the rollout runbook's
 step (edit the config), and a save or rollback whose `mode` differs from the
 live one is refused `409 PRECONDITION`. `GET settings` answers the live
@@ -627,7 +678,7 @@ the micro-unit; refusals are shown as the server words them.
 | Every page with journal figures (Overview, Kids, the Earning what-if) | while the running ledger store is not `journal`, a banner: "Children's coins are still in the per-user ledgers. These figures are the journal's until the ledger switch; see Rollout." The what-if then shows no differences and its Backfill and Reprice are not links |
 | Overview (`/admin/economy`) | mode, config validity, ledger store and the pending-restart badge, defaults in use, reserve, open games, every child's exact balances, the last integrity result (Check now runs a fresh one); links to Rollout while the market is not live |
 | Kids (`/admin/economy/kids[/:id]`) | every child's exact figures; one child's balances per coin and tranche, game time, savings, investments, certificates and history; Adjust… (an `adjust` batch) and Free time… (game minutes on the house) |
-| Waiting (`/admin/economy/waiting`) | approvals (gifts and cash-outs over the limit), unpaid certificates (mark paid), cash a child handed in, family time on a device, the spending-paused switch |
+| Waiting (`/admin/economy/waiting`) | approvals (finished chores, gifts and cash-outs over the limit), unpaid certificates (mark paid), cash a child handed in, family time on a device, the spending-paused switch |
 | Ledger (`/admin/economy/ledger`) | the journal, filtered and paged; a row opens the transaction with Reverse… (a `reverse` batch) |
 | Settings (`/admin/economy/settings/:area`) | one form per area over a validated draft (preview, save, history with rollback); the Earning tab edits the earn rules and runs the what-if, linking to Corrections |
 | Corrections (`/admin/economy/corrections`) | tabs Adjust, Reverse, Backfill, Reprice; `?kind=&week=&person=` (the what-if's links) prefill the form (a new query starts it again); Adjust offers the configured coins at their precision. Preview lists each child's lines with the study week, the written-off amount of a clawback (highlighted, never posted) and totals; Apply asks a second time on `NEEDS_CONFIRM`, listing what is over; `PRECONDITION` also says the ledger must be on the journal first. An answer to an older preview (the form changed meanwhile) is dropped. Below, every batch newest first (kind, actor, created, status, reason, totals; planned ones behind Show planned) with Undo for an applied batch (confirmed; `INSUFFICIENT` shown as is) and a drawer with the whole batch |
@@ -654,7 +705,7 @@ change applies after a backend restart.
 Events (bus topics, also broadcast on `economy-market`):
 `economy.txn.posted`, `economy.intent.{opened,progress,mismatched,expired,confirmed,failed}`,
 `economy.grant.{opened,joined,warned,exhausted,extended,progress,closed}`,
-`economy.entitlement.{created,expired}`, `economy.approval.requested`,
+`economy.entitlement.{created,expired}`, `economy.approval.requested`, `economy.chore.decided`,
 `economy.certificate.{printed,print-failed,redeemed,voided}`,
 `economy.deposit.{opened,interest,matured,broken}`, `economy.trade.filled`,
 `economy.reserve.low`. Logs use `context.module: economy-market`.
