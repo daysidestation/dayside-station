@@ -11,7 +11,7 @@ import { YamlAssignmentStore } from '../../../__app_modules/learning/school/serv
 import { createSchoolCatalog } from '../../../__app_modules/learning/school/server/composition/schoolCatalog.mjs';
 import request from '../memory-http/request.mjs';
 import { guidedRideId } from '../../_fixtures/starter-library/guidedPacks.mjs';
-import { scoreId } from '../../_fixtures/starter-library/syntheticScore.mjs';
+import { scoreId as standInScore } from '../../_fixtures/starter-library/syntheticScore.mjs';
 
 export function fitnessRouter({ runtime, configService }) {
   const logger = { debug() {}, info() {}, warn() {}, error() {}, child() { return this; } };
@@ -58,10 +58,11 @@ async function piano({ runtime }) {
   return item.id;
 }
 
-async function score({ runtime, mediaRoot }) {
+async function score({ runtime, mediaRoot, expected }) {
+  const scoreId = expected?.scoreId ?? standInScore;
   const reader = new SheetMusicScoreReader({ mediaDir: mediaRoot, installedLibrary: runtime.installedLibrary });
   const result = await reader.read(scoreId);
-  assert.match(result.xml, /<note>/);
+  assert.match(result.xml, /<note[ >]/);
   assert.equal(createHash('sha256').update(result.xml).digest('hex'), result.contentSha256);
   return scoreId;
 }
@@ -71,7 +72,7 @@ export async function assignLearningUnit({ configService }) {
   await assignments.put({ learnerId: 'learner-a', units: ['starter-count-five'], courses: [] });
 }
 
-export async function assignedLesson({ runtime, configService }) {
+export async function assignedLesson({ runtime, configService, expected }) {
   const installed = new InstalledLearningCatalogRepository({
     library: runtime.installedLibrary, withCurrentPolicy: runtime.reviewUpdates.withCurrentPolicy,
   });
@@ -85,7 +86,7 @@ export async function assignedLesson({ runtime, configService }) {
     learnerId, catalogId: 'starter', subjectId: 'math', courseId: 'number-sense',
     unitId: 'unit-1', lessonId: 'count-to-five',
   });
-  assert.ok(lesson && JSON.stringify(lesson).includes('five counters'));
+  assert.ok(lesson && JSON.stringify(lesson).includes(JSON.stringify(expected?.lessonText ?? 'five counters').slice(1, -1)));
   assert.doesNotMatch(JSON.stringify(lesson), /"answer":/);
   return lesson;
 }

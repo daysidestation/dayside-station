@@ -9,18 +9,23 @@ import { createOfflineLibrary } from '../../../_fixtures/starter-library/offline
 import { createOfflineStation } from '../../../_lib/starter-library/offlineOrigin.mjs';
 import { verifyInstalledLibrary } from '../../../_lib/starter-library/installMatrix.mjs';
 import { guardOfflineNetwork, openInstalledBrowser } from '../../../_lib/starter-library/browserStation.mjs';
-import { lessonNotes } from '../../../_fixtures/starter-library/guidedPacks.mjs';
+import { realFilesFolder } from '../../../_fixtures/starter-library/realPacks.mjs';
 
 // This test starts its own disposable station. It never reads a configured base URL.
+// STARTER_LIBRARY_REAL_FILES rehearses the proposed packs with their real files, and
+// STARTER_LIBRARY_EVIDENCE_DIRECTORY keeps a picture of each reader and of its credits.
+const pictures = process.env.STARTER_LIBRARY_EVIDENCE_DIRECTORY || null;
+
 test('installed activities open in their readers after the content origin is disconnected', async ({ browser }, report) => {
-  test.setTimeout(240_000);
+  test.setTimeout(realFilesFolder ? 900_000 : 240_000);
   const root = await mkdtemp(join(await realpath(tmpdir()), 'station-offline-readers-'));
   const origin = join(root, 'origin');
   const cycles = [];
   try {
     await mkdir(origin, { mode: 0o700 });
-    const catalog = await createOfflineLibrary(origin);
-    const station = await createOfflineStation({ root, origin, trustRoot: catalog.trustRoot });
+    const catalog = await createOfflineLibrary(origin, { realFiles: realFilesFolder });
+    const { expected } = catalog;
+    const station = await createOfflineStation({ root, origin, trustRoot: catalog.trustRoot, expected });
     await test.step('rejects and counts off-station WebSockets', async () => {
       const context = await browser.newContext({ serviceWorkers: 'block' });
       try {
@@ -50,8 +55,13 @@ test('installed activities open in their readers after the content origin is dis
             const page = await opened.pageFor(category);
             try {
               if (category === 'artwork') await opened.verifyCredits(category, page);
-              const itemId = await exerciseReader(category, page);
+              const picture = async name => {
+                if (pictures) await page.screenshot({ path: join(pictures, 'run-' + (cycles.length + 1) + '-' + category + '-' + name + '.png') });
+              };
+              const itemId = await exerciseReader(category, page, expected, picture);
+              await picture('reader');
               await opened.verifyCredits(category, page, itemId);
+              await picture('credits');
               seen.push(category);
             } catch (cause) {
               const summary = (await page.locator('body').innerText()).slice(0, 160);
@@ -69,8 +79,8 @@ test('installed activities open in their readers after the content origin is dis
       }
     };
     const proof = await verifyInstalledLibrary(catalog, station, { exercise });
-    const expected = ['artwork', 'books', 'fitness', 'movies', 'music', 'piano', 'school', 'sheet-music', 'tv'];
-    expect(cycles).toEqual([expected, expected]);
+    const activities = ['artwork', 'books', 'fitness', 'movies', 'music', 'piano', 'school', 'sheet-music', 'tv'];
+    expect(cycles).toEqual([activities, activities]);
     expect(proof.unexpectedNetworkRequests).toBe(0);
     expect(proof.withdrawnUrlStatus).toBe(404);
     expect(proof.withdrawnEpisode).toEqual({ play: 404, current: 404, oldPin: 404, nextEpisode: 200 });
@@ -97,7 +107,7 @@ test('installed activities open in their readers after the content origin is dis
   }
 });
 
-async function exerciseReader(category, page) {
+async function exerciseReader(category, page, expected, picture) {
   if (['movies', 'tv', 'music'].includes(category)) {
     const element = page.locator(category === 'music' ? 'audio' : 'video').first();
     await element.waitFor({ state: 'attached' });
@@ -111,26 +121,28 @@ async function exerciseReader(category, page) {
     return;
   }
   if (category === 'fitness') {
-    await page.getByRole('button', { name: /Synthetic easy ride/i }).click();
+    await page.getByRole('button', { name: expected.workout.title }).click();
     await expect(page.getByRole('timer')).toHaveAttribute('data-remaining', '120');
-    for (const [seconds, label] of [[120, 'Fixture effort'], [300, 'Fixture cooldown'], [120, '3 of 3 intervals done.']]) {
+    for (const [seconds, label] of [[120, expected.workout.stages[1]], [300, expected.workout.stages[2]], [120, '3 of 3 intervals done.']]) {
       await page.clock.fastForward(seconds * 1000);
       await expect(page.getByText(label, { exact: true })).toBeVisible();
+      await picture('after-' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
     }
     return;
   }
   if (category === 'piano') {
-    await expect(page.getByRole('heading', { name: 'Touch middle C' })).toBeVisible();
-    for (const [index, unit] of lessonNotes.entries()) {
-      for (const note of unit) await page.locator('button[data-pitch="' + note + '"]').click();
+    await expect(page.getByRole('heading', { name: expected.piano[0].title })).toBeVisible();
+    for (const [index, { notes }] of expected.piano.entries()) {
+      await picture('exercise-' + (index + 1));
+      for (const note of notes) await page.locator('button[data-pitch="' + note + '"]').click();
       await page.getByText('That’s it. You played every note in order.').waitFor();
-      await page.getByRole('button', { name: index + 1 === lessonNotes.length ? 'Finish' : 'Next' }).click();
+      await page.getByRole('button', { name: index + 1 === expected.piano.length ? 'Finish' : 'Next' }).click();
     }
     await expect(page.getByText('You played your first scale')).toBeVisible();
     return;
   }
   if (category === 'school') {
-    await expect(page.getByText(/Place five counters/)).toBeVisible();
+    await expect(page.getByText(expected.lessonText)).toBeVisible();
     return;
   }
   if (category === 'sheet-music') {
@@ -144,13 +156,24 @@ async function exerciseReader(category, page) {
       await expect(image).toBeVisible();
       await image.evaluate(node => node.decode());
     };
-    await show('Green and cream stripes.');
-    await page.getByRole('button', { name: 'Next page' }).click();
-    await show('Purple and cream stripes.');
+    const { pages } = expected.book;
+    await show(pages[0].description);
+    await picture('page-1');
+    // Turn to the last page, then come back to the second.
+    for (const [index, { description }] of pages.entries()) {
+      if (index === 0) continue;
+      await page.getByRole('button', { name: 'Next page' }).click();
+      await show(description);
+      await picture('page-' + (index + 1));
+    }
+    for (const { description } of pages.slice(1, -1).reverse()) {
+      await page.keyboard.press('ArrowLeft');
+      await show(description);
+    }
     const previous = page.getByRole('button', { name: 'Previous page' });
     await expect(previous).toBeFocused();
     await page.keyboard.press('ArrowLeft');
-    await show('Green and cream stripes.');
+    await show(pages[0].description);
     await expect(page.getByRole('button', { name: 'Next page' })).toBeFocused();
     return;
   }
@@ -160,11 +183,12 @@ async function exerciseReader(category, page) {
       await expect(image).toBeVisible();
       await image.evaluate(node => node.decode());
     };
-    await show('Blue bands');
+    await show(expected.artworks[0].title);
+    await picture('first');
     await page.locator('.artmode__stage').click({ position: { x: 20, y: 20 } });
     await page.keyboard.press('ArrowRight');
-    await show('Amber bands');
-    return 'starter:art/bands-1';
+    await show(expected.artworks[1].title);
+    return expected.artworks[1].id;
   }
   throw new Error('No native check for ' + category);
 }

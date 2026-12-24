@@ -13,7 +13,6 @@ const owner = { authorize: () => true };
 const digest = value => createHash('sha256').update(value).digest('hex');
 const memoryFor = env => new YamlMediaProgressMemory({ basePath: join(env.dataRoot, 'progress') });
 const filmPath = '/api/v1/play/starter/film/first-short';
-const bookPath = '/api/v1/play/starter/book/two-colors';
 const tvPath = '/api/v1/play/starter/tv/s01/e01';
 const albumPath = '/api/v1/queue/starter/music/first-album?profile=audio-only';
 
@@ -53,14 +52,14 @@ async function select(runtime, packs) {
   }
 }
 
-async function discovery(http, text = 'Synthetic Film') {
+async function discovery(http, text) {
   const query = await http.get('/api/v1/content/query/search')
     .query({ text, source: 'starter' }).expect(200);
   return query.body.items.map(item => item.id);
 }
 
-async function inspectHeldProposal(runtime, http, { itemId, eligibleItemId }) {
-  const searchIds = await discovery(http, 'Synthetic Episode');
+async function inspectHeldProposal(runtime, http, { itemId, eligibleItemId }, expected) {
+  const searchIds = await discovery(http, expected.episodeSearch);
   const catalogIds = runtime.starterLibrary.readCatalog().packs.flatMap(pack => pack.items.map(item => item.alias));
   const search = searchIds.includes(itemId);
   const catalog = catalogIds.includes(itemId);
@@ -103,40 +102,41 @@ async function openArtwork(http) {
   return { first, next, imageId: first.imageId };
 }
 
-async function openBook(http) {
+async function openBook(http, expected) {
+  const bookPath = '/api/v1/play/' + expected.alias.replace('starter:', 'starter/');
   const play = (await http.get(bookPath).expect(200)).body;
   assert.equal(play.format, 'readable_paged');
-  assert.equal(play.totalPages, 2);
+  assert.equal(play.totalPages, expected.pages.length);
   const { body: manifest, headers } = await http.get(play.manifestUrl).expect(200);
   assert.match(headers['cache-control'], /no-store/);
   assert.equal(manifest.pages.length, play.totalPages);
   assert.equal(play.thumbnail, manifest.pages[0].url);
-  for (const [index, color] of ['Green', 'Purple'].entries()) {
+  for (const [index, { imageId, description, transcript }] of expected.pages.entries()) {
     const page = manifest.pages[index];
     assert.equal(page.index, index + 1);
-    assert.equal(page.description, color + ' and cream stripes.');
-    assert.equal(page.transcript, color);
-    const credit = manifest.credits.find(entry => entry.assetId === 'swatch-' + page.index);
+    assert.equal(page.description, description);
+    assert.equal(page.transcript ?? undefined, transcript);
+    const credit = manifest.credits.find(entry => entry.assetId === imageId);
     const image = await http.get(page.url).expect(200);
     assert.match(image.headers['cache-control'], /no-store/);
     assert.equal(digest(image.body), credit.sha256);
   }
-  return { ...play, pages: manifest.pages };
+  return { ...play, path: bookPath, pages: manifest.pages };
 }
 
 async function closedBook(http, book) {
   const denied = async url => (await http.get(url).expect(404)).status;
   return {
-    play: await denied(bookPath),
+    play: await denied(book.path),
     manifest: await denied(book.manifestUrl),
     cover: await denied(book.thumbnail),
     pages: await Promise.all(book.pages.map(page => denied(page.url))),
   };
 }
 
-async function openReaders(env) {
+async function openReaders(env, expected) {
   const http = request(readerApplication(env));
-  assert.ok((await discovery(http)).includes('starter:film/first-short'));
+  assert.ok((await discovery(http, expected.filmTitle)).includes('starter:film/first-short'));
   const movie = (await http.get(filmPath).expect(200)).body;
   const episode = (await http.get(tvPath).expect(200)).body;
   const album = (await http.get(albumPath).expect(200)).body;
@@ -153,13 +153,13 @@ async function openReaders(env) {
   }
   const artwork = await openArtwork(http);
   rows.push(await readerRow(env, 'artwork', artwork.first.id));
-  const book = await openBook(http);
+  const book = await openBook(http, expected.book);
   rows.push(await readerRow(env, 'books', book.id));
   return { rows, movie, episode, artwork, book };
 }
 
-async function assertWithdrawn(runtime, http, movies) {
-  assert.ok(!(await discovery(http)).includes('starter:film/first-short'));
+async function assertWithdrawn(runtime, http, movies, filmTitle) {
+  assert.ok(!(await discovery(http, filmTitle)).includes('starter:film/first-short'));
   assert.equal(await runtime.installedLibrary.resolveItem('starter:film/first-short'), null);
   assert.equal(runtime.starterLibrary.readCatalog().packs.some(pack => pack.id === 'films'), false);
   await http.get(filmPath).expect(404);
@@ -171,14 +171,14 @@ async function assertWithdrawn(runtime, http, movies) {
 
 /** Exercise two catalog versions with no household provider or fallback connection. */
 export async function verifyInstalledLibrary(catalog, station, { exercise } = {}) {
-  const { release, nextRelease, withdraw, heldProposal } = catalog;
+  const { release, nextRelease, withdraw, heldProposal, expected } = catalog;
   await assert.rejects(heldProposal.build(), { code: 'missing_review' });
   const first = await station.stage(release);
   const unchanged = await preserveOwner(first);
   const mediaPacks = release.catalog.packs.filter(pack => ['movies', 'tv', 'music'].includes(pack.category));
   assert.equal(mediaPacks.length, 3);
   const empty = request(readerApplication(first));
-  assert.ok(!(await discovery(empty)).includes('starter:film/first-short'));
+  assert.ok(!(await discovery(empty, expected.filmTitle)).includes('starter:film/first-short'));
   const startupRequests = station.downloads.length + station.unexpectedRequests.length;
   assert.equal(startupRequests, 0);
   const selected = release.catalog.packs.filter(pack =>
@@ -187,8 +187,8 @@ export async function verifyInstalledLibrary(catalog, station, { exercise } = {}
   assert.deepEqual([...station.downloads].sort(), artifactKeys(selected).sort());
   await assignLearningUnit(first);
   const offline = await station.detachAndRestart();
-  const { rows, movie, episode, artwork, book } = await openReaders(offline);
-  const held = await inspectHeldProposal(offline.runtime, request(readerApplication(offline)), heldProposal);
+  const { rows, movie, episode, artwork, book } = await openReaders(offline, expected);
+  const held = await inspectHeldProposal(offline.runtime, request(readerApplication(offline)), heldProposal, expected);
   await exercise?.(offline, rows, release);
   const updated = await station.stage(nextRelease);
   const replacements = updated.release.catalog.packs.filter(pack => mediaPacks.some(media => media.id === pack.id));
@@ -196,17 +196,19 @@ export async function verifyInstalledLibrary(catalog, station, { exercise } = {}
   assert.deepEqual([...station.downloads].sort(), artifactKeys([...selected, ...replacements]).sort());
   await unchanged();
   const current = await station.detachAndRestart();
-  const { movie: second, episode: updatedEpisode, rows: afterUpdate, artwork: reopened, book: reopenedBook } = await openReaders(current);
+  const { movie: second, episode: updatedEpisode, rows: afterUpdate, artwork: reopened, book: reopenedBook } = await openReaders(current, expected);
   assert.equal(reopened.imageId, artwork.imageId);
   await exercise?.(current, afterUpdate, updated.release);
-  const caption = movie.metadata.assets.find(asset => asset.role === 'captions');
-  const subtitle = episode.metadata.assets.find(asset => asset.role === 'captions');
+  // Withdraw a part of each title: its captions, or its picture if it has none.
+  const part = ({ metadata: { assets } }) => assets.find(asset => asset.role === 'captions') ?? assets.find(asset => asset.role !== 'video');
+  const caption = part(movie);
+  const subtitle = part(episode);
   const { sha256 } = rows.find(row => row.category === 'tv').credits.find(credit => credit.assetId === subtitle.id);
-  const policy = withdraw([caption.id, artwork.imageId, 'swatch-description-2'], [sha256]);
+  const policy = withdraw([caption.id, artwork.imageId, expected.book.pages[1].descriptionId], [sha256]);
   const accepted = await current.runtime.reviewUpdates.importReviewBundle(policy);
   assert.equal(accepted.accepted, true);
   const updatedHttp = request(readerApplication(current));
-  await assertWithdrawn(current.runtime, updatedHttp, [movie, second]);
+  await assertWithdrawn(current.runtime, updatedHttp, [movie, second], expected.filmTitle);
   const currentEpisode = await updatedHttp.get(updatedEpisode.mediaUrl).set('Range', 'bytes=0-15').expect(404);
   for (const asset of updatedEpisode.metadata.assets) await updatedHttp.get(asset.url).expect(404);
   const currentBook = await closedBook(updatedHttp, reopenedBook);
@@ -215,10 +217,10 @@ export async function verifyInstalledLibrary(catalog, station, { exercise } = {}
   const staleReview = await stale.runtime.reviewUpdates.importReviewBundle(release.reviewBundle);
   assert.deepEqual(staleReview, { accepted: false, sequence: 3, reason: 'stale_sequence' });
   const http = request(readerApplication(stale));
-  assert.ok(!(await discovery(http, 'Synthetic Episode')).includes(held.itemId));
+  assert.ok(!(await discovery(http, expected.episodeSearch)).includes(held.itemId));
   assert.ok(!stale.runtime.starterLibrary.readCatalog().packs.some(pack =>
     pack.items.some(item => item.alias === held.itemId)));
-  const withdrawnUrlStatus = await assertWithdrawn(stale.runtime, http, [movie, second]);
+  const withdrawnUrlStatus = await assertWithdrawn(stale.runtime, http, [movie, second], expected.filmTitle);
   const nextEpisode = (await http.get('/api/v1/play/starter/tv/s01/e02').expect(200)).body;
   const withdrawnEpisode = {
     play: (await http.get(tvPath).expect(404)).status,
@@ -237,13 +239,16 @@ export async function verifyInstalledLibrary(catalog, station, { exercise } = {}
     assert.equal((await http.get(artPath).expect(200)).body.starter.id, artwork.next.id);
   }
   await http.get(albumPath).expect(200);
+  for (const open of Object.values(guidedReaders)) await open(stale);
   await stale.runtime.installedLibrary.disablePack('music', owner);
   assert.equal(await stale.runtime.installedLibrary.resolveItem('starter:music/track-01'), null);
   const state = await unchanged();
   assert.equal(station.unexpectedRequests.length, 0);
   return {
     source: 'synthetic',
-    scope: 'Synthetic local installation. No release approval or household information.',
+    scope: catalog.rehearsal
+      ? 'Rehearsal with the proposed files under made-up reviews. No release approval or household information.'
+      : 'Synthetic local installation. No release approval or household information.',
     manifestDigest: release.manifestDigest, updateManifestDigest: updated.release.manifestDigest,
     readers: rows, afterUpdate, ...state, withdrawnUrlStatus, withdrawnEpisode, withdrawnArtwork, withdrawnBook,
     heldProposal: held, heldTitleVisible: held.search, staleReview,

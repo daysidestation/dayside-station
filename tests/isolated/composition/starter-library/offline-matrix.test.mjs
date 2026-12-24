@@ -7,6 +7,7 @@ import { encodeCanonicalJson } from '../../../../__capabilities/starter-library/
 import { indexStarterCatalog } from '../../../../__capabilities/starter-library/server/domain/StarterCatalog.mjs';
 import { publishToLocalOrigin } from '../../../../tools/scripts/starter-library/build-release.mjs';
 import { createOfflineLibrary } from '../../../_fixtures/starter-library/offlineCatalog.mjs';
+import { realFilesFolder } from '../../../_fixtures/starter-library/realPacks.mjs';
 import { createOfflineStation } from '../../../_lib/starter-library/offlineOrigin.mjs';
 import { verifyInstalledLibrary } from '../../../_lib/starter-library/installMatrix.mjs';
 
@@ -94,8 +95,9 @@ it('can encode the proposed reader metadata without signing any pending editions
 });
 
 it('keeps personal files and progress through update, withdrawal, stale catalog restart and disable', async () => {
-  const catalog = await createOfflineLibrary(origin);
-  const station = await createOfflineStation({ root, origin, trustRoot: catalog.trustRoot });
+  const catalog = await createOfflineLibrary(origin, { realFiles: realFilesFolder });
+  const { expected } = catalog;
+  const station = await createOfflineStation({ root, origin, trustRoot: catalog.trustRoot, expected });
   const result = await verifyInstalledLibrary(catalog, station);
   expect(result.manifestDigest).toBe(catalog.release.manifestDigest);
   expect(result.readers.map(row => row.category).sort()).toEqual(activities);
@@ -114,7 +116,7 @@ it('keeps personal files and progress through update, withdrawal, stale catalog 
   expect(result.progressCounts).toEqual({ before: 1, after: 1 });
   expect(result.withdrawnUrlStatus).toBe(404);
   expect(result.withdrawnEpisode).toEqual({ play: 404, current: 404, oldPin: 404, nextEpisode: 200 });
-  const closedBook = { play: 404, manifest: 404, cover: 404, pages: [404, 404] };
+  const closedBook = { play: 404, manifest: 404, cover: 404, pages: expected.book.pages.map(() => 404) };
   expect(result.withdrawnBook).toEqual({ current: closedBook, oldPin: closedBook });
   expect(result.withdrawnArtwork).toEqual({ current: 404, oldPin: 404, secondWork: 200 });
   expect(result.unexpectedNetworkRequests).toBe(0);
@@ -133,4 +135,4 @@ it('keeps personal files and progress through update, withdrawal, stale catalog 
     const path = join(process.env.STARTER_LIBRARY_EVIDENCE_DIRECTORY, 'offline-activities.json');
     await writeFile(path, JSON.stringify(result, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   }
-}, 90_000);
+}, realFilesFolder ? 600_000 : 90_000);
