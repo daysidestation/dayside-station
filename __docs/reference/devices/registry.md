@@ -67,7 +67,7 @@ A device appears once, in the first section that fits:
 | Section | Who is in it |
 | --- | --- |
 | Playing now | Something is playing or paused. The button uses the normal session transport command |
-| Needs a look | A Break in progress; not heard from for over an hour; an older build; overheating; storage 90% full; battery at 15% or less and not charging |
+| Needs a look | A Break in progress; not heard from for over an hour; an older build; overheating; storage 90% full; a kiosk that [isn't fully locked](kiosk-lock-watch.md) or can't say; battery at 15% or less and not charging |
 | Used in the last 24 hours | In use during the last day, shown by the quarter hour |
 | Not in use | The other screens and speakers |
 | Boards, Other gear | Everything else, folded to one line |

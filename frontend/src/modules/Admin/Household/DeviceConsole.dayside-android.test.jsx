@@ -168,4 +168,24 @@ describe('console for a native-home tablet', () => {
     await waitFor(() => expect(api.action).toHaveBeenCalledWith('tablet', 'home-lock', {}));
     expect(screen.queryByRole('button', { name: /Unlock/ })).toBeNull();
   });
+
+  it('shows what the lock watch found in place of the kiosk\'s own word, with the way to fix it', async () => {
+    const lock = { state: 'not-locked', text: 'Its app restarted 5 times in a row and released the lock.', fix: 'resume',
+      since: '2026-12-24T11:00:00.000Z', checkedAt: '2026-12-24T12:00:00.000Z' };
+    api.status.mockResolvedValue({ ...daysideStatus, lock, capabilities: { actions: ['owner-resume'] } });
+    renderConsole();
+    expect(await screen.findByText('Not fully locked')).toBeInTheDocument();
+    expect(screen.getByText(lock.text)).toBeInTheDocument();
+    expect(screen.queryByText('Locked')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on full lock' }));
+    expect(await screen.findByText('Turn the full lock back on?')).toBeInTheDocument();
+    expect(api.action).not.toHaveBeenCalled();
+  });
+
+  it('keeps the kiosk\'s own word on a device nobody watches, and says so', async () => {
+    api.status.mockResolvedValue({ ...daysideStatus, lock: { state: 'not-watched', text: null, fix: null, since: null, checkedAt: null } });
+    renderConsole();
+    expect(await screen.findByText('Locked')).toBeInTheDocument();
+    expect(screen.getByText(/not watched/)).toBeInTheDocument();
+  });
 });

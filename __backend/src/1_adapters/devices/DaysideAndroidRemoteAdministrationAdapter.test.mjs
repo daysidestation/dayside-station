@@ -405,6 +405,23 @@ describe('DaysideAndroidRemoteAdministrationAdapter', () => {
     });
   });
 
+  describe('readLockdown', () => {
+    const read = response => build({ 'GET /lockdown': response }).adapter.readLockdown('tablet');
+    it('gives the answer as the device said it, and asks nothing else', async () => {
+      const { adapter, calls } = build({ 'GET /lockdown': json({ locked: true, mode: 'owner' }) });
+      expect(await adapter.readLockdown('tablet')).toEqual({ answer: { ok: true, locked: true, mode: 'owner' } });
+      expect(calls.map(call => `${call.method} ${call.route}`)).toEqual(['GET /lockdown']);
+    });
+    it('says why there is no answer', async () => {
+      expect(await read({ status: 401, data: {} })).toEqual({ failure: 'refused' });
+      expect(await read({ status: 404, data: { ok: false, error: 'unknown_route' } })).toEqual({ failure: 'missing' });
+      expect(await read({ status: 500, data: {} })).toEqual({ answer: null });
+      expect(await read(() => { throw Object.assign(new Error('no route'), { code: 'EHOSTUNREACH' }); })).toEqual({ failure: 'silent' });
+      expect(await build().adapter.readLockdown('no-token')).toEqual({ failure: 'not-set-up' });
+      expect(await build().adapter.readLockdown('no-auth')).toEqual({ failure: 'not-set-up' });
+    });
+  });
+
   describe('captureScreenshot', () => {
     it('returns the PNG the device sent', async () => {
       const { adapter, calls } = build({ 'GET /debug/screenshot': { status: 200, data: PNG, headers: { 'content-type': 'image/png' } } });

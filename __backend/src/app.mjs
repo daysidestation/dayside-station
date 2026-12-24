@@ -163,6 +163,7 @@ import { activityDeviceResolver } from '#composition/modules/deviceLiveness.mjs'
 import { meetingBody } from '#api/v1/routers/device.mjs';
 import { createDeviceApiRouter, createDeviceFleetControlService } from '#composition/modules/deviceApi.mjs';
 import { startHomeActivityWatchdog } from '#composition/modules/homeActivityWatchdog.mjs';
+import { createKioskLockWatch } from '#composition/modules/kioskLockWatch.mjs';
 import { createDeviceStartStatusService } from '#composition/modules/deviceStartStatus.mjs';
 import { createTriggerApiRouter } from "../../__capabilities/device-dispatch/server/composition/triggerApi.mjs";
 import { createPhoneNfcTapIngress, createPhoneNfcTagAdmin } from "../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs";
@@ -5213,6 +5214,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     isPhonePresent: (deviceId) => getPhoneInboxService().isPresent(deviceId),
     // Built further down with the admin services; only asked once the server is up.
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),
+    readLock: (deviceId) => kioskLockWatch.describe(deviceId),
   });
   v1Routers.fleet = createFleetRouter({ deviceRegistry,
     hardwareChecks: createHardwareChecks({ eventBus, logDispatcher: getDispatcher(), dataService, logger: rootLogger.child?.({ module: 'hardware-checks' }) ?? rootLogger }) });
@@ -5740,18 +5742,34 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }),
     logger: adminApiLogger.child?.({ submodule: 'household' }) || adminApiLogger
   });
-  const deviceRemoteAdministrationService = new DeviceRemoteAdministrationService({
-    // Every kiosk runs the DaysideStation Android app; its adapter refuses a
-    // device on any other provider as NOT_DAYSIDE_ANDROID.
-    gateway: new DaysideAndroidRemoteAdministrationAdapter({
-      readDevices: () => adminConfigStore.readDevices(),
-      resolveAuth: authRef => {
-        configService.refreshHouseholdAuth(authRef)?.catch(() => {});
-        return configService.getHouseholdAuth(authRef);
-      },
-      httpClient: axios,
-      logger: adminApiLogger.child?.({ submodule: 'dayside-android-transport' }) || adminApiLogger,
+  // Every kiosk runs the DaysideStation Android app; its adapter refuses a
+  // device on any other provider as NOT_DAYSIDE_ANDROID.
+  const kioskGateway = new DaysideAndroidRemoteAdministrationAdapter({
+    readDevices: () => adminConfigStore.readDevices(),
+    resolveAuth: authRef => {
+      configService.refreshHouseholdAuth(authRef)?.catch(() => {});
+      return configService.getHouseholdAuth(authRef);
+    },
+    httpClient: axios,
+    logger: adminApiLogger.child?.({ submodule: 'dayside-android-transport' }) || adminApiLogger,
+  });
+  // Tells a phone when a kiosk that should be fully locked is not, and Admin what each one's lock is.
+  // Reads only. Like the piano supervisor below it runs in the prod container only.
+  const kioskLockWatch = createKioskLockWatch({
+    isDocker, enableScheduler, dataService,
+    readDevices: () => adminConfigStore.readDevices(),
+    gateway: kioskGateway,
+    sendPush: createPushSender({
+      notificationService: notificationStack?.notificationService,
+      category: 'household_alert', source: 'kiosk-lock-watch',
+      recipient: () => configService.getHeadOfHousehold(),
     }),
+    logger: rootLogger.child({ module: 'kiosk-lock-watch' }),
+  });
+  server?.once?.('close', () => kioskLockWatch.stop());
+  const deviceRemoteAdministrationService = new DeviceRemoteAdministrationService({
+    gateway: kioskGateway,
+    readLock: (deviceId) => kioskLockWatch.describe(deviceId),
     // A session is for a household member; the roster is read fresh on each start.
     readHouseholdMembers: () => {
       const users = adminConfigStore.readHousehold()?.users;
