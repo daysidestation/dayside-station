@@ -3,7 +3,7 @@
   "version": "1",
   "category": "music",
   "releaseStatus": "pending-rights",
-  "bytes": 13914913,
+  "bytes": 13915137,
   "requires": [],
   "items": [
     {
@@ -101,7 +101,7 @@
             "creator": "Kevin MacLeod",
             "statedSourceLicense": "CC-BY-4.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-            "attribution": "Carefree — Kevin MacLeod (incompetech.com). CC BY 4.0.",
+            "attribution": "\"Carefree\" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/",
             "projectAuthored": false,
             "grantEvidence": null,
             "releaseLicense": null,
@@ -142,6 +142,9 @@
               },
               {
                 "url": "https://incompetech.com/music/royalty-free/licenses/"
+              },
+              {
+                "url": "https://incompetech.com/music/royalty-free/faq.html"
               }
             ],
             "notes": "Original MP3 linked from the composer’s own ISRC catalogue. Preserve the title, creator, source and licensing link. No additional remixes or cover included.",
@@ -152,20 +155,20 @@
         },
         {
           "id": "music-composition-01",
-          "editionId": "music-composition-01-edition-1",
+          "editionId": "music-composition-01-edition-2",
           "path": "composition-01.json",
           "role": "composition",
           "mime": "application/json",
           "children": [],
-          "bytes": 170,
-          "sha256": "336703c71300f9f88a08168fee7f6f6cda7fcac0565fc45e7118b6303e111152",
+          "bytes": 282,
+          "sha256": "895515991b39dad0ddfcd706a6181be1d8c28bd2921330eceb4f51579d7f6e69",
           "reviewCandidate": {
             "kind": "composition",
             "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400037",
             "creator": "Kevin MacLeod",
             "statedSourceLicense": "CC-BY-4.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-            "attribution": "Carefree — Kevin MacLeod (incompetech.com). CC BY 4.0.",
+            "attribution": "\"Carefree\" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/",
             "projectAuthored": false,
             "grantEvidence": null,
             "releaseLicense": null,
@@ -197,11 +200,14 @@
               },
               {
                 "url": "https://incompetech.com/music/royalty-free/licenses/"
+              },
+              {
+                "url": "https://incompetech.com/music/royalty-free/faq.html"
               }
             ],
             "notes": "Original MP3 linked from the composer’s own ISRC catalogue. Preserve the title, creator, source and licensing link. No additional remixes or cover included.",
             "modified": false,
-            "changes": "Original file unchanged."
+            "changes": "Factual credit record for the composition. It holds no music."
           }
         }
       ]
@@ -239,7 +245,7 @@
             "creator": "Kevin MacLeod",
             "statedSourceLicense": "CC-BY-4.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-            "attribution": "Monkeys Spinning Monkeys — Kevin MacLeod (incompetech.com). CC BY 4.0.",
+            "attribution": "\"Monkeys Spinning Monkeys\" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/",
             "projectAuthored": false,
             "grantEvidence": null,
             "releaseLicense": null,
@@ -280,6 +286,9 @@
               },
               {
                 "url": "https://incompetech.com/music/royalty-free/licenses/"
+              },
+              {
+                "url": "https://incompetech.com/music/royalty-free/faq.html"
               }
             ],
             "notes": "Original MP3 linked from the composer’s own ISRC catalogue. Preserve the title, creator, source and licensing link. No additional remixes or cover included.",
@@ -290,20 +299,20 @@
         },
         {
           "id": "music-composition-02",
-          "editionId": "music-composition-02-edition-1",
+          "editionId": "music-composition-02-edition-2",
           "path": "composition-02.json",
           "role": "composition",
           "mime": "application/json",
           "children": [],
-          "bytes": 186,
-          "sha256": "4b413733dd3966cc586e02379f332dd5b9bed6f57dfb8ffe75f0c8f539cf5842",
+          "bytes": 298,
+          "sha256": "519d3264a590c9c98069d49ad8bba9f75508839d88723468cf0400db90a3aca4",
           "reviewCandidate": {
             "kind": "composition",
             "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400011",
             "creator": "Kevin MacLeod",
             "statedSourceLicense": "CC-BY-4.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-            "attribution": "Monkeys Spinning Monkeys — Kevin MacLeod (incompetech.com). CC BY 4.0.",
+            "attribution": "\"Monkeys Spinning Monkeys\" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/",
             "projectAuthored": false,
             "grantEvidence": null,
             "releaseLicense": null,
@@ -335,11 +344,14 @@
               },
               {
                 "url": "https://incompetech.com/music/royalty-free/licenses/"
+              },
+              {
+                "url": "https://incompetech.com/music/royalty-free/faq.html"
               }
             ],
             "notes": "Original MP3 linked from the composer’s own ISRC catalogue. Preserve the title, creator, source and licensing link. No additional remixes or cover included.",
             "modified": false,
-            "changes": "Original file unchanged."
+            "changes": "Factual credit record for the composition. It holds no music."
           }
         }
       ]
