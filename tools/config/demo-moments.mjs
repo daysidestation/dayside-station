@@ -1,0 +1,166 @@
+#!/usr/bin/env node
+/**
+ * Puts the demo household at a named moment, as often as you like.
+ *
+ *   demo-moment list
+ *   demo-moment start <id>
+ *
+ * A retake makes a whole new household beside the current one and checks it.
+ * Only then does it stop the server. The supervisor starts the server again,
+ * and `finish`, which runs just before it, moves the new household in. See
+ * demo/retakeFolder.mjs for how that survives being stopped half way.
+ *
+ * The container itself uses `refresh` (every 15 minutes) and `finish`.
+ */
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { createRecordingGrantFile } from '../../__app_modules/wellness/recording/server/adapters/RecordingGrantFile.mjs';
+import { createConfigService } from '../../__backend/src/0_system/config/index.mjs';
+import { createSecretsProvider } from '../../__backend/src/1_adapters/secrets/createSecretsProvider.mjs';
+import { PEOPLE } from './demo/household/people.mjs';
+import { readMoments, storyOf } from './demo/moments.mjs';
+import {
+  REFRESH_LOCK, Refusal, announce, checkAccounts, finishRetake, holdLock, isPending, newRetake, openDemo, openMedia,
+  readYaml, recordingRoots, runningProgram, stopProgram, tidy,
+} from './demo/retakeFolder.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+/** What was started last, kept inside the household so that it moves with it. */
+const MOMENT = 'system/demo-seed/moment.json';
+const HELPERS = ['demo-finger-reader', 'demo-receipt-printer', 'demo-cameras', 'demo-mail-and-todos', 'demo-feed-server'].map((name) => `${name}.mjs`);
+
+function run(command, args) {
+  const { status, error, stderr } = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (status !== 0) throw new Refusal(`The new household could not be made. ${error?.message ?? stderr.trim()}`);
+}
+const dayIn = (timeZone, at) => new Intl.DateTimeFormat('sv-SE', { timeZone }).format(at);
+const GENERATOR = ['--no-warnings', path.join(HERE, 'seed-demo-activity.mjs')];
+
+/** Makes a moment's household in an empty folder and checks it. Gives what its story looks like. */
+export async function makeHousehold({ moment, folder, mediaDir, template, now }) {
+  run('bash', [path.join(HERE, 'demo/render.sh'), template, folder]);
+  if (moment.start !== 'new-household') run(process.execPath, [...GENERATOR, '--data-dir', folder, '--media-dir', mediaDir, '--now', now.toISOString()]);
+  openDemo(folder); // the marker came along
+
+  const config = await createConfigService(folder, { secretsProviderFactory: createSecretsProvider });
+  const missing = Object.values(PEOPLE).filter((id) => !config.getUserProfile(id));
+  if (missing.length) throw new Refusal(`The new household lacks ${missing.join(', ')}.`);
+  const today = dayIn(config.getTimezone(), now);
+  const story = storyOf(moment, { dataDir: folder, mediaDir, today });
+  if (!story.ready) throw new Refusal(`"${moment.title}" cannot be started now. ${story.otherwise}`);
+
+  fs.mkdirSync(path.join(folder, path.dirname(MOMENT)), { recursive: true });
+  fs.writeFileSync(path.join(folder, MOMENT), JSON.stringify({ moment: moment.id, start: moment.start }));
+  return { ...story, today, isToday: (at) => dayIn(config.getTimezone(), at) === today };
+}
+
+/** Runs `change` while no recording can begin. Refuses during one, or when the record of them cannot be read. */
+async function betweenRecordings(demo, change = () => {}) {
+  const [root, ...others] = [...new Set(recordingRoots(demo))].filter((each) => fs.existsSync(path.join(each, 'reservations.json')));
+  if (!root) return change();
+  if (others.length) throw new Refusal('The station names more than one recording folder.');
+  if (fs.realpathSync(root).startsWith(demo.dataDir + path.sep)) throw new Refusal('The recording folder is inside the demo\'s data. Put it elsewhere, so that a retake cannot move it.');
+  try {
+    return await createRecordingGrantFile(root).exclusive(({ ledger }) => {
+      const open = ledger.grants.find(({ state }) => state !== 'ended');
+      if (open) throw new Refusal(`A recording take is ${open.state}. End it and hand the room back first.`);
+      return change();
+    });
+  } catch (error) {
+    if (error instanceof Refusal || error.fromChange) throw error;
+    throw new Refusal(`The record of recording takes cannot be read (${error.message}), so a take may be running.`);
+  }
+}
+
+async function start(id, options, say) {
+  const moment = readMoments().find((each) => each.id === id);
+  if (!moment) throw new Refusal(`There is no moment called "${id}". See: demo-moment list`);
+  for (const program of moment.needs ?? []) {
+    if (spawnSync(program, ['-version']).status !== 0) throw new Refusal(`"${moment.title}" needs ${program}, which is not installed.`);
+  }
+  const demo = openDemo(options.dataDir);
+  const lock = await holdLock(path.join(demo.room, 'retake.lock'));
+  if (!lock) throw new Refusal('Another retake is running.');
+  try {
+    if (isPending(demo)) throw new Refusal('The last retake is still being moved in.');
+    checkAccounts(demo);
+    const server = () => runningProgram(path.join(options.runDir, 'server.pid'), 'index.js');
+    if (!server()) throw new Refusal('The server is not running yet. Try again in a moment.');
+    await betweenRecordings(demo);
+    tidy(demo);
+    const mediaDir = openMedia(options.mediaDir, demo);
+
+    say(`Making "${moment.title}". The demo stays up meanwhile.`);
+    let retake; let story;
+    for (let round = 0; round < 2 && !story?.isToday(new Date()); round += 1) { // again if midnight passed
+      const now = options.now ? new Date(options.now) : new Date();
+      retake = newRetake(demo, { id: `${new Date().toISOString().slice(0, 19).replace(/[-:]/g, '')}-${randomBytes(4).toString('hex')}`, moment: id });
+      story = await makeHousehold({ moment, folder: retake.household, mediaDir, template: options.template, now });
+      if (options.now) break;
+    }
+
+    say('It is ready. Restarting the server.');
+    await betweenRecordings(demo, async () => {
+      const old = server();
+      if (!old) throw new Refusal('The server is restarting by itself. Try again in a moment.');
+      announce(demo, retake.id);
+      // From here on the next start of the server decides, whatever happens to this command.
+      try { await stopProgram(old, options.graceMs); } catch (error) { throw Object.assign(error, { fromChange: true }); }
+    });
+
+    const until = Date.now() + options.waitMs;
+    const wait = async (done) => { while (!await done()) { if (Date.now() > until) throw new Error('The server did not come back in time. See the container\'s log.'); await delay(300); } };
+    await wait(() => !fs.existsSync(demo.note));
+    if (!fs.existsSync(path.join(retake.folder, 'done.json'))) throw new Error('The retake was called off, and the demo is as it was. See the container\'s log.');
+    await wait(async () => server() && fetch(options.url).then(({ ok }) => ok, () => false));
+    tidy(demo);
+    say(`\n${moment.title}\n  Open  ${moment.open}\n  Next  ${[moment.next, story.hint].filter(Boolean).join(' ')}\n\nReload every page that was open before the retake.`);
+  } finally { await lock.release(); }
+}
+
+/** Brings today's activity up to date, except in a household that has only just moved in. */
+async function refresh({ dataDir, mediaDir, serverRunning }) {
+  const demo = openDemo(dataDir);
+  const lock = await holdLock(path.join(demo.room, REFRESH_LOCK));
+  if (!lock) return;
+  try {
+    if (isPending(demo)) return;
+    const file = path.join(demo.dataDir, MOMENT);
+    if (fs.existsSync(file) && readYaml(file).start === 'new-household') return;
+    const { status } = spawnSync(process.execPath, [...GENERATOR, '--data-dir', demo.dataDir, '--media-dir', mediaDir, ...(serverRunning ? ['--server-running'] : [])], { stdio: 'inherit' });
+    if (status !== 0) process.exitCode = 1;
+  } finally { await lock.release(); }
+}
+
+export async function main(argv, say = console.log) {
+  const { values, positionals: [command, id] } = parseArgs({
+    args: argv, allowPositionals: true, options: {
+      'data-dir': { type: 'string', default: 'data' }, 'media-dir': { type: 'string', default: 'media' },
+      'run-dir': { type: 'string', default: process.env.DEMO_RUN_DIR ?? '/tmp/demo-run' }, template: { type: 'string', default: 'demo-household' },
+      url: { type: 'string', default: 'http://localhost:3111/' }, now: { type: 'string' },
+      'grace-seconds': { type: 'string', default: '8' }, 'wait-seconds': { type: 'string', default: '300' }, 'server-running': { type: 'boolean', default: false },
+    },
+  });
+  const options = {
+    dataDir: values['data-dir'], mediaDir: values['media-dir'], runDir: values['run-dir'], template: values.template, url: values.url, now: values.now,
+    graceMs: Number(values['grace-seconds']) * 1000, waitMs: Number(values['wait-seconds']) * 1000, serverRunning: values['server-running'],
+  };
+  if (command === 'list') {
+    for (const moment of readMoments()) say(`${moment.id.padEnd(26)}${moment.title}`);
+  } else if (command === 'start' && id) await start(id, options, say);
+  else if (command === 'refresh') await refresh(options);
+  else if (command === 'finish') await finishRetake(options.dataDir, { runDir: options.runDir, helpers: HELPERS });
+  else throw new Refusal('Use: demo-moment list, or demo-moment start <id>');
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error instanceof Refusal ? error.message : error);
+    process.exitCode = 1;
+  });
+}

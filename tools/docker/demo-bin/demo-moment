@@ -1,0 +1,6 @@
+#!/bin/sh
+# Lists the demo's moments and starts one. See "Do it again" in the demo README.
+cd /usr/src/app || exit 1
+set -- node --no-warnings tools/config/demo-moments.mjs "$@"
+[ "$(id -u)" != 0 ] || set -- su-exec node "$@"
+exec "$@"

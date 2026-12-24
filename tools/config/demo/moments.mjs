@@ -1,0 +1,95 @@
+/**
+ * The named moments a retake can start from, as written in content/moments.yml,
+ * and what has to be true in the household before one of them is used.
+ *
+ * Every story below is already told by the ordinary demo. Its check reads the
+ * household that was just made and says in facts where the story stands.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { reduceSession } from '../../../__app_modules/learning/school/server/domain/sessions/sessionEvents.mjs';
+import { practiceKeyOfScore } from '../../../__app_modules/learning/piano/portable/music/practiceKey.mjs';
+import { readContent } from './content.mjs';
+import { PEOPLE } from './household/people.mjs';
+import { shiftDate } from './random.mjs';
+import { COURSES } from './school-courses.mjs';
+import { readYaml } from './retakeFolder.mjs';
+
+const listOf = (folder) => (fs.existsSync(folder) ? fs.readdirSync(folder, { recursive: true }).map((name) => path.join(folder, name)).filter((file) => file.endsWith('.yml')) : []);
+const weekdayOf = (day) => new Date(`${day}T00:00:00Z`).getUTCDay();
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function ride({ dataDir, today }) {
+  const { mainRider: { user } } = readContent('fitness/people');
+  const monday = shiftDate(today, -((weekdayOf(today) + 6) % 7));
+  const days = Array.from({ length: 7 }, (_, index) => shiftDate(monday, index));
+  const rides = days.flatMap((day) => listOf(path.join(dataDir, 'household/fitness/log', day))).filter((file) => readYaml(file).participants?.[user]);
+  return {
+    facts: { ridesThisWeek: rides.length }, ready: rides.length === 2,
+    otherwise: 'Popeye\'s first two rides of the week are on Monday morning. On a Monday, this works from a quarter to nine.',
+  };
+}
+
+function piano({ dataDir }) {
+  const { practice } = readContent('piano/practice');
+  const { nextLesson, piece } = practice.find((entry) => entry.nextLesson);
+  const { main } = readContent('piano/players');
+  const [score] = listOf(path.join(dataDir, 'users', main, 'apps/piano/practice')).filter((file) => file.includes(practiceKeyOfScore(piece)));
+  const coach = score && readYaml(score).learnCoach.summary;
+  const facts = coach && { learned: coach.passages.filter(({ silver }) => silver).map(({ id }) => id), next: coach.nextPassageId };
+  return { facts, ready: same(facts, { learned: ['passage-1', 'passage-2'], next: nextLesson }), otherwise: 'The Minuet in G did not come out half learned today.' };
+}
+
+function quiz({ dataDir }) {
+  const { learners } = readContent('school/people');
+  const { id, person, returnedQuiz } = learners.find((learner) => learner.returnedQuiz);
+  const sessions = listOf(path.join(dataDir, 'household/school/records/sessions')).map((file) => reduceSession(readYaml(file).events)).filter(({ learnerId }) => learnerId === person);
+  const tried = new Set(sessions.map(({ remediationOf }) => remediationOf));
+  const returned = sessions.filter((session) => session.outcome?.result === 'needs_remediation' && !tried.has(session.sessionId));
+  const missed = returned[0]?.missedItemIds;
+  const course = returned[0] && COURSES.find(({ lessons }) => lessons.some(({ unitId }) => unitId === returned[0].unitId));
+  const code = course && readContent('school/codes').find(({ learner }) => learner === id).codes[course.subject];
+  return {
+    facts: { returned: returned.length, missed }, ready: returned.length === 1 && same(missed, returnedQuiz.missed) && Boolean(code),
+    hint: `The code is ${code}.`, otherwise: 'No quiz is waiting for another try.',
+  };
+}
+
+function episode({ dataDir, mediaDir }) {
+  const episodes = readContent('media/episodes');
+  const memory = path.join(dataDir, 'household/media/memory/files.yml');
+  const places = fs.existsSync(memory) ? readYaml(memory) : {};
+  const facts = episodes.map(({ file }) => {
+    const place = places[`files:${file}`];
+    if (!fs.existsSync(path.join(mediaDir, file))) return 'missing';
+    if (!place) return 'new';
+    return place.completedAt ? 'finished' : 'paused';
+  });
+  return { facts, ready: same(facts, ['finished', 'paused', 'new']), otherwise: 'Slow Seasons could not be made, so there is nothing to go on with.' };
+}
+
+function jobs({ dataDir }) {
+  const file = path.join(dataDir, 'household/agendas/saturday-jobs.yml');
+  const agenda = fs.existsSync(file) ? readYaml(file) : null;
+  const facts = { status: agenda?.status, jobs: agenda?.sections[0].items, bank: fs.existsSync(path.join(dataDir, 'household/apps/economy/market/balances.yml')) };
+  return { facts, ready: facts.status === 'active' && facts.jobs.includes('kitchen') && facts.bank, otherwise: 'The Saturday jobs or the bank could not be made.' };
+}
+
+const nothingToCheck = () => ({ facts: {}, ready: true });
+const STARTS = { 'new-household': nothingToCheck, established: nothingToCheck, ride, piano, quiz, episode, jobs };
+
+/** Every moment, checked for mistakes in the file. */
+export function readMoments(moments = readContent('moments')) {
+  const people = Object.values(PEOPLE);
+  const ids = new Set();
+  for (const { id, title, who, open, next, start, needs = [] } of moments) {
+    const wrong = !/^[a-z][a-z0-9-]*$/.test(id) || ids.has(id) ? 'id' : !title ? 'title' : !people.includes(who) ? 'who' : !/^\/\S+$/.test(open) ? 'open'
+      : !next ? 'next' : !Object.hasOwn(STARTS, start) ? 'start' : !needs.every((name) => name === 'ffmpeg') ? 'needs' : null;
+    if (wrong) throw new Error(`moments.yml: "${id}" has a wrong ${wrong}.`);
+    ids.add(id);
+  }
+  return moments;
+}
+
+/** Where the moment's story stands in a household: `{ facts, ready, hint, otherwise }`. */
+export const storyOf = ({ start }, household) => STARTS[start](household);

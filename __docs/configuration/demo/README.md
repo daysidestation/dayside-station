@@ -64,6 +64,26 @@ Add `--server-running` when a server is using the same data folder. `--now` and 
 
 Then start the container and sign in as `olive` after setting a password for that account (see [Starter configuration, step 3](../starter/README.md#3-set-the-administrators-password)).
 
+## Do it again
+
+To film or show something more than once, start from a named moment. Each time, the demo gets a whole new household at the same point of the same story, dated from now.
+
+```bash
+docker exec dayside-demo demo-moment list
+docker exec dayside-demo demo-moment start popeye-one-ride-short
+```
+
+`dayside-demo` is the name of your demo container. The command says which page to open and what to do there. The demo stays up while the new household is made, then the server restarts.
+
+- **You stay signed in.** The account and password of the household's head (`olive`) are kept. Everybody else is signed out, and what people added or changed is gone.
+- **Reload every open page afterwards**, on phones and screens too. A page from before the retake can still send what it was holding into the new household.
+- **The previous household is kept** in `data/.demo-retake/<time>/old`, one retake back. Older ones are removed.
+- **If something is missing, nothing changes.** The command says why: the paused episode needs ffmpeg, a filmed take has to be ended and handed back first, and a demo with separate household accounts (Identity & Access) cannot be retaken yet.
+- **Popeye's ride starts on Monday at a quarter to nine.** Before that he has not ridden this week. On other days it always works.
+- **If the container stops half way**, the next start finishes the move before the server runs.
+
+The moments are written in [moments.yml](content/moments.yml). A new one can start from `new-household`, `established` or one of the stories there; a new kind of story also needs a check in [moments.mjs](../../../tools/config/demo/moments.mjs).
+
 ## Trying School
 
 Open `/app/school`. It asks for a code, which a learner normally reads off a printed agenda. These codes always work, and each opens whatever that learner has next in the subject:

@@ -78,6 +78,7 @@ node_modules/*
 !tools/docker/entrypoint.sh
 !tools/docker/supervise.sh
 !tools/config/render-examples.sh
+!tools/config/demo/render.sh
 !tools/cli/scripts/*.sh
 !/__platforms/android/tools/*.sh
 !/__capabilities/*/linux/*/*.sh

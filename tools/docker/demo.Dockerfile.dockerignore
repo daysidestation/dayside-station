@@ -1,6 +1,7 @@
 *
 !tools/config
 !tools/docker/demo-entrypoint.sh
+!tools/docker/demo-bin
 !__docs/configuration/demo/data
 !__docs/configuration/demo/content
 **/.DS_Store
