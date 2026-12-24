@@ -43,7 +43,8 @@ import { bindBackButton, enableGlobalKeyCapture } from '../../lib/kioskBridge.js
 import getLogger from '../../lib/logging/Logger.js';
 import { useInitialActionGate } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
 import { useFleetDeviceIdentity } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
-import { resolveScreenDevice, screenName, startScreenAnnounce, routeScreenId, screenFrame, lockPageScroll } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
+import { resolveScreenDevice, screenName, startScreenAnnounce, routeScreenId, screenFrame, lockPageScroll, lockTouchZoom, ScreenPreviewFrame } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
+import { isScreenPreview, inPreviewFrame, previewConfig } from "../../../../__capabilities/screen-host/browser/preview.mjs";
 import { getDeviceId } from '../../lib/deviceIdentity.js';
 import { ActionLoadingShell } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
 import { BootSurface } from '../../lib/ui/BootSurface.jsx';
@@ -262,14 +263,38 @@ function screenLoadFailure(error) {
   return `${what} Trying again automatically.`;
 }
 
+/**
+ * The screen, or a preview of it. A `desktop: preview` screen opened in a desktop
+ * browser is drawn in a scaled frame; only the page inside the frame runs the screen,
+ * and it runs without the device's identity.
+ */
 export function ScreenRenderer({ screenId: propScreenId }) {
-  useDocumentTitle('Screen');
   const params = useParams();
   // A bare /screen (or /screens) is the ad-hoc screen: /screen?queue=… plays in any browser.
   const screenId = propScreenId || routeScreenId(params.screenId);
 
   // The config fetch (prefetched at page load when it can be): see useScreenConfig.js.
-  const configLoad = useScreenConfig(screenId);
+  const load = useScreenConfig(screenId);
+  const preview = useMemo(() => isScreenPreview(load.data, navigator.userAgent), [load.data]);
+  const framed = inPreviewFrame(window);
+  const configLoad = useMemo(
+    () => (preview || (framed && load.data) ? { ...load, data: previewConfig(load.data) } : load),
+    // `load` is a new object each render; its parts are what matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [preview, framed, load.data, load.status, load.error, load.retry],
+  );
+  useEffect(() => {
+    if (preview && !framed) getLogger().child({ component: 'ScreenRenderer', screenId }).info('screen.preview', {});
+  }, [preview, framed, screenId]);
+
+  if (preview && !framed) {
+    return <ScreenPreviewFrame resolution={load.data.resolution} background={load.data.theme?.['screen-bg']} />;
+  }
+  return <ScreenSurface screenId={screenId} configLoad={configLoad} />;
+}
+
+function ScreenSurface({ screenId, configLoad }) {
+  useDocumentTitle('Screen');
   // `$browser` (an ad-hoc screen) becomes this browser's own id before anything
   // subscribes, publishes or acks under the device name.
   const resolvedConfig = useMemo(
@@ -485,6 +510,10 @@ export function ScreenRenderer({ screenId: propScreenId }) {
   // A full-bleed screen owns the page: html and body neither scroll nor keep a margin.
   const fullbleed = config?.fullbleed === true;
   useEffect(() => (fullbleed && typeof document !== 'undefined' ? lockPageScroll(document) : undefined), [fullbleed]);
+
+  // A touch screen stays fixed in view: no pinch or double-tap zoom.
+  const touch = config?.input?.type === 'touch';
+  useEffect(() => (touch ? lockTouchZoom(document) : undefined), [touch]);
 
   // Convert theme to --screen-* CSS custom properties
   const themeStyle = useMemo(() => {
