@@ -67,7 +67,7 @@ describe('useSchoolLaunch', () => {
   it('logs launch-received with the target kind and learnerId', () => {
     mount();
     deliver({ topic: 'school', type: 'school.launch', learnerId: 'kid1', target: { kind: 'bank', bankId: 'caps' } });
-    expect(info).toHaveBeenCalledWith('launch-received', { kind: 'bank', learnerId: 'kid1' });
+    expect(info).toHaveBeenCalledWith('launch-received', { kind: 'bank', learnerId: 'kid1', via: 'ws' });
   });
 
   it('ignores a message missing type', () => {
