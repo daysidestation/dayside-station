@@ -140,7 +140,7 @@ function ScreenStep({ take, display, code, held, busy, onCode, onHide, onStop })
       <Text size="sm">On the device you film, open a private browser window at this address:</Text>
       <p className="director-address"><code>{address}</code></p>
       {display.stationOnly && <Text size="sm">It opens only on the computer that the station runs on.</Text>}
-      {!display.address && <Text size="sm" c="dimmed">If it does not open, use the station’s number address (like 192.168.1.20) in place of its name.</Text>}
+      {!display.address && <Text size="sm" c="dimmed">If it does not open, use the station’s IP address in place of its name.</Text>}
       {code ? (
         <>
           <Text size="sm" id="director-code-help">Type this access code there and press Connect display. It has 64 characters without spaces: digits, and letters from a to f. It works once and is shown only now.</Text>
