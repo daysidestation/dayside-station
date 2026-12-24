@@ -56,7 +56,7 @@ export const controlKey = (sceneId, action) => `control:${sceneId}:${action}`;
 export const isRunning = now => Boolean(now) && (now.status === 'on' || now.status === 'sent');
 
 /** A resting picture or a look has no Stop: it is what Stop would put up. */
-export const canStop = now => isRunning(now) && !['rest', 'look'].includes(now.kind);
+export const canStop = now => isRunning(now) && !['rest', 'look', 'title', 'black', 'background'].includes(now.kind);
 
 /** On its way by the server's own list. Only a tap whose answer got lost can still be on that list after failing. */
 const stillGoing = (tap, live, matches) => (!tap || tap.status !== 'failed' || tap.unreachable) && Boolean(live.inFlight?.some(matches));

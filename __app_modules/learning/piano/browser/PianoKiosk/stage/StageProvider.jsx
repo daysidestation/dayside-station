@@ -56,13 +56,15 @@ export function StageProvider({ children }) {
   const [holdUntil, setHoldUntil] = useState(() => (inShow ? holdEnd(scoreId ? scoreSentAt(scoreId) : readShow().at, STAGE_HOLD_MS) : 0));
   // The last title a `rest` gave, on every resting card until the show is long over.
   const [title, setTitle] = useState(() => { const show = readShow(); return holdEnd(show.at, STAGE_HOLD_MS) ? show.title : null; });
+  // The background picture of the last `rest`, kept the same way.
+  const [backdrop, setBackdrop] = useState(() => { const show = readShow(); return holdEnd(show.at, STAGE_HOLD_MS) ? show.image : null; });
   const [approval, setApproval] = useState(null);
   const pendingRef = useRef(null);
   const seqRef = useRef(0);
   const live = useRef({});
   live.current = {
     deviceId, basePath, navigate, onStage, scoreId, users, currentUser, setCurrentUser,
-    setPlaying, setVideoActive, sendPanic, speakerConnected, unlocks, view, title, holdUntil,
+    setPlaying, setVideoActive, sendPanic, speakerConnected, unlocks, view, title, backdrop, holdUntil,
   };
 
   const finish = useCallback((command, result) => {
@@ -111,9 +113,11 @@ export function StageProvider({ children }) {
       setCommandSeq(command.seq);
       const at = Date.now();
       const nextTitle = (params.action === 'rest' && params.title) || (now.holdUntil > at ? now.title : null);
+      const nextBackdrop = params.action === 'rest' ? params.image ?? null : (now.holdUntil > at ? now.backdrop : null);
       setTitle(nextTitle);
+      setBackdrop(nextBackdrop);
       setHoldUntil(at + STAGE_HOLD_MS);
-      writeShow({ at, title: nextTitle });
+      writeShow({ at, title: nextTitle, image: nextBackdrop });
       clearTheWay(params.action);
       if (selectsUser(params.action) && now.currentUser !== params.userId) {
         // Whatever is open belongs to the person before: it goes first, then the profile changes.
@@ -269,8 +273,8 @@ export function StageProvider({ children }) {
   useEffect(() => () => { if (pendingRef.current) finish(pendingRef.current, REFUSALS.LATE); }, [finish]);
 
   const value = useMemo(() => ({
-    view, title, commandSeq, onStage, scoreId, held, run, mounted, scoreLoaded, toRest, refuseSong, speakerLost,
-  }), [view, title, commandSeq, onStage, scoreId, held, run, mounted, scoreLoaded, toRest, refuseSong, speakerLost]);
+    view, title, backdrop, commandSeq, onStage, scoreId, held, run, mounted, scoreLoaded, toRest, refuseSong, speakerLost,
+  }), [view, title, backdrop, commandSeq, onStage, scoreId, held, run, mounted, scoreLoaded, toRest, refuseSong, speakerLost]);
   return <StageContext.Provider value={value}>{children}</StageContext.Provider>;
 }
 

@@ -10,7 +10,7 @@ import {
   isSystemAction,
   isInputAction,
   isInputDirection,
-  isStageAction,
+  isStageAction, STAGE_PERSON_ACTIONS,
   isRepeatMode,
   isFitMode,
   TRANSPORT_INTENTS,
@@ -286,13 +286,16 @@ function validateCommandParams(command, params, errors) {
 
   if (command === 'stage') {
     if (!isStageAction(p.action)) {
-      errors.push('params.action: required stage action (rest, up-next, applause, score, karaoke)');
+      errors.push('params.action: required stage action (rest, picture, black, up-next, applause, score, karaoke)');
       return;
     }
-    if (p.action !== 'rest' && !isStr(p.userId)) errors.push(`params.userId: required for action "${p.action}"`);
+    if (STAGE_PERSON_ACTIONS.includes(p.action) && !isStr(p.userId)) errors.push(`params.userId: required for action "${p.action}"`);
     if ((p.action === 'score' || p.action === 'karaoke') && !isStr(p.contentId)) {
       errors.push(`params.contentId: required for action "${p.action}"`);
     }
+    if (p.action === 'picture' && !isStr(p.image)) errors.push('params.image: required for action "picture"');
+    // Only a picture this station serves, never an address elsewhere.
+    if (p.image !== undefined && !(isStr(p.image) && /^\/(?!\/)/.test(p.image))) errors.push('params.image: must be a path on this station');
     if (p.play !== undefined && p.play !== 'perform') errors.push('params.play: must be "perform" when present');
     for (const key of ['title', 'piece']) {
       if (p[key] !== undefined && typeof p[key] !== 'string') errors.push(`params.${key}: must be a string when present`);

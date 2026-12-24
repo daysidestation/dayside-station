@@ -458,6 +458,40 @@ describe('songs', () => {
   });
 });
 
+describe('pictures of the show', () => {
+  const picture = () => screen.getByTestId('stage-picture').querySelector('img');
+
+  it('a background counts as shown once drawn, and is there again after another card', async () => {
+    await kiosk();
+    const id = await stage({ action: 'rest', title: 'Winter show', image: '/village.jpg' });
+    expect(ackOf(id)).toHaveLength(0);
+    act(() => { fireEvent.load(picture()); });
+    await settle();
+    expect(ackOf(id)[0]).toMatchObject({ ok: true });
+    const titled = await stage({ action: 'picture', image: '/opener.jpg' });
+    expect(picture().getAttribute('src')).toBe('/opener.jpg');
+    act(() => { fireEvent.load(picture()); });
+    await settle();
+    expect(ackOf(titled)[0]).toMatchObject({ ok: true });
+    await stage(SONG);
+    act(() => h.song.onBack());
+    expect(picture().getAttribute('src')).toBe('/village.jpg');
+  });
+
+  it('a picture that will not load leaves the village, and black shows nothing', async () => {
+    await kiosk();
+    const id = await stage({ action: 'rest', title: 'Winter show', image: '/gone.jpg' });
+    act(() => { fireEvent.error(picture()); });
+    await settle();
+    expect(screen.getByTestId('stage-rest').textContent).toContain('Winter show');
+    expect(ackOf(id)[0]).toMatchObject({ ok: true });
+    const dark = await stage({ action: 'black' });
+    expect(ackOf(dark)[0]).toMatchObject({ ok: true });
+    expect(screen.queryByTestId('stage-rest')).toBeNull();
+    expect(document.querySelector('.piano-stage').dataset.view).toBe('black');
+  });
+});
+
 describe('the shell waits while the show has the screen', () => {
   const prompt = () => screen.queryByRole('dialog', { name: /who/i });
   const touch = () => act(() => { fireEvent.pointerDown(document.body); });

@@ -5,6 +5,7 @@
  * "The stage command".
  */
 import { resolveProfile } from '../pianoUser.js';
+import { STAGE_PERSON_ACTIONS } from '@shared-contracts/media/commands.mjs';
 import { isSheetMusicContentId, sheetMusicViewPath } from '../pianoContentOpen.js';
 
 /** The server waits 5 s for an answer; the tablet gives its own before that. */
@@ -16,7 +17,7 @@ export const APPROVAL_POLL_MS = 3000;
 /** An approval request that names no end is forgotten after this. */
 export const APPROVAL_TTL_MS = 10 * 60_000;
 
-export const REST_VIEW = Object.freeze({ seq: 0, action: 'rest', title: null });
+export const REST_VIEW = Object.freeze({ seq: 0, action: 'rest', title: null, image: null });
 
 export const REFUSALS = Object.freeze({
   SCORE_NOT_LOADED: { ok: false, code: 'SCORE_NOT_LOADED', error: 'The music could not be loaded. Tap Open music again.' },
@@ -44,12 +45,12 @@ export function stageScoreId({ pathname, search }, basePath) {
 
 const STORE_KEY = 'piano.stage';
 
-/** What a reload keeps: when the last command came, and the show's title. Never what was on stage. */
+/** What a reload keeps: when the last command came, and the show's title and background. Never what was on stage. */
 export function readShow(store = globalThis.sessionStorage) {
   try {
-    const { at, title } = JSON.parse(store.getItem(STORE_KEY)) ?? {};
-    return { at: Number.isFinite(at) ? at : 0, title: typeof title === 'string' ? title : null };
-  } catch { return { at: 0, title: null }; }
+    const { at, title, image } = JSON.parse(store.getItem(STORE_KEY)) ?? {};
+    return { at: Number.isFinite(at) ? at : 0, title: typeof title === 'string' ? title : null, image: typeof image === 'string' ? image : null };
+  } catch { return { at: 0, title: null, image: null }; }
 }
 export function writeShow(show, store = globalThis.sessionStorage) {
   try { store.setItem(STORE_KEY, JSON.stringify(show)); } catch { /* a blocked store only loses it on a reload */ }
@@ -76,7 +77,7 @@ export const stageNameOf = (profile) => profile?.group_label || profile?.name ||
 /** Why this command cannot run now; null when it can; 'wait' until the household's people are loaded. */
 export function refusalFor(params, { users, speakerConnected }) {
   if (params.action === 'score' && !isSheetMusicContentId(params.contentId)) return REFUSALS.UNSUPPORTED_CONTENT;
-  if (params.action !== 'rest') {
+  if (STAGE_PERSON_ACTIONS.includes(params.action)) {
     if (!users.length) return 'wait';
     if (!resolveProfile(users, params.userId)) return REFUSALS.UNKNOWN_USER;
   }
