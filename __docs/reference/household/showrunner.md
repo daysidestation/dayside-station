@@ -29,6 +29,8 @@ A show is read again each time the page asks, so an edit appears within a few se
 ```yaml
 title: Winter evening
 date: 2026-12-24
+title_card: "art:winter-title"
+background: "art:winter-village"
 rooms:
   piano: { label: Piano, device: piano-tablet, kind: piano }
   hall:  { label: Hall, device: hall-tv, kind: screen, rest: "art:winter-with-music" }
@@ -47,16 +49,25 @@ scenes:
   - { id: present, title: Open one present, type: ambient, room: hall, note: Everyone opens one present }
 ```
 
+`title_card` and `background` are the show's own pictures (both optional), named as art presets. The title card opens the
+show. The background is up between items, on the piano tablet and on every TV without a `rest` of its own. A preset for a
+painted card has a collection of one picture and `defaultViewMode: bare-cover`, `fillSingles: false`, `placard: false`
+and `advance: hold`; its `music` plays on a TV, never on the piano. `art:black` is a black screen that every home has.
+
 Rooms: `device` is a household device id. `kind` is `piano` for the piano tablet or `screen` for a TV. `rest` is the
-look a TV goes back to; without one it goes to its own home view. The piano tablet has its own resting card.
+look a TV goes back to; without one it is the show's background, or else the TV's own home view. The piano tablet shows
+the background too, or else its own resting card.
 
 | Scene type | Room | Fields | On the page |
 |---|---|---|---|
-| `performers` | piano | `performers`: `person` (a user id), `piece`, `content` (a score) | Announce, Open music, Applause for each. Without `content` there is no Open music |
+| `performers` | piano | `performers`: `person` (a user id), `piece`, `content` (a score) | Announce, Open music, Applause for each. Without `content`, Background stands in place of Open music |
 | `board` | either | `source`: any container the catalog lists (a season, album, playlist) | A tile per item, sorted by title |
 | `ambient` | screen | `look` (optional) | Show, pause and play the music, volume |
 | `game` | screen | `open`: what the TV's `?open=` address takes | Start, a remote's buttons, End game |
 | `feature` | screen | `content`, `after` (optional): the look for when it is over | Play, pause and play, Stop |
+
+Every live scene with a room also has Title card, Background and Black screen at the bottom of the page. Background is always the show's
+own, also in a scene that rests on another look.
 
 Any scene may have a `note` for the person running the show. An `ambient` scene with neither look nor room is a note on
 its own.
@@ -76,7 +87,7 @@ A tap answers when its screen has settled, within 85 seconds even for a TV that 
 - The same tap id gets the first answer again, so a phone can safely ask twice.
 - A second tap on the same thing joins the first, for 1.5 seconds after it worked too.
 - One command at a time per room. A different tap waits, and a newer one takes its place.
-- Stop and a scene start do not wait their turn: they call off what is on its way. A TV that is being turned on takes
+- Stop, the title card, the black screen and a scene start do not wait their turn: they call off what is on its way. A TV that is being turned on takes
   one load at a time, so the next command to it goes out once the last load is over.
 - Presses of the remote (the arrows, OK, Back) run one after another in the order they came. None is joined or dropped.
 - A tap that waited is refused when the show has gone to another scene meanwhile.

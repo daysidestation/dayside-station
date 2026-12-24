@@ -7,6 +7,9 @@ const HOLD_LIMIT_MS = 5000;
 const RECEIVER_MS = 10_000;
 const SONG_MS = 20_000;
 
+/** The resting card: the show's background picture, or the tablet's own card with the title. */
+const restParams = ({ title, image }) => ({ action: 'rest', ...(title ? { title } : {}), ...(image ? { image } : {}) });
+
 /** The piano tablet as a show uses it: cards, scores and songs through its `stage` command. */
 export class PianoStageGateway {
   #sessions; #sendStage; #screen; #receivers; #clock; #scheduler; #newId; #logger;
@@ -16,14 +19,19 @@ export class PianoStageGateway {
     this.#clock = clock; this.#scheduler = scheduler; this.#newId = newId; this.#logger = logger;
   }
 
-  rest(room, { title = null, signal } = {}) {
-    return this.#stage(room, { action: 'rest', ...(title ? { title } : {}) }, signal);
+  rest(room, { signal, ...show } = {}) { return this.#stage(room, restParams(show), signal); }
+
+  /** One of the show's own cards: its title card, its background, or a black screen. */
+  card(room, { kind, image, show = {} }, { signal } = {}) {
+    if (kind === 'background') return this.#stage(room, restParams(show), signal);
+    if (kind === 'black') return this.#stage(room, { action: 'black' }, signal);
+    return image ? this.#stage(room, { action: 'picture', image }, signal) : failed('NO_PICTURE', 'The title card is not loaded yet. Tap to try again.');
   }
 
   /** Leaving the room: the resting card, then the tablet's screen is its own again. */
-  async settle(room, { title = null } = {}) {
+  async settle(room, show = {}) {
     try {
-      return this.#answer(room, await this.#sendStage(room.device, { action: 'rest', ...(title ? { title } : {}) }, this.#newId()));
+      return this.#answer(room, await this.#sendStage(room.device, restParams(show), this.#newId()));
     } finally {
       this.release(room);
     }
@@ -36,9 +44,10 @@ export class PianoStageGateway {
     }
   }
 
-  async run(room, trigger, { operatorId, signal } = {}) {
+  async run(room, trigger, { operatorId, signal, show = {} } = {}) {
     const userId = trigger.person?.id;
     if (trigger.kind === 'announce') return this.#stage(room, { action: 'up-next', userId, ...(trigger.piece ? { piece: trigger.piece } : {}) }, signal);
+    if (trigger.kind === 'background') return this.#stage(room, restParams(show), signal);
     if (trigger.kind === 'applause') return this.#stage(room, { action: 'applause', userId }, signal);
     if (trigger.kind === 'open') return this.#stage(room, { action: 'score', userId, contentId: trigger.content, play: 'perform' }, signal);
     if (trigger.kind !== 'play') return failed('UNSUPPORTED', 'The piano cannot show that.');

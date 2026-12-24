@@ -55,6 +55,19 @@ describe('the piano tablet', () => {
     expect(t.screen.setOverride.mock.invocationCallOrder[0]).toBeLessThan(t.sendStage.mock.invocationCallOrder[0]);
   });
 
+  it('sends the background, the title card and a black screen', async () => {
+    const t = tablet();
+    await settled(t.gateway.rest(piano, { title: 'Winter show', image: '/village.jpg' }));
+    await settled(t.gateway.run(piano, { kind: 'background', person }, { show: { title: 'Winter show', image: '/village.jpg' } }));
+    await settled(t.gateway.card(piano, { kind: 'title', ref: 'art:opener', image: '/opener.jpg' }));
+    await settled(t.gateway.card(piano, { kind: 'black', ref: 'art:black' }));
+    expect(t.sendStage.mock.calls.map(([, params]) => params)).toEqual([
+      { action: 'rest', title: 'Winter show', image: '/village.jpg' }, { action: 'rest', title: 'Winter show', image: '/village.jpg' },
+      { action: 'picture', image: '/opener.jpg' }, { action: 'black' },
+    ]);
+    expect(await t.gateway.card(piano, { kind: 'title', ref: 'art:opener', image: null })).toMatchObject({ ok: false, code: 'NO_PICTURE' });
+  });
+
   it('waits for a tablet that is waking, and still asks one that is never heard from', async () => {
     const t = tablet();
     t.state.fresh = false;

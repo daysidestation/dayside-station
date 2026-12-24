@@ -8,6 +8,9 @@ const ROOM_KIND_FOR = { performers: 'piano', ambient: 'screen', game: 'screen', 
 const SCENE_TYPES = ['performers', 'board', 'ambient', 'game', 'feature'];
 
 const isMapping = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+/** A plain black screen: every home has it, so it is never looked up. */
+export const BLACK = 'art:black';
+
 const text = (value) => (typeof value === 'string' || typeof value === 'number') && String(value).trim() ? String(value).trim() : null;
 const list = (value) => (Array.isArray(value) ? value : []);
 const isLook = (ref) => typeof ref === 'string' && ref.startsWith('art:') && ref.length > 4;
@@ -23,6 +26,7 @@ export function showReferences(raw) {
   const boards = new Set(), items = new Set(), looks = new Set();
   const add = (set, value) => { if (text(value)) set.add(text(value)); };
   if (!isMapping(raw)) return { boards: [], items: [], looks: [] };
+  add(looks, raw.title_card); add(looks, raw.background);
   for (const room of Object.values(isMapping(raw.rooms) ? raw.rooms : {})) add(looks, room?.rest);
   for (const scene of list(raw.scenes)) {
     if (!isMapping(scene)) continue;
@@ -31,7 +35,7 @@ export function showReferences(raw) {
     if (scene.type === 'ambient') add(looks, scene.look);
     if (scene.type === 'performers') for (const performer of list(scene.performers)) add(items, performer?.content);
   }
-  return { boards: [...boards], items: [...items], looks: [...looks].filter(isLook) };
+  return { boards: [...boards], items: [...items], looks: [...looks].filter((ref) => isLook(ref) && ref !== BLACK) };
 }
 
 /**
@@ -49,9 +53,17 @@ export function parseShow(raw, { id, people, deviceKnown = () => true, resolved 
   const report = (scene, trigger, message) => { problems.push({ scene, trigger, message }); return message; };
   if (!isMapping(raw)) {
     report(null, null, 'The show file is empty or is not laid out as a show.');
-    return { show: { id, title: id, date: null }, rooms: {}, scenes: [], problems };
+    return { show: { id, title: id, date: null, titleCard: null, background: null }, rooms: {}, scenes: [], problems };
   }
   const items = resolved.items ?? {}, boards = resolved.boards ?? {}, looks = resolved.looks ?? {};
+
+  const card = (value, name) => {
+    const ref = text(value);
+    if (!ref) return null;
+    if (!isLook(ref) || looks[ref]?.state === 'missing') { report(null, null, `The ${name} of this show was not found.`); return null; }
+    return { ref, image: looks[ref]?.image ?? null };
+  };
+  const titleCard = card(raw.title_card, 'title card'), background = card(raw.background, 'background');
 
   const rooms = {};
   for (const [roomId, room] of Object.entries(isMapping(raw.rooms) ? raw.rooms : {})) {
@@ -67,7 +79,7 @@ export function parseShow(raw, { id, people, deviceKnown = () => true, resolved 
       report(null, null, `The resting look for “${label}” was not found.`);
       rest = null;
     }
-    rooms[roomId] = { id: roomId, label, device, kind: room.kind, rest: room.kind === 'screen' ? rest : null };
+    rooms[roomId] = { id: roomId, label, device, kind: room.kind, rest: room.kind === 'screen' ? rest ?? background?.ref ?? null : null };
   }
 
   const used = new Set();
@@ -122,7 +134,7 @@ export function parseShow(raw, { id, people, deviceKnown = () => true, resolved 
         if (content) {
           later({ id: `p${n}.open`, kind: 'open', label: 'Open music', content },
             items[content]?.state === 'missing' ? `The music for ${piece ?? 'this performer'} was not found.` : null);
-        }
+        } else later({ id: `p${n}.open`, kind: 'background', label: 'Background' });
         later({ id: `p${n}.applause`, kind: 'applause', label: 'Applause' });
       });
     }
@@ -168,7 +180,7 @@ export function parseShow(raw, { id, people, deviceKnown = () => true, resolved 
     return scene;
   });
   if (!scenes.length) report(null, null, 'This show has no scenes.');
-  return { show: { id, title: text(raw.title) ?? id, date: dateOf(raw.date) }, rooms, scenes, problems };
+  return { show: { id, title: text(raw.title) ?? id, date: dateOf(raw.date), titleCard, background }, rooms, scenes, problems };
 }
 
 /** The first trigger without a done mark. A board and a look are picked by hand. */

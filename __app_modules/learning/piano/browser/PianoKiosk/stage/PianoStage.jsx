@@ -4,7 +4,7 @@ import { usePianoKioskConfig } from '../PianoConfig.jsx';
 import { usePianoUser } from '../PianoUserContext.jsx';
 import { resolveProfile } from '../pianoUser.js';
 import { StageMounted, useStage } from './StageContext.js';
-import { ApplauseCard, RestCard, UpNextCard } from './StageCards.jsx';
+import { ApplauseCard, PictureCard, RestCard, UpNextCard } from './StageCards.jsx';
 import StageSong from './StageSong.jsx';
 import './PianoStage.scss';
 
@@ -17,7 +17,7 @@ export function PianoStage() {
   const navigate = useNavigate();
   const { basePath } = usePianoKioskConfig();
   const { users } = usePianoUser();
-  const { view, title, toRest } = useStage();
+  const { view, title, backdrop, toRest } = useStage();
   const profile = resolveProfile(users, view.userId);
   const song = view.action === 'karaoke';
   return (
@@ -26,8 +26,9 @@ export function PianoStage() {
       {song && <StageSong key={view.seq} view={view} />}
       {view.action === 'up-next' && <UpNextCard key={view.seq} profile={profile} piece={view.piece} />}
       {view.action === 'applause' && <ApplauseCard key={view.seq} profile={profile} />}
-      {view.action === 'rest' && <RestCard title={title} />}
-      {!song && <StageMounted token={view.seq} />}
+      {view.action === 'rest' && <RestCard title={title} image={backdrop} token={view.seq} />}
+      {view.action === 'picture' && <PictureCard key={view.seq} image={view.image} title={title} token={view.seq} />}
+      {['up-next', 'applause', 'black'].includes(view.action) && <StageMounted token={view.seq} />}
       <button
         type="button"
         className="piano-stage__leave"

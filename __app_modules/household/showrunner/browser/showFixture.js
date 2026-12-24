@@ -16,7 +16,7 @@ export const KARAOKE_CLOSED = 'Karaoke is closed until schoolwork is done. We as
 export function sampleLive(change = {}) {
   const at = '2026-12-24T18:00:00-08:00';
   return {
-    show: { id: 'sample', title: 'Christmas Eve', date: '2026-12-24' },
+    show: { id: 'sample', title: 'Christmas Eve', date: '2026-12-24', hasTitleCard: true },
     problems: [], revision: 1, sceneId: 'concert', inFlight: [],
     scenes: [
       { id: 'concert', title: 'Concert', type: 'performers', room: 'piano', note: null, state: 'ready', next: 'p1.announce',

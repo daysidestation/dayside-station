@@ -317,6 +317,19 @@ describe('running items', () => {
     expect(bar().getAllByRole('button', { name: 'Stop' })).toHaveLength(2);
   });
 
+  it('puts up the title card, the background or a black screen in the live scene only', async () => {
+    server.live.show.hasTitleCard = true;
+    await open();
+    fireEvent.click(button('Black screen'));
+    await waitFor(() => expect(posts('control')).toEqual([expect.objectContaining({ sceneId: 'concert', action: 'black' })]));
+    fireEvent.click(button('Title card'));
+    await waitFor(() => expect(posts('control').at(-1)).toMatchObject({ action: 'title' }));
+    fireEvent.click(button('Background'));
+    await waitFor(() => expect(posts('control').at(-1)).toMatchObject({ action: 'background' }));
+    lookAt(/Karaoke/);
+    expect(screen.queryByRole('button', { name: 'Black screen' })).toBeNull();
+  });
+
   it('gives the game its remote only once it is open', async () => {
     server.live = sampleLive({ sceneId: 'games' });
     await open();

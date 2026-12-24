@@ -47,7 +47,7 @@ function Performers({ scene, live, taps, enabled, show }) {
         <div className="sr-steps">
           {STEPS.filter(({ id }) => performer.steps[id]).map(({ id, label }) => {
             const trigger = performer.steps[id];
-            return <ActionButton key={id} label={label} state={states[id]} primary={enabled && trigger.id === scene.next}
+            return <ActionButton key={id} label={trigger.kind === 'background' ? trigger.label : label} state={states[id]} primary={enabled && trigger.id === scene.next}
               done={Boolean(trigger.doneAt)} disabled={!enabled || Boolean(trigger.problem)}
               onPress={() => show.fire(scene.id, trigger.id)} />;
           })}
@@ -241,6 +241,25 @@ function Feature({ scene, live, taps, enabled, show }) {
         disabled={!enabled || Boolean(play.problem)} onPress={() => show.fire(scene.id, play.id)} />}
     {reason && <Reason>{reason}</Reason>}
   </div>;
+}
+
+/** What the scene's own screen shows between items: the show's title card, its background, or nothing. */
+export function ScreenCards({ scene, live, taps, enabled, show }) {
+  const now = live.rooms?.[scene.room]?.now;
+  if (!live.rooms?.[scene.room]) return null;
+  const cards = [
+    ...(live.show?.hasTitleCard ? [['title', 'Title card']] : []), ['background', 'Background'], ['black', 'Black screen'],
+  ];
+  const up = isRunning(now) ? (now.kind === 'rest' ? 'background' : now.kind) : null;
+  const reason = cards.map(([action]) => failed(taps[controlKey(scene.id, action)])).find(Boolean);
+  return <section className="sr-cards" aria-label="Between items">
+    <div className="sr-cards__row">
+      {cards.map(([action, label]) => <Button bare key={action} className="sr-button" disabled={!enabled}
+        aria-pressed={up === action} aria-busy={taps[controlKey(scene.id, action)]?.status === 'sending'}
+        onClick={() => { if (taps[controlKey(scene.id, action)]?.status !== 'sending') show.control(scene.id, action); }}>{label}</Button>)}
+    </div>
+    {reason && <Reason>{reason}</Reason>}
+  </section>;
 }
 
 const TYPES = { performers: Performers, board: Board, ambient: Ambient, game: Game, feature: Feature };

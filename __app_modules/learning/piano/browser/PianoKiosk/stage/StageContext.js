@@ -3,7 +3,7 @@ import { REST_VIEW } from './stageState.js';
 
 /** Outside the kiosk's StageProvider (an isolated test) there is no stage: nothing runs, nothing is held. */
 const NO_STAGE = Object.freeze({
-  view: REST_VIEW, title: null, commandSeq: 0, onStage: false, scoreId: null, held: false,
+  view: REST_VIEW, title: null, backdrop: null, commandSeq: 0, onStage: false, scoreId: null, held: false,
   run: () => undefined, mounted: () => {}, scoreLoaded: () => {}, toRest: () => {}, refuseSong: () => {}, speakerLost: () => {},
 });
 

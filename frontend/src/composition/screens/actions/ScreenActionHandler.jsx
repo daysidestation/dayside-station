@@ -1,3 +1,4 @@
+import BlackScene from '../widgets/BlackScene.jsx';
 import {useActivityScope} from '../../../../../__app_modules/household/supervision/browser/index.js';
 import {screenActionActivity} from './supervisionScope.mjs';
 import { Component, useCallback, useEffect, useMemo, useRef } from 'react';
@@ -1113,7 +1114,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       .then((props) => {
         if (generation !== displayGeneration.current) return;
         if (!props) throw new Error('Preset unavailable');
-        const Component = getWidgetRegistry().get('art');
+        const Component = props.black ? BlackScene : getWidgetRegistry().get('art');
         if (!Component) throw new Error('Art widget unavailable');
         // Raw-key handling default depends on the screen's input device. Macro-keypad
         // (numpad) screens emit semantic ActionBus actions PLUS spurious companion nav

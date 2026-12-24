@@ -337,7 +337,9 @@ thing at a time on the tablet, through the same receiver as the phone's play, pa
 
 | `params.action` | Other params | On the tablet |
 |---|---|---|
-| `rest` | `title?` | The resting card: a snowy village, with the title if there is one |
+| `rest` | `title?`, `image?` | The resting card: the picture `image` (a path on this station), else a snowy village with the title |
+| `picture` | `image` | That picture, edge to edge. The resting card stays what the last `rest` made it |
+| `black` | | A black screen |
 | `up-next` | `userId`, `piece?` | "Up next", the person's picture, name and piece |
 | `applause` | `userId` | "Bravo, (name)!" |
 | `score` | `userId`, `contentId`, `play: 'perform'` | Selects that profile, then opens the score in Perform |
@@ -345,7 +347,7 @@ thing at a time on the tablet, through the same receiver as the phone's play, pa
 
 The cards and songs are at `<piano>/stage`; a score opens on its own page with `?stage=<id>`. A card
 does not change the selected profile. When a song ends, fails, or is ended by hand, the resting card
-comes back, never the song list. It keeps the last title a `rest` gave, also after a song, a score or a reload.
+comes back, never the song list. It keeps the last title and picture a `rest` gave, also after a song, a score or a reload.
 
 **Answers.** `{ ok: true }` once the view has mounted (a score: once its music has loaded), or a refusal whose `error` is a sentence for the
 parent. Every command is answered within 3.8 s (the server waits 5 s).

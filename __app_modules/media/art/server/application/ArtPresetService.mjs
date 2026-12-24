@@ -22,6 +22,8 @@ export class ArtPresetService {
     const { presets = {}, defaults = {}, frames = {}, collections = {} } = await this.catalog.load();
     const isPreset = hasOwn(presets, key);
     const isCollection = hasOwn(collections, key);
+    // Every home has a black screen, whatever its catalog holds.
+    if (!isPreset && !isCollection && key === 'black') return { kind: 'found', value: { black: true, title: 'Black screen' } };
     if (!isPreset && !isCollection) return { kind: 'not_found', key };
 
     const selected = isPreset ? presets[key] : { collection: key };

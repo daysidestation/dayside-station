@@ -5,7 +5,7 @@ import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { ActionButton, Reason } from './ActionButton.jsx';
 import { NowNextBar } from './NowNextBar.jsx';
-import { SceneControls } from './scenes.jsx';
+import { SceneControls, ScreenCards } from './scenes.jsx';
 import { ConfirmSheet, ShowList } from './ShowList.jsx';
 import logger from './showrunnerLogger.js';
 import { useBodyTouch, useScreenOn } from './touch.js';
@@ -112,6 +112,7 @@ function RunningShow({ show }) {
         </ActionButton>
         {startState.status === 'failed' && <Reason>{startState.reason}</Reason>}
       </div>}
+      {scene && isLive && <ScreenCards scene={scene} live={live} taps={taps} show={show} enabled={!offline} />}
       <NowNextBar show={show} viewed={scene} />
     </div>
   </div>;
