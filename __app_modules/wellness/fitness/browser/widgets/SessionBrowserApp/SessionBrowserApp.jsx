@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import FitnessChart from "../FitnessChart/FitnessChart.jsx";
 import "./SessionBrowserApp.scss";
 
@@ -61,9 +61,11 @@ const Calendar = ({ year, month, selectedDate, activeDates, onSelectDate, onMont
 
 const SessionBrowserApp = () => {
   const today = new Date();
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
-  const [selectedDate, setSelectedDate] = useState(today.toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(null);
+  const pickedRef = useRef(false);
   
   const [activeDates, setActiveDates] = useState([]);
   const [sessions, setSessions] = useState([]);
@@ -90,16 +92,34 @@ const SessionBrowserApp = () => {
     }
   }, [selectedSessionId]);
 
+  const selectDate = (date) => {
+    pickedRef.current = true;
+    setSelectedDate(date);
+  };
+
+  /** The latest day with a workout, or today when there is none. A day somebody picked meanwhile stays. */
+  const openOnLatest = (dates) => {
+    if (pickedRef.current) return;
+    const latest = [...dates].sort().at(-1) || todayKey;
+    const [year, month] = latest.split('-').map(Number);
+    setSelectedDate(latest);
+    setViewYear(year);
+    setViewMonth(month - 1);
+  };
+
   const fetchActiveDates = async () => {
+    let dates = [];
     try {
       const res = await fetch('/api/v1/fitness/sessions/dates');
       if (res.ok) {
         const data = await res.json();
-        setActiveDates(data.dates || []);
+        dates = data.dates || [];
+        setActiveDates(dates);
       }
     } catch (err) {
       console.error('Failed to fetch active dates', err);
     }
+    openOnLatest(dates);
   };
 
   const fetchSessions = async (date) => {
@@ -155,14 +175,14 @@ const SessionBrowserApp = () => {
             month={viewMonth} 
             selectedDate={selectedDate}
             activeDates={activeDates}
-            onSelectDate={setSelectedDate}
-            onMonthChange={(y, m) => { setViewYear(y); setViewMonth(m); }}
+            onSelectDate={selectDate}
+            onMonthChange={(y, m) => { pickedRef.current = true; setViewYear(y); setViewMonth(m); }}
           />
           
           <div className="session-list-container">
-            <h3>Sessions for {selectedDate}</h3>
+            <h3>{selectedDate ? `Sessions for ${selectedDate}` : 'Sessions'}</h3>
             {loading && <div className="loading">Loading...</div>}
-            {!loading && sessions.length === 0 && (
+            {!loading && selectedDate && sessions.length === 0 && (
               <div className="empty-state">No sessions</div>
             )}
             <div className="session-list">
@@ -177,7 +197,7 @@ const SessionBrowserApp = () => {
                     <span>{formatDuration(session.durationMs)}</span>
                   </div>
                   <div className="participants">
-                    👥 {session.rosterCount}
+                    👥 {Object.entries(session.participants || {}).map(([id, person]) => person?.displayName || id).join(', ')}
                   </div>
                 </div>
               ))}
