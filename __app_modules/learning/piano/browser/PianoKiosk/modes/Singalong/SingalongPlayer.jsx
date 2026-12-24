@@ -46,9 +46,10 @@ const fmt = (s) => {
  * fullscreen) sits beneath it. Prop-compatible with PianoVideoPlayer so it drops
  * into the Videos grid→detail→player flow (see Singalong.jsx). `isSequential` and
  * `engagementTimeoutSeconds` are accepted for that contract but unused — karaoke
- * has no sequential lock or engagement gate.
+ * has no sequential lock or engagement gate. `onFailed` (optional) is told when the
+ * song crashes, never starts or cannot be played, for a host with no list to go back to.
  */
-export default function SingalongPlayer({ lecture, source, onBack, startFresh = true }) {
+export default function SingalongPlayer({ lecture, source, onBack, onFailed, startFresh = true }) {
   const playerRef = useRef(null);
   const ctrl = usePlayerController(playerRef);
   const { el: mediaEl, timedOut } = useResolvedMediaEl(playerRef);
@@ -91,7 +92,7 @@ export default function SingalongPlayer({ lecture, source, onBack, startFresh = 
 
   // Memoize the heavy Player element so timeupdate ticks don't recreate (remount) it.
   const playerEl = useMemo(() => (
-    <PlayerBoundary onBack={onBack}>
+    <PlayerBoundary onBack={onBack} onFailed={onFailed}>
       <Suspense fallback={<SkeletonStage />}>
         {/* Karaoke/play-along NEVER resume — always start from the top. `resume:false`
             tells the backend to return NO resume_position (api.js → ?resume=false), so
@@ -108,7 +109,7 @@ export default function SingalongPlayer({ lecture, source, onBack, startFresh = 
         />
       </Suspense>
     </PlayerBoundary>
-  ), [contentId, onBack, startFresh, playContext]);
+  ), [contentId, onBack, onFailed, startFresh, playContext]);
 
   // Fullscreen (mirrors PianoVideoPlayer): entered from the chrome button; a bare
   // tap in fullscreen just toggles pause here (no play-along overlay to summon).
@@ -146,6 +147,9 @@ export default function SingalongPlayer({ lecture, source, onBack, startFresh = 
   useEffect(() => {
     getLogger().child({ component: 'piano-singalong-player' }).info('piano.singalong.open', { contentId, resumeSeconds });
   }, [contentId, resumeSeconds]);
+
+  const unplayable = !contentId || (timedOut && !mediaEl);
+  useEffect(() => { if (unplayable) onFailed?.(); }, [unplayable, onFailed]);
 
   // Mirror media-element state into React for the chrome.
   useEffect(() => {

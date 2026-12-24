@@ -1,0 +1,146 @@
+// The stage: full-screen cards for a live event, read from across the room.
+// Laid out on the kiosk's 1280x800 design canvas.
+.piano-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #12234a;
+  color: #fffaf0;
+  font-family: 'Roboto Condensed', system-ui, sans-serif;
+
+  &__card { position: absolute; inset: 0; }
+  &__scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  &__spruce--far { fill: #38557a; }
+  &__spruce--near { fill: #1f4a47; }
+  &__trunk { fill: #4a3236; }
+  &__snowcap { fill: #f3f7fd; }
+  &__spruce--far &__snowcap { fill: #c4d0e8; }
+
+  // The one thing that moves on a resting stage.
+  &__halo { animation: piano-stage-glow 5s ease-in-out infinite alternate; }
+
+  & :where(h1, p) { margin: 0; } // no weight, so each line below sets its own
+
+  &__title {
+    position: absolute;
+    left: 88px;
+    top: 168px;
+    max-width: 800px;
+    font-size: 132px;
+    font-weight: 700;
+    line-height: 0.98;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+
+  &__portrait {
+    position: relative;
+    flex: 0 0 auto;
+    width: 500px;
+    height: 500px;
+
+    .piano-avatar {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 336px;
+      height: 336px;
+      transform: translate(-50%, -50%);
+      font-size: 128px;
+    }
+  }
+  &__wreath { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  &__card--next {
+    display: flex;
+    align-items: center;
+    gap: 56px;
+    padding: 0 72px 120px;
+  }
+  &__words { position: relative; min-width: 0; }
+  &__next { font-size: 54px; font-weight: 500; color: #ffdf9a; }
+  &__name {
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+    &[data-size='xl'] { font-size: 168px; }
+    &[data-size='l'] { font-size: 116px; }
+    &[data-size='m'] { font-size: 84px; }
+  }
+  &__piece {
+    margin-top: 20px;
+    font-size: 60px;
+    font-weight: 400;
+    line-height: 1.1;
+    text-wrap: balance;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    &[data-long] { font-size: 46px; }
+  }
+
+  &__card--applause {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding-top: 24px;
+  }
+  &__bow { position: relative; }
+  &__burst {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1000px;
+    height: 800px;
+    margin: -400px 0 0 -500px;
+    animation: piano-stage-burst 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  &__bravo {
+    position: relative;
+    margin: auto; // the middle of the snow, whatever the size
+    padding: 0 48px 24px;
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    text-align: center;
+    color: #a51c2b;
+    &[data-size='xl'] { font-size: 156px; }
+    &[data-size='l'] { font-size: 116px; }
+    &[data-size='m'] { font-size: 84px; }
+  }
+
+  // A way out for the household, small enough that nobody watching reads it.
+  &__leave {
+    position: absolute;
+    left: 16px;
+    top: 16px;
+    z-index: 6;
+    width: 56px;
+    height: 56px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(18, 35, 74, 0.55);
+    color: #fffaf0;
+    font-size: 26px;
+    opacity: 0.55;
+    cursor: pointer;
+    &:active { opacity: 1; }
+  }
+}
+
+@keyframes piano-stage-glow { from { opacity: 0.35; } to { opacity: 0.95; } }
+@keyframes piano-stage-burst { from { transform: scale(0.35); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .piano-stage__halo, .piano-stage__burst { animation: none; }
+}

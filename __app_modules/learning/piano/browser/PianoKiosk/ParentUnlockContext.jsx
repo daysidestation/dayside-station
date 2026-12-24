@@ -354,7 +354,9 @@ export function ParentUnlockProvider({ children }) {
   const ready = status !== undefined && users.length > 0;
   const value = useMemo(() => ({
     isUnlocked, gamesLocked, isParentProfile, requestUnlock, dismissUnlock, lockAll, anyUnlocked, lockSeq, ready,
-  }), [isUnlocked, gamesLocked, isParentProfile, requestUnlock, dismissUnlock, lockAll, anyUnlocked, lockSeq, ready]);
+    // Reads the server's status now (a stage command waiting on a parent's phone); an approval it finds opens here.
+    refreshStatus: loadStatus,
+  }), [isUnlocked, gamesLocked, isParentProfile, requestUnlock, dismissUnlock, lockAll, anyUnlocked, lockSeq, ready, loadStatus]);
 
   const padProfile = pad ? resolveProfile(users, pad.subjectId) ?? { id: pad.subjectId, name: pad.subjectId } : null;
   const phones = pad ? Object.entries(status?.phones ?? {})

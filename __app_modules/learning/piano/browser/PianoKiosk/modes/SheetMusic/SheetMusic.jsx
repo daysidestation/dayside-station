@@ -53,7 +53,8 @@ function useScoreGroups(groups) {
   return useMemo(() => (installed ? [...groups, STARTER_SCORES] : groups), [groups, installed]);
 }
 
-export function SheetMusic() {
+/** @param {(ok: boolean) => void} [props.onLoad] told when an opened score has loaded, or could not */
+export function SheetMusic({ onLoad }) {
   const { config } = usePianoKioskConfig();
   // Grouped tabs (sheetmusic.collections) or the legacy single collection —
   // either way ScoreGrid receives ordered {label, listPath} groups.
@@ -70,7 +71,7 @@ export function SheetMusic() {
   return (
     <Routes>
       <Route index element={<ScoreGridRoute groups={groups} trackRef={trackRef} />} />
-      <Route path="view/*" element={<ScoreViewerRoute />} />
+      <Route path="view/*" element={<ScoreViewerRoute onLoad={onLoad} />} />
     </Routes>
   );
 }
@@ -100,12 +101,12 @@ function ScoreGridRoute({ groups, trackRef = null }) {
  * (.musicxml/.mxl) opens the interactive engraved ScorePlayer; anything else (e.g. a
  * Plex page-image score) opens the page-image ScoreViewer.
  */
-function ScoreViewerRoute() {
+function ScoreViewerRoute({ onLoad }) {
   const params = useParams();
   const contentId = params['*'] || '';
   const imageScore = useMemo(() => ({ id: contentId }), [contentId]);
-  if (isNotationId(contentId)) return <NotationScore contentId={contentId} />;
-  return <ScoreViewer score={imageScore} />;
+  if (isNotationId(contentId)) return <NotationScore contentId={contentId} onLoad={onLoad} />;
+  return <ScoreViewer score={imageScore} onLoad={onLoad} />;
 }
 
 /**
@@ -141,12 +142,12 @@ async function fetchLearnFile(contentId, isCancelled) {
   }
 }
 
-export function NotationScore({ contentId }) {
-  if (contentId.startsWith('starter:score/')) return <InstalledScore key={contentId} contentId={contentId} />;
-  return <LegacyNotationScore contentId={contentId} />;
+export function NotationScore({ contentId, onLoad }) {
+  if (contentId.startsWith('starter:score/')) return <InstalledScore key={contentId} contentId={contentId} onLoad={onLoad} />;
+  return <LegacyNotationScore contentId={contentId} onLoad={onLoad} />;
 }
 
-function LegacyNotationScore({ contentId }) {
+function LegacyNotationScore({ contentId, onLoad }) {
   const keyboardOnly = useKeyboardOnly();
   const logger = useMemo(() => getLogger().child({ component: 'piano-sheetmusic' }), []);
   const [xml, setXml] = useState(null); // null = loading, '' = failed
@@ -212,10 +213,12 @@ function LegacyNotationScore({ contentId }) {
   }, [contentId, localId, logger, retryKey]);
 
   const failed = xml === '' || learnFile === null;
+  const loaded = !failed && xml !== null && learnFile !== undefined;
+  useEffect(() => { if (failed || loaded) onLoad?.(loaded); }, [failed, loaded, onLoad]);
   // The office screen has no touch: its way back is the Pieces key, so no button is drawn.
   if (failed) return keyboardOnly ? <PianoEmpty message="Could not load this score. Play the Pieces key to go back." />
     : <PianoEmpty message="Could not load this score." actionLabel="Try again" onAction={() => setRetryKey((k) => k + 1)} />;
-  if (xml === null || learnFile === undefined) return <ScoreSplash image={splashImage} />;
+  if (!loaded) return <ScoreSplash image={splashImage} />;
   // `sourceXml` is the file as served: the progress fingerprint and the approved
   // Learn file are keyed to it, whatever staves the learner is shown. Keyed on the
   // staves so a player switch that changes them opens the score fresh.

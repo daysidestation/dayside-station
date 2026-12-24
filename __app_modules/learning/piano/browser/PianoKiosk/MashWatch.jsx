@@ -7,6 +7,7 @@ import { usePianoKioskConfig } from './PianoConfig.jsx';
 import { usePianoPlayback } from './usePianoPlayback.js';
 import { KIOSK_DEVICE_ID } from './kioskDeviceIdentity.js';
 import { useMashWatch } from './useMashWatch.js';
+import { useStage } from './stage/StageContext.js';
 
 /** Shell-level mount of the key-mash watch; renders only its (non-blocking) toast. */
 export default function MashWatch() {
@@ -14,6 +15,7 @@ export default function MashWatch() {
   const { subscribe, sendLocalControl, outputConnected } = usePianoMidi();
   const { currentUser, currentProfile } = usePianoUser();
   const { playing, videoActive } = usePianoPlayback();
+  const { held: stageHeld } = useStage();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -29,7 +31,8 @@ export default function MashWatch() {
     learnerId: currentUser,
     sendLocalControl,
     outputConnected,
-    goHome: () => navigate(basePath),
+    // During a live event the phone decides what is on screen: banging keys never opens the menu.
+    goHome: () => { if (!stageHeld) navigate(basePath); },
     friction: (kind) => {
       if (!KIOSK_DEVICE_ID) return undefined;
       return DaysideAPI(`api/v1/device/${encodeURIComponent(KIOSK_DEVICE_ID)}/friction-ping`, { kind }, 'POST').catch(() => {});
