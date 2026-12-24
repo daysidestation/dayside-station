@@ -29,7 +29,7 @@
       {"surfaceId":"http.fleet","channel":"http","operation":"POST /api/v1/fleet/checks/:id","variant":"","operationId":"fleet.checks.answer"}
     ],
     "sensitive": true,
-    "effects": ["read", "write"],
+    "effects": ["read","write"],
     "serviceId": "fleet",
     "authority": null
   }
