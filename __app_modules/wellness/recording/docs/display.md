@@ -17,14 +17,16 @@ recording:
   screenId: studio-screen
   displayPort: 3190
   displayHost: 127.0.0.1         # optional; this is the default
+  displayAddress: http://screen.example:3190/   # optional; what to open on the screen
 ```
 
-`root` must be outside the application folder. In the Docker image that folder is `/usr/src/app`, which includes the mounted data and media, so give `root` its own volume. Keep it off synced storage. `displayPort` must be free and different from the station's own ports. The display listens on this machine only until `displayHost` names another address. A screen on the network needs `0.0.0.0` or the machine's address, and a container also needs the port published.
+`root` must be outside the application folder. In the Docker image that folder is `/usr/src/app`, which includes the mounted data and media, so give `root` its own volume. Keep it off synced storage. `displayPort` must be free and different from the station's own ports. The display listens on this machine only until `displayHost` names another address. A screen on the network needs `0.0.0.0` or the machine's address, and a container also needs the port published. Set `displayAddress` when the screen reaches the display by another name or port than the station itself, for example through a proxy. It is only shown to the operator. Browsers open names ending in `.dev` over HTTPS only, so such a station needs one.
 
 Without the block the station creates nothing, touches no file and answers these addresses as it does any unknown one. A block that cannot be used logs `recording.config.invalid` with the reason. A failure to start, such as a port already in use, logs `recording.start.failed`. The rest of the station runs normally in both cases. A working start logs `recording.started` once the station itself is listening. Stopping the station closes the display, the sample socket and the directory's ownership.
 
 | Address | Who may use it |
 |---|---|
+| `GET /api/v1/admin/recording/overview` | Signed-in administrator, permission `admin.recording.read` |
 | `GET /api/v1/admin/recording/status` | Signed-in administrator, permission `admin.recording.read` |
 | `POST /api/v1/admin/recording/` + `presentation`, `takes`, `acquire`, `display/bind`, `start`, `renew`, `end`, `handback`, `generation` | Signed-in administrator, permission `admin.recording.write` |
 | `POST /api/v1/recording/control` | The assigned controller, with its token for the current take |
@@ -66,6 +68,15 @@ Publish the equipment, programs and topology the same way with `publishRecording
 A collector joins with `FITNESS_RECORDING_ROOT` and `FITNESS_RECORDING_COLLECTOR` in its environment. Without them the fitness controller loads none of this.
 
 `server/composition-station.mjs` builds all of this from the config block. A caller the station admits but recording refuses gets the same 404 on every operator route. Use a disposable browser profile for the screen: browsers share cookies between ports of one host, and a clean profile has none to send.
+
+## Running a take from Admin
+
+In the demo household, **Admin → Director** has a Recording section wherever recording is set up. It leads through the steps below in order: choose, take the equipment, open the filming screen, film, end, hand back. Where recording is not set up, or the account lacks the two permissions, the section is not there.
+
+- The page reads `GET /overview`: the person, rooms, programs and screen address, what stands in the way, and the take in progress. It names no code, token, sensor number or registration.
+- The station holds the take, so a reload or a second tab shows the same step. The access code and the controller token stay in the memory of the page that asked for them. Before the start, any page can ask for new ones, which ends the old ones. After the start the station gives no new ones: a page without the token can end the take but cannot play or pause.
+- Any open Director page renews the take every 30 seconds. With none open for two minutes, the take is interrupted.
+- The page never starts a new generation. Each take has its own name, so the screen stays confirmed for the next one.
 
 ## Running a take
 

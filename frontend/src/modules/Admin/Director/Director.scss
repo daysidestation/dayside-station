@@ -73,9 +73,10 @@
   gap: var(--ds-space-sm);
   margin: 0;
 
-  > div:not([class]) { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: var(--ds-space-lg); }
+  > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: var(--ds-space-lg); }
+  @media (max-width: 767px) { > div:has(select) { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
   dt { color: var(--ds-text-mid); font-size: 14px; }
-  dd { margin: 0; }
+  dd { margin: 0; max-width: 420px; }
   &__who { display: flex; align-items: center; gap: var(--ds-space-sm); }
 }
 
@@ -98,10 +99,12 @@
 .director-address {
   margin: 0;
   font-size: 20px;
+  font-variant-ligatures: none;
 }
 
 // Read from one device and typed on another: groups of four, and one word when it is copied.
 .director-code {
+  max-width: 624px; // eight groups to a line
   padding: var(--ds-space-lg);
   border: 1px solid var(--ds-border);
   font-size: 24px;

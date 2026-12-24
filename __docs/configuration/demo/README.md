@@ -68,7 +68,7 @@ Then start the container and sign in as `olive` after setting a password for tha
 
 To film or show something more than once, start from a named moment. Each time, the demo gets a whole new household at the same point of the same story, dated from now.
 
-In the demo's Admin, open **Director** (`/admin/director`), choose a moment and press Start. The page follows the start through the restart, then shows what to do next and an Open button. Only a household administrator can use it, and only the demo household has it. Starting is off while a recording take is open.
+In the demo's Admin, open **Director** (`/admin/director`), choose a moment and press Start. The page follows the start through the restart, then shows what to do next and an Open button. Only a household administrator can use it, and only the demo household has it. Starting is off while a recording take is open. Where recording is set up, the same page [runs the take](../../../__app_modules/wellness/recording/docs/display.md#running-a-take-from-admin).
 
 The same from a terminal:
 

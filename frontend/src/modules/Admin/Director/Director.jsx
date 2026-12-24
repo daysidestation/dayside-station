@@ -176,7 +176,7 @@ function DemoDirector() {
         <Text size="sm" c="dimmed">Start the demo at a named moment, show or film it, and do it again as often as you like.</Text>
       </div>
       {take && <Alert color={take.open ? 'yellow' : 'gray'} id="director-take" title={TAKE_STATES[take.state] ?? 'A recording is not finished'}>
-        {take.open && 'Nothing can be started until it has ended, because a start replaces the household.'}
+        {take.open && `Nothing can be started until ${take.state === 'interrupted' ? 'its equipment is handed back' : 'it has ended'}, because a start replaces the household.`}
       </Alert>}
       <div role="status" id="director-now">
         <Progress last={last} away={Boolean(error?.transient)} heading={heading} open={moments.find(({ id }) => id === last?.moment)?.open ?? '/'} />

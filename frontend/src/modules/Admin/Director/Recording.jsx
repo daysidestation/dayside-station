@@ -51,7 +51,7 @@ const Fact = ({ label, children }) => <div><dt>{label}</dt><dd>{children}</dd></
 /** One choice is made and shown. Several are a list. */
 function Choice({ label, options, value, onChange }) {
   if (options.length === 1) return <Fact label={label}>{options[0].label}</Fact>;
-  return <NativeSelect label={label} size="md" data={options} value={value} onChange={event => onChange(event.currentTarget.value)} />;
+  return <Fact label={label}><NativeSelect aria-label={label} size="md" data={options} value={value} onChange={event => onChange(event.currentTarget.value)} /></Fact>;
 }
 
 /** The selection of step 1 and every reason why it cannot be filmed. */
