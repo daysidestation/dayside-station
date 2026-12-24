@@ -8,7 +8,7 @@ const config = { zones: [{ id: 'cool', min: 0, color: 'blue', rings: 0 }, { id: 
 function setup({ taken = [], answer = { kind: 'saved' }, loadConfig = () => config } = {}) {
   const sessions = { save: vi.fn(async () => answer), exists: vi.fn(async id => taken.includes(id)) };
   const people = { popeye: { display_name: 'Popeye', apps: { fitness: { heart_rate_zones: { warm: 140 } } } } };
-  const useCase = new SaveRecordedWorkout({ sessions, findPerson: id => people[id] ?? null, loadConfig, timezone: 'America/New_York', householdId: 'home' });
+  const useCase = new SaveRecordedWorkout({ sessions, findPerson: id => people[id] ?? null, loadConfig, getTimezone: () => 'America/New_York', householdId: 'home' });
   return { sessions, save: input => useCase.execute(input) };
 }
 

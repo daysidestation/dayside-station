@@ -10,7 +10,7 @@ export function createRecordedWorkoutSaver({ fitnessRouter, fitnessServices, con
     },
     findPerson: id => (members().includes(id) ? configService.getUserProfile(id) : null),
     loadConfig: () => loadFitnessConfig(householdId),
-    timezone: configService.getHouseholdTimezone(householdId),
+    getTimezone: () => configService.getHouseholdTimezone(householdId),
     householdId,
   });
   return workout => useCase.execute(workout);

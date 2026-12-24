@@ -14,8 +14,8 @@ export class SaveRecordedWorkout {
    * @param {(id: string) => Object|null} deps.findPerson - profile of a household member
    * @param {() => Object|null} deps.loadConfig - the household's fitness settings
    */
-  constructor({ sessions, findPerson, loadConfig, timezone, householdId }) {
-    Object.assign(this, { sessions, findPerson, loadConfig, timezone, householdId });
+  constructor({ sessions, findPerson, loadConfig, getTimezone, householdId }) {
+    Object.assign(this, { sessions, findPerson, loadConfig, getTimezone, householdId });
   }
 
   /** @returns {Promise<{saved: true}|{saved: false, reason: string}>} */
@@ -28,7 +28,7 @@ export class SaveRecordedWorkout {
     const build = start => buildRecordedSession({
       workout: { participantId, startedAt: start, endedAt: endedAt + start - startedAt, heartRate, cadence },
       displayName: person.display_name ?? participantId,
-      zones, zoneOverrides: person.apps?.fitness?.heart_rate_zones ?? {}, intervalMs, timezone: this.timezone,
+      zones, zoneOverrides: person.apps?.fitness?.heart_rate_zones ?? {}, intervalMs, timezone: this.getTimezone(),
     });
     // A session is named by the second it began. Never write over another one.
     let start = startedAt;
