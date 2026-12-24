@@ -37,6 +37,6 @@ Removing `owner:` from the device also stops new sessions.
 ## Limits
 
 - An emulator running the phone's build is never signed in.
-- A household on scoped sign-in ([IAM](../iam/README.md)) does not offer this route yet: pages there ask
-  for a sign-in.
+- With [IAM](../iam/README.md) enforced, this sign-in counts as no second factor. Admin, and Finance where the
+  house asks for it, still want a passkey or a code on the phone.
 - Links that open in another app on the phone, such as Chrome, use that app's own session.

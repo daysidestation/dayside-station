@@ -5707,10 +5707,11 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
   v1Routers.auth = createAuthRouter({
     // A device with an `owner:` is that person, on every page (__docs/reference/devices/ownership.md).
-    signInDevice: ({ deviceId, token, householdId: requestHousehold }) => {
+    // Devices are this household's own, so they sign nobody in to another one.
+    deviceOwner: ({ deviceId, token, householdId: requestHousehold }) => {
+      if (requestHousehold && requestHousehold !== configService.getDefaultHouseholdId()) return null;
       const owner = configService.getDeviceConfig?.(deviceId)?.owner;
-      if (!owner || ownedDeviceTokenCheck(deviceId, token) !== true) return null;
-      return authService.accountForDeviceOwner(owner, requestHousehold);
+      return owner && ownedDeviceTokenCheck(deviceId, token) === true ? owner : null;
     },
     authService,
     jwtSecret,

@@ -2,7 +2,8 @@ import { createAuthFactorsRouter } from './authFactors.mjs';
 import { createFactorSessionRouter } from './authFactorSessions.mjs';
 import { Router } from 'express';
 import { signToken } from '#system/auth/jwt.mjs';
-import { SESSION_COOKIE } from '../../middleware/tokenResolver.mjs';
+import { SESSION_COOKIE, cookieValue } from '../../middleware/tokenResolver.mjs';
+import { presentedDevice, refuseDevice } from './deviceSession.mjs';
 import { accessErrorStatus } from '../../utils/accessErrorStatus.mjs';
 
 const fourHundredDays = 400 * 86_400;
@@ -20,7 +21,7 @@ const unauthorized = res => res.status(401).json({ code: 'unauthenticated' });
 const validLogin = (username, password) => typeof username === 'string' && username.length > 0 && username.length <= 128
   && typeof password === 'string' && password.length > 0 && password.length <= 1024;
 
-export function createScopedSessionRouter({ authService, sessionStore, scopedAuth, logger, demo = false }) {
+export function createScopedSessionRouter({ authService, sessionStore, scopedAuth, deviceOwner = null, logger, demo = false }) {
   const router = Router();
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -85,6 +86,27 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
   };
   router.post('/session', login(false));
   router.post('/token', login(true));
+
+  // A device somebody owns signs its own pages in as that person. The session is marked
+  // `device`, and carries no proof of a second factor: Admin and Finance still ask for one.
+  router.post('/device-session', (req, res) => {
+    const device = presentedDevice(req);
+    const owner = device && deviceOwner?.(device);
+    const user = owner && req.householdId ? authService.factorAccount(req.householdId, { loginName: owner }) : null;
+    if (!Number.isSafeInteger(user?.credentialRevision)) return refuseDevice(req, res, logger);
+    // The device's token is in the header, so the session it holds is read from the cookie here.
+    const cookieToken = cookieValue(req, SESSION_COOKIE);
+    const held = cookieToken ? scopedAuth.accountSessions?.authenticate({
+      token: cookieToken, householdId: req.householdId, householdBinding: req.householdBinding,
+    }) : null;
+    if (held?.actor.id === user.accountId) return res.json({ user: user.username, renewed: false });
+    const session = sessionStore.create({ ...user, authMethod: 'device', userAgent: req.get('user-agent'), ip: req.ip });
+    if (!session) return unauthorized(res);
+    issueFor(req, res, user, session);
+    if (res.headersSent) return undefined;
+    logger?.info?.('auth.device-session.issued', { deviceId: device.deviceId, accountId: user.accountId });
+    return res.json({ user: user.username, renewed: true });
+  });
 
   router.get('/context', (req, res) => res.json({
     ...scopedAuth.publicContext(req.householdId),

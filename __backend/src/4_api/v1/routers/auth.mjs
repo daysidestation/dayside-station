@@ -6,6 +6,7 @@ import { expandRolesToApps } from '../../middleware/permissionGate.mjs';
 import { cookieValue } from '../../middleware/tokenResolver.mjs';
 import { liveActionAllowed } from '../../middleware/liveBrowserAccess.mjs';
 import { markRouterChoice } from '#system/http/terminalHttpMount.mjs';
+import { presentedDevice, refuseDevice } from './deviceSession.mjs';
 import { createScopedSessionRouter } from './scopedSessions.mjs';
 
 const CLAIM_ERRORS = Object.freeze({
@@ -13,11 +14,11 @@ const CLAIM_ERRORS = Object.freeze({
   administrator_required: 403, store_unreadable: 503,
 });
 
-export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles = {}, scopedAuth = null, sessionStore = null, signInDevice = null, demo = false, logger = console }) {
+export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles = {}, scopedAuth = null, sessionStore = null, deviceOwner = null, demo = false, logger = console }) {
   if (scopedAuth) {
-    const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, demo, logger });
+    const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, deviceOwner, demo, logger });
     if (!scopedAuth.enabledFor) return scoped;
-    const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles, sessionStore, signInDevice, demo, logger });
+    const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, roles, sessionStore, deviceOwner, demo, logger });
     return express.Router().use(markRouterChoice((req, res, next) => (scopedAuth.enabledFor(req) ? scoped : legacy)(req, res, next), scoped));
   }
   const router = express.Router();
@@ -104,20 +105,16 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
   // __docs/reference/devices/ownership.md
   router.post('/device-session', (req, res) => {
     res.set('Cache-Control', 'no-store');
-    const deviceId = /^fleet:([A-Za-z0-9._-]{1,96})$/.exec(req.get('X-Dayside-Device') ?? '')?.[1];
-    const token = /^Bearer (\S+)$/i.exec(req.get('Authorization') ?? '')?.[1];
-    const secure = req.secure || req.get('x-forwarded-proto') === 'https';
-    const user = secure && deviceId && token ? signInDevice?.({ deviceId, token, householdId: req.householdId ?? null }) : null;
-    if (!user) {
-      logger.warn?.('auth.device-session.refused', { deviceId: deviceId ?? null, secure });
-      return res.status(401).json({ code: 'unauthenticated' });
-    }
+    const device = presentedDevice(req);
+    const owner = device && deviceOwner?.(device);
+    const user = owner ? authService.accountForDeviceOwner(owner, device.householdId) : null;
+    if (!user) return refuseDevice(req, res, logger);
     // One session per install: a cookie that still works is kept, so opening the app
     // does not add a row to the list of signed-in devices each time.
     const held = verifyToken(cookieValue(req, SESSION_COOKIE), jwtSecret, { issuer: jwtConfig.issuer, algorithms: [jwtConfig.algorithm] });
     if (held?.sid && held.sub === user.username && sessionStore?.isActive(held.sid)) return res.json({ user: user.username, renewed: false });
     issueSession(req, res, user, issueToken(user));
-    logger.info('auth.device-session.issued', { deviceId, username: user.username });
+    logger.info('auth.device-session.issued', { deviceId: device.deviceId, username: user.username });
     return res.json({ user: user.username, renewed: true });
   });
 

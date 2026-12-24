@@ -66,6 +66,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
     app.use('/api/v1', permissionGate({ roles: config.roles, appRoutes: config.app_routes }));
     app.use('/api/v1/auth', createAuthRouter({
       ...signing, scopedAuth: scopedAuth.routes, logger: { info() {} },
+      deviceOwner: ({ deviceId, token }) => (deviceId === 'phone' && token === 'phone-token' ? 'sam' : null),
       authService: { login: async () => ({ username: 'old', householdId: 'legacy', roles: ['admin'] }) },
     }));
     app.get('/api/v1/admin/private', (req, res) => res.json({ person: req.user.sub }));
@@ -90,6 +91,19 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   const weak = cookie(await post('session', credentials).expect(204));
   await get('admin/private', weak).expect(403, { code: 'strong_sign_in_required' });
   expect((await get('auth/me', weak).expect(200)).body.stepUpApps).toEqual(['admin']);
+
+  // Sam's own phone signs its pages in as Sam. That is no second factor.
+  const phone = (cookie = '', { device = 'phone', token = 'phone-token', proto = 'https' } = {}) => post('device-session', {}, cookie)
+    .set('X-Forwarded-Proto', proto).set('X-Dayside-Device', 'fleet:' + device).set('Authorization', 'Bearer ' + token);
+  const owned = await phone().expect(200, { user: 'sam', renewed: true });
+  const phoneCookie = cookie(owned);
+  await get('identity', phoneCookie).expect(200).expect(({ body }) => expect(body.person).toBe('sam'));
+  await get('admin/private', phoneCookie).expect(403, { code: 'strong_sign_in_required' });
+  const kept = await phone(phoneCookie).expect(200, { user: 'sam', renewed: false });
+  expect(kept.headers['set-cookie']).toBeUndefined();
+  await post('logout', {}, phoneCookie).expect(200);
+  await phone(phoneCookie).expect(200, { user: 'sam', renewed: true });
+  for (const wrong of [{ device: 'tablet' }, { token: 'nope' }, { proto: 'http' }]) await phone('', wrong).expect(401);
   const { claim } = await scopedAuth.accountFactors.issueClaim({ accountId: 'adult', householdId: 'home' });
   async function enrollAndStepUp(claim, weak) {
     const setup = await post('factors/enroll/options', { method: 'totp', claim }).expect(200);
