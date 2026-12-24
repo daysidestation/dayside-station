@@ -1,0 +1,117 @@
+// Read at arm's length on a phone: the current step is large and its buttons are full height.
+.hardware-check {
+  max-width: 30rem;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+
+  h1, h2, p, ul, ol, dl, dd { margin: 0; }
+  ul, ol { padding: 0; list-style: none; }
+  h1 { font-size: 3rem; line-height: 1; letter-spacing: -0.02em; color: var(--ds-text-high); }
+  h2 { font-size: 1rem; font-weight: 400; color: var(--ds-text-mid); }
+}
+
+.hardware-check__step { display: flex; flex-direction: column; gap: 16px; }
+// The signal takes the middle of the screen; its colour is the answer.
+.hardware-check__trace {
+  width: 100%;
+  height: 88px;
+  margin-top: 8px;
+  color: var(--ds-text-low);
+  path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+  &.is-awake { color: var(--ds-text-high); }
+  &.is-passed { color: var(--ds-success); path { stroke-width: 4; } }
+}
+
+.hardware-check__place { display: flex; justify-content: space-between; color: var(--ds-text-mid); }
+
+// One mark per device in the room, so the walk's progress shows without a list.
+.hardware-check__strip {
+  display: flex;
+  gap: 4px;
+
+  li { flex: 1; height: 6px; background: var(--ds-border); }
+  .is-passed { background: var(--ds-success); }
+  .is-failed { background: var(--ds-warning); }
+  .is-skipped { background: var(--ds-text-low); }
+  .is-now.is-waiting { background: var(--ds-text-high); }
+}
+
+.hardware-check__do, .hardware-check__ask { font-size: 1.375rem; line-height: 1.35; }
+.hardware-check__do { color: var(--ds-text-high); }
+.hardware-check__ask { color: var(--ds-text-high); margin-top: 16px !important; }
+.hardware-check__help, .hardware-check__signal { color: var(--ds-text-mid); }
+.hardware-check__offline { color: var(--ds-warning); }
+
+.hardware-check__answers {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  > * { flex: 1; }
+}
+
+.hardware-check__plan {
+  margin-top: 16px !important;
+  display: grid;
+  gap: 24px;
+
+  dt { font-size: 1.375rem; color: var(--ds-text-high); }
+  dd { color: var(--ds-text-mid); line-height: 1.5; }
+  .hardware-check__worked { color: var(--ds-text-high); }
+}
+
+.hardware-check__all {
+  display: grid;
+  gap: 32px;
+  margin-top: 16px;
+  h2 { display: flex; justify-content: space-between; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--ds-border); }
+}
+
+.hardware-check__rows button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  background: none;
+  color: var(--ds-text-high);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  padding: 4px 0;
+  span { display: grid; }
+  small { font-size: 1rem; color: var(--ds-text-mid); }
+  &[aria-current] span { font-weight: 700; }
+  &.is-failed > small { color: var(--ds-warning); }
+  &.is-passed > small { color: var(--ds-success); }
+}
+
+// On a wide screen the list stands beside the step.
+@media (min-width: 1024px) {
+  .hardware-check {
+    max-width: none;
+    display: grid;
+    grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+    gap: 64px;
+    align-items: start;
+  }
+  .hardware-check__offline { grid-column: 1 / -1; }
+  .hardware-check__plan { margin-top: 0 !important; max-width: 34rem; }
+  .hardware-check__all {
+    margin-top: 0;
+    .hardware-check__rows { columns: 2; column-gap: 48px; }
+    .hardware-check__rows button { min-height: 36px; }
+    li { break-inside: avoid; }
+  }
+}
+
+// On a phone the strip already shows what passed, and the step names this room and its count.
+@media (max-width: 767px) {
+  .hardware-check__all li:has(> .is-passed) { display: none; }
+  .hardware-check__all .is-here h2 span { display: none; }
+  .hardware-check__all .is-here h2 { font-size: 0; margin: 0; padding: 0; }
+}

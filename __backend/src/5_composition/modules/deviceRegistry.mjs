@@ -67,6 +67,16 @@ function androidRead(deviceId, readAndroidStatus) {
   };
 }
 
+/** What a player's last heartbeat says is on, or null when nothing is. */
+function nowPlaying(last) {
+  const { state, currentItem: item, position } = last?.online ? last.snapshot ?? {} : {};
+  if (!item || !['playing', 'paused', 'buffering'].includes(state)) return null;
+  const number = (value) => (Number.isFinite(value) && value >= 0 ? value : null);
+  const words = (value) => (typeof value === 'string' && value ? value : null);
+  return { state: state === 'buffering' ? 'playing' : state, title: words(item.title) ?? words(item.contentId),
+    image: words(item.thumbnail), position: number(position), duration: number(item.duration) };
+}
+
 /**
  * Builds the registry with every source. `readAndroidStatus(deviceId)`, `readScreen(deviceId)` (the last
  * device-state heartbeat, or null) and `isPhonePresent(deviceId)` are asked when the registry is read, so they may be set up later than this.
@@ -278,7 +288,7 @@ export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway
           const lane = (last?.devices || []).find((l) => l.color === color);
           const state = LANE_STATE[lane?.status_code];
           if (!state) return { state: 'unknown' };
-          return { state, lastSeenAt: state === 'online' ? last.fetchedAt : null, detail: lane.status || '' };
+          return { state, lastSeenAt: state === 'online' ? last.fetchedAt : null, detail: lane.status || '', now: nowPlaying(readScreen(id)) };
         } });
       continue;
     }
@@ -294,7 +304,7 @@ export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway
       sources.push({ id: `${id}:screen`, device: id, name: device.name || id, kind: device.type, listed: false, keepalive: false,
         read: () => {
           const last = readScreen(id);
-          return last ? { state: last.online ? 'online' : 'quiet', lastSeenAt: last.lastSeenAt } : { state: 'unknown' };
+          return last ? { state: last.online ? 'online' : 'quiet', lastSeenAt: last.lastSeenAt, now: nowPlaying(last) } : { state: 'unknown' };
         } });
     }
   }

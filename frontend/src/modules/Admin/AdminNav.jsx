@@ -99,6 +99,7 @@ export const navSections = [
       { label: 'Members', icon: IconUsers, to: '/admin/household/members' },
       { label: 'Devices', icon: IconDevices, to: '/admin/household/devices' },
       { label: 'NFC tags', icon: IconBroadcast, to: '/admin/household/nfc' },
+      { label: 'Hardware check', icon: IconChecklist, to: '/admin/household/hardware-check' },
       { label: 'Screens', icon: IconDeviceTv, to: '/admin/household/screens' },
       { label: 'Identity & Access', icon: IconShieldHalf, to: '/admin/household/access' },
       { label: 'Sessions', icon: IconDevices, to: '/admin/household/sessions' },

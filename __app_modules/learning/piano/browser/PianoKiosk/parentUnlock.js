@@ -8,6 +8,8 @@ import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
  *   stay on their schoolwork (`piano.games`), never on a code.
  * - `curfew`: the evening curfew lifted for the selected user, child or parent
  *   (`piano.curfew-lift`). It does not touch a child's schoolwork gate.
+ * - `karaoke`: karaoke opened without the everyone-finished-schoolwork gate, on a
+ *   parent's own profile (`piano.parent-karaoke`). A child's profile never asks.
  *
  * A parent unlocks with the household parent code (it proves a parent is here,
  * not which one) or by approving on their own phone (no setup: its
@@ -15,7 +17,7 @@ import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
  * is free; only these areas ask. This module only talks to the server: the code
  * is checked there, and the browser never sees the secret.
  */
-export const AREA_CAPABILITY = Object.freeze({ games: 'piano.parent-games', curfew: 'piano.curfew-lift' });
+export const AREA_CAPABILITY = Object.freeze({ games: 'piano.parent-games', curfew: 'piano.curfew-lift', karaoke: 'piano.parent-karaoke' });
 /** How often use of the kiosk renews an unlock (the server's window is 5 minutes). */
 export const RENEW_EVERY_MS = 60_000;
 export const DEFAULT_IDLE_MS = 5 * 60_000;
@@ -44,9 +46,9 @@ export function gamesLockedFor(user, { parents = null, kioskDeviceId = null, sig
   return user.schoolLearner === false;
 }
 
-/** What one unlock opens for this user: a parent gets both areas, anyone else the curfew. */
+/** What one unlock opens for this user: a parent gets every area, anyone else the curfew. */
 export function areasFor(subjectId, parents = []) {
-  return Array.isArray(parents) && parents.includes(subjectId) ? ['games', 'curfew'] : ['curfew'];
+  return Array.isArray(parents) && parents.includes(subjectId) ? ['games', 'curfew', 'karaoke'] : ['curfew'];
 }
 
 /** The live `granted` decision for this area, user and kiosk, or null. Degraded, expired or another kiosk's never counts. */

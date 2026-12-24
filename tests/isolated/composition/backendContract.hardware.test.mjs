@@ -10,6 +10,7 @@ import { createQRCodeRouter } from '#api/v1/routers/qrcode.mjs';
 import { createScreensRouter } from '#api/v1/routers/screens.mjs';
 import { createShutdownRouter } from '#api/v1/routers/shutdown.mjs';
 import { createStaticRouter } from '#api/v1/routers/static.mjs';
+import { HardwareCheckService } from '#apps/devices/services/HardwareCheckService.mjs';
 import { DeviceRegistryService } from '#apps/devices/services/DeviceRegistryService.mjs';
 import { PressureMatOperations } from '#apps/hardware/PressureMatOperations.mjs';
 import { PrinterControlService } from '#apps/printer/PrinterControlService.mjs';
@@ -119,16 +120,27 @@ it('shows fleet and shutdown state only to an installation owner', async () => {
   const deviceRegistry = new DeviceRegistryService({ scheduler: { withDeadline: work => work }, queryLogs,
     sources: [{ id: 'sample-relay', name: 'Sample relay', kind: 'relay', read, info: () => [{ label: 'Firmware', value: '1.0' }], logs: 'event:relay' },
       { id: 'plain', name: 'Plain', kind: 'service', read }] });
+  const saveChecks = vi.fn();
+  const hardwareChecks = new HardwareCheckService({ store: { load: () => null, save: saveChecks },
+    readChecks: () => [{ id: 'sample-bike', name: 'Bike', do: 'Pedal' }] });
   const repo = { save: vi.fn(), read: vi.fn(async () => ({ state: null, invalid: false })) };
   const shutdownService = new ShutdownService({ repo, notifier: { publishState: vi.fn() }, getPolicy: () => ({}), logger });
   const fleet = '/api/v1/fleet', shutdown = '/api/v1/shutdown';
-  const { allowed, guard, complete } = await backendArea({ paths: [fleet, shutdown], count: 8, mount(app) {
-    app.use(fleet, createFleetRouter({ deviceRegistry }));
+  const { allowed, guard, complete } = await backendArea({ paths: [fleet, shutdown], count: 12, mount(app) {
+    app.use(fleet, createFleetRouter({ deviceRegistry, hardwareChecks }));
     app.use(shutdown, createShutdownRouter({ shutdownService }));
   } });
   await guard('installation.fleet.read', client => client.get(fleet + '/sample-relay'), { account: 'owner', spies: [read, queryLogs], without: ['installation.shutdown.read'] });
   await allowed('owner', 'get', fleet + '/status');
   await allowed('owner', 'get', fleet + '/devices');
+  await allowed('owner', 'get', fleet + '/checks');
+  const answer = state => request => request.send({ state });
+  await guard('installation.fleet.write', client => client.post(fleet + '/checks/start'), { account: 'owner', spies: [saveChecks], without: ['installation.fleet.read'] });
+  await allowed('owner', 'post', fleet + '/checks/{id}', { at: fleet + '/checks/sample-bike', build: answer('passed'), status: 409 });
+  await allowed('owner', 'post', fleet + '/checks/start');
+  await allowed('owner', 'post', fleet + '/checks/{id}', { at: fleet + '/checks/sample-bike', build: answer('passed') });
+  await allowed('owner', 'post', fleet + '/checks/{id}', { at: fleet + '/checks/sample-bike', build: answer('maybe'), status: 400 });
+  await allowed('owner', 'post', fleet + '/checks/{id}', { at: fleet + '/checks/unknown', build: answer('passed'), status: 404 });
   const build = request => request.query({ q: 'connected', hours: 24 });
   expect((await allowed('owner', 'get', fleet + '/{id}', { at: fleet + '/sample-relay', build })).body.logs.events).toHaveLength(1);
   await allowed('owner', 'get', fleet + '/{id}', { at: fleet + '/plain' });

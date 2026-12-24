@@ -461,6 +461,7 @@ import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { createDeviceRegistry } from '#composition/modules/deviceRegistry.mjs';
+import { createHardwareChecks } from '#composition/modules/hardwareChecks.mjs';
 
 import { createFeedbackRouter } from "./4_api/v1/routers/feedback.mjs";
 
@@ -5179,8 +5180,9 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     // Built further down with the admin services; only asked once the server is up.
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),
   });
-  v1Routers.fleet = createFleetRouter({ deviceRegistry });
-  agentsServices?.scheduler?.registerTask('hardware:device-registry', '*/10 * * * *', () => deviceRegistry.refresh());
+  v1Routers.fleet = createFleetRouter({ deviceRegistry,
+    hardwareChecks: createHardwareChecks({ eventBus, logDispatcher: getDispatcher(), dataService, logger: rootLogger.child?.({ module: 'hardware-checks' }) ?? rootLogger }) });
+  agentsServices?.scheduler?.registerTask('hardware:device-registry', '*/5 * * * *', () => deviceRegistry.refresh());
 
   // Playback stall watchdog — the kiosk half of the same idea. On 2026-08-16 a
   // child sat in front of a wedged piano kiosk for 17 minutes: the APK watchdog

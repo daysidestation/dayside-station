@@ -105,7 +105,7 @@ RUN node --input-type=module -e "await import('./__app_modules/wellness/recordin
 RUN cd frontend && PREPARE_ASSETS_STRICT=1 NODE_OPTIONS=--max-old-space-size=4096 npm run build
 
 # Layer 9: Setup entrypoint and permissions
-COPY tools/docker/entrypoint.sh tools/docker/supervise.sh /usr/src/app/
+COPY tools/docker/entrypoint.sh tools/docker/supervise.sh tools/docker/copy-certificate.sh /usr/src/app/
 RUN chmod +x /usr/src/app/entrypoint.sh \
     && touch /usr/src/app/known_hosts \
     && chown node:node /usr/src/app/known_hosts \

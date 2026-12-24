@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import PianoUserContext from '../../PianoUserContext.jsx';
 import useKaraokeSchoolAccess, { KARAOKE_SCHOOL_MESSAGE, KARAOKE_SUPERVISOR_MESSAGE } from '../../useKaraokeSchoolAccess.js';
 import { Karaoke } from '../Karaoke/Karaoke.jsx';
 // The closed-karaoke panel wears the Games gate's lock card: the same piano,
@@ -15,13 +17,19 @@ import '../Games/GameGate.scss';
  * mid-song, so it says which.
  */
 export function Singalong() {
-  const access = useKaraokeSchoolAccess();
+  // The selected profile, if the piano's providers are up: a parent's profile can unlock by code.
+  const access = useKaraokeSchoolAccess(useContext(PianoUserContext)?.currentUser ?? null);
   if (!access.unlocked) {
     return (
       <section className="piano-game-gate piano-game-gate--blocked" role="status">
         <div className="piano-game-gate__card">
           {access.status === 'error' && <p>Unable to check schoolwork right now.</p>}
           <h2>{access.reason === 'supervisor' ? KARAOKE_SUPERVISOR_MESSAGE : KARAOKE_SCHOOL_MESSAGE}</h2>
+          {access.canAskParent && (
+            <button type="button" className="piano-home__unlock" data-testid="karaoke-parent-unlock" onClick={() => access.askParent()}>
+              Parent unlock
+            </button>
+          )}
         </div>
       </section>
     );

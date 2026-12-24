@@ -9,11 +9,27 @@
       {"surfaceId":"http.fleet","channel":"http","operation":"HEAD /api/v1/fleet/status","variant":"","operationId":"fleet.status.head"},
       {"surfaceId":"http.fleet","channel":"http","operation":"GET /api/v1/fleet/devices","variant":"","operationId":"fleet.devices.get"},
       {"surfaceId":"http.fleet","channel":"http","operation":"HEAD /api/v1/fleet/devices","variant":"","operationId":"fleet.devices.head"},
+      {"surfaceId":"http.fleet","channel":"http","operation":"GET /api/v1/fleet/checks","variant":"","operationId":"fleet.checks.get"},
+      {"surfaceId":"http.fleet","channel":"http","operation":"HEAD /api/v1/fleet/checks","variant":"","operationId":"fleet.checks.head"},
       {"surfaceId":"http.fleet","channel":"http","operation":"GET /api/v1/fleet/:id","variant":"","operationId":"fleet.read.get"},
       {"surfaceId":"http.fleet","channel":"http","operation":"HEAD /api/v1/fleet/:id","variant":"","operationId":"fleet.read.head"}
     ],
     "sensitive": true,
     "effects": ["read"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "installation.fleet.write",
+    "resourceType": "router",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.fleet","channel":"http","operation":"POST /api/v1/fleet/checks/start","variant":"","operationId":"fleet.checks.start"},
+      {"surfaceId":"http.fleet","channel":"http","operation":"POST /api/v1/fleet/checks/:id","variant":"","operationId":"fleet.checks.answer"}
+    ],
+    "sensitive": true,
+    "effects": ["read", "write"],
     "serviceId": "fleet",
     "authority": null
   }

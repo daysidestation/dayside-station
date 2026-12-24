@@ -57,7 +57,8 @@ serve HTTPS itself ([secondDoor.mjs](../../../__backend/src/0_system/http/second
 
 - Use the certificate the proxy uses. Mount it read-only, publish the port to the home network, and do not forward the
   port on the router. With certbot, `live/<name>` holds links into `archive/<name>`, so mount both under one parent.
-- The certificate is read again every hour, so a renewal needs no restart.
+- The key can stay readable by root alone. At start, and every 30 minutes, the container copies both files to a folder
+  only the app can read. The app reads that copy again every hour, so a renewal needs no restart.
 - It serves the same requests under the same access rules. Forwarding headers are dropped, since no proxy is in front.
 - It opens only in the container of a real installation: not in development, the demo or a test harness.
 - If it cannot open, the server starts as usual and logs `server.second_door.not_opened` or `server.second_door.failed`.

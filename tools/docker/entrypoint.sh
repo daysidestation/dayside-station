@@ -73,6 +73,22 @@ if [ -d "/usr/src/app/media" ]; then
     fi
 fi
 
+# The app's own copy of the certificate for its second HTTPS port. The key stays
+# readable by root alone where it is mounted, and the app does not run as root.
+# Copied again every 30 minutes, because the certificate is renewed.
+# __docs/reference/core/finding-the-station.md
+if [ -n "$DAYSIDE_TLS_DIR" ]; then
+    . /usr/src/app/copy-certificate.sh
+    CERTIFICATE_FROM="$DAYSIDE_TLS_DIR"
+    export DAYSIDE_TLS_DIR=/run/dayside-tls
+    if copy_certificate "$CERTIFICATE_FROM" "$DAYSIDE_TLS_DIR" node; then
+        echo "[Entrypoint] Certificate ready for the second HTTPS port"
+    else
+        echo "[Entrypoint] Certificate not copied; the second HTTPS port stays shut"
+    fi
+    ( while sleep 1800; do copy_certificate "$CERTIFICATE_FROM" "$DAYSIDE_TLS_DIR" node; done ) &
+fi
+
 # Drop privileges and start app
 cd __backend
 exec su-exec node sh /usr/src/app/supervise.sh node index.js

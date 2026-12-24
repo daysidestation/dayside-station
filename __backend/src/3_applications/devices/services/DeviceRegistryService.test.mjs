@@ -114,4 +114,16 @@ describe('every device', () => {
       sources: [{ id: 'a', name: 'A', kind: 'x', ours: true, read: () => ({ state: 'online', lastSeenAt: NOW, build: { id: '1' } }) }] }));
     expect(found.a.software.state).toBe('unlisted');
   });
+
+  it('says what is playing and keeps the quarter hours it was in use', async () => {
+    let now = NOW, playing = true, kept = null;
+    const options = { clock: { now: () => now }, store: { load: () => kept, save: (heard) => { kept = structuredClone(heard); } },
+      sources: [{ id: 'tv', name: 'TV', kind: 'shield-tv',
+        read: () => ({ state: 'online', lastSeenAt: now, ...(playing ? { now: { state: 'playing', title: 'A film' } } : {}) }) }] };
+    expect((await by(make(options))).tv).toMatchObject({ now: { title: 'A film' }, usedAt: ['2026-01-02T00:00:00.000Z'] });
+    playing = false; now += 3_600_000;
+    expect((await by(make(options))).tv).toMatchObject({ now: null, usedAt: ['2026-01-02T00:00:00.000Z'] });
+    now += 86_400_000;
+    expect((await by(make(options))).tv.usedAt).toEqual([]);
+  });
 });

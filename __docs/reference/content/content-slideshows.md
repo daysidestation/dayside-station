@@ -120,7 +120,7 @@ A flat query without `items:` is normalized internally into a single-element arr
 Three layers, each overriding the previous:
 
 1. **Base template** — structural layout baked into the component
-2. **Theme** — named color/typography preset via CSS class (`.titlecard--theme-{name}`). Built-in: `default`, `warm-gold`, `minimal`, `bold`
+2. **Theme** — named color/typography preset via CSS class (`.titlecard--theme-{name}`). Built-in: `default`, `warm-gold`, `christmas`, `minimal`, `bold`
 3. **Explicit CSS** — per-element inline styles from the YAML `css` map, applied as React `style` objects
 
 ### People query (`params.personIds`)
@@ -153,6 +153,45 @@ person ids (the id in the server's `/people/<id>` URL):
 Every result page is fetched, and faces come back inline, so `focusPerson`
 zoom works. `exclude`, `includeTags`, `slideshow`, `videoRules` and `sort`
 apply as they do for date queries.
+
+### Tag query (`params.tags`)
+
+A hand-picked set: only the assets carrying one of the listed Immich tags. The
+picks live in Immich, so adding a photo to the show is adding a tag there
+(or `tools/cli/immich.cli.mjs tag <name> <asset...>`).
+
+```yaml
+- type: immich
+  sort: date_asc
+  params:
+    tags: [ChristmasShort]
+    yearFrom: 2020              # optional bounds on the capture year
+    yearTo: 2020
+```
+
+`month`/`day` are not needed, and `personIds` is ignored when `tags` is present.
+A tag that does not exist contributes nothing. `includeTags` (below) differs: it
+adds tagged assets to a date or people query.
+
+### `clips`
+
+Plays one chosen part of a video, in seconds of the recording:
+
+```yaml
+clips:
+  00000000-0000-0000-0000-000000000000: { start: 10, end: 46 }
+```
+
+Keys are Immich asset ids. `start` defaults to 0 and `end` to the end of the
+video. A window outside the video is ignored and the whole video plays.
+`videoRules` sampling skips a video that has a clip.
+
+### `sort`
+
+`date_asc`, `date_desc`, `day_desc_time_asc`, `day_asc_time_desc`, or `random`
+(a new order each time the queue is built). `random` shuffles within its entry,
+so title cards around it keep their places. `?shuffle=1` on the queue URL
+shuffles everything, cards included.
 
 ### `instance`
 
@@ -340,7 +379,7 @@ Renders title cards as slides in the player queue. Registered in the format regi
 
 **Features:**
 - Four built-in templates: `centered`, `section-header`, `credits`, `lower-third`
-- Four themes: `default`, `warm-gold`, `minimal`, `bold`
+- Four themes: `default`, `warm-gold`, `christmas`, `minimal`, `bold`
 - Ken Burns animation on optional background image (reuses `computeZoomTarget` from ImageFrame)
 - Auto-advance timer (same pattern as ImageFrame)
 - Per-element CSS overrides from query YAML applied as inline styles

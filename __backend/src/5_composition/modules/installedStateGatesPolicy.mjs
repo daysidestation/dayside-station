@@ -18,7 +18,7 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
   // types/gates/entitlements never exist at runtime. See
   // tests/isolated/composition/installedStateGatesPolicy.test.mjs for the
   // regression test covering this exact failure mode.
-  policy_revision: 14,
+  policy_revision: 15,
   publishers: {
     'household-presence': {description:'Trusted household approval-mode evidence'},
     supervision: { description: 'Durable parent intervention authority' },
@@ -71,6 +71,16 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
     // household parent code or a parent's phone. `games`: a parent profile's
     // Games (a child's stay on schoolwork). `curfew`: the evening curfew, for anyone.
     'parent-unlock.games': {
+      schema_version: 1,
+      value: { type: 'boolean' },
+      subject_kinds: ['learner'],
+      period_kinds: ['interval'],
+      accepted_publishers: ['parent-code', 'parent-phone'],
+      visibility: 'subscriber',
+    },
+    // Karaoke without the everyone-finished-schoolwork gate: a parent's own
+    // profile, by code or phone (the escape hatch for a holiday or a stuck count).
+    'parent-unlock.karaoke': {
       schema_version: 1,
       value: { type: 'boolean' },
       subject_kinds: ['learner'],
@@ -193,6 +203,22 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
         CLAIM_STALE: 'The unlock ran out. Enter the parent code again.',
       },
     },
+    'parent.karaoke-unlocked': {
+      schema_version: 1,
+      subject_kinds: ['learner'],
+      period_kinds: ['interval'],
+      expression: {
+        any: [
+          { claim: { type: 'parent-unlock.karaoke', publisher: 'parent-code', subject: '$subject', period: '$period' } },
+          { claim: { type: 'parent-unlock.karaoke', publisher: 'parent-phone', subject: '$subject', period: '$period' } },
+        ],
+      },
+      reason_labels: {
+        CLAIM_FALSE: 'Karaoke is closed. A parent can open it with the parent code.',
+        CLAIM_MISSING: 'Karaoke is closed. A parent can open it with the parent code.',
+        CLAIM_STALE: 'The karaoke unlock ran out. Enter the parent code again.',
+      },
+    },
     'parent.curfew-lifted': {
       schema_version: 1,
       subject_kinds: ['learner'],
@@ -259,6 +285,7 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
     // child's schoolwork gate (piano.games, school.day-complete).
     'piano.parent-games': { gate: 'parent.games-unlocked', failure_posture: 'fail_closed' },
     'piano.curfew-lift': { gate: 'parent.curfew-lifted', failure_posture: 'fail_closed' },
+    'piano.parent-karaoke': { gate: 'parent.karaoke-unlocked', failure_posture: 'fail_closed' },
   },
 });
 
