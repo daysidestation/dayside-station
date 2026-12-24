@@ -71,7 +71,7 @@ A collector joins with `FITNESS_RECORDING_ROOT` and `FITNESS_RECORDING_COLLECTOR
 
 ## Running a take from Admin
 
-In the demo household, **Admin → Director** has a Recording section wherever recording is set up. It leads through the steps below in order: choose, take the equipment, open the filming screen, film, end, hand back. Where recording is not set up, or the account lacks the two permissions, the section is not there.
+In the demo household, **Admin → Director** has a Recording section wherever recording is set up. It leads through the steps below in order: choose, take the equipment, open the filming screen, film, end, hand back. Where recording is not set up, or the access rules refuse the account `admin.recording.read`, the section is not there. The buttons need `admin.recording.control` as well.
 
 - The page reads `GET /overview`: the person, rooms, programs and screen address, what stands in the way, and the take in progress. It names no code, token, sensor number or registration.
 - The station holds the take, so a reload or a second tab shows the same step. The access code and the controller token stay in the memory of the page that asked for them. Before the start, any page can ask for new ones, which ends the old ones. After the start the station gives no new ones: a page without the token can end the take but cannot play or pause.
