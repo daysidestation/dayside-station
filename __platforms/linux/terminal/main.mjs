@@ -2,6 +2,7 @@ import { app, BrowserWindow, Menu, session } from 'electron'
 import { control } from './control.mjs'
 import { hold, lock, mayUse, policy, watchdog } from './policy.mjs'
 import { station } from './station.mjs'
+import { carryOver } from './carry.mjs'
 import { carrier, directions, routable, whereabouts } from './address.mjs'
 import { join } from 'node:path'
 
@@ -52,7 +53,8 @@ function start() {
   store.setPermissionCheckHandler((_contents, permission, origin) => mayUse(config, permission, origin))
   store.on('will-download', event => event.preventDefault())
   store.webRequest.onBeforeRequest((details, done) =>
-    done({ cancel: details.resourceType === 'mainFrame' && !config.allowed(details.url) }))
+    done({ cancel: details.resourceType === 'mainFrame' && details.url !== carrying && !config.allowed(details.url) }))
+  let carrying = null
 
   const identity = station({ origin: new URL(config.start).origin, file: join(app.getPath('userData'), 'station.json'),
     setCookie: cookie => store.cookies.set(cookie), log,
@@ -92,6 +94,21 @@ function start() {
     previous?.destroy()
   }
 
+  /** Runs code on a page nobody sees. */
+  async function aside(url, code) {
+    const hidden = new BrowserWindow({ show: false, webPreferences: { session: store, sandbox: true, contextIsolation: true, nodeIntegration: false } })
+    const limit = setTimeout(() => hidden.destroy(), 15_000)
+    try {
+      carrying = url
+      await hidden.loadURL(url)
+      return await hidden.webContents.executeJavaScript(code)
+    } finally {
+      carrying = null
+      clearTimeout(limit)
+      if (!hidden.isDestroyed()) hidden.destroy()
+    }
+  }
+
   const actions = {
     status: () => ({ healthy, shown, open: win !== null, url: win?.webContents.getURL() ?? null, gpu: app.getGPUFeatureStatus() }),
     reload() {
@@ -128,8 +145,10 @@ function start() {
 
   control(env.KIOSK_SOCKET, actions).on('error', error => { log(error.message); app.exit(1) })
   // The page asks for household information as soon as it opens, so sign in first.
-  if (secure) route(store).catch(error => log('using DNS:', error.message)).then(() => identity.keep())
-    .catch(error => log(error.message)).finally(open)
+  if (secure) route(store).catch(error => log('using DNS:', error.message))
+    .then(() => carryOver({ from: env.KIOSK_PREVIOUS_URL, to: config.start, file: join(app.getPath('userData'), 'carried.json'), run: aside, log }))
+    .catch(error => log('saved settings not copied:', error.message))
+    .then(() => identity.keep()).catch(error => log(error.message)).finally(open)
   else open()
 
   setInterval(() => {
