@@ -16,13 +16,13 @@ Nobody has to touch these screens. List them once in a private file, outside the
 server: [ssh, server.example, docker, exec, -u, node, dayside-station]  # run it as the account the server uses, or it cannot read the result
 screens:
   den-tv: { adb: "192.0.2.4:5555", package: com.example.screen, areas: "media,home:use" }
-  garage: { ssh: garage.example, areas: "fitness:use,media" }
+  garage: { ssh: garage.example, areas: "fitness:use,media:use" }
 ```
 
 Then run `node tools/cli/pair-screens.cli.mjs fleet.yml`. Name screens after the file to pair
 only those. A screen that already works is skipped, so run it again after any install.
 
-- Names are the device ids under Devices. `:use` lets people operate an area as well as see it. A room where people do things needs it: a gym screen with `fitness` alone shows workouts and cannot save one.
+- Names are the device ids under Devices. `:use` lets people operate an area as well as see it. A room where people do things needs it: a gym screen with `fitness` alone shows workouts and cannot save one. A screen that plays videos needs `media:use`, which records what was played.
 - Each screen makes its own private key and keeps it. Only the public half is read over ADB
   or SSH and registered with `tools/cli/screen-key.cli.mjs` on the server.
 - A screen that was wiped keeps its areas. Leave `areas` out, or use `--again` to change them.
