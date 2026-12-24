@@ -459,7 +459,7 @@ import { createHarvestRouter } from "./4_api/v1/routers/harvest.mjs";
 import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
-import { createFleetStatus } from '#composition/modules/fleetMembers.mjs';
+import { createDeviceRegistry } from '#composition/modules/deviceRegistry.mjs';
 
 import { createFeedbackRouter } from "./4_api/v1/routers/feedback.mjs";
 
@@ -5165,16 +5165,21 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     });
   }
 
-  // Fleet status: the household's own hardware and services that are not screens
-  // or speakers, for the phone's Devices tab (Other): GET /api/v1/fleet/status and
-  // each member's drill-down, GET /api/v1/fleet/:id (composition: fleetMembers).
   // The household roster for any picker outside one app (the tablet's parent menu):
   // GET /api/v1/household/roster.
   v1Routers.household = createHouseholdRouter({ userService });
-  v1Routers.fleet = createFleetRouter({ fleetStatus: createFleetStatus({
+  // The one device registry: every device, what it runs and whether it can be heard
+  // (composition: deviceRegistry). The admin page and the phone's Devices tab read it.
+  const deviceRegistry = createDeviceRegistry({
     eventBus, playbackHubContainer, dataService, configService, checkoutDirectory: __dirname, logger: rootLogger,
     haGateway: householdAdapters?.has?.('home_automation') ? householdAdapters.get('home_automation') : null,
-  }) });
+    readScreen: (deviceId) => deviceLivenessService.getLastSnapshot(deviceId),
+    isPhonePresent: (deviceId) => getPhoneInboxService().isPresent(deviceId),
+    // Built further down with the admin services; only asked once the server is up.
+    readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),
+  });
+  v1Routers.fleet = createFleetRouter({ deviceRegistry });
+  agentsServices?.scheduler?.registerTask('hardware:device-registry', '*/10 * * * *', () => deviceRegistry.refresh());
 
   // Playback stall watchdog — the kiosk half of the same idea. On 2026-08-16 a
   // child sat in front of a wedged piano kiosk for 17 minutes: the APK watchdog

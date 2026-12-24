@@ -4,7 +4,8 @@ import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { profile, tree, write } from '../../_fixtures/device/profiles/tree.mjs'
-import { build } from '../../../tools/device/build.mjs'
+import { parse } from 'yaml'
+import { build, listBuild } from '../../../tools/device/build.mjs'
 import { run } from '../../../tools/device/cli.mjs'
 import { resolve } from '../../../tools/device/resolve.mjs'
 import { discover } from '../../../tools/device/discover.mjs'
@@ -176,4 +177,22 @@ it('runs the CLI without compiler or credentials and rejects missing menu shells
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('Device operation failed')
   }
+})
+
+it('lists the newest build of each target without touching the others', async () => {
+  const file = join(root, 'device-builds.yml')
+  const at = new Date('2026-01-01T00:00:00Z')
+  await listBuild(file, { target: { id: 'desk', platform: 'linux' } }, 'aaa', at)
+  await listBuild(file, { target: { id: 'den', platform: 'linux' } }, 'bbb', at)
+  await listBuild(file, { target: { id: 'desk', platform: 'linux' } }, 'ccc', at)
+  expect(parse(readFileSync(file, 'utf8')).targets).toEqual({
+    desk: { form: 'linux', target: 'desk', id: 'ccc', builtAt: '2026-01-01T00:00:00.000Z' },
+    den: { form: 'linux', target: 'den', id: 'bbb', builtAt: '2026-01-01T00:00:00.000Z' },
+  })
+})
+
+it('refuses to list a build whose device cannot name it back', async () => {
+  const file = join(root, 'device-builds.yml')
+  expect(await invoke('build desk --list ' + file)).toBe(1)
+  expect(() => readFileSync(file)).toThrow()
 })

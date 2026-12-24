@@ -94,7 +94,11 @@ export class RelayWatchdogFirmwareGateway {
       if (!frame?.source || !sources[frame.source]) return;
       listener({ relayId: frame.source, kind: frame.type === 'hello' ? 'hello' : 'heartbeat',
         bootCount: Number.isFinite(frame.boot_count) ? frame.boot_count : undefined, lastReset: frame.last_reset ?? null,
-        uptimeS: Number.isFinite(frame.uptime_s) ? frame.uptime_s : undefined });
+        uptimeS: Number.isFinite(frame.uptime_s) ? frame.uptime_s : undefined,
+        // Which build the board runs and how it is doing, from the boards that say.
+        firmware: typeof frame.fw === 'string' && frame.fw ? frame.fw : undefined,
+        signalDbm: Number.isFinite(frame.rssi) && frame.rssi < 0 ? frame.rssi : undefined,
+        freeMemoryBytes: Number.isFinite(frame.free_heap) ? frame.free_heap : undefined });
     });
   }
 }

@@ -124,6 +124,8 @@ function linuxAdapter(root) {
       return path
     },
     inspectArtifact,
+    // The name the host gives the installed release (dayside-device.py).
+    releaseId: ({ digest }) => digest.slice(0, 16),
     install() { throw new Error('Copy the package to the host and run dayside-device.py install') },
     logs() { throw new Error('Use journalctl on the host') },
   }

@@ -1,22 +1,26 @@
 import express from 'express';
 
 /**
- * The household's own hardware and services (not the screens or speakers), read
- * by the phone's Devices tab, Other (FleetStatusService):
- *   GET /api/v1/fleet/status        every member, its state and when last heard from
+ * The household's devices, from the one registry (DeviceRegistryService):
+ *   GET /api/v1/fleet/devices       every device: connection, software and vitals (admin Devices page)
+ *   GET /api/v1/fleet/status        the hardware and services that are not screens or speakers, their
+ *                                   state and when last heard from (the phone's Devices tab, Other)
  *   GET /api/v1/fleet/:id?q=&hours=  one member's drill-down: what it is, and its
  *                                   newest log events, narrowed by the words in q
  * The log events come from the household log store through this server; the
  * phone never reaches the store itself.
  */
-export function createFleetRouter({ fleetStatus }) {
+export function createFleetRouter({ deviceRegistry }) {
   const router = express.Router();
   router.get('/status', async (req, res, next) => {
-    try { res.json({ ok: true, ...(await fleetStatus.status()) }); } catch (err) { next(err); }
+    try { res.json({ ok: true, ...(await deviceRegistry.status()) }); } catch (err) { next(err); }
+  });
+  router.get('/devices', async (req, res, next) => {
+    try { res.json({ ok: true, ...(await deviceRegistry.devices()) }); } catch (err) { next(err); }
   });
   router.get('/:id', async (req, res, next) => {
     try {
-      const detail = await fleetStatus.detail(req.params.id, {
+      const detail = await deviceRegistry.detail(req.params.id, {
         search: typeof req.query.q === 'string' ? req.query.q : '',
         hours: Number(req.query.hours) || 24,
       });
