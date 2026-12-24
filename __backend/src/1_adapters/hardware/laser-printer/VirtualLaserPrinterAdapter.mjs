@@ -7,7 +7,8 @@
  *
  * Every accepted job lands in `<captureDir>` as `{jobId}.pdf` plus a
  * `{jobId}.json` sidecar, so a test — or a human on the virtual device console —
- * can read back exactly what would have come out of the tray.
+ * can read back exactly what would have come out of the tray. Earlier jobs are
+ * read back from there on start, and numbering goes on after them.
  *
  * Fault injection covers the two failures the lifecycle has to survive:
  *  - `offline` — printer unreachable. `printPdf` rejects PRINT_SEND_FAILED, the
@@ -22,6 +23,7 @@
 import path from 'path';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { ensureDirAsync, readBinaryFromPathAsync, writeBinaryAsync, writeTextFileAsync } from '#system/utils/FileIO.mjs';
+import { readSavedCaptures } from '../savedCaptures.mjs';
 
 const FAULTS = Object.freeze(['offline', 'jam']);
 
@@ -70,6 +72,7 @@ export class VirtualLaserPrinterAdapter {
     this.#clock = clock;
     this.#duplexDefault = duplex;
     this.#bindingDefault = binding;
+    ({ captures: this.#jobs, last: this.#seq } = readSavedCaptures(captureDir, 'job', logger));
   }
 
   get printerUri() { return `ipp://${VIRTUAL_HOST}:${VIRTUAL_PORT}/ipp/print`; }
