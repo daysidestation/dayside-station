@@ -17,7 +17,9 @@ let app, current, atHandler;
 const routes = ['GET /home/weather', 'GET /home/events', 'POST /home/ha/script/:scriptId', 'GET /home/keyboard{/:keyboard_id}', 'POST /home/ha/call',
   'GET /finance/data/daytoday', 'GET /economy/users/:userId/bank', 'GET /lifelog/weight', 'GET /health/daily', 'GET /admin/apps',
   'GET /fitness/sessions/:sessionId', 'DELETE /fitness/sessions/:sessionId', 'GET /fitness/sessions/dates', 'POST /play/log', 'GET /list/:source{/*splat}',
-  'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/config', 'GET /home/calendar', 'GET /static/img/*splat',
+  'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/:deviceId/off', 'PUT /device/:deviceId/mix', 'GET /device/:deviceId/on', 'POST /device/:deviceId/load',
+  'POST /device/:deviceId/session/item-action/:operationId/:action', 'POST /system/boot-error', 'POST /system/reload',
+  'GET /shutdown/status', 'GET /proxy/media{/*splat}', 'GET /device/config', 'GET /home/calendar', 'GET /static/img/*splat',
   'GET /piano/users/:userId/progress', 'PUT /piano/users/:userId/preferences', 'PUT /piano/users/:userId/program-assignments',
   'GET /school/report', 'POST /school/self-service/act', 'GET /school/teacher/today', 'PUT /school/calendar', 'GET /economy/users/:userId/wallet'];
 
@@ -90,6 +92,25 @@ it('opens only the areas it was given, and only its own device', async () => {
   await call('get', '/home/weather').expect(403);
 });
 
+it('lets a screen control itself, whatever its areas, and no other screen', async () => {
+  const same = { 'Sec-Fetch-Site': 'same-origin' };
+  await call('get', '/shutdown/status?target=den').expect(200);
+  await call('get', '/device/den/off', same).expect(200);
+  await call('put', '/device/den/mix', own).expect(200);
+  await call('post', '/device/den/session/item-action/op1/claim', own).expect(200);
+  await call('post', '/system/boot-error', own).expect(200);
+  ran.mockClear();
+  await call('get', '/device/den/off', { 'Sec-Fetch-Site': 'cross-site' }).expect(403);
+  await call('get', '/device/attic/off', same).expect(403);
+  await call('put', '/device/attic/mix', own).expect(403);
+  await call('post', '/device/attic/session/item-action/op1/claim', own).expect(403);
+  await call('get', '/device/den/on', same).expect(403);
+  await call('post', '/device/den/load', own).expect(403);
+  await call('post', '/system/reload', own).expect(403);
+  await call('get', '/proxy/media/private/file.mp4').expect(403);
+  expect(ran).not.toHaveBeenCalled();
+});
+
 it('stops a screen that was revoked, changed or re-paired after it was let in', async () => {
   const station = current;
   for (const change of [null, { ...station, grants: [] }, { ...station, version: 2 }, { ...station, id: 'attic' }, { ...station, credentialId: 'other' }]) {
@@ -138,7 +159,9 @@ it('lists only operations that have a permission, and none that are personal or 
   for (const { method, operation } of sharedScreenOperations()) {
     const policy = policyForHttp(method, operation.split(' ')[1]);
     expect(policy, operation).toBeTruthy();
-    expect(policy.id, operation).not.toMatch(/^(finance|economy|health|life|lifelog|triage|feed|notes|journalist|admin|access|installation(?!\.config\.read)|agents|nutrition)\b/);
+    // It only writes a log line. The rest of its permission, such as a reload, stays closed.
+    if (operation === 'POST /api/v1/system/boot-error') continue;
+    expect(policy.id, operation).not.toMatch(/^(finance|economy|health|life|lifelog|triage|feed|notes|journalist|admin|access|installation(?!\.(?:config|shutdown)\.read)|agents|nutrition)\b/);
     expect(policy.id, operation).not.toMatch(/teacher|\.manage\./);
   }
   const all = SHARED_SCREEN_AREAS.flatMap(id => [grant('room.view', id), grant('activity.record', id)]);

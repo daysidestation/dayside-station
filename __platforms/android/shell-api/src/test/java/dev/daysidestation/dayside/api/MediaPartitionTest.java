@@ -39,6 +39,17 @@ public class MediaPartitionTest {
         assertFalse(MediaPartition.matches(OWNER));
     }
 
+    @Test public void onlyAPhoneWithNothingPairedIsOnTheSharedStore() {
+        applyPhoneBinding(false, false, "", 0);
+        assertTrue("built-in sign-in: what waited may be sent without asking for a binding", MediaPartition.shared());
+        applyPhoneBinding(true, false, "", 0);
+        assertFalse("pairing required and not paired", MediaPartition.shared());
+        applyPhoneBinding(false, true, OWNER, System.currentTimeMillis() + 60_000);
+        assertFalse("paired: its owner's partition", MediaPartition.shared());
+        applyPhoneBinding(false, true, OWNER, 0);
+        assertFalse("paired with a lapsed lease", MediaPartition.shared());
+    }
+
     @Test public void missingCredentialUsesSharedOnlyForLegacy() {
         applyPhoneBinding(false, false, "", 0);
         assertTrue(active());

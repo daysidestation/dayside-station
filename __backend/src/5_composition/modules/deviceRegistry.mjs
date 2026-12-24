@@ -1,6 +1,6 @@
 /**
- * The fleet's members for the phone's Devices tab, Other (FleetStatusService):
- * what each is, how its liveness is read, its drill-down and its log events.
+ * The device registry's sources (DeviceRegistryService): what each is, how it is
+ * heard, which device it speaks for, its drill-down and its log events.
  *
  *   Home server       the machine (host uptime, load, memory): the kernel's own
  *                     clock, so a container restart does not reset it
@@ -17,6 +17,13 @@
  *                     household data, never code)
  *   E-ink panels      every panel in `hardware/eink/telemetry`, with its wake
  *                     interval from `screens/<id>.yml` refresh.interval
+ *   Step mat          its frames, under its id in `hardware/pressure-mats/config.yml`
+ *
+ * and, for the admin Devices page only (the phone lists screens and speakers itself):
+ *   Screens           the page's own device-state heartbeats
+ *   Android devices   the app's status, asked for at most once a minute
+ *   Phones            their inbox, present while the app is asking it for commands
+ *   Speakers          their lane on the playback hub
  */
 import os from 'node:os';
 import { BuildMetadataSource } from '#adapters/runtime/BuildMetadataSource.mjs';
@@ -24,9 +31,9 @@ import { RelayWatchdogFirmwareGateway } from '#adapters/hardware/firmware/EventB
 import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/logStoreQuery.mjs';
 import { createBoardHealthPageReader } from '#adapters/hardware/boardHealthPage.mjs';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
-import {
-  FleetStatusService, createFirmwareLastSeen, firmwareRead, wakeRead, duration, intervalMs,
-} from '#apps/devices/services/FleetStatusService.mjs';
+import { DeviceRegistryService } from '#apps/devices/services/DeviceRegistryService.mjs';
+import { createFirmwareLastSeen, firmwareRead, wakeRead, duration, intervalMs } from '#apps/devices/services/deviceReaders.mjs';
+import { YamlDeviceHeardStore } from '#adapters/persistence/yaml/YamlDeviceHeardStore.mjs';
 
 const GB = 1024 ** 3;
 const gb = (n) => `${(n / GB).toFixed(1)} GB`;
@@ -36,13 +43,41 @@ function readHousehold(dataService, address) {
   try { return dataService?.household?.read(address) ?? null; } catch { return null; }
 }
 
-/** Builds the FleetStatusService with every member. */
-export function createFleetStatus({ eventBus, playbackHubContainer, haGateway, dataService, configService, checkoutDirectory, logger }) {
+const ANDROID_ASK_MS = 60_000;
+/** A lane's own word for its speaker; an absent one is switched off or out of range, which is not a fault. */
+const LANE_STATE = { playing: 'online', idle: 'online', absent: 'quiet' };
+
+/** An Android app's status as a reading, asked for at most once a minute whether or not it answers. */
+function androidRead(deviceId, readAndroidStatus) {
+  let asked = 0;
+  let answer = null;
+  return (now) => {
+    if (answer && now - asked < ANDROID_ASK_MS) return answer;
+    asked = now;
+    answer = (async () => {
+      let summary;
+      try { ({ summary } = await readAndroidStatus(deviceId)); } catch { return { state: 'offline', detail: 'The app did not answer' }; }
+      const used = (free, total) => (free >= 0 && total > 0 ? Math.round((1 - free / total) * 100) : undefined);
+      return { state: 'online', lastSeenAt: now,
+        ...(summary.appVersion ? { build: { form: 'android', target: deviceId, id: summary.appVersion, version: summary.appVersion } } : {}),
+        vitals: { batteryPercent: summary.batteryLevel, charging: summary.plugged,
+          memoryPercent: used(summary.ramFree, summary.ramTotal), diskPercent: used(summary.storageFree, summary.storageTotal) } };
+    })();
+    return answer;
+  };
+}
+
+/**
+ * Builds the registry with every source. `readAndroidStatus(deviceId)`, `readScreen(deviceId)` (the last
+ * device-state heartbeat, or null) and `isPhonePresent(deviceId)` are asked when the registry is read, so they may be set up later than this.
+ */
+export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway, dataService, configService, checkoutDirectory, logger,
+  readAndroidStatus = null, readScreen = () => null, isPhonePresent = null }) {
   const sink = configService?.get?.('logging.remoteSink');
   const logBase = sink?.enabled ? logStoreBaseFromSinkUrl(sink.url) : null;
   const queryLogs = logBase ? createLogStoreQuery({ baseUrl: logBase, limit: 200 }) : null;
 
-  const firmwareSources = ['kitchen-relay', 'food-scale-relay', 'barcode-relay', 'omr-relay', 'obd-relay', 'fitness'];
+  const firmwareSources = ['kitchen-relay', 'food-scale-relay', 'barcode-relay', 'omr-relay', 'obd-relay', 'fitness', 'pressure-mat-relay'];
   // Only which client is which source, and when it goes: not the whole bus.
   const clientLinks = eventBus ? {
     onClientMessage: (listener) => eventBus.onClientMessage?.(listener),
@@ -66,7 +101,7 @@ export function createFleetStatus({ eventBus, playbackHubContainer, haGateway, d
     return rows.length ? rows : [{ label: 'Heard from', value: 'Nothing since the server started' }];
   };
 
-  const members = [
+  const sources = [
     { id: 'server', name: 'Home server', kind: 'server',
       read: (now) => ({ state: 'online', lastSeenAt: now, detail: `Machine up ${duration(os.uptime() * 1000)}` }),
       info: () => {
@@ -78,10 +113,11 @@ export function createFleetStatus({ eventBus, playbackHubContainer, haGateway, d
           { label: 'System', value: `${os.type()} ${os.release()} (${os.arch()})` },
         ];
       } },
-    { id: 'app', name: 'Dayside Station app', kind: 'app',
+    { id: 'app', name: 'Dayside Station app', kind: 'app', device: 'server', ours: true,
       read: (now) => {
-        const { commit } = build.summary();
-        return { state: 'online', lastSeenAt: now,
+        const { commit, builtAt } = build.summary();
+        return { state: 'online', lastSeenAt: now, bootedAt: startedAt,
+          ...(commit ? { build: { form: 'container', target: 'server', id: commit.slice(0, 10), commit, builtAt } } : {}),
           detail: `Up ${duration(process.uptime() * 1000)}${commit ? ` · ${commit.slice(0, 10)}` : ''}` };
       },
       info: () => {
@@ -96,7 +132,7 @@ export function createFleetStatus({ eventBus, playbackHubContainer, haGateway, d
       },
       // Its warnings and errors; a search looks through everything it logged.
       logs: ({ searching }) => (searching ? '"context.source":backend' : '"context.source":backend AND (level:warn OR level:error)') },
-    { id: 'playback-hub', name: 'Playback hub', kind: 'hub', opens: 'speakers',
+    { id: 'playback-hub', name: 'Playback hub', kind: 'hub', opens: 'speakers', ours: true,
       read: (now) => {
         if (!playbackHubContainer) return { state: 'unknown', detail: 'Not set up' };
         const last = playbackHubContainer.broadcaster.getLastSnapshot();
@@ -116,20 +152,21 @@ export function createFleetStatus({ eventBus, playbackHubContainer, haGateway, d
       },
       logs: '"context.source":"playback-hub"' },
     // Heartbeats at 0.5 Hz while the scale is on, and a 60 s hello once flashed: 5 min is down.
-    { id: 'kitchen-relay', name: 'Kitchen relay', kind: 'relay',
+    { id: 'kitchen-relay', name: 'Kitchen relay', kind: 'relay', ours: true,
       read: firmwareRead({ lastSeen, sources: ['kitchen-relay', 'food-scale-relay', 'barcode-relay'], freshMs: 300_000 }),
       info: firmwareInfo(['kitchen-relay', 'food-scale-relay', 'barcode-relay']),
       logs: '"kitchen-relay" OR "barcode-relay" OR "food-scale"' },
     // Holds its socket with ping and pong and sends frames only when used: the open socket is its liveness.
-    { id: 'omr-relay', name: 'Answer-sheet reader', kind: 'relay',
+    { id: 'omr-relay', name: 'Answer-sheet reader', kind: 'relay', ours: true,
       read: firmwareRead({ lastSeen, sources: ['omr-relay'] }),
       info: firmwareInfo(['omr-relay']),
       logs: '"omr-relay" OR "study-omr" OR "omr"' },
-    { id: 'obd-relay', name: 'Car OBD relay', kind: 'relay', keepalive: false,
+    { id: 'obd-relay', name: 'Car OBD relay', kind: 'relay', keepalive: false, ours: true, sleeps: true,
       read: firmwareRead({ lastSeen, sources: ['obd-relay'], keepalive: false }),
       info: firmwareInfo(['obd-relay']),
       logs: '"obd-relay" OR "obd"' },
-    { id: 'fitness', name: 'Garage sensor bridge', kind: 'bridge', keepalive: false,
+    // The bridge is one service of the garage terminal, not a device of its own.
+    { id: 'fitness', name: 'Garage sensor bridge', kind: 'bridge', keepalive: false, device: 'garage-tv', ours: true,
       read: firmwareRead({ lastSeen, sources: ['fitness'], keepalive: false }),
       info: firmwareInfo(['fitness']),
       logs: '"context.source":satellite' },
@@ -139,7 +176,7 @@ export function createFleetStatus({ eventBus, playbackHubContainer, haGateway, d
   const fleetConfig = readHousehold(dataService, 'hardware/fleet') || {};
   for (const r of Array.isArray(fleetConfig.readers) ? fleetConfig.readers : []) {
     if (!r?.id || !r?.ha_status) continue;
-    members.push({ id: r.id, name: r.name || r.id, kind: r.kind || 'reader',
+    sources.push({ id: r.id, name: r.name || r.id, kind: r.kind || 'reader', ours: true,
       read: async () => {
         if (!haGateway?.getState) return { state: 'unknown', detail: 'Home Assistant is not set up' };
         const s = await haGateway.getState(r.ha_status);
@@ -169,7 +206,7 @@ export function createFleetStatus({ eventBus, playbackHubContainer, haGateway, d
       last = { at: Date.now(), body };
       return body;
     };
-    members.push({ id: b.id, name: b.name || b.id, kind: b.kind || 'relay',
+    sources.push({ id: b.id, name: b.name || b.id, kind: b.kind || 'relay', ours: true,
       read: async (now) => {
         try {
           const body = await ask();
@@ -200,7 +237,7 @@ export function createFleetStatus({ eventBus, playbackHubContainer, haGateway, d
     const screen = readHousehold(dataService, `screens/${panelId}`) || {};
     const every = intervalMs(screen?.refresh?.interval);
     const place = panelId.replace(/-?eink$/, '');
-    members.push({ id: panelId, name: `${title(place)} e-ink panel`, kind: 'display',
+    sources.push({ id: panelId, name: `${title(place)} e-ink panel`, kind: 'display', ours: true, sleeps: true,
       read: (now) => {
         const t = telemetry()[panelId] || {};
         const battery = Number.isFinite(t.batteryPercent) ? `Battery ${t.batteryPercent}%` : '';
@@ -221,6 +258,49 @@ export function createFleetStatus({ eventBus, playbackHubContainer, haGateway, d
       logs: `"${panelId}"` });
   }
 
-  logger?.info?.('fleet.members', { count: members.length, logStore: Boolean(queryLogs) });
-  return new FleetStatusService({ members, queryLogs, scheduler: new NodeApplicationScheduler() });
+  // The step mat: every mat sends under one source name, so only a household's single mat can be told apart.
+  const mats = Object.entries(readHousehold(dataService, 'hardware/pressure-mats/config')?.pressure_mats ?? {});
+  if (mats.length === 1) {
+    const [[matId, mat]] = mats;
+    sources.push({ id: matId, name: mat?.name || 'Step mat', kind: 'relay', ours: true, listed: false,
+      read: firmwareRead({ lastSeen, sources: ['pressure-mat-relay'], freshMs: 300_000 }),
+      info: firmwareInfo(['pressure-mat-relay']), logs: '"pressure-mat-relay"' });
+  }
+
+  // Screens and speakers: the household's own list says which there are.
+  const readDevices = () => readHousehold(dataService, 'hardware/devices')?.devices ?? {};
+  for (const [id, device] of Object.entries(readDevices())) {
+    if (device?.type === 'speaker') {
+      const color = id.replace(/^speaker-/, '');
+      sources.push({ id, name: device.name || id, kind: 'speaker', listed: false, via: 'playback-hub', sleeps: true, keepalive: false,
+        read: () => {
+          const last = playbackHubContainer?.broadcaster.getLastSnapshot();
+          const lane = (last?.devices || []).find((l) => l.color === color);
+          const state = LANE_STATE[lane?.status_code];
+          if (!state) return { state: 'unknown' };
+          return { state, lastSeenAt: state === 'online' ? last.fetchedAt : null, detail: lane.status || '' };
+        } });
+      continue;
+    }
+    if (device?.content_control?.provider === 'phone-inbox' && isPhonePresent) {
+      sources.push({ id: `${id}:app`, device: id, name: device.name || id, kind: device.type, listed: false, ours: true, sleeps: true,
+        read: (now) => (isPhonePresent(id) ? { state: 'online', lastSeenAt: now } : { state: 'unknown' }) });
+    }
+    if (device?.content_control?.provider === 'dayside-android' && readAndroidStatus) {
+      sources.push({ id: `${id}:app`, device: id, name: device.name || id, kind: device.type, listed: false, ours: true,
+        read: androidRead(id, readAndroidStatus) });
+    }
+    if (device?.screen_path || device?.content_control || device?.fleet) {
+      sources.push({ id: `${id}:screen`, device: id, name: device.name || id, kind: device.type, listed: false, keepalive: false,
+        read: () => {
+          const last = readScreen(id);
+          return last ? { state: last.online ? 'online' : 'quiet', lastSeenAt: last.lastSeenAt } : { state: 'unknown' };
+        } });
+    }
+  }
+
+  logger?.info?.('devices.registry.sources', { count: sources.length, logStore: Boolean(queryLogs) });
+  return new DeviceRegistryService({ sources, queryLogs, logger, scheduler: new NodeApplicationScheduler(), readDevices,
+    readBuilds: () => readHousehold(dataService, 'hardware/device-builds')?.targets,
+    store: new YamlDeviceHeardStore({ dataService }) });
 }

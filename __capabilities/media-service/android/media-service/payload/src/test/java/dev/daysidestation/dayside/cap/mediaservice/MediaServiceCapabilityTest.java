@@ -257,6 +257,26 @@ public class MediaServiceCapabilityTest {
     }
 
     /** A place heard here and not yet sent wins over home's: its time is when the phone heard it. */
+    @Test public void aSavedReportOutlivesARefusedSignInAndGoesWhenItIsAccepted() throws Exception {
+        cap.pending().keep(new JSONObject().put("assetId", "plex:77").put("seconds", 40).put("observedAt", 1));
+        for (int status : new int[] { 401, 403, 503 }) {
+            api.logStatus = status;
+            cap.flushPendingNow();
+            assertEquals("kept after " + status, 1, cap.pending().waiting().size());
+        }
+        api.logStatus = 200;
+        cap.flushPendingNow();
+        assertTrue(cap.pending().waiting().isEmpty());
+        assertEquals("plex:77", api.logged.get(0).getString("assetId"));
+    }
+
+    @Test public void aSavedReportHomeWillNeverTakeIsDropped() throws Exception {
+        cap.pending().keep(new JSONObject().put("assetId", "plex:78").put("seconds", 40).put("observedAt", 1));
+        api.logStatus = 400;
+        cap.flushPendingNow();
+        assertTrue(cap.pending().waiting().isEmpty());
+    }
+
     @Test public void anUnsentPlaceCarriesWhenThePhoneHeardIt() throws Exception {
         api.responses.put("play plex:99", "{\"id\":\"plex:99\",\"title\":\"Loose\",\"mediaType\":\"audio\",\"mediaUrl\":\"/s/99\","
                 + "\"duration\":600,\"resume_position\":30,\"resumable\":true,\"lastPlayedAt\":\"2026-11-26T21:15:00-08:00\"}");

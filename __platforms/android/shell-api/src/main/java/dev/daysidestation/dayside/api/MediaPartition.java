@@ -61,6 +61,8 @@ public final class MediaPartition {
     public static boolean matches(String owner) {
         return !partition.isEmpty() && partition.equals(owner) && active();
     }
+    /** The household's one store: a phone with nothing paired (its built-in sign-in, or none), when that is allowed. */
+    public static synchronized boolean shared() { return partition.isEmpty() && active(); }
     public static boolean active() { return System.currentTimeMillis() < expires; }
     public static String suffix() { return partition.isEmpty() ? "" : "_" + partition; }
     public static File files(File root) {

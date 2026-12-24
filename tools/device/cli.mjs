@@ -5,13 +5,13 @@ import { readdirSync } from 'node:fs'
 import { discover, readYaml } from './discover.mjs'
 import { assertBuildTarget, readDevice } from './inventoryReader.mjs'
 import { resolve } from './resolve.mjs'
-import { build, install } from './build.mjs'
+import { build, install, listBuild } from './build.mjs'
 import { platformRecord, registry } from './registry.mjs'
 
 const project = fileURLToPath(new URL('../../', import.meta.url))
 const string = { type: 'string' }
 const options = { root: string, platform: string, source: string, devices: string, android: string, macos: string,
-  adapters: string, scales: string, bundles: string, out: string, digest: string, json: { type: 'boolean' } }
+  adapters: string, scales: string, bundles: string, out: string, digest: string, list: string, json: { type: 'boolean' } }
 
 function bundles(dir) {
   const records = new Map()
@@ -85,7 +85,10 @@ export async function run(argv, io = {}) {
     const out = io.out ?? flags.out
     native = true
     if (command === 'build') {
-      const { digest, modules, target } = await build(m, adapter, out)
+      if (flags.list && !adapter.releaseId) throw new Error('This platform has no release id to list')
+      const artifact = await build(m, adapter, out)
+      if (flags.list) await listBuild(flags.list, artifact, adapter.releaseId(artifact))
+      const { digest, modules, target } = artifact
       json({ digest, modules, target })
     } else if (command === 'logs') {
       for await (const line of adapter.logs(id)) print(line)

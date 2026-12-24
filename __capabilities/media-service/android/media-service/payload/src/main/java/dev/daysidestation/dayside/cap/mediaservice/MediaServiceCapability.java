@@ -964,7 +964,7 @@ public final class MediaServiceCapability implements Capability {
             try {
                 sendAnchor(anchor);
             } catch (MediaApi.Refused refused) {
-                if (refused.status >= 500) return;
+                if (refused.later()) return;
                 anchors().sent(id, block);
                 if (refused.status == 409) anchorsRefused.add(id);
             } catch (Exception stillOffline) {
@@ -2175,8 +2175,8 @@ public final class MediaServiceCapability implements Capability {
                 answered(body, api.log(body));
                 pending().sent(body.optString("assetId"));
             } catch (MediaApi.Refused refused) {
-                // A 4xx is a refusal to keep it: it will never be accepted. A 5xx: later.
-                if (refused.status < 500) { pending().sent(body.optString("assetId")); continue; }
+                // Home's trouble or a sign-in it did not accept: later. Any other 4xx will never be accepted.
+                if (!refused.later()) { pending().sent(body.optString("assetId")); continue; }
                 return false;
             } catch (Exception stillOffline) {
                 return false;
@@ -3175,7 +3175,7 @@ public final class MediaServiceCapability implements Capability {
             } catch (MediaApi.Refused refused) {
                 // 4xx: never accepted (a 404 from a home without the route waits for the update instead).
                 if (refused.status == 404) return false;
-                if (refused.status < 500) { hides().sent(id, op); continue; }
+                if (!refused.later()) { hides().sent(id, op); continue; }
                 return false;
             } catch (Exception offline) {
                 return false;
@@ -3619,8 +3619,8 @@ public final class MediaServiceCapability implements Capability {
                     body.put("sentAt", clock.getAsLong());
                     answered(body, api.log(body));
                 } catch (MediaApi.Refused answered) {
-                    // A server error is a backend that was not there; a 4xx is a refusal to keep.
-                    if (answered.status >= 500) pending().keep(body);
+                    // A server error or a sign-in home did not accept waits; any other 4xx is a refusal to keep.
+                    if (answered.later()) pending().keep(body);
                     throw answered;
                 } catch (java.io.IOException offline) {
                     pending().keep(body);

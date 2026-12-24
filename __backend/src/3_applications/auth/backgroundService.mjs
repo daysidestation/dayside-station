@@ -50,6 +50,7 @@ const services = {
       ]),
     ],
   },
+  'garage-sensors': { name: 'Garage sensors', calls: [['GET /fitness'], ['GET /emulator/input/report-decoders']] },
   'garage-keypad': { name: 'Garage keypad', calls: [['POST /fitness/kiosk_screenshot']] },
 };
 

@@ -27,7 +27,7 @@ const media = {
     'GET /track/chapters/:source{/*splat}', 'GET /track/levels/:source{/*splat}', 'GET /track/lyrics/:source{/*splat}',
     'GET /text/item/:source{/*splat}', 'GET /provenance/:ratingKey', 'GET /provenance/logo/:provider',
     'GET /art/featured', 'GET /art/preset/:key', 'GET /art/ambiance/:profile/featured', 'GET /art/ambiance/:profile/tracks',
-    'GET /canvas/current', 'GET /canvas/image/*splat', 'GET /config/player', 'GET /livestream/:channel', 'GET /livestream/:channel/listen',
+    'GET /canvas/current', 'GET /canvas/image/*splat', 'GET /config/player', 'GET /playback-settings', 'GET /livestream/:channel', 'GET /livestream/:channel/listen',
   ],
   act: ['POST /play/log', 'POST /playback/outcomes', 'POST /item/menu-log', 'POST /list/menu-log', 'POST /stream/release'],
 };
@@ -246,9 +246,15 @@ const school = {
 
 /** Any enrolled screen, whatever its areas: its own controls and the pictures every page uses. */
 const own = {
-  view: ['GET /auth/context', 'GET /screens/:screenId', 'GET /device/:self', 'GET /device/:self/mix', 'GET /device/:self/volume', 'GET /static/art/*splat', 'GET /static/entropy/:icon',
+  // The shutdown status says only whether a screen is locked and until when. A screen that
+  // cannot read it would miss its own lock.
+  view: ['GET /auth/context', 'GET /screens/:screenId', 'GET /device/:self', 'GET /device/:self/mix', 'GET /device/:self/volume',
+    'GET /device/:self/screen/override', 'GET /shutdown/status', 'GET /static/art/*splat', 'GET /static/entropy/:icon',
     'GET /static/equipment/:id', 'GET /static/img/*splat', 'GET /static/users/:id'],
-  act: ['POST /device/:self/friction-ping', 'PUT /device/:self/mix/surface', 'GET /device/:self/volume/:level'],
+  // Its own power and picture. Loading something on a screen comes from elsewhere.
+  act: ['POST /device/:self/friction-ping', 'PUT /device/:self/mix', 'PUT /device/:self/mix/surface', 'GET /device/:self/volume/:level',
+    'GET /device/:self/off', 'GET /device/:self/screen/:state', 'POST /device/:self/session/item-action/:operationId/:action',
+    'POST /system/boot-error'],
 };
 
 const areas = { media, home, fitness, piano, school };

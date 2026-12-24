@@ -105,7 +105,7 @@ def vector(width_dp, viewport, group_attrs, comment, body):
 
 
 def android_files():
-    safe = 33.3 / b.BLUE               # dp per u: the mark's radius stays inside the 36 dp circle launchers keep
+    safe = 33 / b.BLUE                 # dp per u: the mark fills the 33 dp radius circle every launcher mask keeps
     attrs = f'android:translateX="54" android:translateY="54" android:scaleX="{fmt(safe)}" android:scaleY="{fmt(safe)}"'
     earth = "\n".join("        " + half_disc(r, b.GAP, c) for r, c in
                       ((b.BLUE, "#FF8FCDF4"), (b.GREEN, "#FF2F8A4E"), (b.CORE, "#FF1E6B3A")))
@@ -113,8 +113,8 @@ def android_files():
     full = vector(108, 108, attrs,
                   "The Dayside Station mark (sun over a section of earth), flat, from\n"
                   "     __docs/assets/branding/logo-sun-earth-constructed-D.svg, redrawn here as a vector with the same\n"
-                  "     geometry. 1 unit of the mark is 1.332 dp around the centre of the 108 dp adaptive layer: the mark's\n"
-                  "     radius (25 units, 33.3 dp) stays inside the 36 dp circle every launcher mask keeps, and the ground\n"
+                  "     geometry. 1 unit of the mark is 1.32 dp around the centre of the 108 dp adaptive layer: the mark's\n"
+                  "     radius (25 units, 33 dp) fills the 33 dp circle every launcher mask keeps, and the ground\n"
                   "     behind it is transparent. Regenerate with __docs/assets/branding/construction/export_icons.py.",
                   f"        <!-- The earth below the horizon: blue, light green, deep green. -->\n{earth}\n"
                   f"        <!-- The sun above the horizon: rays, then the ring with its hole. -->\n{sun}")

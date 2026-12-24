@@ -9,33 +9,65 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.Test;
 
-/** The mark's outermost point (ray tips, water band) is 231 of its 512 units from the centre. */
+/**
+ * Where the mark lands in each icon, measured from the drawing: the sun's ray tips, the earth's edge, and the outer
+ * group that places them. The drawings come from __docs/assets/branding/construction/export_icons.py.
+ */
 public class MarkGeometryTest {
-    static final double MARK_RADIUS_UNITS = 231;
-    static final Pattern OUTER = Pattern.compile(
-            "<group android:translateX=\"(-?[0-9.]+)\" android:translateY=\"(-?[0-9.]+)\" android:scaleX=\"([0-9.]+)\"");
+    /** Every launcher mask shows at least this circle of the 108 dp layer; anything past it may be cut. */
+    static final double SAFE_RADIUS_DP = 33;
+    static final String NUMBER = "(-?[0-9.]+)";
+    static final Pattern PLACED = Pattern.compile("<group android:translateX=\"" + NUMBER + "\" android:translateY=\""
+            + NUMBER + "\" android:scaleX=\"" + NUMBER + "\" android:scaleY=\"" + NUMBER + "\"");
+    /** A ray's far corner. The rays turn about the centre, so its distance is the sun's radius. */
+    static final Pattern RAY = Pattern.compile("pathData=\"M[0-9.]+,0 L[0-9.]+,0 L" + NUMBER + "," + NUMBER + " ");
+    /** The first arc below the horizon is the earth's outer edge. */
+    static final Pattern EARTH = Pattern.compile("pathData=\"M-[0-9.]+,[0-9.]+ A" + NUMBER + ",");
 
-    static double[] outer(String dir, String file) throws Exception {
-        String xml = new String(Files.readAllBytes(Paths.get(dir, file)), "UTF-8");
-        Matcher m = OUTER.matcher(xml);
-        assertTrue(file + " has an outer group", m.find());
-        return new double[] {Double.parseDouble(m.group(1)), Double.parseDouble(m.group(2)), Double.parseDouble(m.group(3))};
+    /** Edges of the mark in dp from the icon's top left corner. */
+    static final class Mark {
+        final double centreX, centreY, sun, earth;
+
+        Mark(String dir, String file) throws Exception {
+            String xml = new String(Files.readAllBytes(Paths.get(dir, file)), "UTF-8");
+            Matcher placed = find(PLACED, xml, file + " has an outer group");
+            Matcher ray = find(RAY, xml, file + " has rays");
+            Matcher ground = find(EARTH, xml, file + " has an earth");
+            double scale = number(placed, 3);
+            assertEquals(file + " is not stretched", scale, number(placed, 4), 0);
+            centreX = number(placed, 1);
+            centreY = number(placed, 2);
+            sun = Math.hypot(number(ray, 1), number(ray, 2)) * scale;
+            earth = number(ground, 1) * scale;
+        }
+
+        private static Matcher find(Pattern pattern, String xml, String what) {
+            Matcher m = pattern.matcher(xml);
+            assertTrue(what, m.find());
+            return m;
+        }
+
+        private static double number(Matcher m, int group) { return Double.parseDouble(m.group(group)); }
     }
 
-    static void centredWithin(String dir, String file, double canvas, double maxRadiusDp) throws Exception {
-        double[] g = outer(dir, file);
-        double radius = MARK_RADIUS_UNITS * g[2];
-        assertTrue(file + ": radius " + radius + " dp must be under " + maxRadiusDp, radius <= maxRadiusDp);
-        assertEquals(file + " centred (x)", canvas / 2, g[0] + 256 * g[2], 0.05);
-        assertEquals(file + " centred (y)", canvas / 2, g[1] + 256 * g[2], 0.05);
+    @Test public void theLauncherIconStaysInsideTheSafeCircle() throws Exception {
+        for (String file : new String[] {"ic_dayside_mark.xml", "ic_dayside_mark_monochrome.xml"}) {
+            Mark mark = new Mark("src/main/res/drawable", file);
+            assertEquals(file + " centred (x)", 54, mark.centreX, 0);
+            assertEquals(file + " centred (y)", 54, mark.centreY, 0);
+            double radius = Math.max(mark.sun, mark.earth);
+            assertTrue(file + ": radius " + radius + " dp", radius <= SAFE_RADIUS_DP + 1e-9);
+            assertTrue(file + " fills the circle: radius " + radius + " dp", radius > SAFE_RADIUS_DP - 1);
+        }
     }
 
-    /** The adaptive safe circle is 66 dp across; keep 4 dp clear of it. */
-    @Test public void themedMarkStaysInsideTheSafeCircle() throws Exception {
-        centredWithin("src/main/res/drawable", "ic_dayside_mark_monochrome.xml", 108, 29);
-    }
-
-    @Test public void smallIconFillsItsCanvas() throws Exception {
-        centredWithin("../shell-kit/src/main/res/drawable", "ic_dayside_small.xml", 24, 11);
+    /** One tone shows less earth than sun, so this one is centred by its edges, not by its horizon. */
+    @Test public void theSmallIconFillsItsCanvasAndSitsInTheMiddle() throws Exception {
+        Mark mark = new Mark("../shell-kit/src/main/res/drawable", "ic_dayside_small.xml");
+        double top = mark.centreY - mark.sun, bottom = 24 - (mark.centreY + mark.earth);
+        assertEquals("centred (x)", 12, mark.centreX, 0);
+        assertEquals("centred (y)", top, bottom, 0.01);
+        assertEquals("22 dp wide", 22, 2 * mark.sun, 0.01);
+        assertTrue("nothing cut: " + top + " dp above", top >= 1);
     }
 }

@@ -2557,12 +2557,12 @@ and the screen remote.
     album or playlist, or a show with no last episode, plays as a queue; a film as one item. A long press pins it or takes the pin off (`screen-pin`, a
     household favourite scoped to the player; a pinned tile wears a pin).
   - **Other:** the household's own hardware and services, from `GET /api/v1/fleet/status` (the
-    payload's `fleet` op; backend `FleetStatusService`): the home server (uptime), the playback
+    payload's `fleet` op; backend [device registry](../devices/registry.md)): the home server (uptime), the playback
     hub (up while its 3 s status poll succeeds), the kitchen relay (online within 5 min of a
     frame), and the answer-sheet reader, car OBD relay and garage sensor bridge, which send no
     keepalive and so rest at "Last heard 3 h ago" rather than Offline. Each row: its kind's icon,
     its name, Online / Last heard … / Offline · last heard … / Not heard from yet, and a dot in
-    the state's colour. Last-heard is kept in the server's memory, so the pane says since when.
+    the state's colour. The server saves when each was last heard, so a deploy does not forget it.
     Asked when the pane opens and every 20 s while it is shown; the last answer is kept in prefs.
   The icons are Material icons (Apache 2.0) in shell-kit. The list is drawn at once from the last answer
   (prefs `dayside.home`) and refreshed.
@@ -4605,6 +4605,9 @@ removed.
   the phone (`positions.json`, `pending-progress.json`) are written beside and renamed, the
   oldest heard goes first past 200, never one still kept. A play sends waiting reports after
   it starts, one flush at a time, and resumes from an unsent place on this phone.
+  A phone with nothing paired sends them without asking for an owner binding; a paired one
+  asks first. A 401 or 403 keeps a report waiting, since home refused the sign-in and not
+  the report. Any other 4xx drops it.
 - **Kept automatically while you listen** (spec §3.10; `AutoKeeper`, `AutoKeepRules`,
   `KeepStore.autoKeep`). Long items are heard over many sittings, often where the
   connection is worst, so the phone keeps what you are in the middle of:

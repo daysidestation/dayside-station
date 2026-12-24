@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { parse, stringify } from 'yaml'
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 
@@ -45,6 +46,17 @@ export async function build(manifest, adapter, out) {
     await rm(stage, { recursive: true, force: true })
     throw error
   }
+}
+
+// The newest build of each target, in the file Station's device registry reads (hardware/device-builds).
+export async function listBuild(file, artifact, release, now = new Date()) {
+  let list = {}
+  try { list = parse(await readFile(file, 'utf8')) ?? {} } catch (error) { if (error.code !== 'ENOENT') throw error }
+  const { id, platform } = artifact.target
+  list.targets = { ...list.targets, [id]: { form: platform, target: id, id: release, builtAt: now.toISOString() } }
+  const temp = file + '.' + randomUUID()
+  await writeFile(temp, stringify(list), { flag: 'wx' })
+  await rename(temp, file)
 }
 
 export async function install(manifest, adapter, out, digest, action, authorize) {

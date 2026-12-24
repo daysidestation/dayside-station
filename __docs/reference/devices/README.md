@@ -3,6 +3,9 @@
 See [DeviceSnapshot v1](device-snapshot.md) for concurrent activities, access,
 reporting, discovery, clip clocks and the complete schema catalog.
 
+See [Device registry](registry.md) for the list of every device: whether it can be
+heard, which build it runs and how it is doing.
+
 ## Device software
 
 A device record in the installation inventory names a platform and the features
