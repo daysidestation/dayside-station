@@ -28,13 +28,14 @@ beforeEach(() => {
   playLinkOn.mockResolvedValue({ ok: true });
 });
 
-it.each([['Play now on Living Room TV', 'play'], ['Play next', 'playNext'], ['Add to queue', 'add']])('requires device and action before %s', async (label, action) => {
+it.each([['Play now', 'play'], ['Play next', 'playNext'], ['Add to queue', 'add']])('one tap on a screen sends with the chosen action: %s', async (label, action) => {
   mount(shareProposal({ url }));
-  fireEvent.click(await screen.findByText('Living Room TV'));
+  const screenButton = await screen.findByText('Living Room TV');
   expect(screen.queryByText('ghost')).toBeNull();
   expect(playLinkOn).not.toHaveBeenCalled();
   expect(getController).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText(label));
+  fireEvent.click(screen.getByLabelText(label));
+  fireEvent.click(screenButton);
   if (action === 'play') expect(playLinkOn).toHaveBeenCalledWith(url, 'living');
   else {
     expect(getController).toHaveBeenCalledWith('tv');
@@ -42,6 +43,24 @@ it.each([['Play now on Living Room TV', 'play'], ['Play next', 'playNext'], ['Ad
     expect(playLinkOn).not.toHaveBeenCalled();
   }
   await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Living Room TV'));
+});
+
+it('plays on the first tap by default, and can send to a second screen', async () => {
+  fetchShareTargets.mockResolvedValue({ targets: [{ id: 'living', device: 'tv' }, { id: 'office', device: 'office' }] });
+  mount(shareProposal({ url }));
+  fireEvent.click(await screen.findByText('Living Room TV'));
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Sent to Living Room TV'));
+  expect(playLinkOn).toHaveBeenCalledTimes(1);
+});
+
+it('remembers a sent link and lets it be shared again from the history', async () => {
+  localStorage.clear();
+  const onSent = vi.fn();
+  render(<MantineProvider><FleetContext.Provider value={{ devices }}>
+    <PeekContext.Provider value={{ getController }}><ShareContent proposal={shareProposal({ url })} onDraft={onDraft} onSent={onSent} /></PeekContext.Provider>
+  </FleetContext.Provider></MantineProvider>);
+  fireEvent.click(await screen.findByText('Living Room TV'));
+  await waitFor(() => expect(onSent).toHaveBeenCalledWith(expect.objectContaining({ url, screen: 'Living Room TV', action: 'play', title: 'Overture' })));
 });
 
 it('never previews, saves or auto-joins invitations', async () => {
@@ -67,4 +86,17 @@ it('offers an editable journal note for text without sending it to preview', () 
   fireEvent.click(screen.getByText('Journal note'));
   expect(screen.getByText('Journal / Good morning')).toBeTruthy();
   expect(describeShare).not.toHaveBeenCalled();
+});
+
+it('keeps a link share in the address, follows back/forward, and lists recent shares', async () => {
+  localStorage.clear();
+  localStorage.setItem('dayside.share.history', JSON.stringify([{ url: 'https://youtu.be/old', title: 'Old one', screen: 'Living Room TV', action: 'play', at: Date.now() }]));
+  const href = 'http://localhost/share#url=' + encodeURIComponent(url);
+  render(<MantineProvider><MemoryRouter><SharePage takeEntry={() => href} Notes={() => null} /></MemoryRouter></MantineProvider>);
+  await waitFor(() => expect(location.hash).toBe('#url=' + encodeURIComponent(url)));
+  fireEvent.click(await screen.findByLabelText('Share again: Old one'));
+  await waitFor(() => expect(location.hash).toBe('#url=' + encodeURIComponent('https://youtu.be/old')));
+  fireEvent.click(screen.getByText('Clear'));
+  await waitFor(() => expect(location.hash).toBe(''));
+  expect(screen.getByLabelText('Share again: Old one')).toBeTruthy();
 });

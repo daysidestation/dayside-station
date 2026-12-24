@@ -317,8 +317,13 @@ export const sharedScreenAreas = grants => SHARED_SCREEN_AREAS.filter(id => hold
 const holds = (grants, action, area) => grants.some(grant => grant.action === action && grant.scope === 'resource'
   && grant.effect !== 'deny' && grant.resource?.type === 'app' && (area ? grant.resource.id === area : Object.hasOwn(areas, grant.resource.id)));
 
+// A screen's own controls need no second grant: being paired with any area is enough.
 const permits = (grants, { area, kind }) => holds(grants, 'room.view', area)
-  && (kind === 'view' || holds(grants, 'activity.record', area));
+  && (kind === 'view' || area === anyArea || holds(grants, 'activity.record', area));
+
+// A play that names somebody is a piano lesson of theirs, and finishing one pays coins.
+// The screen must then be allowed to act at the piano as well.
+const namesPianoPlayer = { 'POST /play/log': 'piano' };
 
 const personFields = ['userId', 'user_id', 'learnerId', 'toLearnerId', 'learner', 'user', 'username'];
 
@@ -335,7 +340,10 @@ export function sharedScreenMatches({ method, path, screenId, grants, inputs = [
   return rows.filter(row => {
     if (row.method !== method || !permits(grants, row)) return false;
     const match = matcher(row.path, screenId).exec(path);
-    if (!match || !row.picksPerson) return Boolean(match);
+    if (!match) return false;
+    const playerArea = given.length ? namesPianoPlayer[`${row.method} ${row.path}`] : undefined;
+    if (playerArea) return permits(grants, { area: playerArea, kind: row.kind }) && given.every(isPerson);
+    if (!row.picksPerson) return true;
     const inPath = match.groups?.person;
     return [...given, ...(inPath === undefined ? [] : [decoded(inPath)])].every(isPerson);
   });
