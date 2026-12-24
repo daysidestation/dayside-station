@@ -73,3 +73,12 @@ it.each([
   expect(await screen.findByText('Access denied')).toBeTruthy();
   expect(PrivateApp).not.toHaveBeenCalled();
 });
+
+it('says that detailed access control is off instead of refusing the account', () => {
+  render(<MantineProvider><PublicAuthContext.Provider value={{ data: { householdId: 'home' } }}>
+    <AuthGate app="settings" scopedOnly>Private data</AuthGate>
+  </PublicAuthContext.Provider></MantineProvider>);
+  expect(screen.getByText('Detailed access control is turned off')).toBeTruthy();
+  expect(screen.queryByText('Access denied')).toBeNull();
+  expect(screen.queryByText('Private data')).toBeNull();
+});
