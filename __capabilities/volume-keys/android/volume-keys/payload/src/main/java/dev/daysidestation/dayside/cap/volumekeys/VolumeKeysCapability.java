@@ -62,9 +62,7 @@ public final class VolumeKeysCapability implements Capability {
         MainThread.post(() -> core.accessibility().addKeyFilter(k));
         keys = k;
         try {
-            VolumeBeepGuard g = new VolumeBeepGuard(ctx, core.shell());
-            g.start();
-            beepGuard = g;
+            beepGuard = VolumeBeepGuard.start(ctx, core.shell());
         } catch (Throwable t) {
             // As portal-keys did: the keys still work without the guard.
             core.shell().note("PAYLOAD", "Volume beep guard start failed " + t);
