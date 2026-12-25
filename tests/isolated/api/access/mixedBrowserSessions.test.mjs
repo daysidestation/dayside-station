@@ -42,7 +42,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   });
   dataService.household.writeAtomic('auth/access', { schema: 'household-access/v1', revision: 1, grants: foundationGrants() });
   let now = Date.now();
-  let lock = true;
+  let lock = true, owner = 'sam';
   const deviceProofs = {
     hasActiveKey: async (id, needs) => lock && id === 'phone' && needs === 'unlock',
     issueChallenge: ({ subject }) => ({ ok: true, challenge: { id: 'c-' + subject, nonce: 'n', expiresAt: 'soon' } }),
@@ -75,7 +75,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
     app.use('/api/v1', permissionGate({ roles: config.roles, appRoutes: config.app_routes }));
     app.use('/api/v1/auth', createAuthRouter({
       ...signing, scopedAuth: scopedAuth.routes, logger: { info() {} },
-      deviceProofs, deviceOwner: ({ deviceId, token }) => (deviceId === 'phone' && token === 'phone-token' ? 'sam' : null),
+      deviceProofs, deviceOwner: ({ deviceId, token }) => (deviceId === 'phone' && token === 'phone-token' ? owner : null),
       authService: { login: async () => ({ username: 'old', householdId: 'legacy', roles: ['admin'] }) },
     }));
     app.get('/api/v1/admin/private', (req, res) => res.json({ person: req.user.sub }));
@@ -135,6 +135,9 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   await post('logout', {}, unlocked).expect(200);
   await phone(phoneCookie).expect(200, { user: 'sam', renewed: true });
   for (const wrong of [{ device: 'tablet' }, { token: 'nope' }, { proto: 'http' }]) await phone('', wrong).expect(401);
+  owner = 'nobody';
+  await phone().expect(401);
+  owner = 'sam';
   const { claim } = await scopedAuth.accountFactors.issueClaim({ accountId: 'adult', householdId: 'home' });
   async function enrollAndStepUp(claim, weak) {
     const setup = await post('factors/enroll/options', { method: 'totp', claim }).expect(200);
@@ -154,6 +157,8 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   const strong = await enrollAndStepUp(claim, weak);
   expect((await get('auth/me', strong).expect(200)).body.apps).toEqual(['admin', 'settings']);
   await get('admin/private', strong).expect(200, { person: 'sam' });
+  // The phone's next start keeps the stronger session it holds.
+  await phone(strong).expect(200, { user: 'sam', renewed: false });
   await get('admin/private', weak).expect(401);
   await get('admin/private', strong, 'legacy.example').expect(401);
   await get('identity', strong, 'legacy.example').expect(200).expect(({ body }) => expect(body.person).toBeNull());

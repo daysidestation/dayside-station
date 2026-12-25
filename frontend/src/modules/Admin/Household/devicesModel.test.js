@@ -82,3 +82,20 @@ it('lists only the facts a device has given', () => {
   expect(rows).toEqual([{ label: 'Status', value: 'Connected' }, { label: 'Connects through', value: 'Speaker hub' },
     { label: 'Memory', value: '2 KB free' }, { label: 'Wi-Fi', value: 'Strong, -55 dBm' }]);
 });
+
+describe('a kiosk lock', () => {
+  const kiosk = state => device('hall', { lock: { state, text: 'Its app let go.' } });
+  it('needs a look only when it is known to be open or cannot be told', () => {
+    const looks = state => sections([kiosk(state)], { now }).looks.map(row => [row.text, row.note]);
+    expect(looks('not-locked')).toEqual([['isn\'t fully locked', 'Its app let go.']]);
+    expect(looks('cannot-watch')).toHaveLength(1);
+    for (const state of ['locked', 'unknown', 'unlocked-on-purpose', 'not-watched']) expect(looks(state)).toEqual([]);
+  });
+  it('is one of the facts, and absent for anything else', () => {
+    const lock = d => facts(d, {}, now).find(fact => fact.label === 'Lock')?.value;
+    expect(lock(kiosk('not-locked'))).toBe('Not fully locked. Its app let go.');
+    expect(lock(kiosk('locked'))).toBe('Fully locked');
+    expect(lock(kiosk('not-watched'))).toBe('Lock not watched');
+    expect(lock(device('lamp', { lock: null }))).toBeUndefined();
+  });
+});

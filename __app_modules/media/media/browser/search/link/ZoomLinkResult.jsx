@@ -7,6 +7,7 @@ import { useZoomJoin } from '../../meetings/ZoomJoinDialog.jsx';
 import { zoomAvailability } from '../../meetings/zoomApi.js';
 import { linkDestinations } from './linkCandidate.js';
 import { fetchShareTargets } from './shareLinkApi.js';
+import { ZoomAskResult } from './ZoomAskResult.jsx';
 
 // Consume the raw paste before a single-line input removes line boundaries.
 // Capture changes too (autofill, drop, edits) before the picker sees them.
@@ -60,6 +61,8 @@ export function ZoomLinkResult({ url }) {
 
   const rooms = linkDestinations(targets, fleet?.devices, deviceName)
     .filter(room => eligible?.has(room.deviceId));
+  // Nobody signed in, or nothing this person may open directly: a parent can still approve it.
+  if (eligible && !rooms.length) return <ZoomAskResult url={url} />;
   return (
     <>
       <Text fw={600}>Zoom invitation</Text>

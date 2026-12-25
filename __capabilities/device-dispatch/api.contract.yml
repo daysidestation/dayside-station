@@ -511,6 +511,77 @@ operations:
       security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
       requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"behavior":{"type":"string","minLength":1,"description":"tv-off or clear."},"location":{"type":"string"},"deviceId":{"type":"string"},"markerId":{"type":"string"}},"required":["behavior"]},"examples":{"sample":{"value":{"behavior":"tv-off","location":"den","deviceId":"screen-1","markerId":"marker-1"}}}}}}
       responses: {"200":{"description":"The effect ran, or this marker already ran it","content":{"application/json":{"schema":{"anyOf":[{"type":"object","properties":{"ok":{"enum":[true]},"behavior":{"type":"string"},"elapsedMs":{"type":"number"},"result":{}},"required":["ok"],"additionalProperties":false},{"type":"object","properties":{"ok":{"enum":[true]},"deduped":{"enum":[true]}},"required":["ok","deduped"],"additionalProperties":false}]},"examples":{"sample":{"value":{"ok":true,"behavior":"tv-off","elapsedMs":12,"result":{"ok":true}}},"repeat":{"value":{"ok":true,"deduped":true}}}}}},"400":{"description":"The effect is missing or unknown","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"string"},"elapsedMs":{"type":"number"}},"required":["ok","error"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"error":"behavior required"}}}}}},"401":{"description":"Current authenticated caller required, or the location's token is wrong"},"403":{"description":"Current household grant refused, or the caller is not a verified reader or service for this location"},"502":{"description":"The effect failed","content":{"application/json":{"schema":{"type":"object","properties":{"ok":{"enum":[false]},"error":{"type":"string"},"elapsedMs":{"type":"number"}},"required":["ok","error","elapsedMs"],"additionalProperties":false},"examples":{"sample":{"value":{"ok":false,"error":"The screen did not answer","elapsedMs":12}}}}}}}
+  - surfaceId: http.platform
+    channel: http
+    operation: "GET /api/v1/meeting-approvals/screens"
+    variant: ""
+    operationId: meeting-approvals.screens.get
+    action: null
+    access: public
+    reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
+    http:
+      description: "List the screens that can open a meeting and the parents whose phones can approve it."
+      responses: {"200": {"description": "Askable screens", "content": {"application/json": {"schema": {"type": "object", "properties": {"screens": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "parents": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}}, "required": ["id", "name"]}}}, "required": ["id", "label", "parents"]}}}, "required": ["screens"]}, "examples": {"sample": {"value": {"screens": [{"id": "living-room-tv", "label": "Living Room TV", "parents": [{"id": "parent-1", "name": "Pat"}]}]}}}}}}, "503": {"description": "Not available", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "UNAVAILABLE"}}}}}}}
+  - surfaceId: http.platform
+    channel: http
+    operation: "HEAD /api/v1/meeting-approvals/screens"
+    variant: ""
+    operationId: meeting-approvals.screens.head
+    action: null
+    access: public
+    reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
+    http:
+      description: "List the screens that can open a meeting and the parents whose phones can approve it."
+      responses: {"200": {"description": "Askable screens"}, "503": {"description": "Not available"}}
+  - surfaceId: http.platform
+    channel: http
+    operation: "POST /api/v1/meeting-approvals/screens/:deviceId/asks"
+    variant: ""
+    operationId: meeting-approvals.ask.post
+    action: null
+    access: public
+    reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
+    http:
+      description: "Ask one parent, on their own phone, to open one meeting invitation on this screen. The invitation is kept on the server and never shown on the approval card."
+      parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "living-room-tv"}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"approverId": {"type": "string"}, "url": {"type": "string"}}, "required": ["approverId", "url"], "additionalProperties": false}, "examples": {"sample": {"value": {"approverId": "parent-1", "url": "https://example.zoom.us/j/12345678901"}}}}}}
+      responses: {"201": {"description": "The ask is open", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [true]}, "askId": {"type": "string"}, "expiresAt": {"type": "number"}}, "required": ["ok", "askId", "expiresAt"]}, "examples": {"sample": {"value": {"ok": true, "askId": "00000000-0000-4000-8000-000000000000", "expiresAt": 1}}}}}}, "400": {"description": "Not a valid invitation, screen or parent", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "INVALID"}}}}}}, "403": {"description": "That parent has no phone that can approve", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "NO_PHONE"}}}}}}, "409": {"description": "This screen already has an open ask", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "ALREADY_OPEN"}}}}}}, "429": {"description": "This screen was asked a moment ago", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "JUST_ASKED"}}}}}}, "503": {"description": "Not available", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "UNAVAILABLE"}}}}}}}
+  - surfaceId: http.platform
+    channel: http
+    operation: "GET /api/v1/meeting-approvals/screens/:deviceId/asks/:askId"
+    variant: ""
+    operationId: meeting-approvals.ask.get
+    action: null
+    access: public
+    reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
+    http:
+      description: "Where an ask stands. Only the page that made it, and holds its id, learns anything."
+      parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "living-room-tv"}, {"name": "askId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "00000000-0000-4000-8000-000000000000"}]
+      responses: {"200": {"description": "The ask's state", "content": {"application/json": {"schema": {"type": "object", "properties": {"state": {"enum": ["pending", "opening", "launched", "failed", "denied", "expired", "closed"]}, "observedInFront": {"type": "boolean"}, "reason": {"type": "string"}}, "required": ["state"]}, "examples": {"sample": {"value": {"state": "pending"}}}}}}, "400": {"description": "Malformed ids", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "INVALID"}}}}}}, "503": {"description": "Not available", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "UNAVAILABLE"}}}}}}}
+  - surfaceId: http.platform
+    channel: http
+    operation: "HEAD /api/v1/meeting-approvals/screens/:deviceId/asks/:askId"
+    variant: ""
+    operationId: meeting-approvals.ask.head
+    action: null
+    access: public
+    reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
+    http:
+      description: "Where an ask stands."
+      parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "living-room-tv"}, {"name": "askId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "00000000-0000-4000-8000-000000000000"}]
+      responses: {"200": {"description": "The ask's state"}, "400": {"description": "Malformed ids"}, "503": {"description": "Not available"}}
+  - surfaceId: http.platform
+    channel: http
+    operation: "DELETE /api/v1/meeting-approvals/screens/:deviceId/asks/:askId"
+    variant: ""
+    operationId: meeting-approvals.ask.delete
+    action: null
+    access: public
+    reason: "Nobody signed in can ask. The route grants nothing: a valid invitation for a configured screen raises a parent's biometric approval, and only that approval opens the screen."
+    http:
+      description: "Take an ask back before it is answered; the parent's card is dismissed."
+      parameters: [{"name": "deviceId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "living-room-tv"}, {"name": "askId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "00000000-0000-4000-8000-000000000000"}]
+      responses: {"200": {"description": "Whether an open ask was withdrawn", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}, "400": {"description": "Malformed ids", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "INVALID"}}}}}}, "503": {"description": "Not available", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"enum": [false]}, "code": {"type": "string"}}, "required": ["ok", "code"]}, "examples": {"sample": {"value": {"ok": false, "code": "UNAVAILABLE"}}}}}}}
 components:
   schemas:
     OtpOwner:

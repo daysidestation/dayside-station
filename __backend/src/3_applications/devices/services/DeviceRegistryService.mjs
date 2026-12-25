@@ -48,6 +48,7 @@ export class DeviceRegistryService {
   #sources;
   #readDevices;
   #readBuilds;
+  #readLock;
   #store;
   #clock;
   #startedAt;
@@ -60,18 +61,21 @@ export class DeviceRegistryService {
 
   /**
    * @param {{ sources?: object[], readDevices?: () => object, readBuilds?: () => object,
+   *   readLock?: (deviceId: string) => object|null,
    *   store?: { load(): object, save(heard: object): void }, clock?: { now(): number },
    *   queryLogs?: (logsql: string) => Promise<object[]>, logger?: object,
    *   scheduler: { withDeadline(work: Promise<any>, options: object): Promise<any> } }} deps
-   *   `readDevices` answers the household's devices by id; `readBuilds` the newest build by target.
+   *   `readDevices` answers the household's devices by id; `readBuilds` the newest build by target;
+   *   `readLock` what the lock watch last found, null for a device that is no kiosk.
    *   `scheduler` is the IApplicationScheduler that bounds each read.
    */
-  constructor({ sources = [], readDevices = () => ({}), readBuilds = () => ({}), store = null, clock = Date,
+  constructor({ sources = [], readDevices = () => ({}), readBuilds = () => ({}), readLock = () => null, store = null, clock = Date,
     queryLogs = null, scheduler, logger = null } = {}) {
     if (!scheduler?.withDeadline) throw new TypeError('DeviceRegistryService requires scheduler');
     this.#sources = sources;
     this.#readDevices = readDevices;
     this.#readBuilds = readBuilds;
+    this.#readLock = readLock;
     this.#store = store;
     this.#clock = clock;
     this.#startedAt = clock.now();
@@ -144,6 +148,7 @@ export class DeviceRegistryService {
       usedAt: [...new Set(heard.flatMap(({ reading }) => reading.used))].sort((a, b) => a - b).map((slot) => iso(slot * USE_SLOT_MS)),
       bootedAt: said.find(({ reading }) => reading.bootedAt)?.reading.bootedAt ?? null,
       vitals: Object.assign({}, ...said.map(({ reading }) => reading.vitals).reverse()),
+      lock: this.#readLock(id),
       sources: heard.map(({ source }) => source.id),
     };
   }

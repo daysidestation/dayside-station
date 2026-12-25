@@ -18,7 +18,9 @@ async function setup() {
   const answer = async () => support;
   const scopedAuth = {
     enabledFor: req => req.get('X-Older-Household') === undefined, boundFor: () => true, now: () => 1000, signingConfig: () => ({ secret: 'sample-signing-key', issuer: 'sample', algorithm: 'HS256' }),
-    publicContext: () => context, appsFor: async () => ({ apps: ['school'], stepUpApps: [], policyRevision: 1 }), sessionPolicy: () => ({ offlineGraceMs: null }), enrollment,
+    publicContext: () => context,
+    // One phone that somebody owns, with its own token.
+    appsFor: async () => ({ apps: ['school'], stepUpApps: [], policyRevision: 1 }), sessionPolicy: () => ({ offlineGraceMs: null }), enrollment,
     support: { request: answer, approve: answer, count: answer },
     accountFactors: { begin: vi.fn(async () => ({ ceremonyId: 'sample' })), finish: vi.fn(async ({ purpose }) => purpose === 'enroll' ? {} : { ...user, credentialRevision: 1, authMethod: 'passkey', factorRevision: 1 }) },
     // Managing other people's sessions and invitations stays with the decision service.
@@ -51,6 +53,7 @@ it('lists every sign-in route, and signing in needs no permission', async () => 
     await allowed(null, 'post', base + path, { build: send({ ...login, password: 'wrong' }), status: 401 });
   }
   expect(f.sessionStore.create).not.toHaveBeenCalled();
+  expect(f.sessionStore.create).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'member', authMethod: 'device' }));
   const signedIn = await allowed(null, 'post', base + '/session', { build: send(login), status: 204 });
   expect(signedIn.headers['set-cookie'][0]).toContain('HttpOnly');
   await allowed(null, 'post', base + '/token', { build: send(login) });
