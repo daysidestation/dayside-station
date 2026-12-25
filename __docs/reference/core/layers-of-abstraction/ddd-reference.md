@@ -111,6 +111,7 @@ deliberately wrong adapter. Ports with a contract today:
 | Port | Owner | Adapters under the contract |
 |---|---|---|
 | `INoteRepository` | Notes | files, Joplin Data API, in memory (with and without notebooks) |
+| `IProductLookup` | Health | Open Food Facts, Nutritionix, in memory |
 
 Legacy waivers tied to physical paths (including API `utils/internalError` and
 admin storage paths) are not automatically granted at new owner paths. This
