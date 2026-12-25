@@ -194,8 +194,7 @@ it('lets a child pick a name at the piano and at school, but only someone of thi
   await call('put', '/piano/users/pat/preferences', own).send({ userId: 'stranger' }).expect(403);
   // What children may do, and who decides it, stays with a parent or teacher.
   await call('put', '/piano/users/pat/program-assignments', own).expect(403);
-  for (const path of ['/school/teacher/today', '/school/teacher/day?learnerId=pat', '/economy/users/pat/wallet',
-    '/economy/users/pat/bank']) await call('get', path).expect(403);
+  for (const path of ['/school/teacher/today', '/school/teacher/day?learnerId=pat', '/economy/users/pat/wallet']) await call('get', path).expect(403);
   // The wall board has its own reads for the little it draws.
   for (const path of ['/school/status-board/day', '/school/status-board/coins']) {
     await call('get', path + '?learnerId=pat').expect(200);
@@ -206,6 +205,20 @@ it('lets a child pick a name at the piano and at school, but only someone of thi
   await call('get', '/piano/users/pat/progress').expect(200);
   await call('put', '/piano/users/pat/preferences', own).expect(403);
   await call('get', '/school/report?learnerId=pat').expect(403);
+});
+
+it('opens a child\'s bank page at school only, for people of this household, and spends nothing', async () => {
+  const at = area => { current = { ...current, grants: [grant('room.view', area), grant('activity.record', area)] }; };
+  at('school');
+  await call('get', '/economy/users/patrick/bank').expect(200);
+  for (const id of ['gone', 'stranger']) await call('get', `/economy/users/${id}/bank`).expect(403);
+  await call('get', '/economy/users/patrick/wallet').expect(403);
+  for (const area of ['home', 'media', 'piano', 'fitness']) {
+    at(area);
+    await call('get', '/economy/users/patrick/bank').expect(403);
+  }
+  expect(sharedScreenOperations().filter(row => row.path.startsWith('/economy/')).map(row => `${row.method} ${row.path}`))
+    .toEqual(['GET /economy/users/:userId/bank']);
 });
 
 it('plays console games, for people of this household and as itself', async () => {
@@ -284,6 +297,8 @@ it('lists only operations that have a permission, and none that are personal or 
     if (operation === 'POST /api/v1/system/boot-error') continue;
     // Whose saves a game has, so a player can pick theirs. For people it stays with an administrator.
     if (operation === 'GET /api/v1/emulator/saves/:system/:gameId') continue;
+    // The owner opened a child's bank page on the school screen (2026-12-25). It only reads.
+    if (operation === 'GET /api/v1/economy/users/:userId/bank') continue;
     expect(policy.id, operation).not.toMatch(/^(finance|economy|health|life|lifelog|triage|feed|notes|journalist|admin|access|installation(?!\.(?:config|shutdown)\.read)|agents|nutrition)\b/);
     expect(policy.id, operation).not.toMatch(/teacher|\.manage\./);
   }

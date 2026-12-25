@@ -6,7 +6,7 @@
  * own device id, so a screen can never name another device.
  *
  * Every entry is a reviewed operation. Leave out anything about one person's
- * money, health, life history or messages, and anything that administers the
+ * money (a child's coin bank on the school screen is the one exception), health, life history or messages, and anything that administers the
  * household. __docs/reference/iam/shared-screens.md
  */
 const media = {
@@ -177,6 +177,8 @@ const school = {
     'GET /school/word-ladder/test/words', 'GET /school/word-ladder/words',
     'GET /school/lifecycle/learners/:learnerId/completion', 'GET /school/lifecycle/learners/:learnerId/piano-lesson-gate',
     'GET /earnings/gems', 'GET /earnings/preview', 'GET /earnings/preview/:learnerId', 'GET /earnings/rules',
+    // The child's own bank page. Owner's decision, 2026-12-25. Reading only: nothing here spends.
+    'GET /economy/users/:userId/bank',
     'GET /state-gates', 'GET /books/resolve', 'GET /books/:isbn13/cover', 'GET /learning/images/:id',
     'GET /learning/images/voice/:id', 'GET /donow/portal/pending-launch', 'GET /household/roster',
   ],

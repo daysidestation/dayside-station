@@ -100,13 +100,18 @@ A route that is not listed is refused.
 Videos, artwork and photos also play for a screen with the `media` area. See
 [playback rules](content-limits.md#playback-rules).
 
-**Never listed:** money and wallets, health and weight, life history, messages,
+**Never listed:** money and wallets (except the school bank page below), health and weight, life history, messages,
 administration, and other devices. A person signs in for those.
 
 At the piano and at school a child picks a name and nobody signs in, so anyone at that
 screen can open any child's work there. The name must belong to an active member of this
 household, or be `guest`. Program assignments, game settings, the school calendar, filed report
-cards, teacher tools, and the wallet and bank still need a person to sign in.
+cards, teacher tools, and the wallet still need a person to sign in.
+
+A school screen also opens the picked child's bank page and end-of-day debrief with nobody
+signed in. The bank is `GET /economy/users/:userId/bank`: balances, coin history and prices.
+It cannot spend, earn or correct coins. Anyone at that screen can read any child's coin
+history. A screen without the `school` area cannot read it.
 
 The school board on the wall has two reads of its own. `GET /school/status-board/day` gives
 which lessons are done, never a score or a teacher's note. `GET /school/status-board/coins`
