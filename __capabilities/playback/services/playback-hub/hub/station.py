@@ -49,9 +49,10 @@ class Station:
             return None
         return (name.strip().capitalize(), value.strip()) if separator else None
 
-    def _open(self, url, method, timeout):
+    def _open(self, url, method, timeout, body=None):
         key = self._key(url)
-        req = request.Request(url, method=method, headers=dict([key]) if key else {})
+        headers = dict([key] if key else [], **({'Content-type': 'application/json'} if body else {}))
+        req = request.Request(url, data=body, method=method, headers=headers)
         return request.build_opener(_Redirects(key[0] if key else None)).open(req, timeout=timeout)
 
     def _each_address(self, url, use):
@@ -82,6 +83,18 @@ class Station:
                 self._copy(response, parts.append, seconds)
             return json.loads(b''.join(parts))
         return self._each_address(url, use)
+
+    def post(self, url, value, seconds=10):
+        """Send a value. Never tried at the second address: the first may have acted on it."""
+        try:
+            with self._open(url, 'POST', seconds, json.dumps(value).encode()) as response:
+                response.read()
+                return True
+        except error.HTTPError as problem:
+            problem.close()
+        except (OSError, ValueError, HTTPException):
+            pass
+        return False
 
     def queue(self, url):
         answer = self.json(url)

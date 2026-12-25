@@ -85,6 +85,7 @@ class Player:
         self.folder, self.who, self._log, self._wait = Path(folder), who, log, wait
         self.remote = Remote(self.folder / 'mpv-socket')
         self._process = None
+        self.session = {}  # saved with the place, for a speaker whose sessions end
         self._list = threading.RLock()  # changing the list takes several steps
 
     @property
@@ -143,8 +144,13 @@ class Player:
             return self._process.poll() is not None
         return not _alive(pid)
 
-    def launch(self, output, volume, track=0, position='0', *, loop=None, scripts=(), media_buttons=False):
-        """Start playing playlist.m3u. Returns 0 when it stays up, else how it ended.
+    def launch(self, *plan, **options):
+        """Start playing and wait until it is under way. See spawn and settle."""
+        self.spawn(*plan, **options)
+        return self.settle()
+
+    def spawn(self, output, volume, track=0, position='0', *, loop=None, scripts=(), media_buttons=False):
+        """Start playing playlist.m3u.
 
         `loop` overrides the speaker's own repeat mode.
         """
@@ -165,15 +171,19 @@ class Player:
                 stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT)
         self._pid_file.write_text(f'{self._process.pid}\n')
         self._log(self.who, 'mpv.start', pid=self._process.pid, resume_track=track, resume_pos=position)
+
+    def settle(self):
+        """Returns 0 when it stays up, else how it ended."""
         process = self._process
         try:
             status = process.wait(self.SETTLE)
         except subprocess.TimeoutExpired:
-            return self._settle()
-        self._forget()
+            return self._under_way()
+        if self._process is process:
+            self._forget()
         return status or -1  # ending at once is a failure even when it says all was well
 
-    def _settle(self):
+    def _under_way(self):
         if not self._until((self.folder / 'mpv-socket').is_socket, 8):
             self._log(self.who, 'mpv.socket_timeout')
             return 0
@@ -217,7 +227,7 @@ class Player:
 
     # The place in the list
 
-    def save_place(self, extra=None):
+    def save_place(self):
         """Remember the track and position. A player that has not opened its track yet has none,
         and saving a zero then would lose the real place."""
         track, position = self.remote.get('playlist-pos'), self.remote.position()
@@ -226,7 +236,7 @@ class Player:
         place = {'track': track, 'position': position}
         if identity := self.remote.track():
             place['track_id'] = identity
-        write_json(self.folder / 'state.json', {**(extra or {}), **place})
+        write_json(self.folder / 'state.json', {**self.session, **place})
         return True
 
     def _release_start(self):
@@ -234,6 +244,26 @@ class Player:
         begin at the resumed track's place. Cleared before that track is open, the resume is lost."""
         self._until(lambda: self.remote.position() is not None, 5)
         self.remote.set('start', 'none')
+
+    def seek(self, track, seconds, wanted=lambda: True):
+        """Go to a place in a track once that track is open. False when it never was."""
+        def ready():
+            return not wanted() or self.remote.track() == track and self.remote.position() is not None
+        return self._until(ready, 15) and wanted() and self.remote.do('seek', seconds, 'absolute')
+
+    def set_repeat(self, mode):
+        """Keep a repeat mode for this speaker, and use it now if it is playing. None forgets it."""
+        path = self.folder / '.repeat'
+        if mode is None:
+            path.unlink(missing_ok=True)
+        else:
+            temporary = self.folder / '.repeat.tmp'
+            temporary.write_text(mode + '\n')
+            temporary.replace(path)
+        if not self.pid:
+            return True
+        values = resume.REPEAT[mode or 'all']
+        return all([self.remote.set(name, value) for name, value in zip(('loop-file', 'loop-playlist', 'keep-open'), values)])
 
     # The list
 

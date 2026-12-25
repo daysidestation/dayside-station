@@ -21,7 +21,7 @@ beforeAll(async () => {
 afterAll(() => rm(root, { recursive: true, force: true }));
 beforeEach(() => {
   bucket = memoryBucket();
-  destination = createR2Destination({ origin, store: bucket.store, reviewPublicKey: fixture.trustRoot.reviewPublicKey });
+  destination = createR2Destination({ origin, store: bucket.store, reviewPublicKey: fixture.trustRoot.reviewPublicKey, pause: async () => {} });
   clock = 0;
   answer = createDownloads({ now: () => clock });
 });
@@ -103,6 +103,19 @@ it('keeps the files if the commit took effect and its reply was lost', async () 
   expect(await destination.read(film)).toEqual(release.files.get(film));
 });
 
+it('goes on after a lost connection, and still removes the file whose reply was lost', async () => {
+  await destination.advanceReview(release.reviewBundle);
+  const before = new Map(bucket.objects);
+  const { put } = bucket.store;
+  let lost = 2;
+  bucket.store.put = async (...values) => { const done = await put(...values); if (lost-- > 0) throw new Error('no reply'); return done; };
+  const stage = await destination.beginStage();
+  await stage.putIfAbsent(film, release.files.get(film));
+  expect(await stage.read(film)).toEqual(release.files.get(film));
+  await stage.discard();
+  expect(bucket.objects).toEqual(before);
+});
+
 it('stops the download of what a later review withdraws, and never goes back to an older review', async () => {
   expect(await publish()).toBe(true);
   expect((await ask(film)).status).toBe(200);
@@ -134,7 +147,7 @@ it('never reads the bucket more than twice for a request, and not at all for one
 it('tells the bucket what a write replaces, and calls only a refused condition a lost race', async () => {
   const sent = [];
   let status = 200;
-  const store = createR2Store({ endpoint: 'https://account.example.net', bucket: 'b', accessKeyId: 'id', secretAccessKey: 'secret',
+  const store = createR2Store({ endpoint: 'https://account.example.net', bucket: 'b', accessKeyId: 'id', secretAccessKey: 'secret', pause: async () => {},
     fetch: async (url, options) => { sent.push({ url, ...options }); return new Response(null, { status, headers: { ETag: '"tag"' } }); } });
   expect(await store.put('blobs/a', Buffer.from('x'), null)).toBe(true);
   expect(await store.put('index.json', Buffer.from('x'), '"tag"')).toBe(true);
@@ -147,6 +160,12 @@ it('tells the bucket what a write replaces, and calls only a refused condition a
   status = 404;
   expect(await store.get('none')).toBeNull();
   status = 500;
+  sent.length = 0;
   await expect(store.put('index.json', Buffer.from('x'), '"tag"')).rejects.toThrow('500');
+  expect(sent).toHaveLength(1);
   await expect(store.get('index.json')).rejects.toThrow('500');
+  expect(sent).toHaveLength(6);
+  status = 403;
+  await expect(store.get('index.json')).rejects.toThrow('403');
+  expect(sent).toHaveLength(7);
 });
