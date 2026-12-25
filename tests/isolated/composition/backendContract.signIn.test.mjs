@@ -53,7 +53,6 @@ it('lists every sign-in route, and signing in needs no permission', async () => 
     await allowed(null, 'post', base + path, { build: send({ ...login, password: 'wrong' }), status: 401 });
   }
   expect(f.sessionStore.create).not.toHaveBeenCalled();
-  expect(f.sessionStore.create).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'member', authMethod: 'device' }));
   const signedIn = await allowed(null, 'post', base + '/session', { build: send(login), status: 204 });
   expect(signedIn.headers['set-cookie'][0]).toContain('HttpOnly');
   await allowed(null, 'post', base + '/token', { build: send(login) });
@@ -78,6 +77,7 @@ it('lists every sign-in route, and signing in needs no permission', async () => 
   const phone = token => request => request.set({ 'X-Dayside-Device': 'fleet:phone', Authorization: 'Bearer ' + token, 'X-Forwarded-Proto': 'https' });
   await allowed(null, 'post', base + '/device-session', { build: phone('wrong'), status: 401 });
   await allowed(null, 'post', base + '/device-session', { build: phone('phone-token') });
+  expect(f.sessionStore.create).toHaveBeenLastCalledWith(expect.objectContaining({ authMethod: 'device', deviceId: 'phone' }));
   // Only a session on a phone can be unlocked by its lock.
   await allowed(null, 'post', base + '/device-unlock', { build: send({}), status: 401 });
   await allowed('member', 'post', base + '/device-unlock', { build: send({}), status: 409 });
