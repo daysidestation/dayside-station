@@ -25,10 +25,11 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Device trust on the phone: two Android Keystore keys, enrolled with the backend
+ * Device trust on the phone: three Android Keystore keys, enrolled with the backend
  * (KeyEnrollment) and confirmed there by the owner, and IdentityConfirmation over them
  * (Signer) for the other capabilities: the push link signs its hello with the device key;
- * approvals and stickers will ask for the biometric key.
+ * approvals and stickers ask for the biometric key; the page asks for the unlock key to open
+ * Admin.
  *
  * At start, and every 30 minutes while a key waits for the owner, it asks home what it
  * thinks of each key and enrolls a new one where home has none, revoked it, or a new
@@ -80,7 +81,7 @@ public final class BiometricCapability implements Capability {
         KeyState s = state;
         if (s == null) return out;
         try {
-            for (String purpose : new String[] { KeyState.DEVICE, KeyState.BIOMETRIC }) {
+            for (String purpose : new String[] { KeyState.DEVICE, KeyState.BIOMETRIC, KeyState.UNLOCK }) {
                 KeyState.Entry e = s.get(purpose);
                 if (e != null) out.put(new JSONObject().put("purpose", purpose).put("keyId", e.keyId).put("status", e.status));
             }
@@ -116,7 +117,7 @@ public final class BiometricCapability implements Capability {
         enrollment = new KeyEnrollment(http, backend::url, () -> fleetId(backend), this::inboxToken, keys, state,
                 line -> core.shell().note(NOTE, line), () -> UUID.randomUUID().toString().substring(0, 6));
         signer = new Signer(keys, state, platform, prompt, this::after,
-                () -> submit(() -> enrollment.enroll(KeyState.BIOMETRIC, Keys.BIOMETRIC_ALIAS, true)),
+                strength -> submit(() -> enrollment.enroll(Signer.purpose(strength), Signer.alias(strength), Signer.asks(strength))),
                 () -> SpecialPermissions.switchedOn(core.settings(), SWITCH),
                 line -> core.shell().note(NOTE, line));
         core.services().provide(IdentityConfirmation.class, signer);
@@ -137,11 +138,12 @@ public final class BiometricCapability implements Capability {
             core.shell().note(NOTE, "no backend address: keys not enrolled");
             return;
         }
-        enrollment.run(platform.strongBiometric() == Signer.Platform.READY);
-        KeyState.Entry device = state.get(KeyState.DEVICE);
-        KeyState.Entry bio = state.get(KeyState.BIOMETRIC);
-        boolean waiting = (device == null || !"active".equals(device.status))
-                || (bio != null && !"active".equals(bio.status));
+        enrollment.run(platform.strongBiometric() == Signer.Platform.READY, platform.screenLock() == Signer.Platform.READY);
+        boolean waiting = state.get(KeyState.DEVICE) == null;
+        for (String purpose : new String[] { KeyState.DEVICE, KeyState.BIOMETRIC, KeyState.UNLOCK }) {
+            KeyState.Entry e = state.get(purpose);
+            waiting |= e != null && !"active".equals(e.status);
+        }
         if (waiting) after(REFRESH_MS, () -> submit(this::refresh));
     }
 
@@ -171,7 +173,7 @@ public final class BiometricCapability implements Capability {
         JSONObject out = Replies.ok();
         if (signer == null) return out.put("running", false);
         for (IdentityConfirmation.Strength s : IdentityConfirmation.Strength.values()) {
-            KeyState.Entry e = state.get(s == IdentityConfirmation.Strength.DEVICE ? KeyState.DEVICE : KeyState.BIOMETRIC);
+            KeyState.Entry e = state.get(Signer.purpose(s));
             out.put(s.name().toLowerCase(java.util.Locale.ROOT), new JSONObject()
                     .put("keyId", e == null ? JSONObject.NULL : e.keyId)
                     .put("status", e == null ? JSONObject.NULL : e.status)

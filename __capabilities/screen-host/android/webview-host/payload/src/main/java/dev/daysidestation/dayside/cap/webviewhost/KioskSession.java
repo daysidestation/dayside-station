@@ -143,6 +143,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     /** Opens a page, the first one signed in as the device's owner. Main thread only. */
     private final OwnerPages ownerPages;
 
+    private final OwnerConfirm ownerConfirm;
+
     KioskSession(CoreContext core) { this(core, System::currentTimeMillis); }
 
     /** The clock is for webview.homeButton's debounce; tests pass their own. */
@@ -155,6 +157,15 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
             @Override public void openIntended() { if (web != null && !errorPage) web.loadUrl(intendedUrl); }
             @Override public void reload() { if (web != null && !errorPage) web.reload(); }
             @Override public void note(String message) { KioskSession.this.note(message); }
+        });
+        this.ownerConfirm = new OwnerConfirm(() -> WebViewHostCapability.householdId(core), () -> core.services().find(
+                dev.daysidestation.dayside.core.spi.IdentityConfirmation.class),
+                dev.daysidestation.dayside.core.ProofStatement::signedAtNow, new OwnerConfirm.Page() {
+            @Override public boolean ready() {
+                return visibleKioskPage() && Boolean.FALSE.equals(lifecycleFacts().keyguardLocked);
+            }
+            @Override public boolean showing(String token) { return tokens.currentTopFrame(token); }
+            @Override public void answer(JSONObject detail) { emit("confirmed", detail); }
         });
     }
 
@@ -1010,7 +1021,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     };
 
     private String shim() {
-        return BridgeScript.shim(sessionKey, core.payloadVersion(), core.deviceId(), WebViewHostCapability.pinMediaOffered(core));
+        return BridgeScript.shim(sessionKey, core.payloadVersion(), core.deviceId(), WebViewHostCapability.pinMediaOffered(core),
+                WebViewHostCapability.confirmOwnerOffered(core));
     }
 
     private void destroyWebView() {
@@ -1539,6 +1551,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
             VolumeControl volume = core.services().find(VolumeControl.class);
             return volume == null ? "{}" : volume.read(stream).toString();
         }
+
+        @Override public boolean confirmOwner(String token, String json) { return ownerConfirm.ask(token, json); }
 
         @Override public boolean canPinMedia() {
             MediaPinner pinner = core.services().find(MediaPinner.class);

@@ -75,6 +75,17 @@ public final class WebViewHostCapability implements Capability {
         return core.services().find(dev.daysidestation.dayside.core.spi.MediaPinner.class) != null;
     }
 
+    /** This device's name in the household's devices.yml: X-Dayside-Device without "fleet:". */
+    static String householdId(CoreContext core) {
+        String header = dev.daysidestation.dayside.core.backend.Backend.from(core).deviceHeader();
+        return header.substring(header.indexOf(':') + 1);
+    }
+
+    /** Whether a page can ask this device's owner to confirm: only a build that lists `biometric`. */
+    static boolean confirmOwnerOffered(CoreContext core) {
+        return core.services().find(dev.daysidestation.dayside.core.spi.IdentityConfirmation.class) != null;
+    }
+
     @Override public void register(CoreContext core) {
         this.core = core;
         this.session = new KioskSession(core);

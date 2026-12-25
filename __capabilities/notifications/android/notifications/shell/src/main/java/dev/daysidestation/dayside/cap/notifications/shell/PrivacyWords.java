@@ -76,6 +76,7 @@ final class PrivacyWords {
     static String keyPurpose(String purpose) {
         if ("device".equals(purpose)) return "Device key";
         if ("biometric".equals(purpose)) return "Fingerprint key";
+        if ("unlock".equals(purpose)) return "Admin unlock key";
         return "Key";
     }
 

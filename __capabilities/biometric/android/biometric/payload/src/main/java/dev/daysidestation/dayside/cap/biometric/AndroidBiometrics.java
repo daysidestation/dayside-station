@@ -21,8 +21,10 @@ final class AndroidBiometrics implements Keys, Signer.Platform, Signer.Prompt {
 
     @Override public boolean exists(String alias) { return KeystoreKeys.exists(alias); }
 
-    @Override public Generated generate(String alias, boolean biometric, byte[] challenge) throws Exception {
-        KeystoreKeys.Made made = KeystoreKeys.generate(alias, biometric, challenge);
+    @Override public Generated generate(String alias, Asks asks, byte[] challenge) throws Exception {
+        KeystoreKeys.Made made = asks == Asks.FINGER_OR_SCREEN_LOCK
+                ? KeystoreKeys.generateUnlock(alias, challenge)
+                : KeystoreKeys.generate(alias, asks == Asks.FINGER, challenge);
         List<byte[]> chain = made.chain;
         return new Generated(made.publicKeySpki, chain);
     }
@@ -41,6 +43,17 @@ final class AndroidBiometrics implements Keys, Signer.Platform, Signer.Prompt {
         if (answer == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS) return READY;
         if (answer == android.hardware.biometrics.BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) return NONE_ENROLLED;
         return NO_HARDWARE;
+    }
+
+    @Override public int screenLock() {
+        try {
+            if (!KeystoreKeys.unlockSupported()) return NO_HARDWARE;
+        } catch (LinkageError olderShell) {
+            // The installed app was built before the unlock key; it needs an app update.
+            return NO_HARDWARE;
+        }
+        android.app.KeyguardManager lock = context.getSystemService(android.app.KeyguardManager.class);
+        return lock != null && lock.isDeviceSecure() ? READY : NONE_ENROLLED;
     }
 
     @Override public boolean start(String id) {
