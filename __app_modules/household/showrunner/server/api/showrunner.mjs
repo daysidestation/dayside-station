@@ -17,7 +17,6 @@
  */
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
-import { ShowrunnerNotFound } from '../application/ShowrunnerService.mjs';
 
 const ACTIONS = ['rest', 'title', 'background', 'black', 'pause', 'play', 'volume', 'up', 'down', 'left', 'right', 'select', 'back'];
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 300;
@@ -42,7 +41,7 @@ export function createShowrunnerRouter({ service, callerOf }) {
 
   const answer = (work) => asyncHandler(async (req, res) => {
     try { return res.json(await work(req)); } catch (error) {
-      if (error instanceof ShowrunnerNotFound) return res.status(404).json({ error: error.message });
+      if (error?.code === 'showrunner_not_found') return res.status(404).json({ error: error.message });
       throw error;
     }
   });

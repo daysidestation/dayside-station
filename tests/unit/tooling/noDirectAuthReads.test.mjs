@@ -33,6 +33,11 @@ const EXCLUDED = [
   /^__backend\/src\/0_system\/boot\/emptyInstall\.mjs$/,
   // These write the credentials of an invented household in a temporary folder.
   /^scripts\/(access\/preflight|harness)\//,
+  // These seed and retake the data folder of the invented demo household. Its credentials are
+  // made up (`demo-<name>`), and the retake only asks whether the sign-in files are there.
+  /^tools\/config\/demo\//,
+  // A list of host names nobody may claim; one of them is the word "auth". It opens no file.
+  /^__capabilities\/connectivity\/services\/names\/NameService\.mjs$/,
   /^__docs\//,
   /\.md$/,
   /^\.superpowers\//,

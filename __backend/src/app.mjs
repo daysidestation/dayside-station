@@ -611,6 +611,8 @@ import { ContentExpression } from "../../__capabilities/content-catalog/server/d
 import { YamlDayLogDatastore } from '#adapters/persistence/yaml/YamlDayLogDatastore.mjs';
 import { YamlConfigFileStore } from '#adapters/persistence/yaml/YamlConfigFileStore.mjs';
 import { YamlAdminConfigStore } from '#adapters/persistence/yaml/YamlAdminConfigStore.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
+import * as backgroundServicePolicy from '#apps/auth/backgroundService.mjs';
 
 const __dirname = path.dirname(new URL(import.meta.url).pathname);
 
@@ -1012,11 +1014,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       };
       next();
     }));
-    app.use('/api/v1', serviceAccess({
+    app.use('/api/v1', serviceAccess({ backgroundService: backgroundServicePolicy,
       registry: workloads, scopedAuth: scopedAuthRuntime, installationHousehold: configService.getDefaultHouseholdId(),
       facts: serviceFacts({ configService }), appRoutes: authConfig?.app_routes,
     }));
-    app.use('/api/v1', roomAccess({
+    app.use('/api/v1', roomAccess({ sharedScreen: sharedScreenPolicy,
       activitySeats: createRoomActivities({ runtime: scopedAuthRuntime, dataService, dataDir: configService.getDataDir(), clock: installationClock.epoch }),
       registry: workloads, scopedAuth: scopedAuthRuntime,
       installationHousehold: configService.getDefaultHouseholdId(), appRoutes: authConfig?.app_routes,
@@ -6027,7 +6029,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
 
   if (workloads || pairAhead) {
-    v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads ?? pairAhead.registry, {
+    v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads ?? pairAhead.registry, { sharedScreen: sharedScreenPolicy,
       ...(pairAhead && { ahead: true, identify: pairAhead.identify }),
       screensFor: hid => pairableScreens(configService.getHouseholdDevices(hid)), logger: rootLogger.child({ module: 'workloads' }),
     }));

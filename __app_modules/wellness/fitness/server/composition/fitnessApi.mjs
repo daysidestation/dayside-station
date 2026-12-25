@@ -1,6 +1,7 @@
 import { FitnessTransportIncidentService } from '../application/services/FitnessTransportIncidentService.mjs';
 import moment from 'moment-timezone';
 import { PlaybackBudgetService } from '../application/PlaybackBudgetService.mjs';
+import { filterMenuItems, filterLaunchableShows } from '../application/contentScope.mjs';
 import { YamlPlaybackBudgetStore } from '../adapters/persistence/YamlPlaybackBudgetStore.mjs';
 import { createFitnessPlaybackBudgetsRouter } from '../api/fitnessPlaybackBudgets.mjs';
 import { composeRewardEpisodes } from './rewardEpisodes.mjs';
@@ -476,6 +477,7 @@ export function createFitnessApiRouter(config) {
   // Reflex Ball's picker: a fingerprint pick there is never a failed scan.
   const reflexBallScanWindows = composeReflexBallScanWindows({ identityRelay, logger });
   const fitnessRouter = createFitnessRouter({
+    contentScope: { filterMenuItems, filterLaunchableShows },
     sessionService: fitnessServices.sessionService,
     fitnessSessionOperations,
     cycleRaceService: fitnessServices.cycleRaceService,

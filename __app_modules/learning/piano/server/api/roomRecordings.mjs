@@ -1,7 +1,6 @@
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { sendLocalFileResource } from '#system/http/streamFile.mjs';
-import { ROOM_RECORDING_ID } from '../application/RoomRecordings.mjs';
 import { rolesAllow } from '#shared/contracts/rolePermissions.mjs';
 
 const REASONS = new Set(['stopped', 'time_limit', 'storage_low', 'microphone_lost', 'interrupted']);
@@ -15,7 +14,7 @@ const whole = (value, max) => Number.isInteger(value) && value >= 0 && value <= 
 export function createRoomRecordingsRouter({ roomRecordings, sendFileResource = sendLocalFileResource }) {
   const router = express.Router();
   router.use((_req, res, next) => (roomRecordings ? next() : res.status(503).json({ error: 'Room recordings are not set up' })));
-  router.param('id', (_req, res, next, id) => (ROOM_RECORDING_ID.test(id) ? next() : res.status(400).json({ error: 'Invalid recording id' })));
+  router.param('id', (_req, res, next, id) => (roomRecordings.isRecordingId(id) ? next() : res.status(400).json({ error: 'Invalid recording id' })));
   const absent = (res) => res.status(404).json({ error: 'Recording not found' });
 
   router.get('/', asyncHandler(async (_req, res) => res.json({ recordings: await roomRecordings.list() })));

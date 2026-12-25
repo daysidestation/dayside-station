@@ -31,6 +31,7 @@ import { createChessRouter } from '../../../__app_modules/games/chess/server/api
 import { createLiveChessRouter } from '../../../__app_modules/games/chess/server/api/liveChess.mjs';
 import { createChessConfigService } from '../../../__app_modules/games/chess/server/application/ChessConfigService.mjs';
 import { createLiveChessService } from '../../../__app_modules/games/chess/server/application/LiveChessService.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 export const pianoOwner = '__app_modules/learning/piano';
 export const chessOwner = '__app_modules/games/chess';
@@ -160,7 +161,7 @@ export async function pianoChessFixture() {
         }
         next();
       });
-      app.use('/api/v1', roomAccess({ registry: { verifyStation: token => token === 'station-fixture' ? station : null },
+      app.use('/api/v1', roomAccess({ sharedScreen: sharedScreenPolicy, registry: { verifyStation: token => token === 'station-fixture' ? station : null },
         scopedAuth: runtime, installationHousehold: 'home', activitySeats: seats }));
       const chess = createChessRouter({ configService, resumeService, logger,
         archiveStore: { save: (record, user) => { archives.push({ game: 'chess', user, record: structuredClone(record) }); return true; } },

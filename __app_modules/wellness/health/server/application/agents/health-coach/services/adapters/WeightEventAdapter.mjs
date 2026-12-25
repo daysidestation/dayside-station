@@ -2,19 +2,22 @@
 
 import { EventAdapter } from "../EventAdapter.mjs";
 import { resolvePeriod } from "../EventQueryService.mjs";
+import { formatMass, massLabel, massUnit } from '../../../../../../portable/contracts/health/mass.mjs';
 
 export class WeightEventAdapter extends EventAdapter {
   #healthService;
   #userId;
   #now;
+  #massUnit;
 
-  constructor({ healthService, userId, now = () => new Date() }) {
+  constructor({ healthService, userId, now = () => new Date(), massUnit = () => null }) {
     super();
     if (!healthService) throw new Error('WeightEventAdapter: healthService required');
     if (!userId) throw new Error('WeightEventAdapter: userId required');
     this.#healthService = healthService;
     this.#userId = userId;
     this.#now = now;
+    this.#massUnit = massUnit || (() => null);
   }
 
   async list({ period, filter, limit }, { baseline = null } = {}) {
@@ -118,7 +121,8 @@ export class WeightEventAdapter extends EventAdapter {
       id: p.date,
       timestamp: p.date + 'T00:00:00Z',
       date: p.date,
-      label: `${p.lbs} lbs`,
+      // The label is for people: the household's unit. The scalars stay in pounds.
+      label: `${massUnit(this.#massUnit()) === 'lb' ? p.lbs : formatMass(p.lbs, this.#massUnit())} ${massLabel(this.#massUnit(), { plural: true })}`,
       scalars: {
         weight_lbs: p.lbs,
         fat_percent: p.fat_percent ?? null,

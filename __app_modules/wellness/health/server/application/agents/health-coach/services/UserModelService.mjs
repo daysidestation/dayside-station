@@ -8,12 +8,16 @@
  * model can therefore reason against actual user data instead of hallucinating
  * baseline values.
  */
+import { formatMass, fromPounds, massLabel, massUnit as householdMassUnit } from '../../../../../portable/contracts/health/mass.mjs';
+
 export class UserModelService {
+  #massUnit;
   #personalConstantsService;
   #baselineService;
   #now;
 
-  constructor({ personalConstantsService, baselineService, now = () => new Date() }) {
+  constructor({ personalConstantsService, baselineService, now = () => new Date(), massUnit = () => null }) {
+    this.#massUnit = massUnit || (() => null);
     this.#personalConstantsService = personalConstantsService;
     this.#baselineService = baselineService;
     this.#now = now;
@@ -50,9 +54,17 @@ export class UserModelService {
     lines.push('');
 
     // --- Profile ---
+    // Stored values and tool results are pounds. The person reads the household's unit.
+    const unit = householdMassUnit(this.#massUnit());
+    const unitWord = massLabel(unit, { plural: true });
+    if (unit !== 'lb') {
+      lines.push('### Units');
+      lines.push(`- This household reads body mass in ${unitWord}. Tool results give pounds (fields named lbs). Convert before you write (1 lb = 0.4536 kg) and never show pounds to the user.`);
+      lines.push('');
+    }
     const p = profile || {};
     const profileLines = [];
-    if (p.weight_lbs)  profileLines.push(`- Weight: ${p.weight_lbs} lbs`);
+    if (p.weight_lbs)  profileLines.push(`- Weight: ${unit === 'lb' ? p.weight_lbs : formatMass(Number(p.weight_lbs), unit)} ${unitWord}`);
     if (p.height_cm)   profileLines.push(`- Height: ${p.height_cm} cm`);
     if (p.age)         profileLines.push(`- Age: ${p.age}`);
     if (p.sex)         profileLines.push(`- Sex: ${p.sex}`);
@@ -98,9 +110,10 @@ export class UserModelService {
       const w = baselines.weight;
       if (w && w.trim_mean != null) {
         hasAnyData = true;
-        const slope = w.slope_lbs_per_30d ?? 0;
+        const shown = (pounds) => (unit === 'lb' ? pounds : Math.round(fromPounds(Number(pounds), unit) * 10) / 10);
+        const slope = shown(w.slope_lbs_per_30d ?? 0);
         const slopeStr = slope > 0 ? `+${slope}` : `${slope}`;
-        lines.push(`- Weight: ${w.trim_mean} lbs (trend: ${slopeStr} lbs/30d)`);
+        lines.push(`- Weight: ${shown(w.trim_mean)} ${unitWord} (trend: ${slopeStr} ${unitWord}/30d)`);
       }
 
       if (!hasAnyData) {

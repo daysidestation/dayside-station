@@ -67,7 +67,7 @@ export class HealthCoachAgent extends BaseAgent {
    * @param {{ sessionService?, foodLogStore?, healthService?, householdId?, defaultUserId? }} [deps]
    * @returns {{ workout, meal, weigh_in }}
    */
-  static getDomainAdapters({ sessionService, foodLogStore, nutriListStore, healthService, householdId, defaultUserId } = {}) {
+  static getDomainAdapters({ sessionService, foodLogStore, nutriListStore, healthService, householdId, defaultUserId, massUnit } = {}) {
     return {
       workout:  sessionService
         ? new FitnessEventAdapter({ sessionService, householdId })
@@ -80,7 +80,7 @@ export class HealthCoachAgent extends BaseAgent {
           })
         : null,
       weigh_in: healthService
-        ? new WeightEventAdapter({ healthService, userId: defaultUserId })
+        ? new WeightEventAdapter({ healthService, userId: defaultUserId, massUnit })
         : null,
     };
   }
@@ -104,9 +104,9 @@ export class HealthCoachAgent extends BaseAgent {
    * @param {{ personalConstantsService?, baselineService? }} [deps]
    * @returns {UserModelService|null}
    */
-  static getUserModelService({ personalConstantsService, baselineService } = {}) {
+  static getUserModelService({ personalConstantsService, baselineService, massUnit } = {}) {
     if (!personalConstantsService || !baselineService) return null;
-    return new UserModelService({ personalConstantsService, baselineService });
+    return new UserModelService({ personalConstantsService, baselineService, massUnit });
   }
 
   /**

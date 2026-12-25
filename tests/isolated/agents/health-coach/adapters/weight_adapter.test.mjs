@@ -30,6 +30,14 @@ describe('WeightEventAdapter', () => {
     expect(r.events[0].kind).toBe('weigh_in');
     expect(r.events[0].scalars.weight_lbs).toBeDefined();
     expect(r.events[0].label).toMatch(/lbs/);
+
+    const kg = new WeightEventAdapter({
+      healthService: { getHealthForRange: vi.fn(async () => range) }, userId: 'user_1', now: FROZEN_NOW, massUnit: () => 'kg',
+    });
+    const [latest] = (await kg.list({ period: { rolling: 'last_7d' } })).events;
+    // The label is for people; the number the coach computes with stays in pounds.
+    expect(latest.label).toBe('79.5 kg');
+    expect(latest.scalars.weight_lbs).toBe(175.2);
   });
 
   it('list skips days without weight data', async () => {

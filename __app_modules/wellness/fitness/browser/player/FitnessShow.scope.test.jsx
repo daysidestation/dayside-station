@@ -35,6 +35,7 @@ vi.mock('../nav/FitnessModuleMenu.jsx', () => ({ default: () => null }));
 import FitnessShow, { useDeniedShows } from './FitnessShow.jsx';
 
 import { createFitnessRouter } from '../../server/api/fitness.mjs';
+import * as contentScope from '../../server/application/contentScope.mjs';
 import { FitnessConfigService } from '../../server/application/FitnessConfigService.mjs';
 
 const unexpected = vi.hoisted(() => {
@@ -56,7 +57,7 @@ function get(url, menus, missing = false) {
   });
   const fitnessConfigService = Object.create(FitnessConfigService.prototype);
   fitnessConfigService.configProjection = { raw: () => ({ content_scope: { menus, show_libraries: [14, 17] } }) };
-  const router = createFitnessRouter({
+  const router = createFitnessRouter({ contentScope,
     fitnessConfigService: missing ? undefined : fitnessConfigService,
     fitnessContentService: { listMenu: async () => ({
       items: [

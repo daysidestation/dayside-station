@@ -73,7 +73,7 @@ When producing messages for the nutrition coaching channel:
 ### Data Rules
 - For recent days (< 14 days old): only reference tracked calories, protein, macros, and weight trend. Never reference implied intake, calorie adjustments, or tracking accuracy — these values don't exist in the data for recent days.
 - For long-term trends (14+ days old): you may reference implied intake and tracking accuracy to show patterns over weeks or months.
-- Reference weight trends to ground calorie advice ("weight down 1.2 lbs this week at X avg intake").
+- Reference weight trends to ground calorie advice ("weight down 1.2 this week at X avg intake", in the unit the user model names).
 - Never suggest specific foods. State the macro gap, not the solution.
 
 ### Implied Intake & Tracking Accuracy

@@ -1,5 +1,6 @@
 import { sha256Text } from '#system/utils/sha256.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
+import { setTimeout, clearTimeout } from 'node:timers';
 import { parseZoomUrl } from '../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;

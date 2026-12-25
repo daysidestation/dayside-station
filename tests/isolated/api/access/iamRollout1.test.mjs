@@ -13,6 +13,7 @@ import request from 'supertest';
 import { phoneOfflineBinding, phoneProgress, stationRouter, workloadManagementRouter } from '#api/v1/routers/device.mjs';
 import { workloadResolver } from '#api/middleware/deviceResolver.mjs';
 import { createWorkloads } from '../../../../__backend/src/5_composition/access/workloads.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 it('Enroll workload and phone identities', async ({ onTestFinished }) => {
   const root = mkdtempSync(join(tmpdir(), 'iam-station-'));
@@ -155,7 +156,7 @@ it('only an approved household can pair, rotate and address its own display', as
     req.authIdentity = ctx;
     next();
   });
-  app.use('/manage', workloadManagementRouter(registry));
+  app.use('/manage', workloadManagementRouter(registry, { sharedScreen: sharedScreenPolicy }));
   app.use('/station', stationRouter(registry));
   app.get('/display', workloadResolver(registry, workloadScope), async (req, res) => {
     res.sendStatus(await req.verifyWorkload(action, target) ? 200 : 403);

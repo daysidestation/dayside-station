@@ -10,6 +10,7 @@ import { createPairAhead } from '#composition/access/pairAhead.mjs';
 import { stationIngress } from '#api/middleware/screenIdentityResolver.mjs';
 import { stationRouter, workloadManagementRouter } from '#api/v1/routers/device.mjs';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const origin = 'https://station.example';
 const roles = { family: { apps: ['home'] }, sysadmin: { apps: ['*'] } };
@@ -32,7 +33,7 @@ beforeEach(() => {
   app.set('trust proxy', 'loopback');
   app.use(express.json(), (req, _res, next) => { req.householdId = 'home'; req.user = user; req.roles = networkRoles; next(); });
   app.use('/station', stationIngress(), stationRouter(ahead.registry));
-  app.use('/manage', workloadManagementRouter(ahead.registry, { ahead: true, identify: ahead.identify,
+  app.use('/manage', workloadManagementRouter(ahead.registry, { sharedScreen: sharedScreenPolicy, ahead: true, identify: ahead.identify,
     screensFor: () => [{ id: 'den', name: 'Den TV' }], logger }));
 });
 const station = (path, body, headers = {}) => request(app).post('/station/' + path)

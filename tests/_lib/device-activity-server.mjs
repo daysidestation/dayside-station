@@ -17,6 +17,7 @@ import { workloadScope } from '../../__capabilities/iam/server/application/Workl
 import { workloadResolver, deviceResolver } from '../../__backend/src/4_api/middleware/deviceResolver.mjs';
 import { createDeviceRouter } from '../../__backend/src/4_api/v1/routers/device.mjs';
 import { DeviceActivityService } from '../../__backend/src/3_applications/devices/services/DeviceActivityService.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const html = `<!doctype html><div id="root"></div>
 <script type="module">
@@ -79,7 +80,7 @@ export async function stationFixture(stationOrigin, {rollout, viewerGrants} = {}
         next();
       },
         workloadResolver(registry,workloadScope),
-        roomAccess({registry,scopedAuth:runtime,installationHousehold:primary,appRoutes}),
+        roomAccess({ sharedScreen: sharedScreenPolicy,registry,scopedAuth:runtime,installationHousehold:primary,appRoutes}),
         permissionGate({appRoutes,requireAdmission:true,inheritedAdmission:(...args)=>runtime.inheritedAdmission(...args)}));
       app.use('/api/v1/device',createDeviceRouter({activityService}));
       return app;

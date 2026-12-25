@@ -4,6 +4,7 @@
  *
  * open(handlers) returns { send(text), close() } for a new WebSocket to the relay.
  */
+import { setTimeout, clearTimeout } from 'node:timers';
 import { LIMITS, VERSION, frame, proveSecret, randomId, read, reconnectDelay, secretKey, signed, verify } from '../../portable/relay-v1/protocol.mjs';
 
 const FROM_GUEST = new Set(['request', 'subscribe', 'credit', 'unsubscribe', 'cancel']);

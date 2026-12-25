@@ -18,6 +18,7 @@ import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { createPianoRouter } from '../../../../__app_modules/learning/piano/server/api/piano.mjs';
 import { createSchoolRouter } from '../../../../__app_modules/learning/school/server/api/school.mjs';
 import { createFitnessRouter } from '../../../../__app_modules/wellness/fitness/server/api/fitness.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 it('Keep shared activities and personal credit separate', async () => {
   const state = { revision: 1, homes: [{ householdId: 'host', personIds: [] },
@@ -43,7 +44,7 @@ it('Keep shared activities and personal credit separate', async () => {
   app.set('trust proxy', 'loopback');
   app.use(express.json(), (req, res, next) => { req.householdId = 'host'; next(); });
   const origin = 'https://station.example';
-  app.use(roomAccess({ registry: { verifyStation: () => station },     installationHousehold: 'host', scopedAuth: { routes: { enabledFor: () => true } }, activitySeats }));
+  app.use(roomAccess({ sharedScreen: sharedScreenPolicy, registry: { verifyStation: () => station },     installationHousehold: 'host', scopedAuth: { routes: { enabledFor: () => true } }, activitySeats }));
   app.use('/fitness', createFitnessRouter({}));
   app.use('/school', createSchoolRouter({}));
   app.use('/piano', createPianoRouter({ pianoContainer: {}, producerRecords: {}, idFactory: vi.fn() }));
@@ -159,7 +160,7 @@ it('issues guest and signed reader seats through installed room composition', as
       if (req.get('test-account')) req.authIdentity = { actor: { kind: 'account', id: 'adult' } };
       next();
     });
-    app.use('/api/v1', roomAccess({ registry,       installationHousehold: householdId, scopedAuth: { catalog, routes: { enabledFor: req => !req.get('test-disabled') } },
+    app.use('/api/v1', roomAccess({ sharedScreen: sharedScreenPolicy, registry,       installationHousehold: householdId, scopedAuth: { catalog, routes: { enabledFor: req => !req.get('test-disabled') } },
       activitySeats }));
     app.use('/api/v1/fitness', createFitnessRouter({}));
     app.use('/api/v1/school', createSchoolRouter({}));

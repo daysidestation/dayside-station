@@ -378,5 +378,8 @@ export class DeviceActivityService {
   revision(id) { return this.#fresh(id).revision; }
   summary(id,reader) { return this.#snapshot(this.#fresh(id),reader ?? {}); }
   extended(id,reader,cursor) { return this.#snapshot(this.#fresh(id),reader ?? {},'extended',cursor); }
+  /** One reader's page of a device's whole record. The router asks for this, so it need not know how a page is cut. */
+  page(deviceId,reader,view,cursor) { return project(this.current(deviceId),reader,view,cursor); }
+
   current(id) { return this.#snapshot(this.#fresh(id)); }
 }

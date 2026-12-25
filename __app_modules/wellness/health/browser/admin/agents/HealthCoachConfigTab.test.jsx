@@ -97,3 +97,25 @@ it('retains a failed clear and any local edits, then clears only the program on 
   expect(await screen.findByText('No active program (ad-hoc mode)')).toBeVisible();
   expect(DaysideAPI).toHaveBeenLastCalledWith(base + '/program-state', { parsed: { ...program, program: null } }, 'PUT');
 });
+
+it('a household set to kilograms reads and types the weight target in kilograms, and saves pounds', async () => {
+  const { resetApiResourceCache } = await import('../../../../../../frontend/src/lib/hooks/useApiResource.js');
+  resetApiResourceCache();
+  DaysideAPI.mockImplementation(async (path, body, method) => {
+    if (path === 'api/v1/health/context') return { userId: 'alex', densityLevels: [], densityRevision: 'r', units: { mass: 'kg' } };
+    if (method === 'PUT') return { parsed: body?.parsed ?? body };
+    if (path.endsWith('/goals')) return { parsed: goals };
+    return { parsed: program };
+  });
+  mount();
+  const weight = await screen.findByLabelText('Weight target (kg)');
+  expect(weight).toHaveValue('81.6');
+  expect(screen.queryByLabelText('Weight target (lbs)')).toBeNull();
+
+  fireEvent.change(weight, { target: { value: '80' } });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save Goals' })); });
+  const put = DaysideAPI.mock.calls.find(([, , method]) => method === 'PUT');
+  expect(JSON.stringify(put[1])).toContain('"target_lbs":176.37');
+  expect(JSON.stringify(put[1])).toContain('"other":"preserve"');
+  resetApiResourceCache();
+});

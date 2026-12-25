@@ -106,4 +106,18 @@ describe('UserModelService.composeContext', () => {
     const ctx = await svc.composeContext({ userId: 'user_1' });
     expect(ctx).toMatch(/Date: 2026-01-01 \(Thursday\)/);
   });
+
+  it('a household set to kilograms: the model reads kilograms and tells the coach to convert', async () => {
+    const svc = new UserModelService({
+      personalConstantsService: { get: vi.fn(async () => ({ weight_lbs: 175 })) },
+      baselineService: { getBaselines: vi.fn(async () => ({ weight: { trim_mean: 175.4, slope_lbs_per_30d: -0.5 } })) },
+      now: FROZEN_NOW, massUnit: () => 'kg',
+    });
+    const ctx = await svc.composeContext({ userId: 'user_1' });
+    expect(ctx).toMatch(/reads body mass in kg/);
+    expect(ctx).toMatch(/never show pounds/);
+    expect(ctx).toMatch(/- Weight: 79\.4 kg/);
+    expect(ctx).toMatch(/Weight: 79\.6 kg \(trend: -0\.2 kg\/30d\)/);
+    expect(ctx).not.toMatch(/\d lbs/);
+  });
 });

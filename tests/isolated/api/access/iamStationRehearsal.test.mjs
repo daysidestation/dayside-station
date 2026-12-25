@@ -9,6 +9,7 @@ import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { createScreensRouter } from '#api/v1/routers/screens.mjs';
 import { ScreensQueryService } from '../../../../__capabilities/screen-host/server/application/ScreensQueryService.mjs';
 import { createPianoRouter } from '../../../../__app_modules/learning/piano/server/api/piano.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 it('refreshes a shared TV and idle piano in Chromium and stops delivery on station revocation', async ({ onTestFinished }) => {
   const pem = execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
@@ -25,7 +26,7 @@ it('refreshes a shared TV and idle piano in Chromium and stops delivery on stati
   const registry = { verifyStation: async key => active && key === 'synthetic' ? station : null };
   app.get('/', (_req, res) => res.type('html').send('<title>Station</title>'));
   app.use((req, res, next) => { req.householdId = householdId; next(); });
-  app.use(roomAccess({ registry, installationHousehold: householdId,
+  app.use(roomAccess({ sharedScreen: sharedScreenPolicy, registry, installationHousehold: householdId,
     scopedAuth: { routes: { enabledFor: () => true } } }));
   app.use('/screens', createScreensRouter({ screensQueryService: new ScreensQueryService({ screensRepository: {}, logger: {} }) }));
   let deliveries = 0;

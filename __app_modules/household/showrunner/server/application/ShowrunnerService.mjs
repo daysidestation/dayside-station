@@ -35,7 +35,10 @@ const NO_ROOM = '';
 const emptyState = (showId = null) => ({ showId, sceneId: null, done: {}, onNow: {}, chosen: {} });
 
 /** Asked for a show or a scene that is not there. */
-export class ShowrunnerNotFound extends Error {}
+/** The API layer recognizes this by `code`, so it need not import the application layer. */
+export class ShowrunnerNotFound extends Error {
+  code = 'showrunner_not_found';
+}
 
 /**
  * Runs a show from an admin's phone. It keeps where the show is, sends each tap to

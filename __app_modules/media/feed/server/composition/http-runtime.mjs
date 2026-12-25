@@ -48,6 +48,8 @@ export async function installFeedApi({ configService, dataService, userService, 
     });
     const healthAdapter = new HealthFeedAdapter({
       loadLifelog: userLoadFile,
+      // The household's unit for body mass (config/health.yml, `units.mass`), read per call.
+      massUnit: () => configService?.getHouseholdAppConfig?.(null, 'health')?.units?.mass,
       logger: rootLogger.child({ module: 'health-feed' }),
     });
     const gratitudeAdapter = new GratitudeFeedAdapter({

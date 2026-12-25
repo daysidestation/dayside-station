@@ -165,6 +165,7 @@ export class CoachingOrchestrator {
 
       const statusBlock = CoachingMessageBuilder.buildMorningBriefBlock({
         yesterday, weekAvg, proteinGoal: goals.protein, weight, minCalories,
+        massUnit: this.#config.getMassUnit?.(),
       });
 
       const snapshot = buildMorningBriefSnapshot({
@@ -203,7 +204,7 @@ export class CoachingOrchestrator {
       const weekEvidence = { ...evidence, days: weekDays, period: summarizeBudgetPeriod(weekDays.map(day => day.assessment)) };
       const weight = this.#getWeightSnapshotWeekly(weightData, today);
 
-      const statusBlock = CoachingMessageBuilder.buildWeeklyDigestBlock({ thisWeek, longTermAvg, weight });
+      const statusBlock = CoachingMessageBuilder.buildWeeklyDigestBlock({ thisWeek, longTermAvg, weight, massUnit: this.#config.getMassUnit?.() });
 
       const snapshot = buildWeeklyDigestSnapshot({
         thisWeek, longTermAvg, weight, recentCoaching, weekDays, minCalories, evidence: weekEvidence, longTermPeriod: evidence.period,
