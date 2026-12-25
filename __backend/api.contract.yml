@@ -3555,7 +3555,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.offline.write"}
   http:
-    description: "Issue a 24-hour opaque offline-storage partition lease for the bound phone owner. Requires HTTPS, current enrolled phone-inbox bearer credential, bound owner, matching configured household and matching route device. No account session authorizes it."
+    description: "Issue an opaque offline-storage partition lease for the bound phone owner. The lease lasts 30 days, or the offline_lease_days set for that phone. Requires HTTPS, current enrolled phone-inbox bearer credential, bound owner, matching configured household and matching route device. No account session authorizes it."
     responses:
       "200": {"description": "Successful response","content": {"application/json": {"schema": {"type": "object","properties": {"partition": {"type": "string","pattern": "^[a-f0-9]{64}$"},"bindingRevision": {"type": "integer","minimum": 0},"until": {"type": "integer","minimum": 0}},"required": ["partition","bindingRevision","until"]},"examples": {"sample": {"value": {"partition": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bindingRevision": 1,"until": 1893456000000}}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"example": "no-store"}}}
       "401": {"description": "Unauthorized","content": {"text/plain": {"schema": {"type": "string"},"examples": {"sample": {"value": "Unauthorized"}}}},"headers": {"Cache-Control": {"schema": {"const": "no-store"},"example": "no-store"}}}
