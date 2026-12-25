@@ -37,6 +37,8 @@ const DIMMER_KEYS = new Set(['ArrowDown']);
 // may add more device-specific keys via `props.cycleKeys`.
 const DEFAULT_CYCLE_KEYS = ['Tab', 'MediaRewind'];
 const round2 = (n) => Math.round(n * 100) / 100;
+// The commands ScreenActionHandler leaves to a scene with music.
+const ANSWERED_COMMANDS = new Set(['play', 'pause', 'toggle', 'next', 'prev', 'previous', 'skipnext', 'skipprev']);
 let sceneVisitSequence = 0;
 const newSceneVisitId = () => globalThis.crypto?.randomUUID?.() || `art-${Date.now()}-${++sceneVisitSequence}`;
 const DEFAULT_FRAME = { top: 11.9, right: 6.5, bottom: 11.1, left: 7.0 };
@@ -465,15 +467,21 @@ function ArtMode({
   //   pause     → play/pause the music (which holds the art in track mode)
   // Volume + escape are handled by the screen (system volume / overlay dismissal).
   useScreenAction('media:playback', useCallback((p) => {
-    const c = p?.command;
-    if (c === 'next' || c === 'skipNext') goNext();
-    else if (c === 'prev' || c === 'skipPrev') goPrev();
+    const c = p?.command?.toLowerCase();
+    let ran = null;
+    if (c === 'next' || c === 'skipnext') goNext();
+    else if (c === 'prev' || c === 'previous' || c === 'skipprev') goPrev();
     else if (c === 'fwd') musicSeek(SEEK_STEP_SEC);
     else if (c === 'rew') musicSeek(-SEEK_STEP_SEC);
     else if (c === 'pause') { setManualPaused(true); if (music && musicRef.current && !musicRef.current.paused) musicRef.current.pause(); }
-    else if (c === 'play') { setManualPaused(false); if (music && musicRef.current?.paused) musicRef.current.play().catch(() => {}); }
+    else if (c === 'play') { setManualPaused(false); if (music && musicRef.current?.paused) ran = musicRef.current.play(); }
     else if (c === 'toggle') { setManualPaused((value) => !value); musicToggle(); }
-  }, [goNext, goPrev, musicSeek, musicToggle, music]));
+    // A scene with music answers its own transport, by what happened.
+    const answers = p?.commandId && sceneKind === 'active' && ANSWERED_COMMANDS.has(c);
+    const answer = (outcome) => { if (answers) getActionBus().emit('media:playback-applied', { command: p.command, commandId: p.commandId, ...outcome }); };
+    Promise.resolve(ran).then(() => answer({ ok: true }),
+      (error) => answer({ ok: false, code: 'PLAYBACK_OWNER_ERROR', error: error?.message || 'The music did not start' }));
+  }, [goNext, goPrev, musicSeek, musicToggle, music, sceneKind]));
 
   // Playback-rate button is meaningless for background music, so the office screen
   // repurposes it to cycle ArtMode's view mode (the Tab behavior) — the only way to

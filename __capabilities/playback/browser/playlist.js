@@ -14,6 +14,7 @@ export function toTracks(queueResponse) {
       title: it.title || '',
       artist: it.artist || it.grandparentTitle || '',
       ...(id ? { id } : {}),
+      ...(it.thumbnail || it.image ? { thumbnail: it.thumbnail || it.image } : {}),
       });
     });
 }

@@ -88,6 +88,13 @@ export function createRegistrySessionSource({ registry, ownerId, sessionId, cont
     }
   };
 
+  // What the playback owner holds. Background sound has no owner, so the ports that
+  // adopt, restore, put back or hand off a queue see an idle screen.
+  const ownedSource = () => {
+    try { if (registry.getCurrent()?.background) return idleSource; } catch { return idleSource; }
+    return currentSource();
+  };
+
   const decorate = (snapshot) => {
     if (!snapshot) return snapshot;
     let out = snapshot;
@@ -117,12 +124,17 @@ export function createRegistrySessionSource({ registry, ownerId, sessionId, cont
   };
 
   function getSnapshot() {
-    return decorate(getBareSnapshot());
+    const snapshot = read(currentSource);
+    let background = false;
+    try { background = registry.getCurrent()?.background === true; } catch { /* not background */ }
+    return decorate(background && snapshot ? { ...snapshot, meta: { ...snapshot.meta, background: true } } : snapshot);
   }
 
-  function getBareSnapshot() {
+  function getBareSnapshot() { return read(ownedSource); }
+
+  function read(from) {
     try {
-      return currentSource().getSnapshot();
+      return from().getSnapshot();
     } catch (err) {
       logger().warn('snapshot-failed', { error: String(err?.message ?? err) });
       try {
@@ -245,14 +257,15 @@ export function createRegistrySessionSource({ registry, ownerId, sessionId, cont
   return {
     getSnapshot,
     // Undecorated snapshot — what the playback owner holds, without the
-    // published controls block (used by the controls' own ports).
+    // published controls block (used by the controls' own ports). Idle while
+    // only background sound is playing.
     getBareSnapshot,
     get controls() { return controls; },
     getActionOwner: () => invokeCurrent('getActionOwner', null),
     applyQueue: (snapshot) => invokeCurrent('applyQueue', { ok: false, code: 'ITEM_ACTION_UNSUPPORTED' }, snapshot),
     capture: () => {
       try {
-        const source = currentSource();
+        const source = ownedSource();
         return typeof source?.capture === 'function' ? source.capture() : fallbackCapture();
       } catch (err) {
         logger().warn('owner-port-failed', { method: 'capture', error: String(err?.message ?? err) });

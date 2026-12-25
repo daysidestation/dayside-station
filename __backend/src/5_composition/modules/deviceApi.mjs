@@ -150,7 +150,9 @@ function createMeetings({ householdId, configService, shareTargets, httpClient, 
       const { state } = await meetingStep(fleet.state(id));
       const { content, power } = state ?? {};
       const snapshot = sessionControlService.getSnapshot(id);
-      const occupied = snapshot?.online === true && !['idle', 'ended'].includes(snapshot.snapshot?.state);
+      // Background music behind a picture gives way to a meeting, as the picture does.
+      const occupied = snapshot?.online === true && !['idle', 'ended'].includes(snapshot.snapshot?.state)
+        && snapshot.snapshot?.meta?.background !== true;
       const busy = callControl.hasActive(id) !== false || occupied
         || (content?.screenOn !== false && content?.kioskInForeground === false);
       // Aggregate power includes unrelated displays such as projectors.

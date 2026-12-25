@@ -127,7 +127,8 @@ function MenuOwnershipError({retry,back}) {
 
 export function ScreenActionHandler({ actions = {}, inputType = null, deviceId = null }) {
   const sessionSource = useSessionSourceContext();
-  const { artSceneActive } = useScreenScene();
+  const { artScene, artSceneActive } = useScreenScene();
+  const sceneAnswers = artScene?.kind === 'active';
   const displayGeneration = useRef(0);
   useEffect(() => {
     const bus = getActionBus();
@@ -694,8 +695,9 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
 
   const handleMediaPlayback = useCallback((payload) => {
     if (artSceneActive && ['play','pause','toggle','next','prev','previous','skipnext','skipprev'].includes(payload?.command?.toLowerCase())) {
-      // The scene owns the transport: nothing here ran the command, so the sender is told so.
-      if (payload?.commandId) getActionBus().emit('command-handler-error', {
+      // The scene owns the transport. One with music runs the command and answers it itself
+      // (ArtMode); a still picture has nothing to command, so the sender is told so.
+      if (payload?.commandId && !sceneAnswers) getActionBus().emit('command-handler-error', {
         commandId: payload.commandId, code: 'ART_SCENE_ACTIVE', error: 'An art scene is showing; it has no transport to command',
       });
       return;
@@ -817,7 +819,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     }
     window.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true }));
     answerPlayback(payload?.commandId, payload?.command, { ok: true });
-  }, [actions, showOverlay, dismissOverlay, sessionSource, handleMenuOpen, artSceneActive, dispatchTransport, answerPlayback]);
+  }, [actions, showOverlay, dismissOverlay, sessionSource, handleMenuOpen, artSceneActive, sceneAnswers, dispatchTransport, answerPlayback]);
 
   // --- Playback rate ---
   // ArtMode's background music is excluded: rate is meaningless for it, and the

@@ -108,6 +108,15 @@ A timed crossfade is the classic slideshow; the velvet curtain is the home-scree
 
 The surface owns its own input: left/right shuffle the artwork (and advance the song), up/down brighten/dim, OK/Enter or Escape exit, fwd/rew scrub within the current song, pause toggles the music. On macro-keypad screens that emit semantic actions plus spurious companion keys, the raw-key handler is disabled so those keys don't double-fire. An optional ambient-light curve auto-dims the surface from a light-sensor topic, layered with the manual brightness bias.
 
+**The music is on the device's session.** While a scene has music, the song is the
+screen's `SessionSnapshot`: title, artist, cover, position, playing or paused. Devices,
+the phone and `GET /api/v1/device/playing` show it like anything else that plays. It is
+marked `meta.background: true`, because it has no queue anyone owns: it cannot be moved,
+put back or restored, and it does not hold a screen against a meeting. A scene with
+music answers play, pause, next and previous by what happened; a picture without music
+refuses them with `ART_SCENE_ACTIVE`. Seeking to a time and Stop have no owner here and
+are refused.
+
 ---
 
 ## Reviewed music matching

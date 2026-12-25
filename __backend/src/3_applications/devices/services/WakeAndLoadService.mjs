@@ -1602,7 +1602,8 @@ export class WakeAndLoadService {
           && appended;
         // Cold Add may register its first idle owner. Correlated held queue
         // state proves insertion, but cannot claim playback started.
-        if (itemAction && !beforeOwner && !beforeCurrent.contentId) matches = appended && !afterCurrent.contentId
+        // Background music (meta.background) had no owner or queue either.
+        if (itemAction && !beforeOwner && (!beforeCurrent.contentId || outcomeBaseline?.meta?.background === true)) matches = appended && !afterCurrent.contentId
           && ['idle', 'ready'].includes(snapshot.state);
         if (!matches && !appended && owner.queueRevision > (beforeOwner?.queueRevision ?? -1)) resolveDeferred();
       } else {
