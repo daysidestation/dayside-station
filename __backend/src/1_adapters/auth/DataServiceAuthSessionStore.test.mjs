@@ -190,3 +190,23 @@ describe('DataServiceAuthSessionStore state path', () => {
     expect(s.isActive('o')).toBe(false);
   });
 });
+
+it('ends the sessions of a device marked lost, and nobody else\'s', () => {
+  let saved = null, mark = () => false;
+  const store = new DataServiceAuthSessionStore({ logger: {}, deviceLost: id => mark(id), dataService: { system: {
+    readStrictEntry: () => (saved ? { found: true, value: saved } : { found: false }),
+    writeAtomic: (_path, value) => { saved = structuredClone(value); return true; },
+  } } });
+  const phone = store.create({ username: 'pat', deviceId: 'phone' }).id, laptop = store.create({ username: 'pat' }).id;
+  expect([phone, laptop].map(id => store.isActive(id))).toEqual([true, true]);
+  mark = id => id === 'phone';
+  expect([phone, laptop].map(id => store.isActive(id))).toEqual([false, true]);
+  expect(store.list().map(row => row.id)).toEqual([laptop]);
+  mark = () => { throw new Error('unreadable'); };
+  expect([phone, laptop].map(id => store.isActive(id))).toEqual([false, true]);
+  // Ended for good: finding the phone does not bring the old session back.
+  mark = id => id === 'phone';
+  expect(store.revokeDevice('phone')).toEqual({ removed: 1 });
+  mark = () => false;
+  expect(store.isActive(phone)).toBe(false);
+});

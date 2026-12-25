@@ -19,5 +19,11 @@ export class IDeviceKeyStore {
    * @param {import('../../domain/DeviceKey.mjs').DeviceKey[]} _keys
    */
   async saveAll(_keys) { throw new Error('IDeviceKeyStore.saveAll must be implemented'); }
+
+  /** Who marked the device lost and when, or null. Not a promise: every token check asks. */
+  lost(_deviceId) { throw new Error('IDeviceKeyStore.lost must be implemented'); }
+
+  /** @param {{at: string, by: string}|null} _mark - null when the device was found */
+  async markLost(_deviceId, _mark) { throw new Error('IDeviceKeyStore.markLost must be implemented'); }
 }
 export default IDeviceKeyStore;

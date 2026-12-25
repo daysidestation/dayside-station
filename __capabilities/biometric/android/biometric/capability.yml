@@ -1,9 +1,10 @@
-# Device trust on the phone: two Android Keystore keys (EC P-256, StrongBox when present),
+# Device trust on the phone: three Android Keystore keys (EC P-256, StrongBox when present),
 # each enrolled with the backend's device trust (POST /api/v1/device-trust/...) with its
 # attestation chain and confirmed there by the owner (device-keys confirm). The device key
 # signs without the person (the push link's hello); the biometric key signs only inside a
 # Class 3 biometric prompt, once per signature, and ends when a fingerprint is added, after
-# which a new one is enrolled and waits for the owner again. Other capabilities ask through
+# which a new one is enrolled and waits for the owner again. The unlock key takes a finger
+# or the screen lock, and only opens Admin. Other capabilities ask through
 # core's IdentityConfirmation; the shell's ConfirmActivity runs the prompt.
 entry: dev.daysidestation.dayside.cap.biometric.BiometricCapability
 permissions:

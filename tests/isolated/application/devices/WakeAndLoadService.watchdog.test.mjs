@@ -1,7 +1,7 @@
 import {contentRequiresCamera} from '../../../../__backend/src/5_composition/policies/contentRequiresCamera.mjs';
 import { vi } from 'vitest';
 import { WakeAndLoadService } from '#apps/devices/services/WakeAndLoadService.mjs';
-import { EventBusDeviceTransportGateway } from '#adapters/devices/EventBusDeviceTransportGateway.mjs';
+import { WaitingDeviceGateway } from '../../../_lib/waitingDeviceGateway.mjs';
 import { testApplicationRuntime } from '../../../_lib/applicationRuntime.mjs';
 
 function makeLogger() {
@@ -63,7 +63,7 @@ describe('WakeAndLoadService playback watchdog', () => {
     const svc = new WakeAndLoadService({ contentRequiresCamera,
       ...testApplicationRuntime(), deviceService: { get: () => makeDevice() },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       deviceLivenessService: { getLastSnapshot: () => ({ snapshot: baseline }) }, logger,
     });
 
@@ -105,7 +105,7 @@ describe('WakeAndLoadService playback watchdog', () => {
     const svc = new WakeAndLoadService({ contentRequiresCamera,
       ...testApplicationRuntime(), deviceService: { get: () => makeDevice() },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       deviceLivenessService: { getLastSnapshot: () => ({ snapshot: baseline }) }, logger: makeLogger(),
     });
 
@@ -148,7 +148,7 @@ describe('WakeAndLoadService playback watchdog', () => {
     const svc = new WakeAndLoadService({ contentRequiresCamera,
       ...testApplicationRuntime(), deviceService: { get: () => device },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       deviceLivenessService: { getLastSnapshot: () => ({ snapshot: baseline }) }, logger: makeLogger(),
     });
 
@@ -193,7 +193,7 @@ describe('WakeAndLoadService playback watchdog', () => {
     const svc = new WakeAndLoadService({ contentRequiresCamera,
       ...runtime, deviceService: { get: () => device },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       deviceLivenessService: { getLastSnapshot: () => ({ snapshot: baseline }) }, logger: makeLogger(),
     });
 
@@ -224,7 +224,7 @@ describe('WakeAndLoadService playback watchdog', () => {
       ...testApplicationRuntime(),
       deviceService: { get: () => device },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       logger
     });
 
@@ -260,7 +260,7 @@ describe('WakeAndLoadService playback watchdog', () => {
       ...testApplicationRuntime(),
       deviceService: { get: () => device },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       logger
     });
 
@@ -307,7 +307,7 @@ describe('WakeAndLoadService playback watchdog', () => {
       ...testApplicationRuntime(),
       deviceService: { get: () => device },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       prewarmService,
       logger
     });
@@ -341,7 +341,7 @@ describe('WakeAndLoadService playback watchdog', () => {
       ...testApplicationRuntime(),
       deviceService: { get: () => device },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       logger
     });
 
@@ -375,7 +375,7 @@ describe('WakeAndLoadService playback watchdog', () => {
       ...testApplicationRuntime(),
       deviceService: { get: () => device },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       logger
     });
 
@@ -398,7 +398,7 @@ describe('WakeAndLoadService playback watchdog', () => {
       ...testApplicationRuntime(),
       deviceService: { get: () => device },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       logger,
     });
 
@@ -426,7 +426,7 @@ describe('WakeAndLoadService playback watchdog', () => {
       ...testApplicationRuntime(),
       deviceService: { get: () => device },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       logger,
     });
 
@@ -452,7 +452,7 @@ describe('WakeAndLoadService playback watchdog', () => {
       ...testApplicationRuntime(),
       deviceService: { get: () => device },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: vi.fn() }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: vi.fn() }),
       logger,
     });
 

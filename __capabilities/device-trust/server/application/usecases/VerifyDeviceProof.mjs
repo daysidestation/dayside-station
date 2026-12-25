@@ -2,6 +2,7 @@
  * VerifyDeviceProof: does this proof show that the device's confirmed key signed
  * this decision, once, just now? The checks of spec 7.3, in order:
  *
+ *   device    is not marked lost (DEVICE_LOST)
  *   key       exists (KEY_UNKNOWN), belongs to the device (KEY_WRONG_DEVICE), is
  *             active (KEY_NOT_ACTIVE), and meets `needs` (KEY_PURPOSE; a biometric
  *             key meets `device`)
@@ -44,7 +45,7 @@ export class VerifyDeviceProof {
    * @param {string} input.subject - the request, tap, notification or challenge id
    * @param {{decision?: string, terms?: unknown, message?: string}|null} [input.decision]
    * @param {{keyId: string, nonceId: string, signedAt: string, signature: string}|null} input.proof
-   * @param {'device'|'biometric'} [input.needs]
+   * @param {'device'|'biometric'|'unlock'} [input.needs]
    */
   async execute({ deviceId, context, subject, decision = null, proof, needs = 'device' }) {
     const outcome = await this.#check({ deviceId, context, subject, decision, proof, needs });
@@ -56,6 +57,7 @@ export class VerifyDeviceProof {
 
   async #check({ deviceId, context, subject, decision, proof, needs }) {
     if (!proof || typeof proof !== 'object') return { ok: false, code: 'PROOF_MISSING' };
+    if (this.#keys.lost(deviceId)) return { ok: false, code: 'DEVICE_LOST' };
     if (!PROOF_CONTEXTS.includes(context) || typeof subject !== 'string' || !subject
       || !KEY_ID.test(proof.keyId ?? '') || !NONCE_ID.test(proof.nonceId ?? '')
       || !SIGNED_AT.test(proof.signedAt ?? '') || !SIGNATURE.test(proof.signature ?? '')) {
@@ -68,7 +70,8 @@ export class VerifyDeviceProof {
       return { ok: false, code: elsewhere ? 'KEY_WRONG_DEVICE' : 'KEY_UNKNOWN' };
     }
     if (!key.active) return { ok: false, code: 'KEY_NOT_ACTIVE' };
-    if (!key.satisfies(needs)) return { ok: false, code: 'KEY_PURPOSE' };
+    // Admin's lock and its key belong to each other, whatever the caller asked for.
+    if (!key.satisfies(needs) || (context === 'admin:unlock') !== (key.purpose === 'unlock')) return { ok: false, code: 'KEY_PURPOSE' };
 
     const nowMs = this.#clock.nowMs();
     const consumed = this.#challenges.consume(proof.nonceId);

@@ -10,7 +10,7 @@ import { contentRequiresCamera } from '../../../../__backend/src/5_composition/p
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { WakeAndLoadService } from '#apps/devices/services/WakeAndLoadService.mjs';
 import { TranscodePrewarmService } from '#apps/devices/services/TranscodePrewarmService.mjs';
-import { EventBusDeviceTransportGateway } from '#adapters/devices/EventBusDeviceTransportGateway.mjs';
+import { WaitingDeviceGateway } from '../../../_lib/waitingDeviceGateway.mjs';
 import { testApplicationRuntime } from '../../../_lib/applicationRuntime.mjs';
 
 const DEVICE = 'tablet';
@@ -99,7 +99,7 @@ describe('WakeAndLoadService — a source that cannot prepare sends its command 
         loadContent: vi.fn().mockResolvedValue({ ok: true }),
       }) },
       readinessPolicy: { isReady: async () => ({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       prewarmService, logger,
       deviceLivenessService: { getLastSnapshot: () => ({ snapshot: baseline }) },
     });

@@ -69,6 +69,24 @@ public class DeviceCatalogTest {
         assertTrue(Catalogs.load(root).devices().isEmpty());
     }
 
+    /** The template as its header says to use it: copied under its id, with the repo's own capabilities. */
+    @Test public void theTemplateLoadsWhenCopied() throws Exception {
+        File android = new File(System.getProperty("user.dir")).getCanonicalFile();
+        while (android != null && !new File(android, "devices/_example.yml").isFile()) android = android.getParentFile();
+        assertNotNull("run from inside __platforms/android", android);
+        File repo = android.getParentFile().getParentFile();
+        java.util.Map<String, File> capabilities = new java.util.TreeMap<>();
+        for (String owners : new String[] { "__capabilities", "__app_modules" }) {
+            try (java.util.stream.Stream<java.nio.file.Path> files = Files.find(new File(repo, owners).toPath(), 6,
+                    (p, a) -> p.endsWith("capability.yml") && "android".equals(p.getParent().getParent().getFileName().toString()))) {
+                files.forEach(p -> capabilities.put(p.getParent().getFileName().toString(), p.getParent().toFile()));
+            }
+        }
+        File devices = tmp.newFolder("household");
+        Files.copy(new File(android, "devices/_example.yml").toPath(), new File(devices, "example.yml").toPath());
+        assertTrue(DeviceCatalog.load(capabilities, devices).device("example").capabilities.contains("webview-host"));
+    }
+
     private File rootWithKiosk() throws Exception {
         File root = root();
         write(new File(root, "capabilities/webview-host/capability.yml"),

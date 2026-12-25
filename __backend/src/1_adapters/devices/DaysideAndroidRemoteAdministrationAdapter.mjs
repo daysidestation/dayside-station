@@ -169,6 +169,21 @@ export class DaysideAndroidRemoteAdministrationAdapter extends IDeviceRemoteAdmi
     };
   }
 
+  /** `GET /lockdown`, for the lock watch. Changes nothing on the device. */
+  async readLockdown(deviceId) {
+    let target;
+    try { target = this.#target(deviceId); } catch (error) {
+      if (error.code === 'DAYSIDE_ANDROID_CONFIGURATION_ERROR') return { failure: 'not-set-up' };
+      throw error;
+    }
+    const response = await target.client.get('/lockdown');
+    if (response?.ok) return { answer: response.data };
+    if (response?.code === 'AUTH_REJECTED') return { failure: 'refused' };
+    if (response?.status === 404 || response?.code === 'UNSUPPORTED') return { failure: 'missing' };
+    if (['TIMEOUT', 'UNREACHABLE'].includes(response?.code)) return { failure: 'silent' };
+    return { answer: null };
+  }
+
   async captureScreenshot(deviceId) {
     const target = this.#target(deviceId);
     const response = await target.client.get('/debug/screenshot', { binary: true, timeout: 20_000 });

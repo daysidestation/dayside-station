@@ -22,8 +22,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The biometric prompt for one IdentityConfirmation request: translucent, over the lock
- * screen, nothing of its own on screen but the platform's BiometricPrompt (Class 3 only,
- * no vendor SDK). It asks the payload (port `identity`) what to confirm, signs the
+ * screen, nothing of its own on screen but the platform's BiometricPrompt (Class 3,
+ * and the screen lock where the payload says `screenLock`; no vendor SDK). It asks the payload (port `identity`) what to confirm, signs the
  * statement inside the prompt's CryptoObject with the biometric key when there is one,
  * reports the outcome through the same port and closes. Leaving it unanswered reports a
  * cancel.
@@ -100,12 +100,15 @@ public final class ConfirmActivity extends Activity {
                 return;
             }
         }
-        BiometricPrompt prompt = new BiometricPrompt.Builder(this)
+        boolean screenLock = ask.optBoolean("screenLock", false);
+        BiometricPrompt.Builder builder = new BiometricPrompt.Builder(this)
                 .setTitle(ask.optString("title", "Confirm it's you"))
                 .setSubtitle(ask.optString("subtitle", ""))
-                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                .setNegativeButton("Cancel", getMainExecutor(), (dialog, which) -> report(error(13)))
-                .build();
+                .setAllowedAuthenticators((ask.optBoolean("finger", true) ? BiometricManager.Authenticators.BIOMETRIC_STRONG : 0)
+                        | (screenLock ? BiometricManager.Authenticators.DEVICE_CREDENTIAL : 0));
+        // Android draws its own way out where the screen lock is allowed, and refuses a second one.
+        if (!screenLock) builder.setNegativeButton("Cancel", getMainExecutor(), (dialog, which) -> report(error(13)));
+        BiometricPrompt prompt = builder.build();
         cancel = new CancellationSignal();
         BiometricPrompt.AuthenticationCallback callback = new BiometricPrompt.AuthenticationCallback() {
             @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {

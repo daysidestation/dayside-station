@@ -13,6 +13,8 @@ export class IPushDeviceRegistry {
   recordHello(hello) { throw new Error('IPushDeviceRegistry.recordHello must be implemented'); }
   /** @param {string} connectionId */
   forget(connectionId) { throw new Error('IPushDeviceRegistry.forget must be implemented'); }
+  /** Drop a device whichever connection it is on (it was marked lost). */
+  forgetDevice(deviceId) { throw new Error('IPushDeviceRegistry.forgetDevice must be implemented'); }
   /** The user's device that said hello last, or null. */
   currentFor(username) { throw new Error('IPushDeviceRegistry.currentFor must be implemented'); }
   /** Every connected device of the user, newest hello first. */

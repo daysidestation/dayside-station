@@ -94,6 +94,16 @@ it('opens only the areas it was given, and only its own device', async () => {
   await call('get', '/home/weather').expect(403);
 });
 
+it('reads an empty household as this one, and refuses any other', async () => {
+  // The gym page sends `householdId: null` with every light and fan change.
+  const run = body => call('post', '/home/ha/script/lamp', own).send(body);
+  await run({ householdId: null }).expect(200);
+  for (const field of ['householdId', 'household', 'homeId', 'hid']) {
+    for (const value of ['other', '', 0, ['home']]) await run({ [field]: value }).expect(403);
+  }
+  await call('post', '/home/ha/script/lamp?household=other', own).send({ householdId: null }).expect(403);
+});
+
 it('lets a screen that may only show things control itself, and nothing in its areas', async () => {
   current = { ...current, grants: [grant('room.view', 'home')] };
   await call('put', '/device/den/mix/surface', own).expect(200);

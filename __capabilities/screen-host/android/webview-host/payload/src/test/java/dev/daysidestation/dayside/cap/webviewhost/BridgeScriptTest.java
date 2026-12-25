@@ -90,6 +90,11 @@ public class BridgeScriptTest {
         assertEquals(js, BridgeScript.shim("tok-123", "p3-kiosk", "piano", false));
     }
 
+    @Test public void confirmOwnerIsOfferedOnlyWhereTheBuildCanAskTheOwner() {
+        assertFalse(BridgeScript.shim("tok-123", "p1", "phone", true).contains("confirmOwner"));
+        assertTrue(BridgeScript.shim("tok-123", "p1", "phone", true, true).contains(",confirmOwner:function(j){current();"));
+    }
+
     @Test public void withPinningTheShimHasPinMediaAndCanPinMediaAndStillCarriesTheKeyOnce() {
         String js = BridgeScript.shim("tok-123", "p1-phone", "phone", true);
         assertTrue(js.contains("canPinMedia:function(){return c(\"canPinMedia\")===\"true\";}"));

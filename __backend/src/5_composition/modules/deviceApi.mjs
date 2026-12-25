@@ -1,5 +1,6 @@
 import { isIPv4 } from 'node:net';
 import { JoinMeetingService } from '#apps/devices/services/JoinMeetingService.mjs';
+import { parseZoomUrl } from '../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
 import { AndroidMeetingLauncher } from '#adapters/devices/AndroidMeetingLauncher.mjs';
 import { androidCredentialSource } from '#adapters/devices/androidCredentials.mjs';
 import { createPianoScreenHoldPolicy } from "../../../../__app_modules/learning/piano/server/application/screenHoldPolicy.mjs";
@@ -173,6 +174,12 @@ function createMeetings({ householdId, configService, shareTargets, httpClient, 
   return {
     capability: id => target(id)?.screen,
     join: input => service.join(input),
+    // For a parent-approved ask: which screens can open a meeting, what an
+    // ask may name, and what the approval card calls the screen.
+    screens: () => (shareTargets ?? []).map(t => t?.id).filter(id => typeof id === 'string' && target(id))
+      .map(id => ({ id, label: target(id).screen.name })),
+    accepts: ({ deviceId, url }) => Boolean(parseZoomUrl(url)) && Boolean(target(deviceId)),
+    label: id => target(id)?.screen.name ?? null,
     async phone(req, id, ownerKey, principal) {
       const device = configService.getDeviceConfig(id, householdId);
       const credential = /^Bearer (\S+)$/i.exec(req.headers.authorization)?.[1];
@@ -237,10 +244,12 @@ export function createDeviceApiRouter(config) {
     ?? new DispatchIdempotencyService({ clock: { now: () => Date.now() }, logger });
 
   const fleet = fleetService ?? createDeviceFleetControlService({ deviceServices, configService, callControl, logger });
+  const meetings = createMeetings(config, screenCatalog, fleet);
+  config.onMeetings?.(meetings);
   return createDeviceRouter({
     logger,
     activityService: config.activityService,
-    meetings: createMeetings(config, screenCatalog, fleet),
+    meetings,
     phoneInbox: getPhoneInboxService({ logger }),
     phoneNfcTaps,
     phoneNfcAdmin,

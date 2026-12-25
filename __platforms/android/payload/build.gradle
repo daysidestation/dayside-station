@@ -46,6 +46,10 @@ dependencies {
             if (catalog.capability(name).hasPayload) {
                 add("${d.id}Implementation", project(":capabilities:${name}:payload"))
             }
+            // The installed app brings these at run time; the device tests start every capability.
+            if (catalog.capability(name).hasShell) {
+                add("test${d.id.capitalize()}Implementation", project(":capabilities:${name}:shell"))
+            }
         }
     }
 }

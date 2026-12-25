@@ -4,4 +4,6 @@
     <item name="dayside_more_options" type="id" />
     <!-- The "Playback options" accessibility action on the split play button (SplitPlayButton). -->
     <item name="dayside_split_play_options" type="id" />
+    <!-- The page over every window while the device is marked lost (LostCover). -->
+    <item name="dayside_lost_cover" type="id" />
 </resources>

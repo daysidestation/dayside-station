@@ -5,7 +5,7 @@ import {contentRequiresCamera} from '../../../../__backend/src/5_composition/pol
 // (which never happens and used to end in a false 90s playback timeout).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { WakeAndLoadService } from '#apps/devices/services/WakeAndLoadService.mjs';
-import { EventBusDeviceTransportGateway } from '#adapters/devices/EventBusDeviceTransportGateway.mjs';
+import { WaitingDeviceGateway } from '../../../_lib/waitingDeviceGateway.mjs';
 import { testApplicationRuntime } from '../../../_lib/applicationRuntime.mjs';
 
 const logger = () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() });
@@ -29,6 +29,7 @@ describe('WakeAndLoadService — Add only receivers', () => {
       subscribe: vi.fn((topic, cb) => { handlers.set(topic, cb); return () => handlers.delete(topic); }),
       getTopicSubscriberCount: vi.fn().mockReturnValue(1),
       waitForMessage: vi.fn(async (predicate) => {
+        await null; // The wait is armed before the command goes out.
         const ack = { topic: 'device-ack', deviceId: 'tv', ok: true, appliedAs: ackAppliedAs, requestedOp: 'play-now' };
         // Correlate to whatever dispatchId the service minted.
         const [[envelope]] = broadcast.mock.calls.filter(([m]) => m.type === 'command');
@@ -46,7 +47,7 @@ describe('WakeAndLoadService — Add only receivers', () => {
       ...testApplicationRuntime(),
       deviceService: { get: () => device },
       readinessPolicy: { isReady: vi.fn().mockResolvedValue({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       commandHandlerLivenessService: { isFresh: () => true },
       deviceLivenessService: { getLastSnapshot: () => ({ snapshot: snapshot([{ contentId: 'plex:current', queueItemId: 'q0' }], 4) }) },
       logger: logger(),
@@ -95,7 +96,7 @@ describe('WakeAndLoadService — dispatch origin (B5)', () => {
     const svc = new WakeAndLoadService({ contentRequiresCamera,
       ...testApplicationRuntime(), deviceService: { get: () => device },
       readinessPolicy: { isReady: vi.fn().mockResolvedValue({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }), commandHandlerLivenessService: { isFresh: () => true },
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }), commandHandlerLivenessService: { isFresh: () => true },
       deviceLivenessService: { getLastSnapshot: () => null }, logger: logger(),
     });
     const sent = () => broadcast.mock.calls.map(([m]) => m).find((m) => m.type === 'command');

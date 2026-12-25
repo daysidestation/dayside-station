@@ -1,7 +1,7 @@
 import { contentRequiresCamera } from '../../../../__backend/src/5_composition/policies/contentRequiresCamera.mjs';
 import { vi } from 'vitest';
 import { WakeAndLoadService } from '#apps/devices/services/WakeAndLoadService.mjs';
-import { EventBusDeviceTransportGateway } from '#adapters/devices/EventBusDeviceTransportGateway.mjs';
+import { WaitingDeviceGateway } from '../../../_lib/waitingDeviceGateway.mjs';
 import { testApplicationRuntime } from '../../../_lib/applicationRuntime.mjs';
 
 // A caller waiting for a playback report (the phone indicator) must be told
@@ -33,7 +33,7 @@ const device = {
 };
 
 function service({ observable = true, ack = true } = {}) {
-  const gateway = new EventBusDeviceTransportGateway({ eventBus: makeEventBus({ ack }), broadcastEvent: vi.fn() });
+  const gateway = new WaitingDeviceGateway({ eventBus: makeEventBus({ ack }), broadcastEvent: vi.fn() });
   if (!observable) gateway.canObserveDeviceState = () => false;
   return new WakeAndLoadService({
     contentRequiresCamera, ...testApplicationRuntime(),

@@ -17,7 +17,7 @@ import { parse } from 'yaml';
 import { devicesDir } from './devices-dir.mjs';
 import {
   bakedPayloadFailure, buildTypeLine, componentAttributeFailures, componentFailures, declaredComponents, expectedPermission, generatedComponents,
-  homeAliasFailures, kioskBasePermissions, newestVersion,
+  homeAliasFailures, kioskBasePermissions, minSdkVersion, newestVersion,
   parseApkComponents, parsePermissions, permissionFailures, sha256Hex, synthLibraryFailure,
   foregroundTypeMask, FOREGROUND_TYPE_BITS, SHELL_SERVICE, carDeclarationFailures, libraryComponents,
   backupFailures, expectedComponentTable, personalBuildFailures, permissionsFor,
@@ -67,7 +67,7 @@ const buildTools = newestVersion(readdirSync(join(sdk, 'build-tools'), { withFil
 const badging = execFileSync(join(sdk, 'build-tools', buildTools, 'aapt2'), ['dump', 'badging', apk], { encoding: 'utf8' });
 
 const pkg = /package: name='([^']+)'/.exec(badging)?.[1];
-const minSdk = Number(/sdkVersion:'(\d+)'/.exec(badging)?.[1]);
+const minSdk = minSdkVersion(badging);
 const targetSdk = Number(/targetSdkVersion:'(\d+)'/.exec(badging)?.[1]);
 const versionCode = Number(/versionCode='(\d+)'/.exec(badging)?.[1]);
 const apkPermissions = parsePermissions(badging);

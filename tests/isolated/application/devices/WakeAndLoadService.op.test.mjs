@@ -1,7 +1,7 @@
 import {contentRequiresCamera} from '../../../../__backend/src/5_composition/policies/contentRequiresCamera.mjs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { WakeAndLoadService } from '#apps/devices/services/WakeAndLoadService.mjs';
-import { EventBusDeviceTransportGateway } from '#adapters/devices/EventBusDeviceTransportGateway.mjs';
+import { WaitingDeviceGateway } from '../../../_lib/waitingDeviceGateway.mjs';
 import { WebSocketContentAdapter } from '#adapters/devices/WebSocketContentAdapter.mjs';
 import { DeviceContentDispatchService } from '#apps/devices/services/DeviceContentDispatchService.mjs';
 import { buildDispatchUrl } from "../../../../__app_modules/media/media/browser/cast/dispatchUrl.js";
@@ -51,7 +51,7 @@ describe('WakeAndLoadService op pass-through', () => {
       ...testApplicationRuntime(),
       deviceService: { get: vi.fn().mockReturnValue(device) },
       readinessPolicy: { isReady: vi.fn().mockResolvedValue({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       logger: makeLogger(),
     });
   });
@@ -193,7 +193,7 @@ describe('WakeAndLoadService — WS-first liveness gate', () => {
       ...testApplicationRuntime(),
       deviceService: { get: () => device },
         readinessPolicy: { isReady: vi.fn().mockResolvedValue({ ready: true }) },
-      screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+      screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
       commandHandlerLivenessService: livenessService,
       logger: makeLogger(),
     });

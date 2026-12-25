@@ -4,6 +4,7 @@ import { getUser } from '../../lib/auth.js';
 import { ErrorState, LoadingState, StateMessage } from '../../lib/ui/states.jsx';
 import LoginScreen from './LoginScreen.jsx';
 import AccountFactorInput from './methods/AccountFactorInput.jsx';
+import DeviceUnlock, { canUnlockOnDevice } from './methods/DeviceUnlock.jsx';
 import { PublicAuthContext } from './PublicAuthContext.jsx';
 import { AccessSessionContext, scopedSessionKey, useAccessSession } from './useAccessSession.js';
 
@@ -22,6 +23,14 @@ function AccessDenied({ app }) {
 
 function VerifiedSignInGate({ session, methods }) {
   const [enrolling, setEnrolling] = useState(false);
+  const [onDevice, setOnDevice] = useState(canUnlockOnDevice);
+  const leave = () => window.location.assign('/');
+  if (onDevice) return <div className="auth-container">
+    <Paper component="section" className="auth-card" p="xl" radius="md">
+      <DeviceUnlock householdId={session.householdId} onVerified={session.refresh} onCancel={leave}
+        onOther={methods?.length ? () => setOnDevice(false) : null} />
+    </Paper>
+  </div>;
   if (!methods?.length) return <StateMessage role="alert" state="error" title="Verification unavailable">
     <a href="/">Available apps</a>
   </StateMessage>;
@@ -30,7 +39,7 @@ function VerifiedSignInGate({ session, methods }) {
       <AccountFactorInput key={enrolling ? 'enroll' : 'step-up'} householdId={session.householdId}
         purpose={enrolling ? 'enroll' : 'step-up'} methods={methods} claimRequired={!session.factorEnrollmentAvailable}
         onVerified={enrolling ? () => setEnrolling(false) : session.refresh}
-        onCancel={enrolling ? () => setEnrolling(false) : () => window.location.assign('/')} />
+        onCancel={enrolling ? () => setEnrolling(false) : leave} />
       {!enrolling && <Button variant="subtle" mt="md" onClick={() => setEnrolling(true)}>Set up an authenticator</Button>}
     </Paper>
   </div>;

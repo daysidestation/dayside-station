@@ -22,11 +22,13 @@ final class Fakes {
         final Set<String> present = new HashSet<>();
         final Set<String> ended = new HashSet<>();
         final Map<String, byte[]> lastChallenge = new HashMap<>();
+        final Map<String, Asks> asked = new HashMap<>();
         boolean failSign;
 
         @Override public boolean exists(String alias) { return present.contains(alias); }
 
-        @Override public Generated generate(String alias, boolean biometric, byte[] challenge) {
+        @Override public Generated generate(String alias, Asks asks, byte[] challenge) {
+            asked.put(alias, asks);
             present.add(alias);
             ended.remove(alias);
             lastChallenge.put(alias, challenge);

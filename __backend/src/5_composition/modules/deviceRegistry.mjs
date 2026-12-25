@@ -79,10 +79,10 @@ function nowPlaying(last) {
 
 /**
  * Builds the registry with every source. `readAndroidStatus(deviceId)`, `readScreen(deviceId)` (the last
- * device-state heartbeat, or null) and `isPhonePresent(deviceId)` are asked when the registry is read, so they may be set up later than this.
+ * device-state heartbeat, or null), `isPhonePresent(deviceId)` and `readLock(deviceId)` (the lock watch) are asked when the registry is read, so they may be set up later than this.
  */
 export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway, dataService, configService, checkoutDirectory, logger,
-  readAndroidStatus = null, readScreen = () => null, isPhonePresent = null }) {
+  readAndroidStatus = null, readScreen = () => null, isPhonePresent = null, readLock }) {
   const sink = configService?.get?.('logging.remoteSink');
   const logBase = sink?.enabled ? logStoreBaseFromSinkUrl(sink.url) : null;
   const queryLogs = logBase ? createLogStoreQuery({ baseUrl: logBase, limit: 200 }) : null;
@@ -310,7 +310,7 @@ export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway
   }
 
   logger?.info?.('devices.registry.sources', { count: sources.length, logStore: Boolean(queryLogs) });
-  return new DeviceRegistryService({ sources, queryLogs, logger, scheduler: new NodeApplicationScheduler(), readDevices,
+  return new DeviceRegistryService({ sources, queryLogs, logger, scheduler: new NodeApplicationScheduler(), readDevices, readLock,
     readBuilds: () => readHousehold(dataService, 'hardware/device-builds')?.targets,
     store: new YamlDeviceHeardStore({ dataService }) });
 }

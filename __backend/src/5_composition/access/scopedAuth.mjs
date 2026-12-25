@@ -19,6 +19,7 @@ import { createAccessFoundation } from './foundation.mjs';
 
 export function createScopedAuthRuntime({
   configService, dataService, logger, enabledHouseholds, clock = Date.now, operator = null, browserCutover = null, verifyRecipient = null, contractRegistry, deferContractInstall,
+  deviceLost, deviceUnlocks,
 }) {
   const enabled = new Set(enabledHouseholds);
   const foundation = createAccessFoundation({
@@ -70,9 +71,9 @@ export function createScopedAuthRuntime({
     const current = readAuthConfiguration();
     return resolveBrowserSessionPolicy(current.browserSessions, current.iam?.households?.[householdId]?.browserSessions);
   };
-  const sessionStore = new DataServiceAuthSessionStore({ dataService, clock, logger, policyFor: sessionPolicy });
+  const sessionStore = new DataServiceAuthSessionStore({ dataService, deviceLost, clock, logger, policyFor: sessionPolicy });
   const checkSignIn = createStrongSignInCheck({
-    sessionStore, accountFactors,
+    sessionStore, accountFactors, deviceUnlocks,
     policyFor: (id, surface) => browserCutover && ({
       [surface]: browserCutover.requiresFactor(id, surface === 'finance' ? 'finance-household' : 'admin'),
     }),

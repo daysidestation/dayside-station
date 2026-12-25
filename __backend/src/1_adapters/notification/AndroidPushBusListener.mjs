@@ -5,7 +5,8 @@
  * caps and economy flag, and a device-key proof when it has been sent a
  * challenge. A hello the device auth refuses is dropped; when the refusal
  * carries a challenge it is sent back as `push.challenge {id, nonce, expiresAt}`
- * so the phone can say hello again, signed. A closed connection is forgotten.
+ * so the phone can say hello again, signed. A device marked lost is told so
+ * (`push.refused {code: 'device_lost'}`) and forgotten. A closed connection is forgotten.
  * Only named fields are logged, never the token, the nonce or a signature.
  */
 const MAX_CAPS_KEYS = 16;
@@ -49,6 +50,11 @@ export function attachAndroidPushBusListener({ eventBus, registry, clock, device
     if (!live) return;
     if (!verdict?.ok) {
       logger?.warn?.('notification.android.hello-refused', { username, deviceId, connectionId, reason: verdict?.reason ?? null });
+      if (verdict?.reason === 'device_lost') {
+        deviceAuth?.forgetConnection?.(connectionId);
+        registry.forget(connectionId);
+        eventBus.sendToClient?.(connectionId, { type: 'push.refused', code: 'device_lost' });
+      }
       if (verdict?.challenge && eventBus.sendToClient) {
         const { id, nonce, expiresAt } = verdict.challenge;
         eventBus.sendToClient(connectionId, { type: 'push.challenge', id, nonce, expiresAt });

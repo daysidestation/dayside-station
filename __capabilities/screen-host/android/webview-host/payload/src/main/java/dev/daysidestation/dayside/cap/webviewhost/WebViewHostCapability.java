@@ -75,6 +75,17 @@ public final class WebViewHostCapability implements Capability {
         return core.services().find(dev.daysidestation.dayside.core.spi.MediaPinner.class) != null;
     }
 
+    /** This device's name in the household's devices.yml: X-Dayside-Device without "fleet:". */
+    static String householdId(CoreContext core) {
+        String header = dev.daysidestation.dayside.core.backend.Backend.from(core).deviceHeader();
+        return header.substring(header.indexOf(':') + 1);
+    }
+
+    /** Whether a page can ask this device's owner to confirm: only a build that lists `biometric`. */
+    static boolean confirmOwnerOffered(CoreContext core) {
+        return core.services().find(dev.daysidestation.dayside.core.spi.IdentityConfirmation.class) != null;
+    }
+
     @Override public void register(CoreContext core) {
         this.core = core;
         this.session = new KioskSession(core);
@@ -374,6 +385,8 @@ public final class WebViewHostCapability implements Capability {
         context = shellContext;
         session.start(shellContext);
         running = true;
+        lost = new LostApp(shellContext, session);
+        lost.start();
         core.events().subscribe(toPage);
         core.notes().subscribe(noteClock);
         startedAt = System.currentTimeMillis();
@@ -444,8 +457,12 @@ public final class WebViewHostCapability implements Capability {
     }
 
     /** May be called twice, and while start() is still running. Does not wait on the main thread. */
+    /** What the app does while the household has this device marked lost. */
+    private LostApp lost;
+
     @Override public void stop() {
         running = false;
+        if (lost != null) lost.stop();
         KioskRelaunchWatchdog dog = relaunch;
         if (dog != null) dog.stop();
         ScheduledExecutorService exec = relaunchExec;

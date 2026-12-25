@@ -23,6 +23,9 @@ export class ListDeviceKeys {
     return keys.map((key) => key.summary());
   }
 
+  /** Who marked the device lost and when, or null. */
+  lost(deviceId) { return this.#keys.lost(deviceId); }
+
   /** Whether the device has an active key that satisfies `needs`. */
   async hasActiveKey(deviceId, needs = 'device') {
     const keys = await this.#keys.list(deviceId);
@@ -75,5 +78,33 @@ export class RevokeDeviceKey {
     await this.#keys.saveAll([revoked]);
     this.#logger?.info?.('device-trust.key.revoked', { deviceId, keyId, purpose: key.purpose, by, reason });
     return { ok: true, key: revoked.summary() };
+  }
+}
+
+/**
+ * A lost device: its own token is refused everywhere with `device_lost`, nothing it signs is
+ * accepted, and its sessions end. It lasts until somebody marks the device found.
+ */
+export class MarkDeviceLost {
+  #keys; #clock; #endAccess; #logger;
+
+  /** @param {{endAccess?: (deviceId: string) => unknown}} deps - ends the sessions and connections it holds */
+  constructor({ keys, clock, endAccess = null, logger = null }) {
+    if (!keys || !clock) throw new TypeError('MarkDeviceLost requires keys and clock');
+    this.#keys = keys; this.#clock = clock; this.#endAccess = endAccess; this.#logger = logger;
+  }
+
+  /** @param {{deviceId: string, lost: boolean, by: string}} input */
+  async execute({ deviceId, lost, by }) {
+    if (typeof by !== 'string' || !by) return { ok: false, code: 'CONFIRMER_REQUIRED' };
+    if (typeof lost !== 'boolean') return { ok: false, code: 'INVALID_REQUEST' };
+    const held = this.#keys.lost(deviceId);
+    if (lost === Boolean(held)) return { ok: true, deviceId, lost: held };
+    const mark = lost ? { at: new Date(this.#clock.nowMs()).toISOString(), by } : null;
+    await this.#keys.markLost(deviceId, mark);
+    this.#logger?.info?.('device-trust.device.lost', { deviceId, lost, by });
+    // After the mark: from here nothing the device asks for can open a new one.
+    if (lost) await this.#endAccess?.(deviceId);
+    return { ok: true, deviceId, lost: mark };
   }
 }

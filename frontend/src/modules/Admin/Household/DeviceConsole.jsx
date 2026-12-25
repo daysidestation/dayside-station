@@ -47,6 +47,7 @@ import { notifyFailure, notifySuccess } from '../shared/feedback.js';
 import deviceConsoleApi from './deviceConsoleApi.js';
 import DeviceSessionPanel from './DeviceSessionPanel.jsx';
 import { useSettledNumber } from './useSettledNumber.js';
+import { LOCK_WORDS, when } from './devicesModel.js';
 import { createSerializer } from '@shared-contracts/intent/serialize.mjs';
 import getLogger from '../../../lib/logging/Logger.js';
 import './DeviceConsole.scss';
@@ -56,6 +57,7 @@ const CONFIRMATIONS = Object.freeze({
   'reset-webview': ['Reset WebView?', 'The current page renderer will be recreated.', 'Reset WebView'],
   'kiosk-unlock': ['Unlock kiosk mode?', 'This allows someone at the device to leave the kiosk experience.', 'Unlock kiosk'],
   'maintenance-enable': ['Enable maintenance mode?', 'This exposes device maintenance controls at the kiosk.', 'Enable maintenance'],
+  'owner-resume': ['Turn the full lock back on?', 'Nobody will be able to leave the kiosk at the device. If its app fails again, it lets go of the lock again.', 'Turn on full lock'],
   reboot: ['Reboot device?', 'The device will be unavailable for about a minute.', 'Reboot'],
 });
 
@@ -102,6 +104,28 @@ function SummaryCard({ label, value, detail }) {
       <Text size="xs" c="dimmed" tt="uppercase" fw={600}>{label}</Text>
       <Text size="sm" fw={600} lineClamp={2}>{reported(value)}</Text>
       {detail && <Text size="xs" c="dimmed" lineClamp={2}>{detail}</Text>}
+    </Paper>
+  );
+}
+
+const LOCK_FIXES = {
+  update: 'Update its app to fix this.',
+  pair: 'Pair it again to fix this.',
+};
+
+/** What the lock watch last found, and the fix. It says more than the kiosk's own "locked", which is true of a half lock too. */
+function LockCard({ lock, supports, run, loadingActions }) {
+  const now = Date.now();
+  const bad = ['not-locked', 'cannot-watch'].includes(lock.state);
+  return (
+    <Paper p="sm" withBorder className="device-console__summary-card">
+      <Text size="xs" c="dimmed" tt="uppercase" fw={600}>Lock</Text>
+      <Text size="sm" fw={600} c={bad ? 'red' : undefined}>{LOCK_WORDS[lock.state]}</Text>
+      {lock.text && <Text size="xs">{[lock.text, LOCK_FIXES[lock.fix]].filter(Boolean).join(' ')}</Text>}
+      {lock.checkedAt && <Text size="xs" c="dimmed">Checked {when(lock.checkedAt, now)}{bad && lock.since ? `, like this since ${when(lock.since, now).replace(/^(at|on) /, '')}` : ''}</Text>}
+      {lock.fix === 'resume' && supports('owner-resume') && (
+        <Box mt={6}><ActionButton action="owner-resume" label="Turn on full lock" run={run} loadingActions={loadingActions} /></Box>
+      )}
     </Paper>
   );
 }
@@ -486,10 +510,12 @@ function DeviceConsoleBody({ deviceId }) {
             <SummaryCard label="Network" value={summary.ssid || (summary.ipAddress ? 'Connected' : null)} detail={`${reported(summary.ipAddress)} · signal ${reported(summary.wifiSignal)}`} />
             <SummaryCard label="Memory" value={summary.ramFree != null ? `${formatBytes(summary.ramFree)} free` : null} detail={summary.ramTotal != null ? `${formatBytes(summary.ramTotal)} total` : 'Not reported'} />
             <SummaryCard label="Storage" value={summary.storageFree != null ? `${formatBytes(summary.storageFree)} free` : null} detail={summary.storageTotal != null ? `${formatBytes(summary.storageTotal)} total` : 'Not reported'} />
-            {summary.lockState ? (
+            {status?.lock && status.lock.state !== 'not-watched' ? (
+              <LockCard lock={status.lock} supports={supports} run={runAction} loadingActions={loadingActions} />
+            ) : summary.lockState ? (
               <SummaryCard label="Lock" value={summary.lockState} detail={summary.lockDetail || undefined} />
             ) : (
-              <SummaryCard label="Kiosk" value={binaryState(summary.kioskLocked, 'Locked', 'Unlocked')} detail={`Mode ${reported(summary.kioskMode)} · maintenance ${reported(summary.maintenanceMode)}`} />
+              <SummaryCard label="Kiosk" value={binaryState(summary.kioskLocked, 'Locked', 'Unlocked')} detail={`Mode ${reported(summary.kioskMode)} · maintenance ${reported(summary.maintenanceMode)}${status?.lock ? ' · not watched' : ''}`} />
             )}
             <SummaryCard label="Foreground" value={summary.foregroundPackage} detail={hasScreensaver ? binaryState(summary.screensaver, 'Screensaver active', 'Screensaver inactive') : undefined} />
           </SimpleGrid>

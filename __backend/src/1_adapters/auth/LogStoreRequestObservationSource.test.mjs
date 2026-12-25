@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { LogStoreRequestObservationSource } from './LogStoreRequestObservationSource.mjs';
 import { main } from '../../../../tools/cli/identity-access.cli.mjs';
@@ -24,14 +27,17 @@ describe('access inventory CLI and log source', () => {
     expect(options.body.get('query')).toContain('2026-11-26T00:02:00.000Z');
   });
 
-  it('refuses a failed or invalid query and uses the documented CLI exit statuses', async () => {
+  it('refuses a failed or invalid query and uses the documented CLI exit statuses', async ({ onTestFinished }) => {
     const source = new LogStoreRequestObservationSource({
       baseUrl, fetchImpl: async () => new Response('not-json'),
     });
     await expect(source.read({ since, until })).rejects.toMatchObject({ code: 'access_inventory_log_unavailable' });
 
+    const dataRoot = mkdtempSync(join(tmpdir(), 'inventory-cli-'));
+    onTestFinished(() => rmSync(dataRoot, { recursive: true, force: true }));
+    mkdirSync(join(dataRoot, 'household'));
     const run = report => main(['inventory', '--since', since, '--until', until], {
-      env: { DAYSIDE_LOGSTORE: baseUrl },
+      env: { DAYSIDE_LOGSTORE: baseUrl, DAYSIDE_DATA_PATH: dataRoot },
       output: { write: vi.fn() }, errors: { write: vi.fn() },
       createInventory: () => ({ report }),
     });

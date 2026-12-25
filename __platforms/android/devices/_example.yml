@@ -21,6 +21,7 @@ capabilities:                                   # folder names under an owner's 
   - webview-host
   - debug-tools
   - accessibility
+  - device-owner                                # lockdown needs it listed; it changes nothing by itself
   - lockdown
   - screen-power
   - volume

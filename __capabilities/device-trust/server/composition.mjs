@@ -10,7 +10,7 @@
  */
 import { IssueChallenge } from './application/usecases/IssueChallenge.mjs';
 import { EnrollDeviceKey } from './application/usecases/EnrollDeviceKey.mjs';
-import { ListDeviceKeys, ConfirmDeviceKey, RevokeDeviceKey } from './application/usecases/ManageDeviceKeys.mjs';
+import { ListDeviceKeys, ConfirmDeviceKey, RevokeDeviceKey, MarkDeviceLost } from './application/usecases/ManageDeviceKeys.mjs';
 import { VerifyDeviceProof } from './application/usecases/VerifyDeviceProof.mjs';
 import { AuthorizeDeviceCaller } from './application/usecases/AuthorizeDeviceCaller.mjs';
 import {
@@ -26,13 +26,14 @@ import { createDeviceTrustRouter } from './api/device-trust.mjs';
  * @param {(deviceId: string, token: string) => true|string} deps.checkDeviceToken - the phone inbox's token check
  * @param {() => Object|null} [deps.readConfig] - the household's device-trust config (allowed_packages, allowed_signers)
  * @param {(push: {title: string, message: string}) => unknown} [deps.sendOwnerPush] - tells the owner a key waits
+ * @param {(deviceId: string) => unknown} [deps.endAccess] - ends the sessions and connections of a device marked lost
  * @param {() => number} [deps.now]
  * @param {string[]} [deps.roots] - PEM attestation roots; Google's by default
  * @param {Object} [deps.adapters] - replacements (tests): {keys, challenges, attestation, signatures, clock}
  * @param {Object} [deps.logger]
  */
 export function createDeviceTrustModule({
-  keysPath = null, ownerOf, checkDeviceToken, readConfig = () => null, sendOwnerPush = null,
+  keysPath = null, ownerOf, checkDeviceToken, readConfig = () => null, sendOwnerPush = null, endAccess = null,
   now = () => Date.now(), roots = undefined, adapters = {}, logger = console,
 }) {
   const moduleLogger = logger.child?.({ module: 'device-trust' }) ?? logger;
@@ -53,10 +54,11 @@ export function createDeviceTrustModule({
   const listKeys = new ListDeviceKeys({ keys });
   const confirmKey = new ConfirmDeviceKey({ keys, clock, logger: moduleLogger });
   const revokeKey = new RevokeDeviceKey({ keys, clock, logger: moduleLogger });
+  const markLost = new MarkDeviceLost({ keys, clock, endAccess, logger: moduleLogger });
   const verifyDeviceProof = new VerifyDeviceProof({ keys, challenges, signatures, directory, clock, logger: moduleLogger });
   const authorizeCaller = new AuthorizeDeviceCaller({ directory, logger: moduleLogger });
 
-  const router = createDeviceTrustRouter({ authorizeCaller, issueChallenge, enrollKey, listKeys, confirmKey, revokeKey });
+  const router = createDeviceTrustRouter({ authorizeCaller, issueChallenge, enrollKey, listKeys, confirmKey, revokeKey, markLost });
 
   return {
     router,
@@ -69,6 +71,9 @@ export function createDeviceTrustModule({
     listKeys: (input) => listKeys.execute(input),
     confirmKey: (input) => confirmKey.execute(input),
     revokeKey: (input) => revokeKey.execute(input),
+    /** Whether the household marked this device lost. */
+    isLost: (deviceId) => keys.lost(deviceId) !== null,
+    markLost: (input) => markLost.execute(input),
   };
 }
 

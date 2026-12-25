@@ -13,12 +13,12 @@ import { readService } from '#api/middleware/serviceAccess.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { serviceFacts } from './workloads.mjs';
-import { sharedScreenArea } from '#apps/auth/sharedScreen.mjs';
+import { liveSend, liveSendRefusal, liveTopicRefusal } from '#apps/auth/liveTopics.mjs';
+import { sharedScreenArea, sharedScreenAreas } from '#apps/auth/sharedScreen.mjs';
 import { starterPolicy } from '#apps/auth/starterPolicy.mjs';
 import { createAccessFoundation, installedContracts } from './foundation.mjs';
 import { matchingAction } from './contractCatalog.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
-import { mqttDeliveryTopics } from './householdMqttInputs.mjs';
 
 /**
  * Warning mode: judge every API request by the full access rules, let today's
@@ -283,27 +283,56 @@ export function watchRoutes({ routes, judge, warnings, logger }) {
 }
 
 /**
- * Live updates. Enforcement opens a socket only for a signed-in adult, and
- * passes on only the topics that have a reviewed permission.
+ * Live updates, by the table in liveTopics.mjs. A connection is a paired screen, a
+ * signed-in person, or nobody, and keeps what it was when it opened.
  */
-export function socketJudge({ runtime, warnings, signedIn }) {
-  const topics = new Set([...Object.keys(mqttDeliveryTopics), 'media:queue']);
-  const about = { permission: null, needs: ['account'], app: null, device: null };
+export function socketJudge({ runtime, warnings, signedIn, stations = null }) {
+  const callers = new Map();
+  const about = { permission: null, needs: ['account', 'device'], app: null, device: null };
+  const screenOf = ({ id, grants }) => {
+    const chosen = sharedScreenAreas(grants);
+    return { id, areas: chosen.map(area => area.id), acts: chosen.filter(area => area.act).map(area => area.id) };
+  };
+  const safeName = name => /^[\w.*-]{1,64}$/.test(name) ? name : 'other';
+  async function callerOf(headers) {
+    const user = signedIn(headers);
+    const identity = user && runtime.identityFor({ user });
+    if (identity) return { kind: 'member', member: { roles: identity.membership.roles } };
+    const cookie = /(?:^|;)\s*__Host-dayside_station=([^;\s]+)/.exec(headers.cookie ?? '')?.[1];
+    const station = cookie && stations?.registry ? await stations.registry.verifyStation(cookie, runtime.primary) : null;
+    if (station?.kind === 'device') return { kind: 'screen', device: station.id,
+      screen: screenOf(station) };
+    return { kind: user ? 'member without an account' : 'nobody signed in' };
+  }
+  const nobody = Object.freeze({ kind: 'nobody signed in' });
+  const note = (reason, row) => warnings.record(reason === null ? { effect: 'allow' } : reason === 'unchecked' ? { effect: 'unchecked' }
+    : { ...about, effect: 'refuse', reason, ...row });
   return {
-    connected({ headers }) {
-      const user = signedIn(headers);
-      const identity = user && runtime.identityFor({ user });
-      warnings.record(identity ? { effect: 'allow' } : { ...about, effect: 'refuse', route: 'WS connect', reason: 'sign_in_required',
-        caller: user ? 'member without an account' : 'nobody signed in' });
+    async connected(id, { headers }) {
+      // Kept as a promise, so a subscription sent at once waits for the answer.
+      const caller = callerOf(headers).catch(() => nobody);
+      callers.set(id, caller);
+      const { kind, device = null, member, screen } = await caller;
+      warnings.record(member || screen ? { effect: 'allow' } : { ...about, effect: 'refuse', route: 'WS connect',
+        reason: 'sign_in_or_enrolled_device_required', caller: kind, device });
     },
-    subscribed(names) {
+    async subscribed(id, names) {
+      // Opened before warning mode started, so nobody looked at who it was.
+      if (!callers.has(id)) return names.forEach(() => warnings.record({ effect: 'unchecked' }));
+      const { kind, device = null, member, screen } = await callers.get(id);
       for (const name of names) {
+        const reason = liveTopicRefusal(name, { member, screen });
         // Some topics carry an id after the colon. The family is enough to act on.
-        const family = topics.has(name) ? name : String(name).split(':')[0];
-        warnings.record(topics.has(name) ? { effect: 'allow' } : { ...about, effect: 'refuse', reason: 'no_permission_for_topic',
-          route: 'WS subscribe ' + (/^[\w.*-]{1,64}$/.test(family) ? family : 'other'), caller: 'any' });
+        note(reason, { caller: kind, device, route: 'WS subscribe ' + safeName(String(name).split(':')[0]) });
       }
     },
+    /** What a client sends. Only its name is kept, never what it says. */
+    async sent(id, message) {
+      if (!callers.has(id)) return warnings.record({ effect: 'unchecked' });
+      const { kind, device = null, member, screen } = await callers.get(id);
+      note(liveSendRefusal(message, { member, screen }), { caller: kind, device, route: 'WS send ' + safeName(liveSend(message).name) });
+    },
+    closed: id => callers.delete(id),
   };
 }
 
@@ -329,7 +358,7 @@ export function createWarningMode({ configService, dataService, clock, logger, a
       serviceFor: serviceReader({ configService, dataService, clock, householdId: runtime.primary }) }) });
     const timer = setTimer(() => warnings.summarize(), summaryEveryMs);
     timer?.unref?.();
-    active = { warnings, sockets: socketJudge({ runtime, warnings, signedIn }), stop() { stop(); clearTimer(timer); warnings.summarize(); } };
+    active = { warnings, sockets: socketJudge({ runtime, warnings, signedIn, stations }), stop() { stop(); clearTimer(timer); warnings.summarize(); } };
     logger?.info?.('iam.warning.started', { routes: routes.size,
       policy: runtime.policies.read(runtime.primary).grants.length ? 'ready' : 'empty', members: runtime.directory.snapshot(runtime.primary)?.members.length ?? 0 });
   }
@@ -348,9 +377,12 @@ export function createWarningMode({ configService, dataService, clock, logger, a
       lastError = error.message;
     }
   }
-  // The bus reports a failing listener itself, and carries on.
-  eventBus?.onClientConnection?.((_id, _meta, req) => active?.sockets.connected(req));
-  eventBus?.onClientSubscription?.((_id, names) => active?.sockets.subscribed([].concat(names)));
+  // Watching a connection must never break it, or the server.
+  const watching = work => work?.catch(error => logger?.error?.('iam.warning.judge_failed', { route: 'WS', error: error.message }));
+  eventBus?.onClientConnection?.((id, _meta, req) => watching(active?.sockets.connected(id, req)));
+  eventBus?.onClientSubscription?.((id, names) => watching(active?.sockets.subscribed(id, [].concat(names))));
+  eventBus?.onClientMessage?.((id, message) => watching(active?.sockets.sent(id, message)));
+  eventBus?.onClientDisconnection?.(id => active?.sockets.closed(id));
   const poll = setTimer(check, checkEveryMs);
   poll?.unref?.();
   check();

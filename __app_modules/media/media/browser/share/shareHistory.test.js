@@ -26,9 +26,9 @@ it('survives unreadable storage', () => {
   expect(readHistory()).toEqual([]);
 });
 
-it('puts only plain links in the address', () => {
+it('puts links and meeting invitations, never notes, in the address', () => {
   expect(shareHref({ kind: 'link', url: 'https://video.example/x?t=62' })).toBe('/share#url=' + encodeURIComponent('https://video.example/x?t=62'));
-  expect(shareHref({ kind: 'join', url: 'https://meet.example/j/1?pwd=secret' })).toBe('/share');
+  expect(shareHref({ kind: 'join', url: 'https://meet.example/j/1?pwd=secret' })).toBe('/share#url=' + encodeURIComponent('https://meet.example/j/1?pwd=secret'));
   expect(shareHref({ kind: 'text', text: 'private' })).toBe('/share');
   expect(shareHref({ kind: 'empty' })).toBe('/share');
 });

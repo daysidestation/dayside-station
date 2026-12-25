@@ -202,7 +202,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     for (const input of [req.params, req.query, req.body]) {
       if (!input) continue;
       if ([input.householdId, input.homeId, input.hid, input.household].some(id =>
-        id !== undefined && id !== req.householdId)) return res.sendStatus(403);
+        id != null && id !== req.householdId)) return res.sendStatus(403);
     }
     const eligibleTarget = () => activityTargetAllowed(req, rule.policy, runtime.directory, primary)
       && householdTargetAllowed(req, rule.policy, runtime.directory, primary);

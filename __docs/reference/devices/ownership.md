@@ -24,19 +24,65 @@ device's setup or in this page's subject, not a step for the person to do.
 The first page waits up to 5 seconds for the answer, and only when the app holds no session. A session
 that still works is kept. One that was ended is replaced at the next app start.
 
+## Admin has its own lock
+
+Being signed in as the owner does not open Admin. With [IAM](../iam/README.md) enforced, Admin, and Finance where the
+house asks for it, also want the owner to unlock the phone: a finger, or the phone's own screen lock. No password.
+
+1. The page asks `POST /api/v1/auth/device-unlock` and gets a challenge for its own session.
+2. The phone signs it with its `unlock` key ([device trust](../device-trust/README.md)), which opens Admin and nothing
+   else. Anyone who knows the phone's PIN can do this, so the PIN protects Admin too.
+3. The page sends the signature as `proof`. That session is unlocked for 15 minutes, and for changes to roles,
+   permissions, invitations and exports for 5.
+
+Revoking the phone's key locks Admin again at once. A `409 no_device_lock` means the session is not on an owned device
+with a confirmed key; the page then offers a passkey or a code.
+
+Confirm the phone's `unlock` key before IAM is enforced, while Admin still opens without it.
+
+In the app the page calls `dayside.confirmOwner(json)` with what the first request answered, and hears
+`dayside:confirmed` (`OwnerConfirm` in `webview-host`). The app signs only `admin:unlock` for its own device, from the
+page that is showing, while the phone is unlocked, and writes the prompt's words itself. With "Fingerprint" switched off
+on the phone's Privacy page it asks for the screen lock alone. An app from before this has neither the key nor the call,
+and Admin offers a code instead.
+
 ## Ending it
 
-The device token now opens everything its owner can open, so keep the app file private. For a lost
-phone, do both:
+The device token now opens everything its owner can open, so keep the app file private.
 
-- Change the device's token at home. Without this the app signs itself in again.
-- End its session in the list of signed-in devices.
+**A lost phone:** open it in Admin, Household, Devices, and press "Mark as lost"
+(`PUT /api/v1/device-trust/devices/<id>/lost`). From that moment:
 
-Removing `owner:` from the device also stops new sessions.
+- its own token gets `403 {"code": "device_lost"}` on every route it uses, and the app wipes what it holds on that
+  answer. Only the right token hears it; any other gets the usual refusal;
+- its push connection is told `push.refused {code: "device_lost"}` at its next hello and gets no more messages;
+- nothing it signs is accepted, and the sessions it opened end.
+
+It stays that way until somebody presses "I found it". Sessions opened before a session carried its device (December
+2026) do not end by themselves: end those in the list of signed-in devices.
+
+**What the app does on `device_lost`** (core's `DeviceLost`, `LostDevice` in `webview-host`). Only that code, and only on
+a 403 or `push.refused`; any other refusal changes nothing.
+
+- One page covers every window: "This phone was signed out at home."
+- The session cookie, the shown notifications, the WebView's cached files, and the copies of photos, song lists and held
+  messages are removed.
+- The push link closes and the app's calls to home stop. Whatever waits to be uploaded stays, and goes out once the
+  phone is found.
+- It survives a restart. The app asks home again at each start and when somebody opens it (at most every 30 seconds), so
+  after "I found it" opening the app is enough.
+
+It keeps its keys, music and books kept for offline listening, and what a page stored for itself (a game's saves). Home
+screen widgets keep their last picture until they next refresh. A phone that is offline has not heard yet, and shows
+everything until it does.
+
+Removing `owner:` from the device stops new sessions, but does not end the ones it holds.
 
 ## Limits
 
 - An emulator running the phone's build is never signed in.
-- A household on scoped sign-in ([IAM](../iam/README.md)) does not offer this route yet: pages there ask
-  for a sign-in.
+- In a household on scoped sign-in ([IAM](../iam/README.md)) the owner must be an active adult whose account has a
+  password. The session is marked as coming from a device, so Admin and anything else that needs a strong sign-in
+  still asks for the phone's lock, a passkey or a code. A strong session the phone already holds is kept.
+- Owners count only in the installation's own household, whose `devices.yml` names them.
 - Links that open in another app on the phone, such as Chrome, use that app's own session.

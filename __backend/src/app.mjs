@@ -12,6 +12,8 @@ import { createApprovalsModule } from '../../__capabilities/approvals/server/pub
 // The approvals request type a parent's phone confirms their presence at a kiosk with.
 const PARENT_PRESENCE_APPROVAL_TYPE = 'parent.presence';
 const TABLET_ESCAPE = 'tablet.escape';
+// A browser nobody signed in asks a parent to open one meeting on a screen.
+const MEETING_JOIN = 'meeting.join';
 import { JoplinAdapter } from '#adapters/joplin/JoplinAdapter.mjs';
 import { resolveNotesConfig } from '#adapters/joplin/notesConfig.mjs';
 import { createNotesRouter } from './4_api/v1/routers/notes.mjs';
@@ -161,8 +163,10 @@ import { createHomeAutomationApiRouter, createHomeDashboardApiRouter } from "../
 import { loadDeviceActivityRollout } from '#composition/modules/deviceActivityRollout.mjs';
 import { activityDeviceResolver } from '#composition/modules/deviceLiveness.mjs';
 import { meetingBody } from '#api/v1/routers/device.mjs';
+import { meetingAskBody, createMeetingApprovalsRouter } from '#api/v1/routers/meetingApprovals.mjs';
 import { createDeviceApiRouter, createDeviceFleetControlService } from '#composition/modules/deviceApi.mjs';
 import { startHomeActivityWatchdog } from '#composition/modules/homeActivityWatchdog.mjs';
+import { createKioskLockWatch } from '#composition/modules/kioskLockWatch.mjs';
 import { createDeviceStartStatusService } from '#composition/modules/deviceStartStatus.mjs';
 import { createTriggerApiRouter } from "../../__capabilities/device-dispatch/server/composition/triggerApi.mjs";
 import { createPhoneNfcTapIngress, createPhoneNfcTagAdmin } from "../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs";
@@ -700,6 +704,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Keep parser errors (which may quote fragments of a code or a proof)
   // out of the general error reporter and constrain this sensitive payload.
   app.use(meetingBody);
+  app.use(meetingAskBody);
   app.use(markHttpMiddleware(connectionBody));
   const parseOtp = express.json({ limit: '4kb', inflate: false });
   app.use((req, res, next) => {
@@ -797,6 +802,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     clock: installationClock.epoch,
     operator: operatorEnrollment ? { consumeBootstrap: (...args) => operatorAuthority.consumeBootstrap(...args) } : null,
     configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
+    deviceLost: deviceId => deviceTrustModule.isLost(deviceId),
+    // Asked at each decision, long after device trust below is built.
+    deviceUnlocks: ({ deviceId, username }) => configService.getDeviceConfig?.(deviceId)?.owner === username
+      && deviceTrustModule.hasActiveKey(deviceId, 'unlock'),
   }) : null;
 
   if (scopedAuthRuntime) registerHttpPolicy?.({
@@ -934,7 +943,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // 3. tokenResolver parses JWT, merges roles
   const { DataServiceAuthSessionStore } = await import('#adapters/auth/DataServiceAuthSessionStore.mjs');
   const authSessionStore = scopedAuthRuntime?.sessionStore ?? new DataServiceAuthSessionStore({
-    dataService, logger: rootLogger.child({ module: 'auth-sessions' }),
+    dataService, logger: rootLogger.child({ module: 'auth-sessions' }), deviceLost: deviceId => deviceTrustModule.isLost(deviceId),
   });
   const resolveToken = tokenResolver({
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
@@ -1227,6 +1236,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // fleet and the picker, device-ack for the dispatch). Only devices whose
   // content_control.provider is phone-inbox are served.
   const householdAuthReader = new YamlHouseholdAuthReader({ configService });
+  // Asked at request time, once the device trust module below is there.
+  const isLostDevice = deviceId => deviceTrustModule.isLost(deviceId);
   getPhoneInboxService({ logger: rootLogger.child?.({ module: 'phone-inbox' }) ?? rootLogger }).connect({
     serves: (deviceId) => configService.getDeviceConfig?.(deviceId)?.content_control?.provider === 'phone-inbox',
     publish: (message) => eventBus.publishAsClient?.(`phone-inbox:${message.deviceId}`, message),
@@ -1242,6 +1253,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // (default true: the transition to phone builds that send one; logged). A token
     // that is present and wrong: 401.
     authorize: createDeviceTokenCheck({
+      isLost: isLostDevice,
       tokenFor: createHouseholdTokenLookup({
         configService,
         readFresh: (ref) => householdAuthReader.read(ref),
@@ -1249,7 +1261,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       }),
       logger: rootLogger.child?.({ module: 'phone-inbox' }) ?? rootLogger,
     }),
-    allowUnauthenticated: (deviceId) => configService.getDeviceConfig?.(deviceId)?.content_control?.allow_unauthenticated !== false,
+    allowUnauthenticated: (deviceId) => !isLostDevice(deviceId) && configService.getDeviceConfig?.(deviceId)?.content_control?.allow_unauthenticated !== false,
     // "Keep on this phone" commands, installs and what the phone says it keeps
     // survive a restart. An unreadable file leaves the inbox read-only, never empty.
     store: new YamlPhoneInboxStore({ resolvePath: (rel) => dataService.household.resolvePath(rel) }),
@@ -1818,6 +1830,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     keysPath: () => configService.getHouseholdPath('device-trust/keys'),
     ownerOf: (deviceId) => configService.getDeviceConfig?.(deviceId)?.owner ?? null,
     checkDeviceToken: createDeviceTokenCheck({
+      isLost: isLostDevice,
       tokenFor: createHouseholdTokenLookup({
         configService,
         readFresh: (ref) => householdAuthReader.read(ref),
@@ -1827,6 +1840,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     }),
     readConfig: () => configService.reloadHouseholdAppConfig?.(null, 'device-trust')
       ?? configService.getHouseholdAppConfig(null, 'device-trust'),
+    endAccess: (deviceId) => {
+      notificationStack.pushDevices.forgetDevice(deviceId);
+      authSessionStore.revokeDevice(deviceId);
+    },
     sendOwnerPush: (push) => deviceTrustOwnerPush?.(push),
     logger: rootLogger,
   });
@@ -1850,6 +1867,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // A push.hello speaks for a device with that device's inbox token (as the
     // phone inbox checks it) and must name the device's owner (devices.yml `owner:`).
     checkDeviceToken: createDeviceTokenCheck({
+      isLost: isLostDevice,
       tokenFor: createHouseholdTokenLookup({
         configService,
         readFresh: (ref) => householdAuthReader.read(ref),
@@ -1905,6 +1923,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // devices.yml binds it to users with `location: {users: [...]}`.
     deviceConfig: (deviceKey) => configService.getDeviceConfig?.(deviceKey) ?? null,
     checkDeviceToken: createDeviceTokenCheck({
+      isLost: isLostDevice,
       tokenFor: createHouseholdTokenLookup({
         configService,
         readFresh: (ref) => householdAuthReader.read(ref),
@@ -2103,6 +2122,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     ? Object.entries(configService.getHouseholdDevices(householdId)?.devices ?? {})
       .filter(([, device]) => device?.owner === userId).map(([deviceId]) => deviceId)
     : []);
+  // The meeting launcher the device router builds; the parent-approved ask reaches it through here.
+  const meetingsRef = { current: null };
   const stateGatesModule = await createStateGatesModule({
     scopedAuth: scopedAuthRuntime,
     configService,
@@ -2141,6 +2162,31 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         raise: input => approvalsModule.raise({ ...input, type: TABLET_ESCAPE }),
         withdraw: input => approvalsModule.withdraw(input),
         status: requestId => approvalsModule.status(requestId),
+      },
+      // An unsigned browser's meeting ask: approvals type `meeting.join` (approvers: subject,
+      // tier: high, grant: handoff, entitlement meeting.join). The invitation stays in
+      // ScreenLaunchApprovals; the card names only the screen. `meetingsRef` is filled when
+      // the device router is built (below), and the ask is refused until then.
+      screenLaunch: {
+        phone: {
+          configured: (id, deviceId, subjectId) => id === householdId && approvalsModule.canAskBiometricSubject({
+            typeId: MEETING_JOIN, entitlement: MEETING_JOIN, deviceId, subjectId,
+          }),
+          canDeliver: (parent, phoneId, now) => notificationStack.pushDevices.devicesFor(parent)
+            .some(device => device.deviceId === phoneId && isFreshDevice(device, now)),
+          devicesOwnedBy: householdDevicesOwnedBy,
+          keysOf: deviceId => deviceTrustModule.listKeys({ deviceId }),
+          raise: input => approvalsModule.raise({ ...input, type: MEETING_JOIN }),
+          withdraw: input => approvalsModule.withdraw(input),
+          status: requestId => approvalsModule.status(requestId),
+        },
+        launch: {
+          accepts: input => meetingsRef.current?.accepts(input) ?? false,
+          label: deviceId => meetingsRef.current?.label(deviceId) ?? null,
+          // Reached only from a verified approval: the parent's fingerprint is the authorization.
+          run: input => meetingsRef.current?.join({ ...input, authorize: async () => true }) ?? { status: 'unavailable' },
+        },
+        ids: () => crypto.randomUUID(),
       },
       // A parent's own phone: approvals type `parent.presence` (approvers: subject,
       // tier: high, grant: handoff, entitlement piano.parent-unlock) in
@@ -2219,6 +2265,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // unlocks, which checks it and opens the kiosk's locked areas it was asked for.
     handoffs: {
       [TABLET_ESCAPE]: grant => stateGatesModule.tabletEscape?.approved(householdId, grant) ?? { ok: false },
+      [MEETING_JOIN]: grant => stateGatesModule.screenLaunch?.approved(householdId, grant) ?? { ok: false },
       'piano.parent-unlock': (grant) => stateGatesModule.parentUnlocks?.phoneApproved(householdId, grant) ?? { ok: false, reason: 'not_wired' },
     },
     logger: rootLogger,
@@ -3870,10 +3917,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     otpRegistry: workloads,
     parentUnlocks: householdId === mediaOwner ? stateGatesModule.parentUnlocks : null,
     tabletEscape: householdId === mediaOwner ? stateGatesModule.tabletEscape : null,
+    onMeetings: meetings => { if (householdId === mediaOwner) meetingsRef.current = meetings; },
     phoneOtpEnrollment: householdId === mediaOwner ? createPhoneOtpEnrollment({
       configService, householdId, deviceProofs: deviceTrustModule, getProfile: id => userService.getProfile(id),
     }) : null,
     phoneNfcTokenCheck: createDeviceTokenCheck({
+      isLost: isLostDevice,
       tokenFor: createHouseholdTokenLookup({
         configService, householdId: mediaOwner,
         readFresh: ref => configService.getHouseholdAuth(ref, mediaOwner),
@@ -3913,6 +3962,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     httpClient: axios,
     logger: rootLogger.child({ module: 'device-api' })
   }));
+  // An unsigned browser's parent-approved meeting ask (see meetingApprovals.mjs).
+  v1Routers['meeting-approvals'] = createMeetingApprovalsRouter({
+    service: () => (householdId === mediaOwner ? stateGatesModule.screenLaunch : null),
+    screens: () => meetingsRef.current?.screens() ?? [],
+    householdId,
+    logger: rootLogger.child({ module: 'meeting-approvals' }),
+  });
 
   // Home Line has no user provisioning, no sign-in and no identification by
   // design: it is a tin can between two ends of the house, reachable only on
@@ -5213,6 +5269,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     isPhonePresent: (deviceId) => getPhoneInboxService().isPresent(deviceId),
     // Built further down with the admin services; only asked once the server is up.
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),
+    readLock: (deviceId) => kioskLockWatch.describe(deviceId),
   });
   v1Routers.fleet = createFleetRouter({ deviceRegistry,
     hardwareChecks: createHardwareChecks({ eventBus, logDispatcher: getDispatcher(), dataService, logger: rootLogger.child?.({ module: 'hardware-checks' }) ?? rootLogger }) });
@@ -5698,6 +5755,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   // Auth router
   const ownedDeviceTokenCheck = createDeviceTokenCheck({
+    isLost: isLostDevice,
     tokenFor: createHouseholdTokenLookup({
       configService,
       readFresh: (ref) => householdAuthReader.read(ref),
@@ -5707,11 +5765,14 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
   v1Routers.auth = createAuthRouter({
     // A device with an `owner:` is that person, on every page (__docs/reference/devices/ownership.md).
-    signInDevice: ({ deviceId, token, householdId: requestHousehold }) => {
+    deviceProofs: deviceTrustModule,
+    // Devices are this household's own, so they sign nobody in to another one.
+    deviceOwner: ({ deviceId, token, householdId: requestHousehold }) => {
+      if (requestHousehold && requestHousehold !== configService.getDefaultHouseholdId()) return null;
       const owner = configService.getDeviceConfig?.(deviceId)?.owner;
-      if (!owner || ownedDeviceTokenCheck(deviceId, token) !== true) return null;
-      return authService.accountForDeviceOwner(owner, requestHousehold);
+      return owner && ownedDeviceTokenCheck(deviceId, token) === true ? owner : null;
     },
+    deviceLost: ({ deviceId, token }) => ownedDeviceTokenCheck(deviceId, token) === 'device_lost',
     authService,
     jwtSecret,
     jwtConfig,
@@ -5740,18 +5801,34 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }),
     logger: adminApiLogger.child?.({ submodule: 'household' }) || adminApiLogger
   });
-  const deviceRemoteAdministrationService = new DeviceRemoteAdministrationService({
-    // Every kiosk runs the DaysideStation Android app; its adapter refuses a
-    // device on any other provider as NOT_DAYSIDE_ANDROID.
-    gateway: new DaysideAndroidRemoteAdministrationAdapter({
-      readDevices: () => adminConfigStore.readDevices(),
-      resolveAuth: authRef => {
-        configService.refreshHouseholdAuth(authRef)?.catch(() => {});
-        return configService.getHouseholdAuth(authRef);
-      },
-      httpClient: axios,
-      logger: adminApiLogger.child?.({ submodule: 'dayside-android-transport' }) || adminApiLogger,
+  // Every kiosk runs the DaysideStation Android app; its adapter refuses a
+  // device on any other provider as NOT_DAYSIDE_ANDROID.
+  const kioskGateway = new DaysideAndroidRemoteAdministrationAdapter({
+    readDevices: () => adminConfigStore.readDevices(),
+    resolveAuth: authRef => {
+      configService.refreshHouseholdAuth(authRef)?.catch(() => {});
+      return configService.getHouseholdAuth(authRef);
+    },
+    httpClient: axios,
+    logger: adminApiLogger.child?.({ submodule: 'dayside-android-transport' }) || adminApiLogger,
+  });
+  // Tells a phone when a kiosk that should be fully locked is not, and Admin what each one's lock is.
+  // Reads only. Like the piano supervisor below it runs in the prod container only.
+  const kioskLockWatch = createKioskLockWatch({
+    isDocker, enableScheduler, dataService,
+    readDevices: () => adminConfigStore.readDevices(),
+    gateway: kioskGateway,
+    sendPush: createPushSender({
+      notificationService: notificationStack?.notificationService,
+      category: 'household_alert', source: 'kiosk-lock-watch',
+      recipient: () => configService.getHeadOfHousehold(),
     }),
+    logger: rootLogger.child({ module: 'kiosk-lock-watch' }),
+  });
+  server?.once?.('close', () => kioskLockWatch.stop());
+  const deviceRemoteAdministrationService = new DeviceRemoteAdministrationService({
+    gateway: kioskGateway,
+    readLock: (deviceId) => kioskLockWatch.describe(deviceId),
     // A session is for a household member; the roster is read fresh on each start.
     readHouseholdMembers: () => {
       const users = adminConfigStore.readHousehold()?.users;

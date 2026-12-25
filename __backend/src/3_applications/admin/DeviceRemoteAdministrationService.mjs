@@ -184,6 +184,7 @@ export class DeviceRemoteAdministrationService {
   #checkDeviceIdle;
   #hostActions;
   #clock;
+  #readLock;
   #lastRev = 0;
 
   /**
@@ -198,13 +199,15 @@ export class DeviceRemoteAdministrationService {
    * @param {Object<string, Function>} [deps.hostActions] - the server's own handlers for the
    *   actions it runs itself, by action: `async deviceId => { ok:true, ... } | { ok:false, code, message }`.
    *   A refusal becomes a conflict with its code. An action with no handler is refused.
+   * @param {Function} [deps.readLock] - `deviceId => lock`, what the lock watch last found.
    */
-  constructor({ gateway, logger = console, readHouseholdMembers = null, clock = Date.now, checkDeviceIdle = null, hostActions = {} } = {}) {
+  constructor({ gateway, logger = console, readHouseholdMembers = null, clock = Date.now, checkDeviceIdle = null, hostActions = {}, readLock = null } = {}) {
     if (!gateway) throw new Error('DeviceRemoteAdministrationService requires gateway');
     this.#gateway = gateway;
     this.#logger = logger;
     this.#readHouseholdMembers = typeof readHouseholdMembers === 'function' ? readHouseholdMembers : null;
     this.#clock = clock;
+    this.#readLock = typeof readLock === 'function' ? readLock : null;
     this.#checkDeviceIdle = typeof checkDeviceIdle === 'function' ? checkDeviceIdle : null;
     this.#hostActions = Object.fromEntries(Object.entries(hostActions ?? {})
       .filter(([action, run]) => HOST_ACTIONS.has(action) && typeof run === 'function'));
@@ -220,6 +223,7 @@ export class DeviceRemoteAdministrationService {
     return {
       ok: true,
       ...result,
+      lock: this.#readLock?.(deviceId) ?? null,
       capabilities: { actions: Array.isArray(deviceActions) ? known.filter(action => deviceActions.includes(action)) : known },
       fetchedAt: new Date().toISOString(),
     };

@@ -11,24 +11,33 @@ async function setup() {
   const user = { accountId: 'member', personId: 'member', householdId: 'home' }, session = { id: 'session', expiresAt: 10_000_000 };
   const sessionStore = { create: vi.fn(() => session), resolve: () => live ? session : null, revoke: vi.fn(({ sid }) => { if (sid !== 'session') return false; live = false; return true; }),
     list: () => [{ id: 'session' }], revokeAllExcept: vi.fn(() => ({ revoked: 2 })) };
-  const authService = { login: vi.fn(async ({ password: given }) => given === password ? user : null), factorAccount: () => user };
+  const authService = { login: vi.fn(async ({ password: given }) => given === password ? user : null), factorAccount: () => ({ ...user, username: 'pat', credentialRevision: 1 }) };
   const enrollment = { claim: vi.fn(async ({ secret }) => { if (secret !== 'code') throw refusal('forbidden', 403); return user; }), issueInvite: vi.fn(async () => ({ secret: 'sample', recipientCode: '1234' })),
     lookupInvite: vi.fn(async ({ secret }) => secret === 'sample' ? { username: 'pat' } : null), acceptInvite: vi.fn(async () => user) };
   const context = { needsSetup: false }, support = { ok: true };
   const answer = async () => support;
   const scopedAuth = {
     enabledFor: req => req.get('X-Older-Household') === undefined, boundFor: () => true, now: () => 1000, signingConfig: () => ({ secret: 'sample-signing-key', issuer: 'sample', algorithm: 'HS256' }),
-    publicContext: () => context, appsFor: async () => ({ apps: ['school'], stepUpApps: [], policyRevision: 1 }), sessionPolicy: () => ({ offlineGraceMs: null }), enrollment,
+    publicContext: () => context,
+    // One phone that somebody owns, with its own token.
+    appsFor: async () => ({ apps: ['school'], stepUpApps: [], policyRevision: 1 }), sessionPolicy: () => ({ offlineGraceMs: null }), enrollment,
     support: { request: answer, approve: answer, count: answer },
-    accountFactors: { begin: vi.fn(async () => ({ ceremonyId: 'sample' })), finish: vi.fn(async ({ purpose }) => purpose === 'enroll' ? {} : { ...user, authMethod: 'passkey', factorRevision: 1 }) },
+    accountFactors: { begin: vi.fn(async () => ({ ceremonyId: 'sample' })), finish: vi.fn(async ({ purpose }) => purpose === 'enroll' ? {} : { ...user, credentialRevision: 1, authMethod: 'passkey', factorRevision: 1 }) },
     // Managing other people's sessions and invitations stays with the decision service.
     accessService: { runAuthorized: async ({ action, ctx }, effect) => {
       if (action !== 'access.sessions.self' && ctx.actor.id !== 'admin') throw refusal('forbidden', 403);
       return effect();
     } },
   };
-  const area = await backendArea({ paths: [base], count: 26, mount: app => app.use(base, createAuthRouter({
-    authService, sessionStore, scopedAuth, logger, jwtSecret: 'sample-signing-key', jwtConfig: {},
+  // Pat's own phone, and its lock.
+  const deviceOwner = ({ deviceId, token }) => deviceId === 'phone' && token === 'phone-token' ? 'pat' : null;
+  const deviceProofs = { hasActiveKey: async () => true, issueChallenge: () => ({ ok: true, challenge: { id: 'c-1', nonce: 'sample', expiresAt: '2026-12-24T12:00:00.000Z' } }),
+    verifyProof: async ({ proof }) => proof.signature === 'signed' ? { ok: true, actor: { userId: 'pat' } } : { ok: false } };
+  const area = await backendArea({ paths: [base], count: 28, mount: app => app.use(base, (req, _res, next) => {
+    if (req.get('X-On-Phone')) req.authIdentity = { ...req.authIdentity, session: { ...req.authIdentity.session, deviceId: 'phone' } };
+    next();
+  }, createAuthRouter({
+    authService, sessionStore, scopedAuth, deviceOwner, deviceProofs, logger, jwtSecret: 'sample-signing-key', jwtConfig: {},
     authPublicContext: { getContext: () => ({ older: true }), needsSetup: () => false } })) });
   return { ...area, context, support, sessionStore, enrollment, authService };
 }
@@ -65,6 +74,17 @@ it('lists every sign-in route, and signing in needs no permission', async () => 
   await allowed(null, 'post', base + '/factors/session/options', { build: send({ purpose: 'sign-in' }), status: 401 });
   await allowed(null, 'post', base + '/factors/session/options', { build: sameSite({ purpose: 'sign-in', method: 'passkey', username: 'pat' }) });
   await allowed('member', 'post', base + '/factors/session/finish', { build: sameSite({ purpose: 'step-up', ceremonyId: 'sample' }), status: 204 });
+  const phone = token => request => request.set({ 'X-Dayside-Device': 'fleet:phone', Authorization: 'Bearer ' + token, 'X-Forwarded-Proto': 'https' });
+  await allowed(null, 'post', base + '/device-session', { build: phone('wrong'), status: 401 });
+  await allowed(null, 'post', base + '/device-session', { build: phone('phone-token') });
+  expect(f.sessionStore.create).toHaveBeenLastCalledWith(expect.objectContaining({ authMethod: 'device', deviceId: 'phone' }));
+  // Only a session on a phone can be unlocked by its lock.
+  await allowed(null, 'post', base + '/device-unlock', { build: send({}), status: 401 });
+  await allowed('member', 'post', base + '/device-unlock', { build: send({}), status: 409 });
+  const onPhone = value => request => request.set('X-On-Phone', '1').send(value);
+  await allowed('member', 'post', base + '/device-unlock', { build: onPhone({}) });
+  await allowed('member', 'post', base + '/device-unlock', { build: onPhone({ proof: { signature: 'forged' } }), status: 403 });
+  await allowed('member', 'post', base + '/device-unlock', { build: onPhone({ proof: { signature: 'signed' } }), status: 204 });
   for (const name of ['request', 'approve', 'count']) await allowed('member', 'post', base + '/support/' + name, { build: send({}) });
   await allowed('member', 'get', base + '/me');
   await allowed('member', 'post', base + '/activity', { status: 204 });

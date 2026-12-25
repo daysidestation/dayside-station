@@ -321,6 +321,7 @@ public final class MediaServiceCapability implements Capability {
         });
         for (String problem : problems()) core.shell().note("MEDIA", problem);
         started = true;
+        dev.daysidestation.dayside.core.backend.DeviceLost.forget(new java.io.File(stateDir(), "queue-cache"));
         writePins();
         port.attach(onCall);
         if (Boolean.TRUE.equals(core.settings().get(PLAY_ON_TARGET)) && inbox != null) {

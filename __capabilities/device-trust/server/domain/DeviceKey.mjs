@@ -2,7 +2,9 @@
  * DeviceKey: one Keystore key a household device holds, as the backend knows it.
  *
  * - purpose `device` signs without user presence (hellos, taps, low-tier presses);
- *   `biometric` signs only after a Class 3 biometric, once per signature.
+ *   `biometric` signs only after a Class 3 biometric, once per signature;
+ *   `unlock` signs after a finger or the device's screen lock, once per signature,
+ *   and only to open Admin. It stands in for neither of the others.
  * - status `pending` (enrolled with a valid attestation, waiting for the owner),
  *   `active` (confirmed by the owner), `revoked` (by the owner, or replaced by a
  *   newer active key of the same purpose).
@@ -13,7 +15,7 @@
  * @module device-trust/domain/DeviceKey
  */
 
-export const KEY_PURPOSES = Object.freeze(['device', 'biometric']);
+export const KEY_PURPOSES = Object.freeze(['device', 'biometric', 'unlock']);
 export const KEY_STATUSES = Object.freeze(['pending', 'active', 'revoked']);
 export const SECURITY_LEVELS = Object.freeze(['TrustedEnvironment', 'StrongBox']);
 
@@ -44,7 +46,7 @@ export class DeviceKey {
    * @param {Object} props
    * @param {string} props.deviceId
    * @param {string} props.keyId
-   * @param {'device'|'biometric'} props.purpose
+   * @param {'device'|'biometric'|'unlock'} props.purpose
    * @param {string} props.publicKeySpki - base64url SPKI DER
    * @param {{securityLevel: string, verifiedBoot: string, packageName: string, signerDigest: string, userAuth: string}} props.attestation
    * @param {'pending'|'active'|'revoked'} [props.status]
@@ -59,7 +61,7 @@ export class DeviceKey {
     if (!props || typeof props !== 'object') throw new DeviceKeyError('DeviceKey needs its fields');
     this.deviceId = requireString(props.deviceId, DEVICE_ID, 'deviceId');
     this.keyId = requireString(props.keyId, KEY_ID, 'keyId');
-    if (!KEY_PURPOSES.includes(props.purpose)) throw new DeviceKeyError('DeviceKey purpose is not device or biometric');
+    if (!KEY_PURPOSES.includes(props.purpose)) throw new DeviceKeyError('DeviceKey purpose is not device, biometric or unlock');
     this.purpose = props.purpose;
     this.publicKeySpki = requireString(props.publicKeySpki, BASE64URL, 'publicKeySpki');
     const status = props.status ?? 'pending';
@@ -86,10 +88,9 @@ export class DeviceKey {
 
   get active() { return this.status === 'active'; }
 
-  /** A biometric key satisfies a call that needs only the device key. */
+  /** A biometric key satisfies a call that needs only the device key. An unlock key only unlocks. */
   satisfies(needs) {
-    if (needs === 'device') return true;
-    return needs === 'biometric' && this.purpose === 'biometric';
+    return this.purpose === needs || (needs === 'device' && this.purpose === 'biometric');
   }
 
   /** @param {{by: string, at: string}} who */

@@ -29,6 +29,7 @@ beforeEach(() => {
   keys = new MemoryKeyStore([
     makeKey('device-1', 'device', pairs.device),
     makeKey('bio-1', 'biometric', pairs.biometric),
+    makeKey('unlock-1', 'unlock', pairs.device),
     makeKey('pending-1', 'device', pairs.device, { status: 'pending', confirmedAt: null, confirmedBy: null }),
     makeKey('revoked-1', 'device', pairs.device, { status: 'revoked', revokedAt: '2026-12-08T17:30:00.000Z' }),
     makeKey('tab-1', 'device', pairs.device, { deviceId: 'gametab' }),
@@ -117,6 +118,18 @@ describe('VerifyDeviceProof', () => {
     const bioProof = prove({ context: 'approval:decide', subject: 'req-1', keyId: 'bio-1', pair: pairs.biometric, decision: { decision: 'approve' } });
     const ok = await verify.execute({ deviceId: 'phone', context: 'approval:decide', subject: 'req-1', decision: { decision: 'approve' }, proof: bioProof, needs: 'biometric' });
     expect(ok).toMatchObject({ ok: true, actor: { biometric: true, keyId: 'bio-1' } });
+  });
+
+  it('the unlock key opens Admin and nothing else, and no other key opens Admin', async () => {
+    const attempt = (context, keyId, pair, needs) => verify.execute({ deviceId: 'phone', context, subject: 's-1', needs,
+      proof: prove({ context, subject: 's-1', keyId, pair }) });
+    expect(await attempt('admin:unlock', 'unlock-1', pairs.device, 'unlock')).toMatchObject({ ok: true, actor: { biometric: false } });
+    for (const [context, keyId, pair, needs] of [
+      ['approval:decide', 'unlock-1', pairs.device, 'device'], ['approval:decide', 'unlock-1', pairs.device, 'biometric'],
+      ['approval:decide', 'unlock-1', pairs.device, 'unlock'], ['nfc:tap', 'unlock-1', pairs.device, 'device'],
+      ['admin:unlock', 'bio-1', pairs.biometric, 'unlock'], ['admin:unlock', 'bio-1', pairs.biometric, 'biometric'],
+      ['admin:unlock', 'device-1', pairs.device, 'device'],
+    ]) expect(await attempt(context, keyId, pair, needs)).toEqual({ ok: false, code: 'KEY_PURPOSE' });
   });
 
   it('a hello signs against its challenge id when the challenge names no subject', async () => {

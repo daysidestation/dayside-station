@@ -115,6 +115,20 @@
       },
       "digest": "ArhubCHqtsa3J0uA9g4t9xscI1yo87tZJZJ8WEizEFE",
       "statement": "dayside-proof/v1\ngametab\ndevice-20261208-c3\nnotification:press\nn-7d3e\nArhubCHqtsa3J0uA9g4t9xscI1yo87tZJZJ8WEizEFE\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n2026-12-08T23:59:59+05:30"
+    },
+    {
+      "name": "admin unlock",
+      "input": {
+        "deviceId": "phone",
+        "keyId": "unlock-20261224-d4",
+        "context": "admin:unlock",
+        "subject": "5f0c2f0e-7a51-4c53-9a0a-0d3f6b1c2e4d",
+        "decision": null,
+        "nonce": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU",
+        "signedAt": "2026-12-24T15:00:00-08:00"
+      },
+      "digest": "RBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o",
+      "statement": "dayside-proof/v1\nphone\nunlock-20261224-d4\nadmin:unlock\n5f0c2f0e-7a51-4c53-9a0a-0d3f6b1c2e4d\nRBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o\nQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU\n2026-12-24T15:00:00-08:00"
     }
   ],
   "signature": {

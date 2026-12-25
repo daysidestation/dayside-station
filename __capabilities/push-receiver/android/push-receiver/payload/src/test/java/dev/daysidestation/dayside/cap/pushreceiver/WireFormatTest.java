@@ -29,6 +29,7 @@ public class WireFormatTest {
     }
 
     @Test public void refusesAnythingElse() {
+        assertEquals("device_lost", WireFormat.parse("{\"type\":\"push.refused\",\"code\":\"device_lost\"}").key);
         assertNull(WireFormat.parse(null));
         assertNull(WireFormat.parse("[]"));
         assertNull(WireFormat.parse("{\"type\":\"push.hello\"}"));

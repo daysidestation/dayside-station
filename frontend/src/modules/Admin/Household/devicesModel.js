@@ -55,10 +55,16 @@ export function versionText({ software }) {
 /** "A", "A and B", "A, B and C". */
 export const joined = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
+/** A kiosk's lock in a few words; null when it is no kiosk. */
+export const LOCK_WORDS = { locked: 'Fully locked', 'not-locked': 'Not fully locked', 'unlocked-on-purpose': 'Unlocked for now',
+  unknown: 'Lock not known', 'cannot-watch': 'Lock can\'t be watched', 'not-watched': 'Lock not watched' };
+
 /** What is wrong with one device, worst first. `cause` groups devices that have the same trouble. */
 function troubles(device, now) {
-  const { connection, software, vitals } = device;
+  const { connection, software, vitals, lock } = device;
   const found = [];
+  if (lock?.state === 'not-locked') found.push({ cause: `lock:${device.id}`, text: 'isn\'t fully locked', note: lock.text ?? '' });
+  if (lock?.state === 'cannot-watch') found.push({ cause: `lock:${device.id}`, text: 'can\'t say whether it is locked', note: lock.text ?? '' });
   if (connection.state === 'not-heard' && !(connection.lastSeenAt && now - Date.parse(connection.lastSeenAt) < MISSING_AFTER_MS)) {
     found.push({ cause: `missing:${device.id}`, ...(connection.lastSeenAt
       ? { text: `last heard from ${when(connection.lastSeenAt, now)}`, note: sentence(connection.detail) } : { text: 'is not answering', note: '' }) });
@@ -199,6 +205,7 @@ export function facts(device, names, now) {
     ['Status', state],
     ['Last heard', connection.state !== 'connected' && connection.lastSeenAt ? sentence(when(connection.lastSeenAt, now)) : null],
     ['Detail', !device.bootedAt && sentence(connection.detail)],
+    ['Lock', device.lock && [LOCK_WORDS[device.lock.state], ['locked', 'not-watched'].includes(device.lock.state) ? null : device.lock.text].filter(Boolean).join('. ')],
     ['Room', device.place],
     ['Connects through', device.via && (names[device.via] ?? device.via)],
     ['Running since', device.bootedAt && sentence(when(device.bootedAt, now).replace(/^at /, 'today at '))],

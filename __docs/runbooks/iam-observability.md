@@ -54,7 +54,7 @@ Confirm recovery by running the same window query after the fix and checking the
 
 ## Rehearse a trace
 
-[The decision trace test](../../tests/isolated/api/access/decisionTrace.test.mjs) follows one operation on an installed synthetic household: simulated in the API Explorer, then denied, allowed and revoked for a signed-in person. It finds each request's log lines by the server's request ID and the catalog operation ID, and checks that caller-supplied text stays out. It then takes the audit store away, sees a policy change refused with `audit_failed`, and sees the next change succeed once the store returns.
+[The decision trace test](../../tests/isolated/api/access/decisionTrace.test.mjs) follows one operation on an installed synthetic household: simulated in the API Explorer, then denied, allowed and revoked for a signed-in person. It finds each request's log lines by the server's request ID and the catalog operation ID, and checks that caller-supplied text stays out. It then takes the audit store away, sees a policy change refused with `audit_failed`, and sees the next change succeed once the store returns. It needs the same setup as the [test harness](../reference/iam/test-harness.md).
 
 ```bash
 npm run test:file -- tests/isolated/api/access/decisionTrace.test.mjs

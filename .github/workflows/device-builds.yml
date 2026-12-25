@@ -79,10 +79,17 @@ jobs:
           swift-version: '5.10.1'
       - if: matrix.platform == 'macos'
         run: swift --version | grep -E 'Swift version 5[.]10[.]1'
+      # The pinned build itself, checked: setup-java's version lookup (api.adoptium.net) refuses runners at times.
+      - if: matrix.platform == 'android'
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/jdk.tar.gz" \
+            'https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.18%2B8/OpenJDK17U-jdk_x64_linux_hotspot_17.0.18_8.tar.gz'
+          echo "0c94cbb54325c40dcf026143eb621562017db5525727f2d9131a11250f72c450  $RUNNER_TEMP/jdk.tar.gz" | sha256sum --check
       - if: matrix.platform == 'android'
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: jdkfile
+          jdkFile: ${{ runner.temp }}/jdk.tar.gz
           java-version: '17.0.18+8'
       - if: matrix.platform == 'android'
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'platforms;android-35' 'build-tools;34.0.0'

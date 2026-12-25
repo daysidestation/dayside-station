@@ -139,7 +139,8 @@ export async function enforceAccess(installation) {
     const coverage = checkSurfaceCoverage({ catalog: inventoryCatalog(registrations), mounted, opaque });
     const open = Object.entries(coverage).filter(([, rows]) => Array.isArray(rows) && rows.length)
       .map(([why, rows]) => `${why}: ${rows.slice(0, 10).map(row => [row.channel, row.operation, row.reason].filter(Boolean).join(' ')).join(', ')}`);
-    throw new Error('The installation is not ready for enforcement. ' + open.join('; '));
+    const hint = env.DAYSIDE_TEST_MOUNT_FRONTEND ? '' : ' Build the frontend first: frontend/dist is missing.';
+    throw new Error('The installation is not ready for enforcement. ' + open.join('; ') + hint);
   }
   const revision = publishRelease(dataDir, { capture, baseline: operations, candidate: operations });
   pin(revision);
