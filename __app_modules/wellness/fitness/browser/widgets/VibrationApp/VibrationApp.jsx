@@ -3,6 +3,7 @@ import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip } from 'rec
 import "./VibrationApp.scss";
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import VIBRATION_CONSTANTS from "./constants.js";
+import { isPressureMatEntry } from "../../hooks/fitness/PressureMatActivityTracker.js";
 
 const resolveLevel = (intensity = 0, thresholds = VIBRATION_CONSTANTS.DEFAULT_THRESHOLDS) => {
   if (!thresholds) return 'low';
@@ -403,7 +404,7 @@ const VibrationCard = ({ sensor }) => {
 };
 
 const VibrationApp = () => {
-  const { vibrationState = {}, pressureMatState = {}, connected } = useFitnessContext();
+  const { vibrationState = {}, pressureMatState = {}, connected, equipment } = useFitnessContext();
   const sensors = useMemo(() => Object.values(vibrationState || {}), [vibrationState]);
   const pressureMats = useMemo(() => Object.values(pressureMatState || {}), [pressureMatState]);
   const lastSeenRef = useRef({});
@@ -471,7 +472,14 @@ const VibrationApp = () => {
 
   const totalConfigured = sensors.length + pressureMats.length;
   if (!totalConfigured) {
-    return <div className="vibration-app vibration-app__status">No vibration or step sensors configured</div>;
+    const waitingFor = (equipment || [])
+      .filter((item) => item?.sensor?.type === 'vibration' || isPressureMatEntry(item))
+      .map((item) => item.name || item.id);
+    return (
+      <div className="vibration-app vibration-app__status">
+        {waitingFor.length ? `Waiting for the first signal from ${waitingFor.join(', ')}` : 'No vibration or step sensors configured'}
+      </div>
+    );
   }
 
   return (

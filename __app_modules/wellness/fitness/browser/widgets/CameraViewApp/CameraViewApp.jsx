@@ -166,6 +166,16 @@ const CameraViewApp = ({ mode, onClose: _onClose, config: _config, onMount }) =>
     );
   }
 
+  const cameraProblem = ({ error }) => {
+    if (!error) return null;
+    const refused = ['NotAllowedError', 'SecurityError'].includes(error.name);
+    return (
+      <p className="camera-problem" role="status">
+        {refused ? 'This browser may not use the camera. Allow it for this page, then open this again.' : 'No camera is available on this device.'}
+      </p>
+    );
+  };
+
   const layoutClass = {
     standalone: 'camera-layout-full',
     sidebar: 'camera-layout-sidebar',
@@ -180,6 +190,7 @@ const CameraViewApp = ({ mode, onClose: _onClose, config: _config, onMount }) =>
           ref={webcamRef}
           onStreamReady={handleStreamReady}
           onSnapshot={handleSnapshot}
+          renderOverlay={cameraProblem}
           snapshotIntervalMs={captureIntervalMs}
           className="webcam-video"
         />

@@ -1,12 +1,17 @@
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import express from 'express';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { encodeCanonicalJson } from '../../../../__capabilities/starter-library/server/adapters/CatalogSignature.mjs';
 import { indexStarterCatalog } from '../../../../__capabilities/starter-library/server/domain/StarterCatalog.mjs';
 import { publishToLocalOrigin } from '../../../../tools/scripts/starter-library/build-release.mjs';
+import { rightsNotes } from '../../../../tools/scripts/starter-library/staging-set.mjs';
 import { createOfflineLibrary } from '../../../_fixtures/starter-library/offlineCatalog.mjs';
+import { realFilesFolder } from '../../../_fixtures/starter-library/realPacks.mjs';
+import request from '../../../_lib/memory-http/request.mjs';
 import { createOfflineStation } from '../../../_lib/starter-library/offlineOrigin.mjs';
 import { verifyInstalledLibrary } from '../../../_lib/starter-library/installMatrix.mjs';
 
@@ -70,13 +75,17 @@ it('can encode the proposed reader metadata without signing any pending editions
     if (!entry.isDirectory()) continue;
     const bytes = await readFile(new URL(entry.name + '/pack.json', rootUrl));
     if (entry.name === 'books') {
-      const { reviewCandidate, items } = JSON.parse(bytes);
-      expect(reviewCandidate.territories).toEqual(['US']);
+      const pack = JSON.parse(bytes);
+      const { reviewCandidate, items } = pack;
+      expect(reviewCandidate.territories).toEqual(['WORLDWIDE']);
       expect(reviewCandidate.sourceSha256).toMatch(/^[0-9a-f]{64}$/);
       expect(reviewCandidate.evidence.length).toBeGreaterThan(0);
       for (const asset of items[0].assets) {
-        expect(asset.reviewCandidate).toMatchObject({ grantEvidence: null, releaseLicense: null });
-        expect(asset.reviewCandidate.reviewStatus).toMatch(/^pending-/);
+        // Our own words carry the owner's grant. The printed book is public domain and needs none.
+        const { projectAuthored, grantEvidence, releaseLicense, publicDomainBasis } = rightsNotes(pack, asset);
+        expect(releaseLicense).toBe(projectAuthored ? 'CC-BY-4.0' : 'PUBLIC-DOMAIN');
+        expect(Boolean(projectAuthored ? grantEvidence : publicDomainBasis)).toBe(true);
+        expect(rightsNotes(pack, asset).reviewStatus).toMatch(/^pending-/);
       }
     }
     const proposal = JSON.parse(bytes, (key, value) => key === 'reviewCandidate' ? undefined : value);
@@ -94,8 +103,9 @@ it('can encode the proposed reader metadata without signing any pending editions
 });
 
 it('keeps personal files and progress through update, withdrawal, stale catalog restart and disable', async () => {
-  const catalog = await createOfflineLibrary(origin);
-  const station = await createOfflineStation({ root, origin, trustRoot: catalog.trustRoot });
+  const catalog = await createOfflineLibrary(origin, { realFiles: realFilesFolder });
+  const { expected } = catalog;
+  const station = await createOfflineStation({ root, origin, trustRoot: catalog.trustRoot, expected });
   const result = await verifyInstalledLibrary(catalog, station);
   expect(result.manifestDigest).toBe(catalog.release.manifestDigest);
   expect(result.readers.map(row => row.category).sort()).toEqual(activities);
@@ -114,7 +124,7 @@ it('keeps personal files and progress through update, withdrawal, stale catalog 
   expect(result.progressCounts).toEqual({ before: 1, after: 1 });
   expect(result.withdrawnUrlStatus).toBe(404);
   expect(result.withdrawnEpisode).toEqual({ play: 404, current: 404, oldPin: 404, nextEpisode: 200 });
-  const closedBook = { play: 404, manifest: 404, cover: 404, pages: [404, 404] };
+  const closedBook = { play: 404, manifest: 404, cover: 404, pages: expected.book.pages.map(() => 404) };
   expect(result.withdrawnBook).toEqual({ current: closedBook, oldPin: closedBook });
   expect(result.withdrawnArtwork).toEqual({ current: 404, oldPin: 404, secondWork: 200 });
   expect(result.unexpectedNetworkRequests).toBe(0);
@@ -133,4 +143,13 @@ it('keeps personal files and progress through update, withdrawal, stale catalog 
     const path = join(process.env.STARTER_LIBRARY_EVIDENCE_DIRECTORY, 'offline-activities.json');
     await writeFile(path, JSON.stringify(result, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   }
-}, 90_000);
+}, realFilesFolder ? 600_000 : 90_000);
+
+it('reads a file larger than one stream buffer through the in-memory station', async () => {
+  const file = join(root, 'large.jpg');
+  const bytes = Buffer.alloc(3_000_000, 7);
+  await writeFile(file, bytes);
+  const app = express().get('/large.jpg', (_req, res) => createReadStream(file).pipe(res.type('image/jpeg')));
+  const { body } = await request(app).get('/large.jpg').expect(200);
+  expect(sha256(body)).toBe(sha256(bytes));
+}, 10_000);

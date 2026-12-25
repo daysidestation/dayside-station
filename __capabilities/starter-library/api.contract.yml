@@ -1,5 +1,5 @@
 # Installed library items and files, and the packs an administrator installs.
-# Nothing here is mounted until the installation has a signed library.
+# Until the installation has a signed library, only the item list is mounted, and it is empty.
 version: 1
 owner: __capabilities/starter-library
 permissions:
@@ -14,7 +14,6 @@ operationGroups:
     variant: ""
     action: "starter-library.read"
     access: "protected"
-    installed: "when-configured"
     registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "starter-library.read.response"}
     http:
       description: "List installed library items."
@@ -30,7 +29,6 @@ operationGroups:
     variant: ""
     action: "starter-library.read"
     access: "protected"
-    installed: "when-configured"
     registeredDispatch: {"owner": "starter-library", "kind": "data", "projectionId": "starter-library.read.response"}
     http:
       description: "List installed library items."

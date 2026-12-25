@@ -9,8 +9,8 @@ describe('kindOf', () => {
     expect(kindOf({ item: { format: 'Podcast' }, contentId: 'source-v:1' })).toBe('audio');
     expect(kindOf({ item: { mediaType: 'video' }, contentId: `${AUDIO_SOURCES[0]}:1` })).toBe('video');
   });
-  it('falls back to the content source, the same eight audio sources as before', () => {
-    expect(AUDIO_SOURCES).toHaveLength(8);
+  it('falls back to the content source, the seven audio sources', () => {
+    expect(AUDIO_SOURCES).toHaveLength(7);
     for (const source of AUDIO_SOURCES) {
       expect(kindOf({ contentId: `${source}:1` })).toBe('audio');
       expect(kindOf({ contentId: `${source.toUpperCase()}:1` })).toBe('audio');

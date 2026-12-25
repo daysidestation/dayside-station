@@ -7,23 +7,29 @@
  *
  * Every accepted job lands in `<captureDir>` as `{jobId}.pdf` plus a
  * `{jobId}.json` sidecar, so a test — or a human on the virtual device console —
- * can read back exactly what would have come out of the tray.
+ * can read back exactly what would have come out of the tray. Earlier jobs are
+ * read back from there on start, and numbering goes on after them.
  *
- * Fault injection covers the two failures the lifecycle has to survive:
+ * Fault injection covers the failures the lifecycle has to survive:
  *  - `offline` — printer unreachable. `printPdf` rejects PRINT_SEND_FAILED, the
  *    same code the real adapter raises when the JetDirect socket errors, which
  *    is what drives the print-pending recovery path.
  *  - `jam` — printer reachable, transport stopped. Port 9100 is fire-and-forget
  *    with no per-job ack, so a jam does NOT fail `printPdf` on the real device
  *    either; it only shows up in `getStatus`. Modeled faithfully.
+ *  - `paper-out` — the tray is empty. Like a jam, but the jobs sent meanwhile
+ *    wait in the printer: they are listed once the fault is cleared.
  *
  * @module adapters/hardware/laser-printer
  */
 import path from 'path';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { ensureDirAsync, readBinaryFromPathAsync, writeBinaryAsync, writeTextFileAsync } from '#system/utils/FileIO.mjs';
+import { readSavedCaptures } from '../savedCaptures.mjs';
 
-const FAULTS = Object.freeze(['offline', 'jam']);
+const FAULTS = Object.freeze(['offline', 'jam', 'paper-out']);
+/** Why a reachable printer is stopped, as IPP names it. */
+const STOPPED_BY = Object.freeze({ jam: 'media-jam', 'paper-out': 'media-empty' });
 
 /** Placeholder endpoint reported in errors/status so the shape matches the real adapter. */
 const VIRTUAL_HOST = 'virtual-laser.local';
@@ -45,6 +51,8 @@ export class VirtualLaserPrinterAdapter {
   #fault = null;
   #seq = 0;
   #jobs = [];
+  /** Jobs the printer took while its tray was empty. */
+  #waiting = new Set();
 
   /**
    * @param {Object} opts
@@ -70,6 +78,7 @@ export class VirtualLaserPrinterAdapter {
     this.#clock = clock;
     this.#duplexDefault = duplex;
     this.#bindingDefault = binding;
+    ({ captures: this.#jobs, last: this.#seq } = readSavedCaptures(captureDir, 'job', logger));
   }
 
   get printerUri() { return `ipp://${VIRTUAL_HOST}:${VIRTUAL_PORT}/ipp/print`; }
@@ -137,6 +146,7 @@ export class VirtualLaserPrinterAdapter {
     await writeBinaryAsync(path.join(this.#captureDir, `${jobId}.pdf`), pdf);
     await writeTextFileAsync(path.join(this.#captureDir, `${jobId}.json`), `${JSON.stringify(sidecar, null, 2)}\n`);
     this.#jobs.push(sidecar);
+    if (this.#fault === 'paper-out') this.#waiting.add(jobId);
 
     this.#logger.info?.('virtual-laser.job-captured', { jobId, jobName, user, copies: nCopies, duplex, bytes });
     return { ok: true, bytes, copies: nCopies, duplex };
@@ -155,13 +165,13 @@ export class VirtualLaserPrinterAdapter {
         code: 'PRINTER_STATUS_ERROR', host: VIRTUAL_HOST,
       });
     }
-    const jammed = this.#fault === 'jam';
+    const stoppedBy = STOPPED_BY[this.#fault];
     return {
-      state: jammed ? 'stopped' : 'idle',
-      stateReasons: jammed ? ['media-jam'] : [],
+      state: stoppedBy ? 'stopped' : 'idle',
+      stateReasons: stoppedBy ? [stoppedBy] : [],
       name: 'virtual-laser',
       model: 'DaysideStation Virtual Laser',
-      accepting: !jammed,
+      accepting: !stoppedBy,
     };
   }
 
@@ -178,9 +188,9 @@ export class VirtualLaserPrinterAdapter {
   // Double-only surface (tests + virtual device console)
   // -------------------------------------------------------------------------
 
-  /** @returns {Array<Object>} sidecars in submission order */
+  /** @returns {Array<Object>} sidecars of what came out, in submission order */
   listJobs() {
-    return this.#jobs.map((j) => ({ ...j }));
+    return this.#jobs.filter(({ jobId }) => !this.#waiting.has(jobId)).map((j) => ({ ...j }));
   }
 
   /**
@@ -194,9 +204,7 @@ export class VirtualLaserPrinterAdapter {
     return { ...sidecar, pdf };
   }
 
-  /**
-   * @param {'offline'|'jam'|null} fault
-   */
+  /** @param {'offline'|'jam'|'paper-out'|null} fault */
   setFault(fault) {
     if (fault !== null && !FAULTS.includes(fault)) {
       throw new InfrastructureError(`unknown laser printer fault: ${fault} (expected ${FAULTS.join('|')} or null)`, {
@@ -204,10 +212,11 @@ export class VirtualLaserPrinterAdapter {
       });
     }
     this.#fault = fault;
+    if (fault === null) this.#waiting.clear();
     this.#logger.info?.('virtual-laser.fault', { fault });
   }
 
-  /** @returns {'offline'|'jam'|null} */
+  /** @returns {'offline'|'jam'|'paper-out'|null} */
   getFault() { return this.#fault; }
 }
 

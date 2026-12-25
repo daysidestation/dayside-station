@@ -41,6 +41,8 @@ export async function wireRequest(app, method, url, {body, headers = {}} = {}) {
   req.push(null);
   const res = new ServerResponse(req);
   res.assignSocket(stream);
+  // Node's HTTP server passes the socket's drain on, or a streamed file stops at the first full buffer.
+  stream.on('drain', () => res.emit('drain'));
   return new Promise((resolve, reject) => {
     const fail = error => { stream.destroy(); reject(error); };
     res.once('error', fail);

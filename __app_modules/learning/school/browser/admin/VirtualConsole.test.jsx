@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { PublicAuthContext } from '#frontend/modules/Auth/PublicAuthContext.jsx';
 import VirtualConsole from './VirtualConsole.jsx';
 
 afterEach(() => {
@@ -88,4 +90,14 @@ it('lets a pending read finish across visible ticks and refreshes once on foregr
     visibility.mockRestore();
     vi.useRealTimers();
   }
+});
+
+it('is one page with the other virtual devices in the demo household', () => {
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  render(<PublicAuthContext.Provider value={{ data: {}, demo: true }}><MemoryRouter initialEntries={['/admin/school/virtual-console']}><Routes>
+    <Route path="/admin/school/virtual-console" element={<VirtualConsole />} /><Route path="/admin/virtual-devices" element={<h1>Virtual devices</h1>} />
+  </Routes></MemoryRouter></PublicAuthContext.Provider>);
+  expect(screen.getByRole('heading', { name: 'Virtual devices' })).toBeTruthy();
+  expect(fetch).not.toHaveBeenCalled();
 });

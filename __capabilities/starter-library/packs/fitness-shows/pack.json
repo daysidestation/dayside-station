@@ -35,7 +35,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:ISS_Expedition_30_Burbank_exercises.jpg",
             "sourceSha1": "51586668cce50895585676605437e0de223c5f26",
@@ -82,7 +82,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:ISS_Expedition_30_Burbank_exercises.jpg",
             "sourceSha1": "51586668cce50895585676605437e0de223c5f26",
@@ -136,7 +136,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_1.webm",
             "sourceSha1": "f6849c77e4c7c393f17cefa7f932081c66cb93c9",
@@ -144,10 +144,11 @@
             "attribution": "Workout in Space 1, NASA Johnson. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -168,7 +169,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_1.webm",
             "sourceSha1": "f6849c77e4c7c393f17cefa7f932081c66cb93c9",
@@ -222,7 +223,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_2.webm",
             "sourceSha1": "dfc000088cfff728b57fe0c8ae38a7266410caeb",
@@ -230,10 +231,11 @@
             "attribution": "Workout in Space 2, NASA Johnson. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -254,7 +256,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_2.webm",
             "sourceSha1": "dfc000088cfff728b57fe0c8ae38a7266410caeb",
@@ -308,7 +310,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_3.webm",
             "sourceSha1": "3c7aaf75d36614dc3346f79a63a7afa2dbe523e3",
@@ -316,10 +318,11 @@
             "attribution": "Workout in Space 3, NASA Johnson. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -340,7 +343,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_3.webm",
             "sourceSha1": "3c7aaf75d36614dc3346f79a63a7afa2dbe523e3",
@@ -394,7 +397,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_4.webm",
             "sourceSha1": "cc6c9803b18fee46da37a5e955c8ec53441dfee3",
@@ -402,10 +405,11 @@
             "attribution": "Workout in Space 4, NASA Johnson. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -426,7 +430,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_4.webm",
             "sourceSha1": "cc6c9803b18fee46da37a5e955c8ec53441dfee3",
@@ -480,7 +484,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_5.webm",
             "sourceSha1": "0873ae13f8bad8c400d8055b611f467865de7978",
@@ -488,10 +492,11 @@
             "attribution": "Workout in Space 5, NASA Johnson. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -512,7 +517,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Mike_Hopkins-_Workout_in_Space_5.webm",
             "sourceSha1": "0873ae13f8bad8c400d8055b611f467865de7978",
@@ -566,7 +571,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://images.nasa.gov/details/jsc2025m000002_How_Do_Astronauts_Exercise_in_Space_250106-MP4",
             "sourceSha1": "963dac7c60f41cd821346a0549d54b6356051fa7",
@@ -574,10 +579,11 @@
             "attribution": "How Do Astronauts Exercise in Space, NASA Johnson Space Center. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "background music under the speech, source not stated by NASA"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions. NASA offers an English caption file on the source page."
           }
         },
         {
@@ -598,7 +604,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://images.nasa.gov/details/jsc2025m000002_How_Do_Astronauts_Exercise_in_Space_250106-MP4",
             "sourceSha1": "963dac7c60f41cd821346a0549d54b6356051fa7",
@@ -645,7 +651,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:ISS_Expedition_30_Burbank_exercises.jpg",
             "sourceSha1": "51586668cce50895585676605437e0de223c5f26",
@@ -699,7 +705,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Train_Like_An_Astronaut,_Train_Like_Mike_Kick-Off.webm",
             "sourceSha1": "31bfe38595203ec9caf40035a99288debf8e25d2",
@@ -707,10 +713,11 @@
             "attribution": "Train Like Mike, NASA Johnson. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -731,7 +738,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Train_Like_An_Astronaut,_Train_Like_Mike_Kick-Off.webm",
             "sourceSha1": "31bfe38595203ec9caf40035a99288debf8e25d2",
@@ -785,7 +792,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Space_Station_Live-_Designing_an_Exercise_Program_for_Space.webm",
             "sourceSha1": "f4f41d30b850e14b03b20df852d7057a7caeef4c",
@@ -793,10 +800,11 @@
             "attribution": "Designing an Exercise Program for Space, NASA. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -817,7 +825,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
             "source": "https://commons.wikimedia.org/wiki/File:Space_Station_Live-_Designing_an_Exercise_Program_for_Space.webm",
             "sourceSha1": "f4f41d30b850e14b03b20df852d7057a7caeef4c",
@@ -862,7 +870,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test_2023_(8091007).jpg",
             "sourceSha1": "c431c07b04e4c516394dd7c17ec47cd31e8fbf95",
@@ -909,7 +917,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test_2023_(8091007).jpg",
             "sourceSha1": "c431c07b04e4c516394dd7c17ec47cd31e8fbf95",
@@ -963,7 +971,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_3_Repetition_Maximum_Deadlift_(MDL)_(Event_1).webm",
             "sourceSha1": "09f05ecaaaa5af78827b0207ea2d34f403f74656",
@@ -971,10 +979,11 @@
             "attribution": "Maximum Deadlift, Army Combat Fitness Test. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -995,7 +1004,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_3_Repetition_Maximum_Deadlift_(MDL)_(Event_1).webm",
             "sourceSha1": "09f05ecaaaa5af78827b0207ea2d34f403f74656",
@@ -1049,7 +1058,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Standing_Power_Throw_(SPT)_(Event_2).webm",
             "sourceSha1": "538dba395de48a8daf0d7ad05eb344fc6546ce66",
@@ -1057,10 +1066,11 @@
             "attribution": "Standing Power Throw, Army Combat Fitness Test. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -1081,7 +1091,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Standing_Power_Throw_(SPT)_(Event_2).webm",
             "sourceSha1": "538dba395de48a8daf0d7ad05eb344fc6546ce66",
@@ -1135,7 +1145,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Hand-Release_Push-Up_(HRP)_(Event_3).webm",
             "sourceSha1": "cfb6132d02545849b41054098c093f0448c6e851",
@@ -1143,10 +1153,11 @@
             "attribution": "Hand-Release Push-Up, Army Combat Fitness Test. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -1167,7 +1178,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Hand-Release_Push-Up_(HRP)_(Event_3).webm",
             "sourceSha1": "cfb6132d02545849b41054098c093f0448c6e851",
@@ -1221,7 +1232,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Sprint-Drag-Carry_(SDC)_(Event_4).webm",
             "sourceSha1": "e90caf70c0bd0ee1541d9bbdf38b58aba5984874",
@@ -1229,10 +1240,11 @@
             "attribution": "Sprint-Drag-Carry, Army Combat Fitness Test. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -1253,7 +1265,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Sprint-Drag-Carry_(SDC)_(Event_4).webm",
             "sourceSha1": "e90caf70c0bd0ee1541d9bbdf38b58aba5984874",
@@ -1307,7 +1319,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Leg_Tuck_(LTK)_(Event_5).webm",
             "sourceSha1": "ec292f975123dfa71e22851625f16609e265ee4f",
@@ -1315,10 +1327,11 @@
             "attribution": "Leg Tuck, Army Combat Fitness Test. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -1339,7 +1352,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test-_Leg_Tuck_(LTK)_(Event_5).webm",
             "sourceSha1": "ec292f975123dfa71e22851625f16609e265ee4f",
@@ -1386,7 +1399,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test_2023_(8091007).jpg",
             "sourceSha1": "c431c07b04e4c516394dd7c17ec47cd31e8fbf95",
@@ -1440,7 +1453,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Conditioning_Drill_1-_Power_Jump.webm",
             "sourceSha1": "1d198e2f94eab50eea8361d602bd5db3850707b9",
@@ -1448,10 +1461,11 @@
             "attribution": "Power Jump, Army Combat Fitness Test. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -1472,7 +1486,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Conditioning_Drill_1-_Power_Jump.webm",
             "sourceSha1": "1d198e2f94eab50eea8361d602bd5db3850707b9",
@@ -1526,7 +1540,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Conditioning_Drill_3-_Alternate_Staggered_Squat_Jump.webm",
             "sourceSha1": "cc523a950b6caccc5e06391030e82502c3466a6d",
@@ -1534,10 +1548,11 @@
             "attribution": "Alternate Staggered Squat Jump, Army Combat Fitness Test. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -1558,7 +1573,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Conditioning_Drill_3-_Alternate_Staggered_Squat_Jump.webm",
             "sourceSha1": "cc523a950b6caccc5e06391030e82502c3466a6d",
@@ -1612,7 +1627,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Conditional_Drill-_Tuck_Jump.webm",
             "sourceSha1": "e668d3ffe7154a9a2d0e812d42c33c18207a4da0",
@@ -1620,10 +1635,11 @@
             "attribution": "Tuck Jump, Army Combat Fitness Test. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -1644,7 +1660,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Conditional_Drill-_Tuck_Jump.webm",
             "sourceSha1": "e668d3ffe7154a9a2d0e812d42c33c18207a4da0",
@@ -1698,7 +1714,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Conditioning_Drill-_Eight_Count_T_Push-Up.webm",
             "sourceSha1": "aa00cf63214907d8875daed14c12f16428fd7798",
@@ -1706,10 +1722,11 @@
             "attribution": "Eight Count T Push-Up, Army Combat Fitness Test. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -1730,7 +1747,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Conditioning_Drill-_Eight_Count_T_Push-Up.webm",
             "sourceSha1": "aa00cf63214907d8875daed14c12f16428fd7798",
@@ -1777,7 +1794,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Army_Combat_Fitness_Test_2023_(8091007).jpg",
             "sourceSha1": "c431c07b04e4c516394dd7c17ec47cd31e8fbf95",
@@ -1831,7 +1848,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Strength_Training_Circuit-_Forward_Lunge.webm",
             "sourceSha1": "01cf3b5fedef10e67d676ac9bf8bbd9cca68160f",
@@ -1839,10 +1856,11 @@
             "attribution": "Forward Lunge, Army Combat Fitness Test. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -1863,7 +1881,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Strength_Training_Circuit-_Forward_Lunge.webm",
             "sourceSha1": "01cf3b5fedef10e67d676ac9bf8bbd9cca68160f",
@@ -1917,7 +1935,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Strength_Training_Circuit-_Overhead_Push_Press.webm",
             "sourceSha1": "5d84315cb95c4fa32f731a0491ce207196bc41b5",
@@ -1925,10 +1943,11 @@
             "attribution": "Overhead Push Press, Army Combat Fitness Test. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -1949,7 +1968,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Strength_Training_Circuit-_Overhead_Push_Press.webm",
             "sourceSha1": "5d84315cb95c4fa32f731a0491ce207196bc41b5",
@@ -2003,7 +2022,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Free_Weight_Training_Assistive_Exercise-_Assistive_Sumo_Deadlift.webm",
             "sourceSha1": "7dac9a063859947c37ee75b757937c3f38a33a76",
@@ -2011,10 +2030,11 @@
             "attribution": "Sumo Deadlift, Army Combat Fitness Test. Public domain.",
             "parts": [
               "the complete video including its embedded sound",
-              "any music in the soundtrack still has to be checked"
+              "music in the soundtrack is not cleared"
             ],
             "modified": true,
-            "changes": "Converted to MP4 (H.264, AAC). Not cut."
+            "changes": "Converted to MP4 (H.264, AAC). Not cut.",
+            "notes": "Leave out of the first release: the music is not checked and the video has no captions."
           }
         },
         {
@@ -2035,7 +2055,7 @@
             "territories": [
               "US"
             ],
-            "statedSourceLicense": "Public domain",
+            "statedSourceLicense": "PUBLIC-DOMAIN",
             "licenseUrl": "https://www.usa.gov/government-copyright",
             "source": "https://commons.wikimedia.org/wiki/File:Free_Weight_Training_Assistive_Exercise-_Assistive_Sumo_Deadlift.webm",
             "sourceSha1": "7dac9a063859947c37ee75b757937c3f38a33a76",

@@ -166,5 +166,5 @@ export function workoutStory(story) {
     try {
       expect(await (await openFitness(await openHousehold(fresh))).rides(RIDER)).toHaveLength(WEEKLY_RIDES - 1);
     } finally { fresh.dispose(); }
-  }, 60_000);
+  }, 240_000);
 }

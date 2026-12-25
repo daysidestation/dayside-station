@@ -229,6 +229,7 @@ function cryptoRng(crypto) {
  *   `subject_next` ticket the same as any curriculum unit; absent means the
  *   `launchers` map stays empty and no program entry can ever resolve.
  * @param {object} [deps.eventBus]
+ * @param {object} [deps.virtualReceiptPrinter] - the household's one receipt printer, where every app's is virtual
  * @param {object} [deps.thermalPrinterRegistry] - the house receipt-printer registry
  * @param {object} [deps.playbackAdapter] - an already-built playback target.
  *   Normally absent: with `wakeScreen` and at least one configured
@@ -291,7 +292,7 @@ export async function createSchoolLifecycle({
   configService, householdId = null, schoolService,
   attemptDatastore = null,
   economyService = null, economyMode = null, userService = null, eventBus = null, realtime = null,
-  thermalPrinterRegistry = null, playbackAdapter = null, wakeScreen = null,
+  thermalPrinterRegistry = null, virtualReceiptPrinter = null, playbackAdapter = null, wakeScreen = null,
   startReadingSession = null,
   // The household's story books, `() => [{contentId, title}] | null` — what a
   // refused story-time book suggests instead. Null: the learner's history.
@@ -369,7 +370,7 @@ export async function createSchoolLifecycle({
     logger.info?.('school.lifecycle.unwired', { reason });
     return {
       wired: false, reason, handlesCode: () => false, handleScan: null, handleWorksheetScan: null,
-      reporter: null, router: null, devicesRouter: null, selfServiceRouter: null,
+      reporter: null, router: null, devicesRouter: null, virtualConsole: null, selfServiceRouter: null,
       useCases: {}, stores: {}, devices: {}, renderers: {}, launchers: new Map(),
       donowSchoolBridge: null, coinsChangedRelay: null, grownUps: null, teacherGate: null, passOverrides: null,
     };
@@ -521,7 +522,8 @@ export async function createSchoolLifecycle({
       duplex: cfg.printing?.duplex ?? true,
       binding: cfg.printing?.binding || 'LONGEDGE',
     });
-    devices.thermalPrinter = new VirtualThermalPrinterAdapter(
+    // A household whose receipt printer is virtual everywhere has one, with one roll of paper.
+    devices.thermalPrinter = virtualReceiptPrinter ?? new VirtualThermalPrinterAdapter(
       { captureDir: path.join(captureRoot, 'thermal') }, { logger },
     );
     if (eventBus) {
@@ -1920,14 +1922,21 @@ export async function createSchoolLifecycle({
 
   // Only when the doubles exist; the factory itself also refuses to register a
   // route for a device it was not handed.
-  const devicesRouter = useVirtual
-    ? createSchoolVirtualDevicesRouter({
-      consoleOperations: new VirtualSchoolDeviceConsole({
-        ...devices,
-        getFormMap: (formId) => stores.formMaps.get(formId),
-      }),
-      logger,
+  const virtualConsole = useVirtual
+    ? new VirtualSchoolDeviceConsole({
+      ...devices,
+      getFormMap: (formId) => stores.formMaps.get(formId),
+      recordCompletion: (played) => recordMediaCompletion.execute(played),
+      getSheet: async (id) => {
+        const sheet = await worksheetInstances.get(id);
+        if (!sheet) return null;
+        const unit = await curriculum.getUnit(sheet.lessonId);
+        return { ...sheet, title: `${unit?.title ?? sheet.lessonId}, for ${await schoolRoster.displayName(sheet.learnerId) ?? sheet.learnerId}` };
+      },
     })
+    : null;
+  const devicesRouter = virtualConsole
+    ? createSchoolVirtualDevicesRouter({ consoleOperations: virtualConsole, logger })
     : null;
 
   logger.info?.('school.lifecycle.ready', {
@@ -1969,6 +1978,8 @@ export async function createSchoolLifecycle({
     }),
     router,
     devicesRouter,
+    // What the virtual devices took in and gave out. Null where School has real ones.
+    virtualConsole,
     selfServiceRouter,
     useCases,
     // `curriculum` is the read model every use case above shares — the same

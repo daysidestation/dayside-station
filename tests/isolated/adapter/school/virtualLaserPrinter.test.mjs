@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, rm, readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { VirtualLaserPrinterAdapter } from '#adapters/hardware/laser-printer/VirtualLaserPrinterAdapter.mjs';
@@ -177,6 +177,28 @@ describe('listJobs / readJob', () => {
   });
 });
 
+describe('after a restart', () => {
+  it('still lists and opens what was printed before, and never overwrites it', async () => {
+    const first = makePdf(1);
+    await printer.printPdf(first, { jobName: 'first' });
+    await printer.printPdf(makePdf(2), { jobName: 'second' });
+
+    const restarted = new VirtualLaserPrinterAdapter({ captureDir, logger: silent });
+    expect(restarted.listJobs()).toEqual(printer.listJobs());
+    await restarted.printPdf(makePdf(3), { jobName: 'third' });
+    expect(restarted.listJobs().map((job) => [job.jobId, job.jobName])).toEqual([['job_0001', 'first'], ['job_0002', 'second'], ['job_0003', 'third']]);
+    expect((await restarted.readJob('job_0001')).pdf.equals(first)).toBe(true);
+  });
+
+  it('leaves out a capture it cannot read, and keeps its number taken', async () => {
+    await printer.printPdf(makePdf(1), { jobName: 'first' });
+    await writeFile(path.join(captureDir, 'job_0002.json'), '{ cut off');
+    const restarted = new VirtualLaserPrinterAdapter({ captureDir, logger: silent });
+    await restarted.printPdf(makePdf(1), { jobName: 'third' });
+    expect(restarted.listJobs().map((job) => job.jobId)).toEqual(['job_0001', 'job_0003']);
+  });
+});
+
 describe('getStatus / ping — healthy', () => {
   it('returns the real adapter status shape', async () => {
     const status = await printer.getStatus();
@@ -243,6 +265,17 @@ describe('fault: offline — drives the print-pending recovery path', () => {
     await printer.printPdf(makePdf(1));
     expect(printer.listJobs()).toHaveLength(1);
     expect(await printer.ping()).toBe(true);
+  });
+});
+
+describe('fault: paper-out — jobs wait in the printer', () => {
+  it('says the tray is empty, and lets the waiting jobs out when it is filled', async () => {
+    printer.setFault('paper-out');
+    expect(await printer.printPdf(makePdf())).toMatchObject({ ok: true });
+    expect(await printer.getStatus()).toMatchObject({ state: 'stopped', stateReasons: ['media-empty'], accepting: false });
+    expect(printer.listJobs()).toEqual([]);
+    printer.setFault(null);
+    expect(printer.listJobs()).toHaveLength(1);
   });
 });
 

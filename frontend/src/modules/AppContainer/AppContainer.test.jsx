@@ -85,3 +85,18 @@ it('says in words that an address names no app, and offers a way out', async () 
     expect(clear).toHaveBeenCalledTimes(1);
   } finally { cleanup(); }
 });
+
+it('gives an app on a page of its own the whole window, and leaves a screen to its own container', async () => {
+  const React = await import('react');
+  const { render, screen, cleanup } = await import('@testing-library/react');
+  const { default: AppContainer } = await import('./AppContainer.jsx');
+  const entry = { component: async () => ({ default: () => React.createElement('div', null, 'an app') }) };
+  const registry = vi.spyOn(await import('../../lib/appRegistry.js'), 'getApp').mockReturnValue(entry);
+  try {
+    const page = render(React.createElement(AppContainer, { open: 'probe', clear: () => {}, standalone: true }));
+    expect((await screen.findByText('an app')).parentElement.className).toBe('app-container-page');
+    page.unmount();
+    const { container } = render(React.createElement(AppContainer, { open: 'probe', clear: () => {} }));
+    expect((await screen.findByText('an app')).parentElement).toBe(container);
+  } finally { cleanup(); registry.mockRestore(); }
+});

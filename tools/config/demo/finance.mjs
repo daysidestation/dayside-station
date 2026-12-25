@@ -73,6 +73,21 @@ function dayOfTransactions(date, seed) {
   }));
 }
 
+/** Money the family moved between its own accounts on a day: neither income nor spending. */
+function transfersOn(date) {
+  const [month, day] = [Number(date.slice(5, 7)), Number(date.slice(8))];
+  return MONEY.transfers.filter(({ day_of_month: due, months }) => due === day && (!months || months.includes(month)))
+    .map(({ what, from, to, amount }, index) => ({
+      minute: minutesOf(MONEY.transfers_at),
+      row: {
+        id: Number(date.replaceAll('-', '')) * 100 + 90 + index, date, description: what, amount, expenseAmount: 0,
+        type: 'transfer', transactionType: 'transfer', accountName: ACCOUNTS[from].name,
+        fromAccount: { name: ACCOUNTS[from].name }, toAccount: { name: ACCOUNTS[to].name },
+        tagNames: ['Transfer'], tags: 'Transfer', status: 'cleared',
+      },
+    }));
+}
+
 const loanPayment = date => ({
   id: Number(date.slice(0, 4)) * 100 + Number(date.slice(5, 7)), date, amount: MORTGAGE.monthly_payment,
   description: ACCOUNTS.mortgage.name, accountName: ACCOUNTS.mortgage.name, type: 'payment',
@@ -90,7 +105,7 @@ export async function seedFinance({ dataDir, today, now, seed, timeZone = 'UTC',
     }
   }
   for (let date = open.startDay; date <= open.today; date = shiftDate(date, 1)) {
-    rows.push(...dayOfTransactions(date, seed).filter(({ minute }) => open.includes(date, minute)).map(({ row }) => row));
+    rows.push(...[...dayOfTransactions(date, seed), ...transfersOn(date)].filter(({ minute }) => open.includes(date, minute)).map(({ row }) => row));
     if (date.endsWith('-01') && open.includes(date, minutesOf(MONEY.bills_paid_at))) payments.push(loanPayment(date));
   }
   if (dryRun) return { transactions: rows.length };

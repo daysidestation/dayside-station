@@ -6,6 +6,7 @@ import { DismissStackProvider } from '../../lib/ui/dismiss/DismissStackProvider.
 import { keepTabInPanel } from '../../lib/ui/dismiss/useDialogFocus.js';
 import AdminNav from './AdminNav.jsx';
 import AdminHeader from './AdminHeader.jsx';
+import { useDemoStation } from './Director/useDemoStation.js';
 import { UnsavedGuardProvider } from './shared/UnsavedGuardContext.jsx';
 import { BreadcrumbLabelsProvider } from './shared/breadcrumbLabels.jsx';
 import './Admin.scss';
@@ -13,6 +14,7 @@ import './Admin.scss';
 function AdminLayout() {
   const { key } = useLocation();
   const compact = useCompactViewport();
+  const demoStation = useDemoStation();
   const [openAt, setOpenAt] = useState(null);
   const opened = compact && openAt === key;
   const opener = useRef(null);
@@ -37,7 +39,7 @@ function AdminLayout() {
             className={opened ? 'admin-layout admin-layout--menu-open' : 'admin-layout'}
             onKeyDown={opened ? keepTabInPanel : undefined}
             header={<AdminHeader opened={opened} opener={opener} toggle={() => opened ? dismiss() : setOpenAt(key)} />}
-            navigation={<AdminNav opened={opened} onDismiss={dismiss} />}
+            navigation={<AdminNav opened={opened} onDismiss={dismiss} demoStation={demoStation} />}
           >
             <div className="admin-content" ref={content} tabIndex={-1}><Outlet /></div>
           </AppFrame>

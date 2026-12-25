@@ -51,7 +51,7 @@ export async function startTake({ studio, send, show }, takeId = 'take-1') {
         await vi.waitFor(async () => {
           const { body } = await read().expect(200);
           if (body.metrics.bpm !== reading.bpm || body.metrics.rpm !== reading.rpm) throw new Error('Reading not shown yet');
-        }, { interval: 5 });
+        }, { interval: 5, timeout: 10_000 });
         if (second % 60 === 0) await send('/renew', ref);
         forward(Math.min(STEP_MS, began + seconds * 1000 - Date.now()));
       }

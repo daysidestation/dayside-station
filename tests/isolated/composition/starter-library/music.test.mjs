@@ -234,7 +234,7 @@ it('keeps the real proposal ineligible until rights are reviewed', () => {
     const master = item.assets.find(asset => asset.role === 'audio');
     const composition = item.assets.find(asset => asset.role === 'composition');
     expect(master.children).toContain(composition.id);
-    expect(composition.reviewCandidate).toMatchObject({ reviewStatus: 'pending-edition-review', grantEvidence: null, releaseLicense: null });
+    expect(composition.reviewCandidate).toMatchObject({ reviewStatus: 'pending-signed-review', grantEvidence: null, releaseLicense: 'CC-BY-4.0' });
   }
   const shapeOnly = structuredClone(pack); delete shapeOnly.releaseStatus;
   expect(() => indexStarterCatalog({ ...fixture.catalog, reviewSha256: '0'.repeat(64), packs: [shapeOnly] })).not.toThrow();

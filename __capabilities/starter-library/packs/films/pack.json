@@ -3,7 +3,7 @@
   "version": "1",
   "category": "movies",
   "releaseStatus": "pending-rights",
-  "bytes": 96710313,
+  "bytes": 96703146,
   "requires": [],
   "items": [
     {
@@ -26,8 +26,7 @@
           "role": "video",
           "mime": "video/webm",
           "children": [
-            "film-first-short-poster",
-            "film-first-short-en"
+            "film-first-short-poster"
           ],
           "bytes": 96645673,
           "sha256": "6d6c5ab5862cadec8c61cdba8044526bff3350b715657c7c3a9e575c491769d0",
@@ -35,16 +34,16 @@
             "kind": "video",
             "source": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.480p.vp9.webm",
             "sourceSha256": "6d6c5ab5862cadec8c61cdba8044526bff3350b715657c7c3a9e575c491769d0",
-            "creator": "Blender Foundation",
+            "creator": "Blender Foundation. Sunflower version by Janus B. Kristensen.",
             "statedSourceLicense": "CC-BY-3.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-            "attribution": "(c) copyright 2008, Blender Foundation / www.bigbuckbunny.org",
+            "attribution": "Big Buck Bunny. (c) copyright 2008, Blender Foundation / www.bigbuckbunny.org. Sunflower version changes by Janus B. Kristensen, 2013, bbb3d.renderfarming.net. Music by Jan Morgenstern. CC BY 3.0.",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "CC-BY-3.0",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               "the specified complete audiovisual cut including its embedded soundtrack",
@@ -52,7 +51,20 @@
               "no separately extracted soundtrack or alternative cut"
             ],
             "modified": false,
-            "changes": "Original file unchanged."
+            "changes": "Original file unchanged.",
+            "evidence": [
+              {
+                "url": "https://peach.blender.org/about/"
+              },
+              {
+                "url": "https://bbb3d.renderfarming.net/"
+              },
+              {
+                "url": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm"
+              }
+            ],
+            "notes": "This file is a copy of the 2013 Sunflower version, which has its own credit. The film has no speech, so the first release has no caption file.",
+            "sourceUri": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm"
           }
         },
         {
@@ -68,62 +80,38 @@
             "kind": "poster",
             "source": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.480p.vp9.webm",
             "sourceSha256": "6d6c5ab5862cadec8c61cdba8044526bff3350b715657c7c3a9e575c491769d0",
-            "creator": "Blender Foundation",
+            "creator": "Blender Foundation. Sunflower version by Janus B. Kristensen.",
             "statedSourceLicense": "CC-BY-3.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-            "attribution": "(c) copyright 2008, Blender Foundation / www.bigbuckbunny.org",
+            "attribution": "Big Buck Bunny. (c) copyright 2008, Blender Foundation / www.bigbuckbunny.org. Sunflower version changes by Janus B. Kristensen, 2013, bbb3d.renderfarming.net. Music by Jan Morgenstern. CC BY 3.0.",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "CC-BY-3.0",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
-              "Big Buck Bunny \u00b7 6d6c5ab5862cadec8c61cdba8044526bff3350b715657c7c3a9e575c491769d0"
+              "Big Buck Bunny · 6d6c5ab5862cadec8c61cdba8044526bff3350b715657c7c3a9e575c491769d0"
             ],
             "modified": true,
-            "changes": "Single frame decoded to JPEG at the original dimensions. No text, crop or added artwork.",
+            "changes": "One frame of the film is used as its picture.",
             "sourceEditionId": "film-first-short-video-edition-1",
-            "frameSeconds": 85
+            "frameSeconds": 85,
+            "evidence": [
+              {
+                "url": "https://peach.blender.org/about/"
+              },
+              {
+                "url": "https://bbb3d.renderfarming.net/"
+              },
+              {
+                "url": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm"
+              }
+            ],
+            "sourceUri": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm",
+            "technicalNotes": "Single frame decoded to JPEG at the original dimensions. No text, crop or added artwork. JPEG written by ffmpeg with -q:v 2 (encoder tag Lavc63.24.100)."
           }
-        },
-        {
-          "id": "film-first-short-en",
-          "editionId": "film-first-short-en-edition-1",
-          "path": "bunny.en.vtt",
-          "role": "captions",
-          "mime": "text/vtt",
-          "children": [],
-          "bytes": 7167,
-          "sha256": "fa406c0ad5b3b1d665f7265cf121c3d00de3599171d82bdb36586d6b7d98445d",
-          "reviewCandidate": {
-            "kind": "captions",
-            "source": "https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c0/Big_Buck_Bunny_4K.webm/Big_Buck_Bunny_4K.webm.480p.vp9.webm",
-            "sourceSha256": "6d6c5ab5862cadec8c61cdba8044526bff3350b715657c7c3a9e575c491769d0",
-            "creator": "Dayside Station contributors",
-            "statedSourceLicense": "CC-BY-3.0",
-            "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-            "attribution": "English sound descriptions for Big Buck Bunny",
-            "projectAuthored": true,
-            "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-project-grant",
-            "territories": [
-              "US"
-            ],
-            "parts": [
-              "Big Buck Bunny \u00b7 6d6c5ab5862cadec8c61cdba8044526bff3350b715657c7c3a9e575c491769d0"
-            ],
-            "modified": true,
-            "changes": "New timed English descriptions of the soundtrack.",
-            "sourceEditionId": "film-first-short-video-edition-1",
-            "sourceAttribution": "(c) copyright 2008, Blender Foundation / www.bigbuckbunny.org",
-            "cueCount": 106,
-            "language": "en",
-            "contributionLicense": null
-          },
-          "language": "en"
         }
       ]
     }

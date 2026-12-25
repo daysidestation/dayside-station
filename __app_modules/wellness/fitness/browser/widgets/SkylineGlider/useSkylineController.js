@@ -1,6 +1,7 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
 import { DaysideImagePath } from '@/lib/api.mjs';
 import { createSkylineControlState,reduceSkylineControl,describeSkylineControls } from '../../lib/skylineGlider/controllerModel.js';
+import { defaultSkylineBike } from '../../lib/skylineGlider/bikeSelection.js';
 
 export function useSkylineController({ctx,courses=[],world,access,saved,saveState,flight,sound,onEffect,modalOpen=false}){
  const latest=useRef(null);latest.current={ctx,onEffect,saved,modalOpen};
@@ -53,6 +54,11 @@ export function useSkylineController({ctx,courses=[],world,access,saved,saveStat
     event={type:'FLIGHT_CHANGED',flight:{...before.flight,stalled:true},weaponsEnabled:before.weaponsEnabled};
    }
   }
+  // No rider buttons in this household: the rider still needs a bike.
+  if(event.type==='PRESS'&&['identity','roster'].includes(before.phase)&&!latest.current.ctx?.riderSelectors?.length){
+   const bike=defaultSkylineBike(latest.current.ctx?.equipment,latest.current.ctx?.fitnessSessionInstance);
+   before={...before,equipmentId:bike?.id||null};stateRef.current=before;
+  }
   if(event.type==='PRESS'&&before.phase==='identity'){
    const config=latest.current.ctx?.riderSelectors?.find(s=>s.id===before.selectorId)||latest.current.ctx?.riderSelectors?.[0];
    if(config&&!captureRef.current){
@@ -81,7 +87,7 @@ export function useSkylineController({ctx,courses=[],world,access,saved,saveStat
    dispatch({type:'CONFIG_CHANGED',config:{actId:next,worldRider:world.riderId}});
   }
  },[configSignature,world?.riderId,dispatch]);
- useEffect(()=>{dispatch({type:'ACCESS_CHANGED',allowed:!!access?.unlocked,reason:access?.status==='loading'?'Checking flight access…':access?.state==='incomplete'?'Finish today’s schoolwork to fly.':access?.state==='unavailable'?'School status unavailable':'Admin approval required'})},[access?.unlocked,access?.state,access?.status,state.riderId,dispatch]);
+ useEffect(()=>{dispatch({type:'ACCESS_CHANGED',allowed:!!access?.unlocked,reason:access?.status==='loading'?'Checking flight access…':access?.state==='incomplete'?'Finish today’s schoolwork to fly.':access?.state==='unavailable'?'School status unavailable':access?.state==='no_identity'&&!access.riderId?'No bike is set up for this rider.':'Admin approval required'})},[access?.unlocked,access?.state,access?.status,access?.riderId,state.riderId,dispatch]);
  // Keyed on the save object, not its status: a retry that fails fast goes
  // error -> saving -> error in one batch, and must still leave 'saving'.
  useEffect(()=>{if(saveState?.status&&saveState.status!=='idle')dispatch({type:'SAVE_CHANGED',status:saveState.status})},[saveState,dispatch]);

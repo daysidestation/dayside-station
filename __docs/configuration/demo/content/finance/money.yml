@@ -37,6 +37,16 @@ bills:
   - { payee: Harbor Insurance, tag: Insurance, day_of_month: 18, amount: 212 }
   - { payee: Neighbors Fund, tag: Giving, day_of_month: 20, amount: 250 }
 
+# Money moved between the family's own accounts. Without "months" it happens every month.
+transfers_at: "08:10"
+transfers:
+  - { what: To savings for trips, from: checking, to: savings, day_of_month: 3, amount: 250 }
+  - { what: To savings for a rainy day, from: checking, to: savings, day_of_month: 17, amount: 100 }
+  - { what: Everyday Card payment, from: checking, to: card, day_of_month: 21, amount: 2400 }
+  - { what: From savings for the summer trip, from: savings, to: checking, day_of_month: 26, amount: 900, months: [6] }
+  - { what: From savings for boat repairs, from: savings, to: checking, day_of_month: 10, amount: 420, months: [4, 10] }
+  - { what: From savings for presents, from: savings, to: checking, day_of_month: 8, amount: 300, months: [12] }
+
 mortgage:
   id: seaside-house
   borrowed: 268000

@@ -112,6 +112,7 @@ function phrase(t, { ruleLabels, evidenceLabels }) {
   switch (t.kind) {
     case 'earn':
     case 'prize':
+      if (payout && t.meta?.chore?.title) return t.meta.chore.title;
       if (payout) return lookup(evidenceLabels, t.evidenceRef) ?? lookup(ruleLabels, t.ruleId) ?? (t.kind === 'prize' ? 'prize' : 'schoolwork');
       if (t.kind === 'earn' && t.source === PASS_SOURCE) return 'early pass refunded';
       return words(action);

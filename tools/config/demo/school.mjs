@@ -32,7 +32,8 @@ import { dateOf, readContent } from './content.mjs';
 import { writeCovers } from './courseCovers.mjs';
 import { localStamp, localToIso } from './localTime.mjs';
 import { makeRandom, shiftDate } from './random.mjs';
-import { COURSES } from './school-courses.mjs';
+import { COURSES, onScreen } from './school-courses.mjs';
+import { printLatest } from './school-prints.mjs';
 import { SCRIPT_DAYS, dDay, historyDates, scriptDay } from './script.mjs';
 import { writeWhole } from './wholeFile.mjs';
 
@@ -49,8 +50,6 @@ const CODES_LAST_UNTIL = '2099-12-31T00:00:00.000Z';
 const DEMO = 'demo-';
 
 const noLogs = { info() {}, warn() {}, error() {}, debug() {} };
-/** A course whose questions list their choices is answered on the screen; one with decoys is printed. */
-const onScreen = course => course.lessons[0].items.every(item => item.choices);
 const wrongAnswers = item => item.decoys ?? item.choices.filter(choice => choice !== item.answer);
 const weekday = day => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
 const dump = value => yaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true });
@@ -187,7 +186,7 @@ function lessonOn(course, date) {
 }
 
 /** Every quiz one learner takes in the window, whether or not it has happened yet. */
-function planLearner({ learner, days, today, seed }) {
+function planLearner({ learner, days, today, seed, worksheetToDo }) {
   const { id: role, secondTries, returnedWorksheet, returnedScreenQuiz, unreadableAnswer } = learner;
   const courses = learner.courses.map(courseOf);
   const meets = (course, day) => course.meets.includes(weekday(day));
@@ -207,6 +206,7 @@ function planLearner({ learner, days, today, seed }) {
   for (const day of days) {
     for (const course of courses.filter(entry => meets(entry, day))) {
       if (sentBack.length && day === today) continue; // Held up by the returned quizzes.
+      if (worksheetToDo && day === today && !onScreen(course)) continue; // The story is about doing it.
       const script = scriptDay(day);
       const random = makeRandom(`${seed}:school:${role}:${course.id}:${script}`);
       const lesson = lessonOn(course, day);
@@ -455,7 +455,7 @@ function writeLessons({ dataDir, ledger, today, stamp, present }) {
   }
 }
 
-export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo', timeZone = 'UTC', users = [], dryRun = false }) {
+export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo', timeZone = 'UTC', users = [], start: story = null, dryRun = false, serverRunning = false }) {
   const household = (...parts) => path.join(dataDir, 'household', ...parts);
   const names = new Map(users.map(user => [user.id, user.name]));
   const present = ({ person }) => !users.length || names.has(person);
@@ -469,7 +469,7 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
   const start = days[0];
   const termStart = days.find(day => weekday(day) === 1);
 
-  const work = Object.fromEntries(learners.map(learner => [learner.id, planLearner({ learner, days, today, seed })
+  const work = Object.fromEntries(learners.map(learner => [learner.id, planLearner({ learner, days, today, seed, worksheetToDo: story === 'worksheet' })
     .map(entry => ({ entry, ...tellWork({ entry, learnerId: learner.person, stamp, now: until }) }))
     .filter(({ events }) => events.length)]));
   const allWork = Object.values(work).flat();
@@ -580,6 +580,13 @@ export async function seedSchool({ dataDir, mediaDir, today, now, seed = 'demo',
       const root = household('school', 'artifacts', folder);
       for (const file of listFiles(root)) if (path.relative(root, file).split(path.sep).some(part => parts.has(part))) fs.unlinkSync(file);
     }
+  }
+
+  // A running server numbers its own prints and would not see these.
+  if (!serverRunning) {
+    const sheets = allWork.flatMap(({ entry, events }) => events.filter(step => step.type === 'issued')
+      .map(step => ({ artifactId: step.artifactId, unitId: entry.lesson.unitId, learnerId: events[0].learnerId, day: entry.day, at: step.at })));
+    counts.prints = await printLatest({ dataDir, today, sheets, ...stores, logger: noLogs });
   }
 
   // School keeps a summary of older days. Drop it when one of them changed; it is worked out again when asked for.

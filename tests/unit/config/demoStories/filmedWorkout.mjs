@@ -4,7 +4,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { isDemoHousehold } from '../../../../__backend/src/0_system/config/demoHousehold.mjs';
-import { TODAY, at, copyOf, openHousehold, runGenerator } from '../../../_lib/demoStories.mjs';
+import { TODAY, at, copyOf, runGenerator } from '../../../_lib/demoStories.mjs';
 import { snapshotTree } from '../../../_lib/demoHousehold.mjs';
 import { filmingStation, forward, startTake } from '../../../_lib/recording/filmTake.mjs';
 import { BIKE, STRAP, simulatedStudio } from '../../../_lib/recording/simulatedStudio.mjs';
@@ -27,8 +27,8 @@ export function filmedWorkoutStory(story) {
     vi.useRealTimers();
   });
 
-  async function open(participantId, { demo = true, prepare = async house => house } = {}) {
-    const house = await prepare(await copyOf(story.home));
+  async function open(participantId, { demo = true } = {}) {
+    const house = await copyOf(story.home);
     if (!demo) fs.renameSync(path.join(house.dataDir, 'demo-seed.marker'), path.join(house.dataDir, 'not-a-marker'));
     const outside = vi.fn();
     const everyCall = name => new Proxy({}, { get: (_target, method) => (method === 'then' ? undefined : (...args) => outside(name, method, ...args)) });
@@ -123,14 +123,7 @@ export function filmedWorkoutStory(story) {
 
   it('pays a child once, and only that child', async () => {
     const rider = secondRider.user;
-    // The demo shows what is earned and pays nothing itself. Here it pays.
-    const { fitness, outside, hosts, take: begin } = await open(rider, { prepare(house) {
-      const file = house.configService.getHouseholdAppConfigPath(house.householdId, 'economy');
-      const settings = fs.readFileSync(file, 'utf8');
-      expect(settings).toMatch(/^mode: dry-run/m);
-      fs.writeFileSync(file, settings.replace(/^mode: dry-run/m, 'mode: live'));
-      return openHousehold(house);
-    } });
+    const { fitness, outside, hosts, take: begin } = await open(rider);
     const rings = async person => (await fitness.get(`/api/v1/earnings/preview/${person}`)).lines.find(line => line.kind === 'ring-threshold')?.count ?? 0;
     const before = { rings: await rings(rider), rides: await fitness.rides(rider) };
     const ended = [];

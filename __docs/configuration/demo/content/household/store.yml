@@ -1,10 +1,10 @@
 # The household's coin settings, in the coin app's own field names: what silver
-# and gold are, what the store sells, gifts, shared pools, savings, and what
-# earns coins. The parents who may approve things are filled in from people.yml.
+# and gold are, what the store sells, gifts, shared pools, savings, companies to
+# invest in, and what earns coins. The parents who may approve things are filled in from people.yml.
 
 settings:
   ledger: journal
-  mode: dry-run # shows what everyone holds but pays nothing itself: the demo's earnings are written by its generator
+  mode: live # the app pays for new work; the generator pays for its own before the app starts
   week_close:
     convert:
       - { from: silver, to: gold, rate: 0.1 } # the same rate as silver-to-gold below
@@ -21,10 +21,47 @@ market:
       display: { name: Gold, icon: coin-gold, rounding: floor }
       mint_by: [conversion]
       spendable_on: [metered, unit, voucher, collective, deposit]
+    gems: # a prize for the week's best; not for spending
+      precision: 0
+      display: { name: Gems, icon: gem, rounding: floor }
+      mint_by: [payout]
+      spendable_on: []
 
   price_sources:
     game-minute: { kind: fixed, value: 0.5, unit: silver/min }
     silver-to-gold: { kind: fixed, value: 0.1 }
+    # What a piece of each made-up company costs. It moves from day to day, and no quotes are fetched.
+    burger-cart-piece:
+      kind: schedule
+      unit: gold
+      rules:
+        - { days: [mon], value: 0.80 }
+        - { days: [tue], value: 0.90 }
+        - { days: [wed, thu], value: 1.05 }
+        - { days: [fri, sat], value: 1.20 }
+        - { default: true, value: 1.10 }
+    windmill-power-piece:
+      kind: schedule
+      unit: gold
+      rules:
+        - { days: [tue], value: 2.40 }
+        - { days: [wed, sun], value: 2.10 }
+        - { days: [thu, sat], value: 1.15 }
+        - { default: true, value: 1.90 }
+    seven-league-shoes-piece:
+      kind: schedule
+      unit: gold
+      rules:
+        - { days: [mon, thu], value: 3.10 }
+        - { days: [sat], value: 3.60 }
+        - { default: true, value: 3.30 }
+    every-shop-piece:
+      kind: schedule
+      unit: gold
+      rules:
+        - { days: [thu], value: 0.98 }
+        - { days: [fri, sat, sun], value: 1.02 }
+        - { default: true, value: 1.00 }
 
   products:
     game-time:
@@ -86,6 +123,15 @@ market:
         - { per: day, minutes: 40 }
       message: That is enough game time for today.
 
+  # Robin, Mickey and Winnie each have a job every day. A parent says yes.
+  chores:
+    - { id: wash-pots, title: Wash the pots, who: [robin], coins: 2 }
+    - { id: bins, title: Take out the bins, who: [robin], days: [mon, thu], coins: 1 }
+    - { id: rake-leaves, title: Rake the leaves, who: [robin], days: [sat], coins: 4 }
+    - { id: feed-cat, title: Feed the cat, who: [mickey], coins: 1 }
+    - { id: set-table, title: Set the table, who: [mickey], coins: 2 }
+    - { id: blocks, title: Put the blocks away, who: [winnie], coins: 1 }
+
   transfers:
     enabled: true
     currencies: [silver, gold]
@@ -103,11 +149,45 @@ market:
       label: Four-week jar
       currency: gold
       term: 4w
-      amount: { min: 3, max: 50 }
+      amount: { min: 2, max: 50 }
       rate: { value: 0.02, period: week }
       accrual: { every: week, compound: true }
       at_maturity: return-to-wallet
       early_withdrawal: { mode: forbidden }
+
+  # Made-up companies. Prices are in gold, from the price sources above.
+  investing:
+    enabled: true
+    max_percent_of_balance: 70
+    max_per_asset: 12
+    min_hold: 3d
+    require_fresh_quote: false
+    gains_funding: reserve
+  assets:
+    every-shop-in-town:
+      name: Every Shop in Town
+      blurb: A little of every shop on Main Street. Hardly ever a surprise.
+      group: Lots of companies at once
+      source: every-shop-piece
+      currency: gold
+    burger-cart:
+      name: The Burger Cart
+      blurb: Hamburgers, paid for today. Busiest on Friday.
+      group: One company
+      source: burger-cart-piece
+      currency: gold
+    windmill-power:
+      name: Windmill Power
+      blurb: Good in a gale. Less good on Thursdays.
+      group: One company
+      source: windmill-power-piece
+      currency: gold
+    seven-league-shoes:
+      name: Seven-League Shoes
+      blurb: One size, very long strides.
+      group: One company
+      source: seven-league-shoes-piece
+      currency: gold
 
 earning_rules:
   - id: reading-daily
@@ -120,6 +200,16 @@ earning_rules:
     kind: section-day
     match: { subject: arts }
     reward: { silver: 2 }
+  - id: math-daily
+    label: Math worksheet, each day done
+    kind: section-day
+    match: { subject: math }
+    reward: { silver: 1 }
+  - id: science-daily
+    label: Science worksheet, each day done
+    kind: section-day
+    match: { subject: science }
+    reward: { silver: 1 }
   - id: full-day
     label: Every lesson done today
     kind: day-met

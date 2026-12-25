@@ -6,8 +6,9 @@
  * Each is our own drawing of the character as first published: Mickey from
  * Steamboat Willie (1928), Popeye and Olive Oyl from the 1929 comic strip,
  * Winnie the Pooh as a plain teddy bear (1926), Dorothy from the 1900 book,
- * and the older Sherlock Holmes and Robin Hood. `guest` is the plain figure
- * shown for a visitor without a name.
+ * and the older Sherlock Holmes and Robin Hood, here just Robin. `guest` is the
+ * plain figure shown for a visitor without a name. Painted portraits put in the
+ * folder beforehand, one image per username, are used instead.
  */
 import fs from 'node:fs';
 import path from 'node:path';

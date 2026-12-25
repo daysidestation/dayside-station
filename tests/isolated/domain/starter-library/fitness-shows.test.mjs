@@ -21,6 +21,6 @@ it('puts every episode in a season of its show, with a source and a credit for e
     expect(byAlias.get(metadata.showId).kind).toBe('show');
   }
   for (const { reviewCandidate } of pack.items.flatMap(item => item.assets)) {
-    expect(reviewCandidate).toMatchObject({ source: expect.stringMatching(/^https:/), creator: expect.any(String), attribution: expect.any(String), statedSourceLicense: 'Public domain' });
+    expect(reviewCandidate).toMatchObject({ source: expect.stringMatching(/^https:/), creator: expect.any(String), attribution: expect.any(String), statedSourceLicense: 'PUBLIC-DOMAIN' });
   }
 });

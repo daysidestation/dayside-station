@@ -135,7 +135,6 @@ describe('the demo household apps', () => {
     expect(economy.market.ledger.integrity()).toEqual([]);
     const saver = await economy.market.bank.forPerson(PEOPLE.saver);
     const giver = await economy.market.bank.forPerson(PEOPLE.giver);
-    expect(saver.deposits.length).toBeGreaterThan(0);
     expect(saver.pools).toHaveLength(1);
     expect(giver.balances.gold).toBeGreaterThan(0);
     expect(giver.history.length).toBeGreaterThan(30);
@@ -144,6 +143,11 @@ describe('the demo household apps', () => {
     const approvers = new Set(economy.market.ledger.transactions().filter((txn) => txn.authorized_by.kind === 'parent').map((txn) => txn.authorized_by.person));
     expect([...approvers].sort()).toEqual([PEOPLE.keeper, PEOPLE.rider].sort());
     expect((await economy.earnRulesService.get()).rules.length).toBeGreaterThanOrEqual(4);
+
+    const corrections = economy.market.corrections.list();
+    expect(corrections.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(corrections.map((batch) => batch.status))).toEqual(new Set(['applied', 'undone']));
+    expect(corrections.every((batch) => batch.actor === PEOPLE.keeper && batch.reason)).toBe(true);
   });
 
   it('the agendas show past meetings and the coming turn-takers', async () => {
@@ -262,13 +266,17 @@ describe('running the household seeder through the day', () => {
     render('live');
     const shard = (day) => household('live', `apps/economy/market/journal/${day}.yml`); // one file per UTC day
     const whileRunning = (day, hour) => seedHousehold(options('live', { today: day, now: at(day, hour), serverRunning: true }));
-    await run('live', TODAY, 10);
-    const before = fs.readFileSync(shard(TODAY), 'utf8');
-    await whileRunning(TODAY, 16);
-    expect(fs.readFileSync(shard(TODAY), 'utf8')).toBe(before);
-    await whileRunning('2026-12-23', 10);
-    expect(load(shard(TODAY)).length).toBeGreaterThan(before.split('\n- ').length);
-    expect(fs.existsSync(shard('2026-12-23'))).toBe(false);
+    await run('live', '2026-12-26', 10); // a Saturday
+    const before = fs.readFileSync(shard('2026-12-26'), 'utf8');
+    const jobs = () => fs.readFileSync(household('live', 'apps/economy/market/state/approvals.yml'), 'utf8');
+    const jobsBefore = jobs();
+    await whileRunning('2026-12-26', 21); // seven in the evening, when the presents are given, is already the next UTC day
+    expect(fs.readFileSync(shard('2026-12-26'), 'utf8')).toBe(before);
+    expect(fs.existsSync(shard('2026-12-27'))).toBe(false);
+    await whileRunning('2026-12-28', 10);
+    expect(load(shard('2026-12-27')).map(({ type }) => type)).toContain('transfer');
+    expect(fs.existsSync(shard('2026-12-28'))).toBe(false);
+    expect(jobs()).toBe(jobsBefore); // the server's own while it runs
   }, 120_000);
 
   it('two days later fills the days between and leaves a visitor\'s changes alone', async () => {

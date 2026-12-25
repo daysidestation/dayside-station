@@ -8,6 +8,9 @@ const activities = new Map([
   ['fitness', 'workout'], ['piano', 'course'], ['movies', 'movie'], ['tv', 'episode'], ['music', 'track'],
   ['sheet-music', 'score'], ['school', 'lesson'], ['artwork', 'artwork'], ['books', 'book'],
 ]);
+// A rehearsal says so inside its signed review, so no report or folder name can drop the mark.
+export const REHEARSAL_MARK = 'REHEARSAL ONLY';
+export const isRehearsal = update => update.records.some(({ reviewer }) => reviewer.startsWith(REHEARSAL_MARK));
 const positive = value => Number.isSafeInteger(value) && value > 0;
 const requireMatch = condition => { if (!condition) throw releaseError('approval_mismatch'); };
 
@@ -109,6 +112,7 @@ function prepared(release, approval, { origin, trustRoot, currentReviewBundle, e
     && currentReviewBundle instanceof Uint8Array && candidate.reviewBundle.equals(currentReviewBundle)
     && approval.evidenceSha256 === sha256Bytes(encodeCanonicalJson(evidence)));
   const updated = checkPublication(updateRelease, trustRoot, territory);
+  if (approval.decision === 'publish') requireMatch(!isRehearsal(candidate.update) && !isRehearsal(updated.update));
   for (const { catalog: { packs } } of [candidate, updated]) {
     requireMatch(new Set(packs.map(pack => pack.id)).size === packs.length);
   }

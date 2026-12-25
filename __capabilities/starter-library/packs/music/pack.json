@@ -3,7 +3,7 @@
   "version": "1",
   "category": "music",
   "releaseStatus": "pending-rights",
-  "bytes": 13914913,
+  "bytes": 13915137,
   "requires": [],
   "items": [
     {
@@ -13,7 +13,7 @@
       "readerVersion": "1",
       "alias": "starter:music/first-album",
       "metadata": {
-        "title": "Kevin MacLeod · Two recordings",
+        "title": "Two recordings",
         "artist": "Kevin MacLeod"
       },
       "assets": [
@@ -36,10 +36,10 @@
             "attribution": "Under the Wave off Kanagawa (Kanagawa oki nami ura), also known as The Great Wave, from the series Thirty-six Views of Mount Fuji (Fugaku sanjūrokkei) · Katsushika Hokusai · ca. 1830–32 · The Metropolitan Museum of Art · H. O. Havemeyer Collection, Bequest of Mrs. H. O. Havemeyer, 1929 · JP1847",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "PUBLIC-DOMAIN",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               "historic work identified by object 45434",
@@ -63,7 +63,9 @@
             "notes": "The museum flags this exact object as public domain. Its Open Access policy covers the digital image and basic collection data. Keep the original file and use factual label fields only. The museum does not endorse the selection.",
             "modified": false,
             "changes": "Original file unchanged.",
-            "reuse": "Original museum reproduction displayed as collection art. No change to the image."
+            "reuse": "Original museum reproduction displayed as collection art. No change to the image.",
+            "sourceUri": "https://www.metmuseum.org/art/collection/search/45434",
+            "publicDomainBasis": "The artist died in 1849. The Metropolitan Museum of Art marks the work and this picture as public domain."
           }
         }
       ]
@@ -75,7 +77,7 @@
       "readerVersion": "1",
       "alias": "starter:music/track-01",
       "metadata": {
-        "album": "Kevin MacLeod · Two recordings",
+        "album": "Two recordings",
         "artist": "Kevin MacLeod",
         "albumId": "starter:music/first-album",
         "index": 1,
@@ -101,13 +103,13 @@
             "creator": "Kevin MacLeod",
             "statedSourceLicense": "CC-BY-4.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-            "attribution": "Carefree — Kevin MacLeod (incompetech.com). CC BY 4.0.",
+            "attribution": "\"Carefree\" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "CC-BY-4.0",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               {
@@ -142,36 +144,40 @@
               },
               {
                 "url": "https://incompetech.com/music/royalty-free/licenses/"
+              },
+              {
+                "url": "https://incompetech.com/music/royalty-free/faq.html"
               }
             ],
             "notes": "Original MP3 linked from the composer’s own ISRC catalogue. Preserve the title, creator, source and licensing link. No additional remixes or cover included.",
             "modified": false,
             "changes": "Original file unchanged.",
-            "isrc": "USUAN1400037"
+            "isrc": "USUAN1400037",
+            "sourceUri": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400037"
           }
         },
         {
           "id": "music-composition-01",
-          "editionId": "music-composition-01-edition-1",
+          "editionId": "music-composition-01-edition-2",
           "path": "composition-01.json",
           "role": "composition",
           "mime": "application/json",
           "children": [],
-          "bytes": 170,
-          "sha256": "336703c71300f9f88a08168fee7f6f6cda7fcac0565fc45e7118b6303e111152",
+          "bytes": 282,
+          "sha256": "895515991b39dad0ddfcd706a6181be1d8c28bd2921330eceb4f51579d7f6e69",
           "reviewCandidate": {
             "kind": "composition",
             "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400037",
             "creator": "Kevin MacLeod",
             "statedSourceLicense": "CC-BY-4.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-            "attribution": "Carefree — Kevin MacLeod (incompetech.com). CC BY 4.0.",
+            "attribution": "\"Carefree\" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "CC-BY-4.0",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               {
@@ -197,11 +203,15 @@
               },
               {
                 "url": "https://incompetech.com/music/royalty-free/licenses/"
+              },
+              {
+                "url": "https://incompetech.com/music/royalty-free/faq.html"
               }
             ],
             "notes": "Original MP3 linked from the composer’s own ISRC catalogue. Preserve the title, creator, source and licensing link. No additional remixes or cover included.",
             "modified": false,
-            "changes": "Original file unchanged."
+            "changes": "Factual credit record for the composition. It holds no music.",
+            "sourceUri": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400037"
           }
         }
       ]
@@ -213,7 +223,7 @@
       "readerVersion": "1",
       "alias": "starter:music/track-02",
       "metadata": {
-        "album": "Kevin MacLeod · Two recordings",
+        "album": "Two recordings",
         "artist": "Kevin MacLeod",
         "albumId": "starter:music/first-album",
         "index": 2,
@@ -239,13 +249,13 @@
             "creator": "Kevin MacLeod",
             "statedSourceLicense": "CC-BY-4.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-            "attribution": "Monkeys Spinning Monkeys — Kevin MacLeod (incompetech.com). CC BY 4.0.",
+            "attribution": "\"Monkeys Spinning Monkeys\" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "CC-BY-4.0",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               {
@@ -280,36 +290,40 @@
               },
               {
                 "url": "https://incompetech.com/music/royalty-free/licenses/"
+              },
+              {
+                "url": "https://incompetech.com/music/royalty-free/faq.html"
               }
             ],
             "notes": "Original MP3 linked from the composer’s own ISRC catalogue. Preserve the title, creator, source and licensing link. No additional remixes or cover included.",
             "modified": false,
             "changes": "Original file unchanged.",
-            "isrc": "USUAN1400011"
+            "isrc": "USUAN1400011",
+            "sourceUri": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400011"
           }
         },
         {
           "id": "music-composition-02",
-          "editionId": "music-composition-02-edition-1",
+          "editionId": "music-composition-02-edition-2",
           "path": "composition-02.json",
           "role": "composition",
           "mime": "application/json",
           "children": [],
-          "bytes": 186,
-          "sha256": "4b413733dd3966cc586e02379f332dd5b9bed6f57dfb8ffe75f0c8f539cf5842",
+          "bytes": 298,
+          "sha256": "519d3264a590c9c98069d49ad8bba9f75508839d88723468cf0400db90a3aca4",
           "reviewCandidate": {
             "kind": "composition",
             "source": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400011",
             "creator": "Kevin MacLeod",
             "statedSourceLicense": "CC-BY-4.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-            "attribution": "Monkeys Spinning Monkeys — Kevin MacLeod (incompetech.com). CC BY 4.0.",
+            "attribution": "\"Monkeys Spinning Monkeys\" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "CC-BY-4.0",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               {
@@ -335,11 +349,15 @@
               },
               {
                 "url": "https://incompetech.com/music/royalty-free/licenses/"
+              },
+              {
+                "url": "https://incompetech.com/music/royalty-free/faq.html"
               }
             ],
             "notes": "Original MP3 linked from the composer’s own ISRC catalogue. Preserve the title, creator, source and licensing link. No additional remixes or cover included.",
             "modified": false,
-            "changes": "Original file unchanged."
+            "changes": "Factual credit record for the composition. It holds no music.",
+            "sourceUri": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400011"
           }
         }
       ]

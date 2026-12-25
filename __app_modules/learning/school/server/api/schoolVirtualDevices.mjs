@@ -140,9 +140,14 @@ export function createSchoolVirtualDevicesRouter({
       }
 
       const { receipt } = capture;
-      // The thermal double captures a JSON item list plus a decoded text
-      // transcript — it renders no PNG — so the capture is served as JSON, with
-      // ?format=text for the paper's-eye view.
+      // The capture is served as JSON, with ?format=text for its words and
+      // ?format=image for the picture a raster receipt was printed from.
+      if (req.query.format === 'image') {
+        const image = await capture.image();
+        if (!image) throw httpError(404, `receipt ${id} has no picture`, 'NO_PICTURE');
+        res.setHeader('Content-Type', 'image/png');
+        return res.end(image);
+      }
       if (req.query.format === 'text') {
         res.setHeader('Content-Type', 'text/plain; charset=utf-8');
         return res.end(receipt.transcript ?? '');
@@ -178,7 +183,7 @@ export function createSchoolVirtualDevicesRouter({
     }));
 
     router.post('/playback/:dispatchId/complete', asyncHandler(async (req, res) => {
-      res.json(callDouble(() => consoleOperations.complete(req.params.dispatchId)));
+      res.json(await callDoubleAsync(() => consoleOperations.complete(req.params.dispatchId)));
     }));
 
     router.post('/playback/:dispatchId/interrupt', asyncHandler(async (req, res) => {

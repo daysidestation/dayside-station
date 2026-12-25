@@ -14,6 +14,7 @@ import AppConfigEditor from '../modules/Admin/Apps/AppConfigEditor.jsx';
 import ConfigIndex from '../modules/Admin/Config/ConfigIndex.jsx';
 import ConfigFileEditor from '../modules/Admin/Config/ConfigFileEditor.jsx';
 import Director from '../modules/Admin/Director/Director.jsx';
+import VirtualDevices from '../modules/Admin/VirtualDevices/VirtualDevices.jsx';
 import SchedulerIndex from '../modules/Admin/Scheduler/SchedulerIndex.jsx';
 import JobDetail from '../modules/Admin/Scheduler/JobDetail.jsx';
 import ApiExplorer from '../modules/Admin/Explorer/ApiExplorer.jsx';
@@ -100,6 +101,7 @@ function AdminApp() {
               } />}
               {/* The demo household only; see Director.jsx for every other one. */}
               <Route path="director" element={<Director />} />
+              <Route path="virtual-devices" element={<VirtualDevices />} />
               <Route index element={<Navigate to="content/lists/menus" replace />} />
               <Route path="content/lists/:type" element={<ListsIndex />} />
               <Route path="content/lists/:type/:name" element={<ListsFolder resolveListEditor={agendaEditorUrl} agendasIndexUrl={agendaPages.index()} />} />

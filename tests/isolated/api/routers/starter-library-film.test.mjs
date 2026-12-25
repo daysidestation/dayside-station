@@ -141,8 +141,10 @@ it('keeps the exact proposed film edition pending rights', () => {
   const pack = JSON.parse(readFileSync('__capabilities/starter-library/packs/films/pack.json'));
   expect(pack).toMatchObject({ id: 'films', version: '1', releaseStatus: 'pending-rights' });
   expect(pack.items[0]).toMatchObject({ alias: 'starter:film/first-short' });
-  expect(pack.items[0].assets.map(asset => asset.role)).toEqual(['video', 'poster', 'captions']);
-  expect(pack.items[0].assets[2].reviewCandidate).toMatchObject({ projectAuthored: true, grantEvidence: null, releaseLicense: null });
+  expect(pack.items[0].assets.map(asset => asset.role)).toEqual(['video', 'poster']);
+  for (const asset of pack.items[0].assets) {
+    expect(asset.reviewCandidate).toMatchObject({ projectAuthored: false, reviewStatus: 'pending-signed-review', releaseLicense: 'CC-BY-3.0' });
+  }
 });
 
 it('denies an unreviewed alternate edition, including its digest URL', async () => {

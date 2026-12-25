@@ -1,0 +1,217 @@
+{
+  "title": "The Story of the Three Little Pigs",
+  "pages": [
+    {
+      "index": 1,
+      "role": "cover",
+      "label": "Front cover",
+      "imageId": "pigs-image-01",
+      "descriptionId": "pigs-description-01",
+      "transcriptionId": "pigs-text-01"
+    },
+    {
+      "index": 2,
+      "role": "page",
+      "label": "Page 2",
+      "imageId": "pigs-image-02",
+      "descriptionId": "pigs-description-02",
+      "transcriptionId": "pigs-text-02"
+    },
+    {
+      "index": 3,
+      "role": "page",
+      "label": "Title page",
+      "imageId": "pigs-image-03",
+      "descriptionId": "pigs-description-03",
+      "transcriptionId": "pigs-text-03"
+    },
+    {
+      "index": 4,
+      "role": "page",
+      "label": "Page 4",
+      "imageId": "pigs-image-04",
+      "descriptionId": "pigs-description-04",
+      "transcriptionId": "pigs-text-04"
+    },
+    {
+      "index": 5,
+      "role": "page",
+      "label": "Page 5",
+      "imageId": "pigs-image-05",
+      "descriptionId": "pigs-description-05"
+    },
+    {
+      "index": 6,
+      "role": "page",
+      "label": "Page 6",
+      "imageId": "pigs-image-06",
+      "descriptionId": "pigs-description-06"
+    },
+    {
+      "index": 7,
+      "role": "page",
+      "label": "Page 7",
+      "imageId": "pigs-image-07",
+      "descriptionId": "pigs-description-07",
+      "transcriptionId": "pigs-text-07"
+    },
+    {
+      "index": 8,
+      "role": "page",
+      "label": "Page 8",
+      "imageId": "pigs-image-08",
+      "descriptionId": "pigs-description-08"
+    },
+    {
+      "index": 9,
+      "role": "page",
+      "label": "Page 9",
+      "imageId": "pigs-image-09",
+      "descriptionId": "pigs-description-09",
+      "transcriptionId": "pigs-text-09"
+    },
+    {
+      "index": 10,
+      "role": "page",
+      "label": "Page 10",
+      "imageId": "pigs-image-10",
+      "descriptionId": "pigs-description-10",
+      "transcriptionId": "pigs-text-10"
+    },
+    {
+      "index": 11,
+      "role": "page",
+      "label": "Page 11",
+      "imageId": "pigs-image-11",
+      "descriptionId": "pigs-description-11"
+    },
+    {
+      "index": 12,
+      "role": "page",
+      "label": "Page 12",
+      "imageId": "pigs-image-12",
+      "descriptionId": "pigs-description-12",
+      "transcriptionId": "pigs-text-12"
+    },
+    {
+      "index": 13,
+      "role": "page",
+      "label": "Page 13",
+      "imageId": "pigs-image-13",
+      "descriptionId": "pigs-description-13",
+      "transcriptionId": "pigs-text-13"
+    },
+    {
+      "index": 14,
+      "role": "page",
+      "label": "Page 14",
+      "imageId": "pigs-image-14",
+      "descriptionId": "pigs-description-14"
+    },
+    {
+      "index": 15,
+      "role": "page",
+      "label": "Page 15",
+      "imageId": "pigs-image-15",
+      "descriptionId": "pigs-description-15"
+    },
+    {
+      "index": 16,
+      "role": "page",
+      "label": "Page 16",
+      "imageId": "pigs-image-16",
+      "descriptionId": "pigs-description-16",
+      "transcriptionId": "pigs-text-16"
+    },
+    {
+      "index": 17,
+      "role": "page",
+      "label": "Page 17",
+      "imageId": "pigs-image-17",
+      "descriptionId": "pigs-description-17",
+      "transcriptionId": "pigs-text-17"
+    },
+    {
+      "index": 18,
+      "role": "page",
+      "label": "Page 18",
+      "imageId": "pigs-image-18",
+      "descriptionId": "pigs-description-18"
+    },
+    {
+      "index": 19,
+      "role": "page",
+      "label": "Page 19",
+      "imageId": "pigs-image-19",
+      "descriptionId": "pigs-description-19",
+      "transcriptionId": "pigs-text-19"
+    },
+    {
+      "index": 20,
+      "role": "page",
+      "label": "Page 20",
+      "imageId": "pigs-image-20",
+      "descriptionId": "pigs-description-20",
+      "transcriptionId": "pigs-text-20"
+    },
+    {
+      "index": 21,
+      "role": "page",
+      "label": "Page 21",
+      "imageId": "pigs-image-21",
+      "descriptionId": "pigs-description-21"
+    },
+    {
+      "index": 22,
+      "role": "page",
+      "label": "Page 22",
+      "imageId": "pigs-image-22",
+      "descriptionId": "pigs-description-22"
+    },
+    {
+      "index": 23,
+      "role": "page",
+      "label": "Page 23",
+      "imageId": "pigs-image-23",
+      "descriptionId": "pigs-description-23",
+      "transcriptionId": "pigs-text-23"
+    },
+    {
+      "index": 24,
+      "role": "page",
+      "label": "Page 24",
+      "imageId": "pigs-image-24",
+      "descriptionId": "pigs-description-24"
+    },
+    {
+      "index": 25,
+      "role": "page",
+      "label": "Page 25",
+      "imageId": "pigs-image-25",
+      "descriptionId": "pigs-description-25",
+      "transcriptionId": "pigs-text-25"
+    },
+    {
+      "index": 26,
+      "role": "page",
+      "label": "Page 26",
+      "imageId": "pigs-image-26",
+      "descriptionId": "pigs-description-26"
+    },
+    {
+      "index": 27,
+      "role": "page",
+      "label": "Page 27",
+      "imageId": "pigs-image-27",
+      "descriptionId": "pigs-description-27"
+    },
+    {
+      "index": 28,
+      "role": "cover",
+      "label": "Back cover",
+      "imageId": "pigs-image-28",
+      "descriptionId": "pigs-description-28",
+      "transcriptionId": "pigs-text-28"
+    }
+  ]
+}

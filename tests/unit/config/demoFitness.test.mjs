@@ -16,6 +16,7 @@ import { shiftDate } from '../../../tools/config/demo/random.mjs';
 import { computeMomentum } from '../../../__app_modules/wellness/fitness/browser/widgets/FitnessMomentum/momentum.js';
 import { resolveSessionTitle } from '../../../__app_modules/wellness/fitness/browser/widgets/FitnessSessionsWidget/sessionDisplay.js';
 import { getModuleManifest } from '../../../__app_modules/wellness/fitness/browser/index.js';
+import { PICTURES, POSES, drawExercises } from '../../../tools/config/demo/exercisePictures.mjs';
 import { YamlExerciseLibraryRepository } from '../../../__capabilities/exercise-catalog/server/adapters/YamlExerciseLibraryRepository.mjs';
 import { SkylineGliderCourseCatalog } from '../../../__app_modules/wellness/fitness/server/adapters/SkylineGliderCourseCatalog.mjs';
 import { SkylineInvadersLevelCatalog } from '../../../__app_modules/wellness/fitness/server/adapters/SkylineInvadersLevelCatalog.mjs';
@@ -264,12 +265,34 @@ describe('races, games and workouts', () => {
   it('build workouts only from exercises on the shelf', () => {
     const shelf = new YamlExerciseLibraryRepository({ indexPath: path.join(dataDir, 'household/fitness/exercise-index.yml'), logger: noLog }).load();
     const workouts = new YamlWorkoutRepository({ configService, logger: noLog });
-    expect(shelf.findExercises({ group: 'legs' })).toHaveLength(3);
+    const all = shelf.findExercises({});
+    expect(all).toHaveLength(24);
+    expect(all.map(({ image }) => path.basename(image, '.png')).sort()).toEqual(Object.keys(POSES).sort());
+    for (const { slug } of all) {
+      const { groups, targetMuscles, equipment } = shelf.getExercise(slug);
+      for (const group of groups) expect(shelf.findExercises({ group }).map((found) => found.slug), slug).toContain(slug);
+      for (const muscle of targetMuscles) expect(shelf.findExercises({ muscle }).map((found) => found.slug), slug).toContain(slug);
+      expect(equipment, slug).toHaveLength(1);
+    }
     const list = workouts.list();
     expect(list).toHaveLength(3);
     for (const { id } of list) {
       for (const { slug } of workouts.get(id).groups.flatMap((group) => group.exercises)) expect(shelf.getExercise(slug), slug).toBeTruthy();
     }
+  });
+});
+
+describe('exercise pictures', () => {
+  it('are drawn once, and leave a picture somebody chose', () => {
+    const mediaDir = path.join(work, 'exercise-pictures');
+    fs.mkdirSync(path.join(mediaDir, PICTURES), { recursive: true });
+    fs.writeFileSync(path.join(mediaDir, PICTURES, 'plank.png'), 'chosen');
+    expect(drawExercises({ mediaDir })).toBe(Object.keys(POSES).length - 1);
+    expect(drawExercises({ mediaDir })).toBe(0);
+    expect(fs.readFileSync(path.join(mediaDir, PICTURES, 'plank.png'), 'utf8')).toBe('chosen');
+    const pictures = fs.readdirSync(path.join(mediaDir, PICTURES)).map((name) => fs.readFileSync(path.join(mediaDir, PICTURES, name)).toString('base64'));
+    expect(new Set(pictures).size).toBe(Object.keys(POSES).length);
+    expect(drawExercises({ mediaDir: undefined })).toBe(0);
   });
 });
 

@@ -1,5 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Badge, Box, Button, Checkbox, Code, Grid, Group, Paper, ScrollArea, Select, SimpleGrid, Stack, Text, TextInput, Textarea, Title, PasswordInput } from '@mantine/core';
+import DetailedAccessOff from '../../Auth/DetailedAccessOff.jsx';
+import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { copyCurl, selectOperation, sendExample } from './request.mjs';
 import { explorerControl, useExplorerCatalog } from './useExplorerCatalog.js';
 import { exampleValue, resolveReference, responseIssues, schemaValidator } from './schema.mjs';
@@ -353,9 +355,12 @@ function Workspace({ catalog, identity }) {
 
 export default function ApiExplorer() {
   const { catalog, identity, generation, status, requestId, loading, retry } = useExplorerCatalog();
+  const auth = useContext(PublicAuthContext)?.data;
+  const accessOff = Boolean(auth) && auth.sessionMode !== 'scoped';
   return <Box style={{ minWidth: 0 }}><Stack gap="md">
     <Title order={2}>API Explorer</Title>
-    {loading ? <Text role="status">Loading authorized operations…</Text> : catalog ? <Workspace key={generation} catalog={catalog} identity={identity} />
+    {accessOff ? <DetailedAccessOff detail="The API Explorer lists the station's operations with the permission each one needs. It can open once scoped sign-in is turned on for the server." />
+      : loading ? <Text role="status">Loading authorized operations…</Text> : catalog ? <Workspace key={generation} catalog={catalog} identity={identity} />
       : <Alert color="red" role="alert" title={status === 403 || status === 401 ? 'API Explorer access denied' : 'API Explorer unavailable'}>
         {status === 404 ? 'The Explorer is unavailable on this installation.' : 'An authorized Explorer session is required.'}
         {requestId && <Text size="xs">Catalog request ID: {requestId}</Text>}

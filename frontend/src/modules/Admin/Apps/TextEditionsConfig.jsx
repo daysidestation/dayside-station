@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Stack, Select, Text, Loader, Group } from '@mantine/core';
 import { SectionCard } from '../../../lib/ui/cards.jsx';
+import { StateMessage } from '../../../lib/ui/states.jsx';
 import ConfigFormWrapper from '../shared/ConfigFormWrapper.jsx';
 import { configPath } from '../utils/adminConfigPaths.js';
 import { DaysideAPI } from '../../../lib/api.mjs';
@@ -45,7 +46,10 @@ function TextEditionsContent({ data, setData }) {
 
   if (failed) return <Text c="red">Home did not answer its text library. Reload to try again.</Text>;
   if (!volumes) return <Group gap="xs"><Loader size="xs" /><Text c="dimmed">Reading the editions…</Text></Group>;
-  if (!volumes.length) return <Text c="dimmed">No canon text has more than one edition.</Text>;
+  if (!volumes.length) {
+    return <StateMessage title="No text here has more than one edition"
+      detail="When the library holds the same text in two or more editions, such as two translations of a book, this page is where you choose the one your screens and phones open with." />;
+  }
 
   const set = (collection, volume, edition) => setData((prev) => {
     const next = JSON.parse(JSON.stringify(prev || {}));

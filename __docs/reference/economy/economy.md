@@ -896,6 +896,9 @@ not celebrated a second time.
 settle, then previews the learner's week (`week` = any study day in it; `null`
 is the preview's current study day, `currentStudyDay()`).
 
+Household chores are paid through the same `mint`, under their own refs and only
+after a grown-up's yes: `market.md`, Chores. Payouts never touch them.
+
 ### Minting
 
 - Only `earned` lines pay. `indeterminate` and `pending` lines are held (H9) and

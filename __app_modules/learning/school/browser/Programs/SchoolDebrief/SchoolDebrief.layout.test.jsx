@@ -69,6 +69,8 @@ beforeAll(async () => {
         window.__root.render(<SchoolDebriefProgram learnerId="test-learner" learnerName="Ada" debriefGrant="g" lateDay={null} today="2026-11-20" onExit={()=>{window.__exited=true;}} />);`,
       resolveDir: HERE, loader: 'jsx',
     },
+    // The app's own packages, wherever this checkout is: nothing above an app module holds them.
+    nodePaths: [path.join(ROOT, 'frontend/node_modules')],
     bundle: true, write: false, format: 'iife', jsx: 'automatic', loader: { '.js': 'jsx', '.jsx': 'jsx' },
     define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{"MODE":"production","DEV":false,"PROD":true}' }, logLevel: 'silent',
     plugins: [{ name: 'io-only', setup(build) {

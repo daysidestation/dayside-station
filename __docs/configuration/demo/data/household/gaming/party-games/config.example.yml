@@ -12,9 +12,9 @@ team_presets:
     name: Grown-ups against kids
     teams:
       - { name: The Grown-ups, color: '#3b82f6', members: [olive, popeye, sherlock] }
-      - { name: The Kids, color: '#f59e0b', members: [robin-hood, mickey, winnie, dorothy] }
+      - { name: The Kids, color: '#f59e0b', members: [robin, mickey, winnie, dorothy] }
   - id: mixed
     name: Mixed teams
     teams:
       - { name: Team Anchor, color: '#10b981', members: [popeye, mickey, dorothy] }
-      - { name: Team Umbrella, color: '#ef4444', members: [olive, robin-hood, winnie] }
+      - { name: Team Umbrella, color: '#ef4444', members: [olive, robin, winnie] }

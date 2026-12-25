@@ -2,7 +2,7 @@
 
 Optional packs of reviewed media and lessons that install into a station and then work offline. The code is in `__capabilities/starter-library/`, composed by `__backend/src/5_composition/starterLibrary.mjs`.
 
-A station that configures nothing and has never installed a pack mounts no library routes and does no extra file checks.
+A station that configures nothing and has never installed a pack does no extra file checks. `GET /api/v1/starter-library/items` answers an empty list there; no other library route is mounted.
 
 ## Trust
 
@@ -53,7 +53,7 @@ Installed items play through the normal player and queue as `starter:` content.
 - **Television** is an ordered work: a series or season starts at the episode heard last, moves on when it is finished, and starts again from the top when all are finished. Progress is the household's, as for any other show.
 - **Albums** keep their track order and appear after the Plex libraries in the audio library list.
 - **Books** open in the paged reader. It checks the book again every five seconds and closes the page if the book is disabled or withdrawn.
-- **Credits** show while a film or track is paused, and always under a book page. They are never shown in blackout mode.
+- **Credits** show while a film or track is paused, and always under a book page. They are never shown in blackout mode. Each work, author, source and licence appears once, with any changes in plain words. The full record of each file, with its edition id and digest, is in `GET /starter-library/items/:id`.
 
 - **Piano scores** appear under Starter scores in Sheet Music. A score opens only with its reviewed practice passages; household settings cannot replace them.
 - **Introduction to Piano** appears above the course wall in Piano > Courses, behind the same daily cap and lesson gate as every other course. It plays by touch or MIDI and gives no course or School credit. It rechecks the library when the window regains focus.

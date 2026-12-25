@@ -65,12 +65,14 @@ describe('platform HTTP middleware', () => {
       fs.writeFileSync(path.join(dir, 'app.js'), '1');
       const app = express();
       app.use(createFrontendStaticRouter({ frontendPath: dir, frameAncestors: "frame-ancestors 'self'" }));
-      for (const url of ['/', '/index.html', '/fitness', '/share/https://example.org/file.pdf']) {
+      for (const url of ['/', '/index.html', '/fitness', '/fitness/play/video/workouts/cycling/Hill%20Ride.mp4', '/share/https://example.org/file.pdf']) {
         const res = await request(app).get(url);
         expect(res.status, url).toBe(200);
         expect(res.headers['content-security-policy'], url).toBe("frame-ancestors 'self'");
       }
       expect((await request(app).get('/app.js')).headers['content-security-policy']).toBeUndefined();
+      // A file that is not there stays missing; it never turns into the page.
+      for (const url of ['/assets/gone.js', '/fitness/gone.png']) expect((await request(app).get(url)).status, url).toBe(404);
       // Every static HTML page, not only index.html (sim panel, arcade film, probes, labs).
       fs.writeFileSync(path.join(dir, 'sim-panel.html'), '<!doctype html>');
       fs.mkdirSync(path.join(dir, 'crt-lab'));

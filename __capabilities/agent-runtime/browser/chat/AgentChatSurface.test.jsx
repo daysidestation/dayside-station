@@ -86,6 +86,24 @@ describe('AgentChatSurface — basic rendering', () => {
     expect(screen.getByText(/"checked": true/)).toBeVisible();
   });
 
+  it.each([
+    ['Could not find API key process.env.OPENAI_API_KEY for model id openai/gpt-4o', /No AI service is set up on this station/],
+    ['upstream closed the connection', /The reply didn’t finish/],
+  ])('says why there is no answer: %s', async (error, shown) => {
+    let thread;
+    function Conversation() {
+      const conversation = useAgentConversation({ agentId: 'fixture', userId: 'fixture' });
+      thread = conversation.runtime.thread;
+      return <AgentChatSurface agentId="fixture" userId="fixture" conversation={conversation} />;
+    }
+    render(<MantineProvider><Conversation /></MantineProvider>);
+    act(() => thread.reset([
+      { role: 'user', content: 'Anybody there?' },
+      { role: 'assistant', content: '', status: { type: 'incomplete', reason: 'error', error } },
+    ]));
+    expect(await screen.findByRole('alert')).toHaveTextContent(shown);
+  });
+
   it('preserves a real thread while its view is closed and replaced', async () => {
     const onComplete = vi.fn();
     globalThis.fetch = vi.fn(async () => new Response(

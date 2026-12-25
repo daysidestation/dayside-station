@@ -9,7 +9,7 @@ import { publishToLocalOrigin, readLocalOriginFile } from '../../../tools/script
 const base = 'https://example.invalid/artifacts/';
 
 /** A disk-backed test origin and a separate station. Never connects to the network. */
-export async function createOfflineStation({ root, origin, trustRoot }) {
+export async function createOfflineStation({ root, origin, trustRoot, expected }) {
   assert.equal(dirname(await realpath(root)), await realpath(tmpdir()));
   assert.match(basename(root), /^station-offline-readers-[a-zA-Z0-9]+$/);
   assert.equal(await realpath(origin), join(root, 'origin'));
@@ -53,7 +53,7 @@ export async function createOfflineStation({ root, origin, trustRoot }) {
       },
     });
     assert.equal(await runtime.starterLibraryReady, true);
-    return { runtime, configService, dataRoot, mediaRoot, policyRoot };
+    return { runtime, configService, dataRoot, mediaRoot, policyRoot, expected };
   }
 
   async function stage(candidate) {

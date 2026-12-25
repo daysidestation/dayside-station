@@ -845,7 +845,10 @@ inset: 0;
     color: white;
     background: #000d;
     font-size: 0.85rem;
+    overflow-wrap: anywhere;
 }
+// Direct children of the video player fill it. This one keeps to its text, so a paused film stays visible.
+.video-player > .video-player-credits { width: auto; height: auto; }
 .audio-player-credits { top: 3rem; text-align: left; }
 .video-player-credits summary, .audio-player-credits summary { cursor: pointer; }
 .video-player-credits a, .audio-player-credits a { color: inherit; }

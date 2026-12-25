@@ -26,6 +26,7 @@ export const FREE_TIME_REASONS = ['Helped out', 'Chores done', 'Special day', 'M
 function approvalText(a, nameOf) {
   if (a.kind === 'cash-out') return `${nameOf(a.person || a.from)} wants to cash out ${wholeCoins(a.amount)} ${a.currency || 'coins'} (${usdText(a.usd)})`;
   if (a.kind === 'transfer') return `${nameOf(a.from)} wants to give ${nameOf(a.to)} ${wholeCoins(a.amount)} ${a.currency || 'coins'}`;
+  if (a.kind === 'chore') return `${nameOf(a.person)} did a job: ${a.title} (${a.mode === 'live' ? `${wholeCoins(a.amount)} ${a.currency}` : 'practice, pays nothing'})`;
   return `${nameOf(a.person || a.from)}: ${a.kind}`;
 }
 
@@ -253,7 +254,7 @@ export default function ParentPanel({ people = [], screens = [], nameOf: baseNam
                 <li key={a.id} data-testid={`approval-${a.id}`}>
                   <span>{approvalText(a, nameOf)}{a.note ? ` · “${a.note}”` : ''}</span>
                   <span className="bank-row">
-                    <Button variant="secondary" disabled={busyId === a.id} onClick={() => decide(a, false)}>Decline</Button>
+                    <Button variant="secondary" disabled={busyId === a.id} onClick={() => decide(a, false)}>{a.kind === 'chore' ? 'Send back' : 'Decline'}</Button>
                     <Button variant="primary" disabled={busyId === a.id} onClick={() => decide(a, true)}>Approve</Button>
                   </span>
                 </li>

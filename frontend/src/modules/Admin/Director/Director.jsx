@@ -10,8 +10,11 @@ import { SubmitButton } from '../../../lib/ui/SubmitButton.jsx';
 import { createAppLogger } from '../../../lib/ui/createAppLogger.js';
 import { ErrorState, LoadingState } from '../../../lib/ui/states.jsx';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
+import { useVirtualDevices } from '../VirtualDevices/useVirtualDevices.js';
 import { MemberAvatar } from '../shared/MemberAvatar.jsx';
+import { DemoStationLink } from './DemoStationLink.jsx';
 import { Recording } from './Recording.jsx';
+import { Scenes, openPages } from './Scenes.jsx';
 import './Director.scss';
 
 const PATH = 'api/v1/admin/director';
@@ -19,6 +22,8 @@ const BUSY_MS = 2000;
 const IDLE_MS = 10_000;
 /** In the address, because it is all that is left after the page reloads into the new household. */
 const ASKED = 'start';
+/** Also in the address: the scene that is being set or played. */
+const SCENE = 'scene';
 const logger = createAppLogger('admin-director');
 
 const TAKE_STATES = {
@@ -71,7 +76,7 @@ function Progress({ last, away, open, heading }) {
     </Paper>
   );
   const name = last && `“${last.title}”`;
-  if (!last) return view(null, 'Nothing started yet', <Text key="hint" size="sm">Choose a moment below.</Text>);
+  if (!last) return view(null, 'Nothing started yet', <Text key="hint" size="sm">Choose a scene or a moment below.</Text>);
   if (isBusy(last) && (away || last.state === 'restarting')) {
     return view(<Loader size="sm" />, 'Restarting the demo',
       <Text key="what" size="sm">{name} is made. The demo is away for a moment, and this page comes back by itself.</Text>);
@@ -117,30 +122,33 @@ function Moment({ number, moment, again, blocked, why, onStart }) {
 
 export default function Director() {
   const auth = useContext(PublicAuthContext);
-  // Any other household answers this address like one that does not exist.
-  return auth?.data && !auth.demo ? <NoSuchPage /> : <DemoDirector />;
+  return auth?.data && !auth.demo ? <DemoStationLink missing={<NoSuchPage />} /> : <DemoDirector />;
 }
+// A household without a demo answers this address like one that does not exist.
 const NoSuchPage = () => <Navigate to="/admin/content/lists/menus" replace />;
 
 function DemoDirector() {
   const list = useApiResource(`${PATH}/moments`, { dedupe: false, label: 'director' });
   const { status, error, reload, accept } = useDirectorStatus();
+  const devices = useVirtualDevices();
   const [params, setParams] = useSearchParams();
   const [choice, setChoice] = useState(null);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState(null);
+  const [blockedPages, setBlockedPages] = useState(false);
   const heading = useRef(null);
 
   const asked = params.get(ASKED);
   const last = status?.last ?? null;
   const busy = isBusy(last);
   // Whoever asked for this start is brought to its result, also after a reload.
+  const scene = params.get(SCENE);
   const settled = Boolean(asked && last && !busy);
   useEffect(() => {
     if (!settled || !list.data) return;
-    heading.current?.focus();
+    if (!scene) heading.current?.focus();
     setParams(current => { const rest = new URLSearchParams(current); rest.delete(ASKED); return rest; }, { replace: true });
-  }, [settled, list.data, setParams]);
+  }, [settled, scene, list.data, setParams]);
 
   if (isMissing(error) || isMissing(list.error)) return <NoSuchPage />;
   if (!list.data && list.error) return <ErrorState label="The moments" error={list.error} onRetry={list.reload} />;
@@ -150,14 +158,23 @@ function DemoDirector() {
   const { moments } = list.data;
   const { take, current } = status;
   const isAgain = moment => moment.id === current;
+  /** Puts the demo at the scene's moment, or only opens its pages when it is there already. */
+  const setScene = (next, fromMoment) => {
+    setBlockedPages(false);
+    if (fromMoment) { setChoice({ ...moments.find(({ id }) => id === next.moment), scene: next }); return; }
+    setParams({ [SCENE]: next.id }, { replace: true });
+    setBlockedPages(!openPages(next));
+  };
   const start = async () => {
+    // Now, while the browser still counts it as the person's own click. The pages reload into the new household.
+    if (choice.scene) setBlockedPages(!openPages(choice.scene));
     setSending(true);
     setFailure(null);
     logger.info('director.start.asked', { moment: choice.id });
     try {
       const next = await DaysideAPI(`${PATH}/start`, { moment: choice.id }, 'POST');
       accept(next);
-      setParams({ [ASKED]: next.last.id }, { replace: true });
+      setParams({ [ASKED]: next.last.id, ...(choice.scene ? { [SCENE]: choice.scene.id } : {}) }, { replace: true });
     } catch (refusal) {
       logger.warn('director.start.refused', { moment: choice.id, code: refusal.body?.code, status: refusal.status });
       setFailure(refusal.body?.error ?? 'The station did not answer, so it may or may not have started. See above.');
@@ -166,14 +183,14 @@ function DemoDirector() {
     setSending(false);
     setChoice(null);
     // The dialog gives the focus back to its button first.
-    setTimeout(() => heading.current?.focus(), 50);
+    if (!choice.scene) setTimeout(() => heading.current?.focus(), 50);
   };
 
   return (
     <Stack gap="lg" className="director">
       <div>
         <div className="ds-page-header"><h1 className="ds-page-title">Director</h1></div>
-        <Text size="sm" c="dimmed">Start the demo at a named moment, show or film it, and do it again as often as you like.</Text>
+        <Text size="sm" c="dimmed">Play a whole scene, or start the demo at a named moment and go on by yourself. Do either again as often as you like.</Text>
       </div>
       {take && <Alert color={take.open ? 'yellow' : 'gray'} id="director-take" title={TAKE_STATES[take.state] ?? 'A recording is not finished'}>
         {take.open && `Nothing can be started until ${take.state === 'interrupted' ? 'its equipment is handed back' : 'it has ended'}, because a start replaces the household.`}
@@ -184,8 +201,10 @@ function DemoDirector() {
       {error && !busy && <Text size="sm" role="alert">{error.status === 401 || error.status === 403
         ? 'You are no longer signed in as an administrator.' : 'The demo does not answer right now. Trying again.'}</Text>}
       {failure && <Alert color="red" role="alert" withCloseButton closeButtonLabel="Close" onClose={() => setFailure(null)}>{failure}</Alert>}
+      <Scenes control={devices} status={status} moments={moments} chosen={scene} busy={busy || sending} blockedPages={blockedPages} onSet={setScene} />
       <Recording again={moments.find(isAgain)} onAgain={setChoice} onChange={reload} />
-      <ol className="director-list" aria-label="Moments">
+      <h2 id="director-moments">Moments</h2>
+      <ol className="director-list" aria-labelledby="director-moments">
         {moments.map((moment, index) => <Moment key={moment.id} number={index + 1} moment={moment} again={isAgain(moment)} blocked={busy || Boolean(take?.open)}
           why={busy ? 'director-now' : 'director-take'} onStart={setChoice} />)}
       </ol>
@@ -195,9 +214,10 @@ function DemoDirector() {
         onConfirm={start}
         loading={sending}
         confirmDisabled={busy || Boolean(take?.open)}
-        title={choice && (isAgain(choice) ? `Do “${choice.title}” again?` : `Start “${choice.title}”?`)}
-        confirmLabel={choice && isAgain(choice) ? 'Do it again' : 'Start'}
+        title={choice && (choice.scene ? `Set “${choice.scene.name}”?` : isAgain(choice) ? `Do “${choice.title}” again?` : `Start “${choice.title}”?`)}
+        confirmLabel={choice?.scene ? 'Set the scene' : choice && isAgain(choice) ? 'Do it again' : 'Start'}
       >
+        {choice?.scene && <Text size="sm">The demo starts at “{choice.title}”, and the pages of the scene open in new windows.</Text>}
         <Text size="sm"><strong>Gone:</strong> everything people added or changed since the last start. Everybody is signed out except the head of the household.</Text>
         <Text size="sm"><strong>Kept:</strong> the sign-in of the head of the household, and all films and pictures.</Text>
         <Text size="sm">The demo stays up while the new household is made. Then it restarts, and open pages reload by themselves.</Text>

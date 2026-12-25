@@ -1,55 +1,57 @@
 # Everything the family eats, and what one usual helping holds. Protein, carbs, fat, fiber and
 # sugar are in grams, sodium in milligrams. The numbers are made up and are not advice.
 #
+# barcode: made up, for a food that can be scanned: Admin, Demo, Virtual devices.
 # color: green = eat freely, yellow = in good measure, orange = a little goes far.
+# icon: the drawing beside the food, a file in icons/. The other drawings there are for what visitors log.
 
 Porridge with apple:
-  { grams: 260, calories: 270, protein: 8, carbs: 48, fat: 5, fiber: 7, sugar: 14, sodium: 60, color: yellow }
+  { grams: 260, calories: 270, protein: 8, carbs: 48, fat: 5, fiber: 7, sugar: 14, sodium: 60, color: yellow, icon: porridge }
 Two boiled eggs:
-  { grams: 100, calories: 155, protein: 13, carbs: 1, fat: 11, fiber: 0, sugar: 1, sodium: 124, color: yellow }
+  { grams: 100, calories: 155, protein: 13, carbs: 1, fat: 11, fiber: 0, sugar: 1, sodium: 124, color: yellow, icon: eggs }
 Toast and butter:
-  { grams: 70, calories: 215, protein: 5, carbs: 28, fat: 9, fiber: 3, sugar: 3, sodium: 280, color: orange }
+  { grams: 70, calories: 215, protein: 5, carbs: 28, fat: 9, fiber: 3, sugar: 3, sodium: 280, color: orange, icon: toast }
 Tea with milk:
-  { grams: 240, calories: 25, protein: 1, carbs: 3, fat: 1, fiber: 0, sugar: 3, sodium: 20, color: green }
+  { grams: 240, calories: 25, protein: 1, carbs: 3, fat: 1, fiber: 0, sugar: 3, sodium: 20, color: green, icon: tea }
 Can of spinach:
-  { grams: 240, calories: 65, protein: 7, carbs: 8, fat: 1, fiber: 6, sugar: 1, sodium: 420, color: green }
+  { grams: 240, calories: 65, protein: 7, carbs: 8, fat: 1, fiber: 6, sugar: 1, sodium: 420, color: green, icon: spinach-can, barcode: '2000000000114' }
 Second can of spinach:
-  { grams: 240, calories: 65, protein: 7, carbs: 8, fat: 1, fiber: 6, sugar: 1, sodium: 420, color: green }
+  { grams: 240, calories: 65, protein: 7, carbs: 8, fat: 1, fiber: 6, sugar: 1, sodium: 420, color: green, icon: spinach-can }
 Spinach omelet:
-  { grams: 220, calories: 320, protein: 22, carbs: 5, fat: 23, fiber: 3, sugar: 2, sodium: 480, color: yellow }
+  { grams: 220, calories: 320, protein: 22, carbs: 5, fat: 23, fiber: 3, sugar: 2, sodium: 480, color: yellow, icon: omelet }
 Spinach pie:
-  { grams: 230, calories: 430, protein: 15, carbs: 38, fat: 24, fiber: 5, sugar: 4, sodium: 690, color: orange }
+  { grams: 230, calories: 430, protein: 15, carbs: 38, fat: 24, fiber: 5, sugar: 4, sodium: 690, color: orange, icon: pie }
 Hamburger, paid for today:
-  { grams: 230, calories: 540, protein: 30, carbs: 42, fat: 27, fiber: 3, sugar: 8, sodium: 760, color: orange }
+  { grams: 230, calories: 540, protein: 30, carbs: 42, fat: 27, fiber: 3, sugar: 8, sodium: 760, color: orange, icon: hamburger }
 Grilled fish:
-  { grams: 170, calories: 240, protein: 37, carbs: 0, fat: 9, fiber: 0, sugar: 0, sodium: 150, color: yellow }
+  { grams: 170, calories: 240, protein: 37, carbs: 0, fat: 9, fiber: 0, sugar: 0, sodium: 150, color: yellow, icon: fish }
 Roast chicken:
-  { grams: 150, calories: 285, protein: 38, carbs: 0, fat: 14, fiber: 0, sugar: 0, sodium: 140, color: yellow }
+  { grams: 150, calories: 285, protein: 38, carbs: 0, fat: 14, fiber: 0, sugar: 0, sodium: 140, color: yellow, icon: chicken }
 Baked potato:
-  { grams: 200, calories: 185, protein: 5, carbs: 42, fat: 0, fiber: 4, sugar: 2, sodium: 20, color: yellow }
+  { grams: 200, calories: 185, protein: 5, carbs: 42, fat: 0, fiber: 4, sugar: 2, sodium: 20, color: yellow, icon: baked-potato }
 Green salad:
-  { grams: 180, calories: 60, protein: 3, carbs: 9, fat: 2, fiber: 4, sugar: 5, sodium: 90, color: green }
+  { grams: 180, calories: 60, protein: 3, carbs: 9, fat: 2, fiber: 4, sugar: 5, sodium: 90, color: green, icon: salad }
 Vegetable soup:
-  { grams: 330, calories: 160, protein: 6, carbs: 26, fat: 4, fiber: 6, sugar: 8, sodium: 590, color: green }
+  { grams: 330, calories: 160, protein: 6, carbs: 26, fat: 4, fiber: 6, sugar: 8, sodium: 590, color: green, icon: soup }
 Lentil stew:
-  { grams: 340, calories: 330, protein: 19, carbs: 50, fat: 6, fiber: 13, sugar: 7, sodium: 540, color: yellow }
+  { grams: 340, calories: 330, protein: 19, carbs: 50, fat: 6, fiber: 13, sugar: 7, sodium: 540, color: yellow, icon: stew }
 Cheese sandwich:
-  { grams: 150, calories: 390, protein: 17, carbs: 37, fat: 19, fiber: 3, sugar: 4, sodium: 720, color: orange }
+  { grams: 150, calories: 390, protein: 17, carbs: 37, fat: 19, fiber: 3, sugar: 4, sodium: 720, color: orange, icon: sandwich }
 Pear:
-  { grams: 170, calories: 100, protein: 1, carbs: 26, fat: 0, fiber: 5, sugar: 17, sodium: 2, color: green }
+  { grams: 170, calories: 100, protein: 1, carbs: 26, fat: 0, fiber: 5, sugar: 17, sodium: 2, color: green, icon: pear }
 Handful of almonds:
-  { grams: 28, calories: 165, protein: 6, carbs: 6, fat: 14, fiber: 4, sugar: 1, sodium: 0, color: orange }
+  { grams: 28, calories: 165, protein: 6, carbs: 6, fat: 14, fiber: 4, sugar: 1, sodium: 0, color: orange, icon: almonds, barcode: '2000000000220' }
 Olives:
-  { grams: 40, calories: 55, protein: 0, carbs: 3, fat: 5, fiber: 1, sugar: 0, sodium: 290, color: yellow }
+  { grams: 40, calories: 55, protein: 0, carbs: 3, fat: 5, fiber: 1, sugar: 0, sodium: 290, color: yellow, icon: olives, barcode: '2000000000336' }
 Bread and honey:
-  { grams: 80, calories: 250, protein: 5, carbs: 50, fat: 3, fiber: 2, sugar: 24, sodium: 230, color: orange }
+  { grams: 80, calories: 250, protein: 5, carbs: 50, fat: 3, fiber: 2, sugar: 24, sodium: 230, color: orange, icon: bread-and-honey }
 Honey, by the spoon:
-  { grams: 42, calories: 128, protein: 0, carbs: 35, fat: 0, fiber: 0, sugar: 34, sodium: 2, color: orange }
+  { grams: 42, calories: 128, protein: 0, carbs: 35, fat: 0, fiber: 0, sugar: 34, sodium: 2, color: orange, icon: honey }
 Honey, by the pot:
-  { grams: 63, calories: 192, protein: 0, carbs: 52, fat: 0, fiber: 0, sugar: 51, sodium: 3, color: orange }
+  { grams: 63, calories: 192, protein: 0, carbs: 52, fat: 0, fiber: 0, sugar: 51, sodium: 3, color: orange, icon: honey, barcode: '2000000000442' }
 Glass of milk:
-  { grams: 240, calories: 120, protein: 8, carbs: 12, fat: 5, fiber: 0, sugar: 12, sodium: 105, color: yellow }
+  { grams: 240, calories: 120, protein: 8, carbs: 12, fat: 5, fiber: 0, sugar: 12, sodium: 105, color: yellow, icon: milk, barcode: '2000000000558' }
 Carrot sticks:
-  { grams: 80, calories: 33, protein: 1, carbs: 8, fat: 0, fiber: 2, sugar: 4, sodium: 55, color: green }
+  { grams: 80, calories: 33, protein: 1, carbs: 8, fat: 0, fiber: 2, sugar: 4, sodium: 55, color: green, icon: carrot }
 Honey cake:
-  { grams: 70, calories: 245, protein: 4, carbs: 40, fat: 8, fiber: 1, sugar: 24, sodium: 180, color: orange }
+  { grams: 70, calories: 245, protein: 4, carbs: 40, fat: 8, fiber: 1, sugar: 24, sodium: 180, color: orange, icon: honey-cake }

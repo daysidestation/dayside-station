@@ -15,6 +15,7 @@ import MoneyForm from '../settings/MoneyForm.jsx';
 import RatesForm from '../settings/RatesForm.jsx';
 import StoreForm from '../settings/StoreForm.jsx';
 import RulesForm from '../settings/RulesForm.jsx';
+import ChoresForm from '../settings/ChoresForm.jsx';
 import GameTimeForm from '../settings/GameTimeForm.jsx';
 import MoneyMovementForm from '../settings/MoneyMovementForm.jsx';
 import SavingsForm from '../settings/SavingsForm.jsx';
@@ -26,6 +27,7 @@ const FORMS = {
   rates: RatesForm,
   store: StoreForm,
   rules: RulesForm,
+  chores: ChoresForm,
   'game-time': GameTimeForm,
   'money-movement': MoneyMovementForm,
   savings: SavingsForm,
