@@ -4,7 +4,7 @@
  * credit.
  *
  * THE SCAN IS THE AUTHORIZATION. Any scan on the household scanner counts —
- * the same posture as the agenda print ticket: a parent scanning the code is
+ * the same posture as the agenda print ticket: an admin scanning the code is
  * the sign-off.
  *
  * THE CHILD COMES FROM THE ISSUANCE. The page id alone names nobody; the open

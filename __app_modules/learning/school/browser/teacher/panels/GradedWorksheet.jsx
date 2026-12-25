@@ -17,7 +17,7 @@ const choiceLetter = (choice, index) => choice?.letter ?? fallbackLetter(index);
 /**
  * An answer arrives as either a bubbled LETTER ("B", "A,B") or as answer
  * text, depending on how it was captured. A letter is an internal
- * coordinate on a printed page — never something to show a parent (the
+ * coordinate on a printed page — never something to show an admin (the
  * "Their answer: B,D" leak, audit IA6). Resolve it against the worksheet's
  * own choices; pass anything unrecognized through untouched.
  */

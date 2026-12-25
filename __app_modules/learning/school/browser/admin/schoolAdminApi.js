@@ -5,7 +5,7 @@ import { createSchoolEndpointClient } from '../runtime/schoolEndpointClient.js';
  *
  * Deliberately THROWING, unlike `__app_modules/School/schoolApi.js`. That client is
  * for the child runners, which must keep going when a call fails; these screens
- * are the opposite — a parent who cannot load the queue, or whose sign-off did
+ * are the opposite — an admin who cannot load the queue, or whose sign-off did
  * not land, must be told at the moment it happens. Every caller here wraps the
  * call and paints the failure. Nothing swallows.
  *

@@ -1,20 +1,20 @@
 import {it,expect} from 'vitest';
 import {EnforcementIncidentReporter} from './EnforcementIncidentReporter.mjs';
 import {emptySupervisionState,serialQueue,validateSupervisionState} from '../../shared/contracts.mjs';
-function fixture(){let state=emptySupervisionState(),now=1000;const queue=serialQueue(),parentAlerts=[];
+function fixture(){let state=emptySupervisionState(),now=1000;const queue=serialQueue(),adminAlerts=[];
  const repository={read:async()=>structuredClone(state),transaction:fn=>queue(async()=>{const next=structuredClone(state);const value=await fn(next);validateSupervisionState(next);state=next;return structuredClone(value);})};
- const notifyIncident=async event=>{parentAlerts.push(event);return {delivered:true};};
+ const notifyIncident=async event=>{adminAlerts.push(event);return {delivered:true};};
  const options={repository,notifyIncident,monotonicNow:()=>now};
  const row={deviceId:'portal',capability:'input-lock',commandRevision:2,blocked:false,acknowledged:false,lastContactAt:null,error:'CAPABILITY_UNAVAILABLE'};
- return {repository,parentAlerts,options,row,observe:(reporter,time,health=row)=>{now=time;return reporter.observe({health:[health],desiredBlocked:true,nowMs:time});}};
+ return {repository,adminAlerts,options,row,observe:(reporter,time,health=row)=>{now=time;return reporter.observe({health:[health],desiredBlocked:true,nowMs:time});}};
 }
 it('one missing-ACK incident emits one alert and one later recovery',async()=>{
  const h=fixture(),reporter=new EnforcementIncidentReporter(h.options);
- await h.observe(reporter,1000);await h.observe(reporter,5999);expect(h.parentAlerts).toHaveLength(0);
+ await h.observe(reporter,1000);await h.observe(reporter,5999);expect(h.adminAlerts).toHaveLength(0);
  await h.observe(reporter,6000);await h.observe(reporter,7000);
  await h.observe(reporter,8000,{...h.row,blocked:true,acknowledged:true,lastContactAt:8000,error:null});
  await h.observe(reporter,9000,{...h.row,blocked:true,acknowledged:true,lastContactAt:9000,error:null});
- expect(h.parentAlerts.map(x=>x.type)).toEqual(['enforcement-unverified','enforcement-restored']);
+ expect(h.adminAlerts.map(x=>x.type)).toEqual(['enforcement-unverified','enforcement-restored']);
  expect((await h.repository.read()).outbox).toEqual([]);
 });
 it('persists undelivered alerts and retries the same key after restart before reporting recovery',async()=>{
@@ -32,7 +32,7 @@ it('does not recover from stale, released or obsolete acknowledgements',async()=
  await h.observe(reporter,8000,{...h.row,blocked:true,acknowledged:true,lastContactAt:1000});
  await h.observe(reporter,9000,{...h.row,blocked:false,acknowledged:true,lastContactAt:9000});
  await h.observe(reporter,10000,{...h.row,commandRevision:3,blocked:true,acknowledged:true,lastContactAt:10000});
- expect(h.parentAlerts.map(x=>x.type)).toEqual(['enforcement-unverified']);
+ expect(h.adminAlerts.map(x=>x.type)).toEqual(['enforcement-unverified']);
 });
 it('upgrades old ledgers and rejects malformed incident state',()=>{
  const state=emptySupervisionState();delete state.enforcementIncidents;expect(validateSupervisionState(state).enforcementIncidents).toEqual({});
@@ -102,8 +102,8 @@ it('does not turn suppression or in-app delivery into accepted parent notificati
 });
 it('uses monotonic elapsed time for the first incident deadline',async()=>{
  const h=fixture();let monotonic=0;const reporter=new EnforcementIncidentReporter({...h.options,monotonicNow:()=>monotonic});
- await h.observe(reporter,1000);monotonic=4999;await h.observe(reporter,900000);expect(h.parentAlerts).toHaveLength(0);
- monotonic=5000;await h.observe(reporter,500);expect(h.parentAlerts).toHaveLength(1);
+ await h.observe(reporter,1000);monotonic=4999;await h.observe(reporter,900000);expect(h.adminAlerts).toHaveLength(0);
+ monotonic=5000;await h.observe(reporter,500);expect(h.adminAlerts).toHaveLength(1);
 });
 it('deduplicates concurrent observation and retains failed recovery for retry',async()=>{
  const h=fixture();let recoveryAccepted=false;const attempts=[];
@@ -127,7 +127,7 @@ it('keeps one pending notification record per required push incident during retr
 it('records the capability failure that follows an initially pending Stop',async()=>{
  const h=fixture(),reporter=new EnforcementIncidentReporter(h.options);
  await h.observe(reporter,1000,{...h.row,acknowledged:true,lastContactAt:1000,error:null});await h.observe(reporter,6000,h.row);
- expect(h.parentAlerts[0].error).toBe('CAPABILITY_UNAVAILABLE');
+ expect(h.adminAlerts[0].error).toBe('CAPABILITY_UNAVAILABLE');
 });
 
 it.each([true,false])('starts a durable new outage episode after recovery accepted=%s',async accepted=>{
@@ -180,7 +180,7 @@ it('no incident before the first attempt in this process',async()=>{
  await h.observe(reporter,1000);
  reporter=new EnforcementIncidentReporter(h.options);
  await h.observe(reporter,61000,{...h.row,blocked:false,acknowledged:false,lastContactAt:null,error:null,requestedAt:61000});
- expect(h.parentAlerts).toHaveLength(0);
+ expect(h.adminAlerts).toHaveLength(0);
  expect(Object.values((await h.repository.read()).enforcementIncidents)[0].status).toBe('watching');
  const fresh=fixture(),r2=new EnforcementIncidentReporter(fresh.options);
  await fresh.observe(r2,1000,{...fresh.row,acknowledged:false,lastContactAt:null,error:null,requestedAt:1000});
@@ -190,15 +190,15 @@ it('freshness uses freshForMs',async()=>{
  const h=fixture(),reporter=new EnforcementIncidentReporter({...h.options,freshForMs:15000});
  await h.observe(reporter,20000,{...h.row,blocked:true,acknowledged:true,lastContactAt:11000,error:null});
  expect(Object.values((await h.repository.read()).enforcementIncidents)).toHaveLength(0);
- expect(h.parentAlerts).toHaveLength(0);
+ expect(h.adminAlerts).toHaveLength(0);
 });
 it('alert waits alertAfterMs',async()=>{
  const h=fixture(),reporter=new EnforcementIncidentReporter({...h.options,alertAfterMs:30000});
  const row={...h.row,error:'CONSUMER_UNREACHABLE'};
  await h.observe(reporter,1000,row);await h.observe(reporter,30000,row);
- expect(h.parentAlerts).toHaveLength(0);
+ expect(h.adminAlerts).toHaveLength(0);
  await h.observe(reporter,31000,row);
- expect(h.parentAlerts).toHaveLength(1);
+ expect(h.adminAlerts).toHaveLength(1);
 });
 it('failed delivery is retried at most once a minute',async()=>{
  const h=fixture(),calls=[];
@@ -220,22 +220,22 @@ it('supervision defaults: a pending row older than 5 s alerts',async()=>{
  const h=fixture(),reporter=new EnforcementIncidentReporter(h.options);
  const row={...h.row,error:null,lastContactAt:null,requestedAt:0};
  await h.observe(reporter,6000,row);await h.observe(reporter,12000,row);
- expect(h.parentAlerts.map(x=>x.type)).toEqual(['enforcement-unverified']);
+ expect(h.adminAlerts.map(x=>x.type)).toEqual(['enforcement-unverified']);
 });
 it('legacy options: a hung first push alerts once after 31 s',async()=>{
  const h=fixture(),reporter=new EnforcementIncidentReporter({...h.options,alertAfterMs:30000});
  const row={...h.row,error:null,lastContactAt:null,requestedAt:0};
- await h.observe(reporter,10000,row);expect(h.parentAlerts).toHaveLength(0);
+ await h.observe(reporter,10000,row);expect(h.adminAlerts).toHaveLength(0);
  await h.observe(reporter,31000,row);await h.observe(reporter,62000,row);
- expect(h.parentAlerts).toHaveLength(1);
+ expect(h.adminAlerts).toHaveLength(1);
 });
 it('a restarted process does not count the time before it existed',async()=>{
  const h=fixture(),opts={...h.options,alertAfterMs:30000};
  await h.observe(new EnforcementIncidentReporter(opts),1000);
  const reporter=new EnforcementIncidentReporter(opts);
- await h.observe(reporter,61000);expect(h.parentAlerts).toHaveLength(0);
- await h.observe(reporter,90000);expect(h.parentAlerts).toHaveLength(0);
- await h.observe(reporter,91000);expect(h.parentAlerts).toHaveLength(1);
+ await h.observe(reporter,61000);expect(h.adminAlerts).toHaveLength(0);
+ await h.observe(reporter,90000);expect(h.adminAlerts).toHaveLength(0);
+ await h.observe(reporter,91000);expect(h.adminAlerts).toHaveLength(1);
 });
 
 it('gives up after maxFailedAttempts failed deliveries and logs once',async()=>{

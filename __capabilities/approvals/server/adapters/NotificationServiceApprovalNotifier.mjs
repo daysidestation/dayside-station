@@ -77,7 +77,7 @@ export class NotificationServiceApprovalNotifier extends IApprovalNotifier {
   }
 
   async notifyApprover({ request, type, userId, deviceId, challenge, subjectName }) {
-    // A self-approved request with an item (a parent asked on their own phone,
+    // A self-approved request with an item (an admin asked on their own phone,
     // "Unlock Games for Sam on the piano") says exactly that: nobody is "asking" them.
     const asking = type.selfApproval && request.item
       ? request.item.label

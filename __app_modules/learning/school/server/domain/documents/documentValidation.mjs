@@ -129,13 +129,13 @@ function plainText(md) {
 /**
  * What each question on this sheet ASKS, keyed by itemId.
  *
- * The review queue used to be able to show a parent an itemId and the unit's
+ * The review queue used to be able to show an admin an itemId and the unit's
  * whole-sheet rubric — the same sentence on every row — so six marked questions
  * were indistinguishable. The printed wording is right here in the blocks.
  *
  * Only the question's own `rich_text` is used: a `math` block is the problem
  * itself and would arrive as raw TeX, and the child is holding the paper. The
- * NUMBER is carried for exactly that reason — it is how a parent finds the
+ * NUMBER is carried for exactly that reason — it is how an admin finds the
  * question on the sheet in their hand.
  *
  * @param {object} document

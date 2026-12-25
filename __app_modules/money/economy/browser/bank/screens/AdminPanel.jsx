@@ -5,7 +5,7 @@
  * (host identify lock), the second confirms an `identify` intent for that
  * person on the server. That done intent's id is the `parentIntentId` every
  * parent call carries; the server refuses with NOT_PARENT when the person is
- * not a parent. Closes after 60 s without a touch, or on Done. An unpaid
+ * not an admin. Closes after 60 s without a touch, or on Done. An unpaid
  * certificate is marked paid with `parent.redeem('dsx:certificate:<id>')` after
  * the grown-up hands over the cash.
  */
@@ -188,7 +188,7 @@ function CertificateRow({ cert, nameOf, parentIntentId, onChanged, logger }) {
   );
 }
 
-export default function ParentPanel({ people = [], screens = [], nameOf: baseName, onClose, idleMs = PARENT_IDLE_MS }) {
+export default function AdminPanel({ people = [], screens = [], nameOf: baseName, onClose, idleMs = PARENT_IDLE_MS }) {
   const logger = useMemo(() => getLogger().child({ component: 'economy-bank-parent' }), []);
   const proof = useParentProof(logger);
   const { overview, parentIntentId, reload } = proof;

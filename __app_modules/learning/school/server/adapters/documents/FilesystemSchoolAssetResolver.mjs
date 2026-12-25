@@ -14,7 +14,7 @@
  *     worksheet reprints often, and the same diagram should not be re-read and
  *     re-parsed every time.
  *  2. **A ref cannot escape the asset root.** Refs come from curriculum YAML,
- *     which a parent edits by hand; a ref like `../../../auth/secret` must resolve to
+ *     which an admin edits by hand; a ref like `../../../auth/secret` must resolve to
  *     nothing rather than to a secret. The pattern is a whitelist of slug
  *     segments, and the resolved path is re-checked against the root.
  *  3. **A missing asset resolves to `null`, never to a blank.** The renderer

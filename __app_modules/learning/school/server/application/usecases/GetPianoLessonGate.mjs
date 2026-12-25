@@ -4,7 +4,7 @@
  *
  * THE RULE HAS ONE OWNER. Every question this answers —
  * is the day discharged, what is the next playable lesson, does a co-progress
- * lock or a parent bypass settle it — is already answered by
+ * lock or an admin bypass settle it — is already answered by
  * `PianoCourseProgramLauncher.status()`, which the agenda and the completion
  * ceremony also read. This use case only chooses enrollments and shapes a
  * kiosk-facing payload; it must never re-derive a completion rule of its own,
@@ -29,7 +29,7 @@
  *
  * FRESHNESS COMES FROM INVALIDATION, NOT FROM THE TTL. Every input that can
  * change whether a learner owes a lesson — a completion, a passed challenge,
- * a parent bypass, an assignment edit — arrives on
+ * an admin bypass, an assignment edit — arrives on
  * `onCompletionInputChanged`, and drops that learner's entry. `MEMO_TTL_MS`
  * is only the backstop for what no event announces: a dropped bus message, a
  * plan file edited on disk, an episode added to the Plex course, and the 4am

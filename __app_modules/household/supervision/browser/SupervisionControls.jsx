@@ -3,7 +3,7 @@ import {DaysideAPI} from '@/lib/api.mjs';
 import {EnforcementStatus} from './EnforcementStatus.jsx';
 import {publishLocalStop,clearLocalStop} from './localStop.js';
 /** Verify one parent command without leaving an adult login on the child kiosk. */
-export function ParentControls({api=DaysideAPI,onChanged,onOpenChange,devices=[]}){
+export function SupervisionControls({api=DaysideAPI,onChanged,onOpenChange,devices=[]}){
   const [open,setOpen]=useState(false),[username,setUsername]=useState(''),[password,setPassword]=useState(''),[action,setAction]=useState('stop'),[deviceId,setDeviceId]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(null),[health,setHealth]=useState([]),[nowMs,setNowMs]=useState(()=>Date.now()),[diagnostics,setDiagnostics]=useState(null),[incidents,setIncidents]=useState([]),[enforcementError,setEnforcementError]=useState(null);
   useEffect(()=>{if(!open)return;let disposed=false;const read=async()=>{setNowMs(Date.now());try{const result=await api('api/v1/supervision/status');if(!disposed){setNowMs(Date.now());setHealth(result.enforcement?.consumers??result.consumers??[]);setIncidents(result.enforcement?.incidents??result.incidents??[]);setEnforcementError(result.enforcement?.incidentReportingError??result.incidentReportingError??null);}}catch{if(!disposed)setHealth(null);}};void read();const timer=setInterval(()=>void read(),2000);return()=>{disposed=true;clearInterval(timer);};},[open,api]);
   async function submit(event){

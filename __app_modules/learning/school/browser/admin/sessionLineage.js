@@ -23,7 +23,7 @@
 const ISSUE_TYPES = new Set(['issued', 'reprinted']);
 
 /**
- * Fold one session's raw events into the handful of facts a parent reads.
+ * Fold one session's raw events into the handful of facts an admin reads.
  *
  * @param {object} row - the index row from `listForLearner`
  * @param {object[]} events - raw events from `readEvents`, any order

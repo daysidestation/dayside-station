@@ -19,7 +19,7 @@ export const EXPIRY_OUTCOMES = Object.freeze(['deny', 'approve']);
 export const DENY_MESSAGE_MODES = Object.freeze(['off', 'optional', 'required']);
 export const ATTENTION_LEVELS = Object.freeze(['passive', 'heads-up', 'wake', 'full-screen']);
 export const MAX_PRESETS = 3;
-/** `approvers: subject`: the subject alone is asked, and only they may decide (a parent confirming it is them). */
+/** `approvers: subject`: the subject alone is asked, and only they may decide (an admin confirming it is them). */
 export const SELF_APPROVERS = 'subject';
 /** `grant: handoff`: a grant is handed to the composition's handoff for its type instead of published as a claim here. */
 export const GRANT_MODES = Object.freeze(['claim', 'handoff']);

@@ -1,0 +1,23 @@
+# The Starter Library's download address. Replace the bucket's name with your own.
+# There is no route here on purpose: without one, nobody can reach the Worker.
+#
+# Keep the account on the free Workers plan. Its daily limit on requests is what
+# keeps the bucket free of charge. On a paid plan, set a spending limit first.
+name = "starter-library-downloads"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "example-starter-library"
+
+# One address may ask this often. Checking a whole release takes about 250 requests.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 600, period = 60 }
+
+[observability]
+enabled = false

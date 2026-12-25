@@ -16,7 +16,7 @@ import { SchoolButton } from '../../portal/SchoolButton.jsx';
  *
  * Every artifact here is one tap from its icon — the worksheet PDF, the result
  * receipt, and the learner's own printed agenda (which lives on the roster
- * card, above the disclosure, because it is the sheet a parent wants before
+ * card, above the disclosure, because it is the sheet an admin wants before
  * deciding whether to expand anything). None of them is worth a modal: there
  * is a single destination behind each, and an overlay in front of one
  * destination is a tap and a dismissal charged for nothing.
@@ -482,7 +482,7 @@ function chipResult(row) {
 /**
  * THE DAY AS CHIPS — one per lesson, in plan order: the subject's mark, its
  * short name, and its result (a percent, else "done" / "started" / "to do" /
- * "stuck" / "needs you"). Icon-only discs made a parent hover each one to
+ * "stuck" / "needs you"). Icon-only discs made an admin hover each one to
  * learn which subject was which and how it went (audit 2026-10-29, job 1);
  * the words are the at-a-glance answer. Tone still colours the chip, never
  * alone.

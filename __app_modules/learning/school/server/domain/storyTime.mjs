@@ -1,6 +1,6 @@
 /**
  * Story time — a daily reading obligation with no course behind it, and the
- * only thing a parent has to decide about it is HOW MANY.
+ * only thing an admin has to decide about it is HOW MANY.
  *
  * The target lives here, on the enrollment, rather than in `school.yml`:
  * different children owe different counts, and the number is a per-learner

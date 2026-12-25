@@ -5,7 +5,7 @@
  *
  * Same posture as the sibling `YamlAssignmentStore`: parent-editable by hand,
  * atomic replace, one serialized write chain, and a refusal to clobber a file
- * that is currently unparseable — a parent mid-edit must not lose their work
+ * that is currently unparseable — an admin mid-edit must not lose their work
  * to a console save.
  *
  * Archival is a soft delete (`archivedAt`), never an unlink: an enrollment

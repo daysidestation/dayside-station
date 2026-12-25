@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createDigestEconomyPort, createSchoolParentDigest } from "./parentDigest.mjs";
+import { createDigestEconomyPort, createSchoolDayDigest } from "./dayDigest.mjs";
 
 const TZ = 'America/Los_Angeles';
 const quiet = { info() {}, warn() {} };
@@ -56,10 +56,10 @@ describe('createDigestEconomyPort', () => {
   });
 });
 
-describe('createSchoolParentDigest', () => {
+describe('createSchoolDayDigest', () => {
   const base = (digest, extra = {}) => {
     const tasks = [];
-    const wired = createSchoolParentDigest({
+    const wired = createSchoolDayDigest({
       economyConfig: { catalog: () => ({ mode: 'live', digest }) },
       roster: () => [], getLearnerDayCompletion: { execute: async () => ({}) }, termVerdicts: null,
       notificationService: { send: async () => [] }, teachers: () => [],

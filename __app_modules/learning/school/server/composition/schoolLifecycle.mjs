@@ -457,7 +457,7 @@ export async function createSchoolLifecycle({
 
   // The designed receipt: `DocumentReceiptRenderer`'s canvas, rasterized to
   // the ESC/POS image job `receipts` (below) actually prints — the SAME
-  // renderer the `.../agenda/preview` route uses, so a parent previewing an
+  // renderer the `.../agenda/preview` route uses, so an admin previewing an
   // agenda and a child holding the printed one see the identical layout.
   // Built here, ABOVE `receipts`'s construction, because `ReceiptPrinting`
   // takes its renderer at construction time: this was a real ordering bug,
@@ -1140,7 +1140,7 @@ export async function createSchoolLifecycle({
     curriculum, assignments: stores.assignments, sessions: previewSessions,
     // Write path stubbed, READ path real: a preview must never persist a
     // ticket, but it must see the codes that are already live, or it would
-    // show a parent a code that belongs to a different child's lesson.
+    // show an admin a code that belongs to a different child's lesson.
     tokens: new PreviewSchoolTokenRegistry({ tokens: stores.tokens }),
     launchers, languageReelService, timezone, clock, rng: draw, newSessionId,
     subjectTokenTtlHours: lifecycleCfg.subjectTokenTtlHours,
@@ -1158,7 +1158,7 @@ export async function createSchoolLifecycle({
     getMakeupWork,
     // Read-only, like the review queue: `peekBalance` writes no wallet and the
     // next-item preview opens no session. A preview without the line the real
-    // print carries would show a parent a different sheet.
+    // print carries would show an admin a different sheet.
     economy: agendaEconomy, scheduler: agendaScheduler,
     curriculumExceptions: curriculumExceptionStore,
     logger: logger.child ? logger.child({ preview: true }) : logger,
@@ -1168,7 +1168,7 @@ export async function createSchoolLifecycle({
   });
   // `receiptPngRenderer` (the canvas renderer) is already built above,
   // before `receipts` — it backs BOTH the printed receipt (via
-  // `receiptPrintRenderer`) and this preview route, so a parent previewing an
+  // `receiptPrintRenderer`) and this preview route, so an admin previewing an
   // agenda and a child holding the printed one are always looking at the
   // output of the same renderer instance.
   // --- print documents (Task 7, spec §9): tracked quizzes through IssueDocument ---

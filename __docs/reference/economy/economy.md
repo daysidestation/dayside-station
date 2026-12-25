@@ -1480,8 +1480,8 @@ built from `economyApi` (`composition/economyApi.mjs`).
   the [School reference](../school/README.md), "The first line under the name
   is the week's silver".
 - **School: the parent digest port.** The 6 pm parent digest and the zero-days
-  alert are School's (`SchoolParentDigest`, composed in
-  `composition/parentDigest.mjs`; see
+  alert are School's (`SchoolDayDigest`, composed in
+  `composition/dayDigest.mjs`; see
   [push-standard.md](../notifications/push-standard.md#the-parent-digest-and-the-zero-days-alert)).
   The economy supplies the catalog's `digest` block, `mode`, the
   `studyCalendar`, and `economyService.getHistory` / `hasUser`, from which
@@ -1648,7 +1648,7 @@ earnings runtime and both start functions, and mounts `v1Routers.economy` and
 `v1Routers.earnings`; `__backend/src/4_api/v1/routers/api.mjs` maps `'/economy'`
 and `'/earnings'`. School's side is
 `__app_modules/learning/school/server/composition/agendaEconomy.mjs`,
-`composition/parentDigest.mjs`, `application/usecases/ManageEarnRules.mjs` and
+`composition/dayDigest.mjs`, `application/usecases/ManageEarnRules.mjs` and
 `application/usecases/IssueSubjectNext.mjs`; ring evidence is
 `__app_modules/wellness/fitness/server/application/measures/fitnessRingsProvider.mjs`.
 

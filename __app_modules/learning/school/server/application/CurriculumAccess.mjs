@@ -91,7 +91,7 @@ export class CurriculumAccess {
     this.#stages = stages;
   }
 
-  /** Drop the cache — for a parent who just edited a unit and wants it now. */
+  /** Drop the cache — for an admin who just edited a unit and wants it now. */
   invalidate() {
     this.#snapshot = null;
     this.#generation += 1;

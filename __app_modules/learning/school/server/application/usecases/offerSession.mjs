@@ -127,7 +127,7 @@ export function nextMove(unit, state, {
       // this case existed, `issued`/`reprinted` fell into the generic
       // `default` branch below (`kind: 'wait'`) — and `ResolveScanAction
       // #subjectNext` routes `wait` to a "carry on" SLIP, never back through
-      // `#print`/`IssueDocument`. A parent rescanning the subject card after
+      // `#print`/`IssueDocument`. An admin rescanning the subject card after
       // a worksheet had already come out (an ordinary "print it again," well
       // past the print-cooldown window) got a thermal note instead of their
       // worksheet back, with no `school.issue.*` event at all — this is what

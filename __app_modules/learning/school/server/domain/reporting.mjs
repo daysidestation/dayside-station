@@ -286,7 +286,7 @@ export function compareReports(a, b) {
 /**
  * The learner's own ordering, which is NOT the parent's.
  *
- * A parent's board leads with what is stuck, because triage is the job. A
+ * An admin's board leads with what is stuck, because triage is the job. A
  * child's home must lead with something they can actually do — greeting a
  * seven-year-old with a wall they cannot pass is how avoidance gets taught.
  * Blocked work stays visible, with its remedy, but never leads.

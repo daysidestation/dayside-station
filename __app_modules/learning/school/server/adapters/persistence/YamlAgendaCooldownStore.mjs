@@ -8,7 +8,7 @@
  * runtime state — `YamlTokenRegistry`'s `runtime/tokens/{body}.yml`,
  * `YamlReviewQueue`'s `runtime/review/{sessionId}.yml`. This is operational
  * state a re-scan needs to consult to decide whether to print again, not a
- * plan a parent edits (`school/plans/`) or a durable evidence record
+ * plan an admin edits (`school/plans/`) or a durable evidence record
  * (`school/records/`) — hence `runtime/`, following the existing split
  * rather than inventing a fourth tree.
  *

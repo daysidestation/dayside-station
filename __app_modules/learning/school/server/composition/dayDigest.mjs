@@ -1,6 +1,6 @@
 /**
  * The 6 pm parent digest and the zero-days alert, composed (school economy
- * slice 1, C6). See `SchoolParentDigest` for what is sent.
+ * slice 1, C6). See `SchoolDayDigest` for what is sent.
  *
  * School imports no economy code. Composition hands it:
  *
@@ -24,7 +24,7 @@
  * NotificationService held for quiet hours. Both register only when
  * `enabled` (the agents scheduler's production/ENABLE_CRON gate).
  */
-import { SchoolParentDigest } from "../application/SchoolParentDigest.mjs";
+import { SchoolDayDigest } from "../application/SchoolDayDigest.mjs";
 import { createSchoolLedgerReader } from "../adapters/logging/SchoolLedgerReader.mjs";
 import { studyDayWindowForDate, studyDayForInstant } from "../domain/studyDay.mjs";
 
@@ -65,9 +65,9 @@ export function createDigestEconomyPort({ economyService, timezone = null, bound
 }
 
 /**
- * @returns {{digest: SchoolParentDigest|null, stop: () => void}}
+ * @returns {{digest: SchoolDayDigest|null, stop: () => void}}
  */
-export function createSchoolParentDigest({
+export function createSchoolDayDigest({
   economyConfig = null, economyService = null, studyCalendar = {},
   roster, learnerName, getLearnerDayCompletion, termVerdicts, sessions = null,
   notificationService, teachers, logsDir = null,
@@ -90,7 +90,7 @@ export function createSchoolParentDigest({
   // the economy's silver window are the same window.
   const timezone = studyCalendar.timezone ?? null;
   const boundaryHour = Number.isInteger(studyCalendar.boundaryHour) ? studyCalendar.boundaryHour : 4;
-  const digest = new SchoolParentDigest({
+  const digest = new SchoolDayDigest({
     roster, learnerName, getLearnerDayCompletion, termVerdicts,
     economyToday: createDigestEconomyPort({
       economyService, timezone, boundaryHour,
@@ -125,4 +125,4 @@ export function createSchoolParentDigest({
   return { digest, stop() { stopped = true; } };
 }
 
-export default createSchoolParentDigest;
+export default createSchoolDayDigest;

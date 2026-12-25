@@ -6,7 +6,7 @@ import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/in
  *
  * Nothing here moves value on a bare call. Child actions open an intent that
  * a fingerprint at the reader confirms (IntentService); parent actions need a
- * parent's confirmed `identify` intent (parentIntentId) or a parent scan within
+ * parent's confirmed `identify` intent (parentIntentId) or an admin scan within
  * the relay's admin session window. Consumers (the arcade) open grants only
  * from a confirmed intent or a remote-start code. The one exception is a chore
  * the household set to `approval: false`: marking it done pays it.
@@ -61,7 +61,7 @@ class HttpRefusal extends Error { constructor(code, message) { super(message); t
 
 // What a child may open from a kid surface. Cash-in is parent-only
 // (/parent/cash-in); identify-anyone is for the shared surfaces that wait
-// for "whoever touches" and is never a parent's proof.
+// for "whoever touches" and is never an admin's proof.
 const CHILD_ACTIONS = new Set([
   'identify', 'purchase', 'top-up', 'join', 'cover', 'transfer', 'pool-create', 'pool-join', 'contribute',
   'pool-approve', 'deposit', 'deposit-break', 'deposit-rollover', 'buy', 'sell', 'cash-out', 'remote-start',
@@ -77,7 +77,7 @@ const route = (fn) => asyncHandler(async (req, res) => {
   }
 });
 
-export function createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, getMigration = () => null, parentCheck, chores = null, logger = console }) {
+export function createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, getMigration = () => null, approverCheck, chores = null, logger = console }) {
   const router = express.Router();
 
   // Scoped activity routes are already bound to this verified storage key.
@@ -93,7 +93,7 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
     return intent;
   };
   const requireParent = async (req) => {
-    const who = await parentCheck(req.body?.parentIntentId || req.query?.parentIntentId || null);
+    const who = await approverCheck(req.body?.parentIntentId || req.query?.parentIntentId || null);
     if (!who || !owns(req, who)) throw new HttpRefusal('NOT_PARENT', 'A grown-up needs to confirm with a fingerprint.');
     return who;
   };

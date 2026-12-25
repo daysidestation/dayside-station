@@ -88,7 +88,7 @@ const SHA256_H0 = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0
 const rotr = (x, n) => (x >>> n) | (x << (32 - n));
 
 /** @returns {string} 64-char lowercase hex sha256 digest of `text` (UTF-8). */
-function sha256Hex(text) {
+export function sha256Hex(text) {
   const bytes = new TextEncoder().encode(text);
   const bitLen = bytes.length * 8;
   const padded = new Uint8Array((bytes.length + 9 + 63) & ~63);

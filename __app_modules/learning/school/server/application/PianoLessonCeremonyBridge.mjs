@@ -11,7 +11,7 @@
  *   - it must be the FIRST completion of the learner's study day.
  * A second lesson the same afternoon is a child doing extra, not a second
  * requirement being met, and announcing it again would teach them the chime
- * is meaningless. Anyone not enrolled (a parent, a sibling browsing) has no
+ * is meaningless. Anyone not enrolled (an admin, a sibling browsing) has no
  * requirement to satisfy and is ignored entirely.
  *
  * SATISFACTION IS RE-DERIVED, NEVER INFERRED FROM THE EVENT. The bridge asks

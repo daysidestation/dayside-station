@@ -4,12 +4,12 @@
  *
  * "No bespoke dashboard." The parent board already aggregates every School
  * program through `IProgramReporter`, so the work-session lifecycle registers as
- * a reporter rather than growing a view of its own. A parent sees a printed
+ * a reporter rather than growing a view of its own. An admin sees a printed
  * worksheet in the same row shape as a language ladder.
  *
  * What it reports is deliberately small, and every field is a fact the log can
  * prove: how far through the assigned course a learner is, what is in flight,
- * and — the one thing a parent needs from this program specifically — WHETHER
+ * and — the one thing an admin needs from this program specifically — WHETHER
  * ANYTHING IS WAITING ON THEM. Work sitting in the review queue is `blocked`
  * with a reason, because a child who handed in a sheet three days ago and heard
  * nothing has been stopped by an adult, not by the curriculum.

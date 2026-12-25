@@ -9,7 +9,7 @@ const station = (signedIn) => {
   const chores = { markDone: vi.fn(async () => ({ state: 'waiting' })) };
   const app = express().use(express.json())
     .use((req, _res, next) => { if (signedIn) req.authIdentity = { membership: { storageKey: signedIn } }; next(); })
-    .use(createMarketRouter({ market: {}, money: {}, savings: {}, intents: {}, bank: {}, ledger: {}, jobs: {}, parentCheck: async () => null, chores, logger: quiet }));
+    .use(createMarketRouter({ market: {}, money: {}, savings: {}, intents: {}, bank: {}, ledger: {}, jobs: {}, approverCheck: async () => null, chores, logger: quiet }));
   return { chores, mark: (person) => request(app).post(`/people/${person}/chores/set-table/done`).send({ day: '2026-11-25' }) };
 };
 

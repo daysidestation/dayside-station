@@ -107,11 +107,11 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
   let relay = null;
 
   /**
-   * A parent is proven by a confirmed identify intent opened for that parent
+   * An admin is proven by a confirmed identify intent opened for that parent
    * by name (never an identify-anyone one), within 10 minutes. There is no
-   * device-less fallback: a parent scan elsewhere proves nothing here.
+   * device-less fallback: an admin scan elsewhere proves nothing here.
    */
-  const parentCheck = async (parentIntentId) => {
+  const approverCheck = async (parentIntentId) => {
     if (!parentIntentId) return null;
     const i = intents.get(parentIntentId);
     const by = i?.confirmations?.at(-1)?.by;
@@ -132,7 +132,7 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
     admin = { router: createUnavailableAdminRouter(error.message), read: null, settings: null, corrections: null, bind() {} };
   }
 
-  const router = createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, getMigration: () => migration, parentCheck, chores, logger: log });
+  const router = createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, getMigration: () => migration, approverCheck, chores, logger: log });
 
   return {
     store, ledger, market, money, chores, savings, intents, bank, jobs, quotes, getConfig, router, arcadeGrants,

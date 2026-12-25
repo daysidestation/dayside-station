@@ -4,11 +4,11 @@ import { SchoolButton } from '../portal/SchoolButton.jsx';
  * not ten tabs").
  *
  * The day is the page's spine and is always shown: the week strip, the day
- * stepper and the day's lessons. Everything else a parent might want about
- * this child is a fold below it, in the order a parent reaches for them.
+ * stepper and the day's lessons. Everything else an admin might want about
+ * this child is a fold below it, in the order an admin reaches for them.
  *
  * A fold mounts its view only once it has been opened, so the page costs the
- * day's reads and nothing more until a parent asks. The old tab URLs
+ * day's reads and nothing more until an admin asks. The old tab URLs
  * (`/students/:id/reading`, `/students/:id/words`, …) still land: they open
  * that fold and scroll to it.
  *

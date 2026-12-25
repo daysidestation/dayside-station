@@ -1,11 +1,11 @@
 /**
- * IAssignmentStore — persistence contract for what a parent has assigned.
+ * IAssignmentStore — persistence contract for what an admin has assigned.
  * @module applications/school/ports/IAssignmentStore
  *
  * Assignments are PLANNER INPUT, never catalog content (spec §7.2: "planning
  * writes planner config, never the published catalog"). One record per learner:
  * which courses and which individual units they are expected to work through.
- * Nothing here says what a unit IS — that is the catalog's job — so a parent can
+ * Nothing here says what a unit IS — that is the catalog's job — so an admin can
  * reassign freely without any risk of editing curriculum.
  *
  * A missing record is not an error. A child with no assignments gets an agenda

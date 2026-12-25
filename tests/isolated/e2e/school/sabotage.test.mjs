@@ -150,7 +150,7 @@ const retryTicketScenario = () => onTheConsole(async (h) => {
   const issued = await h.scanTokenMatching(/print your sheet/i);
   const firstSession = issued.sessionId;
 
-  await h.parentGrades({
+  await h.adminGrades({
     'u2-q1': 'correct', 'u2-q2': 'correct', 'u2-q3': 'correct',
     'u2-q4': 'incorrect', 'u2-q5': 'incorrect', 'u2-q6': 'incorrect',
   }, { sessionId: firstSession });
@@ -174,7 +174,7 @@ const payOncScenario = () => onTheConsole(async (h) => {
   h.advanceDays(1);
   await h.scanCard();
   const issued = await h.scanTokenMatching(/print your sheet/i);
-  await h.parentGrades(
+  await h.adminGrades(
     Object.fromEntries(['u2-q1', 'u2-q2', 'u2-q3', 'u2-q4', 'u2-q5', 'u2-q6'].map((id) => [id, 'correct'])),
     { sessionId: issued.sessionId },
   );

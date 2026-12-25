@@ -156,7 +156,7 @@ function formatHumaneDate(iso) {
 }
 
 /** slug → Title Case for display (design audit #3): 'math-fractions' is a
- * filename, not a course title a parent signs under. */
+ * filename, not a course title an admin signs under. */
 function labelize(slug) {
   if (!isNonEmptyString(slug)) return '—';
   return slug.split(/[-_.]/).filter(Boolean)
@@ -281,7 +281,7 @@ function drawMaterials(doc, theme, materials) {
     return;
   }
   for (const material of materials) {
-    // A media-server id (plex:384855) never prints for a parent (design
+    // A media-server id (plex:384855) never prints for an admin (design
     // audit #4): label, or a neutral placeholder.
     const label = isNonEmptyString(material.label) && !/^plex:/.test(material.label)
       ? material.label

@@ -98,7 +98,7 @@ import "./School.scss";
 /**
  * THE STANDALONE MOUNT IS LOCKED TOO (2026-08-20).
  *
- * It was not, and the reasoning was that a parent's `/school` in a browser is
+ * It was not, and the reasoning was that an admin's `/school` in a browser is
  * the bypass, so no master code has to exist. That is a coherent design and it
  * is not the one asked for: a locked school room where one URL walks straight
  * past the keypad is not locked. `/app/school` and `/school` now open on the
