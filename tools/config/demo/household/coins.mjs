@@ -29,6 +29,7 @@ import { MoneyService } from '../../../../__app_modules/money/economy/server/app
 import { SavingsService } from '../../../../__app_modules/money/economy/server/application/market/SavingsService.mjs';
 import { choreIsOn, choreRef } from '../../../../__app_modules/money/economy/server/domain/market/chores.mjs';
 import { resolveMarketConfig } from '../../../../__app_modules/money/economy/server/domain/market/config.mjs';
+import { instrumentToken } from '../../../../__app_modules/money/economy/server/domain/market/instruments.mjs';
 import { houseId, movementLines, walletId } from '../../../../__app_modules/money/economy/server/domain/market/journal.mjs';
 import { readContent } from '../content.mjs';
 import { makeRandom, pick, shiftDate } from '../random.mjs';
@@ -108,7 +109,7 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
   const facts = new MarketFacts({ ledger, calendar, logger: noLogger, switches: () => store.readState('switches') });
   const shop = new MarketService({ ledger, facts, calendar, logger: noLogger, newId });
   facts.bindMarket(shop);
-  const money = new MoneyService({ ledger, market: shop, facts, logger: noLogger, newId });
+  const money = new MoneyService({ ledger, market: shop, facts, logger: noLogger, newId, printer: { print: async () => ({ ok: true }) } });
   const savings = new SavingsService({ ledger, market: shop, facts, logger: noLogger, newId });
 
   const corrections = new CorrectionsService({ ledger, ledgerStore: () => config.ledger, newId: () => newId('batch'), logger: noLogger });
@@ -140,7 +141,14 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
     if (!config.market.offers?.[offer]) return;
     const quote = await shop.quote(person, offer, currency);
     if (quote.outcome !== 'allow' || !has(person, currency, quote.amount)) return;
-    await shop.purchase({ person, quote, intentId: `demo:${day}:${offer}`, authorizedBy: self(person) });
+    const { entitlement } = await shop.purchase({ person, quote, intentId: `demo:${day}:${offer}`, authorizedBy: self(person) });
+    if (quote.kind === 'voucher') await money.printVoucher({ entitlement });
+  };
+  /** A treat is had on the day it is bought: a parent takes the slip. Without this they would all be refunded unused. */
+  const handOver = async () => {
+    for (const slip of Object.values(money.instruments())) {
+      if (slip.kind === 'voucher' && slip.state === 'issued' && isSeeded(slip.id)) await money.redeem({ token: instrumentToken(slip), parent: parents[0] });
+    }
   };
 
   const give = (from, to, amount, note) => money.transfer({ from, to, currency: 'silver', amount, intentId: `demo:${day}`, authorizedBy: self(from), note });
@@ -265,6 +273,7 @@ export async function seedCoins({ dataDir, today, now: wanted, seed, timeZone, u
       }
       if (here(saver)) await at('games', async (random) => { if (random() < COINS.saver_treat.chance) await buy(saver, COINS.saver_treat.offer, 'silver'); });
     }
+    await at('treats', handOver);
 
     if (which === 'sunday') {
       await at('interest', () => savings.accrueAndMature());

@@ -14,6 +14,7 @@ times:
   toast: "19:00"
   gift: "19:05"
   games: "19:10"
+  treats: "19:30" # a parent hands over what was bought, and takes the slip
   interest: "20:00"
   pool: "20:01"
   jar: "20:02"

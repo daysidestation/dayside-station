@@ -192,8 +192,8 @@ scenes:
       - do: Popeye leads. Let it go on for as long as the picture is good.
         press: Robin catches up
         then:
-          - { at: 0, device: bike-greenwood-bike, action: pedal, values: { rpm: 126 } }
-          - { at: 4, device: bike-spinach-cycle, action: pedal, values: { rpm: 74 } }
+          - { at: 0, device: bike-greenwood-bike, action: pedal, values: { rpm: 108 } }
+          - { at: 4, device: bike-spinach-cycle, action: pedal, values: { rpm: 90 } }
           - { at: 5, device: strap-robin, action: wear, values: { bpm: 172 } }
       - do: Wait for the finish, about five minutes after the start.
         press: They get off

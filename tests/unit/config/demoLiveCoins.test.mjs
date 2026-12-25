@@ -132,6 +132,7 @@ describe('what the children did with their coins', () => {
       const bought = new Set((moves.get('purchase') ?? []).map((txn) => txn.links.offer));
       expect([...bought], child).toContain('game-time-20');
       expect([...bought].some((offer) => offer !== 'game-time-20'), `${child} bought a treat`).toBe(true);
+      expect(moves.has('refund'), `${child} had every treat, and got nothing back`).toBe(false);
       expect(moves.get('transfer')?.some((txn) => txn.links.from === child), `${child} gave something`).toBe(true);
 
       const bank = await market.bank.forPerson(child);
@@ -142,6 +143,9 @@ describe('what the children did with their coins', () => {
       const spent = bank.history.slice(0, 30).filter((row) => ['purchase', 'transfer', 'trade', 'deposit-open'].includes(row.type) && Object.values(row.amounts).some((delta) => delta < 0));
       expect(spent.length, `${child} spent lately`).toBeGreaterThan(1);
     }
+    const slips = Object.values(market.money.instruments()).filter(({ kind }) => kind === 'voucher');
+    expect(slips.length).toBeGreaterThan(4);
+    expect(new Set(slips.map(({ state }) => state))).toEqual(new Set(['redeemed']));
     const owned = CHILDREN.flatMap((child) => market.savings.positionsFor(child));
     expect(new Set(owned.map((position) => position.owner)).size).toBeGreaterThan(1);
     for (const position of owned) {
