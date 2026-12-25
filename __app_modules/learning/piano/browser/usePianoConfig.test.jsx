@@ -1,0 +1,19 @@
+import { renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+const api = vi.hoisted(() => vi.fn());
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: api }));
+import { usePianoConfig } from './usePianoConfig.js';
+
+beforeEach(() => api.mockReset());
+
+it('gets its keyboard and scripts with the piano settings, never from the device list', async () => {
+  api.mockImplementation(async path => path === 'api/v1/piano/display-config'
+    ? { parsed: { games: { active: true } }, householdTimezone: 'UTC', visualizer: { keyboard: { startNote: 28 }, on_open: 'open_it', on_close: 'close_it' } } : {});
+  const { result, unmount } = renderHook(() => usePianoConfig());
+  await waitFor(() => expect(result.current.deviceConfig?.keyboard).toEqual({ startNote: 28 }));
+  expect(result.current).toMatchObject({ gamesConfig: { active: true }, timezone: 'UTC' });
+  unmount();
+  expect(api.mock.calls.map(([path]) => path)).toEqual(
+    ['api/v1/piano/display-config', '/api/v1/home/ha/script/open_it', '/api/v1/home/ha/script/close_it']);
+});

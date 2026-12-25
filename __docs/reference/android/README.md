@@ -335,7 +335,9 @@ is device owner. As device owner the system installs it with no dialog: the answ
 version. `GET /update` turns an `installing` that never completed into `failed`
 (`not_installed`) after the confirmation window. With `update.autoConfirm` on, the app taps its own dialog through
 its accessibility service, **and only for a request that carried a `sha256` which
-matched**. A request without one still reaches the dialog, and a person has to
+matched**. It turns the screen on first, because a dialog behind a dark screen cannot be tapped.
+On the Portal this is not enough: Meta's own checker (`com.facebook.appverifier`) refuses every app Meta did not sign
+(`INSTALL_FAILED_VERIFICATION_FAILURE`), so the Portal is updated over ADB, which it does not check. A request without one still reaches the dialog, and a person has to
 tap it; the answer's `confirming` says which happened. The outcome is written to
 the shell log (lifeline `GET /log`).
 

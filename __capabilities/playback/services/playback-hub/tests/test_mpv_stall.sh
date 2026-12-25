@@ -29,7 +29,7 @@ mpv_current_plexid() { echo "$CURID"; }
 # --- stubbed side effects (record invocations) ---
 CALLS="$HOME/calls.log"; : > "$CALLS"
 get_cached_path() { echo "getcached $1" >> "$CALLS"; echo "$(cache_path "$1")"; return 0; }
-loadlist_replace_preserving_pos() { echo "loadlist $1" >> "$CALLS"; return 0; }
+mpv_ipc() { echo "$2" >> "$CALLS"; return 0; }
 cnt() { grep -c "$1" "$CALLS" 2>/dev/null; true; }
 reset() { : > "$CALLS"; : > "$LOGF"; }
 
@@ -42,14 +42,16 @@ STALL_REVALIDATE_COOLDOWN=120
 # === Tick 1: no prior pos -> establishes baseline, no revalidate ===
 reset; POS=10.0; PAUSE=false
 mpv_check_stall "$SLOT" "$TAG" "$SOCK"
-assert_eq "0" "$(cnt loadlist)" "tick1: no baseline -> no revalidate"
+assert_eq "0" "$(cnt playlist-play-index)" "tick1: no baseline -> no revalidate"
 assert_eq "10.0" "$(cat "$dir/.last_pos")" "tick1: baseline pos persisted"
 
 # === Tick 2: SAME pos, not paused -> stall -> revalidate once ===
 reset; POS=10.0; PAUSE=false
 mpv_check_stall "$SLOT" "$TAG" "$SOCK"
 assert_eq "1" "$(cnt getcached)" "tick2: get_cached_path called (redownload)"
-assert_eq "1" "$(cnt loadlist)"  "tick2: loadlist reload called"
+assert_eq "1" "$(cnt playlist-play-index)"  "tick2: the repaired file is opened again"
+assert_eq '{"command":["set_property","start","+10.0"]}' "$(grep -m1 start "$CALLS")" "tick2: at the same place"
+assert_eq '{"command":["set_property","start","none"]}' "$(tail -1 "$CALLS")" "tick2: and only that file"
 assert_eq "1" "$(logged 'evt=track.stall')"    "tick2: track.stall logged"
 assert_eq "1" "$(logged 'evt=cache.revalidate')" "tick2: cache.revalidate logged"
 assert_false "[[ -f '$(cache_path "$CURID")' ]]" "tick2: stale cache removed (get_cached stub didn't rewrite)"
@@ -57,30 +59,30 @@ assert_false "[[ -f '$(cache_path "$CURID")' ]]" "tick2: stale cache removed (ge
 # === Tick 3: STILL same pos -> cooldown blocks re-revalidate of same id ===
 reset; POS=10.0; PAUSE=false
 mpv_check_stall "$SLOT" "$TAG" "$SOCK"
-assert_eq "0" "$(cnt loadlist)" "tick3: cooldown prevents thrash on same id"
+assert_eq "0" "$(cnt playlist-play-index)" "tick3: cooldown prevents thrash on same id"
 assert_eq "0" "$(logged 'evt=cache.revalidate')" "tick3: no second revalidate within cooldown"
 
 # === Cooldown expiry: backdate last_revalidate -> revalidate allowed again ===
 reset; POS=10.0; PAUSE=false
 printf '%s %s' "$CURID" "$(( $(date +%s) - 999 ))" > "$dir/.last_revalidate"
 mpv_check_stall "$SLOT" "$TAG" "$SOCK"
-assert_eq "1" "$(cnt loadlist)" "after cooldown: revalidate fires again"
+assert_eq "1" "$(cnt playlist-play-index)" "after cooldown: revalidate fires again"
 
 # === Advancing pos -> never a stall ===
 reset; printf '%s' "10.0" > "$dir/.last_pos"; POS=12.5; PAUSE=false
 mpv_check_stall "$SLOT" "$TAG" "$SOCK"
-assert_eq "0" "$(cnt loadlist)" "advancing pos -> no revalidate"
+assert_eq "0" "$(cnt playlist-play-index)" "advancing pos -> no revalidate"
 
 # === Paused with frozen pos -> never a stall (don't fight user pause) ===
 reset; printf '%s' "20.0" > "$dir/.last_pos"; POS=20.0; PAUSE=true
 mpv_check_stall "$SLOT" "$TAG" "$SOCK"
-assert_eq "0" "$(cnt loadlist)" "paused + frozen pos -> no revalidate"
+assert_eq "0" "$(cnt playlist-play-index)" "paused + frozen pos -> no revalidate"
 
 # === Stall but no source_url -> skip (can't redownload) ===
 reset; rm -f "$(meta_path "$CURID")"; printf '%s' "30.0" > "$dir/.last_pos"; rm -f "$dir/.last_revalidate"
 POS=30.0; PAUSE=false
 mpv_check_stall "$SLOT" "$TAG" "$SOCK"
-assert_eq "0" "$(cnt loadlist)" "no source_url -> skip revalidate"
+assert_eq "0" "$(cnt playlist-play-index)" "no source_url -> skip revalidate"
 assert_eq "1" "$(logged 'evt=track.stall_skip')" "no source_url -> stall_skip logged"
 
 teardown_tmp; finish
