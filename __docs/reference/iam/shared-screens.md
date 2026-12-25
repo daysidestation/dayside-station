@@ -25,6 +25,8 @@ only those. A screen that already works is skipped, so run it again after any in
 - Names are the device ids under Devices. `:use` lets people operate an area as well as see it. A room where people do things needs it: a gym screen with `fitness` alone shows workouts and cannot save one. A screen that plays videos needs `media:use`, which records what was played.
 - Each screen makes its own private key and keeps it. Only the public half is read over ADB
   or SSH and registered with `tools/cli/screen-key.cli.mjs` on the server.
+- An Android screen accepts only a pairing made for its own name. When its device file's `id` is
+  not the household's name for it, set `station.screenId` in that file and build the app again.
 - A screen that was wiped keeps its areas. Leave `areas` out, or use `--again` to change them.
 - Restart or reload the screen's page afterwards, so it loads as a paired screen.
 

@@ -6,6 +6,14 @@ import java.security.*;
 import java.util.Base64;
 
 public class StationSessionTest {
+    @Test public void takesOnlyAPairingMadeForItsOwnName() {
+        assertTrue(StationSession.names("screen.den-tv", "den-tv"));
+        assertTrue(StationSession.names("screen.den-tv.12", "den-tv"));
+        for (String other : new String[]{"screen.den", "screen.den-tv2", "screen.den-tv.x", "den-tv", ""}) {
+            assertFalse(StationSession.names(other, "den-tv"));
+        }
+    }
+
     @Test public void signsOnlyFreshBoundChallengesAndLimitsCookie() throws Exception {
         KeyPairGenerator gen = KeyPairGenerator.getInstance("EC");
         gen.initialize(256);

@@ -620,6 +620,7 @@ Settings the core declares on every device:
 | `wifi.degradedRssiDbm`, `wifi.degradedLinkMbps` | integer | -75, 20 | When a sample counts as degraded |
 | `accessibility.selfEnable` | boolean | false | Enable the app's accessibility service at each start |
 | `update.autoConfirm` | boolean | false | Tap the app's own update dialog |
+| `station.screenId` | string | empty | The household's name for this screen, when it differs from the device file's `id`. A screen accepts only a pairing made for this name. Read when the app is built |
 | `station.find` | boolean | false | Reach the station at its home address, with no DNS or internet ([finding the station](../core/finding-the-station.md)). Only a station with an https name can be looked for |
 | `station.roams` | boolean | false | With `station.find`, for a device that leaves home: a network is never searched address by address, and mobile data is asked nothing but DNS |
 
@@ -644,6 +645,7 @@ declare none.
 | core | `wifi.degradedLinkMbps` | INTEGER | 20 |  |
 | core | `station.find` | BOOLEAN | false |  |
 | core | `station.roams` | BOOLEAN | false |  |
+| core | `station.screenId` | STRING | empty |  |
 | core | `accessibility.selfEnable` | BOOLEAN | false |  |
 | core | `update.autoConfirm` | BOOLEAN | false |  |
 | `webview-host` | `webview.startUrl` | STRING | empty | a device file's value must be https |
