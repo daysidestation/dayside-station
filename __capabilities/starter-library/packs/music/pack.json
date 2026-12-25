@@ -13,7 +13,7 @@
       "readerVersion": "1",
       "alias": "starter:music/first-album",
       "metadata": {
-        "title": "Kevin MacLeod · Two recordings",
+        "title": "Two recordings",
         "artist": "Kevin MacLeod"
       },
       "assets": [
@@ -75,7 +75,7 @@
       "readerVersion": "1",
       "alias": "starter:music/track-01",
       "metadata": {
-        "album": "Kevin MacLeod · Two recordings",
+        "album": "Two recordings",
         "artist": "Kevin MacLeod",
         "albumId": "starter:music/first-album",
         "index": 1,
@@ -219,7 +219,7 @@
       "readerVersion": "1",
       "alias": "starter:music/track-02",
       "metadata": {
-        "album": "Kevin MacLeod · Two recordings",
+        "album": "Two recordings",
         "artist": "Kevin MacLeod",
         "albumId": "starter:music/first-album",
         "index": 2,

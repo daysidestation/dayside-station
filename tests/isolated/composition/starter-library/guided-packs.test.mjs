@@ -78,3 +78,8 @@ it('proposes a credit line for every file, so that no reader opens without one',
     }
   }
 });
+
+it('does not repeat the artist in the album title, since the player shows both', () => {
+  const { items } = JSON.parse(readFileSync(new URL('music/pack.json', root)));
+  for (const { id, metadata } of items) expect(metadata.album ?? metadata.title, id).not.toContain(metadata.artist);
+});

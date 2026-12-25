@@ -27,6 +27,21 @@ Installation checks the readable page order and linked text before activating th
 
 Open the book from the installed catalog with the origin disconnected. Turn from the first to the last page, open Credits and withdraw one of the listed page assets. Verify that the open reader clears the page and that reopening the title or requesting the old page URL fails.
 
+## Rehearse the proposed files in the readers
+
+Put the exact files in a folder as `packs/<pack id>/<asset path>`. The tests compare each file with its pack and stop at the first difference. They make their own review records and keys, marked as a rehearsal, and keep them out of the packs. The report has source `synthetic`, so it cannot authorize a public release.
+
+```sh
+export STARTER_LIBRARY_REAL_FILES="$FILES_FOLDER"
+export STARTER_LIBRARY_EVIDENCE_DIRECTORY="$PICTURES_FOLDER"  # optional, must exist
+BASE_URL=http://127.0.0.1:1 npx playwright test --project=chromium --workers=1 \
+  --config tests/_infrastructure/config/playwright.browser-platform.config.mjs starter-offline-readers
+npx vitest run --config tests/_infrastructure/config/vitest.config.mjs --max-workers=1 \
+  tests/isolated/composition/starter-library/school-math-browser.test.mjs
+```
+
+`BASE_URL` only keeps the unrelated browser-platform page server from starting. Look at every picture yourself. The tests cannot tell a black frame or a repeated name from a good screen.
+
 ## Check a local version
 
 Serve only the staged origin on an isolated numeric loopback port. This command installs the pinned version into a new temporary station, checks every object and removes the temporary station. Supply the version and paths for your own release.
