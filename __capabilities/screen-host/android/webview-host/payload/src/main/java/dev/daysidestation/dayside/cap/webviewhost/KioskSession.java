@@ -1088,6 +1088,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         cancelRetry();
         intendedUrl = url;
         errorPage = false;
+        begunOffline = offline();
         final long gen = loads.begin(url, System.currentTimeMillis(), loadId);
         CompletableFuture<LoadTracker.Result> waiter = loads.waiter(gen);
         ownerPages.open(url);
@@ -1153,12 +1154,27 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         if (web != null) web.loadDataWithBaseURL(null, ErrorPage.notConfigured(core.deviceId()), "text/html", "utf-8", null);
     }
 
+    /** The load in hand began with no network. Main thread. */
+    private boolean begunOffline;
+
+    /** No network at all. False when it cannot be asked, so nothing is reloaded on a guess. */
+    private boolean offline() {
+        try {
+            Context c = app;
+            android.net.ConnectivityManager cm = c == null ? null
+                    : (android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            return cm != null && cm.getActiveNetwork() == null;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** From the connectivity callback. */
     void networkReturned() {
         ui.post(() -> {
             if (web == null || intendedUrl.isEmpty()) return;
-            if (RetryPolicy.reloadOnNetworkReturn(bool("recovery.reloadOnNetworkReturn"), loads.state())) {
-                note("network returned; reloading the failed page");
+            if (RetryPolicy.reloadOnNetworkReturn(bool("recovery.reloadOnNetworkReturn"), loads.state(), begunOffline, documentCommitted)) {
+                note("network returned; loading the page again (it had " + (begunOffline ? "begun with no network" : "failed") + ")");
                 load(intendedUrl);
             }
         });

@@ -1,9 +1,11 @@
 // @vitest-environment node
 // Scenes: nothing moves until somebody gives a cue, and every one in the demo can be played through.
+import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { SCENE_MS } from '#apps/virtual-hardware/VirtualHardware.mjs';
 import { parseNfcTags } from '../../../__capabilities/device-dispatch/server/adapters/parsers/nfcTagsParser.mjs';
 import { readMoments } from '../../../tools/config/demo/moments.mjs';
+import { playedScenes } from '#system/utils/demoStart.mjs';
 import { demoFile, virtualHouse } from './virtualHouse.mjs';
 
 const { scenes: WRITTEN } = demoFile('data/household/hardware/virtual-devices.example.yml');
@@ -112,6 +114,13 @@ it('goes on when somebody else takes one of its devices, starts again from the t
   house.hardware.stop();
   expect(running()).toBeUndefined();
   expect(scene('family-race').played).toBe(true);
+});
+
+it('remembers a scene that was begun after the server restarts, and not in a new household', () => {
+  begin('family-race');
+  expect(playedScenes(house.dataDir).has('family-race')).toBe(true);
+  expect(playedScenes(house.dataDir).has('olives-kitchen')).toBe(false);
+  expect(playedScenes(path.join(house.dataDir, 'another')).has('family-race')).toBe(false);
 });
 
 it('gives no cue once the household points at a real address', () => {

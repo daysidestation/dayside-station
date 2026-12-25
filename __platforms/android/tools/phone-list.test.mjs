@@ -96,11 +96,12 @@ test('device trust adds one closed component, the prompt, and exports nothing', 
   assert.deepEqual(capabilities.biometric.permissions, ['android.permission.USE_BIOMETRIC']);
 });
 
-test('stickers add one component, the tap activity, exported for Android\'s tag dispatch', () => {
+test('stickers export the tap activity only, for Android\'s tag dispatch', () => {
   assert.deepEqual(capabilities['nfc-tap'].exported, ['dev.daysidestation.dayside.cap.nfctap.shell.TapActivity']);
   const own = Object.entries(EXPECTED_COMPONENTS).filter(([key]) => key.includes('.cap.nfctap.'));
   assert.deepEqual(own.map(([key, row]) => `${key} exported=${row.exported} permission=${row.permission}`), [
     'activity dev.daysidestation.dayside.cap.nfctap.shell.TapActivity exported=true permission=null',
+    'activity dev.daysidestation.dayside.cap.nfctap.shell.AdminActivity exported=false permission=null',
   ]);
   assert.deepEqual(capabilities['nfc-tap'].permissions, ['android.permission.NFC']);
   assert.deepEqual(capabilities['nfc-tap'].specialPermissions.map((p) => p.check), ['nfcOn']);
@@ -298,7 +299,7 @@ test('the setup screen has direct destinations for Home and Lifelog', () => {
     const [id, , , path] = row.split('|');
     return [id, path];
   }));
-  assert.deepEqual(bookmarks, {media: '/media', call: '/call', health: '/health', home: '/home', lifelog: '/life/log'});
+  assert.deepEqual(bookmarks, {media: '/media', call: '/call', health: '/health', home: '/home', lifelog: '/life/log', showrunner: '/showrunner'});
   const actions = Object.fromEntries(byPrefix('actions.').filter(row => row.includes('|')).map(row => {
     const [id, , , target] = row.split('|');
     return [id, target];
@@ -325,5 +326,5 @@ test('launcher setup reports callback confirmation and keeps installed shortcut 
   assert.match(home, /LauncherCaptureShortcut\.issue\(this, action\.optString\("id"\)\)/);
   assert.match(home, /dayside:\/\/bookmark\//);
   assert.match(home, /Confirm in Android/);
-  assert.match(home, /Placement unconfirmed/);
+  assert.match(home, /Android did not confirm placement/);
 });

@@ -5,12 +5,16 @@
 
 # What there is to scan. The food codes are made up, and are the ones in the
 # demo's foods (content/health/foods.yml); a media label is an action and an id.
+# The last two are cards from the sheet on the fridge: they say how rich the food
+# on the kitchen scale is (190 kcal in 100 g), and that it can be written down.
 labels:
   - { name: Can of spinach, reads: food, code: '2000000000114' }
   - { name: Handful of almonds, reads: food, code: '2000000000220' }
   - { name: Olives, reads: food, code: '2000000000336' }
   - { name: 'Honey, by the pot', reads: food, code: '2000000000442' }
   - { name: Glass of milk, reads: food, code: '2000000000558' }
+  - { name: 'Fridge card: Hearty food', reads: food, code: 'dl:190' }
+  - { name: 'Fridge card: Done', reads: food, code: 'rs:done' }
   - { name: Kitchen Waltz, reads: media, code: 'play:files:audio/music-box/02-kitchen-waltz.wav' }
   - { name: Rain on the Roof, reads: media, code: 'play:files:audio/calm/01-rain-on-the-roof.wav' }
 
@@ -223,7 +227,7 @@ scenes:
 
   - id: olives-kitchen
     name: Olive's kitchen
-    summary: She scans a can, weighs the olives, and finds both in Health
+    summary: She scans a can, weighs her pasta, and finds both in Health
     moment: ordinary-day
     pages:
       - { on: Olive's phone, open: /health }
@@ -232,19 +236,20 @@ scenes:
         press: She scans the can
         then:
           - { at: 0, device: scanner-phone-scanner-1, action: food, values: { code: '2000000000114' } }
-      - do: The spinach is in her day. Now she puts a bowl of olives on the kitchen scale.
-        press: The bowl is on the scale
+      - do: The spinach is in her day. Now she puts her pasta on the kitchen scale.
+        press: The pasta is on the scale
         then:
-          - { at: 0, device: scale-kitchen-scale, action: weigh, values: { grams: 60 } }
-      - do: The weight waits in Health to be told what it was.
-        press: She takes the bowl away
+          - { at: 0, device: scale-kitchen-scale, action: weigh, values: { grams: 250 } }
+      - do: The scale knows how much, but not what. She holds the card for hearty food, on the fridge, to her scanner.
+        press: She scans the card
         then:
-          - { at: 0, device: scale-kitchen-scale, action: stop }
-      - do: She holds the jar of olives to her scanner.
-        press: She scans the jar
+          - { at: 0, device: scanner-phone-scanner-1, action: food, values: { code: 'dl:190' } }
+      - do: She scans the card that says Done, and takes her pasta to the table.
+        press: She scans Done
         then:
-          - { at: 0, device: scanner-phone-scanner-1, action: food, values: { code: '2000000000336' } }
-    ends: Both foods are in Olive's day, and her calories have moved.
+          - { at: 0, device: scanner-phone-scanner-1, action: food, values: { code: 'rs:done' } }
+          - { at: 4, device: scale-kitchen-scale, action: stop }
+    ends: The spinach and 250 g of hearty food are in Olive's day, and her calories have moved.
 
   - id: bell-during-a-film
     name: The bell in the middle of a film

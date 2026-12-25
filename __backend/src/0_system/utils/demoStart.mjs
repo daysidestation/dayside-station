@@ -19,6 +19,8 @@ export const DEMO_ROOM = '.demo-retake';
 const RECORD = path.join(DEMO_ROOM, 'last-start.json');
 /** Which moment a household was made for. It lies inside the household and moves with it. */
 export const DEMO_MOMENT_FILE = 'system/demo-seed/moment.json';
+/** Which filmed scenes were begun in this household. A new household has none, so setting a scene again clears it. */
+const PLAYED_SCENES_FILE = 'system/demo-seed/played-scenes.json';
 
 function readJson(file) {
   try { return JSON.parse(readFile(file)); } catch { return null; }
@@ -56,3 +58,17 @@ export function readDemoStart(dataDir) {
 
 /** The moment this household was started from. Null for one that no retake made. */
 export const currentDemoMoment = (dataDir) => readJson(path.join(dataDir, DEMO_MOMENT_FILE))?.moment ?? null;
+
+/** The scenes begun in this household: `has(id)` and `add(id)`. A restart of the server does not forget them. */
+export function playedScenes(dataDir) {
+  const file = path.join(dataDir, PLAYED_SCENES_FILE);
+  const played = new Set(readJson(file) ?? []);
+  return {
+    has: (id) => played.has(id),
+    add(id) {
+      if (played.has(id)) return;
+      played.add(id);
+      writeBinaryAtomic(file, Buffer.from(JSON.stringify([...played])));
+    },
+  };
+}

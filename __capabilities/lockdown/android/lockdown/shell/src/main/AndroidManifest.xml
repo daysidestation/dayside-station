@@ -9,9 +9,21 @@
     <!-- POST /lockdown/owner/uninstall (PackageInstaller.uninstall from API 28). -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
-    <!-- No component is declared here. The HOME intent filter is added to the kiosk Activity
-         (declared by webview-host's shell half) by the device manifest of a build that
-         lists lockdown. The device-admin receiver and the owner service are the
-         device-owner capability's; the accessibility service is the accessibility
-         capability's. -->
+    <!-- The kiosk Activity is webview-host's and gets its HOME filter from the device manifest of a
+         build that lists lockdown. The device-admin receiver and the owner service are the
+         device-owner capability's; the accessibility service is the accessibility capability's. -->
+    <application>
+        <!-- The empty screensaver (lockdown.replaceScreensaver). Only the system can bind it. -->
+        <service
+            android:name="dev.daysidestation.dayside.cap.lockdown.shell.NoScreensaver"
+            android:exported="true"
+            android:label="None"
+            android:permission="android.permission.BIND_DREAM_SERVICE"
+            tools:ignore="HardcodedText">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+    </application>
 </manifest>

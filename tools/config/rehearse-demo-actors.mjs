@@ -170,8 +170,13 @@ export const ACTORS = {
     cues: [
       { see: ({ windows: [health], until }) => until('the spinach is in her day', says(health, /Can of spinach/), 20) },
       { see: ({ windows: [health] }) => health.waitForTimeout(5000) },
-      {},
-      { see: ({ windows: [health], until }) => until('the olives are in her day', says(health, /Olives/), 20) },
+      { see: ({ windows: [health] }) => health.waitForTimeout(3000) },
+      {
+        async see({ windows: [health], until }) {
+          await until('the weighed food is in her day', says(health, /Hearty/), 20);
+          await until('no weight is left over', async () => !(await says(health, /not counted/)()), 10);
+        },
+      },
     ],
   },
 
