@@ -45,4 +45,16 @@ describe('SinglePlayer play context', () => {
     await screen.findByTestId('video-transport');
     expect(seenMedia.at(-1)).not.toHaveProperty('playContext');
   });
+
+  // A song moved to a screen at 0:59 started over: the audio rules for a saved resume need the mark to stand aside.
+  it('keeps the mark of a place that was handed over', async () => {
+    fetchMediaInfo.mockResolvedValue({
+      id: 'plex:700003', contentId: 'plex:700003', title: 'Song',
+      mediaUrl: '/api/v1/stream/plex:700003', mediaType: 'dash_video', format: 'dash_video',
+    });
+    render(<SinglePlayer contentId="plex:700003" seconds={59.1} resume={false} handedOff clear={vi.fn()} advance={vi.fn()} />);
+
+    await screen.findByTestId('video-transport');
+    expect(seenMedia.at(-1)).toMatchObject({ seconds: 59.1, resume: false, handedOff: true });
+  });
 });
