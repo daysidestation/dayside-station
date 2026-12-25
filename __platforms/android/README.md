@@ -78,7 +78,9 @@ and makes it current; the payload that was current, pushed or baked, becomes
 previous and is one rollback away. A reinstall with the same `versionCode` is not
 seen as a new shell and keeps the stored payload, so bump the number for every
 install. A shell from before signed payloads left no `selection` file; the first
-newer shell adopts its folder, keeps `state/`, and starts its own baked payload.
+newer shell adopts its folder, keeps `state/`, and starts its own baked payload. The
+same happens when an update adds or removes a capability. A folder that belongs to
+another device id or package is refused and needs a clean install.
 
 A pushed payload is always stored as `p-<first 12 hex of its sha256>.jar`. The name
 in its URL is not used, so a push can never overwrite another stored payload or the

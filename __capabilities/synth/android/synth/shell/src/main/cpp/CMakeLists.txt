@@ -72,7 +72,12 @@ set(SFIZZ_DEMOS      OFF CACHE BOOL "" FORCE)
 set(SFIZZ_DEVTOOLS   OFF CACHE BOOL "" FORCE)
 set(SFIZZ_BENCHMARKS OFF CACHE BOOL "" FORCE)
 set(SFIZZ_USE_SNDFILE OFF CACHE BOOL "" FORCE)   # use bundled st_audiofile/dr_libs (WAV)
+# sfizz asks for C++14 with a cache variable. CMake lets that win over our 17 on the first
+# configure of a build folder and ignores it on every later one, so the same source gave two
+# different libraries. Ask for what the first configure gives, every time.
+set(CMAKE_CXX_STANDARD 14)
 add_subdirectory(${SFIZZ_DIR} ${CMAKE_BINARY_DIR}/sfizz EXCLUDE_FROM_ALL)
+set(CMAKE_CXX_STANDARD 17)
 target_link_libraries(pianobridge sfizz::sfizz)
 target_include_directories(pianobridge PRIVATE ${SFIZZ_DIR}/src)
 target_compile_definitions(pianobridge PRIVATE HAVE_SFIZZ)

@@ -128,16 +128,19 @@ public final class PayloadStore {
     }
 
     /**
-     * Never overwrite a different selection, even if the APK version stayed the same.
-     * A store with a shell stamp and no selection file is from a shell older than selections:
-     * Android only updates an app from the same signer, so it is adopted. Its state is kept,
-     * its unproven payloads are not: with no stamp left, the boot starts the signed baked one.
+     * Ties this folder to one device's app. Another device or package is refused.
+     * The same app with a different capability list, or a store from before selections, is
+     * adopted: Android only updates an app from the same signer. Its state is kept, its
+     * payload pointers are not: with no stamp left, the boot starts the signed baked one.
+     * The selection is written last, so an interrupted adoption runs again.
      */
     synchronized void enroll() throws IOException {
         String selection = installed.selection();
-        if (selection.equals(readPointer("selection"))) return;
-        if (new File(dir, "selection").exists())
-            throw new IOException("selection changed, clean install required");
+        String stored = readPointer("selection");
+        if (selection.equals(stored)) return;
+        if (new File(dir, "selection").exists()
+                && (stored == null || !stored.startsWith(installed.baked.identity + "/")))
+            throw new IOException("another device's app, clean install required");
         deletePointer("current");
         deletePointer("previous");
         deletePointer(SHELL_STAMP);

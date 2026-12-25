@@ -301,21 +301,50 @@ public class PayloadStoreTest {
         next.shutdown();
     }
 
-    @Test public void selectionChangeRequiresCleanInstallEvenWithSameVersion() throws Exception {
+    @Test public void anotherDevicesFolderNeedsACleanInstallEvenWithSameVersion() throws Exception {
         PayloadLoader first = boot();
         first.shutdown();
-        harness.modules = "base";
+        harness.device = "tester";
         PayloadLoader blocked = boot();
         assertNull(blocked.active());
         assertTrue(blocked.status().getString("lastError").contains("clean install"));
         assertTrue(blocked.requestRestart().startsWith("refused"));
         assertTrue(blocked.requestSwap(URL, harness.offer(URL, "good:blocked")).startsWith("refused"));
         harness = new LoaderHarness(tmp.newFolder());
-        harness.modules = "base";
+        harness.device = "tester";
         PayloadLoader clean = boot();
         assertEquals("baked", clean.active().version());
         assertNull(clean.store().previous());
         clean.shutdown();
+    }
+
+    @Test public void addingOrRemovingACapabilityKeepsStateAndStartsTheNewBakedPayload() throws Exception {
+        PayloadLoader loader = boot();
+        push(loader, "pushed");
+        String pushed = store.current();
+        loader.shutdown();
+        File state = new File(store.dir(), "state");
+        assertTrue(state.isDirectory() || state.mkdirs());
+        File kept = new File(state, "settings.json");
+        Files.write(kept.toPath(), "kept".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        for (String modules : new String[] {"base,recorder,screen", "base,screen"}) {
+            harness.modules = modules;
+            harness.baked = "good:" + modules.length();
+            // The same version code twice: the change of capabilities alone is enough.
+            PayloadLoader updated = boot();
+            assertEquals("" + modules.length(), updated.active().version());
+            assertNotEquals(pushed, updated.store().current());
+            assertNull(updated.store().previous());
+            assertEquals("kept", new String(Files.readAllBytes(kept.toPath()), java.nio.charset.StandardCharsets.UTF_8));
+            // Updates over the network work again, and stay on the next start.
+            push(updated, "after");
+            assertEquals("after", updated.active().version());
+            updated.shutdown();
+            PayloadLoader restarted = boot();
+            assertEquals("after", restarted.active().version());
+            restarted.shutdown();
+        }
     }
 
     @Test public void aStoreOlderThanSelectionsKeepsItsStateAndStartsTheBakedPayload() throws Exception {

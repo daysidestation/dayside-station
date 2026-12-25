@@ -102,6 +102,7 @@ final class LoaderHarness {
             return generator.generateKeyPair();
         } catch (Exception e) { throw new AssertionError(e); }
     }
+    String device = "test";
     String modules = "base,screen";
     static final String APPLICATION = "application:" + "a".repeat(64);
     String declarations = "activity:Screen," + APPLICATION;
@@ -111,7 +112,7 @@ final class LoaderHarness {
             byte[] bytes = behavior.getBytes(StandardCharsets.UTF_8);
             byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
             String digest = String.format("%064x", new java.math.BigInteger(1, hash));
-            String metadata = String.join("\n", "DaysidePayload1", "test", "org.example", api, digest, modules, declarations);
+            String metadata = String.join("\n", "DaysidePayload1", device, "org.example", api, digest, modules, declarations);
             java.security.Signature signature = java.security.Signature.getInstance("SHA256withRSA");
             signature.initSign(SIGNER.getPrivate());
             signature.update(metadata.getBytes(StandardCharsets.US_ASCII));
