@@ -119,8 +119,8 @@ problem before it is a timing problem.
 
 ## Config
 
-`data/household/config/rf-blasters.yml` — schema and commentary in
-[config.example.yml](config.example.yml). One key per physical board.
+`data/household/config/rf-blasters.yml`. The format is described at the top of
+[gen-config.mjs](firmware/tools/gen-config.mjs). One key per physical board.
 
 ```bash
 # generate include/config.h from the SSOT

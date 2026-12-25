@@ -116,6 +116,15 @@ public class WifiLinkPolicyTest {
         assertEquals("disconnected", WifiLinkPolicy.degradedReason(false, -127, -1, T));
     }
 
+    @Test public void wifiThatIsOffOnAWiredDeviceIsNoFault() {
+        WifiLinkPolicy.Reading off = reading(0, -127, -1, -1, null, 0, 0);
+        off.connected = false;
+        off.wired = true;
+        assertFalse(new WifiLinkPolicy.Tracker(60).add(off, T).degraded);
+        off.wired = false;
+        assertTrue(new WifiLinkPolicy.Tracker(60).add(off, T).degraded);
+    }
+
     @Test public void invalidReadingsDoNotCountAsDegraded() {
         // -127 is WifiInfo.INVALID_RSSI; a link speed of -1 is LINK_SPEED_UNKNOWN.
         assertNull(WifiLinkPolicy.degradedReason(true, -127, -1, T));

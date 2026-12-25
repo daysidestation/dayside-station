@@ -6042,7 +6042,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (workloads || pairAhead) {
     v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads ?? pairAhead.registry, {
       ...(pairAhead && { ahead: true, identify: pairAhead.identify }),
-      screensFor: hid => pairableScreens(configService.getHouseholdDevices(hid)),
+      screensFor: hid => pairableScreens(configService.getHouseholdDevices(hid)), logger: rootLogger.child({ module: 'workloads' }),
     }));
   }
   if (scopedAuthRuntime) {

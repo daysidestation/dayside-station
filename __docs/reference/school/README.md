@@ -2610,7 +2610,7 @@ did.
 
 ### The teacher console
 
-> **Code map:** [`frontend/src/modules/School/teacher/README.md`](../../../frontend/src/modules/School/teacher/README.md)
+> **Code map:** [`__app_modules/learning/school/browser/teacher/README.md`](../../../__app_modules/learning/school/browser/teacher/README.md)
 > — screen-element → file table, the two API reads behind the Today tab with
 > curl examples, and how to tell which tree the running container was built
 > from. Read that first when a question starts from something on screen.

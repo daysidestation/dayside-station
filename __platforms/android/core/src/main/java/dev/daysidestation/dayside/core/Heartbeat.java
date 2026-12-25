@@ -99,7 +99,9 @@ public final class Heartbeat {
         long every = everyMs(cfg);
         runningEveryMs = every;
         timer = new Timer("PianoBridge-beat", true);
-        timer.scheduleAtFixedRate(new TimerTask() {
+        // Fixed DELAY, not rate: a device that starts with an old clock and is then set right would
+        // otherwise send every beat it "missed" at once, 100 a second for hours.
+        timer.schedule(new TimerTask() {
             @Override public void run() {
                 try { beat(); } catch (Throwable t) { Log.w(TAG, "beat crashed", t); }
             }

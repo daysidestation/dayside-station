@@ -78,6 +78,14 @@ describe('ScreenHandle follows a PLAY to a screen (addendum item 1)', () => {
     expect(ctx.stopAttempt).toHaveBeenCalledWith('a1');
   });
 
+  it('goes on to the next song of a scene\'s own music, which has no queue', () => {
+    entries['office-tv'] = { snapshot: { state: 'playing', currentItem: { contentId: 'plex:266151', title: 'Hospital' }, queue: { items: [], currentIndex: -1 },
+      meta: { background: true, sound: { ownerInstanceId: 'music:1', playbackRevision: 1, upcoming: [{}, {}] } } } };
+    mount(record({ phase: 'confirmed', status: 'success', outcome: 'confirmed' }));
+    fireEvent.click(screen.getByTestId('screen-handle-next'));
+    expect(transport.skipNext).toHaveBeenCalledTimes(1);
+  });
+
   it('goes to Playing with pause / next / stop bound to that screen\'s session', () => {
     entries['office-tv'] = { snapshot: { state: 'playing', currentItem: { contentId: 'plex:266151', title: 'Hospital' }, queue: { items: [{}, {}], currentIndex: 0 } } };
     mount(record({ phase: 'confirmed', status: 'success', outcome: 'confirmed' }));

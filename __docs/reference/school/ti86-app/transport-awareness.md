@@ -75,12 +75,9 @@ percentage is allowed only when a nonzero total is known; otherwise the named
 phase and an activity indicator are used. A timeout always changes the screen
 to a terminal error—never an endless busy state.
 
-The full-canvas golden screens are
-[`sync-waiting.png`](../../../../__app_modules/learning/school/services/ti86-app/docs/gui/sync-waiting.png),
-[`sync-sending.png`](../../../../__app_modules/learning/school/services/ti86-app/docs/gui/sync-sending.png),
-[`sync-receiving.png`](../../../../__app_modules/learning/school/services/ti86-app/docs/gui/sync-receiving.png),
-[`sync-validating.png`](../../../../__app_modules/learning/school/services/ti86-app/docs/gui/sync-validating.png), and
-[`sync-error.png`](../../../../__app_modules/learning/school/services/ti86-app/docs/gui/sync-error.png).
+The full-canvas golden screens are `sync-waiting`, `sync-sending`, `sync-receiving`,
+`sync-validating` and `sync-error`. The pictures are not kept in the repository. Make them with
+[`render-gui.mjs`](../../../../__app_modules/learning/school/services/ti86-app/tools/render-gui.mjs).
 
 ## Two transport ownership modes
 

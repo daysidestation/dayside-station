@@ -167,6 +167,21 @@ describe('TransportBar', () => {
     expect(screen.getByTestId('np-next')).toBeEnabled();
   });
 
+  it('steps through a scene\u2019s own music, which has songs but no queue', () => {
+    const base = makeSnapshot({ index: 0, count: 1 });
+    const scene = (songs) => ({ ...base, queue: { items: [], currentIndex: -1, upNextCount: 0 },
+      meta: { ...base.meta, background: true, sound: { ownerInstanceId: 'music:1', playbackRevision: 1, upcoming: songs } } });
+    state.snapshot = scene([{ queueItemId: 'a' }, { queueItemId: 'b' }]);
+    const { unmount } = render(<TransportBar target="local" />);
+    expect(screen.getByTestId('np-prev')).toBeEnabled();
+    fireEvent.click(screen.getByTestId('np-next'));
+    expect(transport.skipNext).toHaveBeenCalledTimes(1);
+    unmount();
+    state.snapshot = scene([{ queueItemId: 'a' }]);
+    render(<TransportBar target="local" />);
+    expect(screen.getByTestId('np-next')).toBeDisabled();
+  });
+
   it('hides rew/ffw for live content (no seek contract)', () => {
     state.snapshot = makeSnapshot({
       item: { contentId: 'tv:5', title: 'Live Feed', isLive: true },

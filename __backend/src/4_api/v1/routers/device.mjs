@@ -1474,8 +1474,9 @@ export function stationRouter(registry) {
 }
 
 /** `ahead`: enforcement is off. Screens can be paired and removed, and no other credential can be managed. */
-export function workloadManagementRouter(registry, { screensFor = () => [], ahead = false, identify = req => req.authIdentity } = {}) {
+export function workloadManagementRouter(registry, { screensFor = () => [], ahead = false, identify = req => req.authIdentity, logger = null } = {}) {
   const router = express.Router();
+  const failed = (action, error, data) => logger?.warn?.('access.station.change_failed', { action, ...data, code: error.code ?? null, error: error.message });
   const screen = row => ({ id: row.id, name: row.name ?? row.id });
   const projected = (row, name) => ({ id: row.id, name, paired: Boolean(row.credentialId), credentialId: row.credentialId ?? null,
     version: row.version ?? null, areas: row.credentialId ? sharedScreenAreas(row.grants) : [] });
@@ -1488,7 +1489,10 @@ export function workloadManagementRouter(registry, { screensFor = () => [], ahea
       const known = screensFor(req.householdId).map(screen);
       const rows = await registry.stations({ householdId: req.householdId, ids: known.map(row => row.id) });
       return res.json({ ...(ahead && { ahead }), areas: SHARED_SCREEN_AREAS, screens: rows.map((row, i) => ({ ...projected(row, known[i].name), ...(row.credentialId && details(row)) })) });
-    } catch { return res.sendStatus(503); }
+    } catch (error) {
+      failed('list', error);
+      return res.sendStatus(503);
+    }
   });
   for (const [path, method] of [['pair', 'pairStation'], ['areas', 'changeStation']]) {
     router.post('/' + path, async (req, res) => {
@@ -1504,6 +1508,7 @@ export function workloadManagementRouter(registry, { screensFor = () => [], ahea
         const { credentialId, version } = await registry[method]({ ctx, householdId, id: known.id, grants, code, expectedVersion });
         return res.json(projected({ id: known.id, credentialId, version, grants }, known.name));
       } catch (error) {
+        failed(path, error, { screen: known.id });
         return res.sendStatus(error.code === 'stale_revision' ? 409 : error.code === 'pairing_code_not_found' ? 404 : 403);
       }
     });
@@ -1520,6 +1525,7 @@ export function workloadManagementRouter(registry, { screensFor = () => [], ahea
           householdId, ctx, credentialId, expectedVersion, expectedBindingRevision, personId,
         }));
       } catch (error) {
+        failed(method, error, { credentialId });
         return res.sendStatus(error.code === 'stale_revision' ? 409 : 403);
       }
     });

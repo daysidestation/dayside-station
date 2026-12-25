@@ -46,7 +46,7 @@ score outage remain distinguishable so a gate can fail open for infrastructure
 without granting access for malformed work.
 
 The table below is generated from
-[`askSchema.js`](../../../frontend/src/modules/Piano/ask/askSchema.js). Run
+[`askSchema.js`](../../../__app_modules/learning/piano/browser/ask/askSchema.js). Run
 `node tools/scripts/render-piano-challenge-grammar-doc.mjs` when intentionally
 updating this checked-in reference; its test prevents schema/document drift.
 

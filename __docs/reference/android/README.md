@@ -617,7 +617,7 @@ Settings the core declares on every device:
 | `logstore.app` | string | empty | `context.app` of every shipped line; empty means `dayside-<device id>` |
 | `wifi.telemetryEnabled` | boolean | true | Sample the Wi-Fi link |
 | `wifi.sampleIntervalMs` | integer | 10000 | Its period; 2 seconds is the minimum |
-| `wifi.degradedRssiDbm`, `wifi.degradedLinkMbps` | integer | -75, 20 | When a sample counts as degraded |
+| `wifi.degradedRssiDbm`, `wifi.degradedLinkMbps` | integer | -75, 20 | When a sample counts as degraded. Wi-Fi that is off on a device with a network cable never does |
 | `accessibility.selfEnable` | boolean | false | Enable the app's accessibility service at each start |
 | `update.autoConfirm` | boolean | false | Tap the app's own update dialog |
 | `station.screenId` | string | empty | The household's name for this screen, when it differs from the device file's `id`. A screen accepts only a pairing made for this name. Read when the app is built |

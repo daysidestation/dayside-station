@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect as baseExpect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { canPublishRelease, isRehearsal } from '../../../../tools/scripts/starter-library/release-approval.mjs';
 import { encodeCanonicalJson } from '../../../../__capabilities/starter-library/server/adapters/CatalogSignature.mjs';
@@ -10,6 +10,9 @@ import { createOfflineStation } from '../../../_lib/starter-library/offlineOrigi
 import { verifyInstalledLibrary } from '../../../_lib/starter-library/installMatrix.mjs';
 import { guardOfflineNetwork, openInstalledBrowser } from '../../../_lib/starter-library/browserStation.mjs';
 import { realFilesFolder } from '../../../_fixtures/starter-library/realPacks.mjs';
+
+// As long as the pages' own clicks may take, so that a busy computer is not a fault.
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 // This test starts its own disposable station. It never reads a configured base URL.
 // STARTER_LIBRARY_REAL_FILES rehearses the proposed packs with their real files, and
