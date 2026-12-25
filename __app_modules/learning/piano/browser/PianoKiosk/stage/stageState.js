@@ -12,7 +12,7 @@ import { isSheetMusicContentId, sheetMusicViewPath } from '../pianoContentOpen.j
 export const STAGE_ACK_MS = 3800;
 /** How long after the last stage command the stage still holds the screen and the shell's own prompts. */
 export const STAGE_HOLD_MS = 3 * 60 * 60_000;
-/** How often an outstanding approval on a parent's phone is asked about. */
+/** How often an outstanding approval on an admin's phone is asked about. */
 export const APPROVAL_POLL_MS = 3000;
 /** An approval request that names no end is forgotten after this. */
 export const APPROVAL_TTL_MS = 10 * 60_000;
@@ -31,7 +31,7 @@ export const REFUSALS = Object.freeze({
 export const PHONE_ASKED = 'Approve it on your phone, then tap the song again.';
 export const PHONE_ASKING = 'The piano is asking your phone. Approve it there, then tap the song again.';
 export const PHONE_BUSY = 'Your phone was asked for something else a moment ago. Tap the song again in a few seconds.';
-export const PHONE_NOT_ASKED = 'Your phone could not be asked. Open Karaoke on the piano and use the parent code.';
+export const PHONE_NOT_ASKED = 'Your phone could not be asked. Open Karaoke on the piano and use the admin code.';
 
 export const stagePath = (basePath) => `${basePath.replace(/\/$/, '')}/stage`;
 

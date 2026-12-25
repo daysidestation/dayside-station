@@ -1,5 +1,5 @@
 /**
- * The piano kiosk's side of a parent approval: "Ask a parent" on the games
+ * The piano kiosk's side of an admin approval: "Ask an admin" on the games
  * lock raises a request, and the kiosk shows the answer. The approvals service
  * owns the request, the phone card and the grant
  * (`__docs/reference/state-gates/approvals.md`); the grant itself arrives as a
@@ -18,9 +18,9 @@ export const PIANO_APPROVAL_TYPE = 'piano.extra-game-time';
 export const ASK_POLL_MS = 4_000;
 
 export const ASK_COPY = Object.freeze({
-  button: 'Ask a parent',
+  button: 'Ask an admin',
   asking: 'Asking…',
-  waiting: 'Asked a parent. Waiting for an answer…',
+  waiting: 'Asked an admin. Waiting for an answer…',
   denied: 'Not now.',
   expired: 'No answer this time. Try again later.',
   limit: 'No more asks today.',

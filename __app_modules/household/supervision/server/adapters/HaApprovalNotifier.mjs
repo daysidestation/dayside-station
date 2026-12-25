@@ -3,7 +3,7 @@ import {formatClockTime,formatDuration,pushData} from '#domains/notification/pus
 export class HaApprovalNotifier {
   #call;#service;#recipient;#clock;#learner;#device;#timezone;#logger;
   constructor({callHomeAssistant,notifyService,recipientId,clock,learnerName,deviceName,timezone,logger}){
-    if(!callHomeAssistant?.execute || !/^notify\.[a-zA-Z0-9_]+$/.test(notifyService??'') || !recipientId || !clock?.now)throw new TypeError('Authenticated parent notification configuration required');
+    if(!callHomeAssistant?.execute || !/^notify\.[a-zA-Z0-9_]+$/.test(notifyService??'') || !recipientId || !clock?.now)throw new TypeError('Authenticated admin notification configuration required');
     this.#call=callHomeAssistant;this.#service=notifyService.slice(7);this.#recipient=recipientId;this.#clock=clock;this.#learner=learnerName;this.#device=deviceName;this.#timezone=timezone;this.#logger=logger;
   }
   async notify({request,recipient,actions}){

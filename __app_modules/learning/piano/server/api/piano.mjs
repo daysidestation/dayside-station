@@ -7,14 +7,14 @@ import { validateAssessment } from "../../portable/music/assessmentRecord.mjs";
 import { buildExerciseCatalog } from "../../portable/music/exerciseCatalog.mjs";
 import { approvedSegments, hasLearnOwnerConflict, normalizeLearnFile } from "../../portable/music/sheetMusicLearnFile.mjs";
 import { createRoomRecordingsRouter } from './roomRecordings.mjs';
+import { rolesAllow } from '#shared/contracts/rolePermissions.mjs';
 
-const ATTEMPT_WRITER_ROLES = new Set(['sysadmin', 'parent', 'kiosk', 'piano-instructor', 'gaming-host']);
 const GUEST_ATTEMPT_SURFACES = new Set(['piano-challenge']);
 
 function pianoAttemptAuthority(req, userId) {
   const roles = new Set([...(req.roles || []), ...(req.user?.roles || [])].map(String));
   const participantId = req.user?.sub == null ? null : String(req.user.sub);
-  const trustedWriter = [...roles].some((role) => ATTEMPT_WRITER_ROLES.has(role));
+  const trustedWriter = rolesAllow(roles, 'piano.attempts.write');
   if (trustedWriter || participantId === String(userId)) return { allowed: true, trustedWriter, participantId };
   return { allowed: false, status: participantId || roles.size ? 403 : 401 };
 }

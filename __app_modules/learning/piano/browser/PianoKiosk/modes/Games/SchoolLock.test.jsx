@@ -117,7 +117,7 @@ describe('SchoolLock accessibility', () => {
     await screen.findByRole('button', { name: 'Print my next sheet (Math 4-02)' });
     const live = [...container.querySelectorAll('[role="status"]')].map((el) => el.className);
     expect(live).toEqual(['piano-school-lock__sentence', 'piano-school-lock__notice', 'piano-school-lock__sentence']);
-    expect(screen.getByRole('button', { name: 'Ask a parent' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ask an admin' })).toBeTruthy();
   });
 
   it('makes the confirm step a labelled group and moves focus to "Not now"', async () => {

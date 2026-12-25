@@ -3,6 +3,7 @@ import { countInstances, expandSeed, instanceId, instanceIds, materializeById, s
 import { validateAssessment } from "../../portable/music/assessmentRecord.mjs";
 import { musicXmlToNotes } from "../../../../../__capabilities/music-notation/portable/musicXmlToNotes.mjs";
 import { getManifest } from './loopManifest.mjs';
+import { rolesAllow } from '#shared/contracts/rolePermissions.mjs';
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -143,10 +144,9 @@ export class PianoAttemptService {
   }
 
   #authority(viewer, userId) {
-    const writerRoles = new Set(['sysadmin', 'parent', 'kiosk', 'piano-instructor', 'gaming-host']);
     const roles = new Set((viewer?.roles || []).map(String));
     const participantId = viewer?.participantId == null ? null : String(viewer.participantId);
-    const trustedWriter = [...roles].some((role) => writerRoles.has(role));
+    const trustedWriter = rolesAllow(roles, 'piano.attempts.write');
     if (trustedWriter || participantId === String(userId)) return { allowed: true };
     return { allowed: false, authenticated: Boolean(participantId || roles.size) };
   }

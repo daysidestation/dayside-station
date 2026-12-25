@@ -95,7 +95,7 @@ test('network loss closes mounted child activity within the five-second permit b
  await parentCommand(request,'release');const view=views[0],context=await browser.newContext({baseURL:base});
  try{
   const response=await context.request.post('/api/v1/supervision/enroll',{data:{...parent,deviceId:view.deviceId}});expect(response.ok()).toBe(true);
-  const page=await context.newPage();await page.goto(view.path);await expect(page.locator(view.childSelector)).toBeVisible({timeout:180000});await context.setOffline(true);await expect(page.locator(view.childSelector)).toHaveCount(0,{timeout:6000});await expect(page.getByRole('button',{name:'Parent controls'})).toBeVisible();
+  const page=await context.newPage();await page.goto(view.path);await expect(page.locator(view.childSelector)).toBeVisible({timeout:180000});await context.setOffline(true);await expect(page.locator(view.childSelector)).toHaveCount(0,{timeout:6000});await expect(page.getByRole('button',{name:'Admin controls'})).toBeVisible();
  }finally{await context.close();}
 });
 
@@ -108,13 +108,13 @@ test('real administrator scan retains Stop, verifies physical teardown and repor
   // Operator starts real school input, piano video/MIDI, garage audio/game and native arcade foreground.
   const active=await collect(contexts,'active',started);
   // Scan the ACTUAL owner/guardian fingerprint in normal context. No synthetic biometric or Stop API.
-  await Promise.all(sessions.map(({page})=>expect(page.getByText('Paused by a parent',{exact:true})).toBeVisible({timeout:60000})));
+  await Promise.all(sessions.map(({page})=>expect(page.getByText('Paused by an admin',{exact:true})).toBeVisible({timeout:60000})));
   await expect.poll(async()=>{const state=await snapshot(contexts);return state.perDevice.every(row=>row.status.active && state.revisions[row.deviceId]>active.revisions[row.deviceId]);},{timeout:30000}).toBe(true);
-  for(const {view,page} of sessions){await expect(page.locator(view.childSelector)).toHaveCount(0);await page.reload();await expect(page.getByText('Paused by a parent',{exact:true})).toBeVisible();}
+  for(const {view,page} of sessions){await expect(page.locator(view.childSelector)).toHaveCount(0);await page.reload();await expect(page.getByText('Paused by an admin',{exact:true})).toBeVisible();}
   // Operator performs actual renderer/backend restart, disconnect, other-app and native input/audio/video checks.
   await collect(contexts,'stopped',started);
   const releaseAt=Date.now(),released=await parentCommand(request,'release');expect(released.active).toBe(false);
-  for(const {view,page} of sessions){await expect(page.getByRole('button',{name:'Return to menu'})).toBeVisible();await expect(page.getByRole('button',{name:'Parent controls'})).toBeVisible();await expect(page.locator(view.childSelector)).toHaveCount(0);}
+  for(const {view,page} of sessions){await expect(page.getByRole('button',{name:'Return to menu'})).toBeVisible();await expect(page.getByRole('button',{name:'Admin controls'})).toBeVisible();await expect(page.locator(view.childSelector)).toHaveCount(0);}
   const normal=await collect(contexts,'released',releaseAt);
   // Operator makes the selected consumer unreachable, then performs another real normal-context scan.
   const offlineAt=Date.now(),record=await evidence();

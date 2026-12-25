@@ -4,9 +4,9 @@ import { DaysideAPI, DaysideMediaPath } from '../../../../../../../frontend/src/
 import { getUser } from '../../../../../../../frontend/src/lib/auth.js';
 import Icon from '../../../ui/icons/Icon.jsx';
 import { clockTime } from '../../clockTime.js';
+import { rolesAllow } from '../../../../../../../shared/contracts/rolePermissions.mjs';
 
 const API = 'api/v1/piano/room-recordings';
-const PARENT_ROLES = ['sysadmin', 'admin', 'owner', 'parent'];
 const COMING = { receiving: 'Recording or still being sent', saving: 'Saving…', failed: 'Could not be saved yet. Nothing is lost.' };
 const REFRESH_MS = 10000;
 
@@ -14,7 +14,7 @@ const when = (ms) => (ms ? new Date(ms).toLocaleString([], { month: 'short', day
 
 /**
  * Long recordings of the room, from the settings' "Record the room". Anyone can play and name
- * one. Delete shows only to a parent who is signed in, which the shared tablet never is; the
+ * one. Delete shows only to an admin who is signed in, which the shared tablet never is; the
  * server checks it too.
  */
 export default function RoomRecordings() {
@@ -24,7 +24,7 @@ export default function RoomRecordings() {
   const [naming, setNaming] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [problem, setProblem] = useState(null);
-  const canDelete = (getUser()?.roles ?? []).some((role) => PARENT_ROLES.includes(role));
+  const canDelete = rolesAllow(getUser()?.roles, 'piano.recordings.delete');
 
   const load = useCallback(async () => {
     try {

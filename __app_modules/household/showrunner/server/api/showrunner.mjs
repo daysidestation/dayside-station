@@ -1,6 +1,6 @@
 /**
- * Showrunner API (mounted at /api/v1/showrunner): a parent runs a live family event
- * from the phone. Every route needs a signed-in parent of this home.
+ * Showrunner API (mounted at /api/v1/showrunner): an admin runs a live family event
+ * from the phone. Every route needs a signed-in person who may run shows (shows.run).
  *
  *   GET  /         { shows, openShowId }
  *   GET  /live     where the open show is, its scenes, rooms and taps on their way
@@ -25,7 +25,7 @@ const isId = (value) => typeof value === 'string' && value.length > 0 && value.l
 /**
  * @param {object} deps
  * @param {object} deps.service ShowrunnerService
- * @param {(req: object) => { userId: string|null, parent: boolean }} deps.callerOf who is signed in, and whether a parent
+ * @param {(req: object) => { userId: string|null, canRun: boolean }} deps.callerOf who is signed in, and whether they may run a show
  */
 export function createShowrunnerRouter({ service, callerOf }) {
   const router = express.Router();
@@ -35,7 +35,7 @@ export function createShowrunnerRouter({ service, callerOf }) {
     res.set('Cache-Control', 'no-store');
     const caller = callerOf(req);
     if (!caller?.userId) return res.status(401).json({ error: 'Sign in to run a show.' });
-    if (!caller.parent) return res.status(403).json({ error: 'Only a parent can run a show.' });
+    if (!caller.canRun) return res.status(403).json({ error: 'Only an admin can run a show.' });
     req.showOperator = caller.userId;
     return next();
   });

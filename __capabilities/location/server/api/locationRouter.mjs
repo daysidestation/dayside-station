@@ -12,6 +12,7 @@
 import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
+import { rolesAllow } from '#shared/contracts/rolePermissions.mjs';
 
 const BEARER = /^Bearer\s+(\S+)$/i;
 
@@ -30,12 +31,11 @@ function fail(res, status, error, message, extra = {}) {
   return res.status(status).json({ ok: false, error, message, ...extra });
 }
 
-const PLACE_EDITOR_ROLES = new Set(['admin', 'parent', 'sysadmin']);
 const MAX_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 const isPhoneRequest = (req) => Boolean(req.get?.('x-dayside-device')?.startsWith('fleet:') || bearerToken(req));
 const browserUser = (req) => (typeof req.user?.sub === 'string' && req.user.sub ? req.user.sub : null);
-const canEditPlaces = (req) => (req.roles ?? req.user?.roles ?? []).some((role) => PLACE_EDITOR_ROLES.has(role));
+const canEditPlaces = (req) => rolesAllow(req.roles ?? req.user?.roles, 'places.edit');
 
 function isoParam(value) {
   if (typeof value !== 'string' || !value) return null;
@@ -179,7 +179,7 @@ export function createLocationRouter({ authorizeDevice, ingestPoints, readTimeli
     /** Place edits: a signed-in admin or parent. */
     function editorCaller(req, res) {
       if (!browserUser(req)) { fail(res, 401, 'sign_in_required', 'Sign in to edit places'); return false; }
-      if (!canEditPlaces(req)) { fail(res, 403, 'not_allowed', 'Only a parent or an admin edits places'); return false; }
+      if (!canEditPlaces(req)) { fail(res, 403, 'not_allowed', 'Only an admin edits places'); return false; }
       return true;
     }
 

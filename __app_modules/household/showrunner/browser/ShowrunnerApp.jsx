@@ -139,9 +139,9 @@ function Page() {
     <h1>Sign in to run the show</h1>
     <LoginScreen onLogin={show.signedIn} />
   </main>;
-  if (access === 'not-a-parent') return <main className="sr-gate">
-    <h1>Only a parent can run a show.</h1>
-    <Button bare className="sr-button sr-button--primary" onClick={() => show.setAccess('sign-in')}>Sign in as a parent</Button>
+  if (access === 'not-allowed') return <main className="sr-gate">
+    <h1>Only an admin can run a show.</h1>
+    <Button bare className="sr-button sr-button--primary" onClick={() => show.setAccess('sign-in')}>Sign in as an admin</Button>
   </main>;
   if (live?.show && !show.choosing) return <RunningShow show={show} />;
   if (list || show.choosing) return <ShowList show={show} />;

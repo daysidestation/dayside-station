@@ -36,7 +36,7 @@ const emptyState = (showId = null) => ({ showId, sceneId: null, done: {}, onNow:
 export class ShowrunnerNotFound extends Error {}
 
 /**
- * Runs a show from a parent's phone. It keeps where the show is, sends each tap to
+ * Runs a show from an admin's phone. It keeps where the show is, sends each tap to
  * the room's gateway, and marks a tap done only once a screen has taken it. The one
  * thing it does by itself is put the resting look up when an item has ended.
  */
