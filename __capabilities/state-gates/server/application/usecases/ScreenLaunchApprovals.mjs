@@ -150,11 +150,14 @@ export class ScreenLaunchApprovals {
       .then(() => this.#launch.run({ deviceId, url, dispatchId, principalId: JSON.stringify([id, 'approval', approverId]) }))
       .catch(() => ({ status: 'unconfirmed' }))
       .then(result => this.#serial(id, (_screens, now) => {
-        const launched = result?.status === 'launched';
+        // A joining meeting can outlast the screen's front-of-screen check. The intent was delivered, so a
+        // launcher that only could not confirm it is not a failure the person should be told about.
+        const delivered = result?.status === 'unconfirmed' && ['timeout', 'not_observed'].includes(result.reason);
+        const launched = result?.status === 'launched' || delivered;
         request.state = launched ? 'launched' : 'failed';
-        request.detail = launched ? { observedInFront: result.observedInFront === true } : { reason: String(result?.status ?? 'unconfirmed') };
+        request.detail = launched ? { observedInFront: result.observedInFront === true } : { reason: String(result?.reason ?? result?.status ?? 'unconfirmed') };
         request.finishedAt = now;
-        this.#logger?.info?.('state-gates.screen-launch.finished', { deviceId, status: request.state });
+        this.#logger?.info?.('state-gates.screen-launch.finished', { deviceId, status: request.state, outcome: result?.status ?? null, reason: result?.reason ?? null });
       }));
   }
 
