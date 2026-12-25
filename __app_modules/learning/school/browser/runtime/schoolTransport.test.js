@@ -51,10 +51,10 @@ describe('school transport causal reads', () => {
     const fetchImpl = async (url, options) => { seen.push({ url, options }); return response([]); };
     const a = createSchoolApi({ deviceId: 'screen-a', fetchImpl });
     const b = createSchoolApi({ deviceId: 'screen-b', fetchImpl });
-    await a.roster(); await b.roster(); await a.wallet('learner');
+    await a.roster(); await b.roster(); await a.earnRules();
     await b.books.shelf('learner', 'secret');
     expect(seen.map(({ options }) => options.headers['X-Dayside-Device'])).toEqual(['screen-a', 'screen-b', 'screen-a', 'screen-b']);
-    expect(seen[2].url).toBe('/api/v1/economy/users/learner/wallet');
+    expect(seen[2].url).toBe('/api/v1/earnings/rules');
     expect(seen[3].options.headers['X-School-Book-Grant']).toBe('secret');
   });
 });
