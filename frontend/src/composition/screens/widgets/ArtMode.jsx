@@ -249,7 +249,7 @@ function ArtMode({
   const musicRef = useRef(null);
   const playbackMusic = useMemo(() => matchingProfile && music
     ? { ...music, eligibilityProfile: matchingProfile } : music, [music, matchingProfile]);
-  const { track: musicTrack, next: musicNext, prev: musicPrev, toggle: musicToggle, seek: musicSeek } = useBackgroundMusic(musicRef, covered ? null : playbackMusic);
+  const { track: musicTrack, next: musicNext, prev: musicPrev, toggle: musicToggle, seek: musicSeek, stop: musicStop } = useBackgroundMusic(musicRef, covered ? null : playbackMusic, { movable: true });
   // Under something else only the picture counts, and one picked to match the music cannot be had without it.
   const sceneReady = covered ? imagesReady || !!matchingProfile
     : imagesReady && (!music || (!!musicTrack?.id && audioReadyTrackId === musicTrack.id));
@@ -482,7 +482,7 @@ function ArtMode({
     else if (c === 'fwd') musicSeek(SEEK_STEP_SEC);
     else if (c === 'rew') musicSeek(-SEEK_STEP_SEC);
     else if (c === 'pause') { setManualPaused(true); if (music && musicRef.current && !musicRef.current.paused) musicRef.current.pause(); }
-    else if (c === 'stop') { setManualPaused(true); if (music && musicRef.current) { musicRef.current.pause(); musicRef.current.currentTime = 0; } }
+    else if (c === 'stop') { setManualPaused(true); musicStop(); }
     else if (c === 'seek-rel') musicSeek(p.value);
     else if (c === 'seek-abs') musicSeek(p.value - (musicRef.current?.currentTime ?? 0));
     else if (c === 'play') { setManualPaused(false); if (music && musicRef.current?.paused) ran = musicRef.current.play(); }
@@ -492,7 +492,7 @@ function ArtMode({
     const answer = (outcome) => { if (answers) getActionBus().emit('media:playback-applied', { command: p.command, commandId: p.commandId, ...outcome }); };
     Promise.resolve(ran).then(() => answer({ ok: true }),
       (error) => answer({ ok: false, code: 'PLAYBACK_OWNER_ERROR', error: error?.message || 'The music did not start' }));
-  }, [covered, goNext, goPrev, musicSeek, musicToggle, music, sceneKind]));
+  }, [covered, goNext, goPrev, musicSeek, musicToggle, musicStop, music, sceneKind]));
 
   // Playback-rate button is meaningless for background music, so the office screen
   // repurposes it to cycle ArtMode's view mode (the Tab behavior) — the only way to

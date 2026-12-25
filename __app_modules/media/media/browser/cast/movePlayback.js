@@ -1,18 +1,12 @@
 import { sourceSession } from '../../../../../shared/contracts/media/effectiveSession.mjs';
+import { movedSession, moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 
 // A move is a two-owner transaction. The destination must publish positive
 // adoption evidence before the source is even considered for stopping, and
 // the source identity is checked again at that final boundary.
 
-function sourceIdentity(snapshot) {
-  const owner = snapshot?.meta?.playbackOwner;
-  if (!owner || typeof owner.ownerInstanceId !== 'string'
-    || !Number.isInteger(owner.playbackRevision)) return null;
-  return { sourceOwnerId: owner.ownerInstanceId, sourceRevision: owner.playbackRevision };
-}
-
 export function createMoveRequest({ operationId, destinationId, snapshot, keepSource = false }) {
-  const identity = sourceIdentity(snapshot);
+  const identity = moveIdentity(snapshot);
   if (!identity) throw new TypeError('Move requires a captured playback-owner identity');
   if (typeof operationId !== 'string' || !operationId) throw new TypeError('Move requires operationId');
   if (typeof destinationId !== 'string' || !destinationId) throw new TypeError('Move requires destinationId');
@@ -20,7 +14,7 @@ export function createMoveRequest({ operationId, destinationId, snapshot, keepSo
     operationId,
     ...identity,
     destinationId,
-    snapshot: sourceSession(snapshot),
+    snapshot: sourceSession(movedSession(snapshot)),
     keepSource: keepSource === true,
   };
 }

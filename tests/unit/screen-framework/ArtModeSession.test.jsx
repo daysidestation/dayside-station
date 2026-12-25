@@ -9,6 +9,7 @@ import { DaysideAPI } from '../../../frontend/src/lib/api.mjs';
 import ArtMode from '../../../frontend/src/composition/screens/widgets/ArtMode.jsx';
 import { getActionBus } from '../../../__capabilities/screen-host/browser/input/ActionBus.js';
 import { createRegistrySessionSource, getPlayerSessionRegistry } from '../../../__capabilities/playback/browser/sessions.mjs';
+import { moveScreenPlayback } from '../../../__app_modules/media/media/browser/cast/screenMove.js';
 import { validateSessionSnapshot } from '../../../shared/contracts/media/shapes.mjs';
 
 const songs = [
@@ -24,7 +25,7 @@ describe('ArtMode music on the device session', () => {
     const paused = new WeakMap();
     vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(4);
     vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockImplementation(function () { return paused.get(this) ?? true; });
-    played = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function () { paused.set(this, false); return Promise.resolve(); });
+    played = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function () { paused.set(this, false); this.dispatchEvent(new Event('play')); return Promise.resolve(); });
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function () { paused.set(this, true); });
     DaysideAPI.mockImplementation(async (url) => (url.includes('/queue/') ? { items: songs } : { mode: 'neutral', panels: [] }));
   });
@@ -47,7 +48,30 @@ describe('ArtMode music on the device session', () => {
     expect(session.getSnapshot()).toMatchObject({ state: 'idle', currentItem: null });
   });
 
-  it('is never held as an owned queue: nothing to put back, restore or move', async () => {
+  it('moves to another device with the songs that follow, and stops here only once it plays there', async () => {
+    const session = source();
+    render(scene());
+    await waitFor(() => expect(session.getSnapshot().state).toBe('playing'));
+    const off = getActionBus().subscribe('media:playback-applied', () => {});
+    const store = { getEntry: () => ({ snapshot: session.getSnapshot(), receivedAt: Date.now() }) };
+    const adopt = vi.fn(async () => ({ status: 'uncertain', reason: 'not-playing-here' }));
+    const http = vi.fn(async () => {
+      await act(async () => { getActionBus().emit('media:playback', { command: 'stop', commandId: 'claim' }); });
+      return { ok: true };
+    });
+    const move = () => moveScreenPlayback({ sourceId: 'hall-tv', destinationId: 'local', fleetStore: store, http, destination: { adopt } });
+    expect(await move()).toMatchObject({ ok: false });
+    expect([session.getSnapshot().state, http.mock.calls.length]).toEqual(['playing', 0]);
+    adopt.mockResolvedValue({ status: 'adopted' });
+    expect(await move()).toMatchObject({ ok: true, title: 'First carol' });
+    const { snapshot } = adopt.mock.lastCall[0];
+    expect(validateSessionSnapshot(snapshot)).toEqual(expect.objectContaining({ valid: true }));
+    expect(snapshot.queue.items.map((item) => item.contentId)).toEqual(['plex:101', 'plex:102']);
+    expect(session.getSnapshot()).toMatchObject({ state: 'idle', currentItem: null });
+    off?.();
+  });
+
+  it('is never held as an owned queue: nothing to put back or restore', async () => {
     const session = source();
     render(scene());
     await waitFor(() => expect(session.getSnapshot().state).toBe('playing'));
@@ -87,7 +111,7 @@ describe('ArtMode music on the device session', () => {
     await send('seek-rel', -15);
     expect(audio.currentTime).toBe(25);
     await send('stop');
-    expect([audio.currentTime, session.getSnapshot().state]).toEqual([0, 'paused']);
+    expect([audio.currentTime, session.getSnapshot().state, session.getSnapshot().currentItem]).toEqual([0, 'idle', null]);
     await send('play');
     expect(session.getSnapshot().state).toBe('playing');
     expect(answers.map(({ command, ok }) => [command, ok])).toEqual([['seek-abs', true], ['seek-rel', true], ['stop', true], ['play', true]]);
