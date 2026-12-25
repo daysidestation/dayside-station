@@ -90,7 +90,7 @@ The shared `install`, `flash` and `logs` commands need a trusted host that suppl
 | --- | --- |
 | Android | [Android build and install steps](../../../__platforms/android/README.md#build) |
 | Chromium | Load the built `extension` folder unpacked |
-| ESP32 | [Replacement board steps](../../../__platforms/esp32/tools/README.md), then the board's own README |
+| ESP32 | [The board's build file](../../../__platforms/esp32/README.md#build-and-install), or the [replacement board steps](../../../__platforms/esp32/tools/README.md) for boards with paired hardware |
 | Linux | [Linux install steps](../../../__platforms/linux/README.md#install) |
 | macOS | [Mac app](../../../__platforms/macos/README.md#build), built with its own command |
 
@@ -136,6 +136,7 @@ One YAML file per device, named `<id>.yml`.
 | `exclude` | Profiles to drop from a bundle. Excluding one you list directly, or one another selected profile needs, is an error |
 | `settings` | Public overrides, grouped by profile: `{ <profile>: { <key>: <value> } }`. Each key must be declared in that profile's `overrides` |
 | `board`, `variant` | The board and, where a target has several builds, which one. The Chromium terminal also uses `variant` |
+| `install` | ESP32 only. How this one board is installed: `mac`, `values` (the private file, relative to the record) and `key` (a service key's name). It never enters a build |
 | `package` | Android application ID. Required for Android |
 | `android`, `control`, `shell`, `abis`, `defaults` | Android only. See [Composed builds](../../../__platforms/android/README.md#composed-builds) |
 

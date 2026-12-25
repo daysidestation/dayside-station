@@ -46,6 +46,14 @@ function lookup(id, sources) {
   return matches[0]
 }
 
+// Names and paths only. The values themselves stay in the private file and the key folder.
+export function boardInstallation(install) {
+  if (!isMap(install) || Object.keys(install).some(key => !['mac', 'values', 'key'].includes(key))
+    || !/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(install.mac) || typeof install.values !== 'string' || !/\.ya?ml$/.test(install.values)
+    || (install.key !== undefined && !identifier(install.key))) throw new Error('Invalid board install section')
+  return install
+}
+
 function list(values, bundles = false) {
   if (!Array.isArray(values) || values.some(value => typeof value !== 'string'
     || (bundles ? !identifier(value) : !/^(?:app\/[\w-]+\/|capability\/)?[\w-]+\/[\w-]+$/.test(value)))) {
@@ -73,7 +81,8 @@ export function readDevice(id, sources) {
   }
 
   const androidBuild = record.platform === 'android' ? ['android', 'control', 'shell', 'abis', 'defaults'] : []
-  if (source === 'devices' && Object.keys(record).some(key => !deviceFields.has(key) && !androidBuild.includes(key))) {
+  const boardInstall = record.platform === 'esp32' ? ['install'] : []
+  if (source === 'devices' && Object.keys(record).some(key => !deviceFields.has(key) && ![...androidBuild, ...boardInstall].includes(key))) {
     throw new Error('Unknown device field')
   }
   const scale = source === 'scales'
@@ -136,6 +145,8 @@ export function readDevice(id, sources) {
       device.shell = { versionCode, versionName }
     }
   }
+  // How this one board is installed. Read by __platforms/esp32/tools/install.mjs, never part of a build.
+  if (platform === 'esp32' && record.install !== undefined) boardInstallation(record.install)
   device.buildable = Boolean(device.profiles.length || device.include.length)
   // Private composition can recover the complete record without spreading it
   // into public output. Inspection must still allowlist effective settings.

@@ -97,6 +97,11 @@ for identical inputs (bump `RENDERER_VERSION` to force a refresh).
 
 ## Build & flash
 
+Use the panel's build file: `data/household/esp32/<id>.yml`, from the
+[template](../../devices/_example.yml). Its top lists the exact install and update steps.
+The direct PlatformIO steps below are for bench work. They put the private values inside
+the program, so never share that image.
+
 ```bash
 cd firmware
 
@@ -115,19 +120,15 @@ pio device monitor -b 115200
 ### Updates over Wi-Fi
 
 A panel sleeps almost all the time, so it cannot be reached whenever you like. The
-server opens a short window instead:
+server opens a short window instead: with `provisioning.update_window_sec: 300` in the
+panel's yaml, `/config` carries `update_window` and the panel stays awake that long
+(never over 300 s) after each wake. Take the setting out afterwards, since it drains the
+battery. Below 3.5 V the panel skips the window. A failed transfer leaves the current
+program in place.
 
-1. `provisioning.ota_password` must be set in the panel's yaml, and the panel flashed
-   **once over USB** with it. Without a password, wireless updates are left out.
-2. Set `provisioning.update_window_sec: 300`. `/config` then carries `update_window`,
-   and the panel stays awake that long (never over 300 s) after each wake.
-3. Run `node tools/flash.mjs <yaml> --ota` with the same `DAYSIDE_EINK_KEY_FILE`. It
-   keeps trying until the panel wakes; press a panel button to wake it at once.
-4. **Remove `update_window_sec` afterwards.** Left on, it drains the battery.
-
-Below 3.5 V the panel skips the window. A failed transfer leaves the current program
-in place. `backend.host` is burned in: use the server's own address, since a name that
-needs outside DNS stops working when the internet does.
+`provisioning.ota_password` must be stored on the panel first, by a USB install.
+`backend.host` is stored then too: use the server's own address, since a name that needs
+outside DNS stops working when the internet does.
 
 Requires PlatformIO and the CH34x USB-serial driver (the panel enumerates as
 `/dev/cu.wchusbserial*`).
