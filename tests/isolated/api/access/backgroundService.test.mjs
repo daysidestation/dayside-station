@@ -16,6 +16,7 @@ import { createTriggerRouter } from '../../../../__capabilities/device-dispatch/
 import { serviceAccess } from '#api/middleware/serviceAccess.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createServiceKeys, main } from '../../../../tools/cli/service-key.cli.mjs';
+import { rootRefusal } from '../../../../tools/cli/_dataOwner.mjs';
 
 const ran = vi.fn();
 const triggerDispatchService = {
@@ -195,4 +196,11 @@ it('writes a key to a new private file and never prints it', async () => {
   await expect(main(['issue', 'playback-hub', '--out', out + '2'], { keys, output })).rejects.toThrow('already has a key');
   expect(existsSync(out + '2')).toBe(false);
   await expect(main(['issue', 'unknown', '--out', out + '3'], { keys, output })).rejects.toThrow('Unknown service');
+});
+
+it('refuses to run as root when the data belongs to the server\'s own user', () => {
+  const ask = (uid, owner) => rootRefusal('/data', 'tools/cli/service-key.cli.mjs', { uid, ownerOf: () => owner });
+  expect(ask(0, 1000)).toContain('docker exec -u node dayside-station node tools/cli/service-key.cli.mjs');
+  expect(ask(0, 0)).toBeNull();
+  expect(ask(1000, 1000)).toBeNull();
 });

@@ -23,8 +23,10 @@ in its own household.
 
 ## Give a service its key
 
-Run this where the server runs. It works before enforcement is on, so every service
-can be ready first.
+Run this where the server runs, as the user the server runs as. In Docker, put
+`docker exec -u node dayside-station` in front. The command refuses to run as root, because
+the server could not read the records it made. It works before enforcement is on, so every
+service can be ready first.
 
 ```sh
 node tools/cli/service-key.cli.mjs list
@@ -67,6 +69,11 @@ After `replace`, the old key works for five more minutes. After `revoke`, the ne
 request with that key is refused, and `issue` can make a new one.
 
 ## Check it
+
+Before enforcement, every key gets the same answer as no key, so a 200 proves nothing. With
+warning mode on, use the key to read something its service is not listed for, such as
+`GET /api/v1/home/weather`. A working key leaves the warning `not_on_the_service_list` with the
+service's name. A key the station does not know leaves `nobody signed in`.
 
 While [warning mode](warning-mode.md) is on, a call with a working key is judged by the
 service's list. `iam.warning.would_refuse` with the reason `not_on_the_service_list`
