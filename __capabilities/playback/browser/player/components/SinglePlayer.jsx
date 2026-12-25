@@ -25,6 +25,10 @@ import { withExplicitStart, withSegmentStream } from '../renderers/dashStreamUrl
 /** useVideoIntro arguments that ask for no intro. */
 const NO_INTRO_ARGS = Object.freeze({ media: null, isPlex: false });
 const PLEX_ID = /^plex:\d+$/;
+/** Asking again for an item's details while the server is unreachable: 2 s, 4 s, 6 s … 10 s apart, for ten minutes. */
+const INFO_RETRY_MIN_MS = 2_000;
+const INFO_RETRY_STEP_MAX_MS = 10_000;
+const INFO_RETRY_MAX_MS = 10 * 60_000;
 
 /**
  * Single player component that handles different media types
@@ -533,8 +537,22 @@ export function SinglePlayer(props = {}) {
   const { reload: fetchVideoInfo } = useRefreshableRead(readVideoInfo);
   useEffect(() => {
     // The descriptor transport logs genuine request failures. The initial read
-    // has no caller awaiting its rejection.
-    void fetchVideoInfo().catch(() => {});
+    // has no caller awaiting its rejection, and with no media element yet the
+    // recovery ladder has nothing to watch. So while the server is unreachable
+    // (a restart), ask again here, or the screen stays black after it returns.
+    const startedAt = Date.now();
+    let timer = null;
+    let attempt = 0;
+    let retired = false;
+    const ask = () => fetchVideoInfo().then(() => {
+      if (attempt && !retired) playbackLog('media-info-recovered', { attempts: attempt, waitedMs: Date.now() - startedAt }, { level: 'info' });
+    }, (error) => {
+      if (retired || !error?.transient || Date.now() - startedAt >= INFO_RETRY_MAX_MS) return;
+      attempt += 1;
+      timer = setTimeout(ask, Math.min(INFO_RETRY_MIN_MS * attempt, INFO_RETRY_STEP_MAX_MS));
+    });
+    void ask();
+    return () => { retired = true; clearTimeout(timer); };
   }, [fetchVideoInfo]);
 
   useEffect(() => {
