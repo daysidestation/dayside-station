@@ -1,4 +1,4 @@
-/** The party games' sounds, played by the demo's music box from content/games/sounds.yml. */
+/** The sounds of the party games and the gym, played by the demo's music box from content/{games,fitness}/sounds.yml. */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,8 +7,11 @@ import { makeRandom } from './random.mjs';
 import { parseTune, renderTune, toWav } from './tones.mjs';
 
 const RATE = 22050;
-export const SOUNDS = Object.entries(readContent('games/sounds')).flatMap(([pack, sounds]) => Object.entries(sounds)
-  .map(([cue, sound]) => ({ file: `games/party-games/${pack}/${cue}.mp3`, ...sound })));
+export const SOUNDS = [
+  ...Object.entries(readContent('games/sounds')).flatMap(([pack, sounds]) => Object.entries(sounds)
+    .map(([cue, sound]) => ({ file: `games/party-games/${pack}/${cue}.mp3`, ...sound }))),
+  ...Object.entries(readContent('fitness/sounds')).map(([name, sound]) => ({ file: `${name}.mp3`, ...sound })),
+];
 
 /** Dice in a cup: knocks that come further apart as they settle. */
 function renderRattle(seconds) {

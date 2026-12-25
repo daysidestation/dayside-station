@@ -16,6 +16,7 @@ import { shiftDate } from '../../../tools/config/demo/random.mjs';
 import { computeMomentum } from '../../../__app_modules/wellness/fitness/browser/widgets/FitnessMomentum/momentum.js';
 import { resolveSessionTitle } from '../../../__app_modules/wellness/fitness/browser/widgets/FitnessSessionsWidget/sessionDisplay.js';
 import { getModuleManifest } from '../../../__app_modules/wellness/fitness/browser/index.js';
+import { EQUIPMENT, EQUIPMENT_PICTURES, drawGym } from '../../../tools/config/demo/equipmentPictures.mjs';
 import { PICTURES, POSES, drawExercises } from '../../../tools/config/demo/exercisePictures.mjs';
 import { YamlExerciseLibraryRepository } from '../../../__capabilities/exercise-catalog/server/adapters/YamlExerciseLibraryRepository.mjs';
 import { SkylineGliderCourseCatalog } from '../../../__app_modules/wellness/fitness/server/adapters/SkylineGliderCourseCatalog.mjs';
@@ -293,6 +294,19 @@ describe('exercise pictures', () => {
     const pictures = fs.readdirSync(path.join(mediaDir, PICTURES)).map((name) => fs.readFileSync(path.join(mediaDir, PICTURES, name)).toString('base64'));
     expect(new Set(pictures).size).toBe(Object.keys(POSES).length);
     expect(drawExercises({ mediaDir: undefined })).toBe(0);
+  });
+});
+
+describe('equipment pictures', () => {
+  it('are there for everything in the gym, once, and leave a picture somebody chose', () => {
+    const mediaDir = path.join(work, 'equipment-pictures');
+    fs.mkdirSync(path.join(mediaDir, EQUIPMENT_PICTURES), { recursive: true });
+    fs.writeFileSync(path.join(mediaDir, EQUIPMENT_PICTURES, 'low_step.png'), 'chosen');
+    const { equipment } = parse(fs.readFileSync(path.resolve('__docs/configuration/demo/data/household/fitness/config.example.yml'), 'utf8'));
+    expect(Object.keys(EQUIPMENT).sort()).toEqual([...equipment.map(({ id }) => id), 'equipment'].sort());
+    expect(drawGym({ mediaDir })).toBe(Object.keys(EQUIPMENT).length - 1);
+    expect(drawGym({ mediaDir })).toBe(0);
+    expect(fs.readFileSync(path.join(mediaDir, EQUIPMENT_PICTURES, 'low_step.png'), 'utf8')).toBe('chosen');
   });
 });
 
