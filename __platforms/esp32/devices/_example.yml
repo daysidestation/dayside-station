@@ -1,0 +1,29 @@
+# Template for a board's build file: a 13.3" colour e-paper panel.
+#
+# One file per board. It says what the board is, which platform code and features go on it,
+# and how to install it. The tools read this same file, so the steps below are the real ones.
+#
+# Real files describe one household, so they are not kept in this repo. They live in
+# $DAYSIDE_BASE_PATH/data/household/esp32/<id>.yml. Copy this file there and rename it: the
+# file name must equal `id`. Files starting with "_" are not built.
+#
+# From the repository root, with DEVICES set to that folder and OUT to a private folder:
+#
+#   Check     node tools/cli/device.cli.mjs validate example --devices "$DEVICES"
+#   Install   node __platforms/esp32/tools/install.mjs example --devices "$DEVICES" --out "$OUT" --usb /dev/cu.<port>
+#             First time, or when a private value changed. Plug the board in and wake it.
+#   Update    node __platforms/esp32/tools/install.mjs example --devices "$DEVICES" --out "$OUT" --wifi
+#             Set provisioning.update_window_sec: 300 in the `values` file first, press a
+#             button on the panel to wake it, and take the setting out again afterwards.
+#
+schema: 1
+id: example                       # also its name on the network: example.local
+platform: esp32                   # __platforms/esp32/README.md
+board: seeed_xiao_esp32s3         # pins and libraries: __platforms/esp32/boards/recipes.mjs
+variant: e1004                    # e1004 is 13.3" colour, e1003 is 10.3" grey
+profiles:
+  - screens/eink                  # __app_modules/household/screens/device-profiles/esp32/eink.yml
+install:
+  mac: "02:00:00:00:00:01"        # the installer refuses any other board
+  values: ../screens/example.yml  # private: Wi-Fi, update password, station address, what it shows
+  key: eink-panels                # the service key: ~/.config/dayside/keys/eink-panels.key

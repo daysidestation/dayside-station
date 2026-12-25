@@ -91,7 +91,7 @@ The loopback command verifies a pinned version before it is advertised and repor
 
 ## Authorize one destination
 
-The release operator uses `canPublishRelease(release, approval, policy)` and `publishApprovedRelease(release, approval, policy, destination)` from `tools/scripts/starter-library/release-approval.mjs`. No storage account, transport or credentials are configured by this library.
+The release operator uses `canPublishRelease(release, approval, policy)` and `publishApprovedRelease(release, approval, policy, destination)` from `tools/scripts/starter-library/release-approval.mjs`. No storage account or credentials are configured by this library. An adapter for Cloudflare R2 is described [below](#a-private-r2-bucket-behind-a-worker).
 
 - Record all nine native reader actions and credits in clean browser profiles with the origin disconnected after both the install and the selective update. Confirm zero external HTTP or WebSocket requests and page errors. Show that a distinct held proposal with missing review is absent from search and catalog while an eligible title is visible in both. Save the film withdrawal result, both artwork links, current and older episode links after a caption withdrawal, proof of playback for the remaining episode and the status of every book page, cover, manifest and play link in the current and older pinned catalog. A withdrawn artwork must leave another approved work available. Match each reader run to its signed catalog and verify personal files and progress are preserved.
 - Obtain a fresh operator decision for the exact canonical origin with a trailing slash, catalog version, manifest digest, review sequence, territory and SHA-256 of the canonical evidence JSON. The default territory is `WORLDWIDE`. Use `rehearse` with numeric HTTP loopback or `publish` with an explicitly approved HTTPS destination and worldwide clearance.
@@ -99,6 +99,27 @@ The release operator uses `canPublishRelease(release, approval, policy)` and `pu
 - Configure the destination adapter for the approved origin. Its `read(key)` returns committed bytes or null. Its `beginStage(identity)` opens a private stage with `putIfAbsent(key, bytes)`, `read(key)`, `commit(...)` and `discard()`. Stage objects must be inaccessible by their eventual public keys throughout transfer. The publisher verifies the staged bytes and writes the inventory to the stage last.
 - The stage's `commit({ expectedReviewBundle, expectedPointer, pointer, expectedFiles })` compares the exact current signed review and previous pointer, then verifies the complete staged set against the approved byte lengths and SHA-256 values and preserves existing immutable keys. The origin must serialize these checks and visibility of the complete object set and signed pointer with review advancement and other publications. Return `true` after commit or `false` only if no changes took effect. Raise an error if the acknowledgement is lost. `discard()` removes only the private stage. Expire abandoned private stages. Configure and exercise this transaction at the target origin before authorizing a public transfer.
 - The independent reader authenticates `current.json` with the catalog public key and matches its origin, version, manifest digest and review sequence to the authorized release and current signed review. It checks the same pointer again after the offline exercise. The reader verifies the inventory and downloads the selected packs and dependencies directly from the approved reader URL. It starts with empty station directories and uses credential-free requests with redirects disabled. The verifier restarts the same installation with artifact and review fetching blocked. The trusted `exerciseOffline({ identity, runtime, installedLibrary, dataRoot, mediaRoot })` callback runs the nine native reader actions and checks their credit surfaces in a fresh browser profile served from this station. Block and count off-station HTTP and WebSocket attempts. Return the supplied identity and nine `readers` rows with `category`, `itemId`, `passed` and `credits` (`assetId`, `editionId`, `sha256`), plus `externalRequests` and `pageErrors`. The verifier checks the readback ID, catalog identity and installed credits and records the result under `offlineUse`. Keep the callback, profiles and evidence independent of the uploader and its credentials.
+
+## A private R2 bucket behind a Worker
+
+The files can live in an R2 bucket that is never public. The [download Worker](../../__capabilities/starter-library/services/download/Downloads.mjs) is the only way in.
+
+| In the bucket | What it is |
+| --- | --- |
+| `blobs/<sha256>` | One file, stored once under its own digest. Nobody can ask for it by this name |
+| `index.json` | The public names with the digest and size of each, the signed pointer, and the latest review |
+
+The Worker answers only for a name in the index. Replacing the index publishes the files and the pointer together. The replacement names the index it was compared with, so of two publishers one wins and the other changes nothing.
+
+`createR2Destination({ origin, store, reviewPublicKey })` in `tools/scripts/starter-library/r2-destination.mjs` is the destination for `publishApprovedRelease`. Its `store` comes from `createR2Store` in `r2-store.mjs`, with an R2 key that can write to this bucket only. Before the first release, and at every later withdrawal, call `advanceReview(bundle)` with the signed review. The Worker stops sending withdrawn media within 30 seconds. Use the destination's `readCurrentReview` in the policy.
+
+**What it can cost.** One request reads the bucket at most twice. Keep the account on the free Workers plan: past its daily number of requests Cloudflare answers with an error until midnight UTC, so the reads stay inside R2's free allowance. On a paid plan nothing stops them, and you must set a spending limit first. One address may send 600 requests a minute at each Cloudflare location. Refused requests still count towards the day, so a determined person can use the day up. Stations that have the library are not affected.
+
+`wrangler.toml` beside the Worker has no route on purpose. Add the approved address only after the owner has approved it. Give the route the fail mode "closed".
+
+```sh
+npm run test:file -- tests/isolated/composition/starter-library/r2-destination.test.mjs
+```
 
 ## Interpret the result
 
