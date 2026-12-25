@@ -61,6 +61,14 @@ it('has a row for every topic the code sends or listens to by name', () => {
   expect([...missing].join("\n")).toBe("");
 });
 
+it('has a row for every relay, by the name its firmware sends', () => {
+  const files = execFileSync('git', ['ls-files', '-z', '--', '__app_modules', '__platforms/esp32'], { encoding: 'utf8', maxBuffer: 1e8 })
+    .split('\0').filter(file => /\/esp32\/.*\.(h|cpp|ino)$/.test(file) && !/\/tests?\//.test(file));
+  const names = new Set(files.flatMap(file => [...readFileSync(file, 'utf8').matchAll(/(?:\["source"\]\s*=|RELAY_SOURCE\s*=?)\s*"([\w-]+)"/g)].map(([, name]) => name)));
+  expect(names.size).toBeGreaterThan(4);
+  expect([...names].filter(name => !LIVE_SOURCES[name])).toEqual([]);
+});
+
 it('lets a screen send only about itself, and act only where it may', () => {
   const gym = { screen: { id: 'gym', areas: ['fitness', 'media'], acts: ['fitness'] } };
   const yes = [{ topic: 'device-state', deviceId: 'gym' }, { topic: 'homeline:gym' }, { topic: 'logging' }, { topic: 'bt.scan.request' },
