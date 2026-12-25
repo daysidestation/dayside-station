@@ -11,6 +11,12 @@ export function moveIdentity(snapshot) {
   return { sourceOwnerId: holder.ownerInstanceId, sourceRevision: holder.playbackRevision };
 }
 
+/** Whether background music has another song to step to. It has no queue, and goes round its songs. */
+export function hasOtherSongs(snapshot) {
+  const { sound, playbackOwner } = snapshot?.meta ?? {};
+  return !playbackOwner && sound?.upcoming?.length > 1;
+}
+
 /** The session as its destination plays it: background music becomes an ordinary queue that starts at this song. */
 export function movedSession(snapshot) {
   const { sound, background, ...meta } = snapshot?.meta ?? {};
