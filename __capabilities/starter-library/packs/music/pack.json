@@ -36,10 +36,10 @@
             "attribution": "Under the Wave off Kanagawa (Kanagawa oki nami ura), also known as The Great Wave, from the series Thirty-six Views of Mount Fuji (Fugaku sanjūrokkei) · Katsushika Hokusai · ca. 1830–32 · The Metropolitan Museum of Art · H. O. Havemeyer Collection, Bequest of Mrs. H. O. Havemeyer, 1929 · JP1847",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "PUBLIC-DOMAIN",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               "historic work identified by object 45434",
@@ -63,7 +63,9 @@
             "notes": "The museum flags this exact object as public domain. Its Open Access policy covers the digital image and basic collection data. Keep the original file and use factual label fields only. The museum does not endorse the selection.",
             "modified": false,
             "changes": "Original file unchanged.",
-            "reuse": "Original museum reproduction displayed as collection art. No change to the image."
+            "reuse": "Original museum reproduction displayed as collection art. No change to the image.",
+            "sourceUri": "https://www.metmuseum.org/art/collection/search/45434",
+            "publicDomainBasis": "The artist died in 1849. The Metropolitan Museum of Art marks the work and this picture as public domain."
           }
         }
       ]
@@ -104,10 +106,10 @@
             "attribution": "\"Carefree\" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "CC-BY-4.0",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               {
@@ -150,7 +152,8 @@
             "notes": "Original MP3 linked from the composer’s own ISRC catalogue. Preserve the title, creator, source and licensing link. No additional remixes or cover included.",
             "modified": false,
             "changes": "Original file unchanged.",
-            "isrc": "USUAN1400037"
+            "isrc": "USUAN1400037",
+            "sourceUri": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400037"
           }
         },
         {
@@ -171,10 +174,10 @@
             "attribution": "\"Carefree\" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "CC-BY-4.0",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               {
@@ -207,7 +210,8 @@
             ],
             "notes": "Original MP3 linked from the composer’s own ISRC catalogue. Preserve the title, creator, source and licensing link. No additional remixes or cover included.",
             "modified": false,
-            "changes": "Factual credit record for the composition. It holds no music."
+            "changes": "Factual credit record for the composition. It holds no music.",
+            "sourceUri": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400037"
           }
         }
       ]
@@ -248,10 +252,10 @@
             "attribution": "\"Monkeys Spinning Monkeys\" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "CC-BY-4.0",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               {
@@ -294,7 +298,8 @@
             "notes": "Original MP3 linked from the composer’s own ISRC catalogue. Preserve the title, creator, source and licensing link. No additional remixes or cover included.",
             "modified": false,
             "changes": "Original file unchanged.",
-            "isrc": "USUAN1400011"
+            "isrc": "USUAN1400011",
+            "sourceUri": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400011"
           }
         },
         {
@@ -315,10 +320,10 @@
             "attribution": "\"Monkeys Spinning Monkeys\" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "CC-BY-4.0",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               {
@@ -351,7 +356,8 @@
             ],
             "notes": "Original MP3 linked from the composer’s own ISRC catalogue. Preserve the title, creator, source and licensing link. No additional remixes or cover included.",
             "modified": false,
-            "changes": "Factual credit record for the composition. It holds no music."
+            "changes": "Factual credit record for the composition. It holds no music.",
+            "sourceUri": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400011"
           }
         }
       ]

@@ -1,3 +1,4 @@
+import { rightsNotes } from '../../../../tools/scripts/starter-library/staging-set.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
@@ -73,8 +74,8 @@ it('pins every pack file kept in the repository by its exact size and digest', (
 it('proposes a credit line for every file, so that no reader opens without one', () => {
   for (const packId of readdirSync(root)) {
     const pack = JSON.parse(readFileSync(new URL(packId + '/pack.json', root)));
-    for (const { id, reviewCandidate } of pack.items.flatMap(item => item.assets)) {
-      expect(reviewCandidate.attribution?.trim(), packId + ' ' + id).toBeTruthy();
+    for (const asset of pack.items.flatMap(item => item.assets)) {
+      expect(rightsNotes(pack, asset).attribution?.trim(), packId + ' ' + asset.id).toBeTruthy();
     }
   }
 });

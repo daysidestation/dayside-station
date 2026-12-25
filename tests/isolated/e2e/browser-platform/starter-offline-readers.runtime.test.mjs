@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
-import { canPublishRelease } from '../../../../tools/scripts/starter-library/release-approval.mjs';
+import { canPublishRelease, isRehearsal } from '../../../../tools/scripts/starter-library/release-approval.mjs';
 import { encodeCanonicalJson } from '../../../../__capabilities/starter-library/server/adapters/CatalogSignature.mjs';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createOfflineLibrary } from '../../../_fixtures/starter-library/offlineCatalog.mjs';
+import { createOfflineLibrary, openSignedLibrary } from '../../../_fixtures/starter-library/offlineCatalog.mjs';
 import { createOfflineStation } from '../../../_lib/starter-library/offlineOrigin.mjs';
 import { verifyInstalledLibrary } from '../../../_lib/starter-library/installMatrix.mjs';
 import { guardOfflineNetwork, openInstalledBrowser } from '../../../_lib/starter-library/browserStation.mjs';
@@ -15,15 +15,25 @@ import { realFilesFolder } from '../../../_fixtures/starter-library/realPacks.mj
 // STARTER_LIBRARY_REAL_FILES rehearses the proposed packs with their real files, and
 // STARTER_LIBRARY_EVIDENCE_DIRECTORY keeps a picture of each reader and of its credits.
 const pictures = process.env.STARTER_LIBRARY_EVIDENCE_DIRECTORY || null;
+// STARTER_LIBRARY_SIGNED_RELEASE checks a staging set that was signed elsewhere. Only that
+// run reports "reviewed-staging". The public keys arrive apart from the set.
+const signedRelease = process.env.STARTER_LIBRARY_SIGNED_RELEASE || null;
+
+async function openSigned() {
+  const key = name => readFile(process.env[name], 'utf8');
+  return openSignedLibrary(signedRelease, {
+    catalogPublicKey: await key('STARTER_LIBRARY_CATALOG_KEY'), reviewPublicKey: await key('STARTER_LIBRARY_REVIEW_KEY'),
+  });
+}
 
 test('installed activities open in their readers after the content origin is disconnected', async ({ browser }, report) => {
-  test.setTimeout(realFilesFolder ? 900_000 : 240_000);
+  test.setTimeout(realFilesFolder || signedRelease ? 900_000 : 240_000);
   const root = await mkdtemp(join(await realpath(tmpdir()), 'station-offline-readers-'));
   const origin = join(root, 'origin');
   const cycles = [];
   try {
     await mkdir(origin, { mode: 0o700 });
-    const catalog = await createOfflineLibrary(origin, { realFiles: realFilesFolder });
+    const catalog = signedRelease ? await openSigned() : await createOfflineLibrary(origin, { realFiles: realFilesFolder });
     const { expected } = catalog;
     const station = await createOfflineStation({ root, origin, trustRoot: catalog.trustRoot, expected });
     await test.step('rejects and counts off-station WebSockets', async () => {
@@ -61,7 +71,7 @@ test('installed activities open in their readers after the content origin is dis
               const itemId = await exerciseReader(category, page, expected, picture);
               await picture('reader');
               await opened.verifyCredits(category, page, itemId);
-              if (pictures) await page.locator('[data-asset-id]').first().scrollIntoViewIfNeeded();
+              if (pictures) await page.locator('[data-asset-ids]').first().scrollIntoViewIfNeeded();
               await picture('credits');
               seen.push(category);
             } catch (cause) {
@@ -72,6 +82,32 @@ test('installed activities open in their readers after the content origin is dis
             }
           });
         }
+        await test.step('second titles and shelves', async () => {
+          const shot = async (page, name) => {
+            if (pictures) await page.screenshot({ path: join(pictures, 'run-' + (cycles.length + 1) + '-' + name + '.png') });
+          };
+          for (const [category, item] of [['tv', 'starter:tv/s01/e02'], ['music', 'starter:music/track-02']]) {
+            const page = await opened.pageFor(category, { item });
+            const itemId = await exerciseReader(category, page, expected, name => shot(page, 'second-' + category + '-' + name));
+            await opened.verifyCredits(category, page, itemId ?? item);
+            await shot(page, 'second-' + category + '-credits');
+            await page.close();
+          }
+          const posters = kind => release.catalog.packs.flatMap(pack => pack.items).filter(entry => kind.includes(entry.kind))
+            .map(entry => entry.assets.find(asset => ['poster', 'episode-art'].includes(asset.role))?.sha256).filter(Boolean);
+          for (const [shelf, kinds] of [['everything', ['movie', 'show', 'series', 'season', 'episode']], ['show', ['season']], ['season', ['episode']]]) {
+            const page = await opened.pageFor('tv', { shelf });
+            for (const sha256 of posters(kinds)) {
+              const picture = page.locator('img[src*="' + sha256 + '"]').first();
+              await expect.poll(() => picture.evaluate(image => image.complete && image.naturalWidth), { timeout: 30_000 }).toBeGreaterThan(0);
+            }
+            // A museum picture is large. Wait for each one, so that a black tile means a fault.
+            await expect.poll(() => page.evaluate(() => [...document.images].every(image => image.complete && image.naturalWidth > 0)), { timeout: 30_000 }).toBe(true);
+            await page.evaluate(() => Promise.all([...document.images].map(image => image.decode())));
+            await shot(page, 'shelf-' + shelf);
+            await page.close();
+          }
+        });
         expect(opened.unexpectedRequests).toEqual([]);
         expect(opened.errors).toEqual([]);
         cycles.push(seen.sort());
@@ -86,7 +122,7 @@ test('installed activities open in their readers after the content origin is dis
     expect(proof.withdrawnUrlStatus).toBe(404);
     expect(proof.withdrawnEpisode).toEqual({ play: 404, current: 404, oldPin: 404, nextEpisode: 200 });
     expect(proof.progressCounts).toEqual({ before: 1, after: 1 });
-    // Only identifiers and observations from the synthetic station leave the test.
+    // Only identifiers and observations from the temporary station leave the test.
     const receipt = { ...proof, browser: { installed: cycles[0], afterUpdate: cycles[1], externalRequests: 0, pageErrors: 0 } };
     const { release, trustRoot } = catalog;
     expect(updateRelease?.manifestDigest).toBe(proof.updateManifestDigest);
@@ -100,8 +136,10 @@ test('installed activities open in their readers after the content origin is dis
     };
     expect(canPublishRelease(release, permission, policy)).toBe(true);
     const publicOrigin = 'https://media.example.invalid/';
-    expect(canPublishRelease(release, { ...permission, decision: 'publish', origin: publicOrigin },
-      { ...policy, origin: publicOrigin })).toBe(false);
+    if (!signedRelease || isRehearsal(JSON.parse(release.reviewBundle))) {
+      expect(canPublishRelease(release, { ...permission, decision: 'publish', origin: publicOrigin },
+        { ...policy, origin: publicOrigin })).toBe(false);
+    }
     await writeFile(report.outputPath('offline-browser.json'), JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -162,7 +200,7 @@ async function exerciseReader(category, page, expected, picture) {
     await expect(page.getByText(expected.lessonText)).toBeVisible();
     await page.getByText('Credits', { exact: true }).click();
     const [link, body] = await page.locator('.school-learning-reader__body').evaluate(node =>
-      [node.querySelector('[data-asset-id] a'), node].map(element => element && getComputedStyle(element).color));
+      [node.querySelector('[data-asset-ids] a'), node].map(element => element && getComputedStyle(element).color));
     if (link) expect(link).toBe(body);
     await page.getByText('Credits', { exact: true }).click();
     return;

@@ -40,10 +40,10 @@
             "attribution": "Big Buck Bunny. (c) copyright 2008, Blender Foundation / www.bigbuckbunny.org. Sunflower version changes by Janus B. Kristensen, 2013, bbb3d.renderfarming.net. Music by Jan Morgenstern. CC BY 3.0.",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "CC-BY-3.0",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               "the specified complete audiovisual cut including its embedded soundtrack",
@@ -63,7 +63,8 @@
                 "url": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm"
               }
             ],
-            "notes": "This file is a copy of the 2013 Sunflower version, which has its own credit. The film has no speech, so the first release has no caption file."
+            "notes": "This file is a copy of the 2013 Sunflower version, which has its own credit. The film has no speech, so the first release has no caption file.",
+            "sourceUri": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm"
           }
         },
         {
@@ -85,16 +86,16 @@
             "attribution": "Big Buck Bunny. (c) copyright 2008, Blender Foundation / www.bigbuckbunny.org. Sunflower version changes by Janus B. Kristensen, 2013, bbb3d.renderfarming.net. Music by Jan Morgenstern. CC BY 3.0.",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "CC-BY-3.0",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
-              "Big Buck Bunny \u00b7 6d6c5ab5862cadec8c61cdba8044526bff3350b715657c7c3a9e575c491769d0"
+              "Big Buck Bunny · 6d6c5ab5862cadec8c61cdba8044526bff3350b715657c7c3a9e575c491769d0"
             ],
             "modified": true,
-            "changes": "Single frame decoded to JPEG at the original dimensions. No text, crop or added artwork. JPEG written by ffmpeg with -q:v 2 (encoder tag Lavc63.24.100).",
+            "changes": "One frame of the film is used as its picture.",
             "sourceEditionId": "film-first-short-video-edition-1",
             "frameSeconds": 85,
             "evidence": [
@@ -107,7 +108,9 @@
               {
                 "url": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm"
               }
-            ]
+            ],
+            "sourceUri": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm",
+            "technicalNotes": "Single frame decoded to JPEG at the original dimensions. No text, crop or added artwork. JPEG written by ffmpeg with -q:v 2 (encoder tag Lavc63.24.100)."
           }
         }
       ]

@@ -238,7 +238,7 @@ it('keeps the exact proposed television pack ineligible pending review and grant
   expect(pack).toMatchObject({ id: 'television', version: '1', releaseStatus: 'pending-rights' });
   expect(pack.items.map(x => x.alias)).toEqual(['starter:tv/series', 'starter:tv/s01', 'starter:tv/s01/e01', 'starter:tv/s01/e02']);
   for (const asset of pack.items.flatMap(item => item.assets)) {
-    expect(asset.reviewCandidate).toMatchObject({ grantEvidence: null, releaseLicense: null });
+    expect(asset.reviewCandidate).toMatchObject({ grantEvidence: null, territories: ['WORLDWIDE'] });
     expect(asset.reviewCandidate.reviewStatus).toMatch(/^pending-/);
   }
   expect(() => indexStarterCatalog({ ...fixture.catalog, reviewSha256: '0'.repeat(64), packs: [pack] })).toThrow(/rights are pending/);

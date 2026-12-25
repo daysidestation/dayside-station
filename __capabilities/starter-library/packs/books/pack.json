@@ -62,12 +62,12 @@
             "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
             "statedSourceLicense": "PUBLIC-DOMAIN",
             "modified": true,
-            "changes": "Local ordered references for the full 28-page scan.",
+            "changes": "Lists the pages of the 1904 edition in order.",
             "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
             "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
+            "reviewStatus": "pending-signed-review",
             "parts": [
               "Printed English text and illustrations, including title leaf and credits",
               "Original front and back covers and endpapers",
@@ -75,7 +75,13 @@
               "New descriptions held for explicit rights grant"
             ],
             "translation": null,
-            "attribution": "Dayside Station contributors. Page order of the 1904 edition illustrated by L. Leslie Brooke."
+            "attribution": "Dayside Station contributors. Page order of the 1904 edition illustrated by L. Leslie Brooke.",
+            "territories": [
+              "WORLDWIDE"
+            ],
+            "sourceUri": "https://www.loc.gov/item/84181093/",
+            "creator": "Dayside Station contributors",
+            "technicalNotes": "Local ordered references for the full 28-page scan."
           }
         },
         {
@@ -92,18 +98,7 @@
           ],
           "reviewCandidate": {
             "kind": "cover",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
-            "page": 1,
-            "printRole": "cover",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "page": 1
           }
         },
         {
@@ -117,19 +112,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 1,
-            "printRole": "cover",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "cover"
           }
         },
         {
@@ -143,18 +127,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 1,
-            "printRole": "cover",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "cover"
           }
         },
         {
@@ -171,18 +145,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 2,
-            "printRole": "endpaper",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "endpaper"
           }
         },
         {
@@ -196,19 +160,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 2,
-            "printRole": "endpaper",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "endpaper"
           }
         },
         {
@@ -222,18 +175,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 2,
-            "printRole": "endpaper",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "endpaper"
           }
         },
         {
@@ -250,18 +193,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 3,
-            "printRole": "title",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "title"
           }
         },
         {
@@ -275,19 +208,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 3,
-            "printRole": "title",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "title"
           }
         },
         {
@@ -301,18 +223,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 3,
-            "printRole": "title",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "title"
           }
         },
         {
@@ -329,18 +241,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 4,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -354,19 +256,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 4,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -380,18 +271,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 4,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -407,18 +288,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 5,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -432,19 +303,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 5,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -460,18 +320,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 6,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -485,19 +335,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 6,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -514,18 +353,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 7,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -539,19 +368,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 7,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -565,18 +383,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 7,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -592,18 +400,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 8,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -617,19 +415,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 8,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -646,18 +433,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 9,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -671,19 +448,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 9,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -697,18 +463,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 9,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -725,18 +481,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 10,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -750,19 +496,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 10,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -776,18 +511,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 10,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -803,18 +528,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 11,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -828,19 +543,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 11,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -857,18 +561,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 12,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -882,19 +576,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 12,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -908,18 +591,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 12,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -936,18 +609,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 13,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -961,19 +624,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 13,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -987,18 +639,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 13,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1014,18 +656,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 14,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1039,19 +671,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 14,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -1067,18 +688,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 15,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1092,19 +703,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 15,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -1121,18 +721,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 16,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1146,19 +736,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 16,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -1172,18 +751,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 16,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1200,18 +769,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 17,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1225,19 +784,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 17,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -1251,18 +799,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 17,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1278,18 +816,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 18,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1303,19 +831,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 18,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -1332,18 +849,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 19,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1357,19 +864,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 19,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -1383,18 +879,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 19,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1411,18 +897,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 20,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1436,19 +912,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 20,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -1462,18 +927,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 20,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1489,18 +944,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 21,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1514,19 +959,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 21,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -1542,18 +976,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 22,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1567,19 +991,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 22,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -1596,18 +1009,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 23,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1621,19 +1024,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 23,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -1647,18 +1039,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 23,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1674,18 +1056,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 24,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1699,19 +1071,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 24,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -1728,18 +1089,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 25,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1753,19 +1104,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 25,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -1779,18 +1119,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 25,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1806,18 +1136,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 26,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "story"
           }
         },
         {
@@ -1831,19 +1151,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 26,
-            "printRole": "story",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "story"
           }
         },
         {
@@ -1859,18 +1168,8 @@
           ],
           "reviewCandidate": {
             "kind": "page",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 27,
-            "printRole": "endpaper",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "endpaper"
           }
         },
         {
@@ -1884,19 +1183,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 27,
-            "printRole": "endpaper",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "endpaper"
           }
         },
         {
@@ -1913,18 +1201,7 @@
           ],
           "reviewCandidate": {
             "kind": "cover",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
-            "page": 28,
-            "printRole": "cover",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "page": 28
           }
         },
         {
@@ -1938,19 +1215,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "description",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "New English visual description of the page, separate from the printed text.",
-            "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
             "page": 28,
-            "printRole": "cover",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke."
+            "printRole": "cover"
           }
         },
         {
@@ -1964,18 +1230,8 @@
           "children": [],
           "reviewCandidate": {
             "kind": "transcription",
-            "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
-            "statedSourceLicense": "PUBLIC-DOMAIN",
-            "modified": true,
-            "changes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
-            "projectAuthored": false,
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "reviewStatus": "pending-edition-review",
             "page": 28,
-            "printRole": "cover",
-            "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
-            "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division."
+            "printRole": "cover"
           }
         }
       ]
@@ -1987,7 +1243,7 @@
     "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division.",
     "creator": "Traditional story, illustrated by L. Leslie Brooke",
     "territories": [
-      "US"
+      "WORLDWIDE"
     ],
     "evidence": [
       {
@@ -2000,6 +1256,85 @@
         "url": "https://www.loc.gov/item/84181093/"
       }
     ],
-    "sourceEditionId": "frederick-warne-1904-84181093"
+    "sourceEditionId": "frederick-warne-1904-84181093",
+    "shared": {
+      "cover": {
+        "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
+        "statedSourceLicense": "PUBLIC-DOMAIN",
+        "modified": true,
+        "changes": "Scanned pages saved as pictures. Nothing was cut off.",
+        "projectAuthored": false,
+        "releaseLicense": "PUBLIC-DOMAIN",
+        "grantEvidence": null,
+        "reviewStatus": "pending-signed-review",
+        "printRole": "cover",
+        "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
+        "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division.",
+        "territories": [
+          "WORLDWIDE"
+        ],
+        "sourceUri": "https://www.loc.gov/item/84181093/",
+        "technicalNotes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
+        "publicDomainBasis": "Published in 1904. The illustrator died in 1940. The Library of Congress says the book is in the public domain and free to use and reuse.",
+        "creator": "L. Leslie Brooke"
+      },
+      "description": {
+        "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
+        "statedSourceLicense": "PUBLIC-DOMAIN",
+        "modified": true,
+        "changes": "New descriptions of the pictures.",
+        "projectAuthored": true,
+        "releaseLicense": "CC-BY-4.0",
+        "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
+        "contributor": "Dayside Station contributors",
+        "reviewStatus": "pending-signed-review",
+        "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
+        "attribution": "Dayside Station contributors. Describes the 1904 edition illustrated by L. Leslie Brooke.",
+        "territories": [
+          "WORLDWIDE"
+        ],
+        "sourceUri": "https://www.loc.gov/item/84181093/",
+        "creator": "Dayside Station contributors",
+        "technicalNotes": "New English visual description of the page, separate from the printed text."
+      },
+      "transcription": {
+        "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
+        "statedSourceLicense": "PUBLIC-DOMAIN",
+        "modified": true,
+        "changes": "The printed words were typed out, with spacing and punctuation corrected.",
+        "projectAuthored": false,
+        "releaseLicense": "PUBLIC-DOMAIN",
+        "grantEvidence": null,
+        "reviewStatus": "pending-signed-review",
+        "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
+        "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division.",
+        "territories": [
+          "WORLDWIDE"
+        ],
+        "sourceUri": "https://www.loc.gov/item/84181093/",
+        "technicalNotes": "Printed English text with corrected spacing and punctuation. No translation or personal notes.",
+        "publicDomainBasis": "Published in 1904. The illustrator died in 1940. The Library of Congress says the book is in the public domain and free to use and reuse.",
+        "creator": "L. Leslie Brooke"
+      },
+      "page": {
+        "source": "https://tile.loc.gov/storage-services/public/rbc/2003juv81093/2003juv81093.pdf",
+        "statedSourceLicense": "PUBLIC-DOMAIN",
+        "modified": true,
+        "changes": "Scanned pages saved as pictures. Nothing was cut off.",
+        "projectAuthored": false,
+        "releaseLicense": "PUBLIC-DOMAIN",
+        "grantEvidence": null,
+        "reviewStatus": "pending-signed-review",
+        "sourceScope": "The Library of Congress children’s collection record identifies the item as public domain. Printed English story, drawings and original covers. The transcription uses normalized punctuation and spacing. No translation.",
+        "attribution": "L. Leslie Brooke, illustrator. Frederick Warne & Co., 1904. Library of Congress, Rare Book and Special Collections Division.",
+        "territories": [
+          "WORLDWIDE"
+        ],
+        "sourceUri": "https://www.loc.gov/item/84181093/",
+        "technicalNotes": "pdftocairo 25.05.0 -scale-to 1440 -jpeg -jpegopt quality=89, unchanged page order and no crops.",
+        "publicDomainBasis": "Published in 1904. The illustrator died in 1940. The Library of Congress says the book is in the public domain and free to use and reuse.",
+        "creator": "L. Leslie Brooke"
+      }
+    }
   }
 }

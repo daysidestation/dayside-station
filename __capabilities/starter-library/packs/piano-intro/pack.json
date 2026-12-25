@@ -34,15 +34,20 @@
           "sha256": "600438f6aa8ff04607e61ccc6f14c8528513884f2acffed5491617cc2d11f8af",
           "reviewCandidate": {
             "kind": "lesson",
-            "source": "lesson/intro.json",
+            "source": "Made for the Dayside Station Starter Library",
             "projectAuthored": true,
-            "reviewStatus": "pending-rights",
-            "releaseLicense": null,
-            "grantEvidence": null,
+            "reviewStatus": "pending-signed-review",
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
             "sourceEditionId": "oercommons-lesson-120741",
             "modified": true,
             "changes": "Adapted for interactive practice with new exercises, illustrations and synthesized audio.",
-            "attribution": "Dayside Station contributors. Based on Introduction to Piano by Evan Roth, CC BY 4.0."
+            "attribution": "Dayside Station contributors. Based on Introduction to Piano by Evan Roth, CC BY 4.0.",
+            "territories": [
+              "WORLDWIDE"
+            ],
+            "sourceUri": null,
+            "creator": "Dayside Station contributors"
           }
         },
         {
@@ -57,13 +62,19 @@
           "reviewCandidate": {
             "kind": "source-credit",
             "projectAuthored": false,
-            "reviewStatus": "pending-source-verification",
+            "reviewStatus": "pending-signed-review",
             "source": "https://oercommons.org/courseware/lesson/120741/overview",
             "creator": "Evan Roth",
             "statedSourceLicense": "CC-BY-4.0",
             "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
             "evidence": null,
-            "attribution": "Introduction to Piano, Evan Roth, CC BY 4.0"
+            "attribution": "Introduction to Piano, Evan Roth, CC BY 4.0",
+            "territories": [
+              "WORLDWIDE"
+            ],
+            "sourceUri": "https://oercommons.org/courseware/lesson/120741/overview",
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": null
           }
         },
         {
@@ -77,12 +88,17 @@
           "sha256": "5de8c4482c7b028c83272148b7180649f57374fcbca6e10ee76a7ef222c7e176",
           "reviewCandidate": {
             "kind": "text",
-            "source": "lesson/exercises.json",
+            "source": "Made for the Dayside Station Starter Library",
             "projectAuthored": true,
-            "reviewStatus": "pending-rights",
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "attribution": "Dayside Station contributors"
+            "reviewStatus": "pending-signed-review",
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
+            "attribution": "Dayside Station contributors",
+            "territories": [
+              "WORLDWIDE"
+            ],
+            "sourceUri": null,
+            "creator": "Dayside Station contributors"
           }
         },
         {
@@ -96,12 +112,17 @@
           "sha256": "7fddfcca404661eae58597eff31e407a1bddbe069642a08796c72ba2fa87ea22",
           "reviewCandidate": {
             "kind": "score",
-            "source": "lesson/staff-notes.json",
+            "source": "Made for the Dayside Station Starter Library",
             "projectAuthored": true,
-            "reviewStatus": "pending-rights",
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "attribution": "Dayside Station contributors"
+            "reviewStatus": "pending-signed-review",
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
+            "attribution": "Dayside Station contributors",
+            "territories": [
+              "WORLDWIDE"
+            ],
+            "sourceUri": null,
+            "creator": "Dayside Station contributors"
           }
         },
         {
@@ -115,12 +136,17 @@
           "sha256": "ae2baa0011a174dab3facb09926fcaecfc019c637489181e8739202baa2d1847",
           "reviewCandidate": {
             "kind": "image",
-            "source": "lesson/treble-clef.json",
+            "source": "Made for the Dayside Station Starter Library",
             "projectAuthored": true,
-            "reviewStatus": "pending-rights",
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "attribution": "Dayside Station contributors"
+            "reviewStatus": "pending-signed-review",
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
+            "attribution": "Dayside Station contributors",
+            "territories": [
+              "WORLDWIDE"
+            ],
+            "sourceUri": null,
+            "creator": "Dayside Station contributors"
           }
         },
         {
@@ -134,12 +160,17 @@
           "sha256": "8aeb43547110e7b3e0703fdb24d287cfe3c92d01fdd069f46a3e8af5d589af92",
           "reviewCandidate": {
             "kind": "sound-profile",
-            "source": "lesson/synthesis.json",
+            "source": "Made for the Dayside Station Starter Library",
             "projectAuthored": true,
-            "reviewStatus": "pending-rights",
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "attribution": "Dayside Station contributors"
+            "reviewStatus": "pending-signed-review",
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
+            "attribution": "Dayside Station contributors",
+            "territories": [
+              "WORLDWIDE"
+            ],
+            "sourceUri": null,
+            "creator": "Dayside Station contributors"
           }
         }
       ]

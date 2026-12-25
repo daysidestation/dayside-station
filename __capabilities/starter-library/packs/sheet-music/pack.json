@@ -37,15 +37,15 @@
             "attribution": "Mutopia-2009/01/06-1612, Steven McDougall. Score source: Bach-Gesellschaft, volume 43, 1894. MusicXML conversion by Dayside Station contributors.",
             "creator": "Bach family notebook. Edition maintained by Steven McDougall.",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "modified": true,
-            "changes": "Converted the specified LilyPond notation to two-staff MusicXML. All 165 sounding notes match the reference MIDI in pitch, length and start.",
+            "changes": "Turned into notation that the app can show. Every note was compared with the Mutopia edition.",
             "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
             "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
+            "reviewStatus": "pending-signed-review",
             "parts": [
               "original composition",
               "1894 printed edition",
@@ -57,7 +57,9 @@
               {
                 "url": "https://www.mutopiaproject.org/legal.html"
               }
-            ]
+            ],
+            "sourceUri": "https://www.mutopiaproject.org/ftp/BachJS/BWVAnh120/BWV-120/BWV-120.ly",
+            "technicalNotes": "Converted the specified LilyPond notation to two-staff MusicXML. All 165 sounding notes match the reference MIDI in pitch, length and start."
           }
         },
         {
@@ -78,17 +80,19 @@
             "attribution": "Mutopia-2009/01/06-1612, Steven McDougall. Score source: Bach-Gesellschaft, volume 43, 1894. Practice plan by Dayside Station contributors.",
             "creator": "Bach family notebook. Edition maintained by Steven McDougall.",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "modified": true,
-            "changes": "The pickup and opening four measures, as inclusive, zero-based positions. No changes to notes.",
+            "changes": "Adds a practice passage: the pickup and the first four bars.",
             "projectAuthored": true,
-            "releaseLicense": null,
-            "grantEvidence": null,
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
             "contributor": "Dayside Station contributors",
-            "reviewStatus": "pending-project-grant",
+            "reviewStatus": "pending-signed-review",
             "sourceEditionId": "first-minuet-xml-edition-2",
-            "scoreSha256": "91845efdd5f3ae995666edd4a40b1a1dac6e6578f0af5cba48d42de1db64bf86"
+            "scoreSha256": "91845efdd5f3ae995666edd4a40b1a1dac6e6578f0af5cba48d42de1db64bf86",
+            "sourceUri": "https://www.mutopiaproject.org/ftp/BachJS/BWVAnh120/BWV-120/BWV-120.ly",
+            "technicalNotes": "The pickup and opening four measures, as inclusive, zero-based positions. No changes to notes."
           }
         }
       ]

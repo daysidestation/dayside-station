@@ -34,12 +34,17 @@
           "sha256": "852ad6a73965febc9b9def775dca4397c534f50007f03e87f77818d3208b602c",
           "reviewCandidate": {
             "kind": "catalog",
-            "source": "lesson/catalog.json",
+            "source": "Made for the Dayside Station Starter Library",
             "projectAuthored": true,
-            "reviewStatus": "pending-rights",
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "attribution": "Dayside Station contributors"
+            "reviewStatus": "pending-signed-review",
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
+            "attribution": "Dayside Station contributors",
+            "territories": [
+              "WORLDWIDE"
+            ],
+            "sourceUri": null,
+            "creator": "Dayside Station contributors"
           }
         },
         {
@@ -53,12 +58,17 @@
           "sha256": "012774afbd37b61a1d51e872f2c0635506657f11a126c012a70281a7f80cef0e",
           "reviewCandidate": {
             "kind": "lesson",
-            "source": "lesson/notes.json",
+            "source": "Made for the Dayside Station Starter Library",
             "projectAuthored": true,
-            "reviewStatus": "pending-rights",
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "attribution": "Dayside Station contributors"
+            "reviewStatus": "pending-signed-review",
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
+            "attribution": "Dayside Station contributors",
+            "territories": [
+              "WORLDWIDE"
+            ],
+            "sourceUri": null,
+            "creator": "Dayside Station contributors"
           }
         },
         {
@@ -72,12 +82,17 @@
           "sha256": "349e5ef7b863438a8bb48101ea4c935b77e7caf05f7873a1ffc64314f3885c7b",
           "reviewCandidate": {
             "kind": "question",
-            "source": "lesson/question.json",
+            "source": "Made for the Dayside Station Starter Library",
             "projectAuthored": true,
-            "reviewStatus": "pending-rights",
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "attribution": "Dayside Station contributors"
+            "reviewStatus": "pending-signed-review",
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
+            "attribution": "Dayside Station contributors",
+            "territories": [
+              "WORLDWIDE"
+            ],
+            "sourceUri": null,
+            "creator": "Dayside Station contributors"
           }
         },
         {
@@ -91,12 +106,17 @@
           "sha256": "517b339f731cce02eb48845f0ed5301137e27b85effda8b9038db7f6acce1eaa",
           "reviewCandidate": {
             "kind": "answer-key",
-            "source": "lesson/answer.json",
+            "source": "Made for the Dayside Station Starter Library",
             "projectAuthored": true,
-            "reviewStatus": "pending-rights",
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "attribution": "Dayside Station contributors"
+            "reviewStatus": "pending-signed-review",
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
+            "attribution": "Dayside Station contributors",
+            "territories": [
+              "WORLDWIDE"
+            ],
+            "sourceUri": null,
+            "creator": "Dayside Station contributors"
           }
         },
         {
@@ -110,12 +130,17 @@
           "sha256": "014386921c6a62440907d43525bff291410fa5659fc52ab7de3e3e4763a4fd7b",
           "reviewCandidate": {
             "kind": "unit",
-            "source": "lesson/unit.json",
+            "source": "Made for the Dayside Station Starter Library",
             "projectAuthored": true,
-            "reviewStatus": "pending-rights",
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "attribution": "Dayside Station contributors"
+            "reviewStatus": "pending-signed-review",
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
+            "attribution": "Dayside Station contributors",
+            "territories": [
+              "WORLDWIDE"
+            ],
+            "sourceUri": null,
+            "creator": "Dayside Station contributors"
           }
         },
         {
@@ -129,14 +154,19 @@
           "sha256": "65e80965bae76714465e5f140d33881a1497fb115b09e12d13217ba1223a1bbc",
           "reviewCandidate": {
             "kind": "media",
-            "source": "lesson/count.webm",
+            "source": "Made for the Dayside Station Starter Library",
             "projectAuthored": true,
-            "reviewStatus": "pending-rights",
-            "releaseLicense": null,
-            "grantEvidence": null,
-            "changes": "Remade as a drawn, silent 22-second counting animation. It uses no outside pictures, font files or sound.",
+            "reviewStatus": "pending-signed-review",
+            "releaseLicense": "CC-BY-4.0",
+            "grantEvidence": "The owner granted this material under CC BY 4.0 on 2026-12-24, credited to \"Dayside Station contributors\".",
             "modified": false,
-            "attribution": "Dayside Station contributors"
+            "attribution": "Dayside Station contributors",
+            "territories": [
+              "WORLDWIDE"
+            ],
+            "sourceUri": null,
+            "creator": "Dayside Station contributors",
+            "technicalNotes": "Remade as a drawn, silent 22-second counting animation. It uses no outside pictures, font files or sound."
           }
         }
       ]

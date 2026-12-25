@@ -1,6 +1,8 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { packForRelease, rightsNotes } from '../../../tools/scripts/starter-library/staging-set.mjs';
+import { REHEARSAL_MARK } from '../../../tools/scripts/starter-library/release-approval.mjs';
 import { fixture } from './catalogFixture.mjs';
 
 // A rehearsal of the proposed packs with their real files.
@@ -13,11 +15,11 @@ import { fixture } from './catalogFixture.mjs';
 // memory and temporary folder of the test. The proposals in the repository stay pending.
 export const realFilesFolder = process.env.STARTER_LIBRARY_REAL_FILES || null;
 
-const rehearsal = 'REHEARSAL ONLY, made by a test. Nobody has reviewed or approved this file.';
+const rehearsal = REHEARSAL_MARK + ', made by a test. Nobody has reviewed or approved this file.';
 const proposals = new URL('../../../__capabilities/starter-library/packs/', import.meta.url);
 const proposed = ['films', 'television', 'music', 'artwork', 'books', 'sheet-music', 'school-math', 'piano-intro', 'fitness-foundations'];
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const license = candidate => candidate.projectAuthored ? 'CC-BY-4.0' : candidate.statedSourceLicense;
+const license = candidate => candidate.releaseLicense;
 
 export function rehearsalRecord(asset, candidate) {
   const type = license(candidate);
@@ -26,9 +28,9 @@ export function rehearsalRecord(asset, candidate) {
   return {
     assetId: asset.id, editionId: asset.editionId, sha256: asset.sha256,
     creator: candidate.creator ?? null, title: null, attributionParties: [], notices: [], previousChanges: [],
-    source: candidate.source, sourceUri: null, attribution: candidate.attribution,
+    source: candidate.source, sourceUri: candidate.sourceUri ?? null, attribution: candidate.attribution,
     license: type, licenseUrl: cc ? 'https://creativecommons.org/' + cc : null,
-    ...(type === 'PUBLIC-DOMAIN' ? { publicDomainBasis: rehearsal } : {}),
+    ...(type === 'PUBLIC-DOMAIN' ? { publicDomainBasis: candidate.publicDomainBasis } : {}),
     territories: ['WORLDWIDE'], modified: Boolean(candidate.modified), changes: candidate.modified ? candidate.changes : null,
     modifications: grant, redistribution: grant, recordedUse: grant,
     projectAuthored: Boolean(candidate.projectAuthored), grantEvidence: candidate.projectAuthored ? rehearsal : '',
@@ -38,25 +40,21 @@ export function rehearsalRecord(asset, candidate) {
 
 export async function readRealPacks(folder, names = proposed) {
   return Promise.all(names.map(async name => {
-    const { releaseStatus, reviewCandidate, ...proposal } = JSON.parse(await readFile(new URL(name + '/pack.json', proposals)));
-    if (releaseStatus !== 'pending-rights') throw new Error(name + ' is not a pending proposal');
+    const proposal = JSON.parse(await readFile(new URL(name + '/pack.json', proposals)));
+    if (proposal.releaseStatus !== 'pending-rights') throw new Error(name + ' is not a pending proposal');
     const files = new Map();
     const records = [];
-    const items = [];
     for (const item of proposal.items) {
-      const assets = [];
-      for (const { reviewCandidate: candidate, ...asset } of item.assets) {
+      for (const asset of item.assets) {
         const body = await readFile(join(folder, 'packs', proposal.id, asset.path));
         if (body.length !== asset.bytes || sha256(body) !== asset.sha256) {
           throw new Error(name + '/' + asset.path + ' is not the proposed file');
         }
         files.set(asset.path, body);
-        records.push(rehearsalRecord(asset, candidate));
-        assets.push(asset);
+        records.push(rehearsalRecord(asset, rightsNotes(proposal, asset)));
       }
-      items.push({ ...item, assets });
     }
-    return { pack: { ...proposal, items }, files, records };
+    return { pack: packForRelease(proposal), files, records };
   }));
 }
 

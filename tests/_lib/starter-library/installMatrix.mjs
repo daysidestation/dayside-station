@@ -216,7 +216,7 @@ export async function verifyInstalledLibrary(catalog, station, { exercise } = {}
   const currentArtwork = await updatedHttp.get(reopened.first.imageUrl).expect(404);
   const stale = await station.restart(1);
   const staleReview = await stale.runtime.reviewUpdates.importReviewBundle(release.reviewBundle);
-  assert.deepEqual(staleReview, { accepted: false, sequence: 3, reason: 'stale_sequence' });
+  assert.deepEqual(staleReview, { accepted: false, sequence: JSON.parse(policy).sequence, reason: 'stale_sequence' });
   const http = request(readerApplication(stale));
   assert.ok(!(await discovery(http, expected.episodeSearch)).includes(held.itemId));
   assert.ok(!stale.runtime.starterLibrary.readCatalog().packs.some(pack =>
@@ -246,10 +246,7 @@ export async function verifyInstalledLibrary(catalog, station, { exercise } = {}
   const state = await unchanged();
   assert.equal(station.unexpectedRequests.length, 0);
   return {
-    source: 'synthetic',
-    scope: catalog.rehearsal
-      ? 'Rehearsal with the proposed files under made-up reviews. No release approval or household information.'
-      : 'Synthetic local installation. No release approval or household information.',
+    source: catalog.source, scope: catalog.scope,
     manifestDigest: release.manifestDigest, updateManifestDigest: updated.release.manifestDigest,
     readers: rows, afterUpdate, ...state, withdrawnUrlStatus, withdrawnEpisode, withdrawnArtwork, withdrawnBook,
     heldProposal: held, heldTitleVisible: held.search, staleReview,

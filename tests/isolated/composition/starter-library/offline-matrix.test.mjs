@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { encodeCanonicalJson } from '../../../../__capabilities/starter-library/server/adapters/CatalogSignature.mjs';
 import { indexStarterCatalog } from '../../../../__capabilities/starter-library/server/domain/StarterCatalog.mjs';
 import { publishToLocalOrigin } from '../../../../tools/scripts/starter-library/build-release.mjs';
+import { rightsNotes } from '../../../../tools/scripts/starter-library/staging-set.mjs';
 import { createOfflineLibrary } from '../../../_fixtures/starter-library/offlineCatalog.mjs';
 import { realFilesFolder } from '../../../_fixtures/starter-library/realPacks.mjs';
 import request from '../../../_lib/memory-http/request.mjs';
@@ -74,13 +75,17 @@ it('can encode the proposed reader metadata without signing any pending editions
     if (!entry.isDirectory()) continue;
     const bytes = await readFile(new URL(entry.name + '/pack.json', rootUrl));
     if (entry.name === 'books') {
-      const { reviewCandidate, items } = JSON.parse(bytes);
-      expect(reviewCandidate.territories).toEqual(['US']);
+      const pack = JSON.parse(bytes);
+      const { reviewCandidate, items } = pack;
+      expect(reviewCandidate.territories).toEqual(['WORLDWIDE']);
       expect(reviewCandidate.sourceSha256).toMatch(/^[0-9a-f]{64}$/);
       expect(reviewCandidate.evidence.length).toBeGreaterThan(0);
       for (const asset of items[0].assets) {
-        expect(asset.reviewCandidate).toMatchObject({ grantEvidence: null, releaseLicense: null });
-        expect(asset.reviewCandidate.reviewStatus).toMatch(/^pending-/);
+        // Our own words carry the owner's grant. The printed book is public domain and needs none.
+        const { projectAuthored, grantEvidence, releaseLicense, publicDomainBasis } = rightsNotes(pack, asset);
+        expect(releaseLicense).toBe(projectAuthored ? 'CC-BY-4.0' : 'PUBLIC-DOMAIN');
+        expect(Boolean(projectAuthored ? grantEvidence : publicDomainBasis)).toBe(true);
+        expect(rightsNotes(pack, asset).reviewStatus).toMatch(/^pending-/);
       }
     }
     const proposal = JSON.parse(bytes, (key, value) => key === 'reviewCandidate' ? undefined : value);
