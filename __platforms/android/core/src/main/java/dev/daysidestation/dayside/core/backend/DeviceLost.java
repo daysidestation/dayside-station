@@ -23,7 +23,6 @@ import org.json.JSONObject;
  */
 public final class DeviceLost {
     public static final String CODE = "device_lost";
-    static final String FILE = "device-lost";
 
     private static volatile boolean lost;
     private static File mark;
@@ -34,7 +33,7 @@ public final class DeviceLost {
 
     /** Reads what an earlier process left. Before any capability starts. */
     public static synchronized void open(File stateDir) {
-        mark = new File(stateDir, FILE);
+        mark = dev.daysidestation.dayside.api.PayloadState.deviceLost(stateDir);
         lost = mark.exists();
     }
 

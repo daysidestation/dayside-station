@@ -716,6 +716,7 @@ public class DaysideMediaService extends MediaLibraryService {
     public void onCreate() {
         super.onCreate();
         ShellStart.ensure(this);
+        dev.daysidestation.dayside.shellkit.LostCover.whenLost(STOP_WHEN_LOST);
         // The notification's second line is the artist; for a chaptered book it leads with
         // the chapter ("Chapter 4 of 12 · The Return · Boethius"), as the session subtitle does.
         setMediaNotificationProvider(new androidx.media3.session.DefaultMediaNotificationProvider(this) {
@@ -1298,6 +1299,9 @@ public class DaysideMediaService extends MediaLibraryService {
         }
         service.seamless.start(mediaId, done);
     }
+
+    /** One object, so a service made again does not add another. */
+    private static final Runnable STOP_WHEN_LOST = DaysideMediaService::stopPlayback;
 
     static void stopPlayback() {
         PlayActionService.cancelCurrentStart();

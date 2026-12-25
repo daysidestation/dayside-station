@@ -24,6 +24,8 @@ public class TelemetryRelayTest {
     private final List<String> posts = new ArrayList<>();
     private int status = 202;
     private boolean offline;
+    private String credential = "";
+    private Map<String, String> sent;
     private TelemetryRelay relay;
 
     @Before public void setUp() throws Exception {
@@ -37,10 +39,14 @@ public class TelemetryRelayTest {
                 posts.add(url + " " + json);
                 return new Reply(status, "{\"accepted\":2,\"dropped\":0}");
             }
+            @Override public Reply postJson(String url, String json, Map<String, String> headers) throws IOException {
+                sent = headers;
+                return postJson(url, json);
+            }
             @Override public Reply postFile(String url, String contentType, File file, Map<String, String> headers) {
                 throw new AssertionError();
             }
-        });
+        }, () -> true, () -> credential);
     }
 
     private static String batch(int n) throws Exception {
@@ -55,6 +61,14 @@ public class TelemetryRelayTest {
         assertEquals(2, r.getInt("accepted"));
         assertTrue(posts.get(0).startsWith("https://kiosk.example/api/v1/client-log {"));
         assertTrue(posts.get(0).contains("\"source\":\"android\""));
+    }
+
+    @Test public void theLogSpeaksForTheDevice() throws Exception {
+        relay.handle(batch(1));
+        assertTrue("no credential, no header", sent.isEmpty());
+        credential = "the-device";
+        relay.handle(batch(1));
+        assertEquals("Bearer the-device", sent.get("Authorization"));
     }
 
     @Test public void offlineOrRefusedKeepsTheBatchOnThePhone() throws Exception {

@@ -50,7 +50,8 @@ it('runs the public matrix with both graphs and falls back when the base is unav
   expect(full.filter(row => row.platform === 'esp32')).toHaveLength(25)
   expect(full.filter(row => row.platform === 'chromium').map(row => row.id).sort())
     .toEqual(['share', 'youtube'])
-  expect(full.filter(row => row.platform === 'macos')).toHaveLength(4)
+  // One job, one Mac, every Mac target.
+  expect(full.filter(row => row.platform === 'macos')).toEqual([{ id: 'food journal links personal', platform: 'macos' }])
   const graph = run(['graph'])
   writeFileSync(file, JSON.stringify(graph))
   expect(matrix('__capabilities/notifications/android/changed.kt\0').map(row => row.id))

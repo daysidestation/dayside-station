@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { expect, it, vi } from 'vitest';
-import { createWarningMode, watchRoutes } from './accessWarningMode.mjs';
+import { appOf, createWarningMode, watchRoutes } from './accessWarningMode.mjs';
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const row = { operation: 'GET /api/v1/things', surfaceId: 'http.things' };
@@ -61,4 +61,14 @@ it('a switch that cannot be read, or a judge that cannot be built, leaves the ho
   ticks[0]();
   expect(mode.active()).toBe(false);
   expect(logger.error).toHaveBeenCalledTimes(2);
+});
+
+it('names the page that asked, or the kind of program when there is no page', () => {
+  const from = headers => appOf({ get: name => headers[name] });
+  expect(from({ Referer: 'https://station.test/fitness/menu', 'User-Agent': 'Mozilla/5.0' })).toBe('fitness');
+  expect(from({ 'User-Agent': 'Dalvik/2.1.0 (Linux; U; Android 14)' })).toBe('program:android');
+  expect(from({ 'User-Agent': 'mpv 0.37' })).toBe('program:player');
+  expect(from({ 'User-Agent': 'curl/8.5.0' })).toBe('program:script');
+  expect(from({ 'User-Agent': 'Mozilla/5.0 (X11)' })).toBe('browser');
+  expect(from({})).toBeNull();
 });

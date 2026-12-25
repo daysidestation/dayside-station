@@ -275,7 +275,7 @@ public class EmulatorProgressTest {
                 "warn", "media-service", cap.identity(), 0);
         assertTrue(dev.daysidestation.dayside.core.backend.TelemetryRelay.send(
                 dev.daysidestation.dayside.core.backend.Backend.from(cores.get(0)),
-                new dev.daysidestation.dayside.core.backend.BackendHttp(cap.clientDevice), new JSONArray().put(e)));
+                new dev.daysidestation.dayside.core.backend.BackendHttp(cap.clientDevice), "", new JSONArray().put(e)));
         Seen posted = null;
         synchronized (seen) { for (Seen s : seen) if (s.path.equals("/api/v1/client-log")) posted = s; }
         assertNotNull(posted);

@@ -24,14 +24,17 @@ public final class TelemetryRelay {
     private final Http http;
     private final PayloadPort.Handler onCall = this::handle;
     private final java.util.function.BooleanSupplier on;
+    private final java.util.function.Supplier<String> credential;
 
-    public TelemetryRelay(Backend backend, Http http) { this(backend, http, () -> true); }
+    public TelemetryRelay(Backend backend, Http http) { this(backend, http, () -> true, () -> ""); }
 
-    /** {@code on}: the usage log's switch. Off, every batch is answered as taken and dropped: nothing leaves the phone. */
-    public TelemetryRelay(Backend backend, Http http, java.util.function.BooleanSupplier on) {
+    /** {@code credential}: this device's own, or "": its log speaks for the device, not its owner. {@code on}: the usage log's switch. Off, every batch is answered as taken and dropped: nothing leaves the phone. */
+    public TelemetryRelay(Backend backend, Http http, java.util.function.BooleanSupplier on,
+                          java.util.function.Supplier<String> credential) {
         this.backend = backend;
         this.http = http;
         this.on = on;
+        this.credential = credential;
     }
 
     public void attach() { port.attach(onCall); }
@@ -53,14 +56,19 @@ public final class TelemetryRelay {
     }
 
     /** Posts events to client-log as the relay does; true when home took them (2xx). */
-    public static boolean send(Backend backend, Http http, JSONArray events) {
+    public static boolean send(Backend backend, Http http, String credential, JSONArray events) {
         try {
             Http.Reply r = http.postJson(backend.url("/api/v1/client-log"),
-                    new JSONObject().put("source", "android").put("events", events).toString());
+                    new JSONObject().put("source", "android").put("events", events).toString(), asDevice(credential));
             return r.ok();
         } catch (Exception notSent) {
             return false;
         }
+    }
+
+    private static java.util.Map<String, String> asDevice(String credential) {
+        return credential == null || credential.isEmpty() ? java.util.Collections.emptyMap()
+                : java.util.Collections.singletonMap("Authorization", "Bearer " + credential);
     }
 
     String handle(String request) throws Exception {
@@ -77,7 +85,8 @@ public final class TelemetryRelay {
             return new JSONObject().put("ok", false).put("status", 503).toString();
         }
         try {
-            Http.Reply r = http.postJson(url, new JSONObject().put("source", "android").put("events", events).toString());
+            Http.Reply r = http.postJson(url, new JSONObject().put("source", "android").put("events", events).toString(),
+                    asDevice(credential.get()));
             JSONObject out = new JSONObject().put("ok", r.ok()).put("status", r.status);
             if (r.ok()) {
                 try { out.put("accepted", new JSONObject(r.body).optInt("accepted", events.length())); }

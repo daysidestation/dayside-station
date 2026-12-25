@@ -109,5 +109,8 @@ jobs:
           sudo install -D .superpowers/pio-env/bin/pio /opt/homebrew/bin/pio
       - name: Build and inspect public selection
         env:
-          TARGET: ${{ matrix.id }}
-        run: node "$FIXTURES" build "$TARGET"
+          TARGETS: ${{ matrix.id }}
+        run: |
+          failed=0
+          for target in $TARGETS; do node "$FIXTURES" build "$target" || failed=1; done
+          exit $failed

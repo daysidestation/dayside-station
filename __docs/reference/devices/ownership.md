@@ -24,6 +24,13 @@ device's setup or in this page's subject, not a step for the person to do.
 The first page waits up to 5 seconds for the answer, and only when the app holds no session. A session
 that still works is kept. One that was ended is replaced at the next app start.
 
+The app's own requests from its background part (lists, what is playing, capture, photos) carry the same session cookie
+(`OwnerCookie` in core), only to home's own HTTPS address, and a write also names that address as its `Origin`. Requests
+in the device's name (commands, keeps, taps, location, keys, the app log) send the device's token and no session. A read
+answered `401` gets one new session, at most once a minute, and is asked again; a write is not sent twice. The installed
+screens' own downloads (streams, saved music, artwork) get the cookie from the process's cookie handler. Android asks it
+about every address, so a redirect away from home carries nothing.
+
 ## Admin has its own lock
 
 Being signed in as the owner does not open Admin. With [IAM](../iam/README.md) enforced, Admin, and Finance where the
@@ -64,7 +71,8 @@ It stays that way until somebody presses "I found it". Sessions opened before a 
 **What the app does on `device_lost`** (core's `DeviceLost`, `LostDevice` in `webview-host`). Only that code, and only on
 a 403 or `push.refused`; any other refusal changes nothing.
 
-- One page covers every window: "This phone was signed out at home."
+- One page covers every window, from the first frame after a restart: "This phone was signed out at home." It takes every
+  touch and cannot be screenshotted (`LostCover` in shell-kit). Playback stops.
 - The session cookie, the shown notifications, the WebView's cached files, and the copies of photos, song lists and held
   messages are removed.
 - The push link closes and the app's calls to home stop. Whatever waits to be uploaded stays, and goes out once the
