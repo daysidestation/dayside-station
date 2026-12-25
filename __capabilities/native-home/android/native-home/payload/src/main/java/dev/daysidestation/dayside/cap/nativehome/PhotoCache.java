@@ -216,7 +216,6 @@ final class PhotoCache {
             c.setConnectTimeout(10_000);
             c.setReadTimeout(20_000);
             c.setRequestProperty("X-Dayside-Device", device.value());
-            dev.daysidestation.dayside.core.backend.OwnerCookie.on(c);
             for (java.util.Map.Entry<String, String> h : NO_CACHE.entrySet()) c.setRequestProperty(h.getKey(), h.getValue());
             try {
                 int status = c.getResponseCode();
