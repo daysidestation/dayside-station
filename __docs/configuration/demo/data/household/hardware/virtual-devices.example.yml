@@ -152,11 +152,13 @@ scenes:
         press: Robin plays the scale
         then:
           - { at: 0, device: piano, action: phrase, values: { phrase: g-major-scale } }
-      - do: He opens Sheet Music, First pieces, Twinkle, Twinkle, which he has learned.
+      - do: >-
+          He goes back to the piano's first page and opens his own card, Twinkle, Twinkle, bars 9 to 12.
+          The first note is marked. He plays both hands from there.
         press: Robin plays the tune
         then:
           - { at: 0, device: piano, action: phrase, values: { phrase: twinkle-twinkle } }
-    ends: The keys light up as he plays, and Courses shows how far he has come.
+    ends: Every note he plays turns green, and the piano says he is still sharp.
 
   - id: family-race
     name: A family workout with a race
