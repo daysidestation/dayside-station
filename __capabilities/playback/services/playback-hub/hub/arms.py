@@ -105,13 +105,36 @@ class Arms:
             write_json(path, change(arm))
             return True
 
+    def update_cast(self, slot, cast_id, change):
+        """As update, only while the override is still this one."""
+        with self._locked(slot) as path:
+            arm = self.read(slot)
+            if arm is None or self.cast_id(arm) != cast_id:
+                return False
+            write_json(path, change(arm))
+            return True
+
+    def is_current(self, slot, cast_id):
+        """Whether this is still what stands there. No id means that nothing should."""
+        arm = self.read(slot)
+        return (self.cast_id(arm) if arm else None) == cast_id
+
     def mark_played(self, slot, cast_id):
         """It reached the player once, so from now on only its end time or a stop clears it."""
         arm = self.read(slot)
         if not arm or arm.get('played') is True:
             return
-        self.update(slot, lambda now: {**now, 'played': True}
-                    if self.cast_id(now) == cast_id and now.get('dispatch_id') is None else now)
+        self.update_cast(slot, cast_id, lambda now: now if now.get('dispatch_id') else {**now, 'played': True})
+
+    def progress(self, slot, cast_id, phase, pid=None, first_entry=None):
+        """How far a play got, for a sender that gave it an id and waits for the answer."""
+        def change(arm):
+            if not arm.get('dispatch_id') or phase == 'connecting' and arm.get('dispatch_progress'):
+                return arm
+            loaded = {'pid': pid, 'first_entry': first_entry} if phase == 'loaded' else {}
+            return {**arm, 'dispatch_progress': {'phase': phase, **loaded}, **({'played': True} if loaded else {})}
+        if cast_id:
+            self.update_cast(slot, cast_id, change)
 
     @staticmethod
     def cast_id(arm):

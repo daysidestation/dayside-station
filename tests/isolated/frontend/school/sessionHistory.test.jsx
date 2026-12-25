@@ -15,12 +15,14 @@ import SessionHistory from "../../../../__app_modules/learning/school/browser/ad
 const rosterMock = vi.fn();
 const learnerSessionsMock = vi.fn();
 const sessionEventsMock = vi.fn();
+const curriculumUnitsMock = vi.fn();
 
 vi.mock("../../../../__app_modules/learning/school/browser/admin/schoolAdminApi.js", () => { const endpoints = {
   schoolAdminApi: {
     roster: (...a) => rosterMock(...a),
     learnerSessions: (...a) => learnerSessionsMock(...a),
     sessionEvents: (...a) => sessionEventsMock(...a),
+    curriculumUnits: (...a) => curriculumUnitsMock(...a),
   },
   default: {},
 }; return { ...endpoints, createSchoolAdminApi: () => ({ ...endpoints.schoolAdminApi }) }; });
@@ -70,6 +72,7 @@ beforeEach(() => {
   sessionEventsMock.mockReset().mockImplementation(
     async (id) => ({ events: EVENTS[id] ?? [] }),
   );
+  curriculumUnitsMock.mockReset().mockResolvedValue({ units: [] });
 });
 
 describe('SessionHistory — lineage', () => {
@@ -94,10 +97,19 @@ describe('SessionHistory — lineage', () => {
     renderHistory();
     const thread = await screen.findByTestId('session-thread');
     const link = within(thread).getByText(/Retry of/);
-    expect(link).toHaveTextContent('Retry of ses_1');
-    // ses_1 appears twice on purpose: as attempt 1's own id, and as the thing
-    // attempt 2 is retrying. That second mention IS the lineage.
-    expect(within(thread).getAllByText('ses_1')).toHaveLength(2);
+    // The card numbers its attempts, so the lineage points at that number.
+    // Each attempt still carries its own session id in its details.
+    expect(link).toHaveTextContent('Retry of attempt 1');
+    expect(within(thread).getByText('ses_1')).toBeInTheDocument();
+    expect(within(thread).getByText('ses_2')).toBeInTheDocument();
+  });
+
+  it('names the lesson by its title once the catalog is in', async () => {
+    curriculumUnitsMock.mockResolvedValue({
+      units: [{ unitId: 'math-fractions.03', title: 'Dividing Fractions' }],
+    });
+    renderHistory();
+    expect(await screen.findByText('Dividing Fractions')).toBeInTheDocument();
   });
 
   it('shows what was issued and that a reprint reused the same sheet', async () => {
@@ -110,8 +122,8 @@ describe('SessionHistory — lineage', () => {
   it('shows attempts and the score for each go', async () => {
     renderHistory();
     const thread = await screen.findByTestId('session-thread');
-    expect(within(thread).getByText('Score: 40%')).toBeInTheDocument();
-    expect(within(thread).getByText('Score: 95%')).toBeInTheDocument();
+    expect(within(thread).getByText('Score 40%')).toBeInTheDocument();
+    expect(within(thread).getByText('Score 95%')).toBeInTheDocument();
   });
 
   it('reads the event log for every session in the index', async () => {

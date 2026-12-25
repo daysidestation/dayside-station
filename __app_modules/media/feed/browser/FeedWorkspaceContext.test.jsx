@@ -60,9 +60,13 @@ function SummaryProbe() {
   </>;
 }
 
+// A scoped session: offline storage belongs to one person in one household, and
+// a sign-in without all of these claims has no owner to store changes for.
 function tokenFor(username) {
-  return `header.${btoa(JSON.stringify({ sub: username })).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')}.signature`;
+  return `header.${btoa(JSON.stringify({ hid: 'home', sub: username, aid: `${username}-account`, sid: `${username}-session`, exp: 4102444800 })).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')}.signature`;
 }
+
+const queueKey = username => `feed:pending-mutations:${JSON.stringify(['home', username])}`;
 
 function deferred() {
   let resolve;
@@ -80,6 +84,7 @@ const storedAppearance = () => JSON.parse(localStorage.getItem('feed:reading-pre
 describe('FeedWorkspaceProvider reading preferences', () => {
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem('ds_token', tokenFor('sam'));
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
     apiMock.mockReset().mockResolvedValue({ unread: 0, saved: 0, archived: 0, pendingSync: 0 });
   });
@@ -106,7 +111,7 @@ describe('FeedWorkspaceProvider reading preferences', () => {
 
   test('does not hold an acknowledged offline replay or source retry behind a badge refresh', async () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
-    localStorage.setItem('feed:pending-mutations:household', JSON.stringify([
+    localStorage.setItem(queueKey('sam'), JSON.stringify([
       { id: 'saved', itemIds: ['one'], action: 'save' },
     ]));
     const slowRead = deferred();
@@ -484,13 +489,13 @@ describe('FeedWorkspaceProvider reading preferences', () => {
 
     await waitFor(() => expect(screen.getByLabelText('saved')).toHaveTextContent('true'));
     expect(screen.getByLabelText('pending')).toHaveTextContent('1');
-    expect(JSON.parse(localStorage.getItem('feed:pending-mutations:household'))).toMatchObject([{ itemIds: ['one'], action: 'save' }]);
+    expect(JSON.parse(localStorage.getItem(queueKey('sam')))).toMatchObject([{ itemIds: ['one'], action: 'save' }]);
     expect(apiMock).not.toHaveBeenCalledWith('/api/v1/feed/items/state', expect.anything(), 'PATCH');
   });
 
   test('rejects a full offline write and restores the previous item and queue', async () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
-    const key = 'feed:pending-mutations:household';
+    const key = queueKey('sam');
     const existing = JSON.stringify([{ id: 'older', itemIds: ['other'], action: 'read' }]);
     localStorage.setItem(key, existing);
     const set = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new DOMException('Full', 'QuotaExceededError'); });
@@ -523,11 +528,21 @@ describe('FeedWorkspaceProvider reading preferences', () => {
     }
   });
 
+  test('refuses an offline change when the sign-in names no household account', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    localStorage.setItem('ds_token', `header.${btoa(JSON.stringify({ sub: 'sam' }))}.signature`);
+    render(<FeedWorkspaceProvider><MutationProbe /></FeedWorkspaceProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Save item' }));
+    await waitFor(() => expect(screen.getByLabelText('failure')).toHaveTextContent('Offline account unavailable.'));
+    expect(screen.getByLabelText('saved')).toHaveTextContent('false');
+    expect(screen.getByLabelText('pending')).toHaveTextContent('0');
+  });
+
   test('replays durable offline mutations when connectivity is available', async () => {
-    localStorage.setItem('feed:pending-mutations:household', JSON.stringify([{ id: 'queued-1', itemIds: ['one'], action: 'save', createdAt: '2026-08-24T10:00:00.000Z' }]));
+    localStorage.setItem(queueKey('sam'), JSON.stringify([{ id: 'queued-1', itemIds: ['one'], action: 'save', createdAt: '2026-08-24T10:00:00.000Z' }]));
     render(<FeedWorkspaceProvider><MutationProbe /></FeedWorkspaceProvider>);
 
-    await waitFor(() => expect(JSON.parse(localStorage.getItem('feed:pending-mutations:household'))).toEqual([]));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(queueKey('sam')))).toEqual([]));
     expect(apiMock).toHaveBeenCalledWith('/api/v1/feed/items/state', { itemIds: ['one'], action: 'save' }, 'PATCH');
   });
 
@@ -574,7 +589,7 @@ describe('FeedWorkspaceProvider reading preferences', () => {
   });
 
   test('retries a failed queue removal without replaying an acknowledged action twice', async () => {
-    const key = 'feed:pending-mutations:household';
+    const key = queueKey('sam');
     const existing = JSON.stringify([{ id: 'acked', itemIds: ['one'], action: 'save' }]);
     localStorage.setItem(key, existing);
     const set = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new DOMException('Full', 'QuotaExceededError'); });
@@ -592,7 +607,7 @@ describe('FeedWorkspaceProvider reading preferences', () => {
 
   test('preserves the oldest pending change when the queue reaches its size limit', async () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
-    const key = 'feed:pending-mutations:household';
+    const key = queueKey('sam');
     const existing = JSON.stringify(Array.from({ length: 500 }, (_, index) => ({ id: String(index), itemIds: ['other'], action: 'read' })));
     localStorage.setItem(key, existing);
     render(<FeedWorkspaceProvider><MutationProbe /></FeedWorkspaceProvider>);
@@ -603,7 +618,7 @@ describe('FeedWorkspaceProvider reading preferences', () => {
   });
 
   test('finishes local cleanup after an account switch without sending the same change twice', async () => {
-    const key = 'feed:pending-mutations:alice';
+    const key = queueKey('alice');
     const first = { id: 'first', itemIds: ['first'], action: 'save' };
     const second = { id: 'second', itemIds: ['second'], action: 'read' };
     localStorage.setItem('ds_token', tokenFor('alice'));
@@ -619,7 +634,7 @@ describe('FeedWorkspaceProvider reading preferences', () => {
     localStorage.setItem('ds_token', tokenFor('bob'));
     await act(async () => { release({}); });
     expect(JSON.parse(localStorage.getItem(key))).toEqual([first, second]);
-    expect(localStorage.getItem('feed:pending-mutations:bob')).toBeNull();
+    expect(localStorage.getItem(queueKey('bob'))).toBeNull();
     localStorage.setItem('ds_token', tokenFor('alice'));
     fireEvent(window, new Event('online'));
     await waitFor(() => expect(JSON.parse(localStorage.getItem(key))).toEqual([]));
@@ -628,12 +643,12 @@ describe('FeedWorkspaceProvider reading preferences', () => {
 
   test('never loads or replays another account’s pending mutations', async () => {
     localStorage.setItem('ds_token', tokenFor('alice'));
-    localStorage.setItem('feed:pending-mutations:bob', JSON.stringify([{ id: 'bob-change', itemIds: ['private'], action: 'archive', createdAt: '2026-08-24T10:00:00.000Z' }]));
+    localStorage.setItem(queueKey('bob'), JSON.stringify([{ id: 'bob-change', itemIds: ['private'], action: 'archive', createdAt: '2026-08-24T10:00:00.000Z' }]));
     render(<FeedWorkspaceProvider><MutationProbe /></FeedWorkspaceProvider>);
 
     await waitFor(() => expect(apiMock).toHaveBeenCalledWith('/api/v1/feed/workspace'));
     expect(screen.getByLabelText('pending')).toHaveTextContent('0');
-    expect(JSON.parse(localStorage.getItem('feed:pending-mutations:bob'))).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem(queueKey('bob')))).toHaveLength(1);
     expect(apiMock).not.toHaveBeenCalledWith('/api/v1/feed/items/state', expect.anything(), 'PATCH');
   });
 
@@ -684,28 +699,28 @@ describe('FeedWorkspaceProvider reading preferences', () => {
         else request.reject(result === 'refusal' ? new Error('Refused') : new TypeError('Failed to fetch'));
       });
       expect(showFeedToast).not.toHaveBeenCalled();
-      expect(localStorage.getItem('feed:pending-mutations:bob')).toBeNull();
+      expect(localStorage.getItem(queueKey('bob'))).toBeNull();
       if (result === 'same account network failure') {
-        expect(JSON.parse(localStorage.getItem('feed:pending-mutations:amy'))).toMatchObject([{ itemIds: ['one'], action: 'save' }]);
-      } else expect(localStorage.getItem('feed:pending-mutations:amy')).toBeNull();
+        expect(JSON.parse(localStorage.getItem(queueKey('amy')))).toMatchObject([{ itemIds: ['one'], action: 'save' }]);
+      } else expect(localStorage.getItem(queueKey('amy'))).toBeNull();
     });
   }
 
   test('only the replacement workspace can enqueue for the newly active account', async () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
     localStorage.setItem('ds_token', tokenFor('alice'));
-    localStorage.setItem('feed:pending-mutations:alice', JSON.stringify([{ id: 'alice-change', itemIds: ['alice-item'], action: 'save', createdAt: '2026-08-24T10:00:00.000Z' }]));
+    localStorage.setItem(queueKey('alice'), JSON.stringify([{ id: 'alice-change', itemIds: ['alice-item'], action: 'save', createdAt: '2026-08-24T10:00:00.000Z' }]));
     const previous = render(<FeedWorkspaceProvider><MutationProbe /></FeedWorkspaceProvider>);
 
     expect(screen.getByLabelText('pending')).toHaveTextContent('1');
     localStorage.setItem('ds_token', tokenFor('bob'));
     fireEvent.click(screen.getByRole('button', { name: 'Save item' }));
 
-    expect(localStorage.getItem('feed:pending-mutations:bob')).toBeNull();
+    expect(localStorage.getItem(queueKey('bob'))).toBeNull();
     previous.unmount();
     render(<FeedWorkspaceProvider><MutationProbe /></FeedWorkspaceProvider>);
     fireEvent.click(screen.getByText('Save item'));
-    await waitFor(() => expect(JSON.parse(localStorage.getItem('feed:pending-mutations:bob'))).toMatchObject([{ itemIds: ['one'], action: 'save' }]));
-    expect(JSON.parse(localStorage.getItem('feed:pending-mutations:alice'))).toHaveLength(1);
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(queueKey('bob')))).toMatchObject([{ itemIds: ['one'], action: 'save' }]));
+    expect(JSON.parse(localStorage.getItem(queueKey('alice')))).toHaveLength(1);
   });
 });
