@@ -141,6 +141,7 @@ export function createApiRouter(config) {
     // createAgentMemoryRouter / createAgentMetaRouter (Phase 3 HTTP unification).
     '/dev': 'dev',
     '/device': 'device',
+    '/meeting-approvals': 'meeting-approvals',  // An unsigned browser asks a parent's phone to open a meeting on a screen
     '/fleet': 'fleet',  // GET /fleet/devices and /fleet/status: the device registry (DeviceRegistryService)
     '/household': 'household',  // GET /household/roster: household.yml users in household order, for any picker
     '/homeline': 'homeline',

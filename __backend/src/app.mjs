@@ -12,6 +12,8 @@ import { createApprovalsModule } from '../../__capabilities/approvals/server/pub
 // The approvals request type a parent's phone confirms their presence at a kiosk with.
 const PARENT_PRESENCE_APPROVAL_TYPE = 'parent.presence';
 const TABLET_ESCAPE = 'tablet.escape';
+// A browser nobody signed in asks a parent to open one meeting on a screen.
+const MEETING_JOIN = 'meeting.join';
 import { JoplinAdapter } from '#adapters/joplin/JoplinAdapter.mjs';
 import { resolveNotesConfig } from '#adapters/joplin/notesConfig.mjs';
 import { createNotesRouter } from './4_api/v1/routers/notes.mjs';
@@ -161,6 +163,7 @@ import { createHomeAutomationApiRouter, createHomeDashboardApiRouter } from "../
 import { loadDeviceActivityRollout } from '#composition/modules/deviceActivityRollout.mjs';
 import { activityDeviceResolver } from '#composition/modules/deviceLiveness.mjs';
 import { meetingBody } from '#api/v1/routers/device.mjs';
+import { meetingAskBody, createMeetingApprovalsRouter } from '#api/v1/routers/meetingApprovals.mjs';
 import { createDeviceApiRouter, createDeviceFleetControlService } from '#composition/modules/deviceApi.mjs';
 import { startHomeActivityWatchdog } from '#composition/modules/homeActivityWatchdog.mjs';
 import { createKioskLockWatch } from '#composition/modules/kioskLockWatch.mjs';
@@ -701,6 +704,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Keep parser errors (which may quote fragments of a code or a proof)
   // out of the general error reporter and constrain this sensitive payload.
   app.use(meetingBody);
+  app.use(meetingAskBody);
   app.use(markHttpMiddleware(connectionBody));
   const parseOtp = express.json({ limit: '4kb', inflate: false });
   app.use((req, res, next) => {
@@ -2104,6 +2108,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     ? Object.entries(configService.getHouseholdDevices(householdId)?.devices ?? {})
       .filter(([, device]) => device?.owner === userId).map(([deviceId]) => deviceId)
     : []);
+  // The meeting launcher the device router builds; the parent-approved ask reaches it through here.
+  const meetingsRef = { current: null };
   const stateGatesModule = await createStateGatesModule({
     scopedAuth: scopedAuthRuntime,
     configService,
@@ -2142,6 +2148,31 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         raise: input => approvalsModule.raise({ ...input, type: TABLET_ESCAPE }),
         withdraw: input => approvalsModule.withdraw(input),
         status: requestId => approvalsModule.status(requestId),
+      },
+      // An unsigned browser's meeting ask: approvals type `meeting.join` (approvers: subject,
+      // tier: high, grant: handoff, entitlement meeting.join). The invitation stays in
+      // ScreenLaunchApprovals; the card names only the screen. `meetingsRef` is filled when
+      // the device router is built (below), and the ask is refused until then.
+      screenLaunch: {
+        phone: {
+          configured: (id, deviceId, subjectId) => id === householdId && approvalsModule.canAskBiometricSubject({
+            typeId: MEETING_JOIN, entitlement: MEETING_JOIN, deviceId, subjectId,
+          }),
+          canDeliver: (parent, phoneId, now) => notificationStack.pushDevices.devicesFor(parent)
+            .some(device => device.deviceId === phoneId && isFreshDevice(device, now)),
+          devicesOwnedBy: householdDevicesOwnedBy,
+          keysOf: deviceId => deviceTrustModule.listKeys({ deviceId }),
+          raise: input => approvalsModule.raise({ ...input, type: MEETING_JOIN }),
+          withdraw: input => approvalsModule.withdraw(input),
+          status: requestId => approvalsModule.status(requestId),
+        },
+        launch: {
+          accepts: input => meetingsRef.current?.accepts(input) ?? false,
+          label: deviceId => meetingsRef.current?.label(deviceId) ?? null,
+          // Reached only from a verified approval: the parent's fingerprint is the authorization.
+          run: input => meetingsRef.current?.join({ ...input, authorize: async () => true }) ?? { status: 'unavailable' },
+        },
+        ids: () => crypto.randomUUID(),
       },
       // A parent's own phone: approvals type `parent.presence` (approvers: subject,
       // tier: high, grant: handoff, entitlement piano.parent-unlock) in
@@ -2220,6 +2251,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // unlocks, which checks it and opens the kiosk's locked areas it was asked for.
     handoffs: {
       [TABLET_ESCAPE]: grant => stateGatesModule.tabletEscape?.approved(householdId, grant) ?? { ok: false },
+      [MEETING_JOIN]: grant => stateGatesModule.screenLaunch?.approved(householdId, grant) ?? { ok: false },
       'piano.parent-unlock': (grant) => stateGatesModule.parentUnlocks?.phoneApproved(householdId, grant) ?? { ok: false, reason: 'not_wired' },
     },
     logger: rootLogger,
@@ -3871,6 +3903,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     otpRegistry: workloads,
     parentUnlocks: householdId === mediaOwner ? stateGatesModule.parentUnlocks : null,
     tabletEscape: householdId === mediaOwner ? stateGatesModule.tabletEscape : null,
+    onMeetings: meetings => { if (householdId === mediaOwner) meetingsRef.current = meetings; },
     phoneOtpEnrollment: householdId === mediaOwner ? createPhoneOtpEnrollment({
       configService, householdId, deviceProofs: deviceTrustModule, getProfile: id => userService.getProfile(id),
     }) : null,
@@ -3914,6 +3947,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     httpClient: axios,
     logger: rootLogger.child({ module: 'device-api' })
   }));
+  // An unsigned browser's parent-approved meeting ask (see meetingApprovals.mjs).
+  v1Routers['meeting-approvals'] = createMeetingApprovalsRouter({
+    service: () => (householdId === mediaOwner ? stateGatesModule.screenLaunch : null),
+    screens: () => meetingsRef.current?.screens() ?? [],
+    householdId,
+    logger: rootLogger.child({ module: 'meeting-approvals' }),
+  });
 
   // Home Line has no user provisioning, no sign-in and no identification by
   // design: it is a tin can between two ends of the house, reachable only on

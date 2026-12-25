@@ -192,3 +192,46 @@ entitlements:
 
 The claim type sets no `must_fit_period` (the fixed period has no end) and no
 `actor_required`: the actor rides on a grant, never on the baseline `false`.
+
+## A browser nobody signed in asks: `meeting.join`
+
+A person at a browser that is not signed in (a share link opened from a text) can still ask a
+parent to open one Zoom meeting on a room screen. The browser raises nothing itself: it calls
+`/api/v1/meeting-approvals/*` (public routes that grant nothing; see
+[API contracts](../iam/api-contracts.md)), and the server raises this approval for the asked parent.
+
+| Call | Answers |
+|---|---|
+| `GET /api/v1/meeting-approvals/screens` | `{screens: [{id, label, parents: [{id, name}]}]}`: only screens that can open a meeting (`content_control.meetings.zoom: true`, a share target) and parents who are configured for the type and own a phone with a confirmed biometric key |
+| `POST .../screens/:deviceId/asks {approverId, url}` | 201 `{askId, expiresAt}`; 400 `INVALID` or `NOT_ACCEPTED` (not one direct Zoom meeting link, or a screen that cannot open it); 403 `NO_PHONE`; 409 `ALREADY_OPEN`; 429 `JUST_ASKED`; 503 `PHONE_UNAVAILABLE` |
+| `GET .../screens/:deviceId/asks/:askId` | `{state: pending, opening, launched (observedInFront), failed (reason), denied, expired or closed}` |
+| `DELETE .../screens/:deviceId/asks/:askId` | `{ok}`; withdraws an unanswered ask |
+
+`ScreenLaunchApprovals` (State Gates, the sibling of the tablet escape and the parent unlocks) holds the
+pending ask in memory. The card says only "Open a meeting on <screen>": the invitation (which can carry
+a passcode) stays in that memory, out of the card, the request store, the audit and every log, and is
+dropped when the ask ends. The handoff `meeting.join` (keyed by the type's entitlement) opens the screen only if
+the request is the pending ask for that exact screen, the approval was by the asked parent with the
+biometric key, that parent is still a parent, and the key is still an owner-confirmed biometric key of a phone
+they own. It runs `JoinMeetingService.join` once for that invitation, in the background (a screen wake can take 45 s),
+and the page follows the result. One open ask per screen, 15 s between asks on a screen; nothing survives a restart.
+
+```yaml
+request_types:
+  meeting.join:
+    label: open a meeting
+    entitlement: meeting.join
+    grant: handoff
+    subjects: [<parent user id>]
+    requesters: [<room screen device id>]
+    approvers: subject
+    tier: high
+    expires_after: PT10M
+    deny_message: off
+    limits: { open_per_subject: 1, per_day: 10 }
+    conditions: { default_terms: { minutes: 5 } }
+```
+
+Why not supervision approval: that flow belongs to a supervised screen's learner asking for an activity the
+household declared, proved by the screen's own supervision cookie; it grants a State Gates period for an
+activity and has nowhere to carry a per-ask invitation, and a stranger's browser has no such screen.

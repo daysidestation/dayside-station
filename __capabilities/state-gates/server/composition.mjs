@@ -17,6 +17,7 @@ import {
   YamlStateGatesTransitionRepository,
 } from "./adapters/index.mjs";
 import { TabletEscape } from "./application/usecases/TabletEscape.mjs";
+import { ScreenLaunchApprovals } from "./application/usecases/ScreenLaunchApprovals.mjs";
 import { ParentUnlocks } from "./application/usecases/ParentUnlocks.mjs";
 import { PARENT_CODE_PUBLISHER, PARENT_PHONE_PUBLISHER } from "./domain/index.mjs";
 import { createEntitlementsRouter, createStateGatesRouter } from "./api/state-gates.mjs";
@@ -262,6 +263,12 @@ export async function createStateGatesModule({
   const tabletEscape = parentCode ? new TabletEscape({
     phone: parentCode.tabletPhone, parents: parentDirectory, now: () => clock.now(),
   }) : null;
+  // A browser nobody signed in asks a parent's phone to open one invitation on a
+  // screen. `parentCode.screenLaunch` is {phone, launch, ids} (see ScreenLaunchApprovals).
+  const screenLaunch = parentCode?.screenLaunch ? new ScreenLaunchApprovals({
+    phone: parentCode.screenLaunch.phone, launch: parentCode.screenLaunch.launch, ids: parentCode.screenLaunch.ids,
+    parents: parentDirectory, now: () => clock.now(), logger: moduleLogger,
+  }) : null;
   const parentUnlocks = parentCode ? new ParentUnlocks({
     resolveCodePolicy: async (id) => {
       const policy = otpPolicy(await parentCode.loadPolicy?.(id), defaultOtpPolicy);
@@ -303,6 +310,7 @@ export async function createStateGatesModule({
     ingress,
     parentUnlocks,
     tabletEscape,
+    screenLaunch,
     stateGatesRouter: createStateGatesRouter({ operations, actorFromRequest, parentUnlocks }),
     entitlementsRouter: createEntitlementsRouter({ operations }),
     administrationOperations: operations,
