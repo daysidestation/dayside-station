@@ -25,7 +25,7 @@ final class NowPlayingNotes {
         return new NowPlayingNote.Entry(target, targetName,
                 m.title == null ? "" : m.title.toString(), artist,
                 m.artworkUri == null ? "" : m.artworkUri.toString(),
-                playing, p.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) && p.hasNextMediaItem(),
+                playing, p.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) && p.hasNextMediaItem() || nextSong(p),
                 Math.max(0, p.getCurrentPosition()), duration == C.TIME_UNSET ? -1 : duration,
                 SystemClock.elapsedRealtime(), new NowPlayingNote.Transport() {
                     @Override public void playPause() {
@@ -34,7 +34,10 @@ final class NowPlayingNotes {
                         if ("local".equals(target)) PlaySource.mark(PlaySource.UI, "mini-bar");
                         p.play();
                     }
-                    @Override public void next() { if (p.hasNextMediaItem()) p.seekToNext(); }
+                    @Override public void next() {
+                        if (p.hasNextMediaItem()) p.seekToNext();
+                        else if (nextSong(p)) ((ScreenPlayer) p).nextSong();
+                    }
 
                     @Override public Object stopAndClear() {
                         if ("local".equals(target)) {
@@ -61,6 +64,9 @@ final class NowPlayingNotes {
                 item == null ? "" : listOf(NodeItems.listId(item), item.localConfiguration == null ? null : item.localConfiguration.tag),
                 NodeItems.isVideo(item), NodeItems.textKind(item));
     }
+
+    /** A screen whose picture has more songs of its own (ScreenPlayer.offersNextSong). */
+    private static boolean nextSong(Player p) { return p instanceof ScreenPlayer && ((ScreenPlayer) p).nextSongOffered(); }
 
     /**
      * The list an item plays from: its own list id, else, for the start item of a tapped list,

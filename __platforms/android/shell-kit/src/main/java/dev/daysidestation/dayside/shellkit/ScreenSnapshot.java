@@ -140,6 +140,13 @@ public final class ScreenSnapshot {
     /** The show and season of the current item ({@code currentItem.showId} / {@code seasonId}); NONE when not said. */
     public ShowContext context = ShowContext.NONE;
 
+    /**
+     * Other songs follow the one playing though the queue does not list them: a picture's own music
+     * ({@code meta.sound.upcoming}), which the screen steps through itself. The web's rule is hasOtherSongs
+     * (shared/contracts/media/soundMove.mjs). A player on the screen has its queue, and then this is false.
+     */
+    public boolean moreSongs;
+
     /** The snapshot named its state (a missing one reads as "idle" in {@link #state}). */
     public boolean stateGiven;
     /** The snapshot said where playback is ({@code position} a number). */
@@ -283,6 +290,9 @@ public final class ScreenSnapshot {
         parsed.fullscreen = full instanceof Boolean ? ((Boolean) full ? 1 : 0) : -1;
         parsed.context = ShowContext.of(cur);
         JSONObject meta = snap.optJSONObject("meta");
+        JSONObject sound = meta == null || meta.optJSONObject("playbackOwner") != null ? null : meta.optJSONObject("sound");
+        JSONArray upcoming = sound == null ? null : sound.optJSONArray("upcoming");
+        parsed.moreSongs = upcoming != null && upcoming.length() > 1;
         parsed.updatedAt = meta == null ? "" : meta.optString("updatedAt", "");
         parsed.stateGiven = !snap.optString("state", "").isEmpty();
         // An older hub sends a null position: no bar then, never one at 0 (DeviceTileModel).
