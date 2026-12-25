@@ -46,8 +46,19 @@ npx vitest run --config tests/_infrastructure/config/vitest.config.mjs --max-wor
 
 The offline check can run on a release that was signed elsewhere. It needs public keys only. Its report has source `reviewed-staging`.
 
-1. Check the review records first. `reviewProblems(proposals, records)` in `tools/scripts/starter-library/staging-set.mjs` names every file whose record does not allow a worldwide release.
-2. The key holder runs `buildStagingSet` with the proposed packs, their files, the review records and two signing functions, then `writeStagingSet` to a new folder outside the repository. The functions sign four documents: the review, the staging withdrawal, and one catalog for each of the two versions. The signed pointer belongs to publication and is not in the set.
+1. Check the files and the review records first. This needs no keys. It stops at a file that is not the proposed one, and names every file whose record does not allow a worldwide release. `$FILES_FOLDER` holds `packs/<pack id>/<asset path>`.
+
+```sh
+node tools/scripts/starter-library/sign-release.mjs "$FILES_FOLDER" --review "$UNSIGNED_REVIEW" --check
+```
+
+2. The key holder signs into a new folder outside the repository. The two Ed25519 private keys (PKCS #8, PEM) come from `STARTER_LIBRARY_CATALOG_SIGNING_KEY` and `STARTER_LIBRARY_REVIEW_SIGNING_KEY`. Let the secret store set them for this one command, so that they are never in a file. They must be two different keys. Nothing is published.
+
+```sh
+node tools/scripts/starter-library/sign-release.mjs "$FILES_FOLDER" --review "$UNSIGNED_REVIEW" "$NEW_FOLDER"
+```
+
+   It signs four documents: the review, the staging withdrawal, and one catalog for each of the two versions. The set is in `$NEW_FOLDER/set`, and the public keys are beside it. The signed pointer belongs to publication and is not in the set.
 3. Pass the folder and the two public keys. Get the keys from the key holder, not from the folder.
 
 ```sh

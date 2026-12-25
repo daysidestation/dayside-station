@@ -1,6 +1,5 @@
-import { createHash, generateKeyPairSync } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { generateKeyPairSync } from 'node:crypto';
+import { readProposals } from '../../../tools/scripts/starter-library/sign-release.mjs';
 import { packForRelease, rightsNotes } from '../../../tools/scripts/starter-library/staging-set.mjs';
 import { REHEARSAL_MARK } from '../../../tools/scripts/starter-library/release-approval.mjs';
 import { fixture } from './catalogFixture.mjs';
@@ -16,9 +15,6 @@ import { fixture } from './catalogFixture.mjs';
 export const realFilesFolder = process.env.STARTER_LIBRARY_REAL_FILES || null;
 
 const rehearsal = REHEARSAL_MARK + ', made by a test. Nobody has reviewed or approved this file.';
-const proposals = new URL('../../../__capabilities/starter-library/packs/', import.meta.url);
-const proposed = ['films', 'television', 'music', 'artwork', 'books', 'sheet-music', 'school-math', 'piano-intro', 'fitness-foundations'];
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const license = candidate => candidate.releaseLicense;
 
 export function rehearsalRecord(asset, candidate) {
@@ -38,23 +34,10 @@ export function rehearsalRecord(asset, candidate) {
   };
 }
 
-export async function readRealPacks(folder, names = proposed) {
-  return Promise.all(names.map(async name => {
-    const proposal = JSON.parse(await readFile(new URL(name + '/pack.json', proposals)));
-    if (proposal.releaseStatus !== 'pending-rights') throw new Error(name + ' is not a pending proposal');
-    const files = new Map();
-    const records = [];
-    for (const item of proposal.items) {
-      for (const asset of item.assets) {
-        const body = await readFile(join(folder, 'packs', proposal.id, asset.path));
-        if (body.length !== asset.bytes || sha256(body) !== asset.sha256) {
-          throw new Error(name + '/' + asset.path + ' is not the proposed file');
-        }
-        files.set(asset.path, body);
-        records.push(rehearsalRecord(asset, rightsNotes(proposal, asset)));
-      }
-    }
-    return { pack: packForRelease(proposal), files, records };
+export async function readRealPacks(folder, names) {
+  return (await readProposals(folder, names)).map(({ pack, files }) => ({
+    pack: packForRelease(pack), files,
+    records: pack.items.flatMap(item => item.assets.map(asset => rehearsalRecord(asset, rightsNotes(pack, asset)))),
   }));
 }
 
