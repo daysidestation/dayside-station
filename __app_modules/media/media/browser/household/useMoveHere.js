@@ -11,17 +11,12 @@ import { LocalSessionContext } from "../session/LocalSessionContext.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { PeekContext } from "../peek/PeekContext.js";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
+import { moveIdentity } from "../../../../../shared/contracts/media/soundMove.mjs";
 import { createMoveRequest, executeMove } from "../cast/movePlayback.js";
 import { createLocalMoveDestination } from '../cast/localMoveDestination.js';
 import mediaLog from "../logging/mediaLog.js";
 import { bareScreenId } from "./householdModel.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
-
-function ownerIdentity(snapshot) {
-  const owner = snapshot?.meta?.playbackOwner;
-  if (!owner || typeof owner.ownerInstanceId !== 'string' || !Number.isInteger(owner.playbackRevision)) return null;
-  return { sourceOwnerId: owner.ownerInstanceId, sourceRevision: owner.playbackRevision };
-}
 
 function newOperationId() {
   return globalThis.crypto?.randomUUID?.() ?? `move-here-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -70,7 +65,7 @@ export function useMoveHere() {
     const outcome = await executeMove(request, {
       destination: createLocalMoveDestination({ localController: local, forcePlayback: true }),
       source: {
-        getIdentity: () => ownerIdentity(fleet?.store?.getEntry?.(deviceId)?.snapshot),
+        getIdentity: () => moveIdentity(fleet?.store?.getEntry?.(deviceId)?.snapshot),
         stopIfCurrent: () => peek?.getController?.(deviceId)?.transport?.stop?.(),
       },
     });

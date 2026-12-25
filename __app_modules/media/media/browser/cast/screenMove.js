@@ -19,6 +19,7 @@
 // nothing more: its send is a no-op ack. A second stop would be a second
 // command and a second note ("Stopped by …" after "Moved by …").
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { moveIdentity } from "../../../../../shared/contracts/media/soundMove.mjs";
 import { createMoveRequest, executeMove } from "./movePlayback.js";
 import { createLocalMoveDestination } from './localMoveDestination.js';
 import { createRemoteMoveDestination } from "./remoteMoveDestination.js";
@@ -28,12 +29,6 @@ import { isHubSpeaker, SPEAKER_CONNECT_TIMEOUT_MS } from "./speakerStart.js";
 import { CONTROL_SPECS } from "../peek/intentControls.js";
 
 const ACTIVE = new Set(['playing', 'paused', 'buffering']);
-
-function ownerIdentity(snapshot) {
-  const owner = snapshot?.meta?.playbackOwner;
-  if (!owner || typeof owner.ownerInstanceId !== 'string' || !Number.isInteger(owner.playbackRevision)) return null;
-  return { sourceOwnerId: owner.ownerInstanceId, sourceRevision: owner.playbackRevision };
-}
 
 function uuid() {
   try { if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID(); } catch { /* ignore */ }
@@ -189,7 +184,7 @@ export async function moveScreenPlayback({
     ? createLocalMoveDestination({ localController })
     : createScreenMoveDestination({ deviceId: destinationId, fleetStore, http }));
   const source = {
-    getIdentity: () => ownerIdentity(fleetStore.getEntry(sourceId)?.snapshot),
+    getIdentity: () => moveIdentity(fleetStore.getEntry(sourceId)?.snapshot),
     stopIfCurrent: async () => {
       try {
         const claimed = await http(`api/v1/device/${sourceId}/session/claim`, {

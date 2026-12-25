@@ -16,13 +16,20 @@ const logger = () => (_logger ||= getChildLogger({ component: 'artmode-music' })
 
 const clampVol = (v) => Math.max(0, Math.min(1, typeof v === 'number' ? v : 0.25));
 const NOOP = () => {};
+// How many songs a move takes along; it is in every report, so not the whole playlist.
+const MOVED_SONGS = 25;
 
 /**
  * @param {{current: HTMLAudioElement|null}} audioRef  element ArtMode renders
  * @param {{queue:string, shuffle?:boolean, volume?:number}|null} music  config
+ * @param {{movable?: boolean}} [opts]  the surface ends this music on a remote Stop, so it may move elsewhere
  * @returns {{ track: {title:string, artist:string}|null, next: ()=>void, prev: ()=>void }}
  */
-export function useBackgroundMusic(audioRef, music) {
+export function useBackgroundMusic(audioRef, music, { movable = false } = {}) {
+  // Stopped from outside: the song is no longer on, until something plays it again.
+  const [stopped, setStopped] = useState(false);
+  const soundRef = useRef(null);
+  const [ownerInstanceId] = useState(() => `music:${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`}`);
   const [track, setTrack] = useState(null);
   const queue = music?.queue || null;
   const shuffle = !!music?.shuffle;
@@ -44,14 +51,15 @@ export function useBackgroundMusic(audioRef, music) {
   // implementation, so callers (ArtMode key/action handlers) keep a stable
   // reference. next/prev skip songs; toggle play/pauses; seek scrubs within the
   // current song (positive = forward).
-  const controlsRef = useRef({ next: NOOP, prev: NOOP, toggle: NOOP, seek: NOOP });
+  const controlsRef = useRef({ next: NOOP, prev: NOOP, toggle: NOOP, seek: NOOP, stop: NOOP });
   const next = useCallback(() => controlsRef.current.next(), []);
   const prev = useCallback(() => controlsRef.current.prev(), []);
   const toggle = useCallback(() => controlsRef.current.toggle(), []);
   const seek = useCallback((deltaSec) => controlsRef.current.seek(deltaSec), []);
+  const stop = useCallback(() => controlsRef.current.stop(), []);
 
   useEffect(() => {
-    if (!queue) { setTrack(null); controlsRef.current = { next: NOOP, prev: NOOP, toggle: NOOP, seek: NOOP }; return undefined; }
+    if (!queue) { setTrack(null); controlsRef.current = { next: NOOP, prev: NOOP, toggle: NOOP, seek: NOOP, stop: NOOP }; return undefined; }
 
     let cancelled = false;
     let tracks = [];
@@ -91,7 +99,13 @@ export function useBackgroundMusic(audioRef, music) {
       if (!e || !tracks.length) return;
       const t = tracks[order[p]];
       e.src = t.mediaUrl;
-      setTrack({ title: t.title, artist: t.artist, id: t.id ?? null, occurrence: ++occurrence, ...(t.thumbnail ? { thumbnail: t.thumbnail } : {}) });
+      occurrence += 1;
+      const upcoming = order.slice(p).concat(order.slice(0, p)).map((i) => tracks[i]).filter((item) => item.id).slice(0, MOVED_SONGS);
+      soundRef.current = t.id ? { ownerInstanceId, playbackRevision: occurrence, upcoming: upcoming.map((item, i) => ({
+        queueItemId: `${ownerInstanceId}:${occurrence}:${i}`, contentId: item.id, title: item.title, format: 'audio', priority: 'queue',
+        ...(item.artist ? { artist: item.artist } : {}), ...(item.thumbnail ? { thumbnail: item.thumbnail } : {}),
+      })) } : null;
+      setTrack({ title: t.title, artist: t.artist, id: t.id ?? null, occurrence, ...(t.thumbnail ? { thumbnail: t.thumbnail } : {}) });
       logger().debug?.('artmode.music.track', { title: t.title, artist: t.artist });
       safePlay(e);
     };
@@ -136,7 +150,18 @@ export function useBackgroundMusic(audioRef, music) {
       logger().debug?.('artmode.music.seek', { deltaSec, at });
     };
 
-    controlsRef.current = { next: () => stepBy(1), prev: () => stepBy(-1), toggle, seek };
+    const stop = () => {
+      const e = el();
+      if (!e) return;
+      try { e.pause?.(); e.currentTime = 0; } catch (_) { /* ignore */ }
+      setStopped(true);
+      logger().info?.('artmode.music.stop');
+    };
+    const onPlay = () => setStopped(false);
+    setStopped(false);
+    mounted?.addEventListener('play', onPlay);
+
+    controlsRef.current = { next: () => stepBy(1), prev: () => stepBy(-1), toggle, seek, stop };
 
     (async () => {
       let resp;
@@ -173,8 +198,9 @@ export function useBackgroundMusic(audioRef, music) {
 
     return () => {
       cancelled = true;
-      controlsRef.current = { next: NOOP, prev: NOOP, toggle: NOOP, seek: NOOP };
+      controlsRef.current = { next: NOOP, prev: NOOP, toggle: NOOP, seek: NOOP, stop: NOOP };
       if (gestureHandler) window.removeEventListener('keydown', gestureHandler);
+      mounted?.removeEventListener('play', onPlay);
       const e = el();
       if (e) {
         e.removeEventListener('ended', onEnded);
@@ -188,9 +214,9 @@ export function useBackgroundMusic(audioRef, music) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queue, shuffle, eligibilityProfile]);
 
-  useBackgroundSession(audioRef, track, { shuffle });
+  useBackgroundSession(audioRef, stopped ? null : track, { shuffle, getSound: movable ? () => soundRef.current : null });
 
-  return { track, next, prev, toggle, seek };
+  return { track, next, prev, toggle, seek, stop };
 }
 
 export default useBackgroundMusic;

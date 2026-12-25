@@ -52,6 +52,7 @@ export function createPlayerSessionRegistry() {
      * @param {object} [entry.queueController] — {getQueue,getCurrentItem,getCurrentIndex,subscribe}
      * @param {object} [entry.item]            — static PlayableItem fallback when no queueController
      * @param {boolean} [entry.background]     — sound with no queue owner (useBackgroundSession.js): published, never adopted, restored or handed off
+     * @param {() => object|null} [entry.getSound] — what a move takes from background sound (`meta.sound`)
      * @returns {function} unregister
      */
     registerPlayerSession(entry = {}) {
@@ -61,6 +62,7 @@ export function createPlayerSessionRegistry() {
         queueController: entry.queueController ?? null,
         item: entry.item ?? null,
         background: entry.background === true,
+        getSound: entry.getSound ?? null,
         get foreground() { return entry.isForeground?.() ?? (entry.foreground !== false); },
         token,
       };

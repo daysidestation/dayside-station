@@ -1,0 +1,111 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import device from '../../../../tools/cli/commands/device.mjs';
+import { parseArgv } from '../../../../tools/cli/_argv.mjs';
+
+const software = (state, id = null) => ({ state, build: id && { id }, newest: null });
+const row = (id, type, state, extra = {}) => ({ id, name: id, type, place: null, via: null, sources: [],
+  connection: { state: 'connected', lastSeenAt: '2026-01-02T00:00:00.000Z', detail: '' }, software: software(state, state === 'unlisted' ? '1.2' : null), ...extra });
+
+const DEVICES = [
+  row('pocket', 'phone', 'unlisted'), row('den-tv', 'shield-tv', 'unlisted'), row('desk-pc', 'linux-pc', 'none'),
+  row('gym', 'linux-pc', 'unlisted', { sources: ['fitness'] }), row('music-hub', 'hub', 'unlisted', { sources: ['playback-hub'] }),
+  row('paper', 'display', 'unlisted'), row('board', 'relay', 'unknown'), row('box', 'speaker', 'none', { via: 'music-hub' }), row('server', 'server', 'unlisted'),
+];
+const CONFIG = { pocket: { owner: 'user_1' }, 'desk-pc': {}, board: { peripherals: { scale: 'Scale 1', scanner: { name: 'Scanner 1', link: 'Bluetooth' } } } };
+const FITNESS = { devices: { heart_rate: { 101: 'user_1' }, cadence: { 202: 'bike' } }, equipment: [{ id: 'bike', name: 'Bike' }] };
+const TOOLS = {
+  'screen-key': 'den-tv\tmedia:use\ndesk-pc\tnot paired\ngym\tfitness:use\n',
+  'device-keys': 'pocket  device-1  device  active  StrongBox  2026-01-01\npocket  unlock-1  unlock  pending  StrongBox  2026-01-01\n',
+};
+const heard = (name, caller, n = '3') => ({ 'data.device': name, 'data.caller': caller, n, last: '2026-01-02T00:00:00Z' });
+
+let log = [heard('garage-sensors', 'service'), heard('playback-hub', 'service'), heard('playback-hub', 'device', '7')];
+
+async function run(line, over = {}) {
+  const parsed = parseArgv(['device', ...line.split(' ').filter(Boolean)]);
+  const out = [], err = [], asked = [];
+  const answers = { '/api/v1/fleet/devices': { ok: true, at: 'now', devices: DEVICES }, '/api/v1/device/config': { devices: CONFIG }, '/api/v1/fitness': FITNESS,
+    '/api/v1/device': { devices: [{ id: 'den-tv', capabilities: { volume: 'explicit', deviceControl: true, videoCall: false } }] },
+    '/api/v1/fleet/music-hub': { ok: true, info: [], logs: { available: true, events: [] } } };
+  const { exitCode } = await device.run(parsed, {
+    stdout: { write: text => out.push(text) }, stderr: { write: text => err.push(text) },
+    fetch: async url => {
+      const path = new URL(url).pathname;
+      asked.push(new URL(url).pathname + new URL(url).search);
+      return answers[path] ? Response.json(answers[path]) : Response.json({ ok: false, error: 'not_a_member' }, { status: 404 });
+    },
+    serverTool: async name => TOOLS[name],
+    queryLogs: async query => (query.includes('summary') ? [{}] : log), ...over,
+  });
+  return { exitCode, asked, out: out.length ? JSON.parse(out.join('')) : null, err: err.length ? JSON.parse(err.join('')) : null };
+}
+const byId = rows => Object.fromEntries(rows.map(item => [item.id, item]));
+
+afterEach(() => vi.unstubAllEnvs());
+
+it('says what each device is and what it can do', async () => {
+  const { out } = await run('list');
+  const rows = byId(out.devices);
+  expect(rows['den-tv']).toMatchObject({ role: 'terminal', can: ['screen', 'plays media', 'volume', 'power'], build: '1.2' });
+  expect([rows['music-hub'].role, rows.board.role, rows.paper.role, rows.box.role]).toEqual(['hub', 'relay', 'panel', 'peripheral']);
+  expect((await run('list --role hub')).out.devices.map(item => item.id)).toEqual(['music-hub']);
+});
+
+it('lists what is attached, and names a board that records nothing', async () => {
+  const { out } = await run('peripherals');
+  expect(out.peripherals).toEqual(expect.arrayContaining([
+    { kind: 'scale', name: 'Scale 1', attachedTo: 'board' }, { kind: 'scanner', name: 'Scanner 1', link: 'Bluetooth', attachedTo: 'board' },
+    expect.objectContaining({ kind: 'cadence sensor', name: 'Bike', attachedTo: 'gym' }), expect.objectContaining({ id: 'box', attachedTo: 'music-hub' })]));
+  expect(out.notRecorded).toEqual([]);
+  const bare = await run('peripherals', { fetch: async url => Response.json(new URL(url).pathname === '/api/v1/fleet/devices' ? { devices: DEVICES } : { devices: {} }) });
+  expect(bare.out.notRecorded).toEqual(['board']);
+});
+
+it('passes a device only with our build, a known key and a scope', async () => {
+  const { out } = await run('audit');
+  const rows = byId(out.devices);
+  expect(rows['den-tv']).toMatchObject({ ok: true, trust: { ok: true }, scope: { kind: 'household' } });
+  expect(rows.pocket).toMatchObject({ ok: true, scope: { kind: 'person', person: 'user_1' } });
+  expect(rows.gym.ok).toBe(true);
+  expect(rows['desk-pc']).toMatchObject({ ok: false, build: { ok: false, state: 'none' }, trust: { ok: false } });
+  // Its key works, and it still calls without it.
+  expect(rows['music-hub']).toMatchObject({ ok: false, trust: { ok: false, unprovenCalls: 7, lastUnprovenAt: '2026-01-02T00:00:00Z' } });
+  // The panels share a key, so one panel proves nothing.
+  expect(rows.paper).toMatchObject({ ok: false, trust: { ok: null } });
+  expect(rows.board.trust).toMatchObject({ ok: false, keys: [] });
+  expect(out).toMatchObject({ ok: false, passed: 3, count: 7, notJudged: ['box'], unread: [] });
+});
+
+it('never passes a device on a fact it could not read', async () => {
+  const { out } = await run('audit', { serverTool: async () => { throw new Error('no route to host'); }, queryLogs: async () => [] });
+  expect(out.passed).toBe(0);
+  expect(out.unread.map(item => item.fact)).toEqual(['paired screens', 'phone keys', 'what devices present']);
+  expect(byId(out.devices)['den-tv'].trust.ok).not.toBe(true);
+});
+
+it('fails a phone with no owner, or with only a waiting key', async () => {
+  const { out } = await run('audit pocket', { serverTool: async name => (name === 'device-keys' ? 'pocket device-1 device pending' : '') });
+  expect(out.devices[0].trust).toMatchObject({ ok: false, why: 'No device key the server knows' });
+  const { out: strays } = await run('audit pocket', { fetch: async url => Response.json({ devices: new URL(url).pathname.endsWith('/fleet/devices') ? DEVICES : [] }) });
+  expect(strays.devices[0].scope).toMatchObject({ ok: false, person: null });
+});
+
+it('reads one device, its logs and its keys', async () => {
+  expect((await run('show den-tv')).out.id).toBe('den-tv');
+  expect((await run('show nobody')).err).toMatchObject({ error: 'not_found' });
+  expect((await run('logs music-hub --q error --hours 2')).asked).toEqual(['/api/v1/fleet/music-hub?q=error&hours=2']);
+  expect((await run('logs den-tv')).exitCode).toBe(1);
+  expect((await run('keys pocket')).out.keys).toHaveLength(2);
+});
+
+it('refuses a wrong action, id or window before asking anything', async () => {
+  for (const line of ['', 'reboot den-tv', 'show', 'show ../admin', 'show a b', 'audit --hours 2h']) {
+    const { exitCode, asked } = await run(line);
+    expect([line, exitCode, asked]).toEqual([line, 2, []]);
+  }
+});
+
+it('says when the station cannot be reached', async () => {
+  const { exitCode, err } = await run('list', { fetch: async () => { throw new Error('refused'); } });
+  expect([exitCode, err.error]).toEqual([4, 'backend_unreachable']);
+});

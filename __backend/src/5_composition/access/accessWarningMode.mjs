@@ -300,7 +300,8 @@ export function watchRoutes({ routes, judge, warnings, logger }) {
  * Live updates, by the table in liveTopics.mjs. A connection is a paired screen, a
  * signed-in person, a background service, or nobody, and keeps what it was when it opened.
  */
-export function socketJudge({ runtime, warnings, signedIn, stations = null, serviceFor = null }) {
+export function socketJudge({ runtime, warnings, signedIn, stations = null, serviceFor = null, logger = null }) {
+  let complained = false;
   const callers = new Map();
   const about = { permission: null, needs: ['account', 'device'], app: null, device: null };
   const screenOf = ({ id, grants }) => {
@@ -326,7 +327,12 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null, serv
   return {
     async connected(id, { headers }) {
       // Kept as a promise, so a subscription sent at once waits for the answer.
-      const caller = callerOf(headers).catch(() => nobody);
+      const caller = callerOf(headers).catch(error => {
+        if (!complained) logger?.error?.('iam.warning.judge_failed', { route: 'WS connect', error: error.message });
+        complained = true;
+        warnings.record({ effect: 'failed' });
+        return nobody;
+      });
       callers.set(id, caller);
       const { kind, device = null, member, screen, service } = await caller;
       warnings.record(member || screen || service ? { effect: 'allow' } : { ...about, effect: 'refuse', route: 'WS connect',
@@ -376,7 +382,7 @@ export function createWarningMode({ configService, dataService, clock, logger, a
       const warnings = new AccessWarnings({ logger, clock });
       const timer = setTimer(() => warnings.summarize(), summaryEveryMs);
       timer?.unref?.();
-      active = { scope, warnings, sockets: socketJudge({ runtime, warnings, signedIn, stations, serviceFor }), stop() { clearTimer(timer); warnings.summarize(); } };
+      active = { scope, warnings, sockets: socketJudge({ runtime, warnings, signedIn, stations, serviceFor, logger }), stop() { clearTimer(timer); warnings.summarize(); } };
       logger?.info?.('iam.warning.started', { routes: 0, live: true });
       return;
     }
@@ -386,7 +392,7 @@ export function createWarningMode({ configService, dataService, clock, logger, a
     const stop = watchRoutes({ routes, warnings, logger, judge: createJudge({ runtime, rules, appRoutes, stations, serviceFor }) });
     const timer = setTimer(() => warnings.summarize(), summaryEveryMs);
     timer?.unref?.();
-    active = { scope, warnings, sockets: socketJudge({ runtime, warnings, signedIn, stations, serviceFor }), stop() { stop(); clearTimer(timer); warnings.summarize(); } };
+    active = { scope, warnings, sockets: socketJudge({ runtime, warnings, signedIn, stations, serviceFor, logger }), stop() { stop(); clearTimer(timer); warnings.summarize(); } };
     logger?.info?.('iam.warning.started', { routes: routes.size,
       policy: runtime.policies.read(runtime.primary).grants.length ? 'ready' : 'empty', members: runtime.directory.snapshot(runtime.primary)?.members.length ?? 0 });
   }

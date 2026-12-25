@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { LIVE_SENDS, LIVE_SOURCES, LIVE_TOPICS, liveSendRefusal, liveTopic, liveTopicRefusal } from '#apps/auth/liveTopics.mjs';
 import { SHARED_SCREEN_AREAS, sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
 import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
+import { readService } from '#api/middleware/serviceAccess.mjs';
 import { socketJudge } from '#composition/access/accessWarningMode.mjs';
 
 const screen = (id, ...areas) => ({ screen: { id, areas } });
@@ -155,4 +156,23 @@ it('judges each connection as the screen or person that opened it', async () => 
   expect(record.mock.calls).toEqual([[{ effect: 'unchecked' }]]);
   stations.registry.verifyStation.mockRejectedValueOnce(new Error('store down'));
   expect((await refusals('d', { cookie: '__Host-dayside_station=good' }, [])).length).toBe(1);
+});
+
+it('knows a service by its real key on a live connection, and reports a check that breaks', async () => {
+  const record = vi.fn();
+  const logger = { error: vi.fn() };
+  const registry = { verify: vi.fn(async ({ credential }) => credential === 'dlsc1~good' ? { kind: 'service', id: 'garage-sensors', credentialId: 'c', version: 1 } : null) };
+  const judge = socketJudge({ warnings: { record }, signedIn: () => null, runtime: { primary: 'home' }, logger,
+    serviceFor: req => readService({ registry, householdId: 'home', facts: () => ({ switches: [] }) }, req) });
+  // The headers as a WebSocket upgrade carries them: plain, with none of Express's helpers.
+  await judge.connected('g', { headers: { authorization: 'Bearer dlsc1~good' } });
+  await judge.sent('g', { topic: 'fitness', source: 'fitness' });
+  expect(record.mock.calls.map(([row]) => row.effect)).toEqual(['allow', 'allow']);
+  await judge.connected('x', { headers: { authorization: 'Bearer dlsc1~other' } });
+  expect(record.mock.lastCall[0]).toMatchObject({ effect: 'refuse', caller: 'nobody signed in' });
+  expect(logger.error).not.toHaveBeenCalled();
+
+  registry.verify.mockRejectedValue(new Error('store_unreadable'));
+  await judge.connected('y', { headers: { authorization: 'Bearer dlsc1~good' } });
+  expect(logger.error).toHaveBeenCalledWith('iam.warning.judge_failed', { route: 'WS connect', error: 'store_unreadable' });
 });

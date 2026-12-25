@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../..');
-const CLI_PATH = path.join(REPO_ROOT, 'cli', 'dscli.mjs');
+const CLI_PATH = path.join(REPO_ROOT, 'tools/cli', 'dscli.mjs');
 
 async function runDscli(args, env = {}) {
   try {

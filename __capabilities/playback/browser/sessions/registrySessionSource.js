@@ -126,8 +126,13 @@ export function createRegistrySessionSource({ registry, ownerId, sessionId, cont
   function getSnapshot() {
     const snapshot = read(currentSource);
     let background = false;
-    try { background = registry.getCurrent()?.background === true; } catch { /* not background */ }
-    return decorate(background && snapshot ? { ...snapshot, meta: { ...snapshot.meta, background: true } } : snapshot);
+    let sound = null;
+    try {
+      const reg = registry.getCurrent();
+      background = reg?.background === true;
+      sound = background ? reg.getSound?.() ?? null : null;
+    } catch { /* not background */ }
+    return decorate(background && snapshot ? { ...snapshot, meta: { ...snapshot.meta, background: true, ...(sound ? { sound } : {}) } } : snapshot);
   }
 
   function getBareSnapshot() { return read(ownedSource); }

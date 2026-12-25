@@ -1,3 +1,4 @@
+import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import { ActivityView } from '../fleet/ActivityView.jsx';
 // frontend/src/modules/Media/shell/FleetView.jsx
 // Every configured playback surface, live: state dot (the one stateColor
@@ -102,7 +103,7 @@ function FleetCard({ device, activity, match, startStatus, startedBy }) {
   const controls = !offline ? snap?.controls ?? null : null;
   // Move here needs the playback-owner identity the move transaction checks
   // before it stops the other screen (household/useMoveHere.js).
-  const canMoveHere = !!snap?.meta?.playbackOwner;
+  const canMoveHere = !!moveIdentity(snap);
   // Stopping a slideshow with music behind asks "Keep the music?" here too,
   // and the answer rides the stop command (never inferred from who sent it).
   const [guardStop, stopGuardDialog] = useSlideshowStopGuard({ deviceId: sourceId }, snap ?? null, { available: isActive });
