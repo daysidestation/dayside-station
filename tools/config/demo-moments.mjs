@@ -33,9 +33,17 @@ import {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HELPERS = ['demo-finger-reader', 'demo-receipt-printer', 'demo-cameras', 'demo-mail-and-todos', 'demo-feed-server'].map((name) => `${name}.mjs`);
 
-function run(command, args) {
-  const { status, error, stderr } = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
-  if (status !== 0) throw new Refusal(`The new household could not be made. ${error?.message ?? stderr.trim()}`);
+/** Make a part of the household with another program, or say why that program failed. */
+export function run(command, args) {
+  const { status, signal, error, stderr } = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (status === 0) return;
+  // A stopped program cannot say so itself, and the warnings it gave before are not the reason.
+  const said = (stderr ?? '').split('\n').filter((line) => !line.startsWith('[WARN]')).join('\n').trim();
+  const why = [
+    signal && `The program that makes it was stopped by ${signal}${signal === 'SIGKILL' ? ', which often means too little memory' : ''}.`,
+    error?.message ?? said,
+  ].filter(Boolean).join(' ');
+  throw new Refusal(`The new household could not be made. ${why || `The program that makes it ended with code ${status}.`}`);
 }
 const dayIn = (timeZone, at) => new Intl.DateTimeFormat('sv-SE', { timeZone }).format(at);
 const GENERATOR = ['--no-warnings', path.join(HERE, 'seed-demo-activity.mjs')];
