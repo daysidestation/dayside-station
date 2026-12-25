@@ -1042,6 +1042,17 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     return { atRoot, signature: JSON.stringify({ ...state, captures }) };
   }, []);
 
+  // An app opened by its own address keeps that address, so that a refresh opens it again. Once
+  // Home has closed it by hand, the address goes back to the route the app was to return to
+  // (ScreenRenderer names it in `return_to`); otherwise the next reload opens the app again.
+  const leaveAppAddress = useCallback(() => {
+    const { pathname, search } = window.location;
+    const back = new URLSearchParams(search).get('return_to');
+    if (!back || !pathname.startsWith(`${back}/`)) return;
+    window.history.replaceState({}, '', back);
+    logger().info('screen.home.address-left', { from: pathname, to: back });
+  }, []);
+
   // Home's last resort: a page reload lands on the screen's home. Once per 30 s, so a
   // screen that cannot reach its root cannot reload in a loop.
   const reloadAsHome = useCallback((why, reason) => {
@@ -1052,8 +1063,9 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       window.sessionStorage?.setItem(key, String(Date.now()));
     } catch (_) { /* storage blocked: reload anyway */ }
     logger().warn('screen.home.reload', { why, reason });
+    leaveAppAddress();
     window.location.reload();
-  }, []);
+  }, [leaveAppAddress]);
 
   const handleHome = useCallback((payload = {}) => {
     const reason = payload?.reason ?? 'press';
@@ -1073,12 +1085,17 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       if (stopped === 'root') return;
       const left = homeProbe();
       if (left.atRoot) return;
-      if (fullscreenRef.current) dismissOverlay();
+      const closed = fullscreenRef.current;
+      if (closed) dismissOverlay();
       if (pipRef.current?.hasPip) pipRef.current.dismiss?.();
       if ((navDepthRef.current ?? 0) > 0) navRef.current?.reset?.();
       logger().info('screen.home.forced', { stopped, reason, before: left.signature });
+      leaveAppAddress();
       // Still not at the root after closing everything by hand: reload, which is Home.
       return new Promise((resolve) => setTimeout(resolve, 150)).then(() => {
+        const now = fullscreenRef.current;
+        // Something new was put up meanwhile (a sender that goes home, then shows a picture): not stuck.
+        if (now && now !== closed) { logger().info('screen.home.replaced', { reason }); return; }
         if (!homeProbe().atRoot) reloadAsHome('stuck', reason);
       });
     }).catch((error) => {
@@ -1086,7 +1103,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       // Home must always land: when the unwind itself fails, reload the page.
       reloadAsHome('failed', reason);
     }).finally(() => { homeRunningRef.current = false; });
-  }, [homeProbe, dismissOverlay, reloadAsHome]);
+  }, [homeProbe, dismissOverlay, leaveAppAddress, reloadAsHome]);
 
   // --- Overlay: show a registered widget by name ---
   const handleDisplayOverlay = useCallback((payload) => {

@@ -494,7 +494,7 @@ own. Back on the player closes it, so Home closes it too, and playback stops:
   first, then the player on the next level;
 - a doorbell/camera PIP is dismissed.
 
-Nothing is paused and kept. Home always ends at the root with no player: if Back stops short (an owner consumes `escape` and changes nothing, a dialog cycles, or the level cap is reached), Home closes what is left by hand (the fullscreen overlay, a PIP, the menu stack) and logs `screen.home.forced`. The one
+Nothing is paused and kept. Home always ends at the root with no player: if Back stops short (an owner consumes `escape` and changes nothing, a dialog cycles, or the level cap is reached), Home closes what is left by hand (the fullscreen overlay, a PIP, the menu stack) and logs `screen.home.forced`. The one An app closed by hand this way also gives up its own address (`return_to`, else a reload would open it again), and something new put up right after it does not count as stuck.
 difference from pressing Back by hand at the root: Home never sends that extra press, so
 the escape chain's `idle` step (`do: reload`) never runs from Home (its `escape` carries
 `{home: true}` and the idle step skips it).

@@ -160,4 +160,40 @@ describe('ScreenActionHandler: home', () => {
       Object.defineProperty(window, 'location', { configurable: true, value: original });
     }
   });
+
+  describe('an app that keeps Back for itself (a game that asks before leaving)', () => {
+    const address = '/screen/living-room/party-games/jeopardy:x?return_to=%2Fscreen%2Fliving-room&session=game%3A1';
+    const holdBack = () => { getActionBus().emit('menu:open', { menuId: 'tv' }); getActionBus().capture(['escape'], () => true); };
+    const withReload = async (run) => {
+      const original = window.location;
+      const reload = vi.fn();
+      window.history.replaceState({}, '', address);
+      Object.defineProperty(window, 'location', { configurable: true, value: { ...original, pathname: original.pathname, search: original.search, reload } });
+      const replaced = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
+      try { await run({ reload, replaced }); } finally {
+        replaced.mockRestore();
+        Object.defineProperty(window, 'location', { configurable: true, value: original });
+        window.history.replaceState({}, '', '/');
+      }
+    };
+
+    it('leaves the address of the app it closed, so a reload does not open it again', () => withReload(async ({ replaced }) => {
+      render(<Screen />);
+      act(() => holdBack());
+      act(() => { getActionBus().emit('home', {}); });
+      await waitFor(() => expect(logs.some(l => l.event === 'screen.home.forced')).toBe(true), { timeout: 5000 });
+      expect(replaced).toHaveBeenCalledWith({}, '', '/screen/living-room');
+    }));
+
+    it('does not reload when something new is put up right after it closed the app', () => withReload(async ({ reload }) => {
+      const view = render(<Screen />);
+      act(() => holdBack());
+      act(() => { getActionBus().emit('home', {}); });
+      await waitFor(() => expect(logs.some(l => l.event === 'screen.home.forced')).toBe(true), { timeout: 5000, interval: 5 });
+      act(() => { getActionBus().emit('media:play', { contentId: 'plex:1' }); });
+      await waitFor(() => expect(logs.some(l => l.event === 'screen.home.replaced')).toBe(true));
+      expect(view.getByTestId('player')).toBeTruthy();
+      expect(reload).not.toHaveBeenCalled();
+    }));
+  });
 });
