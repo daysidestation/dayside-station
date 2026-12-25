@@ -18,7 +18,7 @@
  *   record-failed       the story played and the evidence did NOT land
  *
  * That last one matters most: a read that played but was never recorded is the
- * one failure a child cannot see and a parent will not believe.
+ * one failure a child cannot see and an admin will not believe.
  *
  * FIVE MORE, ADDED 2026-08-28 after a read was lost in the field and none of
  * the seven above could say why. Each one marks a junction that was silent:

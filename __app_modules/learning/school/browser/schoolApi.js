@@ -304,7 +304,7 @@ function buildSchoolApi(transport, legacy = false) {
   postAttestation: (body) => req('/attestations', body),
   // Study-day program excusals (the piano lesson gate's parent override).
   // `pianoLessonGate` is the same read the kiosk makes — the panel shows what
-  // it is about to excuse rather than asking a parent to guess.
+  // it is about to excuse rather than asking an admin to guess.
   programDayBypasses: (learnerId) => req(learnerId
     ? `/program-day-bypasses?learnerId=${encodeURIComponent(learnerId)}`
     : '/program-day-bypasses'),

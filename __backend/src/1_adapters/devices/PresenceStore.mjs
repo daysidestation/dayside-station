@@ -30,7 +30,7 @@ export class PresenceStore extends IDevicePresenceStore {
   }
 
   /**
-   * Record a report. Transitions are logged because a parent asking "why did
+   * Record a report. Transitions are logged because an admin asking "why did
    * the panel close" deserves an answer, and because a flapping device is a
    * hardware fault worth seeing.
    *

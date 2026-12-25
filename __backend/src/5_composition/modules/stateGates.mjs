@@ -55,10 +55,10 @@ export async function createStateGatesModule({
   // Cursors older than compactedThrough get the 410 the design already handles.
   journalRetention = { maxEntries: 500, maxAgeMs: 7 * 24 * 60 * 60 * 1000 },
   retryPolicy: retryPolicyInput = {},
-  parentCode = null, scopedAuth = null,
+  approverCode = null, scopedAuth = null,
 }) {
   const authorizeIssuer = scopedAuth && createGateIssuerAuthorizer(scopedAuth);
-  const runtime = await createStateGatesRuntime({authorizeIssuer,configService,eventBus,householdId,clock,logger,roleIds,producerPrincipals,installedPolicy,journalRetention,retryPolicy:retryPolicyInput,parentCode});
+  const runtime = await createStateGatesRuntime({authorizeIssuer,configService,eventBus,householdId,clock,logger,roleIds,producerPrincipals,installedPolicy,journalRetention,retryPolicy:retryPolicyInput,approverCode});
   if (scopedAuth) {
     scopedAuth.accessService.domains['state-gates'] = runtime.exceptions.evaluator(
       input => resolveGates(runtime.container, input, clock.now()));

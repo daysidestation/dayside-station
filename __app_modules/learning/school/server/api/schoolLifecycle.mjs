@@ -23,7 +23,7 @@
  *    table below. Genuine exceptions go to `errorHandlerMiddleware`.
  *  - **No `success: false` envelope and no hand-rolled 500.** A refusal is a
  *    real HTTP status with the use case's own child-facing message attached,
- *    because that message is the thing a parent surface should display.
+ *    because that message is the thing an admin surface should display.
  *
  * Every route is registered only when its use case is actually injected, so a
  * deployment with the lifecycle unwired 404s rather than half-answering.
@@ -593,7 +593,7 @@ export function createSchoolLifecycleRouter({
     }));
   }
 
-  // A lost physical answer sheet is a parent operation. The immediate route
+  // A lost physical answer sheet is an admin operation. The immediate route
   // performs it now; the ticket route mints a short-lived, one-card QR whose
   // later scan performs the same operation and then revokes itself.
   if (replaceLostAnswerSheet) {

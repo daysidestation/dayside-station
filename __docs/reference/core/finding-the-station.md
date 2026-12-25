@@ -83,7 +83,9 @@ It covers a stopped proxy. Nothing covers a stopped server.
 | ESP32 boards | Not built. They use the address set when they were flashed |
 | Other computers | Ordinary DNS or a [`hosts` entry](network-map.md#a-computer-without-our-software) |
 
-The Android app logs `station is at <address>:<port>` too. An address set at install exists on Linux only.
+The Android app logs `station is at <address>:<port>` too, and `station not found` once each time it loses the station.
+Both are in its own `GET /log`. A device with `heartbeat.logStoreUrl` also sends them to the log store as `station.route`.
+An address set at install exists on Linux only.
 
 The Linux rules are in [address.mjs](../../../__platforms/linux/terminal/address.mjs) and the mDNS question in
 [announced.mjs](../../../__platforms/linux/terminal/announced.mjs); the Android ones are in `StationFinder` and

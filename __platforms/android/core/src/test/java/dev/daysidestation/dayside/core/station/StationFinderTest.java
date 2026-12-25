@@ -27,6 +27,7 @@ public class StationFinderTest {
     private volatile List<StationPlace> announced = Collections.emptyList();
     private volatile List<String> dns = Collections.emptyList();
     private volatile List<String> near = Collections.emptyList();
+    private final List<String> news = Collections.synchronizedList(new ArrayList<>());
     private File file;
 
     @Before public void setUp() { file = new File(dir.getRoot(), "station.json"); }
@@ -49,7 +50,7 @@ public class StationFinderTest {
                 return dns;
             }
             @Override public List<String> neighbours() { asked.add("search"); return near; }
-        }, pool, now::get, place -> { }, roams);
+        }, pool, now::get, place -> news.add(String.valueOf(place)), roams);
     }
 
     private static String text(StationPlace p) { return String.valueOf(p); }
@@ -104,6 +105,19 @@ public class StationFinderTest {
         assertNull(f.find());
         now.addAndGet(60_000);
         assertEquals("10.0.0.2:443", text(f.find()));
+    }
+
+    @Test public void saysOnceThatTheStationIsLostAndWhenItIsBack() {
+        StationFinder f = finder();
+        f.find();
+        f.lost();
+        f.find();
+        assertEquals(Collections.singletonList("null"), news);
+        dns = Collections.singletonList("10.0.0.5");
+        there.put("10.0.0.5:443", StationCheck.Answer.READY);
+        f.lost();
+        f.find();
+        assertEquals(Arrays.asList("null", "10.0.0.5:443"), news);
     }
 
     @Test public void searchesAgainAtOnceOnAnotherNetwork() {

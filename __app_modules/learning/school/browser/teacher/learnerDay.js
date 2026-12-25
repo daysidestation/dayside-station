@@ -77,7 +77,7 @@ export { SESSION_PROGRESS_STATES };
  * How far along one session is — the ONLY thing that may produce 'done'.
  *
  * The old rule was "a section claimed a session, therefore the lesson is
- * done", which told a parent a lesson was finished when its session had been
+ * done", which told an admin a lesson was finished when its session had been
  * minted at agenda-build time and never touched. `state` and the planner's own
  * `servedToday` both carry the truth; this reads them.
  *

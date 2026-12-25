@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import useKaraokeSchoolAccess from '../useKaraokeSchoolAccess.js';
 import { usePianoMidi } from '../PianoMidiContext.jsx';
 import { usePianoUser } from '../PianoUserContext.jsx';
-import { useParentUnlock } from '../ParentUnlockContext.jsx';
+import { useApproverUnlock } from '../ApproverUnlockContext.jsx';
 import SingalongPlayer from '../modes/Singalong/SingalongPlayer.jsx';
 import { StageMounted, useStage } from './StageContext.js';
 import { RestCard } from './StageCards.jsx';
@@ -34,7 +34,7 @@ export default function StageSong({ view }) {
   const { title, backdrop, toRest, refuseSong, speakerLost } = useStage();
   const { currentUser } = usePianoUser();
   const { speakerConnected } = usePianoMidi();
-  const unlocks = useParentUnlock();
+  const unlocks = useApproverUnlock();
   const [access, setAccess] = useState(READING);
   const [reads, setReads] = useState(0);
   const reReadRef = useRef(false);
@@ -43,7 +43,7 @@ export default function StageSong({ view }) {
   if (unlocked) openedRef.current = true;
   const opened = openedRef.current;
 
-  // Before the song: a verdict needs both answers, the household's gate and whether a parent's unlock is open here.
+  // Before the song: a verdict needs both answers, the household's gate and whether an approver's unlock is open here.
   const refused = !opened && status !== 'loading' && (unlocks?.ready ?? true);
   useEffect(() => {
     if (refused) refuseSong(seq, { status, reason });

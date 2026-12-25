@@ -1,8 +1,8 @@
-import { useParentUnlock } from './ParentUnlockContext.jsx';
+import { useApproverUnlock } from './ApproverUnlockContext.jsx';
 
 /**
- * "Lock": the parent is done. Drawn only while something parent-locked is
- * unlocked on the shared kiosk (a parent's Games, a lifted curfew), on every
+ * "Lock": the approver is done. Drawn only while something approver-locked is
+ * unlocked on the shared kiosk (an approver's Games, a lifted curfew), on every
  * surface: the header, the full-screen corner and a board game's rail. One tap,
  * no confirm and no code: it re-locks everything on the server and the shell
  * goes home. Outside the kiosk's unlock provider (the office screen) it draws nothing.
@@ -11,7 +11,7 @@ import { useParentUnlock } from './ParentUnlockContext.jsx';
  * @param {string} [source] - where it was pressed, for the log
  */
 export default function PianoLockButton({ className = '', source = 'unknown' }) {
-  const ctx = useParentUnlock();
+  const ctx = useApproverUnlock();
   if (!ctx?.anyUnlocked) return null;
   return (
     <button

@@ -87,6 +87,16 @@ A session carries a seal made with the station's signing secret, so restarting t
 signs no screen out. It ends after five minutes, and at once when the screen's areas change
 or its pairing is removed.
 
+The server logs what happens to a screen. No line holds a code or a key.
+
+| Event | When |
+| --- | --- |
+| `access.station.code_shown` | A screen asked for a pairing code |
+| `access.credential.paired`, `.changed`, `.revoked` | An administrator paired, changed or removed a screen in Admin |
+| `access.station.signed_in` | A screen's first sign-in since the server started, with its name, how it was paired and the kind of screen. A screen paired with `pair-screens` first shows up here |
+| `access.station.refused` | A screen could not sign in. `reason` is `removed`, `unknown` or `proof` (a different key). Logged once until it signs in again |
+| `access.station.change_failed` | A change in Admin did not go through |
+
 The Android shell keeps its own [one-time claim](devices.md). Changing its areas means
 claiming again.
 

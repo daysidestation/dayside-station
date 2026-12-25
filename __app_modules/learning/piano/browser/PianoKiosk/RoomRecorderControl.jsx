@@ -3,7 +3,7 @@ import SettingsTile from './SettingsTile.jsx';
 import { MicMeter } from '../../../../../frontend/src/modules/VoiceCapture/MicMeter.jsx';
 import { clockTime } from './clockTime.js';
 import { useRoomRecorder } from './roomRecorder.js';
-import { useParentUnlock } from './ParentUnlockContext.jsx';
+import { useApproverUnlock } from './ApproverUnlockContext.jsx';
 
 const REFUSED = {
   storage_low: 'The tablet is too full to record.',
@@ -25,7 +25,7 @@ const ENDED = {
  */
 export default function RoomRecorderControl({ open }) {
   const recorder = useRoomRecorder({ live: open });
-  const unlocks = useParentUnlock();
+  const unlocks = useApproverUnlock();
   const levelRef = useRef(0);
   const [refused, setRefused] = useState(null);
   levelRef.current = recorder.level ?? 0;

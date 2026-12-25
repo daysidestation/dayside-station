@@ -256,7 +256,7 @@ export function createDeviceApiRouter(config) {
     phoneNfcTokenCheck,
     phoneOtpEnrollment,
     otpRegistry: config.otpRegistry,
-    parentUnlocks: config.parentUnlocks,
+    approverUnlocks: config.approverUnlocks,
     tabletEscape: config.tabletEscape,
     otpTlsProxyIp: process.env.DAYSIDE_OTP_TLS_PROXY_IP,
     ambienceRuntime: config.ambienceRuntime ?? null,

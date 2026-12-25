@@ -66,6 +66,8 @@ Action handler (content playback, UPC lookup, etc.)
 
 ## Files
 
+The files under `_extensions/` were removed from the repository; they are in its history only.
+
 | File | Purpose |
 |------|---------|
 | `_extensions/barcode-scanner/src/scanner.py` | Main script: evdev grab, keystroke assembly, MQTT publish |

@@ -7,7 +7,7 @@ import { gamesDisabledFor } from './gameAccessPolicy.js';
 import { coursesDisabledFor } from './courseAccessPolicy.js';
 import { usePianoMidi } from './PianoMidiContext.jsx';
 import { usePianoUser } from './PianoUserContext.jsx';
-import { useParentUnlock } from './ParentUnlockContext.jsx';
+import { useApproverUnlock } from './ApproverUnlockContext.jsx';
 import { GUEST_PROFILE } from './pianoUser.js';
 import PianoTile from './PianoTile.jsx';
 import PianoHomeDesk from './desk/PianoHomeDesk.jsx';
@@ -78,7 +78,7 @@ export function PianoMenu() {
   const curfewWindow = usePianoCurfew(config?.curfew, config?.timezone);
   // An admin can lift it for whoever is selected (code or phone; State Gates'
   // piano.curfew-lift). It does not touch a child's schoolwork gate.
-  const unlocks = useParentUnlock();
+  const unlocks = useApproverUnlock();
   const curfewFor = (userId) => curfewWindow && onKiosk && !unlocks?.isUnlocked('curfew', userId);
   const curfew = curfewFor(currentUser);
   const canAskCurfew = Boolean(unlocks) && Boolean(currentUser) && currentUser !== GUEST_PROFILE.id;
@@ -260,7 +260,7 @@ export function PianoMenu() {
                   <rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor" />
                   <path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
                 </svg>
-                Parent unlock
+                Admin unlock
               </button>
             )}
           </div>

@@ -98,8 +98,8 @@ clause; it never renders an id.
 
 ## The parent digest and the zero-days alert
 
-`SchoolParentDigest` (`__app_modules/learning/school/server/application/`)
-sends both, composed in `composition/parentDigest.mjs`.
+`SchoolDayDigest` (`__app_modules/learning/school/server/application/`)
+sends both, composed in `composition/dayDigest.mjs`.
 
 - **When.** On the economy catalog's `digest.cron`. It is
   read once at boot, so a change needs a restart; a null cron registers

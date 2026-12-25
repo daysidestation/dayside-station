@@ -258,6 +258,8 @@ export class EinkPanelService {
         left: String(buttons.left || 'prev'),
       },
       nextWakeSec,
+      // Seconds to stay awake for a wireless firmware update; 0 the rest of the time.
+      updateWindowSec: Math.max(0, parseInt(screen.provisioning?.update_window_sec ?? 0, 10) || 0),
       imageHash,
       view: view.id,
     };

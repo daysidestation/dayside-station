@@ -9,10 +9,10 @@ import { createAudioMixModule } from '../../__capabilities/audio-mix/server/publ
 import { createDeviceTrustModule } from '../../__capabilities/device-trust/server/public.mjs';
 import { isFreshDevice } from '#domains/notification/services/PushRoute.mjs';
 import { createApprovalsModule } from '../../__capabilities/approvals/server/public.mjs';
-// The approvals request type a parent's phone confirms their presence at a kiosk with.
+// The approvals request type an admin's phone confirms their presence at a kiosk with.
 const PARENT_PRESENCE_APPROVAL_TYPE = 'parent.presence';
 const TABLET_ESCAPE = 'tablet.escape';
-// A browser nobody signed in asks a parent to open one meeting on a screen.
+// A browser nobody signed in asks an admin to open one meeting on a screen.
 const MEETING_JOIN = 'meeting.join';
 import { createNotesRouter } from './4_api/v1/routers/notes.mjs';
 import { createNotes } from '../../__app_modules/personal/notes/server/composition.mjs';
@@ -2116,7 +2116,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     },
     // Private OTP credentials and the role rule for code entry. The legacy
     // tablet secret has an independent role binding in that policy.
-    parentCode: {
+    approverCode: {
       ...householdOtpLoaders(configService),
       listUserIds: (id) => (configService.getHouseholdUsers(id) ?? [])
         .map((u) => (typeof u === 'string' ? u : (u?.username ?? u?.userId ?? u?.id))).filter(Boolean),
@@ -2162,11 +2162,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         },
         ids: () => crypto.randomUUID(),
       },
-      // A parent's own phone: approvals type `parent.presence` (approvers: subject,
+      // An admin's own phone: approvals type `parent.presence` (approvers: subject,
       // tier: high, grant: handoff, entitlement piano.parent-unlock) in
       // household/state-gates/approvals.yml; the approval's subject is the
       // approving parent. Without it no phone is offered. Which phone: a device
-      // the device file says the parent owns; which key: ParentUnlocks reads
+      // the device file says the parent owns; which key: ApproverUnlocks reads
       // device trust's key summaries (no key material) and takes the active,
       // owner-confirmed, biometric-per-use one. No setup step.
       // approvalsModule is made below; these run only after boot.
@@ -2235,12 +2235,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     timezone: () => configService.getHouseholdTimezone(householdId),
     scheduleEvery: (ms, task) => installationClock.every(ms, task),
     now: installationClock.epoch,
-    // A parent's biometric approval at a kiosk goes to State Gates' parent
+    // An admin's biometric approval at a kiosk goes to State Gates' parent
     // unlocks, which checks it and opens the kiosk's locked areas it was asked for.
     handoffs: {
       [TABLET_ESCAPE]: grant => stateGatesModule.tabletEscape?.approved(householdId, grant) ?? { ok: false },
       [MEETING_JOIN]: grant => stateGatesModule.screenLaunch?.approved(householdId, grant) ?? { ok: false },
-      'piano.parent-unlock': (grant) => stateGatesModule.parentUnlocks?.phoneApproved(householdId, grant) ?? { ok: false, reason: 'not_wired' },
+      'piano.parent-unlock': (grant) => stateGatesModule.approverUnlocks?.phoneApproved(householdId, grant) ?? { ok: false, reason: 'not_wired' },
     },
     logger: rootLogger,
   });
@@ -3777,7 +3777,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }
 
   // ==========================================================================
-  // Showrunner — a parent's phone runs a live family event on the piano tablet
+  // Showrunner — an admin's phone runs a live family event on the piano tablet
   // and the TV. It plays nothing itself: every command goes through the device
   // services above. __docs/reference/household/showrunner.md
   // ==========================================================================
@@ -3904,7 +3904,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     activityService: deviceLivenessService.activityService,
     householdId, shareTargets,
     otpRegistry: workloads,
-    parentUnlocks: householdId === mediaOwner ? stateGatesModule.parentUnlocks : null,
+    approverUnlocks: householdId === mediaOwner ? stateGatesModule.approverUnlocks : null,
     tabletEscape: householdId === mediaOwner ? stateGatesModule.tabletEscape : null,
     onMeetings: meetings => { if (householdId === mediaOwner) meetingsRef.current = meetings; },
     phoneOtpEnrollment: householdId === mediaOwner ? createPhoneOtpEnrollment({
@@ -4364,7 +4364,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const householdTimezone = configService.getTimezone?.() || null;
   try {
     // Supervision owns status and reconcile for the kiosk and never reads cooldowns,
-    // so a tripped lockout would alert a parent while nothing went dark: stay off.
+    // so a tripped lockout would alert an admin while nothing went dark: stay off.
     if (parentalSupervision.enabled) throw Object.assign(new Error('supervision'), { supervision: true });
     const { KioskCooldownService } = await import('#apps/shutdown/KioskCooldownService.mjs');
     const { YamlKioskCooldownDatastore } = await import('#adapters/persistence/yaml/YamlKioskCooldownDatastore.mjs');
@@ -5146,7 +5146,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   // The digest's read-only summary feeds the office paper's school line; it
   // stays null when the digest is not wired (dev, no cron, disabled).
-  let schoolParentDigest = null;
+  let schoolDayDigest = null;
   // Parent digest (school economy C6): one push to each teacher at the
   // economy catalog's `digest.cron` (read here, at boot: a change needs a
   // restart; null registers nothing) summing each child's school day, plus a
@@ -5156,8 +5156,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (agentsServices.scheduler && notificationStack?.notificationService
       && schoolLifecycle.useCases?.getLearnerDayCompletion) {
     try {
-      const { createSchoolParentDigest } = await import("../../__app_modules/learning/school/server/composition-parent-digest.mjs");
-      schoolParentDigest = createSchoolParentDigest({
+      const { createSchoolDayDigest } = await import("../../__app_modules/learning/school/server/composition-day-digest.mjs");
+      schoolDayDigest = createSchoolDayDigest({
         economyConfig: economyApi.configProjection,
         economyService: economyApi.economyService,
         // One zone and 4 am boundary for both School's day and the economy's
@@ -5588,7 +5588,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     feedSourceAdapters: feedRuntime?.feedSourceAdapters ?? [],
     webContentAdapter: feedRuntime?.webContentAdapter ?? null,
     loadCalendar: (username) => userLoadCurrent(username, 'calendar'),
-    summarizeSchool: schoolParentDigest?.digest ? (args) => schoolParentDigest.digest.summarize(args) : null,
+    summarizeSchool: schoolDayDigest?.digest ? (args) => schoolDayDigest.digest.summarize(args) : null,
     costReader: aiUsageLedger,
   });
 
@@ -6029,7 +6029,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   if (workloads || pairAhead) {
     v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads ?? pairAhead.registry, {
       ...(pairAhead && { ahead: true, identify: pairAhead.identify }),
-      screensFor: hid => pairableScreens(configService.getHouseholdDevices(hid)),
+      screensFor: hid => pairableScreens(configService.getHouseholdDevices(hid)), logger: rootLogger.child({ module: 'workloads' }),
     }));
   }
   if (scopedAuthRuntime) {

@@ -405,7 +405,7 @@ gather → select → pick (decisions) → read → write (LLM) → layout → f
    strava, health, immich, journal and gratitude through the feed's source
    adapters (`fetchItems`); the calendar from the user's `current/calendar`
    (today, plus the next two days when today has fewer than two events); school
-   from `SchoolParentDigest.summarize` for the latest earlier day that asked for
+   from `SchoolDayDigest.summarize` for the latest earlier day that asked for
    work. Each module has a 15 s timeout; one that fails is left out and listed
    in `inputs.missing`. Headlines failing fails the compose.
 2. **Select** (code): age filter, undated items dropped, de-duplication within

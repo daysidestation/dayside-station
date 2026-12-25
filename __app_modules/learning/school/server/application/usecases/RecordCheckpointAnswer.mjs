@@ -73,7 +73,7 @@
  * one is out of scope, so the durable trace of a struggle is the inflated
  * `attempts` on the eventual clear (`attempts - items.length` is the number of
  * wrong answers the checkpoint cost). The per-answer detail goes to the log
- * store as `school.checkpoint.wrong`, which is where a parent asking "what
+ * store as `school.checkpoint.wrong`, which is where an admin asking "what
  * stumped them tonight?" can still find it.
  */
 import { reduceSession, createEvent, transitionViolation } from "../../domain/sessions/sessionEvents.mjs";

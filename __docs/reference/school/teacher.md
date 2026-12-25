@@ -1,6 +1,6 @@
 # Teacher — every flow a grown-up can drive
 
-> **Code map:** [`frontend/src/modules/School/teacher/README.md`](../../../frontend/src/modules/School/teacher/README.md)
+> **Code map:** [`__app_modules/learning/school/browser/teacher/README.md`](../../../__app_modules/learning/school/browser/teacher/README.md)
 > — screen-element → file lookup. Read that when the question starts from
 > something on screen. Read *this* when the question starts from a state:
 > "the work is sitting in X — what can a teacher do about it?"

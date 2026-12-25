@@ -55,7 +55,7 @@
         capability/screen-host/terminal: __capabilities/screen-host/android/webview-host/payload/build.gradle
         capability/screen-host/shell: __capabilities/screen-host/android/webview-host/shell/build.gradle
   baseline:
-    source: b4ebdccd716ee1d7d9cc217aad2100558796f7c97b834574ca619dd353a350e2
+    source: d9939fab36f990697682f0a73c9136742e52039cbea3e2bbbed6646b004d3332
     permissions:
       phone: 9173d03e7de4923a83fe615649e9b24bcc1ba700f369d857e3daf98047ce6fd3
       piano: d7318340b082c227ed73290950f2f8f623c4cc434f42f4829aa8574df3c28168
@@ -81,7 +81,7 @@
       piano: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       portal: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       shield: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
-    commands: d468c7d35471a408b5f06c125c9c3644aa20f1e916c4231faebf5110a6277795
+    commands: b433762196c32f7c7618088fe61dd03886a337a45deaeb1c090b2ead37b8411b
     recipe: 724af22de4144ea68de57ee43bd6b165b6deab73febe89f5f46105a8a872b8dd
     registration:
       phone: e33e67eadeff049907bd52d896bad39566aa612aa2dceb104e28ba1437a66aab
@@ -733,9 +733,9 @@
     moves:
       firmware/src/PanelClient.h: __app_modules/household/screens/esp32/eink/PanelClient.h
   baseline:
-    source: 638b4a33a71cd34a23bc876566028a801cabb851fd0316be6a8275e82c9a7595
-    protocols: d05b2b371ec4e35d75f9ec6275fa3deb747a776d593fd93c625ec0d036aa0e8a
-    commands: 9f04c043d2de2968dca08c2ab3268a3f409c8c57c9a7dbb8b7b8d7241b5e7801
+    source: 7be21e876b30baf370c5560f061b4c0ee2dea659dfa91b17a2ae2e5ebe5aae88
+    protocols: 806e1ee552fd835ccbf574634ef260a12b8086f3c06300276658ed047f7c8245
+    commands: 7146575fcdc3d3e846ba1fc60ea78d4ac1a1d4722200deeb5fcd1a9074bdeecd
     recipe: ec04458924dd47a8622fad45472d429ff9156e41e7719ff0566680972b00f03f
     registration:
       e1003: c0b935710c344780347508e4065ac81d31947a85fc19bb6b173df5f7d2851f7f
@@ -1001,7 +1001,7 @@
     moves:
       firmware/src/RadioCommands.h: __capabilities/home-control/esp32/rf/RadioCommands.h
   baseline:
-    source: 1bfd2398fccc226bf4e89a6510c2b67bc4bf04ba5793633b9e7fee6113d72833
+    source: 00ce22c0a4486bd947cfabbebb28e671c245ce17915623c7b99c06fbd023d4ac
     protocols: e2dbc33240fb3b904daa7fd68b702fb9cab21b451fc69170ee28d5c08f40d63c
     commands: 8ca7c97245cf9eceb2889e3a12d0a4d40195a07e42eeee0749166f2360f4fe3e
     recipe: 19bdf9bb58fed1b3ef27f293a7af0f7c9fd2b3369fe5cb2e0cb07442f12e9b8d

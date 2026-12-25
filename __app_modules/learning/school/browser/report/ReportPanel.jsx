@@ -18,7 +18,7 @@ import { recentScoreTitle } from "../progress/scoreLabel.js";
  * Renders entirely from the closed report contract, so it has no knowledge of
  * quizzes, courses or sentence ladders and gains no branch when a program is
  * added. Both scopes live on one screen because that is how the Portal is
- * actually used — a parent glances at everyone, a child taps their own face.
+ * actually used — an admin glances at everyone, a child taps their own face.
  *
  * `next` is the field this view exists for, so it is the loudest thing on each
  * card. A blocked step always names its remedy; the contract guarantees the

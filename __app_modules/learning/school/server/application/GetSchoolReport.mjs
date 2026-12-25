@@ -12,7 +12,7 @@ import {
  * not editing this file.
  *
  * Reports are derived on every read, never stored — the same rule the attempt
- * log holds to, so a parent's reassignment moves the evidence and the
+ * log holds to, so an admin's reassignment moves the evidence and the
  * statistics together.
  */
 export class GetSchoolReport {
@@ -67,7 +67,7 @@ export class GetSchoolReport {
         }
       }
 
-      // A child's home leads with what they can DO; a parent's board leads
+      // A child's home leads with what they can DO; an admin's board leads
       // with what is stuck. Same data, different question.
       reports.sort(audience === 'learner' ? compareForLearner : compareReports);
       return {

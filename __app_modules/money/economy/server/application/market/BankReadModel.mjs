@@ -122,7 +122,7 @@ export class BankReadModel {
     try { return (await this.#ruleLabels()) || {}; } catch { return {}; }
   }
 
-  /** Who has a bank here: the household's children by name, never a parent. */
+  /** Who has a bank here: the household's children by name, never an admin. */
   people() {
     return (this.#people.list?.() || [])
       .filter((id) => !this.#people.isParent?.(id))

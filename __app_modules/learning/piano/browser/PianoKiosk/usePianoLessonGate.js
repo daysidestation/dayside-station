@@ -88,7 +88,7 @@ const open = (learnerId, status) => ({
  * A hung poll leaves the last known verdict standing, so a slow server can
  * never reopen a gate that read as owed.
  *
- * PUSHED, NOT ONLY POLLED. A completed lesson and a parent's Teacher Console
+ * PUSHED, NOT ONLY POLLED. A completed lesson and an approver's Teacher Console
  * bypass both broadcast on the `school` topic, so the menu comes back within a
  * beat instead of up to 15s. The poll stays as the fallback for a dropped
  * socket. Events are a trigger to RE-READ, never a payload to trust: the
@@ -187,7 +187,7 @@ export function usePianoLessonGate(learnerId) {
           logger().info('piano.lesson-gate.change', { learnerId, gated, reason: result?.reason ?? null });
         }
         // Its own line, edge-triggered like the gate's: the cap closing is the
-        // moment a parent will later want to find, and it is invisible in a
+        // moment an approver will later want to find, and it is invisible in a
         // `gated` that never moved.
         if (prev.learnerId === learnerId && prev.videos?.locked !== videos.locked) {
           logger().info('piano.lesson-gate.videos', {

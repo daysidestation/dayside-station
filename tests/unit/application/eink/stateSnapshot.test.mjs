@@ -41,6 +41,15 @@ describe('EinkPanelService.stateSnapshot', () => {
     expect(snap.imageHash).toMatch(/^[0-9a-f]{40}$/); // sha1 hex
   });
 
+  it('opens an update window only when the panel settings ask, without redrawing', async () => {
+    const off = await makeService().stateSnapshot('kitchen-eink');
+    const on = await makeService({ ...SCREEN, provisioning: { update_window_sec: 300, ota_password: 'secret' } }).stateSnapshot('kitchen-eink');
+    expect(off.updateWindowSec).toBe(0);
+    expect(on.updateWindowSec).toBe(300);
+    expect(on.imageHash).toBe(off.imageHash);
+    expect(JSON.stringify(on)).not.toContain('secret');
+  });
+
   it('is deterministic — identical now-state yields the same hash', async () => {
     const svc = makeService();
     const a = await svc.stateSnapshot('kitchen-eink');

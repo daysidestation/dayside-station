@@ -13,7 +13,7 @@
  * `prompt` is WHAT WAS ASKED — the bank item's own question, or the wording
  * printed on the sheet when there is no bank — and `rubric` is HOW THIS UNIT
  * SAYS TO MARK IT, which is the same sentence for every item on a sheet. They
- * were one field once, holding the rubric, and a parent grading six questions
+ * were one field once, holding the rubric, and an admin grading six questions
  * read the same line six times with nothing to tell them apart.
  *
  * ONE NAMED EXCEPTION to "the same sentence for every item on a sheet":
@@ -73,7 +73,7 @@ export const isSyntheticReviewItem = (item) => item?.reason === KEY_ALIGNMENT_SU
 export class IReviewQueue {
   /**
    * Add (or refresh) items awaiting a person. Already-resolved items are left
-   * alone: a re-submission must not un-mark what a parent already marked.
+   * alone: a re-submission must not un-mark what an admin already marked.
    *
    * @param {ReviewItem[]} items
    * @returns {Promise<ReviewItem[]>} the session's full queue after the write

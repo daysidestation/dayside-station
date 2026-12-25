@@ -43,7 +43,7 @@ const ACTION_ROUTES = Object.freeze({
   'owner-release': ['/device-owner/release'],
   'owner-resume': ['/device-owner/resume'],
   // The native home's lock (the tablet): closes an adult's open state, as the padlock does.
-  // There is no remote unlock; only the parent code opens the tablet.
+  // There is no remote unlock; only the admin code opens the tablet.
   'home-lock': ['/home/lock'],
   // The kiosk-loss drill: the app removes its own kiosk task, and its watchdog must bring
   // the window back. The device refuses it (409) unless it is an idle, watched kiosk.

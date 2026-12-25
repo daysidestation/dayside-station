@@ -243,7 +243,7 @@ function ChildPanel({ group, card, disabled, onChoose, onSwipe, onOpen }) {
 
 /**
  * The progress strip above the home menu: one panel per child (school learners,
- * not parents), headed by their avatar and name, holding one card: the piece
+ * not approvers), headed by their avatar and name, holding one card: the piece
  * they are learning or their video course. A child with both swipes the card
  * sideways to switch, or taps the tabs in the header (a note and a play icon);
  * the most recent is shown first, and the choice lasts while the strip is

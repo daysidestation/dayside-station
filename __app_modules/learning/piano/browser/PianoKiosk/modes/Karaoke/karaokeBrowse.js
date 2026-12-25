@@ -36,7 +36,7 @@ export function parseSongs(items) {
 }
 
 /**
- * Ordered category labels from /playable `parents` (one per season), sorted by
+ * Ordered category labels from /playable `approvers` (one per season), sorted by
  * the Plex season index so tabs read in the show's authored order.
  */
 export function categoriesOf(parents) {

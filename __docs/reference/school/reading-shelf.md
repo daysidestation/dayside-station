@@ -68,7 +68,7 @@ already has an active or unread item, it opens that item instead.
 
 Every surface renders a cover from `/api/v1/books/{isbn13}/cover` — the
 household's own address, never a provider's. Behind it is the cascade in
-[`BookCoverArt`](../../../__backend/src/2_domains/books/BookCoverArt.mjs): a
+[`BookCoverArt`](../../../__capabilities/book-catalog/server/domain/BookCoverArt.mjs): a
 ladder of catalogues ordered so the best art wins rather than the first, with a
 Google image search as the last rung, and every candidate's BYTES judged rather
 than trusted. Providers answer `200` for books they have no art for, so
@@ -101,7 +101,7 @@ outright).
 **The ladder always ends in a cover.** When every rung misses, the endpoint
 draws one — a coloured board with a spine, a foil frame, the title in a serif
 and the author under a rule, from
-[`GeneratedCover`](../../../__backend/src/2_domains/books/GeneratedCover.mjs).
+[`GeneratedCover`](../../../__capabilities/book-catalog/server/domain/GeneratedCover.mjs).
 The hue is a hash of the ISBN, so the same book is always the same colour and a
 child can pick it out of a row by shape and colour like any other tile. It is
 obviously not the publisher's art and is not meant to be mistaken for it; it

@@ -1,5 +1,5 @@
 /**
- * Plain words for the tunable settings (spec §7), for copy a parent reads —
+ * Plain words for the tunable settings (spec §7), for copy an admin reads —
  * the concern push — where a dotted setting id must never appear.
  */
 export const TUNABLE_LABELS = Object.freeze({

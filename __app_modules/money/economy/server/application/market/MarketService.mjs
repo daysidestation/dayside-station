@@ -529,7 +529,7 @@ export class MarketService {
     return { refunded: r.released };
   }
 
-  /** Free entitlement granted by a parent (no coins move; recorded as an override). */
+  /** Free entitlement granted by an admin (no coins move; recorded as an override). */
   async grantFree({ person, product, units, authorizedBy, note }) {
     this.#ledger.assertWritable(); // time granted while the market is off would sit unused
     const id = this.#newId('ent');

@@ -28,7 +28,7 @@ const NO_BEST = '—'; // em dash — this tier has never been run
 
 /**
  * RunSummary — end-of-run report for Sheet Music "Polish" mode. Pure/presentational:
- * after the evaluator auto-stops (N silent measures) the parent opens this panel with
+ * after the evaluator auto-stops (N silent measures) the approver opens this panel with
  * the per-measure grades. Shows a per-measure R/Y/G strip, green/yellow/red counts,
  * an overall grade, and Replay (reset the run) / Close buttons.
  *

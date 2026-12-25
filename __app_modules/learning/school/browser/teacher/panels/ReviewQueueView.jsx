@@ -12,7 +12,7 @@ import { SchoolButton } from '../../portal/SchoolButton.jsx';
  * the `void` verdict: the question leaves the score's denominator instead of
  * counting against the kid, and the item stops holding the session open. It
  * is deliberately NOT labelled with the schema's word — this console talks to
- * a parent, the way `interventions.js` names every repair tool in the
+ * an admin, the way `interventions.js` names every repair tool in the
  * family's language rather than the system's.
  *
  * It arms before it acts, exactly like `QuizRequestBacklog`'s dismissal: the

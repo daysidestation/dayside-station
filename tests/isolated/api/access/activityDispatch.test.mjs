@@ -64,7 +64,7 @@ async function fixture(admin = false) {
           get: id => ({ owner: id }),
           cancel(id) { dispatch(id); return { ok: true }; },
         },
-        parentCheck: async proof => proof,
+        approverCheck: async proof => proof,
         bank: { forPerson: id => ({ id }), parentOverview: () => ({}) },
         market: {
           openGrants: () => [own, { ...own, host: 'other' }, { ...own, participants: [...own.participants, { person: 'other' }] }],

@@ -50,7 +50,7 @@ export class YamlAssignmentStore extends IAssignmentStore {
   // are different answers, and ONLY corrupt is remembered here — per
   // learnerId, current-file and history-file are tracked separately since a
   // learner can have one broken without the other. A read that comes back
-  // clean clears the flag, so a parent fixing the file by hand un-wedges the
+  // clean clears the flag, so an admin fixing the file by hand un-wedges the
   // next put() without a restart.
   #corruptCurrent = new Set();
   #corruptHistory = new Set();
@@ -118,7 +118,7 @@ export class YamlAssignmentStore extends IAssignmentStore {
 
   /**
    * Read + parse the current-state file, tracking corrupt-vs-missing in
-   * `#corruptCurrent` (same reasoning as `#readHistory`). A parent mid-edit
+   * `#corruptCurrent` (same reasoning as `#readHistory`). An admin mid-edit
    * or an absent file both answer `null` to `get()` — that half of the
    * contract is unchanged — but only the unparseable case is remembered as
    * "corrupt", which is what lets `put` refuse to clobber it.

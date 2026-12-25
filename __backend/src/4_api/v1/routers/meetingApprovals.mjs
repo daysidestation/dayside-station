@@ -1,7 +1,7 @@
 import express from 'express';
 
 /**
- * A browser nobody signed in asks a parent to open one meeting on one screen.
+ * A browser nobody signed in asks an admin to open one meeting on one screen.
  *
  * Nothing here is a permission: the caller proves nothing, so every route is
  * narrow instead. Only the screens that can open a meeting, only the parents

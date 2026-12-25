@@ -286,7 +286,7 @@ export default function ScorePassage({
    * re-render never repeats itself while a genuinely different dead end still
    * gets said. Deliberately not reset per document: the only caller latches the
    * first answer anyway, and a reset keyed on an array prop would fire on every
-   * fresh `[2, 3]` literal a parent happened to render.
+   * fresh `[2, 3]` literal an approver happened to render.
    */
   const reportedRef = useRef(null);
 

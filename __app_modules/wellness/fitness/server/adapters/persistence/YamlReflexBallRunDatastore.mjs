@@ -26,7 +26,7 @@ export class YamlReflexBallRunDatastore {
     saveYaml(file, record);
     return `${file}.yml`;
   }
-  /** Rewrite a stored run (a parent's verification). */
+  /** Rewrite a stored run (an admin's verification). */
   async update(record, householdId) {
     const file = this._file(record, householdId);
     saveYaml(file, record);

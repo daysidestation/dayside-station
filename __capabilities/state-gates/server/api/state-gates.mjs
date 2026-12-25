@@ -97,8 +97,8 @@ function oneOr404(response, definition, item, message, code) {
 
 
 /**
- * Parent-locked areas (ParentUnlocks): a parent unlocks an area for whoever is
- * selected on a kiosk, with the household parent code or their phone. The code
+ * Approver-locked areas (ApproverUnlocks): an approver unlocks an area for whoever is
+ * selected on a kiosk, with the household admin code or their phone. The code
  * travels in the body only, is never echoed, and the answer says only whether
  * it opened. Registered before `/:gateId`.
  */
@@ -110,7 +110,7 @@ function unlockBody(body = {}) {
   };
 }
 
-function mountParentUnlock(router, unlocks) {
+function mountApproverUnlock(router, unlocks) {
   router.get('/parent-unlock', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     res.json(await unlocks.status(req.householdId, {
@@ -128,7 +128,7 @@ function mountParentUnlock(router, unlocks) {
     const reason = typeof req.body?.reason === 'string' ? req.body.reason : 'kiosk';
     res.json(await unlocks.lock(req.householdId, { ...unlockBody(req.body), reason }));
   }));
-  // The phone: ask a parent's own phone (one with an unlock key), then poll
+  // The phone: ask an approver's own phone (one with an unlock key), then poll
   // until their biometric approval opens the areas.
   router.post('/parent-unlock/phone', asyncHandler(async (req, res) => {
     const approverId = typeof req.body?.approverId === 'string' ? req.body.approverId : undefined;
@@ -143,10 +143,10 @@ function mountParentUnlock(router, unlocks) {
   }));
 }
 
-export function createStateGatesRouter({ operations, actorFromRequest, parentUnlocks = null }) {
+export function createStateGatesRouter({ operations, actorFromRequest, approverUnlocks = null }) {
   if (!operations || !actorFromRequest) throw new Error('createStateGatesRouter requires operations and actorFromRequest');
   const router = express.Router();
-  if (parentUnlocks) mountParentUnlock(router, parentUnlocks);
+  if (approverUnlocks) mountApproverUnlock(router, approverUnlocks);
 
   router.get('/transitions', asyncHandler(async (req, res) => {
     try {

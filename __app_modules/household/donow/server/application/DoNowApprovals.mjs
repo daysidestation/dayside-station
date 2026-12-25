@@ -3,7 +3,7 @@
  *
  * Sits beside `DoNowService`, not inside it: the service owns the initial
  * dispatch decision (dedup, occupancy probe, policy, act); this class owns
- * what happens to a PENDING record once a parent taps Approve or Deny in
+ * what happens to a PENDING record once an admin taps Approve or Deny in
  * the HA notification. It re-uses two service hooks so the log-append +
  * broadcast + message semantics for an actual dispatch live in exactly one
  * place (`DoNowService#actDispatch`, reached here via `dispatchApproved`):

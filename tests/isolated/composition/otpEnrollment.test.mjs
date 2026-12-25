@@ -10,8 +10,8 @@ import { YamlSecretsProvider } from '#adapters/secrets/YamlSecretsProvider.mjs';
 import { createPhoneOtpEnrollment, householdOtpLoaders } from '#composition/modules/stateGates.mjs';
 import { createDeviceTrustModule } from '../../../__capabilities/device-trust/server/public.mjs';
 import { MemoryKeyStore } from '../../../__capabilities/device-trust/server/application/usecases/fixtures/testPorts.mjs';
-import { ParentUnlocks } from '../../../__capabilities/state-gates/server/application/usecases/ParentUnlocks.mjs';
-import { base32Bytes, totpCode, TotpParentCodeVerifier } from '../../../__capabilities/state-gates/server/adapters/parent-code/TotpParentCodeVerifier.mjs';
+import { ApproverUnlocks } from '../../../__capabilities/state-gates/server/application/usecases/ApproverUnlocks.mjs';
+import { base32Bytes, totpCode, TotpApproverCodeVerifier } from '../../../__capabilities/state-gates/server/adapters/parent-code/TotpApproverCodeVerifier.mjs';
 import { NOW, bioKey, signedAdminProof } from './phoneNfcFixtures.mjs';
 
 const owner = { type: 'role', id: 'coach' };
@@ -123,10 +123,10 @@ it('issues once, activates once, and persists the spent step across gate restart
   expect(entries.otp.credentials[1]).toMatchObject({ owner, kind: 'card', enabled: true });
   expect(JSON.stringify(logs).includes(issued.secret)).toBe(false);
   let now = NOW;
-  const gate = new ParentUnlocks({ now: () => now, observe: async () => {},
+  const gate = new ApproverUnlocks({ now: () => now, observe: async () => {},
     directory: { memberIds: () => ['child'] },
     resolveCodePolicy: () => ({ requiredRole: 'coach', legacyRole: 'parent', members: new Set() }),
-    verifier: new TotpParentCodeVerifier(householdOtpLoaders(configService)) });
+    verifier: new TotpApproverCodeVerifier(householdOtpLoaders(configService)) });
   const verify = value => gate.verify('home', { subjectId: 'child', deviceId: 'piano', areas: ['curfew'], code: value });
   expect((await verify(code)).ok).toBe(false);
   now += 30000;
@@ -211,7 +211,7 @@ it.each([
     const credentials = service.getHouseholdAuth('otp', 'home').credentials;
     expect(credentials.length).toBe(afterRename ? 2 : 1);
     expect(credentials[0]).toEqual(original.credentials[0]);
-    const verifier = new TotpParentCodeVerifier(householdOtpLoaders(service));
+    const verifier = new TotpApproverCodeVerifier(householdOtpLoaders(service));
     expect(await verifier.verify('home', confirm.code, [step], 'parent')).toBeNull();
     const next = await verifier.verify('home', cardCode(issued, NOW + 30000), [step + 1], 'parent');
     expect(Boolean(next)).toBe(afterRename);

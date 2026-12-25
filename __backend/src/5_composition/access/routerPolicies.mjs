@@ -98,7 +98,7 @@ const schoolStaff = new Set([
 const lifecyclePanel = (read, route, path) => ['scan', 'practice-assessments'].includes(route)
   || (read && /\/lifecycle\/learners\/:learnerId\/(completion|piano-lesson-gate|term|agenda(\/preview)?)$/.test(path));
 // A screen with its own supervision cookie, a native app or phone reply with its
-// own token, or a parent typing a password at the screen uses these. A signed-in
+// own token, or an admin typing a password at the screen uses these. A signed-in
 // adult runs the rest, and any route added later.
 const supervisionProof = new Set(['native-lease', 'catalog', 'requests', 'requests/:id', 'requests/:id/cancel', 'requests/:id/end',
   'requests/:id/consume', 'approval-callback', 'enroll', 'consumer-ack', 'parent-diagnostics', 'bootstrap', 'access',
@@ -170,7 +170,7 @@ export function policyForHttp(method, path) {
   if (method === 'POST' && path === '/api/v1/recording/control') {
     return policy('platform', kind, { scope: 'system', credential: open, delegated: true });
   }
-  // An unsigned browser asks a parent's phone to open a meeting on a screen. The
+  // An unsigned browser asks an admin's phone to open a meeting on a screen. The
   // routes grant nothing: the parent's biometric approval is the authority, and
   // the handlers refuse anything but a valid invitation for a configured screen.
   if (family === 'meeting-approvals') return policy('platform', kind, { scope: 'system', credential: open, delegated: true });
@@ -265,7 +265,7 @@ export function policyForHttp(method, path) {
     return policy(family, kind, { action: 'location.places', ...(read && { credential: room, delegated: true }) });
   }
   if (family === 'piano') {
-    // What the microphone heard is the household's own. Deleting it is a parent's call.
+    // What the microphone heard is the household's own. Deleting it is an admin's call.
     if (group === 'room-recordings' && (read || method === 'DELETE')) {
       return policy(family, kind, { action: 'piano.room-recording', authority: read ? null : 'admin' });
     }
@@ -392,7 +392,7 @@ export function policyForHttp(method, path) {
         && path.endsWith('/progress/:riderId/unlock')) {
       return policy(family, kind, { action: 'fitness.unlock.' + group, authority: 'admin' });
     }
-    // Reflex Ball review: a parent lists unverified runs and verifies one.
+    // Reflex Ball review: an admin lists unverified runs and verifies one.
     if (group === 'reflex-ball' && route === 'review') {
       return policy(family, kind, { action: 'fitness.reflex-ball.review', authority: 'admin' });
     }

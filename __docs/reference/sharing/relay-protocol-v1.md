@@ -95,7 +95,7 @@ Sessions live in the station. The relay holds no copy to fall out of date.
 
 ## Calls and large files
 
-**Calls.** Home Line signals travel as an `ordered` stream and a `calls.signal` operation. Their `callId`, `attemptId`, `peerId`, `revision` and `sequence` keep the meaning they have in [`useCallSignaling.js`](../../../__app_modules/household/homeline/browser/hooks/useCallSignaling.js). The receiver drops a signal from another attempt, an older revision, or a sequence it has passed. Audio and video never cross the relay. They go directly, or through a TURN server with credentials that last no longer than the session's lease.
+**Calls.** Home Line signals travel as an `ordered` stream and a `calls.signal` operation. Their `callId`, `attemptId`, `peerId`, `revision` and `sequence` keep the meaning they have in [`useCallSignaling.js`](../../../__app_modules/household/homeline/browser/call/useCallSignaling.js). The receiver drops a signal from another attempt, an older revision, or a sequence it has passed. Audio and video never cross the relay. They go directly, or through a TURN server with credentials that last no longer than the session's lease.
 
 **Large files.** Anything over a frame needs its own path. The answer names an object: an ID, size, type, SHA-256 and expiry. The guest fetches it once over HTTPS from storage the household owns, and checks the hash. Version 1 reserves this and does not implement it.
 

@@ -9,7 +9,7 @@
 // DRAFT (id === null) so a kid starts on a blank staff with zero friction. The
 // first real edit is what creates the song server-side: when dirty fires with no
 // id, we POST via `create` instead of PUT via `save`, then hand the new id back
-// through `onMaterialized` so the parent can keep saving it. Opening the composer
+// through `onMaterialized` so the approver can keep saving it. Opening the composer
 // and playing nothing therefore leaves NO junk "Untitled" row — creation is
 // earned by an edit. A busy guard around the create prevents a second debounce
 // tick (or unmount flush) from racing in and creating a duplicate song.

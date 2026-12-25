@@ -39,7 +39,7 @@ import Pools from './screens/Pools.jsx';
 import Save from './screens/Save.jsx';
 import Invest from './screens/Invest.jsx';
 import CashOut from './screens/CashOut.jsx';
-import ParentPanel from './screens/ParentPanel.jsx';
+import AdminPanel from './screens/AdminPanel.jsx';
 import './Bank.scss';
 
 export const IDLE_MS = 45000;
@@ -110,7 +110,7 @@ export default function BankApp({ config = {}, roster = [], deviceId = null, ini
 
   if (grownUp) {
     const ms = Number(config?.parentIdleMs) > 0 ? Number(config.parentIdleMs) : undefined;
-    return <ParentPanel people={people} screens={screens} nameOf={nameOf} idleMs={ms} onClose={() => setGrownUp(false)} />;
+    return <AdminPanel people={people} screens={screens} nameOf={nameOf} idleMs={ms} onClose={() => setGrownUp(false)} />;
   }
   if (!person) {
     return <div className="bank-app"><Door people={people} nameOf={nameOf} onOpen={open} onGrownUp={() => setGrownUp(true)} scannerAt={config?.scannerAt || 'below'} /></div>;

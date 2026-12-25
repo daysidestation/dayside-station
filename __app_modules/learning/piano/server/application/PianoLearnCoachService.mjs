@@ -325,7 +325,7 @@ export class PianoLearnCoachService {
     let current = task;let parentCount = 0;
     while (current) {
       const segment = plan.segments.find((item) => item.id === current.passageId);
-      // A drill at the deepest allowed level (MAX_DRILL_DEPTH) has that many parents above it: the chain is one longer.
+      // A drill at the deepest allowed level (MAX_DRILL_DEPTH) has that many approvers above it: the chain is one longer.
       if (++parentCount > MAX_DRILL_DEPTH + 1 || !segment || current.scoreId !== plan.scoreId || current.fingerprint !== plan.fingerprint
         || !Number.isInteger(current.range?.start) || !Number.isInteger(current.range?.end)
         || current.range.start < segment.inMeasure || current.range.end > segment.outMeasure || current.range.end < current.range.start

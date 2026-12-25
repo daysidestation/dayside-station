@@ -184,7 +184,7 @@ export class ReflexBallRunService {
   }
 
   /**
-   * For a parent: the runs held back (unverified, or suspect under `mark`),
+   * For an admin: the runs held back (unverified, or suspect under `mark`),
    * newest first with what flagged them, and each player's current best (to
    * void a bogus one). Admin only, so it may read every run.
    */
@@ -213,14 +213,14 @@ export class ReflexBallRunService {
     return { record, next };
   }
 
-  /** A parent verifies a run: it counts from now on. */
+  /** An admin verifies a run: it counts from now on. */
   async verify(runId, verifiedBy, householdId) {
     const { record, next } = await this.#mark(runId, householdId, 'verified', { verified_by: verifiedBy || null, verified_at: new Date(this.clock.now()).toISOString() });
     this.logger.info?.('fitness.reflex_ball.run.verified', { runId, userId: record.rider?.user_id ?? null, streak: record.run.streak, verifiedBy: verifiedBy || null, flags: record.verification?.flags || [] });
     return next;
   }
 
-  /** A parent voids a run: it never counts or shows again (kept on disk). */
+  /** An admin voids a run: it never counts or shows again (kept on disk). */
   async void(runId, voidedBy, householdId) {
     const { record, next } = await this.#mark(runId, householdId, 'void', { voided_by: voidedBy || null, voided_at: new Date(this.clock.now()).toISOString() });
     this.logger.info?.('fitness.reflex_ball.run.voided', { runId, userId: record.rider?.user_id ?? null, streak: record.run.streak, voidedBy: voidedBy || null, previousStatus: record.verification?.status ?? null });

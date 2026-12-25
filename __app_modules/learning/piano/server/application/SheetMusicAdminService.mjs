@@ -11,7 +11,7 @@
  * "everything orphaned" and mislead. A UI that wants revert impact computes it
  * from the generated plan and calls `impact(id, segments)`.
  *
- * Draft saves and approval are pinned to the draft the parent reviewed:
+ * Draft saves and approval are pinned to the draft the approver reviewed:
  * `getLearn`, `saveDraft` and `draftImpact` return a `draftRevision`, and both
  * write actions require it back as `expectedDraftRevision`, refusing with
  * `draft-changed` if the stored draft moved. The Learn reads are synchronous

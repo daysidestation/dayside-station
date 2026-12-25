@@ -12,7 +12,7 @@
  *
  * Whose wallet: every roster learner, plus every other household user with
  * at least one `source: payout` entry (a kid who left the roster, a
- * piano-only earner). A parent's or a legacy deposit/arcade wallet, with no
+ * piano-only earner). An admin's or a legacy deposit/arcade wallet, with no
  * payout ever, never converts.
  *
  *   off      nothing: no settle, no ledger read

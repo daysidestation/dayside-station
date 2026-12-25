@@ -4,7 +4,7 @@
  * request's async chain says which endpoint paid for it.
  *
  * What is guaranteed: no value that routing bound to a route parameter —
- * at any router level, including a parent router's `:username` that a child
+ * at any router level, including an admin router's `:username` that a child
  * router cannot see in its own req.params — appears in the origin. The
  * middleware records every params object the router assigns during the
  * request, and each path segment equal to one of those values becomes
@@ -103,7 +103,7 @@ export function httpOrigin(req, seen = null) {
 
 /**
  * Record every params object the router assigns to this request, so a value
- * bound by a parent router is still known after a child router replaces
+ * bound by an admin router is still known after a child router replaces
  * req.params with its own.
  * @returns {Map<string,string>} value → param name
  */

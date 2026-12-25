@@ -18,7 +18,7 @@ import { NodeApplicationScheduler } from "#adapters/scheduling/NodeApplicationSc
  *   headlineService  the feed's HeadlineService (required to compose)
  *   feedSourceAdapters, webContentAdapter  from installFeedApi
  *   loadCalendar(username)                 the user's current/calendar
- *   summarizeSchool({ studyDay })          SchoolParentDigest.summarize
+ *   summarizeSchool({ studyDay })          SchoolDayDigest.summarize
  *   costReader                             the AI usage ledger (listCosts)
  */
 export function createNewsReporterServices(config, { createRuntime }) {

@@ -1,4 +1,4 @@
-import { isParentPhoneKey } from '../../domain/index.mjs';
+import { isApproverPhoneKey } from '../../domain/index.mjs';
 import { appError } from '../errors.mjs';
 
 // Kept as long as the approval's own life, so a late press still opens the screen.
@@ -11,7 +11,7 @@ const finishedOrExpired = request => request.finishedAt != null || request.state
 const unavailable = () => appError('Phone approval unavailable', 'PHONE_UNAVAILABLE', 503);
 
 /**
- * A browser nobody signed in asks a parent to open one invitation on one
+ * A browser nobody signed in asks an approver to open one invitation on one
  * screen. The invitation stays here, in memory, and never reaches the approval
  * card, the audit or a log. Only a verified Approvals handoff (the asked
  * parent's biometric key, on a phone they still own) opens it, once.
@@ -57,13 +57,13 @@ export class ScreenLaunchApprovals {
       if (signer && signer.deviceId !== owned) continue;
       if (!signer && this.#phone.canDeliver && !this.#phone.canDeliver(parent, owned, this.#now())) continue;
       const keys = await this.#phone.keysOf(owned);
-      if (keys.some(key => isParentPhoneKey(key) && key.deviceId === owned
+      if (keys.some(key => isApproverPhoneKey(key) && key.deviceId === owned
         && (!signer || key.keyId === signer.keyId))) return true;
     }
     return false;
   }
 
-  /** The parents who can be asked about this screen: configured and with a phone that can approve. */
+  /** The approvers who can be asked about this screen: configured and with a phone that can approve. */
   async parentsFor(id, { deviceId }) {
     const parents = [];
     for (const parent of await this.#parents.parentIds(id)) {
@@ -78,7 +78,7 @@ export class ScreenLaunchApprovals {
     if (!(await this.#launch.accepts({ deviceId, url }))) throw appError('Not a meeting this screen can open', 'NOT_ACCEPTED', 400);
     if (!(await this.#parents.parentIds(id)).includes(approverId)
       || !await this.#eligible(id, deviceId, approverId)) {
-      throw appError('Parent phone unavailable', 'NO_PHONE', 403);
+      throw appError('Admin phone unavailable', 'NO_PHONE', 403);
     }
     const label = await this.#launch.label(deviceId) || deviceId;
     const request = await this.#serial(id, (screens, now) => {

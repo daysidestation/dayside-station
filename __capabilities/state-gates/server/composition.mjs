@@ -8,9 +8,9 @@ import {
   ConfigStateGatesSubjectCatalog,
   HttpStateGatesIdentityAdapter,
   StateGatesEventBusPublisher,
-  ProfileParentDirectory,
+  ProfileApproverDirectory,
   RoleStateGatesAdministrationAuthorizer,
-  TotpParentCodeVerifier,
+  TotpApproverCodeVerifier,
   YamlStateGatesPolicySource,
   YamlStateGatesProjectionRepository,
   YamlStateGatesStateEngine,
@@ -18,8 +18,8 @@ import {
 } from "./adapters/index.mjs";
 import { TabletEscape } from "./application/usecases/TabletEscape.mjs";
 import { ScreenLaunchApprovals } from "./application/usecases/ScreenLaunchApprovals.mjs";
-import { ParentUnlocks } from "./application/usecases/ParentUnlocks.mjs";
-import { PARENT_CODE_PUBLISHER, PARENT_PHONE_PUBLISHER } from "./domain/index.mjs";
+import { ApproverUnlocks } from "./application/usecases/ApproverUnlocks.mjs";
+import { APPROVER_CODE_PUBLISHER, APPROVER_PHONE_PUBLISHER } from "./domain/index.mjs";
 import { createEntitlementsRouter, createStateGatesRouter } from "./api/state-gates.mjs";
 
 function normalizeRetryPolicy(value = {}) {
@@ -68,15 +68,15 @@ export async function createStateGatesModule({
   // Cursors older than compactedThrough get the 410 the design already handles.
   journalRetention = { maxEntries: 500, maxAgeMs: 7 * 24 * 60 * 60 * 1000 },
   retryPolicy: retryPolicyInput = {},
-  // Parent-locked kiosk areas (ParentUnlocks): `{loadSecret(householdId), loadCredentials?(householdId),
+  // Approver-locked kiosk areas (ApproverUnlocks): `{loadSecret(householdId), loadCredentials?(householdId),
   // listUserIds(householdId), getProfile(userId)}` for the household parent
   // code. Absent, the routes are not mounted (the publishers are still
   // declared, and nothing can assert them). Its optional `phone:
   // {raise({subjectId, deviceId, item}), withdraw({requestId, deviceId}),
-  // devicesOwnedBy(userId), keysOf(deviceId)}` adds a parent's own phone
+  // devicesOwnedBy(userId), keysOf(deviceId)}` adds an approver's own phone
   // (approvals' self-approved, biometric, handoff type); which phone and key
-  // count is ParentUnlocks' rule over the device file and device trust.
-  parentCode = null,
+  // count is ApproverUnlocks' rule over the device file and device trust.
+  approverCode = null,
 }) {
   const moduleLogger = logger.child?.({ module: 'state-gates' }) ?? logger;
   const retryPolicy = normalizeRetryPolicy(retryPolicyInput);
@@ -100,12 +100,12 @@ export async function createStateGatesModule({
   // A YAML publisher declaration cannot authorize itself. Only fixed
   // composition-owned principals can enter through authenticated ingress.
   // The parent-code and parent-phone principals are made here and never leave:
-  // only ParentUnlocks, after a right code or a verified phone approval, can
+  // only ApproverUnlocks, after a right code or a verified phone approval, can
   // assert through them. Always declared, so the installed policy activates
   // even where neither is wired (nothing can then assert, and the areas stay locked).
-  const parentCodePrincipal = Object.freeze({ service: 'state-gates-parent-code' });
-  const parentPhonePrincipal = Object.freeze({ service: 'state-gates-parent-phone' });
-  const principals = { ...producerPrincipals, [PARENT_CODE_PUBLISHER]: parentCodePrincipal, [PARENT_PHONE_PUBLISHER]: parentPhonePrincipal };
+  const approverCodePrincipal = Object.freeze({ service: 'state-gates-parent-code' });
+  const approverPhonePrincipal = Object.freeze({ service: 'state-gates-parent-phone' });
+  const principals = { ...producerPrincipals, [APPROVER_CODE_PUBLISHER]: approverCodePrincipal, [APPROVER_PHONE_PUBLISHER]: approverPhonePrincipal };
   const publisherIds = async () => ['manual-attestation', ...Object.keys(principals)];
   const container = new StateGatesContainer({
     policySource, authorizeIssuer,
@@ -257,33 +257,33 @@ export async function createStateGatesModule({
     retractAssertion: operations.retractAssertion,
     resolvePublisher: principal => Object.entries(principals).find(([, fixedPrincipal]) => fixedPrincipal === principal)?.[0] ?? null,
   });
-  const parentDirectory = parentCode ? new ProfileParentDirectory({
-    listUserIds: parentCode.listUserIds, getProfile: parentCode.getProfile,
+  const approverDirectory = approverCode ? new ProfileApproverDirectory({
+    listUserIds: approverCode.listUserIds, getProfile: approverCode.getProfile,
   }) : null;
-  const tabletEscape = parentCode ? new TabletEscape({
-    phone: parentCode.tabletPhone, parents: parentDirectory, now: () => clock.now(),
+  const tabletEscape = approverCode ? new TabletEscape({
+    phone: approverCode.tabletPhone, parents: approverDirectory, now: () => clock.now(),
   }) : null;
-  // A browser nobody signed in asks a parent's phone to open one invitation on a
-  // screen. `parentCode.screenLaunch` is {phone, launch, ids} (see ScreenLaunchApprovals).
-  const screenLaunch = parentCode?.screenLaunch ? new ScreenLaunchApprovals({
-    phone: parentCode.screenLaunch.phone, launch: parentCode.screenLaunch.launch, ids: parentCode.screenLaunch.ids,
-    parents: parentDirectory, now: () => clock.now(), logger: moduleLogger,
+  // A browser nobody signed in asks an approver's phone to open one invitation on a
+  // screen. `approverCode.screenLaunch` is {phone, launch, ids} (see ScreenLaunchApprovals).
+  const screenLaunch = approverCode?.screenLaunch ? new ScreenLaunchApprovals({
+    phone: approverCode.screenLaunch.phone, launch: approverCode.screenLaunch.launch, ids: approverCode.screenLaunch.ids,
+    parents: approverDirectory, now: () => clock.now(), logger: moduleLogger,
   }) : null;
-  const parentUnlocks = parentCode ? new ParentUnlocks({
+  const approverUnlocks = approverCode ? new ApproverUnlocks({
     resolveCodePolicy: async (id) => {
-      const policy = otpPolicy(await parentCode.loadPolicy?.(id), defaultOtpPolicy);
+      const policy = otpPolicy(await approverCode.loadPolicy?.(id), defaultOtpPolicy);
       if (!policy) return null;
       const members = new Set();
-      for (const userId of await parentCode.listUserIds(id) ?? []) {
-        if (matchesRole(await parentCode.getProfile(userId), id, policy.rule)) members.add(userId);
+      for (const userId of await approverCode.listUserIds(id) ?? []) {
+        if (matchesRole(await approverCode.getProfile(userId), id, policy.rule)) members.add(userId);
       }
       return { requiredRole: policy.requiredRole, legacyRole: policy.legacyRole, members };
     },
-    verifier: new TotpParentCodeVerifier({ loadSecret: parentCode.loadSecret, loadCredentials: parentCode.loadCredentials,
-      loadAssignments: parentCode.loadAssignments }),
-    directory: parentDirectory,
-    observe: (id, method, assertion) => ingress.observe(id, method === 'phone' ? parentPhonePrincipal : parentCodePrincipal, assertion),
-    ...(parentCode.phone ? { phone: parentCode.phone } : {}),
+    verifier: new TotpApproverCodeVerifier({ loadSecret: approverCode.loadSecret, loadCredentials: approverCode.loadCredentials,
+      loadAssignments: approverCode.loadAssignments }),
+    directory: approverDirectory,
+    observe: (id, method, assertion) => ingress.observe(id, method === 'phone' ? approverPhonePrincipal : approverCodePrincipal, assertion),
+    ...(approverCode.phone ? { phone: approverCode.phone } : {}),
     now: () => clock.now(),
     logger: moduleLogger,
   }) : null;
@@ -308,10 +308,10 @@ export async function createStateGatesModule({
     container,
     exceptions: container.exceptions,
     ingress,
-    parentUnlocks,
+    approverUnlocks,
     tabletEscape,
     screenLaunch,
-    stateGatesRouter: createStateGatesRouter({ operations, actorFromRequest, parentUnlocks }),
+    stateGatesRouter: createStateGatesRouter({ operations, actorFromRequest, approverUnlocks }),
     entitlementsRouter: createEntitlementsRouter({ operations }),
     administrationOperations: operations,
     actorFromRequest,

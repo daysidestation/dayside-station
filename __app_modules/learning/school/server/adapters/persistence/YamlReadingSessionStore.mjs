@@ -5,7 +5,7 @@
  *
  * The same `runtime/` tree as `YamlTokenRegistry`'s tokens and
  * `YamlAgendaCooldownStore`'s clocks — operational state the room needs this
- * minute, not a plan a parent edits or a durable record of a child's day.
+ * minute, not a plan an admin edits or a durable record of a child's day.
  *
  * ONE FILE, NOT ONE PER ROOM. The set is the unit: `save` replaces it whole, so
  * a room that closed disappears by being absent rather than by leaving a

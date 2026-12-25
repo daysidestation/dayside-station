@@ -294,7 +294,7 @@ The generated hierarchy uses reviewed pack roots and a `quarantine` root for unc
 
 ## Curated manifest format
 
-Production scene work uses strict Presentation V2. See the [Presentation Framework V2 reference](../../docs/reference/gaming/presentation-framework-v2.md).
+Production scene work uses strict Presentation V2. See the [Presentation Framework V2 reference](../../../../__docs/reference/gaming/presentation-framework-v2.md).
 
 ```bash
 node tools/cli/gaming-assets.cli.mjs scene-qa-set --root /path/to/_common \
@@ -333,7 +333,7 @@ node tools/cli/gaming-assets.cli.mjs scene-qa-set --root /path/to/_common \
 
 Candidate mode bypasses only comparison with the old approved pixels. It does not bypass validation, deterministic compilation, composition limits, clipping checks, or artifact hashing. Pass its valid `report.yml` to `scene-qa-approve`, then rerun ordinary `scene-qa-set` to prove the new baseline matches.
 
-The validator implements the shared [Presentation V2 catalog standard](../../docs/reference/gaming/presentation-framework-v2.md):
+The validator implements the shared [Presentation V2 catalog standard](../../../../__docs/reference/gaming/presentation-framework-v2.md):
 
 ```yaml
 schema_version: 1

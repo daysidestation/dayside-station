@@ -141,7 +141,7 @@ export function createApiRouter(config) {
     // createAgentMemoryRouter / createAgentMetaRouter (Phase 3 HTTP unification).
     '/dev': 'dev',
     '/device': 'device',
-    '/meeting-approvals': 'meeting-approvals',  // An unsigned browser asks a parent's phone to open a meeting on a screen
+    '/meeting-approvals': 'meeting-approvals',  // An unsigned browser asks an admin's phone to open a meeting on a screen
     '/fleet': 'fleet',  // GET /fleet/devices and /fleet/status: the device registry (DeviceRegistryService)
     '/household': 'household',  // GET /household/roster: household.yml users in household order, for any picker
     '/homeline': 'homeline',
@@ -181,7 +181,7 @@ export function createApiRouter(config) {
     '/content-filter': 'content-filter',
     '/provenance': 'provenance',
     '/share': 'share',  // Share router: the phone's share sheet — see __docs/reference/core/share.md
-    '/showrunner': 'showrunner',  // A live family event run from a parent's phone
+    '/showrunner': 'showrunner',  // A live family event run from an admin's phone
     '/wikipedia': 'wikipedia',
     '/shutdown': 'shutdown',
     '/supervision': 'supervision',

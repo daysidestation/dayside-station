@@ -2,7 +2,7 @@
  * The WORK config — one `work.yml` per curriculum, at
  * `content/school/{subject}/{work}/work.yml`.
  *
- * A work is the unit a parent thinks in: Shakespeare Tales, I Survived,
+ * A work is the unit an admin thinks in: Shakespeare Tales, I Survived,
  * math-fractions, us-capitals. This file is what lets the code answer, for any
  * work it has never seen, WITHOUT special-casing it:
  *

@@ -10,7 +10,7 @@ import { SchoolButton } from '../../portal/SchoolButton.jsx';
  * drawer for the same reason every other override does: parent-authored,
  * attributed, auditable, reversible.
  *
- * It shows the live gate read beside the form, so a parent sees exactly which
+ * It shows the live gate read beside the form, so an admin sees exactly which
  * lesson they are excusing — or that the day is already done and nothing needs
  * excusing at all — instead of guessing. Same panel shape as AttestationPanel
  * (its nearest sibling in Student → Operations); the write goes through
@@ -24,7 +24,7 @@ import { useTeacherWrite } from "../useTeacherWrite.js";
 import { teacherDate } from "../teacherDates.js";
 import { useActorName } from "../useActorName.js";
 
-/** What the live gate read means, in a parent's words. */
+/** What the live gate read means, in an admin's words. */
 function statusLine(gate) {
   if (gate.state !== 'ok' || !gate.data) return null;
   if (gate.data.reason === 'not-enrolled') return 'No piano course is assigned to this student.';
