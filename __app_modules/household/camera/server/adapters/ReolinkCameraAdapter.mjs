@@ -3,8 +3,11 @@ import https from 'https';
 export class ReolinkCameraAdapter {
   #cameras = new Map();
   #logger;
+  #pictureOptions;
 
-  constructor({ devicesConfig, getAuth, logger = console }) {
+  /** @param {Object} deps `pictureOptions(id)` gives anything more to ask a camera for with its picture. Ordinary cameras need none */
+  constructor({ devicesConfig, getAuth, pictureOptions = () => ({}), logger = console }) {
+    this.#pictureOptions = pictureOptions;
     this.#logger = logger;
     this.#discover(devicesConfig, getAuth);
   }
@@ -78,7 +81,7 @@ export class ReolinkCameraAdapter {
     const cam = this.#cameras.get(id);
     if (!cam) return null;
 
-    const params = { cmd: 'Snap', channel: '0', user: cam.username, password: cam.password };
+    const params = { cmd: 'Snap', channel: '0', user: cam.username, password: cam.password, ...this.#pictureOptions(id) };
     if (width) params.width = String(width);
     if (height) params.height = String(height);
     const snapUrl = `https://${cam.host}/cgi-bin/api.cgi?` + new URLSearchParams(params);

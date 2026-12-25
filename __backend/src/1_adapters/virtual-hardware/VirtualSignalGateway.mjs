@@ -85,8 +85,11 @@ export class VirtualSignalGateway extends IVirtualSignalGateway {
 
   send(device, signal) {
     if (device.camera) {
-      if (signal.as === 'ring') this.#eventBus.broadcast('doorbell', { event: 'ring', cameraId: device.camera });
-      else this.#cameras.show(device.camera, signal.sees);
+      if (signal.as === 'ring') {
+        // First the visitor, then the bell: a screen asks for the picture as soon as it hears it.
+        this.#cameras.ring(device.camera);
+        this.#eventBus.broadcast('doorbell', { event: 'ring', cameraId: device.camera });
+      } else this.#cameras.show(device.camera, signal.sees);
       return;
     }
     if (device.screen) { this.#screens().steer(device.screen, signal.action, signal.value); return; }

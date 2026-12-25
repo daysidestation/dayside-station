@@ -2,6 +2,8 @@
 #
 # picture: the name of a line drawing in tools/config/demo/pictures.mjs.
 # color: one of the backgrounds below, which fade from light to dark.
+# film: instead of the two above, the scene of a film (tools/config/demo/filmScenes.mjs), cut to a
+#   square. from: how far from the left the square begins, 0 to 1.
 
 colors:
   night: { light: '#3b4a8c', dark: '#1b2150' }
@@ -56,9 +58,9 @@ tiles:
   demo-sing-carols-3: { picture: holly, color: green }
 
   # Films
-  demo-film-1: { picture: waves, color: teal }
-  demo-film-2: { picture: flower, color: green }
-  demo-film-3: { picture: moon, color: night }
+  demo-film-1: { film: tide, from: 0.35 }
+  demo-film-2: { film: meadow, from: 0.1 }
+  demo-film-3: { film: moonrise, from: 0.4 }
   demo-season-next: { picture: sun, color: rust }
 
   # Poems

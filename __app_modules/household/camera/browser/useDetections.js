@@ -3,6 +3,9 @@ import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { useRefreshableRead } from '../../../../frontend/src/lib/hooks/useRefreshableRead.js';
 import { useVisibleRefresh } from '../../../../frontend/src/lib/hooks/useVisibleRefresh.js';
 
+/** What a camera sees, as one value to compare: a new one means the last still is out of date. */
+export const sightingOf = (detections) => detections.filter((each) => each.active).map((each) => each.type).sort().join(',');
+
 /** Poll while visible. A stalled state read gets two polling periods before replacement. */
 export default function useDetections(cameraId, logger, intervalMs = 2000) {
   const [snapshot, setSnapshot] = useState(null);

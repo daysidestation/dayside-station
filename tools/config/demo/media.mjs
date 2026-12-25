@@ -20,6 +20,7 @@ import { dDay, historyDates } from './script.mjs';
 import { demoNow, localStamp, localToIso } from './localTime.mjs';
 import { parseTune, renderTune, renderWash, toWav, tuneSeconds } from './tones.mjs';
 import { dateOf, readContent } from './content.mjs';
+import { albumCovers } from './albumCovers.mjs';
 import { makeCoinSound, makeFilms } from './filmClips.mjs';
 import { makeGameSounds } from './gameSounds.mjs';
 import { CALM, CHIMES, EPISODES, FILMS, LIBRARY, PLAYER, POEM_SETS, SONG_SETS, TRACKS, inGroup, poemSeconds, songNotes, trackNotes } from './mediaTexts.mjs';
@@ -129,7 +130,7 @@ function writeTexts(dataDir, made) {
   }
 }
 
-/** Generated sound. A file already there is left alone. */
+/** Generated sound, and the covers of the music. A file already there is left alone. */
 function writeMedia(mediaDir) {
   let files = 0;
   const wav = (file, make, { title, artist = PLAYER, album }) => {
@@ -146,6 +147,7 @@ function writeMedia(mediaDir) {
   for (const track of TRACKS) wav(track.file, () => renderTune(trackNotes(track), { bpm: track.bpm, rate: 8000 }), track);
   for (const sound of CALM) wav(sound.file, () => renderWash({ ...sound, random: makeRandom(sound.file) }), sound);
   for (const chime of CHIMES) wav(chime.file, () => renderTune(parseTune(chime.tune), { bpm: chime.bpm }), chime);
+  for (const [file, draw] of albumCovers) files += writeOnce(path.join(mediaDir, file), draw);
   return files;
 }
 
@@ -209,7 +211,7 @@ export async function seedMedia({ dataDir, mediaDir, today, now, seed, timeZone,
   const clipCounts = {};
   const made = {};
   for (const [group, films] of Object.entries(CLIPS)) {
-    const clips = makeFilms({ films, mediaDir, ffmpeg, dryRun });
+    const clips = await makeFilms({ films, mediaDir, ffmpeg, dryRun });
     made[group] = clips.skipped === 0;
     Object.assign(clipCounts, { [group]: clips.made, [`${group}Skipped`]: clips.skipped });
   }

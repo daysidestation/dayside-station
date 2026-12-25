@@ -43,12 +43,12 @@ export function createCameraClipSourceResolver({ configService, householdId, log
  *   fetched while someone waits on it; defaults to the short interactive policy
  */
 export function createCameraServices({
-  configService, householdId, haGateway, stateGateway: givenState = null, logger = console, clipDownloadPolicy = INTERACTIVE_CLIP_DOWNLOAD,
+  configService, householdId, haGateway, stateGateway: givenState = null, pictureOptions, logger = console, clipDownloadPolicy = INTERACTIVE_CLIP_DOWNLOAD,
 } = {}) {
   const devicesConfig = configService.getHouseholdDevices(householdId)?.devices || {};
   const getAuth = (authRef) => configService.getHouseholdAuth(authRef, householdId);
 
-  const gateway = new ReolinkCameraAdapter({ devicesConfig, getAuth, logger });
+  const gateway = new ReolinkCameraAdapter({ devicesConfig, getAuth, pictureOptions, logger });
   const streamAdapter = new HlsStreamManager({ logger });
   const stateGateway = givenState ?? new ReolinkStateAdapter({ devicesConfig, getAuth, logger });
   const controlGateway = haGateway
