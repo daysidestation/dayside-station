@@ -8,9 +8,9 @@ const LENGTH = 6;
 const SETTLE_MS = 250;
 
 /**
- * The parent code pad: six digits from a parent's authenticator (the household
- * parent code), to unlock a parent-locked area of the shared piano kiosk for
- * whoever is selected: a parent profile's Games, or the curfew.
+ * The admin code pad: six digits from an admin's authenticator (the household
+ * admin code), to unlock an admin-locked area of the shared piano kiosk for
+ * whoever is selected: an admin profile's Games, or the curfew.
  *
  * Presentational. The pad keeps the digits only until they are sent (it empties
  * on submit, so nobody walking up finds a half-typed code), shows no digit once
@@ -35,7 +35,7 @@ const SETTLE_MS = 250;
  * ("1:35").
  */
 export default function ParentCodePad({
-  open, profile, title = 'Parent code', backLabel = 'Back', busy = false, message = null, tone = 'info',
+  open, profile, title = 'Admin code', backLabel = 'Back', busy = false, message = null, tone = 'info',
   lockedUntil = null, onSubmit, onCancel, now = () => Date.now(),
   phones = [], waitingFor = null, onAskPhone, note = null, lockedNote = null,
 }) {
@@ -104,7 +104,7 @@ export default function ParentCodePad({
           <ProfileAvatar id={profile.id} name={profile.name} size={192} />
           <h2 className="piano-parentcode__title">{title}</h2>
           <p className="piano-parentcode__hint">
-            {waitingFor ? 'Approve on the phone, or enter the parent code.' : `For ${name}. A parent enters the parent code.`}
+            {waitingFor ? 'Approve on the phone, or enter the admin code.' : `For ${name}. An admin enters the admin code.`}
           </p>
           <div
             key={shake}

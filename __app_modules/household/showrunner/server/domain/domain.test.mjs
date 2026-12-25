@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextTrigger, parseShow, showReferences } from './parseShow.mjs';
 import { observeItem, sameContent } from './itemEnd.mjs';
-import { isParent } from './isParent.mjs';
+import { profileRoles, rolesAllow } from '#shared/contracts/rolePermissions.mjs';
 
 const score = 'files:docs/sheet-music/beginner/jingle-bells.musicxml';
 const raw = () => ({
@@ -186,7 +186,8 @@ describe('the end of an item', () => {
   });
 });
 
-it('a parent is the owner or has a parent role', () => {
-  expect([{ type: 'owner' }, { roles: ['parent'] }, { role: 'guardian' }].every(isParent)).toBe(true);
-  expect([null, {}, { roles: ['child'] }, { type: 'family_member' }].some(isParent)).toBe(false);
+it('the owner, an admin or a parent may run a show', () => {
+  const canRun = (profile) => rolesAllow(profileRoles(profile), 'shows.run');
+  expect([{ type: 'owner' }, { roles: ['admin'] }, { roles: ['parent'] }, { role: 'guardian' }].every(canRun)).toBe(true);
+  expect([null, {}, { roles: ['sysadmin'] }, { roles: ['child'] }, { type: 'family_member' }].some(canRun)).toBe(false);
 });

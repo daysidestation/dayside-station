@@ -21,7 +21,7 @@ after six hours, when the tablet has under 500 MB free, or when the microphone i
 tries do not bring it back. The settings then say which. It does not start with under 1 GB free.
 
 Finished recordings are in **Studio, Recordings**, under *The room*. Anyone at the piano can play
-and name one. Deleting one takes a parent who is signed in, so the tablet itself never offers it:
+and name one. Deleting one takes an admin who is signed in, so the tablet itself never offers it:
 open the piano page on your own device.
 
 An hour is about 70 MB.

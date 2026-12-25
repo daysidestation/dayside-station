@@ -12,9 +12,9 @@ import {
 } from './parentUnlock.js';
 
 /**
- * Parent-locked areas of the shared piano kiosk: a parent profile's Games, and
+ * Admin-locked areas of the shared piano kiosk: an admin profile's Games, and
  * the curfew (for whoever is selected). Choosing a profile is free; these areas
- * ask for the household parent code or a parent's phone, and State Gates
+ * ask for the household admin code or an admin's phone, and State Gates
  * decides (`piano.parent-games`, `piano.curfew-lift`).
  *
  * One unlock at a time, for the selected user, held in memory only (a reload
@@ -30,7 +30,7 @@ const AREA_TITLE = Object.freeze({ games: 'Unlock Games', curfew: 'Lift the curf
 
 function phoneMessage(reason) {
   return ({
-    'no-phone': 'That parent has no phone for piano unlocks. Enter the code.',
+    'no-phone': 'That admin has no phone for piano unlocks. Enter the code.',
     'already-open': 'That phone was asked already. Check it.',
     limit: 'Too many phone asks today. Enter the code.',
     'not-allowed': "This screen can't ask a phone. Enter the code.",
@@ -106,7 +106,7 @@ export function ParentUnlockProvider({ children }) {
   }, [loadStatus, logger]);
 
   // The server's status is the one truth (the lockout above all): read again every
-  // few seconds while the pad is open, and now and then otherwise (a parent's phone
+  // few seconds while the pad is open, and now and then otherwise (an admin's phone
   // may have unlocked this kiosk after the pad closed).
   const padOpen = Boolean(pad);
   const statusLoaded = status !== undefined;
@@ -124,13 +124,13 @@ export function ParentUnlockProvider({ children }) {
     live && live.subjectId === subjectId && live.areas.includes(area),
   ), [live, currentUser]);
 
-  /** Whether Games ask for a parent on this profile (a parent's profile, on the open kiosk). */
+  /** Whether Games ask for an admin on this profile (an admin's profile, on the open kiosk). */
   const gamesLocked = useCallback((userId = currentUser) => gamesLockedFor(
     users.find((u) => u.id === userId) ?? (userId ? { id: userId } : null),
     { parents, kioskDeviceId: KIOSK_DEVICE_ID, signedInUserId: signedInUserId() },
   ), [users, currentUser, parents]);
 
-  /** Whether this profile is a parent's (the only kind that can open karaoke or Games by code). */
+  /** Whether this profile is an admin's (the only kind that can open karaoke or Games by code). */
   const isParentProfile = useCallback((userId = currentUser) => Boolean(
     userId && Array.isArray(parents) && parents.includes(userId),
   ), [parents, currentUser]);
@@ -239,7 +239,7 @@ export function ParentUnlockProvider({ children }) {
       opened(subjectId, result.areas ?? areas, validUntil, 'code', { capForMs: result.capForMs ?? DEFAULT_CAP_MS });
       return 'open';
     } catch (error) {
-      setPadState({ busy: false, tone: 'error', message: "Can't check the parent code right now. Try again soon." });
+      setPadState({ busy: false, tone: 'error', message: "Can't check the admin code right now. Try again soon." });
       logger.warn('piano.parent-unlock.check-failed', { area, status: error?.status ?? null, error: error?.message ?? String(error) });
       return 'error';
     }
@@ -354,7 +354,7 @@ export function ParentUnlockProvider({ children }) {
   const ready = status !== undefined && users.length > 0;
   const value = useMemo(() => ({
     isUnlocked, gamesLocked, isParentProfile, requestUnlock, dismissUnlock, lockAll, anyUnlocked, lockSeq, ready,
-    // Reads the server's status now (a stage command waiting on a parent's phone); an approval it finds opens here.
+    // Reads the server's status now (a stage command waiting on an admin's phone); an approval it finds opens here.
     refreshStatus: loadStatus,
   }), [isUnlocked, gamesLocked, isParentProfile, requestUnlock, dismissUnlock, lockAll, anyUnlocked, lockSeq, ready, loadStatus]);
 
@@ -363,12 +363,12 @@ export function ParentUnlockProvider({ children }) {
     .filter(([, state]) => state === 'ready')
     .map(([id]) => {
       const name = nameOf(resolveProfile(users, id));
-      return { id, label: id === pad.subjectId ? 'my phone' : `${name ?? 'a parent'}'s phone` };
+      return { id, label: id === pad.subjectId ? 'my phone' : `${name ?? 'an admin'}'s phone` };
     }) : [];
   // A parent's own phone works with no setup (the server says `ready`). With the
-  // phone method on and no parent's phone able to approve: code only, said plainly.
+  // phone method on and no admin's phone able to approve: code only, said plainly.
   const phoneStates = Object.values(status?.phones ?? {});
-  const note = pad && phoneStates.length > 0 && !phones.length ? 'No phone can approve unlocks. Use the parent code.' : null;
+  const note = pad && phoneStates.length > 0 && !phones.length ? 'No phone can approve unlocks. Use the admin code.' : null;
   return (
     <ParentUnlockContext.Provider value={value}>
       {children}

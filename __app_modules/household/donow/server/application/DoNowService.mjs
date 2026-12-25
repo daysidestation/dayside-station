@@ -17,7 +17,7 @@
  *      an unexpired pending request for the same surface+ref returns its
  *      existing `approvalId` as `pending_approval` and calls NEITHER the
  *      occupancy probe NOR the notifier. This is what stops an impatient
- *      re-scan from paging a parent twice.
+ *      re-scan from paging an admin twice.
  *   4. Probe occupancy. A throwing adapter is treated as `unknown` (fail
  *      closed — an unknown surface is possibly-occupied, never clobbered).
  *   5. Run the pure policy engine (`decideDispatch`) against that occupancy.
@@ -154,7 +154,7 @@ export class DoNowService {
       return { decision: 'denied', message: `The ${label} is busy right now.` };
     }
 
-    if(this.#canRequestLegacyApproval && !await this.#canRequestLegacyApproval({surface,action,learnerId,accessContext}))return {decision:'denied',message:'This screen is busy. Ask a parent at the parent controls.'};
+    if(this.#canRequestLegacyApproval && !await this.#canRequestLegacyApproval({surface,action,learnerId,accessContext}))return {decision:'denied',message:'This screen is busy. Ask an admin at the admin controls.'};
     return this.#actPend({ adapter, surface, action, learnerId, requestedBy, ref, programId, occupancy, nowIso, accessContext });
   }
 

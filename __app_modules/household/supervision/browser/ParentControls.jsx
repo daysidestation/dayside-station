@@ -13,18 +13,18 @@ export function ParentControls({api=DaysideAPI,onChanged,onOpenChange,devices=[]
       const result=await api(`api/v1/supervision/${action==='enroll'?'enroll':'parent-command'}`,{username,password,action,...(action==='enroll'?{deviceId:deviceId||devices[0]}:{})},'POST');
       if(action!=='enroll'){if(result.active)publishLocalStop({epoch:result.epoch});else clearLocalStop();}
       setPassword('');setOpen(false);onOpenChange?.(false);await onChanged?.();
-    }catch{setPassword('');setError('Could not verify parent access.');}
+    }catch{setPassword('');setError('Could not verify admin access.');}
     finally{setBusy(false);}
   }
   return <div className="supervision-parent-controls">
-    <button type="button" onClick={()=>{setOpen(true);onOpenChange?.(true);}}>Parent controls</button>
-    {open && <section role="dialog" aria-modal="true" aria-label="Parent controls"><form onSubmit={submit}>
-      <label>Parent username<input aria-label="Parent username" autoComplete="username" value={username} onChange={event=>setUsername(event.target.value)}/></label>
-      <label>Parent password<input aria-label="Parent password" type="password" autoComplete="current-password" value={password} onChange={event=>setPassword(event.target.value)}/></label>
-      <label>Action<select aria-label="Parent action" value={action} onChange={event=>setAction(event.target.value)}><option value="enroll">Pair this kiosk</option><option value="stop">Stop all kiosks</option><option value="release">Release parental stop</option><option value="diagnostics">View parent diagnostics</option></select></label>
+    <button type="button" onClick={()=>{setOpen(true);onOpenChange?.(true);}}>Admin controls</button>
+    {open && <section role="dialog" aria-modal="true" aria-label="Admin controls"><form onSubmit={submit}>
+      <label>Admin username<input aria-label="Admin username" autoComplete="username" value={username} onChange={event=>setUsername(event.target.value)}/></label>
+      <label>Admin password<input aria-label="Admin password" type="password" autoComplete="current-password" value={password} onChange={event=>setPassword(event.target.value)}/></label>
+      <label>Action<select aria-label="Admin action" value={action} onChange={event=>setAction(event.target.value)}><option value="enroll">Pair this kiosk</option><option value="stop">Stop all kiosks</option><option value="release">Release parental stop</option><option value="diagnostics">View admin diagnostics</option></select></label>
       {action==='enroll' && <label>Kiosk<select aria-label="Kiosk" value={deviceId||devices[0]||''} onChange={event=>setDeviceId(event.target.value)}>{devices.map(id=><option key={id} value={id}>{id}</option>)}</select></label>}
       <EnforcementStatus consumers={health} incidents={incidents} incidentReportingError={enforcementError} nowMs={nowMs}/>
-      {diagnostics && <div aria-label="Parent diagnostics"><p>{diagnostics.mode?.known?(diagnostics.mode.required?'Approval required':'Normal mode'):'Source unavailable or stale'}</p><p>Condition: {diagnostics.condition?.entityId??'Not configured'}</p>{diagnostics.enforcement?.errors?.map(error=><p key={error}>{error}</p>)}{diagnostics.requests?.map(request=><p key={request.id}>{request.learnerId}: {request.activityId} — {request.status}; notification {request.notification?.status??'unknown'}</p>)}</div>}
+      {diagnostics && <div aria-label="Admin diagnostics"><p>{diagnostics.mode?.known?(diagnostics.mode.required?'Approval required':'Normal mode'):'Source unavailable or stale'}</p><p>Condition: {diagnostics.condition?.entityId??'Not configured'}</p>{diagnostics.enforcement?.errors?.map(error=><p key={error}>{error}</p>)}{diagnostics.requests?.map(request=><p key={request.id}>{request.learnerId}: {request.activityId} — {request.status}; notification {request.notification?.status??'unknown'}</p>)}</div>}
       {error && <p role="alert">{error}</p>}
       <button type="submit" disabled={busy}>{busy?'Verifying…':'Confirm'}</button>
       <button type="button" onClick={()=>{setPassword('');setDiagnostics(null);setOpen(false);onOpenChange?.(false);}}>Close</button>

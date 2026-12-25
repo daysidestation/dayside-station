@@ -1,4 +1,4 @@
-/** What a command to a screen came to, and the sentence a parent reads when it failed. */
+/** What a command to a screen came to, and the sentence people read when it failed. */
 export const on = () => ({ ok: true, status: 'on' });
 export const sent = () => ({ ok: true, status: 'sent' });
 export const failed = (code, reason) => ({ ok: false, status: 'failed', code, reason });
@@ -10,7 +10,7 @@ export function screenName(room) {
   return new RegExp(`\\b${kind}$`, 'i').test(label) ? `The ${room.label}` : `The ${label} ${kind}`;
 }
 
-// The piano page words these itself, for the parent holding the phone.
+// The piano page words these itself, for the person holding the phone.
 const STAGE_CODES = new Set(['KARAOKE_CLOSED', 'SPEAKER_OFF', 'UNKNOWN_USER', 'UNSUPPORTED_CONTENT', 'SCORE_NOT_LOADED', 'STAGE_NOT_APPLIED']);
 
 /** The command went out and nothing came back: the screen may have done it all the same. */

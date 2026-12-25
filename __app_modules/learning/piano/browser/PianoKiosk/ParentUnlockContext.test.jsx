@@ -227,7 +227,7 @@ describe('the server is the one truth for lockout and phone unlocks', () => {
     kiosk('/piano/test/games/x');
     await screen.findByTestId('parent-code-pad');
     await waitFor(() => expect(screen.getByTestId('parent-code-note').textContent)
-      .toBe('No phone can approve unlocks. Use the parent code.'));
+      .toBe('No phone can approve unlocks. Use the admin code.'));
     expect(screen.queryByTestId('parent-code-phone-parent_1')).toBeNull();
     expect(screen.getByTestId('parent-code-pad').textContent).not.toMatch(/set ?up/i);
   });

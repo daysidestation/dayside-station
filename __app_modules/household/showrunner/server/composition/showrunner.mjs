@@ -1,5 +1,5 @@
 /**
- * Showrunner: a live family event run from a parent's phone.
+ * Showrunner: a live family event run from an admin's phone.
  * Reference: __docs/reference/household/showrunner.md
  */
 import { PianoStageGateway } from '../application/PianoStageGateway.mjs';
@@ -9,7 +9,7 @@ import { ShowrunnerService } from '../application/ShowrunnerService.mjs';
 import { YamlShowStore } from '../adapters/YamlShowStore.mjs';
 import { createShowrunnerRouter } from '../api/showrunner.mjs';
 import { displayParams } from '#shared/contracts/media/commands.mjs';
-import { isParent } from '../domain/isParent.mjs';
+import { profileRoles, rolesAllow } from '#shared/contracts/rolePermissions.mjs';
 
 /**
  * Who is signed in. Scoped sign-in sets `authIdentity`; the older sign-in sets only a
@@ -56,7 +56,7 @@ export function createShowrunner({
   service.start();
   const router = createShowrunnerRouter({
     service,
-    callerOf: (req) => { const userId = signedInPerson(req, householdId); return { userId, parent: Boolean(userId) && isParent(profileOf(userId)) }; },
+    callerOf: (req) => { const userId = signedInPerson(req, householdId); return { userId, canRun: Boolean(userId) && rolesAllow(profileRoles(profileOf(userId)), 'shows.run') }; },
   });
   logger.info?.('showrunner.ready', {});
   return { router, service, stop: () => service.stop() };

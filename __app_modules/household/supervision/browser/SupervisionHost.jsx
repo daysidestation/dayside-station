@@ -43,10 +43,10 @@ function useSupervisionActivity(access, approval, requestOnly) {
 export function checkingStatus(reason){
   if(reason==='checking' || reason==='parent-controls' || reason==null)return null;
   if(reason==='connection')return 'Can’t reach the server. Retrying…';
-  if(reason==='KIOSK_AUTHENTICATION_REQUIRED')return 'This screen needs a parent to pair it.';
+  if(reason==='KIOSK_AUTHENTICATION_REQUIRED')return 'This screen needs an admin to pair it.';
   return 'Waiting for access…';
 }
-/** Parent controls are drawn only once bootstrap says supervision is on: an unanswered or failed
+/** Admin controls are drawn only once bootstrap says supervision is on: an unanswered or failed
  * bootstrap (every page load, a network fault) must not flash an adult control on a kiosk. */
 export function SupervisionHost({children,activityId='kiosk:menu',routePath=null,api=DaysideAPI,subscribe,onResume,homeHref='/',bootTone='app'}){
   const [parentOpen,setParentOpen]=useState(false),[learnerId,setLearnerId]=useState(''),[catalog,setCatalog]=useState(null);

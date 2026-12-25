@@ -18,14 +18,12 @@ import {
 } from './rehearsalModel.mjs';
 import { useRehearsal, rehearsalLog as log } from './useRehearsal.js';
 import './RehearsalPanel.scss';
-
-const GROWN_UP = new Set(['parent', 'guardian', 'admin', 'sysadmin', 'owner']);
+import { rolesAllow } from '../../../../../../shared/contracts/rolePermissions.mjs';
 
 /** A token user with a grown-up role. The server is the real gate. */
 function readGrownUp() {
   try {
-    const roles = getUser()?.roles;
-    return Array.isArray(roles) && roles.some((r) => GROWN_UP.has(r));
+    return rolesAllow(getUser()?.roles, 'content-filter.review');
   } catch { return false; }
 }
 function useGrownUp() {

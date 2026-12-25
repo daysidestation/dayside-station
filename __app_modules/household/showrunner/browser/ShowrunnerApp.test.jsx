@@ -281,10 +281,10 @@ describe('connection and access', () => {
     expect(await screen.findByRole('navigation', { name: 'Scenes' })).toBeInTheDocument();
   });
 
-  it('turns away anyone who is not a parent', async () => {
+  it('turns away anyone who may not run a show', async () => {
     server.down = http(403);
     mount();
-    expect(await screen.findByText('Only a parent can run a show.')).toBeInTheDocument();
+    expect(await screen.findByText('Only an admin can run a show.')).toBeInTheDocument();
   });
 });
 
@@ -495,11 +495,11 @@ describe('lost answers, stopping early and quick presses', () => {
   it('keeps the sign-in form open while the server goes on refusing this person', async () => {
     server.down = http(403);
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Sign in as a parent' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in as an admin' }));
     await refetch();
     expect(button('Sign-in form')).toBeInTheDocument();
     await act(async () => { fireEvent.click(button('Sign-in form')); });
-    expect(await screen.findByText('Only a parent can run a show.')).toBeInTheDocument();
+    expect(await screen.findByText('Only an admin can run a show.')).toBeInTheDocument();
   });
 
   it('never sends an old volume again', async () => {

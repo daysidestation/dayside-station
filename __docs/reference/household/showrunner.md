@@ -1,6 +1,6 @@
 # Showrunner
 
-Showrunner runs a live family event from a parent's phone. The phone page `/showrunner` lists the scenes of the
+Showrunner runs a live family event from an admin's phone. The phone page `/showrunner` lists the scenes of the
 evening; a tap puts something on the piano tablet or the TV. Showrunner sends commands to apps the household already
 has and plays nothing itself.
 
@@ -8,8 +8,8 @@ Three rules hold everywhere:
 
 - Nothing changes on a screen without a tap. The one exception is the resting look, which goes up when an item ends.
 - The page says "On" only after the screen has reported it. "Sent" means delivered, with no report to go by.
-- Only a parent can use it. Every route needs a signed-in person whose household profile has type `owner` or one of
-  the roles `parent`, `owner` and `guardian`. Being on the home network, or holding a device credential, is not enough.
+- Only people with the `shows.run` permission can use it: the household's owner and the roles `admin`, `parent` and
+  `guardian` (`shared/contracts/rolePermissions.mjs`). Every route needs a signed-in person. Being on the home network, or holding a device credential, is not enough.
 
 Code: `__app_modules/household/showrunner/`.
 
@@ -78,8 +78,8 @@ own, also in a scene that rests on another look.
 Any scene may have a `note` for the person running the show. An `ambient` scene with neither look nor room is a note on
 its own.
 
-On a piano room a board opens each item in the karaoke player, on the profile of the parent holding the phone.
-The tablet's own karaoke and speaker rules still apply. When karaoke is closed, the tablet asks that parent's phone,
+On a piano room a board opens each item in the karaoke player, on the profile of the person holding the phone.
+The tablet's own karaoke and speaker rules still apply. When karaoke is closed, the tablet asks that person's phone,
 and the page says to approve there and tap the song again.
 
 Anything that cannot work is a problem with a sentence: a person who has no profile, music that is not there, a room
@@ -151,8 +151,8 @@ Under `/api/v1/showrunner`. The [contract](../../../__app_modules/household/show
 | `POST /trigger` | `sceneId`, `triggerId`, `tapId` |
 | `POST /control` | `sceneId`, `action`, `value?`, `tapId` |
 
-A command that a screen refused is a 200 with `ok: false`, a `code` and a `reason` for the parent to read. The topic
+A command that a screen refused is a 200 with `ok: false`, a `code` and a `reason` for that person to read. The topic
 `showrunner` carries `{ revision }` whenever something changed. The page then reads `/live`, and polls it as well.
 
 With account permissions on, the routes also need `showrunner.read` and `showrunner.write`, which administrators and
-owners have by default. Another parent needs a grant for both.
+owners have by default. Anyone else with `shows.run` needs a grant for both.
