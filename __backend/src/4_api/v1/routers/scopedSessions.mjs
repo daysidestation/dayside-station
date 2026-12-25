@@ -2,7 +2,8 @@ import { createAuthFactorsRouter } from './authFactors.mjs';
 import { createFactorSessionRouter } from './authFactorSessions.mjs';
 import { Router } from 'express';
 import { signToken } from '#system/auth/jwt.mjs';
-import { SESSION_COOKIE } from '../../middleware/tokenResolver.mjs';
+import { SESSION_COOKIE, cookieValue } from '../../middleware/tokenResolver.mjs';
+import { deviceCredential } from './deviceSignIn.mjs';
 import { accessErrorStatus } from '../../utils/accessErrorStatus.mjs';
 
 const fourHundredDays = 400 * 86_400;
@@ -57,7 +58,7 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
     return token;
   }
 
-  function newSession(req, res, user, bearer) {
+  function newSession(req, res, user, bearer, reply = () => res.sendStatus(204)) {
     if (!scopedAuth.signingConfig()?.secret) return unavailable(res);
     const session = sessionStore.create({ ...user, userAgent: req.get('user-agent'), ip: req.ip });
     if (!session) return unauthorized(res);
@@ -65,7 +66,7 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
     if (res.headersSent) return;
     logger?.info?.('auth.session.issued', { householdId: user.householdId, accountId: user.accountId, bearer });
     if (bearer) return res.json({ token });
-    return res.sendStatus(204);
+    return reply();
   }
 
   if (scopedAuth.accountFactors) {
@@ -85,6 +86,26 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
   };
   router.post('/session', login(false));
   router.post('/token', login(true));
+
+  // A device somebody owns signs its own web pages in as that person (devices.yml `owner:`).
+  // The session says it came from a device, which no action that needs a strong sign-in accepts.
+  // __docs/reference/devices/ownership.md
+  router.post('/device-session', (req, res) => {
+    const { deviceId, token, secure, usable } = deviceCredential(req);
+    const user = usable && req.householdId ? scopedAuth.signInDevice?.({ deviceId, token, householdId: req.householdId }) : null;
+    if (!user || user.householdId !== req.householdId) {
+      logger?.warn?.('auth.device-session.refused', { deviceId, secure });
+      return unauthorized(res);
+    }
+    // One session per install, and a stronger one the person earned since is not swapped for this.
+    const cookieToken = cookieValue(req, SESSION_COOKIE);
+    const held = cookieToken ? scopedAuth.accountSessions?.authenticate({ token: cookieToken, householdId: req.householdId, householdBinding: req.householdBinding }) : null;
+    if (held?.membership.accountId === user.accountId) return res.json({ user: user.username, renewed: false });
+    return newSession(req, res, { ...user, authMethod: 'device' }, false, () => {
+      logger?.info?.('auth.device-session.issued', { deviceId, accountId: user.accountId });
+      return res.json({ user: user.username, renewed: true });
+    });
+  });
 
   router.get('/context', (req, res) => res.json({
     ...scopedAuth.publicContext(req.householdId),

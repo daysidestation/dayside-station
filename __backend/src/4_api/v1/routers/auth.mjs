@@ -7,6 +7,7 @@ import { cookieValue } from '../../middleware/tokenResolver.mjs';
 import { liveActionAllowed } from '../../middleware/liveBrowserAccess.mjs';
 import { markRouterChoice } from '#system/http/terminalHttpMount.mjs';
 import { createScopedSessionRouter } from './scopedSessions.mjs';
+import { deviceCredential } from './deviceSignIn.mjs';
 
 const CLAIM_ERRORS = Object.freeze({
   invalid_password: 400, setup_complete: 403, no_live_code: 403, expired_code: 403, invalid_code: 403,
@@ -104,12 +105,10 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
   // __docs/reference/devices/ownership.md
   router.post('/device-session', (req, res) => {
     res.set('Cache-Control', 'no-store');
-    const deviceId = /^fleet:([A-Za-z0-9._-]{1,96})$/.exec(req.get('X-Dayside-Device') ?? '')?.[1];
-    const token = /^Bearer (\S+)$/i.exec(req.get('Authorization') ?? '')?.[1];
-    const secure = req.secure || req.get('x-forwarded-proto') === 'https';
-    const user = secure && deviceId && token ? signInDevice?.({ deviceId, token, householdId: req.householdId ?? null }) : null;
+    const { deviceId, token, secure, usable } = deviceCredential(req);
+    const user = usable ? signInDevice?.({ deviceId, token, householdId: req.householdId ?? null }) : null;
     if (!user) {
-      logger.warn?.('auth.device-session.refused', { deviceId: deviceId ?? null, secure });
+      logger.warn?.('auth.device-session.refused', { deviceId, secure });
       return res.status(401).json({ code: 'unauthenticated' });
     }
     // One session per install: a cookie that still works is kept, so opening the app

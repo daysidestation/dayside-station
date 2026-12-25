@@ -37,6 +37,8 @@ Removing `owner:` from the device also stops new sessions.
 ## Limits
 
 - An emulator running the phone's build is never signed in.
-- A household on scoped sign-in ([IAM](../iam/README.md)) does not offer this route yet: pages there ask
-  for a sign-in.
+- In a household on scoped sign-in ([IAM](../iam/README.md)) the owner must be an active adult whose account has a
+  password. The session is marked as coming from a device, so Admin and anything else that needs a strong sign-in
+  still asks for a passkey or a code. A strong session the phone already holds is kept.
+- Owners count only in the installation's own household, whose `devices.yml` names them.
 - Links that open in another app on the phone, such as Chrome, use that app's own session.

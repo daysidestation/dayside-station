@@ -5707,20 +5707,23 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }),
     logger: rootLogger.child({ module: 'auth-api' }),
   });
+  // A device with an `owner:` is that person, on every page (__docs/reference/devices/ownership.md).
+  const ownerOfDevice = ({ deviceId, token }) => {
+    const owner = configService.getDeviceConfig?.(deviceId)?.owner;
+    return owner && ownedDeviceTokenCheck(deviceId, token) === true ? owner : null;
+  };
   v1Routers.auth = createAuthRouter({
-    // A device with an `owner:` is that person, on every page (__docs/reference/devices/ownership.md).
-    signInDevice: ({ deviceId, token, householdId: requestHousehold }) => {
-      const owner = configService.getDeviceConfig?.(deviceId)?.owner;
-      if (!owner || ownedDeviceTokenCheck(deviceId, token) !== true) return null;
-      return authService.accountForDeviceOwner(owner, requestHousehold);
-    },
+    signInDevice: ({ householdId: requestHousehold, ...device }) => authService.accountForDeviceOwner(ownerOfDevice(device), requestHousehold),
     authService,
     jwtSecret,
     jwtConfig,
     roles: authConfig?.roles ?? {},
     demo: isDemoHousehold(configService.getDataDir()),
     sessionStore: authSessionStore,
-    scopedAuth: scopedAuthRuntime?.routes,
+    scopedAuth: scopedAuthRuntime && { ...scopedAuthRuntime.routes,
+      // devices.yml is the installation household's: its owners are nobody anywhere else.
+      signInDevice: ({ householdId: requestHousehold, ...device }) => (requestHousehold === configService.getDefaultHouseholdId()
+        ? scopedAuthRuntime.authService.scopedAccountForDeviceOwner(ownerOfDevice(device), requestHousehold) : null) },
     authPublicContext: new AuthPublicContextService({
       defaultHouseholdId: () => configService.getDefaultHouseholdId(),
       readHousehold: () => dataService.household.read('household') || {},

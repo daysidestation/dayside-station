@@ -18,7 +18,9 @@ async function setup() {
   const answer = async () => support;
   const scopedAuth = {
     enabledFor: req => req.get('X-Older-Household') === undefined, boundFor: () => true, now: () => 1000, signingConfig: () => ({ secret: 'sample-signing-key', issuer: 'sample', algorithm: 'HS256' }),
-    publicContext: () => context, appsFor: async () => ({ apps: ['school'], stepUpApps: [], policyRevision: 1 }), sessionPolicy: () => ({ offlineGraceMs: null }), enrollment,
+    publicContext: () => context,
+    // One phone that somebody owns, with its own token.
+    signInDevice: ({ deviceId, token }) => deviceId === 'phone' && token === 'device-token' ? { ...user, username: 'pat' } : null, appsFor: async () => ({ apps: ['school'], stepUpApps: [], policyRevision: 1 }), sessionPolicy: () => ({ offlineGraceMs: null }), enrollment,
     support: { request: answer, approve: answer, count: answer },
     accountFactors: { begin: vi.fn(async () => ({ ceremonyId: 'sample' })), finish: vi.fn(async ({ purpose }) => purpose === 'enroll' ? {} : { ...user, authMethod: 'passkey', factorRevision: 1 }) },
     // Managing other people's sessions and invitations stays with the decision service.
@@ -27,12 +29,13 @@ async function setup() {
       return effect();
     } },
   };
-  const area = await backendArea({ paths: [base], count: 26, mount: app => app.use(base, createAuthRouter({
+  const area = await backendArea({ paths: [base], count: 27, mount: app => app.use(base, createAuthRouter({
     authService, sessionStore, scopedAuth, logger, jwtSecret: 'sample-signing-key', jwtConfig: {},
     authPublicContext: { getContext: () => ({ older: true }), needsSetup: () => false } })) });
   return { ...area, context, support, sessionStore, enrollment, authService };
 }
 const send = value => request => request.send(value);
+const device = token => request => request.set('X-Dayside-Device', 'fleet:phone').set('X-Forwarded-Proto', 'https').set('Authorization', 'Bearer ' + token).send({});
 const sameSite = value => request => request.set('Host', 'home.example').set('Origin', 'https://home.example').send(value);
 
 it('lists every sign-in route, and signing in needs no permission', async () => {
@@ -43,7 +46,10 @@ it('lists every sign-in route, and signing in needs no permission', async () => 
     await allowed(null, 'post', base + path, { build: send({}), status: 400 });
     await allowed(null, 'post', base + path, { build: send({ ...login, password: 'wrong' }), status: 401 });
   }
+  await allowed(null, 'post', base + '/device-session', { build: device('wrong'), status: 401 });
   expect(f.sessionStore.create).not.toHaveBeenCalled();
+  await allowed(null, 'post', base + '/device-session', { build: device('device-token') });
+  expect(f.sessionStore.create).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'member', authMethod: 'device' }));
   const signedIn = await allowed(null, 'post', base + '/session', { build: send(login), status: 204 });
   expect(signedIn.headers['set-cookie'][0]).toContain('HttpOnly');
   await allowed(null, 'post', base + '/token', { build: send(login) });

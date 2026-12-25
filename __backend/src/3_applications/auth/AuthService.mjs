@@ -62,6 +62,12 @@ export class AuthService {
     return { username: account.username, householdId: account.householdId, roles: account.roles };
   }
 
+  /** The same for a household on scoped sign-in: an active adult with an account that can sign in. */
+  scopedAccountForDeviceOwner(username, householdId) {
+    const account = username ? this.factorAccount(householdId, { loginName: username }) : null;
+    return Number.isSafeInteger(account?.credentialRevision) ? account : null;
+  }
+
   async #loginScoped({ householdId, loginName, password }) {
     const membership = this.#memberships?.forLogin(householdId, loginName);
     if (!membership?.accountId) return null;
