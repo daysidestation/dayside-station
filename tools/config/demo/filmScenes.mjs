@@ -468,7 +468,7 @@ const butterflies = (each) => (pen, t) => {
 const SPRING = {
   name: 'spring', birdColor: '#4b5d78',
   palette: {
-    sky: ['#cfe3e6', '#a9d5e4', '#f3d9cf'], glow: ['#fff6d8'], light: ['#fff1b8', '#ffe68a', '#ffd98c'], cloud: ['#fffdf6', '#ffffff', '#fff1ea'],
+    sky: ['#cfe3e6', '#a9d5e4', '#f8dfb4'], glow: ['#fff6d8'], light: ['#fff1b8', '#ffe68a', '#ffd98c'], cloud: ['#fffdf6', '#ffffff', '#fff1ea'],
     far: ['#a9cdb4', '#9ccfa2', '#b5c9a4'], middle: ['#93c47f', '#8fcb74', '#a3c47a'], rows: ['#7db36c', '#79b861', '#8fb068'], near: ['#74b266', '#6fb95c', '#86b161'], front: ['#549a57', '#4fa04f', '#669a52'],
     path: ['#efe0bd'], trunk: ['#6b4a44'], crown: ['#f4b6c4', '#f7b3c4', '#f3aeb4'], crownShade: ['#e593aa', '#e98fa9', '#e08c99'], crownLight: ['#ffe3e8'], crownDeep: ['#cf6f8d'],
     grass0: ['#3f8649', '#3d8b45', '#558746'], grass1: ['#5fa65a'], grass2: ['#83bf68'], petal: ['#fff8ec'], heart: ['#f2b632'], tulip: ['#e4506a'], tulip2: ['#f6c445'],
@@ -513,7 +513,7 @@ const SPRING = {
     pen.bezierCurveTo(x - 8, y + 14, x - 18, y + 8, x - 14, y - 16);
     pen.fill();
   },
-  falling: { count: 28, colors: ['#fbd3dc', '#f7b3c4', '#fff0f2'], long: 15, wide: 9, speed: 24, drift: -9 },
+  falling: { count: 28, colors: ['#f08aa8', '#f7b3c4', '#fff0f2'], long: 15, wide: 9, speed: 24, drift: -9 },
 };
 
 const SUMMER = {
