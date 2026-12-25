@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWebSocketSubscription } from '../../../../../frontend/src/hooks/useWebSocket.js';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { useParentUnlock } from './ParentUnlockContext.jsx';
+import { useApproverUnlock } from './ApproverUnlockContext.jsx';
 
 const CAPABILITY = 'piano.karaoke';
 const QUERY = 'api/v1/entitlements?capabilityId=piano.karaoke&subjectKind=learner&periodKind=interval';
@@ -49,8 +49,8 @@ function readAccess(payload, now) {
 /**
  * A shared household decision; no profile exemptions and no purchased game passes.
  *
- * The one way past it is a parent: on a parent's own profile, the household
- * parent code (or the parent's phone) opens karaoke for this kiosk (State Gates
+ * The one way past it is an approver: on an approver's own profile, the household
+ * admin code (or the approver's phone) opens karaoke for this kiosk (State Gates
  * `piano.parent-karaoke`, area `karaoke`). `via` says which door is open
  * (`school` or `parent`); `canAskParent`/`askParent` drive the unlock prompt.
  * `currentUser` is the selected profile (the caller knows it; this hook never
@@ -58,7 +58,7 @@ function readAccess(payload, now) {
  */
 export default function useKaraokeSchoolAccess(currentUser = null) {
   const [snapshot, setSnapshot] = useState({ status: 'loading', unlocked: false, expiresAt: null, reason: null });
-  const unlocks = useParentUnlock();
+  const unlocks = useApproverUnlock();
   const generation = useRef(0);
   const lastVerdict = useRef(null);
   const logger = useMemo(() => getLogger().child({ component: 'piano-karaoke-school-access' }), []);
@@ -110,7 +110,7 @@ export default function useKaraokeSchoolAccess(currentUser = null) {
   const schoolUnlocked = snapshot.unlocked && snapshot.expiresAt > Date.now();
   const viaParent = !schoolUnlocked && Boolean(unlocks?.isUnlocked('karaoke', currentUser));
   const unlocked = schoolUnlocked || viaParent;
-  const canAskParent = !unlocked && Boolean(unlocks?.isParentProfile?.(currentUser));
+  const canAskParent = !unlocked && Boolean(unlocks?.isApproverProfile?.(currentUser));
   const askParent = useCallback((options) => unlocks?.requestUnlock('karaoke', options) ?? false, [unlocks]);
   useEffect(() => {
     const signature = `${snapshot.status}:${unlocked}:${snapshot.reason}:${viaParent}`;

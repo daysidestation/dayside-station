@@ -3,7 +3,7 @@ import SettingsTile from './SettingsTile.jsx';
 import { MicMeter } from '../../../../../frontend/src/modules/VoiceCapture/MicMeter.jsx';
 import { clockTime } from './clockTime.js';
 import { useRoomRecorder } from './roomRecorder.js';
-import { useParentUnlock } from './ParentUnlockContext.jsx';
+import { useApproverUnlock } from './ApproverUnlockContext.jsx';
 
 const REFUSED = {
   storage_low: 'The tablet is too full to record.',
@@ -21,11 +21,11 @@ const ENDED = {
  * Start and stop a long recording of the room. It goes on with the settings closed, the
  * screen off, or another app in front. Draws nothing where there is no recorder.
  *
- * Starting takes a parent, by the parent code or their own phone. Anyone can stop it.
+ * Starting takes an admin, by the admin code or their own phone. Anyone can stop it.
  */
 export default function RoomRecorderControl({ open }) {
   const recorder = useRoomRecorder({ live: open });
-  const unlocks = useParentUnlock();
+  const unlocks = useApproverUnlock();
   const levelRef = useRef(0);
   const [refused, setRefused] = useState(null);
   levelRef.current = recorder.level ?? 0;
@@ -40,7 +40,7 @@ export default function RoomRecorderControl({ open }) {
     if (recorder.recording) { run(recorder.stop); return; }
     if (unlocks?.isUnlocked('recorder')) { run(recorder.start); return; }
     const asked = unlocks?.requestUnlock('recorder', { then: () => run(recorder.start) });
-    setRefused(asked ? null : 'Choose who is playing first. Then a parent can allow it.');
+    setRefused(asked ? null : 'Choose who is playing first. Then an admin can allow it.');
   };
   const { recording, last, waiting = 0 } = recorder;
   const note = refused
@@ -52,7 +52,7 @@ export default function RoomRecorderControl({ open }) {
         layout="row"
         icon={recording ? 'stop' : 'record'}
         label={recording ? 'Stop recording' : 'Record the room'}
-        hint={recording ? `Recording for ${clockTime(recorder.elapsedMs)}` : 'Needs a parent. Up to six hours'}
+        hint={recording ? `Recording for ${clockTime(recorder.elapsedMs)}` : 'Needs an admin. Up to six hours'}
         on={recording}
         onPress={press}
         message={note}

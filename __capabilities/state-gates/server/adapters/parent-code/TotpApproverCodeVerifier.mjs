@@ -67,7 +67,7 @@ export function activeTotpKeys(legacySecret, credentials, legacyRole) {
 }
 
 /** Read each household's credentials afresh. Never retain secrets between attempts. */
-export class TotpParentCodeVerifier extends IParentCodeVerifier {
+export class TotpApproverCodeVerifier extends IParentCodeVerifier {
   #loadSecret;
   #loadCredentials;
   #loadAssignments;
@@ -113,4 +113,4 @@ export class TotpParentCodeVerifier extends IParentCodeVerifier {
   }
 }
 
-export default TotpParentCodeVerifier;
+export default TotpApproverCodeVerifier;

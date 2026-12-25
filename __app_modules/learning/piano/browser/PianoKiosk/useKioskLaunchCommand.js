@@ -16,9 +16,9 @@ function logger() {
 }
 
 /**
- * useKioskLaunchCommand — run a parent-initiated app launch on THIS tablet.
+ * useKioskLaunchCommand — run an approver-initiated app launch on THIS tablet.
  *
- * A parent picks a game in the admin UI; that publishes `kiosk.launch` on the
+ * An approver picks a game in the admin UI; that publishes `kiosk.launch` on the
  * event bus, the backend relays it (see __backend/src/0_system/eventbus/
  * kioskLaunchRelay.mjs), and this hook performs the launch in-page.
  *
@@ -77,7 +77,7 @@ export function useKioskLaunchCommand({
   onPianoOpen = null,
   onPianoCourseOpen = null
 } = {}) {
-  // Resolved per launch rather than cached at mount: a parent who edits the
+  // Resolved per launch rather than cached at mount: an approver who edits the
   // allowlist expects the next launch to honor it, and the kiosk can sit for
   // days between launches.
   const resolveAllow = useCallback(async () => {

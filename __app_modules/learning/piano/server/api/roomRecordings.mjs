@@ -2,14 +2,14 @@ import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { sendLocalFileResource } from '#system/http/streamFile.mjs';
 import { ROOM_RECORDING_ID } from '../application/RoomRecordings.mjs';
+import { rolesAllow } from '#shared/contracts/rolePermissions.mjs';
 
-const PARENT_ROLES = new Set(['sysadmin', 'admin', 'owner', 'parent']);
 const REASONS = new Set(['stopped', 'time_limit', 'storage_low', 'microphone_lost', 'interrupted']);
 const whole = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
 
 /**
  * Room recordings (mounted at /api/v1/piano/room-recordings). The tablet's app sends pieces
- * and the finish; the page lists, plays and names them. Deleting one takes a parent who is
+ * and the finish; the page lists, plays and names them. Deleting one takes an admin who is
  * signed in: the shared tablet signs nobody in, so it cannot.
  */
 export function createRoomRecordingsRouter({ roomRecordings, sendFileResource = sendLocalFileResource }) {
@@ -56,7 +56,7 @@ export function createRoomRecordingsRouter({ roomRecordings, sendFileResource = 
   router.delete('/:id', asyncHandler(async (req, res) => {
     // req.roles also holds what the home network gives everyone, so only the person's own count.
     if (!req.user?.sub) return res.status(401).json({ error: 'Sign in to delete a recording' });
-    if (!(req.user.roles ?? []).some((role) => PARENT_ROLES.has(role))) return res.status(403).json({ error: 'Only a parent can delete a recording' });
+    if (!rolesAllow(req.user.roles, 'piano.recordings.delete')) return res.status(403).json({ error: 'Only an admin can delete a recording' });
     return (await roomRecordings.remove(req.params.id, req.user.sub)) ? res.json({ ok: true, id: req.params.id }) : absent(res);
   }));
 

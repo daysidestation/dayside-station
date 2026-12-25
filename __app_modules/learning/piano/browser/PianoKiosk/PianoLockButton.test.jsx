@@ -1,11 +1,11 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
-import ParentUnlockContext from './ParentUnlockContext.jsx';
+import ApproverUnlockContext from './ApproverUnlockContext.jsx';
 import PianoLockButton from './PianoLockButton.jsx';
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
-const withUser = (value, node) => render(<ParentUnlockContext.Provider value={value}>{node}</ParentUnlockContext.Provider>);
+const withUser = (value, node) => render(<ApproverUnlockContext.Provider value={value}>{node}</ApproverUnlockContext.Provider>);
 
 describe('PianoLockButton', () => {
   it('shows a labelled Lock while something is unlocked, and one tap locks', () => {

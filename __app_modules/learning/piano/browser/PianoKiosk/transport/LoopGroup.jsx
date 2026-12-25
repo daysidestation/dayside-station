@@ -7,7 +7,7 @@ import TransportButton from './TransportButton.jsx';
  * chrome: in/out marks plant endpoints; toggle cycles the region; trash clears.
  * Two families separated by the section-end divider. Presentational — every
  * semantic (what "mark" means: playhead seconds in video, armed-tap measures in
- * Learn) lives in the parent.
+ * Learn) lives in the approver.
  */
 export default function LoopGroup({
   inSet = false, outSet = false, inLabel, outLabel,

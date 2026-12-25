@@ -1,7 +1,7 @@
 /**
  * Parent-locked kiosk areas: a parent unlocks `games` (a parent profile) or
  * `curfew` (anyone) for whoever is selected on one kiosk, with the household
- * parent code or a parent's own phone (its confirmed biometric key); State Gates decides through
+ * admin code or a parent's own phone (its confirmed biometric key); State Gates decides through
  * entitlements piano.parent-games and piano.curfew-lift.
  */
 import fs from 'node:fs';
@@ -15,8 +15,8 @@ import { YamlSecretsProvider } from '../../../../__backend/src/1_adapters/secret
 import { householdOtpLoaders } from '../../../../__backend/src/5_composition/modules/stateGates.mjs';
 import { INSTALLED_STATE_GATES_POLICY } from '../../../../__backend/src/5_composition/modules/installedStateGatesPolicy.mjs';
 import { candidateSteps, lockoutAfter, recordAttempt, emptyGateState, isLockedOut } from '../../../../__capabilities/state-gates/server/domain/index.mjs';
-import { TotpParentCodeVerifier, base32Bytes, totpCode } from '../../../../__capabilities/state-gates/server/adapters/parent-code/TotpParentCodeVerifier.mjs';
-import { isParentProfile } from '../../../../__capabilities/state-gates/server/adapters/parent-code/ProfileParentDirectory.mjs';
+import { TotpApproverCodeVerifier, base32Bytes, totpCode } from '../../../../__capabilities/state-gates/server/adapters/parent-code/TotpApproverCodeVerifier.mjs';
+import { isApproverProfile } from '../../../../__capabilities/state-gates/server/adapters/parent-code/ProfileApproverDirectory.mjs';
 
 const RFC_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
 const HOME = 'home';
@@ -25,7 +25,7 @@ const codeAt = (ms) => totpCode(base32Bytes(RFC_SECRET), Math.floor(ms / 30_000)
 const other = (code) => String((Number(code) + 1) % 1_000_000).padStart(6, '0');
 const bio = (over = {}) => ({ userId: 'parent_1', deviceId: 'phone_1', keyId: 'bio-key-1', biometric: true, ...over });
 
-describe('the household parent code: the tablet rules, kept exactly', () => {
+describe('the household admin code: the tablet rules, kept exactly', () => {
   it('matches the RFC 6238 vectors, rejects bad secrets, and keeps the lockout ladder', () => {
     const key = base32Bytes(RFC_SECRET);
     expect(totpCode(key, Math.floor(59 / 30))).toBe('287082');
@@ -41,9 +41,9 @@ describe('the household parent code: the tablet rules, kept exactly', () => {
   });
 
   it('a parent is an owner or has a parent/guardian role', () => {
-    expect(isParentProfile({ type: 'owner' })).toBe(true);
-    expect(isParentProfile({ type: 'family_member', roles: ['guardian'] })).toBe(true);
-    expect(isParentProfile({ type: 'family_member' })).toBe(false);
+    expect(isApproverProfile({ type: 'owner' })).toBe(true);
+    expect(isApproverProfile({ type: 'family_member', roles: ['guardian'] })).toBe(true);
+    expect(isApproverProfile({ type: 'family_member' })).toBe(false);
   });
 });
 
@@ -109,7 +109,7 @@ describe('parent-locked areas through a real State Gates module and the installe
       householdId: HOME, eventBus: { publish: vi.fn(async () => {}) }, configService,
       clock: { now: () => Date.now() }, logger, producerPrincipals: principals,
       installedPolicy: INSTALLED_STATE_GATES_POLICY,
-      parentCode: {
+      approverCode: {
         ...householdOtpLoaders(configService),
         listUserIds: () => users,
         getProfile: profile ?? ((id) => (id.startsWith('parent') ? { type: 'owner', name: `Parent ${id.slice(-1)}` } : { type: 'family_member', name: `Kid ${id.slice(-1)}` })),
@@ -131,7 +131,7 @@ describe('parent-locked areas through a real State Gates module and the installe
     const lock = (body = {}) => request(app).post('/state-gates/parent-unlock/lock').send({ deviceId: 'piano', ...body });
     const ask = (body) => request(app).post('/state-gates/parent-unlock/phone').send({ deviceId: 'piano', ...body });
     const poll = (requestId, deviceId = 'piano') => request(app).get(`/state-gates/parent-unlock/phone/${requestId}`).query({ deviceId });
-    const handoff = (requestId, over = {}) => gates.parentUnlocks.phoneApproved(HOME, {
+    const handoff = (requestId, over = {}) => gates.approverUnlocks.phoneApproved(HOME, {
       requestId, subjectId: 'parent_1', deviceId: 'piano', approver: bio(), ...over,
     });
     return { gates, app, decision, unlock, lock, ask, poll, handoff, logs, phone, keys, key };
@@ -143,11 +143,11 @@ describe('parent-locked areas through a real State Gates module and the installe
   const target = { subjectId: 'child_1', areas: ['curfew'] };
   const otp = (entry) => totpCode(base32Bytes(entry.secret), Math.floor(T0 / 30000));
 
-  it('consumes a parent code once across surfaces', async () => {
+  it('consumes a admin code once across surfaces', async () => {
     const { gates, unlock, decision } = await rig();
     const input = {deviceId:'tablet', code:codeAt(T0)};
-    expect(await gates.parentUnlocks.verifyEscape(HOME,input)).toEqual({ok:true});
-    expect(await gates.parentUnlocks.verifyEscape(HOME,input)).toMatchObject({ok:false,reason:'used'});
+    expect(await gates.approverUnlocks.verifyEscape(HOME,input)).toEqual({ok:true});
+    expect(await gates.approverUnlocks.verifyEscape(HOME,input)).toMatchObject({ok:false,reason:'used'});
     expect((await unlock({ ...target, code: input.code })).body.reason).toBe('used');
     for (const device of ['tablet', 'piano']) {
       expect(await decision('piano.parent-games', 'parent_1', device)).toBeNull();
@@ -158,8 +158,8 @@ describe('parent-locked areas through a real State Gates module and the installe
 
   it('shares the household lockout', async () => {
     const { gates, unlock, phone } = await rig();
-    for (let i=0;i<4;i++) await gates.parentUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:other(codeAt(T0))});
-    expect(await gates.parentUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:codeAt(T0)})).toMatchObject({ok:false,lockedOutForMs:30000});
+    for (let i=0;i<4;i++) await gates.approverUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:other(codeAt(T0))});
+    expect(await gates.approverUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:codeAt(T0)})).toMatchObject({ok:false,lockedOutForMs:30000});
     expect(phone.raise).not.toHaveBeenCalled();
     expect((await unlock({ ...target, code: codeAt(T0) })).body).toMatchObject({ok:false,lockedOutForMs:30000});
     gates.dispose();
@@ -169,26 +169,26 @@ describe('parent-locked areas through a real State Gates module and the installe
     const coach = { ...role, owner: { type: 'role', id: 'coach' } };
     const policy = { requiredRole: 'coach', roles: { coach: { profileRoles: ['coach'] } } };
     const { gates } = await rig({ policy, credentials: [coach], profile: () => ({ roles: ['coach'] }) });
-    expect((await gates.parentUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:otp(coach)})).ok).toBe(false);
+    expect((await gates.approverUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:otp(coach)})).ok).toBe(false);
     gates.dispose();
   });
 
   it('rejects a removed parent for escape', async () => {
     const { gates } = await rig({ credentials: [card], profile: () => null });
-    expect((await gates.parentUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:otp(card)})).ok).toBe(false);
+    expect((await gates.approverUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:otp(card)})).ok).toBe(false);
     gates.dispose();
   });
 
   it('accepts a personal parent card for escape', async () => {
     const { gates } = await rig({ credentials: [card] });
-    expect((await gates.parentUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:otp(card)})).ok).toBe(true);
+    expect((await gates.approverUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:otp(card)})).ok).toBe(true);
     gates.dispose();
   });
 
   it('refuses escape after the same code unlocked piano', async () => {
     const { gates, unlock } = await rig();
     expect((await unlock({ ...target, code: codeAt(T0) })).body.ok).toBe(true);
-    expect(await gates.parentUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:codeAt(T0)})).toMatchObject({ok:false,reason:'used'});
+    expect(await gates.approverUnlocks.verifyEscape(HOME,{deviceId:'tablet',code:codeAt(T0)})).toMatchObject({ok:false,reason:'used'});
     gates.dispose();
   });
 
@@ -217,7 +217,7 @@ describe('parent-locked areas through a real State Gates module and the installe
     }
     const audits = logs.filter(([, event]) => event === 'state-gates.parent-unlock.opened');
     expect(audits.map(([, , fields]) => fields.actorId)).toEqual(['parent_1', 'parent_1', undefined]);
-    const visible = JSON.stringify([logs, await gates.parentUnlocks.status(HOME)]);
+    const visible = JSON.stringify([logs, await gates.approverUnlocks.status(HOME)]);
     for (const value of [card.id, card.secret, otp(card), appKey.secret, otp(appKey)]) expect(visible).not.toContain(value);
     gates.dispose();
   });
@@ -257,13 +257,13 @@ describe('parent-locked areas through a real State Gates module and the installe
       [{ ...card, secret: 'invalid!' }], [{ ...card, secret: 'C'.repeat(17) }], [{ ...card, secret: 'C'.repeat(16) + '=C' }], [{ ...card, secret: RFC_SECRET.toLowerCase() }],
       [card, { ...appKey, id: card.id }], [card, { ...appKey, secret: card.secret }],
       [{ ...card, id: 'tablet_totp_secret' }], Array.from({ length: 33 }, (_, i) => ({ ...card, id: String(i), enabled: false, secret: null }))]) {
-      const verifier = new TotpParentCodeVerifier({ loadSecret: () => RFC_SECRET, loadCredentials: () => credentials });
+      const verifier = new TotpApproverCodeVerifier({ loadSecret: () => RFC_SECRET, loadCredentials: () => credentials });
       expect(await verifier.isConfigured(HOME, 'parent')).toBe(false);
     }
   });
 
   it('returns only the scoped proof, refusing ambiguous matches', async () => {
-    const verifier = new TotpParentCodeVerifier({ loadSecret: () => null, loadCredentials: id => id === HOME ? [card] : [] });
+    const verifier = new TotpApproverCodeVerifier({ loadSecret: () => null, loadCredentials: id => id === HOME ? [card] : [] });
     const steps = candidateSteps(T0);
     expect(await verifier.verify(HOME, otp(card), steps)).toEqual({ credentialId: card.id, kind: card.kind, owner: card.owner, step: steps[1] });
     expect(await verifier.verify('other', otp(card), steps)).toBeNull();
@@ -271,7 +271,7 @@ describe('parent-locked areas through a real State Gates module and the installe
     const first = { ...card, secret: 'SR'.padStart(32, 'A') };
     const second = { ...appKey, secret: 'XXU'.padStart(32, 'A') };
     expect(otp(first)).toEqual(otp(second));
-    const collision = new TotpParentCodeVerifier({ loadSecret: () => null, loadCredentials: () => [first, second] });
+    const collision = new TotpApproverCodeVerifier({ loadSecret: () => null, loadCredentials: () => [first, second] });
     expect(await collision.isConfigured(HOME)).toBe(true);
     expect(await collision.verify(HOME, otp(first), steps)).toBeNull();
   });
@@ -294,7 +294,7 @@ describe('parent-locked areas through a real State Gates module and the installe
       { profile: () => ({ type: 'owner', active: false }) }, { profile: () => ({ type: 'owner', householdId: 'other' }) },
       { credentials: [{ ...card, owner: { type: 'user', id: 'parent_missing' } }] }]) {
       const { gates } = await rig({ secret: null, credentials: [card], ...options });
-      expect((await gates.parentUnlocks.status(HOME)).configured).toBe(false);
+      expect((await gates.approverUnlocks.status(HOME)).configured).toBe(false);
       gates.dispose();
     }
   });
@@ -308,7 +308,7 @@ describe('parent-locked areas through a real State Gates module and the installe
   it('rejects malformed private OTP envelopes even with a valid legacy code', async () => {
     for (const otp of [{ credential: [card] }, [card], {}, { credentials: null }, { credentials: {} }]) {
       const { gates, unlock } = await rig({ otp });
-      expect((await gates.parentUnlocks.status(HOME)).configured).toBe(false);
+      expect((await gates.approverUnlocks.status(HOME)).configured).toBe(false);
       expect((await unlock({ ...target, code: codeAt(T0) })).status).toBe(503);
       gates.dispose();
     }
@@ -317,7 +317,7 @@ describe('parent-locked areas through a real State Gates module and the installe
   it('cannot fall back to shipped roles during a secrets outage, and recovers when ready', async () => {
     const status = { state: 'unavailable' };
     const { gates, unlock } = await rig({ status, policy: null });
-    expect((await gates.parentUnlocks.status(HOME)).configured).toBe(false);
+    expect((await gates.approverUnlocks.status(HOME)).configured).toBe(false);
     expect((await unlock({ ...target, code: codeAt(T0) })).status).toBe(503);
     status.state = 'ready';
     status.lastCause = 'timeout';
@@ -400,7 +400,7 @@ describe('parent-locked areas through a real State Gates module and the installe
     expect((await lock()).body).toEqual({ ok: true });
     expect(await decision('piano.parent-games', 'parent_1')).toMatchObject({ decision: 'denied', basisState: 'unsatisfied' });
     expect(await decision('piano.curfew-lift', 'parent_1')).toMatchObject({ decision: 'denied', basisState: 'unsatisfied' });
-    expect(await gates.parentUnlocks.renew(HOME, { deviceId: 'piano' })).toEqual({ ok: false, reason: 'expired' });
+    expect(await gates.approverUnlocks.renew(HOME, { deviceId: 'piano' })).toEqual({ ok: false, reason: 'expired' });
     gates.dispose();
   });
 
@@ -573,7 +573,7 @@ describe('parent-locked areas through a real State Gates module and the installe
     const again = await r.unlock({ subjectId: 'parent_1', areas: ['games'], code: codeAt(T0 + 3_500_000) });
     expect(again.body).toMatchObject({ capUntil: T0 + 3_500_000 + 3_600_000 });
     vi.setSystemTime(T0 + 3_560_000);
-    expect(await r.gates.parentUnlocks.renew(HOME, { deviceId: 'piano' })).toMatchObject({ ok: true, capUntil: T0 + 7_100_000 });
+    expect(await r.gates.approverUnlocks.renew(HOME, { deviceId: 'piano' })).toMatchObject({ ok: true, capUntil: T0 + 7_100_000 });
     expect((await statusOf(r)).unlock).toMatchObject({ capForMs: 3_540_000 });
     r.gates.dispose();
   });
@@ -597,7 +597,7 @@ describe('user auth OTP files', () => {
       getUserAuthFresh: async (service, user) => service === 'otp' && user === 'alex'
         ? { credentials: [credential] } : null,
     };
-    return new TotpParentCodeVerifier(householdOtpLoaders(cfg)).verify(home, codeAt(T0), [step], 'parent');
+    return new TotpApproverCodeVerifier(householdOtpLoaders(cfg)).verify(home, codeAt(T0), [step], 'parent');
   };
   it('binds a confirmed card to the roster user in their own household', async () => {
     expect(await verify(item)).toMatchObject({owner:{type:'user',id:'alex'},kind:'card'});

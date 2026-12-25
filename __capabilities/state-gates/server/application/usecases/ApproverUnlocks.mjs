@@ -1,7 +1,7 @@
 import { eligibleCredential } from '../../domain/services/ScopedTotp.mjs';
 import {
-  PARENT_UNLOCK_AREAS, candidateSteps, emptyGateState, isLockedOut,
-  isParentCodeShape, isParentPhoneKey, isParentUnlockArea, isPresenceDeviceId, parentUnlockPeriod, recordAttempt,
+  APPROVER_UNLOCK_AREAS, candidateSteps, emptyGateState, isLockedOut,
+  isApproverCodeShape, isApproverPhoneKey, isApproverUnlockArea, isPresenceDeviceId, approverUnlockPeriod, recordAttempt,
 } from "../../domain/index.mjs";
 import { appError } from "../errors.mjs";
 
@@ -13,22 +13,22 @@ const METHODS = Object.freeze({
   phone: Object.freeze({ evidence: 'parent-phone:biometric' }),
 });
 const REQUEST_ID = /^[A-Za-z0-9_.:-]{1,96}$/;
-/** A parent's phone is asked about a different user or area at most this often (one pending ask is replaced, never stacked). */
+/** An approver's phone is asked about a different user or area at most this often (one pending ask is replaced, never stacked). */
 export const PARENT_PHONE_SUPERSEDE_MS = 15_000;
 const sameAreas = (a = [], b = []) => a.length === b.length && a.every((x) => b.includes(x));
 
 /**
- * Parent-locked areas on a shared kiosk.
+ * Approver-locked areas on a shared kiosk.
  *
- * A parent unlocks an area (`games`, `curfew`, `karaoke`, `recorder`; domain PARENT_UNLOCK_AREAS) for
+ * An approver unlocks an area (`games`, `curfew`, `karaoke`, `recorder`; domain APPROVER_UNLOCK_AREAS) for
  * whoever is selected on one kiosk: claim `parent-unlock.<area> = true` for that
  * user on the kiosk's period (`parent-unlock:<deviceId>`), valid for `idleMs`.
  * The kiosk renews it while in use (never past `maxMs` from the unlock) and
- * locks it, every area at once, when the parent is done, after `idleMs` idle,
+ * locks it, every area at once, when the approver is done, after `idleMs` idle,
  * or when the selection changes. What an area opens is the household policy's
  * business (entitlements `piano.parent-games`, `piano.curfew-lift`,
  * `piano.parent-karaoke`). `games` and `karaoke` are
- * only for a parent's own profile; a child's games stay on schoolwork.
+ * only for an approver's own profile; a child's games stay on schoolwork.
  *
  * Who proves it. The selected user may be a child, so the proof is about a
  * parent being at the kiosk, not about the selected profile:
@@ -36,17 +36,17 @@ const sameAreas = (a = [], b = []) => a.length === b.length && a.every((x) => b.
  *   several assignees never identify an individual. Every user sharing a card
  *   must qualify, and the selected subject must be among them.
  *   The lockout ladder and serialized attempts are shared by the household.
- * - the phone names the parent: `askPhone` raises an approval that only the
- *   chosen parent (`approverId`) can decide, on their own phone (a device the
+ * - the phone names the approver: `askPhone` raises an approval that only the
+ *   chosen approver (`approverId`) can decide, on their own phone (a device the
  *   device file says they own) with its unlock key: device trust's active,
  *   owner-confirmed biometric key that asks for the fingerprint on every use
- *   (domain isParentPhoneKey). No setup step: such a phone works at once, and a
+ *   (domain isApproverPhoneKey). No setup step: such a phone works at once, and a
  *   revoked key stops it at once. Approvals hands the verified decision to
  *   `phoneApproved`, which checks the signing key is still that key. Each
  *   request is single use, expires with the approval (its own window, not the
  *   kiosk pad's), and is bound to the kiosk, the selected user and the areas
  *   asked. One outstanding ask per parent per kiosk: asking again refreshes it.
- *   A lockout asks every parent with such a phone by itself. The phone is never
+ *   A lockout asks every approver with such a phone by itself. The phone is never
  *   blocked by the code lockout, and its approval clears it.
  *
  * One unlock per kiosk at a time: a new one for another user locks the old.
@@ -60,7 +60,7 @@ const sameAreas = (a = [], b = []) => a.length === b.length && a.every((x) => b.
  * the approving parent and its item says who and what ("Unlock Games for Sam
  * on the piano").
  */
-export class ParentUnlocks {
+export class ApproverUnlocks {
   #verifier; #directory; #observe; #phone; #now; #idleMs; #maxMs; #logger;
   #resolveCodePolicy;
   #usedSteps = new Map();
@@ -75,7 +75,7 @@ export class ParentUnlocks {
     phone = null, logger = null,
   }) {
     if (!verifier || !directory || typeof observe !== 'function' || typeof now !== 'function') {
-      throw new TypeError('ParentUnlocks requires verifier, directory, observe and now');
+      throw new TypeError('ApproverUnlocks requires verifier, directory, observe and now');
     }
     if (phone && (typeof phone.devicesOwnedBy !== 'function' || typeof phone.keysOf !== 'function')) {
       throw new TypeError('The phone method requires devicesOwnedBy and keysOf');
@@ -108,9 +108,9 @@ export class ParentUnlocks {
     const assertionId = `${method}:${area}:${subjectId}:${deviceId}`;
     await this.#observe(householdId, method, {
       assertionId,
-      claimTypeId: PARENT_UNLOCK_AREAS[area].claimTypeId,
+      claimTypeId: APPROVER_UNLOCK_AREAS[area].claimTypeId,
       subject: { kind: 'learner', id: subjectId },
-      period: parentUnlockPeriod(deviceId),
+      period: approverUnlockPeriod(deviceId),
       value: value === true,
       sourceRevision: this.#revision(assertionId, nowMs),
       observedAt: nowMs,
@@ -125,25 +125,25 @@ export class ParentUnlocks {
       return await this.#directory.parentIds(householdId);
     } catch (error) {
       this.#log('error', 'directory-failed', { householdId, error: error.message });
-      throw appError('The parent list cannot be read', 'PARENT_CODE_UNAVAILABLE', 503);
+      throw appError('The admin list cannot be read', 'APPROVER_CODE_UNAVAILABLE', 503);
     }
   }
 
-  /** The selected user and the areas asked, checked: a member, known areas, `games` only on a parent. */
+  /** The selected user and the areas asked, checked: a member, known areas, `games` only on an approver. */
   async #requireTarget(householdId, { subjectId, deviceId, areas }) {
     if (!isPresenceDeviceId(deviceId)) throw appError('deviceId is required', 'VALIDATION_ERROR', 400);
     if (typeof subjectId !== 'string' || !subjectId || subjectId.length > 128) throw appError('subjectId is required', 'VALIDATION_ERROR', 400);
     const list = Array.isArray(areas) ? [...new Set(areas)] : [];
-    if (!list.length || !list.every(isParentUnlockArea)) throw appError('areas must name parent-locked areas', 'VALIDATION_ERROR', 400);
+    if (!list.length || !list.every(isApproverUnlockArea)) throw appError('areas must name locked areas', 'VALIDATION_ERROR', 400);
     let members;
     try { members = await this.#directory.memberIds(householdId); } catch (error) {
       this.#log('error', 'directory-failed', { householdId, error: error.message });
-      throw appError('The household cannot be read', 'PARENT_CODE_UNAVAILABLE', 503);
+      throw appError('The household cannot be read', 'APPROVER_CODE_UNAVAILABLE', 503);
     }
     if (!members.includes(subjectId)) throw appError('Not a household member', 'NOT_A_MEMBER', 403);
-    if (list.some((area) => PARENT_UNLOCK_AREAS[area].parentsOnly)) {
+    if (list.some((area) => APPROVER_UNLOCK_AREAS[area].parentsOnly)) {
       const parents = await this.#parents(householdId);
-      if (!parents.includes(subjectId)) throw appError('Only a parent profile has this area', 'NOT_A_PARENT', 403);
+      if (!parents.includes(subjectId)) throw appError('Only an admin profile has this area', 'NOT_A_PARENT', 403);
     }
     return list;
   }
@@ -170,7 +170,7 @@ export class ParentUnlocks {
     } catch (error) {
       // Most often the household policy does not declare the area's claim yet.
       this.#log('error', 'publish-failed', { householdId, subjectId, deviceId, method, code: error.code ?? null, error: error.message });
-      throw appError('The parent gate is not available', 'PARENT_CODE_UNAVAILABLE', 503);
+      throw appError('The admin unlock is not available', 'APPROVER_CODE_UNAVAILABLE', 503);
     }
     this.#unlocks.set(key, unlock);
     this.#log('info', 'opened', { householdId, subjectId, deviceId, areas: [...unlock.areas], method, validUntil, ...(actorId ? { actorId } : {}) });
@@ -202,8 +202,8 @@ export class ParentUnlocks {
   }
 
   /**
-   * What a kiosk needs, and the one truth it follows: who the parents are,
-   * whether the code can be checked, each parent's phone, the code lockout
+   * What a kiosk needs, and the one truth it follows: who the approvers are,
+   * whether the code can be checked, each approver's phone, the code lockout
    * (also as `lockedOutForMs`, so a kiosk with a drifting clock counts down
    * right), and with `deviceId` that kiosk's open unlock (a phone may have
    * approved it after the pad closed) and its outstanding phone asks.
@@ -254,21 +254,21 @@ export class ParentUnlocks {
   }
 
   /**
-   * The unlock keys of a parent's own phones: for each device the device file
-   * says they own, device trust's keys that pass isParentPhoneKey.
+   * The unlock keys of an approver's own phones: for each device the device file
+   * says they own, device trust's keys that pass isApproverPhoneKey.
    */
   async #phoneKeys(parentId) {
     const found = [];
     for (const deviceId of (await this.#phone.devicesOwnedBy(parentId)) ?? []) {
       for (const key of (await this.#phone.keysOf(deviceId)) ?? []) {
-        if (key?.deviceId === deviceId && isParentPhoneKey(key)) found.push({ deviceId, keyId: key.keyId });
+        if (key?.deviceId === deviceId && isApproverPhoneKey(key)) found.push({ deviceId, keyId: key.keyId });
       }
     }
     return found;
   }
 
   /**
-   * The household parent code, unlocking `areas` for the selected user on this
+   * The household admin code, unlocking `areas` for the selected user on this
    * kiosk. `{ok: true, validUntil, areas}`, or `{ok: false, reason: 'wrong'|'locked',
    * lockedOutUntil?}`. Not set up or unreadable is a 503: the kiosk stays locked.
    */
@@ -277,7 +277,7 @@ export class ParentUnlocks {
       const list = await this.#requireTarget(householdId, { subjectId, deviceId, areas });
       const checked = await this.#checkCode(householdId, { code, deviceId, subjectId, escape: false });
       if (!checked.ok) {
-        // A lockout (not every wrong code) asks the parents' phones.
+        // A lockout (not every wrong code) asks the approvers' phones.
         if (checked.lockedOutUntil) this.#notifyLater(householdId, { subjectId, deviceId, areas: list });
         return checked;
       }
@@ -286,7 +286,7 @@ export class ParentUnlocks {
     });
   }
 
-  /** Consumes a parent credential for tablet exit without opening kiosk areas. */
+  /** Consumes an approver credential for tablet exit without opening kiosk areas. */
   verifyEscape(householdId, { deviceId, code } = {}) {
     return this.#serial(householdId, async () => {
       if (!isPresenceDeviceId(deviceId)) return { ok: false, reason: 'invalid-device' };
@@ -295,7 +295,7 @@ export class ParentUnlocks {
         if (checked.ok) return { ok: true };
         return checked;
       } catch (error) {
-        if (error.code !== 'PARENT_CODE_UNAVAILABLE') throw error;
+        if (error.code !== 'APPROVER_CODE_UNAVAILABLE') throw error;
         return { ok: false, reason: 'unavailable' };
       }
     });
@@ -312,14 +312,14 @@ export class ParentUnlocks {
     }
     const policy = await this.#codePolicy(householdId);
     if (escape && policy?.requiredRole !== 'parent') return { ok: false, reason: 'unavailable' };
-    if (!policy) throw appError('The parent code is unavailable', 'PARENT_CODE_UNAVAILABLE', 503);
+    if (!policy) throw appError('The admin code is unavailable', 'APPROVER_CODE_UNAVAILABLE', 503);
     const steps = candidateSteps(nowMs);
     let proof = null;
-    if (isParentCodeShape(code)) {
+    if (isApproverCodeShape(code)) {
       try {
         proof = await this.#verifier.verify(householdId, code, steps, policy.legacyRole);
       } catch {
-        throw appError('The parent code is unavailable', 'PARENT_CODE_UNAVAILABLE', 503);
+        throw appError('The admin code is unavailable', 'APPROVER_CODE_UNAVAILABLE', 503);
       }
     }
     if (proof && !eligibleCredential(proof, policy, subjectId)) proof = null;
@@ -381,7 +381,7 @@ export class ParentUnlocks {
       }
       const targets = [];
       if (known) targets.push(known);
-      const named = Array.isArray(areas) ? areas.filter(isParentUnlockArea) : [];
+      const named = Array.isArray(areas) ? areas.filter(isApproverUnlockArea) : [];
       if (typeof subjectId === 'string' && subjectId && named.length && !(known && known.subjectId === subjectId)) {
         targets.push({ subjectId, areas: new Set(named), methods: new Set() });
       }
@@ -392,7 +392,7 @@ export class ParentUnlocks {
   }
 
   /**
-   * Asks a parent's phone to unlock `areas` for the selected user.
+   * Asks an approver's phone to unlock `areas` for the selected user.
    * `{ok: true, requestId, expiresAt}` or `{ok: false, reason}`: `no-phone`
    * (no phone of theirs has an unlock key), `just-asked`, `already-open`,
    * `limit`. A non-parent approver is a 403; not wired a 503.
@@ -401,7 +401,7 @@ export class ParentUnlocks {
     return this.#serial(householdId, async () => {
       if (!isPresenceDeviceId(deviceId)) throw appError('deviceId is required', 'VALIDATION_ERROR', 400);
       const parents = await this.#parents(householdId);
-      if (typeof approverId !== 'string' || !parents.includes(approverId)) throw appError('Not a parent', 'NOT_A_PARENT', 403);
+      if (typeof approverId !== 'string' || !parents.includes(approverId)) throw appError('Not an admin', 'NOT_A_PARENT', 403);
       if (!this.#phone) throw appError('The phone method is not set up', 'PARENT_PHONE_UNAVAILABLE', 503);
       const nowMs = this.#now();
       const key = `${householdId}|${deviceId}`;
@@ -473,7 +473,7 @@ export class ParentUnlocks {
   }
 
   /**
-   * A lockout (not each wrong code) asks every parent with an unlock phone, so a
+   * A lockout (not each wrong code) asks every approver with an unlock phone, so a
    * parent can unlock from wherever they are. Queued after the attempt (the
    * kiosk's answer never waits on a phone) and never fails it. Rate-limited by
    * `#ask`: one outstanding ask per parent per kiosk.
@@ -497,8 +497,8 @@ export class ParentUnlocks {
   /**
    * Approvals' handoff: a verified decision on request `requestId`, whose
    * subject is the approving parent and requester the kiosk. Unlocks only for a
-   * request this class raised, pending and in time, for that parent and kiosk,
-   * decided by that parent, biometric, with their own phone's unlock key as it
+   * request this class raised, pending and in time, for that approver and kiosk,
+   * decided by that approver, biometric, with their own phone's unlock key as it
    * stands now (a key revoked since the ask is refused). Used once.
    */
   phoneApproved(householdId, { requestId, subjectId, deviceId, approver } = {}) {
@@ -530,7 +530,7 @@ export class ParentUnlocks {
         return refuse('gate-unavailable');
       }
       this.#requests.set(requestId, { ...request, state: 'open', validUntil: opened.validUntil });
-      // A parent proved themselves on their phone: the wrong codes before it no longer count.
+      // An approver proved themselves on their phone: the wrong codes before it no longer count.
       const gate = this.#gates.get(householdId);
       if (gate && (gate.failures || gate.lockedOutUntilMs)) {
         this.#gates.set(householdId, Object.freeze({ ...gate, failures: 0, lockedOutUntilMs: 0 }));
@@ -551,4 +551,4 @@ export class ParentUnlocks {
   }
 }
 
-export default ParentUnlocks;
+export default ApproverUnlocks;

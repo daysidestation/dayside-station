@@ -49,6 +49,7 @@ import { ReconcileArcadeGameSessions } from "../application/usecases/ReconcileAr
 import { ArcadeGameObservationWatchdog } from "../application/runtime/ArcadeGameObservationWatchdog.mjs";
 import { OpenArcadeGameSessionMonitor } from "../application/runtime/OpenArcadeGameSessionMonitor.mjs";
 import { ArcadeGameSessionTracker } from "../application/runtime/ArcadeGameSessionTracker.mjs";
+import { profileRoles, rolesAllow } from '#shared/contracts/rolePermissions.mjs';
 
 const DEFAULT_INTERVAL_MS = 10_000;
 /** How long a gap between observations may be and still count as continuous
@@ -221,11 +222,7 @@ export function createArcadeGameSessionTracking(config) {
   // household deliberately selects `arcade_sessions.mode: enabled`.
   const grantLedger = configService ? new YamlArcadeGameGrantLedger({ configService, logger }) : null;
   const isAdmin = profileFor
-    ? async (userId) => {
-      const profile = await profileFor(userId);
-      const roles = Array.isArray(profile?.roles) ? profile.roles.map(String) : [];
-      return profile?.type === 'owner' || roles.some((r) => ['sysadmin', 'parent', 'gaming-host'].includes(r));
-    }
+    ? async (userId) => rolesAllow(profileRoles(await profileFor(userId)), 'arcade.play-unlimited')
     : null;
   const playGrants = (grantLedger && isAdmin)
     ? new LedgerArcadeGameTimeGrants({ ledger: grantLedger, isAdmin, logger })

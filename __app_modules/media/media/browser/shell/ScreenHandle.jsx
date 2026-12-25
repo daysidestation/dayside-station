@@ -51,10 +51,12 @@ import { isHubSpeaker, speakerLinkStep, SPEAKER_DID_NOT_CONNECT } from "../cast/
 import { playbackStateLabel } from "./stateCopy.js";
 import { handleStops, handleSuppressed, useHandleStops } from "./handleStop.js";
 import mediaLog from "../logging/mediaLog.js";
+import { hasOtherSongs } from '../../../../../shared/contracts/media/soundMove.mjs';
 import "./NowPlaying.scss";
 
 /** Is there a next item after the one shown (the one asked for while a Next is open)? */
 function hasNextIn(snapshot, itemView = null) {
+  if (hasOtherSongs(snapshot)) return true;
   const items = Array.isArray(snapshot?.queue?.items) ? snapshot.queue.items : [];
   const index = shownQueueIndex(snapshot, itemView);
   const repeat = snapshot?.config?.repeat ?? 'off';

@@ -166,6 +166,11 @@ public final class WifiLink {
             lastError = "read: " + t;
         }
         try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            android.net.NetworkCapabilities now = cm == null ? null : cm.getNetworkCapabilities(cm.getActiveNetwork());
+            r.wired = now != null && now.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET);
+        } catch (Throwable ignored) { /* Judged as Wi-Fi. */ }
+        try {
             r.rxBytes = TrafficStats.getTotalRxBytes();
             r.txBytes = TrafficStats.getTotalTxBytes();
         } catch (Throwable ignored) { }

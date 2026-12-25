@@ -1,6 +1,6 @@
 import React,{useLayoutEffect,useRef,useState} from 'react';
 /** Unmount activity; parent controls remain outside the child access boundary.
- * `renderChecking(reason)` draws every blocked state that is not a parent's pause (checking,
+ * `renderChecking(reason)` draws every blocked state that is not an admin's pause (checking,
  * a connection fault, an unpaired kiosk): the page's boot surface, so the access check looks
  * like the rest of the boot instead of a message of its own. */
 export function SupervisionBoundary({access,children,parentControls,suspendActivity,onResume,blockedContent,renderChecking}){
@@ -15,7 +15,7 @@ export function SupervisionBoundary({access,children,parentControls,suspendActiv
   return <>
     {parentControls}
     {blocked && blockedContent ? blockedContent : blocked && renderChecking && access.reason!=='SUPERVISION_BLOCKED' ? renderChecking(access.reason) : blocked || resumeRequired ? <section className="supervision-boundary" role="status" aria-live="polite">
-      <p>{blocked?(access.reason==='SUPERVISION_BLOCKED'?'Paused by a parent':'Checking access…'):'Ready when you are'}</p>
+      <p>{blocked?(access.reason==='SUPERVISION_BLOCKED'?'Paused by an admin':'Checking access…'):'Ready when you are'}</p>
       {!blocked && <button type="button" onClick={()=>{onResume?.();setResumeRequired(false);}}>Return to menu</button>}
     </section> : children}
   </>;

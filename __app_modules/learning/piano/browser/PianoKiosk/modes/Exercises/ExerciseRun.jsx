@@ -766,7 +766,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
    * Adjusted DURING RENDER, and that is ordering rather than style. The stage
    * below can reach a terminal state inside the very commit it is mounted in:
    * `ScorePassage` reports `unrunnable` from its own effect when the engraver
-   * cannot read the document, and React runs CHILD effects before the parent's.
+   * cannot read the document, and React runs CHILD effects before the approver's.
    * A reset living in an effect here would therefore erase that answer a moment
    * after it was given, and the child would sit on "Getting the music ready…"
    * with no terminal state, no report to the host, and Leave as the only way
@@ -2066,7 +2066,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
    * engraved score keeps the whole record — it marks owed notes, not pitches.
    * Cached on the record and the cursor (a hook cannot sit past the early
    * returns above, so the cache is a ref declared before them): a new map on
-   * every parent render made the staff re-lay every column for nothing.
+   * every approver render made the staff re-lay every column for nothing.
    */
   const cachedStaffRecord = staffRecordCache.current;
   const staffRecord = cachedStaffRecord && cachedStaffRecord.verdicts === verdicts

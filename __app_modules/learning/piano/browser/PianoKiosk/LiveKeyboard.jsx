@@ -1,5 +1,5 @@
 // LiveKeyboard.jsx — PianoKeyboard bound to the live-note store. The
-// subscription re-renders THIS leaf per note event; parents stay still
+// subscription re-renders THIS leaf per note event; approvers stay still
 // (2026-07-06 decoupling audit R1). Use instead of passing activeNotes down
 // from a usePianoMidi() consumer.
 import { usePianoMidiNotes } from './PianoMidiContext.jsx';

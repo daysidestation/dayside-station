@@ -234,7 +234,8 @@ public final class SocketHub {
     public synchronized void start() {
         if (timer != null) return;
         timer = new Timer("Dayside-ws-heartbeat", true);
-        timer.scheduleAtFixedRate(new TimerTask() {
+        // Fixed delay: see Heartbeat. A corrected clock must not set off a burst.
+        timer.schedule(new TimerTask() {
             @Override public void run() { try { tick(); } catch (Throwable ignored) { } }
         }, 1000L, 1000L);
     }

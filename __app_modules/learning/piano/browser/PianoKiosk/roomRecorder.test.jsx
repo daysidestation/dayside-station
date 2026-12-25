@@ -5,7 +5,7 @@ import { useRoomRecording } from './roomRecorder.js';
 import { clockTime } from './clockTime.js';
 
 const parent = vi.hoisted(() => ({ unlocks: null }));
-vi.mock('./ParentUnlockContext.jsx', () => ({ useParentUnlock: () => parent.unlocks }));
+vi.mock('./ApproverUnlockContext.jsx', () => ({ useApproverUnlock: () => parent.unlocks }));
 vi.mock('./pianoPageTools.js', () => ({ inDaysideShell: () => Boolean(window.dayside) }));
 
 let app;

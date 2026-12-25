@@ -2,9 +2,9 @@ import { useEffect, useRef } from 'react';
 
 /**
  * Runs `onLock` once for every explicit parent Lock (each rise of `lockSeq`
- * from ParentUnlockContext), never for the value it mounted with.
+ * from ApproverUnlockContext), never for the value it mounted with.
  */
-export function useOnParentLock(lockSeq, onLock) {
+export function useOnApproverLock(lockSeq, onLock) {
   const seen = useRef(lockSeq);
   const handler = useRef(onLock);
   handler.current = onLock;
@@ -15,4 +15,4 @@ export function useOnParentLock(lockSeq, onLock) {
   }, [lockSeq]);
 }
 
-export default useOnParentLock;
+export default useOnApproverLock;

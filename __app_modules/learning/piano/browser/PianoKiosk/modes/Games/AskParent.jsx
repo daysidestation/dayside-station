@@ -4,8 +4,8 @@ import { TouchButton } from '../../../../../../../frontend/src/lib/ui/index.js';
 import { ASK_COPY, ASK_POLL_MS, answerCopy, raiseApproval, readApproval, refusalCopy } from './askParent.js';
 
 /**
- * "Ask a parent" on the games lock. One tap raises a request; the kiosk then
- * reads it until a parent answers or it runs out, and says what happened. A
+ * "Ask an admin" on the games lock. One tap raises a request; the kiosk then
+ * reads it until an approver answers or it runs out, and says what happened. A
  * grant unlocks Games on its own (the access hook follows State Gates); this
  * only shows the answer. A piano or learner the household has not set up to
  * ask gets no button after the first refusal.

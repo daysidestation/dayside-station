@@ -1,11 +1,11 @@
 import { renderHook } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
-import { useOnParentLock } from './useOnParentLock.js';
+import { useOnApproverLock } from './useOnApproverLock.js';
 
-describe('useOnParentLock', () => {
+describe('useOnApproverLock', () => {
   it('answers each new lock once, and not the starting value', () => {
     const onLock = vi.fn();
-    const { rerender } = renderHook(({ seq }) => useOnParentLock(seq, onLock), { initialProps: { seq: 0 } });
+    const { rerender } = renderHook(({ seq }) => useOnApproverLock(seq, onLock), { initialProps: { seq: 0 } });
     expect(onLock).not.toHaveBeenCalled();
     rerender({ seq: 1 });
     expect(onLock).toHaveBeenCalledTimes(1);

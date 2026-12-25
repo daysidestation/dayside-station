@@ -121,7 +121,7 @@ export class GetPlayableUnits {
     // Surface the unit/season link at the item top-level. The shared playable
     // service nests it under `metadata.parentId/parentIndex/parentTitle`, but the
     // frontend's unit grouping (CourseDetail.episodesOf) keys off a top-level
-    // `parentId` that matches the `parents` map. Without this lift, multi-unit
+    // `parentId` that matches the `approvers` map. Without this lift, multi-unit
     // courses (e.g. Hoffman Academy's 18 units) render zero episodes per unit.
     if (Array.isArray(playable.items)) {
       playable.items = playable.items.map((it) => {
@@ -143,7 +143,7 @@ export class GetPlayableUnits {
       });
     }
 
-    // Flow each season's curriculum category block into the parents map so the
+    // Flow each season's curriculum category block into the approvers map so the
     // three-lane UX can route Lessons / Reference / Repertoire.
     const curIdx = this.#curriculumIndex?.getCurriculumIndex?.(courseId);
     if (curIdx && playable.parents && typeof playable.parents === 'object') {
@@ -245,7 +245,7 @@ export class GetPlayableUnits {
             });
             if (exempt) {
               coProgressLock.exemptLessonIds = [exempt];
-              // A parent WILL ask why the pacing rule let this one through.
+              // An approver WILL ask why the pacing rule let this one through.
               // Once per (learner, course, lesson, day) answers that; this read
               // runs thousands of times a day and had logged the same answer
               // 39K times in a week.

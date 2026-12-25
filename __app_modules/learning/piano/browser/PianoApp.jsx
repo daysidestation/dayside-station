@@ -15,9 +15,9 @@ import {
 import { resolvePianoConfig } from './PianoKiosk/pianoConfigModel.js';
 import { PianoMidiProvider, usePianoMidi, usePianoMidiNotes } from './PianoKiosk/PianoMidiContext.jsx';
 import { PianoUserProvider } from './PianoKiosk/PianoUserContext.jsx';
-import { ParentUnlockProvider, useParentUnlock } from './PianoKiosk/ParentUnlockContext.jsx';
-import ParentAreaGate from './PianoKiosk/ParentAreaGate.jsx';
-import { useOnParentLock } from './PianoKiosk/useOnParentLock.js';
+import { ApproverUnlockProvider, useApproverUnlock } from './PianoKiosk/ApproverUnlockContext.jsx';
+import ApproverAreaGate from './PianoKiosk/ApproverAreaGate.jsx';
+import { useOnApproverLock } from './PianoKiosk/useOnApproverLock.js';
 import { useInactivityReturn } from './PianoKiosk/useInactivityReturn.js';
 import { isThoughtfulRoute } from './PianoKiosk/thoughtfulRoutes.js';
 import usePianoCurfew from './PianoKiosk/usePianoCurfew.js';
@@ -108,11 +108,11 @@ function PianoFleetPublisher() {
 }
 
 /**
- * Listens for a parent-initiated app launch from the admin UI and performs it
+ * Listens for an approver-initiated app launch from the admin UI and performs it
  * in-page (intent extras need the kiosk bridge's startIntent, which only exists here).
  *
  * Mounted beside ScreensaverDriver so it runs whether or not anyone is at the
- * keyboard — the whole point is that a parent can start a game remotely.
+ * keyboard — the whole point is that an approver can start a game remotely.
  * The hook's own identity guard drops anything not addressed to this device, so
  * mounting it on a laptop dev tab is harmless.
  *
@@ -203,10 +203,10 @@ function PianoShell() {
   // has the screen the shell's own prompts and returns wait.
   const { onStage, held: stageHeld, commandSeq: stageSeq } = useStage();
   useEffect(() => { if (stageSeq) setWhoOpen(false); }, [stageSeq]);
-  // A parent pressed Lock: everything parent-locked closed again; leave
+  // An approver pressed Lock: everything approver-locked closed again; leave
   // whatever is on screen (a game; board games save as they go) for home.
-  const { lockSeq = 0 } = useParentUnlock() ?? {};
-  useOnParentLock(lockSeq, () => {
+  const { lockSeq = 0 } = useApproverUnlock() ?? {};
+  useOnApproverLock(lockSeq, () => {
     logger.info('piano.parent-unlock.locked-home', { pianoId, from: location.pathname });
     navigate(basePath);
   });
@@ -330,7 +330,7 @@ function PianoShell() {
             <Route path="music/*" element={<Music />} />
             <Route path="sheetmusic/*" element={<StageScore />} />
             <Route path="stage" element={<PianoStage />} />
-            <Route path="games/*" element={<ParentAreaGate area="games"><Games /></ParentAreaGate>} />
+            <Route path="games/*" element={<ApproverAreaGate area="games"><Games /></ApproverAreaGate>} />
             <Route path="exercises/*" element={<Exercises />} />
             <Route path="placement" element={<PianoChallengePlacement />} />
             {/* The old Training route kept working: bookmarks and the kiosk's
@@ -379,7 +379,7 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
           resolution and scales to fit whatever browser is looking. */}
       <PianoDesignScale width={config.display?.designWidth} height={config.display?.designHeight}>
       <PianoUserProvider pianoId={pianoId}>
-      <ParentUnlockProvider>
+      <ApproverUnlockProvider>
       <PianoMidiProvider preferredInputName={config.midi.preferredInputName}>
         <PianoShutdownGate>
         <PianoWakeLockProvider>
@@ -417,7 +417,7 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
         </PianoWakeLockProvider>
         </PianoShutdownGate>
       </PianoMidiProvider>
-      </ParentUnlockProvider>
+      </ApproverUnlockProvider>
       </PianoUserProvider>
       </PianoDesignScale>
     </ActivePianoProvider>

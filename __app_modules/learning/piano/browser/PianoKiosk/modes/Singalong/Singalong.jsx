@@ -17,7 +17,7 @@ import '../Games/GameGate.scss';
  * mid-song, so it says which.
  */
 export function Singalong() {
-  // The selected profile, if the piano's providers are up: a parent's profile can unlock by code.
+  // The selected profile, if the piano's providers are up: an approver's profile can unlock by code.
   const access = useKaraokeSchoolAccess(useContext(PianoUserContext)?.currentUser ?? null);
   if (!access.unlocked) {
     return (
@@ -27,7 +27,7 @@ export function Singalong() {
           <h2>{access.reason === 'supervisor' ? KARAOKE_SUPERVISOR_MESSAGE : KARAOKE_SCHOOL_MESSAGE}</h2>
           {access.canAskParent && (
             <button type="button" className="piano-home__unlock" data-testid="karaoke-parent-unlock" onClick={() => access.askParent()}>
-              Parent unlock
+              Admin unlock
             </button>
           )}
         </div>

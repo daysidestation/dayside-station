@@ -1,10 +1,10 @@
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
 /**
- * Parent-locked areas of the shared piano kiosk, as State Gates entitlements
+ * Approver-locked areas of the shared piano kiosk, as State Gates entitlements
  * asked for whoever is selected on this kiosk (period `parent-unlock:<deviceId>`):
  *
- * - `games`: a parent profile's Games (`piano.parent-games`). A child's Games
+ * - `games`: an approver profile's Games (`piano.parent-games`). A child's Games
  *   stay on their schoolwork (`piano.games`), never on a code.
  * - `curfew`: the evening curfew lifted for the selected user, child or parent
  *   (`piano.curfew-lift`). It does not touch a child's schoolwork gate.
@@ -13,7 +13,7 @@ import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
  * - `recorder`: starting a recording of the room, whoever is selected
  *   (`piano.parent-recorder`). A yes to it opens nothing else.
  *
- * A parent unlocks with the household parent code (it proves a parent is here,
+ * An approver unlocks with the household admin code (it proves an approver is here,
  * not which one) or by approving on their own phone (no setup: its
  * confirmed fingerprint key is enough). Choosing a profile
  * is free; only these areas ask. This module only talks to the server: the code
@@ -23,7 +23,7 @@ export const AREA_CAPABILITY = Object.freeze({ games: 'piano.parent-games', curf
 /** How often use of the kiosk renews an unlock (the server's window is 5 minutes). */
 export const RENEW_EVERY_MS = 60_000;
 export const DEFAULT_IDLE_MS = 5 * 60_000;
-/** How often the kiosk asks whether a parent's phone has answered. */
+/** How often the kiosk asks whether an approver's phone has answered. */
 export const PHONE_POLL_MS = 2_000;
 
 /** This kiosk's id as a period key: the launch URL's `?device=`, or a generic browser id. */
@@ -34,11 +34,11 @@ export function unlockDeviceId(kioskDeviceId) {
 }
 
 /**
- * Whether a parent profile's Games are locked here. Only on the shared, open
+ * Whether an approver profile's Games are locked here. Only on the shared, open
  * kiosk: a browser with a kiosk identity (`?device=`, on every kiosk launch URL),
- * or one not signed in as that parent. A parent's own signed-in browser is not asked.
- * Until the parent list arrives (or when it cannot be read) a profile School does
- * not gate (`schoolLearner: false`) is treated as a parent: locked, not open.
+ * or one not signed in as that approver. An approver's own signed-in browser is not asked.
+ * Until the approver list arrives (or when it cannot be read) a profile School does
+ * not gate (`schoolLearner: false`) is treated as an approver: locked, not open.
  */
 export function gamesLockedFor(user, { parents = null, kioskDeviceId = null, signedInUserId = null } = {}) {
   const id = user?.id;
@@ -48,12 +48,12 @@ export function gamesLockedFor(user, { parents = null, kioskDeviceId = null, sig
   return user.schoolLearner === false;
 }
 
-/** What one unlock opens for this user: a parent gets every area, anyone else the curfew. */
+/** What one unlock opens for this user: an approver gets every area, anyone else the curfew. */
 export function areasFor(subjectId, parents = []) {
   return Array.isArray(parents) && parents.includes(subjectId) ? ['games', 'curfew', 'karaoke'] : ['curfew'];
 }
 
-/** What to ask a parent for. A yes to recording is only that: it never lifts a child's curfew. */
+/** What to ask an approver for. A yes to recording is only that: it never lifts a child's curfew. */
 export function areasToAsk(area, subjectId, parents = []) {
   return area === 'recorder' ? ['recorder'] : [...new Set([area, ...areasFor(subjectId, parents)])];
 }
@@ -90,7 +90,7 @@ export function lockUnlocks({ deviceId, subjectId = null, areas = null, reason }
 }
 
 /**
- * Ask a parent's own phone to unlock `areas` for the selected user.
+ * Ask an approver's own phone to unlock `areas` for the selected user.
  * `{ok: true, requestId, expiresAt}` or `{ok: false, reason}`.
  */
 export function askUnlockPhone({ subjectId, deviceId, areas, approverId }) {

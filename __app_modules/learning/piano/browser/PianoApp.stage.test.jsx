@@ -380,7 +380,7 @@ describe('songs', () => {
     server.karaoke = 'denied'; server.phone = { ok: false, reason: 'no-phone' };
     await kiosk();
     const id = await stage({ ...SONG, askParent: true });
-    expect(ackOf(id)[0].error).toContain('use the parent code');
+    expect(ackOf(id)[0].error).toContain('use the admin code');
   });
 
   it('access that closes during a song ends it on the resting card, and asks nobody', async () => {

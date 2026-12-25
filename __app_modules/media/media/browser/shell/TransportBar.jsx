@@ -37,6 +37,7 @@ import { shownQueueIndex } from "../peek/intentControls.js";
 import { commandFailureCopy, playbackRateLabel } from "./stateCopy.js";
 import { PlayerFeatureControls, TrackButtons, useSlideshowStopGuard, useTrackIntent } from "./PlayerFeatureControls.jsx";
 import mediaLog from "../logging/mediaLog.js";
+import { hasOtherSongs } from '../../../../../shared/contracts/media/soundMove.mjs';
 import { PhoneMixerSheet, useRemoteMix } from "../../../../../__capabilities/audio-mix/browser/public.js";
 import { useSpeakerVolume } from "./useSpeakerVolume.js";
 import "./NowPlaying.scss";
@@ -386,8 +387,9 @@ export function TransportBar({
   const jump = forward => capabilities?.seekable ? chapterTarget(chapters, position, forward) : undefined;
   const previousChapter = jump(false);
   const nextChapter = jump(true);
-  const hasPrev = previousChapter != null || currentIndex > 0;
-  const hasNext = nextChapter != null || currentIndex >= 0
+  const otherSongs = hasOtherSongs(snapshot);
+  const hasPrev = previousChapter != null || otherSongs || currentIndex > 0;
+  const hasNext = nextChapter != null || otherSongs || currentIndex >= 0
     && (currentIndex < items.length - 1 || (repeat === 'all' && items.length > 1));
 
   const isLive = capabilities?.live === true || currentItem?.isLive === true;

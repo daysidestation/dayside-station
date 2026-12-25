@@ -285,7 +285,7 @@ function EarlyPassOffer({ access, learnerId, deviceId }) {
  * Gate 1's lock panel — shown in place of the Games routes while the school
  * day is not done: the child's avatar with a lock on it, the lock's reason,
  * and (in the plain `incomplete` case) today's subjects, the next sheet to
- * print, the early pass, and "Ask a parent". Only the notices and sentences are live
+ * print, the early pass, and "Ask an admin". Only the notices and sentences are live
  * regions, so a 15s refresh does not re-announce the panel.
  */
 export default function SchoolLock({ access, learnerId, learnerName = null, deviceId = null }) {

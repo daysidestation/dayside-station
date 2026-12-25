@@ -1,10 +1,10 @@
 /**
- * Parent presence: what the household's six-digit parent code proves, and how
+ * Approver presence: what the household's six-digit admin code proves, and how
  * hard a wrong guess is made.
  *
  * The code is the time-based one the household tablet's padlock already takes
  * (RFC 6238: 30 s steps, 6 digits, one step of drift either side), checked here
- * against the same secret, so a parent has one code for every surface. The rules
+ * against the same secret, so an approver has one code for every surface. The rules
  * below are the tablet's (`ParentGate.java`, `Totp.java`), kept exactly:
  *
  * - a code one step either side of now counts; a step already used never does
@@ -16,37 +16,37 @@
  * verifier matched.
  */
 
-export const PARENT_CODE_STEP_MS = 30_000;
-export const PARENT_CODE_DIGITS = 6;
-export const PARENT_CODE_DRIFT_STEPS = 1;
-export const PARENT_CODE_FREE_TRIES = 3;
-export const PARENT_CODE_FIRST_LOCKOUT_MS = 30_000;
-export const PARENT_CODE_MAX_LOCKOUT_MS = 60 * 60 * 1000;
+export const APPROVER_CODE_STEP_MS = 30_000;
+export const APPROVER_CODE_DIGITS = 6;
+export const APPROVER_CODE_DRIFT_STEPS = 1;
+export const APPROVER_CODE_FREE_TRIES = 3;
+export const APPROVER_CODE_FIRST_LOCKOUT_MS = 30_000;
+export const APPROVER_CODE_MAX_LOCKOUT_MS = 60 * 60 * 1000;
 
-/** The claim a parent-presence method writes, and the period it is bound to. */
-export const PARENT_CODE_PUBLISHER = 'parent-code';
-export const PARENT_PHONE_PUBLISHER = 'parent-phone';
+/** The claim an approver-presence method writes, and the period it is bound to. */
+export const APPROVER_CODE_PUBLISHER = 'parent-code';
+export const APPROVER_PHONE_PUBLISHER = 'parent-phone';
 /**
- * Whether a device-trust key summary makes its phone a parent's unlock phone:
+ * Whether a device-trust key summary makes its phone an approver's unlock phone:
  * an active key the owner confirmed, for biometric proofs, that asks for the
  * fingerprint on every use. The caller only asks about devices the parent owns.
  * @param {{purpose?: string, status?: string, confirmedBy?: string|null, userAuth?: string}|null} key
  */
-export function isParentPhoneKey(key) {
+export function isApproverPhoneKey(key) {
   return key?.status === 'active' && key.purpose === 'biometric' && key.userAuth === 'biometric-per-use'
     && typeof key.confirmedBy === 'string' && key.confirmedBy.length > 0
     && typeof key.deviceId === 'string' && typeof key.keyId === 'string';
 }
 
 /**
- * The kiosk's parent-locked areas. A parent unlocks an area for whoever is
- * selected, on one kiosk: `games` (a parent profile's Games; a child's games
+ * The kiosk's approver-locked areas. An approver unlocks an area for whoever is
+ * selected, on one kiosk: `games` (an approver profile's Games; a child's games
  * stay on schoolwork), `curfew` (the evening curfew, lifted for anyone) and
- * `karaoke` (karaoke without the everyone-finished-schoolwork gate; a parent's own profile) and
+ * `karaoke` (karaoke without the everyone-finished-schoolwork gate; an approver's own profile) and
  * `recorder` (starting a recording of the room, whoever is selected).
  * Each is one claim type, asserted by either method's publisher.
  */
-export const PARENT_UNLOCK_AREAS = Object.freeze({
+export const APPROVER_UNLOCK_AREAS = Object.freeze({
   games: Object.freeze({ claimTypeId: 'parent-unlock.games', parentsOnly: true }),
   curfew: Object.freeze({ claimTypeId: 'parent-unlock.curfew', parentsOnly: false }),
   karaoke: Object.freeze({ claimTypeId: 'parent-unlock.karaoke', parentsOnly: true }),
@@ -55,11 +55,11 @@ export const PARENT_UNLOCK_AREAS = Object.freeze({
 const PERIOD_PREFIX = 'parent-unlock:';
 const DEVICE_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 
-export function isParentUnlockArea(area) {
-  return typeof area === 'string' && Object.hasOwn(PARENT_UNLOCK_AREAS, area);
+export function isApproverUnlockArea(area) {
+  return typeof area === 'string' && Object.hasOwn(APPROVER_UNLOCK_AREAS, area);
 }
 
-export function isParentCodeShape(code) {
+export function isApproverCodeShape(code) {
   return typeof code === 'string' && /^\d{6}$/.test(code);
 }
 
@@ -68,26 +68,26 @@ export function isPresenceDeviceId(deviceId) {
 }
 
 /**
- * The period a parent's presence is asserted on: one per kiosk, open-ended, so
+ * The period an approver's presence is asserted on: one per kiosk, open-ended, so
  * the assertion's own `validUntil` is what ends it. A grant on one kiosk is not
  * read on another (its period is a different instance).
  */
 /** One open-ended period per kiosk; an assertion's validUntil ends it. */
-export function parentUnlockPeriod(deviceId) {
-  if (!isPresenceDeviceId(deviceId)) throw new TypeError('a parent unlock needs a device id');
+export function approverUnlockPeriod(deviceId) {
+  if (!isPresenceDeviceId(deviceId)) throw new TypeError('an approver unlock needs a device id');
   return Object.freeze({ kind: 'interval', id: `${PERIOD_PREFIX}${deviceId}`, startsAt: 0, endsAt: null });
 }
 
 /** The time step that holds `nowMs`. */
-export function parentCodeStep(nowMs) {
-  return Math.floor(nowMs / PARENT_CODE_STEP_MS);
+export function approverCodeStep(nowMs) {
+  return Math.floor(nowMs / APPROVER_CODE_STEP_MS);
 }
 
 /** The steps a code may match now, newest first, none at or before the last used one. */
 export function candidateSteps(nowMs, lastUsedStep = -Infinity) {
-  const now = parentCodeStep(nowMs);
+  const now = approverCodeStep(nowMs);
   const steps = [];
-  for (let step = now + PARENT_CODE_DRIFT_STEPS; step >= now - PARENT_CODE_DRIFT_STEPS; step -= 1) {
+  for (let step = now + APPROVER_CODE_DRIFT_STEPS; step >= now - APPROVER_CODE_DRIFT_STEPS; step -= 1) {
     if (step > lastUsedStep) steps.push(step);
   }
   return steps;
@@ -95,10 +95,10 @@ export function candidateSteps(nowMs, lastUsedStep = -Infinity) {
 
 /** How long every code is refused after this many wrong codes in a row; 0 while they are free. */
 export function lockoutAfter(failures) {
-  if (failures < PARENT_CODE_FREE_TRIES) return 0;
-  let ms = PARENT_CODE_FIRST_LOCKOUT_MS;
-  for (let i = PARENT_CODE_FREE_TRIES; i < failures && ms < PARENT_CODE_MAX_LOCKOUT_MS; i += 1) ms *= 2;
-  return Math.min(ms, PARENT_CODE_MAX_LOCKOUT_MS);
+  if (failures < APPROVER_CODE_FREE_TRIES) return 0;
+  let ms = APPROVER_CODE_FIRST_LOCKOUT_MS;
+  for (let i = APPROVER_CODE_FREE_TRIES; i < failures && ms < APPROVER_CODE_MAX_LOCKOUT_MS; i += 1) ms *= 2;
+  return Math.min(ms, APPROVER_CODE_MAX_LOCKOUT_MS);
 }
 
 export function emptyGateState() {

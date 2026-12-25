@@ -1,12 +1,11 @@
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
+import { rolesAllow } from '#shared/contracts/rolePermissions.mjs';
 
-const GROWN_UP_ROLES = ['parent', 'guardian', 'admin', 'sysadmin', 'owner'];
 /** A token user (req.user) with a grown-up role. LAN-trust req.roles without a user never count. */
 export function isGrownUp(req) {
-  const roles = req?.user?.roles;
-  return !!req?.user && Array.isArray(roles) && roles.some((r) => GROWN_UP_ROLES.includes(r));
+  return rolesAllow(req?.user?.roles, 'content-filter.review');
 }
 function rehearsalGate(req, res) {
   if (!req.user) { res.status(401).json({ error: 'Sign in to flag' }); return false; }

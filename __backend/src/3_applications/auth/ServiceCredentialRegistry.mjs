@@ -306,6 +306,7 @@ export class ServiceCredentialRegistry {
     if (this.#pairings.size >= 64) this.#pairings.delete(this.#pairings.keys().next().value);
     const expiresAt = this.#time() + 600_000;
     this.#pairings.set(publicKey, { householdId, publicKey, code, expiresAt, paired: null });
+    this.#note('info', 'code_shown', { expiresAt });
     return { code, expiresAt };
   }
 
@@ -386,6 +387,23 @@ export class ServiceCredentialRegistry {
   // or two, too often to write down.
   #signedIn = new Map();
 
+  #note(level, event, data) {
+    try { this.#logger?.[level]?.(`access.station.${event}`, data); } catch { /* Logging cannot change an answer. */ }
+  }
+
+  // Each refusal is logged once: a removed screen asks again every minute. Anyone can
+  // send a made-up name, so the list is short and nothing is logged once it is full.
+  #refused = new Set();
+
+  #refuse(credentialId, reason) {
+    const key = credentialId + ' ' + reason;
+    if (!this.#refused.has(key) && this.#refused.size < 200) {
+      this.#refused.add(key);
+      this.#note('warn', 'refused', { credentialId, reason });
+    }
+    return null;
+  }
+
   // A challenge is used once and ends with this process. A session carries its own seal,
   // so a restart does not sign every screen out until its next renewal. It still ends
   // after five minutes, and at once when the pairing changes or is revoked.
@@ -399,7 +417,7 @@ export class ServiceCredentialRegistry {
   async stationChallenge({ householdId, credentialId }) {
     if (![householdId, credentialId].every(isCredentialIdentifier)) return null;
     const record = await this.#read(householdId, credentialId);
-    if (!record?.stationKey || record.revoked) return null;
+    if (!record?.stationKey || record.revoked) return this.#refuse(credentialId, record?.revoked ? 'removed' : 'unknown');
     const expiresAt = this.#time() + 60_000;
     const challenge = ['dayside.station.session.v1', householdId, credentialId, record.version,
       expiresAt, this.#secrets.generate()].join('~');
@@ -415,7 +433,11 @@ export class ServiceCredentialRegistry {
     const { credentialId, version } = pending;
     const record = await this.#read(householdId, credentialId);
     if (!record?.stationKey || record.revoked || record.version !== version || pending.expiresAt <= this.#time()
-        || !this.#secrets.verifyStationProof(record.stationKey, challenge, signature)) return null;
+        || !this.#secrets.verifyStationProof(record.stationKey, challenge, signature)) return this.#refuse(credentialId, 'proof');
+    if (!this.#signedIn.has(record.stationKey)) {
+      this.#note('info', 'signed_in', { id: record.id, credentialId, version, keeper, how: record.pairing?.how ?? null });
+      for (const reason of ['removed', 'unknown', 'proof']) this.#refused.delete(credentialId + ' ' + reason);
+    }
     this.#remember(this.#signedIn, record.stationKey, { at: this.#time(), keeper });
     const expiresAt = this.#time() + STATION_SESSION_MS;
     const body = Buffer.from(JSON.stringify([householdId, credentialId, version, expiresAt])).toString('base64url');

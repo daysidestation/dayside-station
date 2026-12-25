@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { candidateSteps, isParentPhoneKey } from '../../domain/services/ParentPresence.mjs';
+import { candidateSteps, isApproverPhoneKey } from '../../domain/services/ApproverPresence.mjs';
 import { validId, otpPolicy } from '../../domain/services/ScopedTotp.mjs';
-import { activeTotpKeys, totpCode } from './TotpParentCodeVerifier.mjs';
+import { activeTotpKeys, totpCode } from './TotpApproverCodeVerifier.mjs';
 import { assignmentSubject, resolveCardAssignments, validOwners } from './OtpCardAssignments.mjs';
 import defaults from './otp-policy.json' with { type: 'json' };
 
@@ -73,7 +73,7 @@ export function createOtpCardEnrollment({ adminOf, users, read, commit, househol
   const eligible = (data, owner) => data.owners.some(item => item.type === owner?.type && item.id === owner?.id);
   async function strongKey(deviceId, ownerKey, keyId) {
     const keys = await deviceProofs.listKeys({ deviceId });
-    return keys.some(key => isParentPhoneKey(key) && key.deviceId === deviceId && key.confirmedBy === ownerKey
+    return keys.some(key => isApproverPhoneKey(key) && key.deviceId === deviceId && key.confirmedBy === ownerKey
       && (keyId === undefined || key.keyId === keyId));
   }
 

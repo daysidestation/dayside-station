@@ -1,13 +1,11 @@
 import { IArcadeGameTimeGrant } from "../application/ports/IArcadeGameTimeGrant.mjs";
-
-/** Roles that play without a ceiling. Mirrors the gaming API's host roles. */
-const DEFAULT_ADMIN_ROLES = Object.freeze(['sysadmin', 'parent', 'gaming-host']);
+import { profileRoles, rolesAllow } from '#shared/contracts/rolePermissions.mjs';
 
 /**
  * Grants unlimited play to adults, and nothing to anyone else — yet.
  *
  * This exists so shared and family play works before the economy issues real
- * grants. Several children on a couch with a parent present is attributed to
+ * grants. Several children on a couch with an adult present is attributed to
  * the adult, who plays without a ceiling; that is what removes the need to work
  * out who is holding which controller.
  *
@@ -22,13 +20,12 @@ const DEFAULT_ADMIN_ROLES = Object.freeze(['sysadmin', 'parent', 'gaming-host'])
  * grant source is wired in beside this.
  */
 export class RoleBasedArcadeGameGrants extends IArcadeGameTimeGrant {
-  #profileFor; #adminRoles; #logger;
+  #profileFor; #logger;
 
-  constructor({ profileFor, adminRoles = DEFAULT_ADMIN_ROLES, logger = console }) {
+  constructor({ profileFor, logger = console }) {
     super();
     if (typeof profileFor !== 'function') throw new Error('RoleBasedArcadeGameGrants requires profileFor()');
     this.#profileFor = profileFor;
-    this.#adminRoles = new Set(adminRoles);
     this.#logger = logger;
   }
 
@@ -46,9 +43,7 @@ export class RoleBasedArcadeGameGrants extends IArcadeGameTimeGrant {
     }
     if (!profile) return null;
 
-    const roles = Array.isArray(profile.roles) ? profile.roles.map(String) : [];
-    const isAdmin = profile.type === 'owner' || roles.some((role) => this.#adminRoles.has(role));
-    if (!isAdmin) return null;
+    if (!rolesAllow(profileRoles(profile), 'arcade.play-unlimited')) return null;
 
     return { grantedMs: null, grantRef: `admin:${userId}` };
   }

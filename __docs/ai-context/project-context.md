@@ -531,6 +531,8 @@ it is `ops:docs/_wip/audits/2026-11-28-log-quality-audit.md`):
 | Real traffic only, without test harnesses (headless browsers) | add `NOT context.harness:true` (frontend lines) / `NOT data.harness:true` (`http.response`). |
 | A backend restart or deploy | `server.stopping {signal, uptimeSec}` then `server.started {bootMs}`. The gap between them is how long the house had no backend. A `server.started` with no `server.stopping` before it was a crash or a kill. |
 | Browser events that arrived late, after the page's socket died | `context.redelivered:true`, behind one `logging.transport.redelivered {count}` per resend. The backend drops repeats by `eid`. |
+| A paired screen's sign-in, refusal or pairing | `access.station.*` and `access.credential.*` ([shared screens](../reference/iam/shared-screens.md)). |
+| An Android kiosk that lost or found the server | `station.route`, `warn` when it was not found. |
 | A kiosk that stopped answering | `adb.device.stillUnreachable` / `adb.device.reachable` — not one line per poll. |
 | Playback hub (speakers) | `context.source:playback-hub`; events `playback-hub.*` (casts, light decisions, reconnect steps, remote commands); `playback-hub.window` once a minute per slot; a gap means the hub or its link home was down (events spooled during a link outage arrive late with their own timestamps). See `__capabilities/playback/services/playback-hub/README.md` (Observability). |
 

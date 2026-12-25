@@ -10,8 +10,8 @@ import { InfisicalOverlaySecretsProvider } from '#adapters/secrets/InfisicalOver
 import { createPhoneOtpEnrollment, householdOtpLoaders } from '#composition/modules/stateGates.mjs';
 import { createDeviceTrustModule } from '../../../__capabilities/device-trust/server/public.mjs';
 import { MemoryKeyStore } from '../../../__capabilities/device-trust/server/application/usecases/fixtures/testPorts.mjs';
-import { ParentUnlocks } from '../../../__capabilities/state-gates/server/application/usecases/ParentUnlocks.mjs';
-import { base32Bytes, totpCode, TotpParentCodeVerifier } from '../../../__capabilities/state-gates/server/adapters/parent-code/TotpParentCodeVerifier.mjs';
+import { ApproverUnlocks } from '../../../__capabilities/state-gates/server/application/usecases/ApproverUnlocks.mjs';
+import { base32Bytes, totpCode, TotpApproverCodeVerifier } from '../../../__capabilities/state-gates/server/adapters/parent-code/TotpApproverCodeVerifier.mjs';
 import { NOW, bioKey, signedAdminProof } from './phoneNfcFixtures.mjs';
 
 const user = id => ({ type: 'user', id });
@@ -64,15 +64,15 @@ async function setup(mappings = null) {
     expect(challenge).toMatchObject({ status: 428, body: { context, subject } });
     return { ...body, proof: signedAdminProof(subject, challenge.body.challenge, { context }) };
   }
-  const verify = async (item, source = config) => new TotpParentCodeVerifier(householdOtpLoaders(source))
+  const verify = async (item, source = config) => new TotpApproverCodeVerifier(householdOtpLoaders(source))
     .verify('home', code(item), [step], 'parent');
   const gate = (members = ['p1', 'p2', 'user_1']) => {
     const logs = [];
-    const gates = new ParentUnlocks({ now: () => NOW, observe: async () => {},
+    const gates = new ApproverUnlocks({ now: () => NOW, observe: async () => {},
       logger: { info: (event, fields) => logs.push({ event, fields }) },
       directory: { memberIds: () => household.users },
       resolveCodePolicy: () => ({ requiredRole: 'coach', legacyRole: 'parent', members: new Set(members) }),
-      verifier: new TotpParentCodeVerifier(householdOtpLoaders(config)) });
+      verifier: new TotpApproverCodeVerifier(householdOtpLoaders(config)) });
     return { logs, unlock: subjectId => gates.verify('home', { deviceId: 'piano', areas: ['curfew'], subjectId, code: code(card) }) };
   };
   return { config, profiles, make, root, gate, verify, keys, send, list, select, signed };

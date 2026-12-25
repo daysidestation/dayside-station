@@ -66,7 +66,7 @@ export default function CourseDetail({ course, onPlay, playable, speakerDisabled
   const logger = useMemo(() => getLogger().child({ component: 'piano-video-detail' }), []);
   const { currentUser, currentProfile, users } = usePianoUser();
   const courseId = idOf(course?.id);
-  // When a parent already fetched the course (the show route), reuse it and skip
+  // When an approver already fetched the course (the show route), reuse it and skip
   // a second network call; otherwise fetch here (standalone use / existing tests).
   const fetched = usePianoCoursePlayable(playable ? null : courseId, playable ? null : currentUser);
   const { items, info, parents, isSequential, loading, error, coProgressLock, referenceUnitIds } = playable ?? fetched;
