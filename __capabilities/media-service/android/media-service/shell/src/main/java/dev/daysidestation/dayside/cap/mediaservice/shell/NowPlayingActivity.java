@@ -1671,6 +1671,8 @@ public class NowPlayingActivity extends Activity {
                     if (sc.controls != null) e.putString("controls:" + sc.id, sc.controls);
                     if (sc.mix != null) e.putString("mix:" + sc.id, sc.mix);
                     if (sc.caps != null) e.putString("caps:" + sc.id, sc.caps);
+                    // A screen asleep says nothing; what it last said still tells whether it can be moved to.
+                    if (sc.caps != null && !sc.caps.isEmpty()) e.putString("capsSaid:" + sc.id, sc.caps);
                 }
                 e.apply();
                 screensProblem = p;
@@ -6979,7 +6981,7 @@ public class NowPlayingActivity extends Activity {
         List<TargetPicker.Target> takers = new ArrayList<>();
         for (TargetPicker.Target t : pickerTargets()) {
             // The screen it plays on stays in the list, marked, whatever it takes.
-            if (t.id.equals(target) || LOCAL.equals(t.id) || DeviceSurface.takesMove(capabilitiesOf(t.id))) takers.add(t);
+            if (t.id.equals(target) || LOCAL.equals(t.id) || DeviceSurface.takesMove(DeviceSurface.Capabilities.parse(prefs().getString("capsSaid:" + t.id, "")))) takers.add(t);
         }
         QueueController live = QueueController.live();
         MediaController mc = controller;

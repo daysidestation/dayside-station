@@ -35,8 +35,9 @@ final class NowPlayingNotes {
                         p.play();
                     }
                     @Override public void next() {
-                        if (p.hasNextMediaItem()) p.seekToNext();
-                        else if (nextSong(p)) ((ScreenPlayer) p).nextSong();
+                        // First: a list of one on repeat has itself as its next item, which Media3 then does not send.
+                        if (nextSong(p)) ((ScreenPlayer) p).nextSong();
+                        else if (p.hasNextMediaItem()) p.seekToNext();
                     }
 
                     @Override public Object stopAndClear() {
