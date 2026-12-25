@@ -15,7 +15,7 @@ export function serviceFacts({ configService }) {
   };
 }
 
-export function createWorkloads({ runtime, dataService, householdIds, logger }) {
+export function createWorkloads({ runtime, dataService, householdIds, sealWith = null, logger }) {
   const enrollment = (householdId, credentialId) => {
     const entries = dataService.household.readStrictEntry('auth/workloads', householdId).value?.entries;
     const matches = entries?.filter(row => row.credentialId === credentialId);
@@ -28,7 +28,7 @@ export function createWorkloads({ runtime, dataService, householdIds, logger }) 
   };
   return new ServiceCredentialRegistry({
     repository: new YamlServiceCredentialStore({ dataService, householdIds, logger }),
-    secrets: new NodeServiceCredentialSecrets(), now: () => runtime.accessService.clock(), logger,
+    secrets: new NodeServiceCredentialSecrets({ sealWith }), now: () => runtime.accessService.clock(), logger,
     resolveMembership: member, resolveEnrollment: enrollment,
     resolveWorkloadEnrollment(householdId, credentialId) {
       const entries = dataService.household.readStrictEntry('auth/workloads', householdId).value?.entries ?? [];

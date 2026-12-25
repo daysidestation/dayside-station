@@ -11,6 +11,7 @@ const PREFIX = 'dlsc1';
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
 const MAX_ROTATION_OVERLAP_MS = 5 * 60_000;
 const MAX_BEARER_LENGTH = 324;
+const STATION_SESSION_MS = 5 * 60_000;
 // No 0, O, 1 or I: a person reads the code off a screen across the room.
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -377,9 +378,10 @@ export class ServiceCredentialRegistry {
     }));
   }
 
-  // Ephemeral proofs and sessions fail closed on restart. Only persist the public key.
+  // A challenge is used once and ends with this process. A session carries its own seal,
+  // so a restart does not sign every screen out until its next renewal. It still ends
+  // after five minutes, and at once when the pairing changes or is revoked.
   #challenges = new Map();
-  #sessions = new Map();
 
   #remember(cache, key, value) {
     if (cache.size >= 4096) cache.delete(cache.keys().next().value);
@@ -405,18 +407,21 @@ export class ServiceCredentialRegistry {
     const record = await this.#read(householdId, credentialId);
     if (!record?.stationKey || record.revoked || record.version !== version || pending.expiresAt <= this.#time()
         || !this.#secrets.verifyStationProof(record.stationKey, challenge, signature)) return null;
-    const credential = 'dss1~' + this.#secrets.generate();
-    const expiresAt = this.#time() + 300_000;
-    this.#remember(this.#sessions, this.#secrets.digest(credential), { householdId, credentialId, version, expiresAt });
-    return { credential, expiresAt };
+    const expiresAt = this.#time() + STATION_SESSION_MS;
+    const body = Buffer.from(JSON.stringify([householdId, credentialId, version, expiresAt])).toString('base64url');
+    return { credential: `dss1~${body}${this.#secrets.seal(body)}`, expiresAt };
   }
 
   async verifyStation(credential, householdId) {
-    if (typeof credential !== 'string' || !/^dss1~[A-Za-z0-9_-]{43}$/.test(credential)) return null;
-    const session = this.#sessions.get(this.#secrets.digest(credential));
-    if (!session || householdId !== session.householdId || session.expiresAt <= this.#time()) return null;
-    const record = await this.#read(householdId, session.credentialId);
-    return record?.stationKey && !record.revoked && record.version === session.version ? identity(record) : null;
+    const [, body, seal] = (typeof credential === 'string' && credential.length <= 1024
+      && /^dss1~([A-Za-z0-9_-]+)([A-Za-z0-9_-]{43})$/.exec(credential)) || [];
+    if (!body || !this.#secrets.sealed(body, seal)) return null;
+    const [household, credentialId, version, expiresAt] = JSON.parse(Buffer.from(body, 'base64url').toString());
+    const now = this.#time();
+    // The upper bound covers a clock that was set back.
+    if (household !== householdId || expiresAt <= now || expiresAt > now + STATION_SESSION_MS) return null;
+    const record = await this.#read(householdId, credentialId);
+    return record?.stationKey && !record.revoked && record.version === version ? identity(record) : null;
   }
 
   async verifyWorkload({ credential, operation, target }) {

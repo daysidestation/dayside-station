@@ -100,4 +100,6 @@ export class IServiceCredentialSecrets {
   generate() { throw new Error('IServiceCredentialSecrets.generate must be implemented'); }
   digest(_credential) { throw new Error('IServiceCredentialSecrets.digest must be implemented'); }
   matches(_credential, _digest) { throw new Error('IServiceCredentialSecrets.matches must be implemented'); }
+  seal(_text) { throw new Error('IServiceCredentialSecrets.seal must be implemented'); }
+  sealed(_text, _seal) { throw new Error('IServiceCredentialSecrets.sealed must be implemented'); }
 }

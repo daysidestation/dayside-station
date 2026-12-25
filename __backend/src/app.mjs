@@ -904,12 +904,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   })));
 
   const workloads = scopedAuthRuntime && createWorkloads({
-    runtime: scopedAuthRuntime, dataService, householdIds: () => scopedHouseholds,
+    runtime: scopedAuthRuntime, dataService, householdIds: () => scopedHouseholds, sealWith: grantSecret,
     logger: rootLogger.child({ module: 'workloads' }),
   });
   const pairAhead = scopedAuthRuntime || rollout.required ? null : createPairAhead({
     dataService, householdId: configService.getDefaultHouseholdId(), clock: installationClock.epoch,
-    roles: authConfig?.roles, logger: rootLogger.child({ module: 'workloads' }),
+    roles: authConfig?.roles, sealWith: grantSecret, logger: rootLogger.child({ module: 'workloads' }),
   });
   const jobDispatch = createJobDispatch({
     registry: workloads, householdId: configService.getDefaultHouseholdId(), runtime: scopedAuthRuntime,

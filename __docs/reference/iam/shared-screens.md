@@ -68,6 +68,10 @@ a five-minute session, held in a cookie the page cannot read. A paired page sign
 it loads anything else, and reloads itself if the station was down when it started. See
 [`stationSession.js`](../../../frontend/src/modules/Station/stationSession.js).
 
+A session carries a seal made with the station's signing secret, so restarting the server
+signs no screen out. It ends after five minutes, and at once when the screen's areas change
+or its pairing is removed.
+
 The Android shell keeps its own [one-time claim](devices.md). Changing its areas means
 claiming again.
 

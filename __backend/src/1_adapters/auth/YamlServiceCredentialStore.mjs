@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { createPublicKey, randomBytes, timingSafeEqual, verify } from 'node:crypto';
+import { createHmac, createPublicKey, randomBytes, timingSafeEqual, verify } from 'node:crypto';
 import { acquireExclusiveFileLock } from '#system/utils/exclusiveFileLock.mjs';
 import { ensureDir, readYamlFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { InfrastructureError } from '#system/utils/errors/InfrastructureError.mjs';
@@ -134,6 +134,23 @@ export class YamlServiceCredentialStore extends IServiceCredentialRepository {
 
 /** Keeps generated material outside the persisted record and compares digests in constant time. */
 export class NodeServiceCredentialSecrets extends IServiceCredentialSecrets {
+  #sealKey;
+
+  /** `sealWith` is a secret that outlives a restart. Without one, seals end with this process. */
+  constructor({ sealWith = null } = {}) {
+    super();
+    // Its own key, so a seal can never pass for anything else signed with that secret.
+    this.#sealKey = createHmac('sha256', sealWith || randomBytes(32)).update('dayside.station.session.v1').digest();
+  }
+
+  seal(text) { return createHmac('sha256', this.#sealKey).update(text).digest('base64url'); }
+
+  sealed(text, seal) {
+    const expected = Buffer.from(this.seal(text));
+    const given = Buffer.from(String(seal));
+    return given.length === expected.length && timingSafeEqual(given, expected);
+  }
+
   validStationKey(value) {
     if (typeof value !== 'string' || value.length !== 124) return false;
     try {
