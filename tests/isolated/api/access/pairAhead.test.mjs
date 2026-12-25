@@ -41,9 +41,9 @@ function newScreen() {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const key = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
   return { ask: async () => (await station('pair', { publicKey: key }).expect(200)).body,
-    async open(credentialId) {
+    async open(credentialId, more = {}, headers = {}) {
       const { body: { challenge } } = await station('challenge', { credentialId });
-      return challenge ? station('session', { challenge, signature: sign('sha256', Buffer.from(challenge), privateKey).toString('base64') }) : null;
+      return challenge ? station('session', { challenge, signature: sign('sha256', Buffer.from(challenge), privateKey).toString('base64'), ...more }, headers) : null;
     } };
 }
 
@@ -60,6 +60,29 @@ it('pairs, changes and removes a screen while enforcement is off', async () => {
   await manage('areas', { screenId: 'den', expectedVersion: 1, areas: [{ id: 'media', act: true }] }).expect(200);
   await manage('revoke', { credentialId, expectedVersion: 2 }).expect(200);
   expect(await den.open(credentialId)).toBeNull();
+});
+
+it('tells an administrator how a screen was paired and where its key is, and nothing secret', async () => {
+  const den = newScreen();
+  const { code } = await den.ask();
+  await manage('pair', { screenId: 'den', code, areas: [{ id: 'home', act: false }] }).expect(200);
+  const { credentialId } = (await den.ask()).paired;
+  const read = async () => (await manage('screens').expect(200)).body.screens[0];
+  const pairing = { at: now, how: 'code' };
+  expect(await read()).toMatchObject({ pairing, signedIn: null, keyFingerprint: expect.stringMatching(/^[a-f0-9]{16}$/) });
+  for (const [agent, more, keeper] of [['Dalvik/2.1.0 (Linux)', {}, 'android'], ['node', {}, 'terminal'], ['Mozilla/5.0', { browser: true }, 'browser'],
+    ['other', { keeper: 'android' }, null]]) {
+    now += 1000;
+    await den.open(credentialId, more, { 'User-Agent': agent });
+    expect((await read()).signedIn).toEqual({ at: now, keeper });
+  }
+  // Changing what it may show is not a new pairing.
+  await manage('areas', { screenId: 'den', expectedVersion: 1, areas: [{ id: 'media', act: true }] }).expect(200);
+  expect(await read()).toMatchObject({ version: 2, pairing });
+  // A replacement has not signed in yet.
+  const other = newScreen();
+  await manage('pair', { screenId: 'den', code: (await other.ask()).code, areas: [{ id: 'home', act: false }] }).expect(200);
+  expect(await read()).toMatchObject({ pairing: { at: now, how: 'code' }, signedIn: null });
 });
 
 it('keeps a screen signed in over a server restart, and nothing longer than its five minutes', async () => {

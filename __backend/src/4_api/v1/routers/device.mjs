@@ -1444,6 +1444,13 @@ export function phoneProgress({ registry, householdId, runAuthorized, record }) 
   }));
 }
 
+/** What kind of screen signed in: a browser says so, our Android app and Linux terminal by their HTTP client. */
+const stationKeeper = req => {
+  if (req.body?.browser === true) return 'browser';
+  const agent = req.get('user-agent') ?? '';
+  return agent.startsWith('Dalvik/') ? 'android' : agent === 'node' ? 'terminal' : null;
+};
+
 /** Public bootstrap endpoints authenticate with the one-use claim or Keystore proof. */
 export function stationRouter(registry) {
   const router = express.Router();
@@ -1452,7 +1459,7 @@ export function stationRouter(registry) {
   ]) {
     router.post('/' + path, checkedHandler('station/' + path, asyncHandler(async (req, res) => {
       res.set('Cache-Control', 'no-store');
-      const result = await registry[method]({ ...req.body, householdId: req.householdId });
+      const result = await registry[method]({ ...req.body, householdId: req.householdId, ...(path === 'session' && { keeper: stationKeeper(req) }) });
       if (!result) return res.sendStatus(401);
       // A browser page must not hold the session itself, so the server sets it.
       if (path === 'session' && req.body?.browser === true) {
@@ -1472,6 +1479,7 @@ export function workloadManagementRouter(registry, { screensFor = () => [], ahea
   const screen = row => ({ id: row.id, name: row.name ?? row.id });
   const projected = (row, name) => ({ id: row.id, name, paired: Boolean(row.credentialId), credentialId: row.credentialId ?? null,
     version: row.version ?? null, areas: row.credentialId ? sharedScreenAreas(row.grants) : [] });
+  const details = ({ pairing, keyFingerprint, signedIn }) => ({ pairing, keyFingerprint, signedIn });
   // The screens an administrator can pair, and what each may show.
   router.post('/screens', async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -1479,7 +1487,7 @@ export function workloadManagementRouter(registry, { screensFor = () => [], ahea
     try {
       const known = screensFor(req.householdId).map(screen);
       const rows = await registry.stations({ householdId: req.householdId, ids: known.map(row => row.id) });
-      return res.json({ ...(ahead && { ahead }), areas: SHARED_SCREEN_AREAS, screens: rows.map((row, i) => projected(row, known[i].name)) });
+      return res.json({ ...(ahead && { ahead }), areas: SHARED_SCREEN_AREAS, screens: rows.map((row, i) => ({ ...projected(row, known[i].name), ...(row.credentialId && details(row)) })) });
     } catch { return res.sendStatus(503); }
   });
   for (const [path, method] of [['pair', 'pairStation'], ['areas', 'changeStation']]) {

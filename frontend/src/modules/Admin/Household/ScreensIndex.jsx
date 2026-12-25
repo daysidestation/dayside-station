@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Checkbox, Group, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Badge, Button, Checkbox, Group, Modal, Stack, Table, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { useRefreshableRead } from '../../../lib/hooks/useRefreshableRead.js';
 import { ConfirmModal } from '../../../lib/ui/ConfirmModal.jsx';
@@ -23,6 +23,45 @@ const failure = (status, ahead) => (ahead && status === 403 ? 'Only a signed-in 
   409: 'This screen changed since the page loaded. Its current settings are shown now.',
 }[status]) ?? 'The change was not saved. Try again.';
 const areaText = areas => areas.map(({ id, act }) => `${AREAS[id]?.label ?? id}${act ? '' : ' (look only)'}`).join(', ');
+
+const HOW = {
+  code: 'An administrator typed the code shown on the screen.',
+  installer: 'From a computer that can reach the screen, with no code.',
+  claim: 'With a one-time claim sent to the screen.',
+};
+const KEEPER = {
+  android: 'In Android\'s own key store on the screen. No app can copy it out, ours included.',
+  browser: 'In the screen\'s browser, marked so it cannot be copied out. Clearing the site data deletes it.',
+  terminal: 'In a file on the screen\'s computer that only its display account can read.',
+};
+const when = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** How a screen is paired and where its key is, with the way to end it. */
+function PairingDetails({ screen, onClose, onRemove }) {
+  const { pairing, signedIn, keyFingerprint } = screen ?? {};
+  const rows = screen ? [
+    ['How it was paired', HOW[pairing?.how] ?? 'Not recorded. It was paired before the station kept this.'],
+    ...(pairing ? [['Paired', when(pairing.at)]] : []),
+    ['What proves it', 'A private key the screen made for itself. It never leaves the screen. The screen signs in with it every minute or two.'],
+    ['Where the private key is', KEEPER[signedIn?.keeper] ?? 'On the screen. The station learns where once the screen signs in.'],
+    ['What the station keeps', 'Only the matching public key, which is no secret. It cannot be used to sign in.'],
+    ...(keyFingerprint ? [['Public key fingerprint', <Text span size="sm" ff="monospace">{keyFingerprint.match(/.{4}/g).join(' ')}</Text>]] : []),
+    ['Last sign-in', signedIn ? when(signedIn.at) : 'None since the station last started.'],
+  ] : [];
+  return <Modal opened={Boolean(screen)} onClose={onClose} title={`${screen?.name} pairing`} centered
+    closeButtonProps={{ 'aria-label': 'Close dialog' }}>
+    <Stack gap="md">
+      <Stack component="dl" gap="sm" m={0}>{rows.map(([term, detail]) => <div key={term}>
+        <Text component="dt" size="xs" c="dimmed">{term}</Text>
+        <Text component="dd" size="sm" m={0}>{detail}</Text>
+      </div>)}</Stack>
+      <Group justify="space-between">
+        <Button variant="light" color="red" onClick={() => onRemove(screen)}>Unpair this screen</Button>
+        <Button variant="subtle" onClick={onClose}>Close</Button>
+      </Group>
+    </Stack>
+  </Modal>;
+}
 
 function AreaChoice({ areas, value, onChange, disabled }) {
   return <Stack gap="md" component="fieldset" style={{ border: 0, padding: 0, margin: 0 }}>
@@ -73,6 +112,7 @@ export default function ScreensIndex() {
   const [state, setState] = useState({ loading: true });
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
+  const [inspecting, setInspecting] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
   const read = useCallback(async (isCurrent, signal) => {
@@ -124,7 +164,11 @@ export default function ScreensIndex() {
           <Table.Thead><Table.Tr><Table.Th>Screen</Table.Th><Table.Th>Status</Table.Th><Table.Th>May show</Table.Th><Table.Th /></Table.Tr></Table.Thead>
           <Table.Tbody>{screens.map(screen => <Table.Tr key={screen.id}>
             <Table.Td>{screen.name}</Table.Td>
-            <Table.Td><Badge variant="light" color={screen.paired ? 'green' : 'gray'}>{screen.paired ? 'Paired' : 'Not paired'}</Badge></Table.Td>
+            <Table.Td>{screen.paired
+              ? <UnstyledButton aria-label={`How ${screen.name} is paired`} aria-haspopup="dialog" onClick={() => setInspecting(screen)}>
+                <Badge variant="light" color="green" style={{ cursor: 'pointer' }}>Paired</Badge>
+              </UnstyledButton>
+              : <Badge variant="light" color="gray">Not paired</Badge>}</Table.Td>
             <Table.Td>{screen.paired ? areaText(screen.areas) : ''}</Table.Td>
             <Table.Td><Group gap="xs" justify="flex-end">
               <Button size="compact-sm" variant="light" disabled={busy} aria-label={`${screen.paired ? 'Change' : 'Pair'} ${screen.name}`}
@@ -135,10 +179,13 @@ export default function ScreensIndex() {
           </Table.Tr>)}</Table.Tbody>
         </Table></Table.ScrollContainer>}
     </SectionCard>
+    <PairingDetails screen={inspecting} onClose={() => setInspecting(null)}
+      onRemove={screen => { setInspecting(null); setRemoving(screen); }} />
     <ConfirmModal opened={Boolean(removing)} title={`Remove ${removing?.name}?`} confirmLabel="Remove" loading={busy}
       onClose={() => setRemoving(null)}
       onConfirm={() => change('revoke', { credentialId: removing.credentialId, expectedVersion: removing.version }, `${removing.name} is removed. It can be paired again.`)}>
-      <Text>It stops showing household information at once. You can pair it again later.</Text>
+      <Text>{ahead ? 'It keeps working for now. Once detailed access control is on, it shows nothing until it is paired again.'
+        : 'It stops showing household information at once. You can pair it again later.'}</Text>
     </ConfirmModal>
   </Stack>;
 }

@@ -267,7 +267,7 @@ export class ServiceCredentialRegistry {
         || parsed.version !== current.version || !this.#secrets.matches(claim, current.verifierDigest)) return null;
     const next = normalizeServiceCredential({
       ...current, version: current.version + 1, verifierDigest: this.#secrets.digest(publicKey),
-      stationKey: publicKey, claimExpiresAt: null,
+      stationKey: publicKey, claimExpiresAt: null, pairing: { at: this.#time(), how: 'claim' },
     });
     try {
       await this.#repository.write(next, current.version, {
@@ -325,7 +325,7 @@ export class ServiceCredentialRegistry {
       const wanted = typeof code === 'string' ? code.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
       const pending = this.#pairing(householdId, row => row.code === wanted && !row.paired);
       if (!pending) throw new NotFoundError('Pairing code', null, { code: 'pairing_code_not_found' });
-      const next = await this.#admitStation({ ctx, householdId, id, grants, publicKey: pending.publicKey });
+      const next = await this.#admitStation({ ctx, householdId, id, grants, publicKey: pending.publicKey, how: 'code' });
       pending.paired = Object.freeze({ householdId, credentialId: next.credentialId, id, version: next.version });
       return metadata(next);
     });
@@ -338,11 +338,11 @@ export class ServiceCredentialRegistry {
   enrollStation({ ctx, householdId, id, grants = null, publicKey }) {
     return this.#manage({ ctx, householdId, credentialId: 'screen.' + id }, 'pair', async () => {
       if (!this.#secrets.validStationKey(publicKey)) throw new ValidationError('Not a screen key', { code: 'invalid_station_key' });
-      return metadata(await this.#admitStation({ ctx, householdId, id, grants, publicKey }));
+      return metadata(await this.#admitStation({ ctx, householdId, id, grants, publicKey, how: 'installer' }));
     });
   }
 
-  async #admitStation({ ctx, householdId, id, grants, publicKey }) {
+  async #admitStation({ ctx, householdId, id, grants, publicKey, how }) {
     const { credentialId, record: current } = await this.#stationRecord(householdId, id);
     const held = grants ?? current?.grants;
     if (!held) throw new ValidationError('Choose what this screen may show', { code: 'areas_required' });
@@ -352,6 +352,7 @@ export class ServiceCredentialRegistry {
       householdId, credentialId, kind: 'device', id, usages: ['station'], grants: held, owner: null, bindingRevision: 0,
       version: (current?.version ?? 0) + 1, revoked: false, previous: null,
       verifierDigest: this.#secrets.digest(publicKey), stationKey: publicKey, claimExpiresAt: null,
+      pairing: { at: this.#time(), how },
     });
     await this.#publish(ctx, 'pair', next, current?.version ?? null);
     this.#log('paired', next, ctx);
@@ -374,9 +375,16 @@ export class ServiceCredentialRegistry {
   async stations({ householdId, ids }) {
     return Promise.all(ids.map(async id => {
       const { record } = await this.#stationRecord(householdId, id);
-      return record?.stationKey ? { id, credentialId: record.credentialId, version: record.version, grants: record.grants } : { id };
+      if (!record?.stationKey) return { id };
+      return { id, credentialId: record.credentialId, version: record.version, grants: record.grants,
+        pairing: record.pairing ?? null, keyFingerprint: this.#secrets.digest(record.stationKey).slice(0, 16),
+        signedIn: this.#signedIn.get(record.stationKey) ?? null };
     }));
   }
+
+  // The last sign-in of each key since this process started: a screen renews every minute
+  // or two, too often to write down.
+  #signedIn = new Map();
 
   // A challenge is used once and ends with this process. A session carries its own seal,
   // so a restart does not sign every screen out until its next renewal. It still ends
@@ -399,7 +407,8 @@ export class ServiceCredentialRegistry {
     return { challenge, expiresAt };
   }
 
-  async stationSession({ householdId, challenge, signature }) {
+  /** `keeper`: what kind of screen software signed, so an administrator can see where its key is kept. */
+  async stationSession({ householdId, challenge, signature, keeper = null }) {
     const pending = this.#challenges.get(challenge);
     if (!pending || pending.householdId !== householdId) return null;
     this.#challenges.delete(challenge);
@@ -407,6 +416,7 @@ export class ServiceCredentialRegistry {
     const record = await this.#read(householdId, credentialId);
     if (!record?.stationKey || record.revoked || record.version !== version || pending.expiresAt <= this.#time()
         || !this.#secrets.verifyStationProof(record.stationKey, challenge, signature)) return null;
+    this.#remember(this.#signedIn, record.stationKey, { at: this.#time(), keeper });
     const expiresAt = this.#time() + STATION_SESSION_MS;
     const body = Buffer.from(JSON.stringify([householdId, credentialId, version, expiresAt])).toString('base64url');
     return { credential: `dss1~${body}${this.#secrets.seal(body)}`, expiresAt };
