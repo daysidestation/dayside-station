@@ -158,6 +158,7 @@ The central cache (`cache/<plex_id>.mp3`, single-writer via `cache_manager.sh`) 
 
 | File | Purpose |
 |------|---------|
+| `hub/` | The Python program that will replace `playback-hub.sh`. Written so far: what plays when (`selection.py`), overrides (`arms.py`), resume and repeat rules (`resume.py`). Not packaged or running yet; `tests/test_hub_parity.py` compares its answers with the script's |
 | `playback-hub.sh` | Main daemon — BT monitoring, queue fetch/cache, mpv lifecycle, position save/restore, scheduled fires |
 | `web.py` | HTTP server (stdlib only) — dashboard + REST API on port 8080 |
 | `avrcp_dispatch.py` | Per-slot evdev → mpv IPC bridge; translates AVRCP button events to mpv commands with volume clamping |
