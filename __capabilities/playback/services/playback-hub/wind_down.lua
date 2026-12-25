@@ -1,15 +1,16 @@
 -- Explicitly loaded for devices with a wind_down profile only.
 local utils = require 'mp.utils'
-local options = {base='', slot='', session_id=''}
+-- base: this hub's settings and state. code: the installed program. They are different folders.
+local options = {base='', code='', slot='', session_id=''}
 require('mp.options').read_options(options, 'wind_down')
 local phase, last, switching = 'primary', false, false
 
 local function policy(action)
-    local result = utils.subprocess({args={'python3', options.base..'/session_policy.py',
+    local result = utils.subprocess({args={'python3', options.code..'/session_policy.py',
         '--base', options.base, '--slot', options.slot, '--action', action,
-        '--session-id', options.session_id}, cancellable=false})
+        '--session-id', options.session_id}, cancellable=false, capture_stderr=true})
     if result.status ~= 0 then
-        mp.msg.error('session policy unavailable; stopping playback')
+        mp.msg.error('session policy unavailable; stopping playback: '..tostring(result.stderr or result.error))
         mp.commandv('quit')
         return nil
     end
@@ -38,7 +39,7 @@ mp.register_script_message('hub-next', function()
         -- worker restarts mpv under the existing slot lock and session deadline.
         mp.commandv('set', 'pause', 'yes')
         mp.command_native_async({name='subprocess', playback_only=false,
-            args={'bash', options.base..'/playback-hub.sh', 'profile-fallback', options.slot, options.session_id}},
+            args={'bash', options.code..'/playback-hub.sh', 'profile-fallback', options.slot, options.session_id}},
             function(success, result)
                 if not success or not result or result.status ~= 0 then
                     switching = false

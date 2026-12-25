@@ -29,7 +29,10 @@ class PlayerRuntimeTests(unittest.TestCase):
         self.device = {'slot':7,'color':'white','name':'test','mac':'AA:BB:CC:DD:EE:07',
                        'queue':'100001','shuffle':False,'wind_down':{'fallback_queue':'100002',
                        'max_session_seconds':18000}}
-        shutil.copy(SOURCE/'session_policy.py',self.base/'session_policy.py')
+        # The program and its data live apart, as they do on a hub.
+        self.code = self.base/'code'
+        self.code.mkdir()
+        shutil.copy(SOURCE/'session_policy.py',self.code/'session_policy.py')
         for name in ('primary1','primary2','fallback1','fallback2'):
             with wave.open(str(self.base/(name+'.wav')),'wb') as wav:
                 wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(8000)
@@ -39,7 +42,7 @@ class PlayerRuntimeTests(unittest.TestCase):
         (self.base/'fallback.m3u').write_text('\n'.join(str(self.base/(n+'.wav')) for n in ['fallback1','fallback2'])+'\n')
         # Exercise the production Bash handoff and IPC, substituting only the
         # network cache fetch with a prepared local playlist.
-        (self.base/'playback-hub.sh').write_text('source '+str(SOURCE/'playback-hub.sh')+'\n'
+        (self.code/'playback-hub.sh').write_text('source '+str(SOURCE/'playback-hub.sh')+'\n'
             'fetch_and_cache() { cp "$BASE_DIR/fallback.m3u" "$(slot_dir "$1")/playlist.m3u"; }\n'
             'profile_fallback "$2" "$3"\n')
         self.proc=None
@@ -56,10 +59,10 @@ class PlayerRuntimeTests(unittest.TestCase):
         (self.base/'.devices.runtime.json').write_text(json.dumps({'devices':[self.device]}))
         self.state=apply_policy(self.base,self.device,'ensure')
         if phase=='fallback': self.state=apply_policy(self.base,self.device,'fallback')
-        opts=f'wind_down-base={self.base},wind_down-slot=7,wind_down-session_id={self.state["session_id"]}'
+        opts=f'wind_down-base={self.base},wind_down-code={self.code},wind_down-slot=7,wind_down-session_id={self.state["session_id"]}'
         self.log=(self.base/'mpv.log').open('w')
         env=dict(os.environ,PLAYBACK_HUB_DIR=str(self.base))
-        self.proc=subprocess.Popen(['mpv','--no-config','--no-video','--no-terminal','--ao=null',
+        self.proc=subprocess.Popen(['mpv','--no-config','--no-video','--no-input-terminal','--quiet','--ao=null',
             '--load-scripts=no','--script='+str(SOURCE/'wind_down.lua'),'--script-opts='+opts,
             '--input-ipc-server='+str(self.slot/'mpv-socket'),
             '--loop-playlist='+('inf' if phase=='fallback' else 'no'),

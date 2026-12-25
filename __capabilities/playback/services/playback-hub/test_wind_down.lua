@@ -13,12 +13,14 @@ local function reset(phase)
         msg={error=function() end},
     }
     package.loaded['mp.options'] = {read_options=function(o)
-        o.base='/test'; o.slot='7'; o.session_id='test'
+        o.base='/test/data'; o.code='/test/code'; o.slot='7'; o.session_id='test'
     end}
     package.loaded['mp.utils'] = {
         parse_json=function(_) return policy end,
         subprocess=function(args)
             local action
+            assert(args.args[2]=='/test/code/session_policy.py', 'program folder: '..args.args[2])
+            assert(args.args[4]=='/test/data', 'data folder: '..args.args[4])
             for i,v in ipairs(args.args) do if v=='--action' then action=args.args[i+1] end end
             if action=='fallback' and policy.allowed then policy.phase='fallback' end
             if action=='eof' or action=='error' then policy.allowed=false; policy.phase='ended' end
@@ -32,7 +34,7 @@ end
 local function eq(a,b) assert(a==b,tostring(a)..' != '..tostring(b)) end
 reset(); handlers['hub-next'](); eq(commands[1][1],'playlist-next'); eq(#detached,0)
 reset(); properties['playlist-pos']=1; events['file-loaded'](); handlers['hub-next']()
-eq(policy.phase,'fallback'); eq(#detached,1)
+eq(policy.phase,'fallback'); eq(#detached,1); eq(detached[1].args[2],'/test/code/playback-hub.sh')
 handlers['hub-next'](); eq(#detached,1)
 reset(); events['end-file']({reason='eof'}); eq(policy.phase,'primary')
 reset(); properties['playlist-pos']=1; events['file-loaded'](); events['end-file']({reason='eof'})
