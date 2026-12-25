@@ -174,7 +174,8 @@ export const ACTORS = {
       {
         async see({ windows: [health], until }) {
           await until('the weighed food is in her day', says(health, /Hearty/), 20);
-          await until('no weight is left over', async () => !(await says(health, /not counted/)()), 10);
+          await health.waitForTimeout(8000); // the food is lifted, and the page has heard of it
+          await until('no weight is left over', async () => !(await says(health, /not counted/)()), 5);
         },
       },
     ],
