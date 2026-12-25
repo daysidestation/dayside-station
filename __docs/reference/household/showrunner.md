@@ -35,6 +35,7 @@ rooms:
   piano: { label: Piano, device: piano-tablet, kind: piano }
   hall:  { label: Hall, device: hall-tv, kind: screen, rest: "art:winter-with-music" }
 scenes:
+  - { id: welcome, title: Welcome, type: ambient, rooms: [piano, hall], sound: hall, look: "art:winter-with-music" }
   - id: concert
     title: Concert
     type: performers
@@ -52,18 +53,23 @@ scenes:
 `title_card` and `background` are the show's own pictures (both optional), named as art presets. The title card opens the
 show. The background is up between items, on the piano tablet and on every TV without a `rest` of its own. A preset for a
 painted card has a collection of one picture and `defaultViewMode: bare-cover`, `fillSingles: false`, `placard: false`
-and `advance: hold`; its `music` plays on a TV, never on the piano. `art:black` is a black screen that every home has.
+and `advance: hold`; its `music` plays in every room, the piano room included. `art:black` is a black screen that every home has.
 
 Rooms: `device` is a household device id. `kind` is `piano` for the piano tablet or `screen` for a TV. `rest` is the
 look a TV goes back to; without one it is the show's background, or else the TV's own home view. The piano tablet shows
 the background too, or else its own resting card.
 
+A scene names its `room`. An `ambient` scene may use several at once: `rooms: [piano, hall]`, with `sound: hall` for the
+one that plays the music (the first one when left out). The others show the picture without sound. The strip of scenes
+and the Start button name every room, and the page marks a next scene that moves somewhere else. "Change room" starts or
+moves a scene in another room that can do it, without touching the file; that choice lasts until the show is opened afresh.
+
 | Scene type | Room | Fields | On the page |
 |---|---|---|---|
 | `performers` | piano | `performers`: `person` (a user id), `piece`, `content` (a score) | Announce, Open music, Applause for each. Without `content`, Background stands in place of Open music |
 | `board` | either | `source`: any container the catalog lists (a season, album, playlist) | A tile per item, sorted by title |
-| `ambient` | screen | `look` (optional) | Show, pause and play the music, volume |
-| `game` | screen | `open`: what the TV's `?open=` address takes | Start, a remote's buttons, End game |
+| `ambient` | any, or several | `look` (optional) | Show, pause and play the music, volume |
+| `game` | screen | `open`: what the TV's `?open=` address takes | Start, Host controls, a remote's buttons, End game |
 | `feature` | screen | `content`, `after` (optional): the look for when it is over | Play, pause and play, Stop |
 
 Every live scene with a room also has Title card, Background and Black screen at the bottom of the page. Background is always the show's
@@ -96,19 +102,31 @@ Starting a scene puts its room at rest, then the room just left. An `ambient` sc
 goes up with the scene start and counts as shown, and Stop goes back to it. Other scenes, and the room just left, rest on
 the room's `rest`. If the new room does not answer, the show stays where it was. If the old room does not, the page says
 so and the show goes on. A TV that is off is not woken
-to be put at rest.
+to be put at rest. A scene's other rooms follow the one with the sound; one that does not answer is named on the page.
+
+End show, in the show menu, sends every room the show used back to its own menu and closes the show. Opening another show does the same.
 
 **Piano tablet.** Each step is a `stage` command (see [the piano reference](../piano/README.md)). Before each one the
 server holds the tablet's screen on for three hours. It gives the screen back when the show leaves the room, starts over
 or makes way for another show.
 
-**TV.** A look closes what is on, then goes up over the TV's home view; a TV that is off is woken with it. It is on when
-the TV has taken the command and reports that look. A film closes whatever was playing, starts from the beginning, and is
+**Music at the piano.** The title card, the background and an `ambient` look play their music from the tablet's speaker.
+The background between two performers or two songs has none.
+
+**TV.** While the show runs, the TV holds the show's picture underneath everything else
+([a picture that stays](../core/screen-framework.md#a-picture-that-stays)). A look replaces it with a crossfade. A film or a
+game opens above it, and when that ends, is stopped or loses the network the TV itself uncovers the picture. The TV's menu is not shown until the
+show is over. A TV that is off is woken with the look. A look is on when
+the TV has taken the command and reports it. A film starts from the beginning and is
 on when the TV has taken it and reports it playing. A film the TV took without a report is sent. If the TV is still
 starting when the time is up, the tap fails, and the film still becomes what is on if it comes on within five minutes and
 nothing else was asked for. The same film tapped again waits until 3.5 seconds after the last load, because the TV drops
-a repeat within three. A game is never
-more than sent, since a TV does not name the app it has open. Nothing is sent to a TV that is in a call.
+a repeat within three. A game is on
+when the TV names it as the app it has open, and over once the TV has stopped naming it for six seconds. Nothing is sent to a TV that is in a call.
+
+**Hosting a game.** When a party game that has phone host controls is under way, the TV names its session. The phone that
+tapped Start game goes to the host controls by itself, with no code to scan. Any other phone running the show has a Host
+controls button. "Back to the show" is at the top of that page. A game started at the TV still shows its QR code.
 
 **When an item ends.** The server has to have seen it playing. Then the TV must say ended, stopped, ready, or
 idle with nothing else on it for three seconds. A TV that is away, paused, loading, buffering or stalled has ended
@@ -126,7 +144,8 @@ Under `/api/v1/showrunner`. The [contract](../../../__app_modules/household/show
 | `GET /` | |
 | `GET /live` | |
 | `POST /open` | `showId`, `restart?` |
-| `POST /scene` | `sceneId`, `tapId` |
+| `POST /end` | |
+| `POST /scene` | `sceneId`, `rooms?`, `tapId` |
 | `POST /trigger` | `sceneId`, `triggerId`, `tapId` |
 | `POST /control` | `sceneId`, `action`, `value?`, `tapId` |
 
