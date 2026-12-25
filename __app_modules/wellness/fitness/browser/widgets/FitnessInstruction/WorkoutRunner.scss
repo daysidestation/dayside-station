@@ -43,6 +43,9 @@ $wr-label: 1.4rem;
     justify-content: center;
     gap: 24px;
     text-align: center;
+
+    // The button keeps its own size in this column instead of filling the height.
+    > .workout-runner__tap { flex: 0 0 auto; min-width: 280px; }
   }
 
   &__bar {
