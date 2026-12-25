@@ -14,7 +14,7 @@ import { DataService } from '#adapters/persistence/files/DataService.mjs';
 const origin = 'https://station.example';
 const roles = { family: { apps: ['home'] }, sysadmin: { apps: ['*'] } };
 const owner = { sub: 'pat', sid: 'one', roles: ['sysadmin'] };
-let app, ahead, user, networkRoles, now;
+let app, ahead, restarted, user, networkRoles, now;
 
 beforeEach(() => {
   const root = mkdtempSync(join(tmpdir(), 'dayside-pair-'));
@@ -24,7 +24,8 @@ beforeEach(() => {
   networkRoles = [];
   const configService = { getDataDir: () => root, getDefaultHouseholdId: () => 'home', getHouseholdPath: (path = '') => join(root, 'household', path),
     getUserDir: id => join(root, 'users', id) };
-  ahead = createPairAhead({ dataService: new DataService({ configService }), householdId: 'home', clock: () => now, roles });
+  restarted = sealWith => createPairAhead({ dataService: new DataService({ configService }), householdId: 'home', clock: () => now, roles, sealWith });
+  ahead = restarted('the station secret');
   app = express();
   app.set('trust proxy', 'loopback');
   app.use(express.json(), (req, _res, next) => { req.householdId = 'home'; req.user = user; req.roles = networkRoles; next(); });
@@ -59,6 +60,35 @@ it('pairs, changes and removes a screen while enforcement is off', async () => {
   await manage('areas', { screenId: 'den', expectedVersion: 1, areas: [{ id: 'media', act: true }] }).expect(200);
   await manage('revoke', { credentialId, expectedVersion: 2 }).expect(200);
   expect(await den.open(credentialId)).toBeNull();
+});
+
+it('keeps a screen signed in over a server restart, and nothing longer than its five minutes', async () => {
+  const den = newScreen();
+  const { code } = await den.ask();
+  await manage('pair', { screenId: 'den', code, areas: [{ id: 'home', act: false }] }).expect(200);
+  const { credentialId } = (await den.ask()).paired;
+  const { credential } = (await den.open(credentialId)).body;
+  const after = restarted('the station secret').registry;
+  expect(await after.verifyStation(credential, 'home')).toMatchObject({ id: 'den' });
+
+  // Another secret, another household, or one changed letter anywhere.
+  expect(await restarted('another secret').registry.verifyStation(credential, 'home')).toBeNull();
+  expect(await restarted(null).registry.verifyStation(credential, 'home')).toBeNull();
+  expect(await after.verifyStation(credential, 'other')).toBeNull();
+  for (const at of [6, 40, credential.length - 1]) {
+    const letter = credential[at] === 'A' ? 'B' : 'A';
+    expect(await after.verifyStation(credential.slice(0, at) + letter + credential.slice(at + 1), 'home')).toBeNull();
+  }
+  now -= 60_000;
+  expect(await after.verifyStation(credential, 'home')).toBeNull();
+  now += 60_000 + 299_999;
+  expect(await after.verifyStation(credential, 'home')).toMatchObject({ id: 'den' });
+  now += 1;
+  expect(await after.verifyStation(credential, 'home')).toBeNull();
+
+  const next = (await den.open(credentialId)).body.credential;
+  await manage('revoke', { credentialId, expectedVersion: 1 }).expect(200);
+  expect(await after.verifyStation(next, 'home')).toBeNull();
 });
 
 it('takes only a signed-in administrator, and never the house network alone', async () => {

@@ -9,12 +9,12 @@ import { expandRolesToApps } from '#api/middleware/permissionGate.mjs';
  * warning mode reads it to say what the screen would lose.
  * __docs/reference/iam/shared-screens.md
  */
-export function createPairAhead({ dataService, householdId, clock, logger, roles = {} }) {
+export function createPairAhead({ dataService, householdId, clock, logger, roles = {}, sealWith = null }) {
   const approved = new WeakSet();
   return {
     registry: new ServiceCredentialRegistry({
       repository: new YamlServiceCredentialStore({ dataService, householdIds: () => [householdId], logger }),
-      secrets: new NodeServiceCredentialSecrets(), now: clock, logger,
+      secrets: new NodeServiceCredentialSecrets({ sealWith }), now: clock, logger,
       runManagementAuthorized({ ctx }, effect) {
         if (!approved.has(ctx)) throw new AuthorizationError('Pairing needs a signed-in administrator', { code: 'forbidden' });
         return effect();
