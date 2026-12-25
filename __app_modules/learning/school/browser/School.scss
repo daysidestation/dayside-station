@@ -469,6 +469,7 @@
   &__body :is(dd, li + li) { margin-top: 0.35rem; }
   &__body dd { margin-inline-start: 0; }
   &__body dt { font-weight: 700; }
+  &__body a { color: inherit; text-decoration: underline; }
   &__inset {
     display: grid; gap: 0.65rem; margin: 0; padding: 0.85rem;
     border: 1px solid var(--school-border); border-radius: 0.75rem; background: var(--school-surface);
