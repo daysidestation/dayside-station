@@ -52,6 +52,25 @@ const services = {
   },
   'garage-sensors': { name: 'Garage sensors', calls: [['GET /fitness'], ['GET /emulator/input/report-decoders']] },
   'garage-keypad': { name: 'Garage keypad', calls: [['POST /fitness/kiosk_screenshot']] },
+  // The automations: buttons and tags that work the screens, and what the house reports.
+  // It reads nobody's records. An approval needs its own token too, which the route checks.
+  'home-assistant': {
+    name: 'Home Assistant',
+    calls: [
+      ['GET /device/:deviceId/on'], ['GET /device/:deviceId/off'], ['GET /device/:deviceId/load'],
+      ['GET /device/:deviceId/volume/:level'], ['GET /device/:deviceId/audio/:audioDevice'],
+      ['GET /device/:deviceId/screen/toggle'], ['POST /device/:deviceId/screen/override'], ['POST /device/:deviceId/ambience'],
+      ['GET /trigger/:location/:type/:value'], ['PUT /trigger/:location/:type/:value/note'],
+      ['POST /camera/:id/event'], ['POST /fitness/garage-speaker/events'],
+      ['GET /gratitude/card/print{/:location}'], ['POST /newsreporter/:id/deliver'],
+      ['POST /donow/approvals/:id/approve'], ['POST /donow/approvals/:id/deny'],
+    ],
+  },
+  // The scripts that ask whether anybody is using the house before a deploy or a cleanup.
+  'house-upkeep': {
+    name: 'House upkeep',
+    calls: [['GET /fitness/emergency'], ['GET /arcade-game-sessions/open'], ['GET /content-filter/jobs'], ['GET /school/reading/session']],
+  },
 };
 
 export const BACKGROUND_SERVICES = Object.freeze(Object.fromEntries(Object.entries(services).map(([id, { name, calls }]) =>
