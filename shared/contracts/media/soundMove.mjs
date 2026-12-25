@@ -1,0 +1,27 @@
+/**
+ * What a move needs to know about its source: who holds the playback, and the queue the destination takes.
+ *
+ * A Player publishes both itself (`meta.playbackOwner` and `queue`). A scene's background music has no queue
+ * owner, so it publishes `meta.sound` instead: { ownerInstanceId, playbackRevision, upcoming: QueueItem[] },
+ * the current song first. The music of a surface that cannot be stopped from outside has no `sound` and cannot move.
+ */
+export function moveIdentity(snapshot) {
+  const holder = snapshot?.meta?.playbackOwner ?? snapshot?.meta?.sound;
+  if (!holder || typeof holder.ownerInstanceId !== 'string' || !Number.isInteger(holder.playbackRevision)) return null;
+  return { sourceOwnerId: holder.ownerInstanceId, sourceRevision: holder.playbackRevision };
+}
+
+/** The session as its destination plays it: background music becomes an ordinary queue that starts at this song. */
+export function movedSession(snapshot) {
+  const { sound, background, ...meta } = snapshot?.meta ?? {};
+  if (!sound || meta.playbackOwner) return snapshot;
+  const items = (sound.upcoming ?? []).map(item => ({ ...item }));
+  if (!items.length || items[0].contentId !== snapshot.currentItem?.contentId) return snapshot;
+  return {
+    ...snapshot, meta,
+    currentItem: { ...snapshot.currentItem, queueItemId: items[0].queueItemId },
+    queue: { items, currentIndex: 0, upNextCount: 0 },
+    // The songs are already in the order they were going to play.
+    config: { ...snapshot.config, shuffle: false },
+  };
+}

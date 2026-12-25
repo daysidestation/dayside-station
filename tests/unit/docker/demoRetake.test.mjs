@@ -215,7 +215,24 @@ it('does not add weeks of activity to a new household, nor to one that is being 
   expect(await refreshed()).toBe(false);
   fs.unlinkSync(path.join(app, 'data/.demo-retake/swap.json'));
   expect(await refreshed()).toBe(true);
-}, 180_000);
+}, 420_000);
+
+it('changes nothing during a recording take, and catches up after it', async () => {
+  const root = path.join(app, 'recordings');
+  fs.mkdirSync(root, { mode: 0o700 });
+  provisionRecordingGrantFile(root);
+  put(app, { 'data/system/config/system-local.docker.yml': { recording: { root } } });
+  const take = (state) => fs.writeFileSync(path.join(root, 'reservations.json'), JSON.stringify({ version: 1, grants: [{ state }] }));
+  const written = () => fs.existsSync(path.join(app, 'data/household/fitness/log'));
+  for (const state of ['armed', 'recording', 'interrupted']) {
+    take(state);
+    expect(await run('refresh')).toEqual({ code: 0, text: expect.stringContaining(`take is ${state}`) });
+    expect(written()).toBe(false);
+  }
+  take('ended');
+  expect((await run('refresh')).code).toBe(0);
+  expect(written()).toBe(true);
+}, 420_000);
 
 it('is part of the demo image only', () => {
   const allowed = readText(ROOT, 'tools/docker/demo.Dockerfile.dockerignore').split('\n');

@@ -116,11 +116,12 @@ The surface owns its own input: left/right shuffle the artwork (and advance the 
 **The music is on the device's session.** While a scene has music, the song is the
 screen's `SessionSnapshot`: title, artist, cover, position, playing or paused. Devices,
 the phone and `GET /api/v1/device/playing` show it like anything else that plays. It is
-marked `meta.background: true`, because it has no queue anyone owns: it cannot be moved,
-put back or restored, and it does not hold a screen against a meeting. A scene with
-music answers play, pause, stop, seek, next and previous by what happened; a picture without music
-refuses them with `ART_SCENE_ACTIVE`. Seeking to a time and Stop have no owner here and
-are refused.
+marked `meta.background: true`, because it has no queue anyone owns: it cannot be put
+back or restored, and it does not hold a screen against a meeting. A scene with music
+answers play, pause, stop, seek, next and previous by what happened. It can be moved to
+another device, which carries on from the same spot with up to 25 of the songs that
+follow (`meta.sound`, `shared/contracts/media/soundMove.mjs`). Stop and a move leave the
+picture up. A picture without music refuses them with `ART_SCENE_ACTIVE`.
 
 ---
 
