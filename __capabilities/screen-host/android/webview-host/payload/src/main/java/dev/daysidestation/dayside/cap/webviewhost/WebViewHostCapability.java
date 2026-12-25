@@ -91,6 +91,8 @@ public final class WebViewHostCapability implements Capability {
         this.session = new KioskSession(core);
 
         core.settings().declare("webview.startUrl", Type.STRING, "");
+        // The start page of a screen that moved to another address (AddressMove). Empty: it did not move.
+        core.settings().declare("webview.previousUrl", Type.STRING, "");
         core.settings().declare("webview.bridgeOrigins", Type.STRING, "");
         // Origins the main frame may navigate to beyond the start URL's own. Comma-separated
         // origins or URLs. Empty (every device's default): the start origin only.

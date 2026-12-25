@@ -104,6 +104,11 @@ Two orthogonal axes govern how the surface changes artwork:
 
 A timed crossfade is the classic slideshow; the velvet curtain is the home-screensaver default. The interval sets the timer period; the crossfade duration is configurable. Under the curtain, the swap only ever happens behind a fully-closed drape, with a minimum dwell and a safety rail so the curtain can neither flash by nor stick shut. In track mode under the curtain, the music nameplate is pinned so it changes with the artwork behind the drape rather than mid-reveal.
 
+### When a picture does not load
+
+A failed request, or a picture whose image does not load, is asked for again after 5 seconds, then after twice as long
+each time, up to a minute. This holds on every screen, also one set to hold a single picture. It stops once a picture is up.
+
 ### Controls and ambient
 
 The surface owns its own input: left/right shuffle the artwork (and advance the song), up/down brighten/dim, OK/Enter or Escape exit, fwd/rew scrub within the current song, pause toggles the music. On macro-keypad screens that emit semantic actions plus spurious companion keys, the raw-key handler is disabled so those keys don't double-fire. An optional ambient-light curve auto-dims the surface from a light-sensor topic, layered with the manual brightness bias.

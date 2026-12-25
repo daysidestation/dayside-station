@@ -30,6 +30,8 @@ import java.util.function.LongSupplier;
 final class StationFinder {
     /** What this device can learn from the network it is on. */
     interface Network {
+        /** Whether this device is on Wi-Fi, a cable or a VPN, where the station's home address could answer. */
+        default boolean local() { return true; }
         List<StationPlace> announced();
         List<String> resolve() throws Exception;
         /** The other addresses of this device's own home network. */
@@ -37,6 +39,7 @@ final class StationFinder {
     }
 
     private static final long FRESH_MS = 60_000, SEARCH_MS = 60_000, HOMEWARD_MS = 600_000;
+    private static final long MISSED_MS = 10_000;
     private static final long NEVER = Long.MIN_VALUE / 2;
     private static final int CHECK_MS = 1500, OUTSIDE_MS = 3000, NEIGHBOUR_MS = 800, WIDTH = 32, MOST_PORTS = 4;
 
@@ -48,16 +51,18 @@ final class StationFinder {
     private final ExecutorService pool;
     private final LongSupplier clock;
     private final Consumer<StationPlace> moved;
+    /** This device leaves home (station.roams). */
+    private final boolean roams;
 
     // Guarded by this.
     private String saved;
     private List<Integer> ports = new ArrayList<>();
     private StationPlace current;
-    private long checkedAt = NEVER, searchedAt = NEVER;
+    private long checkedAt = NEVER, searchedAt = NEVER, missedAt = NEVER;
     private Future<StationPlace> looking, searching;
 
     StationFinder(String host, int port, File file, StationCheck check, Network network, ExecutorService pool,
-                  LongSupplier clock, Consumer<StationPlace> moved) {
+                  LongSupplier clock, Consumer<StationPlace> moved, boolean roams) {
         this.host = host;
         this.port = port;
         this.file = file;
@@ -66,6 +71,7 @@ final class StationFinder {
         this.pool = pool;
         this.clock = clock;
         this.moved = moved;
+        this.roams = roams;
         LinkedHashSet<Integer> doors = new LinkedHashSet<>();
         doors.add(port);
         try {
@@ -84,6 +90,8 @@ final class StationFinder {
         Future<StationPlace> look;
         synchronized (this) {
             if (current != null && clock.getAsLong() - checkedAt < FRESH_MS) return current;
+            // Away from home with no way there: callers fail at once, as they would with no finder.
+            if (roams && clock.getAsLong() - missedAt < MISSED_MS) return null;
             if (looking == null) looking = pool.submit(this::lookOnce);
             look = looking;
         }
@@ -94,15 +102,24 @@ final class StationFinder {
     synchronized void lost() { checkedAt = NEVER; }
 
     /** This device is on another network, or back on one: everything may be tried again. */
-    synchronized void networkChanged() { checkedAt = NEVER; searchedAt = NEVER; }
+    synchronized void networkChanged() {
+        checkedAt = NEVER;
+        searchedAt = NEVER;
+        missedAt = NEVER;
+        if (roams) current = null;
+    }
 
     private StationPlace lookOnce() {
         StationPlace place = null;
         try {
-            place = look();
+            place = roams ? lookAway() : look();
             return place;
         } finally {
-            synchronized (this) { current = place; looking = null; }
+            synchronized (this) {
+                current = place;
+                looking = null;
+                if (place == null) missedAt = clock.getAsLong();
+            }
         }
     }
 
@@ -117,14 +134,7 @@ final class StationFinder {
         // The station is there but not answering, as during a restart. Stay with it.
         if (kept != null) return settle(kept.place, null);
         if (told != null) return settle(told.place, claims);
-        List<StationPlace> named = new ArrayList<>();
-        List<String> addresses = get(pool.submit((Callable<List<String>>) network::resolve), OUTSIDE_MS);
-        if (addresses != null) {
-            // An address at home is used before one outside.
-            for (String a : addresses) if (StationPlace.home(a)) named.add(new StationPlace(a, port));
-            for (String a : addresses) if (!StationPlace.home(a)) named.add(new StationPlace(a, port));
-        }
-        Found answered = best(named.size() > 4 ? named.subList(0, 4) : named, OUTSIDE_MS);
+        Found answered = byName(get(pool.submit((Callable<List<String>>) network::resolve), OUTSIDE_MS));
         if (answered != null) {
             // It works from outside, so nothing waits. The way home is looked for meanwhile.
             if (!answered.place.home()) search(HOMEWARD_MS);
@@ -132,6 +142,50 @@ final class StationFinder {
         }
         Future<StationPlace> last = search(SEARCH_MS);
         return last == null ? null : get(last, 20_000);
+    }
+
+    /**
+     * The same places for a device that leaves home. DNS is asked meanwhile, so another network
+     * costs no wait; a way that works from outside is kept while it does; and a stranger's network
+     * is never searched address by address.
+     */
+    private StationPlace lookAway() {
+        boolean local = network.local();
+        StationPlace now;
+        List<StationPlace> known = new ArrayList<>();
+        synchronized (this) {
+            now = current;
+            if (local && saved != null) for (int door : ports) known.add(new StationPlace(saved, door));
+        }
+        if (now != null && !now.home()) {
+            Found still = best(java.util.Collections.singletonList(now), OUTSIDE_MS);
+            if (still != null && still.ready) {
+                if (local) search(HOMEWARD_MS);
+                return settle(now, null);
+            }
+        }
+        Future<List<String>> names = pool.submit((Callable<List<String>>) network::resolve);
+        Found kept = best(known, CHECK_MS);
+        if (kept != null) return settle(kept.place, null);
+        Found answered = byName(get(names, OUTSIDE_MS));
+        if (answered != null) {
+            if (local && !answered.place.home()) search(HOMEWARD_MS);
+            return settle(answered.place, null);
+        }
+        if (!local) return null;
+        List<StationPlace> claims = network.announced();
+        Found told = best(claims, CHECK_MS);
+        return told == null ? null : settle(told.place, claims);
+    }
+
+    /** The best of the addresses DNS gave. One at home is used before one outside. */
+    private Found byName(List<String> addresses) {
+        List<StationPlace> named = new ArrayList<>();
+        if (addresses != null) {
+            for (String a : addresses) if (StationPlace.home(a)) named.add(new StationPlace(a, port));
+            for (String a : addresses) if (!StationPlace.home(a)) named.add(new StationPlace(a, port));
+        }
+        return best(named.size() > 4 ? named.subList(0, 4) : named, OUTSIDE_MS);
     }
 
     /** The search under way, a new one, or null when the last one is too recent. */
@@ -144,7 +198,7 @@ final class StationFinder {
                 List<StationPlace> claims = network.announced();
                 Found told = best(claims, CHECK_MS);
                 if (told != null) return settle(told.place, claims);
-                StationPlace found = anyNeighbour();
+                StationPlace found = roams ? null : anyNeighbour();
                 return found == null ? null : settle(found, null);
             } finally {
                 synchronized (this) { searching = null; }

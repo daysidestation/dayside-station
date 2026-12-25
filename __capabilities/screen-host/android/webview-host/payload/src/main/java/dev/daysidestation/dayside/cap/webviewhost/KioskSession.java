@@ -144,6 +144,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     final OwnerPages ownerPages;
     /** The page's way to the station, set before each load. */
     private final StationProxy stationProxy;
+    /** For a screen that moved to another address (webview.previousUrl). */
+    private final AddressMove addressMove;
 
     private final OwnerConfirm ownerConfirm;
 
@@ -155,6 +157,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         this.clock = clock;
         this.homePress = new HomePress(clock);
         this.stationProxy = new StationProxy(ui, this::note);
+        this.addressMove = new AddressMove(ui, this::note);
         this.ownerPages = new OwnerPages(core, ui, new OwnerPages.Pages() {
             @Override public void open(String url) { if (web != null) web.loadUrl(url); }
             @Override public void openIntended() { if (web != null && !errorPage) web.loadUrl(intendedUrl); }
@@ -311,6 +314,9 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     private boolean bool(String key) { return (Boolean) core.settings().get(key); }
 
     private String startUrl() { return str("webview.startUrl").trim(); }
+
+    /** The page to open for a URL: the same one, at this screen's new address if it moved. */
+    private String moved(String url) { return AddressMove.now(url, str("webview.previousUrl"), startUrl()); }
 
     /** A setting another capability declares, or "" when that capability is not in this build. */
     private String foreign(String key) {
@@ -1095,7 +1101,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         final long gen = loads.begin(url, System.currentTimeMillis(), loadId);
         CompletableFuture<LoadTracker.Result> waiter = loads.waiter(gen);
         // The way to the station is set before the page asks for it.
-        stationProxy.before(() -> { if (web != null && url.equals(intendedUrl)) ownerPages.open(url); });
+        stationProxy.before(() -> addressMove.before(activity, str("webview.previousUrl"), startUrl(),
+                () -> { if (web != null && url.equals(intendedUrl)) ownerPages.open(url); }));
         armDeadline(gen);
         return waiter;
     }
@@ -1809,7 +1816,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     JSONObject overlay(final OverlayRequest request) throws Exception {
         return MainThread.call(() -> {
             if (request.setsText) overlayText = request.text;
-            if (request.setsWeb) { overlayUrl = request.url; overlayGravity = request.gravity; }
+            if (request.setsWeb) { overlayUrl = moved(request.url); overlayGravity = request.gravity; }
             boolean textShown = renderText();
             boolean webShown = renderWeb();
             boolean missing = (request.setsText && !request.text.isEmpty() && !textShown)
@@ -1853,7 +1860,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     /** The same, for a link that did not carry the install key: the document it opens gets no capture. */
     @Override public String openFromOutside(final String url) { return open(url, true); }
 
-    private String open(final String url, final boolean fromOutside) {
+    private String open(final String asked, final boolean fromOutside) {
+        final String url = moved(asked);
         requireHttp(url);
         boolean attached = attached();
         pendingOpen.set(url, loads.newLoadId(), System.currentTimeMillis(), fromOutside);
@@ -1877,7 +1885,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         return true;
     }
 
-    LoadTracker.Result loadAndWait(final String url) throws Exception {
+    LoadTracker.Result loadAndWait(final String asked) throws Exception {
+        final String url = moved(asked);
         requireHttp(url);
         final String loadId = loads.newLoadId();
         if (!ensureAttached()) return new LoadTracker.Result(loadId, url, false, "no_kiosk_activity", System.currentTimeMillis(), 0);
@@ -1896,7 +1905,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
      * is read from lastLoad in GET /kiosk/status. With no kiosk Activity the load is
      * queued (the latest one wins) and the Activity is started; it loads when that attaches.
      */
-    String loadAccepted(final String url) {
+    String loadAccepted(final String asked) {
+        final String url = moved(asked);
         requireHttp(url);
         final String loadId = loads.newLoadId();
         if (!attached()) {
