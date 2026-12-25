@@ -133,6 +133,9 @@ export function createObservationService({ scaleGateway, observationStore: store
   const endPlacement = id => {
     const s = stateFor(id);
     if (!s.placement) return false;
+    // `rs:done` comes while the food is still on the pan, and the relay goes on
+    // reporting it. Until it is lifted, that weight is this food and no other.
+    s.filedGrams = s.placed ? read(id).grams : null;
     s.placed = false;
     s.placement.closedAt = new Date(now()).toISOString();
     persist(id);
@@ -184,10 +187,15 @@ export function createObservationService({ scaleGateway, observationStore: store
       recovering.delete(id);
       if (s.suppressUntilRemoved) { s.suppressUntilRemoved = false; persist(id); }
       if (s.placed) endPlacement(id);
+      if (s.filedGrams != null) { s.filedGrams = null; persist(id); }
       if (s.baseline !== grams) { s.baseline = grams; persist(id); }
       await queues.get(id); return;
     }
     if (s.suppressUntilRemoved) return;
+    if (s.filedGrams != null) {
+      if (Math.abs(grams - s.filedGrams) < (scaleConfig.dedupDeltaG ?? 5)) return;
+      s.filedGrams = null; // something else is on the pan now
+    }
     if (recovering.delete(id) && s.placed && Math.abs(grams - (read(id).grams || 0)) >= (scaleConfig.dedupDeltaG ?? 5)) {
       // We did not observe the load change while offline. Keep the old food,
       // start fresh evidence, and never lend its density/tare to an unknown load.

@@ -59,6 +59,21 @@ describe('durable provisional scale capture', () => {
     expect(await f.rows()).toHaveLength(1);
     f.service.dispose();
   });
+  it('does not take food for new food while it stays on the pan after Done, not even over a restart', async () => {
+    const f = await fixture();
+    await f.publish(250); f.service.setDensity('kitchen', 4); await f.service.settled();
+    const placements = () => new Set(f.observations.listByDate('alice', '2026-09-05').map(row => row.placementId)).size;
+    f.service.endPlacement('kitchen'); await f.service.commitNowFor('kitchen');
+    await f.publish(250); await f.publish(251);
+    expect(placements()).toBe(1);
+    f.service.dispose();
+    const restored = f.make(); await restored.ready; await f.publish(250); await restored.settled();
+    expect(placements()).toBe(1);
+    // Off the pan and on again is another helping, of whatever weight.
+    await f.publish(0); await f.publish(250); await restored.settled();
+    expect(placements()).toBe(2);
+    restored.dispose();
+  });
   it('does not resurrect an explicitly cleared placement on held frames or restart', async () => {
     const f = await fixture();
     await f.publish(458); f.service.setDensity('kitchen', 4); await f.service.settled();

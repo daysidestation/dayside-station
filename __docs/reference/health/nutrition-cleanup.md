@@ -36,6 +36,10 @@ tare updates that same identity. Removal closes a placement without discarding i
 All six weight/density/container arrival orders work. A new weighed placement does
 not inherit the previous one's density or tare. Explicit clear/delete is respected.
 
+`rs:done` closes a placement while the food is still on the pan. The service keeps that
+weight as `filedGrams`, also over a restart, and ignores readings of it until the pan is
+emptied or holds something else. Otherwise the next reading would be filed as new food.
+
 For example, yogurt (160 kcal), chia (14 g / 70 kcal), then 458 g at 140 kcal/100 g
 produce three ingredient entries totaling 871 kcal. The scale contributes 641 kcal
 provisionally; unknown container tare is explicit, never invented, and
