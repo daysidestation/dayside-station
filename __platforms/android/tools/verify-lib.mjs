@@ -296,6 +296,8 @@ export const EXPECTED_COMPONENTS = {
   // device-owner. The admin receiver keeps the class name it had under lockdown: Android
   // stores the device owner by that name, and the Portal is owner with it.
   'receiver dev.daysidestation.dayside.cap.lockdown.shell.DaysideAdminReceiver': { exported: true, permission: BIND_ADMIN },
+  // lockdown's empty screensaver: only the system binds a screensaver.
+  'service dev.daysidestation.dayside.cap.lockdown.shell.NoScreensaver': { exported: true, permission: 'android.permission.BIND_DREAM_SERVICE' },
   'service dev.daysidestation.dayside.cap.deviceowner.shell.DaysideOwnerService': { exported: true, permission: BIND_ADMIN },
   // Gives device ownership up. Only adb (the shell user) and the system hold DUMP.
   'receiver dev.daysidestation.dayside.cap.deviceowner.shell.ReleaseOwnerReceiver': { exported: true, permission: 'android.permission.DUMP' },

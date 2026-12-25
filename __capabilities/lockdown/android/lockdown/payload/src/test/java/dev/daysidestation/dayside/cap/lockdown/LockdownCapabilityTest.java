@@ -101,9 +101,32 @@ public class LockdownCapabilityTest {
         core.prepare(realDefaults);
         if (alias != null) cap.useHomeAliasForTest(alias);
         if (realPolicy != null) cap.useDevicePolicyForTest(realPolicy);
+        cap.useScreensaverStoreForTest(screensaver);
         for (java.util.Map.Entry<String, Object> e : realOverrides.entrySet()) core.settings().set(e.getKey(), e.getValue());
         cap.start();
         return surface;
+    }
+
+    // ── the screensaver ───────────────────────────────────────────────────────
+
+    private final ScreensaverGuardTest.FakeStore screensaver = ScreensaverGuardTest.afterReset();
+
+    @Test public void theScreensaverIsReplacedAtStartAndPutBackByTheWatcher() throws Exception {
+        realOverrides.put("lockdown.replaceScreensaver", true);
+        startForReal(new FakeContext(tmp.newFolder()), tmp.newFolder());
+        String ours = screensaver.values.get("screensaver_components");
+        assertTrue(ours, ours.endsWith("/" + ScreensaverGuard.NAME));
+        assertEquals("0", screensaver.values.get("screensaver_enabled"));
+        screensaver.values.put("screensaver_components", "com.example.photos/.Frame");
+        for (int i = 0; i < 5; i++) cap.tick(System.currentTimeMillis());
+        assertEquals(ours, screensaver.values.get("screensaver_components"));
+    }
+
+    @Test public void theScreensaverIsLeftAloneUnlessTheDeviceAsks() throws Exception {
+        startForReal(new FakeContext(tmp.newFolder()), tmp.newFolder());
+        assertEquals(0, screensaver.writes);
+        core.settings().set("lockdown.replaceScreensaver", true);
+        assertEquals("0", screensaver.values.get("screensaver_enabled"));
     }
 
     // ── the HOME alias ────────────────────────────────────────────────────────
@@ -232,6 +255,7 @@ public class LockdownCapabilityTest {
         assertEquals(Boolean.FALSE, core.settings().get("lockdown.ownerRestrictions"));
         assertEquals("", core.settings().get("lockdown.ownerHidePackages"));
         assertEquals(Boolean.FALSE, core.settings().get("lockdown.dismissControlCenter"));
+        assertEquals(Boolean.FALSE, core.settings().get("lockdown.replaceScreensaver"));
     }
 
     @Test public void registersItsRoutesAndServices() {

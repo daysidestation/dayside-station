@@ -11,6 +11,7 @@ import { advanceLock, judgeLock, lockPush, lockPushSent } from '#domains/devices
 const CHECK_EVERY_MS = 5 * 60_000;
 const READ_TIMEOUT_MS = 30_000;
 const PUSH_TIMEOUT_MS = 60_000;
+const RECHECK_WAIT_MS = 5_000;
 
 export class KioskLockWatch {
   #readDevices; #isKiosk; #gateway; #sendPush; #store; #scheduler; #clock; #logger;
@@ -54,6 +55,16 @@ export class KioskLockWatch {
   /** One round. Each kiosk is on its own, so a slow one holds up nobody. */
   async checkAll() {
     await Promise.all(this.#watched().map(([id, device]) => this.#check(id, device)));
+  }
+
+  /**
+   * Asks one kiosk again now, after somebody changed its lock, so Admin does not show the old answer until
+   * the next round. Waits a few seconds at most and never throws; a slower check finishes by itself.
+   */
+  async recheck(deviceId) {
+    const device = this.#cancel && this.#watched().find(([id]) => id === deviceId)?.[1];
+    if (!device) return;
+    await this.#scheduler.withDeadline(this.#check(deviceId, device), { milliseconds: RECHECK_WAIT_MS }).catch(() => {});
   }
 
   /** What Admin shows for a device, or null when it is no kiosk. */

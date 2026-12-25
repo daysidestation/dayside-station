@@ -75,6 +75,19 @@ describe('DeviceRemoteAdministrationService', () => {
     expect(result).not.toHaveProperty('actions');
   });
 
+  it('has the lock checked again after an action that changes it, and only then', async () => {
+    const recheckLock = vi.fn(async () => {});
+    const gateway = { executeAction: vi.fn(async () => ({ ok: true })) };
+    const withRecheck = new DeviceRemoteAdministrationService({ gateway, recheckLock, logger: {} });
+    await withRecheck.performAction('tablet', 'owner-resume');
+    await withRecheck.performAction('tablet', 'kiosk-unlock');
+    await withRecheck.performAction('tablet', 'screen-on');
+    expect(recheckLock.mock.calls).toEqual([['tablet'], ['tablet']]);
+    gateway.executeAction.mockRejectedValueOnce(new Error('down'));
+    await expect(withRecheck.performAction('tablet', 'kiosk-lock')).rejects.toThrow('down');
+    expect(recheckLock).toHaveBeenCalledTimes(2);
+  });
+
   it('home-lock takes no parameters', async () => {
     const gateway = buildGateway();
     const service = new DeviceRemoteAdministrationService({ gateway });

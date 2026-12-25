@@ -54,6 +54,26 @@ describe('kiosk lock watch', () => {
     expect(third.deps.sendPush).not.toHaveBeenCalled();
   });
 
+  it('asks one kiosk again on request, so Admin shows a change at once', async () => {
+    let answer = open;
+    const { watch, deps } = build({ devices: { hall: kiosk, den: kiosk }, read: async () => answer });
+    await settle();
+    expect(watch.describe('hall').state).toBe('not-locked');
+    answer = { answer: { locked: true, mode: 'owner', deviceOwner: true, watcher: 'running', lockTaskActive: true, kioskInForeground: true } };
+    await watch.recheck('hall');
+    expect(watch.describe('hall').state).toBe('locked');
+    expect(watch.describe('den').state).toBe('not-locked');
+    const asked = deps.gateway.readLockdown.mock.calls.length;
+    await watch.recheck('nobody');
+    expect(deps.gateway.readLockdown).toHaveBeenCalledTimes(asked);
+  });
+
+  it('asks nothing again outside production', async () => {
+    const { watch, deps } = build({ prod: false });
+    await watch.recheck('hall');
+    expect(deps.gateway.readLockdown).not.toHaveBeenCalled();
+  });
+
   it('sends a refused or failed push again', async () => {
     const answers = [async () => ({ ok: false }), async () => { throw new Error('down'); }, async () => ({ ok: true })];
     const { round, deps } = build({ push: () => answers.shift()() });

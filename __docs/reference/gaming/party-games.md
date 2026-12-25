@@ -388,14 +388,33 @@ hash. Only image formats are served from this namespace. Image URLs use
 root is distinct from the legacy Party Games sound/media directory.
 
 The corresponding rules use `rounds`, `timer_ms`, `clues_per_turn`,
-`turn_selection: seeded-rounds`, and `presentation.image_participants` for the
-household's image-player IDs. An optional `presentation.reader_participants`
-lists beginning readers: they draw only from clues in the `early-reader`
-category (short words a five-year-old can read, e.g. "Hop", "Eat a cake"), and
-those clues never reach the regular word pile. A participant may be in only one
-of the two lists. The image, early-reader and text pools are separate, so word
-turns cannot consume picture clues or early-reader words needed by young players.
-Remember to add `early-reader` to the content's `clue_filter.categories`.
+and `turn_selection: seeded-rounds`.
+
+**Clue levels.** Each person draws from one of three separate pools: `image`
+(picture clues), `reader` (clues in the `early-reader` category, short words a
+five-year-old can read, e.g. "Hop") or `text` (everything else). Word turns
+cannot use up the clues young players need. Remember to add `early-reader` to the
+content's `clue_filter.categories`; a game cannot start with a level its bank has
+no clues for.
+
+A person's level is a household setting, in `household/gaming/party-games/config.yml`:
+
+```yaml
+per_person:
+  clue_modes:
+    <person id>: image
+    <person id>: reader
+```
+
+It applies however the game is opened: from a menu, a show, a remote or its own
+screen. The lobby starts from it. A list item's `clue_modes` goes over it for that
+launch, and what the host picks in the lobby goes over both. Anyone not named gets
+`text`. An Agenda item names its own levels and does not read this setting. Team
+seats always get `text`.
+
+`presentation.image_participants` and `presentation.reader_participants` in
+`rules.yml` do nothing for a new game started from the lobby. They are read only
+to replay games from before the lobby sent levels. Do not use them.
 
 Completed casual Charades turns are recorded in
 `household/gaming/history/charades.yml`. New sessions consume the unused clues

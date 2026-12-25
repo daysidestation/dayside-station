@@ -15,14 +15,17 @@ public class LockdownShellContractTest {
                 .replaceAll("(?s)<!--.*?-->", "");
     }
 
-    @Test public void thisHalfDeclaresPermissionsAndNoComponent() throws Exception {
+    @Test public void thisHalfDeclaresPermissionsAndTheEmptyScreensaverOnly() throws Exception {
         String text = manifest();
         // The kiosk Activity is webview-host's and gets its HOME filter from the device
         // manifest; the admin receiver and owner service are device-owner's; the app's one
         // accessibility service is the accessibility capability's.
-        for (String tag : new String[] { "<activity", "<activity-alias", "<receiver", "<service", "<provider" }) {
+        for (String tag : new String[] { "<activity", "<activity-alias", "<receiver", "<provider" }) {
             assertFalse(tag, text.contains(tag));
         }
+        assertEquals("one service", text.indexOf("<service"), text.lastIndexOf("<service"));
+        assertTrue(text.contains("android:name=\"" + NoScreensaver.class.getName() + "\""));
+        assertTrue("only the system may bind it", text.contains("android:permission=\"android.permission.BIND_DREAM_SERVICE\""));
         for (String p : new String[] { "SYSTEM_ALERT_WINDOW", "QUERY_ALL_PACKAGES", "REQUEST_DELETE_PACKAGES" }) {
             assertTrue(p, text.contains("android.permission." + p));
         }

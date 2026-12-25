@@ -14,7 +14,7 @@ import { useBuzzers } from "../interaction/useBuzzers.js";
 import TitleCard from "../../../../../__capabilities/gaming/browser/platform/ui/TitleCard.jsx";
 import PartyGamesResults from "../ui/PartyGamesResults.jsx";
 import { EXPERIENCE_REGISTRY } from "./experienceRegistry.js";
-import { presentationFor, seatedParticipantIds, validPresentationModes } from "./itemParams.js";
+import { presentationFor, seatedParticipantIds, seededPresentationModes, validPresentationModes } from "./itemParams.js";
 import { declaredAudioChannels, experienceFor, historyPolicyOf, shellFor } from "./experienceShell.js";
 import "./PartyGamesApp.scss";
 import { useScopedRemoteControls } from "../../../../../__capabilities/screen-host/browser/input.mjs";
@@ -334,9 +334,9 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
     if (itemLaunch || sourceAttachment || flow.phase !== 'playing' || flow.sessionId) return;
     // An experience that presents per person gets a presentation covering exactly
     // the seated ids (the server rejects a missed seat or an extra id): the modes
-    // picked in the lobby, else the item's, else the experience's default.
+    // picked in the lobby, else the item's, else the household's, else the experience's default.
     const perPerson = shellFor(flow.experiences, { presenterId: flow.presenterId, game: flow.game }).perParticipantPresentation;
-    const presentation = perPerson ? presentationFor({ ...validPresentationModes(itemParams.current, perPerson), ...flow.seatPresentation }, seatedParticipantIds(flow.seats), perPerson) : null;
+    const presentation = perPerson ? presentationFor({ ...seededPresentationModes(flow.config, itemParams.current, perPerson), ...flow.seatPresentation }, seatedParticipantIds(flow.seats), perPerson) : null;
     const key = JSON.stringify([flow.definitionId, flow.seats, flow.hostMode, flow.setupProfile, launch.historyPolicy, presentation]);
     if (!creation.current || creation.current.key !== key) {
       creation.current = { key, promise: createSession({ definitionId: flow.definitionId, seats: flow.seats, hostMode: flow.hostMode, setupProfile: flow.setupProfile, historyPolicy: launch.historyPolicy, presentation, presentationField: perPerson?.setupField ?? null }) };
@@ -349,7 +349,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
       }
     }).catch(error => { if (!cancelled) { creation.current = null; dispatchFlow({ type:'BOOT_FAILED', error:error.message }); } });
     return () => { cancelled = true; };
-  }, [flow.phase, flow.sessionId, flow.definitionId, flow.seats, flow.seatPresentation, flow.experiences, flow.presenterId, flow.game, flow.hostMode, flow.setupProfile, launch.historyPolicy, logger]);
+  }, [flow.phase, flow.sessionId, flow.definitionId, flow.seats, flow.seatPresentation, flow.config, flow.experiences, flow.presenterId, flow.game, flow.hostMode, flow.setupProfile, launch.historyPolicy, logger]);
 
   useLayoutEffect(() => {
     if (!flow.definitionId || !['team-setup', 'buzzer-bind', 'playing', 'results'].includes(flow.phase)) return;
@@ -446,7 +446,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
           {(flow.setupProfile.host_modes || []).length > 0 && <fieldset className="party-games__host-mode"><legend>Host</legend>{flow.setupProfile.host_modes.map((mode) => <button key={mode} type="button" aria-pressed={flow.hostMode === mode} onClick={() => dispatchFlow({ type: 'SET_HOST_MODE', hostMode: mode })}>{mode.replace('-', ' ')}</button>)}</fieldset>}
           <TeamSetup selectAll={flow.competition === false} config={flow.config} anonymousTeams={flow.setupProfile.anonymous_teams} setupKind={flow.setupProfile.kind}
             presentation={shellFor(flow.experiences, { presenterId: flow.presenterId, game: flow.game }).perParticipantPresentation || null}
-            initialPresentation={validPresentationModes(itemParams.current, shellFor(flow.experiences, { presenterId: flow.presenterId, game: flow.game }).perParticipantPresentation)}
+            initialPresentation={seededPresentationModes(flow.config, itemParams.current, shellFor(flow.experiences, { presenterId: flow.presenterId, game: flow.game }).perParticipantPresentation)}
             onConfirm={(seats, choices = {}) => { logger.info('party-games.teams-confirmed', { count: seats.length, anonymous: Boolean(flow.setupProfile.anonymous_teams), presentationCount: Object.keys(choices.presentation || {}).length }); dispatchFlow({ type: 'PLAYERS_CONFIRMED', seats, presentation: choices.presentation || null }); }} />
         </div>
       )}

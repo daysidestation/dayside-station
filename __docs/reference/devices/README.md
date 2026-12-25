@@ -58,7 +58,7 @@ returns directly.
 | `position` | Playhead in seconds. |
 | `queue` | Queue items and playback order. |
 | `config` | Playback settings such as volume, repeat and shuffle. |
-| `meta` | Includes the session owner (`ownerId`) and update time (`updatedAt`). |
+| `meta` | Includes the session owner (`ownerId`) and update time (`updatedAt`). `background: true` marks sound with no queue owner, such as Art Mode's music: show it, but it cannot be moved, put back or restored. |
 
 ### From player to remote
 

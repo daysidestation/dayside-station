@@ -6,3 +6,7 @@ entry: dev.daysidestation.dayside.cap.debugtools.DebugToolsCapability
 permissions:
   - android.permission.READ_LOGS
   - android.permission.DUMP
+  # Also granted over ADB: battery and usage reads, and settings a shell would otherwise change.
+  - android.permission.PACKAGE_USAGE_STATS
+  - android.permission.BATTERY_STATS
+  - android.permission.CHANGE_CONFIGURATION

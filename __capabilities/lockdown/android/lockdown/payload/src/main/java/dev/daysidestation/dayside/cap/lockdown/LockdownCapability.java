@@ -107,6 +107,11 @@ public final class LockdownCapability implements Capability, LockdownControl {
     void useHomeIsKioskForTest(boolean kiosk) { home.homeIsKiosk = kiosk; }
     private volatile String factHomeAlias = HomeAlias.DISABLED;
     private volatile File stateFile, inputFile;
+    private volatile ScreensaverGuard screensaver;
+    private int screensaverRepairs;
+    /** Test seam: the JVM has no secure settings. */
+    private ScreensaverGuard.Store screensaverStoreForTest;
+    void useScreensaverStoreForTest(ScreensaverGuard.Store store) { screensaverStoreForTest = store; }
     private Timer timer;
 
     private long ticks, awaySinceMs;
@@ -211,6 +216,7 @@ public final class LockdownCapability implements Capability, LockdownControl {
         s.declare("lockdown.ownerRestrictions", Type.BOOLEAN, false);
         s.declare("lockdown.ownerHidePackages", Type.STRING, "");
         s.declare("lockdown.dismissControlCenter", Type.BOOLEAN, false);
+        s.declare("lockdown.replaceScreensaver", Type.BOOLEAN, false);
         s.onChange(key -> {
             if (!running || !key.startsWith("lockdown.")) return;
             // The window events the dismissal needs are asked for only while it is on.
@@ -218,6 +224,7 @@ public final class LockdownCapability implements Capability, LockdownControl {
             // Applied when it changes, not at the next payload start: turning lockdown off
             // in owner mode used to leave lock task and the disabled status bar in place.
             if ("lockdown.enabled".equals(key)) syncHomeKeys();
+            if ("lockdown.replaceScreensaver".equals(key)) replaceScreensaver();
             if (APPLIED_ON_CHANGE.contains(key)) {
                 note(key + " changed; applying locked=" + locked());
                 applyLocked(locked());
@@ -419,6 +426,9 @@ public final class LockdownCapability implements Capability, LockdownControl {
         String keyguard = owner.keyguardOff();
         if (keyguard != null) note("keyguard not disabled: " + keyguard);
         applyLocked(locked());
+        ScreensaverGuard.Store store = screensaverStoreForTest;
+        screensaver = new ScreensaverGuard(store != null ? store : ScreensaverGuard.secure(ctx), ownPackage);
+        replaceScreensaver();
 
         timer = new Timer("dayside-lockdown", true);
         // Fixed delay, not fixed rate: after a suspend a fixed-rate timer runs every tick it
@@ -565,6 +575,7 @@ public final class LockdownCapability implements Capability, LockdownControl {
         if (ticks % 5 == 0) {
             refreshFacts();
             observeHome();
+            replaceScreensaver();
             OwnerPolicy o = owner;
             if (locked && o != null && ownerMode()) {
                 enforceOwner();
@@ -712,6 +723,14 @@ public final class LockdownCapability implements Capability, LockdownControl {
             KioskSurface s = surface();
             if (s != null) s.homeKeyPressed();
         });
+    }
+
+    /** Unlocked too: a screensaver is never wanted on a kiosk, and an unlock may outlast a sleep. */
+    private void replaceScreensaver() {
+        ScreensaverGuard guard = screensaver;
+        if (guard == null || !enforced() || !bool("lockdown.replaceScreensaver")) return;
+        String done = guard.enforce();
+        if (done != null && RecallDecision.shouldNote(++screensaverRepairs)) note("screensaver: " + done);
     }
 
     /** The grant is the fragile part: put our service back when it is found unbound. */

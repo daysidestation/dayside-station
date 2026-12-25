@@ -2,11 +2,14 @@
 // queue/playlist via the existing /api/v1/queue endpoint, drives a hidden <audio>
 // element (autoplay → advance on ended → loop, skip on error), and exposes the
 // current track for the on-frame music plaque plus next()/prev() skip controls.
+// The song is reported as the device's session (useBackgroundSession), so Devices,
+// the phone and every other monitor see it.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { getChildLogger } from "../../../../../frontend/src/lib/logging/singleton.js";
 import { useEffectiveVolume } from "../../../../../frontend/src/lib/volume/ScreenVolumeContext.js";
 import { toTracks, advanceIndex, shuffleOrder, shuffleOrderAvoiding } from "../../../../../__capabilities/playback/browser/playlist.js";
+import { useBackgroundSession } from "../../../../../__capabilities/playback/browser/sessions.mjs";
 
 let _logger;
 const logger = () => (_logger ||= getChildLogger({ component: 'artmode-music' }));
@@ -86,7 +89,7 @@ export function useBackgroundMusic(audioRef, music) {
       if (!e || !tracks.length) return;
       const t = tracks[order[p]];
       e.src = t.mediaUrl;
-      setTrack({ title: t.title, artist: t.artist, id: t.id ?? null, occurrence: ++occurrence });
+      setTrack({ title: t.title, artist: t.artist, id: t.id ?? null, occurrence: ++occurrence, ...(t.thumbnail ? { thumbnail: t.thumbnail } : {}) });
       logger().debug?.('artmode.music.track', { title: t.title, artist: t.artist });
       safePlay(e);
     };
@@ -182,6 +185,8 @@ export function useBackgroundMusic(audioRef, music) {
   // effectiveVolume effect above, so changing it must not reload the playlist.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queue, shuffle, eligibilityProfile]);
+
+  useBackgroundSession(audioRef, track, { shuffle });
 
   return { track, next, prev, toggle, seek };
 }

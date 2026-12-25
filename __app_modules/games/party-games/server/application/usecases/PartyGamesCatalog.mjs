@@ -2,11 +2,21 @@
 const GAME_NAME_RE = /^[a-z][a-z0-9-]*$/;
 const userAvatarRef = (userId) => ({ kind: 'user-avatar', userId });
 
+const isMapping = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+/** `{ setting: { personId: value } }`, keeping only string values: which settings and values exist is each experience's business. */
+function perPersonSettings(raw) {
+  if (!isMapping(raw)) return {};
+  return Object.fromEntries(Object.entries(raw).filter(([, people]) => isMapping(people))
+    .map(([setting, people]) => [setting, Object.fromEntries(Object.entries(people).filter(([, value]) => typeof value === 'string'))]));
+}
+
 export function normalizePartyGamesSettings(raw = {}) {
   return {
     buzzers: raw.buzzers || [],
     presets: raw.team_presets || [],
     defaults: { timerSeconds: raw.defaults?.timer_seconds ?? 12, mute: raw.defaults?.mute ?? false },
+    perPerson: perPersonSettings(raw.per_person),
     sounds: { pack: raw.sounds?.pack || 'classic' },
     ai: {
       commentary: raw.ai?.commentary !== false,
@@ -139,6 +149,7 @@ export class PartyGamesCatalog {
       named_guests: namedGuests,
       team_presets: presets,
       defaults: { timer_seconds: settings.defaults.timerSeconds, mute: settings.defaults.mute },
+      per_person: settings.perPerson,
       sounds: { pack: settings.sounds.pack },
       ai: {
         commentary: settings.ai.commentary,

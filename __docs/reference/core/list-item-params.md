@@ -109,13 +109,11 @@ host that uses all of these; see [Agenda](../household/agenda.md).
 
 `__app_modules/games/party-games/browser/app/itemParams.js`:
 
-- `autostart` and `participants` become launch overrides. An explicit URL query
-  (`?autostart=`, `?participants=`) still wins.
-- `clue_modes` becomes `setup.charades_presentation`, covering every seated
-  participant (default `text`). It is sent only when at least one seated id has a
-  valid mode. Otherwise the `rules.yml` presentation applies, as it does for team seats.
-- A saved session resumes against the merged launch roster, so item participants
-  that differ from `rules.yml` do not discard the saved game on refresh.
+- `clue_modes` (`{person id: text|reader|image}`) sets where the lobby starts for
+  those people. It goes over the household's own levels; see
+  [Party Games](../gaming/party-games.md), "Clue levels". The host can still
+  change a level in the lobby.
+- `autostart` and `participants` are not read: players are picked in the lobby.
 - The editor (`browser/admin/CharadesItemParams.jsx`) shows people as photo pills
   built from the id (`/static/img/users/<id>`), with initials only when the image
   fails. People are added through one "Add person…" combobox, with "New guest…"

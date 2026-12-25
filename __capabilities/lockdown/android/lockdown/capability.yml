@@ -15,3 +15,7 @@ permissions:
   # POST /lockdown/owner/uninstall: from API 28 PackageInstaller.uninstall needs it; as
   # device owner the removal then needs no confirmation.
   - android.permission.REQUEST_DELETE_PACKAGES
+# Components another app can reach.
+exported:
+  # The empty screensaver: only the system reaches it, it is guarded by BIND_DREAM_SERVICE.
+  - dev.daysidestation.dayside.cap.lockdown.shell.NoScreensaver

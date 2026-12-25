@@ -705,7 +705,7 @@ export const deviceOperations = new Map([
   [android + 'tools/verify-build.mjs', {
     sha256: 'd1f0cbcec34603dc893cea0833fa13754c4b98082869fa5c71f4054e6c86827c',
     inputs: [
-      ['verify-lib.mjs', 'd0e5c512ae73bfec32bacf45dd9ebcdfd3003f663591060dfe267b63e7b9452f'],
+      ['verify-lib.mjs', 'ad5c6e42f30e9582b4176e3121d6d5c12da05d0cc8c615f2597b6294cb6fa73e'],
     ],
     sites: [
       [67, 'process', null, 'host', 'SDK aapt2 badging'],

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as itemParams from './itemParams.js';
-import { presentationFor, seatedParticipantIds, validPresentationModes } from './itemParams.js';
+import { presentationFor, seatedParticipantIds, seededPresentationModes, validPresentationModes } from './itemParams.js';
 import { EXPERIENCE_REGISTRY } from './experienceRegistry.js';
 
 const PER_PERSON = { itemParam: 'picks', modes: [{ id: 'mode-a' }, { id: 'mode-b' }, { id: 'mode-c' }], default: 'mode-a', schema: 'per-person-test/v1' };
@@ -27,6 +27,13 @@ describe('item params and lobby presentation', () => {
     // Another key, or an experience that presents nothing per person, seeds nothing.
     expect(validPresentationModes({ other: { 'learner-a': 'mode-b' } }, PER_PERSON)).toEqual({});
     expect(validPresentationModes({ picks: { 'learner-a': 'mode-b' } }, null)).toEqual({});
+  });
+  it('starts each person from the household\'s mode, which the launch can override', () => {
+    const config = { per_person: { picks: { 'learner-a': 'mode-b', 'learner-b': 'mode-c' }, other: { 'learner-a': 'mode-c' } } };
+    expect(seededPresentationModes(config, null, PER_PERSON)).toEqual({ 'learner-a': 'mode-b', 'learner-b': 'mode-c' });
+    expect(seededPresentationModes(config, { picks: { 'learner-a': 'mode-a' } }, PER_PERSON)).toEqual({ 'learner-a': 'mode-a', 'learner-b': 'mode-c' });
+    expect(seededPresentationModes({}, undefined, PER_PERSON)).toEqual({});
+    expect(seededPresentationModes(config, null, null)).toEqual({});
   });
   // Pins what the shell did before the key moved to the experience's declaration.
   it('the per-person presentations the experiences declare are unchanged', () => {
