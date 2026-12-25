@@ -49,6 +49,17 @@ describe('POST /api/v1/client-log', () => {
     expect(calls[0].meta.userAgent).toBe('dayside-test');
   });
 
+  it('files a paired screen under its own name, whatever the request says', async () => {
+    const calls = [];
+    const router = createClientLogRouter({ ingest: (payload) => calls.push(payload), logger: quiet });
+    const paired = express.Router().use((req, _res, next) => { req.screen = { id: 'den' }; next(); }, router);
+    await serve(paired, async (post) => {
+      const said = { ...tap(), context: { app: 'kiosk', device: 'fleet:attic' } };
+      expect((await post({ events: [said] }, { 'X-Dayside-Device': 'fleet:attic' })).status).toBe(202);
+    });
+    expect(calls[0].events[0].context).toMatchObject({ app: 'kiosk', device: 'fleet:den' });
+  });
+
   it('defaults the source to android and refuses a source that is not a slug', async () => {
     const calls = [];
     const router = createClientLogRouter({ ingest: (p) => calls.push(p), logger: quiet });
