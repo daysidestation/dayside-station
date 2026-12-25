@@ -12,6 +12,7 @@ vi.mock('@/lib/kioskBridge.js',async importOriginal=>({...await importOriginal()
 import { fetchSession } from "../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
 vi.mock("../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js", () => ({ fetchSession: vi.fn() }));
 import {fetchBoot,createSession} from "./sessionClient.js";
+import { activityPartyRuleModule } from '../../../../../__capabilities/gaming/portable/rulesets/activity-party/index.mjs';
 import { PARTY_GAMES_PARTICIPANT_KEY } from '../../portable/participantConsumer.mjs';
 vi.mock("./sessionClient.js",async original=>({...await original(),fetchBoot:vi.fn(),createSession:vi.fn()}));
 vi.mock('@/hooks/useWebSocket.js',()=>({useWebSocketStatus:()=>({connected:socket.connected}),useWebSocketSubscription:(_,fn)=>{socket.handler=fn;}}));
@@ -501,4 +502,38 @@ it('says no party games are set up when there are none', async()=>{
  fetchBoot.mockResolvedValue({config,sets:[]});
  render(<PartyGamesApp/>);
  expect(await screen.findByText('No party games are set up yet.')).toBeInTheDocument();
+});
+// Opened by name only, as a show or a remote does: no list item, so no params.
+it('deals each person their household clue level when the game is opened by name only', async()=>{
+ fetchBoot.mockResolvedValue({config:{...config,household_members:[...config.household_members,{id:'c',name:'Cara'}],per_person:{clue_modes:{a:'image',b:'reader'}}},sets});
+ render(<PartyGamesApp definitionId="charades:family" dismiss={()=>{}}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Start with 3 players'}));
+ await screen.findByRole('button',{name:'Complete session-one'});
+ const {seats,presentation,presentationField}=createSession.mock.calls[0][0];
+ expect(presentation.by_participant).toEqual({a:'image',b:'reader',c:'text'});
+ // The same setup, through the rules that deal the clues.
+ const pool=(kind,extra)=>Array.from({length:3},(_,i)=>({id:`${kind}-${i}`,activity:'charades',prompt:`${kind} ${i}`,...extra}));
+ const definition={id:'levels',version:1,activities:['charades'],challenge_selection:'seeded',rounds:1,timer_ms:60000,clues_per_turn:1,correct_points:1,competition:false,turn_selection:'seeded-rounds',
+  challenges:[...pool('text',{}),...pool('reader',{category:'early-reader'}),...pool('image',{decoder:{image:'/x.svg'}})]};
+ const people=seats.map(seat=>({id:seat.id,display_name:seat.name}));
+ const state=activityPartyRuleModule.createInitialState(definition,{participants:people,seats:people,seed:7,setup:{[presentationField]:presentation}});
+ const dealt=Object.fromEntries(state.turn_order.map((id,turn)=>[id,definition.challenges[state.challenge_order[turn]].id.split('-')[0]]));
+ expect(dealt).toEqual({a:'image',b:'reader',c:'text'});
+});
+it('shows the household levels in the lobby, where the host can still change them', async()=>{
+ fetchBoot.mockResolvedValue({config:{...config,per_person:{clue_modes:{a:'image',b:'reader'}}},sets});
+ render(<PartyGamesApp definitionId="charades:family" dismiss={()=>{}}/>);
+ expect(await screen.findByRole('button',{name:'Alice clues: Pictures'})).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Bob clues: Read to me'}));
+ fireEvent.click(screen.getByRole('button',{name:'Bob clues: Pictures'}));
+ fireEvent.click(screen.getByRole('button',{name:'Start with 2 players'}));
+ await screen.findByRole('button',{name:'Complete session-one'});
+ expect(createSession.mock.calls[0][0].presentation.by_participant).toEqual({a:'image',b:'text'});
+});
+it('lets a list item override the household level for one launch', async()=>{
+ fetchBoot.mockResolvedValue({config:{...config,per_person:{clue_modes:{a:'image',b:'reader'}}},sets});
+ render(<PartyGamesApp definitionId="charades:family" params={{clue_modes:{b:'image'}}} dismiss={()=>{}}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Start with 2 players'}));
+ await screen.findByRole('button',{name:'Complete session-one'});
+ expect(createSession.mock.calls[0][0].presentation.by_participant).toEqual({a:'image',b:'image'});
 });

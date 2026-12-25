@@ -21,6 +21,13 @@ export function validPresentationModes(params, presentation) {
   return Object.fromEntries(Object.entries(modes).filter(([, mode]) => typeof mode === 'string'));
 }
 
+// What the lobby starts from: the household's standing mode for each person
+// (`per_person.<itemParam>` in the Party Games settings), under whatever the
+// launch names. However a game is opened, a person keeps their mode.
+export function seededPresentationModes(config, params, presentation) {
+  return { ...validPresentationModes(config?.per_person, presentation), ...validPresentationModes(params, presentation) };
+}
+
 // The presentation override (the session setup's per-person shape, its schema
 // named by the experience's manifest) covering exactly `seatedIds`: each seat's mode when it is
 // one of the experience's `modes`, else its default. Every new session of an

@@ -57,6 +57,13 @@ describe('PartyGamesCatalog', () => {
     expect(config.ai).toEqual({ commentary: true, advisory_judgment: true, timeout_ms: 1500 });
   });
 
+  it('passes on the household\'s standing settings per person, dropping malformed ones', () => {
+    const per_person = { clue_modes: { learner2: 'image', parent1: 3 }, broken: ['image'], empty: null };
+    expect(makeService({ cfg: { ...HOUSEHOLD_CFG, per_person } }).getConfig().per_person).toEqual({ clue_modes: { learner2: 'image' } });
+    expect(makeService().getConfig().per_person).toEqual({});
+    expect(makeService({ cfg: { ...HOUSEHOLD_CFG, per_person: 'image' } }).getConfig().per_person).toEqual({});
+  });
+
   it('tolerates a missing environment profile', () => {
     expect(makeService({ cfg: null }).getConfig()).toMatchObject({ buzzers: [], team_presets: [], defaults: { timer_seconds: 12, mute: false } });
   });
