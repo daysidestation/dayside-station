@@ -426,7 +426,8 @@ describe('DeviceConsole', () => {
     renderConsole();
     await waitFor(() => expect(api.screenshot).toHaveBeenCalledTimes(1));
     const signal = api.screenshot.mock.calls[0][1].signal;
-    fireEvent.click(screen.getByRole('switch', { name: 'Every 5s' }));
+    // The first screenshot is asked for before the page is all there.
+    fireEvent.click(await screen.findByRole('switch', { name: 'Every 5s' }));
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     fireEvent(document, new Event('visibilitychange'));
     visibility.mockReturnValue('visible');
