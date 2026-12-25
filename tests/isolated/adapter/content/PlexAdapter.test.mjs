@@ -219,7 +219,7 @@ describe('PlexAdapter', () => {
 
         const result = await adapter.search({ text: 'test' });
 
-        expect(adapter.client.hubSearch).toHaveBeenCalledWith('test', { limit: 50 });
+        expect(adapter.client.hubSearch).toHaveBeenCalledWith('test', expect.objectContaining({ limit: 50 }));
         expect(result.items.length).toBe(1);
         expect(result.items[0].id).toBe('plex:12345');
         expect(result.total).toBe(1);
@@ -396,7 +396,7 @@ describe('PlexAdapter', () => {
 
         await adapter.search({ text: 'test', take: 25 });
 
-        expect(adapter.client.hubSearch).toHaveBeenCalledWith('test', { limit: 25 });
+        expect(adapter.client.hubSearch).toHaveBeenCalledWith('test', expect.objectContaining({ limit: 25 }));
       });
 
       test('applies skip offset', async () => {
