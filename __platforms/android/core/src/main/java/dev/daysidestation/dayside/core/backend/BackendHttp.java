@@ -16,6 +16,9 @@ import java.util.Map;
  * address, where it trusts the caller by network: no credential is sent, only the
  * device header. Redirects are not followed, so a request never leaves the URL it
  * was built for.
+ *
+ * While the household has this device marked lost nothing is sent (DeviceLost): a read fails
+ * as an unreachable home does, and an upload as one that was not sent, so it is kept.
  */
 public final class BackendHttp implements Http {
     public interface DeviceHeader { String value(); }
@@ -35,6 +38,7 @@ public final class BackendHttp implements Http {
     private final int connectMs;
     private final int uploadReadMs;
     private final int readMs;
+    private final boolean evenWhenLost;
 
     public BackendHttp(DeviceHeader device) { this(device, CONNECT_MS, UPLOAD_READ_MS); }
 
@@ -60,11 +64,19 @@ public final class BackendHttp implements Http {
     }
 
     BackendHttp(DeviceHeader device, int connectMs, int uploadReadMs, int readMs) {
+        this(device, connectMs, uploadReadMs, readMs, false);
+    }
+
+    private BackendHttp(DeviceHeader device, int connectMs, int uploadReadMs, int readMs, boolean evenWhenLost) {
+        this.evenWhenLost = evenWhenLost;
         this.device = device;
         this.connectMs = connectMs;
         this.uploadReadMs = uploadReadMs;
         this.readMs = readMs;
     }
+
+    /** This client, still asking while the device is marked lost: for the question whether it was found. */
+    public BackendHttp evenWhenLost() { return new BackendHttp(device, connectMs, uploadReadMs, readMs, true); }
 
     /**
      * What a failure before the end of the request body is: not sent. A connect timeout
@@ -145,6 +157,7 @@ public final class BackendHttp implements Http {
     }
 
     private HttpURLConnection open(String url, String method, int readMs) throws IOException {
+        if (!evenWhenLost) DeviceLost.check();
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setRequestMethod(method);
         c.setInstanceFollowRedirects(false);
@@ -208,7 +221,9 @@ public final class BackendHttp implements Http {
             for (Map.Entry<String, java.util.List<String>> h : c.getHeaderFields().entrySet()) {
                 if (h.getKey() != null && h.getValue() != null && !h.getValue().isEmpty()) headers.put(h.getKey(), h.getValue().get(0));
             }
-            return new Reply(status, new String(out.toByteArray(), StandardCharsets.UTF_8), headers);
+            String text = new String(out.toByteArray(), StandardCharsets.UTF_8);
+            if (DeviceLost.means(status, text)) DeviceLost.report();
+            return new Reply(status, text, headers);
         } finally {
             c.disconnect();
         }

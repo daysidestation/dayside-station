@@ -6392,7 +6392,7 @@ carries a tap target is not confirmed, and no producer sets one.
 
 ## Device trust: `biometric`
 
-Two Android Keystore keys prove what this phone, and the person holding it, agreed
+Three Android Keystore keys prove what this phone, and the person holding it, agreed
 to. The backend's side, the statement format and the owner's CLI are in
 `__docs/reference/device-trust/README.md`.
 
@@ -6400,8 +6400,9 @@ to. The backend's side, the statement format and the owner's CLI are in
 |---|---|---|
 | Device key | `dayside.device.v1` | Without the person: the push link's hello, low-tier presses, and (later) NFC taps |
 | Biometric key | `dayside.biometric.v1` | Only inside a Class 3 biometric prompt, one fingerprint per signature (no time window). A fingerprint added in Settings ends it |
+| Unlock key | `dayside.unlock.v1` | Only `admin:unlock`, one fingerprint or screen lock (PIN, pattern, password) per signature. Android 11 and up |
 
-Both are EC P-256 signing keys, StrongBox when the phone has it, else the TEE, each
+All are EC P-256 signing keys, StrongBox when the phone has it, else the TEE, each
 attested with a nonce from home. Private keys never leave the Keystore.
 
 **Enrollment.** At payload start the capability asks home (`GET
@@ -6410,7 +6411,8 @@ key and enrolls where home has none, revoked it, or the key was ended: a challen
 a new key attested with the nonce, then the public key and the attestation chain. A
 new key is `pending` until the owner confirms it; the owner gets a "Device key
 waiting" push. While a key waits the capability asks again every 30 minutes. The
-biometric key is enrolled only once a strong biometric is set up. What it knows (key
+biometric key is enrolled only once a strong biometric is set up, the unlock key once
+the phone has a screen lock. What it knows (key
 ids and home's last answer, no key material) is kept in
 `files/payloads/state/device-trust.json`.
 
@@ -6423,6 +6425,7 @@ capability). They build the statement with core's `ProofStatement`, naming the k
 |---|---|---|
 | `DEVICE` | Signs at once with the device key, no prompt | A device key home has not revoked or refused (pending is allowed: home decides) |
 | `STRONG` | Opens `ConfirmActivity` over the lock screen: the platform BiometricPrompt, Class 3 only, signing the statement inside its `CryptoObject` | An `active` biometric key; a request with no statement is a biometric check without a proof |
+| `UNLOCK` | The same prompt, which also takes the screen lock. Signs the context `admin:unlock` only, and no other strength signs that one ([ownership](../devices/ownership.md)) | An `active` unlock key and a screen lock |
 
 The answer is `CONFIRMED` (with the key id and the base64url DER signature),
 `CANCELLED` (dismissed, Cancel, two minutes without an answer), `FAILED` (lockout,
@@ -6438,7 +6441,7 @@ phone <keyId>`); until then strong confirmations answer `key_not_active`. The de
 key is not affected.
 
 `GET /biometric/status` (in process) answers `{device: {keyId, status, reason,
-unavailable}, biometric: {...}}`. Log lines: `BIOMETRIC` notes in `files/shell.log`
+unavailable}, biometric: {...}, unlock: {...}}`. Log lines: `BIOMETRIC` notes in `files/shell.log`
 (`device key <id> enrolled: waiting for the owner`, `... is active`, `... refused
 (400): <reason>`, `confirm <context>: CONFIRMED by <keyId>`), never a signature,
 nonce or token.

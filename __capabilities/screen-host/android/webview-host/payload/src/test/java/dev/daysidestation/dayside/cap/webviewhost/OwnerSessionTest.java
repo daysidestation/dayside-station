@@ -59,6 +59,12 @@ public class OwnerSessionTest {
         assertTrue(site.set.isEmpty());
     }
 
+    @Test public void onlyHomesOwnWordMeansLost() {
+        assertEquals(OwnerSession.Outcome.LOST, answering(new Http.Reply(403, "{\"code\":\"device_lost\"}")).signIn());
+        assertEquals(OwnerSession.Outcome.REFUSED, answering(new Http.Reply(403, "{\"code\":\"forbidden\"}")).signIn());
+        assertTrue(site.set.isEmpty());
+    }
+
     @Test public void aHouseholdDeviceNeverAsksAndNeverWaits() {
         site.owned = false;
         OwnerSession s = answering(new Http.Reply(200, "{}"));

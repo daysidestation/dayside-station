@@ -385,6 +385,8 @@ public final class WebViewHostCapability implements Capability {
         context = shellContext;
         session.start(shellContext);
         running = true;
+        lost = new LostApp(shellContext, session);
+        lost.start();
         core.events().subscribe(toPage);
         core.notes().subscribe(noteClock);
         startedAt = System.currentTimeMillis();
@@ -455,8 +457,12 @@ public final class WebViewHostCapability implements Capability {
     }
 
     /** May be called twice, and while start() is still running. Does not wait on the main thread. */
+    /** What the app does while the household has this device marked lost. */
+    private LostApp lost;
+
     @Override public void stop() {
         running = false;
+        if (lost != null) lost.stop();
         KioskRelaunchWatchdog dog = relaunch;
         if (dog != null) dog.stop();
         ScheduledExecutorService exec = relaunchExec;

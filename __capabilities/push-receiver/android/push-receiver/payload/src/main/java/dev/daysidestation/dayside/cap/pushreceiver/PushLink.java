@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.pushreceiver;
 
+import dev.daysidestation.dayside.core.backend.DeviceLost;
+
 import org.json.JSONObject;
 
 import java.util.function.Consumer;
@@ -9,7 +11,7 @@ import java.util.function.Supplier;
 /**
  * The phone's end of the push link: one socket to the backend's bus, a hello on open
  * and then every helloEverySec seconds (the hello says how often, so home knows when the
- * phone is gone), and the three frames home sends. A notification is shown first and
+ * phone is gone), and the frames home sends. A notification is shown first and
  * acked after; one that showed nothing is not acked, so home's fallback shows it. A
  * closed socket is opened again after a backoff that doubles from 2 s to at most 5 min,
  * with jitter so a house full of devices does not reconnect at once.
@@ -243,6 +245,10 @@ final class PushLink {
                 return;
             case WireFormat.DISMISS:
                 try { renderer.dismiss(in.key); } catch (RuntimeException ignored) { }
+                return;
+            case WireFormat.REFUSED:
+                log.accept("hello refused: " + (DeviceLost.CODE.equals(in.key) ? in.key : "other"));
+                if (DeviceLost.CODE.equals(in.key)) DeviceLost.report();
                 return;
             case WireFormat.CHALLENGE:
                 if (prover == null || !open) return;

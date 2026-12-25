@@ -148,6 +148,8 @@ public final class CoreRuntime implements CoreContext {
     public void start(JSONObject defaults) {
         prepare(defaults);
         if (shell.context() != null) {
+            dev.daysidestation.dayside.core.backend.DeviceLost.open(
+                    dev.daysidestation.dayside.api.PayloadState.dir(shell.payloadDir()));
             CoreServices d = new CoreServices(this, config);
             device = d;
             final UpdateFlow.Device updateDevice = d.updateDevice();

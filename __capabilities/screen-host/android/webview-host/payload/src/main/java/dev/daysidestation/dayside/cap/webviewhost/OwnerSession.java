@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.webviewhost;
 
+import dev.daysidestation.dayside.core.backend.DeviceLost;
 import dev.daysidestation.dayside.core.backend.Http;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,7 +30,9 @@ final class OwnerSession {
         void setCookie(String cookie);
     }
 
-    enum Outcome { NOT_OWNED, KEPT, SIGNED_IN, REFUSED, UNREACHABLE }
+    enum Outcome { NOT_OWNED, KEPT, SIGNED_IN, REFUSED, UNREACHABLE,
+        /** The household marked this device lost (DeviceLost). */
+        LOST }
 
     private final Site site;
     private final Http http;
@@ -59,6 +62,7 @@ final class OwnerSession {
             String held = site.cookies();
             if (holdsCookie(held)) headers.put("Cookie", held);
             Http.Reply reply = http.postJson(origin + PATH, "{}", headers);
+            if (DeviceLost.means(reply.status, reply.body)) return Outcome.LOST;
             if (!reply.ok()) return Outcome.REFUSED;
             String cookie = reply.header("Set-Cookie");
             if (cookie == null || !cookie.startsWith(COOKIE + "=")) return Outcome.KEPT;
