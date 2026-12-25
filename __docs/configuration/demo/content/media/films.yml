@@ -1,6 +1,6 @@
-# Slow films made of drifting color, for a TV with nothing else to show. The app's "Carry on"
+# Slow films of cut paper landscapes, for a TV with nothing else to show. The app's "Carry on"
 # leaves out anything under five minutes, so each is longer than that.
-# picture: which drawing it is: tide, meadow or moonrise.
+# picture: which drawing it is (tools/config/demo/filmScenes.mjs): tide, meadow or moonrise.
 
 - title: Evening Tide
   file: video/slow-films/Evening Tide.mp4

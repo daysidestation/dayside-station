@@ -253,6 +253,7 @@ androidComponents {
 
 dependencies {
     implementation project(':shell-api')
+    implementation project(':shell-kit')
     // The shell ships NanoHTTPD; payloads link against this copy.
     implementation 'org.nanohttpd:nanohttpd-websocket:2.3.1'
     catalog.devices().each { d ->

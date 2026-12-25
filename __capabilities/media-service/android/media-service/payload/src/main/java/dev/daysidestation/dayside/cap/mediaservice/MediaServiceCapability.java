@@ -392,7 +392,8 @@ public final class MediaServiceCapability implements Capability {
         Thread t = new Thread(() -> {
             JSONArray one = new JSONArray().put(event);
             for (int attempt = 0; attempt < 20; attempt++) {
-                if (dev.daysidestation.dayside.core.backend.TelemetryRelay.send(backend, http, one)) return;
+                if (dev.daysidestation.dayside.core.backend.TelemetryRelay.send(backend, http,
+                        dev.daysidestation.dayside.core.backend.Backend.phoneCredential(core), one)) return;
                 try { Thread.sleep(30_000); } catch (InterruptedException stopped) { return; }
             }
         }, "dayside-identity");

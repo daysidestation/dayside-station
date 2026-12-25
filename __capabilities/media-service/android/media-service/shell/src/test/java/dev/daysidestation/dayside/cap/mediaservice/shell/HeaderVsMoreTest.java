@@ -60,9 +60,12 @@ public class HeaderVsMoreTest {
         // Volume rows: ⋮ only (the D-pad face's − 🔊 + pill is the remote's own face, shown only with the pad up).
         assertEquals("volume rows", 2, count(src, "() -> volumeTapped(null, "));
         assertTrue(body(src, "private void openMore()").contains("() -> volumeTapped(null, true)"));
-        // One long press on Now playing, the owner's call (2026-12-15): hold Next to stop after this. No other.
-        assertEquals("only Next is held", 1, count(src, "setOnLongClickListener"));
+        // Two things are held on Now playing, the owner's calls: Next to stop after this (2026-12-15), and
+        // either volume button for the screen's Sound sheet (2026-12-17). No other.
+        assertEquals("only Next and the volume pair are held", 3, count(src, "setOnLongClickListener"));
         assertTrue(src.contains("next.setOnLongClickListener(v -> nextHeld());"));
+        for (String button : new String[] { "volumeDownButton", "volumeUpButton" })
+            assertTrue(src.contains(button + ".setOnLongClickListener(this::volumeHeld);"));
     }
 
     /** The device list: the same picker and order as Move, the device in view checked. */

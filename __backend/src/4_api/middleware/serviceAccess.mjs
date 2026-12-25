@@ -40,6 +40,8 @@ export function serviceAccess({ registry, scopedAuth, installationHousehold, fac
         return latest?.id === service.id && latest.credentialId === service.credentialId && latest.version === service.version
           && scopedAuth.routes.enabledFor(req) ? latest.calls : [];
       } });
+    // Its list is what it may do. A handler that finds this would look for grants, and it has none.
+    req.verifyWorkload = undefined;
     admitScopedApplication(req, resolveRouteApp(req.path, appRoutes));
     return next();
   });

@@ -173,13 +173,13 @@ describe('SingalongAdapter', () => {
       expect(list.metadata?.textKind).toBeUndefined();
     });
 
-    it('leaves a Primary song unmarked', async () => {
+    it('marks a song of any other songbook too, because its verses are sung along to', async () => {
       loadYamlByPrefix.mockReturnValue({ title: 'I Am a Child of God', verses: [] });
       loadContainedYaml.mockReturnValue(null);
       findMediaFileByPrefix.mockReturnValue(null);
 
       const item = await adapter.getItem('primary/2');
-      expect('textKind' in item.metadata).toBe(false);
+      expect(item.metadata.textKind).toBe('hymn');
     });
   });
 

@@ -392,6 +392,20 @@ describe('FileAdapter', () => {
       warnSpy.mockRestore();
     });
 
+    test('uses the cover of its folder when the file carries none, and the picture inside it first', async () => {
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'album-'));
+      try {
+        fs.mkdirSync(path.join(folder, 'audio/album'), { recursive: true });
+        for (const name of ['song.mp3', 'cover.jpg', 'folder.png', 'show.svg']) fs.writeFileSync(path.join(folder, 'audio/album', name), name);
+        const adapter = new FileAdapter({ mediaBasePath: folder });
+        adapter._parseFile = vi.fn().mockResolvedValue({ common: {} });
+        const cover = await adapter.getCoverArt('audio/album/song.mp3');
+        expect([cover.mimeType, cover.buffer.toString()]).toEqual(['image/jpeg', 'cover.jpg']);
+        adapter._parseFile.mockResolvedValue({ common: { picture: [{ format: 'image/png', data: Buffer.from('inside') }] } });
+        expect((await adapter.getCoverArt('audio/album/song.mp3')).buffer.toString()).toBe('inside');
+      } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+    });
+
     test('should return null for unresolvable path', async () => {
       const adapter = new FileAdapter({ mediaBasePath: fixturesPath });
 

@@ -6758,7 +6758,7 @@ operations:
   access: protected
   registeredDispatch: {"owner": "client-log", "kind": "command", "effectTarget": "client-log.write"}
   http:
-    description: "Add log events from a household app to the server log."
+    description: "Add log events from a household app to the server log. A household device sends its own token with its fleet ID in place of a service key."
     security: [{"service": []}]
     parameters: [{"name": "X-Dayside-Device", "in": "header", "required": false, "description": "Name of the sending device, kept with each event.", "schema": {"type": "string", "pattern": "^[A-Za-z0-9:._-]{1,80}$"}, "example": "sample-phone"}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"events": {"type": "array", "maxItems": 200, "items": {"type": "object", "properties": {"event": {"type": "string", "minLength": 1}, "level": {"type": "string"}, "ts": {"anyOf": [{"type": "string"}, {"type": "number"}]}, "data": {"type": "object"}, "context": {"type": "object"}}, "required": ["event"], "additionalProperties": true}}, "source": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"}}, "required": ["events"]}, "examples": {"sample": {"value": {"source": "android", "events": [{"event": "app.started", "level": "info", "data": {"version": "1.0"}}]}}}}}}

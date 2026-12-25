@@ -139,6 +139,7 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     return Object.create(req, {
       url: own(req.originalUrl.replace(/^\/api\/v1(?=\/|$)/, '') || '/'), headers: own({ ...req.headers }), params: own(params),
       authIdentity: own(identity ?? undefined), householdId: own(req.householdId ?? primary),
+      verifyWorkload: own(undefined),
       user: own(identity ? { ...req.user, sub: identity.membership.personId, accountId: identity.actor.id, hid: primary, sid: identity.session.id,
         roles: identity.membership.roles } : undefined),
       screen: own(undefined), personal: own(undefined), personalAdmission: own(undefined), roomAdmission: own(undefined), accessData: own(undefined),
@@ -217,7 +218,12 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     }
     if (!rule) return row.surfaceId === 'unattributed-http' ? { ...about, effect: 'refuse', reason: 'no_rule_for_route' } : { ...about, effect: 'allow' };
     // These carry a proof of their own, which only their handler can check.
-    if (rule.nativeContract || rule.deviceBinding === 'embedded') return { ...about, effect: 'unchecked' };
+    if (rule.nativeContract || rule.deviceBinding === 'embedded' || rule.deviceBinding === 'provider') return { ...about, effect: 'unchecked' };
+    // The handler checks the phone's own token or signature. It has answered, so what the
+    // phone showed was right. An inbox request with no token is let in only until enforcement.
+    if (rule.deviceBinding === 'notification' || (rule.deviceBinding === 'phone' && /^Bearer \S+$/i.test(req.get('Authorization') ?? ''))) {
+      copy.verifyWorkload = async () => null;
+    }
     const refused = await refusalFor(rule, copy);
     if (!refused) return { ...about, effect: 'allow' };
     const reason = refused >= 500 ? 'rules_unavailable'
@@ -230,8 +236,15 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
   };
 }
 
-const appOf = req => {
-  try { return new URL(req.get('Referer')).pathname.split('/')[1] || 'home'; } catch { return null; }
+// The page that asked. A program has no page, so it gets the kind of program it is:
+// a phone's media player and the speaker hub both send no device name with a stream.
+const programs = [['program:android', /Dalvik\/|ExoPlayer|AndroidXMedia3|okhttp/i], ['program:player', /mpv|libmpv|Lavf|VLC/i],
+  ['program:script', /^(?:curl|Wget|python|node|undici|axios)/i], ['browser', /^Mozilla\//]];
+export const appOf = req => {
+  try { return new URL(req.get('Referer')).pathname.split('/')[1] || 'home'; } catch {
+    const agent = req.get('User-Agent') ?? '';
+    return programs.find(([, pattern]) => pattern.test(agent))?.[0] ?? null;
+  }
 };
 
 /** Reads service keys and can change none. */
