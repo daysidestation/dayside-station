@@ -399,7 +399,7 @@ Priority rule: a fullscreen overlay with `priority: 'high'` (like Piano from MID
 | `display:shader` | Cycles the screen-dimming overlay through fixed levels |
 | `display:sleep` | Full-blackout toggle with wake-on-keypress / wake-on-click |
 | `display:overlay` | Shows a registered widget by name as a fullscreen overlay |
-| `display:content` | Mounts an ad-hoc scene (e.g. an `art:<preset>` ArtMode slideshow) fullscreen |
+| `display:content` | Mounts an ad-hoc scene (e.g. an `art:<preset>` ArtMode slideshow) fullscreen. With `stay` it becomes the picture under everything (see "A picture that stays") |
 | `pip:doorbell` / `pip:promote` / `pip:dismiss` | Picture-in-picture controls |
 | `escape` | Defers to a registered escape interceptor (e.g. MenuStack pops its own stack), then dismisses PIP, then walks a configurable escape chain or dismisses the overlay |
 | `home` | Back, level by level, until the screen is at its root view, in one press (see "Home" below) |
@@ -408,6 +408,21 @@ A `media:queue-op` `play-now` or a `media:playback` `pause` that carries a move 
 the move layer first ("Move in progress" below).
 
 The handler receives the screen's `inputType`; ad-hoc scenes use it to decide raw-key defaults (remotes get the full interactive surface, macro-keypad screens default it off to avoid companion-key double-triggers). Hardware Back (popstate) is bridged through the menu-navigation context so a "dumb" fullscreen scene above the menu is dismissed by Back before the hidden menu stack is popped.
+
+### A picture that stays
+
+`display:content` with `stay` hangs its scene in a layer below the overlays and above the screen's own content:
+
+- `stay: 'show'` puts it up now, closing whatever is over it. A second one crossfades with the first.
+- `stay: 'under'` changes it without touching what plays above it.
+- `silent: true` leaves out the preset's music.
+
+A film, a game or a menu opens above it, and closing that uncovers it: the screen's menu never shows between two items,
+and no message from the server is needed. While covered, its music is off. A remote `home` command takes it away and
+shows the screen's own root view, and so does Back or Escape pressed on the picture itself. It survives a reload
+(`sessionStorage`) and expires after 12 hours.
+
+`screen.presence` names the open app in `scene.app`: `{ id, sessionId?, title? }`, with a session when a game shares one.
 
 ### WebSocket Subscriptions
 

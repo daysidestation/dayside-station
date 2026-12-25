@@ -21,6 +21,12 @@ describe('WebSocketContentAdapter display intent', () => {
     expect(env.params.contentId).toBe('art:classical-evening');
   });
 
+  it('says that the picture stays, and that this room has no sound', async () => {
+    const { adapter, broadcast } = make();
+    await adapter.load('/screen/office', { display: 'art:x', stay: 'show', silent: true });
+    expect(broadcast.mock.calls[0][1].params).toEqual({ contentId: 'art:x', stay: 'show', silent: true });
+  });
+
   it('still broadcasts a queue envelope for media content (unchanged)', async () => {
     const { adapter, broadcast } = make();
     const r = await adapter.load('/screen/office', { queue: 'plex:1' });

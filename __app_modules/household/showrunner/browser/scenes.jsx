@@ -1,7 +1,8 @@
+import { useNavigate } from 'react-router-dom';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   IconArrowBackUp, IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconChevronUp, IconDeviceGamepad2, IconMinus, IconMovie,
-  IconMusic, IconPhoto, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlus, IconSearch,
+  IconMusic, IconPhoto, IconMicrophone2, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlus, IconSearch,
 } from '@tabler/icons-react';
 import ProfileAvatar from '@/lib/identity/ProfileAvatar.jsx';
 import { normalizeImageUrl } from '@/lib/api.mjs';
@@ -178,7 +179,8 @@ function Ambient({ scene, live, taps, enabled, show }) {
         onPress={() => show.fire(scene.id, look.id)} />
       {(failed(state) || look.why) && <Reason>{failed(state) || look.why}</Reason>}
     </section>}
-    <PausePlay {...{ scene, room, taps, enabled, show }} what=" music" />
+    {room && (scene.music === false ? <p className="sr-aside">This scene has no music.</p>
+      : <PausePlay {...{ scene, room, taps, enabled, show }} what=" music" />)}
     {typeof room?.volume === 'number' && <Volume {...{ scene, room, taps, enabled, show }} />}
   </div>;
 }
@@ -190,6 +192,16 @@ const PAD = [
 
 function Game({ scene, live, taps, enabled, show }) {
   const start = scene.triggers[0];
+  const navigate = useNavigate();
+  // The phone that started the game goes to its host controls as soon as there are any. Once: back from there, it stays here.
+  const startedHere = useRef(false);
+  const sessionId = live.rooms?.[scene.room]?.now?.sceneId === scene.id ? live.rooms[scene.room].game?.sessionId : null;
+  const host = sessionId ? `/party-games/host/${encodeURIComponent(sessionId)}?back=show` : null;
+  useEffect(() => {
+    if (!host || !startedHere.current || !enabled) return;
+    startedHere.current = false;
+    navigate(host);
+  }, [host, enabled, navigate]);
   if (!start) return null;
   const state = triggerState({ live, taps, sceneId: scene.id, triggerId: start.id });
   const now = live.rooms?.[scene.room]?.now;
@@ -200,11 +212,12 @@ function Game({ scene, live, taps, enabled, show }) {
     {start.image ? <Picture src={start.image} icon={IconDeviceGamepad2} className="sr-game__picture" size={56} /> : <IconDeviceGamepad2 size={88} stroke={1.25} aria-hidden="true" />}
     <h2>{start.title || scene.title}</h2>
     <ActionButton className="sr-button--big" label="Start game" icon={IconPlayerPlayFilled} state={state} primary={enabled}
-      disabled={!enabled || Boolean(start.problem)} onPress={() => show.fire(scene.id, start.id)} />
+      disabled={!enabled || Boolean(start.problem)} onPress={() => { startedHere.current = true; void show.fire(scene.id, start.id); }} />
     {reason && <Reason>{reason}</Reason>}
   </div>;
   return <div className="sr-game" data-no-swipe>
     <h2>{start.title || scene.title}</h2>
+    {host && <Button bare className="sr-button sr-button--primary sr-button--big" disabled={!enabled} onClick={() => navigate(host)}><IconMicrophone2 size={22} aria-hidden="true" />Host controls</Button>}
     <div className="sr-pad" role="group" aria-label="Remote control">
       {PAD.map(([action, label, Icon]) => {
         const sending = taps[controlKey(scene.id, action)]?.status === 'sending';

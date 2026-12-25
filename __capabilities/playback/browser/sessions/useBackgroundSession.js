@@ -30,9 +30,12 @@ function itemOf(track, el) {
 /**
  * @param {{current: HTMLMediaElement|null}} mediaRef the element that makes the sound
  * @param {{id: string, title?: string, artist?: string, thumbnail?: string}|null} track what it is playing
- * @param {{shuffle?: boolean}} [opts]
+ * @param {{shuffle?: boolean, getSound?: () => object|null}} [opts] getSound: what a move takes from here
+ *   (`meta.sound`, shared/contracts/media/soundMove.mjs); leave it out when a remote Stop does not end this sound
  */
-export function useBackgroundSession(mediaRef, track, { shuffle = false } = {}) {
+export function useBackgroundSession(mediaRef, track, { shuffle = false, getSound = null } = {}) {
+  const soundRef = useRef(getSound);
+  soundRef.current = getSound;
   const trackRef = useRef(track);
   trackRef.current = track;
   const listenersRef = useRef(new Set());
@@ -47,6 +50,7 @@ export function useBackgroundSession(mediaRef, track, { shuffle = false } = {}) 
     EVENTS.forEach((event) => el.addEventListener(event, notify));
     const unregister = getPlayerSessionRegistry().registerPlayerSession({
       background: true,
+      getSound: () => soundRef.current?.() ?? null,
       player: {
         getState: () => stateOf(el),
         getPosition: () => el.currentTime,

@@ -92,6 +92,22 @@ describe('a show file', () => {
     expect(scene(parse(raw(), { ...resolved(), looks: { 'art:dinner': { state: 'missing' } } }), 'dinner').look).toBeNull();
   });
 
+  it('puts an ambient scene in several rooms, one with the sound, and a game in one TV only', () => {
+    const file = raw();
+    Object.assign(file.scenes[2], { room: undefined, rooms: ['piano', 'hall'], sound: 'hall' });
+    file.scenes[3].rooms = ['hall', 'piano'];
+    const plan = parse(file);
+    expect(scene(plan, 'dinner')).toMatchObject({ state: 'ready', room: 'hall', rooms: ['piano', 'hall'], roomChoices: ['piano', 'hall'] });
+    expect(scene(plan, 'games')).toMatchObject({ state: 'broken', roomChoices: ['hall'] });
+    delete file.scenes[2].sound;
+    expect(scene(parse(file), 'dinner').room).toBe('piano');
+    file.scenes[2].sound = 'attic';
+    expect(parse(file).problems).toContainEqual(expect.objectContaining({ scene: 'dinner', message: expect.stringContaining('attic') }));
+    const moved = parse(file, resolved(), { chosen: { dinner: ['hall'] } });
+    expect(scene(moved, 'dinner')).toMatchObject({ room: 'hall', rooms: ['hall'] });
+    expect(moved.problems.filter((p) => p.scene === 'dinner')).toEqual([]);
+  });
+
   it('says so when a board is empty', () => {
     expect(parse(raw(), { ...resolved(), boards: { 'plex:1': { state: 'found', items: [] } } }).problems)
       .toEqual([{ scene: 'songs', trigger: null, message: 'No songs were found.' }]);

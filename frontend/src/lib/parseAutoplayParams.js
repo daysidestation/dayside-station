@@ -1,5 +1,6 @@
 import { normalizePlaybackQuality, PLAYBACK_QUALITY_KEYS } from '../../../shared/contracts/media/playbackQuality.mjs';
 import { decodeItemAction } from '../../../shared/contracts/media/item-action.mjs';
+import { isDisplayStay } from '../../../shared/contracts/media/commands.mjs';
 import { SHARE_PARAMS } from '../../../shared/contracts/media/shareRef.mjs';
 
 /**
@@ -56,7 +57,7 @@ const CONFIG_KEYS = [
 // ?scanned_at=... became contentId 'scanned_at:...' → 404 → stuck Loading).
 const PASSTHROUGH_KEYS = new Set([
   'op', 'endBehavior', 'endDeviceId', 'endLocation',
-  'scanned_at', 'note', 'dispatchId', 'token', 'itemAction',
+  'scanned_at', 'note', 'dispatchId', 'stay', 'silent', 'token', 'itemAction',
   // Show briefly is a command, never page content (WakeAndLoad delivers it by envelope).
   'brief', 'briefSeconds', 'title',
   // Start-seek (player-support/reviewParams.js reads these from the URL directly).
@@ -198,6 +199,8 @@ export function parseAutoplayParams(searchString, supportedActions) {
     if (supportedActions.includes(key) && ACTION_MAPPINGS[key]) {
       const action = ACTION_MAPPINGS[key](value, config);
       if (key === 'display' && queryEntries.dispatchId) action.display.commandId = queryEntries.dispatchId;
+      // A picture that stays under whatever opens (the display command's `stay`).
+      if (key === 'display' && isDisplayStay(queryEntries.stay)) Object.assign(action.display, { stay: queryEntries.stay, ...(queryEntries.silent ? { silent: true } : {}) });
       return action;
     }
   }

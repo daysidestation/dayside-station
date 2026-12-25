@@ -5,7 +5,8 @@ import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 // __backend/src/4_api/middleware/serviceAccess.mjs
 
 const requests = new WeakMap();
-const bearer = req => /^Bearer (dlsc1~\S+)$/i.exec(req.get('Authorization') ?? '')?.[1] ?? null;
+// Read from the headers, because a live connection's request has no Express helpers.
+const bearer = req => /^Bearer (dlsc1~\S+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? null;
 
 /** The verified background service behind a request, with the listed calls it may be. */
 export async function readService({ registry, householdId, facts, path = req => req.path }, req) {

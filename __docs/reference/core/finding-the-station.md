@@ -16,6 +16,13 @@ The first place where the station answers is used. It is checked again after a m
 If only an address outside the home works, it is used without waiting, and the way home is looked for every ten minutes.
 Only home addresses are remembered. If nothing is found, the device keeps trying, with a full search at most once a minute.
 
+A phone or tablet that leaves home sets `station.roams: true` as well, which changes the order:
+
+- Step 4 never runs, so a stranger's network is not searched. On mobile data only DNS is asked.
+- DNS is asked at the same time as the saved address, before the announcement, so another network costs little waiting.
+- A way that works from outside is kept while it works. On Wi-Fi the way home is still looked for every ten minutes.
+- If nothing answers, requests fail at once for ten seconds, or until the network changes.
+
 ## What counts as the station
 
 Anything on the network can claim to be the station, so an address is only a hint until it passes both checks:
@@ -71,7 +78,7 @@ It covers a stopped proxy. Nothing covers a stopped server.
 |---|---|
 | Linux screen | Built into [the terminal](../../../__platforms/linux/terminal/README.md). The browser reaches the station through a small carrier on the same machine, which connects to the station only and cannot read what it carries |
 | Linux background program | Node loads [lookup.mjs](../../../__platforms/linux/terminal/lookup.mjs) first; the program needs no change. The sensor bridge uses it |
-| Android app | Built in, on where the device file sets `station.find: true` ([StationRoute](../../../__platforms/android/core/src/main/java/dev/daysidestation/dayside/core/station/StationRoute.java)). The page and the app's own HTTPS requests take a carrier inside the app. Raw sockets, such as the phone's push link, still use DNS |
+| Android app | Built in, on where the device file sets `station.find: true` ([StationRoute](../../../__platforms/android/core/src/main/java/dev/daysidestation/dayside/core/station/StationRoute.java)). The page and the app's own HTTPS requests take a carrier inside the app. The phone's push link uses the address that was found, on the usual port, and DNS when there is none |
 | ESP32 boards | Not built. They use the address set when they were flashed |
 | Other computers | Ordinary DNS or a `hosts` entry |
 
@@ -85,7 +92,15 @@ The Linux rules are in [address.mjs](../../../__platforms/linux/terminal/address
 
 A browser keeps saved settings and game progress apart by address. When a Linux screen moves to another name, set
 `KIOSK_PREVIOUS_URL` to its old start page: the terminal copies what was saved there once, before it opens. The old copy
-stays, so going back is safe. A pairing belongs to one address, so pair the screen again after the move.
+stays, so going back is safe. A browser's pairing belongs to one address, so pair the screen again after the move.
+
+On an Android kiosk, set `webview.startUrl` to the new page and `webview.previousUrl` to the old one in the device file,
+raise the version, build and install. The app copies what was saved before the first page opens, and keeps its pairing.
+Pages the server still asks for at the old address open at the new one, so screens can move one at a time. When all have
+moved, set `daysideHost` in `hardware/devices.yml` and restart the server.
+
+Only `localStorage` is copied. Unsent recordings and unsent game progress are in the browser's databases, so move a
+screen when nothing is waiting to be sent.
 
 ## When a screen cannot find the station
 

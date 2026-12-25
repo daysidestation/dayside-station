@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { getActionBus } from '../input/ActionBus.js';
 import TouchChrome from './TouchChrome.jsx';
-import { useHasMenuNavigationContext, useMenuNavigationContext } from "../navigation/useMenuNavigationContext.js";
+import BackdropLayer from './BackdropLayer.jsx';
+import { useHasMenuNavigationContext, useMenuNavigationContext, useOptionalMenuNavigationContext } from "../navigation/useMenuNavigationContext.js";
 import { BROWSE_NAV_TYPES } from '../screenActivity.js';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 import './ScreenOverlayProvider.css';
@@ -16,6 +17,9 @@ function logger() {
 }
 
 let toastIdCounter = 0;
+let backdropIdCounter = 0;
+/** How long one picture fades over the one before it (ScreenOverlayProvider.css). */
+const BACKDROP_FADE_MS = 600;
 
 // Content types on the MenuNavigation stack that are "just browsing" and must
 // never light up the media transport: media:playback {command:'toggle'} is
@@ -222,6 +226,8 @@ export function ScreenOverlayProvider({ children, inputType = null }) {
   const [fullscreen, setFullscreen] = useState(null);
   const [pip, setPip] = useState(null);
   const [toasts, setToasts] = useState([]);
+  // Oldest first. More than one only while a new picture loads and fades in over the last.
+  const [backdrops, setBackdrops] = useState([]);
   const escapeInterceptorRef = useRef(null);
 
   const registerEscapeInterceptor = useCallback((fn) => {
@@ -275,6 +281,34 @@ export function ScreenOverlayProvider({ children, inputType = null }) {
     }
   }, []);
 
+  /**
+   * What this screen shows whenever nothing is open on it, in place of its own
+   * home layout. A new one takes over only once it is drawn, so the change is a
+   * fade from picture to picture. `onReady` runs at that moment.
+   */
+  const showBackdrop = useCallback((Component, props = {}, { onReady = null } = {}) => {
+    const entry = { id: ++backdropIdCounter, Component, props, onReady, ready: false };
+    setBackdrops((current) => [...current, entry]);
+  }, []);
+  const clearBackdrop = useCallback(() => setBackdrops((current) => (current.length ? [] : current)), []);
+  const backdropsRef = useRef(backdrops);
+  backdropsRef.current = backdrops;
+  const backdropReady = useCallback((id) => {
+    const entry = backdropsRef.current.find((item) => item.id === id);
+    if (!entry) return;
+    setBackdrops((current) => current.map((item) => (item.id === id ? { ...item, ready: true } : item)));
+    entry.onReady?.();
+  }, []);
+  // The pictures under one that has faded in are done.
+  const newestReady = backdrops.reduce((id, entry) => (entry.ready ? entry.id : id), null);
+  useEffect(() => {
+    if (newestReady === null) return undefined;
+    const timer = setTimeout(() => {
+      setBackdrops((current) => (current[0]?.id < newestReady ? current.filter((entry) => entry.id >= newestReady) : current));
+    }, BACKDROP_FADE_MS);
+    return () => clearTimeout(timer);
+  }, [newestReady]);
+
   const dismissToast = useCallback((id) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
@@ -286,7 +320,14 @@ export function ScreenOverlayProvider({ children, inputType = null }) {
   // True only while the mounted fullscreen overlay is the nav stack's renderer.
   // Read by the screen's menu widget, which yields the stack for the duration.
   const overlayOwnsNavStack = fullscreen?.ownsNavStack === true;
-  const overlaySuspendsNavStack = overlayOwnsNavStack || fullscreen?.suspendsNavStack === true;
+  // Content on the navigation stack is drawn in the screen's own layout, so a
+  // backdrop steps aside for it and is there again once the stack is empty.
+  const navContent = useOptionalMenuNavigationContext()?.currentContent ?? null;
+  const hasBackdrop = backdrops.length > 0;
+  const backdropShowing = hasBackdrop && !fullscreen && !navContent;
+  const onShowId = backdropShowing ? newestReady ?? backdrops[0].id : null;
+  // A menu under a picture must not take the remote's keys either: it yields as it does to a player.
+  const overlaySuspendsNavStack = overlayOwnsNavStack || fullscreen?.suspendsNavStack === true || backdropShowing;
 
   // Emit on the ActionBus when a fullscreen overlay first mounts.
   // Used by useInitialActionGate to release the menu-flash suppression
@@ -295,10 +336,17 @@ export function ScreenOverlayProvider({ children, inputType = null }) {
     if (!fullscreen) return;
     getActionBus().emit('screen:overlay-mounted', { mode: 'fullscreen' });
   }, [fullscreen]);
+  useEffect(() => {
+    if (hasBackdrop) getActionBus().emit('screen:overlay-mounted', { mode: 'backdrop' });
+  }, [hasBackdrop]);
 
   const content = (
     <>
       {children}
+      {backdrops.map((entry, index) => (
+        <BackdropLayer key={entry.id} entry={entry} first={index === 0} onShow={entry.id === onShowId}
+          hidden={Boolean(navContent)} onReady={backdropReady} />
+      ))}
       {fullscreen && (
         <div className="screen-overlay--fullscreen">
           <fullscreen.Component {...fullscreen.props} dismiss={() => dismissOverlay('fullscreen')} />
@@ -315,14 +363,14 @@ export function ScreenOverlayProvider({ children, inputType = null }) {
   );
 
   return (
-    <ScreenOverlayContext.Provider value={{ showOverlay, dismissOverlay, hasOverlay, fullscreenComponent: fullscreen?.Component ?? null, fullscreenIdentity: fullscreen, overlayOwnsNavStack, overlaySuspendsNavStack, registerEscapeInterceptor, unregisterEscapeInterceptor, escapeInterceptorRef }}>
+    <ScreenOverlayContext.Provider value={{ showOverlay, dismissOverlay, hasOverlay, showBackdrop, clearBackdrop, hasBackdrop, backdrop: backdrops[backdrops.length - 1] ?? null, fullscreenComponent: fullscreen?.Component ?? null, fullscreenIdentity: fullscreen, overlayOwnsNavStack, overlaySuspendsNavStack, registerEscapeInterceptor, unregisterEscapeInterceptor, escapeInterceptorRef }}>
       {inputType === 'touch' ? (
         // Touch screens get the shell wrapping EVERYTHING, not just a fullscreen
         // overlay: MenuStack pushes the Player straight onto the nav stack (no
         // showOverlay call at all), so the lane has to sit above the whole screen
         // to guarantee a touch user always has a way back OUT OF CONTENT. It is
         // not drawn while the screen shows its own layout — see TouchShellLayout.
-        <TouchShell overlayChrome={fullscreen?.chrome} hasOverlay={hasOverlay}>
+        <TouchShell overlayChrome={fullscreen?.chrome} hasOverlay={hasOverlay || hasBackdrop}>
           {content}
         </TouchShell>
       ) : (
@@ -349,7 +397,7 @@ export function ScreenOverlayProvider({ children, inputType = null }) {
 export function useScreenOverlay() {
   const ctx = useContext(ScreenOverlayContext);
   if (!ctx) {
-    return { showOverlay: () => {}, dismissOverlay: () => {}, hasOverlay: false, overlayOwnsNavStack: false, overlaySuspendsNavStack: false };
+    return { showOverlay: () => {}, dismissOverlay: () => {}, hasOverlay: false, showBackdrop: () => {}, clearBackdrop: () => {}, hasBackdrop: false, backdrop: null, overlayOwnsNavStack: false, overlaySuspendsNavStack: false };
   }
   return ctx;
 }

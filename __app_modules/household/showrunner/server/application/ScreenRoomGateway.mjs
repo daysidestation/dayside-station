@@ -13,6 +13,7 @@ const LOAD_LOST_MS = 180_000;
 // The screen drops the same item sent twice within 3 s, and answers as if it had played it.
 const REPEAT_MS = 3500;
 const PAUSE_MS = 3000;
+const APP_MS = 10_000;
 const VOLUME_TTL_MS = 10_000;
 const PRESSES = {
   up: { action: 'navigate', direction: 'up' }, down: { action: 'navigate', direction: 'down' },
@@ -20,6 +21,9 @@ const PRESSES = {
   select: { action: 'select' }, back: { action: 'escape' },
 };
 const ORIGIN = { kind: 'routine', name: 'Showrunner' };
+
+/** `party-games/charades:christmas` opens the app `party-games`. */
+export const appIdOf = (open) => String(open).split('/')[0];
 
 /** A TV as a show uses it. Everything goes through the household's own device services. */
 export class ScreenRoomGateway {
@@ -36,9 +40,9 @@ export class ScreenRoomGateway {
    * The resting look, or the TV's own home when the room has none.
    * `until`: when the answer has to be there, by the clock.
    */
-  async rest(room, { look = room.rest, signal, until } = {}) {
+  async rest(room, { look = room.rest, silent, signal, until } = {}) {
     const end = this.#end(until);
-    if (look) return this.#showLook(room, look, signal, end);
+    if (look) return this.#showLook(room, look, signal, end, silent);
     const busy = await this.#clearLoads(room, signal, end);
     if (busy) return busy;
     if (await this.#power(room) === 'off') return on();
@@ -54,16 +58,38 @@ export class ScreenRoomGateway {
     return this.rest(room, { look, signal, until: end });
   }
 
-  async run(room, trigger, { signal, until } = {}) {
+  /** The show is over here: the picture that lay under it goes, and the TV is at its own menu. */
+  async leave(room, { signal, until } = {}) {
     const end = this.#end(until);
-    if (trigger.kind === 'look') return this.#showLook(room, trigger.content, signal, end);
-    if (trigger.kind === 'play') return this.#play(room, trigger.content, signal, end);
+    const busy = await this.#clearLoads(room, signal, end);
+    if (busy) return busy;
+    // A page behind a dark panel still holds the picture; one that is not there holds nothing.
+    return this.#receivers.isFresh(room.device) ? await this.#goHome(room, signal, end) ?? on() : on();
+  }
+
+  /**
+   * Changes what the TV shows by itself, at once, when what is on it now closes. The picture is on the TV
+   * already then, so neither a menu nor the network comes in between.
+   */
+  async layUnder(room, look) {
+    if (!look || !this.#receivers.isFresh(room.device)) return;
+    const result = await this.#sendDisplay(room.device, look, this.#newId(), { stay: 'under' });
+    if (!result?.ok) this.#logger.warn?.('showrunner.screen.not-laid-under', { deviceId: room.device, look, code: result?.code ?? null });
+  }
+
+  /** The app open on this TV, by the TV's own word: `{ id, sessionId?, title? }`. Undefined when the TV says nothing. */
+  app(room) { const now = this.#scene(room); return now ? now.scene?.app ?? null : undefined; }
+
+  async run(room, trigger, { signal, until, under, silent } = {}) {
+    const end = this.#end(until);
+    if (trigger.kind === 'look') return this.#showLook(room, trigger.content, signal, end, silent);
+    if (trigger.kind === 'play') return this.#play(room, trigger.content, signal, end, under);
     if (trigger.kind === 'start') return this.#open(room, trigger.content, signal, end);
     return failed('UNSUPPORTED', 'This room cannot show that.');
   }
 
   /** One of the show's own cards: its title card, its background, or a black screen. */
-  card(room, { ref }, { signal, until } = {}) { return this.#showLook(room, ref, signal, this.#end(until)); }
+  card(room, { ref }, { signal, until, silent } = {}) { return this.#showLook(room, ref, signal, this.#end(until), silent); }
 
   async control(room, action, value) {
     if (action === 'volume') return this.#setVolume(room, value);
@@ -96,6 +122,7 @@ export class ScreenRoomGateway {
     return {
       online: this.#receivers.isFresh(room.device) || screen.online || Boolean(this.#scene(room)),
       message: null, volume: this.#volume(room), media,
+      game: scene?.app?.sessionId ? { sessionId: scene.app.sessionId, title: scene.app.title ?? null } : null,
     };
   }
 
@@ -155,7 +182,9 @@ export class ScreenRoomGateway {
     return home || !before ? null : failed('HOME_TIMEOUT', `${screenName(room)} did not close what was on. Tap to try again.`);
   }
 
-  async #showLook(room, look, signal, end) {
+  /** The TV fades from what is on to the picture by itself: its menu is never between the two. */
+  async #showLook(room, look, signal, end, silent = false) {
+    const how = { stay: 'show', ...(silent ? { silent: true } : {}) };
     const showing = (since) => {
       const now = this.#scene(room);
       return now?.scene?.ready === true && now.scene.ref === look && now.lastSeen >= since;
@@ -164,19 +193,20 @@ export class ScreenRoomGateway {
     if (busy) return busy;
     const power = await this.#power(room);
     if (signal?.cancelled) return cancelled();
-    if (power !== 'off' && showing(0)) return on();
+    const already = power !== 'off' && showing(0);
+    if (already && !this.#receivers.isFresh(room.device)) return on();
     const call = this.#busy(room);
     if (call) return call;
     const startedAt = this.#clock.now();
     let refusal = null;
     if (power !== 'off' && this.#receivers.isFresh(room.device)) {
-      const stuck = await this.#goHome(room, signal, end);
-      if (stuck) return stuck;
-      const result = await this.#sendDisplay(room.device, look, this.#newId());
+      const result = await this.#sendDisplay(room.device, look, this.#newId(), how);
+      // Somebody else may have put this picture up: from now on it is the one that stays.
+      if (result?.ok && already) return on();
       if (!result?.ok) refusal = commandFailure(room, result);
       if (refusal && !unanswered(result)) return refusal;
     } else {
-      const load = this.#load(room, { display: look }, {
+      const load = this.#load(room, { display: look, ...how }, {
         guardAmbience: () => signal?.cancelled !== true && !this.#hasActiveCall(room.device),
       }, signal);
       // A page that is alive behind a dark panel reports the look too: only the loader knows that the TV came on.
@@ -195,12 +225,12 @@ export class ScreenRoomGateway {
    * On when the TV was turned on, took the film and says it plays. When the time is up: sent if the TV took
    * it; otherwise failed with `late`, since the film can still come on.
    */
-  async #play(room, content, signal, end) {
+  async #play(room, content, signal, end, under) {
     const busy = await this.#clearLoads(room, signal, end) ?? this.#busy(room);
     if (busy) return busy;
     // What plays now is closed first: the rest of its queue would follow the film.
     if (this.#scene(room)?.scene?.kind === 'media' && this.#receivers.isFresh(room.device)) {
-      const stuck = await this.#goHome(room, signal, end);
+      const stuck = under ? await this.#uncover(room, under, signal, end) : await this.#goHome(room, signal, end);
       if (stuck && !signal?.cancelled) this.#logger.warn?.('showrunner.screen.not-closed', { deviceId: room.device, code: stuck.code });
     }
     const last = this.#lastPlayed.get(room.device);
@@ -223,7 +253,16 @@ export class ScreenRoomGateway {
     return { ...failed('NOT_CONFIRMED', `${screenName(room)} is still starting. If the film comes on, it shows here. If not, tap again.`), late: true };
   }
 
-  /** An app does not say by name that it is open, so this is never more than sent. */
+  /** Closes what plays by showing the picture under it. Null when it is closed; otherwise the failure. */
+  async #uncover(room, look, signal, end) {
+    const result = await this.#sendDisplay(room.device, look, this.#newId(), { stay: 'show' });
+    if (!result?.ok && !unanswered(result)) return commandFailure(room, result);
+    const closed = () => { const now = this.#scene(room); return Boolean(now) && now.scene?.kind !== 'media'; };
+    return await waitFor(this.#clock, closed, Math.min(LOOK_MS, this.#left(end)), signal) ? null
+      : failed('NOT_CLOSED', `${screenName(room)} did not close what was on.`);
+  }
+
+  /** On when the TV names the app as open; sent when it took it and has not said so. */
   async #open(room, app, signal, end) {
     const busy = await this.#clearLoads(room, signal, end) ?? this.#busy(room);
     if (busy) return busy;
@@ -231,7 +270,12 @@ export class ScreenRoomGateway {
     await waitFor(this.#clock, () => load.settled, this.#left(end), signal);
     if (signal?.cancelled) return cancelled();
     if (!load.settled) return failed('NOT_CONFIRMED', `${screenName(room)} is not answering. Is it on?`);
-    return this.#loadProblem(room, load) ?? this.#notOurs(room, load) ?? sent();
+    const problem = this.#loadProblem(room, load) ?? this.#notOurs(room, load);
+    if (problem) return problem;
+    const named = () => this.app(room)?.id === appIdOf(app) && this.#scene(room).lastSeen >= load.startedAt;
+    const open = await waitFor(this.#clock, named, Math.min(APP_MS, this.#left(end)), signal);
+    if (signal?.cancelled) return cancelled();
+    return open ? on() : sent();
   }
 
   /** Somebody else's load was under way, and the loader answered with its result. */

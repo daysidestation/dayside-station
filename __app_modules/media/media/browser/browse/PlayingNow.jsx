@@ -15,6 +15,7 @@
 // with every other surface: the label is the asked state, a Stop hides the
 // row at once, and a stop or pause the screen did not carry out brings the
 // row back with words ("Office didn't stop").
+import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import React, { useContext, useMemo, useSyncExternalStore } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { Button, Progress, Title } from '@mantine/core';
@@ -111,7 +112,7 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
   const steerable = !activity && !startingLine;
   const canRemote = steerable && Boolean(fleetEntry?.snapshot);
   const canTransport = steerable && live;
-  const canMove = steerable && Boolean(!fleetEntry?.offline && fleetEntry?.snapshot?.meta?.playbackOwner);
+  const canMove = steerable && Boolean(!fleetEntry?.offline && moveIdentity(fleetEntry?.snapshot));
   const [guardStop, stopGuardDialog] = useSlideshowStopGuard({ deviceId }, snap, { available: canTransport });
   const on = { deviceId, paused };
   const item = toItem(entry);

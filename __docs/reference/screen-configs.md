@@ -194,7 +194,8 @@ Both converge on a `display:content` action handled centrally by the screen's ac
 handler, which resolves the preset (`GET /api/v1/art/preset/<preset>`) and shows
 ArtMode as a one-shot fullscreen scene. On exit it returns to the screen's normal
 content; where a passive screensaver is configured, its idle timer resumes the
-default afterward.
+default afterward. With `stay=show` it stays under whatever opens next instead
+(see "A picture that stays" in `__docs/reference/core/screen-framework.md`).
 
 This is distinct from the passive `screensaver.preset` (idle/boot, silent): the
 trigger is an explicit, on-demand presentation.

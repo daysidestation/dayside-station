@@ -86,6 +86,6 @@ export class ShowContent {
     if (answer?.kind === 'not_found') return { state: 'missing' };
     if (answer?.kind !== 'found') return null;
     const picture = answer.value?.thumbnail ?? (await this.item(ref).catch(() => null))?.image;
-    return { state: 'found', title: answer.value?.title ?? answer.value?.label ?? null, image: picture ?? null };
+    return { state: 'found', title: answer.value?.title ?? answer.value?.label ?? null, image: picture ?? null, music: answer.value?.music?.queue ? answer.value.music : null };
   }
 }

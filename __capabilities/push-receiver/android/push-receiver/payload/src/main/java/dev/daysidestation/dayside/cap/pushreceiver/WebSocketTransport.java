@@ -30,6 +30,11 @@ final class WebSocketTransport implements PushLink.Transport {
             // A close always follows an error; the error's text can hold the address.
             @Override public void onError(Exception ex) { }
         };
+        // At home the link needs no DNS either. Where the station is not found this way, DNS is asked.
+        client.setDnsResolver(at -> {
+            java.net.InetAddress found = dev.daysidestation.dayside.core.station.StationRoute.address(at.getHost(), at.getPort() < 0 ? 443 : at.getPort());
+            return found != null ? found : java.net.InetAddress.getByName(at.getHost());
+        });
         client.setConnectionLostTimeout(LOST_AFTER_SEC);
         client.connect();
         return new PushLink.Connection() {

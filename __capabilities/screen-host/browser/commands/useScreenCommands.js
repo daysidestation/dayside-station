@@ -111,7 +111,9 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
     // room, so unattended auto-continue limits restart. Acked once delivered. `home`
     // has no key: ScreenActionHandler unwinds it (Back, level by level, to the root).
     if (command === 'input') {
-      const payload = params.action === 'navigate' ? { direction: params.direction } : {};
+      const payload = params.action === 'navigate' ? { direction: params.direction }
+        // A press from another device may close what is open, never the picture a show rests on.
+        : params.action === 'home' ? {} : { remote: true };
       const went = deliverPress(bus, { action: params.action, payload }, { __remoteSynthetic: true });
       ctl?.markHumanInput?.();
       logger().sampled?.('commands.input', { action: params.action, direction: params.direction ?? null, went, origin: origin ?? null },
@@ -234,7 +236,7 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
 
     if (command === 'display') {
       logger().info('commands.display', { commandId, params });
-      bus.emit('display:content', { id: params.contentId, commandId });
+      bus.emit('display:content', { id: params.contentId, commandId, ...(params.stay ? { stay: params.stay } : {}), ...(params.silent ? { silent: true } : {}) });
       return;
     }
 

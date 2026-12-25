@@ -5,7 +5,8 @@
  *   GET  /         { shows, openShowId }
  *   GET  /live     where the open show is, its scenes, rooms and taps on their way
  *   POST /open     { showId, restart? }
- *   POST /scene    { sceneId, tapId }
+ *   POST /end      the show is over: its screens go back to their own
+ *   POST /scene    { sceneId, tapId, rooms? }   rooms: where to run it, instead of the file's
  *   POST /trigger  { sceneId, triggerId, tapId }
  *   POST /control  { sceneId, action, value?, tapId }
  *
@@ -54,8 +55,13 @@ export function createShowrunnerRouter({ service, callerOf }) {
   router.get('/live', answer(() => service.live()));
 
   router.post('/open', express.json(), needs('showId'), answer((req) => service.open(req.body.showId, { restart: req.body.restart === true })));
-  router.post('/scene', express.json(), needs('sceneId', 'tapId'), answer((req) => service.startScene({
-    sceneId: req.body.sceneId, tapId: req.body.tapId, operatorId: req.showOperator,
+  router.post('/end', answer(() => service.end()));
+  router.post('/scene', express.json(), needs('sceneId', 'tapId'), (req, res, next) => {
+    const { rooms } = req.body;
+    const good = rooms === undefined || (Array.isArray(rooms) && rooms.length > 0 && rooms.length <= 20 && rooms.every(isId));
+    return good ? next() : bad(res, 'rooms must name at least one room.');
+  }, answer((req) => service.startScene({
+    sceneId: req.body.sceneId, ...(req.body.rooms ? { rooms: [...new Set(req.body.rooms)] } : {}), tapId: req.body.tapId, operatorId: req.showOperator,
   })));
   router.post('/trigger', express.json(), needs('sceneId', 'triggerId', 'tapId'), answer((req) => service.fire({
     sceneId: req.body.sceneId, triggerId: req.body.triggerId, tapId: req.body.tapId, operatorId: req.showOperator,

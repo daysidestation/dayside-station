@@ -1,5 +1,6 @@
 import { sameContent } from '../domain/itemEnd.mjs';
 import { cancelled, commandFailure, failed, on, sent } from './outcomes.mjs';
+import { BLACK } from '../domain/parseShow.mjs';
 import { waitFor } from './waits.mjs';
 
 const HOLD_MINUTES = 180;
@@ -9,6 +10,7 @@ const SONG_MS = 20_000;
 
 /** The resting card: the show's background picture, or the tablet's own card with the title. */
 const restParams = ({ title, image }) => ({ action: 'rest', ...(title ? { title } : {}), ...(image ? { image } : {}) });
+const withMusic = (params, music, silent) => (music && !silent ? { ...params, music } : params);
 
 /** The piano tablet as a show uses it: cards, scores and songs through its `stage` command. */
 export class PianoStageGateway {
@@ -19,19 +21,40 @@ export class PianoStageGateway {
     this.#clock = clock; this.#scheduler = scheduler; this.#newId = newId; this.#logger = logger;
   }
 
-  rest(room, { signal, ...show } = {}) { return this.#stage(room, restParams(show), signal); }
+  /**
+   * The resting card, or the scene's own look when it has one. The background's music is for `ambient` only:
+   * between performers and songs the piano itself is heard.
+   */
+  rest(room, { signal, picture, ambient = false, silent, music, ...show } = {}) {
+    if (picture) return this.#look(room, picture, silent, signal);
+    return this.#stage(room, withMusic(restParams(show), ambient ? music : null, silent), signal);
+  }
+
+  #look(room, { ref, image, music }, silent, signal) {
+    if (ref === BLACK) return this.#stage(room, { action: 'black' }, signal);
+    return image ? this.#stage(room, withMusic({ action: 'picture', image }, music, silent), signal)
+      : failed('NO_PICTURE', 'That picture is not loaded yet. Tap to try again.');
+  }
 
   /** One of the show's own cards: its title card, its background, or a black screen. */
-  card(room, { kind, image, show = {} }, { signal } = {}) {
-    if (kind === 'background') return this.#stage(room, restParams(show), signal);
-    if (kind === 'black') return this.#stage(room, { action: 'black' }, signal);
-    return image ? this.#stage(room, { action: 'picture', image }, signal) : failed('NO_PICTURE', 'The title card is not loaded yet. Tap to try again.');
+  card(room, { kind, ref, image, music, show = {} }, { signal, silent } = {}) {
+    if (kind === 'background') return this.#stage(room, withMusic(restParams(show), music, silent), signal);
+    return this.#look(room, { ref, image, music }, silent, signal);
   }
 
   /** Leaving the room: the resting card, then the tablet's screen is its own again. */
   async settle(room, show = {}) {
     try {
       return this.#answer(room, await this.#sendStage(room.device, restParams(show), this.#newId()));
+    } finally {
+      this.release(room);
+    }
+  }
+
+  /** The show is over: the tablet goes back to its own menu. */
+  async leave(room) {
+    try {
+      return this.#answer(room, await this.#sendStage(room.device, { action: 'end' }, this.#newId()));
     } finally {
       this.release(room);
     }
@@ -44,7 +67,8 @@ export class PianoStageGateway {
     }
   }
 
-  async run(room, trigger, { operatorId, signal, show = {} } = {}) {
+  async run(room, trigger, { operatorId, signal, show = {}, picture, silent } = {}) {
+    if (trigger.kind === 'look') return this.#look(room, picture, silent, signal);
     const userId = trigger.person?.id;
     if (trigger.kind === 'announce') return this.#stage(room, { action: 'up-next', userId, ...(trigger.piece ? { piece: trigger.piece } : {}) }, signal);
     if (trigger.kind === 'background') return this.#stage(room, restParams(show), signal);

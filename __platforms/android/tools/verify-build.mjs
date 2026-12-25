@@ -22,6 +22,7 @@ import {
   foregroundTypeMask, FOREGROUND_TYPE_BITS, SHELL_SERVICE, carDeclarationFailures, libraryComponents,
   backupFailures, expectedComponentTable, personalBuildFailures, permissionsFor,
 } from './verify-lib.mjs';
+import { deviceSetup, findSerial, runAdb, setupProblems } from '../cli/device-setup.mjs';
 import { androidCapabilities } from '../../../tools/device/androidCapabilities.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,7 +55,7 @@ const buildDir = name => process.env.DAYSIDE_ANDROID_BUILD
 const apk = release
   ? join(buildDir('shell'), 'outputs/apk', id, 'release', `shell-${id}-release.apk`)
   : join(buildDir('shell'), 'outputs/apk', id, 'debug', `shell-${id}-debug.apk`);
-const failures = [];
+const failures = setupProblems(device.setup);
 const check = (ok, message) => { if (!ok) failures.push(message); };
 
 if (!existsSync(apk)) { console.error(`✗ not built: ${apk}`); process.exit(1); }
@@ -224,3 +225,14 @@ if (release && !/^not debuggable, signed with a key that is not the Android debu
   process.exit(1);
 }
 console.log(`  build type: ${typeLine}`);
+
+// The device around the app. A mismatch does not fail the build: the APK is right, the device is not.
+if (device.setup) {
+  const again = `node __platforms/android/cli/device-setup.mjs ${id}`;
+  const serial = await findSerial(device.package, runAdb).catch(() => null);
+  if (!serial) console.log(`  device setup: not checked, ${id} is not connected. After installing: ${again} apply`);
+  else {
+    const right = await deviceSetup({ device, mode: 'check', serial }, { adb: runAdb, log: line => console.log(`  ${line}`) }).catch(() => false);
+    console.log(right ? '  device setup: as the device file says' : `  device setup: DIFFERS from the device file. To put it back: ${again} apply`);
+  }
+}

@@ -49,6 +49,23 @@ export function lengthWords(seconds) {
   return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
 }
 
+/** "Piano", "Piano and Living room". Every room a scene uses, the one with the sound first. */
+export function roomsOf(live, scene) {
+  return [scene?.room, ...(scene?.rooms ?? []).filter(id => id !== scene.room)].filter(id => live.rooms?.[id]);
+}
+export const roomWords = (live, ids) => ids.map(id => live.rooms[id].label).join(' and ');
+export const sameRooms = (a, b) => a.length === b.length && a.every(id => b.includes(id));
+
+/** Every way this scene can be placed: each room alone and, for a picture, all of them with the sound in one. */
+export function placesFor(live, scene) {
+  const ids = (scene.roomChoices ?? []).filter(id => live.rooms?.[id]);
+  const alone = ids.map(id => ({ rooms: [id], label: live.rooms[id].label, sound: null }));
+  if (scene.type !== 'ambient' || ids.length < 2) return alone;
+  return [...alone, ...ids.map(id => ({
+    rooms: [id, ...ids.filter(other => other !== id)], label: ids.length === 2 ? 'Both rooms' : 'All rooms', sound: `Sound in ${live.rooms[id].label}`,
+  }))];
+}
+
 export const triggerKey = (sceneId, triggerId) => `${sceneId}/${triggerId}`;
 export const sceneKey = sceneId => `scene:${sceneId}`;
 export const controlKey = (sceneId, action) => `control:${sceneId}:${action}`;

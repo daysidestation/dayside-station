@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { parse, parseDocument } from 'yaml';
 import { trust } from './trust.mjs';
+import { deviceSetup, readDevice, runAdb } from './device-setup.mjs';
 
 const run = promisify(execFile);
 const digest = token => createHash('sha256').update(token).digest('hex');
@@ -37,7 +38,7 @@ const holds = (text, device, pair) => {
   return entry?.controlToken === pair.controlToken && entry?.recoveryToken === pair.recoveryToken;
 };
 
-export async function enroll({ device, mode, dir }, { adb, load, save, request = fetch, log = console.log }) {
+export async function enroll({ device, mode, dir }, { adb, load, save, setup, request = fetch, log = console.log }) {
   if (!/^[a-z][a-z0-9-]*$/.test(device ?? '') || !['first', 'renew'].includes(mode) || !dir) {
     throw new Error('usage: enroll.mjs <device> first|renew <pending-dir>');
   }
@@ -75,6 +76,8 @@ export async function enroll({ device, mode, dir }, { adb, load, save, request =
     if (!holds(await load(), device, pair)) throw new Error('the saved copy does not match; run the same command again');
     unlinkSync(file);
     log(`${device}: saved`);
+    // A first pairing follows a fresh install, often on a device that was just reset.
+    if (mode === 'first') await setup?.({ device, controlToken: pair.controlToken }, current.host);
   } finally {
     if (tunnel) await adb(['-s', serial, 'forward', '--remove', `tcp:${tunnel}`]).catch(() => {});
   }
@@ -102,10 +105,24 @@ function infisical(env = process.env) {
   };
 }
 
+/** Puts back what the device file's `setup:` lists. The pairing is already saved, so a problem here is reported, not thrown. */
+async function setUp({ device, controlToken }, host) {
+  try {
+    const file = readDevice(device);
+    // Android offers our app as a home app only once the app itself has switched that on.
+    if (file.setup?.home) {
+      await fetch(`http://${host}:${file.control.port}/lockdown/home`, { method: 'POST', signal: AbortSignal.timeout(10000),
+        headers: { 'X-Dayside-Token': controlToken, 'Content-Type': 'application/json' }, body: '{"enabled":true}' })
+        .then(response => { if (!response.ok) console.error(`${device}: the app did not offer itself as the home app (${response.status})`); });
+    }
+    if (!await deviceSetup({ device: file, mode: 'apply' }, { adb: runAdb })) console.error(`${device}: the setup is not complete, see the ✗ lines`);
+  } catch (error) { console.error(`${device}: paired, but its setup was not applied: ${error.message}`); }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const [device, mode, dir] = process.argv.slice(2);
   const adb = async args => (await run('adb', args, { timeout: 20000 })).stdout;
-  Promise.resolve().then(() => enroll({ device, mode, dir }, { adb, ...infisical() })).catch(error => {
+  Promise.resolve().then(() => enroll({ device, mode, dir }, { adb, setup: setUp, ...infisical() })).catch(error => {
     console.error(`${error.message || 'the device refused a step'}. Nothing is lost: run the same command again.`);
     process.exitCode = 1;
   });

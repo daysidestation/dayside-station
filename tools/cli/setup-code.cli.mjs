@@ -8,7 +8,7 @@
  * Works only while no account has a password. Being able to run this against the
  * station's data is the proof of control; the web page can only use the code.
  */
-import { existsSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createConfigService } from '#system/config/index.mjs';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
@@ -19,6 +19,7 @@ import { YamlSetupClaimStore } from '#adapters/auth/YamlSetupClaimStore.mjs';
 import { AuthService } from '#apps/auth/AuthService.mjs';
 import { SetupClaims } from '#apps/auth/SetupClaims.mjs';
 import { createHouseholdSetup, isEmptyInstall } from '#composition/setupBoot.mjs';
+import { rootRefusal } from './_dataOwner.mjs';
 
 export async function issueSetupCode({ dataDir, username = null }) {
   if (isEmptyInstall(dataDir)) {
@@ -56,9 +57,9 @@ async function main() {
     return 2;
   }
   const dataDir = inContainer ? '/usr/src/app/data' : `${process.env.DAYSIDE_BASE_PATH}/data`;
-  // A file created by root would be unwritable for the server.
-  if (process.getuid?.() === 0 && statSync(dataDir).uid !== 0) {
-    process.stderr.write('Run this as the user that owns the data folder. In Docker: docker compose exec -u node dayside-station node tools/cli/setup-code.cli.mjs\n');
+  const refusal = rootRefusal(dataDir, 'tools/cli/setup-code.cli.mjs');
+  if (refusal) {
+    process.stderr.write(refusal + '\n');
     return 2;
   }
   const { username, code, expiresAt } = await issueSetupCode({ dataDir, ...options });

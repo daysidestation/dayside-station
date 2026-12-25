@@ -8,6 +8,7 @@ import { ShowContent } from '../application/ShowContent.mjs';
 import { ShowrunnerService } from '../application/ShowrunnerService.mjs';
 import { YamlShowStore } from '../adapters/YamlShowStore.mjs';
 import { createShowrunnerRouter } from '../api/showrunner.mjs';
+import { displayParams } from '#shared/contracts/media/commands.mjs';
 import { isParent } from '../domain/isParent.mjs';
 
 /**
@@ -46,7 +47,7 @@ export function createShowrunner({
       piano: new PianoStageGateway({ ...shared, screen, sendStage: (id, params, commandId) => sendCommand(id, 'stage', params, commandId) }),
       screen: new ScreenRoomGateway({
         ...shared, tracker, wakeAndLoad, fleet, hasActiveCall,
-        sendDisplay: (id, ref, commandId) => sendCommand(id, 'display', { contentId: ref }, commandId),
+        sendDisplay: (id, ref, commandId, how) => sendCommand(id, 'display', displayParams(ref, how), commandId),
       }),
     },
     people: (userId) => { const profile = profileOf(userId); return profile ? { id: userId, name: displayName(profile, userId) } : null; },
