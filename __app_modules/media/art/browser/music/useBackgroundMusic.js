@@ -18,6 +18,9 @@ const clampVol = (v) => Math.max(0, Math.min(1, typeof v === 'number' ? v : 0.25
 const NOOP = () => {};
 // How many songs a move takes along; it is in every report, so not the whole playlist.
 const MOVED_SONGS = 25;
+// A download can hang without an error. After this long with nothing to play, the next song has its turn.
+const STUCK_MS = 12_000;
+const HAVE_CURRENT_DATA = 2;
 
 /**
  * @param {{current: HTMLAudioElement|null}} audioRef  element ArtMode renders
@@ -67,6 +70,7 @@ export function useBackgroundMusic(audioRef, music, { movable = false } = {}) {
     let order = [];
     let pos = 0;
     let gestureHandler = null;
+    let stuckTimer = null;
 
     // The ref is already empty when the surface goes away; the element still has to be stopped.
     const mounted = audioRef.current;
@@ -94,6 +98,16 @@ export function useBackgroundMusic(audioRef, music, { movable = false } = {}) {
       }
     };
 
+    const watchStart = () => {
+      clearTimeout(stuckTimer);
+      stuckTimer = setTimeout(() => {
+        const e = el();
+        if (cancelled || !e || e.paused || !(e.readyState < HAVE_CURRENT_DATA)) return;
+        logger().warn?.('artmode.music.stuck', { id: tracks[order[pos]]?.id ?? null, networkState: e.networkState });
+        step();
+      }, STUCK_MS);
+    };
+
     const playAt = (p) => {
       const e = el();
       if (!e || !tracks.length) return;
@@ -108,6 +122,7 @@ export function useBackgroundMusic(audioRef, music, { movable = false } = {}) {
       setTrack({ title: t.title, artist: t.artist, id: t.id ?? null, occurrence, ...(t.thumbnail ? { thumbnail: t.thumbnail } : {}) });
       logger().debug?.('artmode.music.track', { title: t.title, artist: t.artist });
       safePlay(e);
+      watchStart();
     };
 
     // Move `delta` tracks (forward on +1 / track-ended; backward on -1 for prev).
@@ -157,7 +172,7 @@ export function useBackgroundMusic(audioRef, music, { movable = false } = {}) {
       setStopped(true);
       logger().info?.('artmode.music.stop');
     };
-    const onPlay = () => setStopped(false);
+    const onPlay = () => { setStopped(false); if (tracks.length) watchStart(); };
     setStopped(false);
     mounted?.addEventListener('play', onPlay);
 
@@ -198,6 +213,7 @@ export function useBackgroundMusic(audioRef, music, { movable = false } = {}) {
 
     return () => {
       cancelled = true;
+      clearTimeout(stuckTimer);
       controlsRef.current = { next: NOOP, prev: NOOP, toggle: NOOP, seek: NOOP, stop: NOOP };
       if (gestureHandler) window.removeEventListener('keydown', gestureHandler);
       mounted?.removeEventListener('play', onPlay);
