@@ -10,7 +10,7 @@ export class AndroidMeetingLauncher {
       if (!client) return { status: 'unavailable' };
       const intent = 'intent://' + url.slice(8) +
         '#Intent;scheme=https;action=android.intent.action.VIEW;package=us.zoom.videomeetings;end';
-      const result = await client.post('/launch', { intent });
+      const result = await client.post('/launch', { intent }, { timeout: 25_000 });
       if (result.ok && result.data?.launched === true) {
         return { status: 'launched', observedInFront: result.data.observedInFront === true || null };
       }
