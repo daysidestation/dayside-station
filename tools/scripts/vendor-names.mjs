@@ -40,6 +40,10 @@ export const VENDOR_NAMES = Object.freeze([
 // one word under one path prefix and must say why. Keep it short: an entry
 // here is a decision that the name is ours, not a way to pass the check.
 export const VENDOR_ALLOWLIST = Object.freeze([
+  { word: 'telegram', under: 'health/server/domain/nutrition/services/auditorPolicy.mjs',
+    reason: 'A key of the stored auditor settings and of the settings API. Renaming it means migrating each household.' },
+  { word: 'gpt', under: 'health/server/domain/nutrition/services/auditorPolicy.mjs',
+    reason: 'The model names a household may choose are stored setting values, validated here.' },
 ]);
 
 const escape = (word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*');

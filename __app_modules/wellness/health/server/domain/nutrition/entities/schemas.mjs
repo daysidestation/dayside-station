@@ -12,7 +12,7 @@ import { extraNutrients } from '../../../../portable/contracts/health/nutrients.
 // ==================== Enums ====================
 
 /**
- * Noom color categories for food items
+ * Density color categories for food items (green, yellow, orange)
  */
 export const NoomColors = ['green', 'yellow', 'orange'];
 
@@ -29,7 +29,9 @@ export const MealTimes = ['morning', 'afternoon', 'evening', 'night'];
 /**
  * Message source types
  */
-export const SourceTypes = ['telegram', 'api', 'import', 'migration'];
+// How a log arrived. Stored as written: an older record may hold the name of
+// the chat service it came through, and that value is kept.
+export const SourceTypes = ['chat', 'api', 'import', 'migration'];
 
 // ==================== Type Definitions (JSDoc) ====================
 
@@ -46,7 +48,7 @@ export const SourceTypes = ['telegram', 'api', 'import', 'migration'];
  */
 
 /**
- * @typedef {'telegram' | 'api' | 'import' | 'migration'} SourceType
+ * @typedef {'chat' | 'api' | 'import' | 'migration'} SourceType
  */
 
 /**
@@ -58,7 +60,7 @@ export const SourceTypes = ['telegram', 'api', 'import', 'migration'];
  * @property {number} grams - Weight in grams
  * @property {string} unit - Original unit
  * @property {number} amount - Original amount
- * @property {NoomColor} color - Noom color category
+ * @property {NoomColor} color - Density color category
  */
 
 /**
@@ -97,7 +99,7 @@ export const SourceTypes = ['telegram', 'api', 'import', 'migration'];
  */
 export function validateNoomColor(value) {
   if (!NoomColors.includes(value)) {
-    return { valid: false, errors: [`Invalid noom color: ${value}. Must be one of: ${NoomColors.join(', ')}`] };
+    return { valid: false, errors: [`Invalid density color: ${value}. Must be one of: ${NoomColors.join(', ')}`] };
   }
   return { valid: true };
 }
@@ -373,7 +375,7 @@ export function validateNutriLog(log) {
         messageId: log.metadata?.messageId,
         messageKind: log.metadata?.messageKind,
         densityFindings: log.metadata?.densityFindings,
-        source: log.metadata?.source || 'telegram',
+        source: log.metadata?.source || 'chat',
         editedAt: log.metadata?.editedAt,
         originalText: log.metadata?.originalText,
         aiModel: log.metadata?.aiModel,
@@ -443,7 +445,7 @@ export function getMealLabel(time) {
 }
 
 /**
- * Get display label for noom color
+ * Get display label for a density color
  * @param {NoomColor} color
  * @returns {string}
  */

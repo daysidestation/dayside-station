@@ -21,7 +21,7 @@ function makeStubStores({ sessions = {}, weight = {}, nutrition = {}, fitness = 
     healthStore: {
       loadWeightData: async () => weight,
       loadNutritionData: async () => nutrition,
-      loadFitnessData: async () => fitness,
+      loadObservations: async () => [{ source: 'watch', workouts: {}, measurements: fitness }],
       loadReconciliationData: async () => reconciliation,
     },
   };
@@ -80,7 +80,7 @@ describe('LongitudinalAggregationService', () => {
   test('includes steps from fitness data', async () => {
     const today = makeDateStr(0);
     const stores = makeStubStores({
-      fitness: { [today]: { steps: { steps_count: 9500 } } },
+      fitness: { [today]: { steps: 9500 } },
     });
     const svc = new LongitudinalAggregationService(stores);
     const result = await svc.aggregate('testuser');

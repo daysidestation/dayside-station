@@ -1,3 +1,6 @@
+import { HealthAggregator } from "../../domain/health/services/HealthAggregationService.mjs";
+import { mergeDailyMeasurements, measurementValue } from "../../domain/health/services/DailyMeasurements.mjs";
+
 /**
  * LongitudinalAggregationService — assembles 30-day daily and 26-week weekly
  * aggregated health data from existing YAML datastores.
@@ -26,11 +29,11 @@ export class LongitudinalAggregationService {
     const weeklyStartStr = weeklyStart.toISOString().split('T')[0];
 
     // Load all data sources in parallel
-    const [sessions, weight, nutrition, fitness, reconciliation] = await Promise.all([
+    const [sessions, weight, nutrition, observations, reconciliation] = await Promise.all([
       this.#sessionDatastore.findInRange(weeklyStartStr, todayStr, null).catch(() => []),
       this.#healthStore.loadWeightData(userId).catch(() => ({})),
       this.#healthStore.loadNutritionData(userId).catch(() => ({})),
-      this.#healthStore.loadFitnessData(userId).catch(() => ({})),
+      this.#healthStore.loadObservations(userId).catch(() => []),
       this.#healthStore.loadReconciliationData(userId).catch(() => ({})),
     ]);
 
@@ -64,7 +67,7 @@ export class LongitudinalAggregationService {
         dayOfWeek: dow,
         exerciseMinutes,
         caloriesBurned: caloriesBurned || 0,
-        steps: fitness[dateStr]?.steps?.steps_count ?? null,
+        steps: measurementValue(mergeDailyMeasurements(HealthAggregator.observationsOn(observations, dateStr).measurements), 'steps') ?? null,
         // A day backfilled from weight has unknown protein, not the logged part's.
         protein: nutrition[dateStr]?.reconstructed_calories > 0 ? null : (nutrition[dateStr]?.protein ?? null),
         calorieBalance: reconciliation[dateStr]?.calorie_adjustment ?? null,

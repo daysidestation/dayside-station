@@ -199,17 +199,32 @@ The pipeline's outputs are read by every health-aware surface in the system. Non
 
 - **Food entry surfaces.** The hub's inline food entry and the messaging-surface chat both read the food catalog for chip suggestions and write accepted items back to the food log, which the pipeline folds into the day's summary.
 
+## Workout and measurement sources
+
+Workouts and daily measurements (steps, active energy, heart rate) reach the pipeline through one port, `IHealthObservationSource`. The domain, the application services and the API never name a source.
+
+- A source has a short ID, gives workout rows keyed by date, and gives daily measurements keyed by date. Workout rows share these field names: `title`, `type`, `minutes`, `calories`, `avgHeartrate`, `maxHeartrate`, `distance`, `startTime`, `endTime`. A source may carry more fields; the whole row is kept as that source's detail.
+- Daily measurements use the names in `DAILY_MEASUREMENTS` (`domain/health/services/DailyMeasurements.mjs`). A source leaves out what it did not take.
+- The health store loads every source with `loadObservations`, in order of trust. The two stored lifelogs lead. A deployment adds more by passing `observationSources` to the store; no other file changes.
+- The daily aggregate merges one day's workouts across all sources. A workout keeps the list of sources that reported it (`sources`, stored joined as `source`, for example `strava+fitness`), the largest calorie figure any of them states, and each source's own row under that source's ID.
+- For a measurement, the first source in order that states it supplies it.
+- The budget's exercise ledger takes one source per day: the first in order that holds any workout for that day. Home sessions fill in what that ledger does not cover.
+- A source that fails reads as empty and is logged. It does not stop the others.
+- The rules every source must meet are in `application/health/ports/tests/IHealthObservationSource.contract.mjs`, run against the two lifelog adapters and an in-memory one.
+
+Two older store methods, `loadActivityData` and `loadFitnessData`, still return the two lifelog files as written. Only the plain read routes (`/health/workouts`, `/health/fitness`) and the demo seeder use them.
+
 ---
 
 ## Where it lives
 
 ### Backend
 
-- `__backend/src/3_applications/health/` — daily aggregation, dashboard composition, longitudinal aggregation, food catalog, reconciliation, and the ports those applications depend on.
-- `__backend/src/2_domains/health/` — health domain entities and pure aggregation logic (daily metrics, workout merging, history rollup, calorie reconciliation).
-- `__backend/src/2_domains/nutrition/` — nutrition domain entities and food log services.
-- `__backend/src/1_adapters/persistence/yaml/` — YAML datastores for health timeline, nutrition logs, food catalog, reconciliation, adjusted nutrition, coaching history.
-- `__backend/src/1_adapters/health/` — adapters for external health data sources.
+- `__app_modules/wellness/health/server/application/health/` — daily aggregation, dashboard composition, longitudinal aggregation, food catalog, reconciliation, and the ports those applications depend on.
+- `__app_modules/wellness/health/server/domain/health/` — health domain entities and pure aggregation logic (daily metrics, workout merging, history rollup, calorie reconciliation).
+- `__app_modules/wellness/health/server/domain/nutrition/` — nutrition domain entities and food log services.
+- `__app_modules/wellness/health/server/adapters/persistence/yaml/` — YAML datastores for health timeline, nutrition logs, food catalog, reconciliation, adjusted nutrition, coaching history.
+- `__app_modules/wellness/health/server/adapters/health/sources/` — the workout and measurement sources.
 
 ### Persistence
 

@@ -12,8 +12,10 @@ export function dehydrateWorkoutRecord(workout) {
   if (workout.distance) result.distance = workout.distance;
   if (workout.startTime) result.startTime = workout.startTime;
   if (workout.endTime) result.endTime = workout.endTime;
-  if (workout.strava) result.strava = workout.strava;
-  if (workout.fitness) result.fitness = workout.fitness;
+  // Each source's own row is stored under that source's ID.
+  for (const [source, detail] of Object.entries(workout.details || {})) {
+    if (detail && !(source in result)) result[source] = detail;
+  }
   return result;
 }
 

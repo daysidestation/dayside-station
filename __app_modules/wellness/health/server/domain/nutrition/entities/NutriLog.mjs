@@ -484,7 +484,7 @@ export class NutriLog {
       questions: props.questions || [],
       nutrition: props.nutrition || {},
       metadata: {
-        source: 'telegram',
+        source: 'chat',
         timezone,
         ...props.metadata,
       },

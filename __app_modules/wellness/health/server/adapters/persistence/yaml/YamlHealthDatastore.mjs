@@ -17,6 +17,8 @@
 import { IHealthDataDatastore } from "../../../application/health/ports/IHealthDataDatastore.mjs";
 import { dehydrateHealthDataRecord } from "./HealthMetricRecordCodec.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
+import { StravaLifelogSource } from '../../health/sources/StravaLifelogSource.mjs';
+import { FitnessLifelogSource } from '../../health/sources/FitnessLifelogSource.mjs';
 
 // A day_closed record as an object: a legacy bare `true` is a `done` closure.
 const recordOf = (record) => (record === true ? { status: 'done' } : (record && typeof record === 'object' ? { ...record } : {}));
@@ -26,6 +28,7 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
   #userResolver;
   #configService;
   #homeSessionStore;
+  #observationSources;
   #logger;
 
   /**
@@ -50,6 +53,14 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
     this.#userResolver = config.userResolver;
     this.#configService = config.configService;
     this.#homeSessionStore = config.homeSessionStore || null;
+    // Workout and measurement sources, in order of trust. The two stored
+    // lifelogs lead; a deployment adds more with `observationSources`.
+    const read = (userId, path) => this.#loadUserFile(userId, path);
+    this.#observationSources = [
+      new StravaLifelogSource({ read }),
+      new FitnessLifelogSource({ read }),
+      ...(config.observationSources || []),
+    ];
     this.#logger = config.logger || console;
   }
 
@@ -114,7 +125,26 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
   }
 
   /**
-   * Load workout/activity data for a user
+   * What every workout and measurement source holds, in order of trust.
+   * A source that fails reads as empty and is logged; it never takes the
+   * others down.
+   * @param {string} userId
+   */
+  async loadObservations(userId) {
+    this.#logger.debug?.('health.store.loadObservations', { userId });
+    return Promise.all(this.#observationSources.map(async (source) => {
+      try {
+        const [workouts, measurements] = await Promise.all([source.workoutsByDate(userId), source.measurementsByDate(userId)]);
+        return { source: source.id, workouts: workouts || {}, measurements: measurements || {} };
+      } catch (err) {
+        this.#logger.warn?.('health.store.observation_source_unreadable', { userId, source: source.id, error: err.message });
+        return { source: source.id, workouts: {}, measurements: {} };
+      }
+    }));
+  }
+
+  /**
+   * Load the stored record of the leading workout feed, as written
    * @param {string} userId
    * @returns {Promise<Object>} Activity data keyed by date
    */
@@ -124,7 +154,7 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
   }
 
   /**
-   * Load FitnessSyncer data for a user
+   * Load the stored record of the daily activity summary, as written
    * @param {string} userId
    * @returns {Promise<Object>} Fitness data keyed by date
    */
@@ -349,18 +379,13 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
    * Get all workouts for a specific date
    * @param {string} userId
    * @param {string} date - YYYY-MM-DD
-   * @returns {Promise<Object>} { activity: [], fitness: [], home: [] }
+   * @returns {Promise<Object>} { ledgers: [rows, ...] (one list per source, in order of trust), home: [] }
    */
   async getWorkoutsForDate(userId, date) {
-    const [activity, fitness] = await Promise.all([
-      this.loadActivityData(userId),
-      this.loadFitnessData(userId)
-    ]);
-
+    const observations = await this.loadObservations(userId);
     const home = await this.#homeSessionsByDate(userId, date, date);
     return {
-      activity: activity[date] || [],
-      fitness: fitness[date]?.activities || [],
+      ledgers: observations.map(({ workouts }) => workouts[date] || []),
       home: home[date] || [],
     };
   }
@@ -405,41 +430,36 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
   /**
    * Workouts for every date in an inclusive range, in ONE pass over storage.
    *
-   * `getWorkoutsForDate` re-reads BOTH whole lifelog files on every call, so a
-   * 62-day budget range through it would be 124 whole-file loads on a single
+   * `getWorkoutsForDate` re-reads every source on every call, so a
+   * 62-day budget range through it would be dozens of whole-file loads on a single
    * request. Same shape per day as `getWorkoutsForDate`; dates with nothing
    * logged are simply absent from the result.
    *
    * @param {string} userId
    * @param {string} startDate - YYYY-MM-DD (inclusive)
    * @param {string} endDate - YYYY-MM-DD (inclusive)
-   * @returns {Promise<Object>} { [date]: { activity: [], fitness: [], home: [] } }
+   * @returns {Promise<Object>} { [date]: { ledgers: [rows, ...], home: [] } }
    */
   async getWorkoutsForRange(userId, startDate, endDate) {
-    const [activity, fitness] = await Promise.all([
-      this.loadActivityData(userId),
-      this.loadFitnessData(userId)
-    ]);
+    const observations = await this.loadObservations(userId);
 
     const home = await this.#homeSessionsByDate(userId, startDate, endDate);
     const out = {};
     const slot = (date) => {
       if (date < startDate || date > endDate) return null;
-      if (!out[date]) out[date] = { activity: [], fitness: [], home: [] };
+      if (!out[date]) out[date] = { ledgers: observations.map(() => []), home: [] };
       return out[date];
     };
     for (const [date, list] of Object.entries(home)) {
       const bucket = slot(date);
       if (bucket) bucket.home = list;
     }
-    for (const [date, list] of Object.entries(activity || {})) {
-      const bucket = slot(date);
-      if (bucket) bucket.activity = list || [];
-    }
-    for (const [date, data] of Object.entries(fitness || {})) {
-      const bucket = slot(date);
-      if (bucket) bucket.fitness = data?.activities || [];
-    }
+    observations.forEach(({ workouts }, index) => {
+      for (const [date, list] of Object.entries(workouts)) {
+        const bucket = slot(date);
+        if (bucket) bucket.ledgers[index] = list || [];
+      }
+    });
     return out;
   }
 

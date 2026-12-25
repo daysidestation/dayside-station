@@ -61,11 +61,10 @@ export class AggregateHealthUseCase {
     }
 
     // Load all data sources in parallel (I/O)
-    const [weightData, activityData, fitnessData, nutritionData, existingHealth, coachingData, adjustedNutritionData] =
+    const [weightData, observations, nutritionData, existingHealth, coachingData, adjustedNutritionData] =
       await Promise.all([
         this.#healthStore.loadWeightData(userId),
-        this.#healthStore.loadActivityData(userId),
-        this.#healthStore.loadFitnessData(userId),
+        this.#healthStore.loadObservations(userId),
         this.#healthStore.loadNutritionData(userId),
         this.#healthStore.loadHealthData(userId),
         this.#healthStore.loadCoachingData(userId),
@@ -80,8 +79,7 @@ export class AggregateHealthUseCase {
     for (const date of dates) {
       const metric = HealthAggregator.aggregateDayMetrics(date, {
         weight: weightData[date],
-        strava: activityData[date] || [],
-        fitness: fitnessData[date],
+        ...HealthAggregator.observationsOn(observations, date),
         nutrition: nutritionData[date],
         coaching: coachingData[date],
         adjustedNutrition: adjustedNutritionData[date],

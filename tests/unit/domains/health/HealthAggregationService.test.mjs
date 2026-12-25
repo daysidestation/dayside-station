@@ -21,10 +21,9 @@ function makeCalibration({ leanOffset = 4, bfOffset = -3 } = {}) {
   };
 }
 
-// Empty strava/fitness arrays so mergeWorkouts has iterables. The calibration
-// behaviour we're testing only touches the weight branch, but aggregator
-// always calls mergeWorkouts.
-const BASE_SOURCES = { strava: [], fitness: { activities: [] } };
+// No workouts and no measurements: the calibration behaviour under test only
+// touches the weight branch.
+const BASE_SOURCES = { workouts: [], measurements: [] };
 
 describe('HealthAggregator.aggregateDayMetrics — DEXA calibration (F-007)', () => {
   it('without calibration: leanLbs equals raw weight.lean_lbs (regression guard)', () => {

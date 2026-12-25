@@ -8,7 +8,7 @@ test('Strava-only workout preserves legacy omission of unrelated optional keys',
   const strava = { id: 42, name: 'Morning Ride' };
   const stored = dehydrateWorkoutRecord(new WorkoutEntry({
     source: 'strava', title: 'Morning Ride', type: 'Ride', duration: 30,
-    calories: 240, strava,
+    calories: 240, details: { strava },
   }));
 
   assert.deepEqual(stored, {

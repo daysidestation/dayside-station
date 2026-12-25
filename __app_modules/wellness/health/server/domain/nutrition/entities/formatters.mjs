@@ -6,7 +6,7 @@
  */
 
 /**
- * Noom color to emoji mapping
+ * Density color to emoji mapping
  */
 export const NOOM_COLOR_EMOJI = {
   green: '🟢',
@@ -15,7 +15,7 @@ export const NOOM_COLOR_EMOJI = {
 };
 
 /**
- * Get emoji for a noom color
+ * Get emoji for a density color
  * @param {string} color - green, yellow, or orange
  * @returns {string} Emoji or white circle fallback
  */
