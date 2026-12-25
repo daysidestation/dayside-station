@@ -53,10 +53,10 @@ public class DeviceDefaultsTest {
             assertTrue("the compiled default is not the value in effect for " + key,
                     String.valueOf(defaults.get(key)).equals(String.valueOf(core.settings().get(key))));
         }
-        if (KIOSKS.contains(DeviceConfig.DEVICE_ID)) {
-            // Decided for every kiosk: heartbeats on, and a log store to send them to.
+        if (!personal()) {
+            // Decided for every household device: heartbeats on. A kiosk also has a log store to send them to.
             assertEquals(Boolean.TRUE, core.settings().get("heartbeat.enabled"));
-            assertFalse("heartbeat.logStoreUrl is empty", ((String) core.settings().get("heartbeat.logStoreUrl")).isEmpty());
+            if (KIOSKS.contains(DeviceConfig.DEVICE_ID)) assertFalse("heartbeat.logStoreUrl is empty", ((String) core.settings().get("heartbeat.logStoreUrl")).isEmpty());
         } else {
             // Somebody's own phone is not a household device to be watched: no heartbeats,
             // and no log store to ship anything to.
@@ -163,10 +163,10 @@ public class DeviceDefaultsTest {
         core.prepare(defaults);
         boolean kiosk = KIOSKS.contains(DeviceConfig.DEVICE_ID);
         for (String key : new String[] { "webview.showWhenLocked", "webview.allowMic", "webview.allowCamera" }) {
-            assertEquals(key, kiosk, core.settings().get(key));
+            if (kiosk || personal()) assertEquals(key, kiosk, core.settings().get(key));
             assertTrue("devices/" + DeviceConfig.DEVICE_ID + ".yml must state " + key, defaults.has(key));
         }
-        if (!kiosk) {
+        if (personal()) {
             // Keep-screen-on, immersive mode and lock task are asked for by these two alone.
             for (String holdsTheScreen : new String[] { "screenpower.ScreenPowerCapability", "lockdown.LockdownCapability" }) {
                 assertFalse("a device that is not a kiosk must not list " + holdsTheScreen,
@@ -245,6 +245,23 @@ public class DeviceDefaultsTest {
 
     /** The kiosk devices. A new kiosk is added here; every other device is held to the phone's rules. */
     private static final java.util.Set<String> KIOSKS = new java.util.HashSet<>(java.util.Arrays.asList("piano", "portal", "shield"));
+    /**
+     * The family's shared tablet: managed at home over the LAN like a kiosk, with a home screen of
+     * its own instead of one page. Nobody owns it, so what is said of somebody's own phone is not of it.
+     */
+    private static final String SHARED = "tablet";
+
+    /** Somebody's own device. A device nobody listed counts as one, which is the stricter reading. */
+    private static boolean personal() {
+        return !KIOSKS.contains(DeviceConfig.DEVICE_ID) && !SHARED.equals(DeviceConfig.DEVICE_ID);
+    }
+
+    @Test public void theSharedTabletActsForNobody() throws Exception {
+        if (!SHARED.equals(DeviceConfig.DEVICE_ID)) return;
+        assertEquals("", new JSONObject(DeviceConfig.DEFAULTS_JSON).optString("identity.user", ""));
+        assertEquals("lan", DeviceConfig.CONTROL_BIND);
+    }
+
 
     /** Each part of the old helper apps that this app can take over, behind a switch that is applied live. */
     private static final String[] COEXISTENCE_SWITCHES = { "hid.enabled", "midi.enabled", "speaker.enabled", "mic.enabled",
@@ -333,7 +350,7 @@ public class DeviceDefaultsTest {
                 assertTrue("a kiosk device must list " + needed, entries.contains("dev.daysidestation.dayside.cap." + needed));
             }
         }
-        if (!kiosk) {
+        if (personal()) {
             // Any other device (the phone) is somebody's own: it must never hold the screen
             // or be offered as the home app, which is what listing lockdown does, and its
             // control API must not listen on whatever network it joins.
@@ -346,7 +363,7 @@ public class DeviceDefaultsTest {
             for (String remoteOnly : new String[] { "debugtools.DebugToolsCapability", "applauncher.AppLauncherCapability" }) {
                 assertFalse("a device that is not a kiosk must not list " + remoteOnly, entries.contains("dev.daysidestation.dayside.cap." + remoteOnly));
             }
-        } else {
+        } else if (kiosk) {
             assertEquals("a kiosk is operated over the LAN", "lan", DeviceConfig.CONTROL_BIND);
         }
     }

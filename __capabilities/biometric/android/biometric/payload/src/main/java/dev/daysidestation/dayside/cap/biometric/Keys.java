@@ -12,6 +12,12 @@ interface Keys {
     /** The biometric key: one Class 3 biometric per signature; a new fingerprint invalidates it. */
     String BIOMETRIC_ALIAS = "dayside.biometric.v1";
 
+    /** Admin's lock: one finger or screen lock per signature. */
+    String UNLOCK_ALIAS = "dayside.unlock.v1";
+
+    /** What a key asks of the person at each signature. */
+    enum Asks { NOTHING, FINGER, FINGER_OR_SCREEN_LOCK }
+
     final class Generated {
         final byte[] publicKeySpki;
         /** DER certificates, leaf first, root last. */
@@ -29,7 +35,7 @@ interface Keys {
      * A new EC P-256 signing key under the alias (replacing any there), attested with the
      * challenge. StrongBox when the phone has it, else the TEE.
      */
-    Generated generate(String alias, boolean biometric, byte[] challenge) throws Exception;
+    Generated generate(String alias, Asks asks, byte[] challenge) throws Exception;
 
     /** DER ECDSA over the data with a key that needs no user (the device key). */
     byte[] sign(String alias, byte[] data) throws Exception;

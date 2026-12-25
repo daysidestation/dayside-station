@@ -21,6 +21,7 @@ public class SignerTest {
     private Fakes.MemoryKeys keys;
     private KeyState state;
     private int biometric = Signer.Platform.READY;
+    private int screenLock = Signer.Platform.READY;
     private final List<String> started = new ArrayList<>();
     private final List<Runnable> timers = new ArrayList<>();
     private int invalidations;
@@ -32,8 +33,11 @@ public class SignerTest {
     @Before public void setUp() throws Exception {
         keys = new Fakes.MemoryKeys();
         state = Fakes.state();
-        signer = new Signer(keys, state, () -> biometric, id -> started.add(id), (ms, task) -> timers.add(task),
-                () -> invalidations++, () -> switchedOn, log::add);
+        signer = new Signer(keys, state, new Signer.Platform() {
+            @Override public int strongBiometric() { return biometric; }
+            @Override public int screenLock() { return screenLock; }
+        }, id -> started.add(id), (ms, task) -> timers.add(task),
+                strength -> invalidations++, () -> switchedOn, log::add);
     }
 
     private void activeKeys() {
@@ -165,6 +169,81 @@ public class SignerTest {
     @Test public void aSuccessWithoutTheSignatureItOwedIsAFailure() throws Exception {
         Result r = Signer.fromReport(new JSONObject().put("outcome", "succeeded"), "biometric-1", true);
         assertEquals(Status.FAILED, r.status);
+    }
+
+    // ── Admin's lock ──────────────────────────────────────────────────────────
+
+    private void unlockKey(String status) {
+        keys.present.add(Keys.UNLOCK_ALIAS);
+        state.put(KeyState.UNLOCK, "unlock-1", status, null);
+    }
+
+    private static IdentityConfirmation.Request unlock() {
+        IdentityConfirmation.Request r = request(Strength.UNLOCK, "the statement");
+        r.context = IdentityConfirmation.ADMIN_UNLOCK;
+        return r;
+    }
+
+    @Test public void adminTakesAFingerOrTheScreenLockAndSignsWithItsOwnKey() throws Exception {
+        activeKeys();
+        unlockKey("active");
+        signer.confirm(unlock(), results::add);
+        JSONObject begin = new JSONObject(signer.handle(new JSONObject().put("op", "begin").put("id", started.get(0)).toString()));
+        assertEquals(Keys.UNLOCK_ALIAS, begin.getString("alias"));
+        assertEquals("Unlock Admin", begin.getString("title"));
+        assertTrue(begin.getBoolean("screenLock"));
+        assertTrue(begin.getBoolean("finger"));
+        signer.handle(new JSONObject().put("op", "result").put("id", started.get(0)).put("outcome", "succeeded").put("signature", "c2ln").toString());
+        assertEquals(Status.CONFIRMED, results.get(0).status);
+        assertEquals("unlock-1", results.get(0).keyId);
+    }
+
+    @Test public void theScreenLockNeverStandsInForAFingerprint() throws Exception {
+        activeKeys();
+        signer.confirm(request(Strength.STRONG, "s"), results::add);
+        JSONObject begin = new JSONObject(signer.handle(new JSONObject().put("op", "begin").put("id", started.get(0)).toString()));
+        assertTrue(!begin.has("screenLock"));
+    }
+
+    @Test public void theUnlockKeySignsAdminOnlyAndNothingElseSignsAdmin() {
+        activeKeys();
+        unlockKey("active");
+        signer.confirm(request(Strength.UNLOCK, "an approval"), results::add);
+        IdentityConfirmation.Request strong = unlock();
+        strong.strength = Strength.STRONG;
+        signer.confirm(strong, results::add);
+        IdentityConfirmation.Request device = unlock();
+        device.strength = Strength.DEVICE;
+        signer.confirm(device, results::add);
+        IdentityConfirmation.Request bare = unlock();
+        bare.statement = null;
+        signer.confirm(bare, results::add);
+        assertEquals(4, results.size());
+        for (Result r : results) assertEquals(Status.FAILED, r.status);
+        assertTrue(started.isEmpty());
+    }
+
+    @Test public void withFingerprintSwitchedOffAdminAsksForTheScreenLockAlone() throws Exception {
+        activeKeys();
+        unlockKey("active");
+        switchedOn = false;
+        signer.confirm(unlock(), results::add);
+        JSONObject begin = new JSONObject(signer.handle(new JSONObject().put("op", "begin").put("id", started.get(0)).toString()));
+        assertTrue(begin.getBoolean("ok"));
+        assertEquals(false, begin.getBoolean("finger"));
+        signer.handle(new JSONObject().put("op", "result").put("id", started.get(0)).put("outcome", "succeeded").put("signature", "c2ln").toString());
+        assertEquals(Status.CONFIRMED, results.get(0).status);
+    }
+
+    @Test public void adminNeedsAScreenLockAndAConfirmedKey() {
+        activeKeys();
+        unlockKey("pending");
+        assertEquals(IdentityConfirmation.KEY_NOT_ACTIVE, signer.unavailableReason(Strength.UNLOCK));
+        screenLock = Signer.Platform.NONE_ENROLLED;
+        assertEquals(IdentityConfirmation.NONE_ENROLLED, signer.unavailableReason(Strength.UNLOCK));
+        signer.confirm(unlock(), results::add);
+        assertEquals(Status.UNAVAILABLE, results.get(0).status);
+        assertTrue(started.isEmpty());
     }
 
     @Test public void anUnknownRequestIdIsRefused() throws Exception {

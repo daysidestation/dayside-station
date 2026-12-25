@@ -29,7 +29,9 @@ const media = {
     'GET /art/featured', 'GET /art/preset/:key', 'GET /art/ambiance/:profile/featured', 'GET /art/ambiance/:profile/tracks',
     'GET /canvas/current', 'GET /canvas/image/*splat', 'GET /config/player', 'GET /playback-settings', 'GET /livestream/:channel', 'GET /livestream/:channel/listen',
   ],
-  act: ['POST /play/log', 'POST /playback/outcomes', 'POST /item/menu-log', 'POST /list/menu-log', 'POST /stream/release'],
+  act: [
+    // Asks whether a video that stopped is back.
+    'POST /media-source/check','POST /play/log', 'POST /playback/outcomes', 'POST /item/menu-log', 'POST /list/menu-log', 'POST /stream/release'],
 };
 
 const home = {
@@ -68,7 +70,7 @@ const fitness = {
     'POST /fitness/workouts/run', 'POST /fitness/zone_led', 'POST /fitness/zone_led/reset',
     'POST /fitness/live-session/claim', 'DELETE /fitness/live-session', 'POST /fitness/session_lock', 'DELETE /fitness/session_lock',
     'POST /fitness/save_session', 'POST /fitness/save_screenshot', 'POST /fitness/sessions/:sessionId/end',
-    'POST /fitness/sessions/:sessionId/timelapse', 'POST /fitness/sessions/:sessionId/strength', 'POST /fitness/voice_memo',
+    'POST /fitness/sessions/:sessionId/timelapse', 'POST /fitness/sessions/:sessionId/strength', 'POST /fitness/voice_memo', 'POST /fitness/voice_memo/review',
     'POST /fitness/cycle-races', 'POST /fitness/playback-budgets/observe',
     'POST /fitness/reflex-ball/runs', 'POST /fitness/skyline-glider/runs', 'POST /fitness/skyline-invaders/runs',
   ],
@@ -133,6 +135,7 @@ const piano = {
 
 const school = {
   view: [
+    'GET /speech/clip',
     'GET /school/banks', 'GET /school/banks/:bankId', 'GET /school/book-scans/pending', 'GET /school/book-scans/pile',
     'GET /school/books/:learnerId/shelf', 'GET /school/card-ladder/intro', 'GET /school/card-ladder/sittings/:sittingId',
     'GET /school/card-ladder/stage', 'GET /school/card-ladder/test/intro', 'GET /school/card-ladder/test/sittings/:sittingId',
@@ -174,6 +177,7 @@ const school = {
     'GET /learning/images/voice/:id', 'GET /donow/portal/pending-launch', 'GET /household/roster',
   ],
   act: [
+    'POST /school/bank/open',
     'POST /school/book-scans/:id/claim', 'POST /school/book-scans/:id/dismiss', 'POST /school/book-scans/open',
     'POST /school/book-scans/pile/:cardId/move', 'POST /school/book-scans/pile/:cardId/remove',
     'POST /school/book-scans/pile/file', 'POST /school/books/:learnerId/shelf',
@@ -254,11 +258,44 @@ const own = {
   // Its own power and picture. Loading something on a screen comes from elsewhere.
   act: ['POST /device/:self/friction-ping', 'PUT /device/:self/mix', 'PUT /device/:self/mix/surface', 'GET /device/:self/volume/:level',
     'GET /device/:self/off', 'GET /device/:self/screen/:state', 'POST /device/:self/session/item-action/:operationId/:action',
+    'POST /device/:self/screen/suppress-wake',
     'POST /system/boot-error'],
 };
 
-const areas = { media, home, fitness, piano, school };
-const picking = new Set(['piano', 'school']);
+// Console games. Whose progress a screen may open is decided again by
+// EmulatorAccessPolicy: a player's own fingerprint, a short while ago. Which
+// screens reach the lights is named in effects.yml.
+const save = '/emulator/save/:system/:gameId', state = '/emulator/state/:system/:gameId/:slot';
+const checkpoint = '/emulator/checkpoint/:system/:gameId';
+const emulator = {
+  view: [
+    'GET /emulator/library', 'GET /emulator/engine/*splat', 'GET /emulator/rom/:system/:gameId', 'GET /emulator/logo/:system',
+    'GET /emulator/art/:system/:gameId/:kind', 'GET /emulator/input/report-decoders', 'GET /arcade-bluetooth/:self',
+  ],
+  act: [
+    'GET /emulator/saves/:system/:gameId', 'POST /emulator/effects/:effectId',
+    ...['GET', 'PUT', 'DELETE'].flatMap(method => [`${method} ${save}`, `${method} ${state}`]),
+    `GET ${checkpoint}`, `PUT ${checkpoint}`,
+    ...['/history', '/revision/:revision', '/recovery', '/recovery/revision/:revision'].map(part => `GET ${checkpoint}${part}`),
+    ...['/import', '/recover', '/repair', '/reset'].map(part => `POST ${checkpoint}${part}`),
+    'POST /arcade-game-sessions/observations', 'POST /arcade-bluetooth/:self/:action', 'POST /arcade-bluetooth/:self/scan/stop',
+  ],
+};
+
+// A party game's screen is its host: it picks the teams and sees every secret, so
+// all of that needs `act`. Looking alone keeps the plain list in roomAccess.
+const session = '/gaming/sessions/:sessionId';
+const partyGames = {
+  view: ['GET /gaming/media/*splat', 'GET /gaming/assets/:packId', 'GET /gaming/assets/:packId/:assetId/image'],
+  act: ['GET /gaming/environments/party-games/catalog', 'GET /gaming/environments/party-games/profile',
+    'POST /gaming/sessions', `GET ${session}`, `POST ${session}/commands`, `POST ${session}/restart`, `POST ${session}/close`,
+    ...['GET', 'PUT', 'DELETE'].map(method => `${method} ${session}/drawing-checkpoint`), `POST ${session}/host-packet/print`],
+};
+
+const areas = { media, home, fitness, piano, school, emulator, 'party-games': partyGames };
+const picking = new Set(['piano', 'school', 'emulator']);
+// Play time is counted for the screen that reports it, and it names itself in the body.
+const reportsItself = new Set(['POST /arcade-game-sessions/observations']);
 const anyArea = null;
 
 const literal = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -341,6 +378,8 @@ export function sharedScreenMatches({ method, path, screenId, grants, inputs = [
     if (row.method !== method || !permits(grants, row)) return false;
     const match = matcher(row.path, screenId).exec(path);
     if (!match) return false;
+    if (reportsItself.has(`${row.method} ${row.path}`)
+        && inputs.some(data => data?.deviceId !== undefined && data.deviceId !== screenId)) return false;
     const playerArea = given.length ? namesPianoPlayer[`${row.method} ${row.path}`] : undefined;
     if (playerArea) return permits(grants, { area: playerArea, kind: row.kind }) && given.every(isPerson);
     if (!row.picksPerson) return true;

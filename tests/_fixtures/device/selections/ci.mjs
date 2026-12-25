@@ -118,7 +118,7 @@ try {
   console.log(output)
 } catch (error) {
   const stage = error instanceof UnsafeOutput ? error.stage : phase
-  console.error('Public device ' + target + ' failed during ' + stage)
+  console.error('Public device ' + target + ' failed during ' + stage + (error.tool ? ' (' + error.tool + ')' : ''))
   process.exitCode = 1
 } finally {
   rmSync(dir, { recursive: true, force: true })

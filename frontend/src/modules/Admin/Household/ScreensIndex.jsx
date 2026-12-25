@@ -13,6 +13,8 @@ const AREAS = {
   piano: { label: 'Piano', look: 'Lessons, songs, games and each player\'s progress', act: 'Pick a name, practise and save progress' },
   school: { label: 'School', look: 'Lessons, books and each learner\'s work', act: 'Pick a name, do school work and print' },
   fitness: { label: 'Fitness', look: 'Workouts, sessions and standings', act: 'Run a workout, the fan and the lights' },
+  emulator: { label: 'Games', look: 'The list of console games, and playing one', act: 'Load and save progress with a fingerprint' },
+  'party-games': { label: 'Party games', look: 'Which games there are', act: 'Pick teams and host a game, secret words included' },
 };
 const post = (name, data) => daysideApiResponse(path + name, { method: 'POST', data });
 const failure = (status, ahead) => (ahead && status === 403 ? 'Only a signed-in administrator can do this. Sign in again, then retry.' : {

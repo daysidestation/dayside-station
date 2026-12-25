@@ -210,6 +210,7 @@ final class PhotoCache {
         Over(dev.daysidestation.dayside.core.backend.BackendHttp.DeviceHeader device) { this.device = device; }
 
         @Override public int to(String url, File dest, long limit) throws IOException {
+            dev.daysidestation.dayside.core.backend.DeviceLost.check();
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(10_000);

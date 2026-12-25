@@ -30,6 +30,9 @@ final class BridgeDispatcher {
         /** MediaPinner.pin: {accepted, reason?}. Only those two fields are passed on to the page. */
         default JSONObject pinMedia(String contentId, String label) { return null; }
 
+        /** Ask this device's owner for a finger or the screen lock (OwnerConfirm). True when an answer will follow. */
+        default boolean confirmOwner(String token, String json) { return false; }
+
         /** Something happened in the page (IdleClose): a screen command, a move begun or ended, media. */
         default void activity(IdleClose.Page kind, boolean on) { }
     }
@@ -106,6 +109,7 @@ final class BridgeDispatcher {
                 case "volume": return actions.volumeJson(stream(a));
                 case "canPinMedia": return String.valueOf(tokens.topFrame(presentedToken) && actions.canPinMedia());
                 case "pinMedia": return pinMedia(presentedToken, a);
+                case "confirmOwner": return String.valueOf(tokens.currentTopFrame(presentedToken) && actions.confirmOwner(presentedToken, a));
                 case "activity": return activity(a);
                 default: return "";
             }

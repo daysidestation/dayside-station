@@ -10,6 +10,7 @@ import dev.daysidestation.dayside.core.Router;
 import dev.daysidestation.dayside.core.backend.Backend;
 import dev.daysidestation.dayside.core.spi.AttentionNotices;
 import dev.daysidestation.dayside.core.backend.BackendHttp;
+import dev.daysidestation.dayside.core.backend.DeviceLost;
 import dev.daysidestation.dayside.core.backend.Http;
 import dev.daysidestation.dayside.core.spi.IdentityConfirmation;
 import dev.daysidestation.dayside.core.spi.LinkKeySource;
@@ -181,10 +182,16 @@ public final class PushReceiverCapability implements Capability {
             PushLink l = link;
             if (l != null) l.visibilityChanged();
         });
+        DeviceLost.forget(new File(PayloadState.dir(core.shell().payloadDir()), CarRouter.STATE_FILE));
+        DeviceLost.watch(onLost);
         apply();
     }
 
+    /** No link while the household has this device marked lost. */
+    private final java.util.function.Consumer<Boolean> onLost = lost -> apply();
+
     @Override public void stop() {
+        DeviceLost.unwatch(onLost);
         PayloadPort.Handler ch = carHandler;
         carHandler = null;
         if (ch != null) carPort.detach(ch);
@@ -217,6 +224,7 @@ public final class PushReceiverCapability implements Capability {
             core.shell().note(NOTE, "identity.user is not set: no push link");
             enabled = false;
         }
+        if (DeviceLost.lost()) enabled = false;
         if (enabled) l.start(); else l.stop();
         try {
             device.keepInBackground(enabled && background);

@@ -15,10 +15,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The phone's two device-trust keys in the Android Keystore: EC P-256, SHA256withECDSA,
+ * The phone's three device-trust keys in the Android Keystore: EC P-256, SHA256withECDSA,
  * signing only, attested with the backend's enrollment nonce. StrongBox when the phone
  * has it, else the TEE. The biometric key needs one Class 3 biometric per signature
- * (timeout 0) and ends when a new biometric is enrolled. Private keys never leave the
+ * (timeout 0) and ends when a new biometric is enrolled. The unlock key needs one Class 3
+ * biometric or the screen lock per signature. Private keys never leave the
  * Keystore; only public keys and certificates are read out.
  */
 public final class KeystoreKeys {
@@ -60,27 +61,41 @@ public final class KeystoreKeys {
 
     /** A new key under the alias (the old one deleted), with its attestation chain. */
     public static Made generate(String alias, boolean biometric, byte[] challenge) throws Exception {
+        return generate(alias, biometric ? KeyProperties.AUTH_BIOMETRIC_STRONG : 0, challenge);
+    }
+
+    /** Whether this Android can ask for the screen lock once per signature (11 and up). */
+    public static boolean unlockSupported() { return Build.VERSION.SDK_INT >= 30; }
+
+    /** As generate, for the key that takes a finger or the screen lock. */
+    public static Made generateUnlock(String alias, byte[] challenge) throws Exception {
+        if (!unlockSupported()) throw new IllegalStateException("needs Android 11");
+        return generate(alias, KeyProperties.AUTH_BIOMETRIC_STRONG | KeyProperties.AUTH_DEVICE_CREDENTIAL, challenge);
+    }
+
+    private static Made generate(String alias, int auth, byte[] challenge) throws Exception {
         delete(alias);
-        if (Build.VERSION.SDK_INT < 28) return make(alias, biometric, challenge, false);
+        if (Build.VERSION.SDK_INT < 28) return make(alias, auth, challenge, false);
         try {
-            return make(alias, biometric, challenge, true);
+            return make(alias, auth, challenge, true);
         } catch (java.security.ProviderException noStrongBox) {
             // StrongBoxUnavailableException (a ProviderException): this phone's keys live in the TEE.
             delete(alias);
-            return make(alias, biometric, challenge, false);
+            return make(alias, auth, challenge, false);
         }
     }
 
-    private static Made make(String alias, boolean biometric, byte[] challenge, boolean strongBox) throws Exception {
+    /** `auth`: the KeyProperties.AUTH_ kinds accepted at each signature, 0 for none. */
+    private static Made make(String alias, int auth, byte[] challenge, boolean strongBox) throws Exception {
         KeyGenParameterSpec.Builder spec = new KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
                 .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
                 .setDigests(KeyProperties.DIGEST_SHA256)
                 .setAttestationChallenge(challenge);
         if (strongBox && Build.VERSION.SDK_INT >= 28) spec.setIsStrongBoxBacked(true);
-        if (biometric) {
+        if (auth != 0) {
             spec.setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(true);
             if (Build.VERSION.SDK_INT >= 30) {
-                spec.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG);
+                spec.setUserAuthenticationParameters(0, auth);
             }
         }
         KeyPairGenerator g = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, STORE);
@@ -99,7 +114,7 @@ public final class KeystoreKeys {
         return s.sign();
     }
 
-    /** A Signature ready to sign with the key; for the biometric key, to go into the prompt's CryptoObject. */
+    /** A Signature ready to sign with the key; for a key that asks the person, to go into the prompt's CryptoObject. */
     public static Signature initSign(String alias) throws Exception {
         PrivateKey key = (PrivateKey) store().getKey(alias, null);
         if (key == null) throw new IllegalStateException("no key " + alias);

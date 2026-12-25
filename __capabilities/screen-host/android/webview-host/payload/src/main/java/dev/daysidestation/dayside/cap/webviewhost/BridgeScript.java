@@ -25,6 +25,11 @@ final class BridgeScript {
      *                 the members do not exist in the page.
      */
     static String shim(String sessionKey, String version, String deviceId, boolean pinMedia) {
+        return shim(sessionKey, version, deviceId, pinMedia, false);
+    }
+
+    /** @param confirmOwner whether the build can ask the device's owner to confirm (it lists `biometric`) */
+    static String shim(String sessionKey, String version, String deviceId, boolean pinMedia, boolean confirmOwner) {
         return "(function(){"
                 + "if(window.dayside)return;"
                 + "var n=window." + NATIVE_NAME + ";if(!n)return;"
@@ -93,6 +98,9 @@ final class BridgeScript {
                         + "pinMedia:function(j){var r=c(\"pinMedia\",typeof j===\"string\"?j:JSON.stringify(j));"
                         + "try{var o=JSON.parse(r);if(o&&typeof o.accepted===\"boolean\")return o;}catch(e){}"
                         + "return {accepted:false,reason:\"refused\"};}" : "")
+                // The answer comes as dayside:confirmed (OwnerConfirm).
+                + (confirmOwner ? ",confirmOwner:function(j){current();"
+                        + "return c(\"confirmOwner\",typeof j===\"string\"?j:JSON.stringify(j))===\"true\";}" : "")
                 + "});"
                 + "})();";
     }

@@ -60,6 +60,7 @@ interface GameFetch {
         Over(BackendHttp.DeviceHeader device) { this.device = device; }
 
         @Override public Fetched to(String url, File dest, long limit, Progress progress) throws IOException {
+            dev.daysidestation.dayside.core.backend.DeviceLost.check();
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(10_000);

@@ -331,6 +331,7 @@ public final class NativeHomeCapability implements Capability {
             panelPx = () -> HomeScreen.panelPx(c);
         }
         cache = new PhotoCache(new File(stateDir, "home-panels"), http, fetch, shrink, panelPx);
+        dev.daysidestation.dayside.core.backend.DeviceLost.forget(new File(stateDir, "home-panels"));
         roster = new Roster(new File(stateDir, "parent-roster"), http, fetch, shrink);
         synchronized (gateLock) { gate = ParentGate.fromJson(parse(read(new File(stateDir, "parent-gate.json")))); }
         usePanels();

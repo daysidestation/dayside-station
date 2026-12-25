@@ -8,20 +8,25 @@ import java.util.function.Consumer;
  * confirmed. In process only, through core.services(); no Android type crosses it. A
  * consumer must cope with the provider being absent (a device without the capability).
  *
- * Two keys, each enrolled with the backend's device trust and confirmed by the owner:
+ * Three keys, each enrolled with the backend's device trust and confirmed by the owner:
  *   DEVICE  `dayside.device.v1`, no user presence: hellos, taps, low-tier presses.
  *   STRONG  `dayside.biometric.v1`, one Class 3 biometric per signature (no time window).
+ *   UNLOCK  `dayside.unlock.v1`, a finger or the phone's screen lock per signature: Admin's
+ *           own lock, the context admin:unlock and nothing else.
  *
  * The statement is built by the caller with core's ProofStatement, using {@link #keyId}
  * for the key line. A null statement at STRONG asks for a biometric without a proof (a
  * local check, such as a lock setting); at DEVICE it fails.
  */
 public interface IdentityConfirmation {
-    enum Strength { DEVICE, STRONG }
+    enum Strength { DEVICE, STRONG, UNLOCK }
 
     enum Status { CONFIRMED, FAILED, CANCELLED, UNAVAILABLE }
 
-    /** Why a confirmation is UNAVAILABLE. */
+    /** The one context UNLOCK signs, and which only UNLOCK signs. */
+    String ADMIN_UNLOCK = "admin:unlock";
+
+    /** Why a confirmation is UNAVAILABLE. NONE_ENROLLED at UNLOCK: the phone has no screen lock. */
     String NONE_ENROLLED = "none_enrolled";
     String NO_HARDWARE = "no_hardware";
     String KEY_INVALIDATED = "key_invalidated";
@@ -32,9 +37,9 @@ public interface IdentityConfirmation {
     String SWITCHED_OFF_TEXT = "Turned off on the This device page";
 
     final class Request {
-        /** What the prompt says it is for, shown to the person (STRONG only). */
+        /** What the prompt says it is for, shown to the person (STRONG and UNLOCK). */
         public String reason;
-        /** The proof context (push:hello, nfc:tap, nfc:admin, approval:decide, notification:press), for logs. */
+        /** The proof context (push:hello, nfc:tap, nfc:admin, approval:decide, notification:press, admin:unlock). */
         public String context;
         /** The exact text to sign; null for a STRONG confirmation without a proof. */
         public String statement;
