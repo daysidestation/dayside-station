@@ -67,7 +67,8 @@ function generate(m, dir, root) {
     }
     for (const { url, sha256, to } of module.sources) {
       mkdirSync(dirname(join(target, to)), { recursive: true })
-      runToolSync('curl', ['-fsSL', '--retry', '3', '-o', join(target, to), url])
+      // Some hosts answer a passing fault with an error curl would not retry. The digest is checked below.
+      runToolSync('curl', ['-fsSL', '--retry', '6', '--retry-all-errors', '-o', join(target, to), url])
       if (hash(readFileSync(join(target, to))) !== sha256) throw new Error('Wrong source digest')
     }
     if (module.npm) npm(join(target, module.npm))

@@ -1,4 +1,5 @@
 import { execFile, spawnSync } from 'node:child_process'
+import { basename } from 'node:path'
 import { promisify } from 'node:util'
 import AdmZip from 'adm-zip'
 
@@ -21,20 +22,24 @@ export function checkOutput(bytes, stage = 'tool output') {
 
 // Keep both streams private even on failure. A successful tool can leak a
 // credential on stderr, which execFileSync would otherwise discard or echo.
-function checked({ stdout, stderr }, failed) {
+// Only the tool's own name may be shown, never its arguments or output.
+function checked({ stdout, stderr }, failed, command, args = []) {
   checkOutput(stdout)
   checkOutput(stderr)
-  if (failed) throw new Error('Device tool failed')
+  if (failed) {
+    const script = /^(?:gradlew|[\w/-]+\.mjs)$/.test(args[0]) ? ' ' + basename(args[0]) : ''
+    throw Object.assign(new Error('Device tool failed'), { tool: basename(command) + script })
+  }
   return { stdout, stderr }
 }
 
 export function runToolSync(command, args, options) {
   const result = spawnSync(command, args, { ...options, stdio: 'pipe' })
-  return checked(result, result.status !== 0 || result.error).stdout
+  return checked(result, result.status !== 0 || result.error, command, args).stdout
 }
 
 export async function runTool(command, args, options) {
-  const result = await execute(command, args, options).catch(error => checked(error, true))
+  const result = await execute(command, args, options).catch(error => checked(error, true, command, args))
   return checked(result)
 }
 
