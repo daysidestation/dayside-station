@@ -100,6 +100,7 @@ export function createEinkRouter({ einkPanelService, logger = console }) {
         `btn_right=${snap.buttons.right}`,
         `btn_left=${snap.buttons.left}`,
         `next_wake=${snap.nextWakeSec}`,
+        ...(snap.updateWindowSec > 0 ? [`update_window=${snap.updateWindowSec}`] : []),
         `image=/api/v1/eink/${encodeURIComponent(snap.id)}/panel`,
         `image_hash=${snap.imageHash}`,
         '',
