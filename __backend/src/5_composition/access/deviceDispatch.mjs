@@ -4,6 +4,7 @@ import { YamlServiceCredentialStore, NodeServiceCredentialSecrets } from '#adapt
 import { stationActivityVerifier } from '#api/middleware/screenIdentityResolver.mjs';
 import { bindHouseholdNfc } from '#api/v1/routers/admin/nfc.mjs';
 import { hasEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
+import { deviceClaim } from '#api/v1/routers/clientLog.mjs';
 import { authorizePersonal, permitsPersonal } from './personalDispatch.mjs';
 import { hasEmbeddedDeviceCheck, bindNfcDispatch, bindMeetingAccess } from '#api/v1/routers/device.mjs';
 import { contractBinding, contractParentKey, refuseContract, workloadPermission } from './contractDispatch.mjs';
@@ -37,7 +38,7 @@ export function deviceBinding(path, policy, layer) {
     }
   }
   if (path === '/api/v1/homebot/health' && policy.id === 'homebot.read') return 'homebot';
-  if (path === '/api/v1/client-log' && policy.id === 'client-log.write') return 'client-log';
+  if (path === '/api/v1/client-log' && policy.id === 'client-log.write') return hasEmbeddedAuthority(layer, path) ? 'device-log' : 'client-log';
   if (policy.id === 'camera.event.write' && path === '/api/v1/camera/:id/event') return 'camera';
   if (policy.id === 'admin.shutdown.write' && path === '/api/v1/admin/household/shutdown/cooldowns/:deviceId/release') return 'admin';
   if (policy.owner !== 'device') return false;
@@ -147,7 +148,7 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
   // These direct routes precede workloadResolver and permissionGate. Their
   // registry owns claim redemption, key verification and phone owner checks.
   if (rule.deviceBinding === 'embedded') return preview ? res.sendStatus(403) : invoke();
-  const binding = rule.deviceBinding;
+  const binding = rule.deviceBinding === 'device-log' ? 'client-log' : rule.deviceBinding;
   const stationTrim = binding === 'content-trim' && !!req.screen && !preview;
   if (binding === 'pairing') {
     // The bridge owns the one-time code, per-household token and stream lifetime.
@@ -168,6 +169,11 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
     return invoke();
   }
   if (binding === 'redeem') return invoke();
+  if (rule.deviceBinding === 'device-log' && deviceClaim(req)) {
+    // The log route checks the device's own token, as the phone's inbox does.
+    if (req.authIdentity?.session || req.screen) return res.sendStatus(403);
+    return invoke();
+  }
   if (binding === 'phone' || binding === 'notification') {
     if (req.authIdentity?.session || !req.verifyWorkload) return res.sendStatus(403);
     return invoke();

@@ -68,7 +68,11 @@ function matrix(graph, file) {
   } catch {
     // First run, missing history or incompatible snapshot. Build everything.
   }
-  return { include: selected.map(({ target: { id, platform } }) => ({ id, platform })) }
+  // GitHub is short of Mac runners and drops jobs that wait too long, so one Mac builds them all.
+  const macs = selected.filter(m => m.target.platform === 'macos').map(m => m.target.id)
+  const others = selected.filter(m => m.target.platform !== 'macos')
+  return { include: [...others.map(({ target: { id, platform } }) => ({ id, platform })),
+    ...(macs.length ? [{ id: macs.join(' '), platform: 'macos' }] : [])] }
 }
 
 // Prime exactly the selected projects on a fresh hosted runner. The adapter
