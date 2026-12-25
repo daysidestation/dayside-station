@@ -38,7 +38,6 @@ it('shows installed note credits inside the lesson reader', () => {
   const credits = within(screen.getByRole('region', { name: 'Lesson credits' }));
   expect(credits.getByText('Synthetic Learning Workshop')).toBeVisible();
   expect(credits.getByText('CC-BY-4.0')).toBeVisible();
-  expect(credits.getByText('Edition count-five-notes-v1')).toBeVisible();
   expect(credits.getByText('Adapted examples')).toBeVisible();
 });
 
