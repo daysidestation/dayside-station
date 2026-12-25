@@ -671,6 +671,7 @@ declare none.
 | `lockdown` | `lockdown.ownerRestrictions` | BOOLEAN | false |  |
 | `lockdown` | `lockdown.ownerHidePackages` | STRING | empty |  |
 | `lockdown` | `lockdown.dismissControlCenter` | BOOLEAN | false |  |
+| `lockdown` | `lockdown.replaceScreensaver` | BOOLEAN | false | true on the Portal |
 | `lockdown` | `lockdown.required` | BOOLEAN | false | compiled only: cannot be set or reset on the device |
 | `lockdown` | `lockdown.ownerTransferTarget` | STRING | empty | `<package>/<receiver>`; empty refuses every ownership transfer |
 | `screen-power` | `power.keepScreenOn` | BOOLEAN | true |  |

@@ -24,11 +24,18 @@ public class RetryPolicyTest {
     }
 
     @Test public void theNetworkReturningReloadsOnlyAFailedPage() {
-        assertTrue(RetryPolicy.reloadOnNetworkReturn(true, LoadTracker.State.FAILED));
+        assertTrue(RetryPolicy.reloadOnNetworkReturn(true, LoadTracker.State.FAILED, false, false));
         assertFalse("a healthy page is never remounted for a network blip",
-                RetryPolicy.reloadOnNetworkReturn(true, LoadTracker.State.LOADED));
-        assertFalse(RetryPolicy.reloadOnNetworkReturn(true, LoadTracker.State.LOADING));
-        assertFalse(RetryPolicy.reloadOnNetworkReturn(false, LoadTracker.State.FAILED));
+                RetryPolicy.reloadOnNetworkReturn(true, LoadTracker.State.LOADED, true, true));
+        assertFalse(RetryPolicy.reloadOnNetworkReturn(true, LoadTracker.State.LOADING, false, false));
+        assertFalse(RetryPolicy.reloadOnNetworkReturn(false, LoadTracker.State.FAILED, true, false));
+    }
+
+    @Test public void aLoadBegunWithNoNetworkStartsAgainWhenItArrives() {
+        assertTrue(RetryPolicy.reloadOnNetworkReturn(true, LoadTracker.State.LOADING, true, false));
+        assertFalse("a page already on the screen is left alone",
+                RetryPolicy.reloadOnNetworkReturn(true, LoadTracker.State.LOADING, true, true));
+        assertFalse(RetryPolicy.reloadOnNetworkReturn(false, LoadTracker.State.LOADING, true, false));
     }
 
     @Test public void aPageInitiatedAddressThatKeepsFailingIsGivenUpForTheStartPage() {

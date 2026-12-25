@@ -97,7 +97,7 @@ device is built; a build test fails a start URL that is not https.
 | `webview.debugging` | false | Remote WebView inspection |
 | `webview.launchOnBoot` | false | Start the kiosk Activity when the payload starts and none exists: at boot, after a payload update, and when the process is restarted. On the Shield it is a coexistence switch, true since its cutover |
 | `recovery.reloadOnPageFailureSec` | 30 | First retry of a failed page; doubles up to `recovery.maxRetrySec` (300). 0 disables page retries; a renderer that keeps dying is slowed down all the same |
-| `recovery.reloadOnNetworkReturn` | true | Reload when the network returns, only for a page in a failed state |
+| `recovery.reloadOnNetworkReturn` | true | Load again when the network returns: a failed page, or one that began loading with no network and has shown nothing (a restart, before Wi-Fi is up). A page that is showing is left alone |
 | `recovery.rendererUnresponsiveSec` | 30 | End a renderer unresponsive this long; 0 disables |
 
 Origin, bridge, navigation, mixed-content and debugging settings are read when the
@@ -591,6 +591,7 @@ the accessibility service only while the setting is on.
 | `lockdown.ownerRestrictions` | false (true on the Portal) | Owner mode: the four user restrictions. They persist until `POST /device-owner/release` |
 | `lockdown.ownerHidePackages` | empty (on the Portal, the list the old helper had) | Owner mode: packages to hide |
 | `lockdown.dismissControlCenter` | false (true on the Portal) | Push the Portal's Control Center back down |
+| `lockdown.replaceScreensaver` | false (true on the Portal) | Keep Android's screensaver off and this app's empty one chosen, at every start and every 5 s; needs `WRITE_SECURE_SETTINGS`. A Portal starts a screensaver at every sleep even when they are off, and falls back to Meta's, which opens Meta's home screen, when the chosen one is missing. Turning this off leaves the last choice in place |
 
 The grants `lockdown` needs, over ADB. `<package>` is the device's application id.
 None has been run. The complete list per device is under "One-time grants" below.

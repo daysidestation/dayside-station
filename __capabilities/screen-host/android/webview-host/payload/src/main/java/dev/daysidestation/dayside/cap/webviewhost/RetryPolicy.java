@@ -13,11 +13,14 @@ final class RetryPolicy {
     }
 
     /**
-     * Only a failed page is reloaded when the network comes back. Remounting a healthy
-     * page drops Web MIDI and the bridge socket (the 2026-07-15 piano outage).
+     * A failed page is reloaded when the network comes back, and so is a load that began
+     * with no network and has shown nothing: after a restart the kiosk asks for its page
+     * before Wi-Fi is up, and used to sit out the whole load timeout and the retry delay.
+     * Remounting a healthy page drops Web MIDI and the bridge socket (the 2026-07-15 piano outage).
      */
-    static boolean reloadOnNetworkReturn(boolean enabled, LoadTracker.State state) {
-        return enabled && state == LoadTracker.State.FAILED;
+    static boolean reloadOnNetworkReturn(boolean enabled, LoadTracker.State state, boolean begunOffline, boolean shown) {
+        if (!enabled) return false;
+        return state == LoadTracker.State.FAILED || (state == LoadTracker.State.LOADING && begunOffline && !shown);
     }
 
     /** A page-initiated navigation that keeps failing is given up after this many failures in a row. */
