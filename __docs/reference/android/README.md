@@ -336,8 +336,10 @@ version. `GET /update` turns an `installing` that never completed into `failed`
 (`not_installed`) after the confirmation window. With `update.autoConfirm` on, the app taps its own dialog through
 its accessibility service, **and only for a request that carried a `sha256` which
 matched**. It turns the screen on first, because a dialog behind a dark screen cannot be tapped.
-On the Portal this is not enough: Meta's own checker (`com.facebook.appverifier`) refuses every app Meta did not sign
-(`INSTALL_FAILED_VERIFICATION_FAILURE`), so the Portal is updated over ADB, which it does not check. A request without one still reaches the dialog, and a person has to
+On a Portal that is not device owner this is not enough: with `package_verifier_enable` at 1, the default after a
+factory reset, Meta's checker (`com.facebook.appverifier`) refuses an app Meta did not sign
+(`INSTALL_FAILED_VERIFICATION_FAILURE`). The Portal updated itself on 2026-12-08, before its factory reset of
+2026-12-24. An install over ADB is not checked, but wireless debugging goes off at every restart. A request without one still reaches the dialog, and a person has to
 tap it; the answer's `confirming` says which happened. The outcome is written to
 the shell log (lifeline `GET /log`).
 
