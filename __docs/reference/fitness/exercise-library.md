@@ -163,7 +163,7 @@ work step still waits for a tap, because auto-advancing moves the screen while s
 mid-plank. The countdown is deadline-based rather than decrement-per-tick, so a throttled kiosk
 tab cannot stretch a 90-second rest.
 
-> **Audio.** The garage Firefox kiosk ships `media.autoplay.default=1`, blocking audible autoplay
+> **Audio.** The garage's Dayside terminal allows audible autoplay, but an ordinary browser blocks it
 > until a user gesture. Cues route through `installCueAudioUnlock` in
 > `frontend/src/modules/Fitness/player/hooks/audioCuePlayer.js`. **Never construct a fresh
 > `Audio`** — a new element has not been unlocked and stays silent. Browse and Build both begin
@@ -245,7 +245,7 @@ browser cannot create the record even if it tried:
 | Gate | Why a strength-only session fails it |
 |---|---|
 | `PersistenceManager.validateSessionPayload` | empty roster, under 60s, under 3 ticks, no non-zero HR series — all four |
-| `POST /save_session` | `session_write_whitelist` admits only the garage kiosk (Firefox) |
+| `POST /save_session` | `session_write_whitelist` admits only the browsers it names, such as the garage's `DaysideTerminal` |
 
 Those gates are correct; they keep sensor flap out of history. They just mean the client can only
 *ask*. `openSession` is opt-in for exactly that reason: posting an id you believe exists and
