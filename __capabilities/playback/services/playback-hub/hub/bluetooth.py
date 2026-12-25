@@ -1,6 +1,6 @@
 """The hub's speakers as Bluetooth sees them, and the moments they connect and leave.
 
-Pairing, the steady search for a missing speaker and adapter resets are slot_link.py's.
+The steady search for a missing speaker, Fix and adapter resets are slot_link.py's.
 """
 import json
 from pathlib import Path
@@ -71,6 +71,52 @@ class Speakers:
                     self._calling.discard(address)
         threading.Thread(target=connect, daemon=True, name=f"connect-{record['path'][-17:]}").start()
         return True
+
+    def _on(self, adapter, address):
+        """The speaker as this one adapter knows it."""
+        records, _ = read_records(self._bluez)
+        return next((r for r in records if r['adapter'] == adapter and r['mac'].upper() == address.upper()), {})
+
+    def forget(self, adapter, address):
+        """Remove a pairing. A speaker in pairing mode only joins a hub that does not know it."""
+        return self._call('call', 'org.bluez', f'/org/bluez/{adapter}', 'org.bluez.Adapter1', 'RemoveDevice', 'o',
+                          f"/org/bluez/{adapter}/dev_{address.upper().replace(':', '_')}") is not None
+
+    def pair(self, adapter, address):
+        """Find a speaker that is in pairing mode, pair with it and connect. Up to 45 seconds.
+
+        This is one bluetoothctl conversation: `select` lasts only for one, and it drops a
+        pairing the moment its input closes.
+        """
+        controller = self._property(f'/org/bluez/{adapter}', 'org.bluez.Adapter1', 'Address')
+        if not controller:
+            return False
+
+        def until(name, seconds):
+            end = self._clock() + seconds
+            while self._clock() < end and not self._on(adapter, address).get(name):
+                self._wait(1)
+        talk = subprocess.Popen(['bluetoothctl', '--agent', 'NoInputNoOutput'], stdin=subprocess.PIPE,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+        try:
+            for command, wait in ((f'select {controller}', 1), ('default-agent', 1), ('scan on', 15),
+                                  (f'pair {address}', 'paired'), (f'trust {address}', 2), ('scan off', 1),
+                                  (f'connect {address}', 'connected'), ('quit', 0)):
+                talk.stdin.write(command + '\n')
+                talk.stdin.flush()
+                if isinstance(wait, str):
+                    until(wait, 15)
+                else:
+                    self._wait(wait)
+        except OSError:
+            pass  # it ended early; what Bluetooth reports below is the answer
+        finally:
+            try:
+                talk.communicate(timeout=5)
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                talk.kill()
+                talk.wait()
+        return bool(self._on(adapter, address).get('paired'))
 
     def let_go(self, address):
         _, record = self.find(address)

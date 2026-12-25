@@ -145,9 +145,11 @@ class Arms:
         end = (self.read(slot) or {}).get('expires_at')
         return end is not None and int(self._clock()) > end
 
-    def take(self, slot):
-        """Remove the override and return it, in one step."""
+    def take(self, slot, only=None):
+        """Remove the override and return it, in one step. `only` spares any but that one."""
         with self._locked(slot) as path:
             arm = self.read(slot)
+            if only and not (arm and self.cast_id(arm) == only):
+                return None
             path.unlink(missing_ok=True)
             return arm

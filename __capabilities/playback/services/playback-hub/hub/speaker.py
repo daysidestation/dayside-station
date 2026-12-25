@@ -356,14 +356,17 @@ class Speaker:
             if not at_once:
                 self.player.stop()
 
-    def end(self, at_once=False, *, keep_light=False, reason='', wait=True):
+    def end(self, at_once=False, *, only=None, keep_light=False, reason='', wait=True):
         """The play is over: forget it, stop, and put its light back.
 
+        `only` names the play to end; when another has taken its place, nothing happens.
         `wait` False answers before the light has changed, which can take half a minute.
         """
         with self._gate:
+            arm = self._hub.arms.take(self.slot, only)
+            if only and arm is None:
+                return
             self._turn += 1
-            arm = self._hub.arms.take(self.slot)
         self.halt(at_once)
         self._forget_repeat()
         words = self.device, bool(arm and arm.get('lit_by_play') is True), keep_light, reason
