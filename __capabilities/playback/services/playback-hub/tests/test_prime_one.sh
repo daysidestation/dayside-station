@@ -197,15 +197,17 @@ assert_true "wait_evt reconcile.loadlist 1" "a: the reconcile ran after the down
 assert_eq "1" "$(evts reconcile.unpause)" "a: off + paused at EOF -> the reconcile unpauses"
 assert_eq "false" "$(pause_now)" "a: playing on after the reconcile (not stalled)"
 assert_eq "1" "$(grep -c '^mpv_start' "$CALLS")" "a: no respawn (one mpv start)"
+assert_true "grep -qxF '[\"set_property\",\"start\",\"none\"]' '$FAKE_LOG'" "a: the resume place is for the first track only"
+assert_true "grep -qxF '[\"set_property\",\"playlist-start\",\"auto\"]' '$FAKE_LOG'" "a: a later list begins at its own first track"
 assert_eq "12" "$(mpv_playlist_count "$sock")" "b: mpv holds all 12 after the reconcile"
 assert_eq "4" "$(mpv_current_plexid "$sock")" "b: the current track is still 4 (no restart, no jump)"
 assert_eq "3" "$(mpv_get_prop "$sock" playlist-pos)" "b: current position is 4's queue index (prev = 3, next = 5)"
 assert_eq "1 2 3 4 5 6 7 8 9 10 11 12" "$(ids_of "$dir/playlist.m3u")" "b: list order after the reconcile is the queue order"
-# What mpv itself holds, in order (loadlist replace reads playlist.m3u).
-li=$(grep -n '"loadlist"' "$FAKE_LOG" | tail -1 | cut -d: -f1)
-pp=$(grep -n '\["set_property","playlist-pos",3\]' "$FAKE_LOG" | tail -1 | cut -d: -f1)
+# The list is changed around the ended track, which is then let go: never reopened.
+mv=$(grep -n '\["playlist-move",0,4\]' "$FAKE_LOG" | tail -1 | cut -d: -f1)
 up=$(grep -n '\["set_property","pause",false\]' "$FAKE_LOG" | tail -1 | cut -d: -f1)
-assert_true "[[ -n '$li' && -n '$pp' && -n '$up' ]] && (( li < pp && pp < up ))" "b: loadlist, then back to 4, then unpause"
+assert_true "[[ -n '$mv' && -n '$up' ]] && (( mv < up ))" "b: the list goes in around 4, then unpause"
+assert_false "grep -q '\"replace\"' '$FAKE_LOG'" "b: 4 is not opened again"
 assert_false "[[ -f '$dir/.playlist_order' ]]" "b: order file consumed by the restore"
 
 # =====================================================================
@@ -331,7 +333,7 @@ assert_eq "1" "$(evts playlist.drift)" "I-1b: a changed queue is a drift"
 assert_eq "4" "$(ids_of "$dir/playlist.m3u")" "I-1b: the drift rebuild primes the playing track"
 assert_eq "4" "$(mpv_current_plexid "$sock")" "I-1b: 4 survives the drift reconcile"
 assert_true "grep '\"evt\":\"reconcile.loadlist\"' '$dir/events.jsonl' | tail -1 | grep -q '\"cur_track_survived\":\"true\"'" "I-1b: cur_track_survived true"
-assert_true "grep -q '\"seek\",42' '$FAKE_LOG'" "I-1b: 4 keeps its place (not restarted)"
+assert_eq "42" "$(mpv_get_prop "$sock" time-pos)" "I-1b: 4 keeps its place (not restarted)"
 assert_eq "5 6 7 8 9 10 11 12 13 1 2 3" "$(rem_ids)" "I-1b: the rest download after the playing track"
 assert_eq "1" "$(grep -c '^mpv_start' "$CALLS")" "I-1b: no respawn"
 rm -f "$HOME/hold"
@@ -432,7 +434,7 @@ membership_tick >/dev/null 2>&1
 assert_eq "0" "$(grep '"evt":"reconcile.skip"' "$dir/events.jsonl" | grep -c '"reason":"no_current"')" "W1b: no skip when the retry answers"
 assert_eq "4" "$(ids_of "$dir/playlist.m3u")" "W1b: the rebuild leads with the playing track"
 assert_eq "4" "$(mpv_current_plexid "$sock")" "W1b: 4 survives"
-assert_true "grep -q '\"seek\",42' '$FAKE_LOG'" "W1b: 4 keeps its place"
+assert_eq "42" "$(mpv_get_prop "$sock" time-pos)" "W1b: 4 keeps its place"
 rm -f "$HOME/hold"; wait_evt bg.complete 20
 for _ in $(seq 1 50); do [[ "$(mpv_playlist_count "$sock")" == 13 ]] && break; sleep 0.2; done
 
