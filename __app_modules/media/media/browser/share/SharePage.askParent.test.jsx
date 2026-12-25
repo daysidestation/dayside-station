@@ -54,7 +54,7 @@ it('an unsigned visitor asks a parent with one tap and follows the ask to Zoom o
   expect(calls.some(c => c.path.endsWith('/meetings/zoom'))).toBe(false); // no direct launch is attempted
 
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Zoom opened on Living Room TV'), { timeout: 10000 });
-  expect(location.hash).toBe('');
+  expect(location.hash).toMatch(/^#url=https%3A%2F%2F/);
 }, 15000);
 
 it.each([
