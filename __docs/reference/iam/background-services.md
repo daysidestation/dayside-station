@@ -40,10 +40,10 @@ to the service's machine over a private channel and delete the copy.
 | `playback-hub` | `/etc/dayside/playback-hub.key`, or the file named by `PLAYBACK_HUB_KEY_FILE` | Yes |
 | `garage-keypad` | `/etc/dayside/garage-keypad.key` | Yes |
 | `garage-sensors` | `/etc/dayside/garage-sensors.key`, or the file named by `GARAGE_SENSORS_KEY_FILE` | Yes |
-| `content-filter-worker` | The `DAYSIDE_SERVICE_KEY` environment variable | No |
+| `content-filter-worker` | The `DAYSIDE_SERVICE_KEY` environment variable, for example from a systemd `EnvironmentFile` only its user can read | No |
 | `home-assistant` | `secrets.yaml`, as `Bearer <key>`, used for the `Authorization` header of each `rest_command` that calls the station | No |
 | `eink-panels` | Built into each panel's firmware from the file named by `DAYSIDE_EINK_KEY_FILE` when it is flashed | No |
-| `house-upkeep` | `/etc/dayside/house-upkeep.key` on the server, or the file named by `HOUSE_UPKEEP_KEY_FILE` | Yes |
+| `house-upkeep` | `/etc/dayside-gate/house-upkeep.key` on the server, readable by the user the checks run as, or the file named by `HOUSE_UPKEEP_KEY_FILE` | Yes |
 
 A panel reads its key from its own firmware and calls over plain HTTP on the home network, so someone on that network
 could learn it. It opens only the panels' pictures. After `replace`, flash each panel within the five minutes, or it
