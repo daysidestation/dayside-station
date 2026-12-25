@@ -84,3 +84,6 @@ export function artLayout({ mode, ratios, frame, matMargin, crop }) {
 }
 
 export default artLayout;
+
+/** The frame picture is station media. A station without it shows the art unframed, not a broken image. */
+export const hideMissingFrame = (event) => { event.currentTarget.style.visibility = 'hidden'; };

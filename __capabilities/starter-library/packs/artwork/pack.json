@@ -38,10 +38,10 @@
             "attribution": "Wheat Field with Cypresses · Vincent van Gogh · 1889 · The Metropolitan Museum of Art · Purchase, The Annenberg Foundation Gift, 1993 · 1993.132",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "PUBLIC-DOMAIN",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               "historic work identified by object 436535",
@@ -73,7 +73,9 @@
             "thumbnail": {
               "sourceSha256": "b46d02a42fd3bb13b022cefc5beaa997b1d7a28cd7b53e4413d940aa0dc4014d",
               "changes": "Original image displayed at a smaller size. No thumbnail file."
-            }
+            },
+            "sourceUri": "https://www.metmuseum.org/art/collection/search/436535",
+            "publicDomainBasis": "The artist died in 1890. The Metropolitan Museum of Art marks the work and this picture as public domain."
           }
         }
       ]
@@ -110,10 +112,10 @@
             "attribution": "Still Life with Apples and Pears · Paul Cézanne · ca. 1891–92 · The Metropolitan Museum of Art · Bequest of Stephen C. Clark, 1960 · 61.101.3",
             "projectAuthored": false,
             "grantEvidence": null,
-            "releaseLicense": null,
-            "reviewStatus": "pending-edition-review",
+            "releaseLicense": "PUBLIC-DOMAIN",
+            "reviewStatus": "pending-signed-review",
             "territories": [
-              "US"
+              "WORLDWIDE"
             ],
             "parts": [
               "historic work identified by object 435883",
@@ -145,7 +147,9 @@
             "thumbnail": {
               "sourceSha256": "d4f072b4e2f9c458924e69a1f2f744b1ea242a34fd3f84ed6a5cd7fc9de521b4",
               "changes": "Original image displayed at a smaller size. No thumbnail file."
-            }
+            },
+            "sourceUri": "https://www.metmuseum.org/art/collection/search/435883",
+            "publicDomainBasis": "The artist died in 1906. The Metropolitan Museum of Art marks the work and this picture as public domain."
           }
         }
       ]

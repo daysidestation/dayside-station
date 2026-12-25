@@ -72,7 +72,7 @@ function application(environment, rows, distribution) {
   app.use('/api/v1/fitness', fitnessRouter(environment));
   app.get('/installed/:category', async (req, res) => {
     const row = rows.find(candidate => candidate.category === req.params.category);
-    const item = row && await runtime.installedLibrary.resolveItem(row.itemId);
+    const item = row && await runtime.installedLibrary.resolveItem(req.query.item ?? row.itemId);
     if (!item) return res.sendStatus(404);
     const lesson = row.category === 'school' ? await assignedLesson(environment) : undefined;
     res.set('Cache-Control', 'no-store').json({ category: row.category, itemId: item.id, lesson });
@@ -103,7 +103,7 @@ export async function openInstalledBrowser({ browser, root, environment, rows, r
     context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } });
     await guardOfflineNetwork(context, origin, unexpectedRequests);
     const paths = { fitness: '/fitness/module/fitness_instruction', piano: '/piano/videos/intro-to-piano' };
-    async function pageFor(category) {
+    async function pageFor(category, query = {}) {
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
       page.on('pageerror', error => errors.push(category + ': ' + error.message.slice(0, 130)));
@@ -113,6 +113,7 @@ export async function openInstalledBrowser({ browser, root, environment, rows, r
       if (category === 'fitness') await page.clock.install();
       const url = new URL(paths[category] ?? '/activity', origin);
       url.searchParams.set('activity', category);
+      for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
       await page.goto(url.href);
       return page;
     }
@@ -133,15 +134,24 @@ export async function openInstalledBrowser({ browser, root, environment, rows, r
         assert.ok(cover, 'No reviewed album cover for ' + itemId);
         assets.push(cover);
       }
-      assert.equal(await region.locator('[data-asset-id]').count(), assets.length);
+      // Files that share a work, author, source and licence share one entry; none may be missing.
+      const entries = await region.locator('[data-asset-ids]').evaluateAll(nodes => nodes.map(node => node.dataset.assetIds.split(' ')));
+      assert.deepEqual(entries.flat().sort(), assets.map(asset => asset.id).sort());
+      const shown = await region.locator('[data-asset-ids]').evaluateAll(nodes => nodes.map(node => [...node.children].map(line => line.innerText)));
+      for (const lines of [shown.map(([heading]) => heading), ...shown]) {
+        assert.equal(new Set(lines).size, lines.length, 'A credit line is shown twice for ' + itemId);
+      }
+      assert.doesNotMatch(shown.flat().join('\n'), /^Edition |ffmpeg|pdftocairo|quality=/m);
       for (const asset of assets) {
         const credit = release.review.records.find(record => record.assetId === asset.id
           && record.editionId === asset.editionId && record.sha256 === asset.sha256);
         assert.ok(credit, 'Missing reviewed credit for ' + asset.id);
-        const row = region.locator('[data-asset-id="' + asset.id + '"]');
-        const text = [credit.attribution, credit.license, 'Edition ' + credit.editionId,
+        const row = region.locator('[data-asset-ids~="' + asset.id + '"]');
+        const text = [credit.attribution, credit.license, ...(credit.publicDomainBasis ? [credit.publicDomainBasis] : []),
           ...credit.previousChanges, ...(credit.modified ? [credit.changes] : [])];
         for (const value of text) await row.getByText(value, { exact: true }).waitFor();
+        if (credit.sourceUri) assert.equal(await row.locator('a[href=' + JSON.stringify(credit.sourceUri) + ']').count(), 1);
+        if (credit.licenseUrl) assert.equal(await row.locator('a[href=' + JSON.stringify(credit.licenseUrl) + ']').count(), 1);
       }
     }
     return { close, pageFor, verifyCredits, unexpectedRequests, errors, distribution };
