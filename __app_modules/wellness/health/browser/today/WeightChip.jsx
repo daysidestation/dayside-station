@@ -5,6 +5,8 @@ import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLog
 import { buildWeightSeries, fmtLbs, fmtDelta, TREND_ARROWS } from "./weightSeries.js";
 import { WINDOW_DAYS } from '../progress/weightChart.js';
 import { ErrorState, LoadingState, StatCard, Skeleton, useRetryRegion } from '@/lib/ui';
+import { useHealthDisplayPreferences } from '../display/HealthDisplayPreferences.jsx';
+import { massLabel } from '../../portable/contracts/health/mass.mjs';
 
 const logger = createAppLogger('health').child('weight-chip');
 // Highcharts is lazy: it stays out of the Today bundle (the intake/burn chart does the same).
@@ -26,7 +28,9 @@ export function WeightChip({ asOf }) {
   const busy = res.loading || res.revalidating;
   const hasResult = Boolean(res.hasResult);
   const { regionProps, retry } = useRetryRegion(res.reload, busy);
-  const series = useMemo(() => buildWeightSeries(res.data, { asOf, days: WINDOW_DAYS }), [res.data, asOf]);
+  const { massUnit } = useHealthDisplayPreferences();
+  const spoken = massUnit === 'kg' ? 'kilograms' : 'pounds';
+  const series = useMemo(() => buildWeightSeries(res.data, { asOf, days: WINDOW_DAYS, unit: massUnit }), [res.data, asOf, massUnit]);
   const { latestLbs, deltaLbs, direction, entries, latest, trendDays } = series;
   const hasReadings = entries.length > 0;
   // The same 12-week series decides whether the chart is useful and feeds it.
@@ -43,7 +47,7 @@ export function WeightChip({ asOf }) {
   const label = showContent && latestLbs == null
     ? 'Weight, no readings yet'
     : showContent
-      ? `Weight ${fmtLbs(latestLbs)} pounds${deltaText ? `, ${deltaText.replace('−', 'minus ').replace('+', 'plus ').replace('±', 'no change, ')} pounds over ${trendDays} days` : ', no 7-day trend yet'}`
+      ? `Weight ${fmtLbs(latestLbs)} ${spoken}${deltaText ? `, ${deltaText.replace('−', 'minus ').replace('+', 'plus ').replace('±', 'no change, ')} ${spoken} over ${trendDays} days` : ', no 7-day trend yet'}`
       : 'Weight history';
 
   return (
@@ -55,7 +59,7 @@ export function WeightChip({ asOf }) {
           compact
           label={`Weight${latest?.date ? ` · as of ${latest.date}` : ''}`}
           value={fmtLbs(latestLbs)}
-          unit="lb"
+          unit={massLabel(massUnit)}
           trend={deltaText ? (
             <span className={`health-weightchip__delta health-weightchip__delta--${direction}`} data-testid="weight-delta">
               <span className="health-weightchip__arrow" aria-hidden="true">{TREND_ARROWS[direction]}</span>
@@ -70,7 +74,7 @@ export function WeightChip({ asOf }) {
         />
         {entries.length > 1 ? (
           <Suspense fallback={<Skeleton height={CHART_HEIGHT} />}>
-            <WeightTrendChart entries={chartEntries} height={CHART_HEIGHT} />
+            <WeightTrendChart entries={chartEntries} height={CHART_HEIGHT} unit={massUnit} />
           </Suspense>
         ) : (
           // One reading is not a line: say so rather than draw a flat month.

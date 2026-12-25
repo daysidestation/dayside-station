@@ -240,3 +240,38 @@ describe('buildWeightChartOptions', () => {
     expect(buildWeightChartOptions({ entries: [], tokens })).toBeNull();
   });
 });
+
+describe('a household set to kilograms', () => {
+  const stored = Object.fromEntries([row('2026-09-01'), row('2026-09-08', { lbs_adjusted_average: 170 })]);
+
+  it('plots, labels and marks the goal in kilograms, from a history stored in pounds', () => {
+    const kg = normalizeWeightEntries(stored, { unit: 'kg' });
+    expect(kg.map((e) => e.avg.toFixed(1))).toEqual(['77.6', '77.1']);
+    expect(kg[0].waterWeight).toBeCloseTo(1.59, 2);
+
+    const options = buildWeightChartOptions({ entries: kg, tokens, goalLbs: 75, unit: 'kg' });
+    const text = JSON.stringify(options, (key, value) => (typeof value === 'function' ? value.toString() : value));
+    expect(options.yAxis.labels.format).toBe('{value} kg');
+    expect(options.plotOptions.line.tooltip.pointFormatter.call({ x: at('2026-09-08'), y: 77.11 })).toMatch(/77\.1 kg$/);
+    expect(seriesNamed(options, 'Goal') ?? options.series.at(-1)).toBeTruthy();
+    expect(text).not.toMatch(/\blbs?\b/);
+    // Every plotted mass is in the kilogram range.
+    const plotted = options.series.flatMap((s) => s.data.map((point) => (Array.isArray(point) ? point[1] : point?.y)))
+      .filter((value) => typeof value === 'number');
+    expect(Math.max(...plotted)).toBeLessThan(80);
+  });
+
+  it('the days-to-goal projection is the same in either unit', () => {
+    const inUnit = (unit) => {
+      const [first, last] = normalizeWeightEntries(stored, { unit });
+      return daysToGoal({ lbs: last.avg, fatPct: 25, targetPct: 18, deltaLbs: last.avg - first.avg, trendDays: 7 }).days;
+    };
+    expect(inUnit('kg')).toBe(inUnit('lb'));
+    expect(inUnit('kg')).toBeGreaterThan(0);
+  });
+
+  it('pounds is the default and leaves every number as stored', () => {
+    expect(normalizeWeightEntries(stored).map((e) => e.avg)).toEqual([171, 170]);
+  });
+});
+

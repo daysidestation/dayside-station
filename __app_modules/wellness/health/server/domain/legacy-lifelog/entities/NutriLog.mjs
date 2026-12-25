@@ -1,6 +1,7 @@
 // __backend/src/1_domains/lifelog/entities/NutriLog.mjs
 import { FoodItem } from "./FoodItem.mjs";
 import { ValidationError, DomainInvariantError } from '#domains/core/errors/index.mjs';
+import { DEFAULT_TIMEZONE } from '#domains/core/utils/timezone.mjs';
 
 /**
  * @typedef {'pending'|'accepted'|'rejected'|'deleted'} NutriLogStatus
@@ -59,7 +60,7 @@ export class NutriLog {
     this.#questions = props.questions || [];
     this.#nutrition = props.nutrition || {};
     this.#metadata = props.metadata || {};
-    this.#timezone = props.timezone || 'America/Los_Angeles';
+    this.#timezone = props.timezone || DEFAULT_TIMEZONE;
     this.#createdAt = props.createdAt;
     this.#updatedAt = props.updatedAt;
     this.#acceptedAt = props.acceptedAt || null;

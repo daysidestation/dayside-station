@@ -8,6 +8,7 @@
 import { isShortId, isUuid } from '#domains/core/utils/id.mjs';
 import { FOOD_LOG_TEXT_MAX_LENGTH } from '../../../../portable/contracts/nutrition/foodLogText.mjs';
 import { extraNutrients } from '../../../../portable/contracts/health/nutrients.mjs';
+import { DEFAULT_TIMEZONE } from '#domains/core/utils/timezone.mjs';
 
 // ==================== Enums ====================
 
@@ -407,7 +408,7 @@ export function validateNutriLog(log) {
         containerGrams: log.metadata?.containerGrams,
         densityLevel: log.metadata?.densityLevel,
       },
-      timezone: log.timezone || log.metadata?.timezone || 'America/Los_Angeles',
+      timezone: log.timezone || log.metadata?.timezone || DEFAULT_TIMEZONE,
       createdAt: log.createdAt,
       updatedAt: log.updatedAt,
       acceptedAt: log.acceptedAt || null,

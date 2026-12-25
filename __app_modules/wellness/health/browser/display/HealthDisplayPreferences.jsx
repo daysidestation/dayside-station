@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { DEFAULT_DENSITY_LEVELS } from "../../portable/contracts/health/densityLevels.mjs";
+import { DEFAULT_MASS_UNIT, massUnit } from "../../portable/contracts/health/mass.mjs";
 import { densityRevision } from "../../portable/contracts/health/foodDensity.mjs";
 import { browserPreference, subscribeToStorageKey } from "../../../../../frontend/src/lib/browserPreference.js";
 
@@ -13,13 +14,14 @@ const defaults = {
   densityPlacement: DEFAULT_PLACEMENT,
   setDensityPlacement: () => {},
   densityLevels: DEFAULT_DENSITY_LEVELS,
+  massUnit: DEFAULT_MASS_UNIT,
   densityRevision: densityRevision(DEFAULT_DENSITY_LEVELS),
 };
 
 const HealthDisplayPreferencesContext = createContext(defaults);
 
 export function HealthDisplayPreferencesProvider({
-  userId, densityLevels = DEFAULT_DENSITY_LEVELS, densityRevision: revision, children,
+  userId, densityLevels = DEFAULT_DENSITY_LEVELS, densityRevision: revision, massUnit: unit, children,
 }) {
   const key = `health:display:${userId}`;
   const preference = useMemo(() => browserPreference(key, DEFAULT_PLACEMENT, decodePlacement), [key]);
@@ -38,7 +40,8 @@ export function HealthDisplayPreferencesProvider({
   const value = useMemo(() => ({
     densityPlacement, setDensityPlacement, densityLevels,
     densityRevision: revision ?? densityRevision(densityLevels),
-  }), [densityLevels, densityPlacement, revision, setDensityPlacement]);
+    massUnit: massUnit(unit),
+  }), [densityLevels, densityPlacement, revision, setDensityPlacement, unit]);
   return <HealthDisplayPreferencesContext.Provider value={value}>{children}</HealthDisplayPreferencesContext.Provider>;
 }
 

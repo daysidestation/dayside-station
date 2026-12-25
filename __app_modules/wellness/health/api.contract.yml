@@ -18,9 +18,9 @@ operationGroups:
     access: "protected"
     registeredDispatch: {"owner": "health", "kind": "data", "projectionId": "health.history.response"}
     http: &route0Http
-      description: "Read the current personal health context and scale density definitions."
+      description: "Read the current personal health context, scale density definitions and display units."
       parameters: [{"name": "personId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "p"}]
-      responses: {"200": {"description": "Read the current personal health context and scale density definitions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "densityLevels": {"type": "array", "items": {"type": "object"}}, "densityRevision": {"type": "string"}}, "required": ["userId", "densityLevels", "densityRevision"]}, "examples": {"sample": {"value": {"userId": "example", "densityLevels": [], "densityRevision": "example"}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}}
+      responses: {"200": {"description": "Read the current personal health context and scale density definitions.", "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "string"}, "densityLevels": {"type": "array", "items": {"type": "object"}}, "densityRevision": {"type": "string"}, "units": {"type": "object", "properties": {"mass": {"type": "string", "enum": ["lb", "kg"]}}, "required": ["mass"]}}, "required": ["userId", "densityLevels", "densityRevision", "units"]}, "examples": {"sample": {"value": {"userId": "example", "densityLevels": [], "densityRevision": "example", "units": {"mass": "lb"}}}}}}}, "401": {"description": "Current account session required"}, "403": {"description": "Current subject, role, grant or proof refused"}}
       security: [{"session": []}, {"sessionCookie": []}]
   methods: [GET]
   paths: &route0Paths

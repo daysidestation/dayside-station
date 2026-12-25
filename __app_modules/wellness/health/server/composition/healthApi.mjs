@@ -122,6 +122,8 @@ export function createHealthApiRouter(config) {
       || 'default',
     resolveCoachingUsername: () => configService?.getHeadOfHousehold?.() || null,
     densityLevels: () => scaleConfig().densityLevels,
+    // Read per call so a settings reload is honoured. Household file: config/health.yml, `units.mass: kg`.
+    massUnit: () => configService?.getHouseholdAppConfig?.(null, 'health')?.units?.mass ?? null,
     today: nowDate,
     newId: uuidv4,
     // Read per call so a coaching config reload is honoured.

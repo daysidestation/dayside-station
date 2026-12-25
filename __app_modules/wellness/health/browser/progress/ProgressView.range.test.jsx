@@ -10,6 +10,7 @@ vi.mock('highcharts', () => ({ default: {} }));
 vi.mock('highcharts-react-official', () => ({ default: () => <div data-testid="hc" /> }));
 
 import { ProgressView } from "./ProgressView.jsx";
+import { HealthDisplayPreferencesProvider } from "../display/HealthDisplayPreferences.jsx";
 import { isApiResourceFresh, primeApiResource, resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 
 const rangeDays = (from, to) => {
@@ -147,3 +148,41 @@ describe('ProgressView network shape', () => {
     expect(document.querySelectorAll('.health-intakeburn__bar--burn').length).toBe(30);
   });
 });
+
+describe('a household set to kilograms', () => {
+  const stored = { sex: 'male', targetWeightLbs: 176.37, weeklyRateLbs: 1, budgetFloor: 1500, heightIn: 70, birthYear: 1986 };
+  const weights = Object.fromEntries(['2026-09-01', '2026-09-08'].map((date, i) => [date,
+    { date, lbs: 172 - i, measurement: 172 - i, lbs_adjusted_average: 171.6 - i, fat_percent_adjusted_average: 24 }]));
+  const kilograms = () => render(<MantineProvider>
+    <HealthDisplayPreferencesProvider userId="fixture" massUnit="kg"><ProgressView /></HealthDisplayPreferencesProvider>
+  </MantineProvider>);
+
+  it('reads its goals and weight in kilograms, and saves what is typed as pounds', async () => {
+    const fallback = apiMock.getMockImplementation();
+    const saved = [];
+    apiMock.mockImplementation((path, body, method) => {
+      if (path === 'api/v1/health/goals' && method === 'PUT') { saved.push(body); return Promise.resolve({ goals: body }); }
+      if (path === 'api/v1/health/goals') return Promise.resolve({ goals: stored });
+      if (path === 'api/v1/health/weight') return Promise.resolve(weights);
+      return fallback(path, body, method);
+    });
+    kilograms();
+
+    // 176.37 lb is 80 kg; 1 lb a week is 0.45 kg a week; 170.6 lb is 77.4 kg.
+    expect(await screen.findByText(/Target 80 kg · 0\.45 kg\/week/)).toBeTruthy();
+    expect(await screen.findByText('77.4')).toBeTruthy();
+    expect(screen.queryByText(/\blbs?\b/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit goals' }));
+    const target = await screen.findByLabelText('Target weight');
+    expect(target.value).toBe('80 kg');
+    fireEvent.change(target, { target: { value: '82' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save goals' }));
+
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].targetWeightLbs).toBeCloseTo(180.78, 2);
+    // A field nobody touched goes back exactly as it was stored.
+    expect(saved[0].weeklyRateLbs).toBe(1);
+  });
+});
+

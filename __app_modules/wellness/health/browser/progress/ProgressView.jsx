@@ -16,6 +16,8 @@ import { goalSaveMessage } from "./goalSaveError.js";
 import { addCalendarDays as addDays } from "../../../../../frontend/src/lib/calendarDay.js";
 import { useChartThemeTokens } from '@/lib/theme/useChartThemeTokens.js';
 import { normalizeWeightEntries, buildWeightSeries, fmtDelta, fmtLbs, TREND_ARROWS } from "../today/weightSeries.js";
+import { useHealthDisplayPreferences } from "../display/HealthDisplayPreferences.jsx";
+import { fromPounds, toPounds, massLabel } from "../../portable/contracts/health/mass.mjs";
 import { buildWeightChartOptions, daysToGoal, goalDate, DEFAULT_TARGET_BODY_FAT_PCT } from "./weightChart.js";
 
 // A household with no goals has no budget to chart. That is not a failure.
@@ -63,16 +65,21 @@ export function ProgressView() {
   const { regionProps: adherenceRegion, retry: retryAdherence } = useRetryRegion(adherence.reload, adherence.loading || adherence.revalidating);
   const { regionProps: intakeBurnRegion, retry: retryIntakeBurn } = useRetryRegion(intakeBurn.reload, intakeBurn.loading || intakeBurn.revalidating);
 
-  const entries = useMemo(() => normalizeWeightEntries(weightRes.data), [weightRes.data]);
+  // Stored values are pounds. The screen reads and types in the household's unit.
+  const { massUnit } = useHealthDisplayPreferences();
+  const unitLabel = massLabel(massUnit);
+  const shown = (pounds, digits = 1) => { const v = fromPounds(typeof pounds === 'number' ? pounds : Number(pounds), massUnit); return pounds === '' || pounds == null || v == null ? null : Math.round(v * 10 ** digits) / 10 ** digits; };
+  const typed = (value) => (value === '' || value == null ? '' : toPounds(Number(value), massUnit));
+  const entries = useMemo(() => normalizeWeightEntries(weightRes.data, { unit: massUnit }), [weightRes.data, massUnit]);
 
   const latest = entries[entries.length - 1] || null;
-  const weightTrend = useMemo(() => buildWeightSeries(weightRes.data), [weightRes.data]);
+  const weightTrend = useMemo(() => buildWeightSeries(weightRes.data, { unit: massUnit }), [weightRes.data, massUnit]);
 
   const displayedGoals = editingGoals ? form : goalsRes.data?.goals;
-  const goalLbs = displayedGoals?.targetWeightLbs ?? null;
+  const goalLbs = shown(displayedGoals?.targetWeightLbs);
   const chartOptions = useMemo(
-    () => buildWeightChartOptions({ entries, tokens, goalLbs: goalLbs || null }),
-    [tokens, entries, goalLbs],
+    () => buildWeightChartOptions({ entries, tokens, goalLbs: goalLbs || null, unit: massUnit }),
+    [tokens, entries, goalLbs, massUnit],
   );
 
   // The projection rides on the DERIVED delta the trend cell shows, never the
@@ -119,7 +126,7 @@ export function ProgressView() {
           {goalsError ? <ErrorState error={goalsError} onRetry={retryGoals} label="Goals" />
             : goalsRes.loading && !goalsRes.data ? <LoadingState label="goals" rows={1} />
               : <div className="health-goals-summary"><Text size="sm">{goalsRes.data?.goals
-                ? `Target ${goalsRes.data.goals.targetWeightLbs ?? '—'} lb · ${goalsRes.data.goals.weeklyRateLbs ?? '—'} lb/week · Floor ${goalsRes.data.goals.budgetFloor ?? '—'} kcal${goalsRes.data.goals.maintenanceKcal ? ` · Break even ${goalsRes.data.goals.maintenanceKcal} kcal` : ''}`
+                ? `Target ${shown(goalsRes.data.goals.targetWeightLbs) ?? '—'} ${unitLabel} · ${shown(goalsRes.data.goals.weeklyRateLbs, 2) ?? '—'} ${unitLabel}/week · Floor ${goalsRes.data.goals.budgetFloor ?? '—'} kcal${goalsRes.data.goals.maintenanceKcal ? ` · Break even ${goalsRes.data.goals.maintenanceKcal} kcal` : ''}`
                 : 'Set your goals to calculate a daily budget.'}</Text>
                 <Button variant="light" onClick={() => { setForm(goalsRes.data?.goals || emptyGoals()); setSaveError(null); setEditingGoals(true); }}>Edit goals</Button></div>}
         </section>
@@ -133,7 +140,7 @@ export function ProgressView() {
                   {chartOptions ? <HighchartsReact highcharts={Highcharts} options={chartOptions} /> : null}
                   <div className="health-progress__stats">
                     <StatCard label={`Weight · as of ${latest.date}`}
-                      value={fmtLbs(latest.avg ?? latest.lbs)} unit="lbs" emphasis />
+                      value={fmtLbs(latest.avg ?? latest.lbs)} unit={massLabel(massUnit, { plural: true })} emphasis />
                     <StatCard label="Composition"
                       value={latest.fatPct != null ? Math.round(latest.fatPct * 10) / 10 : '—'} unit="%" />
                     <StatCard label={`Trend · ${weightTrend.trendDays ?? 7} days`}
@@ -141,7 +148,7 @@ export function ProgressView() {
                         <span className={`health-progress__trend health-progress__trend--${weightTrend.direction}`}>
                           <span aria-hidden="true">{TREND_ARROWS[weightTrend.direction]}</span> {fmtDelta(weightTrend.deltaLbs)}
                         </span>
-                      )} unit={weightTrend.deltaLbs == null ? '' : 'lb'} />
+                      )} unit={weightTrend.deltaLbs == null ? '' : unitLabel} />
                     {/* Zero is BALANCED, not a missing figure — and an absent
                         calorie_balance is the missing one. */}
                     <StatCard label="Estimated daily calorie balance"
@@ -188,10 +195,10 @@ export function ProgressView() {
               <Stack gap="sm">
                 <SegmentedControl aria-label="Sex for budget calculation" value={form.sex || 'male'} onChange={(v) => setForm({ ...form, sex: v })}
                   data={[{ label: 'Male', value: 'male' }, { label: 'Female', value: 'female' }]} />
-                <NumberInput label="Target weight" suffix=" lbs" value={form.targetWeightLbs}
-                  onChange={(v) => setForm({ ...form, targetWeightLbs: v })} />
-                <NumberInput label="Weekly rate" suffix=" lbs/wk" step={0.25} decimalScale={2} value={form.weeklyRateLbs}
-                  onChange={(v) => setForm({ ...form, weeklyRateLbs: v })} />
+                <NumberInput label="Target weight" suffix={` ${massLabel(massUnit, { plural: true })}`} decimalScale={1} value={shown(form.targetWeightLbs) ?? ''}
+                  onChange={(v) => setForm({ ...form, targetWeightLbs: typed(v) })} />
+                <NumberInput label="Weekly rate" suffix={` ${massLabel(massUnit, { plural: true })}/wk`} step={massUnit === 'kg' ? 0.1 : 0.25} decimalScale={2} value={shown(form.weeklyRateLbs, 2) ?? ''}
+                  onChange={(v) => setForm({ ...form, weeklyRateLbs: typed(v) })} />
                 {/* Drives the "days to N%" projection. Left blank it falls back to
                     DEFAULT_TARGET_BODY_FAT_PCT rather than hiding the cell. */}
                 <NumberInput label="Target body fat" suffix=" %" step={0.5} decimalScale={1}

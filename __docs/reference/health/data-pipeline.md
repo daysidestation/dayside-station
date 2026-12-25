@@ -214,6 +214,14 @@ Workouts and daily measurements (steps, active energy, heart rate) reach the pip
 
 Two older store methods, `loadActivityData` and `loadFitnessData`, still return the two lifelog files as written. Only the plain read routes (`/health/workouts`, `/health/fitness`) and the demo seeder use them.
 
+## Units and timezone
+
+- Body mass is stored and computed in pounds. Nothing in a stored file or in the budget math changes with the household's choice of unit.
+- A household chooses the unit it reads and types with `units.mass` in its `config/health.yml`: `lb` (the default) or `kg`. The Health context route (`/api/v1/health/context`) reports it as `units.mass`.
+- The screens convert at the edge with `portable/contracts/health/mass.mjs`: stored pounds to the display unit for reading, and a typed value back to pounds before it is saved. The Today weight chip, the trend chart, the Progress screen (weight, trend, goals) and the weight panel widget all follow it.
+- Still in pounds whatever the setting: the coach's messages and its goal field in Admin, and the field names of stored files and of the goals API (`targetWeightLbs`, `weeklyRateLbs`).
+- The Health domain holds no literal timezone. A food log carries its own; where none is given the shared `DEFAULT_TIMEZONE` applies.
+
 ---
 
 ## Where it lives
