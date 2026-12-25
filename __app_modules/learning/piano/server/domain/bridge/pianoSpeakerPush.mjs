@@ -12,8 +12,8 @@ import { formatDuration, pushData } from '#domains/notification/push/pushText.mj
 
 const clean = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
-/** Why the plug rungs did not run, in words a parent can act on. */
-/** Self-repair readiness problems, in words a parent can act on. */
+/** Why the plug rungs did not run, in words an approver can act on. */
+/** Self-repair readiness problems, in words an approver can act on. */
 const PROBLEM_WORDS = {
   'plug-unavailable': "the piano's smart plug is not answering",
   'no-plug-configured': 'no smart plug is set up for the piano',

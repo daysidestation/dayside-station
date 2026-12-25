@@ -5,7 +5,7 @@ import BoardGameFrame from './BoardGameFrame.jsx';
 import GameRail from '../chrome/GameRail.jsx';
 import { PianoFullscreenProvider } from '../../PianoKiosk/PianoFullscreenContext.jsx';
 import ActivePianoContext from '../../PianoKiosk/PianoConfig.jsx';
-import ParentUnlockContext from '../../PianoKiosk/ParentUnlockContext.jsx';
+import ApproverUnlockContext from '../../PianoKiosk/ApproverUnlockContext.jsx';
 
 const fullscreenStore = (on) => {
   const data = on ? { 'piano.fullscreen': 'true' } : {};
@@ -126,11 +126,11 @@ describe('BoardGameFrame', () => {
 
   it('carries Lock beside the way out while something is unlocked, and not for a child', () => {
     const lockParent = vi.fn(() => true);
-    const frame = (parentUnlocked) => (
+    const frame = (approverUnlocked) => (
       <MemoryRouter initialEntries={['/piano/test/games/test']}>
-        <ParentUnlockContext.Provider value={{ anyUnlocked: parentUnlocked, lockAll: lockParent }}>
+        <ApproverUnlockContext.Provider value={{ anyUnlocked: approverUnlocked, lockAll: lockParent }}>
           {withKiosk(<BoardGameFrame gameId="test" {...railProps} />)}
-        </ParentUnlockContext.Provider>
+        </ApproverUnlockContext.Provider>
       </MemoryRouter>
     );
     const { container, getByRole, queryByRole, rerender } = render(frame(true));

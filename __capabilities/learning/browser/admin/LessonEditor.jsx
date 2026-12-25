@@ -138,7 +138,7 @@ function Review({ review, approve, publish }) {
         <>
           <label>
             <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> I
-            reviewed all beats, answer keys and sources as a parent or authorized publisher. I checked
+            reviewed all beats, answer keys and sources as an admin or authorized publisher. I checked
             handwriting, descriptions and narration for private information.
           </label>
           <button disabled={!checked} className="le-primary" onClick={publish}>

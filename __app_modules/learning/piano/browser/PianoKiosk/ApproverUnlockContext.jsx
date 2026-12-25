@@ -5,11 +5,11 @@ import { resolveProfile, GUEST_PROFILE } from './pianoUser.js';
 import { KIOSK_DEVICE_ID } from './kioskDeviceIdentity.js';
 import { activitySignal } from './activitySignal.js';
 import { usePianoUser } from './PianoUserContext.jsx';
-import ParentCodePad from './ParentCodePad.jsx';
+import ApproverCodePad from './ApproverCodePad.jsx';
 import {
   DEFAULT_IDLE_MS, PHONE_POLL_MS, RENEW_EVERY_MS, areasToAsk, askUnlockPhone, fetchUnlockStatus, gamesLockedFor,
   lockUnlocks, pollUnlockPhone, readAreaDecision, renewUnlock, submitUnlockCode, unlockDeviceId,
-} from './parentUnlock.js';
+} from './approverUnlock.js';
 
 /**
  * Admin-locked areas of the shared piano kiosk: an admin profile's Games, and
@@ -24,7 +24,7 @@ import {
  * (a game asks again, the menu greys); "Lock" bumps `lockSeq`, which the shell
  * answers by leaving for home.
  */
-const ParentUnlockContext = createContext(null);
+const ApproverUnlockContext = createContext(null);
 
 const AREA_TITLE = Object.freeze({ games: 'Unlock Games', curfew: 'Lift the curfew', karaoke: 'Open Karaoke', recorder: 'Record the room' });
 
@@ -61,7 +61,7 @@ function onThisClock(s) {
   return { ...s, lockedUntilLocal };
 }
 
-export function ParentUnlockProvider({ children }) {
+export function ApproverUnlockProvider({ children }) {
   const { users, currentUser } = usePianoUser();
   const logger = useMemo(() => getLogger().child({ component: 'piano-parent-unlock' }), []);
   const deviceId = useMemo(() => unlockDeviceId(KIOSK_DEVICE_ID), []);
@@ -131,7 +131,7 @@ export function ParentUnlockProvider({ children }) {
   ), [users, currentUser, parents]);
 
   /** Whether this profile is an admin's (the only kind that can open karaoke or Games by code). */
-  const isParentProfile = useCallback((userId = currentUser) => Boolean(
+  const isApproverProfile = useCallback((userId = currentUser) => Boolean(
     userId && Array.isArray(parents) && parents.includes(userId),
   ), [parents, currentUser]);
 
@@ -350,13 +350,13 @@ export function ParentUnlockProvider({ children }) {
   }, [unlock, idleMs, deviceId, lockAll, logger]);
 
   const anyUnlocked = Boolean(live);
-  // Ready once the parent list answered (or could not be read) and the roster is in.
+  // Ready once the approver list answered (or could not be read) and the roster is in.
   const ready = status !== undefined && users.length > 0;
   const value = useMemo(() => ({
-    isUnlocked, gamesLocked, isParentProfile, requestUnlock, dismissUnlock, lockAll, anyUnlocked, lockSeq, ready,
+    isUnlocked, gamesLocked, isApproverProfile, requestUnlock, dismissUnlock, lockAll, anyUnlocked, lockSeq, ready,
     // Reads the server's status now (a stage command waiting on an admin's phone); an approval it finds opens here.
     refreshStatus: loadStatus,
-  }), [isUnlocked, gamesLocked, isParentProfile, requestUnlock, dismissUnlock, lockAll, anyUnlocked, lockSeq, ready, loadStatus]);
+  }), [isUnlocked, gamesLocked, isApproverProfile, requestUnlock, dismissUnlock, lockAll, anyUnlocked, lockSeq, ready, loadStatus]);
 
   const padProfile = pad ? resolveProfile(users, pad.subjectId) ?? { id: pad.subjectId, name: pad.subjectId } : null;
   const phones = pad ? Object.entries(status?.phones ?? {})
@@ -365,15 +365,15 @@ export function ParentUnlockProvider({ children }) {
       const name = nameOf(resolveProfile(users, id));
       return { id, label: id === pad.subjectId ? 'my phone' : `${name ?? 'an admin'}'s phone` };
     }) : [];
-  // A parent's own phone works with no setup (the server says `ready`). With the
+  // An approver's own phone works with no setup (the server says `ready`). With the
   // phone method on and no admin's phone able to approve: code only, said plainly.
   const phoneStates = Object.values(status?.phones ?? {});
   const note = pad && phoneStates.length > 0 && !phones.length ? 'No phone can approve unlocks. Use the admin code.' : null;
   return (
-    <ParentUnlockContext.Provider value={value}>
+    <ApproverUnlockContext.Provider value={value}>
       {children}
       {!pad && live && <CapWarning unlock={live} onExtend={() => requestUnlock(['games', 'curfew'].find((area) => live.areas.includes(area)) ?? live.areas[0], { extend: true })} />}
-      <ParentCodePad
+      <ApproverCodePad
         open={!!pad}
         profile={padProfile}
         title={pad ? (pad.extend ? 'Keep it unlocked' : AREA_TITLE[pad.area]) : undefined}
@@ -389,7 +389,7 @@ export function ParentUnlockProvider({ children }) {
         onAskPhone={askPhone}
         note={note}
       />
-    </ParentUnlockContext.Provider>
+    </ApproverUnlockContext.Provider>
   );
 }
 
@@ -416,9 +416,9 @@ function CapWarning({ unlock, onExtend }) {
   );
 }
 
-/** The kiosk's parent-locked areas; null outside the provider (the office screen, a bare test). */
-export function useParentUnlock() {
-  return useContext(ParentUnlockContext);
+/** The kiosk's approver-locked areas; null outside the provider (the office screen, a bare test). */
+export function useApproverUnlock() {
+  return useContext(ApproverUnlockContext);
 }
 
-export default ParentUnlockContext;
+export default ApproverUnlockContext;

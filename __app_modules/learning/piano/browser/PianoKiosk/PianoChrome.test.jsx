@@ -28,7 +28,7 @@ vi.mock('./useLongPress.js', () => ({
 }));
 
 import { PianoChrome } from './PianoChrome.jsx';
-import ParentUnlockContext from './ParentUnlockContext.jsx';
+import ApproverUnlockContext from './ApproverUnlockContext.jsx';
 import { FULLSCREEN_STORAGE_KEY, PianoFullscreenProvider, useHostedFullscreenToggle } from './PianoFullscreenContext.jsx';
 
 const memoryStore = () => {
@@ -170,11 +170,11 @@ describe('PianoChrome', () => {
   it('shows Lock in the header and in the full-screen corner while something is unlocked, never otherwise', () => {
     const lockParent = vi.fn(() => true);
     const store = memoryStore();
-    const chrome = (parentUnlocked) => (
+    const chrome = (approverUnlocked) => (
       <MemoryRouter initialEntries={['/piano/games/tetris']}>
-        <ParentUnlockContext.Provider value={{ anyUnlocked: parentUnlocked, lockAll: lockParent }}>
+        <ApproverUnlockContext.Provider value={{ anyUnlocked: approverUnlocked, lockAll: lockParent }}>
           <PianoFullscreenProvider storage={store}><PianoChrome modeLabel="Games" modeKey="games" /></PianoFullscreenProvider>
-        </ParentUnlockContext.Provider>
+        </ApproverUnlockContext.Provider>
       </MemoryRouter>
     );
     const { rerender } = render(chrome(true));

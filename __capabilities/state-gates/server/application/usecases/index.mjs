@@ -1,3 +1,3 @@
 export * from "./StateGatesUseCases.mjs";
-export * from "./ParentUnlocks.mjs";
+export * from "./ApproverUnlocks.mjs";
 export * from "./ScreenLaunchApprovals.mjs";

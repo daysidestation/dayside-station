@@ -11,7 +11,7 @@ import { nearestStep } from '../../transport/tempoSteps.js';
  * ("About") block moves out entirely — this is controls only, not an info
  * panel.
  *
- * Presentational: open/close is owned by the parent (one boolean per sheet).
+ * Presentational: open/close is owned by the approver (one boolean per sheet).
  *
  * @param {object} p
  * @param {boolean} p.open

@@ -7,7 +7,7 @@ notes played, not sound). Nothing is transcribed and nothing leaves the station.
 ## Use
 
 1. Hold the sound button at the top right to open Piano maintenance, and press **Record the room**.
-   A parent allows it with the parent code or on their own phone
+   An admin allows it with the admin code or on their own phone
    ([parent unlocks](../state-gates/parent-unlocks.md)). Someone other than the guest must be
    chosen as the player. Once allowed, recordings can be started until the unlock ends: five
    minutes unused, an hour at most.
@@ -66,7 +66,7 @@ page uses `window.dayside.piano.recorder('status' | 'start' | 'stop')`.
 
 ## When something is wrong
 
-- **"This lock is not on" after the parent code:** the household has its own
+- **"This lock is not on" after the admin code:** the household has its own
   `state-gates/config.yml` without the recorder. Copy `parent-unlock.recorder`,
   `parent.recorder-unlocked` and `piano.parent-recorder` from the installed policy and raise
   `policy_revision`.

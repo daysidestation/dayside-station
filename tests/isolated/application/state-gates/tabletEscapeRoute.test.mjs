@@ -26,7 +26,7 @@ function routeFixture(fault) {
       } : null,
   };
   app.use('/api/v1/device', createDeviceRouter({ otpRegistry,
-    parentUnlocks: fault === 'missing' ? null : { verifyEscape: service('verifyEscape', { ok: true }) },
+    approverUnlocks: fault === 'missing' ? null : { verifyEscape: service('verifyEscape', { ok: true }) },
     tabletEscape: { parentsFor: service('parentsFor', { parents: [] }), ask: service('ask', { requestId: 'r', expiresAt: 123 }),
       take: service('take', { state: 'pending' }), cancel: service('cancel', { ok: true }) },
   }));

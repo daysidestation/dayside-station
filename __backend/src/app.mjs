@@ -2124,7 +2124,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     },
     // Private OTP credentials and the role rule for code entry. The legacy
     // tablet secret has an independent role binding in that policy.
-    parentCode: {
+    approverCode: {
       ...householdOtpLoaders(configService),
       listUserIds: (id) => (configService.getHouseholdUsers(id) ?? [])
         .map((u) => (typeof u === 'string' ? u : (u?.username ?? u?.userId ?? u?.id))).filter(Boolean),
@@ -2174,7 +2174,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       // tier: high, grant: handoff, entitlement piano.parent-unlock) in
       // household/state-gates/approvals.yml; the approval's subject is the
       // approving parent. Without it no phone is offered. Which phone: a device
-      // the device file says the parent owns; which key: ParentUnlocks reads
+      // the device file says the parent owns; which key: ApproverUnlocks reads
       // device trust's key summaries (no key material) and takes the active,
       // owner-confirmed, biometric-per-use one. No setup step.
       // approvalsModule is made below; these run only after boot.
@@ -2248,7 +2248,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     handoffs: {
       [TABLET_ESCAPE]: grant => stateGatesModule.tabletEscape?.approved(householdId, grant) ?? { ok: false },
       [MEETING_JOIN]: grant => stateGatesModule.screenLaunch?.approved(householdId, grant) ?? { ok: false },
-      'piano.parent-unlock': (grant) => stateGatesModule.parentUnlocks?.phoneApproved(householdId, grant) ?? { ok: false, reason: 'not_wired' },
+      'piano.parent-unlock': (grant) => stateGatesModule.approverUnlocks?.phoneApproved(householdId, grant) ?? { ok: false, reason: 'not_wired' },
     },
     logger: rootLogger,
   });
@@ -3917,7 +3917,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     activityService: deviceLivenessService.activityService,
     householdId, shareTargets,
     otpRegistry: workloads,
-    parentUnlocks: householdId === mediaOwner ? stateGatesModule.parentUnlocks : null,
+    approverUnlocks: householdId === mediaOwner ? stateGatesModule.approverUnlocks : null,
     tabletEscape: householdId === mediaOwner ? stateGatesModule.tabletEscape : null,
     onMeetings: meetings => { if (householdId === mediaOwner) meetingsRef.current = meetings; },
     phoneOtpEnrollment: householdId === mediaOwner ? createPhoneOtpEnrollment({

@@ -18,15 +18,15 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
   // types/gates/entitlements never exist at runtime. See
   // tests/isolated/composition/installedStateGatesPolicy.test.mjs for the
   // regression test covering this exact failure mode.
-  policy_revision: 16,
+  policy_revision: 17,
   publishers: {
     'household-presence': {description:'Trusted household approval-mode evidence'},
-    supervision: { description: 'Durable parent intervention authority' },
+    supervision: { description: 'Durable admin intervention authority' },
     school: { description: 'School learner-day completion authority' },
     fitness: { description: 'Fitness weekly movement authority' },
     'kiosk-friction-tracker': { description: 'Per-device unsupervised-input friction score' },
-    'parent-code': { description: 'The household parent code was entered on a kiosk' },
-    'parent-phone': { description: 'A parent approved a kiosk with the biometric key on their own enrolled phone' },
+    'parent-code': { description: 'The household admin code was entered on a kiosk' },
+    'parent-phone': { description: 'An admin approved a kiosk with the biometric key on their own enrolled phone' },
     'supervisor-presence': { description: 'Whether any configured supervisor is home (location capability)' },
   },
   subject_sets: {},
@@ -68,7 +68,7 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
     },
     // Parent-locked kiosk areas, unlocked for whoever is selected on one kiosk
     // (period `parent-unlock:<deviceId>`, open-ended; validUntil ends it) by the
-    // household parent code or a parent's phone. `games`: a parent profile's
+    // household admin code or an approver's phone. `games`: an approver profile's
     // Games (a child's stay on schoolwork). `curfew`: the evening curfew, for anyone.
     'parent-unlock.games': {
       schema_version: 1,
@@ -135,7 +135,7 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
     'supervision.stop-inactive': {
       schema_version: 1, subject_kinds: ['device'], period_kinds: ['interval'],
       expression: { comparison: { claim: { type: 'supervision.stop-active', publisher: 'supervision' }, op: 'eq', value: false } },
-      reason_labels: { CLAIM_MISSING: 'Parent access state is unavailable.', THRESHOLD_NOT_MET: 'Stopped by a parent.' },
+      reason_labels: { CLAIM_MISSING: 'Admin access state is unavailable.', THRESHOLD_NOT_MET: 'Stopped by an admin.' },
     },
     'fitness.games-outside-sunday': {
       schema_version: 1,
@@ -208,9 +208,9 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
         ],
       },
       reason_labels: {
-        CLAIM_FALSE: 'Games are locked. Enter the parent code or approve on a phone.',
-        CLAIM_MISSING: 'Games are locked. Enter the parent code or approve on a phone.',
-        CLAIM_STALE: 'The unlock ran out. Enter the parent code again.',
+        CLAIM_FALSE: 'Games are locked. Enter the admin code or approve on a phone.',
+        CLAIM_MISSING: 'Games are locked. Enter the admin code or approve on a phone.',
+        CLAIM_STALE: 'The unlock ran out. Enter the admin code again.',
       },
     },
     'parent.karaoke-unlocked': {
@@ -224,9 +224,9 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
         ],
       },
       reason_labels: {
-        CLAIM_FALSE: 'Karaoke is closed. A parent can open it with the parent code.',
-        CLAIM_MISSING: 'Karaoke is closed. A parent can open it with the parent code.',
-        CLAIM_STALE: 'The karaoke unlock ran out. Enter the parent code again.',
+        CLAIM_FALSE: 'Karaoke is closed. An admin can open it with the admin code.',
+        CLAIM_MISSING: 'Karaoke is closed. An admin can open it with the admin code.',
+        CLAIM_STALE: 'The karaoke unlock ran out. Enter the admin code again.',
       },
     },
     'parent.recorder-unlocked': {
@@ -240,9 +240,9 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
         ],
       },
       reason_labels: {
-        CLAIM_FALSE: 'Only a parent can start a recording.',
-        CLAIM_MISSING: 'Only a parent can start a recording.',
-        CLAIM_STALE: 'The recording permission ran out. Ask a parent again.',
+        CLAIM_FALSE: 'Only an admin can start a recording.',
+        CLAIM_MISSING: 'Only an admin can start a recording.',
+        CLAIM_STALE: 'The recording permission ran out. Ask an admin again.',
       },
     },
     'parent.curfew-lifted': {
@@ -256,8 +256,8 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
         ],
       },
       reason_labels: {
-        CLAIM_FALSE: 'Curfew. A parent can unlock it.',
-        CLAIM_MISSING: 'Curfew. A parent can unlock it.',
+        CLAIM_FALSE: 'Curfew. An admin can unlock it.',
+        CLAIM_MISSING: 'Curfew. An admin can unlock it.',
         CLAIM_STALE: 'The curfew unlock ran out.',
       },
     },

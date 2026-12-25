@@ -27,7 +27,7 @@ function logger() {
  * In-place overlay shown over the paused video when the inactivity gate fires.
  * Renders a single flashcard (the same staff the Flashcards game uses) and
  * prompts the student to play it; on a correct MIDI match calls onDismiss()
- * (the parent's dismissGate). Does not unmount the video.
+ * (the approver's dismissGate). Does not unmount the video.
  *
  * `humanNotes` (optional): the held keys a PERSON is playing (useHumanNotes).
  * When given, only those can answer — the piano's rhythm loop plays congas on

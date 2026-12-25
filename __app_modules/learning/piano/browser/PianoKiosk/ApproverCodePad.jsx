@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ProfileAvatar from '../../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
-import './ParentCodePad.scss';
+import './ApproverCodePad.scss';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 const LENGTH = 6;
@@ -22,9 +22,9 @@ const SETTLE_MS = 250;
  * Cancel leaves the area (home).
  *
  * `title` names the area ("Unlock Games", "Lift the curfew") and `profile` who it
- * is for. `phones` lists the parents whose own phone can approve instead
+ * is for. `phones` lists the approvers whose own phone can approve instead
  * (`[{id, label}]`, "Approve on Dad's phone": the selected user may be a child,
- * so the button names the parent); `waitingFor` is the one asked. A phone
+ * so the button names the approver); `waitingFor` is the one asked. A phone
  * button is never disabled: not by a lockout (that stops digits only), not while
  * a phone is waiting (tapping again asks again), not after one timed out.
  *
@@ -34,7 +34,7 @@ const SETTLE_MS = 250;
  * locked out, `lockedNote(time)`, when given, replaces it with the countdown
  * ("1:35").
  */
-export default function ParentCodePad({
+export default function ApproverCodePad({
   open, profile, title = 'Admin code', backLabel = 'Back', busy = false, message = null, tone = 'info',
   lockedUntil = null, onSubmit, onCancel, now = () => Date.now(),
   phones = [], waitingFor = null, onAskPhone, note = null, lockedNote = null,

@@ -1,4 +1,4 @@
-import { isParentPhoneKey, isPresenceDeviceId } from '../../domain/index.mjs';
+import { isApproverPhoneKey, isPresenceDeviceId } from '../../domain/index.mjs';
 import { appError } from '../errors.mjs';
 
 const WINDOW_MS = 120_000;
@@ -44,7 +44,7 @@ export class TabletEscape {
       if (signer && signer.deviceId !== owned) continue;
       if (!signer && this.#phone.canDeliver && !this.#phone.canDeliver(parent, owned, this.#now())) continue;
       const keys = await this.#phone.keysOf(owned);
-      if (keys.some(key => isParentPhoneKey(key) && key.deviceId === owned
+      if (keys.some(key => isApproverPhoneKey(key) && key.deviceId === owned
         && (!signer || key.keyId === signer.keyId))) return true;
     }
     return false;
@@ -63,7 +63,7 @@ export class TabletEscape {
   async ask(id, { deviceId, approverId }) {
     if (!(await this.#parents.parentIds(id)).includes(approverId)
       || !await this.#eligible(id, deviceId, approverId)) {
-      throw appError('Parent phone unavailable', 'NO_PHONE', 403);
+      throw appError('Admin phone unavailable', 'NO_PHONE', 403);
     }
     const label = await this.#phone.deviceLabel?.(deviceId) || deviceId;
     const request = await this.#serial(id, (tablets, now) => {

@@ -13,4 +13,4 @@ export {
   GateStateChanged, EntitlementDecisionChanged, StateObservation, StateRetired,
 } from "./events/GateEvents.mjs";
 export * from "./support.mjs";
-export * from "./services/ParentPresence.mjs";
+export * from "./services/ApproverPresence.mjs";

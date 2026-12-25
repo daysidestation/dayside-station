@@ -139,7 +139,7 @@ export function mapKey(code) {
  *   armed note entry; see the echo guard on the MIDI subscription below.
  */
 export function useComposerInput({ setEditorState, subscribe, logger, onTogglePlay, playing = false, caretMeasureRef }) {
-  // Reuse the parent's child logger when given (keeps one `composer-editor`
+  // Reuse the approver's child logger when given (keeps one `composer-editor`
   // context); fall back to a `composer-input` child so the hook is still
   // observable when used standalone (and in tests).
   const log = useMemo(() => logger || getLogger().child({ component: 'composer-input' }), [logger]);

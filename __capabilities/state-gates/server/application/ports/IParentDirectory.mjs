@@ -1,4 +1,4 @@
-/** Which household members are parents (the people the parent code stands for). */
+/** Which household members are parents (the people the approver code stands for). */
 export class IParentDirectory {
   /** @returns {Promise<string[]>} every household member's user id */
   async memberIds(_householdId) { throw new Error('IParentDirectory.memberIds must be implemented'); }

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Singalong } from './Singalong.jsx';
 import PianoUserContext from '../../PianoUserContext.jsx';
-import ParentUnlockContext from '../../ParentUnlockContext.jsx';
+import ApproverUnlockContext from '../../ApproverUnlockContext.jsx';
 
 const h = vi.hoisted(() => ({ read: vi.fn(), log: { info: vi.fn(), warn: vi.fn() } }));
 vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => h.read(...args) }));
@@ -22,16 +22,16 @@ function mount({ user, parents = ['dad'], open = false }) {
   const requestUnlock = vi.fn(() => true);
   const unlocks = {
     isUnlocked: (area, id) => open && area === 'karaoke' && id === user,
-    isParentProfile: (id) => parents.includes(id),
+    isApproverProfile: (id) => parents.includes(id),
     requestUnlock,
   };
   render(
     <PianoUserContext.Provider value={{ currentUser: user, users: [], setCurrentUser: () => {} }}>
-      <ParentUnlockContext.Provider value={unlocks}>
+      <ApproverUnlockContext.Provider value={unlocks}>
         <MemoryRouter initialEntries={['/piano/singalong']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <Routes><Route path="/piano/singalong/*" element={<Singalong />} /></Routes>
         </MemoryRouter>
-      </ParentUnlockContext.Provider>
+      </ApproverUnlockContext.Provider>
     </PianoUserContext.Provider>,
   );
   return requestUnlock;
@@ -41,7 +41,7 @@ const settle = () => act(async () => { await Promise.resolve(); });
 beforeEach(() => { h.read.mockReset().mockResolvedValue(CLOSED); });
 
 describe('karaoke parent escape hatch', () => {
-  it("a parent's profile gets a Parent unlock button that asks for the karaoke area", async () => {
+  it("a parent's profile gets an Admin unlock button that asks for the karaoke area", async () => {
     const requestUnlock = mount({ user: 'dad' }); await settle();
     expect(screen.queryByText('Karaoke content')).toBeNull();
     fireEvent.click(screen.getByTestId('karaoke-parent-unlock'));
@@ -57,14 +57,14 @@ describe('karaoke parent escape hatch', () => {
     await screen.findByText('Karaoke content');
   });
   it("another profile's unlock does not open it", async () => {
-    const unlocks = { isUnlocked: (_a, id) => id === 'dad', isParentProfile: () => false, requestUnlock: vi.fn() };
+    const unlocks = { isUnlocked: (_a, id) => id === 'dad', isApproverProfile: () => false, requestUnlock: vi.fn() };
     render(
       <PianoUserContext.Provider value={{ currentUser: 'kid-one', users: [], setCurrentUser: () => {} }}>
-        <ParentUnlockContext.Provider value={unlocks}>
+        <ApproverUnlockContext.Provider value={unlocks}>
           <MemoryRouter initialEntries={['/piano/singalong']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <Routes><Route path="/piano/singalong/*" element={<Singalong />} /></Routes>
           </MemoryRouter>
-        </ParentUnlockContext.Provider>
+        </ApproverUnlockContext.Provider>
       </PianoUserContext.Provider>,
     );
     await settle();

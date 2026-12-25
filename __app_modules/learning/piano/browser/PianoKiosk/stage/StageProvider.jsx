@@ -5,8 +5,8 @@ import { usePianoKioskConfig } from '../PianoConfig.jsx';
 import { usePianoMidi } from '../PianoMidiContext.jsx';
 import { usePianoUser } from '../PianoUserContext.jsx';
 import { usePianoPlayback } from '../usePianoPlayback.js';
-import { useParentUnlock } from '../ParentUnlockContext.jsx';
-import { askUnlockPhone, pollUnlockPhone, unlockDeviceId } from '../parentUnlock.js';
+import { useApproverUnlock } from '../ApproverUnlockContext.jsx';
+import { askUnlockPhone, pollUnlockPhone, unlockDeviceId } from '../approverUnlock.js';
 import { useKeepScreenAwake } from '../usePianoScreensaverHooks.js';
 import { activitySignal } from '../activitySignal.js';
 import { KIOSK_DEVICE_ID } from '../kioskDeviceIdentity.js';
@@ -27,7 +27,7 @@ function logger() {
 const after = (ms, value) => new Promise((resolve) => { setTimeout(() => resolve(value), Math.max(0, ms)); });
 
 /**
- * Runs `stage` commands: a parent's phone puts a card, a score or a song on this
+ * Runs `stage` commands: an approver's phone puts a card, a score or a song on this
  * tablet during a live event. It sits above the routes, so what is on stage lives
  * in memory only and a reload of the stage shows the resting card. Only the show's
  * title and the time of the last command outlive a reload.
@@ -44,7 +44,7 @@ export function StageProvider({ children }) {
   const { users, currentUser, setCurrentUser } = usePianoUser();
   const { setPlaying, setVideoActive } = usePianoPlayback();
   const { sendPanic, speakerConnected } = usePianoMidi();
-  const unlocks = useParentUnlock();
+  const unlocks = useApproverUnlock();
 
   const onStage = isStagePath(location.pathname, basePath);
   const scoreId = stageScoreId(location, basePath);
@@ -94,7 +94,7 @@ export function StageProvider({ children }) {
     now.sendPanic?.();
     for (const area of ['games', 'curfew', 'karaoke']) now.unlocks?.dismissUnlock?.(area);
     if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {});
-    // A song asked for from the phone is use of the piano, so a parent's open unlock does not
+    // A song asked for from the phone is use of the piano, so an approver's open unlock does not
     // run out between songs. The server's own hour cap is untouched.
     if (action === 'karaoke') activitySignal.bump();
   }, []);
@@ -228,7 +228,7 @@ export function StageProvider({ children }) {
     ]);
     if (pendingRef.current !== command) return;
     if (fresh?.unlock?.subjectId === userId && fresh.unlock.areas?.includes('karaoke')) return; // it opens by itself now
-    if (!askParent || !live.current.unlocks?.isParentProfile?.(userId)) { answer(); return; }
+    if (!askParent || !live.current.unlocks?.isApproverProfile?.(userId)) { answer(); return; }
     const kiosk = unlockDeviceId(KIOSK_DEVICE_ID);
     const asking = askUnlockPhone({ subjectId: userId, deviceId: kiosk, areas: ['karaoke'], approverId: userId })
       .then((asked) => {

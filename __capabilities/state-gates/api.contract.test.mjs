@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { routerFixture } from '../../tests/_lib/api-contract/routerFixture.mjs';
 import { createAdminStateGatesRouter } from './server/api/admin/state-gates.mjs';
 import { createEntitlementsRouter, createStateGatesRouter } from './server/api/state-gates.mjs';
-import { ParentUnlocks } from './server/application/usecases/ParentUnlocks.mjs';
+import { ApproverUnlocks } from './server/application/usecases/ApproverUnlocks.mjs';
 import { createStateGatesModule } from './server/composition.mjs';
 
 const gates = '/api/v1/state-gates', entitlements = '/api/v1/entitlements', admin = '/api/v1/admin/state-gates', unlock = gates + '/parent-unlock';
@@ -38,13 +38,13 @@ const mounted = async ({ installed = policy(1) } = {}) => {
         configService: { getHouseholdPath: () => join(root, 'current'), reloadHouseholdAppConfig: () => source.policy, getHouseholdAppConfig: () => source.policy, getHouseholdUsers: () => ['learner-1'], getHouseholdDevices: () => ({ devices: {} }), getHouseholdTimezone: () => 'UTC', getAllHouseholdIds: () => ['home'] } });
       const real = module.administrationOperations;
       operations = Object.fromEntries(Object.entries(real).filter(([, value]) => typeof value === 'function').map(([name, value]) => [name, vi.fn(value)]));
-      const parentUnlocks = new ParentUnlocks({ verifier: { isConfigured: async () => true, verify }, observe, phone, now: () => clock.t, logger,
+      const approverUnlocks = new ApproverUnlocks({ verifier: { isConfigured: async () => true, verify }, observe, phone, now: () => clock.t, logger,
         resolveCodePolicy: async () => ({ requiredRole: 'parent', legacyRole: 'parent', members: new Set(['parent-1']) }),
         directory: { parentIds: async () => ['parent-1'], memberIds: async () => ['parent-1', 'learner-1'], displayName: async () => 'Learner One' } });
       // Sign-in resolves these roles from the membership.
       app.use((req, _res, next) => { if (req.authIdentity) req.roles = req.authIdentity.membership.roles; next(); });
       const { actorFromRequest } = module;
-      app.use(gates, createStateGatesRouter({ operations, actorFromRequest, parentUnlocks }));
+      app.use(gates, createStateGatesRouter({ operations, actorFromRequest, approverUnlocks }));
       app.use(entitlements, createEntitlementsRouter({ operations }));
       app.use(admin, createAdminStateGatesRouter({ operations, actorFromRequest }));
     } });

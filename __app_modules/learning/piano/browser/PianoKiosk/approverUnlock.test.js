@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areasFor, areasToAsk, gamesLockedFor, grantedArea, unlockDeviceId } from './parentUnlock.js';
+import { areasFor, areasToAsk, gamesLockedFor, grantedArea, unlockDeviceId } from './approverUnlock.js';
 
 describe('parent-locked areas, the pure rules', () => {
   it('locks a parent profile\'s games on the open kiosk only', () => {

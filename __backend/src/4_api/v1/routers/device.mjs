@@ -247,7 +247,7 @@ function meetingHandler(meetings) {
 export function createDeviceRouter({ meetings, activityService, logger = console, fleetService, presenceService, sessionService, screenService,
   dispatchService, recoveryService, kioskFrictionTracker, excursionGuard, startStatusService, prepareService,
   phoneInbox = null, phoneNfcTaps = null, phoneNfcAdmin = null, phoneNfcTokenCheck = null,
-  tabletEscape = null, parentUnlocks = null,
+  tabletEscape = null, approverUnlocks = null,
   phoneOtpEnrollment = null, otpRegistry = null, otpTlsProxyIp = null, ambienceRuntime = null,
   // The audio mix capability (createAudioMixModule): its /:deviceId/mix routes,
   // and the direct write a phone's mix command falls back to when the screen is offline.
@@ -522,7 +522,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
       if (field ? Object.keys(input).length !== 1 || typeof input[field] !== 'string'
         || !input[field].trim() || (field === 'code' && !/^[0-9]{6}$/.test(input.code))
         : op !== 'parents' || Object.keys(input).length) return refuse(400);
-      const service = op === 'code' ? parentUnlocks : tabletEscape;
+      const service = op === 'code' ? approverUnlocks : tabletEscape;
       const method = op === 'code' ? 'verifyEscape' : op === 'parents' ? 'parentsFor' : op;
       if (!service?.[method]) return refuse(503);
       const result = await dispatch({ deviceId, principal }, () => service[method](householdId, { deviceId, ...input }));
