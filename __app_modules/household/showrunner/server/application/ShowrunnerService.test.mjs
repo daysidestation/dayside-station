@@ -29,7 +29,7 @@ afterEach(() => { vi.useRealTimers(); });
 function gateway() {
   const screen = { online: true, state: 'idle', content: null };
   return {
-    screen, app: vi.fn(() => undefined), layUnder: vi.fn(async () => {}), leave: vi.fn(async () => on), release: vi.fn(), rest: vi.fn(async () => on), settle: vi.fn(async () => on), run: vi.fn(async () => on), control: vi.fn(async () => on), card: vi.fn(async () => on),
+    screen, app: vi.fn(() => undefined), usedElsewhere: vi.fn(() => false), layUnder: vi.fn(async () => {}), leave: vi.fn(async () => on), release: vi.fn(), rest: vi.fn(async () => on), settle: vi.fn(async () => on), run: vi.fn(async () => on), control: vi.fn(async () => on), card: vi.fn(async () => on),
     observe: () => screen, status: () => ({ online: true, message: null, volume: null, media: null }),
   };
 }
@@ -109,6 +109,23 @@ describe('running a show', () => {
     await flush();
     expect(callsOf(h.gateways.screen.settle, 'look')).toEqual(['art:winter']);
     expect((await h.service.live()).rooms.hall.now.kind).toBe('rest');
+  });
+
+  it('makes no sound in the room it leaves, and leaves what somebody else has put on there alone', async () => {
+    const h = home();
+    await h.service.open('winter');
+    await h.scene('film');
+    await h.scene('concert');
+    await flush();
+    expect(callsOf(h.gateways.screen.settle, 'silent')).toEqual([true]);
+    await h.scene('film');
+    h.gateways.screen.usedElsewhere.mockReturnValue(true);
+    await h.scene('concert');
+    await flush();
+    expect(h.gateways.screen.usedElsewhere).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'hall' }),
+      expect.objectContaining({ looks: expect.arrayContaining(['art:winter', 'art:dinner', 'art:late']) }));
+    expect(h.gateways.screen.settle).toHaveBeenCalledTimes(1);
+    expect((await h.service.live()).rooms.hall.now).toBeNull();
   });
 
   it('gives the piano its screen back when another show opens or this one starts over', async () => {
