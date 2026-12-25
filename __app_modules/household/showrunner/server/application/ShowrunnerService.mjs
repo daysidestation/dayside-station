@@ -13,6 +13,7 @@ const PRESSES = ['up', 'down', 'left', 'right', 'select', 'back'];
 const REST_TITLE = 'Background';
 const CARDS = {
   title: (show) => ({ kind: 'title', title: 'Title card', ...show.titleCard }),
+  background: (show) => ({ kind: 'background', title: REST_TITLE, ...show.background }),
   black: () => ({ kind: 'black', title: 'Black screen', ref: BLACK }),
 };
 /** What the phone needs to know of the show. */
@@ -172,7 +173,9 @@ export class ShowrunnerService {
     });
   }
 
-  control({ sceneId, action, value, tapId, operatorId }) {
+  control({ sceneId, action: asked, value, tapId, operatorId }) {
+    // A show without a background of its own goes to the resting look instead.
+    const action = asked === 'background' && !this.#plan?.show.background ? 'rest' : asked;
     return this.#tap(tapId, { action, sceneId, value, operatorId, limitMs: 0, inTurn: PRESSES.includes(action) }, async (plan, until) => {
       const scene = this.#scene(plan, sceneId);
       const room = plan.rooms[scene.room];
@@ -184,7 +187,7 @@ export class ShowrunnerService {
         return this.#ask(room.id, {
           key: action, urgent: true,
           task: this.#guarded(async (signal) => {
-            const outcome = await gateway.card(room, card, { signal, until });
+            const outcome = await gateway.card(room, { ...card, show: facts(plan) }, { signal, until });
             if (!outcome.ok || signal.cancelled) return outcome;
             this.#putNow(room, { scene: sceneId, trigger: null, kind: card.kind, title: card.title, status: 'on' });
             this.#changed({ save: true });

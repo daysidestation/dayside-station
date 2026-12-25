@@ -559,6 +559,46 @@ export function pinMedia({ contentId, label } = {}) {
   return result;
 }
 
+/** True when the phone app can ask its owner for a finger or the screen lock. Older apps cannot. */
+export function canConfirmOwner() {
+  return daysideMember('confirmOwner') !== null;
+}
+
+/**
+ * Ask the phone app to have its owner confirm one thing (`request`: the challenge from
+ * POST /api/v1/auth/device-unlock). Answers `{proof}` or `{reason}`: `cancelled`, `no_lock`,
+ * `not_ready` or `failed`. Never throws, and never logs the proof. The app answers within
+ * two minutes; a minute later this gives up.
+ */
+export function confirmOwner(request, signal = null) {
+  const ask = daysideMember('confirmOwner');
+  return new Promise(resolve => {
+    let timer = null;
+    const settle = answer => {
+      clearTimeout(timer);
+      globalThis.removeEventListener('dayside:confirmed', heard);
+      signal?.removeEventListener('abort', aborted);
+      logger().info('kiosk-bridge.confirmOwner.result', { reason: answer.reason ?? null });
+      resolve(answer);
+    };
+    const aborted = () => settle({ reason: 'cancelled' });
+    function heard({ detail }) {
+      if (detail?.subject !== request?.subject) return;
+      const reason = PIN_REASON_PATTERN.test(detail.reason ?? '') ? detail.reason : 'failed';
+      settle(detail.proof && typeof detail.proof === 'object' ? { proof: detail.proof } : { reason });
+    }
+    globalThis.addEventListener('dayside:confirmed', heard);
+    signal?.addEventListener('abort', aborted);
+    timer = setTimeout(() => settle({ reason: 'failed' }), 180_000);
+    try {
+      if (signal?.aborted) aborted();
+      else if (!ask || ask(JSON.stringify(request)) !== true) settle({ reason: 'failed' });
+    } catch {
+      settle({ reason: 'failed' });
+    }
+  });
+}
+
 const ACTIVITY_KINDS = new Set(['command', 'move', 'media']);
 
 /**

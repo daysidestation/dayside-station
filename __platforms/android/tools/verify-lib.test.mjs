@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  bakedPayloadFailure, buildTypeLine, byVersion, componentFailures, declaredComponents, expectedPermission, newestVersion,
+  bakedPayloadFailure, buildTypeLine, byVersion, componentFailures, declaredComponents, expectedPermission, minSdkVersion, newestVersion,
   parseApkComponents, parsePermissions, permissionFailures, sha256Hex, synthLibraryFailure, componentAttributeFailures, generatedComponents, isKiosk, kioskBasePermissions, permissionFailures as permissionFailuresAgain, HOME_ALIAS, homeAliasFailures, parseXmlTree, foregroundTypeMask, FOREGROUND_TYPE_BITS, carDeclarationFailures, libraryComponents,
   expectedComponentTable, personalBuildFailures, backupFailures, permissionsFor, EXPECTED_COMPONENTS,
 } from './verify-lib.mjs';
@@ -16,6 +16,12 @@ test('build-tools versions order by number, not by text', () => {
 test('a release candidate suffix does not outrank a higher number', () => {
   assert.ok(byVersion('34.0.0-rc3', '35.0.0') < 0);
   assert.ok(byVersion('34.0.0-rc1', '34.0.0-rc3') < 0);
+});
+
+test('minSdkVersion reads the old and the new aapt2 wording', () => {
+  assert.equal(minSdkVersion("package: name='a'\nsdkVersion:'30'\ntargetSdkVersion:'33'"), 30);
+  assert.equal(minSdkVersion("package: name='a'\nminSdkVersion:'30'\ntargetSdkVersion:'33'"), 30);
+  assert.ok(Number.isNaN(minSdkVersion("targetSdkVersion:'33'")));
 });
 
 test('newestVersion picks the numerically highest name', () => {

@@ -62,7 +62,7 @@ export class ScreenRoomGateway {
     return failed('UNSUPPORTED', 'This room cannot show that.');
   }
 
-  /** One of the show's own cards: its title card, or a black screen. */
+  /** One of the show's own cards: its title card, its background, or a black screen. */
   card(room, { ref }, { signal, until } = {}) { return this.#showLook(room, ref, signal, this.#end(until)); }
 
   async control(room, action, value) {

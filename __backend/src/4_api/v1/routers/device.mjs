@@ -67,6 +67,12 @@ const parseLoadQuery = (rawQuery = {}) => {
 const parseRequestedMinutes = value => Number(value) > 0 ? Number(value) : undefined;
 /** The id a browser acting as a screen is addressed by (frontend/src/lib/deviceIdentity.js). */
 const BROWSER_SCREEN_ID = /^browser:[A-Za-z0-9_-]{4,64}$/;
+/** A device marked lost hears `device_lost` on its own right token; the app wipes itself on it. */
+function refuseToken(res, reason) {
+  if (reason === 'device_lost') return res.status(403).json({ code: 'device_lost' });
+  return res.status(401).json(buildErrorBody({ error: 'This device must send its token', code: 'UNAUTHORIZED', details: [reason] }));
+}
+
 /**
  * The phone's own requests (poll, ack, keep report) must carry its token. 401 names the
  * reason (never the token). A device the inbox does not serve: 404 first.
@@ -74,7 +80,7 @@ const BROWSER_SCREEN_ID = /^browser:[A-Za-z0-9_-]{4,64}$/;
 function inboxAuthorized(phoneInbox, req, res) {
   const verdict = phoneInbox.authorize(req.params.deviceId, req.get?.('authorization') ?? req.headers?.authorization);
   if (verdict.ok && !(req.verifyWorkload && verdict.unauthenticated)) return true;
-  res.status(401).json(buildErrorBody({ error: 'This device must send its token', code: 'UNAUTHORIZED', details: [verdict.reason] }));
+  refuseToken(res, verdict.reason);
   return false;
 }
 const notFound = res => res.status(404).json(buildErrorBody({ error: 'Device not found', code: ERROR_CODES.DEVICE_NOT_FOUND }));
@@ -567,7 +573,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     if (!phoneInbox?.serves(deviceId)) return notFound(res);
     const verdict = nfcTokenVerdict(req, phoneInbox, deviceId, phoneNfcTokenCheck);
     if (!verdict.ok || verdict.unauthenticated) {
-      return res.status(401).json(buildErrorBody({ error: 'This device must send its token', code: 'UNAUTHORIZED', details: [verdict.reason ?? 'no_token'] }));
+      return refuseToken(res, verdict.reason ?? 'no_token');
     }
     if (typeof phoneNfcTaps?.handleTap !== 'function') {
       return res.status(503).json(buildErrorBody({ error: 'Sticker taps are not available yet', code: 'NOT_READY' }));
@@ -612,7 +618,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     if (!phoneInbox?.serves(deviceId)) return notFound(res);
     const verdict = nfcTokenVerdict(req, phoneInbox, deviceId, phoneNfcTokenCheck);
     if (!verdict.ok || verdict.unauthenticated) {
-      return res.status(401).json(buildErrorBody({ error: 'This device must send its token', code: 'UNAUTHORIZED', details: [verdict.reason ?? 'no_token'] }));
+      return refuseToken(res, verdict.reason ?? 'no_token');
     }
     if (typeof phoneNfcAdmin?.handle !== 'function') {
       return res.status(503).json(buildErrorBody({ error: 'Tag admin is not available yet', code: 'NOT_READY' }));

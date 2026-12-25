@@ -27,6 +27,7 @@ const OWNER_ROLES = new Set(['sysadmin', 'admin']);
 /** The contexts a device may ask a challenge for over HTTP; the others ride a push, a 428 or the bus. */
 const HTTP_CHALLENGE_CONTEXTS = new Set(['enroll']);
 
+const DEVICE_ID = /^[A-Za-z0-9._-]{1,96}$/;
 const ENROLL_STATUS = { INVALID_REQUEST: 400, ATTESTATION_INVALID: 400, KEY_EXISTS: 409 };
 const MANAGE_STATUS = { KEY_UNKNOWN: 404, KEY_NOT_PENDING: 409, KEY_ALREADY_REVOKED: 409, CONFIRMER_REQUIRED: 400 };
 
@@ -49,9 +50,10 @@ const ownerName = (req) => {
  * @param {{execute: Function}} deps.listKeys - ListDeviceKeys
  * @param {{execute: Function}} deps.confirmKey - ConfirmDeviceKey
  * @param {{execute: Function}} deps.revokeKey - RevokeDeviceKey
+ * @param {{execute: Function}} deps.markLost - MarkDeviceLost
  */
-export function createDeviceTrustRouter({ authorizeCaller, issueChallenge, enrollKey, listKeys, confirmKey, revokeKey }) {
-  if (!authorizeCaller || !issueChallenge || !enrollKey || !listKeys || !confirmKey || !revokeKey) {
+export function createDeviceTrustRouter({ authorizeCaller, issueChallenge, enrollKey, listKeys, confirmKey, revokeKey, markLost }) {
+  if (!authorizeCaller || !issueChallenge || !enrollKey || !listKeys || !confirmKey || !revokeKey || !markLost) {
     throw new TypeError('createDeviceTrustRouter requires every use case');
   }
   const router = express.Router();
@@ -65,7 +67,8 @@ export function createDeviceTrustRouter({ authorizeCaller, issueChallenge, enrol
       deviceId: req.params.deviceId, deviceHeader: req.get?.('x-dayside-device') ?? null, token: bearerToken(req),
     });
     if (verdict.ok) return true;
-    res.status(401).json({ ok: false, code: verdict.code });
+    // `device_lost` answers the device's own token only, and the app acts on it.
+    res.status(verdict.code === 'device_lost' ? 403 : 401).json({ ok: false, code: verdict.code });
     return false;
   };
 
@@ -102,7 +105,8 @@ export function createDeviceTrustRouter({ authorizeCaller, issueChallenge, enrol
     } else if (!owner(req, res)) {
       return;
     }
-    return res.json({ ok: true, keys: await listKeys.execute({ deviceId: req.params.deviceId }) });
+    const { deviceId } = req.params;
+    return res.json({ ok: true, keys: await listKeys.execute({ deviceId }), lost: listKeys.lost(deviceId) });
   }));
 
   router.get('/keys', asyncHandler(async (req, res) => {
@@ -125,6 +129,14 @@ export function createDeviceTrustRouter({ authorizeCaller, issueChallenge, enrol
     return res.status(result.ok ? 200 : MANAGE_STATUS[result.code] ?? 400).json(result);
   }));
 
+  router.put('/devices/:deviceId/lost', asyncHandler(async (req, res) => {
+    const by = owner(req, res);
+    if (!by) return;
+    if (!DEVICE_ID.test(req.params.deviceId)) return res.status(400).json({ ok: false, code: 'INVALID_REQUEST' });
+    const result = await markLost.execute({ deviceId: req.params.deviceId, lost: req.body?.lost, by });
+    return res.status(result.ok ? 200 : 400).json(result);
+  }));
+
   recordEmbeddedAuthority(router, 'device-trust', [
     'post /devices/:deviceId/challenges',
     'post /devices/:deviceId/keys',
@@ -132,6 +144,7 @@ export function createDeviceTrustRouter({ authorizeCaller, issueChallenge, enrol
     'get /keys',
     'post /devices/:deviceId/keys/:keyId/confirm',
     'post /devices/:deviceId/keys/:keyId/revoke',
+    'put /devices/:deviceId/lost',
   ]);
   return router;
 }

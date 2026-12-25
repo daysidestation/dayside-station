@@ -66,7 +66,8 @@ the background too, or else its own resting card.
 | `game` | screen | `open`: what the TV's `?open=` address takes | Start, a remote's buttons, End game |
 | `feature` | screen | `content`, `after` (optional): the look for when it is over | Play, pause and play, Stop |
 
-Every live scene with a room also has Title card, Background and Black screen at the bottom of the page.
+Every live scene with a room also has Title card, Background and Black screen at the bottom of the page. Background is always the show's
+own, also in a scene that rests on another look.
 
 Any scene may have a `note` for the person running the show. An `ambient` scene with neither look nor room is a note on
 its own.

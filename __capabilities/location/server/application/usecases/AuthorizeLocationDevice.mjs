@@ -58,6 +58,7 @@ export class AuthorizeLocationDevice {
         verdict = 'check_failed';
       }
     }
+    if (verdict === 'device_lost') return this.#deny(403, 'device_lost', 'device_lost', { deviceKey, user });
     if (verdict !== true) {
       return this.#deny(401, 'device_token_invalid', typeof verdict === 'string' ? verdict : 'wrong_token', { deviceKey, user });
     }

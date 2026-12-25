@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { SectionCard } from '../../../lib/ui/cards.jsx';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Stack, Group, Text, Badge, Button, Paper, TextInput, Select, Alert, Center, Anchor }  from '@mantine/core';
+import { Stack, Group, Text, Badge, Button, Paper, TextInput, Alert, Center, Anchor }  from '@mantine/core';
 import {
   IconArrowBack, IconTrash, IconAlertCircle, IconDeviceDesktopCog
 } from '@tabler/icons-react';
@@ -18,6 +18,7 @@ import { DEVICE_TYPES, deviceTypeBadgeColor } from '../utils/constants.js';
 import { adminDraftOwnerKey, clearAdminDraft, useAdminDraftState } from '../shared/useAdminDraftState.js';
 import { useAdminSessionKey } from '../shared/useAdminSessionKey.js';
 import DeviceMixSection from './DeviceMixSection.jsx';
+import LostDeviceSection from './LostDeviceSection.jsx';
 
 /**
  * Section wrapper for grouping related fields.
@@ -406,10 +407,10 @@ function DeviceDraft({ deviceId, sessionKey, initialDevice }) {
 
       {/* Type (read-only display) */}
       <DeviceFieldsSection title="General">
-        <Select
+        <TextInput
           label="Type"
-          data={DEVICE_TYPES}
-          value={device.type}
+          value={DEVICE_TYPES.find(type => type.value === device.type)?.label
+            ?? (device.type || 'unknown').replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase())}
           readOnly
           description="Device type cannot be changed after creation"
         />
@@ -417,6 +418,9 @@ function DeviceDraft({ deviceId, sessionKey, initialDevice }) {
 
       {/* The device's sound mix, live (hidden for a device with no mix). */}
       <DeviceMixSection deviceId={deviceId} />
+
+      {/* Only somebody's own device can be lost: a household screen has no owner. */}
+      {original?.owner && <LostDeviceSection deviceId={deviceId} />}
 
       {/* Type-specific sections */}
       {device.type === 'shield-tv' && (

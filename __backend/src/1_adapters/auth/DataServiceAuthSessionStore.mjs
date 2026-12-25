@@ -33,11 +33,14 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
   #idFn;
   #logger;
   #policyFor;
+  #deviceLost;
 
-  constructor({ dataService, clock = Date.now, idFn = randomUUID, logger = console, policyFor = resolveBrowserSessionPolicy }) {
+  /** `deviceLost(deviceId)`: a session on a device the household marked lost has ended, however it was marked. */
+  constructor({ dataService, deviceLost = () => false, clock = Date.now, idFn = randomUUID, logger = console, policyFor = resolveBrowserSessionPolicy }) {
     super();
     if (!dataService) throw new Error('DataServiceAuthSessionStore requires dataService');
     this.#data = dataService.system;
+    this.#deviceLost = deviceLost;
     this.#clock = clock;
     this.#idFn = idFn;
     this.#logger = logger;
@@ -45,6 +48,15 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
   }
 
   #all() {
+    return this.#stored().filter(row => !row.deviceId || !this.#lost(row.deviceId));
+  }
+
+  // A mark that cannot be read ends the session: that device signs itself in again.
+  #lost(deviceId) {
+    try { return this.#deviceLost(deviceId); } catch { return true; }
+  }
+
+  #stored() {
     try {
       const entry = this.#data.readStrictEntry(PATH);
       if (!entry.found) {
@@ -72,13 +84,14 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
     if (!this.#data.writeAtomic(PATH, { sessions })) throw unavailable();
   }
 
-  create({ id = this.#idFn(), username, accountId, householdId, userAgent = null, ip = null, credentialRevision = null, membershipRevision, authMethod = 'password', factorRevision = null, replaceSid = null }) {
+  create({ id = this.#idFn(), username, accountId, householdId, userAgent = null, ip = null, credentialRevision = null, membershipRevision, authMethod = 'password', factorRevision = null, deviceId = null, replaceSid = null }) {
     const now = Number(this.#clock());
     const at = new Date(now).toISOString();
     let row = {
       id, username, createdAt: at, lastSeenAt: at,
       userAgent: typeof userAgent === 'string' ? userAgent.slice(0, 180) : null,
       ip: typeof ip === 'string' ? ip.slice(0, 60) : null,
+      ...(deviceId && { deviceId }),
     };
     if (accountId !== undefined || householdId !== undefined) {
       if (!isAccessIdentifier(accountId) || !isAccessIdentifier(householdId)) throw new Error('Invalid session scope');
@@ -181,6 +194,17 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
     const legacy = typeof keep === 'string' || keep == null;
     const sid = legacy ? keep : keep.sid;
     return { removed: this.#remove(row => row.id !== sid && inScope(row, legacy ? undefined : keep)) };
+  }
+
+  /** End every session a household device holds, whichever sign-in made it. */
+  revokeDevice(deviceId) {
+    // The stored rows: those of a lost device are already hidden from every other read.
+    const sessions = this.#stored();
+    const next = sessions.filter(row => !deviceId || row.deviceId !== deviceId);
+    const removed = sessions.length - next.length;
+    if (removed) this.#save(next);
+    if (removed) this.#logger.info?.('auth.session.device_revoked', { deviceId, removed });
+    return { removed };
   }
 
   revokeAccount(accountId) {

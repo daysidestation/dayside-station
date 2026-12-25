@@ -55,6 +55,7 @@ const INVALID_MESSAGES = {
 
 const DEVICE_MESSAGES = {
   device_token_invalid: 'This phone must send its own device token',
+  device_lost: 'This device was marked lost',
   device_not_allowed: 'This device may not send location for this user',
 };
 
@@ -80,7 +81,7 @@ export function createLocationRouter({ authorizeDevice, ingestPoints, readTimeli
       device: req.get?.('x-dayside-device') ?? null, token: bearerToken(req), user: queryUser(req),
     });
     if (verdict.ok) return verdict;
-    fail(res, verdict.status, verdict.error, DEVICE_MESSAGES[verdict.error] ?? 'Refused', { reason: verdict.reason });
+    fail(res, verdict.status, verdict.error, DEVICE_MESSAGES[verdict.error] ?? 'Refused', { reason: verdict.reason, ...(verdict.error === 'device_lost' && { code: 'device_lost' }) });
     return null;
   }
 
@@ -126,7 +127,7 @@ export function createLocationRouter({ authorizeDevice, ingestPoints, readTimeli
         device: req.get?.('x-dayside-device') ?? null, token: bearerToken(req), user,
       });
       if (verdict.ok) return verdict.user;
-      fail(res, verdict.status, verdict.error, DEVICE_MESSAGES[verdict.error] ?? 'Refused', { reason: verdict.reason });
+      fail(res, verdict.status, verdict.error, DEVICE_MESSAGES[verdict.error] ?? 'Refused', { reason: verdict.reason, ...(verdict.error === 'device_lost' && { code: 'device_lost' }) });
       return null;
     }
     const signedIn = browserUser(req);

@@ -1,6 +1,6 @@
 /**
  * YamlDeviceKeyStore: IDeviceKeyStore as one household YAML file,
- * `{devices: {<deviceId>: {keys: {<keyId>: {...}}}}}`.
+ * `{devices: {<deviceId>: {keys: {<keyId>: {...}}, lost?: {at, by}}}}`.
  *
  * Read with `loadYaml` (absent is empty; unreadable or corrupt throws, never
  * "empty") and written with `saveYamlToPathAtomic`, so readers see the old file
@@ -70,6 +70,18 @@ export class YamlDeviceKeyStore extends IDeviceKeyStore {
       const entry = devices[key.deviceId] ?? {};
       devices[key.deviceId] = { ...entry, keys: { ...(entry.keys ?? {}), [key.keyId]: toRecord(key) } };
     }
+    saveYamlToPathAtomic(`${this.#basePath()}.yml`, { ...document, devices });
+  }
+
+  lost(deviceId) {
+    const { devices } = this.#read();
+    return (Object.hasOwn(devices, deviceId) && devices[deviceId]?.lost) || null;
+  }
+
+  async markLost(deviceId, mark) {
+    const document = this.#read();
+    const { lost: _before, ...entry } = document.devices[deviceId] ?? {};
+    const devices = { ...document.devices, [deviceId]: mark ? { ...entry, lost: mark } : entry };
     saveYamlToPathAtomic(`${this.#basePath()}.yml`, { ...document, devices });
   }
 }

@@ -170,6 +170,10 @@ export function policyForHttp(method, path) {
   if (method === 'POST' && path === '/api/v1/recording/control') {
     return policy('platform', kind, { scope: 'system', credential: open, delegated: true });
   }
+  // An unsigned browser asks a parent's phone to open a meeting on a screen. The
+  // routes grant nothing: the parent's biometric approval is the authority, and
+  // the handlers refuse anything but a valid invitation for a configured screen.
+  if (family === 'meeting-approvals') return policy('platform', kind, { scope: 'system', credential: open, delegated: true });
   if (family === 'supervision') return policy(family, kind, { action: 'supervision.parent' });
   if (family === 'admin') {
     if (group === 'health-coach') return policy(group, kind, { scope: 'person', authority: 'admin', delegated: true });

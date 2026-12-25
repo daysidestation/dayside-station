@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { contentRequiresCamera } from '../../../5_composition/policies/contentRequiresCamera.mjs';
 import { WakeAndLoadService } from './WakeAndLoadService.mjs';
-import { EventBusDeviceTransportGateway } from '#adapters/devices/EventBusDeviceTransportGateway.mjs';
+import { WaitingDeviceGateway } from '../../../../../tests/_lib/waitingDeviceGateway.mjs';
 import { testApplicationRuntime } from '../../../../../tests/_lib/applicationRuntime.mjs';
 
 function makeEventBus() {
@@ -41,7 +41,7 @@ describe('WakeAndLoadService outcome watcher and unsure', () => {
       };
       const svc = new WakeAndLoadService({ contentRequiresCamera, ...testApplicationRuntime(),
         deviceService: { get: () => device }, readinessPolicy: { isReady: async () => ({ ready: true }) },
-        screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+        screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
         deviceLivenessService: { getLastSnapshot: () => ({ snapshot: baseline }) },
         logger: { debug() {}, info() {}, warn() {}, error() {} } });
       await svc.execute('screen-test', { play: 'plex:1' });

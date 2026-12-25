@@ -50,6 +50,6 @@ it('a pasted meeting invitation offers the screen and one tap launches it there'
   expect(post.body.url).toBe('https://us02web.zoom.us/j/81234567890?pwd=abc123');
   expect(post.body.dispatchId).toMatch(/^[0-9a-f-]{36}$/);
   expect(calls.filter(c => c.method === 'POST')).toHaveLength(1);    // exactly one launch
-  expect(location.hash).toBe('');                                    // the invitation never enters the address
+  expect(location.hash).toMatch(/^#url=https%3A%2F%2F/);            // the invitation stays in the address fragment, which never leaves the browser
   expect(screen.getByRole('status').textContent).toBe('Zoom opened on Living Room TV');
 });

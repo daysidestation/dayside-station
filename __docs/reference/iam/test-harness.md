@@ -50,7 +50,11 @@ await withInstallation(one, async client => {
 removeInstallation(one);
 ```
 
-The [runner](../../../scripts/harness/installations.mjs) builds each installation in a folder of its own with free ports, so runs can go side by side. The [household fixture](../../../scripts/harness/household.mjs) has two adults who can sign in, a child who cannot, a daily job, a chat bot and an approval type. The [installed scenario](../../../tests/isolated/api/access/testHarness.test.mjs) uses every role and is the best example to copy. It needs Linux with Python 3 and libseccomp, and takes about four minutes.
+The [runner](../../../scripts/harness/installations.mjs) builds each installation in a folder of its own with free ports, so runs can go side by side. The [household fixture](../../../scripts/harness/household.mjs) has two adults who can sign in, a child who cannot, a daily job, a chat bot and an approval type. The [installed scenario](../../../tests/isolated/api/access/testHarness.test.mjs) uses every role and is the best example to copy. It takes about four minutes and needs:
+
+- Linux with Python 3 and libseccomp, and no `/.dockerenv` file: the server reads that as the production container and ignores the test folder. Inside a container, rename it first.
+- `npm ci` in the root, `__backend` and `frontend`, with install scripts allowed: the server loads the compiled `canvas` package.
+- A built `frontend/dist`. Without it the pages cannot be listed and enforcement stays off.
 
 - **Personas** have exactly the member's own access. `persona('admin', { strong: true })` counts as a passkey sign-in, which administration needs. `elevate` adds harness roles the run already holds.
 - **State** goes through the domain's own checks and answers 422 when a real user could never reach it. `raw: true` skips the checks, to plant broken data on purpose.

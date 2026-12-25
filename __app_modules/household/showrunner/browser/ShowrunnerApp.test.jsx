@@ -325,7 +325,7 @@ describe('running items', () => {
     fireEvent.click(button('Title card'));
     await waitFor(() => expect(posts('control').at(-1)).toMatchObject({ action: 'title' }));
     fireEvent.click(button('Background'));
-    await waitFor(() => expect(posts('control').at(-1)).toMatchObject({ action: 'rest' }));
+    await waitFor(() => expect(posts('control').at(-1)).toMatchObject({ action: 'background' }));
     lookAt(/Karaoke/);
     expect(screen.queryByRole('button', { name: 'Black screen' })).toBeNull();
   });

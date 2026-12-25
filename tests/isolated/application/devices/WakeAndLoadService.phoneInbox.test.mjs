@@ -35,8 +35,14 @@ function service(device, ack) {
     screenGateway: new EventBusDeviceTransportGateway({
       eventBus: {
         getTopicSubscriberCount: () => 0,
-        waitForMessage: vi.fn(() => (ack ? Promise.resolve(ack) : Promise.reject(new Error('timeout waiting for message')))),
+        // `ack` is what the phone answers; without one the wait times out at once.
+        subscribePattern: (matches, listener) => {
+          if (ack && matches('device-ack:phone')) queueMicrotask(() => ['d1', 'd2', 'd3', 'd4'].forEach(commandId => listener({ ...ack, commandId })));
+          return () => {};
+        },
       },
+      setTimer: task => (ack ? null : queueMicrotask(task)),
+      clearTimer: () => {},
       broadcastEvent: () => {},
     }),
     logger: logger(),

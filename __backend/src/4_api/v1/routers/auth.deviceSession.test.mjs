@@ -19,11 +19,10 @@ beforeEach(() => {
   app = express();
   app.use(express.json(), tokenResolver({ jwtSecret, jwtConfig, sessionStore }));
   app.use('/auth', createAuthRouter({
-    authService: { needsSetup: () => false }, jwtSecret, jwtConfig, sessionStore, logger: quiet,
+    authService: { needsSetup: () => false, accountForDeviceOwner: username => ({ username, householdId: 'default', roles: ['sysadmin'] }) }, jwtSecret, jwtConfig, sessionStore, logger: quiet,
     authPublicContext: { get: () => ({ householdId: 'default', householdName: 'Home', setupAdmin: null }) },
     // Only the owned phone with its own token is somebody.
-    signInDevice: ({ deviceId, token }) => (deviceId === 'phone' && token === 'phone-token'
-      ? { username: 'test-parent', householdId: 'default', roles: ['sysadmin'] } : null),
+    deviceOwner: ({ deviceId, token }) => (deviceId === 'phone' && token === 'phone-token' ? 'test-parent' : null),
   }));
 });
 

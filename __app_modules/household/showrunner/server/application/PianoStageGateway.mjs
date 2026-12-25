@@ -21,8 +21,9 @@ export class PianoStageGateway {
 
   rest(room, { signal, ...show } = {}) { return this.#stage(room, restParams(show), signal); }
 
-  /** One of the show's own cards: its title card, or a black screen. */
-  card(room, { kind, image }, { signal } = {}) {
+  /** One of the show's own cards: its title card, its background, or a black screen. */
+  card(room, { kind, image, show = {} }, { signal } = {}) {
+    if (kind === 'background') return this.#stage(room, restParams(show), signal);
     if (kind === 'black') return this.#stage(room, { action: 'black' }, signal);
     return image ? this.#stage(room, { action: 'picture', image }, signal) : failed('NO_PICTURE', 'The title card is not loaded yet. Tap to try again.');
   }

@@ -348,7 +348,7 @@ export function roomAccess({ activitySeats, registry, scopedAuth, installationHo
         const matches = grants => sharedScreenMatches({ method, path, screenId: station.id, grants, inputs, isPerson: isMember });
         const acts = matches(station.grants);
         const foreign = [req.query, req.body].some(data => [data?.hid, data?.household, data?.householdId, data?.homeId]
-          .some(id => id !== undefined && id !== householdId));
+          .some(id => id != null && id !== householdId));
         // A page elsewhere could load an image from a GET that operates something.
         const ownPage = req.get('Origin') === stationOrigin || (method === 'GET' && req.get('Sec-Fetch-Site') === 'same-origin');
         if (acts.length && !foreign && (acts.every(row => row.kind === 'view') || ownPage)) {
@@ -394,7 +394,7 @@ export function roomAccess({ activitySeats, registry, scopedAuth, installationHo
     if (householdId !== installationHousehold || identity.householdId !== householdId) return res.sendStatus(403);
     for (const data of [req.query, req.body]) {
       if ([data?.hid, data?.household, data?.householdId, data?.homeId]
-        .some(id => id !== undefined && id !== householdId)) return res.sendStatus(403);
+        .some(id => id != null && id !== householdId)) return res.sendStatus(403);
     }
     const { control, domain, action } = roomOperation(req);
     if (control && (!req.secure || req.get('Origin') !== 'https://' + req.get('Host'))) return res.sendStatus(403);

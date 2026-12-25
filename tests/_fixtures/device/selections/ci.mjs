@@ -77,8 +77,11 @@ async function primeAndroid(adapter, manifest, stage) {
   mkdirSync(stage)
   await adapter.generate(manifest, stage)
   const { id } = manifest.target
+  const cap = id[0].toUpperCase() + id.slice(1)
+  // The same tasks as the offline build, or it stops at a library only the tests need.
   runToolSync('bash', ['gradlew', '-PdeviceRegistration=' + join(stage, 'registration.json'),
-    ':shell:assemble' + id[0].toUpperCase() + id.slice(1) + 'Debug'], {
+    ':shell:check' + cap + 'MergedManifest', ':payload:test' + cap + 'DebugUnitTest', '--tests',
+    '*DeviceDefaultsTest.thisDevicesCapabilitiesRegisterAndItsDefaultsApply', ':shell:assemble' + cap + 'Debug'], {
     cwd: '__platforms/android', maxBuffer: 16 * 1024 * 1024,
     env: { ...process.env, DAYSIDE_ANDROID_DEVICES: join(stage, 'devices'), DAYSIDE_ANDROID_BUILD: join(stage, 'build') },
   })

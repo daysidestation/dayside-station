@@ -248,13 +248,14 @@ export function ScreenCards({ scene, live, taps, enabled, show }) {
   const now = live.rooms?.[scene.room]?.now;
   if (!live.rooms?.[scene.room]) return null;
   const cards = [
-    ...(live.show?.hasTitleCard ? [['title', 'Title card']] : []), ['rest', 'Background'], ['black', 'Black screen'],
+    ...(live.show?.hasTitleCard ? [['title', 'Title card']] : []), ['background', 'Background'], ['black', 'Black screen'],
   ];
-  const reason = cards.map(([action]) => (action === 'rest' ? null : failed(taps[controlKey(scene.id, action)]))).find(Boolean);
+  const up = isRunning(now) ? (now.kind === 'rest' ? 'background' : now.kind) : null;
+  const reason = cards.map(([action]) => failed(taps[controlKey(scene.id, action)])).find(Boolean);
   return <section className="sr-cards" aria-label="Between items">
     <div className="sr-cards__row">
       {cards.map(([action, label]) => <Button bare key={action} className="sr-button" disabled={!enabled}
-        aria-pressed={isRunning(now) && now.kind === action} aria-busy={taps[controlKey(scene.id, action)]?.status === 'sending'}
+        aria-pressed={up === action} aria-busy={taps[controlKey(scene.id, action)]?.status === 'sending'}
         onClick={() => { if (taps[controlKey(scene.id, action)]?.status !== 'sending') show.control(scene.id, action); }}>{label}</Button>)}
     </div>
     {reason && <Reason>{reason}</Reason>}

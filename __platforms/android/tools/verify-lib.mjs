@@ -13,6 +13,11 @@ export function byVersion(a, b) {
   return a.localeCompare(b);
 }
 
+// aapt2 calls it sdkVersion up to build-tools 34 and minSdkVersion in newer ones.
+export function minSdkVersion(badging) {
+  return Number(/^(?:sdkVersion|minSdkVersion):'(\d+)'/m.exec(badging)?.[1]);
+}
+
 /** The newest name in a list of build-tools versions, or undefined for an empty list. */
 export function newestVersion(names) {
   return [...names].sort(byVersion).pop();

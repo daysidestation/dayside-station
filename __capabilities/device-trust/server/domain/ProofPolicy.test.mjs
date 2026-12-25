@@ -31,6 +31,9 @@ describe('attestationRefusal', () => {
     ['boot_not_verified', goodFacts({ verifiedBootState: 'Unverified' }), expected()],
     ['biometric_key_needs_no_auth', goodFacts(), expected({ purpose: 'biometric' })],
     ['biometric_key_not_biometric', biometricFacts({ userAuthType: 1 }), expected({ purpose: 'biometric' })],
+    ['biometric_key_accepts_screen_lock', biometricFacts({ userAuthType: 3 }), expected({ purpose: 'biometric' })],
+    ['unlock_key_needs_no_auth', goodFacts(), expected({ purpose: 'unlock' })],
+    ['unlock_key_has_timeout', biometricFacts({ userAuthType: 3, authTimeout: 30 }), expected({ purpose: 'unlock' })],
     ['biometric_key_has_timeout', biometricFacts({ authTimeout: 30 }), expected({ purpose: 'biometric' })],
   ])('%s', (reason, facts, want) => {
     expect(attestationRefusal(facts, want)).toBe(reason);

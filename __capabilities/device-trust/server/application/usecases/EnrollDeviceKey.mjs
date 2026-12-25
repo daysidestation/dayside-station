@@ -35,7 +35,7 @@ export class EnrollDeviceKey {
    */
   async execute({ deviceId, keyId, purpose, challengeId, publicKey, attestationChain }) {
     if (typeof keyId !== 'string' || !KEY_ID.test(keyId)) return this.#invalid(deviceId, 'keyId must be 1-64 of A-Z a-z 0-9 . _ -');
-    if (!KEY_PURPOSES.includes(purpose)) return this.#invalid(deviceId, 'purpose must be device or biometric');
+    if (!KEY_PURPOSES.includes(purpose)) return this.#invalid(deviceId, 'purpose must be device, biometric or unlock');
     if (typeof challengeId !== 'string' || !challengeId) return this.#invalid(deviceId, 'challengeId is required');
     if (typeof publicKey !== 'string' || !BASE64URL.test(publicKey)) return this.#invalid(deviceId, 'publicKey must be base64url SPKI');
     if (!Array.isArray(attestationChain) || attestationChain.length < 2 || attestationChain.length > MAX_CHAIN

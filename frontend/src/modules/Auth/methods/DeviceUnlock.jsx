@@ -1,0 +1,58 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Button, Stack, Text, Title } from '@mantine/core';
+import { canConfirmOwner, confirmOwner } from '../../../lib/kioskBridge.js';
+import { submitBrowserSession } from '../browserEnrollment.js';
+
+const path = '/api/v1/auth/device-unlock';
+const NO_LOCK = 'This phone has no confirmed lock for Admin yet.';
+
+export { canConfirmOwner as canUnlockOnDevice };
+
+/** Admin's own lock on the owner's phone: a finger or the phone's PIN, asked for at once. */
+export default function DeviceUnlock({ householdId, onVerified, onOther, onCancel }) {
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState(null);
+  const running = useRef(null);
+
+  const unlock = useCallback(async () => {
+    running.current?.abort();
+    const controller = new AbortController();
+    const { signal } = controller;
+    running.current = controller;
+    setBusy(true);
+    setError(null);
+    try {
+      const asked = await fetch(path, { method: 'POST', credentials: 'same-origin', cache: 'no-store', signal,
+        headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (asked.status === 409) throw new Error(NO_LOCK);
+      if (!asked.ok) throw new Error('Admin could not be unlocked. Try again.');
+      const { proof, reason } = await confirmOwner(await asked.json(), signal);
+      if (signal.aborted) return;
+      if (reason === 'cancelled') return;
+      if (!proof) throw new Error(['no_lock', 'not_ready'].includes(reason) ? NO_LOCK : 'Admin could not be unlocked. Try again.');
+      await submitBrowserSession(path, { proof }, householdId, { signal });
+      if (!signal.aborted) onVerified?.();
+    } catch (failure) {
+      if (!signal.aborted) setError(failure.status ? 'Admin could not be unlocked. Try again.' : failure.message);
+    } finally {
+      if (running.current === controller) setBusy(false);
+    }
+  }, [householdId, onVerified]);
+
+  useEffect(() => {
+    unlock();
+    return () => running.current?.abort();
+    // Asked once when the lock appears. After that only the button asks.
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <Stack gap="md">
+      <Title order={3}>Unlock Admin</Title>
+      <Text>Use your fingerprint or this phone&apos;s PIN.</Text>
+      {error && <Alert color="red" role="alert">{error}</Alert>}
+      <Button type="button" loading={busy} onClick={unlock}>Unlock</Button>
+      {error === NO_LOCK && onOther && <Button type="button" variant="subtle" onClick={onOther}>Use a code instead</Button>}
+      <Button type="button" variant="default" onClick={onCancel}>Cancel</Button>
+    </Stack>
+  );
+}

@@ -18,7 +18,7 @@ import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { ShowrunnerNotFound } from '../application/ShowrunnerService.mjs';
 
-const ACTIONS = ['rest', 'title', 'black', 'pause', 'play', 'volume', 'up', 'down', 'left', 'right', 'select', 'back'];
+const ACTIONS = ['rest', 'title', 'background', 'black', 'pause', 'play', 'volume', 'up', 'down', 'left', 'right', 'select', 'back'];
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 300;
 
 /**

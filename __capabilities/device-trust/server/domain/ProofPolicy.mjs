@@ -10,11 +10,12 @@ export const SIGNED_AT_SKEW_MS = 120_000;
 /** An interactive challenge (enrollment, a hello, a tap) lives this long. */
 export const INTERACTIVE_CHALLENGE_TTL_MS = 120_000;
 /** The contexts a challenge is issued for. `enroll` never signs a statement. */
-export const CHALLENGE_CONTEXTS = Object.freeze(['enroll', 'approval:decide', 'nfc:tap', 'nfc:admin', 'otp:enroll', 'otp:assign', 'push:hello', 'notification:press']);
+export const CHALLENGE_CONTEXTS = Object.freeze(['enroll', 'approval:decide', 'nfc:tap', 'nfc:admin', 'otp:enroll', 'otp:assign', 'push:hello', 'notification:press', 'admin:unlock']);
 
 /** KeyMint purpose SIGN. */
 const PURPOSE_SIGN = 2;
-/** HardwareAuthenticatorType: bit 1 password, bit 2 fingerprint (any Class 3 biometric). */
+/** HardwareAuthenticatorType: 1 the screen lock, 2 a fingerprint (any Class 3 biometric). */
+const AUTH_SCREEN_LOCK = 1;
 const AUTH_BIOMETRIC = 2;
 
 /** True when signedAt (ISO-8601 with offset) is within the skew of now. */
@@ -47,7 +48,7 @@ export function normalizeSignerDigest(value) {
  * @param {Object} expected
  * @param {string} expected.publicKeySpki - base64url, what the device sent
  * @param {string} expected.nonce - base64url, the enrollment challenge's
- * @param {'device'|'biometric'} expected.purpose
+ * @param {'device'|'biometric'|'unlock'} expected.purpose
  * @param {string[]} expected.allowedPackages
  * @param {string[]} expected.allowedSigners
  * @returns {string|null}
@@ -68,13 +69,21 @@ export function attestationRefusal(facts, expected) {
   if (expected.purpose === 'biometric') {
     if (facts.noAuthRequired) return 'biometric_key_needs_no_auth';
     if (!Number.isInteger(facts.userAuthType) || (facts.userAuthType & AUTH_BIOMETRIC) === 0) return 'biometric_key_not_biometric';
+    if (facts.userAuthType & AUTH_SCREEN_LOCK) return 'biometric_key_accepts_screen_lock';
     if (facts.authTimeout != null) return 'biometric_key_has_timeout';
+  }
+  if (expected.purpose === 'unlock') {
+    if (facts.noAuthRequired || !Number.isInteger(facts.userAuthType)
+      || (facts.userAuthType & (AUTH_BIOMETRIC | AUTH_SCREEN_LOCK)) === 0) return 'unlock_key_needs_no_auth';
+    if (facts.authTimeout != null) return 'unlock_key_has_timeout';
   }
   return null;
 }
 
-/** How the key is protected, for the record: `none` or `biometric-per-use`. */
+/** How the key is protected, for the record: `none`, `biometric-per-use` or `lock-per-use`. */
 export function userAuthLabel(facts) {
   if (facts?.noAuthRequired || facts?.userAuthType == null) return 'none';
-  return (facts.userAuthType & AUTH_BIOMETRIC) && facts.authTimeout == null ? 'biometric-per-use' : 'other';
+  if (facts.authTimeout != null) return 'other';
+  if (facts.userAuthType & AUTH_SCREEN_LOCK) return 'lock-per-use';
+  return facts.userAuthType & AUTH_BIOMETRIC ? 'biometric-per-use' : 'other';
 }

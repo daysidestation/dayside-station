@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Group, Stack, Text, TextInput, Title } from '@mantine/core';
-import { startAuthentication, startRegistration, WebAuthnAbortService } from '@simplewebauthn/browser';
+import { browserSupportsWebAuthn, startAuthentication, startRegistration, WebAuthnAbortService } from '@simplewebauthn/browser';
 import PasswordInput from './PasswordInput.jsx';
 import { submitBrowserSession } from '../browserEnrollment.js';
 
@@ -23,9 +23,12 @@ function errorCopy(error) {
   return 'The verification was not accepted. Try again.';
 }
 
-export default function AccountFactorInput({ householdId, purpose, methods = ['passkey', 'totp'], claimRequired = true, onVerified, onCancel }) {
+export default function AccountFactorInput({ householdId, purpose, methods: accepted = ['passkey', 'totp'], claimRequired = true, onVerified, onCancel }) {
   const enrolling = purpose === 'enroll';
   const signingIn = purpose === 'sign-in';
+  // A browser without passkeys, such as an app's built-in one, is offered the code only.
+  const [passkeys] = useState(browserSupportsWebAuthn);
+  const methods = accepted.filter(value => labels[value] && (passkeys || value !== 'passkey'));
   const [method, setMethod] = useState(methods.includes('passkey') ? 'passkey' : 'totp');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -116,13 +119,20 @@ export default function AccountFactorInput({ householdId, purpose, methods = ['p
     }
   }
 
+  if (!methods.length) return (
+    <Stack gap="md">
+      <Title order={3}>{headings[purpose]}</Title>
+      <Text>This needs a passkey, and passkeys do not work here. Open this page in a browser that has yours.</Text>
+      <Button type="button" variant="default" onClick={cancel}>Cancel</Button>
+    </Stack>
+  );
   return (
     <form onSubmit={submit}>
       <Stack gap="md">
         <Title order={3}>{headings[purpose]}</Title>
         {!pending && methods.length > 1 && (
           <Group gap="xs" role="group" aria-label="Verification method">
-            {methods.filter(value => labels[value]).map(value => (
+            {methods.map(value => (
               <Button key={value} aria-pressed={method === value} variant={method === value ? 'filled' : 'default'} disabled={busy}
                 onClick={() => { reset(); setMethod(value); }}>
                 {labels[value]}

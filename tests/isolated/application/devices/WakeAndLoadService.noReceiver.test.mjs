@@ -4,7 +4,7 @@ import {contentRequiresCamera} from '../../../../__backend/src/5_composition/pol
 // turn that into ok with a broadcast nobody hears.
 import { describe, it, expect, vi } from 'vitest';
 import { WakeAndLoadService } from '#apps/devices/services/WakeAndLoadService.mjs';
-import { EventBusDeviceTransportGateway } from '#adapters/devices/EventBusDeviceTransportGateway.mjs';
+import { WaitingDeviceGateway } from '../../../_lib/waitingDeviceGateway.mjs';
 import { testApplicationRuntime } from '../../../_lib/applicationRuntime.mjs';
 
 const logger = () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() });
@@ -30,7 +30,7 @@ function setup({ subscribers = 0, loadResult = { ok: false, error: 'Screen not c
     ...runtime,
     deviceService: { get: vi.fn().mockReturnValue(device) },
     readinessPolicy: { isReady: vi.fn().mockResolvedValue({ ready: true }) },
-    screenGateway: new EventBusDeviceTransportGateway({ eventBus, broadcastEvent: broadcast }),
+    screenGateway: new WaitingDeviceGateway({ eventBus, broadcastEvent: broadcast }),
     logger: logger(),
   });
   return { svc, broadcast, device };

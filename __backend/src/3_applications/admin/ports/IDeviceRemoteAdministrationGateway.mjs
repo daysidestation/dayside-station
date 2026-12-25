@@ -11,6 +11,12 @@ export class IDeviceRemoteAdministrationGateway {
    * (or null) when the device does not say, and every action stays offered.
    */
   async readStatus(_deviceId) { throw new Error('Not implemented'); }
+  /**
+   * What the device says about its own lock, read only: `{ answer }` with the device's words (null when it
+   * answered something unreadable), or `{ failure }`: 'silent' (no answer), 'refused' (our key), 'missing'
+   * (its build cannot say) or 'not-set-up' (no address or key here).
+   */
+  async readLockdown(_deviceId) { throw new Error('Not implemented'); }
   async captureScreenshot(_deviceId) { throw new Error('Not implemented'); }
   async executeAction(_deviceId, _action, _params) { throw new Error('Not implemented'); }
   async writeSetting(_deviceId, _key, _value) { throw new Error('Not implemented'); }

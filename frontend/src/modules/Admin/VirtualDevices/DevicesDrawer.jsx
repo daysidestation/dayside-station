@@ -23,7 +23,7 @@ export default function DevicesDrawer() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const button = useRef(null);
-  if (isKioskEnv() || window.name.startsWith(SCENE_WINDOW) || NOT_HERE.test(pathname)) return null;
+  if (isKioskEnv() || window.name?.startsWith(SCENE_WINDOW) || NOT_HERE.test(pathname)) return null;
   const close = () => { setOpen(false); setTimeout(() => button.current?.focus(), 0); };
   if (open) return <Drawer pathname={pathname} onClose={close} />;
   return (

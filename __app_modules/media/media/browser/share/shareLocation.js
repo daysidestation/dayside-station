@@ -1,8 +1,9 @@
 // The share lives in the page address so a reload, a back tap or a copied
-// address returns to it. Only plain links are written: Meeting invitations and
-// notes can hold passcodes or private text and stay in memory.
+// address returns to it. Links and meeting invitations are written, in the
+// fragment, which never leaves the browser. Notes can hold private text and
+// stay in memory.
 export const shareHref = proposal =>
-  proposal?.kind === 'link' && proposal.url.length <= 2048
+  ['link', 'join'].includes(proposal?.kind) && proposal.url?.length <= 2048
     ? `/share#url=${encodeURIComponent(proposal.url)}`
     : '/share';
 

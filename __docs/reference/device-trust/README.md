@@ -18,7 +18,7 @@ Code: `__capabilities/device-trust/server/` (domain, application, adapters, api,
 |---|---|
 | Device | A household device in `devices.yml` (`phone`, `tablet`). Its calls carry `X-Dayside-Device: fleet:<id>` and its inbox token as the bearer |
 | Key | An EC P-256 key made in the device's Android Keystore. The private half never leaves the Keystore; home keeps the public key (SPKI, base64url) and what its attestation said |
-| Purpose | `device`: signs without the person (hellos, taps). `biometric`: signs only inside a Class 3 biometric prompt, once per signature, and ends when a fingerprint is added |
+| Purpose | `device`: signs without the person (hellos, taps). `biometric`: signs only inside a Class 3 biometric prompt, once per signature, and ends when a fingerprint is added. `unlock`: signs after a finger or the phone's screen lock, once per signature, and only to open Admin (`admin:unlock`). No other key opens Admin |
 | Status | `pending` after enrollment, `active` once the owner confirms it, `revoked` after a revoke or when a newer key of the same purpose is confirmed (reason `replaced`) |
 | Challenge | A single-use nonce (32 random bytes, base64url) with an id `c-…`, for one device and one context. Kept in memory, at most 32 per device; it expires after 2 minutes (enroll challenges too) |
 | Proof | `{keyId, nonceId, signedAt, signature}`: a signature over a proof statement that names the device, key, context, subject, the decision's digest, the nonce and the time |
@@ -75,7 +75,8 @@ decides. The first that fails is the reason:
 | `no_packages_configured`, `package_not_allowed` | The attested package is in `allowed_packages` |
 | `no_signers_configured`, `signer_not_allowed` | One of the attested signing certificate digests is in `allowed_signers` |
 | `boot_not_verified` | Verified boot state is Verified |
-| `biometric_key_needs_no_auth`, `biometric_key_not_biometric`, `biometric_key_has_timeout` | A biometric key requires user auth, by biometric, for every use (no timeout) |
+| `biometric_key_needs_no_auth`, `biometric_key_not_biometric`, `biometric_key_accepts_screen_lock`, `biometric_key_has_timeout` | A biometric key requires user auth, by biometric only, for every use (no timeout) |
+| `unlock_key_needs_no_auth`, `unlock_key_has_timeout` | An unlock key requires a finger or the screen lock for every use (no timeout) |
 
 Not checked: certificate dates and Google's revocation list. Revoking a key at home
 is the remedy for a device you no longer trust.
@@ -101,7 +102,7 @@ Eight UTF-8 lines joined by `\n`, no trailing newline:
 dayside-proof/v1
 <deviceId>
 <keyId>
-<context>          approval:decide | nfc:tap | nfc:admin | push:hello | notification:press
+<context>          approval:decide | nfc:tap | nfc:admin | push:hello | notification:press | admin:unlock
 <subject>          what is decided: a challenge id, a sticker, a notification id
 <digest>           base64url SHA-256 of canonical JSON
 <nonce>            the challenge's nonce
@@ -186,9 +187,11 @@ when it last changed.
   confirmations answer `key_not_active`.
 - **A new phone or a reinstall.** The Keystore keys are gone. The new install enrolls
   fresh keys; confirm them. Revoke the old phone's keys if they are still `active`.
-- **A lost phone.** Revoke both keys. Its next hello is refused once its connection
-  closes; a connection already proven stays accepted until it closes, so restart the
-  backend's link (or wait for the phone to drop) when that matters.
+- **A lost phone.** Mark it lost in Admin, or with `device-keys lost <deviceId>`; `found`
+  undoes it. The mark sits beside its keys (`devices.<id>.lost: {at, by}`). While it is
+  there no proof by any of its keys is accepted (`DEVICE_LOST`), its token is refused, and
+  it gets no push. The sessions it opened end either way. See
+  [ownership](../devices/ownership.md#ending-it).
 - **A new signing key for the APK.** Add its digest to `allowed_signers` before
   installing; keep the old one until every device has re-enrolled.
 

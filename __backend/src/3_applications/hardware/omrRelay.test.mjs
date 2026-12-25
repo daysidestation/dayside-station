@@ -64,15 +64,14 @@ function sheetFrame(marks, id = READER_ID) {
 describe('createOmrRelay', () => {
   let dataDir;
 
-  function dayFileFor(id = READER_ID) {
-    const day = new Date().toISOString().slice(0, 10);
-    return path.join(dataDir, 'omr', id, `${day}.yml`);
-  }
-
+  // Every day's file, oldest first: a backdated record belongs to the day it was read, which is
+  // yesterday's for the first minutes after midnight UTC.
   async function readRecords(id = READER_ID) {
+    const dir = path.join(dataDir, 'omr', id);
     try {
-      const parsed = yaml.load(await fs.readFile(dayFileFor(id), 'utf8'));
-      return Array.isArray(parsed) ? parsed : [];
+      const days = (await fs.readdir(dir)).filter(name => name.endsWith('.yml')).sort();
+      const parsed = await Promise.all(days.map(async name => yaml.load(await fs.readFile(path.join(dir, name), 'utf8'))));
+      return parsed.flatMap(records => (Array.isArray(records) ? records : []));
     } catch (err) {
       if (err.code === 'ENOENT') return [];
       throw err;

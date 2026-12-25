@@ -12,6 +12,12 @@ export class MemoryKeyStore extends IDeviceKeyStore {
   async get(deviceId, keyId) { return this.keys.get(`${deviceId}/${keyId}`) ?? null; }
 
   async saveAll(keys) { for (const k of keys) this.keys.set(`${k.deviceId}/${k.keyId}`, k); }
+
+  #lost = new Map();
+
+  lost(deviceId) { return this.#lost.get(deviceId) ?? null; }
+
+  async markLost(deviceId, mark) { this.#lost.set(deviceId, mark); }
 }
 
 export const fakeClock = (startMs) => {
