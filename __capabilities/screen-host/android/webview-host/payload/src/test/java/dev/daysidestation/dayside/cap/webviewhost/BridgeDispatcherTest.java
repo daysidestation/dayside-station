@@ -31,6 +31,7 @@ public class BridgeDispatcherTest {
             @Override public void setBackMode(String mode) { calls.add("back " + mode); }
             @Override public String volumeJson(int stream) { calls.add("volume " + stream); return "{\"level\":40}"; }
             @Override public void activity(IdleClose.Page kind, boolean on) { calls.add("activity " + kind + " " + on); }
+            @Override public boolean confirmOwner(String token, String json) { calls.add("confirm " + json); return true; }
             @Override public boolean canPinMedia() { return pinAvailable; }
             @Override public org.json.JSONObject pinMedia(String contentId, String label) {
                 calls.add("pin " + contentId + " " + label);
@@ -273,7 +274,17 @@ public class BridgeDispatcherTest {
         for (java.lang.reflect.Method m : BridgeDispatcher.Actions.class.getDeclaredMethods()) actions.add(m.getName());
         assertEquals("the bridge does exactly what the contract lists",
                 new java.util.TreeSet<>(java.util.Arrays.asList("capabilitiesJson", "launch", "screen", "restartApp",
-                        "reboot", "setBackMode", "volumeJson", "canPinMedia", "pinMedia", "piano", "portal", "activity")), actions);
+                        "reboot", "setBackMode", "volumeJson", "canPinMedia", "pinMedia", "confirmOwner", "piano", "portal", "activity")), actions);
+    }
+
+    @Test public void onlyTheTopFrameOfTheShowingDocumentAsksTheOwner() {
+        assertEquals("false", bridge.call(TOKEN, "confirmOwner", "{}"));
+        String top = bridge.open(KEY, "top");
+        assertEquals("true", bridge.call(top, "confirmOwner", "{}"));
+        assertEquals("false", bridge.call(bridge.open(KEY, "frame"), "confirmOwner", "{}"));
+        tokens.navigated();
+        assertEquals("false", bridge.call(top, "confirmOwner", "{}"));
+        assertEquals(java.util.Collections.singletonList("confirm {}"), calls);
     }
 
     // ── tokens belong to a document ──────────────────────────────────────────

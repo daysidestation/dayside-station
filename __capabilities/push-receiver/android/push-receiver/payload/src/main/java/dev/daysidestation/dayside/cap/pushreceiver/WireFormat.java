@@ -28,6 +28,7 @@ final class WireFormat {
     static final String CANCEL = "push.cancel";
     static final String DISMISS = "push.dismiss";
     static final String CHALLENGE = "push.challenge";
+    static final String REFUSED = "push.refused";
     /** A challenge nonce: base64url, as device trust issues it. */
     private static final Pattern NONCE = Pattern.compile("[A-Za-z0-9_-]{16,128}");
     /** A notification id or a tag: what the backend makes, and nothing a log line could be steered by. */
@@ -125,7 +126,7 @@ final class WireFormat {
         }
     }
 
-    /** Null for anything that is not one of the four frames, or is malformed. */
+    /** Null for anything that is not one of the five frames, or is malformed. */
     static Incoming parse(String text) {
         if (text == null || text.length() > MAX_FRAME) return null;
         JSONObject o;
@@ -150,6 +151,8 @@ final class WireFormat {
                 String nonce = o.optString("nonce", "");
                 return ID.matcher(id).matches() && NONCE.matcher(nonce).matches() ? new Incoming(type, id, null, nonce) : null;
             }
+            case REFUSED:
+                return new Incoming(type, o.optString("code", ""), null);
             default:
                 return null;
         }

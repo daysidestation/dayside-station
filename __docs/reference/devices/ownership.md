@@ -40,7 +40,11 @@ with a confirmed key; the page then offers a passkey or a code.
 
 Confirm the phone's `unlock` key before IAM is enforced, while Admin still opens without it.
 
-Not finished: the phone app has no `unlock` key yet and cannot sign this challenge.
+In the app the page calls `dayside.confirmOwner(json)` with what the first request answered, and hears
+`dayside:confirmed` (`OwnerConfirm` in `webview-host`). The app signs only `admin:unlock` for its own device, from the
+page that is showing, while the phone is unlocked, and writes the prompt's words itself. With "Fingerprint" switched off
+on the phone's Privacy page it asks for the screen lock alone. An app from before this has neither the key nor the call,
+and Admin offers a code instead.
 
 ## Ending it
 
@@ -57,7 +61,20 @@ The device token now opens everything its owner can open, so keep the app file p
 It stays that way until somebody presses "I found it". Sessions opened before a session carried its device (December
 2026) do not end by themselves: end those in the list of signed-in devices.
 
-Not finished: the phone app does not act on `device_lost` yet. It is only refused.
+**What the app does on `device_lost`** (core's `DeviceLost`, `LostDevice` in `webview-host`). Only that code, and only on
+a 403 or `push.refused`; any other refusal changes nothing.
+
+- One page covers every window: "This phone was signed out at home."
+- The session cookie, the shown notifications, the WebView's cached files, and the copies of photos, song lists and held
+  messages are removed.
+- The push link closes and the app's calls to home stop. Whatever waits to be uploaded stays, and goes out once the
+  phone is found.
+- It survives a restart. The app asks home again at each start and when somebody opens it (at most every 30 seconds), so
+  after "I found it" opening the app is enough.
+
+It keeps its keys, music and books kept for offline listening, and what a page stored for itself (a game's saves). Home
+screen widgets keep their last picture until they next refresh. A phone that is offline has not heard yet, and shows
+everything until it does.
 
 Removing `owner:` from the device stops new sessions, but does not end the ones it holds.
 

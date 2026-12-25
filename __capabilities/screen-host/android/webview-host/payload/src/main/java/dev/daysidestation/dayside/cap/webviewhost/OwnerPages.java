@@ -5,6 +5,7 @@ import android.webkit.CookieManager;
 import dev.daysidestation.dayside.core.CoreContext;
 import dev.daysidestation.dayside.core.backend.Backend;
 import dev.daysidestation.dayside.core.backend.BackendHttp;
+import dev.daysidestation.dayside.core.backend.DeviceLost;
 import java.util.Locale;
 
 /**
@@ -18,6 +19,8 @@ final class OwnerPages {
         /** Opens the page wanted now: a load since the first one has its own place in line. */
         void openIntended();
         void reload();
+        /** An empty page, with the copies the WebView kept of others deleted. */
+        void clear();
         void note(String message);
     }
 
@@ -30,7 +33,8 @@ final class OwnerPages {
     OwnerPages(CoreContext core, Handler ui, Pages pages) { this.core = core; this.ui = ui; this.pages = pages; }
 
     void open(String url) {
-        final OwnerSession owner = asked ? null : session();
+        if (DeviceLost.lost()) { pages.clear(); return; }
+        final OwnerSession owner = asked ? null : session(false);
         if (owner == null) { pages.open(url); return; }
         asked = true;
         final boolean wait = owner.mustWait();
@@ -38,7 +42,7 @@ final class OwnerPages {
         final Runnable open = () -> {
             if (opened[0]) return;
             opened[0] = true;
-            pages.openIntended();
+            if (!DeviceLost.lost()) pages.openIntended();
         };
         if (!wait) pages.open(url);
         else ui.postDelayed(open, OwnerSession.WAIT_MS);
@@ -56,12 +60,38 @@ final class OwnerPages {
         t.start();
     }
 
-    /** Null on a device nobody owns, so nothing about its pages changes. */
-    private OwnerSession session() {
+    /** The device was marked lost: its owner is no longer signed in here. */
+    void signOut() {
+        try {
+            CookieManager jar = CookieManager.getInstance();
+            jar.setCookie(Backend.from(core).baseUrl(), OwnerSession.COOKIE + "=; Path=/; Max-Age=0; Secure; HttpOnly");
+            jar.flush();
+        } catch (RuntimeException notConfigured) { /* There was no page to be signed in to. */ }
+        pages.clear();
+    }
+
+    /** Asks home whether a lost device was found. Its answer also signs the owner in again. */
+    void askIfFound() {
+        final OwnerSession owner = session(true);
+        if (owner == null) return;
+        Thread t = new Thread(() -> {
+            OwnerSession.Outcome outcome = owner.signIn();
+            // A device nobody owns is refused once it is found; one with an owner is signed in.
+            boolean found = outcome == OwnerSession.Outcome.SIGNED_IN || outcome == OwnerSession.Outcome.KEPT
+                    || (outcome == OwnerSession.Outcome.REFUSED && Backend.from(core).user().isEmpty());
+            ui.post(() -> pages.note("lost device asked home: " + outcome.name().toLowerCase(Locale.ROOT)));
+            if (found) DeviceLost.found();
+        }, "dayside-lost-device");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Null on a device nobody owns, so nothing about its pages changes, unless anyDevice. */
+    private OwnerSession session(boolean anyDevice) {
         try {
             final Backend home = Backend.from(core);
             final String credential = Backend.phoneCredential(core);
-            if (home.user().isEmpty() || home.onEmulator() || credential.isEmpty() || !home.configured()) return null;
+            if ((home.user().isEmpty() && !anyDevice) || home.onEmulator() || credential.isEmpty() || !home.configured()) return null;
             final String origin = home.baseUrl();
             return new OwnerSession(new OwnerSession.Site() {
                 @Override public boolean owned() { return true; }
@@ -73,7 +103,7 @@ final class OwnerPages {
                     jar.setCookie(origin, cookie);
                     jar.flush();
                 }
-            }, BackendHttp.fast(home::deviceHeader, 4_000, 10_000));
+            }, BackendHttp.fast(home::deviceHeader, 4_000, 10_000).evenWhenLost());
         } catch (RuntimeException | LinkageError notConfigured) {
             return null;
         }

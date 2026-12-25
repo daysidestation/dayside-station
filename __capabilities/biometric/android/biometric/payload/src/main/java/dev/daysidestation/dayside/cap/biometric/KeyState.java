@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 /**
- * What this install knows of its two keys: the id each was enrolled under and the
+ * What this install knows of its keys: the id each was enrolled under and the
  * backend's last word on it (pending, active, revoked; refused when enrollment was
  * turned down, with the reason). Kept in one small JSON file beside the payload's state.
  * Holds no key material: the keys never leave the Keystore.
@@ -17,6 +17,7 @@ import java.nio.file.Files;
 final class KeyState {
     static final String DEVICE = "device";
     static final String BIOMETRIC = "biometric";
+    static final String UNLOCK = "unlock";
 
     static final class Entry {
         final String keyId;

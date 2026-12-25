@@ -281,12 +281,14 @@ another origin has no `window.dayside`. The bridge is rebuilt with the WebView, 
 | `dayside.volume(stream)` | A JSON string `{level, index, maxIndex}`, or `{}` in a build with no `volume` |
 | `dayside.activity(kind, on)` | `true` when taken. Something happened in the page, so an idle window (`webview.closeIdleSec`) stays: `"command"` (a screen command came in), `"move"` with `on` true when a move begins and false when it ends (held at most 2 min), `"media"`. Any other kind is `false` |
 | `dayside.canPinMedia()`, `dayside.pinMedia(json)` | Only in a build that lists `media-service` (the phone); a kiosk's page has neither. See "Page bridge on the phone: pinning media" in `phone.md` |
+| `dayside.confirmOwner(json)` | Only in a build that lists `biometric`. Asks the owner for a finger or the screen lock to open Admin; `true` when `dayside:confirmed` will follow. See [ownership](../devices/ownership.md) |
 
 Calls return at once; what they start happens afterwards. Events are DOM
 `CustomEvent`s on `window`:
 
 | Event | `detail` | When |
 |---|---|---|
+| `dayside:confirmed` | `{subject, proof}` or `{subject, reason}` | The answer to `confirmOwner`. `reason` is `cancelled`, `no_lock`, `not_ready` or `failed` |
 | `dayside:resume` | `{awayMs, from}` | The kiosk Activity came back to the front; `from` is the package that was there, or null |
 | `dayside:pause` | `{to}` | Another app took the front |
 | `dayside:back` | `{}` | Back was pressed, in back mode `page` only |

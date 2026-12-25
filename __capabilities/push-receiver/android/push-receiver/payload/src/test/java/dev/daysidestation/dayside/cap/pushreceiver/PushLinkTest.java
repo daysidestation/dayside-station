@@ -106,6 +106,19 @@ public class PushLinkTest {
         link = new PushLink(transport, clock, () -> "wss://home.example/ws", this::hello, renderer, log::add, () -> 0.5);
     }
 
+    @Test public void aHelloRefusedAsLostMarksTheDeviceLostAndAnyOtherRefusalDoesNot() {
+        try {
+            link.start();
+            transport.last().events.opened();
+            transport.last().events.message("{\"type\":\"push.refused\",\"code\":\"busy\"}");
+            assertFalse(dev.daysidestation.dayside.core.backend.DeviceLost.lost());
+            transport.last().events.message("{\"type\":\"push.refused\",\"code\":\"device_lost\"}");
+            assertTrue(dev.daysidestation.dayside.core.backend.DeviceLost.lost());
+        } finally {
+            dev.daysidestation.dayside.core.backend.DeviceLost.found();
+        }
+    }
+
     private WireFormat.Hello hello() {
         JSONObject caps = new JSONObject();
         return new WireFormat.Hello("kim", "phone", "00000000-0000-0000-0000-000000000000", TOKEN,

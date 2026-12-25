@@ -20,6 +20,7 @@ final class OtpHttp implements OtpEnrollment.Home {
     }
 
     public OtpEnrollment.Reply post(JSONObject body) throws Exception {
+        dev.daysidestation.dayside.core.backend.DeviceLost.check();
         URL target = new URL(url);
         if (!"https".equals(target.getProtocol()) || !device.matches("[A-Za-z0-9_.-]+")
                 || token == null || token.isEmpty()) throw new IOException();
