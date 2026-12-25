@@ -28,8 +28,9 @@ export class CycleRaceService {
     // Never persist a dead race: if no participant covered any distance the row is
     // worthless ("0 m") and just clutters history. The client guards this too, but
     // we enforce it here so a stray POST can't slip a zero-distance race into storage.
-    const totalDistanceM = Object.values(record?.participants || {})
-      .reduce((sum, p) => sum + (Number(p?.final_distance_m) || 0), 0);
+    // A recording that rode alone (nobody was on a bike) is no race either.
+    const totalDistanceM = Object.entries(record?.participants || {})
+      .reduce((sum, [id, p]) => sum + (id.startsWith('ghost:') ? 0 : Number(p?.final_distance_m) || 0), 0);
     if (totalDistanceM <= 0) return null;
     const saved = this.datastore.save(record, householdId);
     const told = (file) => {

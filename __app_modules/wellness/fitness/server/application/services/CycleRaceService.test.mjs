@@ -18,6 +18,15 @@ describe('CycleRaceService', () => {
     expect(saved).toHaveLength(0);
   });
 
+  it('refuses to save a race that only a recording rode', async () => {
+    const saved = [];
+    const svc = new CycleRaceService({ datastore: { save: (r) => saved.push(r) } });
+    const ghost = { 'ghost:20260601:user_3': { final_distance_m: 3000, final_time_s: 281 } };
+    expect(svc.save({ version: 1, race: { id: '20260602143012' }, participants: ghost }, 'default')).toBeNull();
+    expect(svc.save({ version: 1, race: { id: '20260602143012' }, participants: { ...ghost, user_4: { final_distance_m: 0 } } }, 'default')).toBeNull();
+    expect(saved).toHaveLength(0);
+  });
+
   it('saves a race with real distance', async () => {
     const saved = [];
     const svc = new CycleRaceService({ datastore: { save: (r) => { saved.push(r); return r; } } });
