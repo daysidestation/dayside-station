@@ -10,6 +10,8 @@ import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
  *   (`piano.curfew-lift`). It does not touch a child's schoolwork gate.
  * - `karaoke`: karaoke opened without the everyone-finished-schoolwork gate, on a
  *   parent's own profile (`piano.parent-karaoke`). A child's profile never asks.
+ * - `recorder`: starting a recording of the room, whoever is selected
+ *   (`piano.parent-recorder`). A yes to it opens nothing else.
  *
  * A parent unlocks with the household parent code (it proves a parent is here,
  * not which one) or by approving on their own phone (no setup: its
@@ -17,7 +19,7 @@ import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
  * is free; only these areas ask. This module only talks to the server: the code
  * is checked there, and the browser never sees the secret.
  */
-export const AREA_CAPABILITY = Object.freeze({ games: 'piano.parent-games', curfew: 'piano.curfew-lift', karaoke: 'piano.parent-karaoke' });
+export const AREA_CAPABILITY = Object.freeze({ games: 'piano.parent-games', curfew: 'piano.curfew-lift', karaoke: 'piano.parent-karaoke', recorder: 'piano.parent-recorder' });
 /** How often use of the kiosk renews an unlock (the server's window is 5 minutes). */
 export const RENEW_EVERY_MS = 60_000;
 export const DEFAULT_IDLE_MS = 5 * 60_000;
@@ -49,6 +51,11 @@ export function gamesLockedFor(user, { parents = null, kioskDeviceId = null, sig
 /** What one unlock opens for this user: a parent gets every area, anyone else the curfew. */
 export function areasFor(subjectId, parents = []) {
   return Array.isArray(parents) && parents.includes(subjectId) ? ['games', 'curfew', 'karaoke'] : ['curfew'];
+}
+
+/** What to ask a parent for. A yes to recording is only that: it never lifts a child's curfew. */
+export function areasToAsk(area, subjectId, parents = []) {
+  return area === 'recorder' ? ['recorder'] : [...new Set([area, ...areasFor(subjectId, parents)])];
 }
 
 /** The live `granted` decision for this area, user and kiosk, or null. Degraded, expired or another kiosk's never counts. */

@@ -4,6 +4,8 @@ import RoomRecorderControl from './RoomRecorderControl.jsx';
 import { useRoomRecording } from './roomRecorder.js';
 import { clockTime } from './clockTime.js';
 
+const parent = vi.hoisted(() => ({ unlocks: null }));
+vi.mock('./ParentUnlockContext.jsx', () => ({ useParentUnlock: () => parent.unlocks }));
 vi.mock('./pianoPageTools.js', () => ({ inDaysideShell: () => Boolean(window.dayside) }));
 
 let app;
@@ -13,6 +15,7 @@ function Header() { return <span>{useRoomRecording() ? 'on air' : 'idle'}</span>
 beforeEach(() => {
   vi.useFakeTimers();
   app = { recording: false, calls: [] };
+  parent.unlocks = { isUnlocked: (area) => area === 'recorder', requestUnlock: vi.fn(() => true) };
   window.dayside = { deviceId: 'piano', piano: { recorder: (action) => {
     if (action !== 'status') app.calls.push(action);
     if (app.refuse && action === 'start') return { ok: false, recording: false, error: app.refuse };
@@ -34,6 +37,31 @@ describe('the room recorder', () => {
     expect(screen.getByText('idle')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain('Studio');
     expect(app.calls).toEqual(['start', 'stop']);
+  });
+
+  it('starts only once a parent allows it, and anyone can stop it', () => {
+    parent.unlocks.isUnlocked = () => false;
+    render(<RoomRecorderControl open />);
+    fireEvent.click(screen.getByRole('button', { name: /Record the room/ }));
+    expect(app.calls).toEqual([]);
+    const [area, { then }] = parent.unlocks.requestUnlock.mock.calls[0];
+    expect(area).toBe('recorder');
+    act(() => then());
+    expect(app.calls).toEqual(['start']);
+    fireEvent.click(screen.getByRole('button', { name: /Stop recording/ }));
+    expect(app.calls).toEqual(['start', 'stop']);
+    expect(parent.unlocks.requestUnlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start with nobody chosen, or where no parent can be asked', () => {
+    parent.unlocks = { isUnlocked: () => false, requestUnlock: () => false };
+    const { rerender } = render(<RoomRecorderControl open />);
+    fireEvent.click(screen.getByRole('button', { name: /Record the room/ }));
+    expect(screen.getByRole('status').textContent).toContain('Choose who is playing');
+    parent.unlocks = null;
+    rerender(<RoomRecorderControl open />);
+    fireEvent.click(screen.getByRole('button', { name: /Record the room/ }));
+    expect(app.calls).toEqual([]);
   });
 
   it('shows one that was already running when the page loaded, and notices one that ends by itself', () => {

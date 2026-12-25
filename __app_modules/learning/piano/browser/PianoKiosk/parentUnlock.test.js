@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areasFor, gamesLockedFor, grantedArea, unlockDeviceId } from './parentUnlock.js';
+import { areasFor, areasToAsk, gamesLockedFor, grantedArea, unlockDeviceId } from './parentUnlock.js';
 
 describe('parent-locked areas, the pure rules', () => {
   it('locks a parent profile\'s games on the open kiosk only', () => {
@@ -17,6 +17,10 @@ describe('parent-locked areas, the pure rules', () => {
   it('a parent unlock opens every area, anyone else only the curfew', () => {
     expect(areasFor('parent_1', ['parent_1'])).toEqual(['games', 'curfew', 'karaoke']);
     expect(areasFor('child_1', ['parent_1'])).toEqual(['curfew']);
+    expect(areasToAsk('karaoke', 'parent_1', ['parent_1'])).toEqual(['karaoke', 'games', 'curfew']);
+    // A yes to recording opens nothing else, for anyone.
+    expect(areasToAsk('recorder', 'child_1', ['parent_1'])).toEqual(['recorder']);
+    expect(areasToAsk('recorder', 'parent_1', ['parent_1'])).toEqual(['recorder']);
   });
 
   it('reads only a live, satisfied grant for this area, user and kiosk', () => {

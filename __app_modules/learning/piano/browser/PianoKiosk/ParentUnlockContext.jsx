@@ -7,7 +7,7 @@ import { activitySignal } from './activitySignal.js';
 import { usePianoUser } from './PianoUserContext.jsx';
 import ParentCodePad from './ParentCodePad.jsx';
 import {
-  DEFAULT_IDLE_MS, PHONE_POLL_MS, RENEW_EVERY_MS, areasFor, askUnlockPhone, fetchUnlockStatus, gamesLockedFor,
+  DEFAULT_IDLE_MS, PHONE_POLL_MS, RENEW_EVERY_MS, areasToAsk, askUnlockPhone, fetchUnlockStatus, gamesLockedFor,
   lockUnlocks, pollUnlockPhone, readAreaDecision, renewUnlock, submitUnlockCode, unlockDeviceId,
 } from './parentUnlock.js';
 
@@ -26,7 +26,7 @@ import {
  */
 const ParentUnlockContext = createContext(null);
 
-const AREA_TITLE = Object.freeze({ games: 'Unlock Games', curfew: 'Lift the curfew', karaoke: 'Open Karaoke' });
+const AREA_TITLE = Object.freeze({ games: 'Unlock Games', curfew: 'Lift the curfew', karaoke: 'Open Karaoke', recorder: 'Record the room' });
 
 function phoneMessage(reason) {
   return ({
@@ -212,7 +212,7 @@ export function ParentUnlockProvider({ children }) {
   const submitCode = useCallback(async (code) => {
     if (!pad) return null;
     const { subjectId, area } = pad;
-    const areas = [...new Set([area, ...areasFor(subjectId, parents ?? [])])];
+    const areas = areasToAsk(area, subjectId, parents ?? []);
     setPadState((s) => ({ ...s, busy: true, message: null }));
     try {
       const result = await submitUnlockCode({ subjectId, deviceId, areas, code });
@@ -250,7 +250,7 @@ export function ParentUnlockProvider({ children }) {
   const askPhone = useCallback(async (approverId) => {
     if (!pad) return;
     const { subjectId } = pad;
-    const areas = [...new Set([pad.area, ...areasFor(subjectId, parents ?? [])])];
+    const areas = areasToAsk(pad.area, subjectId, parents ?? []);
     setPadState((s) => ({ ...s, message: 'Asking the phone…', tone: 'info' }));
     try {
       const asked = await askUnlockPhone({ subjectId, deviceId, areas, approverId });
@@ -372,7 +372,7 @@ export function ParentUnlockProvider({ children }) {
   return (
     <ParentUnlockContext.Provider value={value}>
       {children}
-      {!pad && live && <CapWarning unlock={live} onExtend={() => requestUnlock(live.areas.includes('games') ? 'games' : 'curfew', { extend: true })} />}
+      {!pad && live && <CapWarning unlock={live} onExtend={() => requestUnlock(['games', 'curfew'].find((area) => live.areas.includes(area)) ?? live.areas[0], { extend: true })} />}
       <ParentCodePad
         open={!!pad}
         profile={padProfile}
