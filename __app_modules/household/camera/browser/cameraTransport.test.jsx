@@ -37,6 +37,38 @@ it('aborts a superseded snapshot and releases only its own blob URL', async () =
   expect(revoke.mock.calls).toEqual([['blob:second']]);
 });
 
+it('takes another still when the camera sees something new, and keeps the last one until then', async () => {
+  const answers = [];
+  const fetch = vi.fn(() => new Promise(resolve => { answers.push(resolve); }));
+  vi.stubGlobal('fetch', fetch);
+  let made = 0;
+  const revoke = vi.fn();
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = () => `blob:${made += 1}`;
+    static revokeObjectURL = revoke;
+  });
+  const { result, rerender, unmount } = renderHook(({ sees }) => useSnapshotFetch('door', undefined, sees), { initialProps: { sees: '' } });
+  // Somebody comes while the camera is still busy with the first picture: it is not asked twice at once.
+  rerender({ sees: 'person' });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(false);
+  await act(async () => answers[0](Response.json({})));
+  expect(result.current.src).toBe('blob:1');
+  expect(fetch).toHaveBeenCalledTimes(2);
+  await act(async () => answers[1](Response.json({})));
+  expect(result.current).toMatchObject({ src: 'blob:2', loading: false });
+  expect(revoke.mock.calls).toEqual([['blob:1']]);
+  // A picture that cannot be had leaves the last one up, and is not asked for again and again.
+  rerender({ sees: '' });
+  await act(async () => answers[2](new Response('', { status: 502 })));
+  expect(result.current).toMatchObject({ src: 'blob:2', error: false });
+  // Live video has taken over.
+  rerender({ sees: null });
+  expect(fetch).toHaveBeenCalledTimes(3);
+  unmount();
+  expect(revoke.mock.calls).toEqual([['blob:1'], ['blob:2']]);
+});
+
 it('releases native camera media without stopping the shared encoder', async () => {
   const fetch = vi.fn().mockResolvedValue(new Response());
   vi.stubGlobal('fetch', fetch);

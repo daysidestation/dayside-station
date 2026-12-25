@@ -10,6 +10,7 @@ import CameraControls from "./CameraControls.jsx";
 import { getChildLogger } from "../../../../frontend/src/lib/logging/singleton.js";
 import useSnapshotFetch from "./useSnapshotFetch.js";
 import useHlsStream from "./useHlsStream.js";
+import { sightingOf } from "./useDetections.js";
 import "./CameraViewport.scss";
 
 /**
@@ -38,15 +39,6 @@ export default function CameraViewport({ cameraId, mode, snapshotSrc: externalSn
   const hintTimer = useRef(null);
   const zoomTimer = useRef(null);
 
-  // Snapshot fetch hook — active only in live mode (for warmup preview)
-  const { src: fetchedSrc, naturalSize, onImgLoad } = useSnapshotFetch(
-    mode === 'live' ? cameraId : null,
-    logger,
-  );
-  const previewSrc = mode === 'live' ? fetchedSrc : null;
-  const snapshotSrc = mode === 'snapshot' ? (externalSnapshotSrc || fetchedSrc) : null;
-  const [previewPhase, setPreviewPhase] = useState('loading'); // loading | preview | live
-
   // HLS stream hook — active only in live mode
   const liveVideoRef = useRef(null);
   const { ready: liveReady, videoSize } = useHlsStream(
@@ -54,6 +46,16 @@ export default function CameraViewport({ cameraId, mode, snapshotSrc: externalSn
     liveVideoRef,
     logger,
   );
+
+  // Snapshot fetch hook — active only in live mode (warmup preview, and all there is without live video)
+  const { src: fetchedSrc, naturalSize, onImgLoad } = useSnapshotFetch(
+    mode === 'live' ? cameraId : null,
+    logger,
+    liveReady ? null : sightingOf(detections),
+  );
+  const previewSrc = mode === 'live' ? fetchedSrc : null;
+  const snapshotSrc = mode === 'snapshot' ? (externalSnapshotSrc || fetchedSrc) : null;
+  const [previewPhase, setPreviewPhase] = useState('loading'); // loading | preview | live
 
   useEffect(() => {
     if (liveReady) setPreviewPhase('live');

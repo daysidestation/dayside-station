@@ -120,7 +120,7 @@ Open any app and press **Devices** at the right edge of the page, or open **Devi
 
 - **Print and read back:** print a worksheet in School, open it under Paper printer, then feed its answer card to the reader: all right, one wrong or blank. Choose Out of paper or Offline beside a printer, and the app says that nothing came out.
 - **Steer the TV:** with `/screen/living-room` open and something playing, skip ahead, pause it, or play the last seconds to see it finish.
-- **Ring the bell:** the front door shows in a corner of `/screen/living-room` for a few seconds. Somebody who comes, a cat or a car shows as a badge on the camera at `/home`, under Cameras.
+- **Ring the bell:** the front door shows in a corner of `/screen/living-room` for a few seconds. Whoever rang stands at the door in that picture until it goes. Somebody who comes, a cat or a car is in the picture and named by a badge, there and on the camera at `/home`, under Cameras.
 
 What the devices are and how to add one is in [Virtual devices](../../reference/devices/virtual-devices.md).
 

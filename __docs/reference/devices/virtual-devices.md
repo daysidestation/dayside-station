@@ -18,7 +18,7 @@ A virtual device enters where the real one does, so no app knows the difference.
 | Receipt printer, paper printer | The app prints to School's stand-in printers, which keep what came out and refuse when they are offline or out of paper |
 | Answer card reader | The reader's `sheet` message, with the marks a pencil would leave on the card that was printed |
 | TV | The station's own remote control, sent to the screen that is open in a browser |
-| Camera, doorbell | What the camera sees, kept in the server's memory in place of Home Assistant, and the `doorbell` message a rung bell gives |
+| Camera, doorbell | What the camera sees, kept in the server's memory in place of Home Assistant, and the `doorbell` message a rung bell gives. The drawn picture shows the same person, cat or car, and whoever rang for 20 seconds |
 
 ## The parts
 

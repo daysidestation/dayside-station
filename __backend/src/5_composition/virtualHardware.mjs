@@ -75,7 +75,7 @@ export function createVirtualHardware({ dataDir, configService, householdId, eve
   if (refusal()) return { createRouter: routerFor(SWITCHED_OFF), close() {} };
 
   const hub = new InProcessMqttHub();
-  const cameras = new VirtualCameraState();
+  const cameras = new VirtualCameraState({ now });
   const settings = (name) => configService.getHouseholdAppConfig(householdId, name) ?? {};
   const hardware = new VirtualHardware({
     household: () => ({
@@ -89,7 +89,7 @@ export function createVirtualHardware({ dataDir, configService, householdId, eve
     mqttConnect: hub.connect,
     /** What every app prints its receipts on in place of a printer on the network. */
     receiptPrinter: new VirtualThermalPrinterAdapter({ captureDir: path.join(configService.getHouseholdPath('school/artifacts/captures'), 'thermal') }, { logger }),
-    /** What the household's cameras see, in place of asking a camera on the network. */
+    /** What the household's cameras see, in place of asking a camera on the network, and what to draw in their pictures. */
     cameraState: cameras,
     createRouter: routerFor(hardware),
     hardware,
