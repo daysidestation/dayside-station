@@ -110,6 +110,45 @@ export function clearChunkReloadGuard() {
   }
 }
 
+/** How often to ask whether an unreachable server is back. */
+export const SERVER_POLL_MS = 1000;
+let waitingForServer = false;
+
+/** Any answer counts, an error status included: the question is only whether the server is there. */
+async function serverAnswers() {
+  try {
+    await fetch('/build.txt', { cache: 'no-store' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A kiosk that has just started opens its page from the service worker's cache
+ * before Wi-Fi is up. The chunk fails, the recovery reload fails the same way
+ * within the second, and the guard calls that a broken chunk: the School Portal
+ * stayed black after a restart on 2026-12-24. With no server to ask, the second
+ * failure says nothing about the chunk, so wait for the server and reload once.
+ * A server that answers straight away leaves the guard's verdict standing.
+ */
+async function reloadWhenServerReturns(context) {
+  if (waitingForServer) return;
+  waitingForServer = true;
+  try {
+    if (await serverAnswers()) return;
+    logger().warn('chunk-reload.waiting-for-server', context);
+    do {
+      await new Promise((resolve) => { setTimeout(resolve, SERVER_POLL_MS); });
+    } while (!(await serverAnswers()));
+    markReloaded();
+    logger().warn('chunk-reload.server-returned', context);
+    window.location.reload();
+  } finally {
+    waitingForServer = false;
+  }
+}
+
 /**
  * If `err` is a stale-chunk failure and we have not already reloaded this
  * session, hard-reload to pick up the fresh app shell.
@@ -125,8 +164,10 @@ export function recoverFromChunkError(err, context = {}) {
     // Reloaded moments ago and the chunk STILL won't load — this is a real
     // failure, not a stale cache. Don't loop; let it surface. The guard
     // expires (RELOAD_GUARD_TTL_MS), so a LATER deploy is recovered from
-    // normally rather than inheriting this verdict.
+    // normally rather than inheriting this verdict. The one exception is a
+    // server that cannot be reached at all: see reloadWhenServerReturns.
     logger().error('chunk-reload.exhausted', { ...context, message });
+    reloadWhenServerReturns({ ...context, message });
     return false;
   }
   markReloaded();

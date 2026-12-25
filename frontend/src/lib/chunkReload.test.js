@@ -1,11 +1,12 @@
 // @vitest-environment dayside-dom
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   isChunkLoadError,
   recoverFromChunkError,
   importWithReload,
   clearChunkReloadGuard,
   RELOAD_GUARD_TTL_MS,
+  SERVER_POLL_MS,
 } from './chunkReload.js';
 
 // Silence the logger (it tries to reach a websocket otherwise)
@@ -29,6 +30,8 @@ function installTestEnv() {
   });
   const reload = vi.fn();
   window.location.reload = reload;
+  // The server answers unless a test says otherwise, so no test leaves a wait running.
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true })));
   return reload;
 }
 
@@ -205,6 +208,48 @@ describe('reload guard expiry (a cooldown, not a one-shot)', () => {
   it('an unparseable stamp fails toward recovery, not toward a dead kiosk', () => {
     window.sessionStorage.setItem('dayside.chunkReload.attempted', 'true');
     expect(recoverFromChunkError(stale())).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * A kiosk starts faster than its Wi-Fi. The cached shell opens, its chunk fails,
+ * the recovery reload fails the same way within the second, and the guard used
+ * to end it there: the School Portal stayed black after a restart (2026-12-24).
+ */
+describe('a second failure while the server cannot be reached', () => {
+  let reload;
+  const failed = () => new Error('Failed to fetch dynamically imported module: /assets/index-RZmpIzFa.js');
+  beforeEach(() => {
+    reload = installTestEnv();
+    clearChunkReloadGuard();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('waits for the server, then reloads once', async () => {
+    let up = false;
+    vi.stubGlobal('fetch', vi.fn(() => (up ? Promise.resolve({ ok: true }) : Promise.reject(new TypeError('Failed to fetch')))));
+    recoverFromChunkError(failed());
+    // The preload and the route's own import both report the same failure.
+    recoverFromChunkError(failed());
+    recoverFromChunkError(failed());
+    await vi.advanceTimersByTimeAsync(SERVER_POLL_MS * 5);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    up = true;
+    await vi.advanceTimersByTimeAsync(SERVER_POLL_MS * 5);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a chunk alone when the server answers, even with an error', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: false, status: 502 })));
+    recoverFromChunkError(failed());
+    recoverFromChunkError(failed());
+    await vi.advanceTimersByTimeAsync(SERVER_POLL_MS * 10);
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });
