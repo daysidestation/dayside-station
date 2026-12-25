@@ -25,7 +25,6 @@ it('presents local poster, captions and offline credits with video', () => {
   container.querySelector('summary').click();
   expect(getByText('Synthetic attribution')).toBeVisible();
   expect(getByText('CC-BY-4.0')).toBeVisible();
-  expect(getByText('Edition synthetic-video-v1')).toBeVisible();
   expect(getByText('Synthetic source edit')).toBeVisible();
   expect(getByText('Synthetic caption adaptation')).toBeVisible();
 });

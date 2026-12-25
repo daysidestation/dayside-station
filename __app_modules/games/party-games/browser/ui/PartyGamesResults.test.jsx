@@ -13,6 +13,11 @@ describe('PartyGamesResults', () => {
     expect(screen.getByText('Beta')).toBeInTheDocument();
   });
 
+  it.each(['Alice', 'The Kids'])('names the winner %s in words that fit one player or a group', (name) => {
+    render(<div className="party-games"><PartyGamesResults seats={[{ id: 'a', name, members: [] }, seats[1]]} result={{ status: 'completed', outcome: { kind: 'completed' }, scores: [{ subject_id: 'a', value: 4 }, { subject_id: 'b', value: 1 }] }} /></div>);
+    expect(screen.getByRole('heading', { name: `Winner: ${name}` })).toBeInTheDocument();
+  });
+
   it('supports scoreless utility-game results', () => {
     render(<div className="party-games"><PartyGamesResults result={{ status: 'completed', outcome: { kind: 'completed' }, scores: [] }} /></div>);
     expect(screen.getByRole('heading', { name: 'Game complete' })).toBeInTheDocument();
@@ -22,5 +27,5 @@ describe('PartyGamesResults', () => {
 
 it('keeps casual participants unranked even when stale scores are present', () => {
  render(<PartyGamesResults competition={false} seats={[{id:'a',name:'Alice'}]} result={{outcome:{winner_ids:['a']},scores:[{subject_id:'a',value:4}]}} />);
- expect(screen.getByText('Game complete')).toBeInTheDocument(); expect(screen.queryByText(/wins/)).toBeNull(); expect(screen.queryByText('4')).toBeNull();
+ expect(screen.getByText('Game complete')).toBeInTheDocument(); expect(screen.queryByText(/winner/i)).toBeNull(); expect(screen.queryByText('4')).toBeNull();
 });

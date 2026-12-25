@@ -35,7 +35,7 @@ async function fixture() {
         next();
       });
       app.use('/api/v1/prewarm', createPrewarmRouter({ prewarmService: { redeem } }));
-      app.use('/api/v1/client-log', createClientLogRouter({ ingest, logger }));
+      app.use('/api/v1/client-log', createClientLogRouter({ ingest, logger, checkDeviceToken: (id, token) => id === 'den' && (token === 'lost' ? 'device_lost' : token === 'own' || 'wrong_token') }));
       app.use('/api/v1/homebot', createHomebotRouter({ logger }));
       app.use('/api/v1/fitness', createFitnessRouter({ fitnessWebhookService, logger }));
       return app;
@@ -64,6 +64,23 @@ it('checks typed primary service grants for client logs and bot health', async (
   expect(ingest).toHaveBeenCalledTimes(1);
   await request(app).get('/api/v1/homebot/health').expect(403);
   await request(app).get('/api/v1/homebot/health').set('authorization', 'Bearer live').expect(200);
+});
+
+it('takes logs from a household device that shows its own token', async () => {
+  const { app, ingest } = await fixture();
+  const send = (token, device = 'fleet:den') => request(app).post('/api/v1/client-log').set('X-Dayside-Device', device)
+    .set('authorization', 'Bearer ' + token).send({ events: [{ event: 'test' }] });
+  await send('own').expect(202);
+  expect(ingest.mock.calls[0][0].events[0].context.device).toBe('fleet:den');
+  await send('guess').expect(401);
+  await send('own', 'fleet:hall').expect(401);
+  await send('lost').expect(403, { code: 'device_lost' });
+  // Not a device's token: a service's key, or a name without the fleet mark.
+  await send('dlsc1~own').expect(403);
+  await send('own', 'den').expect(403);
+  await send('own').set('test-household', 'east').expect(403);
+  await request(app).post('/api/v1/client-log').set('X-Dayside-Device', 'fleet:den').send({ events: [{ event: 'test' }] }).expect(403);
+  expect(ingest).toHaveBeenCalledTimes(1);
 });
 
 it('checks challenge secret without logging it and blocks events missing the installed dispatcher', async () => {

@@ -334,6 +334,7 @@
       {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/economy/market/grants/:id/close","variant":"","operationId":"economy.market.grants.by-id.close.post"},
       {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/economy/market/grants/:id/usage","variant":"","operationId":"economy.market.grants.by-id.usage.post"},
       {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/economy/market/intents","variant":"","operationId":"economy.market.intents.post"},
+      {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/economy/market/people/:id/chores/:choreId/done","variant":"","operationId":"economy.market.people.by-id.chores.by-choreid.done.post"},
       {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/economy/market/people/:id/statement/print","variant":"","operationId":"economy.market.people.by-id.statement.print.post"},
       {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/economy/market/quotes","variant":"","operationId":"economy.market.quotes.post"},
       {"surfaceId":"http.economy","channel":"http","operation":"POST /api/v1/economy/users/:userId/passes","variant":"","operationId":"economy.users.by-userid.passes.post"},

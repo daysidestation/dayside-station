@@ -23,6 +23,18 @@ export function listUsableSkylineBikes(equipment = [], session) {
     .map(({ index: _index, ...item }) => item);
 }
 
+// The bike for a rider chosen on the screen when no rider button names one: a
+// bike somebody is pedaling first, then the household's own order.
+export function defaultSkylineBike(equipment = [], session) {
+  return (Array.isArray(equipment) ? equipment : [])
+    .filter((item) => item?.cadence != null)
+    .map((item, index) => {
+      const cadence = session?.getEquipmentCadence?.(item.id);
+      return { equipment: item, index, moving: Boolean(cadence?.connected && cadence.rpm > 0) };
+    })
+    .sort((left, right) => Number(right.moving) - Number(left.moving) || byPriority(left, right))[0]?.equipment || null;
+}
+
 export function selectSkylineBike(equipment = [], session, preferredId = null) {
   const usable = listUsableSkylineBikes(equipment, session);
   return usable.find((item) => item.equipment.id === preferredId) || usable[0] || null;

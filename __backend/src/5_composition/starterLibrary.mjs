@@ -1,5 +1,5 @@
 import {
-  createPackReview, createStarterLibraryInvalidation, createStarterLibraryReviewRouter, createStarterLibraryRuntime,
+  createEmptyStarterLibraryRouter, createPackReview, createStarterLibraryInvalidation, createStarterLibraryReviewRouter, createStarterLibraryRuntime,
   createStarterLibraryServing, createStarterPackAdminRouter, hasInstalledStarterLibrary,
   readStarterLibraryRelease, snapshotStarterRelease,
 } from '../../../__capabilities/starter-library/server/public.mjs';
@@ -9,7 +9,7 @@ import {
  * install into this station and then work offline.
  *
  * Null when the station names no release or policy and has never installed a pack, so an
- * ordinary household mounts no routes and does no extra file checks.
+ * ordinary household does no extra file checks.
  */
 export function createStarterLibraryStation({
   dataRoot, mediaRoot, release: suppliedRelease, releaseDirectory, publicKey, reviewPublicKey, policyRoot,
@@ -66,6 +66,9 @@ export function createStarterLibraryStation({
     },
   };
 }
+
+/** What `/starter-library` serves. Pages ask for the list before they know whether there is a library. */
+export const installedStarterLibraryRouter = station => station?.starterLibraryRouter ?? createEmptyStarterLibraryRouter();
 
 /** Station settings. Keys and origins come from the operator, never from a release. */
 export function starterLibrarySettings(env, logger = console) {

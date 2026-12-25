@@ -3,6 +3,6 @@
 
 chance: 0.75
 requests:
-  - { person: robin-hood, surface: portal, time: "09:00" }
+  - { person: robin, surface: portal, time: "09:00" }
   - { person: mickey, surface: piano-kiosk, time: "16:00" }
-  - { person: robin-hood, surface: garage-fitness, time: "17:00", approved_by_a_parent: true }
+  - { person: robin, surface: garage-fitness, time: "17:00", approved_by_a_parent: true }

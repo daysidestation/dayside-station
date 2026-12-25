@@ -1302,7 +1302,7 @@ export function createHardwareAdapters(config) {
         port: config.mqtt.port,
         logsPath: config.mqtt.logsPath || null
       },
-      { logger, onMessage: config.onMqttMessage }
+      { logger, onMessage: config.onMqttMessage, connect: config.mqtt.connect }
     );
   }
 
@@ -1324,6 +1324,7 @@ export function createHardwareAdapters(config) {
       {
         selectors: config.selectors,
         onSelect: config.onSelectorSelect,
+        connect: config.mqtt.connect,
         logger,
       }
     );

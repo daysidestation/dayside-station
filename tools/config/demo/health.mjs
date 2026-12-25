@@ -1,6 +1,6 @@
 /**
  * Made-up Health data: a month of meals and steps, twelve weeks of weigh-ins,
- * goals, kitchen scale readings and a few manual medical readings. Each entry is
+ * goals, kitchen scale readings, a few manual medical readings and the food icons. Each entry is
  * written once its hour has passed, so later runs only add. Smoothed weights and daily
  * food totals come from the app's own code. The numbers are fiction and nothing
  * here is advice.
@@ -21,6 +21,7 @@ import { TemplateService } from '../../../__app_modules/wellness/health/server/a
 import { WeightProcessor } from '../../../__app_modules/wellness/health/server/application/health/analytics/WeightProcessor.mjs';
 import { FoodCatalogEntry } from '../../../__app_modules/wellness/health/server/domain/health/entities/FoodCatalogEntry.mjs';
 import { readContent } from './content.mjs';
+import { seedFoodIcons } from './foodIcons.mjs';
 import { openWindow } from './household/progress.mjs';
 import { localStamp, localToIso } from './localTime.mjs';
 import { between, makeRandom, pick, shiftDate } from './random.mjs';
@@ -43,11 +44,11 @@ const round1 = value => Math.round(value * 10) / 10;
 const idFor = (...parts) => uuidv5(['dayside-demo', ...parts].join(':'), uuidv5.URL);
 
 function foodRow(name, factor = 1) {
-  const { grams, calories, protein, carbs, fat, fiber, sugar, sodium, color } = FOODS[name];
+  const { grams, calories, protein, carbs, fat, fiber, sugar, sodium, color, icon } = FOODS[name];
   const part = value => Math.round(value * factor);
   return {
     name, grams: part(grams), calories: part(calories), protein: part(protein), carbs: part(carbs), fat: part(fat),
-    fiber: part(fiber), sugar: part(sugar), sodium: part(sodium), cholesterol: 0, color,
+    fiber: part(fiber), sugar: part(sugar), sodium: part(sodium), cholesterol: 0, color, icon,
   };
 }
 
@@ -142,12 +143,13 @@ function planScale(role, meals, dates, open) {
 /** The saved foods as they stand on the first run. */
 function catalogEntries(userId, meals) {
   const byFood = Map.groupBy(meals, row => row.name);
-  return [...byFood].map(([name, rows]) => {
-    const { grams, color: _color, name: _name, ...nutrients } = foodRow(name);
+  const scannable = Object.keys(FOODS).filter(name => FOODS[name].barcode && !byFood.has(name)).map(name => [name, []]);
+  return [...byFood, ...scannable].map(([name, rows]) => {
+    const { grams, color: _color, name: _name, icon, ...nutrients } = foodRow(name);
     const usage = Map.groupBy(rows, row => row.mealTime);
     return new FoodCatalogEntry({
-      id: idFor('catalog', userId, name), name, nutrients, baseGrams: grams, source: 'manual',
-      useCount: rows.length, lastUsed: rows.at(-1).date, createdAt: rows[0].createdAt,
+      id: idFor('catalog', userId, name), name, nutrients, icon, baseGrams: grams, source: 'manual', barcodeUpc: FOODS[name].barcode,
+      useCount: rows.length, lastUsed: rows.at(-1)?.date ?? meals[0].date, createdAt: rows[0]?.createdAt ?? meals[0].createdAt,
       usageByBucket: Object.fromEntries([...usage].map(([bucket, used]) => [bucket, {
         count: used.length, lastUsed: used.at(-1).date, quantity: { grams, unit: 'g', amount: grams },
       }])),
@@ -155,7 +157,7 @@ function catalogEntries(userId, meals) {
   });
 }
 
-export async function seedHealth({ dataDir, today, now, seed, timeZone, dryRun = false }) {
+export async function seedHealth({ dataDir, mediaDir, today, now, seed, timeZone, dryRun = false }) {
   const open = openWindow('health', { dataDir, today, now, timeZone, days: HISTORY_DAYS });
   const dates = [];
   for (let date = open.startDay; date <= open.today; date = shiftDate(date, 1)) dates.push(date);
@@ -169,6 +171,7 @@ export async function seedHealth({ dataDir, today, now, seed, timeZone, dryRun =
     foodEntries: Object.values(meals).reduce((total, rows) => total + rows.length, 0),
     weighIns: Object.values(weighed).reduce((total, days) => total + days.length, 0),
     readings: readingDates.length * WEIGHED.flatMap(role => PEOPLE[role].readings).length,
+    foodIcons: await seedFoodIcons({ dataDir, mediaDir, dryRun }),
   };
   if (dryRun) return counts;
 

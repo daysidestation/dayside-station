@@ -12,6 +12,7 @@ import { Button } from '@/lib/ui/Button.jsx';
 import { marketApi } from '../../market/marketApi.js';
 import { IconPrinter } from '@tabler/icons-react';
 import { Amount, CoinTile, CurrencyIcon, Empty, Face, useTicker } from '../components.jsx';
+import Jobs from './Jobs.jsx';
 import { ClockPic, VerbPic, SourceIcon, shortWhat } from '../pictures.jsx';
 import { coinWord, currencyList, currencyName, minutesText, msToMinutes, priceCoins, wholeCoins } from '../bankFormat.js';
 
@@ -169,7 +170,7 @@ function HistoryLine({ bank, h }) {
   );
 }
 
-export default function Home({ bank, onGo, screenLabel, confirm, canRemote = false, now = null }) {
+export default function Home({ bank, onGo, screenLabel, confirm, canRemote = false, now = null, onChanged }) {
   const [earlier, setEarlier] = useState(false);
   const logger = useMemo(() => getLogger().child({ component: 'economy-bank-home' }), []);
   // A paused tile shakes and stays on Home: no trip to a screen that only repeats "paused".
@@ -190,9 +191,11 @@ export default function Home({ bank, onGo, screenLabel, confirm, canRemote = fal
   const days = historyByDay((bank.history || []).slice(0, 30), now ?? Date.now());
   const today = days.find((d) => d.label === 'Today')?.items || [];
   const before = days.filter((d) => d.label !== 'Today');
+  // A waiting job says so itself.
+  const held = (bank.approvalsWaiting || []).filter((a) => a.kind !== 'chore');
 
   return (
-    <div className={`bank-home${earlier ? ' is-earlier' : ''}`}>
+    <div className={`bank-home${earlier ? ' is-earlier' : ''}${bank.chores ? ' has-jobs' : ''}`}>
       <section className="bank-coins-hero" aria-label="Your coins">
         <div className="bank-coins-hero__tiles">
           {currencyList(bank).map((c) => {
@@ -210,8 +213,8 @@ export default function Home({ bank, onGo, screenLabel, confirm, canRemote = fal
           {playing.map((g) => (
             <p key={g.id} className="bank-time-card__playing">Playing on {screenLabel(g.device)}: {minutesText(g.min)} left</p>
           ))}
-          {(bank.approvalsWaiting || []).length > 0 && (
-            <p className="bank-note">Waiting for a grown-up to say yes: {bank.approvalsWaiting.length}</p>
+          {held.length > 0 && (
+            <p className="bank-note">Waiting for a grown-up to say yes: {held.length}</p>
           )}
           {/* Paused: the button still opens the shop to look, and says it is paused like the tiles do. */}
           <Button variant={bank.paused ? 'secondary' : 'primary'} className={`bank-primary${bank.paused ? ' is-closed' : ''}`} onClick={() => onGo('buy')}>
@@ -231,6 +234,8 @@ export default function Home({ bank, onGo, screenLabel, confirm, canRemote = fal
         </div>
         <Games bank={bank} confirm={confirm} screenLabel={screenLabel} />
       </section>
+
+      {bank.chores && <Jobs bank={bank} onChanged={onChanged} />}
 
       {verbs.length > 0 && (
         <nav className="bank-tiles" aria-label="More" style={{ '--tiles': verbs.length }}>

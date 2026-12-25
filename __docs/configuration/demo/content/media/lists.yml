@@ -29,6 +29,21 @@ menus/office:
     - { label: Rain on the Roof, input: 'files:audio/calm/01-rain-on-the-roof.wav', action: Play, uid: demo-office-rain }
     - { label: A Poem, input: 'watchlist:poems-to-hear', action: List, uid: demo-office-poems }
 
+menus/kitchen:
+  title: Kitchen
+  items:
+    - { label: Kitchen Waltz, input: 'files:audio/music-box/02-kitchen-waltz.wav', action: Play, uid: demo-kitchen-waltz }
+    - { label: Cooking Music, input: 'program:cooking-music', action: Queue, uid: demo-kitchen-cooking }
+    - { label: Sing Together, input: 'menu:sing-together', action: List, uid: demo-kitchen-sing }
+    - { label: Gratitude, input: 'app:gratitude', action: Open, uid: demo-kitchen-gratitude }
+
+menus/bedtime:
+  title: Bedtime
+  items:
+    - { label: Evening Wind-Down, input: 'program:evening-wind-down', action: Queue, uid: demo-bedtime-evening }
+    - { label: Poems for Children, input: 'watchlist:poems-for-children', action: List, uid: demo-bedtime-poems }
+    - { label: Sounds to Fall Asleep To, input: 'watchlist:calm-sounds', action: List, uid: demo-bedtime-sounds }
+
 menus/sing-together:
   title: Sing Together
   allOf: songs
@@ -41,6 +56,18 @@ watchlists/film-night:
 watchlists/poems-to-hear:
   title: Poems to Hear
   allOf: poems
+
+watchlists/poems-for-children:
+  title: Poems for Children
+  allOf: poems/childhood
+
+watchlists/classic-poems:
+  title: Classic Poems
+  allOf: poems/classics
+
+watchlists/calm-sounds:
+  title: Calm Sounds
+  allOf: calm
 
 # One episode at a time: the one left half seen, else the next new one.
 programs/slow-seasons:
@@ -59,3 +86,17 @@ programs/evening-wind-down:
 programs/music-box:
   title: Music Box
   allOf: tracks
+
+programs/cooking-music:
+  title: Cooking Music
+  items:
+    - { label: Kitchen Waltz, input: 'files:audio/music-box/02-kitchen-waltz.wav', action: Play, uid: demo-cooking-waltz }
+    - { label: "Row, Row, Row Your Boat", input: 'singalong:nursery/2', action: Play, uid: demo-cooking-row }
+    - { label: Counting the Stairs, input: 'files:audio/music-box/03-counting-stairs.wav', action: Play, uid: demo-cooking-stairs }
+
+programs/good-morning:
+  title: Good Morning
+  items:
+    - { label: Are You Sleeping?, input: 'singalong:nursery/5', action: Play, uid: demo-morning-song }
+    - { label: The Swing, input: 'readalong:poetry/childhood/the-swing', action: Play, uid: demo-morning-poem }
+    - { label: "Joyful, Joyful, We Adore Thee", input: 'singalong:hymn/2', action: Play, uid: demo-morning-hymn }

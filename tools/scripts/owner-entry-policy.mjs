@@ -831,6 +831,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/learning/piano/browser/widget.mjs': null,
   '__app_modules/learning/piano/browser/kiosk.mjs': null,
   '__app_modules/learning/piano/browser/producer.mjs': null,
+  '__app_modules/learning/piano/browser/voice.mjs': null,
   '__app_modules/learning/piano/browser/action-staff-style.mjs': null,
   '__app_modules/learning/piano/browser/tokens-style.mjs': null,
   '__app_modules/learning/piano/browser/skeleton-style.mjs': null,

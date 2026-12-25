@@ -76,7 +76,9 @@ export function reduceSkylineControl(current,event) {
     if(i<0||i>3)return {state:current,effects:[]};
     const selected=state.acts.find(a=>a.id===state.actId);
     if(state.phase==='identity'){
-      if(gesture!=='single'){state.phase='roster';state.rosterIndex=0}else identify(state.riders.find(r=>r.position===i+1));
+      // A button without a rider says "Other riders", so any press on it opens them.
+      const rider=gesture==='single'?state.riders.find(r=>r.position===i+1):null;
+      if(rider)identify(rider);else{state.phase='roster';state.rosterIndex=0}
     }else if(state.phase==='roster'){
       if(gesture!=='single')return {state:current,effects:[]};
       if(i<2&&state.riders.length)state.rosterIndex=(state.rosterIndex+(i===0?-1:1)+state.riders.length)%state.riders.length;

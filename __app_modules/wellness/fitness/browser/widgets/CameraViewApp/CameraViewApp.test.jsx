@@ -57,4 +57,16 @@ describe('CameraViewApp capture gate', () => {
     expect(webcamSpy).not.toHaveBeenCalled();
     expect(getByText(/camera is off/i)).toBeTruthy();
   });
+
+  it('says why there is no picture', () => {
+    mockCtx = { captureDisabled: false };
+    webcamSpy.mockClear();
+    render(<CameraViewApp />);
+    const { renderOverlay } = webcamSpy.mock.lastCall[0];
+    expect(renderOverlay({ error: null })).toBeNull();
+    const { getByRole, rerender } = render(renderOverlay({ error: { name: 'NotAllowedError' } }));
+    expect(getByRole('status').textContent).toMatch(/may not use the camera/);
+    rerender(renderOverlay({ error: { name: 'NotFoundError' } }));
+    expect(getByRole('status').textContent).toMatch(/No camera/);
+  });
 });

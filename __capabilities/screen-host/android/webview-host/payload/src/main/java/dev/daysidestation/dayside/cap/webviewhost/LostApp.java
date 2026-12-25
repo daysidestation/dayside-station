@@ -5,6 +5,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import dev.daysidestation.dayside.core.backend.OwnerCookie;
 import dev.daysidestation.dayside.shellkit.AppVisibility;
 import dev.daysidestation.dayside.shellkit.LostCover;
 
@@ -20,6 +21,7 @@ final class LostApp implements LostDevice.App {
 
     void start() {
         device.start();
+        session.ownerPages.lendSession();
         try {
             AppVisibility.Listener l = visible -> { if (visible) device.opened(); };
             AppVisibility.watch(context, l);
@@ -29,6 +31,7 @@ final class LostApp implements LostDevice.App {
 
     void stop() {
         device.stop();
+        OwnerCookie.provide(null);
         if (visibility != null) AppVisibility.unwatch((AppVisibility.Listener) visibility);
     }
 
@@ -42,7 +45,7 @@ final class LostApp implements LostDevice.App {
 
     @Override public void cover(boolean lost) {
         ui.post(() -> {
-            try { LostCover.show(context, lost); }
+            try { LostCover.show(lost); }
             catch (LinkageError olderShell) { session.note("this app cannot show that the device was marked lost"); }
         });
     }

@@ -17,6 +17,7 @@ import { WebSocketProvider } from './contexts/WebSocketContext.jsx';
 import { useViewportContent } from './lib/hooks/useViewportContent.js';
 import { SetupCheck } from './modules/Auth/PublicAuthContext.jsx';
 import { FeaturePages } from './modules/Features/FeatureOff.jsx';
+import { DemoDevices } from './modules/Admin/VirtualDevices/DemoDevices.jsx';
 import AuthGate from './modules/Auth/AuthGate.jsx';
 import { BootSurface } from './lib/ui/BootSurface.jsx';
 import { isPairedScreen, startStation } from './modules/Station/stationSession.js';
@@ -304,6 +305,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
       </FeaturePages>
       </SupervisedRoutes>
       </React.Suspense>
+      <DemoDevices />
     </SetupCheck>
   </BrowserRouter>}
   </MantineProvider>,

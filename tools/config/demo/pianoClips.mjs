@@ -1,15 +1,17 @@
 /**
- * The demo piano's lessons, backing tracks and one album, made from
+ * The demo piano's lessons, backing tracks and albums, made from
  * content/piano/lessons.yml: a drawn keyboard whose keys light up as they sound, over notes from the demo's
- * own music box. ffmpeg turns them into ordinary media files.
+ * own music box. ffmpeg turns them into ordinary media files. Covers are drawn with their title on.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createCanvas } from '@napi-rs/canvas';
 import { stringify } from 'yaml';
 import { readContent } from './content.mjs';
-import { PIECES, midiOf, notesBetween, pieceBySlug } from './pianoMusic.mjs';
+import { TITLE } from './lettering.mjs';
+import { midiOf, notesBetween, pieceBySlug } from './pianoMusic.mjs';
 import { renderTune, toWav } from './tones.mjs';
 import { writeWhole } from './wholeFile.mjs';
 
@@ -19,7 +21,7 @@ export const ALBUMS = 'audio/piano-albums';
 
 const WIDTH = 640;
 const HEIGHT = 360;
-const LOW = 43; // G2, the lowest note any lesson plays, to C6
+const LOW = 40; // E2, the lowest note any lesson plays, to C6
 const HIGH = 84;
 const TAIL = 1.5;
 const COLOR = { back: '0x1f2933', white: '0xf5f1e6', edge: '0x52606d', black: '0x101418', right: '0xf0b429', left: '0x47a3f3' };
@@ -40,7 +42,7 @@ function musicOf({ piece: slug, bars, hand, bpm, notes, andBackDown }) {
 }
 const withMusic = (item) => ({ ...item, music: musicOf(item) });
 
-const { courses, backingTracks, album: ALBUM, watched } = readContent('piano/lessons');
+const { courses, backingTracks, albums, watched } = readContent('piano/lessons');
 export const COURSES = courses.map((course) => ({ ...course, lessons: course.lessons.map(withMusic) }));
 const TRACKS = backingTracks.tracks.map(withMusic);
 /** Who has watched how much of which course. */
@@ -50,8 +52,15 @@ const FILMS = [
   ...COURSES.flatMap(({ folder, lessons }) => lessons.map(({ file, music }) => ({ folder: `${COURSE_LIBRARY}/${folder}`, name: file, music }))),
   ...TRACKS.map(({ file, music }) => ({ folder: BACKING_TRACKS, name: file, music })),
 ];
-const trackFile = (piece, index) => `${ALBUMS}/${ALBUM.folder}/${String(index + 1).padStart(2, '0')}-${piece.slug}.mp3`;
-const CLIP_FILES = [...FILMS.map(({ folder, name }) => `${folder}/${name}.mp4`), ...PIECES.map(trackFile)];
+/** Every album track: its file, its place on the album and what it plays. */
+const SONGS = albums.flatMap((album) => album.tracks.map((slug, index) => {
+  const piece = pieceBySlug(slug);
+  return {
+    file: `${ALBUMS}/${album.folder}/${String(index + 1).padStart(2, '0')}-${slug}.mp3`, title: piece.title, album, number: index + 1,
+    music: { bpm: piece.bpm * (album.speed ?? 1), notes: notesBetween(piece).map((note) => ({ ...note, midi: note.midi + 12 * (album.octave ?? 0) })) },
+  };
+}));
+const CLIP_FILES = [...FILMS.map(({ folder, name }) => `${folder}/${name}.mp4`), ...SONGS.map(({ file }) => file)];
 export const CLIP_COUNT = CLIP_FILES.length;
 
 export const courseId = (folder) => `files:${COURSE_LIBRARY}/${folder}`;
@@ -120,10 +129,10 @@ function make(ffmpeg, file, args) {
 }
 
 const EXACT = ['-map_metadata', '-1', '-fflags', '+bitexact', '-flags:v', '+bitexact', '-flags:a', '+bitexact'];
-const still = (ffmpeg, music, file, filter = '') => make(ffmpeg, file, [
+const still = (ffmpeg, music, file) => make(ffmpeg, file, [
   '-f', 'lavfi', '-i', `color=c=${COLOR.back}:s=${WIDTH}x${HEIGHT}:d=1`, '-frames:v', '1',
   // The first chord held down, whatever its place in the music.
-  '-vf', `${keyboard({ bpm: 60, notes: music.notes.filter((note) => note.beat < 1).map((note) => ({ ...note, beat: 0, beats: 9 })) })}${filter}`,
+  '-vf', `${keyboard({ bpm: 60, notes: music.notes.filter((note) => note.beat < 1).map((note) => ({ ...note, beat: 0, beats: 9 })) })}`,
   '-q:v', '4', '-update', '1',
 ]);
 
@@ -144,6 +153,37 @@ function film(ffmpeg, scratch, { folder, name, music }, mediaDir) {
   return true;
 }
 
+const PAINT = { amber: ['#b7791f', '#fbd38d'], blue: ['#2b6cb0', '#90cdf4'], green: ['#2f855a', '#9ae6b4'], rose: ['#b83280', '#fbb6ce'], violet: ['#6b46c1', '#d6bcfa'] };
+/** A cover with its title on, over an octave of keys with a chord held down. */
+function cover(mediaDir, folder, { title, color, chord = [0, 2, 4] }, width, height) {
+  const file = path.join(mediaDir, folder, 'show.jpg');
+  if (fs.existsSync(file)) return;
+  const [deep, light] = PAINT[color];
+  const canvas = createCanvas(width, height);
+  const art = canvas.getContext('2d');
+  const paint = (style, ...at) => { art.fillStyle = style; art.fillRect(...at); };
+  paint(deep, 0, 0, width, height);
+  const top = Math.round(height * 0.62);
+  const key = width / 7;
+  for (let index = 0; index < 7; index += 1) paint(chord.includes(index) ? light : '#f5f1e6', index * key + 1, top, key - 2, height - top);
+  for (const index of [1, 2, 4, 5, 6]) paint('#1f2933', index * key - key * 0.3, top, key * 0.6, (height - top) * 0.6);
+  const margin = Math.round(width * 0.08);
+  const size = Math.round(width * 0.165);
+  art.fillStyle = '#ffffff';
+  art.font = `${size}px ${TITLE}`;
+  art.textBaseline = 'top';
+  const lines = [];
+  for (const word of title.split(' ')) {
+    const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
+    if (lines.length && art.measureText(longer).width <= width - 2 * margin) lines[lines.length - 1] = longer;
+    else lines.push(word);
+  }
+  // The app puts a badge in the top left corner of a course.
+  const first = height > width ? margin * 2.2 : margin;
+  lines.forEach((line, index) => art.fillText(line, margin, first + index * size * 1.08));
+  writeWhole(file, canvas.toBuffer('image/jpeg', 88));
+}
+
 function settings(mediaDir, folder, value) {
   const file = path.join(mediaDir, folder, 'metadata.yml');
   if (fs.existsSync(file)) return;
@@ -162,28 +202,29 @@ export function makePianoClips({ mediaDir, ffmpeg = 'ffmpeg', dryRun = false }) 
   if (spawnSync(ffmpeg, ['-version']).status !== 0) return { clips: made, clipsSkipped: CLIP_COUNT - made };
   if (dryRun) return { clips: CLIP_COUNT, clipsSkipped: 0 };
   // Names and posters first: the clips are what says this is finished.
-  const poster = (folder, music, shape) => still(ffmpeg, music, path.join(mediaDir, folder, 'show.jpg'), shape);
-  const tall = `,crop=${HEIGHT * 2 / 3}:${HEIGHT}`;
   const titles = (items) => Object.fromEntries(items.map(({ file, title }) => [file, title]));
-  for (const { folder, title, summary, lessons } of COURSES) {
+  // A different chord on each course, so they are told apart without reading.
+  for (const [index, { folder, title, summary, color, lessons }] of COURSES.entries()) {
     const home = `${COURSE_LIBRARY}/${folder}`;
-    poster(home, lessons.at(-1).music, tall);
+    cover(mediaDir, home, { title, color, chord: [0, 2, 4].map((step) => (step + index) % 7) }, 480, 720);
     settings(mediaDir, home, { title, summary, labels: ['sequential'], lessons: titles(lessons) });
   }
-  poster(BACKING_TRACKS, TRACKS[0].music, tall);
+  cover(mediaDir, BACKING_TRACKS, backingTracks, 480, 720);
   settings(mediaDir, BACKING_TRACKS, { title: backingTracks.title, lessons: titles(TRACKS) });
-  poster(`${ALBUMS}/${ALBUM.folder}`, musicOf({ piece: ALBUM.cover, bars: { from: 1, to: 1 } }), `,crop=${HEIGHT}:${HEIGHT}`);
-  settings(mediaDir, `${ALBUMS}/${ALBUM.folder}`, { title: ALBUM.title });
+  for (const [index, album] of albums.entries()) {
+    cover(mediaDir, `${ALBUMS}/${album.folder}`, { ...album, chord: [0, 2, 4].map((step) => (step + index) % 7) }, 600, 600);
+    settings(mediaDir, `${ALBUMS}/${album.folder}`, { title: album.title });
+  }
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-piano-'));
   let clips = 0;
   try {
     for (const item of FILMS) if (film(ffmpeg, scratch, item, mediaDir)) clips += 1;
-    for (const [index, piece] of PIECES.entries()) {
+    for (const { file: name, title, album, number, music } of SONGS) {
       const wav = path.join(scratch, 'track.wav');
-      const file = path.join(mediaDir, trackFile(piece, index));
-      if (!fs.existsSync(file)) fs.writeFileSync(wav, toWav(sound({ bpm: piece.bpm, notes: notesBetween(piece) })));
-      if (make(ffmpeg, file, ['-i', wav, ...EXACT, '-metadata', `title=${piece.title}`, '-metadata', `artist=${ALBUM.artist}`,
-        '-metadata', `album=${ALBUM.title}`, '-metadata', `track=${index + 1}`, '-b:a', '64k'])) clips += 1;
+      const file = path.join(mediaDir, name);
+      if (!fs.existsSync(file)) fs.writeFileSync(wav, toWav(sound(music)));
+      if (make(ffmpeg, file, ['-i', wav, ...EXACT, '-metadata', `title=${title}`, '-metadata', `artist=${album.artist}`,
+        '-metadata', `album=${album.title}`, '-metadata', `track=${number}`, '-b:a', '64k'])) clips += 1;
     }
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });

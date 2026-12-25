@@ -84,6 +84,10 @@ describe('the demo finances', () => {
       expect(month.dayToDaySpending).toBeLessThan(3000);
       expect(month.monthlyCategories.Unbudgeted).toBeUndefined();
     }
+    // Moving money between accounts is neither income nor spending.
+    const { transferTransactions } = budgets['2026-01-01'];
+    expect(transferTransactions.transactions.length).toBeGreaterThan(24);
+    for (const row of transferTransactions.transactions) expect(row.fromAccount.name).not.toBe(row.toAccount.name);
     const owed = home.store.getAccountBalances().at(-1).balance;
     await home.run('2027-01-01T05:00');
     expect(Object.keys(home.store.getCompiledFinances().budgets)).toContain('2027-01-01');

@@ -5,6 +5,7 @@ import { useHubConfig } from "./hooks/useHubConfig.js";
 import { useHubMutations } from "./hooks/useHubMutations.js";
 import { useStaleness } from "./hooks/useStaleness.js";
 import { useStatusOverlay } from "../../../../../../frontend/src/hooks/useStatusOverlay.js";
+import { StateMessage } from "#frontend/lib/ui/states.jsx";
 import DeviceCard from "./components/DeviceCard.jsx";
 import { StalenessBanner } from "./components/StalenessBanner.jsx";
 import "./PlaybackHubPage.scss";
@@ -41,7 +42,8 @@ export default function PlaybackHubPage() {
     );
   }
   if (notConfigured) {
-    return <Text c="dimmed" p="md">No playback hub is connected to this station.</Text>;
+    return <StateMessage title="No playback hub is connected to this station"
+      detail="A playback hub is a small computer that plays music to the household's Bluetooth speakers and headphones, each on its own. Once one is connected, this page shows what every speaker is playing, its volume and its daily start times." />;
   }
   if (!config?.devices?.length) {
     return (

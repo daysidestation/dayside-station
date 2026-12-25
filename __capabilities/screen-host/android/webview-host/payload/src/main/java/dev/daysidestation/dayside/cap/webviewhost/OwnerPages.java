@@ -6,6 +6,7 @@ import dev.daysidestation.dayside.core.CoreContext;
 import dev.daysidestation.dayside.core.backend.Backend;
 import dev.daysidestation.dayside.core.backend.BackendHttp;
 import dev.daysidestation.dayside.core.backend.DeviceLost;
+import dev.daysidestation.dayside.core.backend.OwnerCookie;
 import java.util.Locale;
 
 /**
@@ -84,6 +85,19 @@ final class OwnerPages {
         }, "dayside-lost-device");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** The app's own requests carry the session its pages have (OwnerCookie). Nothing changes on a device nobody owns. */
+    void lendSession() {
+        OwnerCookie.provide(session(false) == null ? null : new OwnerCookie.Session() {
+            @Override public String origin() { return Backend.from(core).baseUrl(); }
+            @Override public String cookies() { return CookieManager.getInstance().getCookie(origin()); }
+            @Override public boolean renew() {
+                OwnerSession owner = session(false);
+                OwnerSession.Outcome outcome = owner == null ? OwnerSession.Outcome.NOT_OWNED : owner.signIn();
+                return outcome == OwnerSession.Outcome.SIGNED_IN || outcome == OwnerSession.Outcome.KEPT;
+            }
+        });
     }
 
     /** Null on a device nobody owns, so nothing about its pages changes, unless anyDevice. */

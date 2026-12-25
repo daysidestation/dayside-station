@@ -2,6 +2,8 @@ import express from 'express';
 import { sendInternalError } from '#api/utils/internalError.mjs';
 
 const STATIC_ASSET_EXTENSION = /\.(js|mjs|cjs|css|map|json|png|jpe?g|gif|svg|webp|avif|ico|bmp|woff2?|ttf|otf|eot|mp[34]|m4a|ogg|oga|wav|webm|mov|pdf|wasm|txt|zip)$/i;
+// Pages whose address ends in the content they show, which may be a file name.
+const CONTENT_PAGE = /^\/fitness\/play\//;
 
 export function crossOriginIsolationHeaders(_req, res, next) {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
@@ -73,7 +75,7 @@ export function createFrontendStaticRouter({ frontendPath, frameAncestors = null
     if (req.path.startsWith('/api/v1') || req.path.startsWith('/ws')) return next();
     const lastSegment = req.path.slice(req.path.lastIndexOf('/') + 1);
     if (/^\/share(?:\/|$)/.test(req.path)) res.set('Referrer-Policy', 'no-referrer');
-    else if (STATIC_ASSET_EXTENSION.test(lastSegment)) return next();
+    else if (!CONTENT_PAGE.test(req.path) && STATIC_ASSET_EXTENSION.test(lastSegment)) return next();
     if (pages) return sendPage(res, '/index.html');
     setFrontendDocumentHeaders(res, { frameAncestors });
     // With `root`, an installation inside a dot-folder still gets its pages.

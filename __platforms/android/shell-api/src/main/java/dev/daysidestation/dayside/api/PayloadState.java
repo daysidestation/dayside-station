@@ -16,6 +16,9 @@ public final class PayloadState {
     /** The runtime settings overrides, inside a state directory. */
     public static File settingsOverridesIn(File stateDir) { return new File(stateDir, "settings-overrides.json"); }
 
+    /** There while the household has this device marked lost (core DeviceLost writes it, the shell covers its windows). */
+    public static File deviceLost(File stateDir) { return new File(stateDir, "device-lost"); }
+
     /** The runtime settings overrides, from the shell's payload directory. */
     public static File settingsOverrides(File payloadDir) { return settingsOverridesIn(dir(payloadDir)); }
 

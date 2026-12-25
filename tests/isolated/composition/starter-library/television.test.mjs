@@ -237,7 +237,10 @@ it('keeps the exact proposed television pack ineligible pending review and grant
   const pack = JSON.parse(readFileSync('__capabilities/starter-library/packs/television/pack.json'));
   expect(pack).toMatchObject({ id: 'television', version: '1', releaseStatus: 'pending-rights' });
   expect(pack.items.map(x => x.alias)).toEqual(['starter:tv/series', 'starter:tv/s01', 'starter:tv/s01/e01', 'starter:tv/s01/e02']);
-  expect(pack.items[2].assets[2].reviewCandidate).toMatchObject({ projectAuthored: true, grantEvidence: null, releaseLicense: null });
+  for (const asset of pack.items.flatMap(item => item.assets)) {
+    expect(asset.reviewCandidate).toMatchObject({ grantEvidence: null, territories: ['WORLDWIDE'] });
+    expect(asset.reviewCandidate.reviewStatus).toMatch(/^pending-/);
+  }
   expect(() => indexStarterCatalog({ ...fixture.catalog, reviewSha256: '0'.repeat(64), packs: [pack] })).toThrow(/rights are pending/);
   // Validate the proposed structure independently; removing this flag is not rights approval.
   const { releaseStatus, ...shapeOnly } = pack;

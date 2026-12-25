@@ -2,7 +2,8 @@ import SchoolAdminFrame from './SchoolAdminFrame.jsx';
 import { IconCheck } from '@tabler/icons-react';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 import { SchoolSelect } from '../portal/SchoolSelect.jsx';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import {
   Alert, Badge, Card, Chip, Code, Group, Loader, NumberInput,
   Stack, Text, TextInput, Title,
@@ -11,6 +12,7 @@ import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { daysideApiResponse } from "#frontend/lib/api.mjs";
 import { useRefreshableRead } from "#frontend/lib/hooks/useRefreshableRead.js";
 import { useVisibleRefresh } from "#frontend/lib/hooks/useVisibleRefresh.js";
+import { PublicAuthContext } from "#frontend/modules/Auth/PublicAuthContext.jsx";
 import "./VirtualConsole.scss";
 
 /**
@@ -73,7 +75,12 @@ function itemsInRow(row) {
 
 const toBinary = (mask) => mask.toString(2).padStart(12, '0');
 
+/** The demo household has one page for every virtual device, School's among them. */
 export default function VirtualConsole() {
+  return useContext(PublicAuthContext)?.demo ? <Navigate to="/admin/virtual-devices" replace /> : <SchoolDevices />;
+}
+
+function SchoolDevices() {
   const logger = useMemo(() => getLogger().child({ component: 'virtual-console' }), []);
 
   const [state, setState] = useState({ devices: null, captures: [], dispatches: [] });

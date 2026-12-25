@@ -145,6 +145,25 @@ describe('attempt persistence', () => {
     expect(attempts[1].correct).toBe(false);
   });
 
+  it("files an evening scan under the household's day, not the UTC one", async () => {
+    const datastore = fakeDatastore();
+    const useCase = new RecordCardScanOutcome({
+      datastore, timezone: 'America/Los_Angeles', clock: () => new Date('2026-08-06T02:00:00.000Z'), logger: quietLogger,
+    });
+    await useCase.execute({ testId: '1234567', card: gradedCard() });
+    expect(datastore.readAllAttempts('learner4').map(({ studyDay }) => studyDay)).toEqual(['2026-08-05', '2026-08-05']);
+  });
+
+  it("files a scan for a session without a day under the household's day of its first sheet", async () => {
+    const datastore = fakeDatastore();
+    const sessions = fakeSessions(seededSession('s-evening'));
+    const useCase = new RecordCardScanOutcome({
+      datastore, sessions, timezone: 'America/Los_Angeles', clock: () => new Date('2026-08-06T18:00:00.000Z'), logger: quietLogger,
+    });
+    await useCase.execute({ testId: '1234567', card: gradedCard({ sessionId: 's-evening' }) });
+    expect(datastore.readAllAttempts('learner4')[0].studyDay).toBe('2026-08-04');
+  });
+
   it('carries cardIdInferred in provenance when the scan resolved a best-effort id — the durable record, not just the log, must show an inferred id was inferred', async () => {
     const datastore = fakeDatastore();
     const useCase = new RecordCardScanOutcome({ datastore, logger: quietLogger });

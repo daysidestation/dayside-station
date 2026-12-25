@@ -12,12 +12,17 @@ import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
+import { createTriggerRouter } from '../../../../__capabilities/device-dispatch/server/api/trigger.mjs';
 import { serviceAccess } from '#api/middleware/serviceAccess.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createServiceKeys, main } from '../../../../tools/cli/service-key.cli.mjs';
 
 const ran = vi.fn();
-const extra = ['GET /content-filter/library', 'DELETE /content-filter/:ratingKey/parts/:id', 'POST /home/ha/script/:scriptId', 'GET /finance/accounts', 'GET /health/day'];
+const triggerDispatchService = {
+  handleTrigger: async (...args) => { ran(...args); return { ok: true }; }, setNote: async (...args) => { ran(...args); return { ok: true }; },
+  dispatchVerified: async () => ({ ok: false, code: 'AUTHORIZE_DENIED' }),
+};
+const extra = ['GET /home/photo', 'GET /content-filter/library', 'DELETE /content-filter/:ratingKey/parts/:id', 'POST /home/ha/script/:scriptId', 'GET /finance/accounts', 'GET /health/day'];
 let root, app, keys, atHandler, facts, now;
 
 beforeEach(async () => {
@@ -37,7 +42,7 @@ beforeEach(async () => {
     policyRuntime: () => ({ runtime, primary: 'home', enforce: true }),
     assemble() {
       const server = express();
-      server.use('/api/v1', express.json(), (req, _res, next) => { req.householdId = req.get('test-household') ?? 'home'; next(); },
+      server.use('/api/v1', express.json(), (req, _res, next) => { req.householdId = req.get('test-household') ?? 'home'; req.verifyWorkload = async () => null; next(); },
         serviceAccess({ registry, scopedAuth: runtime, installationHousehold: 'home', facts: () => facts, appRoutes }),
         roomAccess({ registry, installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
         permissionGate({ requireAdmission: true, appRoutes, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }),
@@ -46,8 +51,10 @@ beforeEach(async () => {
         .map(call => `${call.method} ${call.path}`);
       for (const row of new Set([...listed, ...extra])) {
         const [method, path] = row.split(' ');
+        if (path.startsWith('/trigger/')) continue; // The real handler, below.
         server[method.toLowerCase()]('/api/v1' + path, (_req, res) => { ran(row); res.json({}); });
       }
+      server.use('/api/v1/trigger', createTriggerRouter({ triggerDispatchService, sideEffectExecutor: { execute: ran } }));
       return server;
     } });
   app = result;
@@ -111,6 +118,39 @@ it('the garage sensors read their configuration and nothing else', async () => {
     await call(method, path).expect(403);
   }
   expect(ran).toHaveBeenCalledTimes(2);
+});
+
+it('Home Assistant works the screens and passes on taps, and reads nobody\'s records', async () => {
+  const call = await issued('home-assistant');
+  await call('get', '/device/den/on').expect(200);
+  await call('get', '/device/den/load?queue=music').expect(200);
+  await call('post', '/device/den/ambience', { tier: 'active' }).expect(200);
+  await call('get', '/trigger/den/nfc/04ab?scan_id=one').expect(200, { ok: true });
+  expect(ran).toHaveBeenLastCalledWith('den', 'nfc', '04ab', expect.objectContaining({ scanId: 'one' }));
+  await call('put', '/trigger/den/nfc/04ab/note', { note: 'Blue tag' }).expect(200);
+  await call('get', '/gratitude/card/print').expect(200);
+  await call('get', '/gratitude/card/print/den').expect(200);
+  await call('post', '/donow/approvals/a1/approve?token=t').expect(200);
+  expect(ran).toHaveBeenCalledTimes(8);
+  for (const [method, path] of [['get', '/health/day'], ['get', '/finance/accounts'], ['post', '/home/ha/call'], ['post', '/trigger/side-effect'],
+    ['post', '/trigger/den/voice'], ['post', '/content-filter/jobs/claim'], ['get', '/fitness/emergency']]) await call(method, path).expect(403);
+  expect(ran).toHaveBeenCalledTimes(8);
+});
+
+it('an e-ink panel fetches its picture and turns its page', async () => {
+  const call = await issued('eink-panels');
+  for (const path of ['/eink/hall/config?bat=3900', '/eink/hall/panel', '/eink/hall/action/next']) await call('get', path).expect(200);
+  for (const path of ['/device/den/on', '/home/photo', '/health/day', '/fitness']) await call('get', path).expect(403);
+});
+
+it('house upkeep asks whether the house is busy, and changes nothing', async () => {
+  const call = await issued('house-upkeep');
+  for (const path of ['/fitness/emergency', '/arcade-game-sessions/open', '/content-filter/jobs', '/school/reading/session?location=den']) {
+    await call('get', path).expect(200);
+  }
+  for (const [method, path] of [['get', '/fitness'], ['get', '/device/den/off'], ['post', '/content-filter/jobs/claim'], ['get', '/health/day']]) {
+    await call(method, path).expect(403);
+  }
 });
 
 it('stops at the handler when the key was revoked after the request came in', async () => {

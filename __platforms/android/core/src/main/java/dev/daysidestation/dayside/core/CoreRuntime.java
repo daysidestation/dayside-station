@@ -197,7 +197,8 @@ public final class CoreRuntime implements CoreContext {
             // The usage log's switch on This device (notifications' "usage-log" entry): off, batches are dropped, not sent.
             telemetry = new dev.daysidestation.dayside.core.backend.TelemetryRelay(backend,
                     new dev.daysidestation.dayside.core.backend.BackendHttp(backend::deviceHeader),
-                    () -> SpecialPermissions.switchedOn(settings, dev.daysidestation.dayside.core.backend.TelemetryRelay.SWITCH));
+                    () -> SpecialPermissions.switchedOn(settings, dev.daysidestation.dayside.core.backend.TelemetryRelay.SWITCH),
+                    () -> dev.daysidestation.dayside.core.backend.Backend.phoneCredential(this));
             telemetry.attach();
         }
         shell.note("CORE", "started " + payloadVersion + " with " + capabilities.size() + " capabilities");

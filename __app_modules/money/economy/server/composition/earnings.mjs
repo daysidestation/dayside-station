@@ -165,7 +165,7 @@ export function createEvidenceChangedHook() {
   };
 }
 
-export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,fitnessRings,schoolLearnerDirectory,measuresTimezone,rootLogger,achievementProviders = [],sessionParticipants = null,previewCacheNow = () => Date.now(),eventBus = null}) {
+export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,fitnessRings,schoolLearnerDirectory,measuresTimezone,rootLogger,achievementProviders = [],sessionParticipants = null,previewCacheNow = () => Date.now(),clock = () => new Date(),eventBus = null}) {
     const { EarningsPreviewService } = await import("../application/EarningsPreviewService.mjs");
     const { SchoolEarningEvidence } = await import("../adapters/school/SchoolEarningEvidence.mjs");
     const { createEarningsRouter } = await import("../api/earnings.mjs");
@@ -221,7 +221,7 @@ export async function createEconomyEarningsRuntime({schoolLifecycle,economyApi,f
       achievementEvidence,
       contestResults: economyApi.contestResults,
       learners: async () => schoolLearnerDirectory.listLearners(),
-      clock: () => new Date(),
+      clock,
       // One study calendar for the preview and the passes (the bank's "today").
       timezone: economyApi.studyCalendar?.timezone ?? measuresTimezone,
       boundaryHour: economyApi.studyCalendar?.boundaryHour ?? 4,

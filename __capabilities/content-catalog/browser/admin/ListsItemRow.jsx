@@ -57,7 +57,7 @@ function getNearbyItems(flatItems, sectionIndex, itemIndex) {
 }
 
 function ListsItemRow({
-  item, onUpdate, onDelete, onToggleActive, onDuplicate, isWatchlist, onEdit, onSplit,
+  item, onUpdate, onDelete, onToggleActive, onDuplicate, isWatchlist, savedProgress, onEdit, onSplit,
   sectionIndex, sectionCount, sections, itemCount, onMoveItem, activeContentDrag, swapFlashKey, dragId,
   allowSublistNavigation = true, allowNewSection = true, allowParams = true,
   columns = null, cells = null, extraIndicators, paramSections, extraActions,
@@ -471,7 +471,7 @@ function ListsItemRow({
 
       {isWatchlist && (
         <div className="col-progress">
-          <ProgressDisplay item={item} />
+          <ProgressDisplay item={item} saved={savedProgress} />
         </div>
       )}
 

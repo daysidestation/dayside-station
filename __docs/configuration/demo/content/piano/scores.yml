@@ -1,5 +1,10 @@
 # The demo piano's sheet music. The notes are in scores/<folder>/<piece>.musicxml, which any notation
-# program opens. Every score is a public-domain tune or was written for this demo.
+# program opens. Every score is a public-domain tune, in a simple setting made for this demo, or was
+# written for this demo. The tunes and where they come from:
+#   Hot Cross Buns, Twinkle Twinkle, Mary Had a Little Lamb, Greensleeves, Au clair de la lune and
+#   Frère Jacques are traditional. Ode to Joy is Beethoven's (died 1827), the Minuet is Petzold's
+#   (died 1733), the Canon is Pachelbel's (died 1706; its quick middle part is ours) and the Largo is
+#   Dvořák's (died 1904). Every other piece and all the tunes are our own.
 #
 # pieces: the Sheet Music shelves. `folder` is the shelf. `passages` are the parts Learn teaches one at
 #   a time, by bar number. Title, key and speed are read from the score itself.
@@ -24,6 +29,23 @@ pieces:
       - { from: 5, to: 8 }
       - { from: 9, to: 12 }
       - { from: 13, to: 16 }
+  - piece: mary-had-a-little-lamb
+    folder: first-pieces
+    passages:
+      - { from: 1, to: 4 }
+      - { from: 5, to: 8 }
+  - piece: au-clair-de-la-lune
+    folder: first-pieces
+    passages:
+      - { from: 1, to: 4 }
+      - { from: 5, to: 8 }
+      - { from: 9, to: 12 }
+      - { from: 13, to: 16 }
+  - piece: frere-jacques
+    folder: first-pieces
+    passages:
+      - { from: 1, to: 4 }
+      - { from: 5, to: 8 }
   - piece: rainy-window-waltz
     folder: recital-pieces
     passages:
@@ -43,6 +65,27 @@ pieces:
     passages:
       - { from: 1, to: 4 }
       - { from: 5, to: 8 }
+  - piece: greensleeves
+    folder: recital-pieces
+    passages:
+      - { from: 1, to: 5 }
+      - { from: 6, to: 9 }
+      - { from: 10, to: 13 }
+      - { from: 14, to: 17 }
+  - piece: canon-in-d
+    folder: recital-pieces
+    passages:
+      - { from: 1, to: 4 }
+      - { from: 5, to: 8 }
+      - { from: 9, to: 12 }
+      - { from: 13, to: 17 }
+  - piece: new-world-largo
+    folder: recital-pieces
+    passages:
+      - { from: 1, to: 4 }
+      - { from: 5, to: 8 }
+      - { from: 9, to: 12 }
+      - { from: 13, to: 16 }
 
 tunes:
   - tune: before-breakfast
@@ -56,4 +99,12 @@ tunes:
   - tune: washing-line
     who: parent
     written: 5 days ago
+    share: true
+  - tune: soup-on-sunday
+    who: parent
+    written: 12 days ago
+    share: false
+  - tune: the-long-way-home
+    who: second
+    written: 7 days ago
     share: true

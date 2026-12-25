@@ -8,7 +8,7 @@
 // inline curtain-mode render in ArtMode.jsx (kept identical so both paths agree).
 import React, { useMemo, useRef } from 'react';
 import { DaysideMediaPath } from '../../../lib/api.mjs';
-import { artLayout } from './artLayout.js';
+import { artLayout, hideMissingFrame } from './artLayout.js';
 import { objectFitWindows, cropFocus, cropBandFit } from './artModes.js';
 import { layoutTitle } from './titleLayout.js';
 import smartquotes from 'smartquotes';
@@ -143,7 +143,7 @@ export default function ArtLayer({
       })}
 
       {mode.frame && (
-        <img className="artmode__frame" data-testid="artmode-frame" src={frameSrc} alt="" />
+        <img className="artmode__frame" data-testid="artmode-frame" src={frameSrc} alt="" onError={hideMissingFrame} />
       )}
 
       {placard && mode.placard && placardGeom.map((g, i) => {

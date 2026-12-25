@@ -1,16 +1,19 @@
 // frontend/src/modules/Fitness/HRSimTrigger.jsx
 
-import React from 'react';
+import React, { useContext } from 'react';
 import { isKioskEnv } from '@/lib/kioskEnv.js';
+import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 
 /**
  * HRSimTrigger
  *
  * Small gear button to open HR Simulation Panel.
- * In any browser except our own displays (isKioskEnv).
+ * In any browser except our own displays (isKioskEnv), and not in the demo
+ * household, where the Devices drawer does this and more.
  */
 export function HRSimTrigger() {
-  if (isKioskEnv()) return null;
+  const auth = useContext(PublicAuthContext);
+  if (isKioskEnv() || auth?.demo) return null;
 
   const openPanel = () => {
     window.open('/sim-panel.html', 'sim-panel', 'width=400,height=500');

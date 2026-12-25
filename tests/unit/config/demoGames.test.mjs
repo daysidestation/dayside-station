@@ -52,12 +52,12 @@ describe('demo chess', () => {
 
   it('shows a climber part-way up the ladder and a strong guest above', async () => {
     expect(chessFiles()).toHaveLength(counts.chessGames);
-    const climber = await ladder.read('robin-hood');
+    const climber = await ladder.read('robin');
     const guest = await ladder.read('sherlock');
     expect(climber.unlocked_through).toBeGreaterThan(0);
     expect(guest.unlocked_through).toBeGreaterThan(climber.unlocked_through);
     const played = chessFiles().map((name) => load(`household/gaming/log/chess/${name}`));
-    expect(new Set(played.map((game) => game.user_id))).toEqual(new Set(['robin-hood', 'sherlock']));
+    expect(new Set(played.map((game) => game.user_id))).toEqual(new Set(['robin', 'sherlock']));
     expect(new Set(played.map((game) => game.result))).toEqual(new Set(['win', 'loss']));
     expect(played.every((game) => game.ended_at <= `${TODAY}T21:00:00-05:00`)).toBe(true);
   });
@@ -101,7 +101,7 @@ describe('demo arcade', () => {
     const found = await sessions.listSince('2026-09-01T00:00:00Z', `${TODAY}T23:59:59Z`);
     const turns = {};
     for (const { userId } of found) turns[userId] = (turns[userId] ?? 0) + 1;
-    expect(Object.keys(turns).sort()).toEqual(['dorothy', 'mickey', 'robin-hood', 'winnie']);
+    expect(Object.keys(turns).sort()).toEqual(['dorothy', 'mickey', 'robin', 'winnie']);
     expect(Object.entries(turns).sort((a, b) => b[1] - a[1])[0][0]).toBe('mickey');
   });
 });

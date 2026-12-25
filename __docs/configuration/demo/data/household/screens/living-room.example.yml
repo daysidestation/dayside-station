@@ -12,6 +12,23 @@ resolution:
 input:
   type: keyboard
 
+# Other devices may play something here: the Media app, a scanned label, a sticker.
+websocket:
+  commands: true
+  publishState: true
+  guardrails:
+    device: living-room-tv
+
+# When a bell rings, its camera shows in a corner for a while, over whatever plays.
+subscriptions:
+  doorbell:
+    on:
+      event: ring
+    response:
+      overlay: camera
+      mode: pip
+      pip: { position: top-right, size: 30, timeout: 20 }
+
 screensaver:
   widget: art
   idle: 600
@@ -40,6 +57,7 @@ layout:
       gap: 1rem
       children:
         - widget: clock
+          shrink: 0
         - widget: calendar
           grow: 1
     - widget: menu

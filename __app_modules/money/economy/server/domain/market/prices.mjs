@@ -12,7 +12,7 @@ export class PriceError extends Error {
   constructor(code, message, details = {}) { super(message); this.name = 'PriceError'; this.code = code; this.details = details; }
 }
 
-const DAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+export const DAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const hhmm = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s)); return m ? +m[1] * 60 + +m[2] : null; };
 
 /**

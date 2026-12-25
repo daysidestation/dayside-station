@@ -63,6 +63,8 @@ export const HOUSEHOLD_APP_CONFIGS = Object.freeze({
   // themselves are runtime state beside it (device-trust/keys.yml).
   'device-trust':   'device-trust/config',
   concierge:        'agents/concierge',
+  // Where this household's demo station is, `{ url }`, so that Admin can link to it. Optional.
+  'demo-station':   'demo-station/config',
   donow:            'donow/config',
   // Payout mode, week close, passes, digest, and the legacy keyed earn/spend
   // maps. The earn RULES are a separate file beside it (economy/earn-rules).
@@ -113,6 +115,8 @@ export const HOUSEHOLD_APP_CONFIGS = Object.freeze({
   // is published.
   'supervisor-presence': 'state-gates/supervisor-presence',
   scales:           'hardware/scales',
+  // The demo household's virtual devices: scripted sequences, tunes and things to scan.
+  'virtual-devices': 'hardware/virtual-devices',
   // Share router (the phone's share sheet): screens a share may play on.
   share:            'share/config',
   // A named policy file reads better than a generic config.yml sitting beside

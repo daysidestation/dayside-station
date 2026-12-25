@@ -38,6 +38,7 @@ layout:
       gap: 1rem
       children:
         - widget: clock
+          shrink: 0
         - widget: weather
           shrink: 0
         - widget: calendar

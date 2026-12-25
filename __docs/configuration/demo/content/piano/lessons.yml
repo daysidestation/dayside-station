@@ -6,11 +6,14 @@
 #   notes: one after another, a beat each, at `bpm`. C4 is middle C, and C4+E4+G4 is a chord. With
 #     `andBackDown` they are played down again too.
 # backingTracks: the left hand alone, so the tune is left for the person at the piano.
-# album: every score in scores.yml as a music track.
+# albums: pieces and tunes from scores.yml as music tracks. `speed` is how fast against the score, and
+#   `octave` moves them up.
+# color: what the drawn cover is painted in: amber, blue, green, rose or violet.
 # watched: who has watched how much, with the day. 100 percent is a finished lesson.
 
 courses:
   - folder: first-tunes
+    color: amber
     title: First Tunes
     summary: Find your hand position, then play four tunes everybody knows.
     lessons:
@@ -43,6 +46,7 @@ courses:
         piece: minuet-in-g
         bars: { from: 1, to: 8 }
   - folder: scales-and-chords
+    color: blue
     title: Scales and Chords
     summary: Four short warm-ups to play along with.
     lessons:
@@ -69,9 +73,60 @@ courses:
         hand: right
         bpm: 60
         notes: C4+E4+G4 C4+F4+A4 C4+E4+G4 B3+D4+G4 C4+E4+G4 C4+F4+A4 B3+D4+G4 C4+E4+G4
+  - folder: left-hand-patterns
+    color: green
+    title: Left-Hand Patterns
+    summary: Four ways to keep a tune moving while the right hand sings.
+    lessons:
+      - file: 01-broken-chords
+        title: Broken chords
+        hand: left
+        bpm: 112
+        notes: C3 E3 G3 E3 C3 F3 A3 F3 B2 D3 G3 D3 C3 E3 G3 E3 C3
+      - file: 02-waltz
+        title: 'The waltz: low, high, high'
+        hand: left
+        bpm: 116
+        notes: C3 E3+G3 E3+G3 C3 E3+G3 E3+G3 G2 F3+G3 F3+G3 C3 E3+G3 E3+G3 C3
+      - file: 03-rocking
+        title: 'Rocking: bottom, top, middle, top'
+        hand: left
+        bpm: 126
+        notes: C3 G3 E3 G3 C3 A3 F3 A3 B2 G3 D3 G3 C3 G3 E3 G3 C3 G3 E3 G3 C3
+      - file: 04-walking-bass
+        title: A bass that goes for a walk
+        hand: left
+        bpm: 108
+        notes: C3 E3 G3 A3 C4 A3 G3 E3 F3 A3 C4 A3 G3 E3 D3 B2 C3
+  - folder: old-songs-two-hands
+    color: rose
+    title: Old Songs, Two Hands
+    summary: Five songs older than anybody in the house, one part at a time.
+    lessons:
+      - file: 01-mary
+        title: Mary Had a Little Lamb
+        piece: mary-had-a-little-lamb
+        bars: { from: 1, to: 8 }
+      - file: 02-frere-jacques
+        title: 'Frère Jacques: the left hand is the bell'
+        piece: frere-jacques
+        bars: { from: 1, to: 8 }
+      - file: 03-au-clair
+        title: 'Au clair de la lune: the first two lines'
+        piece: au-clair-de-la-lune
+        bars: { from: 1, to: 8 }
+      - file: 04-greensleeves
+        title: 'Greensleeves: the first half'
+        piece: greensleeves
+        bars: { from: 1, to: 9 }
+      - file: 05-largo
+        title: 'Largo: slowly, and slower than that'
+        piece: new-world-largo
+        bars: { from: 1, to: 8 }
 
 backingTracks:
   title: Play-along
+  color: violet
   tracks:
     - file: 01-ode-to-joy
       title: Ode to Joy (left hand only)
@@ -83,12 +138,71 @@ backingTracks:
       piece: twinkle-twinkle
       hand: left
       bars: { from: 1, to: 12 }
+    - file: 03-greensleeves
+      title: Greensleeves (left hand only)
+      piece: greensleeves
+      hand: left
+      bars: { from: 1, to: 17 }
+    - file: 04-rainy-window-waltz
+      title: Rainy Window Waltz (left hand only)
+      piece: rainy-window-waltz
+      hand: left
+      bars: { from: 1, to: 16 }
+    - file: 05-canon-in-d
+      title: Canon in D (left hand only)
+      piece: canon-in-d
+      hand: left
+      bars: { from: 1, to: 17 }
+    - file: 06-new-world-largo
+      title: Largo from the New World (left hand only)
+      piece: new-world-largo
+      hand: left
+      bars: { from: 1, to: 16 }
 
-album:
-  folder: pieces-we-play
-  title: Pieces We Play
-  artist: The Demo Music Box
-  cover: ode-to-joy # its first chord is the picture
+albums:
+  - folder: pieces-we-play
+    title: Pieces We Play
+    artist: The Demo Music Box
+    color: amber
+    tracks:
+      - hot-cross-buns
+      - twinkle-twinkle
+      - ode-to-joy
+      - rainy-window-waltz
+      - minuet-in-g
+      - paper-boats
+  - folder: old-songs
+    title: Old Songs
+    artist: The Demo Music Box
+    color: rose
+    tracks:
+      - mary-had-a-little-lamb
+      - frere-jacques
+      - au-clair-de-la-lune
+      - greensleeves
+      - canon-in-d
+      - new-world-largo
+  - folder: written-at-home
+    title: Written at Home
+    artist: The Family
+    color: green
+    tracks:
+      - before-breakfast
+      - nothing-in-the-cupboard
+      - washing-line
+      - soup-on-sunday
+      - the-long-way-home
+  - folder: nearly-asleep
+    title: Nearly Asleep
+    artist: The Demo Music Box
+    color: blue
+    speed: 0.6
+    octave: 1
+    tracks:
+      - twinkle-twinkle
+      - frere-jacques
+      - paper-boats
+      - new-world-largo
 
 watched:
   - who: main
@@ -104,3 +218,8 @@ watched:
     lessons:
       - { lesson: 01-c-major, when: 4 days ago, percent: 100 }
       - { lesson: 02-g-major, when: 2 days ago, percent: 60 }
+  - who: beginner
+    course: old-songs-two-hands
+    lessons:
+      - { lesson: 01-mary, when: 5 days ago, percent: 100 }
+      - { lesson: 02-frere-jacques, when: 2 days ago, percent: 70 }

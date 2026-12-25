@@ -4,7 +4,7 @@ import { normalizeOpponentProfile, normalizeOpponentRoster } from "../../../../.
 import { fenToPosition } from "../../../../../__capabilities/gaming/portable/rulesets/chess/position.mjs";
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import ChessBoard from "../../../../games/chess/browser/ChessBoard.jsx";
-import { pieceSource } from "../../../../games/chess/browser/pieceAssets.js";
+import { pieceSource, showPieceFallback } from "../../../../games/chess/browser/pieceAssets.js";
 import BoardGameFrame from '../game-platform/host/BoardGameFrame.jsx';
 import BoardGameOpening from '../game-platform/host/BoardGameOpening.jsx';
 import { GameRail, GameSlot, GameButton, GameStatusBar } from '../game-platform/chrome/index.js';
@@ -1214,7 +1214,8 @@ export function PianoChessGame({
                    unicode chess glyph renders as tofu in the kiosk WebView
                    anyway. A player who picks up their pawn should see their
                    pawn. */
-                <img className="piano-chess__hand-piece" src={pieceSource(heldPiece)} alt="" draggable="false" />
+                <img className="piano-chess__hand-piece" src={pieceSource(heldPiece)}
+                  onError={({ currentTarget }) => showPieceFallback(currentTarget, heldPiece)} alt="" draggable="false" />
               ) : null}
             </div>
             <span className="piano-chess__hand-from">
@@ -1494,11 +1495,13 @@ export function PianoChessGame({
                       removes a BLACK piece, hence the flip. */}
                   {[...captured[color]]
                     .sort((a, b) => PIECE_ORDER.indexOf(a) - PIECE_ORDER.indexOf(b))
+                    .map((piece) => `${color === 'w' ? 'b' : 'w'}${piece.toUpperCase()}`)
                     .map((piece, index) => (
                       <img
                         key={`${piece}-${index}`}
                         className="piano-chess__captured-piece"
-                        src={pieceSource(`${color === 'w' ? 'b' : 'w'}${piece.toUpperCase()}`)}
+                        src={pieceSource(piece)}
+                        onError={({ currentTarget }) => showPieceFallback(currentTarget, piece)}
                         alt=""
                         aria-hidden="true"
                         draggable="false"

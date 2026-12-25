@@ -91,7 +91,7 @@ describe('PlaybackHubPage', () => {
   it('says plainly that no hub is connected', () => {
     Object.assign(hubConfigState, { loading: false, notConfigured: true });
     renderPage();
-    expect(screen.getByText('No playback hub is connected to this station.')).toBeInTheDocument();
+    expect(screen.getByText('No playback hub is connected to this station')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

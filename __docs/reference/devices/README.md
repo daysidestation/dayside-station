@@ -8,6 +8,9 @@ reporting, discovery, clip clocks and the complete schema catalog.
 See [Device registry](registry.md) for the list of every device: whether it can be
 heard, which build it runs and how it is doing.
 
+See [Virtual devices](virtual-devices.md) for how the demo household makes its
+devices do something without any hardware.
+
 ## Device software
 
 A device record in the installation inventory names a platform and the features

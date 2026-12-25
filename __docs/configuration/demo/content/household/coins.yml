@@ -1,13 +1,15 @@
 # How coins are earned and used over a week. What the store sells and what it
 # costs is in store.yml. A chance of 0.75 means three days in four.
 
-# When things happen. Lessons are on weekdays, "friday" on Friday, the next four
+# When things happen. Lessons are on school days, "friday" on Friday, the next four
 # on Saturday, and everything from "interest" down on Sunday.
 times:
   reserve: "07:00" # once, on the first day
-  morning: "08:00"
-  lessons: "15:45"
-  evening: "18:45"
+  morning: "07:40" # yesterday's jobs are approved, and the cat is fed
+  lessons: "15:45" # when the day's School work is paid
+  chores: "18:45" # when the other jobs are done
+  noticed: "18:50" # a parent sees that a payment was wrong
+  put-right: "18:55"
   friday: "19:00"
   toast: "19:00"
   gift: "19:05"
@@ -18,48 +20,51 @@ times:
   week-close: "23:00"
   expiry: "23:01"
 
+# The jobs themselves are in store.yml. A parent approves the day's jobs the next
+# morning, so "waiting" is always waiting for a yes, and today's others are still to do.
 chores:
-  morning:
-    - Fed the cat
-    - Made the bed
-    - Emptied the dishwasher
-    - Watered the porch plants
-    - Took out the bins
-  evening:
-    - Set the table
-    - Washed the pots
-    - Swept the kitchen
-    - Folded the towels
-    - Raked the leaves
-    - Tidied the bookshelf
-  little: # for the youngest, in the evening
-    - Put the blocks away
-    - Matched the socks
-    - Wiped up the honey
-    - Helped set the table
+  waiting: feed-cat # done every morning
 
-# Silver for one chore.
-chore_pay: { morning: 1, evening: 2, little: 1 }
+# Small things through the week, in the order of the clock, so that everybody has bought, given, saved
+# and invested something lately. Each happens only if that person has the coins for it.
+#   buy: an offer from store.yml, for `coins` of that kind.
+#   give: silver, `to` somebody else.
+#   save: gold into the jar below, when they have none growing.
+#   invest: gold, `in` a company from store.yml, if at least as much stays in the purse.
+# chance: how likely it is each time; without it, always.
+errands:
+  - { on: monday, at: "16:10", who: mickey, buy: honey-toast, coins: silver }
+  - { on: monday, at: "16:15", who: robin, invest: 2, in: burger-cart }
+  - { on: monday, at: "16:20", who: winnie, save: 2 }
+  - { on: monday, at: "16:25", who: mickey, save: 2 }
+  - { on: tuesday, at: "16:10", who: robin, buy: game-time-20, coins: silver }
+  - { on: tuesday, at: "16:15", who: mickey, invest: 1, in: windmill-power }
+  - { on: tuesday, at: "16:20", who: winnie, buy: honey-toast, coins: silver }
+  - { on: wednesday, at: "16:10", who: mickey, buy: game-time-20, coins: silver }
+  - { on: wednesday, at: "16:15", who: robin, save: 5 }
+  - { on: wednesday, at: "16:20", who: winnie, give: 1, to: robin, note: For the hat }
+  - { on: thursday, at: "16:10", who: robin, buy: honey-toast, coins: silver }
+  - { on: thursday, at: "16:15", who: mickey, give: 2, to: winnie, note: For more honey }
+  - { on: thursday, at: "16:20", who: winnie, invest: 1, in: every-shop-in-town }
+  - { on: friday, at: "16:10", who: winnie, buy: game-time-20, coins: silver }
+  - { on: saturday, at: "16:10", who: robin, buy: stay-up-late, coins: silver, chance: 0.5 }
 
-# How likely each person is to do a chore, and the lessons they are paid for.
-lesson_chance: 0.88
+# Payments a parent corrects by hand, each on one evening of the four weeks. They are listed
+# under Admin, Economy, Corrections. A negative amount takes coins away, and "undone" was
+# taken back at once.
+corrections:
+  - { on: week 1 tuesday, at: noticed, person: robin, currency: silver, amount: 3, reason: "Swept the porch as well, and nobody wrote it down" }
+  - { on: week 2 thursday, at: noticed, person: mickey, currency: silver, amount: -1, reason: "Paid twice for the same plates" }
+  - { on: week 3 wednesday, at: noticed, person: winnie, currency: silver, amount: 4, undone: true, reason: "Helped wash the truck" }
+  - { on: week 3 wednesday, at: put-right, person: mickey, currency: silver, amount: 4, reason: "Helped wash the truck. It was Mickey, not Winnie" }
+  - { on: week 4 monday, at: noticed, person: robin, currency: silver, amount: 2, reason: "Carried in the neighbor's shopping" }
+
+# How likely each person is to do one of their other jobs. School work, workouts
+# and games are paid by the earning rules in store.yml, for what is really there.
 people:
-  robin-hood:
-    morning_chance: 0.75
-    evening_chance: 0.7
-    lessons:
-      - { note: Finished the day's lessons, silver: 3 }
-      - { note: Archery practice log, silver: 1 }
-  mickey:
-    morning_chance: 0.7
-    evening_chance: 0.6
-    lessons:
-      - { note: Finished the day's lessons, silver: 2 }
-      - { note: Piano practice, silver: 2 }
-  winnie:
-    morning_chance: 0
-    evening_chance: 0.55
-    lessons: []
+  robin: { chore_chance: 0.8 }
+  mickey: { chore_chance: 0.75 }
+  winnie: { chore_chance: 0.6 }
 
 # What the giver buys on Friday: usually the first, sometimes the second.
 friday_treat: { usually: game-time-20, sometimes: pick-the-film, chance_of_sometimes: 0.3 }
@@ -85,7 +90,7 @@ pools:
     goal: A second coat for the dinghy
 pool_offer: family-outing # what a full pool is spent on
 
-jar_offer: four-week-jar # where the saver's gold goes
+jar_offer: four-week-jar # where saved gold goes
 
 # Gold the house sets aside to pay interest from.
 reserve: { gold: 40, note: Set aside to pay interest }

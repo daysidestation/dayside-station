@@ -85,7 +85,7 @@ describe('demo screens', () => {
     const { registry } = createContentRegistry(
       { mediaBasePath: home.mediaDir, dataPath: path.join(home.dataDir, 'content'), listDataPath: home.dataDir }, { configService: withMedia, logger },
     );
-    for (const id of ['menu:tv', 'menu:office', 'menu:sing-together', 'watchlist:poems-to-hear', 'program:evening-wind-down', 'program:music-box']) {
+    for (const id of ['menu:tv', 'menu:office', 'menu:sing-together', 'menu:kitchen', 'menu:bedtime', 'watchlist:poems-for-children', 'watchlist:classic-poems', 'watchlist:calm-sounds', 'program:cooking-music', 'program:good-morning', 'watchlist:poems-to-hear', 'program:evening-wind-down', 'program:music-box']) {
       const list = await registry.resolve(id).adapter.getList(id);
       const entries = list.children ?? list;
       expect(entries.length, id).toBeGreaterThan(1);
@@ -135,7 +135,7 @@ describe('demo screens', () => {
     expect(fs.existsSync(empty)).toBe(false);
   });
 
-  it('puts every panel to use except the two that need something else', async () => {
+  it('puts every panel to use', async () => {
     const used = new Set();
     for (const id of IDS) {
       const { screen } = await service.getScreen(id);
@@ -152,8 +152,7 @@ describe('demo screens', () => {
       used.add(app);
     }
     const known = [...fs.readFileSync(WIDGETS, 'utf8').matchAll(/registry\.register\('([^']+)'/g)].map((match) => match[1]);
-    // The camera panel opens only when a camera reports something.
-    expect(known.filter((name) => !used.has(name))).toEqual(['camera']);
+    expect(known.filter((name) => !used.has(name))).toEqual([]);
   });
 
   it('has something for each panel to show', async () => {

@@ -544,6 +544,12 @@ describe('WorkoutRunner', () => {
     });
   });
 
+  it('loads a corpus picture from the media route', () => {
+    const exercises = { ...LOOKUP, burpee: { name: 'Burpee', image: 'media/library/exercise/assets/burpee.png' } };
+    const q = render(<WorkoutRunner steps={expandWorkout(CIRCUIT)} exercises={exercises} />);
+    expect(q.getByTestId('workout-runner-demo').getAttribute('src')).toMatch(/\/api\/v1\/proxy\/media\/library\/exercise\/assets\/burpee\.png$/);
+  });
+
   describe('missing display data', () => {
     it('renders a slug the lookup does not know, with a placeholder for the demo', () => {
       const partial = { burpee: LOOKUP.burpee, plank: LOOKUP.plank }; // kb-swing dropped

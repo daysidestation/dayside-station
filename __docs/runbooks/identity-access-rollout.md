@@ -109,6 +109,9 @@ Enabling scoped sessions on even one household changes the shared listener. Map 
 
 The scoped WebSocket endpoint requires an exact HTTPS Origin matching a mapped host, a current scoped session, active adult membership and permission to read the caller's own session. Existing connections lose delivery on revocation. Subscriptions express interest only. The server checks each delivery against the current resource grant. Legacy raw broadcasts, replay, wildcard subscriptions and client commands are unavailable on the scoped listener. Check all clients that rely on these before rollout.
 
+A house with one household can leave live connections as they were while HTTP is enforced. See
+[the live switch](../reference/iam/live-updates.md#a-switch-of-their-own).
+
 For MQTT, use the household integration's broker URL, namespace `households/<household-id>` and `auth_ref`. Keep the broker username, password and enrolled service credential in household auth storage. Confirm the broker restricts that user to the household namespace before setting `broker_acl_enforced`. Verify both connect and subscribe grants. The server discards retained and duplicate messages. Use synthetic messages to confirm that the same local topic in two households cannot cross the namespace boundary.
 
 The currently supported broker deliveries are vibration, rider selection and party buzzers. Confirm the receiver has the matching read grant. Repeat after removing the grant, revoking the session and rotating the service credential. Expect no further protected delivery. The legacy ambience controller remains unavailable in scoped mode. Keep promotion blocked for any required unsupported operation.
@@ -125,7 +128,7 @@ To restore the previous access rules on the next request, run this on the Docker
 sudo docker exec dayside-station node tools/cli/iam-rollout.mjs off
 ```
 
-Use `status` to read the stored setting and `on` to enable the policy again. The command atomically replaces the dedicated `data/system/auth/iam-rollout.yml` file and changes only its `enabled` field. A separate `warn` field controls [warning mode](../reference/iam/warning-mode.md). Do not remove the file to disable the policy. An installation without a file starts with the previous rules. Once the running process has seen a setting, missing or invalid configuration causes it to refuse protected requests until corrected.
+Use `status` to read the stored setting and `on` to enable the policy again. The command atomically replaces the dedicated `data/system/auth/iam-rollout.yml` file and changes only its `enabled` field. A separate `live` field controls [live connections](../reference/iam/live-updates.md#a-switch-of-their-own), and `warn` controls [warning mode](../reference/iam/warning-mode.md). Do not remove the file to disable the policy. An installation without a file starts with the previous rules. Once the running process has seen a setting, missing or invalid configuration causes it to refuse protected requests until corrected.
 
 The single-household policy applies to Admin, Finance and Cost, invitation issuance, and session administration. It requires a signed session with a live matching username, household, roster entry and adult profile. The owner must be the household head with an owner profile and sysadmin role. Adult administrators also have access. Adult parents can enter Finance. Network roles alone do not satisfy this check. Existing permission checks still run. Installations provisioned for scoped authentication use their own cutover controls.
 

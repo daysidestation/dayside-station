@@ -287,6 +287,7 @@ import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
 import { createOperatorCutover } from '#composition/access/operatorCutover.mjs';
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { createScopedSocketAccess } from '#composition/access/scopedSocketAccess.mjs';
+import { createLiveSwitch } from '#composition/access/liveSwitch.mjs';
 import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
 import { YamlListDatastore } from "../../__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs";
 import { ListConfigCodec } from "../../__capabilities/content-catalog/server/adapters/providers/list/ListConfigCodec.mjs";
@@ -333,7 +334,8 @@ import { CONNECTABLE_SERVICES, createServiceConnections } from '#composition/ser
 import { connectionBody } from '#api/v1/routers/admin/integrations.mjs';
 import { createRecordingStation } from '../../__app_modules/wellness/recording/server/composition-station.mjs';
 import { createDemoDirectorRouter } from './5_composition/demoDirector.mjs';
-import { createAdminRecheck, createStarterLibraryStation, starterLibrarySettings } from '#composition/starterLibrary.mjs';
+import { createVirtualHardware } from './5_composition/virtualHardware.mjs';
+import { createAdminRecheck, createStarterLibraryStation, installedStarterLibraryRouter, starterLibrarySettings } from '#composition/starterLibrary.mjs';
 import { createRelayInputPolicy } from '#composition/modules/relayInputs.mjs';
 import { createPressureMatRelay } from '#apps/hardware/pressureMatRelay.mjs';
 import { PressureMatOperations } from '#apps/hardware/PressureMatOperations.mjs';
@@ -815,7 +817,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const mediaOwner = configService.getDefaultHouseholdId();
   let playbackPolicy;
   const socketAccess = createScopedSocketAccess({
-    scopedAuth: scopedAuthRuntime, domainConfig, requireIsolation: rollout.required,
+    scopedAuth: scopedAuthRuntime, domainConfig, requireIsolation: rollout.required, 
+    live: createLiveSwitch({ ids: configService.getAllHouseholdIds(), dataService, logger: rootLogger.child({ module: 'access' }) }),
     media: {
       ownerId: mediaOwner,
       authorizePlayback: input => playbackPolicy().authorizePlayback(input),
@@ -830,6 +833,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       }).execute(command),
     },
   });
+  const liveEnforced = () => Boolean(socketAccess) && socketAccess.enforced?.() !== false;
   if (operatorEnrollment && scopedAuthRuntime) {
     const cutover = createOperatorCutover({
       configService, dataService, scopedAuth: scopedAuthRuntime, inventoryOptions: operatorEnrollment.inventoryOptions,
@@ -1238,6 +1242,16 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const householdAuthReader = new YamlHouseholdAuthReader({ configService });
   // Asked at request time, once the device trust module below is there.
   const isLostDevice = deviceId => deviceTrustModule.isLost(deviceId);
+  // The one check that a request carries a device's own token, for every route that takes it.
+  const ownDeviceTokenCheck = module => createDeviceTokenCheck({
+    isLost: isLostDevice,
+    tokenFor: createHouseholdTokenLookup({
+      configService,
+      readFresh: (ref) => householdAuthReader.read(ref),
+      authRefFor: (deviceId) => configService.getDeviceConfig?.(deviceId)?.content_control?.auth_ref,
+    }),
+    logger: rootLogger.child?.({ module }) ?? rootLogger,
+  });
   getPhoneInboxService({ logger: rootLogger.child?.({ module: 'phone-inbox' }) ?? rootLogger }).connect({
     serves: (deviceId) => configService.getDeviceConfig?.(deviceId)?.content_control?.provider === 'phone-inbox',
     publish: (message) => eventBus.publishAsClient?.(`phone-inbox:${message.deviceId}`, message),
@@ -1252,15 +1266,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // NO token is let in while content_control.allow_unauthenticated is not false
     // (default true: the transition to phone builds that send one; logged). A token
     // that is present and wrong: 401.
-    authorize: createDeviceTokenCheck({
-      isLost: isLostDevice,
-      tokenFor: createHouseholdTokenLookup({
-        configService,
-        readFresh: (ref) => householdAuthReader.read(ref),
-        authRefFor: (deviceId) => configService.getDeviceConfig?.(deviceId)?.content_control?.auth_ref,
-      }),
-      logger: rootLogger.child?.({ module: 'phone-inbox' }) ?? rootLogger,
-    }),
+    authorize: ownDeviceTokenCheck('phone-inbox'),
     allowUnauthenticated: (deviceId) => !isLostDevice(deviceId) && configService.getDeviceConfig?.(deviceId)?.content_control?.allow_unauthenticated !== false,
     // "Keep on this phone" commands, installs and what the phone says it keeps
     // survive a restart. An unreadable file leaves the inbox read-only, never empty.
@@ -1829,15 +1835,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const deviceTrustModule = createDeviceTrustModule({
     keysPath: () => configService.getHouseholdPath('device-trust/keys'),
     ownerOf: (deviceId) => configService.getDeviceConfig?.(deviceId)?.owner ?? null,
-    checkDeviceToken: createDeviceTokenCheck({
-      isLost: isLostDevice,
-      tokenFor: createHouseholdTokenLookup({
-        configService,
-        readFresh: (ref) => householdAuthReader.read(ref),
-        authRefFor: (deviceId) => configService.getDeviceConfig?.(deviceId)?.content_control?.auth_ref,
-      }),
-      logger: rootLogger.child?.({ module: 'device-trust' }) ?? rootLogger,
-    }),
+    checkDeviceToken: ownDeviceTokenCheck('device-trust'),
     readConfig: () => configService.reloadHouseholdAppConfig?.(null, 'device-trust')
       ?? configService.getHouseholdAppConfig(null, 'device-trust'),
     endAccess: (deviceId) => {
@@ -1866,15 +1864,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     resolveDefaultRecipient: () => configService.getHeadOfHousehold(),
     // A push.hello speaks for a device with that device's inbox token (as the
     // phone inbox checks it) and must name the device's owner (devices.yml `owner:`).
-    checkDeviceToken: createDeviceTokenCheck({
-      isLost: isLostDevice,
-      tokenFor: createHouseholdTokenLookup({
-        configService,
-        readFresh: (ref) => householdAuthReader.read(ref),
-        authRefFor: (deviceId) => configService.getDeviceConfig?.(deviceId)?.content_control?.auth_ref,
-      }),
-      logger: rootLogger.child?.({ module: 'notifications' }) ?? rootLogger,
-    }),
+    checkDeviceToken: ownDeviceTokenCheck('notifications'),
     deviceOwner: (deviceId) => configService.getDeviceConfig?.(deviceId)?.owner ?? null,
     // Once a device has an active device-trust key, each connection signs a hello
     // with it; a notification action press always needs a proof.
@@ -1922,15 +1912,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // The phone sends its own device token (the inbox token) and names itself;
     // devices.yml binds it to users with `location: {users: [...]}`.
     deviceConfig: (deviceKey) => configService.getDeviceConfig?.(deviceKey) ?? null,
-    checkDeviceToken: createDeviceTokenCheck({
-      isLost: isLostDevice,
-      tokenFor: createHouseholdTokenLookup({
-        configService,
-        readFresh: (ref) => householdAuthReader.read(ref),
-        authRefFor: (deviceId) => configService.getDeviceConfig?.(deviceId)?.content_control?.auth_ref,
-      }),
-      logger: rootLogger.child?.({ module: 'location' }) ?? rootLogger,
-    }),
+    checkDeviceToken: ownDeviceTokenCheck('location'),
     ledgerPath: () => configService.getHouseholdPath('location/ingest-ledger'),
     placesPath: () => configService.getHouseholdPath('location/places'),
     publish: (topic, payload) => eventBus.publish(topic, payload),
@@ -2019,13 +2001,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'media' })
   });
 
-  // Legacy commands remain unavailable to scoped sockets.
+  // Legacy commands remain unavailable to scoped sockets, unless live connections are left open.
   const mediaCommands = createMediaQueueCommands({
     queues: mediaServices.mediaQueueService,
     createQueueId: crypto.randomUUID,
     publications: { changed: snapshot => eventBus.broadcast('media:queue', snapshot) },
     authorizeCommand: ({ householdId: target }) => {
-      if (scopedAuthRuntime || (target && target !== householdId)) return null;
+      if (liveEnforced() || (target && target !== householdId)) return null;
       return { checkQueue: async queue => {
         if (queue.items.some(item => typeof item.contentId !== 'string' || !item.contentId.trim())) {
           throw new Error('Invalid media queue item');
@@ -2070,7 +2052,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     deviceTrust: deviceTrustModule.router,
     // Client log events over HTTP, for clients with no WebSocket (the Android app's
     // native screens): the same ingestion and rate limiter as the WS `logging` topic.
-    clientLog: createClientLogRouter({ ingest: ingestFrontendLogs, logger: rootLogger.child({ module: 'client-log' }) }),
+    clientLog: createClientLogRouter({ ingest: ingestFrontendLogs, checkDeviceToken: ownDeviceTokenCheck('client-log'), logger: rootLogger.child({ module: 'client-log' }) }),
     'pressure-mats': createPressureMatRouter({
       pressureMatOperations: new PressureMatOperations({ pressureMats: pressureMatAdapter }),
       logger: rootLogger.child({ module: 'pressure-mat-api' }),
@@ -2767,6 +2749,24 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   };
   const mqtt = parseUrl(mqttUrl);
 
+  const displayNameOf = id => configService.getUserProfile(id)?.display_name ?? id;
+  // The demo household's virtual devices. Null everywhere else, and then the
+  // adapters below connect to the household's broker and printers as they always do.
+  const virtualHardware = createVirtualHardware({
+    dataDir: configService.getDataDir(), configService, householdId, eventBus, busListens: () => !liveEnforced(),
+    nameOf: displayNameOf,
+    // Read when somebody looks, long after the trigger settings below are loaded.
+    cards: () => ({ readers: nfcReaderLocations, ...triggerConfig.nfc }),
+    school: () => schoolLifecycle.virtualConsole ?? null,
+    screens: () => ({
+      stateOf: (id) => sessionControlService.getSnapshot(id),
+      steer: (id, action, value) => sessionControlService.transport(id, { action, value, commandId: crypto.randomUUID(), origin: { kind: 'device', id: 'virtual-remote' } })
+        .catch((error) => rootLogger.warn('virtual_hardware.remote_failed', { screen: id, action, error: error.message })),
+    }),
+    logger: rootLogger.child({ module: 'virtual-hardware' }),
+  });
+  server?.once?.('close', () => virtualHardware?.close());
+
   // Build thermal printer registry from adapters.yml (multi-printer support)
   const hardwareLogger = rootLogger.child({ module: 'hardware' });
   const adaptersConfig = configService.getAllAdapterConfigs() || {};
@@ -2791,7 +2791,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       hardwareLogger.warn('thermalPrinter.skipNoHost', { name });
       continue;
     }
-    const adapter = new ThermalPrinterAdapter(
+    const adapter = virtualHardware?.receiptPrinter ?? new ThermalPrinterAdapter(
       {
         host: cfg.host,
         port: cfg.port || 9100,
@@ -2829,10 +2829,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const handlePartyGamesBuzz = makeBuzzerSelectHandler(broadcastEvent, gamingModule.observability, undefined, { inputSource: 'mqtt-selector' });
 
   // A mixed installation must never bridge a household topic through the ambient broker.
-  const legacyMqtt = !scopedAuthRuntime && !rollout.required;
+  // Read once: opening or closing the broker connections takes a restart.
+  const legacyMqtt = !liveEnforced();
   const householdInputs = new Map();
   const unavailableInputs = [];
-  if (enableMqtt && scopedAuthRuntime) {
+  if (enableMqtt && scopedAuthRuntime && !legacyMqtt) {
     const registry = mqttCredentialVerifier({ configService, dataService });
     for (const id of scopedHouseholds) {
       let inputs;
@@ -2855,6 +2856,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }
   const hardwareAdapters = createHardwareAdapters({
     mqtt: {
+      connect: virtualHardware?.mqttConnect,
       host: legacyMqtt ? mqtt.host || '' : '',
       port: mqtt.port || 1883,
       logsPath: mediaBasePath ? `${mediaBasePath}/logs` : null
@@ -3878,7 +3880,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // one repository and one resolver.
   const books = createBooksModule({ configService, logger: rootLogger });
 
-  const { schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ installedSchool, learning, getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: grantSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
+  const { schoolStateGatesProducer, bookScans, schoolPrintService, schoolTeacherNotes, presenceHook: schoolPresenceHook, worksheetPlatforms: schoolWorksheetPlatforms } = await createSchoolLifecycleRuntime({ installedSchool, learning, getSpokenClip: speechModule.getSpokenClip, mountReceiptKey: grantSecret, authorizeKioskAction:authorizeSupervisedAction, nfcLocationsForReachability, gratitudeServices, broadcastGratitude:broadcastEvent, schoolGratitudeGrants, get schoolDebriefGrants() { return schoolDebriefGrants; }, get notificationService() { return notificationStack?.notificationService ?? null; }, scopedGateway, get sharedAiGateway() { return sharedAiGateway; }, get decisionGateway() { return decisionGateway; }, contentTagsForStoryTime, configService, householdId, schoolService, schoolAcademicPeriods, schoolDatastore, economyApi, userService, eventBus, printerRegistry, virtualReceiptPrinter: virtualHardware?.receiptPrinter ?? null, wakeScreenForBroadcast, get startReadingSession() { return startReadingSession; }, languageStudyService, get schoolStudyGrants() { return schoolStudyGrants; }, languageReelService, get schoolReelGrants() { return schoolReelGrants; }, get schoolLaunchPreviewTokens() { return schoolLaunchPreviewTokens; }, pianoContainer, pianoDayActivity, schoolPianoChallengeCompletionService, fitnessPlayableService, v1Routers, schoolLearningEvidence, get pianoLessonHook() { return pianoLessonHook; }, flashcardStudy, cardLadderStudy, rubiksCubeService, get schoolCubeGrants() { return schoolCubeGrants; }, get schoolBookGrants() { return schoolBookGrants; }, books, get donowModule() { return donowModule; }, get schoolCalc() { return schoolCalc; }, kioskFrictionTracker, schoolLifecycleLogger, getSchoolScreenConfig, get schoolLifecycle() { return schoolLifecycle; }, set schoolLifecycle(value) { schoolLifecycle = value; }, schoolLearnerDirectory, get schoolBookPanelGrants() { return schoolBookPanelGrants; }, stateGatesModule, schoolStateGatesPrincipal, stateGatesProducerScheduler, rootLogger, schoolTeacherGate, schoolSessionResultArtifacts, homeAutomationAdapters, learnerDisplayName, omrReadersConfig, NodeAsyncScheduler, dataDir, get getMaterialProgressSummary() { return getMaterialProgressSummary; }, getLearningProgress, fitnessServices, schoolFullConfig, LaserPrinterAdapter, schoolSurfaces, schoolEnrichmentLog, schoolMilestoneStore, cardLadderTest, get cardLadderTuning() { return cardLadderTuning; }, cardLadderConfig, flashcardAssets, get getMaterialCatalog() { return getMaterialCatalog; }, get getMaterialUnits() { return getMaterialUnits; }, schoolMaterialProgressStore, getInstructionalInsights, schoolCatalog, get issueContinuationCode() { return issueContinuationCode; }, openCatalogLearningSession, recordLearningReflection, schoolLearningLoop, offerCatalogQuizRemediation, mediaBasePath, languageTranscription, createBooksApiRouter });
   // A week of each learner's school work (books, lessons, printed pages, card
   // ladder, piano lessons, sentence ladder) for weekly review's TV cards. Null
   // when School is not wired.
@@ -4541,18 +4543,19 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // other reader in the house uses. What a learner card MEANS is the reader
   // location's `learner_action`, resolved in NfcResolver.
   const { createNfcTapIngress } = await import('#composition/modules/nfcTapIngress.mjs');
+  // Reader id -> trigger location. Was a single global `location`, which
+  // assumed every reader on this bus was in one room. The fallback names the
+  // one reader that exists today so the study card keeps working without a
+  // config edit; add a key here (or in school.yml) for each new relay reader.
+  const nfcReaderLocations = configService.getHouseholdAppConfig?.(householdId, 'school')?.lifecycle?.nfcReaderLocations
+    ?? { 'study-omr': 'study' };
   const nfcTapIngress = createNfcTapIngress({
     eventBus,
     topics: ['omr'],
     triggerDispatchService,
     shutdownService,
     getShutdownConfig: readShutdownConfig,
-    // Reader id -> trigger location. Was a single global `location`, which
-    // assumed every reader on this bus was in one room. The fallback names the
-    // one reader that exists today so the study card keeps working without a
-    // config edit; add a key here (or in school.yml) for each new relay reader.
-    readerLocations: configService.getHouseholdAppConfig?.(householdId, 'school')?.lifecycle?.nfcReaderLocations
-      ?? { 'study-omr': 'study' },
+    readerLocations: nfcReaderLocations,
     logger: rootLogger.child({ module: 'nfc-tap' }),
   });
 
@@ -4662,6 +4665,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     configService,
     householdId,
     haGateway: homeAutomationAdapters.haGateway,
+    stateGateway: virtualHardware?.cameraState,
+    pictureOptions: virtualHardware?.cameraState && ((id) => virtualHardware.cameraState.pictureOptions(id)),
     logger: rootLogger.child({ module: 'camera' }),
   });
 
@@ -5253,7 +5258,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       },
     });
     agentsServices.scheduler.registerTask('hardware:relay-watchdog', '*/30 * * * *', async () => {
-      relayWatchdog.check();
+      // A virtual scale rests for days between visitors, so nobody is told about that.
+      if (!virtualHardware?.hardware) relayWatchdog.check();
     });
   }
 
@@ -5721,8 +5727,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
   if (starterLibrary) {
     v1Routers.canvas = [starterLibrary.starterAssetAliases.canvas, v1Routers.canvas];
-    v1Routers.starterLibrary = starterLibrary.starterLibraryRouter;
   }
+  v1Routers.starterLibrary = installedStarterLibraryRouter(starterLibrary);
 
   // Screens router for screen configurations
   const screensLogger = rootLogger.child({ module: 'screens-api' });
@@ -5754,15 +5760,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
 
   // Auth router
-  const ownedDeviceTokenCheck = createDeviceTokenCheck({
-    isLost: isLostDevice,
-    tokenFor: createHouseholdTokenLookup({
-      configService,
-      readFresh: (ref) => householdAuthReader.read(ref),
-      authRefFor: (deviceId) => configService.getDeviceConfig?.(deviceId)?.content_control?.auth_ref,
-    }),
-    logger: rootLogger.child({ module: 'auth-api' }),
-  });
+  const ownedDeviceTokenCheck = ownDeviceTokenCheck('auth-api');
   v1Routers.auth = createAuthRouter({
     // A device with an `owner:` is that person, on every page (__docs/reference/devices/ownership.md).
     deviceProofs: deviceTrustModule,
@@ -5984,7 +5982,6 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
     sessions: authSessionStore, roles: authConfig?.roles,
   });
-  const displayNameOf = id => configService.getUserProfile(id)?.display_name ?? id;
   // Recording takes: off unless system config has a `recording` block.
   const recordingStation = createRecordingStation({
     config: configService.get('recording'), householdId: configService.getDefaultHouseholdId(), checkAuthority,
@@ -6006,6 +6003,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       nameOf: displayNameOf,
       readTake: recordingStation?.readTake, logger: rootLogger.child({ module: 'demo-director' }),
     }),
+    virtualDevicesRouter: virtualHardware?.createRouter({ checkAuthority }),
     serviceConnections: createServiceConnections({ configService }),
     nfcManager: phoneNfcTagAdmin.manager,
     appSetup: createAppSetup({ configService, householdAdminService, logger: adminApiLogger }),
@@ -6473,9 +6471,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   registerWarningMode?.({
     configService, dataService, eventBus, clock: installationClock.epoch, appRoutes: authConfig?.app_routes,
     releasePinned: rollout.required,
-    stations: pairAhead && { registry: pairAhead.registry },
+    liveEnforced,
+    stations: (pairAhead ?? workloads) && { registry: pairAhead?.registry ?? workloads },
     signedIn(headers) {
-      const req = { headers, householdId: configService.getDefaultHouseholdId() };
+      const req = { headers, householdId: configService.getDefaultHouseholdId(), householdBinding: { mapped: true, ingressKind: 'browser' } };
       resolveToken(req, null, () => {});
       return req.user ?? null;
     },

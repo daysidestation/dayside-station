@@ -1,8 +1,8 @@
 # Where each outside service lives (Plex, Home Assistant, Immich, MQTT and so
 # on), one address per environment. The demo household reaches no outside
 # service; each feature that needs one logs that it is disabled and carries on.
-# The ones listed are the demo's own stand-ins for FreshRSS, Gmail and Todoist,
-# inside the same container. Gmail and Todoist normally need no address here.
+# The ones listed are the demo's own stand-ins for FreshRSS, Gmail, Todoist and
+# the MQTT broker of the gym's sensors, inside the same container. Gmail and Todoist normally need no address here.
 #
 # A service is listed by name, with one URL per environment. The server uses
 # the entry for its environment (DAYSIDE_ENV, or `env:` in system.yml) and
@@ -18,3 +18,5 @@ gmail:
   default: http://127.0.0.1:3181
 todoist:
   default: http://127.0.0.1:3181
+mqtt:
+  default: mqtt://127.0.0.1:1883

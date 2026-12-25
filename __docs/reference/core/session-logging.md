@@ -70,7 +70,8 @@ POST /api/v1/client-log
 - At most 200 events per request and a 128 KB body (413 above either); `400` for a
   body that is not `{events: [...]}`. An entry that is not an object with a string
   `event` is dropped and counted in `dropped`.
-- No auth beyond the other device routes (household network or VPN).
+- A device shows its own token (`Authorization: Bearer`) with `X-Dayside-Device: fleet:<id>`. A wrong
+  token gets 401. With no token it works until [IAM](../iam/devices.md) is enforced.
 
 Reading them: `context.source:android AND _msg:"ui.tap"`, or
 `context.source:android | stats by ("data.control") count()` for the most-pressed controls.

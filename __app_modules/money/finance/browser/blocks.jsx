@@ -1,3 +1,4 @@
+import moment from "moment";
 import { SpendingPieDrilldownChart } from "./drawer.jsx";
 import { EmptyState } from "./EmptyState.jsx";
 import { pressable } from "./lib/a11y.mjs";
@@ -30,7 +31,8 @@ import { collectSpendingTransactions } from "./spendingTransactions.js";
           <tbody>
             {transferTransactions.map((txn, index) => {
             const { date, description, amount, id } = txn;
-            const formattedDate = new Date(date).toLocaleDateString();
+            // A plain date is that day here, not midnight in London.
+            const formattedDate = moment(date).toDate().toLocaleDateString();
             const formattedAmount = formatAsCurrency(amount);
               return (
               <tr key={txn.id || index} onClick={() => window.open(`https://www.buxfer.com/transactions?tids=${id}`, "_blank")}>

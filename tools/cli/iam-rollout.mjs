@@ -43,6 +43,24 @@ export function setWarningMode(command, dataDir) {
   return command;
 }
 
+/**
+ * Live connections, apart from HTTP. `off` leaves them open to the home network as
+ * before scoped sign-in, in a one-household installation only (liveSwitch.mjs).
+ */
+export function setLiveMode(command, dataDir) {
+  if (!['status', 'on', 'off'].includes(command)) throw new Error('Expected live status, live on or live off');
+  const file = resolve(dataDir, 'system/auth/iam-rollout.yml');
+  const saved = savedSwitch(file);
+  if (command === 'status') return saved.live === false ? 'off' : 'on';
+  const { enabled = false } = saved;
+  if (typeof enabled !== 'boolean') throw new Error('Invalid IAM switch');
+  const live = command === 'on';
+  saveYamlToPathAtomic(file, { ...saved, enabled, live }, { durable: true, newFileMode: 0o644 });
+  const written = savedSwitch(file);
+  if (written.enabled !== enabled || written.live !== live) throw new Error('Switch changed concurrently');
+  return command;
+}
+
 export function setBrowserPolicy(command, dataDir) {
   if (!['status', 'on', 'off'].includes(command)) throw new Error('Expected status, on or off');
   const file = resolve(dataDir, 'system/auth/iam-rollout.yml');
@@ -65,5 +83,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (process.argv[2] === 'build') console.log(installedBuild());
   else if (process.argv[2] === 'publish') console.log('Release revision', publishRelease(root, readYamlFromPath(process.argv[3])));
   else if (process.argv[2] === 'warn') console.log('Warnings', setWarningMode(process.argv[3], root));
+  else if (process.argv[2] === 'live') console.log('Live connection rules', setLiveMode(process.argv[3], root));
   else console.log('Browser policy', setBrowserPolicy(process.argv[2], root));
 }

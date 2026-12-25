@@ -9,6 +9,7 @@ export const AREAS = Object.freeze([
   { id: 'rates', label: 'Rates', keys: ['price_sources'] },
   { id: 'store', label: 'Store', keys: ['products', 'offers'] },
   { id: 'rules', label: 'Rules', keys: ['policies', 'gates'] },
+  { id: 'chores', label: 'Chores', keys: ['chores'] },
   { id: 'game-time', label: 'Game time', keys: ['metered', 'multiplayer', 'arcade', 'entitlement'] },
   { id: 'money-movement', label: 'Money movement', keys: ['transfers', 'pools', 'cash_in', 'cash_out', 'reserve', 'certificate', 'redemption'] },
   { id: 'savings', label: 'Savings', keys: ['deposit_offers', 'assets', 'investing'] },

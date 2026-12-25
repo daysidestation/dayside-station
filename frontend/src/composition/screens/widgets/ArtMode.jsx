@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DaysideAPI, DaysideMediaPath } from '../../../lib/api.mjs';
 import { getChildLogger } from '../../../lib/logging/singleton.js';
 import smartquotes from 'smartquotes';
-import { artLayout } from './artLayout.js';
+import { artLayout, hideMissingFrame } from './artLayout.js';
 import { VIEW_MODES, modeIndexByName, nextMode, prevMode, objectFitWindows, fillDecision, cropFocus, cropBandFit } from './artModes.js';
 import { layoutTitle } from './titleLayout.js';
 import { useWebSocketSubscription } from '../../../hooks/useWebSocket.js';
@@ -828,7 +828,7 @@ function ArtMode({
             </div>
 
             {mode.frame && (
-              <img className="artmode__frame" data-testid="artmode-frame" src={frameSrc} alt="" />
+              <img className="artmode__frame" data-testid="artmode-frame" src={frameSrc} alt="" onError={hideMissingFrame} />
             )}
 
             {placard && mode.placard && placardGeom.map((g, i) => {

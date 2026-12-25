@@ -7,9 +7,35 @@ who may hear each topic.
 **Nothing is refused by this table yet.** [Warning mode](warning-mode.md) uses it to log what
 would be refused. Enforcement for live connections still has its own short list of topics.
 
+## A switch of their own
+
+Enforcement can start with HTTP while live connections stay as they were. On the station:
+
+```sh
+node tools/cli/iam-rollout.mjs live off     # or: on, status
+```
+
+`off` writes `live: false` to `system/auth/iam-rollout.yml`. Then the live connection follows only the
+[home network rules](../core/network-exposure.md), as it did before scoped sign-in: anyone on
+the home network can listen and send. HTTP stays enforced.
+
+- Without the setting, live connections are enforced together with HTTP. In a scoped house that
+  stops every sensor relay and nearly every topic, so choose `off` before you enforce HTTP.
+- `off` works only where one household lives. With more, the rules always apply.
+- The server reads the setting again within 15 seconds. After `on`, connections without a sign-in
+  are closed, at the latest at the next 30-second heartbeat. Sensors on the household's MQTT
+  broker follow at the next restart.
+- A file that cannot be read keeps the last answer. After a restart with such a file, the rules apply.
+- [Warning mode](warning-mode.md) keeps reporting live updates while they are open.
+- The release inventory lists open live connections and the old MQTT inputs as `opaque`, so it
+  does not report ready while the switch is `off`.
+
+The code is [`liveSwitch.mjs`](../../../__backend/src/5_composition/access/liveSwitch.mjs).
+
 ## Who hears what
 
-A connection is a [paired screen](shared-screens.md), a signed-in person, or nobody. It stays
+A connection is a [paired screen](shared-screens.md), a signed-in person, a
+[background service](background-services.md) with its key, or nobody. It stays
 what it was when it opened.
 
 | In the table | Paired screen | Signed-in adult |
@@ -35,7 +61,8 @@ words mean the same as above, except:
 - An area needs the right to act there, for example `fitness:use`.
 - `own` is a message about the screen itself. Every device id in it must be that screen's.
 - `service` is a sensor program or relay with a credential of its own. A person or a screen
-  cannot send in its place. None of them has a credential yet, so all of them are reported.
+  cannot send in its place. Such a program sends and hears only the names in the `live` list of
+  its service. The garage sensors have one. The microcontroller relays do not yet, so they are reported.
 
 Only the name of a message is logged, never what it says.
 
@@ -48,5 +75,5 @@ broadcasts or listens to a topic, by name, that has no row. It cannot see a name
 
 ## Not covered yet
 
-- Credentials for the sensor programs and the microcontrollers.
+- Credentials for the microcontroller relays and the piano recorder.
 - A message the phone app sends over HTTP is judged as an HTTP request only.

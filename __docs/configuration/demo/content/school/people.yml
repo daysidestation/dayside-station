@@ -14,7 +14,7 @@ teachers:
 # Questions are q1 to q5, as in the lesson files.
 learners:
   - id: learner1
-    person: robin-hood
+    person: robin
     courses: [fractions-step-by-step, kitchen-garden-botany, scenes-from-shakespeare, everyday-french-phrases]
     pagesADay: 15
     books: [island, willows]

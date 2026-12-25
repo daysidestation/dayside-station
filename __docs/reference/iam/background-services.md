@@ -9,7 +9,10 @@ is in [`backgroundService.mjs`](../../../__backend/src/3_applications/auth/backg
 | `content-filter-worker` | Claim filter and clip jobs, report progress, deliver clips |
 | `playback-hub` | Read a queue, stream audio, send its logs, read and switch its own speakers' plugs, send its one alert |
 | `garage-keypad` | File a screenshot of the fitness kiosk |
-| `garage-sensors` | Read the fitness configuration and the remote-control decoders |
+| `garage-sensors` | Read the fitness configuration and the remote-control decoders. On its [live connection](live-updates.md), send readings and answers, and hear the requests meant for it |
+| `home-assistant` | Turn screens on and off and play on them, pass on tag taps, doorbell and speaker events, print a gratitude card or the paper, answer an approval |
+| `eink-panels` | Fetch a paper panel's settings and picture, and turn its page |
+| `house-upkeep` | Ask whether a workout, game, reading session or filter job is running |
 
 The hub's plugs are the `ha_entity_id` values in the household's playback hub
 configuration, and its alert is `alerts.channels.ha_notify.service`. A plug or alert
@@ -38,10 +41,20 @@ to the service's machine over a private channel and delete the copy.
 | `garage-keypad` | `/etc/dayside/garage-keypad.key` | Yes |
 | `garage-sensors` | `/etc/dayside/garage-sensors.key`, or the file named by `GARAGE_SENSORS_KEY_FILE` | Yes |
 | `content-filter-worker` | The `DAYSIDE_SERVICE_KEY` environment variable | No |
+| `home-assistant` | `secrets.yaml`, as `Bearer <key>`, used for the `Authorization` header of each `rest_command` that calls the station | No |
+| `eink-panels` | Built into each panel's firmware from the file named by `DAYSIDE_EINK_KEY_FILE` when it is flashed | No |
+| `house-upkeep` | `/etc/dayside/house-upkeep.key` on the server, or the file named by `HOUSE_UPKEEP_KEY_FILE` | Yes |
+
+A panel reads its key from its own firmware and calls over plain HTTP on the home network, so someone on that network
+could learn it. It opens only the panels' pictures. After `replace`, flash each panel within the five minutes, or it
+shows its last picture until you do.
+
+An approval still needs the token from its own notification. A `rest_command` whose address is
+completed from a free-form value gets no key: list the calls it makes instead.
 
 `--header` writes the line `Authorization: Bearer <key>`, which `curl -H @file` reads
 without showing the key in the process list. The hub sends its key only to the
-station's own HTTPS address. The garage sensors' live connection does not use the key yet. Without a key, each service calls as it did before.
+station's own HTTPS address. The garage sensors send theirs over HTTPS, and when their live connection opens over WSS. Without a key, each service calls as it did before.
 
 ## Replace or revoke
 
@@ -57,7 +70,7 @@ request with that key is refused, and `issue` can make a new one.
 
 While [warning mode](warning-mode.md) is on, a call with a working key is judged by the
 service's list. `iam.warning.would_refuse` with the reason `not_on_the_service_list`
-means the service made a call its list lacks. The reason
+means the service made a call, sent a live message or asked for a live topic its list lacks. The reason
 `needs_enrolled_device_or_service` means the call came without a working key.
 
 With enforcement on, an unknown, expired or revoked key answers 401, and a call outside

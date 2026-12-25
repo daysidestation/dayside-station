@@ -1,14 +1,14 @@
-# Robin Hood: 13: the main School learner; archery, workouts, and gives his coins away.
+# Robin: 13: the main School learner; archery, workouts, and gives his coins away.
 # Demo persona from English ballads (15th century onward), in the public domain in the United States.
 version: '1.0'
-username: robin-hood
+username: robin
 household_id: default
-display_name: Robin Hood
+display_name: Robin
 type: child
 group: primary
 birthyear: 2013
 identities:
   # Made up: the demo's stand-in reader sends this ID instead of a real finger.
   fingerprints:
-    - id: demo-finger-robin-hood
+    - id: demo-finger-robin
       finger: right-index

@@ -33,9 +33,17 @@ import {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HELPERS = ['demo-finger-reader', 'demo-receipt-printer', 'demo-cameras', 'demo-mail-and-todos', 'demo-feed-server'].map((name) => `${name}.mjs`);
 
-function run(command, args) {
-  const { status, error, stderr } = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
-  if (status !== 0) throw new Refusal(`The new household could not be made. ${error?.message ?? stderr.trim()}`);
+/** Make a part of the household with another program, or say why that program failed. */
+export function run(command, args) {
+  const { status, signal, error, stderr } = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (status === 0) return;
+  // A stopped program cannot say so itself, and the warnings it gave before are not the reason.
+  const said = (stderr ?? '').split('\n').filter((line) => !line.startsWith('[WARN]')).join('\n').trim();
+  const why = [
+    signal && `The program that makes it was stopped by ${signal}${signal === 'SIGKILL' ? ', which often means too little memory' : ''}.`,
+    error?.message ?? said,
+  ].filter(Boolean).join(' ');
+  throw new Refusal(`The new household could not be made. ${why || `The program that makes it ended with code ${status}.`}`);
 }
 const dayIn = (timeZone, at) => new Intl.DateTimeFormat('sv-SE', { timeZone }).format(at);
 const GENERATOR = ['--no-warnings', path.join(HERE, 'seed-demo-activity.mjs')];
@@ -43,7 +51,7 @@ const GENERATOR = ['--no-warnings', path.join(HERE, 'seed-demo-activity.mjs')];
 /** Makes a moment's household in an empty folder and checks it. Gives what its story looks like. */
 export async function makeHousehold({ moment, folder, mediaDir, template, now }) {
   run('bash', [path.join(HERE, 'demo/render.sh'), template, folder]);
-  if (moment.start !== 'new-household') run(process.execPath, [...GENERATOR, '--data-dir', folder, '--media-dir', mediaDir, '--now', now.toISOString()]);
+  if (moment.start !== 'new-household') run(process.execPath, [...GENERATOR, '--start', moment.start, '--data-dir', folder, '--media-dir', mediaDir, '--now', now.toISOString()]);
   openDemo(folder); // the marker came along
   giveId(folder);
 
@@ -140,8 +148,9 @@ async function refresh({ dataDir, mediaDir, serverRunning }) {
   try {
     if (isPending(demo)) return;
     const file = path.join(demo.dataDir, MOMENT);
-    if (fs.existsSync(file) && readYaml(file).start === 'new-household') return;
-    const { status } = spawnSync(process.execPath, [...GENERATOR, '--data-dir', demo.dataDir, '--media-dir', mediaDir, ...(serverRunning ? ['--server-running'] : [])], { stdio: 'inherit' });
+    const story = fs.existsSync(file) ? readYaml(file).start : null;
+    if (story === 'new-household') return;
+    const { status } = spawnSync(process.execPath, [...GENERATOR, ...(story ? ['--start', story] : []), '--data-dir', demo.dataDir, '--media-dir', mediaDir, ...(serverRunning ? ['--server-running'] : [])], { stdio: 'inherit' });
     if (status !== 0) process.exitCode = 1;
   } finally { await lock.release(); }
 }

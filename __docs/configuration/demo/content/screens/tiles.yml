@@ -2,6 +2,8 @@
 #
 # picture: the name of a line drawing in tools/config/demo/pictures.mjs.
 # color: one of the backgrounds below, which fade from light to dark.
+# film: instead of the two above, the scene of a film (tools/config/demo/filmScenes.mjs), cut to a
+#   square. from: how far from the left the square begins, 0 to 1.
 
 colors:
   night: { light: '#3b4a8c', dark: '#1b2150' }
@@ -31,6 +33,17 @@ tiles:
   demo-office-rain: { picture: rain, color: slate }
   demo-office-poems: { picture: book, color: green }
 
+  # The kitchen menu
+  demo-kitchen-waltz: { picture: cup, color: rust }
+  demo-kitchen-cooking: { picture: musicBox, color: gold }
+  demo-kitchen-sing: { picture: note, color: teal }
+  demo-kitchen-gratitude: { picture: heart, color: rose }
+
+  # The bedtime menu
+  demo-bedtime-evening: { picture: moon, color: night }
+  demo-bedtime-poems: { picture: book, color: plum }
+  demo-bedtime-sounds: { picture: waves, color: teal }
+
   # Songs
   demo-sing-hymn-1: { picture: sun, color: gold }
   demo-sing-hymn-2: { picture: flower, color: green }
@@ -45,9 +58,9 @@ tiles:
   demo-sing-carols-3: { picture: holly, color: green }
 
   # Films
-  demo-film-1: { picture: waves, color: teal }
-  demo-film-2: { picture: flower, color: green }
-  demo-film-3: { picture: moon, color: night }
+  demo-film-1: { film: tide, from: 0.35 }
+  demo-film-2: { film: meadow, from: 0.1 }
+  demo-film-3: { film: moonrise, from: 0.4 }
   demo-season-next: { picture: sun, color: rust }
 
   # Poems
@@ -66,6 +79,20 @@ tiles:
   demo-evening-song: { picture: star, color: night }
   demo-evening-poem: { picture: bed, color: plum }
   demo-evening-surf: { picture: waves, color: teal }
+
+  # Calm sounds
+  demo-calm-1: { picture: rain, color: slate }
+  demo-calm-2: { picture: waves, color: teal }
+
+  # Cooking music
+  demo-cooking-waltz: { picture: cup, color: rust }
+  demo-cooking-row: { picture: boat, color: teal }
+  demo-cooking-stairs: { picture: stairs, color: green }
+
+  # Good morning
+  demo-morning-song: { picture: bell, color: gold }
+  demo-morning-poem: { picture: swing, color: teal }
+  demo-morning-hymn: { picture: flower, color: green }
 
   # Music box tracks
   demo-music-1: { picture: musicBox, color: night }

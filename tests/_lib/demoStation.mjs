@@ -14,7 +14,7 @@ import { createFrontendStaticRouter } from '../../__backend/src/4_api/middleware
 import { createServerRequestHandler } from '../../__backend/src/4_api/serverRequestHandler.mjs';
 
 const SECRET = 'a-signing-secret-that-a-retake-keeps';
-const LEARNER = { learnerId: 'robin-hood', corpusId: 'french' };
+const LEARNER = { learnerId: 'robin', corpusId: 'french' };
 
 export async function startStation({ dataDir, frontendPath, port = 0 }) {
   const logged = [];

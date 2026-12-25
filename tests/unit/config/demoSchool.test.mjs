@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import request from 'supertest';
 import { parse, stringify } from 'yaml';
+import { VirtualLaserPrinterAdapter } from '../../../__backend/src/1_adapters/hardware/laser-printer/VirtualLaserPrinterAdapter.mjs';
 import { YamlBookRepository } from '../../../__capabilities/book-catalog/server/adapters/persistence/YamlBookRepository.mjs';
 import { YamlAcademicPeriodStore } from '../../../__app_modules/learning/school/server/adapters/persistence/YamlAcademicPeriodStore.mjs';
 import { YamlMilestoneStore } from '../../../__app_modules/learning/school/server/adapters/persistence/YamlMilestoneStore.mjs';
@@ -182,6 +183,17 @@ describe('demo School', () => {
     if (process.env.DEMO_PDF) fs.writeFileSync(process.env.DEMO_PDF, rendered.bytes);
   });
 
+  it('has the latest worksheets in the simulated printer, and adds none while a server runs', async () => {
+    const laser = () => new VirtualLaserPrinterAdapter({ captureDir: path.join(home.dataDir, 'household/school/artifacts/captures/laser'), logger: noLogs });
+    const jobs = laser().listJobs();
+    expect(jobs.length).toBeGreaterThan(1);
+    expect(jobs.map(job => job.at)).toEqual(jobs.map(job => job.at).sort());
+    expect((await laser().readJob(jobs[0].jobId)).pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    await seed(home, { serverRunning: true });
+    await seed(home);
+    expect(laser().listJobs()).toEqual(jobs);
+  });
+
   it('keeps answers, a reading shelf, notes and goals', async () => {
     expect(school.datastore.readAttemptDay(learner1, '2026-12-15').length).toBe(5);
     const viaUseCase = await school.lifecycle.useCases.getBookShelf.execute({ learnerId: learner1 });
@@ -309,7 +321,7 @@ describe('demo School', () => {
     const lessons = open();
     const rows = await lessons.list();
     expect(Object.fromEntries(rows.map(row => [row.id, [row.student, row.status, row.due]]))).toEqual({
-      'tying-a-bowline': [undefined, undefined, undefined], 'how-an-arrow-flies': ['robin-hood', 'preparing', '2026-12-26'],
+      'tying-a-bowline': [undefined, undefined, undefined], 'how-an-arrow-flies': ['robin', 'preparing', '2026-12-26'],
       'how-to-whistle': ['mickey', 'waiting', '2026-12-23'], 'spinach-in-a-pot': ['olive', 'preparing', '2026-12-28'],
     });
     expect((await lessons.workflow.mine({ id: 'olive' })).map(row => row.id)).toEqual(['spinach-in-a-pot']);

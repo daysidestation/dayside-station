@@ -17,7 +17,7 @@ Draft packs are excluded from Docker and Git archives. A Git push still sends tr
 1. Inventory the exact editions of the media, captions, covers, recordings and other dependencies. Include the permitted territory, credit text and modifications. Hold any file without a compatible grant or public-domain determination.
 2. Supply the signed review bundle and separately provisioned catalog and review public keys. The operator keeps the signing keys outside the release tree. Use `buildRelease` in `tools/scripts/starter-library/build-release.mjs` to prepare immutable versioned files. Keep the latest signed withdrawals even when returning to older content.
 3. Install the exact candidate into an empty temporary household using the ordinary pack selection flow. Verify each activity with the origin disconnected. Repeat after a selectively installed update from a separately signed release. Record its manifest digest and its own edition credits, plus file digests, saved progress, network counts and stale-policy and withdrawal results. The required activities are a workout, piano lesson, film, TV episode, album track, score, school lesson, artwork and book.
-4. Keep that evidence outside the release. Mark observations from real reviewed content as `reviewed-staging`. Fixture runs have source `synthetic` and only support a local rehearsal. Never relabel a fixture report.
+4. Keep that evidence outside the release. Mark observations from real reviewed content as `reviewed-staging`. The check sets this source itself when it runs on a signed set (see below). Fixture runs have source `synthetic` and only support a local rehearsal. Never relabel a fixture report.
 
 ## Prepare an illustrated book
 
@@ -26,6 +26,44 @@ For `books@1`, include a reviewed JSON manifest with the book title and an order
 Installation checks the readable page order and linked text before activating the edition. If the installer reports `invalid_book_manifest`, correct the candidate and prepare a newly versioned release. An active edition stays available if the proposed update fails validation.
 
 Open the book from the installed catalog with the origin disconnected. Turn from the first to the last page, open Credits and withdraw one of the listed page assets. Verify that the open reader clears the page and that reopening the title or requesting the old page URL fails.
+
+## Rehearse the proposed files in the readers
+
+Put the exact files in a folder as `packs/<pack id>/<asset path>`. The tests compare each file with its pack and stop at the first difference. They make their own review records and keys, marked as a rehearsal, and keep them out of the packs. The report has source `synthetic`, so it cannot authorize a public release.
+
+```sh
+export STARTER_LIBRARY_REAL_FILES="$FILES_FOLDER"
+export STARTER_LIBRARY_EVIDENCE_DIRECTORY="$PICTURES_FOLDER"  # optional, must exist
+BASE_URL=http://127.0.0.1:1 npx playwright test --project=chromium --workers=1 \
+  --config tests/_infrastructure/config/playwright.browser-platform.config.mjs starter-offline-readers
+npx vitest run --config tests/_infrastructure/config/vitest.config.mjs --max-workers=1 \
+  tests/isolated/composition/starter-library/school-math-browser.test.mjs
+```
+
+`BASE_URL` only keeps the unrelated browser-platform page server from starting. Look at every picture yourself. The tests cannot tell a black frame or a repeated name from a good screen.
+
+## Check a signed release
+
+The offline check can run on a release that was signed elsewhere. It needs public keys only. Its report has source `reviewed-staging`.
+
+1. Check the review records first. `reviewProblems(proposals, records)` in `tools/scripts/starter-library/staging-set.mjs` names every file whose record does not allow a worldwide release.
+2. The key holder runs `buildStagingSet` with the proposed packs, their files, the review records and two signing functions, then `writeStagingSet` to a new folder outside the repository. The functions sign four documents: the review, the staging withdrawal, and one catalog for each of the two versions. The signed pointer belongs to publication and is not in the set.
+3. Pass the folder and the two public keys. Get the keys from the key holder, not from the folder.
+
+```sh
+export STARTER_LIBRARY_SIGNED_RELEASE="$STAGING_SET_FOLDER"
+export STARTER_LIBRARY_CATALOG_KEY="$CATALOG_PUBLIC_KEY_FILE"
+export STARTER_LIBRARY_REVIEW_KEY="$REVIEW_PUBLIC_KEY_FILE"
+export STARTER_LIBRARY_EVIDENCE_DIRECTORY="$PICTURES_FOLDER"  # optional, must exist
+BASE_URL=http://127.0.0.1:1 npx playwright test --project=chromium --workers=1 \
+  --config tests/_infrastructure/config/playwright.browser-platform.config.mjs starter-offline-readers
+```
+
+The report is `offline-browser.json` in the test output folder. The next test run clears that folder, so copy the report to the private release record.
+
+`staging-withdrawal.bundle.json` is a valid signed review that withdraws a part of four titles, so that the check can watch them close. Never publish it or import it into a household station. Keep it with the signing records.
+
+To rehearse this with throwaway keys, start the `reviewer` of each record with `REHEARSAL ONLY`. The mark is inside the signed review. The gate refuses `publish` for such a release, whatever its report says.
 
 ## Check a local version
 

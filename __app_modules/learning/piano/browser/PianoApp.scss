@@ -461,6 +461,9 @@
     justify-content: center;
     gap: var(--sp-5);
   }
+
+  // The games fill all five columns on the tablet; keep them off its edges.
+  &.piano-mode--games { padding-inline: var(--sp-5); box-sizing: border-box; min-width: 0; }
 }
 
 // Home screen: centered tiles above a live keyboard pinned to the foot.

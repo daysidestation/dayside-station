@@ -38,18 +38,19 @@ export function createCameraClipSourceResolver({ configService, householdId, log
 
 /**
  * @param {Object} deps
+ * @param {Object} [deps.stateGateway] - says what a camera sees (ICameraStateGateway) in place of asking the camera
  * @param {Object} [deps.clipDownloadPolicy] - `{timeoutMs, retries, backoffMs}` for a clip
  *   fetched while someone waits on it; defaults to the short interactive policy
  */
 export function createCameraServices({
-  configService, householdId, haGateway, logger = console, clipDownloadPolicy = INTERACTIVE_CLIP_DOWNLOAD,
+  configService, householdId, haGateway, stateGateway: givenState = null, pictureOptions, logger = console, clipDownloadPolicy = INTERACTIVE_CLIP_DOWNLOAD,
 } = {}) {
   const devicesConfig = configService.getHouseholdDevices(householdId)?.devices || {};
   const getAuth = (authRef) => configService.getHouseholdAuth(authRef, householdId);
 
-  const gateway = new ReolinkCameraAdapter({ devicesConfig, getAuth, logger });
+  const gateway = new ReolinkCameraAdapter({ devicesConfig, getAuth, pictureOptions, logger });
   const streamAdapter = new HlsStreamManager({ logger });
-  const stateGateway = new ReolinkStateAdapter({ devicesConfig, getAuth, logger });
+  const stateGateway = givenState ?? new ReolinkStateAdapter({ devicesConfig, getAuth, logger });
   const controlGateway = haGateway
     ? new HomeAssistantControlAdapter({ devicesConfig, haGateway, logger })
     : null;

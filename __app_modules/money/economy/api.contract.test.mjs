@@ -27,7 +27,7 @@ const admin = '/api/v1/admin/economy';
 const earnings = '/api/v1/earnings';
 const logger = { info() {}, warn() {}, error() {}, debug() {} };
 
-async function fixture({ journal = false, cashOut = false } = {}) {
+async function fixture({ journal = false, cashOut = false, chores = null, timezone = 'UTC' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'economy-contract-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, 'config.yml');
@@ -36,7 +36,7 @@ async function fixture({ journal = false, cashOut = false } = {}) {
     ledger: journal ? 'journal' : 'per-user', mode: 'live', earn: { 'piano-lesson-complete': { reward: 5, per: 'completion' } },
     spend: { 'arcade-play': { cost: 2, per: '10min', blackout: [] } },
     passes: { 'early-pass': { privileges: ['piano.games'], price: { silver: 3, gold: 1 }, cap: { per: 'study-day', count: 2, across: 'all-passes' }, authorization: 'trust', refund_within_ms: 60000 } },
-    market: { ...BASE_CONFIG, parents: ['parent'], admin: { confirm_over: { silver: 1 } }, transfers: { enabled: true, currencies: ['silver'] } },
+    market: { ...BASE_CONFIG, parents: ['parent'], admin: { confirm_over: { silver: 1 } }, transfers: { enabled: true, currencies: ['silver'] }, ...(chores && { chores }) },
   };
   if (cashOut) {
     config.market.price_sources = { ...config.market.price_sources, 'gold-usd': { kind: 'fixed', value: 0.5 } };
@@ -70,7 +70,7 @@ async function fixture({ journal = false, cashOut = false } = {}) {
   const capture = await captureExpressAssembly({ Router: express.Router, catalog,
     policyRuntime: () => ({ runtime, primary: 'home', enforce: true }),
     assemble() {
-      api = createEconomyApi({ configService, clock: () => now, timezone: 'UTC', logger });
+      api = createEconomyApi({ configService, clock: () => now, timezone, logger });
       rt = api.market;
       onTestFinished(() => rt.stop());
       rt.bind({ userService: { getProfile: configService.getUserProfile }, listUsers: () => members.map(m => m.storageKey), ...(cashOut && { printerRegistry }) });
@@ -109,7 +109,7 @@ async function fixture({ journal = false, cashOut = false } = {}) {
         scope: descriptor.scope === 'person' ? 'self' : 'household', grantee: { kind: 'account', id: member.accountId } });
     }
   }
-  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, owned: row => row.sourceOwner === owner, count: 111 });
+  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, owned: row => row.sourceOwner === owner, count: 112 });
   expect(compiled.permissions).toHaveLength(28);
   expect(compiled.permissions.filter(p => p.defaultRoles.length).map(p => p.id).sort())
     .toEqual(['earnings.rules.read', 'economy.market.status.read']);
@@ -408,4 +408,77 @@ it('validates real numerical quotes, purchase intents and route-specific service
     { parentIntentId: parentProof.id }, 502)).toMatchObject({ code: 'PRINT_FAILED', error: 'fixture jam' });
   expect(f.rt.ledger.balance(walletId('kid', 'gold'))).toBe(30);
   expect(f.printing.attempts).toBe(4);
+});
+
+it('a child marks a chore done, a grown-up approves it, and it pays once', async () => {
+  const f = await fixture({ journal: true, timezone: 'America/Los_Angeles', chores: [
+    { id: 'set-table', title: 'Set the table', who: ['kid', 'other'], coins: 2 },
+    { id: 'feed-cat', title: 'Feed the cat', who: ['other'], coins: 1 },
+    { id: 'rake-leaves', title: 'Rake the leaves', who: ['kid'], days: ['thu'], coins: 5 },
+  ] });
+  // As in a household: only the grown-up holds the grown-up's permissions.
+  for (let i = f.grants.length - 1; i >= 0; i -= 1) {
+    if (f.grants[i].grantee.id !== 'parent' && /^(admin\.|economy\.market\.parent\.)/.test(f.grants[i].action)) f.grants.splice(i, 1);
+  }
+  f.advance(8 * 3600_000); // 04:00 on Thursday in UTC, still Wednesday evening at home
+  const done = market + '/people/{id}/chores/{choreId}/done';
+  const mark = (person, chore, body, status) => f.invoke('post', market + '/people/' + person + '/chores/' + chore + '/done', done, body, status);
+  const job = async (person, id) => (await f.invoke('get', market + '/people/' + person + '/bank', market + '/people/{id}/bank')).chores.items.find(c => c.id === id);
+  const waiting = admin + '/waiting/approvals/';
+  const decide = (id, body, status) => f.invoke('post', waiting + id, waiting + '{id}', body, status);
+  const ledger = () => f.rt.ledger.transactions();
+  const id = 'chore:set-table:kid:2026-11-25';
+
+  expect(await job('kid', 'set-table')).toMatchObject({ state: 'to-do', day: '2026-11-25' });
+  expect(await mark('kid', 'feed-cat', { day: '2026-11-25' }, 403)).toMatchObject({ code: 'NOT_YOURS' });
+  expect(await mark('kid', 'rake-leaves', {}, 409)).toMatchObject({ code: 'NOT_TODAY' });
+  expect(await mark('kid', 'set-table', { day: '2026-11-26' }, 409)).toMatchObject({ code: 'NOT_TODAY' });
+  expect(await mark('kid', 'missing', {}, 404)).toMatchObject({ code: 'NO_CHORE' });
+  f.actor('other');
+  await mark('kid', 'set-table', {}, 403);
+  f.actor('parent');
+  await mark('kid', 'set-table', {}, 403);
+  f.actor('stranger');
+  await f.call.post(market + '/people/kid/chores/set-table/done').send({}).expect(res => expect([401, 403]).toContain(res.status));
+  expect(f.rt.store.readState('approvals')).toEqual({});
+
+  f.actor('kid');
+  expect(await mark('kid', 'set-table', { day: '2026-11-25' })).toEqual({ state: 'waiting' });
+  expect(await mark('kid', 'set-table', { day: '2026-11-25' })).toEqual({ state: 'waiting' });
+  expect(await job('kid', 'set-table')).toMatchObject({ state: 'waiting' });
+  // Neither the child nor a stranger can say yes.
+  for (const actor of ['kid', 'other', 'stranger']) {
+    f.actor(actor);
+    for (const url of [waiting + id, market + '/parent/approvals/' + id]) {
+      await f.call.post(url).send({ approve: true }).expect(res => expect([401, 403]).toContain(res.status));
+    }
+  }
+  expect(ledger()).toEqual([]);
+
+  f.actor('parent');
+  const overview = await f.invoke('get', admin + '/overview', admin + '/overview');
+  expect(overview.approvals).toMatchObject([{ id, kind: 'chore', title: 'Set the table', person: 'kid', amount: 2, mode: 'live' }]);
+  expect(await decide(id, { approve: false, note: 'Forks too' })).toEqual({ state: 'declined' });
+  f.actor('kid');
+  expect(await job('kid', 'set-table')).toMatchObject({ state: 'sent-back', note: 'Forks too' });
+  await mark('kid', 'set-table', {});
+  f.actor('parent');
+  const both = await Promise.all([0, 1].map(() => f.call.post(waiting + id).send({ approve: true })));
+  expect(both.map(r => r.status).sort()).toEqual([200, 404]);
+  expect(await decide(id, { approve: true }, 404)).toMatchObject({ code: 'NO_APPROVAL' });
+  expect(ledger()).toHaveLength(1);
+  expect(ledger()[0].authorized_by).toMatchObject({ kind: 'parent', person: 'admin:parent' });
+
+  f.actor('kid');
+  const bank = await f.invoke('get', market + '/people/kid/bank', market + '/people/{id}/bank');
+  expect(bank).toMatchObject({ balances: { silver: 2 }, chores: { items: [{ state: 'approved', paid: 2 }] }, history: [{ what: 'Set the table', amounts: { silver: 2 } }] });
+  f.actor('other');
+  expect((await f.invoke('get', market + '/people/other/bank', market + '/people/{id}/bank')).balances.silver).toBe(0);
+});
+
+it('a household without chores answers as before', async () => {
+  const f = await fixture();
+  expect(await f.invoke('get', market + '/people/kid/bank', market + '/people/{id}/bank')).not.toHaveProperty('chores');
+  expect(await f.invoke('post', market + '/people/kid/chores/set-table/done', market + '/people/{id}/chores/{choreId}/done', {}, 404)).toMatchObject({ code: 'NO_CHORE' });
+  expect(f.rt.store.readState('approvals')).toEqual({});
 });

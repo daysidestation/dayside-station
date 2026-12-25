@@ -5,7 +5,7 @@ it('opens one package-bound VIEW intent and preserves encoded query bytes', asyn
   const post = vi.fn().mockResolvedValue({ok:true,data:{launched:true,observedInFront:null}});
   const launcher = new AndroidMeetingLauncher({clientFor: () => ({post})});
   expect(await launcher.openZoom('room','https://zoom.us/w/123456789?pwd=a%2Bb')).toEqual({status:'launched',observedInFront:null});
-  expect(post).toHaveBeenCalledWith('/launch',{intent:'intent://zoom.us/w/123456789?pwd=a%2Bb#Intent;scheme=https;action=android.intent.action.VIEW;package=us.zoom.videomeetings;end'});
+  expect(post).toHaveBeenCalledWith('/launch',{intent:'intent://zoom.us/w/123456789?pwd=a%2Bb#Intent;scheme=https;action=android.intent.action.VIEW;package=us.zoom.videomeetings;end'},{timeout:25_000});
 });
 
 it.each([

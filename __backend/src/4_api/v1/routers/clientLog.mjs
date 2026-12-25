@@ -1,5 +1,6 @@
 import express from 'express';
 import { sendInternalError } from '#api/utils/internalError.mjs';
+import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 
 /** Most events one request may carry; a client batches, it does not stream. */
 export const MAX_EVENTS = 200;
@@ -7,6 +8,16 @@ export const MAX_EVENTS = 200;
 export const MAX_BYTES = 128 * 1024;
 const SOURCE = /^[a-z][a-z0-9-]{0,31}$/;
 const DEVICE = /^[A-Za-z0-9:._-]{1,80}$/;
+
+/**
+ * The household device a request says it is, with the token it shows for it. A
+ * background service's key (`dlsc1~`) is checked before the request gets here.
+ */
+export function deviceClaim(req) {
+  const token = /^Bearer (\S+)$/i.exec(req.get('Authorization') ?? '')?.[1];
+  const id = /^fleet:([A-Za-z0-9][\w.-]{0,63})$/.exec(req.get('X-Dayside-Device') ?? '')?.[1];
+  return token && id && !token.startsWith('dlsc1~') ? { id, token } : null;
+}
 
 /**
  * /api/v1/client-log — client log events over plain HTTP, for clients with no
@@ -24,15 +35,22 @@ const DEVICE = /^[A-Za-z0-9:._-]{1,80}$/;
  * Each kept event's context.source is the body's `source` (default "android";
  * a lowercase slug), stamped here: ingestion would otherwise call it
  * "frontend". context.app, component, deviceId and the rest pass through. The
- * X-Dayside-Device header, when present, becomes context.device. No auth
- * beyond the other device routes (LAN/VPN reach). See
+ * X-Dayside-Device header, when present, becomes context.device. A device that
+ * shows its own token has it checked here: 401 when it is wrong, 403
+ * `device_lost` when the household marked it lost. See
  * __docs/reference/core/configuration.md (Client log over HTTP).
  */
-export function createClientLogRouter({ ingest, logger = console } = {}) {
+export function createClientLogRouter({ ingest, checkDeviceToken = null, logger = console } = {}) {
   if (typeof ingest !== 'function') throw new Error('createClientLogRouter: ingest is required');
   const router = express.Router();
 
   router.post('/', (req, res) => {
+    const claim = checkDeviceToken && deviceClaim(req);
+    if (claim) {
+      const verdict = checkDeviceToken(claim.id, claim.token);
+      if (verdict === 'device_lost') return res.status(403).json({ code: 'device_lost' });
+      if (verdict !== true) return res.sendStatus(401);
+    }
     const declared = Number.parseInt(req.get('content-length') ?? '', 10);
     const body = req.body;
     const size = Number.isFinite(declared) ? declared : Buffer.byteLength(JSON.stringify(body ?? null));
@@ -72,6 +90,7 @@ export function createClientLogRouter({ ingest, logger = console } = {}) {
     return res.status(202).json({ accepted, dropped });
   });
 
+  if (checkDeviceToken) recordEmbeddedAuthority(router, 'client-log', ['post /']);
   return router;
 }
 

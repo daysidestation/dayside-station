@@ -2,9 +2,9 @@
 export async function createSchoolWeeklyMeasures(dependencies,{MeasureRegistry,createFitnessRingsProvider}) {
   const { createMeasuresRouter } = await import("../api/measures.mjs");
   const { GetWeeklyMeasures } = await import("../application/measures/GetWeeklyMeasures.mjs");
-  const {configService,householdId,fitnessServices,schoolLearnerDirectory,rootLogger,studyDayFor,isInWindow} = dependencies;
+  const {configService,householdId,fitnessServices,schoolLearnerDirectory,rootLogger,studyDayFor,isInWindow,clock = () => new Date()} = dependencies;
   const measuresTimezone = configService.getHouseholdTimezone?.(householdId) || 'UTC';
-  const fitnessRings = createFitnessRingsProvider({ studyDayFor,isInWindow,
+  const fitnessRings = createFitnessRingsProvider({ studyDayFor,isInWindow,now: () => clock().getTime(),
     timezone: measuresTimezone,
     sessions: {
       // The provider asks in study days; SessionService speaks the same
@@ -20,6 +20,7 @@ export async function createSchoolWeeklyMeasures(dependencies,{MeasureRegistry,c
     registry: measureRegistry,
     learners: async () => schoolLearnerDirectory.listLearners(),
     timezone: measuresTimezone,
+    clock,
     logger: rootLogger.child({ module: 'measures' }),
   });
   const router = createMeasuresRouter({

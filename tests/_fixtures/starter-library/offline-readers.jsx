@@ -15,6 +15,9 @@ import InstalledScore from '../../../__app_modules/learning/piano/browser/PianoK
 import { SchoolSurfaceProvider } from '../../../__app_modules/learning/school/browser/portal/SchoolSurface.jsx';
 import { SchoolProfileProvider } from '../../../__app_modules/learning/school/browser/identity/SchoolProfileContext.jsx';
 import LearningContentReader from '../../../__app_modules/learning/school/browser/catalog/LearningContentReader.jsx';
+import { TVMenu } from '../../../__app_modules/media/media/browser/menu/Menu.jsx';
+import { ShowView } from '../../../__app_modules/media/media/browser/menu/ShowView.jsx';
+import { SeasonView } from '../../../__app_modules/media/media/browser/menu/SeasonView.jsx';
 import ArtMode from '../../../frontend/src/composition/screens/widgets/ArtMode.jsx';
 
 const piano = {
@@ -41,6 +44,14 @@ function Piano({ children }) {
   </ActivePianoProvider>;
 }
 
+// The shelves where a household meets the posters before it opens a title.
+const everything = { contentId: 'starter:' };
+function Shelf({ name }) {
+  if (name === 'show') return <ShowView contentId="starter:tv/series" depth={0} />;
+  if (name === 'season') return <SeasonView contentId="starter:tv/s01" depth={0} />;
+  return <TVMenu list={everything} depth={0} />;
+}
+
 // Select the production reader for the item installed at this station.
 function Activity({ category, itemId, lesson }) {
   if (category === 'fitness') return <Routes><Route path="/fitness/*" element={<FitnessApp />} /></Routes>;
@@ -54,8 +65,15 @@ function Activity({ category, itemId, lesson }) {
 }
 
 async function mount() {
-  const category = new URLSearchParams(location.search).get('activity');
-  const result = await fetch('/installed/' + encodeURIComponent(category));
+  const query = new URLSearchParams(location.search);
+  const category = query.get('activity');
+  if (query.has('shelf')) {
+    createRoot(document.getElementById('root')).render(
+      <div style={{ height: '100vh', position: 'relative' }}><Shelf name={query.get('shelf')} /></div>);
+    return;
+  }
+  const item = query.get('item');
+  const result = await fetch('/installed/' + encodeURIComponent(category) + (item ? '?item=' + encodeURIComponent(item) : ''));
   if (!result.ok) throw new Error('Missing verified selection');
   const selected = await result.json();
   createRoot(document.getElementById('root')).render(

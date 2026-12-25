@@ -13,7 +13,7 @@ export default function PartyGamesResults({ seats = [], result = null, competiti
   const winners = explicitWinnerIds.length
     ? seats.filter((seat) => explicitWinnerIds.includes(String(seat.id)))
     : highScore != null ? ranked.filter((seat) => scoreMap[seat.id] === highScore) : [];
-  const title = winners.length > 1 ? 'It’s a tie' : winners.length === 1 ? `${winners[0].name} wins` : 'Game complete';
+  const title = winners.length > 1 ? 'It’s a tie' : winners.length === 1 ? `Winner: ${winners[0].name}` : 'Game complete';
   return (
     <div className={`party-games-results${casual ? " party-games-results--casual" : ""}`} data-testid="results">
       <OutcomeReveal tone="success" eyebrow="Final result" title={title}>

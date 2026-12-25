@@ -19,9 +19,10 @@ const INSTRUMENTS = 'instruments';
 const APPROVALS = 'approvals';
 
 export class MoneyService {
-  #ledger; #facts; #printer; #people; #events; #logger; #newId; #market;
+  #ledger; #facts; #printer; #people; #events; #logger; #newId; #market; #chores;
 
-  constructor({ ledger, market, facts, printer = null, people = null, events = null, logger = null, newId = null }) {
+  constructor({ ledger, market, facts, printer = null, people = null, events = null, logger = null, newId = null, chores = null }) {
+    this.#chores = chores;
     this.#ledger = ledger; this.#market = market; this.#facts = facts; this.#printer = printer; this.#people = people;
     this.#events = events; this.#logger = logger;
     this.#newId = newId || ((p) => `${p}_${Math.random().toString(36).slice(2, 10)}`);
@@ -120,6 +121,7 @@ export class MoneyService {
 
   /** A parent approves or declines a held item (transfer / cash-out). */
   async decideApproval(id, { approve, parent, note = null }) {
+    if (this.#chores && this.#store().readState(APPROVALS)[id]?.kind === 'chore') return this.#chores.decide(id, { approve, parent, note });
     let a = null;
     await this.#store().updateState(APPROVALS, (s) => {
       if (s[id]?.state === 'pending') { a = s[id]; s[id] = { ...a, state: 'deciding' }; }

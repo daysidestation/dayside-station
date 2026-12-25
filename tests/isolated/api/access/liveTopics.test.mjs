@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { LIVE_SENDS, LIVE_SOURCES, LIVE_TOPICS, liveSendRefusal, liveTopic, liveTopicRefusal } from '#apps/auth/liveTopics.mjs';
 import { SHARED_SCREEN_AREAS, sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
+import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
 import { socketJudge } from '#composition/access/accessWarningMode.mjs';
 
 const screen = (id, ...areas) => ({ screen: { id, areas } });
@@ -60,6 +61,14 @@ it('has a row for every topic the code sends or listens to by name', () => {
   expect([...missing].join("\n")).toBe("");
 });
 
+it('has a row for every relay, by the name its firmware sends', () => {
+  const files = execFileSync('git', ['ls-files', '-z', '--', '__app_modules', '__platforms/esp32'], { encoding: 'utf8', maxBuffer: 1e8 })
+    .split('\0').filter(file => /\/esp32\/.*\.(h|cpp|ino)$/.test(file) && !/\/tests?\//.test(file));
+  const names = new Set(files.flatMap(file => [...readFileSync(file, 'utf8').matchAll(/(?:\["source"\]\s*=|RELAY_SOURCE\s*=?)\s*"([\w-]+)"/g)].map(([, name]) => name)));
+  expect(names.size).toBeGreaterThan(4);
+  expect([...names].filter(name => !LIVE_SOURCES[name])).toEqual([]);
+});
+
 it('lets a screen send only about itself, and act only where it may', () => {
   const gym = { screen: { id: 'gym', areas: ['fitness', 'media'], acts: ['fitness'] } };
   const yes = [{ topic: 'device-state', deviceId: 'gym' }, { topic: 'homeline:gym' }, { topic: 'logging' }, { topic: 'bt.scan.request' },
@@ -82,6 +91,37 @@ it('takes a sensor reading only from a sensor program, whoever else asks', () =>
   for (const message of [null, {}, { topic: 'constructor' }, { topic: 5 }]) expect(liveSendRefusal(message, member('owner'))).toBe('no_permission_for_topic');
   const words = new Set([...SHARED_SCREEN_AREAS, 'every', 'own', 'parent', 'service', 'connection']);
   for (const by of [...Object.values(LIVE_SENDS), ...Object.values(LIVE_SOURCES)]) expect(by.every(word => words.has(word))).toBe(true);
+});
+
+it('a sensor program sends and hears what its list names, and nothing else', async () => {
+  const service = BACKGROUND_SERVICES['garage-sensors'].live;
+  for (const { live } of Object.values(BACKGROUND_SERVICES)) {
+    for (const name of live.hears) expect(LIVE_TOPICS[name], name).toBeTruthy();
+    for (const name of live.sends) expect(LIVE_SENDS[name] ?? LIVE_SOURCES[name], name).toBeTruthy();
+  }
+  for (const message of [{ topic: 'fitness', source: 'fitness' }, { topic: 'biometric.scan' }, { topic: 'logging' }]) expect(liveSendRefusal(message, { service })).toBeNull();
+  for (const message of [{ source: 'omr-relay' }, { topic: 'media:command' }, { topic: 'kiosk.launch' }]) expect(liveSendRefusal(message, { service })).toBe('not_on_the_service_list');
+  expect(liveSendRefusal({ topic: 'made.up' }, { service })).toBe('no_permission_for_topic');
+  expect(liveTopicRefusal('fitness.unlock.request', { service })).toBeNull();
+  for (const topic of ['fitness', 'approvals', '*', 'doorbell']) expect(liveTopicRefusal(topic, { service }), topic).toBe('not_on_the_service_list');
+
+  // Every request the garage program asks for, read from its own code.
+  const code = readFileSync('__app_modules/wellness/fitness/services/fitness-controller/src/server.mjs', 'utf8');
+  const asked = /for \(const topic of \[([^\]]+)\]\)/.exec(code)[1].match(/[\w.]+/g);
+  expect([...service.hears].sort()).toEqual(asked.sort());
+  for (const [, name] of code.matchAll(/sendBus\('([\w.]+)'/g)) expect(service.sends, name).toContain(name);
+
+  const record = vi.fn();
+  const judge = socketJudge({ warnings: { record }, signedIn: () => null, runtime: { primary: 'home' },
+    serviceFor: async ({ headers }) => headers.authorization === 'Bearer good' ? { id: 'garage-sensors', calls: [] } : null });
+  await judge.connected('g', { headers: { authorization: 'Bearer good' } });
+  await judge.sent('g', { topic: 'fitness', source: 'fitness' });
+  await judge.sent('g', { topic: 'media:command' });
+  expect(record.mock.calls.map(([row]) => [row.effect, row.route, row.device, row.reason])).toEqual([['allow', undefined, undefined, undefined],
+    ['allow', undefined, undefined, undefined], ['refuse', 'WS send other', 'garage-sensors', 'not_on_the_service_list']]);
+  record.mockClear();
+  await judge.connected('x', { headers: { authorization: 'Bearer revoked' } });
+  expect(record.mock.calls[0][0]).toMatchObject({ effect: 'refuse', caller: 'nobody signed in' });
 });
 
 it('judges each connection as the screen or person that opened it', async () => {

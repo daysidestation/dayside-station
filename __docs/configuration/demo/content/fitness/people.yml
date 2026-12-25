@@ -22,7 +22,7 @@ mainRider:
     - Day 79 of B80X. The bee is not impressed.
 
 secondRider:
-  user: robin-hood
+  user: robin
   heartRate: { resting: 74, from: 138, to: 166 }
   heartSensor: '90002'
   bike: greenwood_bike

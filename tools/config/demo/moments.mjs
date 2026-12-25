@@ -8,11 +8,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { reduceSession } from '../../../__app_modules/learning/school/server/domain/sessions/sessionEvents.mjs';
+import { choreRef } from '../../../__app_modules/money/economy/server/domain/market/chores.mjs';
 import { practiceKeyOfScore } from '../../../__app_modules/learning/piano/portable/music/practiceKey.mjs';
 import { readContent } from './content.mjs';
 import { PEOPLE } from './household/people.mjs';
 import { shiftDate } from './random.mjs';
-import { COURSES } from './school-courses.mjs';
+import { COURSES, onScreen } from './school-courses.mjs';
 import { readYaml } from './retakeFolder.mjs';
 
 const listOf = (folder) => (fs.existsSync(folder) ? fs.readdirSync(folder, { recursive: true }).map((name) => path.join(folder, name)).filter((file) => file.endsWith('.yml')) : []);
@@ -56,6 +57,20 @@ function quiz({ dataDir }) {
   };
 }
 
+/** Mickey has a lesson to print today. Which one, and so its code, depends on the weekday. */
+function worksheet({ dataDir, today }) {
+  const { learners } = readContent('school/people');
+  const { id, person } = learners.find((learner) => learner.unreadableAnswer);
+  const { codes } = readContent('school/codes').find(({ learner }) => learner === id);
+  const sessions = listOf(path.join(dataDir, 'household/school/records/sessions')).map((file) => reduceSession(readYaml(file).events)).filter((session) => session.learnerId === person);
+  const free = COURSES.filter((course) => {
+    const mine = sessions.filter(({ unitId }) => course.lessons.some((lesson) => lesson.unitId === unitId));
+    return !onScreen(course) && mine.length && !mine.some((session) => session.studyDay === today || !session.outcome);
+  });
+  const code = codes[free[0]?.subject];
+  return { facts: { toPrint: free.length }, ready: Boolean(code), hint: `The code is ${code}.`, otherwise: 'Mickey has no worksheet to print today.' };
+}
+
 function episode({ dataDir, mediaDir }) {
   const episodes = readContent('media/episodes');
   const memory = path.join(dataDir, 'household/media/memory/files.yml');
@@ -69,15 +84,20 @@ function episode({ dataDir, mediaDir }) {
   return { facts, ready: same(facts, ['finished', 'paused', 'new']), otherwise: 'Slow Seasons could not be made, so there is nothing to go on with.' };
 }
 
-function jobs({ dataDir }) {
-  const file = path.join(dataDir, 'household/agendas/saturday-jobs.yml');
-  const agenda = fs.existsSync(file) ? readYaml(file) : null;
-  const facts = { status: agenda?.status, jobs: agenda?.sections[0].items, bank: fs.existsSync(path.join(dataDir, 'household/apps/economy/market/balances.yml')) };
-  return { facts, ready: facts.status === 'active' && facts.jobs.includes('kitchen') && facts.bank, otherwise: 'The Saturday jobs or the bank could not be made.' };
+/** Robin's daily job is still to do, and one job of somebody else already waits. */
+function jobs({ dataDir, today }) {
+  const read = (relative) => { const file = path.join(dataDir, 'household', relative); return fs.existsSync(file) ? readYaml(file) : null; };
+  const chore = read('economy/config.yml')?.market.chores?.find(({ id, days }) => id === 'wash-pots' && !days);
+  const records = Object.values(read('apps/economy/market/state/approvals.yml') ?? {});
+  const facts = {
+    job: chore?.title, state: records.find(({ id }) => id === choreRef('wash-pots', PEOPLE.giver, today))?.state ?? 'to-do',
+    waiting: records.filter(({ state }) => state === 'pending').map(({ title }) => title),
+  };
+  return { facts, ready: Boolean(facts.job) && facts.state === 'to-do' && facts.waiting.length === 1, otherwise: 'Today\'s jobs could not be made.' };
 }
 
 const nothingToCheck = () => ({ facts: {}, ready: true });
-const STARTS = { 'new-household': nothingToCheck, established: nothingToCheck, ride, piano, quiz, episode, jobs };
+const STARTS = { 'new-household': nothingToCheck, established: nothingToCheck, ride, piano, quiz, worksheet, episode, jobs };
 
 /** Every moment, checked for mistakes in the file. */
 export function readMoments(moments = readContent('moments')) {

@@ -78,13 +78,14 @@ afterAll(() => home?.dispose());
 describe('Admin on the demo household', () => {
   it('lists the seven people, each with a profile to open', async () => {
     const { members } = await get('/household');
-    expect(members.map((member) => member.username).sort()).toEqual(['dorothy', 'mickey', 'olive', 'popeye', 'robin-hood', 'sherlock', 'winnie']);
+    expect(members.map((member) => member.username).sort()).toEqual(['dorothy', 'mickey', 'olive', 'popeye', 'robin', 'sherlock', 'winnie']);
     for (const { username } of members) await get(`/household/members/${username}`);
   });
 
   it('lists devices, app setup and connectable services', async () => {
     const { devices } = await get('/household/devices');
     expect(devices.length).toBeGreaterThan(0);
+    expect(devices.map((device) => device.name)).toEqual(['Living-room TV', "Olive's phone", "Popeye's phone", 'Front door', 'Harbor']);
     for (const { id } of devices) await get(`/household/devices/${id}`);
     expect((await get('/setup')).apps.length).toBeGreaterThan(3);
     expect((await get('/integrations')).integrations.map((item) => item.provider)).toEqual(expect.arrayContaining(['immich', 'plex']));
@@ -138,7 +139,7 @@ describe('Admin on the demo household', () => {
   it('lists the household menus, watchlists and programs, and opens each one', async () => {
     for (const type of ['menus', 'watchlists', 'programs']) {
       const { lists } = await get(`/content/lists/${type}`);
-      expect(lists.length, type).toBeGreaterThan(0);
+      expect(lists.length, type).toBeGreaterThan(3);
       for (const { name } of lists) await get(`/content/lists/${type}/${name}`);
     }
   });
@@ -150,9 +151,13 @@ describe('Admin on the demo household', () => {
   });
 
   it('has each app settings page\'s file, or a plain 404 that the page words as not set up', async () => {
-    for (const file of ['fitness/config', 'finance/config', 'gratitude/config', 'harvest/config', 'media/text-editions']) {
+    for (const file of ['fitness/config', 'finance/config', 'gratitude/config', 'harvest/config']) {
       expect([200, 404], file).toContain((await request(app).get(`/config/files/household/${file}.yml`)).status);
     }
+  });
+
+  it('opens Text editions with nothing chosen', async () => {
+    expect((await get('/config/files/household/media/text-editions.yml')).parsed).toEqual({});
   });
 
   it('shows the notification hours, the cooldowns and what was sent or held back', async () => {

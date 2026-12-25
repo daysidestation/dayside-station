@@ -16,6 +16,7 @@ export const SETTINGS_AREAS = Object.freeze({
   rates: ['price_sources'],
   store: ['products', 'offers'],
   rules: ['policies', 'gates'],
+  chores: ['chores'],
   'game-time': ['metered', 'multiplayer', 'arcade', 'entitlement'],
   'money-movement': ['transfers', 'pools', 'cash_in', 'cash_out', 'reserve', 'certificate', 'redemption'],
   savings: ['deposit_offers', 'assets', 'investing'],

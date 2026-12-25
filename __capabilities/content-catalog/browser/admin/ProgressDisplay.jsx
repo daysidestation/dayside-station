@@ -7,16 +7,18 @@ import { IconCheck } from '@tabler/icons-react';
  *
  * Props:
  * - item: The list item object with optional progress (0-100) and watched (boolean) fields
+ * - saved: The household's saved place (0-100), shown when the list states no progress of its own
  *
  * Display Logic:
  * 1. If watched: true - Show green checkmark icon
  * 2. Else if progress > 0 - Show progress bar with percentage
  * 3. Else - Show nothing (empty cell)
  */
-function ProgressDisplay({ item }) {
+function ProgressDisplay({ item, saved = null }) {
   if (!item) return null;
 
-  const { watched, progress } = item;
+  const { watched } = item;
+  const progress = item.progress || saved;
 
   // If watched, show green checkmark
   if (watched === true) {

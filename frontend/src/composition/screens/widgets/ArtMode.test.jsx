@@ -47,6 +47,16 @@ const diptych = () => ({
 describe('ArtMode', () => {
   beforeEach(() => { DaysideAPI.mockReset(); });
 
+  it.each(['curtain', 'crossfade'])('hides a frame picture the station does not have (%s)', async (transition) => {
+    DaysideAPI.mockResolvedValue(single());
+    const { getByTestId } = render(<ArtMode transition={transition} />);
+    await shown(getByTestId);
+    expect(getByTestId('artmode-frame').style.visibility).toBe('');
+    fireEvent.error(getByTestId('artmode-frame'));
+    expect(getByTestId('artmode-frame').style.visibility).toBe('hidden');
+    expect(getByTestId('artmode-image')).toBeTruthy();
+  });
+
   it('single: one window, one placard, frame, matte vars', async () => {
     DaysideAPI.mockResolvedValue(single());
     const { getByTestId, queryByTestId } = render(<ArtMode />);

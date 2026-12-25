@@ -137,7 +137,7 @@ export default function BankApp({ config = {}, roster = [], deviceId = null, ini
   else if (screen === 'save') body = <Save {...common} />;
   else if (screen === 'invest') body = <Invest {...common} />;
   else if (screen === 'cashout') body = <CashOut {...common} />;
-  else body = <Home bank={bank} onGo={go} screenLabel={screenLabel} confirm={confirm} canRemote={screens.length > 0} />;
+  else body = <Home bank={bank} onGo={go} screenLabel={screenLabel} confirm={confirm} canRemote={screens.length > 0} onChanged={refresh} />;
 
   const onHome = !!bank && screen === 'home' && !(error && !bank);
   const pausedScreen = !!bank?.paused && !!PAUSED_PICTURES[screen];

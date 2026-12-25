@@ -6,7 +6,7 @@ A complete household of fictional people, so Dayside Station can be shown, teste
 |---|---|---|---|---|
 | `olive` | Olive Oyl | Runs the household; the administrator. Teaches, plans, pays the bills. | owner | primary |
 | `popeye` | Popeye | Rides the bike; one ride short of the weekly goal. Eats his spinach. | adult | primary |
-| `robin-hood` | Robin Hood | 13: the main School learner; archery, workouts, and gives his coins away. | child | primary |
+| `robin` | Robin | 13: the main School learner; archery, workouts, and gives his coins away. | child | primary |
 | `mickey` | Mickey Mouse | 10: whistles, plays piano and games, and saves his coins. | child | primary |
 | `winnie` | Winnie the Pooh | 4: preschool apps, humming, and a great deal of honey. | child | primary |
 | `sherlock` | Sherlock Holmes | A guest: chess, puzzles, and very thorough notes. | adult | family |
@@ -25,7 +25,7 @@ Ages are set relative to 2026 so every feature has someone to use it.
 | `PUBLIC_HOST` | `system/config/domains.yml`, `household/hardware/devices.yml` | `dayside.example.com` (the name people open in a browser) |
 | `LAN_HOST` | `system/config/domains.yml` | `192.0.2.20:3111` (host and port on the LAN; use your server's own address) |
 
-Also included: a kitchen display at `/screen/kitchen` (`household/screens/kitchen.yml`) built only from widgets that need no outside service, an empty device list, a job list with one job that is off and stays inside the station (`system/config/jobs.yml`; most jobs reach an outside service, so the demo runs none), and the player config (`household/player/config.yml`: automatic quality step-down and the playback context, see [Playback quality](../../reference/player/playback-quality.md#playback-context)), and the Library page (`household/media/config.yml` with `household/media/library.yml`: shelves of the household's libraries grouped by use, see [Library](../../reference/media/library.md)).
+Also included: a kitchen display at `/screen/kitchen` (`household/screens/kitchen.yml`) built only from widgets that need no outside service, a device list with the parents' phones, two stand-in cameras and the living room TV, which is any browser with `/screen/living-room` open (no tablet or speaker), a job list with one job that is off and stays inside the station (`system/config/jobs.yml`; most jobs reach an outside service, so the demo runs none), and the player config (`household/player/config.yml`: automatic quality step-down and the playback context, see [Playback quality](../../reference/player/playback-quality.md#playback-context)), and the Library page (`household/media/config.yml` with `household/media/library.yml`: shelves of the household's libraries grouped by use, see [Library](../../reference/media/library.md)).
 
 ## Render it
 
@@ -51,6 +51,9 @@ The easiest way to run it is the demo image, which renders the household on firs
 - The normal server image does not contain the generator.
 - What people wrote, own, plan and like is data: readable files in [content](content). Their dates count from the day the demo runs, such as `2 days ago` or `in 3 days`. The scripts only turn those into real dates and add what has to be worked out, such as heart rates and balances.
 - Coins for the current UTC day are added only at start-up. After that they arrive once the day is over, so the generator never writes the coin file the server is using.
+- Coins are live: the running app pays for a finished workout, School work and an approved job. Before the server starts, the generator pays for all the work it made up, with the app's own rules and payment names ([earned.mjs](../../../tools/config/demo/household/earned.mjs)), so the app finds it paid. Work the generator adds while the server runs is paid by the app, once.
+- Robin, Mickey and Winnie have jobs ([store.yml](content/household/store.yml)). At each start the past ones are paid, one waits for a grown-up and today's others are still to do. While the server runs, jobs belong to the visitors.
+- What they buy, give, save and invest is planned by weekday in [coins.yml](content/household/coins.yml) and goes through the app's own shop, bank and ledger. The companies in [store.yml](content/household/store.yml) are made up, and their prices move by weekday without the internet.
 - Most activity follows a four-week script that repeats ([script.mjs](../../../tools/config/demo/script.mjs)), so a date always shows the same events. Stories that must be current, such as a returned worksheet, are placed a number of days before today.
 - Today fills in as the day goes on. Entries that people add while trying the demo are kept.
 
@@ -68,7 +71,7 @@ Then start the container and sign in as `olive` after setting a password for tha
 
 To film or show something more than once, start from a named moment. Each time, the demo gets a whole new household at the same point of the same story, dated from now.
 
-In the demo's Admin, open **Director** (`/admin/director`), choose a moment and press Start. The page follows the start through the restart, then shows what to do next and an Open button. Only a household administrator can use it, and only the demo household has it. Starting is off while a recording take is open. Where recording is set up, the same page [runs the take](../../../__app_modules/wellness/recording/docs/display.md#running-a-take-from-admin).
+In the demo's Admin, open **Director** (`/admin/director`), choose a moment and press Start. The page follows the start through the restart, then shows what to do next and an Open button. Only a household administrator can use it, and only the demo household has it. A real household can have a link to it: write the demo's address in `data/household/demo-station/config.yml` as `url: https://demo.example.com`. Its Admin then lists Director too, with a button that opens the demo's own. The two stations stay strangers: the person signs in at the demo, and neither station calls the other. Starting is off while a recording take is open. Where recording is set up, the same page [runs the take](../../../__app_modules/wellness/recording/docs/display.md#running-a-take-from-admin).
 
 The same from a terminal:
 
@@ -105,13 +108,65 @@ The server writes the id into each page it serves, and the page sends it back wi
 
 An ordinary household has no id, and none of this applies to it. The same is true in development, where Vite serves the pages. The code is [demoFence.mjs](../../../__backend/src/0_system/http/demoFence.mjs) and [demoPage.mjs](../../../__backend/src/0_system/http/demoPage.mjs).
 
+## Trying the devices
+
+Open any app and press **Devices** at the right edge of the page, or open **Devices** in the demo's Admin (`/admin/virtual-devices`). Every device the house owns is there: heart rate straps, bikes and their buttons, the punching bag, the step, the skipping rope, scanners, cards, fingers, the kitchen scale, the piano, the printers, the answer card reader, the TV and the cameras. What it does reaches the app the way the real device's messages do. Sign in as `olive` to use it.
+
+- **Everybody shares them.** The top of the panel shows what is running and who started it. Anybody can press **Stop everything**, and whatever is held ends by itself after 15 minutes.
+- **Break one:** choose Disconnected, Low battery or Stuck on its last reading beside its name.
+- **Scan something to play:** open `/screen/living-room` in another tab first, then scan Kitchen Waltz or Rain on the Roof. It starts there after a few seconds.
+- **Scan a food** with Olive's or Popeye's scanner, and it is in that parent's Health for today.
+- **Play the piano:** open a Piano page, then touch the keys or play a tune. It sounds in the browser that shows the piano, once you have touched that page. A MIDI keyboard plugged into your own computer works as well.
+
+- **Print and read back:** print a worksheet in School, open it under Paper printer, then feed its answer card to the reader: all right, one wrong or blank. Choose Out of paper or Offline beside a printer, and the app says that nothing came out.
+- **Steer the TV:** with `/screen/living-room` open and something playing, skip ahead, pause it, or play the last seconds to see it finish.
+- **Ring the bell:** the front door shows in a corner of `/screen/living-room` for a few seconds. Whoever rang stands at the door in that picture until it goes. Somebody who comes, a cat or a car is in the picture and named by a badge, there and on the camera at `/home`, under Cameras.
+
+What the devices are and how to add one is in [Virtual devices](../../reference/devices/virtual-devices.md).
+
+## Filming a scene
+
+Admin, Demo, Director lists **scenes** above the moments. Press **Set the scene**: the demo starts at the scene's moment and the pages for everybody in it open in windows of their own. When it says Ready, press **Begin**. Each step says what the people do now and waits for **Next**, for up to an hour. The windows of a scene have no **Devices** button, so that it is in no picture. **Again from the top** puts everything back.
+
+| Scene | Begins at |
+|---|---|
+| Saturday morning jobs and pay | Saturday jobs |
+| Robin's piano practice | An ordinary day |
+| A family workout with a race | An ordinary day |
+| Mickey's worksheet, printed, marked and paid | A worksheet to do |
+| Olive's kitchen: scan, weigh, see it in Health | An ordinary day |
+| The bell in the middle of a film | The episode paused half way (needs ffmpeg) |
+
+A page for somebody else's tablet can be opened there instead: its address is under the scene. The scenes are written in [virtual-devices.example.yml](data/household/hardware/virtual-devices.example.yml).
+
+### Rehearse before a shoot
+
+```bash
+DEMO_PASSWORD=… node tools/config/rehearse-demo.mjs --url https://demo.example.com
+```
+
+This plays every scene in a browser with the Director's own buttons, while [actors](../../../tools/config/rehearse-demo-actors.mjs) do what the steps tell people to do. It checks what each scene promises, then sets the scene again and checks that every number is as it was. It takes about half an hour. Everything people added to the demo is lost, as with any start.
+
+- It runs from a checkout with its packages installed (`npm ci`, `npx playwright install chromium`), and refuses any address that is not a demo. The password is that of `olive`.
+- `--scene olives-kitchen` plays one scene. `--out folder` says where the report goes; otherwise it is a new folder among the temporary files.
+- The folder holds `report.md`, `report.json` and a picture of every window at every step. The exit code is 1 when anything failed. A scene that cannot be played is a failure.
+- When only numbers differ, a scene is played a second time, because the demo's own day goes on meanwhile. The report says so.
+- A new scene, or a new step in one, needs its actor too. A test compares the two.
+
+## Trying Fitness
+
+- **A live workout:** open `/fitness/users`, press **Devices** and play **Popeye and Robin race**.
+- **Skyline Glider** (`/fitness/module/skyline_glider`): tap a rider and Start in the game, then set The Spinach Cycle to 80 in the Devices panel and press Pedal. Faster climbs, slower sinks. Robin, Mickey and Winnie have to finish their schoolwork first; Popeye, Olive and Dorothy can always fly.
+- **Vibration monitor** (`/fitness/module/vibration_monitor`): hit The Sailor's Bag from the Devices panel, once or in rounds.
+- **Camera** (`/fitness/module/camera_view`) shows your own camera, if you allow it.
+
 ## Trying School
 
 Open `/app/school`. It asks for a code, which a learner normally reads off a printed agenda. These codes always work, and each opens whatever that learner has next in the subject:
 
-| Subject | Robin Hood | Mickey Mouse | What opens |
+| Subject | Robin | Mickey Mouse | What opens |
 |---|---|---|---|
-| French | `100004` | `200004` | A five-question quiz on the screen. Robin Hood's was sent back for another try |
+| French | `100004` | `200004` | A five-question quiz on the screen. Robin's was sent back for another try |
 | Shakespeare | `100003` | | A five-question quiz on the screen |
 | Reading | `100005` | `200005` | The learner's books, to log pages |
 | Math | `100001` | `200001` | A worksheet to print |
@@ -119,11 +174,11 @@ Open `/app/school`. It asks for a code, which a learner normally reads off a pri
 
 - In a browser you can also click a subject circle next to a learner's name, without a code.
 - The codes are in a note to each learner, on the teacher's page and on that day's agenda.
-- Two of Robin Hood's quizzes were sent back, and wait for another try on every day. His last French quiz (`100004`) is answered again on the screen, all five questions. The other is a worksheet, `100001` or `100002` depending on the day: a fresh sheet is printed with the questions he missed, and handing it in takes a card reader.
+- Two of Robin's quizzes were sent back, and wait for another try on every day. His last French quiz (`100004`) is answered again on the screen, all five questions. The other is a worksheet, `100001` or `100002` depending on the day: a fresh sheet is printed with the questions he missed, and its card goes into the answer card reader under Devices.
 - Four correct answers out of five pass a quiz. Below that, **Try again** starts the lesson's next attempt.
 - A learner does one lesson a day in each subject, so after a pass the code says it is done until tomorrow.
 - A code can also find nothing to do: Mickey's math waits for a teacher to read one answer, and a finished subject says so.
-- No printer is attached. What is printed is kept, and can be opened under Admin, School, Virtual console.
+- What is printed is kept, and can be opened under Admin, Virtual devices, Paper printer. The latest worksheets of the made-up lessons are there from the start.
 - **My lessons** and **Admin, Lessons** hold lessons people write themselves: a parent's draft, two that students are preparing, and one waiting for review.
 
 The codes are written in [codes.yml](content/school/codes.yml) and the lessons in [lessons.yml](content/school/lessons.yml).

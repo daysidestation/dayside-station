@@ -1,6 +1,7 @@
 # The household's devices, and the addresses devices use to reach the server.
-# The demo household has no hardware: each parent's phone camera reads barcodes at /scan, and
-# the two cameras are stand-ins inside the same container that draw their pictures.
+# The demo household has no hardware: each parent's phone camera reads barcodes at /scan, the
+# two cameras are stand-ins inside the same container that draw their pictures, and the TV is
+# any browser with /screen/living-room open.
 # Rendered by the demo seeder: values in double braces come from its values file.
 
 # The address people and devices open in a browser (QR codes, casts, links).
@@ -10,7 +11,12 @@ daysideHost: https://{{PUBLIC_HOST}}
 daysideHostInternal: http://localhost:3111
 
 devices:
-  phone-scanner-1: { type: barcode-scanner, transport: phone, owner: olive, routes: [content, nutribot] }
-  phone-scanner-2: { type: barcode-scanner, transport: phone, owner: popeye, routes: [content, nutribot] }
-  front-door: { type: ip-camera, manufacturer: Demo, model: Drawn picture, host: 127.0.0.2 }
-  harbor: { type: ip-camera, manufacturer: Demo, model: Drawn picture, host: 127.0.0.3 }
+  living-room-tv:
+    name: Living-room TV
+    type: browser
+    screen_path: /screen/living-room
+    content_control: { provider: websocket, topic: 'screen:living-room-tv' }
+  phone-scanner-1: { name: "Olive's phone", type: barcode-scanner, transport: phone, owner: olive, routes: [content, nutribot] }
+  phone-scanner-2: { name: "Popeye's phone", type: barcode-scanner, transport: phone, owner: popeye, routes: [content, nutribot] }
+  front-door: { name: Front door, type: ip-camera, manufacturer: Demo, model: Drawn picture, host: 127.0.0.2 }
+  harbor: { name: Harbor, type: ip-camera, manufacturer: Demo, model: Drawn picture, host: 127.0.0.3 }
