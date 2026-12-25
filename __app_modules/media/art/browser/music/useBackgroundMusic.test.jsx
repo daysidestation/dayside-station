@@ -7,6 +7,12 @@ import { useBackgroundMusic } from "./useBackgroundMusic.js";
 
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn() }));
 
+const session = vi.hoisted(() => ({ getSound: null }));
+vi.mock("../../../../../__capabilities/playback/browser/sessions.mjs", async (original) => {
+  const real = await original();
+  return { ...real, useBackgroundSession: (el, track, opts) => { session.getSound = opts.getSound; return real.useBackgroundSession(el, track, opts); } };
+});
+
 // Minimal fake <audio>: records src/volume, tracks paused/currentTime/duration,
 // captures listeners, fire() dispatches.
 function makeFakeEl() {
@@ -56,6 +62,20 @@ describe('useBackgroundMusic', () => {
     const { result } = renderHook(() => useBackgroundMusic({ current: el }, { queue: 'q', eligibilityProfile: 'quiet' }));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(el.src).toBe(''); expect(el.paused).toBe(true); expect(result.current.track).toBeNull();
+  });
+
+  it('announces the song Next really goes to, across the end of a shuffled list too', async () => {
+    DaysideAPI.mockResolvedValue({ items: [1, 2, 3, 4].map((n) => ({ id: `plex:${n}`, title: `Song ${n}`, mediaUrl: `${n}.mp3` })) });
+    const el = makeFakeEl();
+    const { result } = renderHook(() => useBackgroundMusic({ current: el }, { queue: 'q', shuffle: true }, { movable: true }));
+    await waitFor(() => expect(result.current.track).not.toBeNull());
+    for (let i = 0; i < 40; i += 1) {
+      const ids = session.getSound().upcoming.map((song) => song.contentId);
+      expect(ids[0]).toBe(result.current.track.id);
+      expect(new Set(ids).size).toBe(4);
+      act(() => result.current.next());
+      expect(result.current.track.id).toBe(ids[1]);
+    }
   });
 
   it('distinguishes recording changes even when the labels are identical', async () => {

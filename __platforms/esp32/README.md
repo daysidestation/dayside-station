@@ -5,9 +5,10 @@ Firmware for the boards that connect household hardware to Dayside Station. Read
 | Folder | Holds |
 | --- | --- |
 | `targets/<board>/` | One board's PlatformIO project, drivers, README and recovery tools |
+| `devices/_example.yml` | Template for a board's build file: what it is, and the steps to install and update it |
 | `boards/recipes.mjs` | What each board type offers (pins, serial ports, Bluetooth connections) and the exact library versions |
 | `capabilities/` | Code shared between boards |
-| `tools/` | Configuration generator and [replacement board steps](tools/README.md) |
+| `tools/` | Configuration generator, installer and [replacement board steps](tools/README.md) |
 
 The feature code belongs to its app or capability, in `<owner>/esp32/<module>/`. The target holds the hardware side.
 
@@ -54,7 +55,16 @@ All selected profiles must share one target. The adapter also refuses:
 
 `build` needs PlatformIO Core 6.1.19 from Homebrew and downloads its packages on first use. It keeps them in an ignored folder, `.superpowers/esp32-build`.
 
-The image contains no Wi-Fi password, token or pairing. It waits at startup until those are stored on the board. `build` never flashes. Follow [Building a replacement board](tools/README.md) for provisioning, then the target's README for that board. Each target's own PlatformIO project can generate a `config.h` that holds secrets. That file is ignored by Git. Keep it that way.
+The image contains no Wi-Fi password, token or pairing. It waits at startup until those are stored on the board. `build` never flashes.
+
+To build and install in one step, copy [`devices/_example.yml`](devices/_example.yml) to `$DAYSIDE_BASE_PATH/data/household/esp32/<id>.yml` and follow the steps at its top:
+
+```sh
+node __platforms/esp32/tools/install.mjs ID --devices "$DEVICES" --out "$OUT" --usb PORT   # first time
+node __platforms/esp32/tools/install.mjs ID --devices "$DEVICES" --out "$OUT" --wifi       # later versions
+```
+
+The USB install checks the board's MAC, then writes the program and the private values. An update over Wi-Fi sends only the program, which holds no private value. The installer has been used on the e-paper panels. It stops and names the missing value on a board that needs one it cannot supply, such as a paired scanner. For those, follow [Building a replacement board](tools/README.md) for provisioning, then the target's README. Each target's own PlatformIO project can generate a `config.h` that holds secrets. That file is ignored by Git. Keep it that way.
 
 ## Add or change a board
 

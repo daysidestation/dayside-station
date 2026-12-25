@@ -29,6 +29,7 @@ __backend/node_modules
 !/__capabilities/*/linux/*/module.yml
 !/__app_modules/*/*/linux/*/module.yml
 !/__platforms/android/devices/_example.yml
+!/__platforms/esp32/devices/_example.yml
 !/__platforms/android/tools/legacy-permissions.yml
 # SchoolCalc GUI source assets are required to reproduce its native build.
 !/__app_modules/learning/school/services/ti86-app/gui/icons.yml

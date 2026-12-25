@@ -109,11 +109,11 @@ static String urlAction(const char* a) { return urlBase() + "/action/" + a; }
 static String urlPanelResolved() { return g_imagePath[0] ? (urlHost() + g_imagePath) : urlPanel(); }
 
 // Every request goes to our own server, which knows the panels by their service key
-// (__docs/reference/iam/background-services.md). DS_KEY is absent until one is issued.
+// (__docs/reference/iam/background-services.md). The key is absent until one is issued.
 static bool openStation(HTTPClient& http, WiFiClient& c, const String& url) {
   if (!http.begin(c, url)) return false;
-#ifdef DS_KEY
-  http.addHeader("Authorization", "Bearer " DS_KEY);
+#ifdef DS_KEY_ENABLED
+  if (DS_KEY[0]) http.addHeader("Authorization", String("Bearer ") + DS_KEY);
 #endif
   return true;
 }

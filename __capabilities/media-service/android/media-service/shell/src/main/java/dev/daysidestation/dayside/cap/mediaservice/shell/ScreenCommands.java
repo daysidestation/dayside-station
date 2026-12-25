@@ -310,6 +310,9 @@ final class ScreenCommands {
     /** Whether a command's reply says the screen took it (the backend answers 200 when the screen has acked it). */
     static boolean acked(JSONObject reply) { return reply != null && reply.optBoolean("ok", false) && reply.optInt("status", 0) == 200; }
 
+    /** On to the next song of a picture's own music, which has no queue entry to seek to. */
+    static JSONObject nextSong(String device) { return transport(device, "skipNext"); }
+
     private static JSONObject transport(String device, String action) {
         return with(base(device, "transport"), "action", action);
     }

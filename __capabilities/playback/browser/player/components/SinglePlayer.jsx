@@ -512,6 +512,8 @@ export function SinglePlayer(props = {}) {
       if (play?.resume !== undefined) {
         withCap.resume = play.resume;
       }
+      // The place came from a move: the start rules for a saved resume (useCommonMediaController) stand aside.
+      if (play?.handedOff) withCap.handedOff = true;
 
       // Who started this playback (a routine, another device), for the
       // play ledger — reported on play/log (media tech doc §2.4).

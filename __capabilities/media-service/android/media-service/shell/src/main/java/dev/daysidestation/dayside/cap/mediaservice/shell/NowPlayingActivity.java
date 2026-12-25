@@ -194,6 +194,7 @@ public class NowPlayingActivity extends Activity {
         remoteStatus = extras.getString(RemoteControlService.EXTRA_STATUS, "");
         remoteReach = extras.getString(RemoteControlService.EXTRA_REACH, "");
         remoteLocked = extras.getString(RemoteControlService.EXTRA_LOCKED, "");
+        remoteNextSong = extras.getBoolean(RemoteControlService.EXTRA_NEXT_SONG, false);
         remoteContext = ShowContext.decode(extras.getString(RemoteControlService.EXTRA_CONTEXT, ""));
         remoteRate = SpeedChip.decode(extras.getString(RemoteControlService.EXTRA_RATE, ""));
         remoteDisplay = DisplayReport.decode(extras.getString(RemoteControlService.EXTRA_DISPLAY, ""));
@@ -329,6 +330,8 @@ public class NowPlayingActivity extends Activity {
     private ShowContext remoteContext = ShowContext.NONE;
     /** The target's refused controls (RemoteControlService.EXTRA_LOCKED); "" for a screen. */
     private String remoteLocked = "";
+    /** The screen's picture has more songs of its own (RemoteControlService.EXTRA_NEXT_SONG). */
+    private boolean remoteNextSong;
     /** Over the stage while the screen has nothing to play: what to start there, or a way out. */
     private ScrollView startBox;
     private LinearLayout startList;
@@ -1600,6 +1603,7 @@ public class NowPlayingActivity extends Activity {
         remoteStatus = "";
         remoteReach = "";
         remoteLocked = "";
+        remoteNextSong = false;
         remoteDisplay = DisplayReport.decode("");
         remoteRate = SpeedChip.decode("");
         rememberedFor = "";
@@ -1667,6 +1671,8 @@ public class NowPlayingActivity extends Activity {
                     if (sc.controls != null) e.putString("controls:" + sc.id, sc.controls);
                     if (sc.mix != null) e.putString("mix:" + sc.id, sc.mix);
                     if (sc.caps != null) e.putString("caps:" + sc.id, sc.caps);
+                    // A screen asleep says nothing; what it last said still tells whether it can be moved to.
+                    if (sc.caps != null && !sc.caps.isEmpty()) e.putString("capsSaid:" + sc.id, sc.caps);
                 }
                 e.apply();
                 screensProblem = p;
@@ -2988,7 +2994,7 @@ public class NowPlayingActivity extends Activity {
         // Before the player connects, the first frame's entry says it (phone 375: a poem's first frame was music's).
         if (c == null || c.getMediaItemCount() == 0) return frame != null && frame.longForm(remote());
         long d = c.getDuration();
-        if (remote() && d == C.TIME_UNSET) return true;
+        if (remote() && d == C.TIME_UNSET) return !NodeItems.isComingSong(c.getCurrentMediaItem());
         // A video is never long-form audio: it is the third kind (see kind()). Home's text kind
         // decides before the list and length rule, as the session does (a hymn is music).
         MediaItem item = c.getCurrentMediaItem();
@@ -3043,13 +3049,14 @@ public class NowPlayingActivity extends Activity {
     private boolean canSkipNext() {
         MediaController c = controller;
         return c != null && c.getMediaItemCount() > 0
-                && (can(Player.COMMAND_SEEK_TO_NEXT) || (nextByCommand() && c.hasNextMediaItem()));
+                && (can(Player.COMMAND_SEEK_TO_NEXT) || (nextByCommand() && c.hasNextMediaItem()) || (remote() && remoteNextSong));
     }
 
     private void skipNext() {
         if (controller == null) return;
         if (chapterSkip(true)) return;
         if (nextByCommand()) controller.sendCustomCommand(new SessionCommand(CarControls.NEXT_ACTION, Bundle.EMPTY), Bundle.EMPTY);
+        else if (remote() && remoteNextSong) controller.sendCustomCommand(new SessionCommand(RemoteControlService.NEXT_SONG, Bundle.EMPTY), Bundle.EMPTY);
         else controller.seekToNext();
     }
 
@@ -6382,7 +6389,13 @@ public class NowPlayingActivity extends Activity {
     /** What the target's session says now, as the Move reads it; true when it confirms the Move. */
     private boolean moveReport(MediaController c, MoveState m) {
         if (c == null || !c.isConnected() || c.getMediaItemCount() == 0 || c.getCurrentMediaItem() == null) return false;
+        if (!readFromTarget(c, m)) return false;
         return m.confirms(moveContent(c.getCurrentMediaItem().mediaId), moveStateWord(c), Math.max(0, c.getCurrentPosition()));
+    }
+
+    /** The item is the target's own, not the source's still held from before the view changed (it is the same item). */
+    private static boolean readFromTarget(MediaController c, MoveState m) {
+        return ScreenPlayer.isOn(c.getCurrentMediaItem().mediaMetadata.station, m.targetId);
     }
 
     /** A media id as the Move compares it: the content id the target reports ("plex:1"). */
@@ -6404,7 +6417,7 @@ public class NowPlayingActivity extends Activity {
         }
         m = move;
         if (m != null && hasItem && c != null && c.getCurrentMediaItem() != null
-                && m.report(moveContent(c.getCurrentMediaItem().mediaId), moveStateWord(c), Math.max(0, c.getCurrentPosition()))) {
+                && readFromTarget(c, m) && m.report(moveContent(c.getCurrentMediaItem().mediaId), moveStateWord(c), Math.max(0, c.getCurrentPosition()))) {
             note("move.confirmed", "moveId", m.moveId, "ms", m.confirmedMs(), "to", m.targetId, "attempt", m.attempts(),
                     "atMs", Math.max(0, c.getCurrentPosition()));
             // The target plays it: the Move's frame goes and the target's own session is drawn (the line clears in place).
@@ -6965,12 +6978,17 @@ public class NowPlayingActivity extends Activity {
         // than one item played here (QueueVerbs.scopeChoice).
         moveJustItem = false;
         TargetPicker.Purpose purpose = new TargetPicker.Purpose(NowPlayingFrame.MOVE_HEADING, "Move to");
+        List<TargetPicker.Target> takers = new ArrayList<>();
+        for (TargetPicker.Target t : pickerTargets()) {
+            // The screen it plays on stays in the list, marked, whatever it takes.
+            if (t.id.equals(target) || LOCAL.equals(t.id) || DeviceSurface.takesMove(DeviceSurface.Capabilities.parse(prefs().getString("capsSaid:" + t.id, "")))) takers.add(t);
+        }
         QueueController live = QueueController.live();
         MediaController mc = controller;
         if (!remote() && live != null && mc != null && QueueVerbs.scopeChoice(live.model().sourceId(),
                 QueueVerbs.ahead(mc.getMediaItemCount(), mc.getCurrentMediaItemIndex())))
             purpose.withExtra(scopeToggle());
-        TargetPicker.show(this, base, purpose, pickerTargets(), target,
+        TargetPicker.show(this, base, purpose, takers, target,
                 screens.isEmpty() ? "" : screensProblem, phoneNow(), media, main, (id, label, snapshot) -> {
                     DeviceSurface.Act act = DeviceSurface.act(DeviceSurface.Picker.MOVE, target, hasSession(), id);
                     if (act == DeviceSurface.Act.NONE) return;
