@@ -382,7 +382,7 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
       }
     },
     beforeGate(app, { registry, runtime, appRoutes }) {
-      app.use('/api/v1', roomAccess({ registry, installationHousehold: 'home', scopedAuth: runtime, appRoutes, activitySeats }));
+      app.use('/api/v1', roomAccess({ sharedScreen: sharedScreenPolicy, registry, installationHousehold: 'home', scopedAuth: runtime, appRoutes, activitySeats }));
     },
     mount(app) {
       app.use('/api/v1/device', createDeviceRouter({ fleetService, presenceService, sessionService, screenService, dispatchService,
@@ -817,6 +817,7 @@ import { stationIngress } from '#api/middleware/screenIdentityResolver.mjs';
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { requestContextTarget } from '#system/http/middleware/requestContext.mjs';
 import { checkApiContracts } from '../scripts/access/check-api-contracts.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const stationBase = '/api/v1/device/station';
 const stationPaths = ['challenge', 'pair', 'redeem', 'session'];

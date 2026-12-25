@@ -33,6 +33,8 @@ import { expandContractManifest } from '#composition/access/contractManifest.mjs
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { FitnessWebhookService } from './server/application/services/FitnessWebhookService.mjs';
 import { StravaWebhookAdapter } from './server/adapters/strava/StravaWebhookAdapter.mjs';
+import * as contentScope from './server/application/contentScope.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const owner = '__app_modules/wellness/fitness';
 const prefix = '/api/v1/fitness';
@@ -188,9 +190,9 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
         req.dispatchVerified = dispatchVerified;
         next();
       });
-      app.use('/api/v1', roomAccess({ registry: { verifyStation: token => token === 'station-fixture' ? station : null },
+      app.use('/api/v1', roomAccess({ sharedScreen: sharedScreenPolicy, registry: { verifyStation: token => token === 'station-fixture' ? station : null },
         scopedAuth: runtime, installationHousehold: 'home', activitySeats: seats }));
-      const router = createFitnessRouter({ defaultHouseholdId: 'home', logger, fitnessConfigService, fitnessContentService, voiceMemoOperations, skylineGliderRuns, printFitnessReceipt, skylineGliderProgress,
+      const router = createFitnessRouter({ defaultHouseholdId: 'home', logger, contentScope, fitnessConfigService, fitnessContentService, voiceMemoOperations, skylineGliderRuns, printFitnessReceipt, skylineGliderProgress,
         skylineGliderCourses, skylineInvadersProgress, skylineInvadersLevels, browseExerciseLibrary,
         sessionLockService, fitnessWebhookService, garageHumanActivity, fitnessSchoolCourseService: school, sessionService: { getSession: id => ({ participants: { [id]: {} } }) } });
       router.use('/playback-budgets', createFitnessPlaybackBudgetsRouter({ service: playbackBudgets, householdId: 'home' }));

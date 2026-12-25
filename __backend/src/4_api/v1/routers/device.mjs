@@ -1,5 +1,3 @@
-import { project } from '#apps/devices/services/DeviceActivityProjection.mjs';
-import { SHARED_SCREEN_AREAS, sharedScreenAreas, sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
 import { accessErrorStatus } from '#api/utils/accessErrorStatus.mjs';
 import { currentStationRequest } from '#api/middleware/screenIdentityResolver.mjs';
 import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
@@ -353,7 +351,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
       if (revision !== undefined && activityService.revision(id) !== Number(revision)) return res.sendStatus(409);
       const page = view === 'summary' ? activityService.summary(id,principal)
         : view === 'extended' ? activityService.extended(id,principal,cursor)
-        : project(activityService.current(id),principal,view,cursor);
+        : activityService.page(id,principal,view,cursor);
       if (revision !== undefined && page.revision !== undefined && page.revision !== Number(revision)) return res.sendStatus(409);
       if (typeof page.status === 'number') return res.sendStatus(page.status);
       return res.json(page);
@@ -1473,13 +1471,14 @@ export function stationRouter(registry) {
   return router;
 }
 
+/** `sharedScreen` is the shared-screen policy (areas and their grants), handed in by whoever mounts this. */
 /** `ahead`: enforcement is off. Screens can be paired and removed, and no other credential can be managed. */
-export function workloadManagementRouter(registry, { screensFor = () => [], ahead = false, identify = req => req.authIdentity, logger = null } = {}) {
+export function workloadManagementRouter(registry, { sharedScreen, screensFor = () => [], ahead = false, identify = req => req.authIdentity, logger = null } = {}) {
   const router = express.Router();
   const failed = (action, error, data) => logger?.warn?.('access.station.change_failed', { action, ...data, code: error.code ?? null, error: error.message });
   const screen = row => ({ id: row.id, name: row.name ?? row.id });
   const projected = (row, name) => ({ id: row.id, name, paired: Boolean(row.credentialId), credentialId: row.credentialId ?? null,
-    version: row.version ?? null, areas: row.credentialId ? sharedScreenAreas(row.grants) : [] });
+    version: row.version ?? null, areas: row.credentialId ? sharedScreen.sharedScreenAreas(row.grants) : [] });
   const details = ({ pairing, keyFingerprint, signedIn }) => ({ pairing, keyFingerprint, signedIn });
   // The screens an administrator can pair, and what each may show.
   router.post('/screens', async (req, res) => {
@@ -1488,7 +1487,7 @@ export function workloadManagementRouter(registry, { screensFor = () => [], ahea
     try {
       const known = screensFor(req.householdId).map(screen);
       const rows = await registry.stations({ householdId: req.householdId, ids: known.map(row => row.id) });
-      return res.json({ ...(ahead && { ahead }), areas: SHARED_SCREEN_AREAS, screens: rows.map((row, i) => ({ ...projected(row, known[i].name), ...(row.credentialId && details(row)) })) });
+      return res.json({ ...(ahead && { ahead }), areas: sharedScreen.SHARED_SCREEN_AREAS, screens: rows.map((row, i) => ({ ...projected(row, known[i].name), ...(row.credentialId && details(row)) })) });
     } catch (error) {
       failed('list', error);
       return res.sendStatus(503);
@@ -1502,7 +1501,7 @@ export function workloadManagementRouter(registry, { screensFor = () => [], ahea
       if (!ctx || ctx.householdId !== householdId) return res.sendStatus(403);
       const { screenId, areas, code, expectedVersion } = req.body ?? {};
       const known = screensFor(householdId).map(screen).find(row => row.id === screenId);
-      const grants = known && sharedScreenGrants(known.id, areas);
+      const grants = known && sharedScreen.sharedScreenGrants(known.id, areas);
       if (!grants) return res.sendStatus(400);
       try {
         const { credentialId, version } = await registry[method]({ ctx, householdId, id: known.id, grants, code, expectedVersion });

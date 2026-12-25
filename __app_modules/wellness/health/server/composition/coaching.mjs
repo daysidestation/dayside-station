@@ -48,6 +48,8 @@ export function registerHealthCoaching({ healthStore, healthService, configServi
   // registration block below and exposed on the returned router so app.mjs
   // can wire it into the health-mentions router (listPeriods support).
   let sharedHealthAnalyticsService = null;
+  // Read per call so a settings reload is honoured. Household file: config/health.yml, `units.mass`.
+  const getMassUnit = () => configService?.getHouseholdAppConfig?.(null, 'health')?.units?.mass ?? null;
   const coachingTimezone = configService?.getTimezone?.() || nutribotConfig.getUserTimezone?.() || 'America/Los_Angeles';
   const evidenceService = new CoachingEvidenceService({
     budgetService: healthBudget, healthStore, clock: { now: () => new Date() },
@@ -153,6 +155,8 @@ export function registerHealthCoaching({ healthStore, healthService, configServi
       agentConfigProjection,
       workspaceRepository,
       personalConstantsService,
+      // The unit the household reads body mass in; stored values stay in pounds.
+      massUnit: getMassUnit,
       // Coordinates
       householdId,
       defaultUserId,
@@ -243,6 +247,7 @@ export function registerHealthCoaching({ healthStore, healthService, configServi
       config: {
         getUserGoals: (userId) => nutribotConfig.getUserGoals(userId),
         getUserTimezone: () => coachingTimezone,
+        getMassUnit,
       },
       // The health budget: the ONE floor (completeness), top and counted food.
       budgetService: healthBudget,

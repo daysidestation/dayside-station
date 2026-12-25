@@ -14,6 +14,7 @@ import { createDisplayRouter } from '../../../../__capabilities/content-catalog/
 import { ContentAccessService } from '../../../../__capabilities/content-catalog/server/application/ContentAccessService.mjs';
 import { createFitnessPlayableModule } from '../../../../__app_modules/wellness/fitness/server/composition/fitnessApi.mjs';
 import { createFitnessRouter } from '../../../../__app_modules/wellness/fitness/server/api/fitness.mjs';
+import * as contentScope from '../../../../__app_modules/wellness/fitness/server/application/contentScope.mjs';
 import { FitnessContentService } from '../../../../__app_modules/wellness/fitness/server/application/services/FitnessContentService.mjs';
 import { DiscoveryStrategy } from '../../../../__app_modules/wellness/fitness/server/application/suggestions/DiscoveryStrategy.mjs';
 import { presentPublicResources } from '#api/v1/presenters/publicResourceRefs.mjs';
@@ -68,7 +69,7 @@ async function station(fitness, { plex = null } = {}) {
   });
   const { fitnessConfigService, fitnessPlayableService, fitnessContentCatalog } = playable;
   const app = express().use(express.json()).use((req, _res, next) => { req.householdId = 'home'; next(); })
-    .use('/fitness', createFitnessRouter({
+    .use('/fitness', createFitnessRouter({ contentScope,
       fitnessConfigService, fitnessPlayableService, configService, logger, defaultHouseholdId: 'home',
       fitnessContentService: new FitnessContentService({ fitnessConfigService, contentCatalog: fitnessContentCatalog, userHydrator: null }),
     }))

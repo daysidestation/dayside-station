@@ -10,6 +10,7 @@ import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { workloadResolver } from '#api/middleware/deviceResolver.mjs';
 import { policyForHttp } from '#composition/access/routerPolicies.mjs';
 import { authorizeDevice, deviceBinding, permitsDevice } from '#composition/access/deviceDispatch.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const prefix = '/api/v1/device/:deviceId/';
 
@@ -192,7 +193,7 @@ it('accepts only the enrolled camera service with the exact camera grant', async
         ...actor, householdId: 'home', credentialId: 'bell', version: 1, grants: [grant],
       } }, workloadScope));
       const appRoutes = { camera: ['camera/*'] };
-      app.use('/api/v1', roomAccess({ scopedAuth: runtime, installationHousehold: 'home', appRoutes }),
+      app.use('/api/v1', roomAccess({ sharedScreen: sharedScreenPolicy, scopedAuth: runtime, installationHousehold: 'home', appRoutes }),
         permissionGate({ requireAdmission: true, appRoutes,
           inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
       app.use('/api/v1/camera', createCameraRouter({ logger: {}, cameraService: { hasCamera: () => true }, cameraEvents: { received } }));
@@ -228,7 +229,7 @@ it('keeps station projections narrow and rechecks exact targets and grants after
       app.set('trust proxy', 'loopback');
       const appRoutes = { piano: ['piano/*'], admin: ['device/*'] };
       app.use('/api/v1', (req, _res, next) => { current = station; req.householdId = 'home'; next(); },
-        roomAccess({ registry, installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
+        roomAccess({ sharedScreen: sharedScreenPolicy, registry, installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
         permissionGate({ requireAdmission: true, appRoutes,
           inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }),
         async (req, res, next) => {
@@ -286,7 +287,7 @@ it('takes a paired screen\'s own report with no household grant, and nobody else
         req.householdId = 'home';
         req.activityRollout = { canPublish: () => true };
         next();
-      }, roomAccess({ registry, installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
+      }, roomAccess({ sharedScreen: sharedScreenPolicy, registry, installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
       permissionGate({ requireAdmission: true, appRoutes, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }));
       app.use('/api/v1/device', createDeviceRouter({ activityService }));
       return app;

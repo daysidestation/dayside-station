@@ -54,7 +54,6 @@ import express from 'express';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 import { toListItem } from "../../../../../__capabilities/content-catalog/server/api/list.mjs";
 import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mjs";
-import { filterMenuItems, filterLaunchableShows } from "../application/contentScope.mjs";
 
 const EXERCISE_FACETS = Object.freeze(['group', 'muscle', 'equipment', 'q']);
 function parseExerciseFacets(query = {}) {
@@ -210,6 +209,8 @@ export function createFitnessRouter(config) {
     fitnessSessionOperations,
     defaultHouseholdId = null,
     fitnessContentService,
+    // The menu's scope rules (application/contentScope.mjs), handed in by the composition.
+    contentScope,
     // MediaDescriber (terms, relations, art) for the menu's items; without one they have none.
     mediaDescriber = null,
     fitnessHardwareService,
@@ -601,8 +602,8 @@ export function createFitnessRouter(config) {
     const result = await fitnessContentService.listMenu(id);
     if (result.kind === 'registry_unconfigured') return res.status(503).json({ error: 'Content registry not configured' });
     if (result.kind === 'adapter_unconfigured') return res.status(503).json({ error: 'Fitness content adapter not configured' });
-    const menu = filterMenuItems(result.items, allowed);
-    const kept = filterLaunchableShows(menu.kept, fitnessConfigService.showScopeDenial?.bind(fitnessConfigService, household));
+    const menu = contentScope.filterMenuItems(result.items, allowed);
+    const kept = contentScope.filterLaunchableShows(menu.kept, fitnessConfigService.showScopeDenial?.bind(fitnessConfigService, household));
     const dropped = menu.dropped + menu.kept.length - kept.length;
     if (dropped > 0) {
       logger.warn?.('fitness.content_scope.menu_filtered', { menuId: String(id), dropped, kept: kept.length, allowed: [...allowed] });

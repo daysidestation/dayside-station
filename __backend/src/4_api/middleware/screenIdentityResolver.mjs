@@ -2,7 +2,6 @@ import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
 import { isServiceRequest } from './serviceAccess.mjs';
-import { sharedScreenAreas, sharedScreenMatches } from '#apps/auth/sharedScreen.mjs';
 
 // __backend/src/4_api/middleware/screenIdentityResolver.mjs
 
@@ -154,7 +153,9 @@ export async function verifyStationContentTrim(req, action, resource) {
  * screen is then that person until they sign out, and a request is never both: a
  * screen's cookie beside a person's sign-in counts for nothing.
  */
-export function roomAccess({ activitySeats, registry, scopedAuth, installationHousehold, appRoutes = {} }) {
+export function roomAccess({ sharedScreen, activitySeats, registry, scopedAuth, installationHousehold, appRoutes = {} }) {
+  // The shared-screen policy (application layer) is handed in by whoever mounts this.
+  const { sharedScreenAreas, sharedScreenMatches } = sharedScreen;
   const activities = ['piano', 'fitness', 'school'];
   const seatAction = 'activity.record';
   const seats = activities.map(activity => ({

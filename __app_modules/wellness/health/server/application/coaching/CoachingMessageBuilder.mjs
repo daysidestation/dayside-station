@@ -1,4 +1,5 @@
 import { headlineFor } from '../../../portable/contracts/health/budgetZone.mjs';
+import { formatMass, fromPounds, massLabel, massUnit as householdMassUnit } from '../../../portable/contracts/health/mass.mjs';
 /**
  * Builds deterministic HTML status blocks for coaching messages.
  * No LLM involved — pure computation and formatting.
@@ -68,9 +69,10 @@ export class CoachingMessageBuilder {
    * @param {number} data.proteinGoal
    * @param {{current, trend7d}|null} data.weight - null when there is no weight data
    * @param {number} data.minCalories - completeness threshold
+   * @param {string} [data.massUnit] - the household's display unit; weights arrive in pounds
    * @returns {string} Telegram HTML
    */
-  static buildMorningBriefBlock({ yesterday, weekAvg, proteinGoal, weight, minCalories }) {
+  static buildMorningBriefBlock({ yesterday, weekAvg, proteinGoal, weight, minCalories, massUnit }) {
     const lines = [...CoachingMessageBuilder.#yesterdayLines(yesterday, minCalories)];
 
     lines.push(weekAvg.trustedDays > 0
@@ -78,7 +80,7 @@ export class CoachingMessageBuilder {
       : `\u{1F4C9} <b>7-day avg:</b> no fully logged days`);
 
     if (weight) {
-      lines.push(`\u{2696}\u{FE0F} <b>Weight:</b> ${weight.current.toFixed(1)} lbs (${CoachingMessageBuilder.#signed(weight.trend7d)}/wk)`);
+      lines.push(`\u{2696}\u{FE0F} <b>Weight:</b> ${formatMass(weight.current, massUnit)} ${massLabel(massUnit, { plural: true })} (${CoachingMessageBuilder.#signed(fromPounds(weight.trend7d, massUnit))}/wk)`);
     }
     return lines.join('\n');
   }
@@ -90,7 +92,7 @@ export class CoachingMessageBuilder {
    * @param {{weekStart, weekEnd, trend7d}|null} data.weight
    * @returns {string} Telegram HTML
    */
-  static buildWeeklyDigestBlock({ thisWeek, longTermAvg, weight }) {
+  static buildWeeklyDigestBlock({ thisWeek, longTermAvg, weight, massUnit }) {
     const lines = [thisWeek.trustedDays > 0
       ? `\u{1F4CA} <b>This week:</b> ${thisWeek.calories} avg cal \u{00B7} ${CoachingMessageBuilder.#protein(thisWeek.protein, 'avg ')}${CoachingMessageBuilder.#coverage(thisWeek)}${CoachingMessageBuilder.#proteinCoverage(thisWeek)}`
       : `\u{1F4CA} <b>This week:</b> no fully logged days`];
@@ -99,7 +101,7 @@ export class CoachingMessageBuilder {
       lines.push(`\u{1F4C8} <b>vs 8-wk avg:</b> ${longTermAvg.calories} cal \u{00B7} ${CoachingMessageBuilder.#protein(longTermAvg.protein)}${CoachingMessageBuilder.#proteinCoverage(longTermAvg)}`);
     }
     if (weight) {
-      lines.push(`\u{2696}\u{FE0F} <b>Weight trend:</b> ${CoachingMessageBuilder.#signed(weight.trend7d)} lbs this week \u{00B7} ${weight.weekStart.toFixed(1)} \u{2192} ${weight.weekEnd.toFixed(1)}`);
+      lines.push(`\u{2696}\u{FE0F} <b>Weight trend:</b> ${CoachingMessageBuilder.#signed(fromPounds(weight.trend7d, massUnit))} ${massLabel(massUnit, { plural: true })} this week \u{00B7} ${formatMass(weight.weekStart, massUnit)} \u{2192} ${formatMass(weight.weekEnd, massUnit)}`);
     }
     return lines.join('\n');
   }

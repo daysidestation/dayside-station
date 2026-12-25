@@ -17,6 +17,7 @@ import { createWorkloads } from '#composition/access/workloads.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
 import { mountAdministration } from '../../../__capabilities/iam/server/public.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const path = '/api/v1/admin/access';
 const workloads = path + '/workloads';
@@ -64,7 +65,7 @@ it('keeps household policy and installation credentials behind their separate ad
         }
         next();
       });
-      app.use(workloads, workloadManagementRouter(registry, {
+      app.use(workloads, workloadManagementRouter(registry, { sharedScreen: sharedScreenPolicy,
         screensFor: () => [{ id: 'den', name: 'Den screen' }, { id: 'hall' }] }));
       app.use(path, mountAdministration(express.Router(), administration, { includeCatalog: false }));
       return app;

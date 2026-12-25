@@ -9,6 +9,13 @@ import { IconDeviceFloppy, IconAlertCircle } from '@tabler/icons-react';
 import { useApiResource } from "../../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { ErrorState } from '../../../../../../frontend/src/lib/ui/states.jsx';
 import { DaysideAPI } from "../../../../../../frontend/src/lib/api.mjs";
+import { fromPounds, toPounds, massLabel, massUnit } from "../../../portable/contracts/health/mass.mjs";
+
+/** The unit the household reads body mass in. The stored goal stays in pounds. */
+function useHouseholdMassUnit() {
+  const { data } = useApiResource('api/v1/health/context', { swr: true });
+  return massUnit(data?.units?.mass);
+}
 
 const DEFAULT_GOALS = { weight: {}, nutrition: {} };
 const DEFAULT_PROGRAM = { program: null };
@@ -71,6 +78,7 @@ function DocumentDraft({ path, initial, Form }) {
 }
 
 function GoalsForm({ draft: goals, setDraft, dirty, saving, save }) {
+  const unit = useHouseholdMassUnit();
   function updateGoals(path, value) {
     const [group, key] = path.split('.');
     setDraft(previous => ({ ...previous, [group]: { ...previous[group], [key]: value } }));
@@ -94,11 +102,12 @@ function GoalsForm({ draft: goals, setDraft, dirty, saving, save }) {
 
       <Stack gap="sm">
         <NumberInput
-          label="Weight target (lbs)"
-          value={goals?.weight?.target_lbs || ''}
-          onChange={(v) => updateGoals('weight.target_lbs', v)}
-          min={50}
-          max={500}
+          label={`Weight target (${massLabel(unit, { plural: true })})`}
+          value={goals?.weight?.target_lbs ? Math.round(fromPounds(Number(goals.weight.target_lbs), unit) * 10) / 10 : ''}
+          onChange={(v) => updateGoals('weight.target_lbs', v === '' || v == null ? v : (unit === 'lb' ? v : Math.round(toPounds(Number(v), unit) * 100) / 100))}
+          decimalScale={1}
+          min={Math.round(fromPounds(50, unit))}
+          max={Math.round(fromPounds(500, unit))}
         />
         <NumberInput
           label="Daily calorie target"

@@ -20,6 +20,7 @@ import { registerHttpSelectors } from '#system/http/inspectableRouterMount.mjs';
 import { createDeviceRouter } from '#api/v1/routers/device.mjs';
 import request from 'supertest';
 import { inventory } from './api-inventory.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 it('preserves aliases and flags unowned commands', async () => {
   const catalog = new ActionCatalog();
@@ -251,7 +252,7 @@ it('captures room seat mutations and preserves the station refusal and allowed e
   const capture = await captureExpressAssembly({ Router: express.Router, catalog, assemble() {
     const app = express().set('trust proxy', true).use(express.json());
     app.use((req, _res, next) => { req.householdId = 'home'; next(); });
-    const middleware = roomAccess({
+    const middleware = roomAccess({ sharedScreen: sharedScreenPolicy,
       activitySeats: { issueRoomSeat: (input, body) => { effects.push({ input, body }); return 'seat'; } },
       registry: { verifyStation: async token => token === 'valid' ? station : null },
       stationOrigin: 'https://station.example', scopedAuth: { catalog, routes: { enabledFor: () => true } },

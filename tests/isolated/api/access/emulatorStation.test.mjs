@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 it('restricts emulator effects to a current station with explicit app and effect grants', async () => {
   const runtime = { catalog: createFoundationActionCatalog(), routes: { enabledFor: () => true } };
@@ -20,7 +21,7 @@ it('restricts emulator effects to a current station with explicit app and effect
       const app = express();
       app.set('trust proxy', 'loopback');
       app.use((req, _res, next) => { req.householdId = 'home'; next(); });
-      app.use('/api/v1', roomAccess({
+      app.use('/api/v1', roomAccess({ sharedScreen: sharedScreenPolicy,
         scopedAuth: runtime, installationHousehold: 'home', registry: { verifyStation },
       }));
       app.post('/api/v1/emulator/effects/:effectId', (req, res) => {

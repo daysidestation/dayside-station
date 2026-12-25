@@ -22,6 +22,7 @@ import { createLanguageReelsRouter } from './server/api/languageReels.mjs';
 import { createRubiksCubeRouter } from './server/api/rubiksCube.mjs';
 import { createGuidedLessonRouter } from './server/api/guidedLesson.mjs';
 import { createMeasuresRouter } from './server/api/measures.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const owner = '__app_modules/learning/school';
 const prefix = '/api/v1/school';
@@ -94,7 +95,7 @@ it('reconciles mounted School handlers and preserves registered subject and teac
         }
         next();
       });
-      app.use('/api/v1', roomAccess({ registry: { verifyStation: () => station },         installationHousehold: 'home', scopedAuth: runtime,
+      app.use('/api/v1', roomAccess({ sharedScreen: sharedScreenPolicy, registry: { verifyStation: () => station },         installationHousehold: 'home', scopedAuth: runtime,
         activitySeats: { issueRoomSeat: () => 'seat', recordActivity: async (input, _screen, current) => {
           if (input.seatId !== 'seat' || !await current()) return null;
           stationEffects.push(input.eventId); return { groupReceipt: 'receipt-1' };

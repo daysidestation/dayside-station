@@ -8,6 +8,7 @@ import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { sharedScreenAreas, sharedScreenGrants, SHARED_SCREEN_AREAS, sharedScreenMatches, sharedScreenOperations } from '#apps/auth/sharedScreen.mjs';
 import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const origin = 'https://station.example';
 const grant = (action, id) => ({ action, scope: 'resource', effect: 'allow', resource: { type: 'app', id } });
@@ -43,7 +44,7 @@ beforeEach(async () => {
       const server = express();
       server.set('trust proxy', 'loopback');
       server.use('/api/v1', express.json(), (req, _res, next) => { req.householdId = 'home'; if (person) req.user = person; next(); },
-        roomAccess({ registry: { verifyStation: () => current }, installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
+        roomAccess({ sharedScreen: sharedScreenPolicy, registry: { verifyStation: () => current }, installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
         permissionGate({ requireAdmission: true, appRoutes, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }),
         (_req, _res, next) => { atHandler?.(); next(); });
       for (const row of routes) {

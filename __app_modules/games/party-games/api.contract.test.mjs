@@ -8,6 +8,7 @@ import { routerFixture } from '../../../tests/_lib/api-contract/routerFixture.mj
 import { createGamingRouter } from './server/api/gaming.mjs';
 import { GamingMediaService } from './server/application/GamingMediaService.mjs';
 import { createGamingApiModule } from './server/composition/gamingApi.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const base = '/api/v1/gaming', origin = 'https://station.example';
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
@@ -43,7 +44,7 @@ async function gaming() {
   const fixture = await routerFixture({ owner: '__app_modules/games/party-games', count: 45, owned: row => row.operation.split(' ')[1].startsWith(base + '/'),
     mount: app => {
       app.set('trust proxy', 'loopback');
-      const gate = roomAccess({ registry: { verifyStation: async token => token === 'station-fixture' ? station.current : null }, scopedAuth: { routes: { enabledFor: () => true } }, installationHousehold: 'home' });
+      const gate = roomAccess({ sharedScreen: sharedScreenPolicy, registry: { verifyStation: async token => token === 'station-fixture' ? station.current : null }, scopedAuth: { routes: { enabledFor: () => true } }, installationHousehold: 'home' });
       app.use('/api/v1', (req, res, next) => gate(req, res, next));
       // The admin account stands for a game host. The host role is separate from the household grant.
       app.use((req, _res, next) => { if (req.user?.sub === 'admin') req.roles = ['gaming-host']; next(); });

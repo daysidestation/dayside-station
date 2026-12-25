@@ -7,6 +7,7 @@ import { SHARED_SCREEN_AREAS, sharedScreenGrants } from '#apps/auth/sharedScreen
 import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
 import { readService } from '#api/middleware/serviceAccess.mjs';
 import { socketJudge } from '#composition/access/accessWarningMode.mjs';
+import * as backgroundServicePolicy from '#apps/auth/backgroundService.mjs';
 
 const screen = (id, ...areas) => ({ screen: { id, areas } });
 const member = (...roles) => ({ member: { roles } });
@@ -163,7 +164,7 @@ it('knows a service by its real key on a live connection, and reports a check th
   const logger = { error: vi.fn() };
   const registry = { verify: vi.fn(async ({ credential }) => credential === 'dlsc1~good' ? { kind: 'service', id: 'garage-sensors', credentialId: 'c', version: 1 } : null) };
   const judge = socketJudge({ warnings: { record }, signedIn: () => null, runtime: { primary: 'home' }, logger,
-    serviceFor: req => readService({ registry, householdId: 'home', facts: () => ({ switches: [] }) }, req) });
+    serviceFor: req => readService({ backgroundService: backgroundServicePolicy, registry, householdId: 'home', facts: () => ({ switches: [] }) }, req) });
   // The headers as a WebSocket upgrade carries them: plain, with none of Express's helpers.
   await judge.connected('g', { headers: { authorization: 'Bearer dlsc1~good' } });
   await judge.sent('g', { topic: 'fitness', source: 'fitness' });

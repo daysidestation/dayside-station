@@ -179,4 +179,27 @@ describe('historical evidence gaps', () => {
     expect(text).toContain('data unavailable');
     expect(text).not.toContain('null cal');
   });
+
+  describe('a household set to kilograms', () => {
+    it('the morning brief gives weight and weekly change in kilograms', () => {
+      const html = CoachingMessageBuilder.buildMorningBriefBlock({
+        weekAvg: { calories: 1450, protein: 112, trustedDays: 7, totalDays: 7 }, proteinGoal: 120, minCalories: 1200,
+        yesterday: { calories: 1626, protein: 94, status: 'complete' },
+        weight: { current: 170.33, trend7d: -0.9 }, massUnit: 'kg',
+      });
+      expect(html).toContain('77.3 kg (-0.41/wk)');
+      expect(html).not.toMatch(/\blbs?\b/);
+    });
+
+    it('the weekly digest gives the trend and both ends in kilograms', () => {
+      const html = CoachingMessageBuilder.buildWeeklyDigestBlock({
+        thisWeek: { calories: 1500, protein: 110, trustedDays: 7, totalDays: 7 },
+        longTermAvg: { calories: 1550, protein: 108, trustedDays: 40, totalDays: 56 },
+        weight: { weekStart: 172, weekEnd: 170, trend7d: -2 }, massUnit: 'kg',
+      });
+      expect(html).toContain('-0.91 kg this week');
+      expect(html).toContain('78.0 \u2192 77.1');
+      expect(html).not.toMatch(/\blbs?\b/);
+    });
+  });
 });

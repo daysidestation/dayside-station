@@ -5,6 +5,7 @@ import request from 'supertest';
 import { createFitnessRouter } from './fitness.mjs';
 import { MediaDescriber } from '../../../../../__capabilities/content-catalog/server/media-describer.mjs';
 import { FitnessConfigService } from '../application/FitnessConfigService.mjs';
+import * as contentScope from "../application/contentScope.mjs";
 
 const show = (lib) => ({ title: 'Show', thumbnail: '/t', metadata: { librarySectionID: lib } });
 
@@ -20,7 +21,7 @@ const appWith = ({ lib, config = { plex: { library_id: 14 } } }) => {
   fitnessConfigService.configProjection = { raw: () => config };
   const app = express();
   app.use('/', createFitnessRouter({
-    fitnessContentService, fitnessPlayableService, fitnessConfigService,
+    fitnessContentService, fitnessPlayableService, fitnessConfigService, contentScope,
     logger: { info() {}, warn, error() {} },
   }));
   return { app, warn };
@@ -57,7 +58,7 @@ describe('fitness menu content scope', () => {
     const fitnessConfigService = Object.create(FitnessConfigService.prototype);
     fitnessConfigService.configProjection = { raw: () => config };
     const app = express();
-    app.use('/', createFitnessRouter({ fitnessContentService, fitnessConfigService, mediaDescriber, logger: { info() {}, warn, error() {} } }));
+    app.use('/', createFitnessRouter({ fitnessContentService, fitnessConfigService, mediaDescriber, contentScope, logger: { info() {}, warn, error() {} } }));
     return { app, warn };
   };
 

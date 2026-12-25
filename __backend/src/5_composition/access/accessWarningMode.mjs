@@ -20,6 +20,8 @@ import { starterPolicy } from '#apps/auth/starterPolicy.mjs';
 import { createAccessFoundation, installedContracts } from './foundation.mjs';
 import { matchingAction } from './contractCatalog.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
+import * as backgroundServicePolicy from '#apps/auth/backgroundService.mjs';
 
 /**
  * Warning mode: judge every API request by the full access rules, let today's
@@ -128,7 +130,7 @@ function answerSheet() {
 export function createJudge({ runtime, rules, appRoutes, serviceFor = async () => null, stations = null }) {
   const { primary } = runtime;
   const { registry } = stations ?? {};
-  const asScreen = registry && roomAccess({ registry, scopedAuth: runtime, installationHousehold: primary, appRoutes });
+  const asScreen = registry && roomAccess({ sharedScreen: sharedScreenPolicy, registry, scopedAuth: runtime, installationHousehold: primary, appRoutes });
   const sessionOf = req => /(?:^|;)\s*__Host-dayside_station=([^;\s]+)/.exec(req.get('Cookie') ?? '')?.[1] ?? null;
   const pairedScreen = req => registry && sessionOf(req) ? registry.verifyStation(sessionOf(req), primary) : null;
   const personal = personalAccess({ scopedAuth: runtime, sessionCurrent: () => true, appRoutes });
@@ -256,7 +258,7 @@ function serviceReader({ configService, dataService, clock, householdId }) {
     runManagementAuthorized: () => { throw new Error('Warning mode changes no key'); },
   });
   const facts = serviceFacts({ configService });
-  return req => readService({ registry, householdId, facts }, req);
+  return req => readService({ backgroundService: backgroundServicePolicy, registry, householdId, facts }, req);
 }
 
 /** Watches the installed routes. Returns a function that takes the watch off again. */

@@ -1,6 +1,6 @@
 function StatGrid({ meta }) {
   const stats = [];
-  if (meta?.weight?.lbs) stats.push({ label: 'Weight', value: `${meta.weight.lbs} lbs` });
+  if (meta?.weight?.lbs) stats.push({ label: 'Weight', value: meta.weightText ?? `${meta.weight.lbs} lbs` });
   if (meta?.steps) stats.push({ label: 'Steps', value: meta.steps.toLocaleString() });
   if (meta?.minutes) stats.push({ label: 'Duration', value: `${Math.round(meta.minutes)} min` });
   if (meta?.avgHeartrate) stats.push({ label: 'Avg HR', value: `${Math.round(meta.avgHeartrate)} bpm` });

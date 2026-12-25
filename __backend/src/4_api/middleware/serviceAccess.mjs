@@ -1,5 +1,4 @@
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
-import { SERVICE_USAGE, serviceMatches } from '#apps/auth/backgroundService.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 
 // __backend/src/4_api/middleware/serviceAccess.mjs
@@ -9,7 +8,8 @@ const requests = new WeakMap();
 const bearer = req => /^Bearer (dlsc1~\S+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? null;
 
 /** The verified background service behind a request, with the listed calls it may be. */
-export async function readService({ registry, householdId, facts, path = req => req.path }, req) {
+export async function readService({ backgroundService, registry, householdId, facts, path = req => req.path }, req) {
+  const { SERVICE_USAGE, serviceMatches } = backgroundService;
   const credential = bearer(req);
   if (!credential) return null;
   const found = await registry.verify({ credential, usage: SERVICE_USAGE, originHouseholdId: householdId });
@@ -22,12 +22,12 @@ export async function readService({ registry, householdId, facts, path = req => 
  * Lets an enrolled background service through to the calls on its list. A key of
  * another kind, such as a phone's, goes on to the check that owns it.
  */
-export function serviceAccess({ registry, scopedAuth, installationHousehold, facts, appRoutes = {} }) {
+export function serviceAccess({ backgroundService, registry, scopedAuth, installationHousehold, facts, appRoutes = {} }) {
   return markHttpMiddleware(async (req, res, next) => {
     if (!scopedAuth.routes.enabledFor(req) || !bearer(req)) return next();
     const { householdId, path } = req;
     // Express changes req.path once a router takes the request.
-    const read = () => readService({ registry, householdId, facts, path: () => path }, req);
+    const read = () => readService({ backgroundService, registry, householdId, facts, path: () => path }, req);
     let service;
     try { service = await read(); } catch { return res.sendStatus(503); }
     if (!service) return next();

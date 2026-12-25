@@ -17,7 +17,7 @@ it('Separate rooms and private controls', async () => {
   const registry = { verifyStation: vi.fn(async () => station) };
   const grant = id => station.grants = [{ action: 'room.view', scope: 'resource', resource: { type: 'app', id } }];
   app.use((req, res, next) => { Object.assign(req, { householdId: 'one', isLocal: true, deviceId: 'fleet:foreign', deviceIdSource: 'header' }); next(); });
-  app.use(roomAccess({ registry, installationHousehold: 'one',
+  app.use(roomAccess({ sharedScreen: sharedScreenPolicy, registry, installationHousehold: 'one',
     scopedAuth: { routes: { enabledFor: () => true } } }));
   app.use(screenIdentityResolver({ isDeclaredScreen: () => true, scoped: () => true }));
   app.use('/screens', createScreensRouter({ screensQueryService: new ScreensQueryService({ screensRepository: {
@@ -77,7 +77,7 @@ it('checks current grants and installation ownership before reading cameras or c
   app.use((req, res, next) => {
     Object.assign(req, { authIdentity: identity, householdId });
     next();
-  }, roomAccess({ installationHousehold: householdId, scopedAuth: { accessService,
+  }, roomAccess({ sharedScreen: sharedScreenPolicy, installationHousehold: householdId, scopedAuth: { accessService,
     routes: { enabledFor: () => true, isCurrent: () => true }, sessionStore: { resolve: () => true } } }));
   const controlTv = vi.fn(() => ({ value: { ok: true } }));
   const listCameras = vi.fn(() => []);
@@ -113,6 +113,7 @@ import { createGamingRouter } from '../../../../__app_modules/games/party-games/
 import { createDeviceRouter } from '#api/v1/routers/device.mjs';
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 it('limits Piano to its own screen state and same-origin power operations', async () => {
   const app = express();
@@ -128,7 +129,7 @@ it('limits Piano to its own screen state and same-origin power operations', asyn
     override: vi.fn(() => ({ override: { state: 'off' } })), clearOverride: vi.fn(() => ({ ok: true })) };
   const fleetService = { state: vi.fn(() => ({ state: { content: { screenOn: true, private: true } } })) };
   app.use((req, res, next) => { req.householdId = 'one'; next(); },
-    roomAccess({ registry: { verifyStation: () => station }, installationHousehold: 'one',
+    roomAccess({ sharedScreen: sharedScreenPolicy, registry: { verifyStation: () => station }, installationHousehold: 'one',
       appRoutes, scopedAuth: { routes: { enabledFor: () => true } } }),
     sensitiveBrowserAccess({ appRoutes, installationHousehold: 'one',
       scopedAuth: { catalog, authorization: ports => createAuthorization({ catalog, ...ports }), routes: { enabledFor: () => true } },

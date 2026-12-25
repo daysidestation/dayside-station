@@ -46,6 +46,7 @@ import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
 import { installLearning } from '#composition/learning.mjs';
 import { installRooms } from '../../../__capabilities/learning/server/composition.mjs';
 import { checkApiContracts } from '../../../scripts/access/check-api-contracts.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 export const contentOwner = '__capabilities/content-catalog';
 export const learningOwner = '__capabilities/learning';
@@ -182,7 +183,7 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
         text: createTextRouter({ textService: { item() {}, anchor() {} } }),
         'participant-launches': createParticipantLaunchesRouter({ householdId: 'home', service: launchService, logger: {} }),
       };
-      const stationAccess = roomAccess({
+      const stationAccess = roomAccess({ sharedScreen: sharedScreenPolicy,
         registry: { verifyStation: credential => credential === 'station-fixture' ? {
           kind: 'device', id: 'den', householdId: 'home', credentialId: 'station', version: 1,
           grants: [{ action: 'room.view', scope: 'resource', resource: { type: 'app', id: 'media' } }],

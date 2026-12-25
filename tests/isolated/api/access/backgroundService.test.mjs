@@ -17,6 +17,8 @@ import { serviceAccess } from '#api/middleware/serviceAccess.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { createServiceKeys, main } from '../../../../tools/cli/service-key.cli.mjs';
 import { rootRefusal } from '../../../../tools/cli/_dataOwner.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
+import * as backgroundServicePolicy from '#apps/auth/backgroundService.mjs';
 
 const ran = vi.fn();
 const triggerDispatchService = {
@@ -44,8 +46,8 @@ beforeEach(async () => {
     assemble() {
       const server = express();
       server.use('/api/v1', express.json(), (req, _res, next) => { req.householdId = req.get('test-household') ?? 'home'; req.verifyWorkload = async () => null; next(); },
-        serviceAccess({ registry, scopedAuth: runtime, installationHousehold: 'home', facts: () => facts, appRoutes }),
-        roomAccess({ registry, installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
+        serviceAccess({ backgroundService: backgroundServicePolicy, registry, scopedAuth: runtime, installationHousehold: 'home', facts: () => facts, appRoutes }),
+        roomAccess({ sharedScreen: sharedScreenPolicy, registry, installationHousehold: 'home', scopedAuth: runtime, appRoutes }),
         permissionGate({ requireAdmission: true, appRoutes, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }),
         async (_req, _res, next) => { await atHandler?.(); next(); });
       const listed = Object.values(BACKGROUND_SERVICES).flatMap(service => service.calls).filter(call => call.method !== 'HEAD')

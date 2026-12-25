@@ -18,6 +18,7 @@ import { deviceResolver, workloadResolver } from '#api/middleware/deviceResolver
 import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.mjs';
 import { workloadScope } from '../../../../__capabilities/iam/server/public.mjs';
 import { createMixRouter } from '../../../../__capabilities/audio-mix/server/api/mixRouter.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 it('admits only current station cookies with both exact grants for the mounted trim effect', async ({ onTestFinished }) => {
   const root = mkdtempSync(join(tmpdir(), 'station-trim-'));
@@ -76,7 +77,7 @@ it('admits only current station cookies with both exact grants for the mounted t
         }
         next();
       }, workloadResolver(registry, workloadScope));
-      app.use('/api/v1', roomAccess({ registry, installationHousehold: householdId, scopedAuth: runtime, appRoutes }),
+      app.use('/api/v1', roomAccess({ sharedScreen: sharedScreenPolicy, registry, installationHousehold: householdId, scopedAuth: runtime, appRoutes }),
         permissionGate({ requireAdmission: true, appRoutes, inheritedAdmission: (...args) => runtime.inheritedAdmission(...args) }),
         async (req, res, next) => {
           if (req.get('test-rewrite')) req.url = '/device/screen-a/mix';

@@ -12,6 +12,9 @@ export class RoomRecordings {
   #making = new Map();
   #failed = new Set();
 
+  /** Whether `id` has the shape of a recording's name. The router asks before it looks one up. */
+  isRecordingId(id) { return ROOM_RECORDING_ID.test(String(id)); }
+
   constructor({ store, logger = console }) {
     if (!store) throw new TypeError('RoomRecordings needs a store');
     this.#store = store;
