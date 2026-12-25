@@ -458,20 +458,10 @@ export function createObservationService({
     // logUuid twice — a silent duplicate in nutrition history.
     const live = s.live;
     s.live = null;
-    // MARK THE PLACEMENT COMMITTED in the same breath. The food is still on the pan and the
-    // relay reports it about four times a second, so readings arrive all through the awaits
-    // below. With no live prompt to compare them with, one of them would be taken for new
-    // food: a second prompt for a meal already filed, which double-counts it when answered.
-    if (s.placed) s.committedGrams = live.grams;
-    const giveBack = () => {
-      s.committedGrams = null;
-      if (!s.placed) live.closed = true;     // the pan was emptied meanwhile
-      s.live ??= live;                       // a prompt posted meanwhile is the newer one
-    };
 
     const applyDensity = nutribotContainer.getSelectScaleDensity?.();
     if (!applyDensity) {
-      giveBack();
+      s.live = live;
       logger.warn?.('scaleNutribot.commit.skipped', { id, reason: 'no-density-usecase' });
       return false;
     }
@@ -486,11 +476,11 @@ export function createObservationService({
     try {
       resynced = await editInPlace(live.grams, id, live, null, live.unit ?? 'g', snapshot);
     } catch (err) {
-      giveBack();
+      s.live = live;
       throw err;
     }
     if (!resynced?.edited) {
-      giveBack();
+      s.live = live;
       logger.info?.('scaleNutribot.commit.skipped', {
         id, reason: resynced?.touched ? 'answered-by-human' : 'resync-failed',
       });
@@ -504,7 +494,7 @@ export function createObservationService({
         level: snapshot.density, messageId: live.messageId,
       });
     } catch (err) {
-      giveBack();
+      s.live = live;
       if (String(err?.code || '').startsWith('NUTRIBOT_SCALE_')) {
         logger.warn?.('scaleNutribot.commit.skipped', {
           id, reason: 'density-failed', level: snapshot.density, error: err.message,
@@ -517,7 +507,7 @@ export function createObservationService({
     // has no calories, so accepting it would write exactly the wrong data. Stand down and
     // leave the prompt live — the human can still answer it.
     if (!applied?.success) {
-      giveBack();
+      s.live = live;
       logger.warn?.('scaleNutribot.commit.skipped', {
         id, reason: 'density-failed', level: snapshot.density, error: applied?.error ?? null,
       });
@@ -539,7 +529,7 @@ export function createObservationService({
     try {
       await uc.execute({ userId, conversationId, logUuid: live.logUuid, messageId: live.messageId });
     } catch (err) {
-      giveBack();
+      s.live = live;
       throw err;
     }
     // A weighed meal is a meal: arm post-meal coaching like any other capture.
@@ -556,6 +546,13 @@ export function createObservationService({
       status: 'consumed', pairedEntryUuid: entryUuid,
     });
     stateFor(id).lastObservationId = null;
+
+    // MARK THE PLACEMENT COMMITTED, or the very next frame re-prompts for it. A commit
+    // only ever happens with the food still on the pan, and the relay broadcasts every
+    // raw frame, so the next settle arrives ~250 ms after the accept with no live prompt
+    // to dedup against. Without this the mainline success path posted a duplicate prompt
+    // for food already filed, and answering it double-counted the meal.
+    s.committedGrams = live.grams;
 
     logger.info?.('scaleNutribot.commit.committed', {
       id, logUuid: live.logUuid, grams: snapshot.grams, density: snapshot.density,

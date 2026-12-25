@@ -384,8 +384,8 @@ snapshot gets from the scan use case to the commit.
 
 **A commit marks the placement, so it cannot re-prompt itself.** A commit only ever happens
 with the food still on the pan (any lift-off disarms the clock) and the relay broadcasts every
-raw frame at ~4 Hz, so settled readings keep arriving while the entry is being filed. Before
-its first await, `commitNow` records the committed weight on the scale's state and the new-placement branch refuses a frame
+raw frame at ~4 Hz, so the next settle arrives about 250 ms after the accept. `commitNow`
+records the committed weight on the scale's state and the new-placement branch refuses a frame
 within `dedup_delta_g` of it; the marker is released when the pan returns to rest, or when a
 different weight posts a prompt of its own. Without it every successful quiet-commit posted a
 second prompt for food already filed, and answering it double-counted the meal.

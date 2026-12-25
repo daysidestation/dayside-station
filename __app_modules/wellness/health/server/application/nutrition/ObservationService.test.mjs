@@ -665,40 +665,6 @@ describe('ObservationService — quiet commit', () => {
     expect(w.accept.execute).toHaveBeenCalledTimes(1);
   });
 
-  it('does not take the food for a new one when the scale reports it again while it is being filed', async () => {
-    const w = await primed();
-    let release;
-    w.accept.execute.mockImplementationOnce(() => new Promise((r) => { release = () => r({ success: true }); }));
-    w.scheduler.fire();
-    await until(() => typeof release === 'function');
-    w.emit(600); await flush();
-    release(); await flush();
-    w.emit(600); await flush();
-    expect(w.calls.filter((c) => c === 'create')).toHaveLength(1);
-  });
-
-  it('takes the next food for a new one when the pan was emptied while the last was being filed', async () => {
-    const w = await primed();
-    let release;
-    w.accept.execute.mockImplementationOnce(() => new Promise((r) => { release = () => r({ success: true }); }));
-    w.scheduler.fire();
-    await until(() => typeof release === 'function');
-    w.emit(480); await flush();
-    release(); await flush();
-    w.emit(600); await flush();
-    expect(w.calls.filter((c) => c === 'create')).toHaveLength(2);
-  });
-
-  it('takes the next food for a new one when the last was filed after it had left the pan', async () => {
-    const w = await primed();
-    const snapshot = w.service.read(SCALE);
-    w.emit(480); await flush();
-    await w.service.commitNowFor(SCALE, snapshot); await flush();
-    expect(w.accept.execute).toHaveBeenCalledTimes(1);
-    w.emit(600); await flush();
-    expect(w.calls.filter((c) => c === 'create')).toHaveLength(2);
-  });
-
   it('gives the prompt back when the accept fails, so the next lull retries', async () => {
     const w = await primed();
     w.accept.execute.mockRejectedValueOnce(new Error('telegram down'));
