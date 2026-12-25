@@ -703,9 +703,9 @@ export const deviceOperations = new Map([
     ],
   }],
   [android + 'tools/verify-build.mjs', {
-    sha256: '5dd968e5fc5b024f08ddfc4ab79f2748652206a92031912423663c5ffb62455c',
+    sha256: 'd1f0cbcec34603dc893cea0833fa13754c4b98082869fa5c71f4054e6c86827c',
     inputs: [
-      ['verify-lib.mjs', '3fa1e10f7de872658f70c51c2f36b21464dbbd27d01178db4e5fce2b71a6b6a5'],
+      ['verify-lib.mjs', 'd0e5c512ae73bfec32bacf45dd9ebcdfd3003f663591060dfe267b63e7b9452f'],
     ],
     sites: [
       [67, 'process', null, 'host', 'SDK aapt2 badging'],
