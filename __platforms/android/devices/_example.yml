@@ -48,5 +48,6 @@ defaults:                                       # setting key: string, boolean o
   debug.execEnabled: false
   heartbeat.enabled: true
   heartbeat.logStoreUrl: "{log_store_insert_url}"
+  station.find: true                            # reach the station at home with no DNS or internet
   accessibility.selfEnable: true
   update.autoConfirm: true                      # over-the-air updates confirm themselves

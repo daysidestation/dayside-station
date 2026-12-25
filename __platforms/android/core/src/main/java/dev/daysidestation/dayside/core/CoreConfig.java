@@ -25,6 +25,8 @@ public final class CoreConfig {
         s.declare("wifi.sampleIntervalMs", SettingsRegistry.Type.INTEGER, 10000, SettingsRegistry.range(2_000, 3_600_000));
         s.declare("wifi.degradedRssiDbm", SettingsRegistry.Type.INTEGER, WifiLinkPolicy.DEFAULT_DEGRADED_RSSI_DBM);
         s.declare("wifi.degradedLinkMbps", SettingsRegistry.Type.INTEGER, WifiLinkPolicy.DEFAULT_DEGRADED_LINK_MBPS);
+        // Reach the station at its home address, with no DNS or internet (StationRoute).
+        s.declare("station.find", SettingsRegistry.Type.BOOLEAN, false);
         s.declare("accessibility.selfEnable", SettingsRegistry.Type.BOOLEAN, false);
         s.declare("update.autoConfirm", SettingsRegistry.Type.BOOLEAN, false);
     }
@@ -39,6 +41,7 @@ public final class CoreConfig {
     public long wifiSampleIntervalMs() { return (Integer) s.get("wifi.sampleIntervalMs"); }
     public int wifiDegradedRssiDbm() { return (Integer) s.get("wifi.degradedRssiDbm"); }
     public int wifiDegradedLinkMbps() { return (Integer) s.get("wifi.degradedLinkMbps"); }
+    public boolean stationFind() { return (Boolean) s.get("station.find"); }
     public boolean accessibilitySelfEnable() { return (Boolean) s.get("accessibility.selfEnable"); }
     public boolean updateAutoConfirm() { return (Boolean) s.get("update.autoConfirm"); }
 }

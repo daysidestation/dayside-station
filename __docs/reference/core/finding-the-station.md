@@ -71,12 +71,15 @@ It covers a stopped proxy. Nothing covers a stopped server.
 |---|---|
 | Linux screen | Built into [the terminal](../../../__platforms/linux/terminal/README.md). The browser reaches the station through a small carrier on the same machine, which connects to the station only and cannot read what it carries |
 | Linux background program | Node loads [lookup.mjs](../../../__platforms/linux/terminal/lookup.mjs) first; the program needs no change. The sensor bridge uses it |
-| Android app | Not built. It should follow this order and these checks |
+| Android app | Built in, on where the device file sets `station.find: true` ([StationRoute](../../../__platforms/android/core/src/main/java/dev/daysidestation/dayside/core/station/StationRoute.java)). The page and the app's own HTTPS requests take a carrier inside the app. Raw sockets, such as the phone's push link, still use DNS |
 | ESP32 boards | Not built. They use the address set when they were flashed |
 | Other computers | Ordinary DNS or a `hosts` entry |
 
-The shared rules are in [address.mjs](../../../__platforms/linux/terminal/address.mjs) and the mDNS question in
-[announced.mjs](../../../__platforms/linux/terminal/announced.mjs).
+The Android app logs `station is at <address>:<port>` too. An address set at install exists on Linux only.
+
+The Linux rules are in [address.mjs](../../../__platforms/linux/terminal/address.mjs) and the mDNS question in
+[announced.mjs](../../../__platforms/linux/terminal/announced.mjs); the Android ones are in `StationFinder` and
+`StationAnnounced`, next to `StationRoute`. Change them together.
 
 ## Changing a screen's address
 

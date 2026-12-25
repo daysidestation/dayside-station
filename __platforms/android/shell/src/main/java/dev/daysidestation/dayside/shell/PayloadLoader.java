@@ -49,7 +49,8 @@ import dalvik.system.DexClassLoader;
  *    return in time, that payload is marked failed and the loader goes to the
  *    previous payload, and after that to the payload baked into the APK.
  *  - If the process keeps dying with a payload current (3 boots in 10 minutes), the
- *    next boot rolls back before loading it.
+ *    next boot rolls back before loading it. With nothing left to load, it waits out
+ *    the ten minutes and tries again.
  *  - When the shell stamp (its versionCode) differs from the recorded one, a new APK
  *    was installed: its baked payload is extracted and made current, and the payload
  *    that was current becomes previous only if it still verifies.
@@ -161,6 +162,25 @@ public final class PayloadLoader {
         });
     }
 
+    /** How long to wait before trying again at the crash limit: by then this process has outlived the window. */
+    long crashRetryMs = PayloadStore.CRASH_WINDOW_MS + 5_000L;
+
+    /**
+     * Too many starts in a row: nothing is loaded now. A process that then stays up is not
+     * crashing, so it tries again by itself; a kiosk used to stay on "Starting up" until
+     * somebody restarted it.
+     */
+    private void crashLimited() {
+        lastError = "baked recovery crash limit reached";
+        shell.note("PAYLOAD", lastError + "; trying again in " + crashRetryMs / 1000 + " s");
+        Thread again = new Thread(() -> {
+            try { Thread.sleep(crashRetryMs); } catch (InterruptedException stopping) { return; }
+            boot();
+        }, "Dayside-payload-retry");
+        again.setDaemon(true);
+        again.start();
+    }
+
     private void bootNow() {
         long now = System.currentTimeMillis();
         try {
@@ -180,7 +200,7 @@ public final class PayloadLoader {
                 store.recordBoot(name, now);
                 bootsThisPayload = store.recentBoots(name, now);
                 if (bootsThisPayload > PayloadStore.CRASH_LIMIT) {
-                    lastError = "baked recovery crash limit reached";
+                    crashLimited();
                 } else if (start(name)) {
                     store.finishRecovery();
                 }
@@ -205,7 +225,7 @@ public final class PayloadLoader {
             store.recordBoot(jar, now);
             bootsThisPayload = store.recentBoots(jar, now);
             if (bootsThisPayload > PayloadStore.CRASH_LIMIT) {
-                lastError = "baked recovery crash limit reached";
+                crashLimited();
                 return;
             }
             startOrFallBack(jar);

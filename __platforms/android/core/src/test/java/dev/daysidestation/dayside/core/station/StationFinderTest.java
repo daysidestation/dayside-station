@@ -1,0 +1,164 @@
+package dev.daysidestation.dayside.core.station;
+
+import static org.junit.Assert.*;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+public class StationFinderTest {
+    @Rule public TemporaryFolder dir = new TemporaryFolder();
+    private final ExecutorService pool = Executors.newCachedThreadPool();
+    private final AtomicLong now = new AtomicLong(1_000_000);
+    private final Map<String, StationCheck.Answer> there = new ConcurrentHashMap<>();
+    private final List<String> asked = Collections.synchronizedList(new ArrayList<>());
+    private volatile List<StationPlace> announced = Collections.emptyList();
+    private volatile List<String> dns = Collections.emptyList();
+    private volatile List<String> near = Collections.emptyList();
+    private File file;
+
+    @Before public void setUp() { file = new File(dir.getRoot(), "station.json"); }
+    @After public void tearDown() { pool.shutdownNow(); }
+
+    private StationFinder finder() {
+        return new StationFinder("station.test", 443, file, (place, ms) -> {
+            asked.add(place.toString());
+            return there.getOrDefault(place.toString(), StationCheck.Answer.NONE);
+        }, new StationFinder.Network() {
+            @Override public List<StationPlace> announced() { asked.add("mdns"); return announced; }
+            @Override public List<String> resolve() throws Exception {
+                asked.add("dns");
+                if (dns.isEmpty()) throw new java.net.UnknownHostException();
+                return dns;
+            }
+            @Override public List<String> neighbours() { asked.add("search"); return near; }
+        }, pool, now::get, place -> { });
+    }
+
+    private static String text(StationPlace p) { return String.valueOf(p); }
+
+    @Test public void learnsTheHomeAddressFromDnsAndThenNeedsNoDns() {
+        dns = Arrays.asList("203.0.113.9", "10.0.0.5");
+        there.put("203.0.113.9:443", StationCheck.Answer.READY);
+        there.put("10.0.0.5:443", StationCheck.Answer.READY);
+        assertEquals("10.0.0.5:443", text(finder().find()));
+        dns = Collections.emptyList();
+        asked.clear();
+        assertEquals("10.0.0.5:443", text(finder().find()));
+        assertEquals(Collections.singletonList("10.0.0.5:443"), asked);
+    }
+
+    @Test public void followsTheAnnouncementToAnotherAddressAndRemembersItsDoors() {
+        announced = Arrays.asList(new StationPlace("10.0.0.8", 443), new StationPlace("10.0.0.8", 3443), new StationPlace("10.0.0.66", 443));
+        there.put("10.0.0.8:443", StationCheck.Answer.READY);
+        there.put("10.0.0.8:3443", StationCheck.Answer.READY);
+        assertEquals("10.0.0.8:443", text(finder().find()));
+        // The proxy stopped, and nothing is announced any more.
+        announced = Collections.emptyList();
+        there.remove("10.0.0.8:443");
+        assertEquals("10.0.0.8:3443", text(finder().find()));
+    }
+
+    @Test public void anotherMachineIsNeverUsed() {
+        announced = Collections.singletonList(new StationPlace("10.0.0.66", 443));
+        dns = Collections.singletonList("10.0.0.67");
+        near = Collections.singletonList("10.0.0.68");
+        assertNull(finder().find());
+        assertFalse(file.exists());
+    }
+
+    @Test public void staysWithAStationThatIsRestarting() {
+        there.put("10.0.0.5:443", StationCheck.Answer.READY);
+        dns = Collections.singletonList("10.0.0.5");
+        StationFinder f = finder();
+        f.find();
+        there.put("10.0.0.5:443", StationCheck.Answer.HERE);
+        f.lost();
+        asked.clear();
+        assertEquals("10.0.0.5:443", text(f.find()));
+        assertFalse(asked.contains("dns"));
+    }
+
+    @Test public void searchesTheNeighboursLastAndAtMostOnceAMinute() {
+        near = Arrays.asList("10.0.0.1", "10.0.0.2");
+        StationFinder f = finder();
+        assertNull(f.find());
+        there.put("10.0.0.2:443", StationCheck.Answer.READY);
+        assertNull(f.find());
+        now.addAndGet(60_000);
+        assertEquals("10.0.0.2:443", text(f.find()));
+    }
+
+    @Test public void searchesAgainAtOnceOnAnotherNetwork() {
+        StationFinder f = finder();
+        assertNull(f.find());
+        near = Collections.singletonList("10.0.0.2");
+        there.put("10.0.0.2:443", StationCheck.Answer.READY);
+        f.networkChanged();
+        assertEquals("10.0.0.2:443", text(f.find()));
+    }
+
+    @Test public void anOutsideAddressIsUsedButNotSaved() throws Exception {
+        dns = Collections.singletonList("203.0.113.9");
+        there.put("203.0.113.9:443", StationCheck.Answer.READY);
+        assertEquals("203.0.113.9:443", text(finder().find()));
+        assertFalse(file.exists());
+    }
+
+    @Test public void aFreshAnswerIsNotCheckedAgainForAMinute() {
+        dns = Collections.singletonList("10.0.0.5");
+        there.put("10.0.0.5:443", StationCheck.Answer.READY);
+        StationFinder f = finder();
+        f.find();
+        asked.clear();
+        f.find();
+        assertTrue(asked.isEmpty());
+        now.addAndGet(60_000);
+        f.find();
+        assertEquals(Collections.singletonList("10.0.0.5:443"), asked);
+    }
+
+    @Test public void aSavedAddressOfAnotherStationIsIgnored() throws Exception {
+        java.nio.file.Files.write(file.toPath(), "{\"host\":\"other.test\",\"address\":\"10.0.0.5\",\"ports\":[443]}".getBytes());
+        finder().find();
+        assertFalse(asked.contains("10.0.0.5:443"));
+    }
+
+    @Test public void readsTheAnnouncementAndRefusesNonsense() {
+        // One SRV answer: hall._dayside._tcp.local, port 3443.
+        java.io.ByteArrayOutputStream m = new java.io.ByteArrayOutputStream();
+        m.write(new byte[] { 0, 0, (byte) 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0 }, 0, 12);
+        for (String part : new String[] { "hall", "_dayside", "_tcp", "local" }) { m.write(part.length()); m.write(part.getBytes(), 0, part.length()); }
+        m.write(new byte[] { 0, 0, 33, 0, 1, 0, 0, 0, 60, 0, 7, 0, 0, 0, 0, 0x0d, 0x73, 0 }, 0, 18);
+        byte[] ok = m.toByteArray();
+        assertEquals(Collections.singletonList(3443), StationAnnounced.portsIn(ok, ok.length));
+        for (int cut = 0; cut < ok.length - 3; cut++) assertEquals(Collections.emptyList(), StationAnnounced.portsIn(ok, cut));
+        byte[] loop = new byte[20];
+        loop[5] = 1; loop[12] = (byte) 0xc0; loop[13] = 12;
+        assertEquals(Collections.emptyList(), StationAnnounced.portsIn(loop, loop.length));
+    }
+
+    @Test public void neighboursAreThisNetworkOnly() {
+        List<String> around = StationRoute.around(Collections.singletonList("10.0.0.7"));
+        assertEquals(253, around.size());
+        assertFalse(around.contains("10.0.0.7"));
+    }
+
+    @Test public void onlyANamedHttpsStationIsLookedFor() {
+        assertArrayEquals(new String[] { "station.test", "443" }, StationRoute.routable("https://station.test"));
+        assertArrayEquals(new String[] { "station.test", "8443" }, StationRoute.routable("https://Station.test:8443"));
+        for (String no : new String[] { "", "http://station.test", "https://10.0.0.5", "https://localhost" }) assertNull(no, StationRoute.routable(no));
+    }
+}
