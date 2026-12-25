@@ -122,7 +122,7 @@ it('reconciles mounted School handlers and preserves registered subject and teac
       return app;
     } });
   // The rest need a configured installation: see api.contract.installed.test.mjs.
-  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, count: 401, partial: true,
+  const compiled = verifyRegisteredOwnerContract({ catalog, capture, owner, count: 405, partial: true,
     owned: row => ['http.school', 'http.measures'].includes(row.surfaceId) });
   expect(compiled.permissions).toHaveLength(9);
   expect(compiled.permissions.filter(p => p.defaultRoles.length).map(p => p.id).sort())

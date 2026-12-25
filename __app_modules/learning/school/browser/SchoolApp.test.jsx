@@ -90,7 +90,7 @@ vi.mock("./schoolApi.js", () => {const endpoints = {
         birthyear: 1984
       }]
     })),
-    wallet: vi.fn(async () => ({
+    boardCoins: vi.fn(async () => ({
       ok: false,
       status: 503,
       data: null

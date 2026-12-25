@@ -3535,6 +3535,70 @@ operationGroups:
     installed: "when-configured"
     registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
     http:
+      description: "Show learners' day on the wall board, without scores or teacher notes."
+      responses: {"200": {"description": "The day so far.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["schema", "studyDay", "learners"], "properties": {"schema": {"type": "string"}, "studyDay": {"type": "string"}, "learners": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["learnerId", "sessions", "readingActivity", "fitnessActivity", "dayCompletion"], "properties": {"learnerId": {"type": "string"}, "sessions": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {"unitId": {"type": ["string", "null"]}, "subject": {"type": ["string", "null"]}, "state": {"type": ["string", "null"]}, "outcome": {"type": ["object", "null"]}}}}, "readingActivity": {"type": ["object", "null"]}, "fitnessActivity": {"type": ["object", "null"]}, "dayCompletion": {"type": ["object", "null"]}}}}}}, "examples": {"sample": {"value": {"schema": "school.status-board-day/v1", "studyDay": "2026-12-14", "learners": []}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
+      parameters: [{"name": "learnerId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "studyDay", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-12-14"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/status-board/day", "id": "school.status-board.day"}
+- defaults:
+    surfaceId: "http.school"
+    channel: "http"
+    variant: ""
+    action: "school.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    http:
+      description: "Show learners' day on the wall board, without scores or teacher notes."
+      responses: {"200": {"description": "The day so far."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}}
+      parameters: [{"name": "learnerId", "in": "query", "required": false, "schema": {"type": "string"}, "example": "sample-learner"}, {"name": "studyDay", "in": "query", "required": false, "schema": {"type": "string"}, "example": "2026-12-14"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/status-board/day", "id": "school.status-board.day"}
+- defaults:
+    surfaceId: "http.school"
+    channel: "http"
+    variant: ""
+    action: "school.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    http:
+      description: "Show one learner's gold."
+      responses: {"200": {"description": "The learner's gold.", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["learnerId", "gold"], "properties": {"learnerId": {"type": "string"}, "gold": {"type": "number"}}}, "examples": {"sample": {"value": {"learnerId": "sample-learner", "gold": 3}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
+      parameters: [{"name": "learnerId", "in": "query", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [GET]
+  paths:
+  - {"path": "/api/v1/school/status-board/coins", "id": "school.status-board.coins"}
+- defaults:
+    surfaceId: "http.school"
+    channel: "http"
+    variant: ""
+    action: "school.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    http:
+      description: "Show one learner's gold."
+      responses: {"200": {"description": "The learner's gold."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission, or the launch code is not current."}, "404": {"description": "Nothing has this id."}}
+      parameters: [{"name": "learnerId", "in": "query", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]
+      security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
+  methods: [HEAD]
+  paths:
+  - {"path": "/api/v1/school/status-board/coins", "id": "school.status-board.coins"}
+- defaults:
+    surfaceId: "http.school"
+    channel: "http"
+    variant: ""
+    action: "school.read"
+    access: "protected"
+    installed: "when-configured"
+    registeredDispatch: {"owner": "school", "kind": "data", "projectionId": "school.read.response"}
+    http:
       description: "Tell the piano whether a learner owes a lesson."
       responses: {"200": {"description": "The lesson due, if any.", "content": {"application/json": {"schema": {"type": "object"}, "examples": {"sample": {"value": {}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission, or the launch code is not current.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "The person or launch code may not do this."}}}}}}, "404": {"description": "Nothing has this id.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": ["string", "object"]}, "code": {"type": "string"}, "status": {"type": "string"}, "message": {"type": "string"}, "reason": {"type": "string"}}, "required": []}, "examples": {"sample": {"value": {"error": "Nothing has this id."}}}}}}}
       parameters: [{"name": "learnerId", "in": "path", "required": true, "schema": {"type": "string"}, "example": "sample-learner"}]

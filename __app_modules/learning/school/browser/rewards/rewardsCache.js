@@ -55,8 +55,8 @@ export function createRewardsCache(api = schoolApi, { readGates = () => api.stat
       bounded(() => api.earningsRoster(), 'earnings'),
       bounded(() => api.gems(), 'gems'),
       bounded(readGates, 'rings'),
-      ...readingIds.map(id => bounded(() => api.wallet(id), 'wallet')),
-    ]).then(([earnings, gems, gates, ...wallets]) => {
+      ...readingIds.map(id => bounded(() => api.boardCoins(id), 'coins')),
+    ]).then(([earnings, gems, gates, ...coins]) => {
       const priced = good(earnings) ? earningsByLearner(earnings.data) : {};
       const gatesReady = good(gates) && Array.isArray(gates.data.items);
       const rings = gatesReady ? ringProgressByLearner(gates.data) : {};
@@ -77,7 +77,7 @@ export function createRewardsCache(api = schoolApi, { readGates = () => api.stat
         }
         if (!aligned) {
           next[id] = { learnerId: id, week: null, mode: 'unknown', silver: null,
-            gold: good(wallets[index]) ? number(wallets[index].data?.balances?.gold) : null,
+            gold: good(coins[index]) ? number(coins[index].data.gold) : null,
             rings: number(rings[id]?.current), gems: [], groups: [], updatedAt: null, lastSuccessAt: null,
             stale: true, error: { kind: 'week-mismatch' },
             fields: Object.fromEntries(['silver', 'gold', 'rings', 'gems'].map(name => [name, {
@@ -91,10 +91,10 @@ export function createRewardsCache(api = schoolApi, { readGates = () => api.stat
         const now = Date.now();
         const verified = {
           silver: number(priced[id]?.silver) !== null && Boolean(good(earnings)),
-          gold: number(good(wallets[index]) ? wallets[index].data?.balances?.gold : null) !== null,
+          gold: number(good(coins[index])?.gold) !== null,
           rings: gatesReady, gems: Boolean(gemReady),
         };
-        const responses = { silver: earnings, gold: wallets[index], rings: gates, gems };
+        const responses = { silver: earnings, gold: coins[index], rings: gates, gems };
         const fields = Object.fromEntries(Object.entries(verified).map(([name, ready]) => [name, {
           lastSuccessAt: ready ? now : (name === 'gold' || sameWeek ? old?.fields?.[name]?.lastSuccessAt ?? null : null),
           stale: !ready,
@@ -106,7 +106,7 @@ export function createRewardsCache(api = schoolApi, { readGates = () => api.stat
           week: week ?? old?.week ?? null,
           mode: board?.mode ?? old?.mode ?? 'unknown',
           silver: number(priced[id]?.silver) ?? (sameWeek ? old?.silver : null) ?? null,
-          gold: number(good(wallets[index]) ? wallets[index].data?.balances?.gold : null) ?? old?.gold ?? null,
+          gold: number(good(coins[index])?.gold) ?? old?.gold ?? null,
           rings: gatesReady ? number(rings[id]?.current) : sameWeek ? old?.rings ?? null : null,
           gems: gemReady ? personalGems(board, id) : sameWeek ? old?.gems ?? [] : [],
           groups: gemReady ? (Array.isArray(board.groups) ? board.groups : []) : sameWeek ? old?.groups ?? [] : [],

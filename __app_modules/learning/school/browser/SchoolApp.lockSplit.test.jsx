@@ -23,7 +23,7 @@ vi.mock("./schoolApi.js", () => {const endpoints = {
         birthyear: 2016
       }]
     })),
-    wallet: vi.fn(async () => ({
+    boardCoins: vi.fn(async () => ({
       ok: false,
       status: 503,
       data: null
@@ -72,7 +72,7 @@ vi.mock("./schoolApi.js", () => {const endpoints = {
         }]
       }
     })),
-    teacherDay: vi.fn(async () => ({
+    boardDay: vi.fn(async () => ({
       ok: true,
       status: 200,
       data: {
@@ -166,7 +166,7 @@ describe('locked kiosk split home', () => {
     expect(await screen.findByRole('button', { name: "Open Learner3's rewards" })).toHaveTextContent('');
     expect(screen.queryByRole('button', { name: 'Open the gem board' })).toBeNull();
     expect(screen.queryByTestId('board-coins-door')).toBeNull();
-    // The board loads in TWO stages: the roster names it, and `teacherDay`
+    // The board loads in TWO stages: the roster names it, and `boardDay`
     // supplies what has been passed today. `agenda-status-board` exists after
     // the first, so a synchronous query here races the second — it failed at
     // 110ms in a full sweep (2026-09-06) and every solo run won the race.

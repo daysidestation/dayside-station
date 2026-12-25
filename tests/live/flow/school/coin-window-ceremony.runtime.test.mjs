@@ -74,14 +74,14 @@ async function installWorld(page, { bankFails = false, openRefusal = null } = {}
       if (world.holdPreview) await world.holdPreview;
       return json({ windows: { school: WEEK }, learners: [learnerWeek('test-learner', world.silver, 2), learnerWeek('test-learner-2', 4)] });
     }
-    if (/^\/api\/v1\/economy\/users\/[^/]+\/wallet$/.test(pathname)) return json({ balance: 5, balances: { silver: 5, gold: 12, gems: 1 } });
+    if (pathname === '/api/v1/school/status-board/coins') return json({ gold: 12 });
     if (/^\/api\/v1\/economy\/users\/[^/]+\/bank$/.test(pathname)) return bankFails ? json({ error: 'down' }, 503) : json(BANK);
     if (pathname.endsWith('/agenda/preview')) {
       return json({ studyDay: STUDY_DAY, errors: [], entries: [{ unitId: 'math.01', subject: 'math' }],
         sections: [{ subject: 'math', next: { unitId: 'math.01', title: 'Fractions' }, obligation: { state: 'obligated' } }] });
     }
-    if (pathname === '/api/v1/school/teacher/day') {
-      return json({ schema: 'school.teacher-day/v2', studyDay: STUDY_DAY, learners: ROSTER.map((k) => ({ learnerId: k.id, sessions: [] })) });
+    if (pathname === '/api/v1/school/status-board/day') {
+      return json({ schema: 'school.status-board-day/v1', studyDay: STUDY_DAY, learners: ROSTER.map((k) => ({ learnerId: k.id, sessions: [] })) });
     }
     if (pathname === '/api/v1/school/materials') return json({ materials: [] });
     if (pathname === '/api/v1/school/sentence-ladder/courses' || pathname === '/api/v1/school/banks') return json([]);

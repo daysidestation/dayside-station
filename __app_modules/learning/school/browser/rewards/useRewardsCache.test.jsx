@@ -10,7 +10,7 @@ vi.mock('../../../../../frontend/src/services/WebSocketService.js', async () => 
 afterEach(() => { cleanup(); vi.useRealTimers(); wsService.reset(); vi.restoreAllMocks(); });
 it('preloads, coalesces roster mutations, repairs reconnect, and stops after unmount', async () => {
   vi.useFakeTimers();
-  const api = Object.fromEntries(['earningsRoster', 'wallet', 'gems', 'stateGates'].map(name => [name, vi.fn(async () => ({ ok: true, data: {} }))]));
+  const api = Object.fromEntries(['earningsRoster', 'boardCoins', 'gems', 'stateGates'].map(name => [name, vi.fn(async () => ({ ok: true, data: {} }))]));
   const cache = createRewardsCache(api);
   const { unmount } = renderHook(() => useRewardsCache([{ id: 'one' }], true, cache));
   await act(async () => vi.advanceTimersByTimeAsync(0));

@@ -174,7 +174,13 @@ result.
 
 ## Reading on the status board
 
-The live board requests the teacher-day digest without a browser-derived date
+The board reads `GET /api/v1/school/status-board/day?learnerId=`, which is the
+teacher day cut to the fields the board draws (`GetStatusBoardDay`): no scores,
+holds, reviews or reflections. A shared screen may read it; the teacher day needs
+a teacher signed in. A read refused with 401 or 403 is logged once and waits for
+the five-minute refresh; other failures are retried sooner.
+
+The live board requests this day without a browser-derived date
 and uses the response's household `studyDay` for learner agenda previews and
 study-day event comparisons. Explicit day props still support historical
 consumers. Each learner settles separately after the shared digest; weekly
@@ -246,8 +252,8 @@ subject pins. A finished day shows one green check mark in its place. There is
 no segmented bar; the number is the progressbar for screen readers ("N of M
 done"). A rest day shows no count and no copy.
 
-**Whether the day is done is the server's call, not the board's.** The teacher
-day digest (`GET /api/v1/school/teacher/day`, v2) carries each learner's
+**Whether the day is done is the server's call, not the board's.** The board's
+day read (`GET /api/v1/school/status-board/day`) carries each learner's
 `dayCompletion: { state, studyDate, excused }` from `GetLearnerDayCompletion`,
 the same verdict the day-complete gate, term grid and agenda use. The card shows
 the check mark when that state is `complete` or `no_work_today`, and never shows
@@ -295,7 +301,8 @@ motion opens immediately. The accessible name is "Open <name>'s rewards".
 
 **Preloaded memory.** `rewards/useRewardsCache.js` starts while School loads,
 using one roster earnings preview, one shared gem read, weekly ring gates and
-one wallet per learner. The board and rewards share the surface-scoped
+one gold balance per learner (`GET /api/v1/school/status-board/coins?learnerId=`,
+never the wallet). The board and rewards share the surface-scoped
 authoritative ring-gate resource. Common invalidation coalesces relevant school
 and state-gate events, and repairs missed updates on visibility and reconnect.
 Reads have a 15-second deadline. Chests become available after their first preload batch settles.

@@ -327,7 +327,7 @@ and the teacher console read, until new evidence for that learner arrives:
 
 | Read | What is kept | Key |
 |------|--------------|-----|
-| `GET /teacher/day` (v2) | Each learner's evidence row: sessions, scans processed today, holds (`attention`), reflections, score totals, pending-review count and the day verdict (`dayCompletion`). The three activity reads (`readingActivity`, `pianoActivity`, `fitnessActivity`) stay live: game minutes and workouts announce nothing. | study day, and whether it was named (read as of that day) or live |
+| `GET /teacher/day` (v2), and `GET /status-board/day`, which is cut from it | Each learner's evidence row: sessions, scans processed today, holds (`attention`), reflections, score totals, pending-review count and the day verdict (`dayCompletion`). The three activity reads (`readingActivity`, `pianoActivity`, `fitnessActivity`) stay live: game minutes and workouts announce nothing. | study day, and whether it was named (read as of that day) or live |
 | `GET /lifecycle/learners/:id/agenda/preview?format=json` | The dry-run agenda as data (`previewData`: sections, day off, plan entries and errors, makeup) | study day (a dayless read is kept under the live study day), named or live |
 | `GET /lifecycle/learners/:id/agenda/preview` (PNG) and the dry-run `GET .../agenda` | The rendered PNG bytes and filename (`previewPng`), never the document (it holds loaded images) | as above, plus the economy line and the printed name |
 
@@ -1929,8 +1929,8 @@ entry or automatic public reward-total ceremony. See
 [rewards and bank details](./agenda-and-completion.md#the-status-board-card).
 
 - **Two silvers, two names.** Overview silver is what the week earned; the
-  bank's silver is its ledger balance after spending. Gold uses the wallet's
-  gold field, and rings use the active weekly fitness gate. Unknown is never
+  bank's silver is its ledger balance after spending. Gold is the
+  ledger's gold, read from `/school/status-board/coins`, and rings use the active weekly fitness gate. Unknown is never
   manufactured as zero.
 - **Memory freshness.** `coins-changed` and other relevant School events,
   weekly-ring/day-completion gate changes and visibility refresh the roster

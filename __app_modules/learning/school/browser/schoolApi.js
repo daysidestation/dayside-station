@@ -58,8 +58,15 @@ function buildSchoolApi(transport, legacy = false) {
   earningsRoster: (week = null) => reqAbsolute(
     `/api/v1/earnings/preview${week ? `?${new URLSearchParams({ week })}` : ''}`,
   ),
-  // A learner's wallet: `balances.gold` is the lasting coin; `balance` is the silver figure.
-  wallet: (learnerId) => reqAbsolute(`/api/v1/economy/users/${encodeURIComponent(learnerId)}/wallet`),
+  // A learner's gold, the lasting coin: `{learnerId, gold}`. A shared screen may
+  // read this; the wallet itself needs a person signed in.
+  boardCoins: (learnerId) => req(`/status-board/coins?${new URLSearchParams({ learnerId })}`),
+  // The day as the wall board draws it (`GetStatusBoardDay`): `teacherDay`'s
+  // shape without scores, holds, reviews or reflections.
+  boardDay: (studyDay = null, { learnerId = null } = {}) => {
+    const query = new URLSearchParams({ ...(studyDay ? { studyDay } : {}), ...(learnerId ? { learnerId } : {}) });
+    return req(`/status-board/day${query.size ? `?${query}` : ''}`);
+  },
   earnRules: () => reqAbsolute('/api/v1/earnings/rules'),
   // The shared board: the rewards cache re-reads it on every School event, in
   // the background, and the server drops its kept board on those same events

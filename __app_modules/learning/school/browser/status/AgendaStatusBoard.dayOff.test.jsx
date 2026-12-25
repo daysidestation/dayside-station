@@ -4,7 +4,7 @@ import AgendaStatusBoard from "./AgendaStatusBoard.jsx";
 import { dayOffTitle, summarize } from "./agendaStatusModel.js";
 
 vi.mock("../schoolApi.js", () => ({
-  schoolApi: { agendaPreview: vi.fn(), teacherDay: vi.fn(), stateGates: vi.fn(), earningsRoster: vi.fn(), wallet: vi.fn() },
+  schoolApi: { agendaPreview: vi.fn(), boardDay: vi.fn(), stateGates: vi.fn(), earningsRoster: vi.fn(), boardCoins: vi.fn() },
 }));
 vi.mock("../../../../../frontend/src/hooks/useWebSocket.js", () => ({
   useWebSocketSubscription: () => {},
@@ -21,7 +21,7 @@ beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
   schoolApi.stateGates.mockResolvedValue({ ok: false });
-  schoolApi.teacherDay.mockResolvedValue(digest);
+  schoolApi.boardDay.mockResolvedValue(digest);
 });
 
 describe('naming the day off', () => {

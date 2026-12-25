@@ -247,9 +247,9 @@ async function installReadingWorld(page, { initialShelfItems = initialItems, sca
       await json({ surfaceId: 'portal' });
       return;
     }
-    if (pathname === '/api/v1/school/teacher/day') {
+    if (pathname === '/api/v1/school/status-board/day') {
       await json({
-        schema: 'school.teacher-day/v2',
+        schema: 'school.status-board-day/v1',
         studyDay: STUDY_DAY,
         learners: [{
           learnerId: 'user_4', sessions: [],

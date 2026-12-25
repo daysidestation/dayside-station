@@ -6,7 +6,7 @@ import { SchoolSurfaceProvider } from '../portal/SchoolSurface.jsx';
 import { useSchoolCommands } from '../portal/useSchoolCommands.js';
 import { schoolApi } from '../schoolApi.js';
 
-vi.mock('../schoolApi.js', () => { const endpoints = { schoolApi: { earningsRoster: vi.fn(), wallet: vi.fn(), gems: vi.fn(), stateGates: vi.fn() } }; return { ...endpoints, createSchoolApi: () => ({ ...endpoints.schoolApi }) }; });
+vi.mock('../schoolApi.js', () => { const endpoints = { schoolApi: { earningsRoster: vi.fn(), boardCoins: vi.fn(), gems: vi.fn(), stateGates: vi.fn() } }; return { ...endpoints, createSchoolApi: () => ({ ...endpoints.schoolApi }) }; });
 const learner = { id: 'one', name: 'Learner One' };
 const snapshot = {
   learnerId: 'one', week: '2026-11-09', mode: 'live', silver: 24, gold: 3, rings: 1260,

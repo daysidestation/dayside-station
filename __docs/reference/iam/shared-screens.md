@@ -106,7 +106,11 @@ administration, and other devices. A person signs in for those.
 At the piano and at school a child picks a name and nobody signs in, so anyone at that
 screen can open any child's work there. The name must belong to an active member of this
 household, or be `guest`. Program assignments, game settings, the school calendar, filed report
-cards, teacher tools and coin balances still need a person to sign in.
+cards, teacher tools, and the wallet and bank still need a person to sign in.
+
+The school board on the wall has two reads of its own. `GET /school/status-board/day` gives
+which lessons are done, never a score or a teacher's note. `GET /school/status-board/coins`
+gives one child's gold as a number, with no history and nothing to spend.
 
 A piano or school screen usually needs `media` as well, for its videos and songs.
 A play record that names a player can finish their piano lesson and pay coins, so it needs

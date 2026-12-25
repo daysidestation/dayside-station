@@ -206,7 +206,7 @@ vi.mock("./schoolApi.js", () => {const endpoints = {
     selfServiceAct: (...a) => actMock(...a),
     selfServiceMountAck: vi.fn(async () => ({ ok: true, data: { ok: true } })),
     selfServicePrinterStatus: vi.fn(async () => ({ ok: false, status: 404, data: null })),
-    wallet: vi.fn(async () => ({ ok: false, status: 503, data: null })),
+    boardCoins: vi.fn(async () => ({ ok: false, status: 503, data: null })),
     earningsRoster: (...a) => earningsRosterMock(...a),
     earningsPreview: vi.fn(async learnerId => ({
       ok: true,
@@ -230,7 +230,7 @@ vi.mock("./schoolApi.js", () => {const endpoints = {
         cells: {}
       }
     })),
-    teacherDay: vi.fn(async () => ({
+    boardDay: vi.fn(async () => ({
       ok: true,
       status: 200,
       data: {
@@ -347,7 +347,7 @@ beforeEach(() => {
   selfServiceErrorMock.mockClear();
   resolveMock.mockReset();
   actMock.mockReset();
-  schoolApi.teacherDay.mockReset().mockResolvedValue({ ok: true, data: { studyDay: '2026-09-07', learners: [] } });
+  schoolApi.boardDay.mockReset().mockResolvedValue({ ok: true, data: { studyDay: '2026-09-07', learners: [] } });
   bookShelfProps.mockClear();
   bookShelfMounts.mockClear();
   // The pile's mocks carry state between tests unless reset here.
@@ -729,14 +729,14 @@ describe('SchoolApp — the reading code at the locked panel opens the shelf', (
     await typeCodeAndOpen();
     await screen.findByRole('heading', { name: 'Reading' });
 
-    const readsBeforeExit = schoolApi.teacherDay.mock.calls.length;
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, data: { studyDay: '2026-09-07', learners: [
+    const readsBeforeExit = schoolApi.boardDay.mock.calls.length;
+    schoolApi.boardDay.mockResolvedValue({ ok: true, data: { studyDay: '2026-09-07', learners: [
       { learnerId: 'kid1', sessions: [], readingActivity: { status: 'ok', studyDay: '2026-09-07', hasActivity: true, progressCount: 1, finishedCount: 0, bookCount: 1 } },
     ] } });
     await act(async () => { bookShelfProps.mock.calls.at(-1)[0].onExit('done'); });
     expect(await screen.findByRole('img', { name: 'Reading: done, 1 book, 1 progress entry' })).toBeInTheDocument();
-    expect(schoolApi.teacherDay.mock.calls.length).toBeGreaterThan(readsBeforeExit);
-    expect(schoolApi.teacherDay).toHaveBeenLastCalledWith(null, { learnerId: 'kid1' });
+    expect(schoolApi.boardDay.mock.calls.length).toBeGreaterThan(readsBeforeExit);
+    expect(schoolApi.boardDay).toHaveBeenLastCalledWith(null, { learnerId: 'kid1' });
     expect(schoolApi.agendaPreview).toHaveBeenCalledWith('kid1', '2026-09-07');
 
     expect(screen.queryByRole('heading', { name: 'Reading' })).toBeNull();

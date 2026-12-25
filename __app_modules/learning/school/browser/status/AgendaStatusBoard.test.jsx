@@ -8,7 +8,7 @@ import { BOARD_CACHE_KEY } from "./boardCache.js";
 import { dayStatus, summarize, ringsByLearner, ringProgressByLearner, triangleRows, earningsByLearner, figureInWeek } from "./agendaStatusModel.js";
 
 vi.mock("../schoolApi.js", () => ({
-  schoolApi: { agendaPreview: vi.fn(), teacherDay: vi.fn(), stateGates: vi.fn(), earningsRoster: vi.fn(), wallet: vi.fn() },
+  schoolApi: { agendaPreview: vi.fn(), boardDay: vi.fn(), stateGates: vi.fn(), earningsRoster: vi.fn(), boardCoins: vi.fn() },
 }));
 // Capture the board's `omr` handler so a scan can be delivered to it directly.
 // The board must not wait out its five-minute poll to show a disc turning.
@@ -489,7 +489,7 @@ describe('AgendaStatusBoard render', () => {
   });
 
   it('shows a ring count when the State Gates read lands', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [{ subject: 'math', next: { unitId: 'math.01' } }],
       entries: [{ unitId: 'math.01', subject: 'math' }] } });
     schoolApi.stateGates.mockResolvedValue({ ok: true, status: 200, data: {
@@ -503,7 +503,7 @@ describe('AgendaStatusBoard render', () => {
   });
 
   it('still renders the day when the State Gates read fails — rings are additive', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [{ subject: 'math', next: { unitId: 'math.01' } }],
       entries: [{ unitId: 'math.01', subject: 'math' }] } });
     schoolApi.stateGates.mockResolvedValue({ ok: false, status: 500, data: null });
@@ -513,7 +513,7 @@ describe('AgendaStatusBoard render', () => {
   });
 
   it('renders one non-interactive row per kid with pills and a single count readout', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
       { learnerId: 'learner1', sessions: [
         { unitId: 'civ.01', subject: 'civilization', outcome: { result: 'passed' } },
       ] },
@@ -550,7 +550,7 @@ describe('AgendaStatusBoard render', () => {
   // gate covers those — so the contract pinned here is the ATTRIBUTE the
   // stylesheet hangs both on.
   it('flags a fully cleared day, with one check mark and no DONE words', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
       { learnerId: 'learner1', sessions: [
         { unitId: 'civ.01', subject: 'civilization', outcome: { result: 'passed' } },
         { unitId: 'math.01', subject: 'math', outcome: { result: 'passed' } },
@@ -585,7 +585,7 @@ describe('AgendaStatusBoard render', () => {
   });
 
   it('turns a failed scan yellow without the card going complete', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
       { learnerId: 'learner1', sessions: [
         { unitId: 'civ.01', subject: 'civilization', outcome: { result: 'passed' } },
         { unitId: 'math.01', subject: 'math', outcome: { result: 'needs_remediation' } },
@@ -611,7 +611,7 @@ describe('AgendaStatusBoard render', () => {
   });
 
   it('renders partial program progress amber with accessible in-progress wording', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: {
       sections: [{
         subject: 'english',
@@ -629,7 +629,7 @@ describe('AgendaStatusBoard render', () => {
 
   it('renders program overflow as one accessible assignment disc with a badge', async () => {
     const assignmentUnitId = 'piano-course:plex:675689';
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: {
       sections: [{
         subject: 'arts', servedToday: true,
@@ -653,7 +653,7 @@ describe('AgendaStatusBoard render', () => {
 
   it('draws the assignment icon when registered and the shelf icon otherwise, naming the shelf either way', async () => {
     const surface = vi.spyOn(schoolLog, 'surface');
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: {
       sections: [{
         subject: 'arts', obligation: { state: 'obligated' },
@@ -675,7 +675,7 @@ describe('AgendaStatusBoard render', () => {
   });
 
   it('every segment draws a subject icon and states its subject and state by name', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
       { learnerId: 'learner1', sessions: [
         { unitId: 'civ.01', subject: 'civilization', outcome: { result: 'passed' } },
       ] },
@@ -712,7 +712,7 @@ describe('AgendaStatusBoard render', () => {
   });
 
   it('returns null when every agenda fetch fails — the keypad is never blocked by a broken board', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: false, status: 500, data: null });
+    schoolApi.boardDay.mockResolvedValue({ ok: false, status: 500, data: null });
     schoolApi.agendaPreview.mockResolvedValue({ ok: false, status: 500, data: null });
     const { container } = render(<AgendaStatusBoard kids={KIDS} day="2026-08-24" />);
     await waitFor(() => expect(schoolApi.agendaPreview).toHaveBeenCalled());
@@ -728,7 +728,7 @@ describe('a scan updates the board immediately', () => {
   });
 
   it('subscribes to the omr topic', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [], entries: [] } });
     render(<AgendaStatusBoard kids={KIDS} day="2026-08-26" />);
     await waitFor(() => expect(wsHandlers.some((h) => h.topic === 'omr')).toBe(true));
@@ -737,7 +737,7 @@ describe('a scan updates the board immediately', () => {
   });
 
   it('re-reads ring progress immediately on a fitness State Gates observation', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: {
       sections: [{ subject: 'math', next: { unitId: 'm.01' } }],
       entries: [{ unitId: 'm.01', subject: 'math' }],
@@ -753,7 +753,7 @@ describe('a scan updates the board immediately', () => {
   });
 
   it('re-reads a learner whose school day just turned complete, without touching the rings', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: {
       sections: [{ subject: 'math', next: { unitId: 'm.01' } }],
       entries: [{ unitId: 'm.01', subject: 'math' }],
@@ -761,17 +761,17 @@ describe('a scan updates the board immediately', () => {
     render(<AgendaStatusBoard kids={[{ id: 'learner1', name: 'Learner One' }]} day="2026-08-26" />);
     await waitFor(() => expect(screen.getByLabelText('0 of 1 done')).toBeTruthy());
     const gates = wsHandlers.filter((h) => h.topic === 'state-gates').at(-1);
-    const plans = schoolApi.teacherDay.mock.calls.length;
+    const plans = schoolApi.boardDay.mock.calls.length;
     const rings = schoolApi.stateGates.mock.calls.length;
     gates.cb({ kind: 'GateStateChanged', payload: {
       gateId: 'school.day-complete', subject: { kind: 'learner', id: 'learner1' }, from: 'unsatisfied', to: 'satisfied',
     } });
-    await waitFor(() => expect(schoolApi.teacherDay.mock.calls.length).toBeGreaterThan(plans));
+    await waitFor(() => expect(schoolApi.boardDay.mock.calls.length).toBeGreaterThan(plans));
     expect(schoolApi.stateGates.mock.calls.length).toBe(rings);
   });
 
   it('fires no gem-ceremony look: nothing on the Portal listens since the reward chests replaced it', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [], entries: [] } });
     const looks = vi.fn();
     window.addEventListener('school:gems-look', looks);
@@ -792,7 +792,7 @@ describe('a scan updates the board immediately', () => {
 
   it('re-reads on a scan, so the disc turns without waiting out the poll', async () => {
     // Before the scan: one pending assignment.
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
       { learnerId: 'learner1', sessions: [{ unitId: 'm.01', subject: 'math', outcome: null }] },
     ] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [{ subject: 'math' }], entries: [] } });
@@ -801,7 +801,7 @@ describe('a scan updates the board immediately', () => {
     await waitFor(() => expect(screen.getByLabelText('0 of 1 done')).toBeTruthy());
 
     // The scan lands; the SAME endpoints now report it passed.
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
       { learnerId: 'learner1', sessions: [{ unitId: 'm.01', subject: 'math', outcome: { result: 'passed' } }] },
     ] } });
     const omr = wsHandlers.find((h) => h.topic === 'omr');
@@ -814,38 +814,38 @@ describe('a scan updates the board immediately', () => {
   });
 
   it('ignores traffic on the topic that is not a scan', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [], entries: [] } });
     render(<AgendaStatusBoard kids={KIDS} day="2026-08-26" />);
     await waitFor(() => expect(wsHandlers.some((h) => h.topic === 'omr')).toBe(true));
 
-    const calls = schoolApi.teacherDay.mock.calls.length;
+    const calls = schoolApi.boardDay.mock.calls.length;
     wsHandlers.find((h) => h.topic === 'omr').cb({ event: 'reader-heartbeat' });
-    expect(schoolApi.teacherDay.mock.calls.length).toBe(calls);
+    expect(schoolApi.boardDay.mock.calls.length).toBe(calls);
   });
 
   it.each(['story-read', 'piano-lesson-complete', 'program-day-bypass-changed', 'session-grade-changed', 'assessment-changed', 'media-lesson-complete', 'record-changed'])(
     're-reads immediately on a relevant %s event for a displayed learner',
     async (event) => {
-      schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+      schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
       schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: {
         sections: [{ subject: 'math', next: { unitId: 'm.01' } }],
         entries: [{ unitId: 'm.01', subject: 'math' }],
       } });
       render(<AgendaStatusBoard kids={[{ id: 'learner1', name: 'Learner One' }]} day="2026-08-26" />);
       await waitFor(() => expect(screen.getByLabelText('0 of 1 done')).toBeTruthy());
-      const before = schoolApi.teacherDay.mock.calls.length;
+      const before = schoolApi.boardDay.mock.calls.length;
 
       wsHandlers.find((h) => h.topic === 'school').cb({
         event, learnerId: 'learner1', studyDay: '2026-08-26', studyDate: '2026-08-26',
       });
 
-      await waitFor(() => expect(schoolApi.teacherDay.mock.calls.length).toBeGreaterThan(before));
+      await waitFor(() => expect(schoolApi.boardDay.mock.calls.length).toBeGreaterThan(before));
     },
   );
 
   it('a coins-changed burst re-reads the coins once, and not the plans', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: {
       sections: [{ subject: 'math', next: { unitId: 'm.01' } }],
       entries: [{ unitId: 'm.01', subject: 'math' }],
@@ -854,7 +854,7 @@ describe('a scan updates the board immediately', () => {
     render(<AgendaStatusBoard kids={[{ id: 'learner1', name: 'Learner One' }]} day="2026-08-26" />);
     await waitFor(() => expect(screen.getByLabelText('0 of 1 done')).toBeTruthy());
     const school = wsHandlers.filter((h) => h.topic === 'school').at(-1);
-    const plans = schoolApi.teacherDay.mock.calls.length;
+    const plans = schoolApi.boardDay.mock.calls.length;
     const coins = schoolApi.earningsRoster.mock.calls.length;
 
     school.cb({ event: 'coins-changed', learnerId: 'learner1' });
@@ -862,11 +862,11 @@ describe('a scan updates the board immediately', () => {
     school.cb({ event: 'coins-changed', learnerId: 'learner1' });
 
     await waitFor(() => expect(schoolApi.earningsRoster.mock.calls.length).toBe(coins + 1));
-    expect(schoolApi.teacherDay.mock.calls.length).toBe(plans);
+    expect(schoolApi.boardDay.mock.calls.length).toBe(plans);
   });
 
   it('a coins-changed stream that never pauses still re-reads the coins within 3 s', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [], entries: [] } });
     schoolApi.earningsRoster.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     render(<AgendaStatusBoard kids={[{ id: 'learner1', name: 'Learner One' }]} day="2026-08-26" />);
@@ -889,7 +889,7 @@ describe('a scan updates the board immediately', () => {
   });
 
   it('ignores story events outside the displayed roster, from another study day, and unrelated traffic', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: {
       sections: [{ subject: 'math', next: { unitId: 'm.01' } }],
       entries: [{ unitId: 'm.01', subject: 'math' }],
@@ -897,14 +897,14 @@ describe('a scan updates the board immediately', () => {
     render(<AgendaStatusBoard kids={[{ id: 'learner1', name: 'Learner One' }]} day="2026-08-26" />);
     await waitFor(() => expect(screen.getByLabelText('0 of 1 done')).toBeTruthy());
     const school = wsHandlers.find((h) => h.topic === 'school');
-    const before = schoolApi.teacherDay.mock.calls.length;
+    const before = schoolApi.boardDay.mock.calls.length;
 
     school.cb({ event: 'story-read', learnerId: 'learner2', studyDay: '2026-08-26' });
     school.cb({ event: 'story-read', learnerId: 'learner1', studyDay: '2026-08-25' });
     school.cb({ event: 'reader-heartbeat', learnerId: 'learner1', studyDay: '2026-08-26' });
     school.cb({ event: 'assessment-changed', learnerId: 'learner1', studyDay: '2026-08-25' });
 
-    expect(schoolApi.teacherDay.mock.calls.length).toBe(before);
+    expect(schoolApi.boardDay.mock.calls.length).toBe(before);
   });
 });
 
@@ -913,7 +913,7 @@ describe('AgendaStatusBoard — household-wide record changes', () => {
   beforeEach(() => { vi.clearAllMocks(); wsHandlers.length = 0; });
 
   it('a change naming no learner re-reads the whole roster once; one for another learner re-reads nothing', async () => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: {
       sections: [{ subject: 'math', next: { unitId: 'm.01' } }],
       entries: [{ unitId: 'm.01', subject: 'math' }],
@@ -1076,7 +1076,7 @@ describe('persisted reading on the board', () => {
   beforeEach(() => {
     vi.clearAllMocks(); wsHandlers.length = 0;
     schoolApi.stateGates.mockResolvedValue({ ok: false });
-    schoolApi.teacherDay.mockResolvedValue(digest());
+    schoolApi.boardDay.mockResolvedValue(digest());
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, data: { sections: [], entries: [] } });
   });
   it.each([false, true])('renders optional Reading with no required assignments, plan failed=%s', async failed => {
@@ -1092,28 +1092,28 @@ describe('persisted reading on the board', () => {
     try {
       render(<AgendaStatusBoard kids={kids} />);
       expect(await screen.findByRole('img', { name: 'Reading: done, 2 books, 2 finishes, 3 progress entries' })).toBeInTheDocument();
-      expect(schoolApi.teacherDay).toHaveBeenCalledWith(null, { learnerId: 'learner1' });
+      expect(schoolApi.boardDay).toHaveBeenCalledWith(null, { learnerId: 'learner1' });
       expect(schoolApi.agendaPreview).toHaveBeenCalledWith('learner1', '2026-09-07');
-      const count = schoolApi.teacherDay.mock.calls.length;
+      const count = schoolApi.boardDay.mock.calls.length;
       await act(async () => wsHandlers.filter(h => h.topic === 'school').at(-1).cb({ event: 'story-read', learnerId: 'learner1', studyDay: '2026-09-07' }));
-      expect(schoolApi.teacherDay.mock.calls.length).toBeGreaterThan(count);
+      expect(schoolApi.boardDay.mock.calls.length).toBeGreaterThan(count);
     } finally { now.mockRestore(); }
   });
   it('rereads on book changes including backdated undo, ignores unrelated learners, and trusts only persisted evidence', async () => {
-    schoolApi.teacherDay.mockResolvedValue(digest({ ...READING_ACTIVITY, hasActivity: false }));
+    schoolApi.boardDay.mockResolvedValue(digest({ ...READING_ACTIVITY, hasActivity: false }));
     render(<AgendaStatusBoard kids={kids} day="2026-09-07" />);
     await screen.findByText('No plan to show');
     const send = payload => act(async () => wsHandlers.filter(h => h.topic === 'school').at(-1).cb(payload));
-    const calls = schoolApi.teacherDay.mock.calls.length;
+    const calls = schoolApi.boardDay.mock.calls.length;
     await send({ event: 'book-log-changed', learnerId: 'outsider' });
-    expect(schoolApi.teacherDay).toHaveBeenCalledTimes(calls);
+    expect(schoolApi.boardDay).toHaveBeenCalledTimes(calls);
     await send({ event: 'book-log-changed', learnerId: 'learner1', hasActivity: true });
-    expect(schoolApi.teacherDay).toHaveBeenCalledTimes(calls + 1);
+    expect(schoolApi.boardDay).toHaveBeenCalledTimes(calls + 1);
     expect(screen.queryByRole('img', { name: 'Reading: done, 2 books, 2 finishes, 3 progress entries' })).toBeNull();
-    schoolApi.teacherDay.mockResolvedValue(digest());
+    schoolApi.boardDay.mockResolvedValue(digest());
     await send({ event: 'book-log-changed', learnerId: 'learner1' });
     expect(await screen.findByRole('img', { name: 'Reading: done, 2 books, 2 finishes, 3 progress entries' })).toBeInTheDocument();
-    schoolApi.teacherDay.mockResolvedValue(digest({ ...READING_ACTIVITY, hasActivity: false }));
+    schoolApi.boardDay.mockResolvedValue(digest({ ...READING_ACTIVITY, hasActivity: false }));
     await send({ event: 'book-log-changed', learnerId: 'learner1', studyDay: '2026-09-01', action: 'undo' });
     await waitFor(() => expect(screen.queryByRole('img', { name: 'Reading: done, 2 books, 2 finishes, 3 progress entries' })).toBeNull());
   });
@@ -1125,7 +1125,7 @@ describe('persisted physical education on the board', () => {
   beforeEach(() => {
     vi.clearAllMocks(); wsHandlers.length = 0;
     schoolApi.stateGates.mockResolvedValue({ ok: false });
-    schoolApi.teacherDay.mockResolvedValue(digest());
+    schoolApi.boardDay.mockResolvedValue(digest());
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, data: { sections: [], entries: [] } });
   });
   it('has a real subject icon of its own, not the missing-icon apple', () => {
@@ -1138,17 +1138,17 @@ describe('persisted physical education on the board', () => {
     expect(document.querySelector('[data-complete="true"]')).toBeNull();
   });
   it('draws the disc for a ride that scored nothing, and claims no rings for it', async () => {
-    schoolApi.teacherDay.mockResolvedValue(digest({ ...FITNESS_ACTIVITY, rings: 0 }));
+    schoolApi.boardDay.mockResolvedValue(digest({ ...FITNESS_ACTIVITY, rings: 0 }));
     render(<AgendaStatusBoard kids={kids} day="2026-09-07" />);
     expect(await screen.findByRole('img', { name: 'Fitness: done' })).toBeInTheDocument();
   });
   it('says one session in the singular', async () => {
-    schoolApi.teacherDay.mockResolvedValue(digest({ ...FITNESS_ACTIVITY, rings: 1 }));
+    schoolApi.boardDay.mockResolvedValue(digest({ ...FITNESS_ACTIVITY, rings: 1 }));
     render(<AgendaStatusBoard kids={kids} day="2026-09-07" />);
     expect(await screen.findByRole('img', { name: 'Fitness: done, 1 ring' })).toBeInTheDocument();
   });
   it('draws no disc at all on a day nobody worked out, rather than an empty one to fill', async () => {
-    schoolApi.teacherDay.mockResolvedValue(digest({ status: 'ok', studyDay: '2026-09-07', hasActivity: false, rings: 0, sessionCount: 0 }));
+    schoolApi.boardDay.mockResolvedValue(digest({ status: 'ok', studyDay: '2026-09-07', hasActivity: false, rings: 0, sessionCount: 0 }));
     render(<AgendaStatusBoard kids={kids} day="2026-09-07" />);
     expect(await screen.findByText('No plan to show')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: /Fitness/ })).toBeNull();
@@ -1173,7 +1173,7 @@ describe('the four partitions', () => {
   };
 
   beforeEach(() => {
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.stateGates.mockResolvedValue({ ok: false, status: 0, data: null });
   });
 
@@ -1201,7 +1201,7 @@ describe('the four partitions', () => {
 
   it('a finished day shows one check mark instead of a count, and no DONE text', async () => {
     schoolApi.agendaPreview.mockResolvedValue(plan(2));
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
       { learnerId: 'learner1', sessions: [
         { unitId: 'm.0', subject: 'math', outcome: { result: 'passed' } },
         { unitId: 'm.1', subject: 'math', outcome: { result: 'passed' } },
@@ -1219,7 +1219,7 @@ describe('the four partitions', () => {
 
   it('does not invent a remaining count if the server says more work is due', async () => {
     schoolApi.agendaPreview.mockResolvedValue(plan(2));
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [
       { learnerId: 'learner1', dayCompletion: { state: 'incomplete' }, sessions: [
         { unitId: 'm.0', subject: 'math', outcome: { result: 'passed' } },
         { unitId: 'm.1', subject: 'math', outcome: { result: 'passed' } },
@@ -1239,7 +1239,7 @@ describe('the four partitions', () => {
     });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, data: { sections: [off('math'), off('language')], entries: [] } });
     schoolApi.learnerTerm = vi.fn().mockResolvedValue(term);
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, data: { studyDay: '2026-09-26', learners: [{ learnerId: 'learner1', sessions: [] }] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, data: { studyDay: '2026-09-26', learners: [{ learnerId: 'learner1', sessions: [] }] } });
     render(<AgendaStatusBoard kids={kids} />);
     await waitFor(() => expect(schoolApi.agendaPreview).toHaveBeenCalled());
     await screen.findByTestId('board-day');
@@ -1457,7 +1457,7 @@ describe('AgendaStatusBoard — cached, in-place refresh', () => {
     vi.clearAllMocks(); wsHandlers.length = 0;
     schoolApi.stateGates.mockResolvedValue({ ok: false, status: 0, data: null });
     schoolApi.agendaPreview.mockResolvedValue(planWithMath);
-    schoolApi.teacherDay.mockResolvedValue(dayWith(null));
+    schoolApi.boardDay.mockResolvedValue(dayWith(null));
   });
 
   it('paints the cached board on mount — no skeletons — before any read lands', async () => {
@@ -1466,7 +1466,7 @@ describe('AgendaStatusBoard — cached, in-place refresh', () => {
     cleanup();
 
     // Second mount: the reads hang, yet both cards are already drawn.
-    schoolApi.teacherDay.mockReturnValue(new Promise(() => {}));
+    schoolApi.boardDay.mockReturnValue(new Promise(() => {}));
     schoolApi.agendaPreview.mockReturnValue(new Promise(() => {}));
     render(<AgendaStatusBoard kids={KIDS} />);
     expect(screen.getAllByLabelText('0 of 1 done')).toHaveLength(2);
@@ -1480,7 +1480,7 @@ describe('AgendaStatusBoard — cached, in-place refresh', () => {
     cleanup();
 
     let release;
-    schoolApi.teacherDay.mockReturnValue(new Promise((resolve) => { release = resolve; }));
+    schoolApi.boardDay.mockReturnValue(new Promise((resolve) => { release = resolve; }));
     schoolApi.agendaPreview.mockReturnValue(new Promise(() => {}));
     render(<AgendaStatusBoard kids={KIDS} />);
     expect(screen.getAllByLabelText('0 of 1 done')).toHaveLength(2);
@@ -1496,7 +1496,7 @@ describe('AgendaStatusBoard — cached, in-place refresh', () => {
 
     let releasePlan;
     schoolApi.agendaPreview.mockReturnValue(new Promise((resolve) => { releasePlan = resolve; }));
-    schoolApi.teacherDay.mockResolvedValue(dayWith('passed'));
+    schoolApi.boardDay.mockResolvedValue(dayWith('passed'));
     await act(async () => wsHandlers.filter((h) => h.topic === 'omr').at(-1).cb({ event: 'scan-graded', learnerId: 'learner1' }));
 
     // In flight: both cards still show what they showed.
@@ -1513,7 +1513,7 @@ describe('AgendaStatusBoard — cached, in-place refresh', () => {
     render(<AgendaStatusBoard kids={KIDS} />);
     await waitFor(() => expect(screen.getAllByLabelText('0 of 1 done')).toHaveLength(2));
     const plans = schoolApi.agendaPreview.mock.calls.length;
-    const days = schoolApi.teacherDay.mock.calls.length;
+    const days = schoolApi.boardDay.mock.calls.length;
     const gates = schoolApi.stateGates.mock.calls.length;
 
     await act(async () => wsHandlers.filter((h) => h.topic === 'state-gates').at(-1).cb({
@@ -1524,7 +1524,7 @@ describe('AgendaStatusBoard — cached, in-place refresh', () => {
     expect(schoolApi.stateGates.mock.calls.length).toBe(gates + 1);
     await waitFor(() => expect(schoolApi.agendaPreview.mock.calls.length).toBe(plans + 1));
     expect(schoolApi.agendaPreview.mock.calls.at(-1)[0]).toBe('learner1');
-    expect(schoolApi.teacherDay.mock.calls.length).toBe(days + 1);
+    expect(schoolApi.boardDay.mock.calls.length).toBe(days + 1);
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
   });
 
@@ -1552,10 +1552,10 @@ describe('AgendaStatusBoard — cached, in-place refresh', () => {
   });
 
   it('a timed-out digest re-read keeps a finished card finished', async () => {
-    schoolApi.teacherDay.mockResolvedValue(dayWith('passed'));
+    schoolApi.boardDay.mockResolvedValue(dayWith('passed'));
     render(<AgendaStatusBoard kids={KIDS} />);
     await waitFor(() => expect(rowFor('Learner One').dataset.complete).toBe('true'));
-    schoolApi.teacherDay.mockResolvedValue({ ok: false, status: 0, data: null, error: { kind: 'timeout' } });
+    schoolApi.boardDay.mockResolvedValue({ ok: false, status: 0, data: null, error: { kind: 'timeout' } });
     const plans = schoolApi.agendaPreview.mock.calls.length;
     await act(async () => wsHandlers.filter((h) => h.topic === 'school').at(-1).cb({ event: 'session-issued', learnerId: 'learner1' }));
     await waitFor(() => expect(schoolApi.agendaPreview.mock.calls.length).toBeGreaterThan(plans));
@@ -1563,20 +1563,39 @@ describe('AgendaStatusBoard — cached, in-place refresh', () => {
     expect(rowFor('Learner One').dataset.complete).toBe('true');
   });
 
+  it('a refused read is logged once and waits for the five-minute refresh', async () => {
+    const logged = vi.spyOn(schoolLog, 'selfServiceError').mockImplementation(() => {});
+    vi.useFakeTimers();
+    try {
+      schoolApi.boardDay.mockResolvedValue({ ok: false, status: 403, data: null, error: { kind: 'forbidden' } });
+      render(<AgendaStatusBoard kids={KIDS} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+      const days = schoolApi.boardDay.mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(4 * 60_000); });
+      expect(schoolApi.boardDay.mock.calls.length).toBe(days);
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000 + 10); });
+      expect(schoolApi.boardDay.mock.calls.length).toBe(days * 2);
+      expect(logged.mock.calls.filter(([event]) => event === 'status-board.reread-failed')).toHaveLength(KIDS.length);
+    } finally {
+      vi.useRealTimers();
+      logged.mockRestore();
+    }
+  });
+
   it('a failed re-read is tried again soon, not left for the five-minute poll', async () => {
     render(<AgendaStatusBoard kids={KIDS} />);
     await waitFor(() => expect(screen.getAllByLabelText('0 of 1 done')).toHaveLength(2));
     vi.useFakeTimers();
     try {
-      schoolApi.teacherDay.mockResolvedValue({ ok: false, status: 0, data: null, error: { kind: 'timeout' } });
+      schoolApi.boardDay.mockResolvedValue({ ok: false, status: 0, data: null, error: { kind: 'timeout' } });
       await act(async () => { wsHandlers.filter((h) => h.topic === 'school').at(-1).cb({ event: 'session-issued', learnerId: 'learner1' }); });
       await act(async () => { await vi.advanceTimersByTimeAsync(10); });
       // The server has caught up: the learner's day is now complete.
-      schoolApi.teacherDay.mockResolvedValue(dayWith('passed'));
-      const days = schoolApi.teacherDay.mock.calls.length;
+      schoolApi.boardDay.mockResolvedValue(dayWith('passed'));
+      const days = schoolApi.boardDay.mock.calls.length;
       await act(async () => { await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS + 10); });
-      expect(schoolApi.teacherDay.mock.calls.length).toBe(days + 1);
-      expect(schoolApi.teacherDay.mock.calls.at(-1)[1]).toEqual({ learnerId: 'learner1' });
+      expect(schoolApi.boardDay.mock.calls.length).toBe(days + 1);
+      expect(schoolApi.boardDay.mock.calls.at(-1)[1]).toEqual({ learnerId: 'learner1' });
     } finally {
       vi.useRealTimers();
     }
@@ -1594,7 +1613,7 @@ describe('rest day on the board', () => {
   beforeEach(() => {
     vi.clearAllMocks(); wsHandlers.length = 0;
     schoolApi.stateGates.mockResolvedValue({ ok: false });
-    schoolApi.teacherDay.mockResolvedValue(digest());
+    schoolApi.boardDay.mockResolvedValue(digest());
   });
 
   // Owner 2026-11-21: a rest day carries no copy at all, and no extra-work hint.
@@ -1619,7 +1638,7 @@ describe('rest day on the board', () => {
 
   it('never claims a day off when the plan read fails', async () => {
     schoolApi.agendaPreview.mockRejectedValue(new Error('offline'));
-    schoolApi.teacherDay.mockResolvedValue(digest({
+    schoolApi.boardDay.mockResolvedValue(digest({
       readingActivity: { status: 'ok', studyDay: '2026-09-26', hasActivity: false },
     }));
     render(<AgendaStatusBoard kids={kids} />);
@@ -1631,7 +1650,7 @@ describe('rest day on the board', () => {
 
   it('shows supplemental pins and no rest-day copy (reading done on a Saturday)', async () => {
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, data: { sections: [off('math')], entries: [] } });
-    schoolApi.teacherDay.mockResolvedValue(digest({
+    schoolApi.boardDay.mockResolvedValue(digest({
       readingActivity: { status: 'ok', studyDay: '2026-09-26', hasActivity: true, bookCount: 1, finishedCount: 0, progressCount: 1 },
     }));
     render(<AgendaStatusBoard kids={kids} />);
@@ -1642,7 +1661,7 @@ describe('rest day on the board', () => {
 
   it('draws the count, not the rest copy, once a Saturday lesson is under way', async () => {
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, data: { sections: [off('language', { unitId: 'fc.1' })], entries: [] } });
-    schoolApi.teacherDay.mockResolvedValue(digest({ sessions: [{ unitId: 'fc.1', subject: 'language', state: 'issued', outcome: null }] }));
+    schoolApi.boardDay.mockResolvedValue(digest({ sessions: [{ unitId: 'fc.1', subject: 'language', state: 'issued', outcome: null }] }));
     render(<AgendaStatusBoard kids={kids} />);
     expect(await screen.findByRole('progressbar')).toBeInTheDocument();
     expect(screen.queryByText('No school today')).toBeNull();
@@ -1699,9 +1718,9 @@ describe('AgendaStatusBoard silver earned this week', () => {
   const DAY = '2026-10-20';
   beforeEach(() => {
     vi.clearAllMocks();
-    schoolApi.wallet.mockResolvedValue({ ok: false, status: 0, data: null });
+    schoolApi.boardCoins.mockResolvedValue({ ok: false, status: 0, data: null });
     schoolApi.stateGates.mockResolvedValue({ ok: false, status: 0, data: null });
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [{ subject: 'math', next: { unitId: 'math.01' } }],
       entries: [{ unitId: 'math.01', subject: 'math' }] } });
   });
@@ -1720,7 +1739,7 @@ describe('AgendaStatusBoard silver earned this week', () => {
     expect(screen.queryByTestId('board-gems-door')).toBeNull();
     expect(screen.queryByTestId('board-coins-door')).toBeNull();
     expect(schoolApi.earningsRoster).not.toHaveBeenCalled();
-    expect(schoolApi.wallet).not.toHaveBeenCalled();
+    expect(schoolApi.boardCoins).not.toHaveBeenCalled();
     fireEvent.click(first);
     await waitFor(() => expect(onOpenRewards).toHaveBeenCalledWith('learner1'));
     expect(onOpenBank).not.toHaveBeenCalled();
@@ -1793,7 +1812,7 @@ describe('AgendaStatusBoard silver earned this week', () => {
 
   it('the coins sit in one cell per card, silver then gold, as a two-column grid', async () => {
     schoolApi.earningsRoster.mockResolvedValue(roster(priced('learner1', 21)));
-    schoolApi.wallet.mockResolvedValue({ ok: true, status: 200, data: { balance: 0, balances: { silver: 0, gold: 0, gems: 0 } } });
+    schoolApi.boardCoins.mockResolvedValue({ ok: true, status: 200, data: { gold: 0 } });
     render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
     await waitFor(() => expect(silverOf('21')).toBeTruthy());
     const cell = screen.getAllByTestId('board-coins')[0];
@@ -1847,7 +1866,7 @@ describe('AgendaStatusBoard silver earned this week', () => {
 
   it('draws the standard coin: silver beside the week, gold beside the bank', async () => {
     schoolApi.earningsRoster.mockResolvedValue(roster(priced('learner1', 21)));
-    schoolApi.wallet.mockResolvedValue({ ok: true, status: 200, data: { balance: 0, balances: { silver: 0, gold: 3, gems: 0 } } });
+    schoolApi.boardCoins.mockResolvedValue({ ok: true, status: 200, data: { gold: 3 } });
     render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
     await waitFor(() => expect(silverOf('21')).toBeTruthy());
     const cell = screen.getAllByTestId('board-coins')[0];
@@ -1863,83 +1882,80 @@ describe('AgendaStatusBoard gold', () => {
     vi.clearAllMocks();
     schoolApi.stateGates.mockResolvedValue({ ok: false, status: 0, data: null });
     schoolApi.earningsRoster.mockResolvedValue({ ok: false, status: 0, data: null });
-    schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+    schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
     schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [{ subject: 'math', next: { unitId: 'math.01' } }],
       entries: [{ unitId: 'math.01', subject: 'math' }] } });
   });
-  // `balance` is the SILVER figure (EconomyService); gold is `balances.gold`.
-  // The silver here differs on purpose, so reading the wrong field fails.
-  const wallet = (gold, silver = 40) => ({ ok: true, status: 200, data: { balance: silver, balances: { silver, gold, gems: 0 }, session: null } });
+  const coins = (gold) => ({ ok: true, status: 200, data: { gold } });
 
   it('a v1 board cache (gold that was really silver) never paints as gold', async () => {
     localStorage.setItem('dayside.school.status-board.v1', JSON.stringify({
       studyDay: DAY, learners: {}, rings: {}, earnings: {}, gold: { learner1: 40, learner2: 40 },
     }));
-    schoolApi.wallet.mockResolvedValue({ ok: false, status: 503, data: null });
+    schoolApi.boardCoins.mockResolvedValue({ ok: false, status: 503, data: null });
     render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(schoolApi.wallet).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(schoolApi.boardCoins).toHaveBeenCalledTimes(2));
     expect(screen.queryByLabelText('40 gold')).toBeNull();
     expect(screen.queryByLabelText(/ gold$/)).toBeNull();
   });
 
-  it('gold is the gold balance, never the silver `balance` figure', async () => {
-    schoolApi.wallet.mockResolvedValue(wallet(3, 12));
+  it('shows each learner\'s gold', async () => {
+    schoolApi.boardCoins.mockResolvedValue(coins(3));
     render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
     await waitFor(() => expect(screen.getAllByLabelText('3 gold')).toHaveLength(2));
-    expect(screen.queryByLabelText('12 gold')).toBeNull();
   });
 
   it('a fractional gold balance shows its floor: 5.6 reads 5', async () => {
-    schoolApi.wallet.mockResolvedValue(wallet(5.6, 0));
+    schoolApi.boardCoins.mockResolvedValue(coins(5.6));
     render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
     await waitFor(() => expect(screen.getAllByLabelText('5 gold')).toHaveLength(2));
     expect(screen.queryByLabelText('5.6 gold')).toBeNull();
     expect(screen.queryByText('5.6')).toBeNull();
   });
 
-  it('a wallet with no `balances` shows no gold rather than the silver figure', async () => {
-    schoolApi.wallet.mockResolvedValue({ ok: true, status: 200, data: { balance: 12, session: null } });
+  it('a coin read with no gold in it shows none', async () => {
+    schoolApi.boardCoins.mockResolvedValue({ ok: true, status: 200, data: {} });
     render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
-    await waitFor(() => expect(schoolApi.wallet).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(schoolApi.boardCoins).toHaveBeenCalledTimes(2));
     await act(async () => {});
     expect(screen.queryByLabelText(/ gold$/)).toBeNull();
   });
 
-  it('gold shows without silver, per learner, once its wallet read lands', async () => {
-    schoolApi.wallet.mockImplementation((id) => Promise.resolve(id === 'learner1' ? wallet(7) : { ok: false, status: 500, data: null }));
+  it('gold shows without silver, per learner, once its coin read lands', async () => {
+    schoolApi.boardCoins.mockImplementation((id) => Promise.resolve(id === 'learner1' ? coins(7) : { ok: false, status: 500, data: null }));
     render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
     expect(await screen.findByLabelText('7 gold')).toBeTruthy();
     // learner2's read failed: no figure is invented for them.
     expect(screen.getAllByLabelText(/ gold$/)).toHaveLength(1);
-    expect(schoolApi.wallet).toHaveBeenCalledWith('learner1');
-    expect(schoolApi.wallet).toHaveBeenCalledWith('learner2');
+    expect(schoolApi.boardCoins).toHaveBeenCalledWith('learner1');
+    expect(schoolApi.boardCoins).toHaveBeenCalledWith('learner2');
   });
 
   it('a zero balance is shown as 0, not hidden', async () => {
-    schoolApi.wallet.mockResolvedValue(wallet(0));
+    schoolApi.boardCoins.mockResolvedValue(coins(0));
     render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
     await waitFor(() => expect(screen.getAllByLabelText('0 gold')).toHaveLength(2));
   });
 
   it('a failed re-read keeps the gold already shown', async () => {
-    schoolApi.wallet.mockResolvedValue(wallet(4));
+    schoolApi.boardCoins.mockResolvedValue(coins(4));
     render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
     await waitFor(() => expect(screen.getAllByLabelText('4 gold')).toHaveLength(2));
-    expect(schoolApi.wallet).toHaveBeenCalledTimes(2);
-    schoolApi.wallet.mockRejectedValue(new Error('down'));
+    expect(schoolApi.boardCoins).toHaveBeenCalledTimes(2);
+    schoolApi.boardCoins.mockRejectedValue(new Error('down'));
     await act(async () => wsHandlers.filter((h) => h.topic === 'school').at(-1).cb({ event: 'story-read', learnerId: 'learner1', studyDay: DAY }));
-    // The re-read really happened (one wallet per learner) and failed.
-    expect(schoolApi.wallet).toHaveBeenCalledTimes(4);
+    // The re-read really happened (one coin read per learner) and failed.
+    expect(schoolApi.boardCoins).toHaveBeenCalledTimes(4);
     expect(screen.getAllByLabelText('4 gold')).toHaveLength(2);
   });
 
-  it('logs a wallet read that comes back not-ok, with the learner and status', async () => {
+  it('logs a coin read that comes back not-ok, with the learner and status', async () => {
     const logged = vi.spyOn(schoolLog, 'selfServiceError');
-    schoolApi.wallet.mockImplementation((id) => Promise.resolve(id === 'learner1' ? wallet(7) : { ok: false, status: 503, data: null }));
+    schoolApi.boardCoins.mockImplementation((id) => Promise.resolve(id === 'learner1' ? coins(7) : { ok: false, status: 503, data: null }));
     render(<AgendaStatusBoard kids={KIDS} day={DAY} />);
     expect(await screen.findByLabelText('7 gold')).toBeTruthy();
-    await waitFor(() => expect(logged).toHaveBeenCalledWith('status-board.wallet-failed', { learnerId: 'learner2', status: 503 }));
-    expect(logged).not.toHaveBeenCalledWith('status-board.wallet-failed', expect.objectContaining({ learnerId: 'learner1' }));
+    await waitFor(() => expect(logged).toHaveBeenCalledWith('status-board.coins-failed', { learnerId: 'learner2', status: 503 }));
+    expect(logged).not.toHaveBeenCalledWith('status-board.coins-failed', expect.objectContaining({ learnerId: 'learner1' }));
     logged.mockRestore();
   });
 });

@@ -5,7 +5,7 @@ import AgendaStatusBoard from '../status/AgendaStatusBoard.jsx';
 import useRewardsCache from './useRewardsCache.js';
 import { schoolApi } from '../schoolApi.js';
 vi.mock('../schoolApi.js', () => { const endpoints = { schoolApi: {
-  stateGates: vi.fn(), earningsRoster: vi.fn(), gems: vi.fn(), wallet: vi.fn(), teacherDay: vi.fn(), agendaPreview: vi.fn(),
+  stateGates: vi.fn(), earningsRoster: vi.fn(), gems: vi.fn(), boardCoins: vi.fn(), boardDay: vi.fn(), agendaPreview: vi.fn(),
 } }; return { ...endpoints, createSchoolApi: () => ({ ...endpoints.schoolApi }) }; });
 vi.mock('../../../../../frontend/src/hooks/useWebSocket.js', () => ({ useWebSocketSubscription: vi.fn() }));
 vi.mock('../../../../../frontend/src/services/WebSocketService.js', async () => {
@@ -18,7 +18,7 @@ beforeEach(() => {
   localStorage.clear(); vi.clearAllMocks();
   schoolApi.earningsRoster.mockResolvedValue({ ok: true, data: { learners: [] } });
   schoolApi.gems.mockResolvedValue({ ok: true, data: { mode: 'off', categories: [] } });
-  schoolApi.wallet.mockResolvedValue({ ok: true, data: { balances: { gold: 0 } } });
+  schoolApi.boardCoins.mockResolvedValue({ ok: true, data: { gold: 0 } });
 });
 it('shares the authoritative in-flight gate projection between board and rewards on one surface', async () => {
   let finish;

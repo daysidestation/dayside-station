@@ -25,7 +25,7 @@ vi.mock("../schoolApi.js", () => ({ schoolApi: {
   periods: (...a) => periodsMock(...a),
   reportCard: (...a) => reportCardMock(...a),
   reviewLearner: (...a) => reviewLearnerMock(...a),
-  wallet: async () => ({ ok: false, status: 503, data: null }),
+  boardCoins: async () => ({ ok: false, status: 503, data: null }),
   agendaPreview: (...a) => agendaPreviewMock(...a),
 } }));
 

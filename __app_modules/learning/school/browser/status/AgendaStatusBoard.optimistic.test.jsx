@@ -8,7 +8,7 @@ import { applyBoardChange, boardChangeFromSchoolEvent, boardChangeFromGateEvent,
 // the event says at once and lets the re-read (which still runs) have the last
 // word.
 vi.mock("../schoolApi.js", () => ({
-  schoolApi: { agendaPreview: vi.fn(), teacherDay: vi.fn(), stateGates: vi.fn(), earningsRoster: vi.fn(), wallet: vi.fn(), learnerTerm: vi.fn() },
+  schoolApi: { agendaPreview: vi.fn(), boardDay: vi.fn(), stateGates: vi.fn(), earningsRoster: vi.fn(), boardCoins: vi.fn(), learnerTerm: vi.fn() },
 }));
 const wsHandlers = [];
 vi.mock("../../../../../frontend/src/hooks/useWebSocket.js", () => ({
@@ -54,19 +54,19 @@ beforeEach(() => {
   schoolApi.stateGates.mockResolvedValue({ ok: false });
   schoolApi.learnerTerm.mockResolvedValue({ ok: false });
   schoolApi.earningsRoster.mockResolvedValue({ ok: false });
-  schoolApi.wallet.mockResolvedValue({ ok: false });
+  schoolApi.boardCoins.mockResolvedValue({ ok: false });
   selfService = vi.spyOn(schoolLog, 'selfService');
 });
 afterEach(() => { selfService.mockRestore(); });
 
 /** Board on screen with both discs pending; the next digest read hangs until released. */
 async function boardWithHungReread(plan = MATH_SCI) {
-  schoolApi.teacherDay.mockResolvedValue(digest());
+  schoolApi.boardDay.mockResolvedValue(digest());
   schoolApi.agendaPreview.mockResolvedValue(plan);
   render(<AgendaStatusBoard kids={KID} day={DAY} />);
   await screen.findByLabelText(/of \d+ done/);
   const reread = deferred();
-  schoolApi.teacherDay.mockImplementation(() => reread.promise);
+  schoolApi.boardDay.mockImplementation(() => reread.promise);
   return reread;
 }
 
@@ -74,7 +74,7 @@ describe('the board paints what the event says, before its re-read lands', () =>
   it('a passed assessment turns that disc green within one render', async () => {
     const reread = await boardWithHungReread();
     expect(discs()).toEqual(['pending', 'pending']);
-    const reads = schoolApi.teacherDay.mock.calls.length;
+    const reads = schoolApi.boardDay.mock.calls.length;
 
     act(() => {
       latest('school').cb({ event: 'assessment-changed', learnerId: 'learner1', unitId: 'math.1', sessionId: 's1', result: 'passed', studyDay: DAY });
@@ -83,7 +83,7 @@ describe('the board paints what the event says, before its re-read lands', () =>
     expect(discs()).toEqual(['passed', 'pending']);
     expect(screen.getByLabelText('1 of 2 done')).toBeTruthy();
     // The re-read still runs; it has not landed.
-    expect(schoolApi.teacherDay.mock.calls.length).toBe(reads + 1);
+    expect(schoolApi.boardDay.mock.calls.length).toBe(reads + 1);
     await waitFor(() => expect(selfService).toHaveBeenCalledWith('status-board.event-applied', expect.objectContaining({
       learnerId: 'learner1', event: 'assessment-changed', msFromEvent: expect.any(Number),
     })));
@@ -116,10 +116,10 @@ describe('the board paints what the event says, before its re-read lands', () =>
     await boardWithHungReread();
     act(() => { latest('school').cb({ event: 'session-issued', learnerId: 'learner1', unitId: 'sci.1', sessionId: 's2', type: 'worksheet' }); });
     expect(discs()).toEqual(['pending', 'in-progress']);
-    const reads = schoolApi.teacherDay.mock.calls.length;
+    const reads = schoolApi.boardDay.mock.calls.length;
     act(() => { latest('school').cb({ event: 'session-issued', learnerId: 'learner1', unitId: 'other.9', sessionId: 's3' }); });
     expect(discs()).toEqual(['pending', 'in-progress']);
-    expect(schoolApi.teacherDay.mock.calls.length).toBe(reads + 1);
+    expect(schoolApi.boardDay.mock.calls.length).toBe(reads + 1);
   });
 
   it('a printed sheet steps its program disc by the plan\'s own count', async () => {
@@ -148,11 +148,11 @@ describe('the board paints what the event says, before its re-read lands', () =>
   });
 
   it('the day gate turning satisfied shows the check at once', async () => {
-    schoolApi.teacherDay.mockResolvedValue(digest([], { state: 'incomplete' }));
+    schoolApi.boardDay.mockResolvedValue(digest([], { state: 'incomplete' }));
     schoolApi.agendaPreview.mockResolvedValue(MATH_SCI);
     render(<AgendaStatusBoard kids={KID} day={DAY} />);
     await screen.findByLabelText('0 of 2 done');
-    schoolApi.teacherDay.mockImplementation(() => new Promise(() => {}));
+    schoolApi.boardDay.mockImplementation(() => new Promise(() => {}));
     act(() => {
       latest('state-gates').cb({ kind: 'GateStateChanged', payload: {
         gateId: 'school.day-complete', subject: { kind: 'learner', id: 'learner1' },

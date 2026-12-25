@@ -89,6 +89,9 @@ export function createSchoolRouter({
   getReportCard = null,
   closeAcademicPeriod = null,
   getTeacherToday = null,
+  // The wall status board's own reads: no teacher digest, no wallet.
+  getStatusBoardDay = null,
+  boardCoins = null,
   // Teacher console picker (teacher-console spec §4.7.1) — the config-declared
   // teacher roster, `{configured, teachers: [{id, name}]}`.
   getTeachers = null,
@@ -1005,6 +1008,22 @@ export function createSchoolRouter({
     if (!recordEnrichment) throw new EntityNotFoundError('enrichment log', 'not configured');
     const { recordedBy = null, learnerIds = [], from, to = null, title, subjectIds = [], note = null } = req.body || {};
     res.status(201).json(await recordEnrichment.execute({ recordedBy, learnerIds, from, to, title, subjectIds, note }));
+  }));
+
+  // THE STATUS BOARD, for a shared screen with nobody signed in. The teacher
+  // digest and the wallet stay closed to it; these two carry only what it draws.
+  router.get('/status-board/day', wrap(async (req, res) => {
+    if (!getStatusBoardDay) throw new EntityNotFoundError('status board day', 'not configured');
+    res.set('Cache-Control', 'no-store').json(await getStatusBoardDay.execute({
+      studyDay: req.query.studyDay == null ? null : requiredTextQuery(req.query.studyDay, 'studyDay'),
+      learnerId: req.query.learnerId == null ? null : requiredTextQuery(req.query.learnerId, 'learnerId'),
+    }));
+  }));
+  router.get('/status-board/coins', wrap(async (req, res) => {
+    const learnerId = requiredTextQuery(req.query.learnerId, 'learnerId');
+    const gold = await boardCoins?.gold(learnerId);
+    if (gold == null) throw new EntityNotFoundError('coins', learnerId);
+    res.set('Cache-Control', 'no-store').json({ learnerId, gold });
   }));
 
   router.get('/teacher/today', wrap(async (req, res) => {

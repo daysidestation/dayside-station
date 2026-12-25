@@ -42,9 +42,10 @@ import { SchoolButton } from '../portal/SchoolButton.jsx';
  * Portal beside the keypad as a reminder/preview only — codes and printed
  * agendas remain the only entry path, so the rows accept no taps and the
  * board must never block or delay the keypad. It reads the same models the
- * teacher console uses: the agenda dry-run preview (the plan) and the teacher
- * day digest (what's done). Exported for reuse by adult surfaces that may
- * mount a more interactive variant later.
+ * teacher console uses: the agenda dry-run preview (the plan) and the day
+ * digest cut to what a wall may show (`GetStatusBoardDay`, what's done).
+ * Exported for reuse by adult surfaces that may mount a more interactive
+ * variant later.
  *
  * Two read-only doors are the exceptions: the two weeks open the term popup
  * (TermModal) and the coin cell opens that kid's bank screen through
@@ -102,6 +103,8 @@ const REFRESH_MS = 5 * 60_000;
  * that lands resets it.
  */
 export const REREAD_RETRY_MS = [15_000, 30_000, 60_000, 120_000];
+
+const isRefusal = (response) => response?.status === 401 || response?.status === 403;
 
 /** A monotonic clock for event latency; `Date.now` where there is none. */
 const clockMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -295,7 +298,7 @@ function TwoWeeks({ term, anchor }) {
  * reader ("2 of 7 done"); to the eye it is the across-the-room fact.
  */
 /**
- * Lay the server's day verdict (GetLearnerDayCompletion, via the teacher day
+ * Lay the server's day verdict (GetLearnerDayCompletion, via the board day
  * digest's `dayCompletion`) over the board's own count. Discs stay the board's;
  * whether the day is DONE is the server's call, so this board can never say
  * "1 left" while the gate has unlocked games, or a check while work is owed.
@@ -520,6 +523,8 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
   // Painted from an event and waiting for React to commit: mark -> learnerId,
   // logged as `event-applied` by the effect below.
   const appliedPendingRef = useRef(new Map());
+  // Learners whose last read this screen was refused.
+  const refusedRef = useRef(new Set());
   // Step events already painted (story reads, printed sheets), key -> the
   // painting change, so a repeated broadcast of one never steps a disc twice.
   const stepKeysRef = useRef(new Map());
@@ -621,6 +626,7 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
   // baseline, and the next read would pop the same rise twice.
   const earningsSentRef = useRef(0);
   const earningsAppliedRef = useRef(0);
+  const bankRefusedRef = useRef(false);
   const bankSentRef = useRef({});
   const bankAppliedRef = useRef({});
   const refreshCoins = useCallback(() => {
@@ -653,12 +659,14 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
     // (`earnedSilver`) are what was minted. Reads can land out of order; one
     // older than the last applied is dropped (it would reset the baseline and
     // pop the same entries twice).
-    if (schoolApi.economyBank) {
+    if (schoolApi.economyBank && !bankRefusedRef.current) {
       for (const kid of kids) {
         const bankSeq = (bankSentRef.current[kid.id] ?? 0) + 1;
         bankSentRef.current[kid.id] = bankSeq;
         Promise.resolve(schoolApi.economyBank(kid.id))
           .then((res) => {
+            // A bank needs a person signed in. A shared screen asks once.
+            if (isRefusal(res)) bankRefusedRef.current = true;
             if (!aliveRef.current || !res?.ok || !Array.isArray(res.data?.history)) return;
             if (bankSeq < (bankAppliedRef.current[kid.id] ?? 0)) return;
             bankAppliedRef.current[kid.id] = bankSeq;
@@ -669,25 +677,23 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
           });
       }
     }
-    if (!schoolApi.wallet) return;
-    // One wallet per learner; each lands (or fails) on its own and a failure
+    if (!schoolApi.boardCoins) return;
+    // One coin read per learner; each lands (or fails) on its own and a failure
     // keeps that learner's figure.
     for (const kid of kids) {
-      Promise.resolve(schoolApi.wallet(kid.id))
+      Promise.resolve(schoolApi.boardCoins(kid.id))
         .then((res) => {
           if (!aliveRef.current) return;
           if (res && !res.ok) {
-            schoolLog.selfServiceError?.('status-board.wallet-failed', { learnerId: kid.id, status: res.status ?? null });
+            schoolLog.selfServiceError?.('status-board.coins-failed', { learnerId: kid.id, status: res.status ?? null });
             return;
           }
-          // `balance` is the SILVER figure; gold is `balances.gold`. A wallet
-          // with no `balances` shows no gold rather than the silver number.
-          const goldBalance = res?.ok ? res.data?.balances?.gold : undefined;
+          const goldBalance = res?.ok ? res.data?.gold : undefined;
           if (!Number.isFinite(goldBalance)) return;
           setGold((current) => ({ ...current, [kid.id]: goldBalance }));
         })
         .catch((error) => {
-          schoolLog.selfServiceError?.('status-board.wallet-failed', { learnerId: kid.id, error: error?.message });
+          schoolLog.selfServiceError?.('status-board.coins-failed', { learnerId: kid.id, error: error?.message });
         });
     }
   }, [day, kids, onOpenRewards, schoolApi]);
@@ -711,6 +717,7 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
     };
 
     const readLanded = (kidId) => {
+      refusedRef.current.delete(kidId);
       const entry = retryRef.current[kidId];
       if (entry) { clearTimeout(entry.timer); delete retryRef.current[kidId]; }
     };
@@ -736,13 +743,17 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
      */
     const readFailed = (kidId, generation, read, response, fallback) => {
       if (!aliveRef.current || generationRef.current[kidId] !== generation) return;
+      // Asking again soon cannot change a refusal. It is logged once, and the
+      // five-minute refresh picks the card up if the screen is let in later.
+      const refused = isRefusal(response);
       // A restarting server is logged once, by the shared episode.
-      if (response?.restart !== true) {
+      if (response?.restart !== true && !(refused && refusedRef.current.has(kidId))) {
         schoolLog.selfServiceError?.('status-board.reread-failed', {
           learnerId: kidId, read, status: response?.status ?? null, kind: response?.error?.kind ?? null,
         });
       }
-      scheduleRetry(kidId);
+      if (refused) refusedRef.current.add(kidId);
+      else scheduleRetry(kidId);
       setRows((current) => (current ?? []).map((row) => {
         if (row.kid.id !== kidId) return row;
         if (settledRef.current.has(kidId) || (row.summary && !row.loading)) return { ...row, loading: false };
@@ -757,8 +768,8 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
     // sat grey 12-20 s on the Portal. One learner's digest is ~0.36 s, the four
     // run side by side, and the plan no longer waits — the card settles when
     // the slower of its own two reads lands.
-    const digestFor = (kidId) => (schoolApi.teacherDay
-      ? schoolApi.teacherDay(day ?? null, { learnerId: kidId })
+    const digestFor = (kidId) => (schoolApi.boardDay
+      ? schoolApi.boardDay(day ?? null, { learnerId: kidId })
       : Promise.resolve({ ok: false }))
       .catch((error) => {
         schoolLog.selfServiceError?.('status-board.digest-failed', { learnerId: kidId, error: error?.message });

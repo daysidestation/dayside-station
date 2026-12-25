@@ -20,6 +20,7 @@ import { renderBankWorksheet as renderBankWorksheet } from "../rendering/Workshe
 import { FilesystemWorksheetPdfReader as FilesystemWorksheetPdfReader } from "../adapters/documents/FilesystemWorksheetPdfReader.mjs";
 import path from "path";
 import { createSchoolRouter as createSchoolRouter } from "../api/school.mjs";
+import { createBoardCoinsPort } from "./boardCoins.mjs";
 import { createSchoolApiServices as createSchoolApiServices } from "./schoolApi.mjs";
 import * as schoolErrors from "../domain/errors.mjs";
 import { RegradeBankAttempts as RegradeBankAttempts } from "../application/usecases/RegradeBankAttempts.mjs";
@@ -454,6 +455,7 @@ try {
   let getReportCard = null;
   let closeAcademicPeriod = null;
   let getTeacherToday = null;
+  let getStatusBoardDay = null;
   if (dependencies.schoolLifecycle.wired && dependencies.schoolLifecycle.stores?.sessions && dependencies.schoolLifecycle.stores?.assignments
       && dependencies.schoolLifecycle.stores?.curriculum && dependencies.schoolLifecycle.grownUps) {
     try {
@@ -504,6 +506,8 @@ try {
         dayReadIndex: dependencies.schoolLifecycle.dayReadIndex ?? null,
         logger: rootLogger.child({ module: 'school-teacher-today' })
       });
+      const { GetStatusBoardDay } = await import("../application/usecases/GetStatusBoardDay.mjs");
+      getStatusBoardDay = new GetStatusBoardDay({ teacherDay: getTeacherToday });
     } catch (err) {
       schoolLifecycleLogger.error('school.report-card.wiring-failed', { error: err.message });
     }
@@ -1084,6 +1088,8 @@ try {
     getReportCard,
     closeAcademicPeriod,
     getTeacherToday,
+    getStatusBoardDay,
+    boardCoins: createBoardCoinsPort(economyApi.economyService),
     getTeachers,
     setAcademicPeriods,
     getHouseholdCalendar,

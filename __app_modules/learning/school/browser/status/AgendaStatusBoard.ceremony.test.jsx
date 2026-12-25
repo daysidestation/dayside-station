@@ -3,7 +3,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@te
 
 const h = vi.hoisted(() => ({ ws: [], cues: [], unlocks: [] }));
 vi.mock("../schoolApi.js", () => ({
-  schoolApi: { agendaPreview: vi.fn(), teacherDay: vi.fn(), stateGates: vi.fn(), earningsRoster: vi.fn(), wallet: vi.fn(), economyBank: vi.fn() },
+  schoolApi: { agendaPreview: vi.fn(), boardDay: vi.fn(), stateGates: vi.fn(), earningsRoster: vi.fn(), boardCoins: vi.fn(), economyBank: vi.fn() },
 }));
 vi.mock("../../../../../frontend/src/hooks/useWebSocket.js", () => ({
   useWebSocketSubscription: (topic, cb) => { h.ws.push({ topic, cb }); },
@@ -64,13 +64,25 @@ beforeEach(() => {
   for (const k of Object.keys(bank)) delete bank[k];
   seq = 0;
   schoolApi.economyBank.mockImplementation(async (id) => bankRead(id));
-  schoolApi.wallet.mockResolvedValue({ ok: false, status: 0, data: null });
+  schoolApi.boardCoins.mockResolvedValue({ ok: false, status: 0, data: null });
   schoolApi.stateGates.mockResolvedValue({ ok: false, status: 0, data: null });
-  schoolApi.teacherDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
+  schoolApi.boardDay.mockResolvedValue({ ok: true, status: 200, data: { learners: [] } });
   schoolApi.agendaPreview.mockResolvedValue({ ok: true, status: 200, data: { sections: [{ subject: 'math', next: { unitId: 'math.01' } }], entries: [{ unitId: 'math.01', subject: 'math' }] } });
 });
 
 describe('the coin ceremony on the board', () => {
+  it('asks a bank that is closed to this screen once, and shows no ceremony', async () => {
+    schoolApi.earningsRoster.mockResolvedValue(roster(priced('test-learner', 12)));
+    schoolApi.economyBank.mockResolvedValue({ ok: false, status: 403, data: null });
+    render(<AgendaStatusBoard kids={KIDS} day={DAY} coinCeremony={NOW} />);
+    await waitFor(() => expect(silverShown(12)).toBeTruthy());
+    const asked = schoolApi.economyBank.mock.calls.length;
+    await poke();
+    await settle();
+    expect(schoolApi.economyBank.mock.calls.length).toBe(asked);
+    expect(screen.queryByTestId('coin-ceremony')).toBeNull();
+  });
+
   it('the first read is a baseline, not news, even when the cached figure was lower', async () => {
     localStorage.setItem(BOARD_CACHE_KEY, JSON.stringify({
       studyDay: DAY, learners: {}, rings: {},

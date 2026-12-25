@@ -33,7 +33,7 @@ layers above avoid repeating correct work that has already been done.
 ```
 Portal board ── paints snapshot, then per-card reads ── paints events first
     │
-HTTP: /teacher/day, /agenda/preview, /term
+HTTP: /status-board/day (cut from /teacher/day), /agenda/preview, /term
     │
 Day-read cache (SchoolDayReadIndex) ── kept answers until new evidence
     │            └─ prefetch refills on invalidation; backstop refresh

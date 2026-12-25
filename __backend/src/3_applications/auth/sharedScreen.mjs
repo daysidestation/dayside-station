@@ -170,6 +170,7 @@ const school = {
     'GET /school/sentence-ladder/courses', 'GET /school/sentence-ladder/cue/:name',
     'GET /school/sentence-ladder/preview/:corpusId/day', 'GET /school/sentence-ladder/recordings/:userId/:corpusId/:seq',
     'GET /school/sentence-ladder/users/:userId/day', 'GET /school/sentence-ladder/users/:userId/history',
+    'GET /school/status-board/coins', 'GET /school/status-board/day',
     'GET /school/surfaces/profile', 'GET /school/users/:userId/material-progress', 'GET /school/users/:userId/results',
     'GET /school/word-ladder/intro', 'GET /school/word-ladder/sittings/:sittingId', 'GET /school/word-ladder/stage',
     'GET /school/word-ladder/test/intro', 'GET /school/word-ladder/test/sittings/:sittingId',

@@ -24,7 +24,7 @@ const routes = ['GET /home/weather', 'GET /auth/context', 'GET /home/events', 'P
   'GET /gaming/environments/party-games/profile', 'POST /gaming/sessions', 'GET /gaming/sessions/:sessionId', 'GET /gaming/media/*splat', 'POST /gaming/diagnostics/sessions',
   'GET /emulator/library', 'GET /emulator/handheld', 'GET /emulator/handheld/presentation/:runner', 'GET /emulator/saves/:system/:gameId', 'PUT /emulator/checkpoint/:system/:gameId', 'POST /emulator/effects/:effectId',
   'POST /emulator/bt/pair', 'POST /arcade-game-sessions/observations', 'GET /arcade-bluetooth/:deviceId', 'POST /arcade-game-sessions/grants',
-  'GET /school/report', 'POST /school/self-service/act', 'GET /school/teacher/today', 'PUT /school/calendar', 'GET /economy/users/:userId/wallet'];
+  'GET /school/report', 'POST /school/self-service/act', 'GET /school/teacher/today', 'GET /school/teacher/day', 'GET /school/status-board/day', 'GET /school/status-board/coins', 'PUT /school/calendar', 'GET /economy/users/:userId/wallet'];
 
 beforeEach(async () => {
   ran.mockClear();
@@ -194,7 +194,13 @@ it('lets a child pick a name at the piano and at school, but only someone of thi
   await call('put', '/piano/users/pat/preferences', own).send({ userId: 'stranger' }).expect(403);
   // What children may do, and who decides it, stays with a parent or teacher.
   await call('put', '/piano/users/pat/program-assignments', own).expect(403);
-  for (const path of ['/school/teacher/today', '/economy/users/pat/wallet']) await call('get', path).expect(403);
+  for (const path of ['/school/teacher/today', '/school/teacher/day?learnerId=pat', '/economy/users/pat/wallet',
+    '/economy/users/pat/bank']) await call('get', path).expect(403);
+  // The wall board has its own reads for the little it draws.
+  for (const path of ['/school/status-board/day', '/school/status-board/coins']) {
+    await call('get', path + '?learnerId=pat').expect(200);
+    await call('get', path + '?learnerId=stranger').expect(403);
+  }
   await call('put', '/school/calendar', own).expect(403);
   current = { ...current, grants: [grant('room.view', 'piano')] };
   await call('get', '/piano/users/pat/progress').expect(200);
