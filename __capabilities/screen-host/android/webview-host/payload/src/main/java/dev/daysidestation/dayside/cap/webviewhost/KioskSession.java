@@ -142,6 +142,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
 
     /** Opens a page, the first one signed in as the device's owner. Main thread only. */
     final OwnerPages ownerPages;
+    /** The page's way to the station, set before each load. */
+    private final StationProxy stationProxy;
 
     private final OwnerConfirm ownerConfirm;
 
@@ -152,6 +154,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         this.core = core;
         this.clock = clock;
         this.homePress = new HomePress(clock);
+        this.stationProxy = new StationProxy(ui, this::note);
         this.ownerPages = new OwnerPages(core, ui, new OwnerPages.Pages() {
             @Override public void open(String url) { if (web != null) web.loadUrl(url); }
             @Override public void openIntended() { if (web != null && !errorPage) web.loadUrl(intendedUrl); }
@@ -1091,7 +1094,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         begunOffline = offline();
         final long gen = loads.begin(url, System.currentTimeMillis(), loadId);
         CompletableFuture<LoadTracker.Result> waiter = loads.waiter(gen);
-        ownerPages.open(url);
+        // The way to the station is set before the page asks for it.
+        stationProxy.before(() -> { if (web != null && url.equals(intendedUrl)) ownerPages.open(url); });
         armDeadline(gen);
         return waiter;
     }

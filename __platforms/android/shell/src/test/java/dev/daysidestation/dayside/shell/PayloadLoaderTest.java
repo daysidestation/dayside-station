@@ -479,4 +479,20 @@ public class PayloadLoaderTest {
         assertNull(loader.active());
         h.last("p-hang.jar").release.countDown();
     }
+
+    /** A kiosk switched off and on four times stayed on "Starting up" until somebody restarted it later. */
+    @Test public void afterTooManyStartsItTriesAgainByItself() throws Exception {
+        for (int i = 0; i < PayloadStore.CRASH_LIMIT; i++) assertNotNull(booted("1").active());
+        PayloadLoader loader = h.loader("1");
+        loader.crashRetryMs = 700;
+        loader.boot();
+        loader.awaitIdle(5_000);
+        assertNull("nothing runs at the limit", loader.active());
+        // The ten minutes, all but half a second.
+        String old = String.valueOf(System.currentTimeMillis() - PayloadStore.CRASH_WINDOW_MS + 200);
+        java.nio.file.Files.write(new java.io.File(h.dir, "boots." + loader.bakedName()).toPath(),
+                String.join("\n", old, old, old, old).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        for (int i = 0; i < 50 && loader.active() == null; i++) Thread.sleep(100);
+        assertNotNull(loader.active());
+    }
 }

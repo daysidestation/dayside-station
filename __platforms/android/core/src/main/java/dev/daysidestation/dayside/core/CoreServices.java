@@ -1,6 +1,11 @@
 package dev.daysidestation.dayside.core;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+
+import dev.daysidestation.dayside.core.backend.Backend;
+import dev.daysidestation.dayside.core.station.StationRoute;
 
 /**
  * The parts of core that need a real Android context: crash log, heartbeat,
@@ -31,9 +36,28 @@ final class CoreServices {
         if (cfg.accessibilitySelfEnable()) {
             Diag.log("Dayside-Core", "enableAccessibilityService -> " + AccessibilityHub.enableOwnService(ctx, core));
         }
+        // Before anything that talks to the station.
+        StationRoute.start(new java.io.File(ctx.getFilesDir(), "station.json"),
+                () -> cfg.stationFind() ? Backend.from(core).baseUrl() : "", line -> Diag.log("Dayside-Core", line));
+        core.settings().onChange(key -> {
+            if (key.equals("station.find") || key.equals("webview.startUrl") || key.equals(Backend.BASE_URL)) StationRoute.refresh();
+        });
+        try {
+            connectivity = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            connectivity.registerDefaultNetworkCallback(network);
+        } catch (RuntimeException notWatched) {
+            connectivity = null;
+            Diag.log("Dayside-Core", "network not watched for the station: " + notWatched);
+        }
         heartbeat.start();
         wifiLink.start();
     }
+
+    private ConnectivityManager connectivity;
+    private final ConnectivityManager.NetworkCallback network = new ConnectivityManager.NetworkCallback() {
+        @Override public void onAvailable(Network n) { StationRoute.networkChanged(); }
+        @Override public void onLost(Network n) { StationRoute.networkChanged(); }
+    };
 
     /**
      * The Android side of POST /update: the shell's installer, with this payload's
@@ -57,6 +81,8 @@ final class CoreServices {
         updateConfirmation.finish();
         wifiLink.stop();
         heartbeat.stop();
+        try { if (connectivity != null) connectivity.unregisterNetworkCallback(network); } catch (RuntimeException notRegistered) { }
+        StationRoute.stop();
         CrashLog.markCleanShutdown();
     }
 

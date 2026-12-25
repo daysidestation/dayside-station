@@ -80,7 +80,8 @@ The loader protects against a bad payload:
   previous one. If that cannot start either, or there is none, it starts the
   payload baked into the APK.
 - If the process starts 3 times within 10 minutes on the same payload, the next
-  start rolls back before loading it.
+  start rolls back before loading it. With nothing left to roll back to, it loads
+  nothing, waits out the ten minutes and tries again by itself.
 - With no stored payload, the loader uses the one baked into the APK.
 - A payload whose control port cannot be bound fails its start, so the loader rolls
   back instead of leaving a device with no control API.
@@ -619,6 +620,7 @@ Settings the core declares on every device:
 | `wifi.degradedRssiDbm`, `wifi.degradedLinkMbps` | integer | -75, 20 | When a sample counts as degraded |
 | `accessibility.selfEnable` | boolean | false | Enable the app's accessibility service at each start |
 | `update.autoConfirm` | boolean | false | Tap the app's own update dialog |
+| `station.find` | boolean | false | Reach the station at its home address, with no DNS or internet ([finding the station](../core/finding-the-station.md)). Only a station with an https name can be looked for |
 
 Each capability's settings are explained in its section, below or in `kiosk.md`.
 
@@ -639,6 +641,7 @@ declare none.
 | core | `wifi.sampleIntervalMs` | INTEGER | 10000 | 2000 to 3600000 |
 | core | `wifi.degradedRssiDbm` | INTEGER | -75 |  |
 | core | `wifi.degradedLinkMbps` | INTEGER | 20 |  |
+| core | `station.find` | BOOLEAN | false |  |
 | core | `accessibility.selfEnable` | BOOLEAN | false |  |
 | core | `update.autoConfirm` | BOOLEAN | false |  |
 | `webview-host` | `webview.startUrl` | STRING | empty | a device file's value must be https |

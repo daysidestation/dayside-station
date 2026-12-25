@@ -1,0 +1,231 @@
+package dev.daysidestation.dayside.core.station;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+
+/**
+ * Where the station is right now. It works with no DNS and no internet, follows the station to
+ * another address, and to its own HTTPS port when the reverse proxy stops. The order and the
+ * checks are in __docs/reference/core/finding-the-station.md; the Linux screens' version is
+ * __platforms/linux/terminal/address.mjs. Change them together.
+ */
+final class StationFinder {
+    /** What this device can learn from the network it is on. */
+    interface Network {
+        List<StationPlace> announced();
+        List<String> resolve() throws Exception;
+        /** The other addresses of this device's own home network. */
+        List<String> neighbours();
+    }
+
+    private static final long FRESH_MS = 60_000, SEARCH_MS = 60_000, HOMEWARD_MS = 600_000;
+    private static final long NEVER = Long.MIN_VALUE / 2;
+    private static final int CHECK_MS = 1500, OUTSIDE_MS = 3000, NEIGHBOUR_MS = 800, WIDTH = 32, MOST_PORTS = 4;
+
+    private final String host;
+    private final int port;
+    private final File file;
+    private final StationCheck check;
+    private final Network network;
+    private final ExecutorService pool;
+    private final LongSupplier clock;
+    private final Consumer<StationPlace> moved;
+
+    // Guarded by this.
+    private String saved;
+    private List<Integer> ports = new ArrayList<>();
+    private StationPlace current;
+    private long checkedAt = NEVER, searchedAt = NEVER;
+    private Future<StationPlace> looking, searching;
+
+    StationFinder(String host, int port, File file, StationCheck check, Network network, ExecutorService pool,
+                  LongSupplier clock, Consumer<StationPlace> moved) {
+        this.host = host;
+        this.port = port;
+        this.file = file;
+        this.check = check;
+        this.network = network;
+        this.pool = pool;
+        this.clock = clock;
+        this.moved = moved;
+        LinkedHashSet<Integer> doors = new LinkedHashSet<>();
+        doors.add(port);
+        try {
+            JSONObject kept = new JSONObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            if (host.equals(kept.optString("host")) && StationPlace.home(kept.optString("address"))) {
+                saved = kept.getString("address");
+                JSONArray more = kept.optJSONArray("ports");
+                for (int i = 0; more != null && i < more.length() && doors.size() < MOST_PORTS; i++) doors.add(more.getInt(i));
+            }
+        } catch (Exception firstStart) { /* Nothing saved yet. */ }
+        ports.addAll(doors);
+    }
+
+    /** A checked place, or null when the station cannot be found. Blocks while it looks. */
+    StationPlace find() {
+        Future<StationPlace> look;
+        synchronized (this) {
+            if (current != null && clock.getAsLong() - checkedAt < FRESH_MS) return current;
+            if (looking == null) looking = pool.submit(this::lookOnce);
+            look = looking;
+        }
+        return get(look, 30_000);
+    }
+
+    /** The last answer did not work: look again. */
+    synchronized void lost() { checkedAt = NEVER; }
+
+    /** This device is on another network, or back on one: everything may be tried again. */
+    synchronized void networkChanged() { checkedAt = NEVER; searchedAt = NEVER; }
+
+    private StationPlace lookOnce() {
+        StationPlace place = null;
+        try {
+            place = look();
+            return place;
+        } finally {
+            synchronized (this) { current = place; looking = null; }
+        }
+    }
+
+    private StationPlace look() {
+        List<StationPlace> known = new ArrayList<>();
+        synchronized (this) { if (saved != null) for (int door : ports) known.add(new StationPlace(saved, door)); }
+        Found kept = best(known, CHECK_MS);
+        if (kept != null && kept.ready) return settle(kept.place, null);
+        List<StationPlace> claims = network.announced();
+        Found told = best(claims, CHECK_MS);
+        if (told != null && told.ready) return settle(told.place, claims);
+        // The station is there but not answering, as during a restart. Stay with it.
+        if (kept != null) return settle(kept.place, null);
+        if (told != null) return settle(told.place, claims);
+        List<StationPlace> named = new ArrayList<>();
+        List<String> addresses = get(pool.submit((Callable<List<String>>) network::resolve), OUTSIDE_MS);
+        if (addresses != null) {
+            // An address at home is used before one outside.
+            for (String a : addresses) if (StationPlace.home(a)) named.add(new StationPlace(a, port));
+            for (String a : addresses) if (!StationPlace.home(a)) named.add(new StationPlace(a, port));
+        }
+        Found answered = best(named.size() > 4 ? named.subList(0, 4) : named, OUTSIDE_MS);
+        if (answered != null) {
+            // It works from outside, so nothing waits. The way home is looked for meanwhile.
+            if (!answered.place.home()) search(HOMEWARD_MS);
+            return settle(answered.place, null);
+        }
+        Future<StationPlace> last = search(SEARCH_MS);
+        return last == null ? null : get(last, 20_000);
+    }
+
+    /** The search under way, a new one, or null when the last one is too recent. */
+    private synchronized Future<StationPlace> search(long every) {
+        if (searching != null) return searching;
+        if (clock.getAsLong() - searchedAt < every) return null;
+        searchedAt = clock.getAsLong();
+        searching = pool.submit(() -> {
+            try {
+                List<StationPlace> claims = network.announced();
+                Found told = best(claims, CHECK_MS);
+                if (told != null) return settle(told.place, claims);
+                StationPlace found = anyNeighbour();
+                return found == null ? null : settle(found, null);
+            } finally {
+                synchronized (this) { searching = null; }
+            }
+        });
+        return searching;
+    }
+
+    private StationPlace anyNeighbour() {
+        Queue<String> queue = new ConcurrentLinkedQueue<>(network.neighbours());
+        AtomicReference<StationPlace> found = new AtomicReference<>();
+        List<Future<?>> hands = new ArrayList<>();
+        for (int i = 0; i < WIDTH; i++) hands.add(pool.submit(() -> {
+            for (String a; found.get() == null && (a = queue.poll()) != null; ) {
+                StationPlace place = new StationPlace(a, port);
+                if (check.at(place, NEIGHBOUR_MS) != StationCheck.Answer.NONE) found.compareAndSet(null, place);
+            }
+        }));
+        for (Future<?> hand : hands) get(hand, 15_000);
+        return found.get();
+    }
+
+    private static final class Found {
+        final StationPlace place;
+        final boolean ready;
+        Found(StationPlace place, boolean ready) { this.place = place; this.ready = ready; }
+    }
+
+    /** The first place, in order, where the station answers; otherwise the first that holds its certificate. */
+    private Found best(Collection<StationPlace> places, int timeoutMs) {
+        List<StationPlace> order = new ArrayList<>(places);
+        List<Future<StationCheck.Answer>> answers = new ArrayList<>();
+        for (StationPlace place : order) answers.add(pool.submit(() -> check.at(place, timeoutMs)));
+        StationPlace here = null;
+        for (int i = 0; i < order.size(); i++) {
+            StationCheck.Answer answer = get(answers.get(i), timeoutMs + 1000);
+            if (answer == StationCheck.Answer.READY) return new Found(order.get(i), true);
+            if (answer == StationCheck.Answer.HERE && here == null) here = order.get(i);
+        }
+        return here == null ? null : new Found(here, false);
+    }
+
+    private StationPlace settle(StationPlace place, List<StationPlace> claims) {
+        boolean news;
+        synchronized (this) {
+            news = !place.equals(current);
+            current = place;
+            checkedAt = clock.getAsLong();
+            if (place.home()) {
+                LinkedHashSet<Integer> doors = new LinkedHashSet<>(ports);
+                if (claims != null) for (StationPlace claim : claims) {
+                    if (claim.address.equals(place.address) && doors.size() < MOST_PORTS) doors.add(claim.port);
+                }
+                if (!place.address.equals(saved) || doors.size() != ports.size()) {
+                    saved = place.address;
+                    ports = new ArrayList<>(doors);
+                    save();
+                }
+            }
+        }
+        if (news) moved.accept(place);
+        return place;
+    }
+
+    private void save() {
+        try {
+            File next = new File(file.getPath() + ".new");
+            Files.write(next.toPath(), new JSONObject().put("host", host).put("address", saved)
+                    .put("ports", new JSONArray(ports)).toString().getBytes(StandardCharsets.UTF_8));
+            Files.move(next.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } catch (Exception notSaved) { /* Found again at the next start. */ }
+    }
+
+    private static <T> T get(Future<T> answer, long timeoutMs) {
+        try {
+            return answer.get(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException stopping) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (Exception none) {
+            return null;
+        }
+    }
+}
