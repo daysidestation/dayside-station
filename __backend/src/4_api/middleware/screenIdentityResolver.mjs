@@ -2,7 +2,7 @@ import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
 import { isServiceRequest } from './serviceAccess.mjs';
-import { sharedScreenMatches } from '#apps/auth/sharedScreen.mjs';
+import { sharedScreenAreas, sharedScreenMatches } from '#apps/auth/sharedScreen.mjs';
 
 // __backend/src/4_api/middleware/screenIdentityResolver.mjs
 
@@ -330,7 +330,9 @@ export function roomAccess({ activitySeats, registry, scopedAuth, installationHo
           return admit(power || release ? 'device.control.write' :
             req.path === device ? 'device.read' : 'device.control.read');
         }
-        if (granted('party-games') && /^GET \/gaming\/environments\/party-games\/(profile|catalog)$/.test(operation)) {
+        // Looking only. A screen that may host uses the list below.
+        const hosts = sharedScreenAreas(station.grants).some(area => area.id === 'party-games' && area.act);
+        if (granted('party-games') && !hosts && /^GET \/gaming\/environments\/party-games\/(profile|catalog)$/.test(operation)) {
           req.screen = { id: station.id, householdId, appId: 'party-games' };
           return admit('gaming.read');
         }
