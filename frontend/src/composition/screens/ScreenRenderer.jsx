@@ -97,7 +97,9 @@ export function ScreenAutoplay({ routes, layout }) {
     const unsubscribeIntent = subscribeNavigationIntent?.(cancel);
     const newerActions = new Set(['escape', 'home', 'menu:open', 'media:play', 'media:queue',
       'media:handoff', 'media:restore-snapshot', 'display:content', 'app:open', 'screen:overlay-mounted']);
-    const unsubscribeActions = getActionBus().subscribe('*', action => {
+    const unsubscribeActions = getActionBus().subscribe('*', (action, payload) => {
+      // The picture a reload puts back under everything is not a newer request.
+      if (action === 'screen:overlay-mounted' && payload?.mode === 'backdrop') return;
       if (newerActions.has(action)) cancel();
     });
     window.addEventListener('keydown', onKey, true);
