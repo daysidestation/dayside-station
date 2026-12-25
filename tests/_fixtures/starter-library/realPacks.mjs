@@ -1,6 +1,7 @@
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fixture } from './catalogFixture.mjs';
 
 // A rehearsal of the proposed packs with their real files.
 //
@@ -14,7 +15,7 @@ export const realFilesFolder = process.env.STARTER_LIBRARY_REAL_FILES || null;
 
 const rehearsal = 'REHEARSAL ONLY, made by a test. Nobody has reviewed or approved this file.';
 const proposals = new URL('../../../__capabilities/starter-library/packs/', import.meta.url);
-const names = ['films', 'television', 'music', 'artwork', 'books', 'sheet-music', 'school-math', 'piano-intro', 'fitness-foundations'];
+const proposed = ['films', 'television', 'music', 'artwork', 'books', 'sheet-music', 'school-math', 'piano-intro', 'fitness-foundations'];
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const license = candidate => candidate.projectAuthored ? 'CC-BY-4.0' : candidate.statedSourceLicense;
 
@@ -35,7 +36,7 @@ export function rehearsalRecord(asset, candidate) {
   };
 }
 
-export async function readRealPacks(folder) {
+export async function readRealPacks(folder, names = proposed) {
   return Promise.all(names.map(async name => {
     const { releaseStatus, reviewCandidate, ...proposal } = JSON.parse(await readFile(new URL(name + '/pack.json', proposals)));
     if (releaseStatus !== 'pending-rights') throw new Error(name + ' is not a pending proposal');
@@ -88,4 +89,13 @@ export function realExpectations(inputs) {
     workout: { title: from('fitness').pack.items[0].metadata.title, stages: cues.map(cue => cue.name) },
     piano: json(piano, 'exercises').units.map(unit => ({ title: unit.title, notes: unit.notes ?? staff[unit.id] })),
   };
+}
+
+/** The proposed counting lesson as a signed one-pack release, for the School lesson test. */
+export async function realSchoolPack(folder) {
+  const [{ pack, files, records }] = await readRealPacks(folder, ['school-math']);
+  const release = fixture.signFixture({
+    value: { ...fixture.catalog, packs: [pack] }, review: { ...fixture.completeReview, records },
+  });
+  return { pack, bytes: files, release, reviewKeys: generateKeyPairSync('ed25519') };
 }

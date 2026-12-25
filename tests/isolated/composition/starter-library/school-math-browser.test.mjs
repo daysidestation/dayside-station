@@ -9,6 +9,7 @@ import { chromium } from '@playwright/test';
 import { build as buildVite } from 'vite';
 import viteConfig from '../../../../tests/_infrastructure/config/vitest.config.mjs';
 import { createSchoolPackFixture } from '../../../../tests/_fixtures/starter-library/schoolPack.mjs';
+import { realFilesFolder, realSchoolPack } from '../../../../tests/_fixtures/starter-library/realPacks.mjs';
 import { createStarterLibraryStation } from '#composition/starterLibrary.mjs';
 import { InstalledLearningCatalogRepository } from '../../../../__app_modules/learning/school/server/adapters/catalog/InstalledLearningCatalogRepository.mjs';
 import { createInstalledSchoolRuntime } from '../../../../__app_modules/learning/school/server/adapters/catalog/InstalledSchoolRuntime.mjs';
@@ -44,7 +45,9 @@ let server, browser, wss;
 try {
  const dataRoot=path.join(temp,'data'), mediaRoot=path.join(temp,'media'), policyRoot=path.join(temp,'policy');
  await Promise.all([dataRoot,mediaRoot,policyRoot].map(dir=>fs.mkdir(dir,{mode:0o700})));
- const {pack,bytes,release,reviewKeys}=await createSchoolPackFixture();
+ const {pack,bytes,release,reviewKeys}=await (realFilesFolder?realSchoolPack(realFilesFolder):createSchoolPackFixture());
+ const pictures=process.env.STARTER_LIBRARY_EVIDENCE_DIRECTORY;const picture=async name=>{if(pictures)await page.screenshot({path:path.join(pictures,'lesson-'+name+'.png')})};
+ const activity=JSON.parse(bytes.get('lesson/notes.json')).blocks[1].text;
  const configService={getDataDir:()=>dataRoot,getMediaDir:()=>mediaRoot,getDefaultHouseholdId:()=> 'fixture',getHouseholdPath:rel=>path.join(dataRoot,'household',rel),getHouseholdAppConfig:()=>({catalog:{}})};
  const runtime=createStarterLibraryStation({dataRoot,mediaRoot,release,publicKey:release.publicKey,reviewPublicKey:reviewKeys.publicKey,policyRoot,artifactOrigin:'https://assets.example.invalid/starter/',artifactFetch:async url=>new Response(bytes.get(new URL(url).pathname.split('/school-math/1/')[1])),freeBytes:()=>1e9,readerVersions:{school:['1']}});
  await runtime.starterLibraryReady; assert.equal((await runtime.starterPacks.installPack('school-math','1',{authorize:async()=>true})).status,'installed');
@@ -88,8 +91,8 @@ try {
  server=app.listen(0,'127.0.0.1'); wss=new WebSocketServer({server,path:'/ws'}); await once(server,'listening');const origin=`http://127.0.0.1:${server.address().port}`;
  browser=await chromium.launch({args:['--disable-background-networking','--disable-component-update','--disable-sync','--autoplay-policy=no-user-gesture-required']});const context=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'});const external=[];await context.route('**/*',route=>{if(new URL(route.request().url()).origin===origin)return route.continue();external.push(new URL(route.request().url()).hostname);return route.abort()});await context.addInitScript(()=>localStorage.setItem('school:user','learner-a'));
  const page=await context.newPage();page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);
- for(const name of ['Starter School','Math','Number sense','Counting','Count a row of five']) await page.getByRole('button',{name,exact:true}).click();
- await page.getByRole('button',{name:/Read/}).click();await page.getByText(/Place five counters/).waitFor();
+ for(const name of ['Starter School','Math','Number sense','Counting',JSON.parse(bytes.get('lesson/catalog.json')).subjects[0].courses[0].units[0].lessons[0].title]) await page.getByRole('button',{name,exact:true}).click();
+ await page.getByRole('button',{name:/Read/}).click();await page.getByText(activity).waitFor();await picture('notes');
  await page.getByRole('button',{name:'Continue lesson'}).click();
  const playResponse=page.waitForResponse(r=>r.url().includes('/api/v1/play/')&&r.request().method()==='GET');
  const queueResponse=page.waitForResponse(r=>r.url().includes('/api/v1/queue/')&&r.request().method()==='GET');
@@ -98,9 +101,11 @@ try {
  assert.equal(play.format,'video'); assert.equal(play.duration,22); assert.equal(play.contentTimeline.rendererStartSeconds,0);
  assert.equal(queue.items[0].contentTimeline.expectedEndSeconds,22);
  assert(!JSON.stringify(play).includes('school-count-five-answer-v1/'));
- await page.getByTestId('checkpoint-quiz').waitFor({timeout:30000});
+ if(pictures){await page.waitForFunction(()=>document.querySelector('video')?.currentTime>6);await picture('clip');}
+ await page.getByTestId('checkpoint-quiz').waitFor({timeout:30000});await picture('question');
  for(const choice of ['four','five']) {const response=page.waitForResponse(r=>r.url().endsWith('/answer')&&r.request().method()==='POST');const button=page.locator('.school-item__choice',{hasText:choice});await button.click();await button.click();const result=await (await response).json();assert.equal(result.correct,choice==='five');if(choice==='four')await page.locator('.school-item__choice',{hasText:'five'}).waitFor();}
  await page.getByTestId('checkpoint-cleared').waitFor();
+ if(pictures){await page.waitForFunction(()=>document.querySelector('video')?.currentTime>16,null,{timeout:30000});await picture('clip-end');}
  const firstEnd=await page.waitForResponse(r=>r.url().endsWith('/ended')&&r.request().method()==='POST',{timeout:30000});
  assert.equal(firstEnd.status(),503);
  assert.equal((await next.peek({learnerId:'learner-a',subject:'math'})).move.kind,'settle');

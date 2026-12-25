@@ -22,7 +22,8 @@ async function preserveOwner(env) {
   await writeFile(file, syntheticTone(440), { flag: 'wx' });
   await memoryFor(env).saveProgress(new MediaProgress({ contentId: id, playhead: 39, duration: 120 }), 'files');
   async function read() {
-    const progress = await memoryFor(env).listProgress('files');
+    // Watching a starter film saves its own place beside this one.
+    const progress = (await memoryFor(env).listProgress('files')).filter(entry => !entry.contentId.startsWith('starter:'));
     assert.equal(progress.length, 1);
     assert.equal(progress[0].contentId, id);
     assert.equal(progress[0].playhead, 39);

@@ -1,13 +1,16 @@
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import express from 'express';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { encodeCanonicalJson } from '../../../../__capabilities/starter-library/server/adapters/CatalogSignature.mjs';
 import { indexStarterCatalog } from '../../../../__capabilities/starter-library/server/domain/StarterCatalog.mjs';
 import { publishToLocalOrigin } from '../../../../tools/scripts/starter-library/build-release.mjs';
 import { createOfflineLibrary } from '../../../_fixtures/starter-library/offlineCatalog.mjs';
 import { realFilesFolder } from '../../../_fixtures/starter-library/realPacks.mjs';
+import request from '../../../_lib/memory-http/request.mjs';
 import { createOfflineStation } from '../../../_lib/starter-library/offlineOrigin.mjs';
 import { verifyInstalledLibrary } from '../../../_lib/starter-library/installMatrix.mjs';
 
@@ -136,3 +139,12 @@ it('keeps personal files and progress through update, withdrawal, stale catalog 
     await writeFile(path, JSON.stringify(result, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   }
 }, realFilesFolder ? 600_000 : 90_000);
+
+it('reads a file larger than one stream buffer through the in-memory station', async () => {
+  const file = join(root, 'large.jpg');
+  const bytes = Buffer.alloc(3_000_000, 7);
+  await writeFile(file, bytes);
+  const app = express().get('/large.jpg', (_req, res) => createReadStream(file).pipe(res.type('image/jpeg')));
+  const { body } = await request(app).get('/large.jpg').expect(200);
+  expect(sha256(body)).toBe(sha256(bytes));
+}, 10_000);

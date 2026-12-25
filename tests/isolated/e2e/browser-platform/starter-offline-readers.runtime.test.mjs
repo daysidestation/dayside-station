@@ -61,6 +61,7 @@ test('installed activities open in their readers after the content origin is dis
               const itemId = await exerciseReader(category, page, expected, picture);
               await picture('reader');
               await opened.verifyCredits(category, page, itemId);
+              if (pictures) await page.locator('[data-asset-id]').first().scrollIntoViewIfNeeded();
               await picture('credits');
               seen.push(category);
             } catch (cause) {
@@ -113,11 +114,23 @@ async function exerciseReader(category, page, expected, picture) {
     await element.waitFor({ state: 'attached' });
     await element.evaluate(async media => { media.muted = true; await media.play(); });
     await expect.poll(() => element.evaluate(media => media.currentTime)).toBeGreaterThan(0);
+    if (pictures) {
+      // A third of the way in, past a black opening.
+      await element.evaluate(media => new Promise(resolve => {
+        media.addEventListener('seeked', resolve, { once: true });
+        media.currentTime = media.duration / 3;
+      }));
+      await picture('playing');
+    }
     const url = new URL(await element.evaluate(media => media.currentSrc));
     expect(url.origin).toBe(new URL(page.url()).origin);
     expect(url.pathname).toMatch(/^\/api\/v1\/starter-library\/assets\//);
     // Credits stay out of the picture until playback pauses.
     await element.evaluate(media => media.pause());
+    // Closed credits take one line, and leave the rest of the picture clear.
+    const credits = page.locator(category === 'music' ? '.audio-player-credits' : '.video-player-credits');
+    await expect(credits).toBeVisible();
+    expect((await credits.boundingBox()).height).toBeLessThan(60);
     return;
   }
   if (category === 'fitness') {
@@ -126,6 +139,10 @@ async function exerciseReader(category, page, expected, picture) {
     for (const [seconds, label] of [[120, expected.workout.stages[1]], [300, expected.workout.stages[2]], [120, '3 of 3 intervals done.']]) {
       await page.clock.fastForward(seconds * 1000);
       await expect(page.getByText(label, { exact: true })).toBeVisible();
+      if (label.startsWith('3 of 3')) {
+        const { width, height } = await page.getByTestId('fitness-instruction-run-exit').boundingBox();
+        expect(width).toBeGreaterThan(height);
+      }
       await picture('after-' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
     }
     return;
@@ -143,6 +160,11 @@ async function exerciseReader(category, page, expected, picture) {
   }
   if (category === 'school') {
     await expect(page.getByText(expected.lessonText)).toBeVisible();
+    await page.getByText('Credits', { exact: true }).click();
+    const [link, body] = await page.locator('.school-learning-reader__body').evaluate(node =>
+      [node.querySelector('[data-asset-id] a'), node].map(element => element && getComputedStyle(element).color));
+    if (link) expect(link).toBe(body);
+    await page.getByText('Credits', { exact: true }).click();
     return;
   }
   if (category === 'sheet-music') {
@@ -184,10 +206,13 @@ async function exerciseReader(category, page, expected, picture) {
       await image.evaluate(node => node.decode());
     };
     await show(expected.artworks[0].title);
+    // The art and its name plate fade in.
+    if (pictures) await page.waitForTimeout(4000);
     await picture('first');
     await page.locator('.artmode__stage').click({ position: { x: 20, y: 20 } });
     await page.keyboard.press('ArrowRight');
     await show(expected.artworks[1].title);
+    if (pictures) await page.waitForTimeout(4000);
     return expected.artworks[1].id;
   }
   throw new Error('No native check for ' + category);
