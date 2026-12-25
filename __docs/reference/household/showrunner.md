@@ -132,7 +132,9 @@ controls button. "Back to the show" is at the top of that page. A game started a
 idle with nothing else on it for three seconds. A TV that is away, paused, loading, buffering or stalled has ended
 nothing. The TV gets the scene's
 `after` look, or the room's `rest`. The tablet goes back to its card by itself, and the server only notes it. If
-somebody plays something else on the screen, Showrunner leaves it alone. After a server restart nothing is sent until
+somebody plays something else on the screen, Showrunner leaves it alone. The same goes for a
+room the show leaves for a scene elsewhere: otherwise that room goes to its `rest` picture, without music, since the
+sound is in the new scene's room. After a server restart nothing is sent until
 the item is seen playing again.
 
 ## API

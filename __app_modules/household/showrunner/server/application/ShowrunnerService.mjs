@@ -28,6 +28,8 @@ const restIn = (plan, scene, room) => ({
   ...facts(plan), look: scene.look ?? undefined, picture: scene.picture ?? undefined, ambient: scene.type === 'ambient', silent: silentIn(scene, room),
 });
 const silentIn = (scene, room) => scene.rooms.length > 1 && room.id !== scene.room;
+/** Every picture this show can have put up in a room. */
+const looksOf = (plan, room) => [BLACK, room.rest, plan.show.titleCard?.ref, plan.show.background?.ref, ...plan.scenes.flatMap((scene) => [scene.look, scene.after])].filter(Boolean);
 const NO_ROOM = '';
 
 const emptyState = (showId = null) => ({ showId, sceneId: null, done: {}, onNow: {}, chosen: {} });
@@ -375,12 +377,24 @@ export class ShowrunnerService {
       (room) => this.#putRest(plan, room, scene.id, scene.look));
   }
 
-  /** The room just left goes to its own resting look, behind the answer: it never holds up the new scene. */
+  /**
+   * The room just left goes to its own resting look, behind the answer: it never holds up the new scene.
+   * The sound is in the new scene's room now, so the look comes without its music. What somebody else has
+   * put on there meanwhile stays.
+   */
   #settle(plan, room) {
     void this.#ask(room.id, {
       key: 'settle', urgent: true, yields: true,
       task: this.#guarded(async (signal) => {
-        const outcome = await this.#gateways[room.kind].settle(room, { ...facts(plan), look: room.rest, signal });
+        const now = this.#state.onNow[room.id];
+        if (this.#gateways[room.kind].usedElsewhere?.(room, { content: now?.content, app: now?.app, looks: looksOf(plan, room) })) {
+          this.#logger.info?.('showrunner.room.used-elsewhere', { roomId: room.id });
+          delete this.#state.onNow[room.id];
+          this.#watches.delete(room.id);
+          this.#changed({ save: true });
+          return { ok: true, status: 'on' };
+        }
+        const outcome = await this.#gateways[room.kind].settle(room, { ...facts(plan), look: room.rest, silent: true, signal });
         if (signal.cancelled) return outcome;
         if (outcome.ok) this.#rested(room);
         else this.#say(room, `${screenName(room)} did not go back to its resting look.`);
