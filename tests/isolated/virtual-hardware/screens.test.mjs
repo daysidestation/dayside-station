@@ -3,6 +3,7 @@
 // cameras through the camera app's own service.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SessionControlService } from '#apps/devices/services/SessionControlService.mjs';
+import { RINGER_STAYS_MS } from '#adapters/virtual-hardware/VirtualCameraState.mjs';
 import { createCameraServices } from '../../../__app_modules/household/camera/server/composition.mjs';
 import { configFor, demoFile, quiet, virtualHouse } from './virtualHouse.mjs';
 
@@ -46,11 +47,19 @@ it('skips a film ahead, pauses it, plays its last seconds and stops it', async (
 
 it('rings the bell at the front door for every screen that waits for it', async () => {
   const rung = [];
-  house.eventBus.subscribe('doorbell', ({ event, cameraId }) => rung.push([event, cameraId]));
+  let seenAtRing;
+  house.eventBus.subscribe('doorbell', ({ event, cameraId }) => { rung.push([event, cameraId]); seenAtRing = house.cameraState.pictureOptions(cameraId); });
   house.hardware.run({ device: 'camera-front-door', action: 'ring' });
   expect(rung).toEqual([['ring', 'front-door']]);
+  // Whoever rang is at the door by the time the screens hear it, and goes when the picture does.
+  expect(seenAtRing).toEqual({ sees: 'person' });
   const { subscriptions } = demoFile('data/household/screens/living-room.example.yml');
   expect(subscriptions.doorbell).toMatchObject({ on: { event: 'ring' }, response: { overlay: 'camera' } });
+  expect(subscriptions.doorbell.response.pip.timeout * 1000).toBe(RINGER_STAYS_MS);
+  house.clock.pass(RINGER_STAYS_MS - 1);
+  expect((await house.cameraState.getDetectionState('front-door')).motion).toBe(true);
+  house.clock.pass(1);
+  expect(house.cameraState.pictureOptions('front-door')).toEqual({});
 });
 
 it('lets somebody come to the front door, and go again', async () => {
@@ -61,7 +70,11 @@ it('lets somebody come to the front door, and go again', async () => {
   const { running: [visit] } = house.hardware.run({ device: 'camera-front-door', action: 'person' });
   expect(await active()).toEqual(['person']);
   expect((await cameraService.getDetectionState('harbor')).motion).toBe(false);
+  // Ringing changes nothing about when they go.
+  house.hardware.run({ device: 'camera-front-door', action: 'ring' });
+  expect(house.cameraState.pictureOptions('front-door')).toEqual({ sees: 'person' });
   house.hardware.stop({ run: visit.id });
+  expect(house.cameraState.pictureOptions('front-door')).toEqual({});
   expect(await active()).toEqual([]);
   expect(fetch).not.toHaveBeenCalled();
 });

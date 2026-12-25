@@ -4684,6 +4684,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     householdId,
     haGateway: homeAutomationAdapters.haGateway,
     stateGateway: virtualHardware?.cameraState,
+    pictureOptions: virtualHardware?.cameraState && ((id) => virtualHardware.cameraState.pictureOptions(id)),
     logger: rootLogger.child({ module: 'camera' }),
   });
 
