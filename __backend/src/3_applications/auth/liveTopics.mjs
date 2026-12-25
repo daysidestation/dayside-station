@@ -120,11 +120,12 @@ export function liveTopic(topic) {
  * Whether a caller would hear a topic: null for yes, otherwise the reason it would not.
  * `unchecked` means that the bus decides, by the connection itself.
  * @param {string} topic
- * @param {{screen?: {id: string, areas: string[]}, member?: {roles: string[]}}} caller
+ * @param {{screen?: {id: string, areas: string[]}, member?: {roles: string[]}, service?: {hears: string[]}}} caller
  */
-export function liveTopicRefusal(topic, { screen = null, member = null } = {}) {
+export function liveTopicRefusal(topic, { screen = null, member = null, service = null } = {}) {
   const row = liveTopic(topic);
   if (!row) return 'no_permission_for_topic';
+  if (service) return service.hears.includes(row.name) ? null : 'not_on_the_service_list';
   const { hears } = row;
   if (hears.includes('server')) return 'needs_enrolled_device_or_service';
   if (hears.includes('connection')) return screen || member ? 'unchecked' : 'sign_in_or_enrolled_device_required';
@@ -194,9 +195,10 @@ export function liveSend(message) {
 }
 
 /** Whether a caller could send this message, answered as `liveTopicRefusal` answers. */
-export function liveSendRefusal(message, { screen = null, member = null } = {}) {
-  const { by } = liveSend(message);
+export function liveSendRefusal(message, { screen = null, member = null, service: program = null } = {}) {
+  const { name, by } = liveSend(message);
   if (!by) return 'no_permission_for_topic';
+  if (program) return program.sends.includes(name) ? null : 'not_on_the_service_list';
   if (by.includes('service')) return 'needs_enrolled_device_or_service';
   if (!screen && !member) return 'sign_in_or_enrolled_device_required';
   if (by.includes('connection')) return 'unchecked';

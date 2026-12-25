@@ -16,7 +16,7 @@ it('once HTTP is enforced, warnings follow live updates for as long as those are
   const advise = vi.fn();
   const mode = createWarningMode({
     configService: { getDefaultHouseholdId: () => 'home', householdExists: () => true, getAllHouseholdIds: () => ['home'] },
-    dataService: { system: { readStrictEntry: () => ({ found: true, value: state }) } },
+    dataService: { household: { resolvePath: () => '/nowhere' }, system: { readStrictEntry: () => ({ found: true, value: state }) } },
     clock: () => 1000, logger, appRoutes: {}, advise, signedIn: () => null,
     releasePinned: true, liveEnforced: () => !state.open, setTimer: () => null, clearTimer() {},
     eventBus: { onClientConnection: fn => { on.open = fn; }, onClientSubscription: fn => { on.subscribe = fn; },

@@ -9,7 +9,7 @@ is in [`backgroundService.mjs`](../../../__backend/src/3_applications/auth/backg
 | `content-filter-worker` | Claim filter and clip jobs, report progress, deliver clips |
 | `playback-hub` | Read a queue, stream audio, send its logs, read and switch its own speakers' plugs, send its one alert |
 | `garage-keypad` | File a screenshot of the fitness kiosk |
-| `garage-sensors` | Read the fitness configuration and the remote-control decoders |
+| `garage-sensors` | Read the fitness configuration and the remote-control decoders. On its [live connection](live-updates.md), send readings and answers, and hear the requests meant for it |
 | `home-assistant` | Turn screens on and off and play on them, pass on tag taps, doorbell and speaker events, print a gratitude card or the paper, answer an approval |
 | `eink-panels` | Fetch a paper panel's settings and picture, and turn its page |
 | `house-upkeep` | Ask whether a workout, game, reading session or filter job is running |
@@ -54,7 +54,7 @@ completed from a free-form value gets no key: list the calls it makes instead.
 
 `--header` writes the line `Authorization: Bearer <key>`, which `curl -H @file` reads
 without showing the key in the process list. The hub sends its key only to the
-station's own HTTPS address. The garage sensors' live connection does not use the key yet. Without a key, each service calls as it did before.
+station's own HTTPS address. The garage sensors send theirs over HTTPS, and when their live connection opens over WSS. Without a key, each service calls as it did before.
 
 ## Replace or revoke
 
@@ -70,7 +70,7 @@ request with that key is refused, and `issue` can make a new one.
 
 While [warning mode](warning-mode.md) is on, a call with a working key is judged by the
 service's list. `iam.warning.would_refuse` with the reason `not_on_the_service_list`
-means the service made a call its list lacks. The reason
+means the service made a call, sent a live message or asked for a live topic its list lacks. The reason
 `needs_enrolled_device_or_service` means the call came without a working key.
 
 With enforcement on, an unknown, expired or revoked key answers 401, and a call outside

@@ -34,7 +34,8 @@ The code is [`liveSwitch.mjs`](../../../__backend/src/5_composition/access/liveS
 
 ## Who hears what
 
-A connection is a [paired screen](shared-screens.md), a signed-in person, or nobody. It stays
+A connection is a [paired screen](shared-screens.md), a signed-in person, a
+[background service](background-services.md) with its key, or nobody. It stays
 what it was when it opened.
 
 | In the table | Paired screen | Signed-in adult |
@@ -60,7 +61,8 @@ words mean the same as above, except:
 - An area needs the right to act there, for example `fitness:use`.
 - `own` is a message about the screen itself. Every device id in it must be that screen's.
 - `service` is a sensor program or relay with a credential of its own. A person or a screen
-  cannot send in its place. None of them has a credential yet, so all of them are reported.
+  cannot send in its place. Such a program sends and hears only the names in the `live` list of
+  its service. The garage sensors have one. The microcontroller relays do not yet, so they are reported.
 
 Only the name of a message is logged, never what it says.
 
@@ -73,5 +75,5 @@ broadcasts or listens to a topic, by name, that has no row. It cannot see a name
 
 ## Not covered yet
 
-- Credentials for the sensor programs and the microcontrollers.
+- Credentials for the microcontroller relays and the piano recorder.
 - A message the phone app sends over HTTP is judged as an HTTP request only.

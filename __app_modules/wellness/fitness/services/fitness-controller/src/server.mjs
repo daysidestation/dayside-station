@@ -23,7 +23,7 @@ import { createDataPathHealth, createFitnessDataBroadcaster } from "./dataPathHe
 import { createFitnessReceiverControl } from "./receiverControl.mjs";
 import { buildBridgeHealth, createWebSocketSupervisor } from "./webSocketSupervisor.mjs";
 import { createFitnessConfigLoader } from "./fitnessConfigLoader.mjs";
-import { createStationFetch } from "./stationFetch.mjs";
+import { createStationFetch, openStationSocket } from "./stationFetch.mjs";
 import { startBleStatusBroadcast, createBleStatusSender } from "./bleStatusBroadcast.mjs";
 import { exec as nodeExec } from 'child_process';
 import { promisify } from 'util';
@@ -513,7 +513,7 @@ async function handleWebSocketMessage(data) {
 const websocketUrl = `${DAYSIDE_PORT == 443 ? 'wss' : 'ws'}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/ws`;
 const websocketSupervisor = createWebSocketSupervisor({
   url: websocketUrl,
-  createSocket: (url) => new WebSocket(url),
+  createSocket: (url) => openStationSocket(WebSocket, url),
   socketStates: WebSocket,
   onMessage: handleWebSocketMessage,
   onOpen: (ws) => {

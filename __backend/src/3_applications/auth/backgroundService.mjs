@@ -4,6 +4,7 @@ import { matcher } from './sharedScreen.mjs';
  * What each background service may call with its own key. Nobody signs in as one,
  * and a key opens only the calls listed for its service.
  *
+ * `live` names what it may send and hear on a live connection (liveTopics.mjs).
  * `when` limits a call further by what it asks for. `facts` holds what the
  * household configured for the service. __docs/reference/iam/background-services.md
  */
@@ -50,7 +51,15 @@ const services = {
       ]),
     ],
   },
-  'garage-sensors': { name: 'Garage sensors', calls: [['GET /fitness'], ['GET /emulator/input/report-decoders']] },
+  'garage-sensors': { name: 'Garage sensors', calls: [['GET /fitness'], ['GET /emulator/input/report-decoders']],
+    // Its live connection: heart rate and cadence, the fingerprint reader and the box's Bluetooth.
+    live: {
+      sends: ['fitness', 'logging', 'fitness.transport.health', 'biometric.scan', 'fitness.unlock.result', 'fitness.enroll.progress',
+        'fitness.enroll.result', 'fitness.fingerprint.quality.result', 'fitness.fingerprint.delete.result', 'bt_inventory', 'bt.pair.progress',
+        'bt.remove.result', 'bt.scan.progress', 'bt.remote.key', 'display.power.result'],
+      hears: ['fitness.unlock.request', 'fitness.enroll.request', 'fitness.fingerprint.delete.request', 'fitness.fingerprint.quality.request',
+        'bt.pair.request', 'bt.remove', 'bt.scan.request', 'bt.inventory.request', 'display.power.request'],
+    } },
   'garage-keypad': { name: 'Garage keypad', calls: [['POST /fitness/kiosk_screenshot']] },
   // The automations: buttons and tags that work the screens, and what the house reports.
   // It reads nobody's records. An approval needs its own token too, which the route checks.
@@ -75,8 +84,8 @@ const services = {
   },
 };
 
-export const BACKGROUND_SERVICES = Object.freeze(Object.fromEntries(Object.entries(services).map(([id, { name, calls }]) =>
-  [id, Object.freeze({ id, name, calls: Object.freeze(calls.map(([entry, when = null]) => {
+export const BACKGROUND_SERVICES = Object.freeze(Object.fromEntries(Object.entries(services).map(([id, { name, calls, live = {} }]) =>
+  [id, Object.freeze({ id, name, live: Object.freeze({ sends: Object.freeze(live.sends ?? []), hears: Object.freeze(live.hears ?? []) }), calls: Object.freeze(calls.map(([entry, when = null]) => {
     const [method, path] = entry.split(' ');
     return Object.freeze({ method, path, pattern: matcher(path), operation: `${method} /api/v1${path}`, when });
   })) })])));
