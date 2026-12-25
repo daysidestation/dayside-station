@@ -1908,6 +1908,34 @@ devices; each addition (the kiosk's page microphone and camera, the overlay
 grant, `QUERY_ALL_PACKAGES`, `WRITE_SETTINGS` and the shared core features) is
 listed there with its reason.
 
+### The device around the app: `setup:`
+
+A factory reset loses things the app cannot set for itself. A device file may list them
+under `setup:`, and `cli/device-setup.mjs` checks them or puts them back over ADB:
+
+| Key | What it states |
+|---|---|
+| `home`, `accessibility`, `batteryExempt` | `true`: our app is the home app, its accessibility service is on, it is exempt from battery saving |
+| `permissions` | Permissions the app must hold |
+| `settings` | Android settings by space: `global`, `secure`, `system` |
+| `appops` | Per package, an operation and its mode, for example a system app that may not play sounds |
+| `disabledPackages`, `keepPackages` | The maker's apps that are off, and those that must stay on |
+| `bluetooth` | Devices that must be paired, by `name` |
+| `byHand` | Steps only a person can do; printed with every check |
+
+```sh
+node __platforms/android/cli/device-setup.mjs <device> check   # changes nothing; exits 1 on a difference
+node __platforms/android/cli/device-setup.mjs <device> apply   # puts back what differs, then checks again
+```
+
+It runs by itself in two places. `verify-build.mjs` refuses a malformed block, and checks the
+device when it is connected; a device that differs is reported and does not fail the build.
+`enroll.mjs <device> first`, which follows every fresh install, applies it. Restart the device
+once after an `apply` that changed something: some settings are read only when an app starts.
+
+A package is switched off with `disable-user`, never removed. One that owns the device's
+accounts is refused, because Android can delete the accounts with it.
+
 ## Not covered by JVM tests
 
 The build's tests run on the JVM against `android.jar`, whose classes do nothing

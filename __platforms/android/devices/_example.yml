@@ -52,3 +52,16 @@ defaults:                                       # setting key: string, boolean o
   station.roams: false                          # true for a phone or tablet that leaves home
   accessibility.selfEnable: true
   update.autoConfirm: true                      # over-the-air updates confirm themselves
+
+# What the device needs outside the app, lost at a factory reset. Optional; see "The device
+# around the app" in the Android README. cli/device-setup.mjs checks it and puts it back.
+setup:
+  home: true
+  accessibility: true
+  batteryExempt: true
+  permissions: [android.permission.CAMERA, android.permission.RECORD_AUDIO]
+  settings:
+    system: { sound_effects_enabled: 0 }
+  disabledPackages: []                          # the maker's apps to switch off
+  byHand:
+    - "Look at the screen after a restart."
