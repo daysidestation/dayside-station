@@ -10,6 +10,9 @@ import { buildRelease, readLocalOriginFile, releaseLayout } from '../../../../to
 import { verifyApprovedRelease, verifyRelease } from '../../../../tools/scripts/starter-library/verify-release.mjs';
 import { canPublishRelease, publishApprovedRelease } from '../../../../tools/scripts/starter-library/release-approval.mjs';
 import { createOfflineLibrary } from '../../../_fixtures/starter-library/offlineCatalog.mjs';
+import { memoryBucket } from '../../../_fixtures/starter-library/memoryBucket.mjs';
+import { createDownloads } from '../../../../__capabilities/starter-library/services/download/Downloads.mjs';
+import { createR2Destination } from '../../../../tools/scripts/starter-library/r2-destination.mjs';
 import request from '../../../_lib/memory-http/request.mjs';
 import { readerApplication } from '../../../_lib/starter-library/readerApplication.mjs';
 import { assignLearningUnit, guidedReaders } from '../../../_lib/starter-library/guidedReaders.mjs';
@@ -313,6 +316,26 @@ it('atomically publishes a staged release, verifies the offline install and keep
   expect((await attempt(release)).status).toBe('stopped');
   expect(await destination.read('current.json')).toEqual(newer);
 }, 90_000);
+
+it('publishes two releases to a private bucket, and reads them back through the download Worker', async () => {
+  const bucket = memoryBucket();
+  const answer = createDownloads();
+  server = createServer(async (req, res) => {
+    const response = await answer(new Request('http://worker' + req.url, { method: req.method }), { BUCKET: bucket.binding });
+    res.writeHead(response.status, Object.fromEntries(response.headers)).end(Buffer.from(await response.arrayBuffer()));
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port + '/';
+  const destination = createR2Destination({ origin, store: bucket.store, reviewPublicKey: fixture.trustRoot.reviewPublicKey });
+  for (const [candidate, updateRelease] of [[release, next], [next, later]]) {
+    await destination.advanceReview(candidate.reviewBundle);
+    const options = { ...rehearsalPolicy(candidate, updateRelease), origin, signPointer: fixture.signPointer,
+      readCurrentReview: () => destination.readCurrentReview(), exerciseOffline: exerciseReaders };
+    const result = await publishApprovedRelease(candidate, decision(candidate, options), options, destination);
+    expect(result).toMatchObject({ status: 'rehearsed', receipt: { verified: true, manifestDigest: candidate.manifestDigest } });
+    expect(JSON.parse(await destination.read('current.json')).manifestDigest).toBe(candidate.manifestDigest);
+  }
+}, 120_000);
 
 it('requires current rights through the independent offline exercise after commit', async () => {
   const { destination, context, setReview } = await localDestination();
