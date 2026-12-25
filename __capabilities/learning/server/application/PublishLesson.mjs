@@ -4,12 +4,13 @@ import { missingCards } from '../../portable/packet.mjs';
 import { validateLesson } from '../../portable/lesson.mjs';
 import { approvedReference, resolveReference } from './ResolveReference.mjs';
 import { LessonError, Forbidden, MissingLesson, RevisionConflict } from './ports/LessonPorts.mjs';
+import { rolesAllow } from '#shared/contracts/rolePermissions.mjs';
 
 export function canPublish(actor) {
   return (
     !!actor?.id &&
     Array.isArray(actor.roles) &&
-    actor.roles.some((role) => ['owner', 'parent', 'admin', 'sysadmin', 'lesson-publisher'].includes(role))
+    rolesAllow(actor.roles, 'lessons.publish')
   );
 }
 

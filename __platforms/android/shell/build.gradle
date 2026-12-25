@@ -43,6 +43,12 @@ android {
                 def start = d.defaults.get("webview.startUrl") ?: ""
                 def uri = start.startsWith("https://") && !start.contains("{") ? new URI(start) : null
                 def origin = d.controlBind != "none" && uri?.host && !uri.userInfo ? "https://${uri.rawAuthority}" : ""
+                // The household may call this screen something else than its device file does.
+                def screenId = (d.defaults.get("station.screenId") ?: d.id).toString()
+                if (!(screenId ==~ /[A-Za-z0-9][A-Za-z0-9_-]{0,99}/)) {
+                    throw new GradleException("station.screenId must be a device name of the household for ${d.id}")
+                }
+                buildConfigField "String", "SCREEN_ID", groovy.json.JsonOutput.toJson(screenId)
                 buildConfigField "String", "STATION_ORIGIN", groovy.json.JsonOutput.toJson(origin.toString())
                 def base = d.defaults.get("backend.baseUrl") ?: start
                 def backend = base.startsWith("https://") && !base.contains("{") ? new URI(base) : null

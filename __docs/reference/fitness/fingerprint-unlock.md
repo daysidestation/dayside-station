@@ -339,7 +339,7 @@ connection has two separate liveness barriers: a 10-second handshake deadline wh
 `CONNECTING`, and a 20-second reply deadline after it reaches `OPEN`. Failed attempts
 retry with exponential backoff capped at 30 seconds. An independent 30-second watchdog
 repairs a lost retry timer, and 120 seconds of continuous disconnection exits the
-process so Docker's `restart: unless-stopped` policy supplies the final recovery layer.
+process so systemd (`Restart=always`, 5 s) starts it again.
 `GET /health` returns 503 whenever this event channel is unavailable; a running HTTP
 server without an event channel is not a healthy fitness bridge.
 

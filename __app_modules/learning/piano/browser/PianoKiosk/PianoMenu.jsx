@@ -76,7 +76,7 @@ export function PianoMenu() {
   // ordinary browser is not locked out for the night.
   const onKiosk = Boolean(config?.screensaver?.deviceId) && KIOSK_DEVICE_ID === config.screensaver.deviceId;
   const curfewWindow = usePianoCurfew(config?.curfew, config?.timezone);
-  // A parent can lift it for whoever is selected (code or phone; State Gates'
+  // An admin can lift it for whoever is selected (code or phone; State Gates'
   // piano.curfew-lift). It does not touch a child's schoolwork gate.
   const unlocks = useParentUnlock();
   const curfewFor = (userId) => curfewWindow && onKiosk && !unlocks?.isUnlocked('curfew', userId);
@@ -199,14 +199,14 @@ export function PianoMenu() {
               const schoolLocked = m.id === 'games' && !gamesOff && !gameAccess.unlocked && !lockReachable;
               const karaokeLocked = m.id === 'singalong' && !karaokeAccess.unlocked;
               const videosLocked = m.id === 'videos' && videosCapped;
-              // A parent's profile can open a closed karaoke with the parent code.
+              // An admin's profile can open a closed karaoke with the admin code.
               const karaokeAskable = karaokeLocked && karaokeAccess.canAskParent;
               const disabled = m.disabled || gamesOffTile || schoolLocked || (karaokeLocked && !karaokeAskable) || videosLocked || curfew || pending;
               // The count is the whole message. "Videos are locked" invites an
               // argument; "2 of 2 lessons today" is a fact the child can check
               // against the discs on the wall panel, which is the same number.
               const blurb = karaokeLocked
-                ? (karaokeAskable ? 'Parent code opens it' : karaokeAccess.reason === 'supervisor' ? KARAOKE_SUPERVISOR_TILE : 'Everyone must finish schoolwork first')
+                ? (karaokeAskable ? 'Admin code opens it' : karaokeAccess.reason === 'supervisor' ? KARAOKE_SUPERVISOR_TILE : 'Everyone must finish schoolwork first')
                 : gamesOffTile
                 ? 'Not part of your piano'
                 : videosLocked

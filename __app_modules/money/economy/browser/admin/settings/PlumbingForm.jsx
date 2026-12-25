@@ -47,7 +47,7 @@ export default function PlumbingForm({ value, onChange, ctx }) {
         </Row>
       </Section>
       <Section title="People and surfaces">
-        <TagsF label="Parents (empty: the fitness admins)" {...b('parents')} />
+        <TagsF label="Admins (empty: the fitness admins)" {...b('parents')} />
         <Row>
           <TagsF label="Bank devices" {...b('surfaces.bank_devices')} />
           <TextF label="Reader location" placeholder="garage" {...b('surfaces.reader_location')} />

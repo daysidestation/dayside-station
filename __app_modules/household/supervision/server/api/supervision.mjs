@@ -53,7 +53,7 @@ export function createSupervisionRouter({service,scopeId,authenticateParent,auth
   }));
   router.post('/parent-command',asyncHandler(async(req,res)=>{
     const {username,password,action}=req.body??{};
-    if(!['stop','release'].includes(action))return res.status(400).json({error:'Invalid parent command'});
+    if(!['stop','release'].includes(action))return res.status(400).json({error:'Invalid admin command'});
     const actor=requireAdult(await verifyParentCredentials?.({username,password},req));
     res.json(await service[action]({actor,scopeId,source:'parent-controls',idempotencyKey:makeId()}));
   }));

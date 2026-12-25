@@ -17,8 +17,8 @@ For what happens to the keypoints afterwards, see `semantic-pose-pipeline.md`.
 
 ## Backend and threads
 
-The service prefers the `wasm` backend on Firefox (the garage kiosk) and
-`webgl` elsewhere, falling back through `webgl → wasm → cpu`.
+The service prefers the `wasm` backend on Firefox and `webgl` elsewhere (the
+garage's Dayside terminal is Chromium, so it gets `webgl`), falling back through `webgl → wasm → cpu`.
 
 TF.js WASM ships three binaries and picks one at init:
 
@@ -43,7 +43,8 @@ TF.js's own default is one thread per logical core, which oversubscribes a
 machine that is also decoding video. The count is only applied when the page is
 isolated; otherwise the single-threaded binary loads whatever the option says.
 
-Measured on the garage box (16 cores, Firefox, one still frame, 2026-11-11):
+Measured on the garage box (16 cores, its earlier Firefox kiosk, one still frame, 2026-11-11; not measured
+again on the Dayside terminal):
 
 | Backend | `full` | `lite` |
 |---------|--------|--------|

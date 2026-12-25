@@ -55,3 +55,30 @@ describe('next Plex clip', () => {
     expect(slot.take(clip)).toBeNull();
   });
 });
+
+describe('next family video', () => {
+  const home = { contentId: 'immich:abc#clip', format: 'video', mediaUrl: '/api/v1/proxy/immich/assets/abc/video/playback', segment: { start: 135, end: 160 } };
+  it('buffers the file the queue item names, at its start, asking the server nothing', async () => {
+    const { slot, resolve, video } = setup();
+    await slot.update(home, 1);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(video.src).toBe(home.mediaUrl);
+    expect(video.currentTime).toBe(135);
+    expect(slot.take(home)?.video).toBe(video);
+  });
+  it('starts a whole video at zero and is dropped when it is not ready in time', async () => {
+    const { slot, video } = setup();
+    const whole = { ...home, segment: undefined };
+    await slot.update(whole, 1);
+    expect(video.currentTime).toBe(0);
+    video.readyState = 1;
+    expect(slot.take(whole)).toBeNull();
+    expect(video.removeAttribute).toHaveBeenCalledWith('src');
+  });
+  it('leaves photos and other streams alone', async () => {
+    const { slot, video } = setup();
+    await slot.update({ ...home, format: 'image' }, 1);
+    await slot.update({ ...home, format: 'hls_video' }, 1);
+    expect(video.src).toBeUndefined();
+  });
+});

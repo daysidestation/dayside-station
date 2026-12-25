@@ -325,7 +325,10 @@ export function roomAccess({ activitySeats, registry, scopedAuth, installationHo
         // The WebView omits Origin on same-origin GETs. Fetch Metadata distinguishes
         // the legacy screen power fetch from cross-site images and navigations.
         const sameOrigin = req.get('Origin') === stationOrigin || (power && req.get('Sec-Fetch-Site') === 'same-origin');
-        if (granted('piano') && (read || ((power || release) && sameOrigin))) {
+        // A screen paired with areas holds a grant for itself and uses the list below.
+        const paired = station.grants.some(g => g.action === 'device.write' && g.scope === 'resource'
+          && g.resource.type === 'device' && g.resource.id === station.id);
+        if (granted('piano') && !paired && (read || ((power || release) && sameOrigin))) {
           req.screen = { id: station.id, householdId, appId: 'piano', pianoDevice: true };
           return admit(power || release ? 'device.control.write' :
             req.path === device ? 'device.read' : 'device.control.read');

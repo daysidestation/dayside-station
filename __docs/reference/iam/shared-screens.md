@@ -25,11 +25,22 @@ only those. A screen that already works is skipped, so run it again after any in
 - Names are the device ids under Devices. `:use` lets people operate an area as well as see it. A room where people do things needs it: a gym screen with `fitness` alone shows workouts and cannot save one. A screen that plays videos needs `media:use`, which records what was played.
 - Each screen makes its own private key and keeps it. Only the public half is read over ADB
   or SSH and registered with `tools/cli/screen-key.cli.mjs` on the server.
+- An Android screen accepts only a pairing made for its own name. When its device file's `id` is
+  not the household's name for it, set `station.screenId` in that file and build the app again.
 - A screen that was wiped keeps its areas. Leave `areas` out, or use `--again` to change them.
 - Restart or reload the screen's page afterwards, so it loads as a paired screen.
 
 This needs our Android app with an HTTPS start page, or the [Linux terminal](../../../__platforms/linux/terminal/README.md).
 Install a version that has it first. For any other browser, use the code below.
+
+**An Android screen with ADB closed.** Install the app through its control API (`update`), then pair it the same way:
+
+1. Turn on `debug.execEnabled` with `settings set`.
+2. Run `exec am broadcast --user 0 -n <package>/dev.daysidestation.dayside.shell.PairControl -a dayside.station.OFFER`.
+   It answers with the screen's public key.
+3. On the server, run `screen-key.cli.mjs pair <screen> --key <key> --areas <areas>`. It answers with a household and a credential.
+4. Send `dayside.station.ACCEPT` with `--es household <id> --es credential <id>`, then `dayside.station.CHECK`. Both say `paired`.
+5. Run `settings reset debug.execEnabled`, and check that it is off. Do this even if a step failed.
 
 Whoever can run a command on the server, and reach a screen this way, can pair it. That is
 also true of everything else on both, so protect those two logins.
@@ -55,6 +66,10 @@ the TVs, tablets and computers under Devices, without phones and speakers.
 | Change what it shows | **Change**. The screen follows within a minute, with no new code. |
 | Swap the hardware | **Change**, then **Pair a replacement**. The old one stops working. |
 | Stop it | **Remove**. It stops at once and can be paired again. |
+
+Select **Paired** to see how and when a screen was paired, where its private key is, its
+last sign-in since the server started, and a button to unpair it. A screen paired before the
+server recorded this says so. While enforcement is off, an unpaired screen keeps working.
 
 Clearing the browser's site data also removes the pairing. Pair the screen again.
 
@@ -100,13 +115,18 @@ A route that is not listed is refused.
 Videos, artwork and photos also play for a screen with the `media` area. See
 [playback rules](content-limits.md#playback-rules).
 
-**Never listed:** money and wallets, health and weight, life history, messages,
+**Never listed:** money and wallets (except the school bank page below), health and weight, life history, messages,
 administration, and other devices. A person signs in for those.
 
 At the piano and at school a child picks a name and nobody signs in, so anyone at that
 screen can open any child's work there. The name must belong to an active member of this
 household, or be `guest`. Program assignments, game settings, the school calendar, filed report
-cards, teacher tools, and the wallet and bank still need a person to sign in.
+cards, teacher tools, and the wallet still need a person to sign in.
+
+A school screen also opens the picked child's bank page and end-of-day debrief with nobody
+signed in. The bank is `GET /economy/users/:userId/bank`: balances, coin history and prices.
+It cannot spend, earn or correct coins. Anyone at that screen can read any child's coin
+history. A screen without the `school` area cannot read it.
 
 The school board on the wall has two reads of its own. `GET /school/status-board/day` gives
 which lessons are done, never a score or a teacher's note. `GET /school/status-board/coins`

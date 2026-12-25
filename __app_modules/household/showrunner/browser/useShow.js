@@ -39,7 +39,7 @@ export function useShow() {
   const [live, setLive] = useState(null);
   const [list, setList] = useState(null);
   const [choosing, setChoosing] = useState(false);
-  const [access, setAccess] = useState(null); // null | 'sign-in' | 'not-a-parent'
+  const [access, setAccess] = useState(null); // null | 'sign-in' | 'not-allowed'
   const [offline, setOffline] = useState(false);
   const [opening, setOpening] = useState(null);
   const [openError, setOpenError] = useState(null);
@@ -92,8 +92,8 @@ export function useShow() {
 
   const refuse = useCallback(error => {
     if (error?.status === 401) setAccess('sign-in');
-    // The form stays open for the parent who is typing in it.
-    else if (error?.status === 403) setAccess(shown => (shown === 'sign-in' ? shown : 'not-a-parent'));
+    // The form stays open for the person who is typing in it.
+    else if (error?.status === 403) setAccess(shown => (shown === 'sign-in' ? shown : 'not-allowed'));
     else return false;
     logger.warn('showrunner.refused', { status: error.status });
     return true;

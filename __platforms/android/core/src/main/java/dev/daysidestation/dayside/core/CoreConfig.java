@@ -27,6 +27,8 @@ public final class CoreConfig {
         s.declare("wifi.degradedLinkMbps", SettingsRegistry.Type.INTEGER, WifiLinkPolicy.DEFAULT_DEGRADED_LINK_MBPS);
         // Reach the station at its home address, with no DNS or internet (StationRoute).
         s.declare("station.find", SettingsRegistry.Type.BOOLEAN, false);
+        // The household's name for this screen, when it is not the device file's id. Read at build time.
+        s.declare("station.screenId", SettingsRegistry.Type.STRING, "");
         // This device leaves home: it never searches a network address by address, and keeps off mobile data.
         s.declare("station.roams", SettingsRegistry.Type.BOOLEAN, false);
         s.declare("accessibility.selfEnable", SettingsRegistry.Type.BOOLEAN, false);

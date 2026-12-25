@@ -17,7 +17,7 @@ let app, current, atHandler, person;
 const routes = ['GET /home/weather', 'GET /auth/context', 'GET /home/events', 'POST /home/ha/script/:scriptId', 'GET /home/keyboard{/:keyboard_id}', 'POST /home/ha/call',
   'GET /finance/data/daytoday', 'GET /economy/users/:userId/bank', 'GET /lifelog/weight', 'GET /health/daily', 'GET /admin/apps',
   'GET /fitness/sessions/:sessionId', 'DELETE /fitness/sessions/:sessionId', 'GET /fitness/sessions/dates', 'POST /play/log', 'GET /list/:source{/*splat}',
-  'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/:deviceId/off', 'GET /device/:deviceId/screen/toggle', 'GET /device/:deviceId/screen/:state', 'PUT /device/:deviceId/mix', 'GET /device/:deviceId/on', 'POST /device/:deviceId/load',
+  'GET /device/:deviceId', 'GET /device/:deviceId/screen/override', 'DELETE /device/:deviceId/screen/override', 'POST /device/:deviceId/screen/override', 'GET /prewarm/:token', 'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/:deviceId/off', 'GET /device/:deviceId/screen/toggle', 'GET /device/:deviceId/screen/:state', 'PUT /device/:deviceId/mix', 'GET /device/:deviceId/on', 'POST /device/:deviceId/load',
   'POST /device/:deviceId/session/item-action/:operationId/:action', 'POST /system/boot-error', 'POST /client-log', 'POST /system/reload',
   'GET /shutdown/status', 'GET /proxy/media{/*splat}', 'GET /device/config', 'GET /home/calendar', 'GET /static/img/*splat',
   'GET /piano/users/:userId/progress', 'PUT /piano/users/:userId/preferences', 'PUT /piano/users/:userId/program-assignments',
@@ -141,6 +141,24 @@ it('lets a screen control itself, whatever its areas, and no other screen', asyn
   expect(ran).not.toHaveBeenCalled();
 });
 
+it('lets the piano manage its own picture like any paired screen', async () => {
+  const same = { 'Sec-Fetch-Site': 'same-origin' };
+  current.grants = sharedScreenGrants('den', [{ id: 'piano', act: true }, { id: 'media', act: true }]);
+  for (const path of ['/device/den', '/device/den/screen/override']) await call('get', path, same).expect(200, { screen: 'den' });
+  for (const state of ['on', 'off']) await call('get', '/device/den/screen/' + state, same).expect(200, { screen: 'den' });
+  for (const method of ['post', 'delete']) await call(method, '/device/den/screen/override', own).expect(200);
+  await call('get', '/prewarm/one-time', same).expect(200);
+  ran.mockClear();
+  for (const path of ['/device/attic', '/device/attic/screen/override', '/device/attic/screen/off']) await call('get', path, same).expect(403);
+  for (const method of ['post', 'delete']) {
+    await call(method, '/device/attic/screen/override', own).expect(403);
+    await call(method, '/device/den/screen/override').expect(403);
+  }
+  current.grants = sharedScreenGrants('den', [{ id: 'piano', act: true }]);
+  await call('get', '/prewarm/one-time', same).expect(403);
+  expect(ran).not.toHaveBeenCalled();
+});
+
 describe('beside everyone else at the station\'s address', () => {
   it('opens the same list at whatever name the station answers, and lets a person sign in', async () => {
     await call('get', '/home/weather', { Host: 'house.example' }).expect(200, { screen: 'den' });
@@ -194,8 +212,7 @@ it('lets a child pick a name at the piano and at school, but only someone of thi
   await call('put', '/piano/users/pat/preferences', own).send({ userId: 'stranger' }).expect(403);
   // What children may do, and who decides it, stays with a parent or teacher.
   await call('put', '/piano/users/pat/program-assignments', own).expect(403);
-  for (const path of ['/school/teacher/today', '/school/teacher/day?learnerId=pat', '/economy/users/pat/wallet',
-    '/economy/users/pat/bank']) await call('get', path).expect(403);
+  for (const path of ['/school/teacher/today', '/school/teacher/day?learnerId=pat', '/economy/users/pat/wallet']) await call('get', path).expect(403);
   // The wall board has its own reads for the little it draws.
   for (const path of ['/school/status-board/day', '/school/status-board/coins']) {
     await call('get', path + '?learnerId=pat').expect(200);
@@ -206,6 +223,20 @@ it('lets a child pick a name at the piano and at school, but only someone of thi
   await call('get', '/piano/users/pat/progress').expect(200);
   await call('put', '/piano/users/pat/preferences', own).expect(403);
   await call('get', '/school/report?learnerId=pat').expect(403);
+});
+
+it('opens a child\'s bank page at school only, for people of this household, and spends nothing', async () => {
+  const at = area => { current = { ...current, grants: [grant('room.view', area), grant('activity.record', area)] }; };
+  at('school');
+  await call('get', '/economy/users/patrick/bank').expect(200);
+  for (const id of ['gone', 'stranger']) await call('get', `/economy/users/${id}/bank`).expect(403);
+  await call('get', '/economy/users/patrick/wallet').expect(403);
+  for (const area of ['home', 'media', 'piano', 'fitness']) {
+    at(area);
+    await call('get', '/economy/users/patrick/bank').expect(403);
+  }
+  expect(sharedScreenOperations().filter(row => row.path.startsWith('/economy/')).map(row => `${row.method} ${row.path}`))
+    .toEqual(['GET /economy/users/:userId/bank']);
 });
 
 it('plays console games, for people of this household and as itself', async () => {
@@ -284,6 +315,8 @@ it('lists only operations that have a permission, and none that are personal or 
     if (operation === 'POST /api/v1/system/boot-error') continue;
     // Whose saves a game has, so a player can pick theirs. For people it stays with an administrator.
     if (operation === 'GET /api/v1/emulator/saves/:system/:gameId') continue;
+    // The owner opened a child's bank page on the school screen (2026-12-25). It only reads.
+    if (operation === 'GET /api/v1/economy/users/:userId/bank') continue;
     expect(policy.id, operation).not.toMatch(/^(finance|economy|health|life|lifelog|triage|feed|notes|journalist|admin|access|installation(?!\.(?:config|shutdown)\.read)|agents|nutrition)\b/);
     expect(policy.id, operation).not.toMatch(/teacher|\.manage\./);
   }

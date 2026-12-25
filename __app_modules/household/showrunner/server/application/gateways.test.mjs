@@ -232,6 +232,19 @@ describe('a TV', () => {
     expect(t.sendDisplay).toHaveBeenCalledWith('hall-tv', 'art:winter', expect.any(String), { stay: 'show' });
   });
 
+  it('tells what the show put on from what somebody else did', () => {
+    const t = tv(), ours = { content: 'plex:9', app: 'party-games', looks: ['art:winter'] };
+    const other = (scene, playing = null) => {
+      t.state.scene = scene;
+      t.state.snapshot = playing && { state: 'playing', currentItem: { contentId: playing } };
+      return t.gateway.usedElsewhere(hall, ours);
+    };
+    expect([other(null), other({ kind: 'home', ready: true }), other({ kind: 'media', ready: true }), other({ kind: 'media', ready: true }, 'plex:9'),
+      other({ kind: 'active', ref: 'art:winter', ready: true }, 'plex:song'), other({ kind: 'other', app: { id: 'party-games' } })]).toEqual(Array(6).fill(false));
+    expect([other({ kind: 'media', ready: true }, 'plex:77'), other({ kind: 'active', ref: 'art:sea', ready: true }), other({ kind: 'other', app: { id: 'piano' } })])
+      .toEqual([true, true, true]);
+  });
+
   it('works on a TV that sits at home and says nothing', async () => {
     const t = tv();
     t.state.scene = null;

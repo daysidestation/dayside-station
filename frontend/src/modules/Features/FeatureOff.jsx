@@ -24,7 +24,7 @@ export function FeatureOff({ feature }) {
     <Center mih="100dvh" p="xl" role="status">
       <Stack gap="xs" align="center" maw={420}>
         <Title order={2} ta="center">{feature.title} is turned off</Title>
-        <Text ta="center" c="dimmed">A parent can turn it back on in Admin, under Features.</Text>
+        <Text ta="center" c="dimmed">An admin can turn it back on in Admin, under Features.</Text>
       </Stack>
     </Center>
   );

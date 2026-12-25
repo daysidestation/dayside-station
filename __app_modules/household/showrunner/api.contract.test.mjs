@@ -67,7 +67,7 @@ const calls = [
 const at = (route) => root + (route === '/' ? '' : route);
 const send = (as, account, [method, route, body]) => { const call = as(account)[method](at(route)); return body ? call.send(body) : call; };
 
-it('needs a signed-in caller with the grant, who is also a parent', async () => {
+it('needs a signed-in caller with the grant, who may also run shows', async () => {
   const { as, grant, sendCommand, valid } = await mounted();
   for (const call of calls) {
     expect((await send(as, null, call)).status, 'signed out ' + call[1]).toBe(401);

@@ -58,7 +58,7 @@ final class StationSession {
                         .setDigests(KeyProperties.DIGEST_SHA256).build());
                 String publicKey = encode(generator.generateKeyPair().getPublic().getEncoded());
                 next = post("redeem", new JSONObject().put("claim", claim).put("publicKey", publicKey));
-                if (!BuildConfig.DEVICE_ID.equals(next.getString("id"))) throw new SecurityException();
+                if (!BuildConfig.SCREEN_ID.equals(next.getString("id"))) throw new SecurityException();
                 next.put("alias", alias);
             }
             saved = prefs.edit().putString("station", next == null ? "" : next.toString()).commit();
@@ -97,7 +97,7 @@ final class StationSession {
         SharedPreferences prefs = prefs(context);
         String alias = prefs.getString("offered", "");
         if (ORIGIN.isEmpty() || alias.isEmpty()
-                || !credentialId.matches("screen\\." + java.util.regex.Pattern.quote(BuildConfig.DEVICE_ID) + "(\\.[0-9]{1,3})?")) {
+                || !names(credentialId, BuildConfig.SCREEN_ID)) {
             throw new SecurityException();
         }
         JSONObject next = new JSONObject().put("householdId", householdId).put("credentialId", credentialId).put("alias", alias);
@@ -109,6 +109,11 @@ final class StationSession {
             keys.load(null);
             keys.deleteEntry(new JSONObject(old).getString("alias"));
         }
+    }
+
+    /** Whether a pairing was made for this screen, by the name the household gives it. */
+    static boolean names(String credentialId, String screenId) {
+        return credentialId.matches("screen\\." + java.util.regex.Pattern.quote(screenId) + "(\\.[0-9]{1,3})?");
     }
 
     /** Whether the server still accepts this screen's own key. */

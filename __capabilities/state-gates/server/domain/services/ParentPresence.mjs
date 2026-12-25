@@ -42,13 +42,15 @@ export function isParentPhoneKey(key) {
  * The kiosk's parent-locked areas. A parent unlocks an area for whoever is
  * selected, on one kiosk: `games` (a parent profile's Games; a child's games
  * stay on schoolwork), `curfew` (the evening curfew, lifted for anyone) and
- * `karaoke` (karaoke without the everyone-finished-schoolwork gate; a parent's own profile).
+ * `karaoke` (karaoke without the everyone-finished-schoolwork gate; a parent's own profile) and
+ * `recorder` (starting a recording of the room, whoever is selected).
  * Each is one claim type, asserted by either method's publisher.
  */
 export const PARENT_UNLOCK_AREAS = Object.freeze({
   games: Object.freeze({ claimTypeId: 'parent-unlock.games', parentsOnly: true }),
   curfew: Object.freeze({ claimTypeId: 'parent-unlock.curfew', parentsOnly: false }),
   karaoke: Object.freeze({ claimTypeId: 'parent-unlock.karaoke', parentsOnly: true }),
+  recorder: Object.freeze({ claimTypeId: 'parent-unlock.recorder', parentsOnly: false }),
 });
 const PERIOD_PREFIX = 'parent-unlock:';
 const DEVICE_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/i;

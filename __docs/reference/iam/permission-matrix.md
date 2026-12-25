@@ -31,6 +31,10 @@ The NFC management expansion adds the read, map and remove variants of `POST /ap
 
 The household permissions are authority-restricted and excluded from custom direct actions, service/effect selectors and inherited built-in defaults. Existing delegable phone read selections can use the new read variant with the same device and owner requirements. The three additional household permissions and the extra phone read operation have been reviewed without changing activation settings.
 
+## Checks that ask a role directly
+
+Some operations must stay restricted while enforcement is off. They ask `rolesAllow(roles, permission)`, and one table in [rolePermissions.mjs](../../../shared/contracts/rolePermissions.mjs) says which roles hold each permission. Code never names a role itself: `parent` and `guardian` are role ids some households store, and a dorm or a barracks would use others. Write "admin" in text people read. Keep the ids that are already stored; renaming one needs a migration.
+
 ## Household inheritance
 
 | Selection | Stored representation | What happens when an owner adds an action |

@@ -100,6 +100,12 @@ forever. The recovery pipeline handles this with three coordinated pieces:
    `retryFromExhausted`, which resets the shared recovery ledger and
    restarts the pipeline.
 
+4. **A server that is restarting**: the ladder watches a media element, and a
+   player rebuilt during a restart has none, because its request for the item's
+   details failed. `SinglePlayer` therefore repeats that request for up to ten
+   minutes while the failure is temporary (no answer, 502, 503, 504), and logs
+   `media-info-recovered` when it gets through. A refusal such as 404 is final.
+
 ### Observability events
 
 | Event | Level | When |

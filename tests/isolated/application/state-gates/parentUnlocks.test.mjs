@@ -1,7 +1,7 @@
 /**
  * Parent-locked kiosk areas: a parent unlocks `games` (a parent profile) or
  * `curfew` (anyone) for whoever is selected on one kiosk, with the household
- * parent code or a parent's own phone (its confirmed biometric key); State Gates decides through
+ * admin code or a parent's own phone (its confirmed biometric key); State Gates decides through
  * entitlements piano.parent-games and piano.curfew-lift.
  */
 import fs from 'node:fs';
@@ -25,7 +25,7 @@ const codeAt = (ms) => totpCode(base32Bytes(RFC_SECRET), Math.floor(ms / 30_000)
 const other = (code) => String((Number(code) + 1) % 1_000_000).padStart(6, '0');
 const bio = (over = {}) => ({ userId: 'parent_1', deviceId: 'phone_1', keyId: 'bio-key-1', biometric: true, ...over });
 
-describe('the household parent code: the tablet rules, kept exactly', () => {
+describe('the household admin code: the tablet rules, kept exactly', () => {
   it('matches the RFC 6238 vectors, rejects bad secrets, and keeps the lockout ladder', () => {
     const key = base32Bytes(RFC_SECRET);
     expect(totpCode(key, Math.floor(59 / 30))).toBe('287082');
@@ -143,7 +143,7 @@ describe('parent-locked areas through a real State Gates module and the installe
   const target = { subjectId: 'child_1', areas: ['curfew'] };
   const otp = (entry) => totpCode(base32Bytes(entry.secret), Math.floor(T0 / 30000));
 
-  it('consumes a parent code once across surfaces', async () => {
+  it('consumes a admin code once across surfaces', async () => {
     const { gates, unlock, decision } = await rig();
     const input = {deviceId:'tablet', code:codeAt(T0)};
     expect(await gates.parentUnlocks.verifyEscape(HOME,input)).toEqual({ok:true});
@@ -348,6 +348,17 @@ describe('parent-locked areas through a real State Gates module and the installe
     vi.setSystemTime(T0 + 300_001);
     await gates.administrationOperations.evaluateGates(HOME, 'validity_boundary');
     expect(await decision('piano.parent-karaoke', 'parent_1')).toMatchObject({ decision: 'denied' });
+    gates.dispose();
+  });
+
+  it('the code allows a recording for whoever is selected, and nothing else', async () => {
+    const { gates, decision, unlock } = await rig();
+    expect((await decision('piano.parent-recorder', 'child_1'))?.decision ?? 'none').not.toBe('granted');
+    const opened = await unlock({ subjectId: 'child_1', areas: ['recorder'], code: codeAt(T0) });
+    expect(opened.body).toMatchObject({ ok: true, areas: ['recorder'] });
+    expect(await decision('piano.parent-recorder', 'child_1')).toMatchObject({ decision: 'granted', basisState: 'satisfied' });
+    expect(await decision('piano.parent-recorder', 'child_1', 'other-kiosk')).toBeNull();
+    expect((await decision('piano.curfew-lift', 'child_1'))?.decision ?? 'none').not.toBe('granted');
     gates.dispose();
   });
 

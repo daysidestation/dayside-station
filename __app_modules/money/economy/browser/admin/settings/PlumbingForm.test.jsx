@@ -25,7 +25,7 @@ describe('PlumbingForm', () => {
     page();
     fireEvent.change(await screen.findByLabelText('A touch request lasts (s)'), { target: { value: '90' } });
     fireEvent.change(screen.getByLabelText('Corrections over this per child need a second confirm: gold'), { target: { value: '20' } });
-    const parents = screen.getByRole('textbox', { name: 'Parents (empty: the fitness admins)' });
+    const parents = screen.getByRole('textbox', { name: 'Admins (empty: the fitness admins)' });
     fireEvent.change(parents, { target: { value: 'grown-up' } });
     fireEvent.keyDown(parents, { key: 'Enter' });
     fireEvent.click(screen.getByRole('textbox', { name: 'Price rounding' }));

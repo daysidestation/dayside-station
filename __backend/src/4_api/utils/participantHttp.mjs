@@ -1,12 +1,13 @@
+import { rolesAllow } from '#shared/contracts/rolePermissions.mjs';
+
 /** Shared HTTP boundary for household-scoped participant operations. */
-const HOST_ROLES = new Set(['sysadmin', 'parent', 'gaming-host']);
 export function httpError(code, message, errors) { return Object.assign(new Error(message), {code, ...(errors ? {errors} : {})}); }
 export function viewerFor(req, householdId, host = false) {
   if (!req.user?.sub) throw httpError('authentication_required', 'Authentication required');
   if (typeof householdId !== 'string' || !householdId) throw httpError('feature_unavailable', 'Household scope unavailable');
   if ((req.user.hid && req.user.hid !== householdId) || (req.householdId && req.householdId !== householdId)) throw httpError('authorization_denied', 'Household scope mismatch');
   const roles = [...(req.roles || []), ...(req.user.roles || [])].map(String);
-  const viewer = {role: roles.some(role => HOST_ROLES.has(role)) ? 'host' : 'participant', participant_id:String(req.user.sub), householdId};
+  const viewer = {role: rolesAllow(roles, 'games.host') ? 'host' : 'participant', participant_id:String(req.user.sub), householdId};
   if (host && viewer.role !== 'host') throw httpError('authorization_denied', 'Host authority required');
   return viewer;
 }
@@ -23,7 +24,7 @@ export function screenOrUserViewerFor(req, householdId) {
   if (typeof householdId !== 'string' || !householdId) throw httpError('feature_unavailable', 'Household scope unavailable');
   if (req.householdId && req.householdId !== householdId) throw httpError('authorization_denied', 'Household scope mismatch');
   const roles = (req.roles || []).map(String);
-  return {role: roles.some(role => HOST_ROLES.has(role)) ? 'host' : 'participant', participant_id: `screen:${req.screen.id}`, householdId};
+  return {role: rolesAllow(roles, 'games.host') ? 'host' : 'participant', participant_id: `screen:${req.screen.id}`, householdId};
 }
 export function bodyFields(body, allowed) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw httpError('invalid_request', 'Object required', [{field:'body',message:'Object required'}]);

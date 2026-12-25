@@ -1,17 +1,16 @@
 import express from 'express';
 import { splatPath } from '#api/utils/wildcard.mjs';
 import { sendLocalFileResource } from '#system/http/streamFile.mjs';
+import { rolesAllow } from '#shared/contracts/rolePermissions.mjs';
 
 const STATUS = { definition_not_found: 404, experience_not_found: 404, session_not_found: 404, revision_conflict: 409, idempotency_conflict: 409, session_terminal: 409, authorization_denied: 403, journal_corrupt: 500, invalid_contract: 400, invalid_definition: 422, invalid_session_setup: 422, experience_manifest_invalid: 422, surface_required: 422, surface_incompatible: 422, authority_incompatible: 422, rule_rejected: 422, illegal_command: 422, invalid_wager: 422, buzzers_not_ready: 422, invalid_buzzer_report: 422, no_selection_candidates: 422, verifier_required: 422 };
-
-const HOST_ROLES = new Set(['sysadmin', 'parent', 'gaming-host']);
 
 export function authenticatedGamingViewer(req) {
   const roles = new Set([...(req.roles || []), ...(req.user?.roles || [])].map(String));
   const participantId = req.user?.sub ? String(req.user.sub) : null;
   // A paired screen that may host. It reached this route by the reviewed list alone.
   if (!req.user && req.screen?.shared === true) return { role: 'host', participant_id: null };
-  if ([...roles].some((role) => HOST_ROLES.has(role))) {
+  if (rolesAllow(roles, 'games.host')) {
     return { role: 'host', participant_id: participantId };
   }
   return participantId ? { role: 'participant', participant_id: participantId } : {};

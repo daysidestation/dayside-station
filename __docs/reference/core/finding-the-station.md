@@ -1,7 +1,8 @@
 # Finding the station
 
 A device reaches the station by one name, over HTTPS, wherever it is. At home it goes straight to the server, with no DNS
-and no internet needed. Away from home it uses DNS like any other site.
+and no internet needed. Away from home it uses DNS like any other site. Every port and
+route is listed in [Names, addresses and ports](network-map.md).
 
 ## The order
 
@@ -80,7 +81,7 @@ It covers a stopped proxy. Nothing covers a stopped server.
 | Linux background program | Node loads [lookup.mjs](../../../__platforms/linux/terminal/lookup.mjs) first; the program needs no change. The sensor bridge uses it |
 | Android app | Built in, on where the device file sets `station.find: true` ([StationRoute](../../../__platforms/android/core/src/main/java/dev/daysidestation/dayside/core/station/StationRoute.java)). The page and the app's own HTTPS requests take a carrier inside the app. The phone's push link uses the address that was found, on the usual port, and DNS when there is none |
 | ESP32 boards | Not built. They use the address set when they were flashed |
-| Other computers | Ordinary DNS or a `hosts` entry |
+| Other computers | Ordinary DNS or a [`hosts` entry](network-map.md#a-computer-without-our-software) |
 
 The Android app logs `station is at <address>:<port>` too. An address set at install exists on Linux only.
 

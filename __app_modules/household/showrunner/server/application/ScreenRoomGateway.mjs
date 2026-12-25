@@ -50,12 +50,12 @@ export class ScreenRoomGateway {
   }
 
   /** The same for a room the show has left, or whose item ended. A TV somebody switched off stays off. */
-  async settle(room, { look = room.rest, signal, until } = {}) {
+  async settle(room, { look = room.rest, silent, signal, until } = {}) {
     const end = this.#end(until);
     const busy = await this.#clearLoads(room, signal, end);
     if (busy) return busy;
     if (await this.#power(room) === 'off') return on();
-    return this.rest(room, { look, signal, until: end });
+    return this.rest(room, { look, silent, signal, until: end });
   }
 
   /** The show is over here: the picture that lay under it goes, and the TV is at its own menu. */
@@ -75,6 +75,16 @@ export class ScreenRoomGateway {
     if (!look || !this.#receivers.isFresh(room.device)) return;
     const result = await this.#sendDisplay(room.device, look, this.#newId(), { stay: 'under' });
     if (!result?.ok) this.#logger.warn?.('showrunner.screen.not-laid-under', { deviceId: room.device, look, code: result?.code ?? null });
+  }
+
+  /** Whether somebody has put something on here that is not the show's. A TV that does not say is still the show's. */
+  usedElsewhere(room, { content = null, app = null, looks = [] } = {}) {
+    const scene = this.#scene(room)?.scene;
+    if (!scene) return false;
+    if (scene.app) return scene.app.id !== app;
+    if (scene.ref) return !looks.includes(scene.ref);
+    const playing = this.observe(room).content;
+    return scene.kind === 'media' && Boolean(playing) && !(content && sameContent(playing, content));
   }
 
   /** The app open on this TV, by the TV's own word: `{ id, sessionId?, title? }`. Undefined when the TV says nothing. */
