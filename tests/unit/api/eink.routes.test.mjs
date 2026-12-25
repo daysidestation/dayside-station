@@ -67,6 +67,15 @@ describe('eink routes — /:id/config (state snapshot)', () => {
     expect(res.text).toContain(`image_hash=${HASH}`);
   });
 
+  it('names an update window only while one is open', async () => {
+    const closed = await request(makeApp()).get('/eink/kitchen-eink/config');
+    expect(closed.text).not.toContain('update_window');
+    const open = await request(makeApp({
+      stateSnapshot: async () => ({ id: 'k', rotation: 0, buttons: {}, nextWakeSec: 900, updateWindowSec: 300, imageHash: HASH }),
+    })).get('/eink/k/config');
+    expect(open.text).toContain('update_window=300');
+  });
+
   it('404 when the panel config is not found', async () => {
     const res = await request(makeApp({
       stateSnapshot: async () => { const e = new Error('not found'); e.status = 404; throw e; },

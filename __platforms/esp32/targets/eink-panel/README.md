@@ -112,6 +112,23 @@ pio run -t upload --upload-port /dev/cu.wchusbserial1120
 pio device monitor -b 115200
 ```
 
+### Updates over Wi-Fi
+
+A panel sleeps almost all the time, so it cannot be reached whenever you like. The
+server opens a short window instead:
+
+1. `provisioning.ota_password` must be set in the panel's yaml, and the panel flashed
+   **once over USB** with it. Without a password, wireless updates are left out.
+2. Set `provisioning.update_window_sec: 300`. `/config` then carries `update_window`,
+   and the panel stays awake that long (never over 300 s) after each wake.
+3. Run `node tools/flash.mjs <yaml> --ota` with the same `DAYSIDE_EINK_KEY_FILE`. It
+   keeps trying until the panel wakes; press a panel button to wake it at once.
+4. **Remove `update_window_sec` afterwards.** Left on, it drains the battery.
+
+Below 3.5 V the panel skips the window. A failed transfer leaves the current program
+in place. `backend.host` is burned in: use the server's own address, since a name that
+needs outside DNS stops working when the internet does.
+
 Requires PlatformIO and the CH34x USB-serial driver (the panel enumerates as
 `/dev/cu.wchusbserial*`).
 

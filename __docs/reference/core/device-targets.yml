@@ -733,9 +733,9 @@
     moves:
       firmware/src/PanelClient.h: __app_modules/household/screens/esp32/eink/PanelClient.h
   baseline:
-    source: 638b4a33a71cd34a23bc876566028a801cabb851fd0316be6a8275e82c9a7595
-    protocols: d05b2b371ec4e35d75f9ec6275fa3deb747a776d593fd93c625ec0d036aa0e8a
-    commands: 9f04c043d2de2968dca08c2ab3268a3f409c8c57c9a7dbb8b7b8d7241b5e7801
+    source: e6ad71c21c68ff31a781cd1be650b78d45077ca16b0a34e52a99dc906aace952
+    protocols: 1d8a16d568484da5af22eebb7ae014da4c2ed96b440815d4264c214c23f2da07
+    commands: 74e5d729ad2a37558091d0da33f7ea4d0bc4422da2268f02a0fdece4c5299781
     recipe: ec04458924dd47a8622fad45472d429ff9156e41e7719ff0566680972b00f03f
     registration:
       e1003: c0b935710c344780347508e4065ac81d31947a85fc19bb6b173df5f7d2851f7f

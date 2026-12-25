@@ -16,3 +16,5 @@
 #define DS_HOST          "192.0.2.10"        // DaysideStation backend host
 #define DS_PORT          3112               // backend port (env.ports.backend)
 // #define DS_KEY        "dlsc1~..."        // service key; written from DAYSIDE_EINK_KEY_FILE
+// #define OTA_ENABLED   1
+// #define OTA_PASSWORD  "..."             // provisioning.ota_password; without it, no wireless updates

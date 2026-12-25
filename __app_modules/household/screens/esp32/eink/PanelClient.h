@@ -32,6 +32,12 @@
 
 #include "PanelDisplay.h"
 #include "config.h"        // generated, gitignored
+#ifndef OTA_ENABLED
+#define OTA_ENABLED 0
+#endif
+#if OTA_ENABLED
+#include <ArduinoOTA.h>
+#endif
 
 
 // Content fingerprint of the image currently drawn on the panel. /config returns
@@ -67,6 +73,11 @@ RTC_DATA_ATTR static char     g_actRight[16] = "next";
 RTC_DATA_ATTR static char     g_actLeft[16]  = "prev";
 // Server-driven sleep cadence (seconds). 0 until the first /panel header arrives.
 RTC_DATA_ATTR static uint32_t g_nextWakeSec = 0;
+// How long to stay awake for a wireless update this wake (seconds, 0 = none). Not
+// kept across sleep: only a fresh /config may ask, so it cannot outlive its setting.
+static uint32_t g_updateWindowSec = 0;
+static constexpr uint32_t UPDATE_WINDOW_MAX = 300;   // battery: never longer than this
+static constexpr int      UPDATE_MIN_MV     = 3500;  // too flat to rewrite flash safely
 
 // ---- telemetry (pushed to the server, piggybacked on the /config GET) -------
 // A deep-sleep battery panel is unreachable ~99.99% of the time, so it can't host
@@ -156,6 +167,7 @@ static bool fetchConfig() {
     else if (key == "btn_right")  setField(g_actRight, sizeof(g_actRight), val);
     else if (key == "btn_left")   setField(g_actLeft,  sizeof(g_actLeft),  val);
     else if (key == "next_wake")  { long nw = val.toInt(); if (nw > 0) g_nextWakeSec = (uint32_t)nw; }
+    else if (key == "update_window") { long uw = val.toInt(); if (uw > 0) g_updateWindowSec = min((uint32_t)uw, UPDATE_WINDOW_MAX); }
     else if (key == "image")      setField(g_imagePath, sizeof(g_imagePath), val);
     else if (key == "image_hash") setField(g_serverHash, sizeof(g_serverHash), val);
   }
@@ -220,6 +232,33 @@ static bool fetchAndDecode() {
   return ok && complete && g_buf && g_w > 0 && g_h > 0;
 }
 
+
+// Stay awake for a password-protected wireless update when the server asks for one.
+// A sleeping panel cannot be reached, so the server opens the window from /config.
+// A finished update restarts into the new image; a failed one never switches slots,
+// and the restart brings back the current image.
+static void waitForUpdate() {
+#if OTA_ENABLED
+  if (!g_updateWindowSec) return;
+  if (g_batMv > 0 && g_batMv < UPDATE_MIN_MV) {
+    LOG.printf("[eink] update window skipped: battery %dmV\n", g_batMv);
+    return;
+  }
+  ArduinoOTA.setHostname(PANEL_ID);
+  ArduinoOTA.setPassword(OTA_PASSWORD);
+  ArduinoOTA.onEnd([]()   { LOG.println("[eink] update complete"); });
+  ArduinoOTA.onError([](ota_error_t e) {
+    LOG.printf("[eink] update FAILED %u\n", (unsigned)e);
+    // A wrong password changes nothing: keep listening. Anything later restarts.
+    if (e != OTA_AUTH_ERROR) { delay(200); ESP.restart(); }
+  });
+  ArduinoOTA.begin();
+  LOG.printf("[eink] waiting %us for an update as %s.local\n", (unsigned)g_updateWindowSec, PANEL_ID);
+  const uint32_t t0 = millis();
+  while (millis() - t0 < g_updateWindowSec * 1000UL) { ArduinoOTA.handle(); delay(10); }
+  ArduinoOTA.end();
+#endif
+}
 
 static void sleepNow() {
   const uint64_t mask =
@@ -308,6 +347,7 @@ static void ownerSetup() {
     }
   }
 
+  waitForUpdate();
   sleepNow();
 }
 

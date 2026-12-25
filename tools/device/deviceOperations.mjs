@@ -18,7 +18,7 @@ export const deviceOperations = new Map([
     sha256: '1a439f699a924258f14f3e4f9a337a779da496efe92ef7efe15f3a3b7c872952',
     inputs: [
       ['/__platforms/esp32/targets/content-barcode-relay/firmware/tools/gen-config.mjs', '0a1b1bca0577c1f0db1781e457d94c7b5b1eed5dd042a980d505570b2b3812a4'],
-      ['/__platforms/esp32/targets/eink-panel/firmware/tools/gen-config.mjs', '76ab92387de6a8b1599892d7c236699acc2660174a1a1d05009fd883dda2bcac'],
+      ['/__platforms/esp32/targets/eink-panel/firmware/tools/gen-config.mjs', '7994835277ae209703620addedaccf2331c38c773e25f5bb533c95ca18715919'],
       ['/__platforms/esp32/targets/ir-blaster/firmware/tools/gen-config.mjs', '4fe87526307b374ddca7bddc62e9976b275ef3f9bd56d4f4bc229b1a1a1a4b09'],
       ['/__platforms/esp32/targets/kitchen-relay/firmware/tools/gen-config.mjs', '26a793d8527b339f224b27dc039244e8aea2f208f5d4e8922f9e04ace5bb2d0c'],
       ['/__platforms/esp32/targets/obd-relay/firmware/tools/gen-config.mjs', '0d23d208004d58c0d42bc6309dd5093d331b0f610a8fbbf0caefeb21a028d764'],
