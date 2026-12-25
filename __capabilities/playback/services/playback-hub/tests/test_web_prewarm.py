@@ -93,7 +93,7 @@ class Harness:
 
 DEVICES = [{"slot": 5, "color": "test-a"},
            {"slot": 6, "color": "test-p", "wind_down": {"fallback_queue": "1"}}]
-HUB = str(web.CODE / "playback-hub.sh")
+HUB = [*web.HUB_COMMAND]
 
 
 def post(body, **kw):
@@ -106,22 +106,22 @@ def post(body, **kw):
 t = post({"slot": 5})
 check(t.last() == ({"ok": True, "slot": 5, "color": "test-a", "link": "connecting",
                     "caching": True, "deduped": False}, 200), f"slot 5 answer {t.last()}")
-check(t.runs and t.runs[0][0] == [HUB, "cmd", "prewarm", "test-a"], f"goes through the daemon {t.runs}")
+check(t.runs and t.runs[0][0] == [*HUB, "prewarm", "test-a"], f"goes through the daemon {t.runs}")
 check(t.runs[0][1].get("timeout", 99) <= 15, f"bounded wait {t.runs[0][1]}")
 check(t.sent == [], f"web never talks to mpv {t.sent}")
 
 t = post({"color": "test-a", "content_id": "900"})
 check(t.last()[1] == 200 and t.last()[0]["slot"] == 5, f"by color {t.last()}")
-check(t.runs[0][0] == [HUB, "cmd", "prewarm", "test-a", "900"], f"content_id is the positional {t.runs}")
+check(t.runs[0][0] == [*HUB, "prewarm", "test-a", "900"], f"content_id is the positional {t.runs}")
 
 t = post({"slot": 5, "content_id": "plex:900"})
 check(t.runs[0][0][-1] == "plex:900", f"plex: id passes to the daemon {t.runs}")
 
 # --- link: false is cache only (the daemon's --link false); true/absent is the default
 t = post({"slot": 5, "content_id": "900", "link": False})
-check(t.runs[0][0] == [HUB, "cmd", "prewarm", "test-a", "900", "--link", "false"], f"link false reaches the daemon {t.runs}")
+check(t.runs[0][0] == [*HUB, "prewarm", "test-a", "900", "--link", "false"], f"link false reaches the daemon {t.runs}")
 t = post({"slot": 5, "link": True})
-check(t.runs[0][0] == [HUB, "cmd", "prewarm", "test-a"], f"link true is the default, no flag {t.runs}")
+check(t.runs[0][0] == [*HUB, "prewarm", "test-a"], f"link true is the default, no flag {t.runs}")
 t = post({"slot": 5}, stdout=hub_answer(["test-a"], [], link="held", caching=False, deduped=False))
 check(t.last()[0]["link"] == "held", f"held passes through {t.last()}")
 for bad in ("false", 0, 1, None, "no"):

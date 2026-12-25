@@ -55,7 +55,7 @@
         capability/screen-host/terminal: __capabilities/screen-host/android/webview-host/payload/build.gradle
         capability/screen-host/shell: __capabilities/screen-host/android/webview-host/shell/build.gradle
   baseline:
-    source: 4dd92649d939333df3b474b7194107f26491e48b1dfc264a880474afe8e09a4e
+    source: e328ef43e30c7d6f6cf82a02e9249b2eb57ccaea21de0c628722552252e2f5d1
     permissions:
       phone: 9173d03e7de4923a83fe615649e9b24bcc1ba700f369d857e3daf98047ce6fd3
       piano: d7318340b082c227ed73290950f2f8f623c4cc434f42f4829aa8574df3c28168
@@ -81,7 +81,7 @@
       piano: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       portal: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       shield: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
-    commands: 84e4356653a028a40382d935b7d4fab4f0c974267c418ed6e50b5c84ccfca59a
+    commands: 75655203a368d7f6309bda27499b8a17592f19154a420e6d978b4f8536286bcd
     recipe: 724af22de4144ea68de57ee43bd6b165b6deab73febe89f5f46105a8a872b8dd
     registration:
       phone: e33e67eadeff049907bd52d896bad39566aa612aa2dceb104e28ba1437a66aab
@@ -246,21 +246,21 @@
     - hub
     - intake
     - network guard
-  command: bash -n playback-hub.sh
+  command: python3 playback_hub.py --help
   consumers:
     - playback
   recovery: private-ledger/_extensions/playback-hub
   fixed:
     entries:
-      hub: playback-hub.sh
+      hub: playback_hub.py
       intake: intake.py
       network guard: network_guard.py
   baseline:
-    source: 0a20d8cc8a007764b7ea8e06e0964c37e74b12eb271f2f4bfed44192a880b56b
-    commands: 49a386aee6782afb9ae5578c326bd79b244bba3ca832d8e097098e8d65f45ae9
-    recipe: 51ba60e0eb0d7cab808a9d6c8499bd2d58ea8becb2233d789c3aeedf1d4c2591
+    source: 487134526c94bff3a972ad1962737c3173f621a0884e205de0d961be94bb2a86
+    commands: dc922b8864d5b510d3babee8c3e7ad9ff778b823ab9d6e5ef74c924da54183e6
+    recipe: 73f20ad160229bcc61cb288fd645cde783ae26d2c05cb781f8eb817526b4010e
     registration:
-      hub: 359040d472d7d0a79cdec3091935adb8cf187588df2a4e415aa08af62fcf944a
+      hub: 529a4b341a7d644516933350ff216fbffca9366eb1120e598c7d51c9b9ca62ec
       intake: ec5adf6b397a0d354387bc33f6ff7cbbe2bb9a2073584cd8183e41b96ce10103
       network guard: 700395e4842b5ea0aaf0cff3cb1c98d6fdc4c377a1fece43dd34c3b2d83cad26
 - source: _extensions/audio-router

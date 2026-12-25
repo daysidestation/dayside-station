@@ -82,7 +82,7 @@ class Harness:
 
 DEVICES = [{"slot": 5, "color": "test-a"},
            {"slot": 6, "color": "test-p", "wind_down": {"fallback_queue": "1"}}]
-HUB = str(web.CODE / "playback-hub.sh")
+HUB = [*web.HUB_COMMAND]
 
 with tempfile.TemporaryDirectory() as td:
     slots = Path(td)
@@ -94,7 +94,7 @@ with tempfile.TemporaryDirectory() as td:
         with Harness(slots, DEVICES, body={"mode": mode}) as t:
             t.h._playback(5, "repeat")
             check(t.last() == ({"ok": True, "mode": mode}, 200), f"repeat {mode} answer {t.last()}")
-            check(t.runs and t.runs[0][0] == [HUB, "cmd", "repeat", "test-a", mode],
+            check(t.runs and t.runs[0][0] == [*HUB, "repeat", "test-a", mode],
                   f"repeat {mode} goes through the daemon {t.runs}")
             check(t.sent == [], f"repeat {mode}: web never talks to mpv itself {t.sent}")
     for bad in ("forever", "", None, 1, True, ["one"], "ONE"):

@@ -5,6 +5,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.util.Log;
@@ -30,6 +34,7 @@ public final class DirectSharePublisher {
 
     private static final String TAG = "DirectShare";
     private static final String PREFS = "direct-share";
+    private static final int GREEN = 0xff125b47;
 
     /** Publishes {@code targets} (This phone and the screens) as the share sheet's top row. Quiet on any failure. */
     static void publish(Context context, List<ShareActivity.Target> targets) {
@@ -46,7 +51,7 @@ public final class DirectSharePublisher {
                         .setClassName(context, ShareActivity.class.getName());
                 ShortcutInfo.Builder b = new ShortcutInfo.Builder(context, e.id)
                         .setShortLabel(e.label).setLongLabel(e.label)
-                        .setIcon(Icon.createWithResource(context, iconOf(e.type)))
+                        .setIcon(icon(context, iconOf(e.type), manager.getIconMaxWidth()))
                         .setIntent(open)
                         .setCategories(categories)
                         .setRank(e.rank);
@@ -95,6 +100,19 @@ public final class DirectSharePublisher {
         }, "Dayside-direct-share");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** White on the green of the app's other shortcuts: the drawing alone is black, so a dark share sheet hides it. */
+    private static Icon icon(Context context, int drawing, int widest) {
+        int size = Math.max(108, widest), inset = size * 3 / 10;
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        canvas.drawColor(GREEN);
+        Drawable glyph = context.getDrawable(drawing).mutate();
+        glyph.setTint(Color.WHITE);
+        glyph.setBounds(inset, inset, size - inset, size - inset);
+        glyph.draw(canvas);
+        return Icon.createWithAdaptiveBitmap(bitmap);
     }
 
     private static int iconOf(String key) {

@@ -183,7 +183,7 @@ with tempfile.TemporaryDirectory() as td:
     with Harness(slots, DEVICES) as t:
         t.h._playback(4, "stop")
         argv, kw = t.runs[0]
-        check(argv == [str(web.CODE / "playback-hub.sh"), "cmd", "stop", "grey"], f"stop argv {argv}")
+        check(argv == [*web.HUB_COMMAND, "stop", "grey"], f"stop argv {argv}")
         check(kw.get("timeout") == 30, f"stop timeout 30 {kw}")
         check(t.last() == ({"ok": True, "stopped": "grey"}, 200), f"stop answer {t.last()}")
         check(t.sent == [], "stop does not talk to mpv directly")

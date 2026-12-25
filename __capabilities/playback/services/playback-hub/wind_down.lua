@@ -35,11 +35,11 @@ mp.register_script_message('hub-next', function()
         switching = true
         state = policy('fallback')
         if not state or not state.allowed then return end
-        -- Stop the old track while the worker constructs the fallback. The
-        -- worker restarts mpv under the existing slot lock and session deadline.
+        -- Stop the old track while the hub puts the second queue into this same
+        -- player, so the session's deadline stays.
         mp.commandv('set', 'pause', 'yes')
         mp.command_native_async({name='subprocess', playback_only=false,
-            args={'bash', options.code..'/playback-hub.sh', 'profile-fallback', options.slot, options.session_id}},
+            args={'python3', options.code..'/playback_hub.py', '--base', options.base, 'fallback', options.slot, options.session_id}},
             function(success, result)
                 if not success or not result or result.status ~= 0 then
                     switching = false

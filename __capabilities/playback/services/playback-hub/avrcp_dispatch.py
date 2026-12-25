@@ -7,7 +7,7 @@ Each connected musiCozy headset exposes its AVRCP buttons as a virtual
 Linux input device under /dev/input/eventN. This script reads input_event
 structs from one such device and dispatches the matching control to the
 slot's mpv-socket. One process per slot; lifecycle is bound to the BT
-connection by playback-hub.sh.
+connection by the hub (hub/speaker.py).
 
 Usage:
     avrcp_dispatch.py <event_device> <mpv_socket> <slot_tag>

@@ -74,7 +74,7 @@ class HttpDispatch(unittest.TestCase):
     def test_validates_the_watchlist_id_and_passes_the_play_correlation(self):
         body = {'action': 'play', 'target': 'grey', 'content_id': 'watchlist:approved_list-1', 'dispatch_id': 'call-1'}
         self.handler._read_body = lambda: body
-        self.assertEqual(self.handler._post_play_inner({})[1:], [
+        self.assertEqual(self.handler._post_play_inner({})[len(web.HUB_COMMAND) - 1:], [
             'cmd', 'play', 'grey', 'watchlist:approved_list-1', '--dispatch-id', 'call-1',
         ])
         body['content_id'] = 'watchlist:../other'

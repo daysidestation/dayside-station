@@ -1,7 +1,7 @@
 # Bluetooth speakers and headbands: player, web page and API, phone audio.
 # Music, saved positions and speaker settings stay in the account's
 # ~/playback-hub folder and are never packaged.
-packages: [bluez, curl, ffmpeg, jq, mpv, network-manager, pipewire, pipewire-pulse, python3-dbus, python3-evdev, python3-gi, python3-yaml, rfkill, rsync, socat, wireplumber]
+packages: [bluez, curl, ffmpeg, mpv, network-manager, pipewire, pipewire-pulse, python3-dbus, python3-evdev, python3-gi, python3-yaml, rfkill, rsync, wireplumber]
 needs: [playback-hub.env]
 units:
   - dayside-bluetooth-unblock.service
@@ -17,8 +17,25 @@ wireplumber:
   bluetooth.lua.d/51-dayside-headless.lua: wireplumber/headless.lua
   bluetooth.lua.d/52-dayside-intake.lua: wireplumber/intake.lua
 copy:
-  playback-hub.sh: services/playback-hub/playback-hub.sh
-  cache_manager.sh: services/playback-hub/cache_manager.sh
+  playback_hub.py: services/playback-hub/playback_hub.py
+  hub/__init__.py: services/playback-hub/hub/__init__.py
+  hub/arms.py: services/playback-hub/hub/arms.py
+  hub/bluetooth.py: services/playback-hub/hub/bluetooth.py
+  hub/cache.py: services/playback-hub/hub/cache.py
+  hub/commands.py: services/playback-hub/hub/commands.py
+  hub/health.py: services/playback-hub/hub/health.py
+  hub/journal.py: services/playback-hub/hub/journal.py
+  hub/light.py: services/playback-hub/hub/light.py
+  hub/player.py: services/playback-hub/hub/player.py
+  hub/playlists.py: services/playback-hub/hub/playlists.py
+  hub/program.py: services/playback-hub/hub/program.py
+  hub/rescue.py: services/playback-hub/hub/rescue.py
+  hub/resume.py: services/playback-hub/hub/resume.py
+  hub/schedule.py: services/playback-hub/hub/schedule.py
+  hub/selection.py: services/playback-hub/hub/selection.py
+  hub/sound.py: services/playback-hub/hub/sound.py
+  hub/speaker.py: services/playback-hub/hub/speaker.py
+  hub/station.py: services/playback-hub/hub/station.py
   cache_keys.py: services/playback-hub/cache_keys.py
   web.py: services/playback-hub/web.py
   slot_link.py: services/playback-hub/slot_link.py

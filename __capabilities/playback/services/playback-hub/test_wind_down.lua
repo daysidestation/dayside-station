@@ -34,7 +34,7 @@ end
 local function eq(a,b) assert(a==b,tostring(a)..' != '..tostring(b)) end
 reset(); handlers['hub-next'](); eq(commands[1][1],'playlist-next'); eq(#detached,0)
 reset(); properties['playlist-pos']=1; events['file-loaded'](); handlers['hub-next']()
-eq(policy.phase,'fallback'); eq(#detached,1); eq(detached[1].args[2],'/test/code/playback-hub.sh')
+eq(policy.phase,'fallback'); eq(#detached,1); eq(detached[1].args[2],'/test/code/playback_hub.py')
 handlers['hub-next'](); eq(#detached,1)
 reset(); events['end-file']({reason='eof'}); eq(policy.phase,'primary')
 reset(); properties['playlist-pos']=1; events['file-loaded'](); events['end-file']({reason='eof'})

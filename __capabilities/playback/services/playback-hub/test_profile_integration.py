@@ -1,4 +1,3 @@
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -71,10 +70,8 @@ class DashboardIntegration(unittest.TestCase):
         handler = web.Handler.__new__(web.Handler)
         handler._json = lambda *args: None
         with patch.object(web, 'read_devices', return_value=[DEVICE]), \
-             patch.object(web, 'refresh_queue') as refresh, \
              patch.object(web, 'mpv_command', return_value={'error':'success'}) as command:
             handler._playback(7, 'next')
-            refresh.assert_not_called()
             self.assertEqual(command.call_args.args[1], ['script-message','hub-next'])
 
 class StartupSafety(unittest.TestCase):

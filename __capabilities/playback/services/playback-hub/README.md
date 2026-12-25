@@ -19,7 +19,7 @@ Renamed from `headset-hub` to `playback-hub` on 2026-05-27 to reflect that the r
 Bluetooth device connects (configured headbands, players, or speakers)
         |
         v
-playback-hub.sh (monitor loop, gdbus-based BT watcher)
+playback_hub.py run (hub/program.py)
   - on connect: fetch_and_cache → start_playback
   - on disconnect: end_session in FAST mode → SIGKILL mpv first (no IPC) so the sinkless stream can't migrate onto another headset; resume point comes from watchdog-persisted state.json
   - watchdog persists state.json every 5s (quiet save_position) for fast-kill resume accuracy
@@ -143,7 +143,7 @@ commands and cooldown. See [network recovery setup and limits](../../../../__doc
 
 ## Cache self-heal tiers
 
-The central cache (`cache/<plex_id>.mp3`, single-writer via `cache_manager.sh`) is kept correct by several background loops, each staggered so they never fire simultaneously:
+The central cache (`cache/<plex_id>.mp3`, single-writer: `hub/cache.py`) is kept correct by several background loops, each staggered so they never fire simultaneously:
 
 | Tier | Loop (interval) | What it does |
 |------|-----------------|--------------|
@@ -158,8 +158,8 @@ The central cache (`cache/<plex_id>.mp3`, single-writer via `cache_manager.sh`) 
 
 | File | Purpose |
 |------|---------|
-| `hub/` | The Python program that will replace `playback-hub.sh`. Written so far: what plays when (`selection.py`), overrides (`arms.py`), resume and repeat rules (`resume.py`), requests to the station (`station.py`), the audio cache (`cache.py`), building playlists (`playlists.py`), running mpv (`player.py`), watching it (`health.py`), speakers coming and going (`bluetooth.py`), their sound outputs (`sound.py`), starting and ending a play (`speaker.py`), the light that powers a shared speaker (`light.py`), getting back a speaker that does not answer (`rescue.py`), commands (`commands.py`), plays by the clock (`schedule.py`), logs and alerts (`journal.py`) and the program that runs them all (`program.py`, started by `playback_hub.py run`). Commands reach the running hub through `.hub.sock` in its folder: `playback_hub.py cmd play red 100`. Not packaged yet: the package still runs the script. `tests/test_hub_parity.py` and `tests/test_hub_playlists.py` compare it with the script; `tests/test_hub_program.py` runs all of it with a real mpv, its sound off |
-| `playback-hub.sh` | Main daemon — BT monitoring, queue fetch/cache, mpv lifecycle, position save/restore, scheduled fires |
+| `hub/` | The hub itself: what plays when (`selection.py`), overrides (`arms.py`), resume and repeat rules (`resume.py`), requests to the station (`station.py`), the audio cache (`cache.py`), building playlists (`playlists.py`), running mpv (`player.py`), watching it (`health.py`), speakers coming and going (`bluetooth.py`), their sound outputs (`sound.py`), starting and ending a play (`speaker.py`), the light that powers a shared speaker (`light.py`), getting back a speaker that does not answer (`rescue.py`), commands (`commands.py`), plays by the clock (`schedule.py`), logs and alerts (`journal.py`) and the program that runs them all (`program.py`, started by `playback_hub.py run`). Commands reach the running hub through `.hub.sock` in its folder: `playback_hub.py cmd play red 100`. The package runs this; it has not been installed on a hub yet. `tests/test_hub_parity.py` and `tests/test_hub_playlists.py` compare it with the script; `tests/test_hub_program.py` runs all of it with a real mpv, its sound off |
+| `playback-hub.sh`, `cache_manager.sh` | The script this program replaced. No longer packaged; kept until every speaker has been heard playing on the new program, because the comparison tests run it |
 | `web.py` | HTTP server (stdlib only) — dashboard + REST API on port 8080 |
 | `avrcp_dispatch.py` | Per-slot evdev → mpv IPC bridge; translates AVRCP button events to mpv commands with volume clamping |
 | `slot_link.py` | Status words, the link keeper (`keep`, auto-reconnect), Fix + bounded pairing — see "Just works" above |
@@ -168,7 +168,7 @@ The central cache (`cache/<plex_id>.mp3`, single-writer via `cache_manager.sh`) 
 | `intake_events.py` | Audio intake push: BlueZ D-Bus signals -> debounced per-source events for `GET /api/intake/events` — see "Audio intake" |
 | `linux/playback-hub/wireplumber/intake.lua` | Keeps phone streams off the default sink; limits BlueZ roles — see "Audio intake" |
 | `peak_meter.py` | `/api/verify/<color>` peak-meter helper — samples pipewire sink monitor port via `pw-cat` |
-| `validate_config.py` | Pre-flight validation of `devices.yml` (schema, MAC format, queue URLs) — called from `playback-hub.sh` on every load |
+| `validate_config.py` | Pre-flight validation of `devices.yml` (schema, MAC format, queue URLs) — run on every change |
 | `sync_config.sh` | Timer-driven rsync of `devices.yml` from DaysideStation SSOT in Dropbox |
 | `test_peak_meter.py` | Unit tests for `peak_meter.py` |
 
@@ -287,7 +287,7 @@ pair_mode: { cycles: 1, off_sec: 4, on_sec: 2, boot_sec: 15 }
 
 `pair_mode` is the speaker's recipe, run through its switch once its bond is removed: `cycles` off/on power cycles (1-10), each off held `off_sec`, on for `on_sec` between cycles (not after the last), then `boot_sec` before the scan for it. Missing keys take one cycle, `CAST_POWER_OFF_SEC` (4) and `CAST_BOOT_SEC` (15). The cast ladder's re-pair (step 3 above) uses the same recipe. A battery speaker or headset has no switch and gets neither key (`validate_config.py` refuses them without `ha_entity_id`).
 
-With `auto_repair: true` the link keeper asks the hub to re-pair the speaker (`playback-hub.sh repair <slot> [adapter] [why]`) when its bond is gone (`why=unpaired`, whether or not anything wants to play), or when something wants it and it has been away for 3 minutes (`why=outage`, `REPAIR_AFTER_SEC`). It asks once an hour per slot. The hub decides:
+With `auto_repair: true` the link keeper asks the hub to re-pair the speaker (`playback_hub.py repair <slot> [adapter] [why]`) when its bond is gone (`why=unpaired`, whether or not anything wants to play), or when something wants it and it has been away for 3 minutes (`why=outage`, `REPAIR_AFTER_SEC`). It asks once an hour per slot. The hub decides:
 
 - **Powered only.** The light must read on. A light that reads off means the speaker is off, not that its pairing dropped: nothing is cycled (`why=unpowered`). A re-pair does turn the light off and on, so a bulb in a room light flickers while it runs.
 - **Not over a cast.** An armed slot is left to its cast's ladder (`why=cast_owns`).
@@ -395,8 +395,8 @@ If the API is unreachable, the daemon falls back to the existing cached `playlis
 | `POST` | `/api/playback/<slot>/seek` | `{seconds}` (a number ≥ 0): jump to that point in the current track. 409 when nothing is playing |
 | `POST` | `/api/playback/<slot>/jump` | `{index}` (0 up to the playlist length − 1): play that queue entry |
 | `POST` | `/api/playback/<slot>/volume` | `{volume}`: set the volume, held inside the slot's `volume.min`/`volume.max` (0–100 when unset); answers the volume actually set |
-| `POST` | `/api/playback/<slot>/stop` | No body. Ends the session through the daemon (`playback-hub.sh cmd stop <color>`), same as `/api/play` with `action: stop` |
-| `POST` | `/api/playback/<slot>/repeat` | `{mode: off\|all\|one}`: through the daemon (`playback-hub.sh cmd repeat <color> <mode>`), which writes `.repeat` and sets the live mpv. Answers `{ok, mode}`; 400 bad mode, 404 unknown slot, 409 `not_supported` on a wind-down profile slot. Tests: `tests/test_repeat.sh`, `tests/test_web_repeat.py` |
+| `POST` | `/api/playback/<slot>/stop` | No body. Ends the session through the daemon (`playback_hub.py cmd stop <color>`), same as `/api/play` with `action: stop` |
+| `POST` | `/api/playback/<slot>/repeat` | `{mode: off\|all\|one}`: through the daemon (`playback_hub.py cmd repeat <color> <mode>`), which writes `.repeat` and sets the live mpv. Answers `{ok, mode}`; 400 bad mode, 404 unknown slot, 409 `not_supported` on a wind-down profile slot. Tests: `tests/test_repeat.sh`, `tests/test_web_repeat.py` |
 | `GET` | `/api/queue/<slot>` | `{ok, slot, current, items: [{index, plex_id, title}]}` from mpv's playlist; `current` is the playing entry's index or null, `plex_id` null for non-Plex files. 409 when nothing is playing |
 | `POST` | `/api/play` | Remote dispatch from Dayside Station — `{action,target,content_id,volume,duration_min,resume_previous,shuffle,start,start_seconds,repeat}` (target = color, comma list, "all", "all-private", "all-public"). `start_seconds` seeks the start item once it plays; `repeat` (off/all/one) is the cast's mode, else `all`; a bad value of either is dropped, never a refusal. Answers at once with what applied and why each speaker skipped: see **Play answers** below |
 | `POST` | `/api/prewarm` | `{slot\|color, content_id?, link?}`: someone picked this speaker. Caches the start track of `content_id` (else of the armed cast) in the background and, unless `link` is `false`, pages a `public` speaker whose link is down: one Connect, never a second while one is in flight or a cast's ladder runs, never under a link hold (`.link.json` `hold_until` ahead, or a live Fix pairing note: `link: held`), never a private or released slot. `link: false` (the Media app's info view) never pages; it reports what it sees. Never starts audio, arms, loads or changes repeat/volume/light. Answers at once `{ok, slot, color, link: connected\|connecting\|held\|down, caching, deduped}`; a second call for the slot with the same `link` and `content_id` within 10 s is a no-op (`deduped: true`). 400 bad body (`link` not a boolean), 404 unknown slot, 409 `not_supported` on a wind-down profile slot. Tests: `tests/test_prewarm.sh`, `tests/test_web_prewarm.py` |
@@ -428,7 +428,7 @@ armed play records which it was (`volume_explicit` in `.armed.json`).
 
 ### Play answers
 
-`playback-hub.sh cmd` prints one JSON line and exits 0 whenever it ran:
+`playback_hub.py cmd` prints one JSON line and exits 0 whenever it ran:
 
 ```json
 {"ok": true, "action": "pause", "applied": ["grey"],
@@ -482,7 +482,7 @@ did can be read without logging in to the hub.
 | `slots/<N>/events.jsonl` | slot events as `{ts, evt, slot, k: v}` | rotated at 5 MB |
 | log store, `context.source:playback-hub` | every `logev` event (slot or not), every alert, every `web.py` remote action, and a once-a-minute summary | the store's retention |
 
-**How events get there.** `logev` and `dispatch_alert` in `playback-hub.sh`, and
+**How events get there.** `log` and `alert` in `hub/journal.py`, and
 `spool_event` in `web.py`, append one line per event to `telemetry/spool.jsonl`,
 already in the client-log shape. The append is a single short write, so the daemon's
 loops, its subshells and `web.py` never interleave, and it never fails or blocks the

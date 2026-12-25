@@ -668,7 +668,7 @@ class Keeper:
         self.clock = clock
         self.sleep = sleep
         self.alert = alert or (lambda *a: None)
-        # auto_repair: true speakers: asks the hub to re-pair one (playback-hub.sh repair).
+        # auto_repair: true speakers: asks the hub to re-pair one (playback_hub.py repair).
         self.repair = repair or (lambda *a: None)
         self.pscan = pscan
         self.threaded = threaded
@@ -843,12 +843,11 @@ def auto_repairs(device):
 
 
 def shell_repair(base):
-    script = Path(__file__).resolve().parent / "playback-hub.sh"
+    hub = [sys.executable, str(Path(__file__).resolve().parent / "playback_hub.py"), "--base", str(base)]
 
     def repair(device, adapter, why):
         try:
-            # Detached: a re-pair takes minutes and the keeper must keep paging the rest.
-            subprocess.Popen([str(script), "repair", str(device["slot"]), adapter or "", why],
+            subprocess.Popen([*hub, "repair", str(device["slot"]), adapter or "", why],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
         except Exception:
@@ -857,11 +856,11 @@ def shell_repair(base):
 
 
 def shell_alert(base):
-    script = Path(__file__).resolve().parent / "playback-hub.sh"
+    hub = [sys.executable, str(Path(__file__).resolve().parent / "playback_hub.py"), "--base", str(base)]
 
     def alert(severity, event, message):
         try:
-            subprocess.run([str(script), "alert", severity, event, message],
+            subprocess.run([*hub, "alert", severity, event, message],
                            capture_output=True, timeout=30)
         except Exception:
             pass

@@ -21,7 +21,7 @@ sys.path.insert(0, str(HERE.parent))
 from hub.program import Hub  # noqa: E402
 
 REAL = shutil.which('mpv')
-RED, GREY, LAMP = 'AA:00:00:00:00:01', 'AA:00:00:00:00:05', 'switch.lamp'
+RED, GREY, WHITE, LAMP = 'AA:00:00:00:00:01', 'AA:00:00:00:00:05', 'AA:00:00:00:00:07', 'switch.lamp'
 
 
 def tone(seconds):
@@ -33,7 +33,7 @@ def tone(seconds):
 
 
 class Station(BaseHTTPRequestHandler):
-    queues, light, media, alerts = {}, 'off', tone(40), []
+    queues, light, media, alerts = {}, 'off', b'', []
 
     def log_message(self, *_words):
         pass
@@ -71,10 +71,10 @@ class Bluetooth:
     """A shared speaker has power, and so connects, while its lamp is on."""
 
     def __init__(self):
-        self.red, self.called = False, []
+        self.near, self.called = set(), []
 
     def is_connected(self, address):
-        return self.red if address == RED else Station.light == 'on'
+        return Station.light == 'on' if address == GREY else address in self.near
 
     def find(self, address):
         return True, {'connected': self.is_connected(address), 'adapter': 'hci9', 'path': '/none'}
@@ -92,7 +92,7 @@ class Bluetooth:
         return None
 
     def let_go(self, address):
-        self.red = False
+        self.near.discard(address)
         return True
 
 
@@ -117,10 +117,13 @@ class Quiet(Hub):
 
 @unittest.skipUnless(REAL, 'needs mpv')
 class Running(unittest.TestCase):
+    SESSION, SECONDS = 18000, 40
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name)
+        Station.media = tone(self.SECONDS)
         Station.queues, Station.light = {'100': ['1', '2', '3'], '200': ['4', '5']}, 'off'
         Station.alerts.clear()
         server = ThreadingHTTPServer(('127.0.0.1', 0), Station)
@@ -131,7 +134,9 @@ class Running(unittest.TestCase):
             'dayside_station': {'base_url': f'http://127.0.0.1:{server.server_port}'},
             'devices': [
                 {'slot': 1, 'mac': RED, 'color': 'red', 'name': 'red', 'class': 'private', 'queue': '100', 'volume': {'default': 40, 'max': 60}},
-                {'slot': 5, 'mac': GREY, 'color': 'grey', 'name': 'grey', 'class': 'public', 'ha_entity_id': LAMP}]}))
+                {'slot': 5, 'mac': GREY, 'color': 'grey', 'name': 'grey', 'class': 'public', 'ha_entity_id': LAMP},
+                {'slot': 7, 'mac': WHITE, 'color': 'white', 'name': 'white', 'class': 'private', 'queue': '100',
+                 'wind_down': {'fallback_queue': '200', 'max_session_seconds': self.SESSION, 'reconnect_seconds': 120}}]}))
         program = self.base / 'player'
         program.write_text(f'#!/bin/sh\nexec {REAL} "$@" --no-config --ao=null --audio-device=auto\n')
         program.chmod(0o755)
@@ -184,7 +189,7 @@ class Running(unittest.TestCase):
         return self.hub.arms.read(slot)
 
     def test_a_headband_through_its_day(self):
-        self.bluetooth.red = True
+        self.bluetooth.near.add(RED)
         self.playing(1, '1', 3)
         red = self.hub.speakers[1].player
         self.assertEqual(40, red.remote.get('volume'))
@@ -206,9 +211,9 @@ class Running(unittest.TestCase):
         self.assertEqual('5', red.remote.track())
         self.assertGreaterEqual(red.remote.position(), before)
 
-        self.bluetooth.red = False
+        self.bluetooth.near.discard(RED)
         self.until(lambda: not red.pid and not self.arm(1), 'a drop ends the player and the play')
-        self.bluetooth.red = True
+        self.bluetooth.near.add(RED)
         self.playing(1, '1', 3)
 
     def test_a_shared_speaker_from_its_light_to_its_light(self):
@@ -234,7 +239,7 @@ class Running(unittest.TestCase):
         self.assertTrue(any(line['event'] == 'playback-hub.window' and line['data']['s1_color'] == 'red' for line in report))
 
     def test_stopping_the_hub_keeps_the_place(self):
-        self.bluetooth.red = True
+        self.bluetooth.near.add(RED)
         self.playing(1, '1', 3)
         self.until(lambda: self.hub.speakers[1].player.remote.position() > 1, 'a second has played')
         self.finish()
@@ -244,6 +249,73 @@ class Running(unittest.TestCase):
         self.assertFalse((self.base / '.hub.sock').exists())
         self.assertEqual('', subprocess.run(['pgrep', '-f', f'input-ipc-server={self.base}/'], capture_output=True, text=True,
                                             check=False).stdout)
+
+
+@unittest.skipUnless(REAL, 'needs mpv')
+class WindingDown(Running):
+    """A sleep headband: its queue once, then nothing, or its second queue when somebody skips past the end."""
+
+    def session(self):
+        return json.loads((self.base / 'slots' / '7' / 'session.json').read_text())
+
+    def begin(self):
+        self.bluetooth.near.add(WHITE)
+        self.playing(7, '1', 3)
+        return self.hub.speakers[7].player
+
+    def test_skipping_past_the_end_shuffles_the_second_queue(self):
+        white = self.begin()
+        first, deadline = white.pid, self.session()['deadline']
+        for track in ('2', '3'):
+            self.say('cmd', 'next', 'white')
+            self.playing(7, track, 3)
+        self.say('cmd', 'next', 'white')
+        self.until(lambda: sorted(self.held(7)) == ['4', '5'] and white.remote.get('pause') is False
+                   and (white.remote.position() or 0) > 0, 'the second queue plays')
+        self.assertEqual((first, 'inf'), (white.pid, white.remote.get('loop-playlist')))
+        self.assertEqual(('fallback', deadline), (self.session()['phase'], self.session()['deadline']))
+        before = white.remote.track()
+        self.say('cmd', 'next', 'white')
+        self.until(lambda: white.remote.track() not in (None, before), 'skipping goes on')
+
+    def test_a_player_from_an_older_session_ends(self):
+        white = self.begin()
+        first, path = white.pid, self.base / 'slots' / '7' / 'session.json'
+        path.write_text(json.dumps(self.session() | {'session_id': 'newer'}))
+        self.until(lambda: white.pid != first, 'the old player is gone')
+
+
+class ShortNight(WindingDown):
+    SESSION = 6
+
+    def test_time_runs_out_even_while_paused(self):
+        white = self.begin()
+        self.say('cmd', 'pause', 'white')
+        self.until(lambda: not white.pid, 'the session ends', 15)
+        self.assertEqual(('ended', 'max_duration'), (self.session()['phase'], self.session()['reason']))
+        self.until(lambda: WHITE not in self.bluetooth.near, 'the headband is let go')
+
+
+class ShortQueue(WindingDown):
+    SECONDS = 2
+
+    def begin(self):
+        self.bluetooth.near.add(WHITE)
+        self.until(lambda: self.hub.speakers[7].player.pid, 'it plays')
+        return self.hub.speakers[7].player
+
+    def test_the_end_of_the_queue_is_the_end(self):
+        white = self.begin()
+        self.until(lambda: self.session()['phase'] == 'ended', 'the queue ends')
+        self.assertEqual('natural_end', self.session()['reason'])
+        self.until(lambda: not white.pid and WHITE not in self.bluetooth.near, 'the headband is let go')
+
+
+# Each kind of night runs its own tests only.
+for night in (WindingDown, ShortNight, ShortQueue):
+    for name in dir(night):
+        if name.startswith('test_') and name not in vars(night):
+            setattr(night, name, None)
 
 
 if __name__ == '__main__':

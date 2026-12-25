@@ -7,20 +7,18 @@ import json
 import math
 import os
 import queue
-import random
 import re
 import signal
 import socket
 import subprocess
+import sys
 import threading
 import time
-import urllib.request
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse
 
 import yaml
 
-from cache_keys import cache_key_for_content
 
 import intake
 import intake_events
@@ -31,6 +29,8 @@ BASE = Path(os.environ.get("PLAYBACK_HUB_DIR") or Path.home() / "playback-hub")
 # Code sits beside this file; BASE holds only settings, music and state.
 CODE = Path(__file__).resolve().parent
 HUB_SERVICE = os.environ.get("PLAYBACK_HUB_SERVICE") or "playback-hub.service"
+# Asks the running hub (hub/commands.py) and prints its answer.
+HUB_COMMAND = (sys.executable, str(CODE / "playback_hub.py"), "--base", str(BASE), "cmd")
 DEVICES_YAML = BASE / "devices.yml"
 DEVICES_JSON_LEGACY = BASE / "devices.json"
 SLOTS_DIR = BASE / "slots"
@@ -39,7 +39,7 @@ REMOTE_ACTIONS = ("seek", "jump", "volume", "stop", "repeat")
 WATCHLIST_REF = re.compile(r"watchlist:([A-Za-z0-9_-]{1,128})")
 DISPATCH_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 # A slot's repeat mode. The daemon maps each to mpv properties (set_repeat in
-# playback-hub.sh); this file only validates and reports the word.
+# hub/player.py); this file only validates and reports the word.
 REPEAT_MODES = ("off", "all", "one")
 # A content id the hub will put in a queue URL (bare Plex id, `plex:<id>`,
 # `<source>:<id>`): no spaces, slashes or query characters.
@@ -692,117 +692,6 @@ def slot_status(device, bt_records=None, bt_ok=False):
                       "misses": int(ctx["link"].get("misses") or 0),
                       "next_at": ctx["link"].get("next_at")},
     }
-
-API_BASE = "https://daylightlocal.kckern.net"
-# LAN fallback when the public name fails, from the environment
-# (PLAYBACK_HUB_API_FALLBACK=http://<host>:<port>). Empty = no fallback.
-API_FALLBACK_BASE = os.environ.get("PLAYBACK_HUB_API_FALLBACK", "")
-MIN_AUDIO_BYTES = 2048
-
-def with_api_fallback(url):
-    if not API_FALLBACK_BASE:
-        return url
-    return url.replace(API_BASE, API_FALLBACK_BASE, 1)
-
-def api_open(url, timeout=5):
-    try:
-        req = urllib.request.Request(url)
-        return urllib.request.urlopen(req, timeout=timeout)
-    except Exception:
-        fallback_url = with_api_fallback(url)
-        if fallback_url == url:
-            raise
-        req = urllib.request.Request(fallback_url)
-        return urllib.request.urlopen(req, timeout=timeout)
-
-def api_download(url, dest_path, timeout=5):
-    try:
-        with api_open(url, timeout=timeout) as resp:
-            Path(dest_path).write_bytes(resp.read())
-        return is_valid_audio_file(dest_path)
-    except Exception:
-        Path(dest_path).unlink(missing_ok=True)
-        return False
-
-def file_size_bytes(path):
-    try:
-        return Path(path).stat().st_size
-    except FileNotFoundError:
-        return 0
-
-def is_valid_audio_file(path):
-    file_path = Path(path)
-    size = file_size_bytes(file_path)
-    if size < MIN_AUDIO_BYTES:
-        file_path.unlink(missing_ok=True)
-        return False
-
-    try:
-        mime = subprocess.check_output(
-            ["file", "--brief", "--mime-type", str(file_path)],
-            stderr=subprocess.DEVNULL,
-            timeout=3,
-            text=True,
-        ).strip()
-    except Exception:
-        return True
-
-    if mime.startswith("audio/") or mime == "application/octet-stream":
-        return True
-
-    file_path.unlink(missing_ok=True)
-    return False
-
-def is_valid_queue_payload(data):
-    return isinstance(data, dict) and isinstance(data.get("items"), list)
-
-def refresh_queue(slot, queue_url, shuffle=False):
-    """Re-fetch queue from API, update cache and playlist.m3u. Returns True on success."""
-    if not queue_url:
-        return False
-    slot_dir = SLOTS_DIR / str(slot)
-    cache_dir = slot_dir / "cache"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    playlist_file = slot_dir / "playlist.m3u"
-
-    try:
-        with api_open(queue_url, timeout=5) as resp:
-            queue_data = json.loads(resp.read())
-    except Exception:
-        return False
-
-    if not is_valid_queue_payload(queue_data):
-        return False
-
-    items = queue_data.get("items", [])
-    if not items:
-        return False
-
-    lines = []
-    for item in items:
-        cache_key = cache_key_for_content(item.get("contentId"))
-        if not cache_key:
-            continue
-        media_path = item.get("mediaUrl", "")
-        cached_file = cache_dir / f"{cache_key}.mp3"
-
-        if cached_file.exists() and not is_valid_audio_file(cached_file):
-            cached_file.unlink(missing_ok=True)
-
-        if not cached_file.exists() and media_path:
-            url = f"{API_BASE}{media_path}"
-            if not api_download(url, cached_file, timeout=10):
-                continue
-
-        if cached_file.exists():
-            lines.append(str(cached_file))
-
-    if lines:
-        if shuffle:
-            random.shuffle(lines)
-        playlist_file.write_text("\n".join(lines) + "\n")
-        return True
-    return False
 
 # ---------------------------------------------------------------------------
 # Bluetooth inventory — every device the hub knows, across ALL controllers
@@ -2124,18 +2013,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
             r = mpv_command(sock_path, cmd)
             return self._json({"ok": r is not None, "response": r})
 
-        # On next/prev, refresh the queue first in case items were added
-        if action in ("next", "prev"):
-            devices = read_devices()
-            device = next((d for d in devices if d["slot"] == slot), None)
-            queue_url = selected_queue(device) if device else ""
-            shuffle = selected_shuffle(device) if device else False
-            if queue_url:
-                if refresh_queue(slot, queue_url, shuffle=shuffle):
-                    # Reload playlist in mpv, keeping current position
-                    playlist_file = str(SLOTS_DIR / str(slot) / "playlist.m3u")
-                    mpv_command(sock_path, ["loadlist", playlist_file])
-
         r = mpv_command(sock_path, cmd)
         self._json({"ok": r is not None, "response": r})
 
@@ -2156,7 +2033,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not device or not device.get("color"):
                 return self._json({"ok": False, "error": "slot not found"}, 404)
             # The daemon owns session state, so ending one goes through it.
-            cmd = [str(CODE / "playback-hub.sh"), "cmd", "stop", str(device["color"])]
+            cmd = [*HUB_COMMAND, "stop", str(device["color"])]
             return self._run_hub_cmd(cmd, timeout=30)
 
         try:
@@ -2215,7 +2092,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """POST /api/playback/<slot>/repeat {"mode": "off"|"all"|"one"}.
 
         The daemon owns the mode (persists it, maps it onto the live mpv), so
-        this goes through `playback-hub.sh cmd repeat <color> <mode>`. Answers
+        this goes through `playback_hub.py cmd repeat <color> <mode>`. Answers
         {"ok": true, "mode": ...}; 400 for a bad mode, 404 for an unknown slot,
         409 not_supported for a wind-down profile slot."""
         mode = body.get("mode")
@@ -2224,7 +2101,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         device = next((d for d in read_devices() if d.get("slot") == slot), None)
         if not device or not device.get("color"):
             return self._json({"ok": False, "error": "slot not found"}, 404)
-        cmd = [str(CODE / "playback-hub.sh"), "cmd", "repeat", str(device["color"]), mode]
+        cmd = [*HUB_COMMAND, "repeat", str(device["color"]), mode]
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
         except subprocess.TimeoutExpired:
@@ -2287,7 +2164,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         info.update(slot=device.get("slot"), color=device["color"])
         if content_id:
             info["content_id"] = content_id
-        cmd = [str(CODE / "playback-hub.sh"), "cmd", "prewarm", str(device["color"])]
+        cmd = [*HUB_COMMAND, "prewarm", str(device["color"])]
         if content_id:
             cmd.append(content_id)
         if want_link is False:
@@ -2435,7 +2312,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         404 when every target is unknown, 409 otherwise, 504 on timeout, 500
         only when the command crashed or answered with no JSON.
 
-        Shells out to `playback-hub.sh cmd <action> <target> ...` which
+        Shells out to `playback_hub.py cmd <action> <target> ...` which
         contains all the orchestration (arm slot, HA wake, mpv IPC, etc).
         That keeps a single source of truth for playback state and
         avoids duplicating the daemon's logic in this web process.
@@ -2458,7 +2335,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not action or not target:
             return self._json({"ok": False, "error": "action and target required"}, 400)
 
-        cmd = [str(CODE / "playback-hub.sh"), "cmd", action, target]
+        cmd = [*HUB_COMMAND, action, target]
 
         # content_id is positional after target for the play action; also
         # for volume action where the value is treated as a content_id-
@@ -2519,7 +2396,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self._run_hub_cmd(cmd, timeout=70, info=info)
 
     def _run_hub_cmd(self, cmd, timeout=70, info=None):
-        """Run `playback-hub.sh cmd ...` and answer with its JSON result.
+        """Run `playback_hub.py cmd ...` and answer with its JSON result.
 
         A current hub answers with lists (play_status maps them to 200 / 404 /
         409). A run that printed no JSON, or exited non-zero without the list

@@ -2,9 +2,9 @@
 """
 validate_config.py — load devices.yml, validate schema, emit JSON.
 
-Called from playback-hub.sh's refresh_config_cache(). On any validation
-failure, exits non-zero with an error message on stderr so the calling
-shell can keep the previous good runtime cache. On success, writes the
+Called by the hub (hub/program.py) and sync_config.sh. On any validation
+failure, exits non-zero with an error message on stderr so the caller
+can keep the previous good runtime cache. On success, writes the
 JSON form of the validated config to stdout.
 
 Validation rules:
