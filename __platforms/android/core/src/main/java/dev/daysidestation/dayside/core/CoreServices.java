@@ -78,7 +78,10 @@ final class CoreServices {
             @Override public dev.daysidestation.dayside.api.ApkUpdate.ApkInfo inspect(java.io.File apk) { return shellInstaller.inspect(apk); }
             @Override public String ownPackage() { return shellInstaller.ownPackage(); }
             @Override public long installedVersionCode() { return shellInstaller.installedVersionCode(); }
-            @Override public int commit(java.io.File apk) throws Exception { return shellInstaller.commit(apk); }
+            @Override public int commit(java.io.File apk) throws Exception {
+                if (!shellInstaller.installsSilently()) updateConfirmation.lightScreen();
+                return shellInstaller.commit(apk);
+            }
             @Override public boolean installsSilently() { return shellInstaller.installsSilently(); }
             @Override public boolean autoConfirmSetting() { return cfg.updateAutoConfirm(); }
             @Override public void confirm(int sessionId) { updateConfirmation.begin(sessionId); }
