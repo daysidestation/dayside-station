@@ -2,7 +2,8 @@
  * Admin Virtual Devices Router: makes the demo household's devices do things.
  *
  * Mounted at /api/v1/admin/virtual-devices, in the demo household only.
- * Everywhere else these addresses answer 404. Every answer is the whole state.
+ * Everywhere else these addresses answer 404, and in a demo that points at a real
+ * device every one answers 409. Otherwise the answer is the whole state.
  * - GET  /state  - the devices, the sequences and scenes, what is running, what was just done
  * - POST /run    - { device, action, values }, { sequence } or { scene }
  * - POST /next   - { run, cue } plays the cue that a running scene waits for

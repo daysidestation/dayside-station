@@ -116,6 +116,15 @@ describe('the drawer over an app', () => {
     await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
     expect(screen.queryByRole('button')).toBeNull();
   });
+
+  it('stays out of the windows of a scene, which are filmed', async () => {
+    window.name = 'scene-family-race-0';
+    try {
+      app();
+      await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
+      expect(screen.queryByRole('button')).toBeNull();
+    } finally { window.name = ''; }
+  });
 });
 
 describe('an ordinary household', () => {

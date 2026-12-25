@@ -15,6 +15,9 @@ import { SCREEN_KINDS } from '#apps/virtual-hardware/kinds/screens.mjs';
 import { isDemoHousehold } from '#system/config/demoHousehold.mjs';
 
 const KINDS = [...GYM_KINDS, ...PAPER_KINDS, ...READER_KINDS, ...KITCHEN_KINDS, ...PIANO_KINDS, ...SCREEN_KINDS];
+const refuse = () => ({ refused: 'not_available' });
+/** Stands in for the devices of a demo that points at something real. It can only refuse. */
+const SWITCHED_OFF = { async look() {}, state: refuse, run: refuse, next: refuse, stop: refuse, setFault: refuse };
 /** A setting named like an address holds one, whatever it looks like: `tv`, `mosquitto`, a serial number. */
 const ADDRESS_FIELD = /(^|_)(ip|mac|url|uri|host|hostname|server|broker|serial|address|endpoint)$/;
 /** Text that is an address, whatever the setting is called: a URL, an IP or MAC address, or a name with a port or a home network's ending. */
@@ -52,10 +55,11 @@ function targetsOf(configService, householdId) {
 /**
  * The demo household's virtual devices, or null.
  *
- * Null in every household without the demo's marker, and in a demo that points
- * at a device outside this machine: then nothing is mounted and nothing can be
- * sent. Both are asked again before every action, because an administrator can
- * change the settings while the server runs.
+ * Null in every household without the demo's marker: nothing is mounted there.
+ * A demo that points at a device outside this machine gets the addresses only,
+ * and each of them answers that virtual devices are switched off. Both are asked
+ * again before every action, because an administrator can change the settings
+ * while the server runs.
  */
 export function createVirtualHardware({ dataDir, configService, householdId, eventBus, busListens, nameOf, cards = () => ({}), school = () => null, screens = () => null, scheduler = new NodeApplicationScheduler(), now, logger }) {
   if (!isDemoHousehold(dataDir)) return null;
@@ -67,7 +71,8 @@ export function createVirtualHardware({ dataDir, configService, householdId, eve
     logger.error('virtual_hardware.refused', { target: outside[0], reason: 'it is not on this machine' });
     return outside[0];
   };
-  if (refusal()) return null;
+  const routerFor = (hardware) => ({ checkAuthority }) => createAdminVirtualDevicesRouter({ hardware, checkAuthority });
+  if (refusal()) return { createRouter: routerFor(SWITCHED_OFF), close() {} };
 
   const hub = new InProcessMqttHub();
   const cameras = new VirtualCameraState();
@@ -86,7 +91,7 @@ export function createVirtualHardware({ dataDir, configService, householdId, eve
     receiptPrinter: new VirtualThermalPrinterAdapter({ captureDir: path.join(configService.getHouseholdPath('school/artifacts/captures'), 'thermal') }, { logger }),
     /** What the household's cameras see, in place of asking a camera on the network. */
     cameraState: cameras,
-    createRouter: ({ checkAuthority }) => createAdminVirtualDevicesRouter({ hardware, checkAuthority }),
+    createRouter: routerFor(hardware),
     hardware,
     close: () => hardware.close(),
   };

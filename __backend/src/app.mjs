@@ -5220,7 +5220,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     });
     agentsServices.scheduler.registerTask('hardware:relay-watchdog', '*/30 * * * *', async () => {
       // A virtual scale rests for days between visitors, so nobody is told about that.
-      if (!virtualHardware) relayWatchdog.check();
+      if (!virtualHardware?.hardware) relayWatchdog.check();
     });
   }
 

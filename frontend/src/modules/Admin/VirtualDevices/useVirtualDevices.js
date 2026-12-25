@@ -4,6 +4,8 @@ import { useRefreshableRead } from '../../../lib/hooks/useRefreshableRead.js';
 import { createAppLogger } from '../../../lib/ui/createAppLogger.js';
 
 export const PATH = 'api/v1/admin/virtual-devices';
+/** How the name of every window begins that the Director opens for a scene. */
+export const SCENE_WINDOW = 'scene-';
 const READ_EVERY_MS = 2000;
 const NAME_KEY = 'virtual-devices-visitor';
 const logger = createAppLogger('admin-virtual-devices');

@@ -128,7 +128,7 @@ scenes:
       - do: Robin walks up to the card reader in the study with his card.
         press: Robin taps his card
         then:
-          - { at: 0, device: cards-study-omr, action: tap, values: { card: '04_de_00_00_00_00_01' } }
+          - { at: 0, device: cards-study-omr, action: tap, values: { card: '04de0000000001' } }
       - do: >-
           His list for the day comes out of the receipt printer. Virtual devices shows it as a picture.
           Then he washes the pots, and taps "I did it" next to Wash the pots on his tablet.
@@ -174,7 +174,7 @@ scenes:
           - { at: 2, device: buttons-greenwood-bike, action: press, values: { button: 1_single } }
           - { at: 3, device: bike-spinach-cycle, action: pedal, values: { rpm: 45 } }
           - { at: 3, device: bike-greenwood-bike, action: pedal, values: { rpm: 45 } }
-      - do: Both faces are on their bikes. Press Start on the gym screen and wait for the green light.
+      - do: Both faces are on their bikes. Press Ride it on the gym screen, under This week's course, and wait for the green light.
         press: They race
         then:
           - { at: 0, device: bike-spinach-cycle, action: pedal, values: { rpm: 92 } }
@@ -189,7 +189,7 @@ scenes:
           - { at: 0, device: bike-greenwood-bike, action: pedal, values: { rpm: 126 } }
           - { at: 4, device: bike-spinach-cycle, action: pedal, values: { rpm: 74 } }
           - { at: 5, device: strap-robin, action: wear, values: { bpm: 172 } }
-      - do: Wait for the finish. The race is over after five minutes at the latest.
+      - do: Wait for the finish, about five minutes after the start.
         press: They get off
         then:
           - { at: 0, device: bike-spinach-cycle, action: stop }

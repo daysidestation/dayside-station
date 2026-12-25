@@ -126,7 +126,7 @@ What the devices are and how to add one is in [Virtual devices](../../reference/
 
 ## Filming a scene
 
-Admin, Demo, Director lists **scenes** above the moments. Press **Set the scene**: the demo starts at the scene's moment and the pages for everybody in it open in windows of their own. When it says Ready, press **Begin**. Each step says what the people do now and waits for **Next**, for up to an hour. **Again from the top** puts everything back.
+Admin, Demo, Director lists **scenes** above the moments. Press **Set the scene**: the demo starts at the scene's moment and the pages for everybody in it open in windows of their own. When it says Ready, press **Begin**. Each step says what the people do now and waits for **Next**, for up to an hour. The windows of a scene have no **Devices** button, so that it is in no picture. **Again from the top** puts everything back.
 
 | Scene | Begins at |
 |---|---|

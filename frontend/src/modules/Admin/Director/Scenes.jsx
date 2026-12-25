@@ -2,10 +2,11 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { Alert, Button, Paper, Text } from '@mantine/core';
 import { IconCircle, IconCircleCheck, IconExternalLink } from '@tabler/icons-react';
 import { SceneCue } from '../VirtualDevices/SceneCue.jsx';
+import { SCENE_WINDOW } from '../VirtualDevices/useVirtualDevices.js';
 
 /** One window for each page of a scene, so that asking again does not open a second one. */
 export function openPages({ id, pages }) {
-  return pages.map(({ open }, index) => window.open(open, `scene-${id}-${index}`)).every(Boolean);
+  return pages.map(({ open }, index) => window.open(open, `${SCENE_WINDOW}${id}-${index}`)).every(Boolean);
 }
 
 function Check({ done, children }) {
@@ -27,7 +28,7 @@ function Preparation({ scene, momentTitle, inPlace, blockedPages }) {
         {blockedPages && <Text size="sm">Your browser held back some windows. Open them here, or on the device they are for.</Text>}
         <ul>{scene.pages.map(({ on, open }, index) => <li key={open}>
           <span>{on}<code>{open}</code></span>
-          <Button component="a" href={open} target={`scene-${scene.id}-${index}`} variant="default" size="md" rightSection={<IconExternalLink size={16} aria-hidden="true" />} aria-label={`Open ${on}`}>Open</Button>
+          <Button component="a" href={open} target={`${SCENE_WINDOW}${scene.id}-${index}`} variant="default" size="md" rightSection={<IconExternalLink size={16} aria-hidden="true" />} aria-label={`Open ${on}`}>Open</Button>
         </li>)}</ul>
       </li>
     </ul>

@@ -2,11 +2,13 @@
 // Scenes: nothing moves until somebody gives a cue, and every one in the demo can be played through.
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { SCENE_MS } from '#apps/virtual-hardware/VirtualHardware.mjs';
+import { parseNfcTags } from '../../../__capabilities/device-dispatch/server/adapters/parsers/nfcTagsParser.mjs';
 import { readMoments } from '../../../tools/config/demo/moments.mjs';
 import { demoFile, virtualHouse } from './virtualHouse.mjs';
 
 const { scenes: WRITTEN } = demoFile('data/household/hardware/virtual-devices.example.yml');
-const CARDS = Object.fromEntries(Object.entries(demoFile('data/household/triggers/bindings/nfc/cards.example.yml')).map(([uid, entry]) => [uid, { global: entry }]));
+// Read as the station reads them, which writes every card's number its own way.
+const CARDS = parseNfcTags(demoFile('data/household/triggers/bindings/nfc/cards.example.yml'), new Set(['study']));
 const SHEET = { id: 'science/kitchen-garden-botany/ws-1', title: 'Leaves, for Mickey' };
 let house; let steered; let tvOpen; let sheets;
 beforeEach(async () => {

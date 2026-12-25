@@ -64,10 +64,16 @@ describe('a demo that points at something real', () => {
   it.each(Object.entries(cases))('refuses to start with %s', (_what, settings) => {
     const logger = { ...quiet, error: vi.fn() };
     const { layer } = make({ marker: 'dayside-demo-seed-v1', settings: settings(), logger });
-    expect(layer).toBeNull();
+    expect(Object.keys(layer).sort()).toEqual(['close', 'createRouter']);
     expect(logger.error).toHaveBeenCalledWith('virtual_hardware.refused', expect.objectContaining({ target: expect.any(String) }));
     // The log names the setting, not the address.
     expect(JSON.stringify(logger.error.mock.calls)).not.toMatch(/example\.test|192\.0\.2/);
+  });
+
+  it('answers every address with the refusal, and sends nothing', async () => {
+    const { layer, eventBus } = make({ marker: 'dayside-demo-seed-v1', settings: services({ homeassistant: { default: 'http://home.example.test:8123' } }) });
+    expect(await answers(layer)).toEqual([409, 409, 409, 409, 409]);
+    expect(eventBus.publishAsClient).not.toHaveBeenCalled();
   });
 
   const device = (more) => demoSettings({ devices: { devices: { tv: { type: 'browser', ...more } } } });
@@ -75,11 +81,11 @@ describe('a demo that points at something real', () => {
     { hostname: 'tv' }, { baseUrl: 'http://192.0.2.4' }, { base_url: 'tv.example.test' }, { broker: 'mosquitto' }, { mqttBroker: 'mosquitto' }, { serial: 'R58M123456' },
     { adb_serial: 'R58M123456' }, { mac: '02:00:00:00:00:01' }, { ipAddress: '192.0.2.4' }, { HOST: 'tv' }, { hosts_seen: ['192.0.2.4'] }, { host: ['tv'] },
     { anything: 'tv.local' }, { anything: 'tv.example.test:8123' }, { anything: '192.0.2.4:5555' }, { anything: 'mqtt://mosquitto' }, { anything: '2001:db8::1' }, { deeper: [{ list: ['ws://192.0.2.4/x'] }] },
-  ])('refuses to start with a device that has %j', (more) => { expect(make({ marker: 'dayside-demo-seed-v1', settings: device(more) }).layer).toBeNull(); });
+  ])('refuses to start with a device that has %j', (more) => { expect(make({ marker: 'dayside-demo-seed-v1', settings: device(more) }).layer.hardware).toBeUndefined(); });
 
   it('takes no ordinary setting for an address', () => {
     const more = { screen_path: '/screen/living-room', topic: 'screen:living-room-tv', name: 'Living-room TV', at: '07:40', clip: 'front', ownership: 'shared', routes: ['content', 'nutribot'], owner: 'olive', host: '127.0.0.2', urls: ['http://localhost:3111'] };
-    expect(make({ marker: 'dayside-demo-seed-v1', settings: device(more) }).layer).not.toBeNull();
+    expect(make({ marker: 'dayside-demo-seed-v1', settings: device(more) }).layer.hardware).toBeDefined();
   });
 
   it('refuses the next action when such an address is added while it runs', () => {

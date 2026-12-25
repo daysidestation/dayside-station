@@ -8,7 +8,7 @@ import { Button } from '../../../lib/ui/Button.jsx';
 import { UiIcon } from '../../../lib/ui/UiIcon.jsx';
 import { ErrorState, LoadingState } from '../../../lib/ui/states.jsx';
 import { DeviceControls } from './DeviceControls.jsx';
-import { useVirtualDevices } from './useVirtualDevices.js';
+import { SCENE_WINDOW, useVirtualDevices } from './useVirtualDevices.js';
 
 /** Where the app on the page is used, so that the drawer opens on the devices it listens to. */
 const APP_AT = [[/^\/fitness/, 'Fitness'], [/^\/piano/, 'Piano'], [/^\/(app\/)?school/, 'School'], [/^\/health/, 'Health'], [/^\/app\/bank/, 'Bank'], [/^\/screen/, 'TV']];
@@ -16,13 +16,14 @@ const NOT_HERE = /^\/(admin\/virtual-devices|setup|invite|pair)(\/|$)/;
 
 /**
  * One small button at the edge of every app, and beside the app, never over a
- * dimmed page, the devices it reacts to. Our own displays show neither.
+ * dimmed page, the devices it reacts to. Our own displays show neither, and nor
+ * do the windows of a scene, because those are filmed.
  */
 export default function DevicesDrawer() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const button = useRef(null);
-  if (isKioskEnv() || NOT_HERE.test(pathname)) return null;
+  if (isKioskEnv() || window.name.startsWith(SCENE_WINDOW) || NOT_HERE.test(pathname)) return null;
   const close = () => { setOpen(false); setTimeout(() => button.current?.focus(), 0); };
   if (open) return <Drawer pathname={pathname} onClose={close} />;
   return (
