@@ -38,15 +38,14 @@ describe('LogFoodFromText — micro provenance', () => {
     expect(item.fiber).toBe(9);
   });
 
-  it('leaves microsSource NULL when the model returned macros only — the structural zeros are not a measurement', async () => {
+  it('leaves microsSource NULL when the model returned macros only — the unstated micros stay unknown', async () => {
     const { uc, saved } = makeUseCase({
       items: [{ name: 'Apple', grams: 180, calories: 95, protein: 0.5, carbs: 25, fat: 0.3 }],
       date: '2026-09-02', time: 'morning',
     });
     await run(uc);
     const item = saved.at(-1).items[0];
-    // The row still stores 0s — that is the schema — but nothing claims them.
-    expect(item.sodium).toBe(0);
+    expect(item.sodium).toBeNull();
     expect(item.microsSource).toBeNull();
   });
 
@@ -95,7 +94,7 @@ describe('LogFoodFromText — micro provenance', () => {
 });
 
 describe('LogFoodFromText — partial micro answers (C2)', () => {
-  it('the stored row still gets its structural zeros — that is the schema', async () => {
+  it('the stored row still gets its others unknown', async () => {
     const { uc, saved } = makeUseCase({
       items: [{ name: 'Ramen', grams: 400, calories: 400, sodium: 1900 }],
       date: '2026-09-02', time: 'evening',
@@ -103,7 +102,7 @@ describe('LogFoodFromText — partial micro answers (C2)', () => {
     await run(uc);
     const item = saved.at(-1).items[0];
     expect(item.sodium).toBe(1900);
-    expect(item.fiber).toBe(0);
+    expect(item.fiber).toBeNull();
     expect(item.microsSource).toBe('ai');
   });
 

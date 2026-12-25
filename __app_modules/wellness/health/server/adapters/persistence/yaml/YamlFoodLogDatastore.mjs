@@ -14,6 +14,7 @@ import { NutriLog } from "../../../domain/nutrition/entities/NutriLog.mjs";
 import { IFoodLogDatastore } from "../../../application/nutrition/ports/IFoodLogDatastore.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { serializeFoodItem } from '../../../../portable/contracts/nutrition/foodItemRecord.mjs';
+import { readStoredMicros } from '../../../../portable/contracts/health/nutrients.mjs';
 import {
   ensureDir,
   dirExists,
@@ -171,7 +172,9 @@ export class YamlFoodLogDatastore extends IFoodLogDatastore {
       if (entity.food_data && !entity.meal) {
         return NutriLog.fromLegacy(entity, userId, entity.chat_id || userId, this.#timezone, new Date(), uuidv4);
       }
-      return NutriLog.from(entity, this.#timezone);
+      // Rows written before unknown had its own value hold 0 for a nutrient nobody stated.
+      const stored = Array.isArray(entity.items) ? { ...entity, items: entity.items.map(readStoredMicros) } : entity;
+      return NutriLog.from(stored, this.#timezone);
     } catch (err) {
       const key = entity?.id || 'unknown';
       if (!this.#invalidSeen.has(key)) {

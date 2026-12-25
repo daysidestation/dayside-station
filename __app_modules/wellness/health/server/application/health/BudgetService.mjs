@@ -11,6 +11,7 @@ import { closureStatus, fastedMealsOf } from "../coaching/dayCompleteness.mjs";
 import { isISODate } from '../../../portable/contracts/health/isoDate.mjs';
 import { isCountedRow } from '../../../portable/contracts/nutrition/countedRows.mjs';
 import { mergeHomeSessions } from "./homeWorkouts.mjs";
+import { MACRO_KEYS, MICRO_KEYS } from '../../../portable/contracts/health/nutrients.mjs';
 
 const STALE_WEIGHT_DAYS = 7;
 
@@ -28,8 +29,6 @@ const MAX_RANGE_DAYS = 62;
 // growing a second one.
 const COUNTED = isCountedRow;
 
-const MACRO_KEYS = ['protein', 'carbs', 'fat'];
-const MICRO_KEYS = ['fiber', 'sugar', 'sodium', 'cholesterol'];
 
 // Goal-shape vocabulary. `macroGoals` targets are grams; a watch micro's
 // `limit` is in that micro's own stored unit (g for fiber/sugar, mg for

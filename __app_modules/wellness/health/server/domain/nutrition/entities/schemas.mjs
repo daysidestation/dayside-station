@@ -7,6 +7,7 @@
 
 import { isShortId, isUuid } from '#domains/core/utils/id.mjs';
 import { FOOD_LOG_TEXT_MAX_LENGTH } from '../../../../portable/contracts/nutrition/foodLogText.mjs';
+import { extraNutrients } from '../../../../portable/contracts/health/nutrients.mjs';
 
 // ==================== Enums ====================
 
@@ -215,15 +216,18 @@ export function validateFoodItem(item) {
       unit: item.unit,
       amount: item.amount,
       color: item.color,
-      // Nutrition fields (optional, default to 0)
+      // Calories and macros default to 0. A micro nobody stated is unknown
+      // (null), never 0: a 0 here always means someone stated zero.
       calories: item.calories === undefined ? 0 : item.calories,
       protein: item.protein === undefined ? 0 : item.protein,
       carbs: item.carbs === undefined ? 0 : item.carbs,
       fat: item.fat === undefined ? 0 : item.fat,
-      fiber: item.fiber === undefined ? 0 : item.fiber,
-      sugar: item.sugar === undefined ? 0 : item.sugar,
-      sodium: item.sodium === undefined ? 0 : item.sodium,
-      cholesterol: item.cholesterol === undefined ? 0 : item.cholesterol,
+      fiber: item.fiber ?? null,
+      sugar: item.sugar ?? null,
+      sodium: item.sodium ?? null,
+      cholesterol: item.cholesterol ?? null,
+      // Nutrients outside the core eight, key to number. Missing means unknown.
+      nutrients: extraNutrients(item.nutrients),
       // Lifecycle / group fields
       kind: item.kind || 'item',
       parentId: item.parentId ?? null,

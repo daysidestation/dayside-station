@@ -38,8 +38,8 @@ describe('LogFoodFromImage — micro provenance', () => {
     const items = saved.at(-1).items;
     expect(items.find((i) => i.label === 'Salmon').microsSource).toBe('ai');
     const rice = items.find((i) => i.label === 'Rice');
-    expect(rice.sodium).toBe(0);          // the schema's structural zero
-    expect(rice.microsSource).toBeNull(); // ...unclaimed
+    expect(rice.sodium).toBeNull();       // nobody stated it: unknown, not zero
+    expect(rice.microsSource).toBeNull();
   });
 
   it('a dish header synthesized from a photo carries no provenance', async () => {
@@ -60,7 +60,7 @@ describe('LogFoodFromImage — micro provenance', () => {
       { catalogService: { recordUsage } },
     );
     await run(uc);
-    expect(saved.at(-1).items[0].fiber).toBe(0); // stored shape unchanged
+    expect(saved.at(-1).items[0].fiber).toBeNull(); // the model did not state it
     const donated = recordUsage.mock.calls[0][0];
     expect(donated.sodium).toBe(1900);
     expect(Object.prototype.hasOwnProperty.call(donated, 'fiber')).toBe(false);

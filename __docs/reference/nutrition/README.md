@@ -447,7 +447,31 @@ A failed attempt sends its own message to the chat (for example "I couldn't reac
 
 `/api/v1/nutribot/text` already answered another shape of request: `text` in a JSON body, a form or the query string. It still does, as one of the [direct-input routes](#direct-input-routes). A `POST` whose body is JSON or a form is always the earlier shape. Any other `POST` that names a device or an input id, or whose body is `text/plain`, is a quick input. So on this one path a JSON or form body sent by a quick-input client is answered by the earlier route (and its guard), where the other quick-input routes answer `415`.
 
-### Config
+### Nutrient values: unknown is not zero
+
+A food's nutrients are a map of name to number. A nutrient nobody stated is
+unknown, and it is held as `null` (or left out of the map), never as 0. A 0
+always means someone stated zero.
+
+- The one list of nutrients is `NUTRIENTS` in
+  `__app_modules/wellness/health/portable/contracts/health/nutrients.mjs`: key,
+  unit, label. `NUTRIENT_KEYS`, `MACRO_KEYS` and `MICRO_KEYS` are derived from
+  it; nothing else declares them.
+- The core eight (calories, protein, carbs, fat, fiber, sugar, sodium,
+  cholesterol) each have their own field on a food row. Calories and the three
+  macros default to 0. The other four stay `null` until stated.
+- Any other nutrient (potassium, calcium, and so on) is kept in the row's
+  `nutrients` map. A name that is not on the list is still kept if it is a plain
+  name with a number. `FoodItem.nutrients` gives everything the food states;
+  `FoodItem.extraNutrients` gives the part outside the core eight.
+- Rows written before this stored 0 for a nutrient nobody stated. Files are not
+  rewritten. On read, `readStoredMicros` treats a stored 0 as unknown unless the
+  row has provenance for that nutrient, a `microsSource`, or the person edited
+  the field. A group row (a dish header) keeps its zeros.
+- Day totals add only numbers, so an unknown adds nothing. The coverage figure
+  beside each total says how many of the day's foods stated that nutrient.
+
+## Config
 
 Device binding, on the device's entry in the household devices file:
 
