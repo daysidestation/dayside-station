@@ -11,8 +11,8 @@ import "./RaceResults.scss";
 const AVATAR_BASE = '/api/v1/static/img/users';
 const FALLBACK_AVATAR = `${AVATAR_BASE}/user`;
 
-// Fit rules for a 1920x1080 board (see RaceResults.scss): from DENSE_MIN_ROWS rows the
-// rows compact; the lap-splits table (tallest optional block) only shows up to
+// Fit rules for a 1920x1080 board (see RaceResults.scss): from DENSE_MIN_ROWS rows, or
+// with a full SPLITS_MAX_ROWS rows above a lap table, the rows compact; the lap-splits table (tallest optional block) only shows up to
 // SPLITS_MAX_ROWS rows.
 const DENSE_MIN_ROWS = 5;
 const SPLITS_MAX_ROWS = 3;
@@ -191,7 +191,7 @@ export default function RaceResults({
   // above — an empty box that inflates the page (short races never finish a lap).
   const anyLapsCompleted = standings.some((s) => (riders[s.userId]?.lapSplits || []).length > 0);
   const showSplits = Number.isFinite(lapLengthM) && lapLengthM > 0 && standings.length > 0 && standings.length <= SPLITS_MAX_ROWS && anyLapsCompleted;
-  const dense = standings.length >= DENSE_MIN_ROWS;
+  const dense = standings.length >= DENSE_MIN_ROWS || (showSplits && standings.length === SPLITS_MAX_ROWS);
   const versus = versusSentence({ standings, riders, stoppedSet, rivalId, rivalLabel, winCondition });
   const showCountdown = Number.isFinite(secondsLeft) && secondsLeft > 0;
 

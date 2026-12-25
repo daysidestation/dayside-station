@@ -453,6 +453,21 @@ export const SCENES = {
       ]}
       riders={{ user_1: NAME('A'), user_2: NAME('B'), user_3: NAME('C') }}
       comparisons={{ user_2: { isBest: false, vsBest: 14, vsLast: -6, better: false } }} />) },
+  // Everything at once: two riders and a ghost, their laps, and what the race changed this week.
+  'results-three-with-laps': { render: () => (
+    <ResultsPhase winCondition="distance" lapLengthM={400} elapsedS={301} secondsLeft={38} onRematch={noop}
+      overtime={['user_2']} ladderNotes={['Rider B: 2nd this week \u2014 2:05 behind Rider A', 'Rider A: Ladder lead this week!']}
+      standings={[
+        { userId: 'user_1', placement: 1, finishTimeS: 241, distanceM: 3000 },
+        { userId: 'user_2', placement: 2, finishTimeS: null, distanceM: 2505 },
+        { userId: 'ghost:race-1:user_1', placement: 3, finishTimeS: null, distanceM: 2480 },
+      ]}
+      riders={{
+        user_1: { ...NAME('A'), lapSplits: [40, 75, 105, 135, 165, 195, 225] },
+        user_2: { ...NAME('B'), lapSplits: [41, 86, 137, 188, 239, 290] },
+        'ghost:race-1:user_1': { displayName: 'Rider A \u{1F47B}', isGhost: true, lapSplits: [48, 96, 144, 192, 239, 287] },
+      }}
+      comparisons={{ user_1: { isBest: true, vsBest: -122, vsLast: -122, better: true } }} />) },
   'results-six-riders': { render: () => (
     <ResultsPhase winCondition="distance" lapLengthM={400} elapsedS={420} secondsLeft={38} onRematch={noop}
       stopped={['user_5']} overtime={['user_6']}

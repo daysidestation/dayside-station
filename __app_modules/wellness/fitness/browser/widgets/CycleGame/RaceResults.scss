@@ -8,7 +8,9 @@
 // The list region is the flexible part (flex: 1 1 auto; min-height: 0; overflow: hidden);
 // title, banners, notes and the button row are flex: 0 0 auto, so the buttons can never
 // be pushed off screen. From 5 rows the component adds .race-results--dense and rows
-// compact; the splits table is only rendered up to 3 rows.
+// compact; the splits table is only rendered up to 3 rows, and 3 rows above it compact too.
+// When there is still too little room the splits table gives way first, and a list that
+// does not fit loses its last rows, never the winner.
 // Type: names 1.2rem (winner 1.5rem), metrics 1.3rem (winner 1.7rem), secondary 1rem.
 
 .race-results {
@@ -58,7 +60,7 @@
     width: min(760px, 86vw);
     display: flex; flex-direction: column; gap: 10px;
     flex: 1 1 auto; min-height: 0; overflow: hidden;
-    justify-content: center;
+    justify-content: safe center;
   }
   &__row {
     flex: 0 0 auto;
@@ -142,7 +144,7 @@
     .race-results__compare { padding-left: calc(18px + 46px + 16px); }
   }
 
-  // Dense: 5+ rows. Compact the cards so six rows plus comparison lines fit.
+  // Dense: 5+ rows, or 3 above the splits table. Compact the cards so six rows plus comparison lines fit.
   &--dense {
     gap: 2px;
     .race-results__title { font-size: 2rem; margin-bottom: 4px; }
@@ -173,7 +175,7 @@
   // Lap splits (rendered only up to 3 rows): owns its own scroll, capped by viewport.
   &__splits {
     width: min(760px, 86vw); margin: 12px auto 0;
-    flex: 0 1 auto; min-height: 0; max-height: 28vh;
+    flex: 0 1000 auto; min-height: 0; max-height: 28vh;
     border: 1px solid cg.$cg-border; border-radius: 12px;
     background: rgba(0, 0, 0, 0.28); overflow: hidden;
     animation: cg-rr-in 0.6s ease both;

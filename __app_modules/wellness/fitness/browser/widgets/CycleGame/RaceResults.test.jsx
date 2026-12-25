@@ -249,7 +249,7 @@ describe('RaceResults', () => {
       const rs = Object.fromEntries(st.map((s) => [s.userId, { displayName: `N${s.userId}`, lapSplits: [30] }]));
       return { st, rs };
     };
-    it('is dense at 5+ rows and not at 4; hides splits at 4+ rows but shows them at 2', () => {
+    it('is dense at 5+ rows and not at 4; hides splits at 4+ rows, shows them at 2, and is dense with them at 3', () => {
       const four = many(4);
       const a = render(<RaceResults standings={four.st} riders={four.rs} lapLengthM={500} animate={false} />);
       expect(a.getByTestId('race-results').className).not.toContain('race-results--dense');
@@ -259,6 +259,11 @@ describe('RaceResults', () => {
       expect(b.getByTestId('race-results').className).toContain('race-results--dense');
       expect(b.queryByTestId('race-results-splits')).toBeNull();
       b.unmount();
+      const three = many(3);
+      const d = render(<RaceResults standings={three.st} riders={three.rs} lapLengthM={500} animate={false} />);
+      expect(d.queryByTestId('race-results-splits')).not.toBeNull();
+      expect(d.getByTestId('race-results').className).toContain('race-results--dense');
+      d.unmount();
       const two = many(2);
       const c = render(<RaceResults standings={two.st} riders={two.rs} lapLengthM={500} animate={false} />);
       expect(c.queryByTestId('race-results-splits')).not.toBeNull();
