@@ -148,7 +148,7 @@ const service = sender('service');
 
 export const LIVE_SOURCES = Object.freeze({
   fitness: service, piano: service, 'food-scale-relay': service, 'kitchen-relay': service, 'barcode-relay': service,
-  'omr-relay': service, 'obd-relay': service, 'ir-relay': service, 'pressure-mat-relay': service, 'mat-relay': service, 'ble-relay': service, 'playback-hub': service,
+  'omr-relay': service, 'ticalc-relay': service, 'obd-relay': service, 'ir-relay': service, 'pressure-mat-relay': service, 'mat-relay': service, 'ble-relay': service, 'playback-hub': service,
   'fitness-simulator': sender('fitness'), 'playback-logger': sender('every'),
 });
 
