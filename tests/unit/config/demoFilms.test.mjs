@@ -57,3 +57,11 @@ withFfmpeg('leaves nothing half made when ffmpeg fails on a film', async () => {
   expect(await makeFilms({ films, mediaDir, ffmpeg: broken })).toEqual({ made: 0, skipped: 1 });
   expect(fs.readdirSync(path.join(mediaDir, 'video'))).toEqual([]);
 }, 60_000);
+
+it('needs no more memory for a long film than for a short one', () => {
+  const picture = filmPicture('spring', { width: 640, height: 360, seconds: 330 });
+  const draw = (from, to) => { for (let frame = from; frame < to; frame += 1) picture(frame / 5).data(); return process.memoryUsage().rss; };
+  const early = draw(0, 60);
+  // A canvas that remembered its earlier frames grew by about 700 MB here.
+  expect((draw(60, 310) - early) / 1e6).toBeLessThan(300);
+});

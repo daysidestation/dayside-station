@@ -891,7 +891,7 @@ const SCENES = {
 };
 
 /**
- * A film's picture, drawn on one canvas that is used again for every frame.
+ * A film's picture, drawn on one canvas that starts afresh for every frame.
  * `frame(t)` draws the picture as it is after `t` seconds and gives that canvas.
  */
 export function filmPicture(name, { width, height, seconds }) {
@@ -901,10 +901,11 @@ export function filmPicture(name, { width, height, seconds }) {
   const draw = scene(tools);
   const canvas = createCanvas(width, height);
   const pen = canvas.getContext('2d');
-  pen.scale(scale, scale);
   return (t) => {
     tools.setLight(Math.min(1, Math.floor(t / LIGHT_SECONDS) * LIGHT_SECONDS / seconds));
-    pen.globalAlpha = 1;
+    // A canvas remembers all that was ever drawn on it, gigabytes over a whole film. Setting its size starts it afresh.
+    canvas.width = width;
+    pen.scale(scale, scale);
     draw(pen, t, t / seconds);
     return canvas;
   };
