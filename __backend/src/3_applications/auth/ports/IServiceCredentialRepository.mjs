@@ -3,6 +3,7 @@ import { ValidationError } from '#domains/core/errors/ValidationError.mjs';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
+const PAIRING_WAYS = ['code', 'installer', 'claim'];
 
 export const isCredentialIdentifier = value => typeof value === 'string' && ID.test(value);
 export const isCredentialVersion = value => Number.isSafeInteger(value) && value > 0;
@@ -63,11 +64,15 @@ export function normalizeServiceCredential(input) {
   }
   const station = usages.includes('station');
   const { stationKey = null, claimExpiresAt = null } = input;
+  // When and how a screen was paired. Shown to an administrator, and decides nothing.
+  const pairing = station && !revoked && input.pairing ? input.pairing : null;
+  if (pairing && (!Number.isSafeInteger(pairing.at) || pairing.at < 0 || !PAIRING_WAYS.includes(pairing.how))) throw invalidCredential();
   if (station && (kind !== 'device' || usages.length !== 1 || owner || (!revoked && !(stationKey === null
     ? isCredentialVersion(claimExpiresAt)
     : claimExpiresAt === null && typeof stationKey === 'string' && stationKey.length === 124)))) throw invalidCredential();
   return Object.freeze({
     ...(station && !revoked ? { stationKey, claimExpiresAt } : {}),
+    ...(pairing && { pairing: Object.freeze({ at: pairing.at, how: pairing.how }) }),
     householdId, credentialId, kind, id, version, revoked, verifierDigest,
     owner: owner === null ? null : Object.freeze({ ...owner }), bindingRevision,
     usages: Object.freeze([...usages]), grants: normalizeGrants(grants, kind, id),

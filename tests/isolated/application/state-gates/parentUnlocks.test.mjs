@@ -351,6 +351,17 @@ describe('parent-locked areas through a real State Gates module and the installe
     gates.dispose();
   });
 
+  it('the code allows a recording for whoever is selected, and nothing else', async () => {
+    const { gates, decision, unlock } = await rig();
+    expect((await decision('piano.parent-recorder', 'child_1'))?.decision ?? 'none').not.toBe('granted');
+    const opened = await unlock({ subjectId: 'child_1', areas: ['recorder'], code: codeAt(T0) });
+    expect(opened.body).toMatchObject({ ok: true, areas: ['recorder'] });
+    expect(await decision('piano.parent-recorder', 'child_1')).toMatchObject({ decision: 'granted', basisState: 'satisfied' });
+    expect(await decision('piano.parent-recorder', 'child_1', 'other-kiosk')).toBeNull();
+    expect((await decision('piano.curfew-lift', 'child_1'))?.decision ?? 'none').not.toBe('granted');
+    gates.dispose();
+  });
+
   it('the code unlocks a parent profile\'s games (and curfew) on that kiosk only, and runs out', async () => {
     const { gates, decision, unlock, logs } = await rig();
     const code = codeAt(T0);

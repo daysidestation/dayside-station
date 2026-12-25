@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { ScreenVolumeContext } from "../../../../../frontend/src/lib/volume/ScreenVolumeContext.js";
@@ -69,6 +69,48 @@ describe('useBackgroundMusic', () => {
     act(() => result.current.next());
     expect(result.current.track).toMatchObject({ id: 'plex:102', occurrence: 2 });
     expect(el.src).toBe('two.mp3');
+  });
+
+  describe('a song whose download hangs', () => {
+    const start = async (el) => {
+      DaysideAPI.mockResolvedValue({ items: [{ mediaUrl: 'a.mp3', title: 'A' }, { mediaUrl: 'b.mp3', title: 'B' }] });
+      const hook = renderHook(() => useBackgroundMusic({ current: el }, { queue: 'q' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(el.src).toBe('a.mp3');
+      return hook;
+    };
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('gives way to the next one', async () => {
+      const el = Object.assign(makeFakeEl(), { readyState: 0 });
+      const { result } = await start(el);
+      act(() => { vi.advanceTimersByTime(12_000); });
+      expect(el.src).toBe('b.mp3');
+      expect(result.current.track.title).toBe('B');
+    });
+
+    it('is left alone once it has loaded, while paused, and after the surface is gone', async () => {
+      const loaded = Object.assign(makeFakeEl(), { readyState: 0 });
+      await start(loaded);
+      loaded.readyState = 4;
+      act(() => { vi.advanceTimersByTime(60_000); });
+      expect(loaded.src).toBe('a.mp3');
+
+      const paused = Object.assign(makeFakeEl(), { readyState: 0 });
+      const { result } = await start(paused);
+      act(() => { result.current.toggle(); vi.advanceTimersByTime(60_000); });
+      expect(paused.src).toBe('a.mp3');
+      // Played again and still nothing: the wait starts over.
+      act(() => { result.current.toggle(); paused.fire('play'); vi.advanceTimersByTime(12_000); });
+      expect(paused.src).toBe('b.mp3');
+
+      const gone = Object.assign(makeFakeEl(), { readyState: 0 });
+      const { unmount } = await start(gone);
+      unmount();
+      act(() => { vi.advanceTimersByTime(60_000); });
+      expect(gone.src).toBe('a.mp3');
+    });
   });
 
   it('loads the queue, sets volume, and exposes the first track', async () => {

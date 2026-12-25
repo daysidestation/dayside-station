@@ -7,10 +7,14 @@ notes played, not sound). Nothing is transcribed and nothing leaves the station.
 ## Use
 
 1. Hold the sound button at the top right to open Piano maintenance, and press **Record the room**.
+   A parent allows it with the parent code or on their own phone
+   ([parent unlocks](../state-gates/parent-unlocks.md)). Someone other than the guest must be
+   chosen as the player. Once allowed, recordings can be started until the unlock ends: five
+   minutes unused, an hour at most.
    The button shows how long it has run and a level bar shows that sound is arriving.
 2. Close the settings. The piano icon at the top left has a pulsing red outline while it
    records. In full screen the full-screen button has it.
-3. Press **Stop recording** in the same place.
+3. Press **Stop recording** in the same place. Anyone can stop it.
 
 It keeps going with the screen off, the page reloaded or another app in front. It stops by itself
 after six hours, when the tablet has under 500 MB free, or when the microphone is lost and five
@@ -62,6 +66,10 @@ page uses `window.dayside.piano.recorder('status' | 'start' | 'stop')`.
 
 ## When something is wrong
 
+- **"This lock is not on" after the parent code:** the household has its own
+  `state-gates/config.yml` without the recorder. Copy `parent-unlock.recorder`,
+  `parent.recorder-unlocked` and `piano.parent-recorder` from the installed policy and raise
+  `policy_revision`.
 - **No button in the settings:** the tablet's app has no `audio-recorder`. Add it to the device
   file's capabilities and install.
 - **Log lines** from the app: `recorder.started`, `recorder.ended` (with `reason` and `loudest`; a

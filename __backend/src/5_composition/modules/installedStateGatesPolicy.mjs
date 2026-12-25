@@ -18,7 +18,7 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
   // types/gates/entitlements never exist at runtime. See
   // tests/isolated/composition/installedStateGatesPolicy.test.mjs for the
   // regression test covering this exact failure mode.
-  policy_revision: 15,
+  policy_revision: 16,
   publishers: {
     'household-presence': {description:'Trusted household approval-mode evidence'},
     supervision: { description: 'Durable parent intervention authority' },
@@ -81,6 +81,16 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
     // Karaoke without the everyone-finished-schoolwork gate: a parent's own
     // profile, by code or phone (the escape hatch for a holiday or a stuck count).
     'parent-unlock.karaoke': {
+      schema_version: 1,
+      value: { type: 'boolean' },
+      subject_kinds: ['learner'],
+      period_kinds: ['interval'],
+      accepted_publishers: ['parent-code', 'parent-phone'],
+      visibility: 'subscriber',
+    },
+    // Starting a recording of the room, whoever is selected. Asked for by itself:
+    // a yes to this opens nothing else.
+    'parent-unlock.recorder': {
       schema_version: 1,
       value: { type: 'boolean' },
       subject_kinds: ['learner'],
@@ -219,6 +229,22 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
         CLAIM_STALE: 'The karaoke unlock ran out. Enter the parent code again.',
       },
     },
+    'parent.recorder-unlocked': {
+      schema_version: 1,
+      subject_kinds: ['learner'],
+      period_kinds: ['interval'],
+      expression: {
+        any: [
+          { claim: { type: 'parent-unlock.recorder', publisher: 'parent-code', subject: '$subject', period: '$period' } },
+          { claim: { type: 'parent-unlock.recorder', publisher: 'parent-phone', subject: '$subject', period: '$period' } },
+        ],
+      },
+      reason_labels: {
+        CLAIM_FALSE: 'Only a parent can start a recording.',
+        CLAIM_MISSING: 'Only a parent can start a recording.',
+        CLAIM_STALE: 'The recording permission ran out. Ask a parent again.',
+      },
+    },
     'parent.curfew-lifted': {
       schema_version: 1,
       subject_kinds: ['learner'],
@@ -286,6 +312,7 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
     'piano.parent-games': { gate: 'parent.games-unlocked', failure_posture: 'fail_closed' },
     'piano.curfew-lift': { gate: 'parent.curfew-lifted', failure_posture: 'fail_closed' },
     'piano.parent-karaoke': { gate: 'parent.karaoke-unlocked', failure_posture: 'fail_closed' },
+    'piano.parent-recorder': { gate: 'parent.recorder-unlocked', failure_posture: 'fail_closed' },
   },
 });
 

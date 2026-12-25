@@ -67,6 +67,10 @@ the TVs, tablets and computers under Devices, without phones and speakers.
 | Swap the hardware | **Change**, then **Pair a replacement**. The old one stops working. |
 | Stop it | **Remove**. It stops at once and can be paired again. |
 
+Select **Paired** to see how and when a screen was paired, where its private key is, its
+last sign-in since the server started, and a button to unpair it. A screen paired before the
+server recorded this says so. While enforcement is off, an unpaired screen keeps working.
+
 Clearing the browser's site data also removes the pairing. Pair the screen again.
 
 Someone can sign in on a paired screen. Until they sign out, the page is theirs: it opens
