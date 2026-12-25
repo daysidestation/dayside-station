@@ -138,7 +138,7 @@ function mountSchool() { return render(<SchoolApp mode="open" clear={exitSchool}
 async function openQuiz(title) {
   fireEvent.click(await screen.findByRole('button', { name: /^practice/i }));
   const card = (await screen.findByRole('heading', { name: title })).closest('.school-browse__card');
-  fireEvent.click(within(card).getByRole('button', { name: 'Quiz' }));
+  fireEvent.click(within(card).getByRole('button', { name: 'Take quiz' }));
   return screen.findByRole('textbox');
 }
 function spaceBurst(target, count = 80) {
@@ -173,7 +173,7 @@ async function printScience({ lost = false } = {}) {
   fireEvent.click(await screen.findByRole('button', { name: /^print/i }));
   dropPrintResponse = lost;
   fireEvent.click(await screen.findByRole('button', { name: /Science sheet/ }));
-  await screen.findByText(lost ? 'Print failed — try again.' : /Printing “Science sheet”/);
+  await screen.findByText(lost ? 'Couldn’t send the print request.' : 'Sent. Check the kitchen printer.');
   await goHome();
 }
 async function scienceAnswer({ lost = false } = {}) {
