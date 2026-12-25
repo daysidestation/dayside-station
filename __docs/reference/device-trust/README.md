@@ -12,6 +12,9 @@ Code: `__capabilities/device-trust/server/` (domain, application, adapters, api,
 (`__capabilities/biometric/android/biometric/`) with core's
 `ProofStatement` and `spi/IdentityConfirmation`.
 
+Authorizing a computer over ADB and pairing a kiosk's control credentials are separate from
+device keys: see [Pairing a device over ADB](adb-pairing.md).
+
 ## The model
 
 | Thing | What it is |
