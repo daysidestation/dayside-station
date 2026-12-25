@@ -97,7 +97,7 @@ device is built; a build test fails a start URL that is not https.
 | `webview.debugging` | false | Remote WebView inspection |
 | `webview.launchOnBoot` | false | Start the kiosk Activity when the payload starts and none exists: at boot, after a payload update, and when the process is restarted. On the Shield it is a coexistence switch, true since its cutover |
 | `recovery.reloadOnPageFailureSec` | 30 | First retry of a failed page; doubles up to `recovery.maxRetrySec` (300). 0 disables page retries; a renderer that keeps dying is slowed down all the same |
-| `recovery.reloadOnNetworkReturn` | true | Load again when the network returns: a failed page, or one that began loading with no network and has shown nothing (a restart, before Wi-Fi is up). A page that is showing is left alone |
+| `recovery.reloadOnNetworkReturn` | true | Load again when the network returns: a failed page, or one that began loading with no network and has shown nothing (a restart, before Wi-Fi is up). A page that is showing is left alone. A page opened from its offline cache counts as loaded; if a part of it could not be downloaded, the page itself waits for the server and reloads |
 | `recovery.rendererUnresponsiveSec` | 30 | End a renderer unresponsive this long; 0 disables |
 
 Origin, bridge, navigation, mixed-content and debugging settings are read when the
