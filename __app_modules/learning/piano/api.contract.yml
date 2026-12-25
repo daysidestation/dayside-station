@@ -16,6 +16,8 @@ permissions:
 - {"id": "piano.pool.write", "serviceId": "piano", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "piano.read", "serviceId": "piano", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "piano.repair.write", "serviceId": "piano", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "piano.room-recording.write", "serviceId": "piano", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
+- {"id": "piano.room-recording.read", "serviceId": "piano", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "piano.roster-progress.read", "serviceId": "piano", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 - {"id": "piano.shared.read", "serviceId": "piano", "resourceType": "router", "scope": "household", "defaultRoles": [admin, owner], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": null, "relationship": null}
 - {"id": "piano.station-activity.write", "serviceId": "piano", "resourceType": "app", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["device"], "surfaces": ["kiosk", "room", "service"], "proof": ["device"], "authority": null, "relationship": null}
@@ -1886,3 +1888,110 @@ operationGroups:
   methods: [PUT]
   paths: &paths98
   - {"path": "/api/v1/piano/users/:userId/progress/:collection/:drillId", "id": "piano.piano.users.userId.progress.collection.drillId"}
+- defaults: &route99
+    surfaceId: http.piano
+    channel: http
+    variant: ""
+    action: piano.room-recording.read
+    access: protected
+    registeredDispatch: {"owner": "piano", "kind": "data", "projectionId": "piano.room-recording.read.response"}
+    http: &http99
+      description: "List room recordings, newest first."
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"recordings": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "title": {"type": ["string", "null"]}, "startedAt": {"type": ["number", "null"]}, "durationMs": {"type": ["number", "null"]}, "reason": {"type": ["string", "null"]}, "state": {"type": "string", "enum": ["receiving", "saving", "failed", "ready"]}}, "required": ["id", "title", "startedAt", "durationMs", "reason", "state"]}}}, "required": ["recordings"]}, "examples": {"sample": {"value": {"recordings": [{"id": "20260102-190000-ab12", "title": "Winter recital", "startedAt": 1767409200000, "durationMs": 3600000, "reason": "stopped", "state": "ready"}]}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "503": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Room recordings are not set up"}}}}}}}
+      parameters: []
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths: &paths99
+  - {"path": "/api/v1/piano/room-recordings", "id": "piano.piano.room.recordings"}
+- defaults:
+    <<: *route99
+    http:
+      <<: *http99
+      responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths99
+- defaults: &route100
+    surfaceId: http.piano
+    channel: http
+    variant: ""
+    action: piano.room-recording.read
+    access: protected
+    registeredDispatch: {"owner": "piano", "kind": "data", "projectionId": "piano.room-recording.read.response"}
+    http: &http100
+      description: "Play a room recording, whole or by byte range."
+      responses: {"200": {"description": "The recording", "content": {"audio/mp4": {"schema": {"type": "string", "contentMediaType": "audio/mp4"}}}}, "206": {"description": "The requested byte range", "content": {"audio/mp4": {"schema": {"type": "string", "contentMediaType": "audio/mp4"}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid recording id"}}}}}}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Recording not found"}}}}}}, "503": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Room recordings are not set up"}}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^\\d{8}-\\d{6}-[a-z0-9]{4}$"}, "example": "20260102-190000-ab12"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths: &paths100
+  - {"path": "/api/v1/piano/room-recordings/:id/audio", "id": "piano.piano.room.recordings.id.audio"}
+- defaults:
+    <<: *route100
+    http:
+      <<: *http100
+      responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}}
+  methods: [HEAD]
+  paths: *paths100
+- defaults: &route101
+    surfaceId: http.piano
+    channel: http
+    variant: ""
+    action: piano.control
+    access: protected
+    registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.control"}
+    http: &http101
+      description: "Store one piece of a room recording. The same piece may be sent again."
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Empty audio body"}}}}}}, "422": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "The piece arrived damaged"}}}}}}, "503": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Room recordings are not set up"}}}}}}}
+      requestBody: {"required": true, "content": {"audio/aac": {"schema": {"type": "string", "contentEncoding": "base64", "contentMediaType": "audio/aac", "minLength": 1}, "examples": {"sample": {"value": "//FQQBOf/A=="}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^\\d{8}-\\d{6}-[a-z0-9]{4}$"}, "example": "20260102-190000-ab12"}, {"name": "number", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^\\d{1,5}$"}, "example": "0"}, {"name": "X-Dayside-Sha256", "in": "header", "required": true, "schema": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "example": "0000000000000000000000000000000000000000000000000000000000000000"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths: &paths101
+  - {"path": "/api/v1/piano/room-recordings/:id/pieces/:number", "id": "piano.piano.room.recordings.id.pieces.number"}
+- defaults: &route102
+    surfaceId: http.piano
+    channel: http
+    variant: ""
+    action: piano.control
+    access: protected
+    registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.control"}
+    http: &http102
+      description: "Say that every piece was sent. The recording is joined afterwards."
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}, "examples": {"sample": {"value": {"ok": true}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "startedAt, endedAt, pieces, durationMs and reason are required"}}}}}}, "409": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "missing": {"type": "array", "items": {"type": "number"}}}, "required": ["error", "missing"]}, "examples": {"sample": {"value": {"error": "Pieces are missing", "missing": [3]}}}}}}, "503": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Room recordings are not set up"}}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"startedAt": {"type": "number"}, "endedAt": {"type": "number"}, "pieces": {"type": "number"}, "durationMs": {"type": "number"}, "reason": {"type": "string", "enum": ["stopped", "time_limit", "storage_low", "microphone_lost", "interrupted"]}}, "required": ["startedAt", "endedAt", "pieces", "durationMs", "reason"]}, "examples": {"sample": {"value": {"startedAt": 1767409200000, "endedAt": 1767412800000, "pieces": 60, "durationMs": 3600000, "reason": "stopped"}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^\\d{8}-\\d{6}-[a-z0-9]{4}$"}, "example": "20260102-190000-ab12"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths: &paths102
+  - {"path": "/api/v1/piano/room-recordings/:id/finish", "id": "piano.piano.room.recordings.id.finish"}
+- defaults: &route103
+    surfaceId: http.piano
+    channel: http
+    variant: ""
+    action: piano.control
+    access: protected
+    registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.control"}
+    http: &http103
+      description: "Name a room recording."
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "id": {"type": "string"}, "title": {"type": "string"}}, "required": ["ok", "id", "title"]}, "examples": {"sample": {"value": {"ok": true, "id": "20260102-190000-ab12", "title": "Winter recital"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "A title of 1 to 120 characters is required"}}}}}}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Recording not found"}}}}}}, "503": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Room recordings are not set up"}}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string", "minLength": 1}}, "required": ["title"]}, "examples": {"sample": {"value": {"title": "Winter recital"}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^\\d{8}-\\d{6}-[a-z0-9]{4}$"}, "example": "20260102-190000-ab12"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [PATCH]
+  paths: &paths103
+  - {"path": "/api/v1/piano/room-recordings/:id", "id": "piano.piano.room.recordings.id"}
+- defaults: &route104
+    surfaceId: http.piano
+    channel: http
+    variant: ""
+    action: piano.room-recording.write
+    access: protected
+    registeredDispatch: {"owner": "piano", "kind": "command", "effectTarget": "piano.room-recording.write"}
+    http: &http104
+      description: "Delete a room recording. A signed-in parent only."
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"type": "boolean"}, "id": {"type": "string"}}, "required": ["ok", "id"]}, "examples": {"sample": {"value": {"ok": true, "id": "20260102-190000-ab12"}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "400": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Invalid recording id"}}}}}}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Recording not found"}}}}}}, "503": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Room recordings are not set up"}}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^\\d{8}-\\d{6}-[a-z0-9]{4}$"}, "example": "20260102-190000-ab12"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [DELETE]
+  paths: &paths104
+  - {"path": "/api/v1/piano/room-recordings/:id", "id": "piano.piano.room.recordings.id"}

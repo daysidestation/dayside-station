@@ -23,6 +23,7 @@ import { validateApiDocument, validateApiPayload } from '#composition/access/ope
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
 import { createAdminSheetMusicRouter } from '../../../__app_modules/learning/piano/server/api/admin/sheetMusic.mjs';
+import { RoomRecordings } from '../../../__app_modules/learning/piano/server/application/RoomRecordings.mjs';
 import { createPianoRouter } from '../../../__app_modules/learning/piano/server/api/piano.mjs';
 import { createPianoGamesRouter } from '../../../__app_modules/learning/piano/server/api/pianoGames.mjs';
 import * as producerRecords from '../../../__app_modules/learning/piano/server/application/producerRecords.mjs';
@@ -43,6 +44,7 @@ export async function pianoChessFixture() {
     ageClass: 'adult', roles: ['member'], active: true };
   const directory = new MembershipDirectory({ memberships: { read: () => ({ members: [member] }) } });
   const actions = ['piano.personal.read', 'piano.personal.write', 'piano.author.write', 'piano.pool.read', 'piano.pool.write',
+    'piano.room-recording.read', 'piano.room-recording.write',
     'admin.sheet-music.read', 'admin.sheet-music.write', 'piano.control', 'piano.repair.write', 'piano.assessment.write', 'piano.read', 'piano-games.read', 'piano-games.write', 'piano-games.participant.read'];
   const grants = actions.map(action => ({
     id: action, action, effect: 'allow',
@@ -57,6 +59,11 @@ export async function pianoChessFixture() {
     }) };
   const logger = { info() {}, warn() {}, error() {} };
   const preferences = new Map();
+  const removedRecordings = [];
+  const roomRecordings = new RoomRecordings({ logger: { info() {}, error() {} }, store: {
+    isMade: async () => true, made: async () => [{ id: '20260102-190000-ab12', title: 'Recital', startedAt: 1, durationMs: 2, reason: 'stopped' }],
+    incoming: async () => [], rename: () => {}, remove: async (id) => { removedRecordings.push(id); },
+  } });
   const attempts = [];
   const pianoAttemptStore = {
     save: (user, record) => {
@@ -147,7 +154,7 @@ export async function pianoChessFixture() {
       app.use(express.json(), (req, _res, next) => {
         req.householdId = 'home';
         if (req.get('Authorization') === 'Bearer account-fixture') {
-          req.user = { sub: member.personId, hid: 'home' };
+          req.user = { sub: member.personId, hid: 'home', roles: member.roles };
           req.authIdentity = { householdId: 'home', membership: member, actor: { kind: 'account', id: 'account' },
             session: { id: 'session' }, evidence: [{ kind: 'session', ref: 'session', expiresAt: 100 }] };
         }
@@ -162,7 +169,7 @@ export async function pianoChessFixture() {
       });
       chess.use('/live', createLiveChessRouter({ liveChess, logger }));
       app.use('/api/v1/admin/sheet-music', createAdminSheetMusicRouter({ logger, service: sheetMusic }));
-      app.use(pianoPrefix, createPianoRouter({ pianoContainer: { studioDatastore, composerSongStore: {} },
+      app.use(pianoPrefix, createPianoRouter({ roomRecordings, pianoContainer: { studioDatastore, composerSongStore: {} },
         producerRecords, idFactory: () => 'loop-1', logger, pianoLearnCoachService: coach, pianoAttemptStore,
         pianoSpeakerRepair: { start: device => { repairCalls.push(device); return { ok: true, episode: { phase: 'recovering' } }; },
           state: () => ({ ok: true, phase: 'recovering' }) } }));
@@ -172,7 +179,7 @@ export async function pianoChessFixture() {
   const observations = inventory({ mounted: capture.mounted, registrations: catalog.inventory() });
   expect(observations.issues).toEqual([]);
   const rows = observations.rows.filter(row => [pianoOwner, chessOwner].includes(row.sourceOwner));
-  expect(rows.filter(row => row.sourceOwner === pianoOwner)).toHaveLength(147);
+  expect(rows.filter(row => row.sourceOwner === pianoOwner)).toHaveLength(155);
   expect(rows.filter(row => row.sourceOwner === chessOwner)).toHaveLength(24);
   expect(rows.every(row => row.mountedBinding && row.observed)).toBe(true);
   const compiled = compileContracts({ catalog, manifests: loadContractManifests([pianoOwner, chessOwner]), rows: observations.rows });
@@ -195,5 +202,5 @@ export async function pianoChessFixture() {
     expect(validateApiPayload(schema, false, document)).not.toEqual([]);
   };
   return { call: request(capture.result), auth: req => req.set({ Authorization: 'Bearer account-fixture', Host: 'browser.example', Origin: 'https://browser.example', 'X-Forwarded-Proto': 'https' }),
-    member, session, config, nativeConfig, preferences, records, attempts, liveChess, repairCalls, compiled, validate, coachFixture, station, seats, origin, db, scoreId, learnFiles, dialogueMode, archives, gameRecords, slots, nativeSlots };
+    member, session, config, nativeConfig, preferences, records, attempts, liveChess, repairCalls, compiled, validate, coachFixture, station, seats, origin, db, scoreId, learnFiles, dialogueMode, archives, gameRecords, slots, nativeSlots, removedRecordings };
 }

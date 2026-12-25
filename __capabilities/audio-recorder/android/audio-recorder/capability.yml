@@ -1,0 +1,11 @@
+# Long recordings of the room (a concert, a recital) from the device's microphone. It runs
+# in the app, so the page may close, reload or show something else, and the screen may be
+# off. Audio goes to disk as it is made, in one-minute pieces of one unbroken AAC stream; each
+# piece is uploaded and deleted here once the station has it. The page starts, stops and
+# shows it (window.dayside.piano.recorder). Started by a person only.
+# Android 10 lets a running foreground service use the microphone. A device on Android 11 or
+# later also needs foregroundServiceTypes: [microphone] in its device file.
+entry: dev.daysidestation.dayside.cap.audiorecorder.AudioRecorderCapability
+permissions:
+  - android.permission.RECORD_AUDIO
+  - android.permission.WAKE_LOCK

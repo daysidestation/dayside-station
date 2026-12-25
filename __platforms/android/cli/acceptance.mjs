@@ -91,6 +91,7 @@ export const CAPABILITY_ROUTES = {
   'bluetooth-controls': ['GET /bluetooth'],
   'audio-guard': ['GET /speaker', 'POST /audio-guard/bootstrap', 'POST /audio-guard/override', 'POST /audio-guard/volume-check',
     'POST /speaker', 'POST /speaker/bt-cycle', 'POST /speaker/reconnect'],
+  'audio-recorder': ['GET /recorder', 'POST /recorder/start', 'POST /recorder/stop'],
   'mic-bridge': ['GET /mic/status', 'POST /mic/restart'],
   'lease-gate': ['GET /lease'],
 };
@@ -484,6 +485,11 @@ export function buildChecks(deviceFile, opts = {}) {
     if (!switchActive(status, 'speaker.enabled')) return pass('speaker.enabled is not active (coexistence)');
     return r.json.speaker?.connected === true ? pass(`connected, guard ${short(r.json.guard?.state ?? r.json.guard?.reason ?? '')}`) : fail(`speaker ${short(r.json.speaker)}`);
   }, has('audio-guard'));
+  add('recorder.status', 'GET /recorder answers', async ({ api }) => {
+    const r = await api.control('GET', '/recorder');
+    if (!ok(r)) return fail(`/recorder ${why(r)}`);
+    return r.json.sendError ? fail(`${r.json.waiting} pieces waiting: ${short(r.json.sendError)}`) : pass(r.json.recording ? 'recording' : 'idle');
+  }, has('audio-recorder'));
   add('bluetooth.status', 'GET /bluetooth answers', async ({ api }) => {
     const r = await api.control('GET', '/bluetooth');
     return ok(r) ? pass(short(r.json.mode ?? r.json.devices?.length ?? 'answered')) : fail(`/bluetooth ${why(r)}`);

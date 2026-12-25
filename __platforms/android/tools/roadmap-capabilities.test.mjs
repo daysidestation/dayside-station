@@ -19,9 +19,9 @@ const KIOSK = ['webview-host', 'debug-tools', 'accessibility', 'device-owner', '
 const ROADMAP = {
   // Phase 4: kiosk set plus volume keys, the USB keyboard and presence.
   portal: [...KIOSK, 'volume-keys', 'hid-input', 'presence'],
-  // Phase 5: MIDI and the synth, the audio guard, Bluetooth roles (the pairing dialog exemption
+  // Phase 5: MIDI and the synth, the audio guard, the room recorder, Bluetooth roles (the pairing dialog exemption
   // lives in lockdown), and debug-tools for the fps comparison.
-  piano: [...KIOSK, 'synth', 'midi-bridge', 'bluetooth-controls', 'audio-guard'],
+  piano: [...KIOSK, 'synth', 'midi-bridge', 'bluetooth-controls', 'audio-guard', 'audio-recorder'],
   // Phase 6: the microphone, the app launcher for RetroArch, the lease gate, Bluetooth gamepads.
   // Remote keys reach the page as ordinary keydown through webview-host.
   shield: [...KIOSK, 'bluetooth-controls', 'mic-bridge', 'lease-gate', 'files'],

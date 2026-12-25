@@ -25,6 +25,9 @@ import { JudgeNoteBurst } from './application/JudgeNoteBurst.mjs';
 import { JudgeLearnMood } from './application/JudgeLearnMood.mjs';
 import { NodeAsyncScheduler } from '#adapters/scheduling/NodeAsyncScheduler.mjs';
 import { createSheetMusicAdminService, createSheetMusicScoreSha } from './composition/sheetMusicAdmin.mjs';
+import { FsRoomRecordingStore } from './adapters/FsRoomRecordingStore.mjs';
+import { RoomRecordings } from './application/RoomRecordings.mjs';
+import { NodeCommandRunner } from '#adapters/process/NodeCommandRunner.mjs';
 import { getPianoBridgeSupervisor } from './composition/bridge-supervisor.mjs';
 
 /** Installed Piano assembly; callers supply cross-product contracts explicitly. */
@@ -231,7 +234,16 @@ export async function createPianoModule({configService, userService, rootLogger,
     scheduler: new NodeAsyncScheduler(),
     logger: rootLogger.child({ module: 'piano-lesson-legit' }),
   }) : null;
+  // Hours of sound: on the media drive, never in the synced data folder.
+  const mediaDir = configService.getMediaDir?.();
+  const roomRecordingsLogger = rootLogger.child({ module: 'piano-room-recordings' });
+  const roomRecordings = mediaDir ? new RoomRecordings({
+    store: new FsRoomRecordingStore({ dir: join(mediaDir, 'recordings', 'piano-room'), run: new NodeCommandRunner().run }),
+    logger: roomRecordingsLogger,
+  }) : null;
+  roomRecordings?.resume().catch((error) => roomRecordingsLogger.error?.('piano.room-recording.resume-failed', { error: error.message }));
   const router = createPianoRouter({
+    roomRecordings,
     displayConfig: id => pianoConfigProjection.display(id),
     pianoContainer,
     // LATE-BOUND on purpose. `schoolLearnerDirectory` is constructed a little

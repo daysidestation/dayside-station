@@ -265,6 +265,10 @@ export function policyForHttp(method, path) {
     return policy(family, kind, { action: 'location.places', ...(read && { credential: room, delegated: true }) });
   }
   if (family === 'piano') {
+    // What the microphone heard is the household's own. Deleting it is a parent's call.
+    if (group === 'room-recordings' && (read || method === 'DELETE')) {
+      return policy(family, kind, { action: 'piano.room-recording', authority: read ? null : 'admin' });
+    }
     if (read && (path === '/api/v1/piano/users' || path === '/api/v1/piano/compositions/shared')) {
       return policy(family, kind, { action: 'piano.shared' });
     }

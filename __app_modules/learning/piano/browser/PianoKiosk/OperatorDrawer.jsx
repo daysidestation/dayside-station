@@ -15,6 +15,7 @@ import PatchFinder from './PatchFinder.jsx';
 import TransportSheet from './transport/TransportSheet.jsx';
 import TransportButton from './transport/TransportButton.jsx';
 import SettingsTile from './SettingsTile.jsx';
+import RoomRecorderControl from './RoomRecorderControl.jsx';
 import FeedbackOverlay from '../../../../../frontend/src/modules/Feedback/FeedbackOverlay.jsx';
 import './SettingsSheets.scss';
 
@@ -170,6 +171,7 @@ export default function OperatorDrawer({ open, onClose }) {
           </div>
           <p className="piano-settings__advice">{doctor?.advice || (ready && (!doctor?.verdict || doctor.verdict === 'ok' || doctor.verdict === 'checking') ? 'Keys, sound and bridge are all connected.' : 'Not working? Open Piano & speaker to check and fix it.')}</p>
         </section>
+        <RoomRecorderControl open={open} />
         <SettingsTile layout="row" icon="feedback" label="Record feedback" hint="Tell us what went wrong" className="piano-settings__feedback" onPress={() => setFeedbackOpen(true)} />
       </div>
 

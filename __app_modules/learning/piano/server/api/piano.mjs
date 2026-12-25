@@ -6,6 +6,7 @@ import { countInstances, expandSeed, instanceId, instanceIds, materializeById, s
 import { validateAssessment } from "../../portable/music/assessmentRecord.mjs";
 import { buildExerciseCatalog } from "../../portable/music/exerciseCatalog.mjs";
 import { approvedSegments, hasLearnOwnerConflict, normalizeLearnFile } from "../../portable/music/sheetMusicLearnFile.mjs";
+import { createRoomRecordingsRouter } from './roomRecordings.mjs';
 
 const ATTEMPT_WRITER_ROLES = new Set(['sysadmin', 'parent', 'kiosk', 'piano-instructor', 'gaming-host']);
 const GUEST_ATTEMPT_SURFACES = new Set(['piano-challenge']);
@@ -110,6 +111,8 @@ function attemptPolicyErrors(userId, body) {
  *   Key-mash notice (the kiosk's `mashing:` config action `notify`):
  *   POST   /mash-notify {learner, learnerName?, kind, keys, rate, burst, screen}  → {ok, sent} | 400 | 503 when no notifier is wired
  *
+ *   Room recordings (long recordings by the tablet app): /room-recordings, see roomRecordings.mjs
+ *
  *   Game-time budget (server is the source of truth; unwired service fails open):
  *   GET    /users/:userId/game-budget                          → live balance ({enabled:false} if unwired/off)
  *   POST   /users/:userId/game-budget/session                  → open/adopt a session ({sessionId,cumulativeSeconds,...})
@@ -117,7 +120,7 @@ function attemptPolicyErrors(userId, body) {
  *   POST   /users/:userId/game-budget/session/:sessionId/close  → seal a session ({ok:true})
  *   POST   /users/:userId/game-budget/credits                   → idempotently mint earned time for a passed assessment
  */
-export function createPianoRouter({ pianoContainer, displayConfig = null, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, pianoSpeakerRepair = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, sendMashNotice = null, logger = console }) {
+export function createPianoRouter({ pianoContainer, displayConfig = null, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, pianoSpeakerRepair = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, sendMashNotice = null, roomRecordings = null, logger = console }) {
   if (!pianoContainer) throw new Error('createPianoRouter: pianoContainer required');
   if (typeof idFactory !== 'function') throw new Error('createPianoRouter: idFactory required');
   if (!producerRecords) throw new Error('createPianoRouter: producerRecords required');
@@ -1367,6 +1370,8 @@ export function createPianoRouter({ pianoContainer, displayConfig = null, school
   // The kiosk's `notify` action. The kiosk rate-limits by cooldownMinutes; this
   // route only shapes the message and hands it to the household notifier (the
   // same NotificationService path every other kiosk alert uses).
+  router.use('/room-recordings', createRoomRecordingsRouter({ roomRecordings }));
+
   router.post('/mash-notify', asyncHandler(async (req, res) => {
     if (typeof sendMashNotice !== 'function') return res.status(503).json({ error: 'Notifier not configured' });
     const b = req.body ?? {};

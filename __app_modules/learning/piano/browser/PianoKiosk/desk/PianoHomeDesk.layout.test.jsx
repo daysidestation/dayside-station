@@ -73,7 +73,7 @@ beforeAll(async () => {
   const esbuild = require('esbuild');
   const bundle = await esbuild.build({
     stdin: { contents: `import{createRoot}from'react-dom/client';import PianoHomeDesk from './PianoHomeDesk.jsx';window.__root=createRoot(document.getElementById('root'));window.__root.render(<PianoHomeDesk onOpenPassage={(...a)=>(window.__opened??=[]).push(a)} onOpenCourse={(...a)=>(window.__opened??=[]).push(a)} disabled={window.__disabled} />);`, resolveDir: HERE, loader: 'jsx' },
-    bundle: true, write: false, format: 'iife', jsx: 'automatic', loader: { '.js': 'jsx', '.jsx': 'jsx' },
+    bundle: true, write: false, format: 'iife', nodePaths: [path.resolve(HERE, '../../../../../../frontend/node_modules')], jsx: 'automatic', loader: { '.js': 'jsx', '.jsx': 'jsx' },
     define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{"MODE":"production","DEV":false,"PROD":true}' }, logLevel: 'silent',
     plugins: [{ name: 'io-only', setup(build) {
       build.onResolve({ filter: /\.(scss|css)$/ }, (args) => { const file = args.path.startsWith('.') ? path.resolve(args.resolveDir, args.path) : require.resolve(args.path); sheets.add(file); return { path: file, namespace: 'sheet' }; });

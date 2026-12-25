@@ -18,4 +18,6 @@ public final class PianoKioskTools {
     }
     /** The speaker link's state ({@code GET /speaker}'s speaker object), or null when there is none. */
     public interface Speaker { JSONObject status(); }
+    /** Long recordings of the room: "status", "start" or "stop", each answered with the state after it. */
+    public interface Recorder { JSONObject request(String action) throws org.json.JSONException; }
 }

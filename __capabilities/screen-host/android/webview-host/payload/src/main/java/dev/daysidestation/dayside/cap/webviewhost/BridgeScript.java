@@ -66,6 +66,8 @@ final class BridgeScript {
                 + "loopback:function(){return tool('pianoLoopback');},"
                 + "probe:function(){current();return c('pianoProbe')==='true';},"
                 + "speaker:function(){return tool('pianoSpeaker');},"
+                // Long recordings of the room: 'status', 'start' or 'stop'.
+                + "recorder:function(action){return tool('pianoRecorder',String(action));},"
                 // The piano doctor: its latest verdict, a check or a fix on request (both answer at
                 // once; doctor() shows the outcome), and the maintenance panel's log lines.
                 + "doctor:function(){var r=c('pianoDoctor');return r?JSON.parse(r):null;},"

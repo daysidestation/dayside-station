@@ -27,7 +27,7 @@ The kiosk builds:
 
 | Device | Capabilities |
 |---|---|
-| `piano` | `webview-host`, `debug-tools`, `accessibility`, `device-owner`, `lockdown`, `screen-power`, `volume`, `app-launcher`, `synth`, `midi-bridge`, `bluetooth-controls` (roles), `audio-guard` |
+| `piano` | `webview-host`, `debug-tools`, `accessibility`, `device-owner`, `lockdown`, `screen-power`, `volume`, `app-launcher`, `synth`, `midi-bridge`, `bluetooth-controls` (roles), `audio-guard`, `audio-recorder` |
 | `portal` | `webview-host`, `debug-tools`, `accessibility`, `device-owner`, `lockdown`, `screen-power`, `volume`, `app-launcher`, `volume-keys`, `hid-input`, `presence` |
 | `shield` | `webview-host`, `debug-tools`, `accessibility`, `device-owner`, `lockdown`, `screen-power`, `volume`, `app-launcher`, `bluetooth-controls` (gamepad), `mic-bridge`, `lease-gate` |
 
@@ -753,6 +753,7 @@ build of that device and names the placeholder, never a value.
 | `synth` | piano | Native sampler | none |
 | `midi-bridge` | piano | BLE-MIDI link to the instrument | `midi.*` |
 | `audio-guard` | piano | Keeps sound on the configured Bluetooth speaker | `speaker.mac`, `speaker.name`, `speaker.enabled` |
+| `audio-recorder` | piano | Long recordings of the room, in the background, sent to the station as they are made ([Room recordings](../piano/room-recordings.md)) | none |
 | `bluetooth-controls` | piano, shield | Bluetooth panel for the page | `bluetooth.mode`, `bluetooth.systemPairingDialog` |
 | `volume-keys` | portal | Volume keys as page input | `keys.*` |
 | `hid-input` | portal | USB keyboards as page input, Bluetooth keyboard diagnostics | none (the USB allowlist is stored on the device) |

@@ -182,3 +182,22 @@ it('documents the mounted game and required-query variants', async () => {
     }
   }
 }, 90000);
+
+it('lets a member play and name room recordings, and only an administrator delete one', async () => {
+  const { call, auth, member, validate, removedRecordings } = await pianoChessFixture();
+  const rooms = pianoPrefix + '/room-recordings';
+  const one = rooms + '/20260102-190000-ab12';
+  await call.get(rooms).expect(401);
+  member.roles = ['member'];
+  await auth(call.delete(one)).expect(403);
+  expect(removedRecordings).toEqual([]);
+  member.roles = ['admin'];
+  const listed = await auth(call.get(rooms)).expect(200);
+  validate('get', rooms, undefined, listed);
+  const named = await auth(call.patch(one)).send({ title: 'Winter recital' }).expect(200);
+  validate('patch', rooms + '/{id}', { title: 'Winter recital' }, named);
+  const finish = { startedAt: 1, endedAt: 2, pieces: 1, durationMs: 1, reason: 'stopped' };
+  validate('post', rooms + '/{id}/finish', finish, await auth(call.post(one + '/finish')).send(finish).expect(200));
+  validate('delete', rooms + '/{id}', undefined, await auth(call.delete(one)).expect(200));
+  expect(removedRecordings).toEqual(['20260102-190000-ab12']);
+}, 90000);

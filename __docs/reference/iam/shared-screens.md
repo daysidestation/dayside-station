@@ -81,7 +81,7 @@ screen can also act there.
 | `home` | Weather, upcoming events, chores and reminders, the household roster | Runs configured scripts and the keypad |
 | `media` | What can be played, artwork, lyrics, saved text | Records plays |
 | `fitness` | Workouts, sessions, races, standings, the emergency lock | Runs and saves a workout, controls the fan and lights |
-| `piano` | Lessons, songs, games, each player's progress | Saves practice, recordings and games; asks a parent for more time |
+| `piano` | Lessons, songs, games, each player's progress | Saves practice, recordings and games; stores and names recordings of the room, but cannot delete one; asks a parent for more time |
 | `school` | Lessons, books, each learner's work and report | Does and saves school work, prints |
 | `emulator` | Console games, playing one without saving, the screen's controllers, what a tablet installs to play them | Loads and saves a player's progress, counts play time, runs the game's lights, pairs controllers |
 | `party-games` | Which party games there are | Picks teams and hosts a game, so it also shows the host's secrets |

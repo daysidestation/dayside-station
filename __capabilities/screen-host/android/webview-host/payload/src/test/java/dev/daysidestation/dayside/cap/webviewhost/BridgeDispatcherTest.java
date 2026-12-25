@@ -182,6 +182,19 @@ public class BridgeDispatcherTest {
         assertFalse("the speaker's address and name stay off the page", speaker.has("targetMac") || speaker.has("targetName"));
     }
 
+    @Test public void theRecorderToolTakesThreeActionsAndKeepsPathsOffThePage() throws Exception {
+        dev.daysidestation.dayside.core.ServiceRegistry services = new dev.daysidestation.dayside.core.ServiceRegistry();
+        assertEquals("no recorder, nothing", "", PianoToolCalls.call(services, "pianoRecorder", "status"));
+        services.provide(dev.daysidestation.dayside.core.spi.PianoKioskTools.Recorder.class, action ->
+                new org.json.JSONObject().put("ok", true).put("recording", action.equals("start")).put("sendError", "private"));
+        org.json.JSONObject started = new org.json.JSONObject(PianoToolCalls.call(services, "pianoRecorder", "start"));
+        assertTrue(started.getBoolean("recording"));
+        assertFalse(started.has("sendError"));
+        assertEquals("", PianoToolCalls.call(services, "pianoRecorder", "delete"));
+        assertTrue(PianoToolCalls.supports("pianoRecorder"));
+        assertTrue(BridgeScript.shim(KEY, "p1", "piano").contains("recorder:function(action)"));
+    }
+
     @Test public void portalShimOffersDistinctVolumeAndKeyboardSubscriptions() {
         String shim = BridgeScript.shim(KEY, "p1", "portal");
         assertTrue(shim.contains("subscribeVolume"));

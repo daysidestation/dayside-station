@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Icon from '../../../ui/icons/Icon.jsx';
+import RoomRecordings from './RoomRecordings.jsx';
 
 /** ms → M:SS for a take's length. */
 function mmss(ms) {
@@ -78,6 +79,7 @@ export default function StudioRecordings({
           </li>
         ))}
       </ul>
+      <RoomRecordings />
     </div>
   );
 }

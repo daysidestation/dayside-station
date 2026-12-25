@@ -26,7 +26,7 @@ capabilities:                                   # folder names under an owner's 
   - screen-power
   - volume
   - app-launcher
-  # An instrument tablet adds: synth (before midi-bridge), midi-bridge, bluetooth-controls, audio-guard
+  # An instrument tablet adds: synth (before midi-bridge), midi-bridge, bluetooth-controls, audio-guard, audio-recorder
 # What each button does, read at build time (see "The keys: block" in the Android README).
 # Optional; a file with it may not also set webview.backButton, homeButton, interceptKeys
 # or keyActions in defaults.

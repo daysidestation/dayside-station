@@ -166,6 +166,7 @@
   // vertical padding is the ~margin around it.
   &__home {
     flex: 0 0 auto;
+    border-radius: var(--r-sm);
     font-size: 2.5rem;
     line-height: 0;
     background: none;
@@ -978,6 +979,34 @@
   &__take-dur { color: var(--piano-muted); font-variant-numeric: tabular-nums; }
 
   &__confirm { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--piano-danger); }
+
+  // Long recordings of the room, under the takes.
+  &__room { margin-top: 2rem; .is-playing { flex-wrap: wrap; } }
+  &__room-player { flex: 1 0 100%; }
+  &__room-problem { margin: 0 0 0.5rem; color: var(--piano-danger); }
+  &__naming {
+    flex: 1 1 auto;
+    display: flex;
+    gap: 0.75rem;
+    input { flex: 1 1 auto; min-width: 0; padding: 0.5rem 0.9rem; font: inherit; color: inherit; background: var(--piano-surface); border: 1px solid var(--piano-border); border-radius: var(--r-sm); }
+  }
+}
+
+// The tablet is recording the room: the only sign of it outside the settings.
+.is-room-recording {
+  outline: 1px solid var(--piano-danger);
+  // Inside the button's own box: the header clips what hangs over its edge.
+  outline-offset: -1px;
+  animation: piano-room-recording 2s ease-in-out infinite;
+}
+
+@keyframes piano-room-recording {
+  0%, 100% { outline-color: var(--piano-danger); }
+  50% { outline-color: color-mix(in srgb, var(--piano-danger) 25%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-room-recording { animation: none; }
 }
 
 @keyframes piano-studio-rec-pulse {

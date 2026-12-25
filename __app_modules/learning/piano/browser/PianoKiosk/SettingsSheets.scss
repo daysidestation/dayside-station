@@ -176,6 +176,13 @@
     &.is-warn { background: var(--piano-warn, #e0a83a); }
     &.is-off { background: var(--piano-danger, #e05a4f); }
   }
+  // Long recording of the room: the tile, and the level while it runs.
+  &__recorder {
+    flex: none; display: flex; flex-direction: column; gap: 0.4rem;
+    .voice-capture-overlay__meter { height: 6px; width: 100%; max-width: none; margin: 0; border-radius: 3px; overflow: hidden; background: var(--set-line); }
+    .voice-capture-overlay__meter-fill { display: block; height: 100%; background: var(--set-go); transform-origin: left; transform: scaleX(0.02); }
+    .piano-tbtn__hint { font-variant-numeric: tabular-nums; }
+  }
   &__feedback { flex: none; .piano-tbtn { background: transparent; box-shadow: inset 0 0 0 1px var(--set-line); } }
 
   // Right column: quick checks, then tools.

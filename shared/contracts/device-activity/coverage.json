@@ -119,6 +119,7 @@
   {"owner": "android", "id": "android-auto", "source": "__capabilities/android-auto/android/android-auto/capability.yml", "reason": "Manifest declarations expose the existing media library. Native playback and the car menu report separately."},
   {"owner": "android", "id": "app-launcher", "source": "__capabilities/app-launcher/android/app-launcher/capability.yml", "reason": "Dispatches external intents. OS app discovery is excluded."},
   {"owner": "android", "id": "audio-guard", "source": "__capabilities/audio-guard/android/audio-guard/capability.yml", "reason": "Enforces Bluetooth routing policy. Speaker connectivity comes from the bridge probe."},
+  {"owner": "android", "id": "audio-recorder", "source": "__capabilities/audio-recorder/android/audio-recorder/capability.yml", "reason": "Records the room in the background, whatever the page shows. No rendered experience."},
   {"owner": "android", "id": "biometric", "source": "__capabilities/biometric/android/biometric/capability.yml", "reason": "Authentication and key management only. No biometric event is a device activity."},
   {"owner": "android", "id": "bluetooth-controls", "source": "__capabilities/bluetooth-controls/android/bluetooth-controls/capability.yml", "reason": "Bluetooth settings and device pairing commands only. No session owner."},
   {"owner": "android", "id": "bookmarks", "source": "__capabilities/bookmarks/android/bookmarks/capability.yml", "reason": "Named links open web pages. The destination route owns its running app."},

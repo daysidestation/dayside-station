@@ -57,6 +57,20 @@ describe('PianoChrome', () => {
     expect(screen.queryByRole('button', { name: /Settings/i })).toBeNull();
   });
 
+  it('outlines the piano icon while the tablet records the room, and the full-screen button in full screen', () => {
+    window.dayside = { deviceId: 'piano', piano: { recorder: () => ({ ok: true, recording: true }) } };
+    try {
+      const plain = renderChrome();
+      expect(screen.getByRole('button', { name: 'Home. Recording the room' }).className).toContain('is-room-recording');
+      plain.unmount();
+      const store = memoryStore();
+      store.setItem(FULLSCREEN_STORAGE_KEY, 'true');
+      render(<MemoryRouter><PianoFullscreenProvider storage={store}><PianoChrome /></PianoFullscreenProvider></MemoryRouter>);
+      expect(screen.queryByRole('button', { name: /Home/ })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Full screen' }).className).toContain('is-room-recording');
+    } finally { delete window.dayside; }
+  });
+
   it('opens Sound on tap and Piano maintenance on the 550ms hold contract', () => {
     renderChrome();
     const [onHold, options] = longPressSpy.mock.calls[0];

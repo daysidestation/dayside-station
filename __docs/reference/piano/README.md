@@ -12,7 +12,8 @@ the only input it needs.
 This document is the map of the whole stack — the runtime it lives in, the app that
 renders, the MIDI pipeline that feeds it, the sound path, the modes, and the backend it
 talks to. For the physical build and tablet provisioning see `ops:docs/reference/piano/kiosk-setup.md`;
-for the game engines see [piano-games.md](./piano-games.md).
+for the game engines see [piano-games.md](./piano-games.md); for sound recordings of the room
+see [room-recordings.md](./room-recordings.md).
 
 ---
 

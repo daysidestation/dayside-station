@@ -14,6 +14,7 @@ import { usePianoFullscreen } from './PianoFullscreenContext.jsx';
 import PianoFullscreenToggle from './PianoFullscreenToggle.jsx';
 import PianoExitButton from './PianoExitButton.jsx';
 import PianoLockButton from './PianoLockButton.jsx';
+import { useRoomRecording } from './roomRecorder.js';
 
 /**
  * PianoChrome — the kiosk header. Left: a breadcrumb trail `home › mode › …deeper
@@ -30,6 +31,9 @@ import PianoLockButton from './PianoLockButton.jsx';
  * screen hosts the toggle itself (a board game's rail foot), neither copy here
  * is drawn.
  *
+ * While the tablet records the room, the piano icon has a pulsing red outline; in full
+ * screen, where that icon is not drawn, PianoFullscreenToggle has it.
+ *
  * @param {string} [modeLabel] - current mode name (empty on home)
  * @param {string} [modeKey] - current mode route segment, for the mode crumb link
  */
@@ -43,6 +47,7 @@ export function PianoChrome({ modeLabel, modeKey }) {
   const [operatorOpen, setOperatorOpen] = useState(false);
   const chipPress = useLongPress(() => setOperatorOpen(true), { onTap: () => setSoundOpen(true) });
   const { fullscreen, hosted } = usePianoFullscreen();
+  const recording = useRoomRecording();
 
   // Assemble the trail: mode crumb (links to the mode index) + any deeper crumbs
   // published by the active route. The last crumb renders as the current page —
@@ -76,9 +81,9 @@ export function PianoChrome({ modeLabel, modeKey }) {
       <nav className="piano-chrome__crumbs" aria-label="Breadcrumb">
         <button
           type="button"
-          className="piano-chrome__home"
+          className={`piano-chrome__home${recording ? ' is-room-recording' : ''}`}
           onClick={() => navigate(basePath)}
-          aria-label="Home"
+          aria-label={recording ? 'Home. Recording the room' : 'Home'}
         >
           <Icon name="piano" />
         </button>
