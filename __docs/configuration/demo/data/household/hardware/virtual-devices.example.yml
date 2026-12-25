@@ -217,7 +217,9 @@ scenes:
         press: The reader takes the card
         then:
           - { at: 0, device: answer-card-reader, action: feed, values: { answers: one-wrong } }
-    ends: The study's screen says he passed with four of five, and his tablet shows a silver more.
+    ends: >-
+      His result comes out of the receipt printer: he passed with four of five. His circles on the
+      study's screen are all green, and his tablet shows a silver more.
 
   - id: olives-kitchen
     name: Olive's kitchen

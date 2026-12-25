@@ -139,6 +139,20 @@ Admin, Demo, Director lists **scenes** above the moments. Press **Set the scene*
 
 A page for somebody else's tablet can be opened there instead: its address is under the scene. The scenes are written in [virtual-devices.example.yml](data/household/hardware/virtual-devices.example.yml).
 
+### Rehearse before a shoot
+
+```bash
+DEMO_PASSWORD=… node tools/config/rehearse-demo.mjs --url https://demo.example.com
+```
+
+This plays every scene in a browser with the Director's own buttons, while [actors](../../../tools/config/rehearse-demo-actors.mjs) do what the steps tell people to do. It checks what each scene promises, then sets the scene again and checks that every number is as it was. It takes about half an hour. Everything people added to the demo is lost, as with any start.
+
+- It runs from a checkout with its packages installed (`npm ci`, `npx playwright install chromium`), and refuses any address that is not a demo. The password is that of `olive`.
+- `--scene olives-kitchen` plays one scene. `--out folder` says where the report goes; otherwise it is a new folder among the temporary files.
+- The folder holds `report.md`, `report.json` and a picture of every window at every step. The exit code is 1 when anything failed. A scene that cannot be played is a failure.
+- When only numbers differ, a scene is played a second time, because the demo's own day goes on meanwhile. The report says so.
+- A new scene, or a new step in one, needs its actor too. A test compares the two.
+
 ## Trying Fitness
 
 - **A live workout:** open `/fitness/users`, press **Devices** and play **Popeye and Robin race**.
