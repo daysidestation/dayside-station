@@ -123,6 +123,72 @@ permissions:
   callerKinds: [service]
   surfaces: [service]
   proof: [service]
+- id: cli.device.audit
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.keys
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.list
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.logs
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.peripherals
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.show
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
 - id: cli.finance.accounts
   serviceId: finance
   resourceType: operator-command
@@ -784,6 +850,84 @@ operations:
     projectionId: cli.content.search.result
     workloadAuthority: delegated-cli
     source: tools/cli/commands/content.mjs
+- operationId: cli.device.audit
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device audit'
+  variant: ''
+  access: protected
+  action: cli.device.audit
+  registeredDispatch:
+    owner: device
+    kind: data
+    projectionId: cli.device.audit.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.keys
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device keys'
+  variant: ''
+  access: protected
+  action: cli.device.keys
+  registeredDispatch:
+    owner: device
+    kind: data
+    projectionId: cli.device.keys.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.list
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device list'
+  variant: ''
+  access: protected
+  action: cli.device.list
+  registeredDispatch:
+    owner: device
+    kind: data
+    projectionId: cli.device.list.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.logs
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device logs'
+  variant: ''
+  access: protected
+  action: cli.device.logs
+  registeredDispatch:
+    owner: device
+    kind: data
+    projectionId: cli.device.logs.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.peripherals
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device peripherals'
+  variant: ''
+  access: protected
+  action: cli.device.peripherals
+  registeredDispatch:
+    owner: device
+    kind: data
+    projectionId: cli.device.peripherals.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.show
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device show'
+  variant: ''
+  access: protected
+  action: cli.device.show
+  registeredDispatch:
+    owner: device
+    kind: data
+    projectionId: cli.device.show.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
 - operationId: cli.finance.accounts
   surfaceId: local-operator-cli
   channel: cli

@@ -20,6 +20,8 @@ exported:
   # Android's tag dispatch starts it for a sticker written for this app. It reads the tag's
   # id only and sends nothing without the payload, which checks the lock setting first.
   - dev.daysidestation.dayside.cap.nfctap.shell.TapActivity
+  # Off until cards are turned on; only Android's NFC service may start it.
+  - dev.daysidestation.dayside.cap.nfctap.shell.CardTap
 permissions:
   - android.permission.NFC
 # A grant given in Settings: NFC turned on. The notifications capability's PermissionDoctor

@@ -78,7 +78,7 @@ public class KioskRelaunchPolicyTest {
 
     private static KioskRelaunchPolicy.Hold hold(String front, String launched, long launchAt, long resumedAt,
                                                  Boolean screenOn, Boolean keyguard, long absentSince, long now) {
-        return KioskRelaunchPolicy.hold(front, "own.pkg", launched, launchAt, resumedAt, screenOn, keyguard, absentSince, now);
+        return KioskRelaunchPolicy.hold(front, false, "own.pkg", launched, launchAt, resumedAt, screenOn, keyguard, absentSince, now);
     }
 
     @Test public void anotherAppKnownInFrontHoldsWhateverTheDisplayAndForAsLongAsItIsThere() {
@@ -87,6 +87,10 @@ public class KioskRelaunchPolicyTest {
         assertTrue(h.reason, h.reason.contains("org.example.game"));
         assertEquals(KioskRelaunchPolicy.MIN_GAP_MS, h.waitMs);
         assertNull("our own package in front is not a hold", hold("own.pkg", null, 0, 0, true, false, T0, T0 + 10_000));
+    }
+
+    @Test public void anAppTheLockDoesNotAllowNeverHolds() {
+        assertNull(KioskRelaunchPolicy.hold("org.example.makershome", true, "own.pkg", null, 0, 0, false, true, T0, T0 + 10_000));
     }
 
     @Test public void anUnknownFrontAfterALaunchHoldsOnlyOnALitUnlockedDisplayForFiveMinutes() {

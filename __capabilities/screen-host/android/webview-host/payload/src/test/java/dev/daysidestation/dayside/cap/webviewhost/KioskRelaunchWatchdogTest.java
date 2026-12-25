@@ -36,7 +36,7 @@ public class KioskRelaunchWatchdogTest {
             @Override public boolean couldBeKiosk() { return couldBeKiosk; }
             @Override public boolean closedOnPurpose() { return closedOnPurpose; }
             @Override public KioskRelaunchPolicy.Hold hold(long absentSinceMs) {
-                return KioskRelaunchPolicy.hold(front, "own.pkg", launched, launchedAt, resumedAt, screenOn, keyguard, absentSinceMs, now);
+                return KioskRelaunchPolicy.hold(front, false, "own.pkg", launched, launchedAt, resumedAt, screenOn, keyguard, absentSinceMs, now);
             }
             @Override public void clearRestore() { restoresCleared++; }
             @Override public String restoreUrl() { return url; }

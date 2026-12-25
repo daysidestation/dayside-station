@@ -140,8 +140,8 @@ async function start(id, options, say) {
   } finally { await lock.release(); }
 }
 
-/** Brings today's activity up to date, except in a household that has only just moved in. */
-async function refresh({ dataDir, mediaDir, serverRunning }) {
+/** Brings today's activity up to date, except in a household that has only just moved in, and during a recording take. */
+async function refresh({ dataDir, mediaDir, serverRunning }, say) {
   const demo = openDemo(dataDir);
   const lock = await holdLock(path.join(demo.room, REFRESH_LOCK));
   if (!lock) return;
@@ -150,6 +150,12 @@ async function refresh({ dataDir, mediaDir, serverRunning }) {
     const file = path.join(demo.dataDir, MOMENT);
     const story = fs.existsSync(file) ? readYaml(file).start : null;
     if (story === 'new-household') return;
+    // Nothing may change by itself in front of a camera. The first refresh after the take catches up.
+    try { await betweenRecordings(demo); } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      say(`Today's activity is left as it is. ${error.message}`);
+      return;
+    }
     const { status } = spawnSync(process.execPath, [...GENERATOR, ...(story ? ['--start', story] : []), '--data-dir', demo.dataDir, '--media-dir', mediaDir, ...(serverRunning ? ['--server-running'] : [])], { stdio: 'inherit' });
     if (status !== 0) process.exitCode = 1;
   } finally { await lock.release(); }
@@ -173,7 +179,7 @@ export async function main(argv, say = console.log) {
   } else if (command === 'list') {
     for (const moment of readMoments()) say(`${moment.id.padEnd(26)}${moment.title}`);
   } else if (command === 'start' && id) await start(id, options, say);
-  else if (command === 'refresh') await refresh(options);
+  else if (command === 'refresh') await refresh(options, say);
   else if (command === 'finish') {
     await finishRetake(options.dataDir, { runDir: options.runDir, helpers: HELPERS });
     giveId(openDemo(options.dataDir).dataDir); // a demo from before there were ids
