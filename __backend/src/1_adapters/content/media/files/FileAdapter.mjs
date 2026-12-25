@@ -18,6 +18,7 @@ import {
   loadYamlSafe,
   readDirectoryAsync,
   getFileStatsAsync,
+  readBinaryFromPathAsync,
 } from '#system/utils/FileIO.mjs';
 
 const MEDIA_PREFIXES = ['', 'audio', 'video', 'img'];
@@ -299,8 +300,20 @@ export class FileAdapter extends IContentSource {
       ? null : loadYamlSafe(metadataPath);
   }
 
+  /** The picture that stands for a file's folder, for a file that carries none itself. */
+  async _folderCover(filePath) {
+    const folder = path.dirname(filePath);
+    try {
+      const names = (await readDirectoryAsync(folder)).filter((name) => FOLDER_COVER.test(name) && VALID_IMAGE_TYPES.includes(MIME_TYPES[path.extname(name).toLowerCase()]));
+      const name = names.sort()[0];
+      const file = name && path.join(folder, name);
+      if (!file || isPrivateMediaPath(file) || (await getFileStatsAsync(file)).size > MAX_COVER_SIZE) return null;
+      return { buffer: await readBinaryFromPathAsync(file), mimeType: MIME_TYPES[path.extname(name).toLowerCase()] };
+    } catch { return null; }
+  }
+
   /**
-   * Extract cover art from media file
+   * Cover art of a media file: the picture inside it, or else its folder's cover
    * @param {string} mediaKey - e.g., "sfx/intro"
    * @returns {Promise<{buffer: Buffer, mimeType: string} | null>}
    */
@@ -318,12 +331,12 @@ export class FileAdapter extends IContentSource {
 
         // Validate MIME type
         if (!VALID_IMAGE_TYPES.includes(mimeType)) {
-          return null;
+          return this._folderCover(resolved.path);
         }
 
         // Validate size limit
         if (data.length > MAX_COVER_SIZE) {
-          return null;
+          return this._folderCover(resolved.path);
         }
 
         return {
@@ -335,7 +348,7 @@ export class FileAdapter extends IContentSource {
       console.warn(`Failed to parse cover art for ${mediaKey}:`, err.message);
     }
 
-    return null;
+    return this._folderCover(resolved.path);
   }
 
   get source() {
