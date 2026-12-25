@@ -81,3 +81,16 @@ it('keeps an undeclared app return target and cleans an ordinary suffix',async()
  window.history.replaceState({},'','/screens/living-room/ordinary');render(<ScreenAutoplay routes={routes}/>);
  act(()=>vi.advanceTimersByTime(501));expect(window.location.pathname).toBe('/screens/living-room');
 });
+
+it('still opens what the address asks for when a reload puts the kept picture back first, and not once something newer opened',async()=>{
+ const {getActionBus}=await import('../../../../__capabilities/screen-host/browser/input.mjs');
+ const shown=[];const off=getActionBus().subscribe('display:content',payload=>shown.push(payload));vi.useFakeTimers();
+ for (const mode of ['backdrop','fullscreen']) {
+  window.history.replaceState({},'','/screens/living-room?display=art%3Atitle&stay=show');
+  const view=render(<ScreenAutoplay routes={{}}/>);
+  act(()=>getActionBus().emit('screen:overlay-mounted',{mode}));
+  await act(async()=>{await Promise.resolve();await Promise.resolve();});act(()=>vi.advanceTimersByTime(501));
+  view.unmount();
+ }
+ expect(shown).toEqual([expect.objectContaining({id:'art:title',stay:'show'})]);off?.();
+});

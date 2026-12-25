@@ -198,12 +198,15 @@ export function buildTypeLine(badging, signerText) {
 
 /** The alias the generated device manifest adds to a build that lists lockdown (DeviceManifestSource.HOME_ALIAS). */
 export const HOME_ALIAS = 'dev.daysidestation.dayside.cap.lockdown.shell.KioskHome';
+export const NATIVE_HOME_LAUNCHER = 'dev.daysidestation.dayside.shell.NativeHomeLauncher';
 
 export const KIOSK_ACTIVITY = 'dev.daysidestation.dayside.cap.webviewhost.shell.KioskActivity';
 
 /** Components that come from the generated device manifest and so are in no module's source manifest. */
 export function generatedComponents(capabilities) {
-  return capabilities.includes('lockdown') && capabilities.includes('webview-host') ? [`activity-alias ${HOME_ALIAS}`] : [];
+  const nativeHome = capabilities.includes('native-home');
+  const home = nativeHome || (capabilities.includes('lockdown') && capabilities.includes('webview-host'));
+  return [...(home ? [`activity-alias ${HOME_ALIAS}`] : []), ...(nativeHome ? [`activity-alias ${NATIVE_HOME_LAUNCHER}`] : [])];
 }
 
 /**
@@ -245,6 +248,7 @@ export function parseXmlTree(xmltree) {
 export function homeAliasFailures(xmltree, capabilities) {
   const failures = [];
   const wantsAlias = generatedComponents(capabilities).length > 0;
+  const lockedKiosk = capabilities.includes('lockdown');
   const homes = parseXmlTree(xmltree).filter((n) => n.name === 'category' && n.attrs.name === 'android.intent.category.HOME');
   for (const home of homes) {
     const owner = home.parent?.parent;
@@ -254,7 +258,7 @@ export function homeAliasFailures(xmltree, capabilities) {
       failures.push(`the HOME alias is not declared disabled (android:enabled=${owner.attrs.enabled ?? 'absent'}): installing would add a home candidate`);
     }
   }
-  if (wantsAlias) {
+  if (wantsAlias && lockedKiosk) {
     // A kiosk that can be locked is never half of a split screen or a picture-in-picture window.
     const kiosk = parseXmlTree(xmltree).find((n) => n.name === 'activity' && n.attrs.name === KIOSK_ACTIVITY);
     for (const attribute of ['resizeableActivity', 'supportsPictureInPicture']) {
@@ -262,7 +266,7 @@ export function homeAliasFailures(xmltree, capabilities) {
     }
   }
   if (wantsAlias && homes.length !== 1) failures.push(`expected one HOME filter on the disabled alias, found ${homes.length}`);
-  if (!wantsAlias && homes.length !== 0) failures.push(`a build without lockdown must have no HOME filter, found ${homes.length}`);
+  if (!wantsAlias && homes.length !== 0) failures.push(`a build without lockdown or native-home must have no HOME filter, found ${homes.length}`);
   return failures;
 }
 
@@ -403,6 +407,18 @@ export const EXPECTED_COMPONENTS = {
   // what the sticker does, and a sticker that needs a fingerprint needs the biometric key.
   'activity dev.daysidestation.dayside.cap.nfctap.shell.TapActivity': { exported: true, permission: null },
   'activity dev.daysidestation.dayside.cap.nfctap.shell.AdminActivity': { exported: false, permission: null },
+  'activity dev.daysidestation.dayside.cap.nfctap.shell.AssignmentActivity': { exported: false, permission: null },
+  'activity dev.daysidestation.dayside.cap.nfctap.shell.CardRegistrationActivity': { exported: false, permission: null },
+  'activity dev.daysidestation.dayside.cap.nfctap.shell.CardMenuActivity': { exported: false, permission: null },
+  'activity dev.daysidestation.dayside.cap.nfctap.shell.TagManagerActivity': { exported: false, permission: null },
+  'activity dev.daysidestation.dayside.cap.nfctap.shell.OtpActivity': { exported: false, permission: null },
+  // Off until the owner turns cards on. Only Android's NFC service holds the permission.
+  'activity-alias dev.daysidestation.dayside.cap.nfctap.shell.CardTap': { exported: true, permission: 'android.permission.DISPATCH_NFC_MESSAGE' },
+  // The tablet's own home: reached through the HOME alias and its launcher icon.
+  'activity dev.daysidestation.dayside.cap.nativehome.shell.HomeActivity': { exported: false, permission: null },
+  [`activity-alias ${NATIVE_HOME_LAUNCHER}`]: { exported: true, permission: null },
+  // Android's USB dispatch starts it; the payload decides what a key may do.
+  'activity dev.daysidestation.dayside.cap.usbkey.shell.UsbKeyActivity': { exported: true, permission: null },
   // Merged in by Play services (play-services-base); not exported. Shown by Play services itself
   // when it has to ask for an update or to be enabled.
   'activity com.google.android.gms.common.api.GoogleApiActivity': { exported: false, permission: null },

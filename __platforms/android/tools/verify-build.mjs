@@ -92,7 +92,9 @@ for (const entry of [
 ]) {
   const p = expectedPermission(entry);
   const earlier = expectedByName.get(p.name);
-  check(!earlier || (earlier.sdk23 === p.sdk23 && earlier.maxSdkVersion === p.maxSdkVersion),
+  // Android's manifest merger keeps a maxSdkVersion that only one of the parts states.
+  if (earlier) p.maxSdkVersion ??= earlier.maxSdkVersion;
+  check(!earlier || (earlier.sdk23 === p.sdk23 && (earlier.maxSdkVersion ?? p.maxSdkVersion) === p.maxSdkVersion),
     `permission ${p.name} is stated two different ways in the capability and device files`);
   expectedByName.set(p.name, p);
 }
