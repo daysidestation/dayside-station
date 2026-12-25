@@ -173,6 +173,9 @@ function displayType(value) {
   return 'string';
 }
 
+/** Actions that change how locked a kiosk is. */
+const LOCK_ACTIONS = new Set(['kiosk-lock', 'kiosk-unlock', 'maintenance-enable', 'maintenance-disable', 'owner-resume']);
+
 /**
  * Safe administration use cases for a registered remote display.
  */
@@ -185,6 +188,7 @@ export class DeviceRemoteAdministrationService {
   #hostActions;
   #clock;
   #readLock;
+  #recheckLock;
   #lastRev = 0;
 
   /**
@@ -200,14 +204,16 @@ export class DeviceRemoteAdministrationService {
    *   actions it runs itself, by action: `async deviceId => { ok:true, ... } | { ok:false, code, message }`.
    *   A refusal becomes a conflict with its code. An action with no handler is refused.
    * @param {Function} [deps.readLock] - `deviceId => lock`, what the lock watch last found.
+   * @param {Function} [deps.recheckLock] - `async deviceId`: the lock watch asks the kiosk again. Never throws.
    */
-  constructor({ gateway, logger = console, readHouseholdMembers = null, clock = Date.now, checkDeviceIdle = null, hostActions = {}, readLock = null } = {}) {
+  constructor({ gateway, logger = console, readHouseholdMembers = null, clock = Date.now, checkDeviceIdle = null, hostActions = {}, readLock = null, recheckLock = null } = {}) {
     if (!gateway) throw new Error('DeviceRemoteAdministrationService requires gateway');
     this.#gateway = gateway;
     this.#logger = logger;
     this.#readHouseholdMembers = typeof readHouseholdMembers === 'function' ? readHouseholdMembers : null;
     this.#clock = clock;
     this.#readLock = typeof readLock === 'function' ? readLock : null;
+    this.#recheckLock = typeof recheckLock === 'function' ? recheckLock : null;
     this.#checkDeviceIdle = typeof checkDeviceIdle === 'function' ? checkDeviceIdle : null;
     this.#hostActions = Object.fromEntries(Object.entries(hostActions ?? {})
       .filter(([action, run]) => HOST_ACTIONS.has(action) && typeof run === 'function'));
@@ -285,6 +291,8 @@ export class DeviceRemoteAdministrationService {
         ok: true,
         durationMs: Date.now() - startedAt,
       });
+      // The console reads the status next: it should show what this action did to the lock.
+      if (LOCK_ACTIONS.has(action)) await this.#recheckLock?.(deviceId);
       return { ok: true, action, result, fetchedAt: new Date().toISOString() };
     } catch (error) {
       this.#logger.warn?.('admin.deviceRemote.action.failed', {

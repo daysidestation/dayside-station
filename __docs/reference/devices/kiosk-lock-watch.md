@@ -49,6 +49,7 @@ forgets one. The watch runs in the production container only; anywhere else ever
 `GET /api/v1/fleet/devices` and a device's `console/status` carry `lock: { state, text, fix, since, checkedAt }`, null for
 a device that is no kiosk. The Devices page lists a kiosk that isn't fully locked, or can't say, under Needs a look. On the
 device's console a Lock card replaces the kiosk's own "locked", which is also true of the weaker lock. When the app
-released the lock, the card offers **Turn on full lock**.
+released the lock, the card offers **Turn on full lock**. After a lock button on the console the kiosk is
+asked again at once, so the card shows the result.
 
 Log events: `kiosk.lock.changed`, `kiosk.lock.push_sent`, `kiosk.lock.push_failed`.

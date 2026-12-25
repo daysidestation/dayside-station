@@ -5827,6 +5827,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const deviceRemoteAdministrationService = new DeviceRemoteAdministrationService({
     gateway: kioskGateway,
     readLock: (deviceId) => kioskLockWatch.describe(deviceId),
+    recheckLock: (deviceId) => kioskLockWatch.recheck(deviceId),
     // A session is for a household member; the roster is read fresh on each start.
     readHouseholdMembers: () => {
       const users = adminConfigStore.readHousehold()?.users;
