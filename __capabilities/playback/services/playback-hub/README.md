@@ -189,7 +189,7 @@ The central cache (`cache/<plex_id>.mp3`, single-writer via `cache_manager.sh`) 
     ├── state.json          # {"track": 0, "position": 1234.5}
     ├── mpv-socket          # mpv JSON IPC socket
     ├── mpv.pid             # mpv pid (used by stop_playback)
-    ├── mpv.log             # mpv stderr
+    ├── mpv.log             # everything the player and its scripts say
     ├── avrcp.log           # AVRCP dispatcher events
     ├── playback.lock       # per-slot flock guard for start_playback
     ├── armed.json          # set by scheduled fire / /api/play — drives is_armed_for_play

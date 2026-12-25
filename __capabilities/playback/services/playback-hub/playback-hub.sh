@@ -138,7 +138,7 @@ logev() {
     # Every event, slot or not, also goes to the telemetry spool for the log
     # store (telemetry_ship.py sends it home). Never fails the caller.
     local _lvl=info _comp="$tag"
-    case "$evt" in *fail*|*error*|*unpaired*) _lvl=warn ;; esac
+    case "$evt" in *fail*|*error*|*unpaired*|*exit_immediate*) _lvl=warn ;; esac
     case " $* " in *" result=fail"*|*" result=error"*) _lvl=warn ;; esac
     if [[ -n "$slot" ]]; then _comp="slot-$slot"; fi
     tel_spool "$_lvl" "$evt" "$_comp" "$slot" "$@" || true
@@ -3588,6 +3588,28 @@ resume_index_by_id() {
     if [[ "$idx" =~ ^[0-9]+$ ]]; then echo "$idx $pos"; else echo "0 0"; fi
 }
 
+PLAYER_DEATHS_ALERT=3            # this many starts in a row that die at once raise a `player_dies` alert
+
+# player_died <slot> <name> <exit status>
+# A player that ended within seconds of starting: say how it ended and what it
+# said last. A clean exit (0) means something told it to quit, such as a script.
+player_died() {
+    local slot="$1" name="$2" status="$3" dir reason deaths=0
+    dir="$(slot_dir "$slot")"
+    reason=$(grep -v 'GLib' "$dir/mpv.log" 2>/dev/null | grep -iE 'error|fail|unavailable|stopping|cannot|could not|no such' | head -1 || true)
+    [[ -z "$reason" ]] && reason=$(grep -v '^[[:space:]]*$' "$dir/mpv.log" 2>/dev/null | tail -1 || true)
+    [[ -z "$reason" ]] && reason="it said nothing"
+    if [[ -f "$dir/.player_deaths" ]]; then read -r deaths < "$dir/.player_deaths" || true; fi
+    [[ "$deaths" =~ ^[0-9]+$ ]] || deaths=0
+    deaths=$((deaths + 1))
+    echo "$deaths" > "$dir/.player_deaths"
+    log "$name" "mpv exited immediately after launch (status $status, $deaths in a row): $reason"
+    logev "$name" mpv.exit_immediate "slot=$slot" "status=$status" "in_a_row=$deaths" "reason=$reason"
+    if (( deaths == PLAYER_DEATHS_ALERT )); then
+        dispatch_alert error player_dies "$name is connected but its player stops as soon as it starts, $deaths times in a row: $reason"
+    fi
+}
+
 start_playback() {
     local slot="$1" name="$2" mac="$3" queue="$4" shuffle="$5" resume_queue="${6:-true}" resume_track="${7:-true}" bumper="${8:-}"
     local expected_cast_id="${9:-}" dispatch_cid="" require_fresh=false
@@ -3626,7 +3648,7 @@ start_playback() {
         profile_session_id=$(jq -r '.session_id' <<< "$profile_state")
         profile_start_phase=$(jq -r '.phase' <<< "$profile_state")
         profile_args=("--script=$_SCRIPT_DIR/wind_down.lua"
-            "--script-opts=wind_down-base=$BASE_DIR,wind_down-slot=$slot,wind_down-session_id=$(jq -r '.session_id' <<< "$profile_state")")
+            "--script-opts=wind_down-base=$BASE_DIR,wind_down-code=$_SCRIPT_DIR,wind_down-slot=$slot,wind_down-session_id=$(jq -r '.session_id' <<< "$profile_state")")
     else
         if [[ -n "$expected_cast_id" ]]; then
             if ! cast_mine "$slot" "$expected_cast_id"; then
@@ -3790,6 +3812,8 @@ start_playback() {
     # added, removed, or reordered. Do NOT add --audio-fallback-to-null,
     # PIPEWIRE_PROPS/node.dont-reconnect, or any ao-mute (see README "Audio
     # flow troubleshooting" — that combination silently silences mpv).
+    # --no-terminal is out on purpose: it throws away every message, scripts' own
+    # errors included, so mpv.log stayed empty while a player died (2026-12-24).
     # Since 2026-12-22 the loop flag comes from loop_args (repeat modes): for
     # a slot that never set repeat it is the same --loop-playlist=inf as before;
     # `one` adds --loop-file=inf and `off` --keep-open=yes. No audio flag.
@@ -3817,7 +3841,7 @@ start_playback() {
         fi
     fi
     [[ -f "$dir/mpv.log" ]] && mv "$dir/mpv.log" "$dir/mpv.log.1"
-    ( exec 7>&- 9>&-; exec mpv --no-video --no-terminal \
+    ( exec 7>&- 9>&-; exec mpv --no-video --no-input-terminal --quiet \
         --msg-level=all=info,demuxer=warn,stream=warn,ao=warn,ffmpeg=warn \
         --input-ipc-server="$dir/mpv-socket" \
         --playlist="$dir/playlist.m3u" \
@@ -3828,7 +3852,7 @@ start_playback() {
         --pause=no \
         --volume="$vol_default" \
         --load-scripts="$load_scripts" \
-        --audio-device="$audio_device" 2>"$dir/mpv.log" ) &
+        --audio-device="$audio_device" </dev/null >"$dir/mpv.log" 2>&1 ) &
 
     local player_pid=$!
     echo "$player_pid" > "$dir/mpv.pid"
@@ -3848,12 +3872,15 @@ start_playback() {
         return 1
     fi
     if ! kill -0 "$player_pid" 2>/dev/null; then
-        log "$name" "mpv exited immediately after launch"
-        logev "$name" mpv.exit_immediate slot="$slot"
+        local player_status=0
+        wait "$player_pid" 2>/dev/null || player_status=$?
+        player_died "$slot" "$name" "$player_status"
         rm -f "$dir/mpv.pid" "$dir/mpv-socket"
         exec 9>&-
         return 1
     fi
+
+    rm -f "$dir/.player_deaths"
 
     # Force-unpause: some headsets (or mpv-mpris reacting to BlueZ
     # MediaPlayer1 state) send a pause shortly after connect. Override
