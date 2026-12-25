@@ -11,6 +11,7 @@ is in [`backgroundService.mjs`](../../../__backend/src/3_applications/auth/backg
 | `garage-keypad` | File a screenshot of the fitness kiosk |
 | `garage-sensors` | Read the fitness configuration and the remote-control decoders |
 | `home-assistant` | Turn screens on and off and play on them, pass on tag taps, doorbell and speaker events, print a gratitude card or the paper, answer an approval |
+| `eink-panels` | Fetch a paper panel's settings and picture, and turn its page |
 | `house-upkeep` | Ask whether a workout, game, reading session or filter job is running |
 
 The hub's plugs are the `ha_entity_id` values in the household's playback hub
@@ -41,7 +42,12 @@ to the service's machine over a private channel and delete the copy.
 | `garage-sensors` | `/etc/dayside/garage-sensors.key`, or the file named by `GARAGE_SENSORS_KEY_FILE` | Yes |
 | `content-filter-worker` | The `DAYSIDE_SERVICE_KEY` environment variable | No |
 | `home-assistant` | `secrets.yaml`, as `Bearer <key>`, used for the `Authorization` header of each `rest_command` that calls the station | No |
+| `eink-panels` | Built into each panel's firmware from the file named by `DAYSIDE_EINK_KEY_FILE` when it is flashed | No |
 | `house-upkeep` | `/etc/dayside/house-upkeep.key` on the server, or the file named by `HOUSE_UPKEEP_KEY_FILE` | Yes |
+
+A panel reads its key from its own firmware and calls over plain HTTP on the home network, so someone on that network
+could learn it. It opens only the panels' pictures. After `replace`, flash each panel within the five minutes, or it
+shows its last picture until you do.
 
 An approval still needs the token from its own notification. A `rest_command` whose address is
 completed from a free-form value gets no key: list the calls it makes instead.

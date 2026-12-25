@@ -66,6 +66,8 @@ const services = {
       ['POST /donow/approvals/:id/approve'], ['POST /donow/approvals/:id/deny'],
     ],
   },
+  // Paper screens on the wall. They have no browser to pair, so all of them share one key.
+  'eink-panels': { name: 'E-ink panels', calls: [['GET /eink/:id/config'], ['GET /eink/:id/panel'], ['GET /eink/:id/action/:action']] },
   // The scripts that ask whether anybody is using the house before a deploy or a cleanup.
   'house-upkeep': {
     name: 'House upkeep',

@@ -101,6 +101,7 @@ for identical inputs (bump `RENDERER_VERSION` to force a refresh).
 cd firmware
 
 # 1) generate config.h from the household SSOT (gitignored output)
+#    with IAM, add DAYSIDE_EINK_KEY_FILE=<file> (__docs/reference/iam/background-services.md)
 node tools/gen-config.mjs "<data>/household/screens/kitchen-eink.yml"
 
 # 2) vendor Seeed's render pipeline into lib/seeed/ (gitignored)

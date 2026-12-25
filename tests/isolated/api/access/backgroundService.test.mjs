@@ -22,7 +22,7 @@ const triggerDispatchService = {
   handleTrigger: async (...args) => { ran(...args); return { ok: true }; }, setNote: async (...args) => { ran(...args); return { ok: true }; },
   dispatchVerified: async () => ({ ok: false, code: 'AUTHORIZE_DENIED' }),
 };
-const extra = ['GET /content-filter/library', 'DELETE /content-filter/:ratingKey/parts/:id', 'POST /home/ha/script/:scriptId', 'GET /finance/accounts', 'GET /health/day'];
+const extra = ['GET /home/photo', 'GET /content-filter/library', 'DELETE /content-filter/:ratingKey/parts/:id', 'POST /home/ha/script/:scriptId', 'GET /finance/accounts', 'GET /health/day'];
 let root, app, keys, atHandler, facts, now;
 
 beforeEach(async () => {
@@ -135,6 +135,12 @@ it('Home Assistant works the screens and passes on taps, and reads nobody\'s rec
   for (const [method, path] of [['get', '/health/day'], ['get', '/finance/accounts'], ['post', '/home/ha/call'], ['post', '/trigger/side-effect'],
     ['post', '/trigger/den/voice'], ['post', '/content-filter/jobs/claim'], ['get', '/fitness/emergency']]) await call(method, path).expect(403);
   expect(ran).toHaveBeenCalledTimes(8);
+});
+
+it('an e-ink panel fetches its picture and turns its page', async () => {
+  const call = await issued('eink-panels');
+  for (const path of ['/eink/hall/config?bat=3900', '/eink/hall/panel', '/eink/hall/action/next']) await call('get', path).expect(200);
+  for (const path of ['/device/den/on', '/home/photo', '/health/day', '/fitness']) await call('get', path).expect(403);
 });
 
 it('house upkeep asks whether the house is busy, and changes nothing', async () => {
