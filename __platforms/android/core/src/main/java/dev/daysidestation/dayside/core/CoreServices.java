@@ -38,7 +38,7 @@ final class CoreServices {
         }
         // Before anything that talks to the station.
         StationRoute.start(new java.io.File(ctx.getFilesDir(), "station.json"),
-                () -> cfg.stationFind() ? Backend.from(core).baseUrl() : "", cfg::stationRoams, line -> Diag.log("Dayside-Core", line));
+                () -> cfg.stationFind() ? Backend.from(core).baseUrl() : "", cfg::stationRoams, this::stationNews);
         core.settings().onChange(key -> {
             if (key.startsWith("station.") || key.equals("webview.startUrl") || key.equals(Backend.BASE_URL)) StationRoute.refresh();
         });
@@ -51,6 +51,14 @@ final class CoreServices {
         }
         heartbeat.start();
         wifiLink.start();
+    }
+
+    /** In the log store too: it is reached by its own address, so it can hear that the station is lost. */
+    private void stationNews(String line) {
+        Diag.log("Dayside-Core", line);
+        try {
+            LogEvents.emit("station.route", line.startsWith("station is at ") ? "info" : "warn", new org.json.JSONObject().put("detail", line));
+        } catch (org.json.JSONException notText) { /* It is text. */ }
     }
 
     private ConnectivityManager connectivity;

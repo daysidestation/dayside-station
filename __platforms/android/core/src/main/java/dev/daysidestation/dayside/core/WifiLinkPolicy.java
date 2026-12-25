@@ -103,6 +103,7 @@ public final class WifiLinkPolicy {
         public long epochMs;
         public long elapsedMs;          // SystemClock.elapsedRealtime(): monotonic, for rates
         public boolean connected;
+        public boolean wired;           // the device's network is a cable, so Wi-Fi may be off
         public int rssi = INVALID_RSSI;
         public int linkSpeedMbps = -1;
         public int rxLinkSpeedMbps = -1;
@@ -232,7 +233,7 @@ public final class WifiLinkPolicy {
                 lastRssi = r.rssi;
             }
             Sample s = new Sample(++seq, r, bssid, resolved[1], rx, tx,
-                    degradedReason(r.connected, r.rssi, r.linkSpeedMbps, t), roamFrom, roamFromFreq, roamFromRssi);
+                    r.wired && !r.connected ? null : degradedReason(r.connected, r.rssi, r.linkSpeedMbps, t), roamFrom, roamFromFreq, roamFromRssi);
             prev = r;
             if (ring.size() >= capacity) ring.pollFirst();
             ring.addLast(s);

@@ -78,7 +78,7 @@ space permits. Android's disabled-animation setting selects a static pause icon.
 ## Drive, Recent, and Library
 
 Dayside supplies the tab labels and order through `media.roots` in
-[the phone profile](devices/phone.yml). Android Auto draws the tabs. The layout
+the phone's device file ([template](devices/_example.yml)). Android Auto draws the tabs. The layout
 starts at **Drive**. **Recent** shows recent playable audio and labels partial
 progress when available. **Library** leads with configured listening categories
 and has **All playlists** for browsing by collection.
@@ -128,8 +128,8 @@ station IDs every three to five songs.
 Device-local choices live in `dayside_buttons`. Assignment and placement time
 are saved together when a widget is confirmed. Older assignments have no
 timestamps, so widget ID order approximates their recency until the user
-places a widget again. The owning code is in [widgets](capabilities/widgets),
-[media-service](capabilities/media-service), and
+places a widget again. The owning code is in [widgets](../../__capabilities/widgets),
+[media-service](../../__capabilities/media-service), and
 [DrivingRadioSettings](shell-kit/src/main/java/dev/daysidestation/dayside/shellkit/DrivingRadioSettings.java).
 
 ## Verification and remaining checks

@@ -133,7 +133,7 @@ dialect, route, transport, and resend policy. The set of available instruments a
 effect mappings come exclusively from the configured **hardware device profile** — a
 module that encodes one instrument's catalog and effect controls as the single source of
 truth for that model. The
-[Suzuki MDG-400 profile](../../../frontend/src/modules/Piano/PianoKiosk/devices/suzukiMdg400.js)
+[Suzuki MDG-400 profile](../../../__app_modules/learning/piano/browser/PianoKiosk/devices/suzukiMdg400.js)
 is the worked example: General-MIDI voice families plus onboard folk voices, with reverb
 and chorus addressed by their documented control numbers.
 

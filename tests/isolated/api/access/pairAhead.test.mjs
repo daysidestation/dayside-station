@@ -14,7 +14,8 @@ import { DataService } from '#adapters/persistence/files/DataService.mjs';
 const origin = 'https://station.example';
 const roles = { family: { apps: ['home'] }, sysadmin: { apps: ['*'] } };
 const owner = { sub: 'pat', sid: 'one', roles: ['sysadmin'] };
-let app, ahead, restarted, user, networkRoles, now;
+let app, ahead, restarted, user, networkRoles, now, logged;
+const logger = Object.fromEntries(['info', 'warn', 'error'].map(level => [level, (event, data) => logged.push([level, event, data])]));
 
 beforeEach(() => {
   const root = mkdtempSync(join(tmpdir(), 'dayside-pair-'));
@@ -22,16 +23,17 @@ beforeEach(() => {
   now = 1_800_000_000_000;
   user = owner;
   networkRoles = [];
+  logged = [];
   const configService = { getDataDir: () => root, getDefaultHouseholdId: () => 'home', getHouseholdPath: (path = '') => join(root, 'household', path),
     getUserDir: id => join(root, 'users', id) };
-  restarted = sealWith => createPairAhead({ dataService: new DataService({ configService }), householdId: 'home', clock: () => now, roles, sealWith });
+  restarted = sealWith => createPairAhead({ dataService: new DataService({ configService }), householdId: 'home', clock: () => now, roles, sealWith, logger });
   ahead = restarted('the station secret');
   app = express();
   app.set('trust proxy', 'loopback');
   app.use(express.json(), (req, _res, next) => { req.householdId = 'home'; req.user = user; req.roles = networkRoles; next(); });
   app.use('/station', stationIngress(), stationRouter(ahead.registry));
   app.use('/manage', workloadManagementRouter(ahead.registry, { ahead: true, identify: ahead.identify,
-    screensFor: () => [{ id: 'den', name: 'Den TV' }] }));
+    screensFor: () => [{ id: 'den', name: 'Den TV' }], logger }));
 });
 const station = (path, body, headers = {}) => request(app).post('/station/' + path)
   .set({ Host: 'station.example', 'X-Forwarded-Proto': 'https', Origin: origin, ...headers }).send(body);
@@ -125,6 +127,27 @@ it('takes only a signed-in administrator, and never the house network alone', as
   }
   user = owner;
   await pair().expect(200);
+});
+
+it('logs the first sign-in, each refusal once, and a change that failed, with no code or key', async () => {
+  const den = newScreen();
+  const { code } = await den.ask();
+  await den.ask();
+  await manage('pair', { screenId: 'den', code: 'ZZZZZZZZ', areas: [{ id: 'home', act: false }] }).expect(404);
+  await manage('pair', { screenId: 'den', code, areas: [{ id: 'home', act: false }] }).expect(200);
+  const { credentialId } = (await den.ask()).paired;
+  await den.open(credentialId);
+  await den.open(credentialId);
+  await newScreen().open(credentialId);
+  await manage('revoke', { credentialId, expectedVersion: 1 }).expect(200);
+  await den.open(credentialId);
+  await den.open(credentialId);
+  await den.open('screen.nobody');
+  expect(logged.map(([level, event, data]) => [level, event, data.reason ?? data.action ?? null])).toEqual([
+    ['info', 'access.station.code_shown', null], ['warn', 'access.station.change_failed', 'pair'], ['info', 'access.credential.paired', null],
+    ['info', 'access.station.signed_in', null], ['warn', 'access.station.refused', 'proof'], ['info', 'access.credential.revoked', null],
+    ['warn', 'access.station.refused', 'removed'], ['warn', 'access.station.refused', 'unknown']]);
+  expect(JSON.stringify(logged)).not.toContain(code);
 });
 
 it('manages no other credential, and pairs only from its own page over HTTPS', async () => {

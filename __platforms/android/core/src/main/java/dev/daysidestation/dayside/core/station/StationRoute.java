@@ -142,7 +142,7 @@ public final class StationRoute {
                 int port = Integer.parseInt(at[1]);
                 finder = new StationFinder(at[0], port, file, StationCheck.certificate(at[0],
                         (SSLSocketFactory) SSLSocketFactory.getDefault(), timer), new HomeNetwork(at[0], leaves, pool), pool,
-                        () -> System.nanoTime() / 1_000_000L, place -> log.accept("station is at " + place), leaves);
+                        () -> System.nanoTime() / 1_000_000L, place -> log.accept(place == null ? "station not found" : "station is at " + place), leaves);
                 carrier = new StationCarrier(at[0], port, finder, pool);
                 way = new Way(at[0], port, carrier.port());
             } catch (IOException noDoor) {

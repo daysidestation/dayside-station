@@ -60,6 +60,7 @@ final class StationFinder {
     private StationPlace current;
     private long checkedAt = NEVER, searchedAt = NEVER, missedAt = NEVER;
     private Future<StationPlace> looking, searching;
+    private boolean missing;
 
     StationFinder(String host, int port, File file, StationCheck check, Network network, ExecutorService pool,
                   LongSupplier clock, Consumer<StationPlace> moved, boolean roams) {
@@ -115,11 +116,16 @@ final class StationFinder {
             place = roams ? lookAway() : look();
             return place;
         } finally {
+            boolean news;
             synchronized (this) {
                 current = place;
                 looking = null;
                 if (place == null) missedAt = clock.getAsLong();
+                news = place == null && !missing;
+                missing = place == null;
             }
+            // Said once, not at every try.
+            if (news) moved.accept(null);
         }
     }
 
