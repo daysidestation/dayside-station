@@ -621,6 +621,7 @@ Settings the core declares on every device:
 | `accessibility.selfEnable` | boolean | false | Enable the app's accessibility service at each start |
 | `update.autoConfirm` | boolean | false | Tap the app's own update dialog |
 | `station.find` | boolean | false | Reach the station at its home address, with no DNS or internet ([finding the station](../core/finding-the-station.md)). Only a station with an https name can be looked for |
+| `station.roams` | boolean | false | With `station.find`, for a device that leaves home: a network is never searched address by address, and mobile data is asked nothing but DNS |
 
 Each capability's settings are explained in its section, below or in `kiosk.md`.
 
@@ -642,9 +643,11 @@ declare none.
 | core | `wifi.degradedRssiDbm` | INTEGER | -75 |  |
 | core | `wifi.degradedLinkMbps` | INTEGER | 20 |  |
 | core | `station.find` | BOOLEAN | false |  |
+| core | `station.roams` | BOOLEAN | false |  |
 | core | `accessibility.selfEnable` | BOOLEAN | false |  |
 | core | `update.autoConfirm` | BOOLEAN | false |  |
 | `webview-host` | `webview.startUrl` | STRING | empty | a device file's value must be https |
+| `webview-host` | `webview.previousUrl` | STRING | empty | the start page before the screen moved to another address |
 | `webview-host` | `webview.bridgeOrigins` | STRING | empty |  |
 | `webview-host` | `webview.allowedOrigins` | STRING | empty | origins the main frame may navigate to beyond the start URL's |
 | `webview-host` | `webview.backButton` | STRING | `reload` | `page`, `reload`, `ignore`, `history` (the phone), `history-stay`, `close` (the tablet) |

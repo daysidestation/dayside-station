@@ -25,6 +25,9 @@ import './ArtModeFonts.css';
 
 // How often to ask again after installed artwork was withdrawn and nothing replaced it.
 const STARTER_RETRY_MS = 30_000;
+// A picture that did not load is asked for again after this, then twice as long each time up to the most.
+const LOAD_RETRY_MS = 5_000;
+const LOAD_RETRY_MAX_MS = 60_000;
 const DIM_STEP = 0.1;
 const DIM_MAX = 0.85;
 const EXIT_KEYS = new Set(['Enter', ' ', 'Spacebar', 'Escape', 'Esc']);
@@ -131,8 +134,12 @@ function ArtMode({
 }) {
   const [art, setArt] = useState(null);
   const [failed, setFailed] = useState(false);
+  // How many loads in a row did not put a picture up. Null after one that did.
+  const [missed, setMissed] = useState(null);
+  const miss = useCallback(() => setMissed((n) => (n ?? 0) + 1), []);
   const lastGoodArtRef = useRef(null);
   const imageErrorRef = useRef(false);
+  const brokenRef = useRef(false);                    // a panel of the picture that is up did not load
   const fallbackAttemptRef = useRef(null);
   const [sceneVisitId] = useState(newSceneVisitId);
   const matchingProfile = matching?.profile || null;
@@ -321,6 +328,7 @@ function ArtMode({
       return;
     }
     setImagesReady(true);
+    setMissed(null);
     setVisibleKeys((prev) => { const n = new Set(prev); n.add(key); return n; });
     const t = setTimeout(() => {
       if (!mountedRef.current) return;
@@ -331,6 +339,7 @@ function ArtMode({
   }, [crossfadeMs]);
 
   const onLayerError = useCallback((key) => {
+    if (!matchingProfile && layerRequestsRef.current.get(key) === requestSequenceRef.current) miss();
     layerRequestsRef.current.delete(key);
     if (matchingProfile) {
       setLayers([]); setVisibleKeys(new Set()); setImagesReady(false);
@@ -338,7 +347,7 @@ function ArtMode({
     }
     setLayers((prev) => prev.filter((layer) => layer.key !== key));
     setVisibleKeys((prev) => { const n = new Set(prev); n.delete(key); return n; });
-  }, [matchingProfile]);
+  }, [matchingProfile, miss]);
 
   // Crossfade path: fetch the next artwork and stack it as a new plane. It mounts
   // hidden (opacity 0) and dissolves in once its images paint (onLayerReady). No
@@ -364,19 +373,21 @@ function ArtMode({
         logger.info('artmode.crossfade.load', { key, count: data.panels.length });
       })
       .catch((err) => {
+        if (mountedRef.current && request === requestSequenceRef.current) miss();
         if (matchingProfile && request === requestSequenceRef.current) {
           setLayers([]); setVisibleKeys(new Set()); setImagesReady(false);
           setArt({ mode: 'neutral', panels: [], requestSequence: request });
         }
         logger.error('artmode.load-failed', { error: err.message });
       });
-  }, [fetchArtwork, logger, matchingProfile]);
+  }, [fetchArtwork, logger, matchingProfile, miss]);
 
   const loadCurtain = useCallback(() => {
     const request = ++requestSequenceRef.current;
     // Drop the curtain (covers the swap); it parts after the MIN dwell once the
     // art loads, or by MAX at the latest (a rail so it can never stick down).
     loadedRef.current = 0;
+    brokenRef.current = false;
     imageErrorRef.current = false;
     fallbackAttemptRef.current = null;
     clearCurtainTimers();
@@ -410,10 +421,11 @@ function ArtMode({
           setDisplayTrack(musicTrackRef.current);
           plaqueGateRef.current = false;
         }
+        miss();
         if (!reviewProfile) setFailed(true);
         logger.error('artmode.load-failed', { error: err.message });
       });
-  }, [logger, clearCurtainTimers, openCurtain, setCurtain, commitPending, curtainMaxMs, curtainCloseMs, fetchArtwork, matchingProfile, reviewProfile]);
+  }, [logger, clearCurtainTimers, openCurtain, setCurtain, commitPending, curtainMaxMs, curtainCloseMs, fetchArtwork, matchingProfile, reviewProfile, miss]);
 
   // Single entry point both the mount load and every advance go through; it picks
   // the active transition (cross-dissolve planes vs. the velvet curtain swap).
@@ -421,6 +433,15 @@ function ArtMode({
     () => (isCrossfade ? loadCrossfade() : loadCurtain()),
     [isCrossfade, loadCrossfade, loadCurtain],
   );
+
+  // Whatever the screen's own pace (it may be to hold one picture), a load that failed is tried again.
+  useEffect(() => {
+    if (!missed) return undefined;
+    const delay = Math.min(LOAD_RETRY_MAX_MS, LOAD_RETRY_MS * 2 ** (missed - 1));
+    logger.info('artmode.retry', { missed, delayMs: delay });
+    const id = setTimeout(load, delay);
+    return () => clearTimeout(id);
+  }, [missed, load, logger]);
 
   // If the fetch fails there are no images to wait on — part the curtain (still
   // honoring the minimum dwell so the effect never flashes by).
@@ -634,6 +655,7 @@ function ArtMode({
     if ((matchingProfile || reviewProfile) && art?.requestSequence !== requestSequenceRef.current) return;
     loadedRef.current += 1;
     if (loadedRef.current >= panels.length && !imageErrorRef.current) {
+      if (!brokenRef.current) setMissed(null);
       lastGoodArtRef.current = art;
       setImagesReady(true);
       scheduleReveal();
@@ -641,7 +663,11 @@ function ArtMode({
   };
 
   const onImageError = () => {
-    if (!matchingProfile && !reviewProfile) { onLoaded(); return; }
+    if (!matchingProfile && !reviewProfile) {
+      if (!brokenRef.current) { brokenRef.current = true; miss(); }
+      onLoaded();
+      return;
+    }
     if (art?.requestSequence !== requestSequenceRef.current) return;
     imageErrorRef.current = true;
     logger.warn('artmode.review-image-failed', { artId: art?.match?.artId });

@@ -27,6 +27,8 @@ public final class CoreConfig {
         s.declare("wifi.degradedLinkMbps", SettingsRegistry.Type.INTEGER, WifiLinkPolicy.DEFAULT_DEGRADED_LINK_MBPS);
         // Reach the station at its home address, with no DNS or internet (StationRoute).
         s.declare("station.find", SettingsRegistry.Type.BOOLEAN, false);
+        // This device leaves home: it never searches a network address by address, and keeps off mobile data.
+        s.declare("station.roams", SettingsRegistry.Type.BOOLEAN, false);
         s.declare("accessibility.selfEnable", SettingsRegistry.Type.BOOLEAN, false);
         s.declare("update.autoConfirm", SettingsRegistry.Type.BOOLEAN, false);
     }
@@ -42,6 +44,7 @@ public final class CoreConfig {
     public int wifiDegradedRssiDbm() { return (Integer) s.get("wifi.degradedRssiDbm"); }
     public int wifiDegradedLinkMbps() { return (Integer) s.get("wifi.degradedLinkMbps"); }
     public boolean stationFind() { return (Boolean) s.get("station.find"); }
+    public boolean stationRoams() { return (Boolean) s.get("station.roams"); }
     public boolean accessibilitySelfEnable() { return (Boolean) s.get("accessibility.selfEnable"); }
     public boolean updateAutoConfirm() { return (Boolean) s.get("update.autoConfirm"); }
 }
