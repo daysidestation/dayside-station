@@ -23,8 +23,10 @@ in its own household.
 
 ## Give a service its key
 
-Run this where the server runs. It works before enforcement is on, so every service
-can be ready first.
+Run this where the server runs, as the user the server runs as. In Docker, put
+`docker exec -u node dayside-station` in front. The command refuses to run as root, because
+the server could not read the records it made. It works before enforcement is on, so every
+service can be ready first.
 
 ```sh
 node tools/cli/service-key.cli.mjs list
@@ -40,10 +42,10 @@ to the service's machine over a private channel and delete the copy.
 | `playback-hub` | `/etc/dayside/playback-hub.key`, or the file named by `PLAYBACK_HUB_KEY_FILE` | Yes |
 | `garage-keypad` | `/etc/dayside/garage-keypad.key` | Yes |
 | `garage-sensors` | `/etc/dayside/garage-sensors.key`, or the file named by `GARAGE_SENSORS_KEY_FILE` | Yes |
-| `content-filter-worker` | The `DAYSIDE_SERVICE_KEY` environment variable | No |
+| `content-filter-worker` | The `DAYSIDE_SERVICE_KEY` environment variable, for example from a systemd `EnvironmentFile` only its user can read | No |
 | `home-assistant` | `secrets.yaml`, as `Bearer <key>`, used for the `Authorization` header of each `rest_command` that calls the station | No |
 | `eink-panels` | Built into each panel's firmware from the file named by `DAYSIDE_EINK_KEY_FILE` when it is flashed | No |
-| `house-upkeep` | `/etc/dayside/house-upkeep.key` on the server, or the file named by `HOUSE_UPKEEP_KEY_FILE` | Yes |
+| `house-upkeep` | `/etc/dayside-gate/house-upkeep.key` on the server, readable by the user the checks run as, or the file named by `HOUSE_UPKEEP_KEY_FILE` | Yes |
 
 A panel reads its key from its own firmware and calls over plain HTTP on the home network, so someone on that network
 could learn it. It opens only the panels' pictures. After `replace`, flash each panel within the five minutes, or it
@@ -67,6 +69,11 @@ After `replace`, the old key works for five more minutes. After `revoke`, the ne
 request with that key is refused, and `issue` can make a new one.
 
 ## Check it
+
+Before enforcement, every key gets the same answer as no key, so a 200 proves nothing. With
+warning mode on, use the key to read something its service is not listed for, such as
+`GET /api/v1/home/weather`. A working key leaves the warning `not_on_the_service_list` with the
+service's name. A key the station does not know leaves `nobody signed in`.
 
 While [warning mode](warning-mode.md) is on, a call with a working key is judged by the
 service's list. `iam.warning.would_refuse` with the reason `not_on_the_service_list`

@@ -68,6 +68,30 @@ it('says what is lost and what stays before it starts anything', async () => {
   expect(posts()).toEqual([]);
 });
 
+it('offers the moment a link names, and starts nothing by itself', async () => {
+  show({ at: '/admin/director?moment=popeye-one-ride-short' });
+  const dialog = await screen.findByRole('dialog', { name: 'Start “Popeye is one ride short”?' });
+  expect(posts()).toEqual([]);
+  expect(screen.getByTestId('address').textContent).toBe('/admin/director');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Start' }));
+  await waitFor(() => expect(posts()).toEqual([[`${PATH}/start`, { moment: 'popeye-one-ride-short' }, 'POST']]));
+});
+
+it('says so when a link names a moment that is not there', async () => {
+  show({ at: '/admin/director?moment=gone' });
+  expect((await screen.findByRole('alert')).textContent).toContain('no moment called “gone”');
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('copies the link to a moment', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Copy the link to “Popeye is one ride short”' }));
+  expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/admin/director?moment=popeye-one-ride-short`);
+  expect(await screen.findByRole('button', { name: 'Link copied: “Popeye is one ride short”' })).toBeTruthy();
+});
+
 it('follows a start through the restart and brings the person to the result', async () => {
   show();
   fireEvent.click(await screen.findByRole('button', { name: 'Start: Popeye is one ride short' }));

@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Alert, Button, Paper, Text } from '@mantine/core';
 import { IconCircle, IconCircleCheck, IconExternalLink } from '@tabler/icons-react';
+import { CopyLink } from './CopyLink.jsx';
 import { SceneCue } from '../VirtualDevices/SceneCue.jsx';
 import { SCENE_WINDOW } from '../VirtualDevices/useVirtualDevices.js';
 
@@ -54,6 +55,7 @@ function Scene({ scene, momentTitle, run, chosen, inPlace, busy, take, blockedPa
           <Text size="sm" c="dimmed">Begins at “{momentTitle}”, {scene.cues.length} steps</Text>
         </div>
         {!open && <Button size="md" variant="default" disabled={busy || (take && !inPlace)} aria-label={`Set the scene: ${scene.name}`} onClick={() => onSet(scene, !inPlace)}>Set the scene</Button>}
+        <div className="director-scene__link"><CopyLink kind="scene" id={scene.id} name={scene.name} /></div>
       </div>
       {open && control.refusal && <Alert color="red" role="alert" withCloseButton closeButtonLabel="Close" onClose={control.dismiss}>{control.refusal}</Alert>}
       {run && <>

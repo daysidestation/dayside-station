@@ -12,6 +12,7 @@ import { closeSync, constants, openSync, unlinkSync, writeSync } from 'node:fs';
 import { BACKGROUND_SERVICES, SERVICE_USAGE } from '#apps/auth/backgroundService.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
+import { rootRefusal } from './_dataOwner.mjs';
 
 const usage = `Usage: service-key list
        service-key issue|replace <service> --out <new file> [--header]
@@ -93,7 +94,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const { createConfigService } = await import('#system/config/index.mjs');
     const { createSecretsProvider } = await import('#adapters/secrets/createSecretsProvider.mjs');
     const { DataService } = await import('#adapters/persistence/files/DataService.mjs');
-    const configService = await createConfigService(process.env.DAYSIDE_DATA_PATH || resolveDataDir(), { secretsProviderFactory: createSecretsProvider });
+    const dataDir = process.env.DAYSIDE_DATA_PATH || resolveDataDir();
+    const refusal = rootRefusal(dataDir, 'tools/cli/service-key.cli.mjs');
+    if (refusal) throw new Error(refusal);
+    const configService = await createConfigService(dataDir, { secretsProviderFactory: createSecretsProvider });
     const keys = createServiceKeys({ dataService: new DataService({ configService }), householdId: configService.getDefaultHouseholdId() });
     await main(process.argv.slice(2), { keys });
   } catch (error) {

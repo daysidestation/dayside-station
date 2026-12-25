@@ -125,7 +125,7 @@ The scoped station content-trim PUT accepts the current HttpOnly station cookie 
 To restore the previous access rules on the next request, run this on the Docker host.
 
 ```sh
-sudo docker exec dayside-station node tools/cli/iam-rollout.mjs off
+sudo docker exec -u node dayside-station node tools/cli/iam-rollout.mjs off
 ```
 
 Use `status` to read the stored setting and `on` to enable the policy again. The command atomically replaces the dedicated `data/system/auth/iam-rollout.yml` file and changes only its `enabled` field. A separate `live` field controls [live connections](../reference/iam/live-updates.md#a-switch-of-their-own), and `warn` controls [warning mode](../reference/iam/warning-mode.md). Do not remove the file to disable the policy. An installation without a file starts with the previous rules. Once the running process has seen a setting, missing or invalid configuration causes it to refuse protected requests until corrected.

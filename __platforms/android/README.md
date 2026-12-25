@@ -57,6 +57,7 @@ tools/verify-build.mjs    checks a built APK against its device file (--legacy: 
 tools/legacy-permissions.yml  the permission ledger --legacy reads
 tools/port.sh             copies a file out of an old helper app and records it
 tools/port-check.mjs      checks the recorded copies against their sources
+cli/device-setup.mjs     checks or puts back what a device needs outside the app (the file's setup: block)
 cli/dayside-device.mjs   the fleet CLI (repo entry: tools/cli/dayside-device.cli.mjs); `help` lists its commands
 ```
 

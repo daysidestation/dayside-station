@@ -125,3 +125,13 @@ test('with no ADB a first pairing is refused, unless the device already holds th
   await w.go('first');
   assert.equal(parse(w.text).shield.controlToken, pair.controlToken);
 });
+
+test('a first pairing puts the device setup back afterwards; a renewal does not', async t => {
+  const w = world(t);
+  const calls = [];
+  w.deps.setup = async ({ device, controlToken }, host) => calls.push([device, host, sha(controlToken) === w.active[0]]);
+  await w.go('first');
+  assert.deepEqual(calls, [['shield', '192.0.2.1', true]]);
+  await w.go('renew');
+  assert.equal(calls.length, 1);
+});
