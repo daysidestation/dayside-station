@@ -9,6 +9,9 @@ import { usePlaybackSurface } from '../PlaybackSurfaceContext.js';
 import { heldRecoveryModel } from '../lib/heldRecoveryModel.js';
 import { PlayerHeldCard } from './PlayerHeldCard.jsx';
 
+/** How long the next item of a queue may take to start before the spinner says so. */
+export const FOLLOWING_START_REVEAL_MS = 1500;
+
 /**
  * Loading / resilience overlay shown while media is buffering, stalling, or waiting to start.
  */
@@ -59,6 +62,8 @@ export function PlayerOverlayLoading({
   onLowerQuality = null,
   autoAttempt = 0,
   autoRetryInSec = null,
+  // This item follows another one, so a short start is only a cut between them.
+  followsItem = false,
 }) {
   const { input, keys } = usePlaybackSurface();
   // Removed on 2026-08-16, all for the same reason: no caller anywhere in the
@@ -348,6 +353,7 @@ export function PlayerOverlayLoading({
     playbackLog('overlay-summary', {
       timestamp: timestampLabel,
       visibleDurationMs,
+      followsItem,
       status: statusLabel,
       intentPosition: intentPositionDisplay || null,
       mediaDetails: normalizedMediaDetails,
@@ -361,7 +367,7 @@ export function PlayerOverlayLoading({
       level: 'info',
       context: overlayLogContext
     });
-  }, [effectiveMetaIsNull, overlayDisplayActive, status, seekSummary, mediaSummary, logLabel, overlayLogContext, statusLabel, intentPositionDisplay, normalizedMediaDetails, stalled, waitingToPlay, waitKey, waitKeyHash, overlayLogLabel]);
+  }, [effectiveMetaIsNull, overlayDisplayActive, followsItem, status, seekSummary, mediaSummary, logLabel, overlayLogContext, statusLabel, intentPositionDisplay, normalizedMediaDetails, stalled, waitingToPlay, waitKey, waitKeyHash, overlayLogLabel]);
 
   // Use a ref to store the latest logOverlaySummary function to avoid timer recreation
   const logOverlaySummaryRef = useRef(logOverlaySummary);
@@ -458,12 +464,10 @@ export function PlayerOverlayLoading({
     return null;
   }
 
-  // Use different transition delay for showing vs hiding
-  // When appearing, add 300ms delay to avoid flashing during brief buffering
-  // When disappearing, no delay for instant feedback
-  const transitionStyle = isVisible
-    ? 'opacity 0.3s ease-in-out 0.3s' // 0.3s delay before showing
-    : 'opacity 0.2s ease-in-out 0s';  // No delay when hiding
+  // The element mounts when the wait begins, so an animation (not a transition,
+  // which does not run on mount) is what holds the spinner back.
+  const revealDelayMs = followsItem && isStartupPhase && !hasSomethingToSay ? FOLLOWING_START_REVEAL_MS : 0;
+  const transitionStyle = isVisible ? 'opacity 0.3s ease-in-out' : 'opacity 0.2s ease-in-out';
 
   if (isPausedAtDuration && !isExhausted && !held) {
     return null;
@@ -479,7 +483,8 @@ export function PlayerOverlayLoading({
       data-no-fullscreen="true"
       style={{
         opacity: isVisible ? 1 : 0,
-        transition: transitionStyle
+        transition: transitionStyle,
+        ...(revealDelayMs ? { animation: `loading-overlay-reveal 0.3s ease-in-out ${revealDelayMs}ms backwards` } : {})
       }}
       onKeyDown={(event) => {
         if (!event.target.closest('button')) return;
@@ -536,6 +541,7 @@ PlayerOverlayLoading.propTypes = {
   isVisible: PropTypes.bool,
   pauseOverlayActive: PropTypes.bool,
   effectiveMetaIsNull: PropTypes.bool,
+  followsItem: PropTypes.bool,
   seconds: PropTypes.number,
   stalled: PropTypes.bool,
   waitingToPlay: PropTypes.bool,

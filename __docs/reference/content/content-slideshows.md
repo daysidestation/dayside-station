@@ -405,6 +405,17 @@ Displays photo metadata (date, people names, location) in a bottom overlay when 
 
 Metadata is either preloaded by `ImageFrame` (via `requestIdleCallback`) or JIT-fetched from `/api/v1/info/{contentId}`. The overlay fades in/out using the Web Animations API.
 
+### The next item is ready before its turn
+
+`ImageFrame` loads the next photo while the current one is up. When the next item is a video it
+loads only the thumbnail. `player/lib/clipPrebuffer.js` buffers the video itself, paused at its
+start position: during the whole of a photo, or in the last 5 seconds of another video. The
+player then uses that same element, so the video starts at once. A buffer that is not ready in
+time is dropped and the video opens normally.
+
+Between two items the loading spinner waits 1.5 seconds before it appears
+(`FOLLOWING_START_REVEAL_MS`). The first item, a recovery and a slow-link notice show at once.
+
 ---
 
 ## End-to-End Flow

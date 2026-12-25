@@ -94,6 +94,50 @@ async function mountQueue(items, { via = 'queue' } = {}) {
 
 const playLogs = () => DaysideAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log').map(([, body]) => body);
 
+// Living-room TV, 2026-12-25: every family video opened on a second of black and a spinner.
+describe('a family video after a photo', () => {
+  const photo = { id: 'immich:p1', contentId: 'immich:p1', title: 'photo.jpg', source: 'immich', active: true,
+    mediaUrl: '/photo/preview', thumbnail: '/photo/thumb', mediaType: 'image', format: 'image',
+    slideshow: { duration: 5, effect: 'none' }, metadata: {} };
+
+  it('is buffered during the photo and that same element plays', async () => {
+    const clip = { ...immichSegment(0, 135, 160), thumbnail: '/clip/thumb' };
+    const staged = [];
+    const pictures = [];
+    const create = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tag, ...rest) => {
+      const el = create(tag, ...rest);
+      if (tag === 'video') {
+        Object.defineProperties(el, { readyState: { configurable: true, value: 4 }, duration: { configurable: true, value: 258 },
+          currentTime: { configurable: true, writable: true, value: 0 } });
+        staged.push(el);
+      }
+      return el;
+    });
+    vi.stubGlobal('Image', class { set src(url) { pictures.push(url); } });
+    DaysideAPI.mockImplementation(async (path) => (String(path).includes('/queue/') ? { items: [photo, clip] } : {}));
+    const ref = createRef();
+    let view;
+    try {
+      await act(async () => { view = render(<Player ref={ref} queue={{ contentId: 'query:years' }} clear={vi.fn()} />); });
+      for (let i = 0; i < 5; i += 1) await act(async () => { vi.advanceTimersByTime(50); });
+      expect(view.container.querySelector('video')).toBeNull();
+      expect(staged).toHaveLength(1);
+      expect(staged[0].getAttribute('src')).toBe(clip.mediaUrl);
+      expect(staged[0].currentTime).toBe(135);
+      expect(pictures).toContain('/clip/thumb');
+      expect(pictures).not.toContain(clip.mediaUrl);
+
+      await act(async () => { ref.current.advance(); });
+      for (let i = 0; i < 5; i += 1) await act(async () => { vi.advanceTimersByTime(50); });
+      expect(ref.current.getNowPlaying().item.contentId).toBe(clip.contentId);
+      expect(view.container.querySelector('video')).toBe(staged[0]);
+      const overlay = view.container.querySelector('.loading-overlay');
+      if (overlay) expect(overlay.style.animation).toContain('loading-overlay-reveal');
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
 describe('a clip queue through the Player', () => {
   it.each([
     ['a Plex clip with the recording\'s timeline', [plexClip(1, 4000, 4300), plexClip(2, 100, 300)]],

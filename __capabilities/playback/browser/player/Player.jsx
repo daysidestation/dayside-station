@@ -1,6 +1,6 @@
 import { itemWindow, rendererSeek } from '../../../../shared/contracts/media/effectiveSession.mjs';
 import { useClipDetails } from './hooks/useClipDetails.js';
-import { createClipPrebuffer } from './lib/clipPrebuffer.js';
+import { createClipPrebuffer, isOwnFileVideo } from './lib/clipPrebuffer.js';
 import { fetchMediaInfo } from './lib/api.js';
 import { deliveryObservationSummary } from './lib/recovery/deliveryObservation.js';
 import { hasNoNativeTimeline, isRemoteTimeline } from './lib/remoteTimeline.js';
@@ -3502,11 +3502,15 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   )), []);
 
   const suppressOverlaysForBlackout = effectiveShader === 'blackout';
+  const firstMediaGuidRef = useRef(null);
+  firstMediaGuidRef.current ??= currentMediaGuid || null;
+  const followsItem = Boolean(currentMediaGuid) && currentMediaGuid !== firstMediaGuidRef.current;
 
   const overlayElements = (overlayProps && !isSelfContainedFormat) ? (
     <>
       <PlayerOverlayLoading
         {...overlayProps}
+        followsItem={followsItem}
         held={heldForCurrentVisit}
         // The quality ladder's step says why the picture is reloading.
         linkNotice={qualityLadder.notice ?? overlayProps.linkNotice}
@@ -3665,13 +3669,19 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   useEffect(() => () => clipBuffer.clear(), [clipBuffer]);
   const clipEnd = activeSource?.segment?.end;
   const upcomingClip = useMemo(() => {
-    if (!Number.isFinite(clipEnd)) return null;
     const id = queueSnapshot.executionOrder?.[1];
-    return id == null ? null : queueSnapshot.items.find(item => item.queueItemId === id);
+    const next = id == null ? null : queueSnapshot.items.find(item => item.queueItemId === id);
+    return next && (isOwnFileVideo(next) || Number.isFinite(clipEnd)) ? next : null;
   }, [queueSnapshot, clipEnd]);
   useEffect(() => {
-    if (!Number.isFinite(clipEnd) || !upcomingClip?.segment || repeatMode === 'one' || auxiliary) {
+    const ownFile = isOwnFileVideo(upcomingClip);
+    if (!(ownFile || (Number.isFinite(clipEnd) && upcomingClip?.segment)) || repeatMode === 'one' || auxiliary) {
       clipBuffer.clear();
+      return undefined;
+    }
+    // A photo is up for a few seconds and decodes nothing: use all of them.
+    if (ownFile && currentItemMediaType === 'image') {
+      void clipBuffer.update(upcomingClip, 1).catch(() => clipBuffer.clear());
       return undefined;
     }
     // Read the native clock. The clip may start thousands of seconds into a concert.
@@ -3679,11 +3689,11 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       const el = getLevelingMediaEl();
       if (!el || el.paused || el.seeking || el.readyState < 3) return;
       const position = toContentSeconds(el.currentTime, effectiveMeta?.contentTimeline) ?? el.currentTime;
-      void clipBuffer.update(upcomingClip, clipEnd - position).catch(() => clipBuffer.clear());
+      void clipBuffer.update(upcomingClip, (Number.isFinite(clipEnd) ? clipEnd : el.duration) - position).catch(() => clipBuffer.clear());
     };
     const timer = setInterval(sample, 500);
     return () => clearInterval(timer);
-  }, [clipBuffer, clipEnd, upcomingClip, effectiveMeta?.contentTimeline, repeatMode, auxiliary, getLevelingMediaEl]);
+  }, [clipBuffer, clipEnd, upcomingClip, currentItemMediaType, effectiveMeta?.contentTimeline, repeatMode, auxiliary, getLevelingMediaEl]);
 
   // Per-item ambient hoisted above the SinglePlayer remount boundary so it can
   // crossfade between items rather than hard-cut on track change.

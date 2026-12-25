@@ -327,7 +327,9 @@ export function ImageFrame({
     preloadRef.current.thumb = thumbImg;
     preloadRef.current.thumbDone = false;
     preloadRef.current.origDone = false;
-    if (origUrl && origUrl !== thumbUrl) {
+    // A video's file is not a picture. The Player buffers it itself (clipPrebuffer).
+    const isPicture = (nextMedia.format ?? nextMedia.mediaType ?? 'image') === 'image';
+    if (isPicture && origUrl && origUrl !== thumbUrl) {
       const origImg = new Image();
       origImg.onload = () => {
         if (signal.aborted) return;
@@ -369,7 +371,7 @@ export function ImageFrame({
       controller.abort();
       preloadRef.current = { thumb: null, orig: null, thumbDone: false, origDone: false };
     };
-  }, [nextMedia?.id, nextMedia?.mediaUrl, nextMedia?.thumbnail, perfLog]);
+  }, [nextMedia?.id, nextMedia?.mediaUrl, nextMedia?.thumbnail, nextMedia?.format, nextMedia?.mediaType, perfLog]);
 
   // Main effect: handle image transitions (cross-dissolve + Ken Burns)
   useEffect(() => {

@@ -400,6 +400,10 @@
     pointer-events: none;
 }
 
+@keyframes loading-overlay-reveal {
+    from { opacity: 0; visibility: hidden; }
+}
+
 .loading-overlay {
     position: absolute;
     top: 0;

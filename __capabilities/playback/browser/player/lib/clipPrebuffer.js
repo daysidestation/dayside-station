@@ -1,6 +1,17 @@
 import { disposeHandoffElement } from '../../player-support/mediaHandoff.js';
 
+/** Where a queue item starts. The same order SinglePlayer uses for an item that brings its own file. */
+const startOf = item => Number(item.seconds ?? item.segment?.start ?? item.resumePosition ?? 0);
+
+/** A family video from the photo library: the queue item already names the file to play. */
+export const isOwnFileVideo = item => Boolean(item?.mediaUrl) && item.format === 'video'
+  && String(item.contentId ?? '').startsWith('immich:');
+
 function key(item) {
+  if (isOwnFileVideo(item)) {
+    const start = startOf(item);
+    return Number.isFinite(start) && start >= 0 ? JSON.stringify([item.contentId, item.mediaUrl, start]) : null;
+  }
   const { contentId, segment, maxVideoBitrate, maxResolution, transcode, adaptive } = item ?? {};
   if (!/^plex:\d+#(?:seg)?\d+$/.test(contentId) || !Number.isFinite(segment?.start)
       || !(segment.end > segment.start) || item.mediaUrl || item.resume === true
@@ -26,25 +37,25 @@ export function createClipPrebuffer(resolve, createVideo = () => document.create
       const controller = new AbortController();
       const entry = slot = { id, controller };
       const { contentId, maxVideoBitrate, maxResolution, transcode, adaptive } = item;
-      entry.pending = resolve({ contentId, maxVideoBitrate, maxResolution, transcode, adaptive,
+      entry.pending = isOwnFileVideo(item) ? Promise.resolve({ mediaType: 'video', mediaUrl: item.mediaUrl }) : resolve({ contentId, maxVideoBitrate, maxResolution, transcode, adaptive,
         resume: false, prefetch: true, signal: controller.signal }).catch(() => null);
     }
     const entry = slot;
     const info = await entry.pending;
     if (slot !== entry || entry.video || remaining > 5 || remaining <= 0
-        || info?.mediaType !== 'video' || !/\/proxy\/plex\/library\/parts\/\d+\/\d+\/file\.mp4(?:[?#]|$)/i.test(info.mediaUrl)) return;
+        || info?.mediaType !== 'video' || !isOwnFileVideo(item) && !/\/proxy\/plex\/library\/parts\/\d+\/\d+\/file\.mp4(?:[?#]|$)/i.test(info.mediaUrl)) return;
     const video = entry.video = createVideo();
     entry.info = info;
     video.preload = 'auto';
     video.playsInline = true;
     video.src = info.mediaUrl;
-    video.currentTime = item.segment.start;
+    video.currentTime = startOf(item);
   }
   function take(item) {
     if (!slot || slot.id !== key(item)) return null;
     const { video, info } = slot;
     if (!video || video.error || video.seeking || video.readyState < 3
-        || Math.abs(video.currentTime - item.segment.start) > 0.1) {
+        || Math.abs(video.currentTime - startOf(item)) > 0.1) {
       clear();
       return null;
     }

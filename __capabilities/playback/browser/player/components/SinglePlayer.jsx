@@ -401,6 +401,8 @@ export function SinglePlayer(props = {}) {
         : play?.segment?.start !== undefined
           ? withExplicitStart(segmentTransport, Number(play.segment.start))
           : segmentTransport;
+      // Buffered while the item before it was on screen, so it starts at once.
+      prebuffered.current = (isResolvedImmichMedia && !isRecoveryRemount && clipBuffer?.take(play)?.video) || null;
       setMediaInfo(withTracks(startedTransport));
       setIsReady(true);
       return;
