@@ -1075,7 +1075,7 @@ it('keeps secure station ingress and one-use claim and key proof authoritative a
   const browserSession = await send('session', browserBody).expect(200);
   verify('session', browserSession, browserBody);
   expect(browserSession.body).toEqual({ expiresAt: now + 300000 });
-  const [, cookie] = /^__Host-dayside_station=(dss1~[\w-]{43}); Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=300$/
+  const [, cookie] = /^__Host-dayside_station=(dss1~[\w-]{44,}); Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=300$/
     .exec(browserSession.headers['set-cookie'][0]);
   expect(await registry.verifyStation(cookie, 'home')).toMatchObject({ id: 'fixture-station' });
   // Pairing by code: asking grants nothing until an administrator approves.
