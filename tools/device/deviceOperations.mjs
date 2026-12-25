@@ -703,17 +703,17 @@ export const deviceOperations = new Map([
     ],
   }],
   [android + 'tools/verify-build.mjs', {
-    sha256: '3ee02601c3db1a8aa809e9b78c679754935bc2349fe7b0192ddcfee8cf1c8e07',
+    sha256: 'b646fa518d7052b2bcf8fee063de04b327b096ba3d3afcc3fa585ad5c1c4b907',
     inputs: [
-      ['verify-lib.mjs', 'ad5c6e42f30e9582b4176e3121d6d5c12da05d0cc8c615f2597b6294cb6fa73e'],
+      ['verify-lib.mjs', '8ae314f790279aa477ddf0e04752075f58a851419f4616336ea00f80151274fe'],
     ],
     sites: [
       [68, 'process', null, 'host', 'SDK aapt2 badging'],
-      [105, 'process', null, 'host', 'SDK aapt2 xmltree'],
-      [114, 'read', null, 'data', 'Gradle namespace'],
-      [117, 'read', null, 'data', 'manifest components'],
-      [195, 'read', null, 'data', 'payload checksum'],
-      [219, 'process', null, 'host', 'SDK apksigner'],
+      [107, 'process', null, 'host', 'SDK aapt2 xmltree'],
+      [116, 'read', null, 'data', 'Gradle namespace'],
+      [119, 'read', null, 'data', 'manifest components'],
+      [197, 'read', null, 'data', 'payload checksum'],
+      [221, 'process', null, 'host', 'SDK apksigner'],
     ],
   }],
   ['__capabilities/content-catalog/services/dayside-browser/test/container.test.mjs', {

@@ -769,7 +769,7 @@ it('requires the SDK selector used by the reviewed aapt2 and apksigner invocatio
   const file = '__platforms/android/tools/verify-build.mjs'
   const helper = '__platforms/android/tools/verify-lib.mjs'
   const files = new Map([[file,source],[helper,lib]])
-  const commands = () => deviceReport(files).filter(e=>e.from===file && [68,105,219].includes(e.line))
+  const commands = () => deviceReport(files).filter(e=>e.from===file && [68,107,221].includes(e.line))
   expect(commands().map(e=>e.scope)).toEqual(['host','host','host'])
   files.set(helper, lib.replace('function newestVersion(', "function newestVersion(){return '../private'} function old("))
   expect(commands().every(e=>e.scope==='dependency')).toBe(true)
