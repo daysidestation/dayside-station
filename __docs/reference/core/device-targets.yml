@@ -256,8 +256,8 @@
       intake: intake.py
       network guard: network_guard.py
   baseline:
-    source: 0a20d8cc8a007764b7ea8e06e0964c37e74b12eb271f2f4bfed44192a880b56b
-    commands: 49a386aee6782afb9ae5578c326bd79b244bba3ca832d8e097098e8d65f45ae9
+    source: f4d4d8180216de3da5e10eb7b526e2a955ad46a212801bc33d53caf099d5e4a5
+    commands: 0494061507495e076a65e30cd85d0b63ffc36cd3ab2409441255d3e789f3310a
     recipe: 51ba60e0eb0d7cab808a9d6c8499bd2d58ea8becb2233d789c3aeedf1d4c2591
     registration:
       hub: 359040d472d7d0a79cdec3091935adb8cf187588df2a4e415aa08af62fcf944a
@@ -733,8 +733,8 @@
     moves:
       firmware/src/PanelClient.h: __app_modules/household/screens/esp32/eink/PanelClient.h
   baseline:
-    source: 7be21e876b30baf370c5560f061b4c0ee2dea659dfa91b17a2ae2e5ebe5aae88
-    protocols: 806e1ee552fd835ccbf574634ef260a12b8086f3c06300276658ed047f7c8245
+    source: 33ea85fb94644a2fdb87be73ad7cda5317d32597a9255a8acc344401e2becdf0
+    protocols: 29a7ee915fb7e365a802d7303c694620c35bffd8f4cd462b6a92591dde697bae
     commands: 7146575fcdc3d3e846ba1fc60ea78d4ac1a1d4722200deeb5fcd1a9074bdeecd
     recipe: ec04458924dd47a8622fad45472d429ff9156e41e7719ff0566680972b00f03f
     registration:

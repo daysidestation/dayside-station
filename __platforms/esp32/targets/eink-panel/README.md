@@ -59,7 +59,7 @@ feeds and fingerprints every pixel-affecting input (date, view, layout, theme,
 resolved data, `RENDERER_VERSION`) into `image_hash`. The firmware stores that
 hash in RTC memory (survives deep sleep) and compares it on the next wake; an
 unchanged hash means the panel skips the `/panel` download and the ~1–3 s e-ink
-refresh entirely. This is what makes a short cadence (e.g. 15 min) affordable on
+refresh entirely. This is what makes a short cadence (e.g. hourly) affordable on
 battery — most wakes never touch `/panel`. `/config` also carries `next_wake`
 (server-driven deep-sleep duration) and the runtime button/rotation map, so cadence
 and config are SSOT edits, never reflashes. A button action just pages the server's
@@ -117,13 +117,24 @@ pio run -t upload --upload-port /dev/cu.wchusbserial1120
 pio device monitor -b 115200
 ```
 
+### Battery
+
+- **Asleep.** A pin forgets its level as deep sleep begins unless it is held. On the E1003 the SD card (GPIO39) and touch
+  (GPIO48) supplies then float on and draw about 5 mA, which alone empties its 3000 mAh battery in about 25 days.
+  `boardSleep()` holds them low, and `boardWake()` lets go. The 5 mA was measured by the
+  [reTerminal-E1003-ESPHome](https://github.com/ar0v3r/reTerminal-E1003-ESPHome) project, not by us.
+- **Awake.** That project measured about 185 mA. A redraw keeps the panel awake several times longer than a check, so
+  `image_hash` covers only what can be seen (`visibleEinkData`), and `refresh.schedule` sets how often it checks.
+- **Reading the level.** GPIO1 on both boards, behind a divider that GPIO40 switches on the E1003 and GPIO21 on the E1004.
+  On the E1003, GPIO21 powers the screen controller. Boards with no reading report `bat` 0.
+
 ### Updates over Wi-Fi
 
 A panel sleeps almost all the time, so it cannot be reached whenever you like. The
 server opens a short window instead: with `provisioning.update_window_sec: 300` in the
 panel's yaml, `/config` carries `update_window` and the panel stays awake that long
 (never over 300 s) after each wake. Take the setting out afterwards, since it drains the
-battery. Below 3.5 V the panel skips the window. The E1003 reports no battery level (`bat` is 0 and `batteryPercent` is null, because its sense pin is not known), so nothing warns when it runs low and this check cannot protect it. A failed transfer leaves the current
+battery. Below 3.5 V the panel skips the window. A failed transfer leaves the current
 program in place.
 
 `provisioning.ota_password` must be stored on the panel first, by a USB install.

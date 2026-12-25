@@ -274,10 +274,12 @@ static void sleepNow() {
   esp_sleep_enable_timer_wakeup(sec * 1000000ULL);
   LOG.printf("[eink] deep sleep %llus\n", (unsigned long long)sec);
   LOG.flush();
+  boardSleep();
   esp_deep_sleep_start();
 }
 
 static void ownerSetup() {
+  boardWake();
   LOG.begin(115200, SERIAL_8N1, PIN_DBG_RX, PIN_DBG_TX);
   delay(50);
   LOG.println("\n[eink] boot");

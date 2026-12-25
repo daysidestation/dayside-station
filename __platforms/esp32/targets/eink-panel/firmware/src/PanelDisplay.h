@@ -2,6 +2,7 @@
 
 #include "TFT_eSPI.h"      // Seeed_GFX; EPaper class appears when EPAPER_ENABLE is set
 #include "pngle.h"         // lib/seeed — streaming PNG decoder
+#include <driver/gpio.h>   // holds that survive deep sleep
 
 #ifndef EPAPER_ENABLE
 #error "Panel setup not loaded — check platformio.ini build_flags -DBOARD_SCREEN_COMBO=..."
@@ -107,17 +108,47 @@ static void pack_4bpp_in_place(uint8_t* idx, int W, int H) {
   }
 }
 
-// Battery: ADC (GPIO1) behind a /2 divider, gated by bsp_battery_enable on GPIO21.
-// MUST be an ESP32-S3 ADC pin (GPIO1-20) — GPIO40 is NOT ADC-capable and crashes.
-// Verified ~4140mV on E1004. On E1003 GPIO1 reads 0 (its battery sense pin is TBD),
-// but it's valid so it won't crash; E1003 battery telemetry stays 0 until the pin
-// is confirmed.
+// What each board has to switch. BOARD_SCREEN_COMBO is the panel's setup number (platformio.ini).
+#if BOARD_SCREEN_COMBO == 522
+  // E1003. GPIO21 is NOT the battery switch here as it is on its siblings: it powers the
+  // screen controller. GPIO39 (SD card) and GPIO48 (touch) float high in deep sleep unless
+  // they are held low, and then draw about 5 mA: a full battery in under a month.
+  // GPIO16, the green light, is left alone: held low it would stay lit.
+  static constexpr int BAT_ENABLE_GPIO = 40;
+  static constexpr int SLEEP_LOW_GPIOS[] = { 11 /*screen drive*/, 21 /*screen controller*/,
+    38 /*microphone*/, 39 /*SD card*/, 40 /*battery divider*/, 45 /*buzzer*/, 48 /*touch*/ };
+#else
+  // E1004. Only the pin that is known.
+  static constexpr int BAT_ENABLE_GPIO = 21;
+  static constexpr int SLEEP_LOW_GPIOS[] = { 21 /*battery divider*/ };
+#endif
+
+/** First thing after a wake: let go of the pins that were held low for the sleep. */
+static void boardWake() {
+  gpio_deep_sleep_hold_dis();
+  for (int pin : SLEEP_LOW_GPIOS) gpio_hold_dis((gpio_num_t)pin);
+}
+
+/** Last thing before deep sleep. Without the hold a pin forgets its level as sleep begins. */
+static void boardSleep() {
+  for (int pin : SLEEP_LOW_GPIOS) {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+    gpio_hold_en((gpio_num_t)pin);
+  }
+  gpio_deep_sleep_hold_en();
+}
+
+// Battery: ADC (GPIO1) behind a /2 divider that is switched on only while it is read.
+// MUST be an ESP32-S3 ADC pin (GPIO1-20).
 static constexpr int BAT_ADC_GPIO = 1;
 static int readBatteryMv() {
-  pinMode(21, OUTPUT); digitalWrite(21, HIGH);            // enable the battery divider rail
+  pinMode(BAT_ENABLE_GPIO, OUTPUT); digitalWrite(BAT_ENABLE_GPIO, HIGH);
   analogSetPinAttenuation(BAT_ADC_GPIO, ADC_11db);        // full-scale (~3.3V)
   delay(20);                                              // let the divider settle
-  return (int)(analogReadMilliVolts(BAT_ADC_GPIO) * 2);  // x2 divider compensation
+  const int mv = (int)(analogReadMilliVolts(BAT_ADC_GPIO) * 2);  // x2 divider compensation
+  digitalWrite(BAT_ENABLE_GPIO, LOW);
+  return mv;
 }
 
 #if defined(EINK_COLOR_E6)

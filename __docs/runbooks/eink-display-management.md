@@ -147,9 +147,9 @@ buttons:                        # physical button → action string
 
 refresh:
   redraw_on_wake: true
-  interval: 15min               # flat fallback cadence (used when no schedule window matches now)
+  interval: 1h                  # flat fallback cadence (used when no schedule window matches now)
   schedule:                     # time-of-day windows (LOCAL); the one containing "now" sets next_wake
-    - { from: "06:00", to: "22:00", every: 15min }   # active hours: frequent
+    - { from: "06:00", to: "22:00", every: 1h }      # active hours
     - { from: "22:00", to: "06:00", every: 4h }      # overnight: sparse (saves battery)
   idle_sleep_after: 8s          # awake window after a press before sleeping
 
@@ -237,7 +237,7 @@ a reflash.
 | `idle_sleep_after` | How long the panel stays awake after a button press before sleeping again. |
 
 Durations accept `s`/`min`/`h` suffixes (`15min`, `4h`, `8s`). With the example block above,
-a wake at 14:00 returns `next_wake=900` (15 min); a wake at 02:00 returns `next_wake=14400`
+a wake at 14:00 returns `next_wake=3600` (1 h); a wake at 02:00 returns `next_wake=14400`
 (4 h overnight). A schedule edit takes effect on the **next** wake — the panel is asleep
 until then, so there's a one-cycle lag, no reflash.
 
@@ -388,7 +388,7 @@ sudo docker logs dayside-station 2>&1 | grep '"module":"eink"' | tail -10
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | Weather (any data widget) shows "No weather data" / empty | The self-fetch base URL for panel data sources is unreachable, so `DataResolver` fetches fail and are silently swallowed (`Promise.allSettled`). Widgets that need no fetch (header, placeholder) render fine, masking it. | The base URL is injected from household config — `devices.yml` → `daysideHostInternal` (e.g. `http://dayside-station:3111`), with `daysideHost` as fallback (resolved in `app.mjs`, the same source MediaBundle uses). If data widgets are blank, confirm `daysideHostInternal` is set and resolvable from inside the container. **(Was previously broken by a hardcoded `localhost:3112` in `app.mjs` — fixed 2026-06-18.)** |
-| Config edit didn't show on the panel | Panel only re-evaluates on wake (button press, or the `refresh` schedule/`interval` cadence — 15 min in active hours, 4 h overnight by default) | Press any button to force a `/config` poll; or shorten the `refresh` window |
+| Config edit didn't show on the panel | Panel only re-evaluates on wake (button press, or the `refresh` schedule/`interval` cadence — hourly by day and every 4 h overnight in the example) | Press any button to force a `/config` poll; or shorten the `refresh` window |
 | Panel woke but the image didn't change | `/config`'s `image_hash` matched the cached one, so the panel skipped `/panel` by design (no pixel-affecting input changed) | Expected. To force a redraw of identical content, bump `RENDERER_VERSION` (`__backend/src/1_rendering/eink/index.mjs`) and redeploy |
 | All panels reset to page 1 after a deploy | View index is in-memory (`#viewIndex`), wiped on backend restart | Expected — ephemeral by design |
 | Grays look blotchy / banded on the panel | Mono e-ink dithers non-pure colors unpredictably | Use pure `#000`/`#FFF` (or Spectra-6) in `theme` and widgets |

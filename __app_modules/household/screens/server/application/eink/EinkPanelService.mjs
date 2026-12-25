@@ -72,6 +72,32 @@ export function prepareEinkRenderData(data, referenceTime) {
   };
 }
 
+/**
+ * What of the panel's data can be seen on it. The weather feed carries the moment it was
+ * fetched, hours already past and more decimals than are drawn. With those in the
+ * fingerprint every wake looks like a new picture, and a redraw is the costly part.
+ * Rounded as WeatherWidget rounds it.
+ */
+export function visibleEinkData(data) {
+  const weather = data?.weather;
+  if (!weather || typeof weather !== 'object') return data;
+  const degrees = (celsius) => Number.isFinite(celsius) ? Math.round(celsius * 9 / 5 + 32) : celsius ?? null;
+  const tenth = (value) => Number.isFinite(value) ? value.toFixed(1) : value ?? null;
+  const { current } = weather;
+  return {
+    ...data,
+    weather: {
+      current: current && {
+        temp: degrees(current.temp), feel: degrees(current.feel), code: current.code, cloud: current.cloud,
+        aqi: Math.round(current.aqi || 0), precip: tenth(current.precip), pm2_5: tenth(current.pm2_5),
+      },
+      hours: (weather.forecastHours ?? []).map((hour) => ({
+        time: hour.time, unix: hour.unix, temp: degrees(hour.temp), code: hour.code, precip: tenth(hour.precip),
+      })),
+    },
+  };
+}
+
 export class EinkPanelService {
   #panelStore;
   #logger;
@@ -242,7 +268,7 @@ export class EinkPanelService {
       height: screenConfig.height,
       theme: screenConfig.theme,
       layout: screenConfig.layout,
-      data,
+      data: visibleEinkData(data),
       grayscale,
       refresh: this.#refreshNonce.get(panelId) ?? 0,
       renderer: this.#panelRenderer.version,
