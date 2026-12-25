@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { SectionCard } from '../../../lib/ui/cards.jsx';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Stack, Group, Text, Badge, Button, Paper, TextInput, Select, Alert, Center, Anchor }  from '@mantine/core';
+import { Stack, Group, Text, Badge, Button, Paper, TextInput, Alert, Center, Anchor }  from '@mantine/core';
 import {
   IconArrowBack, IconTrash, IconAlertCircle, IconDeviceDesktopCog
 } from '@tabler/icons-react';
@@ -406,10 +406,10 @@ function DeviceDraft({ deviceId, sessionKey, initialDevice }) {
 
       {/* Type (read-only display) */}
       <DeviceFieldsSection title="General">
-        <Select
+        <TextInput
           label="Type"
-          data={DEVICE_TYPES}
-          value={device.type}
+          value={DEVICE_TYPES.find(type => type.value === device.type)?.label
+            ?? (device.type || 'unknown').replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase())}
           readOnly
           description="Device type cannot be changed after creation"
         />

@@ -44,4 +44,9 @@ describe('DeviceEditor Android kiosk app entry point', () => {
     await screen.findByText('tablet');
     expect(screen.queryByRole('button', { name: 'Kiosk Console' })).toBeNull();
   });
+
+  it('names a type that Add a device does not offer', async () => {
+    renderEditor({ id: 'tablet', type: 'android-tablet' });
+    expect((await screen.findByLabelText('Type')).value).toBe('Android tablet');
+  });
 });
