@@ -159,12 +159,24 @@ describe('what the retry must leave alone', () => {
     ['a DASH item', { format: 'dash_video' }],
     ['a live item', { isLive: true }],
     ['a continuous item', { continuous: true }],
+    ['a photo', { format: 'image', mediaType: 'image' }],
   ])('%s', (_name, metaPatch) => {
     const el = frozenEl();
     const base = baseArgs(el);
     const { args } = startFrozen(el, { meta: { ...base.meta, ...metaPatch } });
     expect(settle(args)).not.toHaveBeenCalledWith(expect.objectContaining({ reason: 'start-frozen' }));
     expect(retryLogs()).toHaveLength(0);
+  });
+
+  // Living-room TV, 2026-12-25: the spinner covered the last second of every 5 s slide.
+  it('shows no spinner over a photo, however long it is up', () => {
+    const el = frozenEl({ duration: 0 });
+    const base = baseArgs(el);
+    const { hook } = startFrozen(el, { meta: { ...base.meta, format: 'image', mediaType: 'image' } });
+    for (let s = 0; s < 40; s += 1) {
+      advance(1000);
+      expect(hook.result.current.overlayProps.shouldRender).toBe(false);
+    }
   });
 
   it('an item with no media element', () => {

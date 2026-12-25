@@ -467,7 +467,7 @@ nothing watched it and its black frame carried no overlay.
 - Constants live in `player/lib/startFrozen.js` (`START_FROZEN_RETRY_MS` 15 s,
   `START_FROZEN_OVERLAY_MS` 3 s). Eligible only while the element is not paused/ended/seeking, the
   viewer has not paused, the clock is at the start (under 0.05 s), the health sample says it is not
-  advancing, and the item is not DASH/live/continuous. A `progress`/download that arrived within the
+  advancing, and the item is not DASH, live, continuous or a photo (which has no clock). A `progress`/download that arrived within the
   slow-link window defers the retry (bounded by the 120 s slow-link backstop).
 - The retry is `triggerRecovery('start-frozen', { refreshUrl: true })`, so the recovery ledger owns
   the cap and cooldown; it is attempted once per playback session. A ledger refusal is logged and not

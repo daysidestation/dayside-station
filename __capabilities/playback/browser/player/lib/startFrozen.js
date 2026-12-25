@@ -18,12 +18,13 @@ export const START_FROZEN_EPSILON_SEC = 0.05;
 
 /**
  * Paths with their own start handling: DASH has its element-rekey and warm-up logic, a live or
- * continuous stream has no meaningful 0:00.
+ * continuous stream has no meaningful 0:00. A photo has no clock at all: it reads 0:00 for as
+ * long as it is up, so watching it put the spinner over the end of every slide.
  * @param {object|null|undefined} meta
  */
 export function hasOwnStartHandling(meta) {
   if (!meta) return false;
   if (meta.isLive || meta.continuous) return true;
   const kind = (v) => (typeof v === 'string' ? v.toLowerCase() : '');
-  return kind(meta.format).includes('dash') || kind(meta.mediaType).includes('dash');
+  return [meta.format, meta.mediaType].some((v) => kind(v).includes('dash') || kind(v) === 'image');
 }
