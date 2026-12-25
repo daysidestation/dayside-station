@@ -12,6 +12,7 @@ import { ErrorState, LoadingState } from '../../../lib/ui/states.jsx';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { useVirtualDevices } from '../VirtualDevices/useVirtualDevices.js';
 import { MemberAvatar } from '../shared/MemberAvatar.jsx';
+import { CopyLink } from './CopyLink.jsx';
 import { DemoStationLink } from './DemoStationLink.jsx';
 import { Recording } from './Recording.jsx';
 import { Scenes, openPages } from './Scenes.jsx';
@@ -24,6 +25,8 @@ const IDLE_MS = 10_000;
 const ASKED = 'start';
 /** Also in the address: the scene that is being set or played. */
 const SCENE = 'scene';
+/** In a link to one moment: it is offered, and somebody still has to press Start. */
+const MOMENT = 'moment';
 const logger = createAppLogger('admin-director');
 
 const TAKE_STATES = {
@@ -116,6 +119,7 @@ function Moment({ number, moment, again, blocked, why, onStart }) {
         aria-label={`${again ? 'Do it again' : 'Start'}: ${moment.title}`} onClick={() => onStart(moment)}>
         {again ? 'Do it again' : 'Start'}
       </SubmitButton>
+      <div className="director-moment__link"><CopyLink kind={MOMENT} id={moment.id} name={moment.title} /></div>
     </Paper>
   );
 }
@@ -149,6 +153,15 @@ function DemoDirector() {
     if (!scene) heading.current?.focus();
     setParams(current => { const rest = new URLSearchParams(current); rest.delete(ASKED); return rest; }, { replace: true });
   }, [settled, scene, list.data, setParams]);
+
+  const linked = params.get(MOMENT);
+  const statusRead = Boolean(status);
+  useEffect(() => {
+    if (!linked || !list.data || !statusRead) return;
+    const moment = list.data.moments.find(({ id }) => id === linked);
+    if (moment) setChoice(moment); else setFailure(`This demo has no moment called “${linked}”.`);
+    setParams(current => { const rest = new URLSearchParams(current); rest.delete(MOMENT); return rest; }, { replace: true });
+  }, [linked, list.data, statusRead, setParams]);
 
   if (isMissing(error) || isMissing(list.error)) return <NoSuchPage />;
   if (!list.data && list.error) return <ErrorState label="The moments" error={list.error} onRetry={list.reload} />;
