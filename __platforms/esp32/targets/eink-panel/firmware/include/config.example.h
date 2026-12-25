@@ -15,3 +15,4 @@
 #define PANEL_ID         "kitchen-eink"     // matches screens/<id>.yml; identity + config locator
 #define DS_HOST          "192.0.2.10"        // DaysideStation backend host
 #define DS_PORT          3112               // backend port (env.ports.backend)
+// #define DS_KEY        "dlsc1~..."        // service key; written from DAYSIDE_EINK_KEY_FILE

@@ -97,6 +97,16 @@ static String urlAction(const char* a) { return urlBase() + "/action/" + a; }
 // controls), prefixed with host:port; fall back to the compiled default.
 static String urlPanelResolved() { return g_imagePath[0] ? (urlHost() + g_imagePath) : urlPanel(); }
 
+// Every request goes to our own server, which knows the panels by their service key
+// (__docs/reference/iam/background-services.md). DS_KEY is absent until one is issued.
+static bool openStation(HTTPClient& http, WiFiClient& c, const String& url) {
+  if (!http.begin(c, url)) return false;
+#ifdef DS_KEY
+  http.addHeader("Authorization", "Bearer " DS_KEY);
+#endif
+  return true;
+}
+
 static bool wifiUp() {
   if (WiFi.status() == WL_CONNECTED) return true;
   WiFi.mode(WIFI_STA);
@@ -125,7 +135,7 @@ static void setField(char* dst, size_t cap, const String& v) {
 // will NOT render (g_serverHash stays empty -> no false "changed").
 static bool fetchConfig() {
   HTTPClient http; WiFiClient c;
-  if (!http.begin(c, urlConfig())) { LOG.println("[eink] config begin fail"); return false; }
+  if (!openStation(http, c, urlConfig())) { LOG.println("[eink] config begin fail"); return false; }
   int code = http.GET();
   if (code != HTTP_CODE_OK) { LOG.printf("[eink] config GET %d\n", code); http.end(); return false; }
   String body = http.getString();
@@ -158,7 +168,7 @@ static bool fetchConfig() {
 // Fire-and-forget action notify; server updates its per-panel view state.
 static void sendAction(const char* action) {
   HTTPClient http; WiFiClient c;
-  if (http.begin(c, urlAction(action))) { http.GET(); http.end(); }
+  if (openStation(http, c, urlAction(action))) { http.GET(); http.end(); }
 }
 
 // Stream the PNG straight into pngle (no full-file buffering). This is the
@@ -167,7 +177,7 @@ static void sendAction(const char* action) {
 // Returns true on a clean decode into g_gray.
 static bool fetchAndDecode() {
   HTTPClient http; WiFiClient c;
-  if (!http.begin(c, urlPanelResolved())) { LOG.println("[eink] http begin fail"); return false; }
+  if (!openStation(http, c, urlPanelResolved())) { LOG.println("[eink] http begin fail"); return false; }
 
   int code = http.GET();
   if (code != HTTP_CODE_OK) { LOG.printf("[eink] GET %d\n", code); http.end(); return false; }

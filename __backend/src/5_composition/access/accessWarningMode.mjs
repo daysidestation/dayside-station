@@ -218,7 +218,7 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     }
     if (!rule) return row.surfaceId === 'unattributed-http' ? { ...about, effect: 'refuse', reason: 'no_rule_for_route' } : { ...about, effect: 'allow' };
     // These carry a proof of their own, which only their handler can check.
-    if (rule.nativeContract || rule.deviceBinding === 'embedded') return { ...about, effect: 'unchecked' };
+    if (rule.nativeContract || rule.deviceBinding === 'embedded' || rule.deviceBinding === 'provider') return { ...about, effect: 'unchecked' };
     // The handler checks the phone's own token or signature. It has answered, so what the
     // phone showed was right. An inbox request with no token is let in only until enforcement.
     if (rule.deviceBinding === 'notification' || (rule.deviceBinding === 'phone' && /^Bearer \S+$/i.test(req.get('Authorization') ?? ''))) {
