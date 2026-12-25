@@ -147,7 +147,7 @@ class Sound:
     def started(self, address):
         self.did.append('started')
 
-    def failed(self, address, who):
+    def failed(self, address, who, name):
         self.did.append('failed')
 
 
@@ -561,31 +561,31 @@ class Lights(Case):
     def test_a_light_that_was_off_is_claimed_before_it_comes_on(self):
         seen = []
         self.home.before_set = lambda on: seen.append((self.claimed(), self.light.is_pending()))
-        self.assertTrue(self.light.turn_on(LAMP, self.cast, False))
+        self.assertEqual('on', self.light.turn_on(LAMP, self.cast, False))
         self.assertEqual([(True, True)], seen)
         self.assertTrue(self.claimed())
         self.assertFalse(self.light.is_pending())
 
     def test_a_light_that_was_on_belongs_to_someone_else(self):
         self.home.now = 'on'
-        self.assertTrue(self.light.turn_on(LAMP, self.cast, False))
+        self.assertEqual('on', self.light.turn_on(LAMP, self.cast, False))
         self.assertEqual(([], False), (self.home.did, self.claimed()))
 
     def test_an_unreadable_light_is_never_claimed(self):
         self.home.now, self.home.works = None, False
-        self.light.turn_on(LAMP, self.cast, False)
+        self.assertEqual('failed', self.light.turn_on(LAMP, self.cast, False))
         self.assertEqual((['on'], False), (self.home.did, self.claimed()))
         self.light.turn_on(LAMP, self.cast, True)
         self.assertEqual(['on'], self.home.did)
 
     def test_a_light_that_will_not_come_on_is_not_claimed(self):
         self.home.works = False
-        self.light.turn_on(LAMP, self.cast, False)
+        self.assertEqual('failed', self.light.turn_on(LAMP, self.cast, False))
         self.assertFalse(self.claimed())
 
     def test_a_play_stopped_while_the_light_came_on(self):
         self.home.before_set = lambda on: on and self.arms.take(1)
-        self.assertFalse(self.light.turn_on(LAMP, self.cast, False))
+        self.assertEqual('ended', self.light.turn_on(LAMP, self.cast, False))
         self.assertEqual(['on', 'off'], self.home.did)
 
     def test_a_newer_play_keeps_the_light(self):
@@ -595,7 +595,7 @@ class Lights(Case):
 
     def test_an_older_play_never_touches_the_light(self):
         self.arms.arm(1, '300')
-        self.assertFalse(self.light.turn_on(LAMP, self.cast, False))
+        self.assertEqual('ended', self.light.turn_on(LAMP, self.cast, False))
         self.assertEqual([], self.home.did)
 
     def test_a_play_during_the_switching_off_brings_it_back(self):

@@ -48,11 +48,6 @@ class Rescue:
     def _entity(self):
         return self._speaker.device.get('ha_entity_id')
 
-    @property
-    def _name(self):
-        device = self._speaker.device
-        return device.get('label') or device.get('name') or device.get('color') or 'The speaker'
-
     # When
 
     def check(self):
@@ -162,10 +157,10 @@ class Rescue:
         self._still_mine()
         source = str(arm.get('source') or '')
         if source.startswith('scheduled:'):  # an alarm that never sounds is worth more than a warning
-            self._alert('critical', 'scheduled_fail', f"{self._name}: scheduled {source.removeprefix('scheduled:')} "
+            self._alert('critical', 'scheduled_fail', f"{self._speaker.name}: scheduled {source.removeprefix('scheduled:')} "
                         'did not connect after page, power-cycle and re-pair')
         else:
-            self._alert('warning', 'cast_connect_fail', f'{self._name}: did not connect after page, power-cycle and re-pair')
+            self._alert('warning', 'cast_connect_fail', f'{self._speaker.name}: did not connect after page, power-cycle and re-pair')
         self._end('no_connect')
 
     def _hold(self, _arm):
@@ -295,7 +290,7 @@ class Rescue:
 
     def _tell_unpaired(self):
         self._alert('warning', 'cast_unpaired',
-                    f'{self._name}: unpaired after a failed re-pair; press Fix on the hub to pair it again')
+                    f'{self._speaker.name}: unpaired after a failed re-pair; press Fix on the hub to pair it again')
         self._told.touch()
 
     def check_unpaired(self):

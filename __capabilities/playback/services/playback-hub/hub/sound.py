@@ -52,7 +52,7 @@ class Sound:
     def started(self, address):
         self._streaks.pop(address, None)
 
-    def failed(self, address, who):
+    def failed(self, address, who, name=None):
         """A connected speaker's player did not start. After several with no output, restart the sound service."""
         if self.output(address):
             self._streaks.pop(address, None)
@@ -65,7 +65,7 @@ class Sound:
         self._log(who, 'audio.start_failed', reason='missing_sink', failures=count)
         if count >= FAILURES and self._busy.acquire(blocking=False):
             try:
-                self._restart(address, who, count)
+                self._restart(address, who, count, name or who)
             finally:
                 self._busy.release()
 
@@ -76,7 +76,7 @@ class Sound:
             return {}
         return state if isinstance(state, dict) else {}
 
-    def _restart(self, address, who, failures):
+    def _restart(self, address, who, failures, name):
         now, state = self._clock(), self._read()
         if now - state.get('restarted_at', float('-inf')) < AGAIN_SECONDS:
             return
@@ -92,7 +92,7 @@ class Sound:
             self._streaks.pop(address, None)
             return
         self._log(who, 'audio.stack_recovery_failed', action='verify' if worked else 'restart', attempts=tries)
-        self._alert('warning', 'audio_stack_recovery', f'{who} is connected but still has no sound output after the sound service '
+        self._alert('warning', 'audio_stack_recovery', f'{name} is connected but still has no sound output after the sound service '
                                                        f'was restarted (attempt {tries}).')
         if tries >= HUB_AFTER and now - state.get('hub_restarted_at', float('-inf')) >= HUB_AGAIN_SECONDS:
             write_json(self._state, state | {'hub_restarted_at': now})

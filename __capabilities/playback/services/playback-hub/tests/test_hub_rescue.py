@@ -78,7 +78,7 @@ class Speaker:
 
     def __init__(self, base, arms, light, device):
         self.slot, self.who, self.device, self.address = 5, '5', device, 'AA'
-        self.folder, self._arms, self._light, self.ended = base / 'slots' / '5', arms, light, []
+        self.folder, self._arms, self._light, self.ended, self.name = base / 'slots' / '5', arms, light, [], 'Bedroom'
         self.folder.mkdir(parents=True)
 
     @property

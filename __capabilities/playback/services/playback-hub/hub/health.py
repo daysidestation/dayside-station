@@ -82,7 +82,7 @@ class Health:
         reason = self._player.last_words()
         self._log(self._player.who, 'mpv.exit_immediate', status=status, in_a_row=self._deaths, reason=reason)
         if self._deaths == DEATHS_ALERT:
-            self._alert('error', 'player_dies', f'{self._player.who} is connected but its player stops as soon as it starts, '
+            self._alert('error', 'player_dies', f'{self._player.name} is connected but its player stops as soon as it starts, '
                                                 f'{self._deaths} times in a row: {reason}')
 
     def stayed_up(self):
@@ -96,7 +96,7 @@ class Health:
         elif now - self._missing_since >= NO_PLAYER_ALERT_SECONDS and not self._told:
             self._told, gone = True, int(now - self._missing_since)
             self._log(self._player.who, 'playback.silent_slot', silent_sec=gone)
-            self._alert('warning', 'slot_silent', f'{self._player.who} is connected and should be playing, but has had no '
+            self._alert('warning', 'slot_silent', f'{self._player.name} is connected and should be playing, but has had no '
                                                   f'player for about {gone // 60} minutes. Its sound output may be missing.')
 
 

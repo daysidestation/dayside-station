@@ -81,7 +81,8 @@ class Player:
     PROGRAM = 'mpv'
     SETTLE = 2  # a player that cannot use its output ends within this many seconds
 
-    def __init__(self, folder, who, log, wait=time.sleep):
+    def __init__(self, folder, who, log, wait=time.sleep, name=None):
+        self.name = name or who  # what people call the speaker
         self.folder, self.who, self._log, self._wait = Path(folder), who, log, wait
         self.remote = Remote(self.folder / 'mpv-socket')
         self._process = None

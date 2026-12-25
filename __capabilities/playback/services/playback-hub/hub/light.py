@@ -61,7 +61,7 @@ class Light:
         return bool(arm.get('light_pending')) and isinstance(since, (int, float)) and self._clock() - since <= PENDING_SECONDS
 
     def turn_on(self, entity, cast, connected, asking=lambda: None):
-        """Power the speaker for a play. False when that play has ended meanwhile.
+        """Power the speaker for a play. 'on', 'failed', or 'ended' when that play is over.
 
         The claim is written before the light comes on, so a play that is stopped or cut
         short never leaves it on without one.
@@ -70,17 +70,18 @@ class Light:
         with self._turn:  # an earlier play may still be switching it off
             before = 'off' if self._switched_off != offs else self._switches.state(entity)
             if before != 'off':
+                worked = True
                 if before is None and not connected:
                     asking()
-                    self._switches.set(entity, True)  # it may have been on already, so no claim
+                    worked = self._switches.set(entity, True)  # it may have been on already, so no claim
                 self._log(self._who, 'cast.light', before=before or 'unknown')
-                return True
+                return 'on' if worked else 'failed'
             now = int(self._clock())
             if not self._arms.update_cast(self._slot, cast, lambda arm: {
                     **arm, 'light_claim_prior': arm.get('lit_by_play') is True, 'lit_by_play': True,
                     'light_pending': True, 'light_pending_at': now}):
                 self._log(self._who, 'cast.light', before='off', result='not_claimed')
-                return False
+                return 'ended'
             if not connected:
                 asking()
             worked = self._switches.set(entity, True)
@@ -92,8 +93,8 @@ class Light:
             self._log(self._who, 'cast.light' if worked else 'cast.light_failed', before='off')
             if worked and not self._arms.is_armed(self._slot):
                 self.undo(entity)
-                return False
-            return True
+                return 'ended'
+            return 'on' if worked else 'failed'
 
     def undo(self, entity):
         """The play ended while its light came on. A newer play would own the light instead."""

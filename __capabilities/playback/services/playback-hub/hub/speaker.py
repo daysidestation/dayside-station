@@ -17,6 +17,7 @@ from session_policy import apply_policy
 from . import resume, selection
 from .health import Health
 from .player import Player
+from .playlists import is_shuffled
 
 CODE = Path(__file__).resolve().parent.parent
 NO_OUTPUT_PAUSE_SECONDS = 20
@@ -70,11 +71,12 @@ class Speaker:
         self._dropped, self._clock = dropped, clock
         self.folder = Path(services.base) / 'slots' / str(slot)
         self.folder.mkdir(parents=True, exist_ok=True)
-        self.player = Player(self.folder, self.who, services.log)
+        self.player = Player(self.folder, self.who, services.log, name=self.name)
         self.health = Health(self.player, services.cache, services.log, services.alert)
         self._starting = threading.RLock()  # one start at a time
         self._gate = threading.RLock()      # held only for moments: a turn cannot end while its player is launched
         self._turn, self._linked, self._pause_until, self._buttons = 0, False, 0, None
+        self._playing = None  # the play in the player, by its id
 
     def _log(self, event, **details):
         self._hub.log(self.who, event, **details)
@@ -82,6 +84,12 @@ class Speaker:
     @property
     def device(self):
         return next((d for d in self._hub.settings()['devices'] if d['slot'] == self.slot), {'slot': self.slot})
+
+    @property
+    def name(self):
+        """What people call it."""
+        device = self.device
+        return device.get('label') or device.get('name') or device.get('color') or 'The speaker'
 
     @property
     def address(self):
@@ -98,6 +106,8 @@ class Speaker:
 
     def plan(self):
         """What it should play now, or None."""
+        if (self.folder / '.released').exists():
+            return None  # handed back to a phone, until it is asked again or comes by itself
         device, base, now = self.device, self._hub.settings().get('queue_base'), self._hub.now()
         if device.get('wind_down'):
             session = self._policy('ensure')
@@ -214,9 +224,9 @@ class Speaker:
         self.health.stayed_up()
         self.health.started()
         self._reached(plan)
-        self._background(self._connect_buttons, turn, plan)
+        self.in_background(self._connect_buttons, turn, plan)
         if not warm:
-            self._background(self._finish_list, wanted)
+            self.in_background(self._finish_list, wanted)
         return True
 
     def _prepare(self, plan, fresh, wanted):
@@ -226,7 +236,7 @@ class Speaker:
 
     def _reached(self, plan):
         """The play is in the player: say so, and go to the second it asked for."""
-        arm = plan.arm
+        arm, self._playing = plan.arm, plan.cast
         if not arm:
             return
         if arm.get('dispatch_id'):
@@ -236,7 +246,7 @@ class Speaker:
         else:
             self._hub.arms.mark_played(self.slot, plan.cast)
         if arm.get('played') is not True and arm.get('start_seconds') is not None:
-            self._background(self._seek, plan)
+            self.in_background(self._seek, plan)
 
     def _seek(self, plan):
         seconds, tracks = plan.arm['start_seconds'], resume.entries(self.folder / 'playlist.m3u')
@@ -248,17 +258,35 @@ class Speaker:
         done = self.player.seek(track, seconds, lambda: self._hub.arms.is_current(self.slot, plan.cast))
         self._log('cast.start_seek', result='ok' if done else 'fail', seconds=seconds)
 
-    def _finish_list(self, wanted):
+    def _finish_list(self, wanted, carry_on='yes'):
         if self._hub.lists.finish(self.slot, self.who, wanted):
-            self.player.update_list('yes')
+            self.player.update_list(carry_on)
 
-    def _background(self, work, *words):
+    def in_background(self, work, *words):
         def run():
             try:
                 work(*words)
             except Exception as problem:  # it must show in the log, and harm nothing else
                 self._log('hub.task_failed', task=work.__name__, reason=repr(problem))
         threading.Thread(target=run, daemon=True, name=f'{work.__name__}-{self.slot}').start()
+
+    def cast(self, queue, *, repeat='', **details):
+        """Something was asked for. Returns its id at once; `deliver` does the slow part."""
+        arm = self._hub.arms.arm(self.slot, queue, **details)
+        self.player.set_repeat(repeat if repeat in resume.REPEAT else 'all')
+        self._log('cast.armed', cast_id=arm['cast_id'], queue=queue, source=arm['source'])
+        return arm['cast_id']
+
+    def deliver(self, cast):
+        """Power the speaker if its light does that, then play. 'on', 'failed' (the light) or 'ended'."""
+        light, entity, arms = 'on', self.device.get('ha_entity_id'), self._hub.arms
+        if self.is_shared and entity:
+            light = self._light.turn_on(entity, cast, self._hub.bluetooth.is_connected(self.address) is True,
+                                        lambda: arms.progress(self.slot, cast, 'connecting'))
+        if light == 'ended' or not arms.is_current(self.slot, cast):
+            return 'ended'
+        self.play()
+        return light
 
     def play(self):
         """Something new was asked for: replace what is playing, or start.
@@ -273,6 +301,8 @@ class Speaker:
             turn, plan = self._turn, self.plan()
             if plan is None:
                 return None
+            if plan.cast and plan.cast == self._playing:
+                return True  # it began while this waited, for the light or an earlier play
 
             def wanted():
                 return self._still(turn, plan)
@@ -293,8 +323,36 @@ class Speaker:
                 self._hub.arms.progress(self.slot, plan.cast, 'failed')
                 return False
             self._reached(plan)
-            self._background(self._finish_list, wanted)
+            self.in_background(self._finish_list, wanted)
             return True
+
+    def refresh(self):
+        """Follow changes to the queue while it plays. The track that is playing goes on."""
+        if not self.player.pid or self.device.get('wind_down') or not self._starting.acquire(blocking=False):
+            return
+        try:
+            turn, plan = self._turn, self.plan()
+            queue = self._hub.lists.changed(self.slot, self.who, plan.queue) if plan else None
+            if not queue:
+                return
+            track = self.player.remote.track()
+            place = self.player.remote.get('playlist-pos')
+            if not track and not (isinstance(place, int) and place < 0):
+                self._log('reconcile.skip', reason='no_current')  # between two tracks: not the same as nothing playing
+                return
+
+            def wanted():
+                return self._still(turn, plan)
+            if not wanted():
+                return
+            if not self._hub.lists.rebuild(self.slot, self.who, queue, shuffled=is_shuffled(plan.queue),
+                                           shuffle=plan.shuffle, lead=track or ''):
+                self._log('reconcile.fail', reason='rebuild')
+                return
+            self.player.update_list('if_more')
+            self.in_background(self._finish_list, wanted, 'if_more')
+        finally:
+            self._starting.release()
 
     def play_fallback(self, session):
         """A wind-down speaker was skipped past its last track: shuffle its second queue from now on.
@@ -349,6 +407,7 @@ class Speaker:
         """Stop the sound. What was asked for stands, so it can go on later."""
         with self._gate:
             self._turn += 1
+            self._playing = None
             if at_once:
                 self.player.stop(at_once=True)  # before anything else: see Player.stop
             self._hub.lists.cancel(self.slot)
@@ -373,11 +432,11 @@ class Speaker:
         if wait:
             self._light.put_back(*words)
         else:
-            self._background(self._light.put_back, *words)
+            self.in_background(self._light.put_back, *words)
 
-    def disarm(self):
-        """Forget what was asked for. What is playing goes on."""
-        self._hub.arms.take(self.slot)
+    def disarm(self, only=None):
+        """Forget what was asked for. The player goes on, and follows the speaker's own queue again."""
+        self._hub.arms.take(self.slot, only)
         self._forget_repeat()
 
     def _forget_repeat(self):
@@ -424,6 +483,31 @@ class Speaker:
         self._pause_until = self._clock() + NO_OUTPUT_PAUSE_SECONDS
         self.halt(at_once=True)
 
+    def session(self):
+        """A wind-down speaker's session, begun if there is none."""
+        return self._policy('ensure')
+
+    def stop_session(self):
+        """A wind-down speaker's session is over, by hand."""
+        if self.device.get('wind_down'):
+            self._policy('stop')
+
+    def let_go(self):
+        """Disconnect it, so that a phone can have it. False when Bluetooth would not."""
+        answered, record = self._hub.bluetooth.find(self.address)
+        return answered and (not record or self._hub.bluetooth.let_go(self.address))
+
+    def wind_down(self):
+        """Every second: once a wind-down session has ended, let the speaker go so it can switch itself off."""
+        if not self.device.get('wind_down') or self._policy('tick').get('phase') != 'ended':
+            return
+        connected = self._hub.bluetooth.is_connected(self.address)
+        if connected:
+            self.end()
+            self.let_go()
+        elif connected is False:
+            self._policy('drop')
+
     def look(self):
         """Every few seconds: is it playing if it should be, and is all well?"""
         connected = self._hub.bluetooth.is_connected(self.address)
@@ -454,4 +538,4 @@ class Speaker:
         if started:
             self._hub.sound.started(self.address)
         elif started is False:
-            self._hub.sound.failed(self.address, self.who)
+            self._hub.sound.failed(self.address, self.who, self.name)

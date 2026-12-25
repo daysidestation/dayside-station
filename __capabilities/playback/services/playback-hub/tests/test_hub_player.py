@@ -215,7 +215,7 @@ class Watching(Case):
             get = staticmethod(lambda name: case.said.get(name))
 
         class Stand:
-            who, remote = 'test', Remote
+            who, name, remote = 'test', 'Test', Remote
             stop = staticmethod(lambda at_once=False: case.done.append(('stop', at_once)))
             reopen = staticmethod(lambda position: case.done.append(('reopen', position)))
             last_words = staticmethod(lambda: 'no such output')
