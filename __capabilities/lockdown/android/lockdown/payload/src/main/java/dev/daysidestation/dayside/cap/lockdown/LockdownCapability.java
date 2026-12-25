@@ -1019,6 +1019,13 @@ public final class LockdownCapability implements Capability, LockdownControl {
         return frontAtMs != 0 && System.currentTimeMillis() - frontAtMs <= RecallDecision.FRESH_MS ? front : null;
     }
 
+    @Override public boolean frontNotAllowed() {
+        String pkg = front();
+        return pkg != null && RecallDecision.notAllowed(locked(), pkg, a11y.activityFor(pkg), ownPackage,
+                AllowRules.parseOrEmpty(str("lockdown.allowedApps")), exemptions, blocked, pairingDialogAllowed(),
+                System.currentTimeMillis());
+    }
+
     @Override public String frontActivity() {
         KioskSurface s = surface();
         if (s != null && s.inForeground() && !ownPackage.isEmpty()) return KIOSK_ACTIVITY;

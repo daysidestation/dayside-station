@@ -85,6 +85,25 @@ final class RecallDecision {
         return new Decision(false, "own package");
     }
 
+    /** Would the lock bring the kiosk back from this app, once the display is on and any grace is over? */
+    static boolean notAllowed(boolean locked, String front, String activity, String ownPackage, AllowRules allow,
+                              Exemptions exemptions, Set<String> blocked, boolean pairingDialogAllowed, long nowMs) {
+        if (front == null || front.equals(ownPackage)) return false;
+        Input in = new Input();
+        in.locked = locked;
+        in.screenOn = true;
+        in.watcherBound = true;
+        in.front = front;
+        in.frontActivity = activity;
+        in.ownPackage = ownPackage;
+        in.allow = allow;
+        in.exemptions = exemptions;
+        in.blocked = blocked;
+        in.pairingDialogAllowed = pairingDialogAllowed;
+        in.nowMs = nowMs;
+        return decide(in).recall;
+    }
+
     /**
      * Is the display on, from Display.getState()? A state that cannot be read (null)
      * counts as on: an unreadable display must not be a way to switch the watcher off.

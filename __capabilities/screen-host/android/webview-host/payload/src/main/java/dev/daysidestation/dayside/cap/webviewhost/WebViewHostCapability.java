@@ -416,6 +416,7 @@ public final class WebViewHostCapability implements Capability {
                 Context c = context;
                 Boolean on = screen != null ? Boolean.valueOf(screen.isOn()) : session.displayOn();
                 return KioskRelaunchPolicy.hold(lockdown == null ? null : lockdown.front(),
+                        lockdown != null && lockdown.frontNotAllowed(),
                         c == null ? null : c.getPackageName(), session.lastLaunched(), session.lastLaunchAt(),
                         session.lastResumedAt(), on, session.keyguardShowing(), absentSinceMs, System.currentTimeMillis());
             }

@@ -7,6 +7,9 @@ public interface LockdownControl {
     /** Package in front per the last fresh sample, or null when unknown. */
     String front();
 
+    /** The lock is on and the app in front is one it does not allow. Also true over a dark display. */
+    default boolean frontNotAllowed() { return false; }
+
     /** Class of the resumed activity per the last fresh sample, or null when unknown. */
     String frontActivity();
 
