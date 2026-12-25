@@ -1,6 +1,6 @@
 # Emulated games. Saved progress belongs to one person: these routes open only the caller's
 # own, whatever name the request carries. Household lighting effects run only from a paired
-# screen that holds a grant for that exact effect.
+# screen that effects.yml names, with the Games area or a grant for that exact effect.
 version: 1
 owner: __app_modules/games/emulator
 components:

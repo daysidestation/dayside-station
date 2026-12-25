@@ -83,6 +83,7 @@ screen can also act there.
 | `fitness` | Workouts, sessions, races, standings, the emergency lock | Runs and saves a workout, controls the fan and lights |
 | `piano` | Lessons, songs, games, each player's progress | Saves practice, recordings and games; asks a parent for more time |
 | `school` | Lessons, books, each learner's work and report | Does and saves school work, prints |
+| `emulator` | Console games, playing one without saving, the screen's controllers | Loads and saves a player's progress, counts play time, runs the game's lights, pairs controllers |
 | Every screen | The layout that names it, its own state, profile pictures and icons | Its own volume, sound mix and power; reports what it is showing and a page that failed to start |
 
 Pairing is enough for a screen to report on itself. A household `deny` on `device.write` that
@@ -108,6 +109,10 @@ A play record that names a player can finish their piano lesson and pay coins, s
 
 A screen reads a layout when its `websocket.guardrails.device` is that screen. The layout may
 hold cards the screen cannot open. Those cards stay empty.
+
+Saved games ask for more than a name: the player's fingerprint must have been read a short while
+ago, and only screens under `identityScreens` can ask. The game's lights run only on screens
+listed in `effects.yml`. See [Who may save](../gaming/emulator-progress.md).
 
 Upcoming events come from the household calendar, so everyone in the room can read
 their titles.

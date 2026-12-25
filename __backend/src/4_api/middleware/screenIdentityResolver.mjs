@@ -275,17 +275,20 @@ export function roomAccess({ activitySeats, registry, scopedAuth, installationHo
         }
         const effect = /^\/emulator\/effects\/([A-Za-z0-9._-]+)$/.exec(req.path)?.[1];
         if (effect && req.method === 'POST') {
+          // A grant for this one effect. A games screen without one uses the list below.
           const authorized = principal => principal?.kind === 'device' && principal.id === station.id
             && principal.householdId === householdId
             && principal.grants.some(g => g.action === 'room.view' && g.scope === 'resource'
               && g.resource.type === 'app' && g.resource.id === 'emulator')
             && principal.grants.some(g => g.action === 'emulator.effect.write' && g.scope === 'resource'
               && g.resource.type === 'effect' && g.resource.id === effect);
-          if (req.get('Origin') !== stationOrigin || !authorized(station)) return res.sendStatus(403);
-          req.screen = { id: station.id, householdId, appId: 'emulator' };
-          req.currentEmulatorStation = async () => req.params.effectId === effect
-            && authorized(await registry.verifyStation(cookies[0].split('=').slice(1).join('='), householdId));
-          return admit();
+          if (req.get('Origin') !== stationOrigin) return res.sendStatus(403);
+          if (authorized(station)) {
+            req.screen = { id: station.id, householdId, appId: 'emulator' };
+            req.currentEmulatorStation = async () => req.params.effectId === effect
+              && authorized(await registry.verifyStation(cookies[0].split('=').slice(1).join('='), householdId));
+            return admit();
+          }
         }
         if (granted('media') && ['GET', 'HEAD'].includes(req.method) && req.path.startsWith('/proxy/')) {
           req.screen = { id: station.id, householdId, appId: 'media' };
