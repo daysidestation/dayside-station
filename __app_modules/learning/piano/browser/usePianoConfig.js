@@ -7,14 +7,12 @@ const CONFIG_RETRY_DELAYS = [2000, 5000, 10000]; // retry after 2s, 5s, 10s
 let lastOnOpenTime = 0;
 
 /**
- * Loads piano config (device config + app config) and manages HA script lifecycle.
+ * Loads piano config (one request: app settings and this page's device block) and manages HA script lifecycle.
  * Retries config fetch on failure to prevent gamesConfig staying null.
  *
- * `deviceConfig` is this screen's `piano-visualizer` module block from
- * devices.yml. It was already being fetched for its HA `on_open`/`on_close`
- * hooks but kept in a ref and never returned, so nothing else could read it —
- * which is why the physical keyboard's range had nowhere to come from and the
- * launcher combo stayed hardcoded to an 88-key board.
+ * `deviceConfig` is this screen's `piano-visualizer` block: the
+ * keyboard's range and the HA `on_open`/`on_close` scripts. It arrives with the
+ * piano settings, because a shared screen may not read the whole device list.
  *
  * @returns {{ gamesConfig: Object|null, deviceConfig: Object|null }}
  */
@@ -41,7 +39,7 @@ export function usePianoConfig() {
           setGamesConfig(gamesC); setAppConfig(pianoAppConfig?.parsed ?? null);
           setTimezone(typeof pianoAppConfig?.householdTimezone === 'string' ? pianoAppConfig.householdTimezone : null);
         }
-        return true;
+        return pianoAppConfig?.visualizer ?? {};
       } catch (err) {
         if (attempt < CONFIG_RETRY_DELAYS.length && !cancelled) {
           logger.warn('games-config-retry', { attempt: attempt + 1, error: err.message });
@@ -49,18 +47,16 @@ export function usePianoConfig() {
           return fetchGamesConfig(attempt + 1);
         }
         logger.warn('games-config-failed', { error: err.message, attempts: attempt + 1 });
-        return false;
+        return null;
       }
     };
 
     const initPiano = async () => {
       try {
-        const devicesConfig = await DaysideAPI('api/v1/device/config');
-        const pianoConfig = devicesConfig?.devices?.['office-tv']?.modules?.['piano-visualizer'] ?? {};
+        const pianoConfig = await fetchGamesConfig();
+        if (cancelled || !pianoConfig) return;
         pianoConfigRef.current = pianoConfig;
-        if (!cancelled) setDeviceConfig(pianoConfig);
-
-        await fetchGamesConfig();
+        setDeviceConfig(pianoConfig);
 
         if (pianoConfig?.on_open) {
           const now = Date.now();
@@ -78,8 +74,6 @@ export function usePianoConfig() {
         }
       } catch (err) {
         logger.warn('config-load-failed', { error: err.message });
-        // Device config failed but still try to load games config
-        if (!cancelled) await fetchGamesConfig();
       }
     };
     initPiano();
