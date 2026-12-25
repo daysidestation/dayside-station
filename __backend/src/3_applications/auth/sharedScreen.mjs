@@ -257,8 +257,30 @@ const own = {
     'POST /system/boot-error'],
 };
 
-const areas = { media, home, fitness, piano, school };
-const picking = new Set(['piano', 'school']);
+// Console games. Whose progress a screen may open is decided again by
+// EmulatorAccessPolicy: a player's own fingerprint, a short while ago. Which
+// screens reach the lights is named in effects.yml.
+const save = '/emulator/save/:system/:gameId', state = '/emulator/state/:system/:gameId/:slot';
+const checkpoint = '/emulator/checkpoint/:system/:gameId';
+const emulator = {
+  view: [
+    'GET /emulator/library', 'GET /emulator/engine/*splat', 'GET /emulator/rom/:system/:gameId', 'GET /emulator/logo/:system',
+    'GET /emulator/art/:system/:gameId/:kind', 'GET /emulator/input/report-decoders', 'GET /arcade-bluetooth/:self',
+  ],
+  act: [
+    'GET /emulator/saves/:system/:gameId', 'POST /emulator/effects/:effectId',
+    ...['GET', 'PUT', 'DELETE'].flatMap(method => [`${method} ${save}`, `${method} ${state}`]),
+    `GET ${checkpoint}`, `PUT ${checkpoint}`,
+    ...['/history', '/revision/:revision', '/recovery', '/recovery/revision/:revision'].map(part => `GET ${checkpoint}${part}`),
+    ...['/import', '/recover', '/repair', '/reset'].map(part => `POST ${checkpoint}${part}`),
+    'POST /arcade-game-sessions/observations', 'POST /arcade-bluetooth/:self/:action', 'POST /arcade-bluetooth/:self/scan/stop',
+  ],
+};
+
+const areas = { media, home, fitness, piano, school, emulator };
+const picking = new Set(['piano', 'school', 'emulator']);
+// Play time is counted for the screen that reports it, and it names itself in the body.
+const reportsItself = new Set(['POST /arcade-game-sessions/observations']);
 const anyArea = null;
 
 const literal = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -341,6 +363,8 @@ export function sharedScreenMatches({ method, path, screenId, grants, inputs = [
     if (row.method !== method || !permits(grants, row)) return false;
     const match = matcher(row.path, screenId).exec(path);
     if (!match) return false;
+    if (reportsItself.has(`${row.method} ${row.path}`)
+        && inputs.some(data => data?.deviceId !== undefined && data.deviceId !== screenId)) return false;
     const playerArea = given.length ? namesPianoPlayer[`${row.method} ${row.path}`] : undefined;
     if (playerArea) return permits(grants, { area: playerArea, kind: row.kind }) && given.every(isPerson);
     if (!row.picksPerson) return true;

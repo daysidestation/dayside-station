@@ -21,6 +21,8 @@ const routes = ['GET /home/weather', 'GET /auth/context', 'GET /home/events', 'P
   'POST /device/:deviceId/session/item-action/:operationId/:action', 'POST /system/boot-error', 'POST /system/reload',
   'GET /shutdown/status', 'GET /proxy/media{/*splat}', 'GET /device/config', 'GET /home/calendar', 'GET /static/img/*splat',
   'GET /piano/users/:userId/progress', 'PUT /piano/users/:userId/preferences', 'PUT /piano/users/:userId/program-assignments',
+  'GET /emulator/library', 'GET /emulator/saves/:system/:gameId', 'PUT /emulator/checkpoint/:system/:gameId', 'POST /emulator/effects/:effectId',
+  'POST /emulator/bt/pair', 'POST /arcade-game-sessions/observations', 'GET /arcade-bluetooth/:deviceId', 'POST /arcade-game-sessions/grants',
   'GET /school/report', 'POST /school/self-service/act', 'GET /school/teacher/today', 'PUT /school/calendar', 'GET /economy/users/:userId/wallet'];
 
 beforeEach(async () => {
@@ -197,6 +199,31 @@ it('lets a child pick a name at the piano and at school, but only someone of thi
   await call('get', '/school/report?learnerId=pat').expect(403);
 });
 
+it('plays console games, for people of this household and as itself', async () => {
+  current = { ...current, grants: [grant('room.view', 'emulator')] };
+  await call('get', '/emulator/library').expect(200);
+  await call('get', '/arcade-bluetooth/den').expect(200);
+  await call('get', '/arcade-bluetooth/attic').expect(403);
+  const save = user => call('put', `/emulator/checkpoint/nes/one?user=${user}`, own).send({});
+  const report = body => call('post', '/arcade-game-sessions/observations', own).send(body);
+  await save('pat').expect(403);
+  await report({ deviceId: 'den' }).expect(403);
+  await call('post', '/emulator/effects/dusk', own).expect(403);
+  current = { ...current, grants: [grant('room.view', 'emulator'), grant('activity.record', 'emulator')] };
+  await save('pat').expect(200);
+  await save('stranger').expect(403);
+  await call('put', '/emulator/checkpoint/nes/one?user=pat').expect(403);
+  await call('get', '/emulator/saves/nes/one', { 'Sec-Fetch-Site': 'same-origin' }).expect(200);
+  await report({ deviceId: 'den', userId: 'pat' }).expect(200);
+  await report({ deviceId: 'attic', userId: 'pat' }).expect(403);
+  await report({ deviceId: 'den', userId: 'stranger' }).expect(403);
+  await call('post', '/emulator/effects/dusk', own).expect(200, { screen: 'den' });
+  await call('post', '/emulator/effects/dusk').expect(403);
+  // Pairing mode for the whole box, and handing out play time, need a parent.
+  await call('post', '/emulator/bt/pair', own).expect(403);
+  await call('post', '/arcade-game-sessions/grants', own).expect(403);
+});
+
 it('files a play for a named person only from a screen that may act at the piano', async () => {
   // A play that names somebody can finish their piano lesson, and that pays.
   const media = [grant('room.view', 'media'), grant('activity.record', 'media')];
@@ -223,12 +250,14 @@ it('refuses a deny grant and a caller with a second identity', async () => {
 });
 
 it('lists only operations that have a permission, and none that are personal or administrative', () => {
-  expect(SHARED_SCREEN_AREAS).toEqual(['media', 'home', 'fitness', 'piano', 'school']);
+  expect(SHARED_SCREEN_AREAS).toEqual(['media', 'home', 'fitness', 'piano', 'school', 'emulator']);
   for (const { method, operation } of sharedScreenOperations()) {
     const policy = policyForHttp(method, operation.split(' ')[1]);
     expect(policy, operation).toBeTruthy();
     // It only writes a log line. The rest of its permission, such as a reload, stays closed.
     if (operation === 'POST /api/v1/system/boot-error') continue;
+    // Whose saves a game has, so a player can pick theirs. For people it stays with an administrator.
+    if (operation === 'GET /api/v1/emulator/saves/:system/:gameId') continue;
     expect(policy.id, operation).not.toMatch(/^(finance|economy|health|life|lifelog|triage|feed|notes|journalist|admin|access|installation(?!\.(?:config|shutdown)\.read)|agents|nutrition)\b/);
     expect(policy.id, operation).not.toMatch(/teacher|\.manage\./);
   }

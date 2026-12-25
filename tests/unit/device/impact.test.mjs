@@ -111,6 +111,13 @@ it.for(['android', 'macos', 'chromium'])('rejects canaries before inspecting %s 
   await expect(Promise.resolve().then(() => adapter.inspectArtifact(path))).rejects.toThrow(/^Unsafe artifact$/)
 })
 
+it('names a failed tool without its arguments or output', async () => {
+  const error = await runTool(process.execPath, ['-e', 'console.error("private-text"); process.exit(3)']).catch(e => e)
+  expect(error.tool).toBe('node')
+  expect(JSON.stringify(error) + error.message).not.toContain('private-text')
+  expect((await runTool('bash', ['gradlew', 'private-text']).catch(e => e)).tool).toBe('bash gradlew')
+})
+
 it.for(['stdout', 'stderr'])('rejects Android async tool %s', async stream => {
   await expect(runTool(process.execPath, ['-e', 'process.' + stream + '.write("' + secret + '")']))
     .rejects.toThrow(/^Unsafe tool output$/)
