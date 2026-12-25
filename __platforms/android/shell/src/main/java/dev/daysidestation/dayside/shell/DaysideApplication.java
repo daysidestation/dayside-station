@@ -6,6 +6,8 @@ import android.os.Bundle;
 import java.util.HashSet;
 import java.util.Set;
 import dev.daysidestation.dayside.api.MediaPartition;
+import dev.daysidestation.dayside.api.PayloadState;
+import dev.daysidestation.dayside.shellkit.LostCover;
 import java.util.concurrent.TimeUnit;
 
 public final class DaysideApplication extends android.app.Application {
@@ -25,6 +27,9 @@ public final class DaysideApplication extends android.app.Application {
             public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
             public void onActivityDestroyed(Activity activity) { resumed.pause(activity); }
         });
+        // Before any window: a device marked lost shows nothing while its payload loads.
+        LostCover.install(this, PayloadState.deviceLost(PayloadState.dir(
+                new java.io.File(base.getFilesDir(), "payloads"))).exists());
         if (!"none".equals(BuildConfig.CONTROL_BIND)) return;
         phone = base.getSharedPreferences("phone", MODE_PRIVATE);
         main = new android.os.Handler(base.getMainLooper());

@@ -1432,7 +1432,8 @@ A tap on the switcher opens the device list titled **Show what's playing on** (`
 first, then playing, then paused, then idle), the device in view checked. A pick only switches the
 view (`device.view`): nothing moves, stops or is asked. Since phone 381 the header opens nothing else;
 the device sheet it opened on a screen (Stop and go home, power, volume, Move, Show another device) is
-gone, its rows now ⋮'s. There is no long-press anywhere on Now playing.
+gone, its rows now ⋮'s. Two long presses remain on
+Now playing: Next (stop after this) and either volume button (the screen's Sound sheet).
 
 #### The bottom row and WHERE
 
