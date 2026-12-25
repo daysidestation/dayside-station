@@ -85,7 +85,7 @@ export class WebSocketContentAdapter extends IContentControl {
           targetDevice: this.#deviceId,
           command: 'display',
           commandId,
-          params: { contentId: query.display },
+          params: { contentId: query.display, ...(query.stay ? { stay: query.stay } : {}) },
         });
         await this.#wsBus.broadcast(this.#topic, envelope);
         this.#logger.info?.('websocket.load.display', {

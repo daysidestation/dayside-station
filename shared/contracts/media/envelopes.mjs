@@ -10,7 +10,7 @@ import {
   isSystemAction,
   isInputAction,
   isInputDirection,
-  isStageAction, STAGE_PERSON_ACTIONS,
+  isDisplayStay, isStageAction, STAGE_PERSON_ACTIONS,
   isRepeatMode,
   isFitMode,
   TRANSPORT_INTENTS,
@@ -248,6 +248,7 @@ function validateCommandParams(command, params, errors) {
     if (!isStr(p.contentId)) {
       errors.push('params.contentId: required non-empty string');
     }
+    if (p.stay !== undefined && !isDisplayStay(p.stay)) errors.push('params.stay: must be "show" or "under" when present');
     return;
   }
 

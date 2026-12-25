@@ -28,7 +28,8 @@ const DEFAULT_GRACE_MS = 1500;
  * when no overlay has opened within `idleSeconds` of mounting. Renders nothing.
  */
 export function ScreenExit({ config, graceMs = DEFAULT_GRACE_MS, navigate = (url) => window.location.assign(url) }) {
-  const { hasOverlay } = useScreenOverlay();
+  const { hasOverlay: overlayOpen, hasBackdrop } = useScreenOverlay();
+  const hasOverlay = overlayOpen || hasBackdrop;
   const to = config?.to || null;
   const idleSeconds = Number.isFinite(config?.idleSeconds) ? config.idleSeconds : DEFAULT_IDLE_SECONDS;
   const sawOverlay = useRef(false);

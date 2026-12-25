@@ -952,7 +952,7 @@ export class WakeAndLoadService {
             targetDevice: deviceId,
             command: isDisplay ? 'display' : 'queue',
             commandId: dispatchId,
-            params: isDisplay ? { contentId: resolvedContentId } : (itemActionParams(contentQuery) ?? { ...passThroughOpts, op: requestedOp, contentId: resolvedContentId }),
+            params: isDisplay ? { contentId: resolvedContentId, ...(contentQuery.stay ? { stay: contentQuery.stay } : {}) } : (itemActionParams(contentQuery) ?? { ...passThroughOpts, op: requestedOp, contentId: resolvedContentId }),
             origin: commandOrigin,
           });
           if (stopIfCancelled('load')) return result;
