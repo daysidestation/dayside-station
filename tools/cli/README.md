@@ -42,6 +42,11 @@ dscli concierge transcripts --days 3
 dscli concierge transcripts --satellite office
 dscli concierge transcript <id>
 
+# Devices (read-only): __docs/reference/devices/audit.md
+dscli device list --role relay
+dscli device peripherals
+dscli device audit                       # our build, trusted, and whose is it?
+
 # Starter Library packs (ids go before the flags)
 dscli packs list
 dscli packs preview music films          # credits, size and the reviewId

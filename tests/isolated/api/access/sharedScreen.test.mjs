@@ -18,11 +18,11 @@ const routes = ['GET /home/weather', 'GET /auth/context', 'GET /home/events', 'P
   'GET /finance/data/daytoday', 'GET /economy/users/:userId/bank', 'GET /lifelog/weight', 'GET /health/daily', 'GET /admin/apps',
   'GET /fitness/sessions/:sessionId', 'DELETE /fitness/sessions/:sessionId', 'GET /fitness/sessions/dates', 'POST /play/log', 'GET /list/:source{/*splat}',
   'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/:deviceId/off', 'GET /device/:deviceId/screen/toggle', 'GET /device/:deviceId/screen/:state', 'PUT /device/:deviceId/mix', 'GET /device/:deviceId/on', 'POST /device/:deviceId/load',
-  'POST /device/:deviceId/session/item-action/:operationId/:action', 'POST /system/boot-error', 'POST /system/reload',
+  'POST /device/:deviceId/session/item-action/:operationId/:action', 'POST /system/boot-error', 'POST /client-log', 'POST /system/reload',
   'GET /shutdown/status', 'GET /proxy/media{/*splat}', 'GET /device/config', 'GET /home/calendar', 'GET /static/img/*splat',
   'GET /piano/users/:userId/progress', 'PUT /piano/users/:userId/preferences', 'PUT /piano/users/:userId/program-assignments',
   'GET /gaming/environments/party-games/profile', 'POST /gaming/sessions', 'GET /gaming/sessions/:sessionId', 'GET /gaming/media/*splat', 'POST /gaming/diagnostics/sessions',
-  'GET /emulator/library', 'GET /emulator/saves/:system/:gameId', 'PUT /emulator/checkpoint/:system/:gameId', 'POST /emulator/effects/:effectId',
+  'GET /emulator/library', 'GET /emulator/handheld', 'GET /emulator/handheld/presentation/:runner', 'GET /emulator/saves/:system/:gameId', 'PUT /emulator/checkpoint/:system/:gameId', 'POST /emulator/effects/:effectId',
   'POST /emulator/bt/pair', 'POST /arcade-game-sessions/observations', 'GET /arcade-bluetooth/:deviceId', 'POST /arcade-game-sessions/grants',
   'GET /school/report', 'POST /school/self-service/act', 'GET /school/teacher/today', 'PUT /school/calendar', 'GET /economy/users/:userId/wallet'];
 
@@ -127,6 +127,8 @@ it('lets a screen control itself, whatever its areas, and no other screen', asyn
   await call('put', '/device/den/mix', own).expect(200);
   await call('post', '/device/den/session/item-action/op1/claim', own).expect(200);
   await call('post', '/system/boot-error', own).expect(200);
+  await call('post', '/client-log', own).send({ events: [{ event: 'app.started' }] }).expect(200);
+  await call('post', '/client-log').send({ events: [] }).expect(403);
   ran.mockClear();
   await call('get', '/device/den/off', { 'Sec-Fetch-Site': 'cross-site' }).expect(403);
   await call('get', '/device/attic/off', same).expect(403);
@@ -203,6 +205,8 @@ it('lets a child pick a name at the piano and at school, but only someone of thi
 it('plays console games, for people of this household and as itself', async () => {
   current = { ...current, grants: [grant('room.view', 'emulator')] };
   await call('get', '/emulator/library').expect(200);
+  await call('get', '/emulator/handheld').expect(200);
+  await call('get', '/emulator/handheld/presentation/runner').expect(200);
   await call('get', '/arcade-bluetooth/den').expect(200);
   await call('get', '/arcade-bluetooth/attic').expect(403);
   const save = user => call('put', `/emulator/checkpoint/nes/one?user=${user}`, own).send({});

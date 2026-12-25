@@ -221,4 +221,17 @@ public class RecallDecisionTest {
         known.keyguardShowing = true;
         assertRecall("not allowed: com.android.vending", known);
     }
+
+    @Test public void whatTheLockDoesNotAllowIsKnownOverADarkDisplay() {
+        AllowRules game = AllowRules.parseOrEmpty("org.example.game");
+        assertTrue(notAllowed(true, "org.example.makershome", game));
+        assertFalse("an allowed game", notAllowed(true, "org.example.game", game));
+        assertFalse("the kiosk itself", notAllowed(true, "own.pkg", game));
+        assertFalse("nothing known in front", notAllowed(true, null, game));
+        assertFalse("unlocked", notAllowed(false, "org.example.makershome", game));
+    }
+
+    private static boolean notAllowed(boolean locked, String front, AllowRules allow) {
+        return RecallDecision.notAllowed(locked, front, null, "own.pkg", allow, new Exemptions(), null, false, 1_000_000L);
+    }
 }

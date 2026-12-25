@@ -267,6 +267,8 @@ const KIOSK_CAPS = ['webview-host', 'accessibility', 'lockdown'];
 test('a build that lists lockdown expects the generated alias as a component', () => {
   assert.deepEqual(generatedComponents(KIOSK_CAPS), [`activity-alias ${HOME_ALIAS}`]);
   assert.deepEqual(generatedComponents(['webview-host', 'notifications']), []);
+  assert.deepEqual(generatedComponents(['webview-host', 'native-home']),
+    [`activity-alias ${HOME_ALIAS}`, 'activity-alias dev.daysidestation.dayside.shell.NativeHomeLauncher']);
   assert.deepEqual(parseApkComponents(tree(KIOSK_ACTIVITY_LINES, aliasLines('false'))).sort(),
     [`activity dev.daysidestation.dayside.cap.webviewhost.shell.KioskActivity`, `activity-alias ${HOME_ALIAS}`].sort());
 });

@@ -54,6 +54,9 @@ The app asks home for things with no page open. With enforcement on, each reques
   that device. A wrong token gets 401, and a phone marked lost gets 403 `device_lost`.
 - **Its owner's session**, for what the owner sees or does, such as the library, what is playing and games.
 
+A household screen has neither. Its app sends the screen's own pairing with its requests, so they open what the
+screen's [areas](shared-screens.md) open, and its logs are filed under the paired name.
+
 A request with only `X-Dayside-Device` names a device and proves nothing. It works until enforcement. Warning mode
 reports it as `needs_enrolled_device_or_service`, and stops once the phone shows its token.
 

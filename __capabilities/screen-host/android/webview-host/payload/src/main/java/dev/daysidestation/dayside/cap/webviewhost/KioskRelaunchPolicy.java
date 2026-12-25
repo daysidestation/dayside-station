@@ -78,16 +78,17 @@ final class KioskRelaunchPolicy {
 
     /**
      * Should a relaunch that is due be held back? Another app known to be in front (a
-     * game the kiosk allows) holds it for as long as it is there. An unknown front holds
+     * game the kiosk allows) holds it for as long as it is there. One the lock does not
+     * allow never does: while an update replaces this app, Android shows the maker's own home. An unknown front holds
      * it only after the kiosk launched an app it has not been back in front since, only
      * on a display that is known to be on with no keyguard, and at most five minutes from
      * the loss. A dark display, the keyguard, or not knowing either never holds: that is
      * the state a gone kiosk must come back from. Null: not held.
      */
-    static Hold hold(String front, String ownPackage, String lastLaunched, long lastLaunchAtMs, long lastResumedAtMs,
+    static Hold hold(String front, boolean frontNotAllowed, String ownPackage, String lastLaunched, long lastLaunchAtMs, long lastResumedAtMs,
                      Boolean screenOn, Boolean keyguardShowing, long absentSinceMs, long nowMs) {
         if (front != null) {
-            return front.equals(ownPackage) ? null : new Hold("another app in front: " + front, MIN_GAP_MS);
+            return frontNotAllowed || front.equals(ownPackage) ? null : new Hold("another app in front: " + front, MIN_GAP_MS);
         }
         if (!Boolean.TRUE.equals(screenOn) || !Boolean.FALSE.equals(keyguardShowing)) return null;
         if (lastLaunched == null || lastLaunchAtMs <= lastResumedAtMs) return null;

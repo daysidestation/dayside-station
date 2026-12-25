@@ -259,7 +259,8 @@ const own = {
   act: ['POST /device/:self/friction-ping', 'PUT /device/:self/mix', 'PUT /device/:self/mix/surface', 'GET /device/:self/volume/:level',
     'GET /device/:self/off', 'GET /device/:self/screen/:state', 'POST /device/:self/session/item-action/:operationId/:action',
     'POST /device/:self/screen/suppress-wake',
-    'POST /system/boot-error'],
+    // Its app's own log. The route files it under the paired name, whatever the request says.
+    'POST /system/boot-error', 'POST /client-log'],
 };
 
 // Console games. Whose progress a screen may open is decided again by
@@ -271,6 +272,9 @@ const emulator = {
   view: [
     'GET /emulator/library', 'GET /emulator/engine/*splat', 'GET /emulator/rom/:system/:gameId', 'GET /emulator/logo/:system',
     'GET /emulator/art/:system/:gameId/:kind', 'GET /emulator/input/report-decoders', 'GET /arcade-bluetooth/:self',
+    // What a tablet installs and copies to play them: public software and settings.
+    'GET /emulator/handheld', 'GET /emulator/handheld/files/:runner/:file',
+    'GET /emulator/handheld/presentation/:runner', 'GET /emulator/handheld/presentation/:runner/file',
   ],
   act: [
     'GET /emulator/saves/:system/:gameId', 'POST /emulator/effects/:effectId',

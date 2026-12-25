@@ -592,7 +592,7 @@ it('requires the reviewed dispatch table and every implementation, and rejects l
   const {readFileSync} = await import('node:fs')
   const entry = 'tools/cli/_commands.mjs'
   const code = readFileSync(new URL('../../../tools/cli/_commands.mjs',import.meta.url), 'utf8')
-  const files = new Map([[entry,code], ...['system','ha','content','memory','finance','concierge','health','packs','connections']
+  const files = new Map([[entry,code], ...['system','ha','content','memory','finance','concierge','health','packs','connections','device']
     .map(name=>['tools/cli/commands/'+name+'.mjs','export default 1'])])
   const run = links => deviceReport(files,{links}).find(e=>e.kind==='import'&&!e.spec).scope
   expect(run()).toBe('host')
@@ -769,7 +769,7 @@ it('requires the SDK selector used by the reviewed aapt2 and apksigner invocatio
   const file = '__platforms/android/tools/verify-build.mjs'
   const helper = '__platforms/android/tools/verify-lib.mjs'
   const files = new Map([[file,source],[helper,lib]])
-  const commands = () => deviceReport(files).filter(e=>e.from===file && [68,105,219].includes(e.line))
+  const commands = () => deviceReport(files).filter(e=>e.from===file && [68,107,221].includes(e.line))
   expect(commands().map(e=>e.scope)).toEqual(['host','host','host'])
   files.set(helper, lib.replace('function newestVersion(', "function newestVersion(){return '../private'} function old("))
   expect(commands().every(e=>e.scope==='dependency')).toBe(true)

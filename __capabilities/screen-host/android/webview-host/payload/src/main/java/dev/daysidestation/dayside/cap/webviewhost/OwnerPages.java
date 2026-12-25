@@ -87,9 +87,9 @@ final class OwnerPages {
         t.start();
     }
 
-    /** The app's own requests carry the session its pages have (OwnerCookie). Nothing changes on a device nobody owns. */
+    /** The app's own requests carry what its pages have (OwnerCookie): the owner's session, or a household screen's pairing. */
     void lendSession() {
-        OwnerCookie.provide(session(false) == null ? null : new OwnerCookie.Session() {
+        OwnerCookie.provide(session(false) == null ? pairing() : new OwnerCookie.Session() {
             @Override public String origin() { return Backend.from(core).baseUrl(); }
             @Override public String cookies() { return CookieManager.getInstance().getCookie(origin()); }
             @Override public boolean renew() {
@@ -98,6 +98,18 @@ final class OwnerPages {
                 return outcome == OwnerSession.Outcome.SIGNED_IN || outcome == OwnerSession.Outcome.KEPT;
             }
         });
+    }
+
+    /** Null on a device somebody owns. The jar holds no pairing until an administrator pairs the screen. */
+    private OwnerCookie.Session pairing() {
+        try {
+            final Backend home = Backend.from(core);
+            if (!home.user().isEmpty() || home.onEmulator() || !home.configured()) return null;
+            final String origin = home.baseUrl();
+            return OwnerCookie.screen(origin, () -> CookieManager.getInstance().getCookie(origin));
+        } catch (RuntimeException | LinkageError notConfigured) {
+            return null;
+        }
     }
 
     /** Null on a device nobody owns, so nothing about its pages changes, unless anyDevice. */

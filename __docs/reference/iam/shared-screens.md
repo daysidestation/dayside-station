@@ -83,9 +83,9 @@ screen can also act there.
 | `fitness` | Workouts, sessions, races, standings, the emergency lock | Runs and saves a workout, controls the fan and lights |
 | `piano` | Lessons, songs, games, each player's progress | Saves practice, recordings and games; asks a parent for more time |
 | `school` | Lessons, books, each learner's work and report | Does and saves school work, prints |
-| `emulator` | Console games, playing one without saving, the screen's controllers | Loads and saves a player's progress, counts play time, runs the game's lights, pairs controllers |
+| `emulator` | Console games, playing one without saving, the screen's controllers, what a tablet installs to play them | Loads and saves a player's progress, counts play time, runs the game's lights, pairs controllers |
 | `party-games` | Which party games there are | Picks teams and hosts a game, so it also shows the host's secrets |
-| Every screen | The layout that names it, its own state, profile pictures and icons | Its own volume, sound mix and power; reports what it is showing and a page that failed to start |
+| Every screen | The layout that names it, its own state, profile pictures and icons | Its own volume, sound mix and power; reports what it is showing, a page that failed to start and its app's log |
 
 Pairing is enough for a screen to report on itself. A household `deny` on `device.write` that
 names the screen stops it.

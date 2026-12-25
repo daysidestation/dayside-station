@@ -18,11 +18,16 @@ import java.util.Map;
  * process, the installed screens' streams and pictures among them, gets it from the process's
  * cookie handler, which Android asks about each address a request goes to, redirects included.
  *
- * webview-host provides the session (OwnerPages), and only on a device somebody owns. Without
- * one, every request goes out as it did before.
+ * webview-host provides the session (OwnerPages). A device somebody owns lends its owner's. A
+ * household screen lends the pairing its pages have (StationSession in the shell), so the app's
+ * requests open what the screen's areas open (__docs/reference/iam/shared-screens.md). Without
+ * either, every request goes out as it did before.
  */
 public final class OwnerCookie {
     static final String NAME = "dayside_session";
+    static final String SCREEN = "__Host-dayside_station";
+    /** A pairing is renewed with the screen's own key. Home refuses these beside its cookie. */
+    private static final String PAIRING = "/api/v1/device/station/";
     /** Refused requests ask home for a new session at most this often. */
     static final long RENEW_EVERY_MS = 60_000;
 
@@ -31,6 +36,8 @@ public final class OwnerCookie {
         String origin();
         /** The cookie jar's line for that origin, or null. */
         String cookies();
+        /** Which cookie of that jar is lent. */
+        default String cookie() { return NAME; }
         /** Asks home for the owner's session once, waiting for the answer. True when there is one. */
         boolean renew();
     }
@@ -40,6 +47,16 @@ public final class OwnerCookie {
     private static long renewedAt = Long.MIN_VALUE;
 
     private OwnerCookie() { }
+
+    /** The pairing of a screen nobody owns. The shell renews it by itself, so there is nothing to ask for. */
+    public static Session screen(String origin, java.util.function.Supplier<String> jar) {
+        return new Session() {
+            @Override public String origin() { return origin; }
+            @Override public String cookies() { return jar.get(); }
+            @Override public String cookie() { return SCREEN; }
+            @Override public boolean renew() { return false; }
+        };
+    }
 
     /** Null on a device nobody owns, and when its provider stops. */
     public static void provide(Session s) {
@@ -73,21 +90,24 @@ public final class OwnerCookie {
         c.setRequestProperty("Cookie", cookie);
         String method = c.getRequestMethod();
         if (!"GET".equals(method) && !"HEAD".equals(method)) c.setRequestProperty("Origin", Origins.of(url));
+        // Some reads operate the screen. Home takes those only from its own page or app.
+        else if (cookie.startsWith(SCREEN)) c.setRequestProperty("Sec-Fetch-Site", "same-origin");
         return true;
     }
 
-    /** "dayside_session=..." for a URL at home, or null. No other cookie leaves the jar. */
+    /** The lent cookie, "name=value", for a URL at home, or null. No other cookie leaves the jar. */
     static String forUrl(String url) {
         Session s = session;
         if (!atHome(s, url)) return null;
         try {
-            String jar = s.cookies();
+            if (new java.net.URL(url).getPath().startsWith(PAIRING)) return null;
+            String jar = s.cookies(), name = s.cookie();
             if (jar == null) return null;
             for (String part : jar.split(";")) {
                 String cookie = part.trim();
-                if (cookie.startsWith(NAME + "=") && cookie.length() > NAME.length() + 1) return cookie;
+                if (cookie.startsWith(name + "=") && cookie.length() > name.length() + 1) return cookie;
             }
-        } catch (RuntimeException noJar) { /* A request without a session is what it was before. */ }
+        } catch (RuntimeException | java.net.MalformedURLException noJar) { /* A request without a session is what it was before. */ }
         return null;
     }
 

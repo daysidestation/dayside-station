@@ -35,7 +35,8 @@ export function deviceClaim(req) {
  * Each kept event's context.source is the body's `source` (default "android";
  * a lowercase slug), stamped here: ingestion would otherwise call it
  * "frontend". context.app, component, deviceId and the rest pass through. The
- * X-Dayside-Device header, when present, becomes context.device. A device that
+ * X-Dayside-Device header, when present, becomes context.device; for a paired
+ * screen it is the name it was paired under. A device that
  * shows its own token has it checked here: 401 when it is wrong, 403
  * `device_lost` when the household marked it lost. See
  * __docs/reference/core/configuration.md (Client log over HTTP).
@@ -62,7 +63,7 @@ export function createClientLogRouter({ ingest, checkDeviceToken = null, logger 
       return res.status(413).json({ error: `at most ${MAX_EVENTS} events per request` });
     }
     const source = typeof body.source === 'string' && SOURCE.test(body.source) ? body.source : 'android';
-    const headerDevice = req.get('x-dayside-device');
+    const headerDevice = req.screen?.id ? `fleet:${req.screen.id}` : req.get('x-dayside-device');
     const device = typeof headerDevice === 'string' && DEVICE.test(headerDevice) ? headerDevice : null;
 
     const kept = [];

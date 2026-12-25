@@ -96,21 +96,26 @@ public class OwnerCookieTest {
         assertEquals("fleet:phone", last("x-dayside-device"));
     }
 
+    /** The JDK drops Origin and Sec-Fetch-Site on the way out, Android does not: looked at before they are sent. */
+    private Map<String, String> dressed(String method) throws Exception {
+        Map<String, String> set = new java.util.HashMap<>();
+        java.net.HttpURLConnection c = new java.net.HttpURLConnection(new java.net.URL(base + "/api/v1/intake")) {
+            @Override public void setRequestProperty(String name, String value) { set.put(name, value); }
+            @Override public void connect() { }
+            @Override public void disconnect() { }
+            @Override public boolean usingProxy() { return false; }
+        };
+        c.setRequestMethod(method);
+        assertTrue(OwnerCookie.on(c));
+        return set;
+    }
+
     @Test public void aWriteAlsoSaysWhereItComesFrom() throws Exception {
         http.postJson(base + "/api/v1/intake", "{}");
         assertEquals("dayside_session=one", last("cookie"));
-        // The JDK drops an Origin header on the way out, Android does not: looked at before it is sent.
         for (String method : new String[] { "POST", "DELETE", "GET" }) {
-            Map<String, String> set = new java.util.HashMap<>();
-            java.net.HttpURLConnection c = new java.net.HttpURLConnection(new java.net.URL(base + "/api/v1/intake")) {
-                @Override public void setRequestProperty(String name, String value) { set.put(name, value); }
-                @Override public void connect() { }
-                @Override public void disconnect() { }
-                @Override public boolean usingProxy() { return false; }
-            };
-            c.setRequestMethod(method);
-            assertTrue(OwnerCookie.on(c));
-            assertEquals(method, "GET".equals(method) ? null : base, set.get("Origin"));
+            assertEquals(method, "GET".equals(method) ? null : base, dressed(method).get("Origin"));
+            assertNull(dressed(method).get("Sec-Fetch-Site"));
         }
     }
 
@@ -134,6 +139,26 @@ public class OwnerCookieTest {
         assertNull(OwnerCookie.forUrl(base.replace("https://", "https://a@") + "/x"));
         OwnerCookie.provide(null);
         assertNull("a device nobody owns", OwnerCookie.forUrl(base + "/x"));
+    }
+
+    @Test public void aHouseholdScreenLendsItsPairingAndNothingElse() throws Exception {
+        OwnerCookie.provide(OwnerCookie.screen(base, () -> jar));
+        java.net.CookieHandler.setDefault(null);
+        http.get(base + "/api/v1/queue/x");
+        assertNull("not paired yet: nothing changes, and a person at its page lends nothing", last("cookie"));
+        jar = "dayside_session=person; __Host-dayside_station=dss1~key";
+        http.postJson(base + "/api/v1/client-log", "{}", Collections.emptyMap());
+        assertEquals("__Host-dayside_station=dss1~key", last("cookie"));
+        assertEquals(base, dressed("POST").get("Origin"));
+        assertEquals("same-origin", dressed("GET").get("Sec-Fetch-Site"));
+        http.postJson(base + "/api/v1/device/den/x", "{}", Collections.singletonMap("Authorization", "Bearer the-device"));
+        assertNull(last("cookie"));
+        assertNull("elsewhere", OwnerCookie.forUrl("https://elsewhere.example/x"));
+        assertNull("its renewal", OwnerCookie.forUrl(base + "/api/v1/device/station/session"));
+        assertTrue(handled(base + "/api/v1/device/station/challenge", "Host").isEmpty());
+        accepted = "none";
+        assertEquals(401, http.get(base + "/api/v1/queue/x").status);
+        assertEquals(0, renewals);
     }
 
     private static Map<String, List<String>> handled(String url, String... headers) throws Exception {
