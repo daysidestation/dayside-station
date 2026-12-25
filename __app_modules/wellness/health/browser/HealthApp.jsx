@@ -65,7 +65,8 @@ const HealthGate = () => {
     <section aria-label="Health" {...regionProps}>
       {canShowShell ? (
         <HealthDisplayPreferencesProvider key={context.data.userId} userId={context.data.userId}
-          densityLevels={context.data.densityLevels} densityRevision={context.data.densityRevision}>
+          densityLevels={context.data.densityLevels} densityRevision={context.data.densityRevision}
+          massUnit={context.data.units?.mass}>
           <HealthOperationsProvider userId={context.data.userId}><HealthShell userId={context.data.userId} /></HealthOperationsProvider>
         </HealthDisplayPreferencesProvider>
       ) : (

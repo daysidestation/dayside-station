@@ -30,6 +30,7 @@ import { INutriListDatastore } from "../../../application/nutrition/ports/INutri
 import { shortIdFromUuid } from '#system/utils/id.mjs';
 import { nowTs24 } from '#system/utils/time.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
+import { extraNutrients } from '../../../../portable/contracts/health/nutrients.mjs';
 
 const ARCHIVE_RETENTION_DAYS = 30;
 
@@ -99,6 +100,7 @@ function dehydrateNutriListItem(log, item) {
     settledAt: item.settledAt,
     microsSource: item.microsSource,
     foodId: item.foodId,
+    ...(Object.keys(extraNutrients(item.extraNutrients ?? item.nutrients)).length ? { nutrients: extraNutrients(item.extraNutrients ?? item.nutrients) } : {}),
     nutrientProvenance: item.nutrientProvenance,
     manualFields: item.manualFields,
     cleanupFields: item.cleanupFields,
@@ -703,10 +705,11 @@ export class YamlNutriListDatastore extends INutriListDatastore {
         fat: item.fat === undefined ? 0 : item.fat,
         carbs: item.carbs === undefined ? 0 : item.carbs,
         protein: item.protein === undefined ? 0 : item.protein,
-        fiber: item.fiber === undefined ? 0 : item.fiber,
-        sugar: item.sugar === undefined ? 0 : item.sugar,
-        sodium: item.sodium === undefined ? 0 : item.sodium,
-        cholesterol: item.cholesterol === undefined ? 0 : item.cholesterol,
+        fiber: item.fiber ?? null,
+        sugar: item.sugar ?? null,
+        sodium: item.sodium ?? null,
+        cholesterol: item.cholesterol ?? null,
+        ...(Object.keys(extraNutrients(item.nutrients)).length ? { nutrients: extraNutrients(item.nutrients) } : {}),
         date: item.date,
         mealTime: item.mealTime ?? null,
         logId: item.logId || item.log_uuid || item.logUuid,

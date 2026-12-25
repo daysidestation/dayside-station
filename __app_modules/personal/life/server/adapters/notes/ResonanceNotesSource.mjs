@@ -3,30 +3,30 @@ import { IReviewNotesSource } from "../../application/ports/IReviewNotesSource.m
 const sameTitle = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
 /**
- * Resonance notes through the Notes adapter the host passes in. It uses two
- * calls of that adapter, listNotebooks() and listNotes({ summary: true }), and
- * keeps id, title and created time. A note that has been filed into another
+ * Resonance notes through the Notes repository the host passes in. It uses two
+ * of its calls, listNotebooks() and listNotes(), and keeps id, title and
+ * created time. A note that has been filed into another
  * notebook is no longer listed here.
  */
 export class ResonanceNotesSource extends IReviewNotesSource {
-  #adapter;
+  #notes;
   #title;
 
-  /** @param {{ adapter: Object, notebookTitle: string }} deps */
-  constructor({ adapter, notebookTitle }) {
+  /** @param {{ repository: Object, notebookTitle: string }} deps */
+  constructor({ repository, notebookTitle }) {
     super();
-    this.#adapter = adapter;
+    this.#notes = repository;
     this.#title = notebookTitle;
   }
 
   async listNotebookNotes() {
-    const notebooks = await this.#adapter.listNotebooks();
+    const notebooks = await this.#notes.listNotebooks();
     const notebook = (notebooks ?? []).find((item) => sameTitle(item?.title, this.#title));
     if (!notebook) return null;
-    const notes = await this.#adapter.listNotes({ summary: true });
+    const notes = await this.#notes.listNotes();
     return (notes ?? [])
-      .filter((note) => note?.parent_id === notebook.id)
-      .map((note) => ({ id: note.id, title: note.title ?? '', createdTime: note.created_time }));
+      .filter((note) => note?.notebookId === notebook.id)
+      .map((note) => ({ id: note.id, title: note.title ?? '', createdTime: note.createdAt }));
   }
 
   async existingIds(ids) {

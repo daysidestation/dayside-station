@@ -20,7 +20,19 @@ export class IHealthDataDatastore {
   }
 
   /**
-   * Load workout/activity data for a user
+   * Load what every workout and measurement source holds for a user.
+   * Sources come in order of trust: the first is the leading one.
+   * @param {string} userId
+   * @returns {Promise<Array<{ source: string, workouts: Object<string, Object[]>, measurements: Object<string, Object> }>>}
+   */
+  async loadObservations(userId) {
+    throw new Error('Not implemented');
+  }
+
+  /**
+   * Load the stored record of the leading workout feed, as written.
+   * Only the plain read route and the demo seeder use it; anything that
+   * computes reads loadObservations.
    * @param {string} userId
    * @returns {Promise<Object>} Activity data keyed by date
    */
@@ -29,7 +41,8 @@ export class IHealthDataDatastore {
   }
 
   /**
-   * Load FitnessSyncer data for a user
+   * Load the stored record of the daily activity summary, as written.
+   * Only the plain read route and the demo seeder use it.
    * @param {string} userId
    * @returns {Promise<Object>} Fitness data keyed by date
    */

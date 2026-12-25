@@ -11,6 +11,7 @@ import { closureStatus, fastedMealsOf } from "../coaching/dayCompleteness.mjs";
 import { isISODate } from '../../../portable/contracts/health/isoDate.mjs';
 import { isCountedRow } from '../../../portable/contracts/nutrition/countedRows.mjs';
 import { mergeHomeSessions } from "./homeWorkouts.mjs";
+import { MACRO_KEYS, MICRO_KEYS } from '../../../portable/contracts/health/nutrients.mjs';
 
 const STALE_WEIGHT_DAYS = 7;
 
@@ -28,8 +29,6 @@ const MAX_RANGE_DAYS = 62;
 // growing a second one.
 const COUNTED = isCountedRow;
 
-const MACRO_KEYS = ['protein', 'carbs', 'fat'];
-const MICRO_KEYS = ['fiber', 'sugar', 'sodium', 'cholesterol'];
 
 // Goal-shape vocabulary. `macroGoals` targets are grams; a watch micro's
 // `limit` is in that micro's own stored unit (g for fiber/sugar, mg for
@@ -118,15 +117,14 @@ const flattenGroup = (group) => {
   return list.flat(Infinity).filter((w) => w && typeof w === 'object' && !Array.isArray(w));
 };
 
-// YamlHealthDatastore.getWorkoutsForDate returns { activity: [...], fitness: [...] } —
-// TWO VIEWS OF THE SAME WORKOUTS (Strava/Garmin activities vs. the Garmin daily
-// fitness summary), not two independent workout lists. Summing both double-counts
-// every session (verified live: a single 517-kcal run appears as 517 in `activity`
-// AND 518 in `fitness`, under different titles). `activity` is the richer source
-// (stable `id`, `homeSessionId`, precise `calories`/`minutes`) and is present
-// whenever any workout was logged for the date; `fitness` is a plainer rollup that
-// exists even on watchless days, so it's the fallback for when `activity` is empty.
-// Pick ONE source — never both.
+// The health store's getWorkoutsForDate returns { ledgers: [rows, rows, ...] }:
+// one list per workout source, in order of trust. They are VIEWS OF THE SAME
+// WORKOUTS, not independent lists. Summing them double-counts every session
+// (verified live: a single 517-kcal run appears as 517 in one source AND 518 in
+// another, under different titles). The leading source is the richer one
+// (stable `id`, `homeSessionId`, precise `calories`/`minutes`); a later source
+// is the fallback for a day the ones before it hold nothing.
+// Pick ONE source — never several.
 //
 // `home` is the third input: home Fitness-app sessions the user was in. They
 // fill in only what the chosen ledger source does not already cover (see
@@ -135,8 +133,8 @@ const flattenWorkoutSessions = (workouts, body) => {
   if (!workouts || typeof workouts !== 'object' || Array.isArray(workouts)) {
     return flattenGroup(workouts);
   }
-  const activity = flattenGroup(workouts.activity);
-  const ledger = activity.length > 0 ? activity : flattenGroup(workouts.fitness);
+  const ledgers = (Array.isArray(workouts.ledgers) ? workouts.ledgers : []).map(flattenGroup);
+  const ledger = ledgers.find((rows) => rows.length > 0) ?? [];
   return mergeHomeSessions(ledger, workouts.home, body);
 };
 

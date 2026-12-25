@@ -2,12 +2,12 @@
  * Micronutrient provenance
  * @module nutrition/services/micros
  *
- * A stored food row ALWAYS carries `fiber/sugar/sodium/cholesterol` as numbers
- * — `validateFoodItem` defaults each one `?? 0`. So a `sodium: 0` on disk is
- * indistinguishable from a sodium reading that was genuinely zero: the values
- * cannot answer "did anyone measure this?".
+ * Rows written before unknown had its own value stored `sodium: 0` for a
+ * sodium nobody stated, so on those rows the number alone cannot answer "did
+ * anyone measure this?". A row written today holds null for an unstated
+ * nutrient, and `readStoredMicros` reads an old unclaimed 0 as null.
  *
- * `microsSource` is that answer, and it is the ONLY one. It records where a
+ * `microsSource` is the row-level answer for the older rows. It records where a
  * row's micros came from ('ai' — an AI capture estimated them; 'catalog' — a
  * catalog entry carried them) or `null` when nothing did. Every consumer that
  * needs to know whether micros are real reads this field, never the numbers.
@@ -15,8 +15,10 @@
  * Pure: no clock, no IO.
  */
 
-/** The micronutrients this app tracks. Macros (protein/carbs/fat) are not here. */
-export const MICRO_KEYS = ['fiber', 'sugar', 'sodium', 'cholesterol'];
+import { MICRO_KEYS } from '../../../../portable/contracts/health/nutrients.mjs';
+
+/** The micronutrients this app tracks. Their one home is portable/contracts/health/nutrients.mjs. */
+export { MICRO_KEYS };
 
 /**
  * True when `source` carries at least one usable micronutrient number.

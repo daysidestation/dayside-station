@@ -5,13 +5,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { JoplinAdapter } from '#adapters/joplin/JoplinAdapter.mjs';
 import { createAIRouter } from '#api/v1/routers/ai.mjs';
 import { createClientLogRouter } from '#api/v1/routers/clientLog.mjs';
 import { createEntropyRouter } from '#api/v1/routers/entropy.mjs';
 import { createItemRouter } from '#api/v1/routers/item.mjs';
 import { createLaunchRouter } from '#api/v1/routers/launch.mjs';
-import { createNotesRouter } from '#api/v1/routers/notes.mjs';
 import { createNotificationsRouter } from '#api/v1/routers/notifications.mjs';
 import { createPresentationRouter } from '#api/v1/routers/presentation.mjs';
 import { createPrewarmRouter } from '#api/v1/routers/prewarm.mjs';
@@ -26,6 +24,8 @@ import { ItemService } from '../../../__capabilities/content-catalog/server/appl
 import { LaunchService } from '../../../__capabilities/device-dispatch/server/application/LaunchService.mjs';
 import { WikipediaService } from '#apps/reference/WikipediaService.mjs';
 import { createWikipediaRouter } from '#api/v1/routers/wikipedia.mjs';
+import { createNotesRouter } from '#api/v1/routers/notes.mjs';
+import { createNotes } from '../../../__app_modules/personal/notes/server/composition.mjs';
 import { backendArea, logger, serviceFixture } from './backendContractFixture.mjs';
 
 const send = value => request => request.send(value);
@@ -172,16 +172,19 @@ it('opens notes only to the person they belong to', async () => {
     const list = /\/(notes|search|folders)$/.test(url.pathname) && method === 'GET';
     return { ok: true, json: async () => list ? { items: [url.pathname.endsWith('folders') ? { id: parent_id, parent_id: '', title: 'Garden' } : note], has_more: false } : note };
   });
-  const adapter = new JoplinAdapter({ baseUrl: 'http://notes.example', token: 'sample', fetch });
-  const base = '/api/v1/notes', one = base + '/{id}', at = `${base}/${id}`, value = { title: 'Sample note', body: 'Text', parent_id };
-  const { allowed, guard, complete, grant } = await backendArea({ paths: [base], count: 10, mount: app => app.use(base, createNotesRouter({ adapter, owner: 'member' })) });
+  const notes = createNotes({
+    dataService: { user: { readStrict: () => null } }, fetch, env: {},
+    getHouseholdAuth: () => ({ data_api_url: 'http://notes.example', data_api_token: 'sample', owner: 'member' }),
+  });
+  const base = '/api/v1/notes', one = base + '/{id}', at = `${base}/${id}`, value = { title: 'Sample note', body: 'Text', notebookId: parent_id };
+  const { allowed, guard, complete, grant } = await backendArea({ paths: [base], count: 10, mount: app => app.use(base, createNotesRouter({ notesFor: notes.notesFor })) });
   await guard('notes.history', client => client.get(at), { spies: [fetch], without: ['notes.write'], signedOut });
   await allowed('member', 'get', base);
   await allowed('member', 'get', base, { build: request => request.query({ q: 'garden' }) });
   await allowed('member', 'get', base, { build: request => request.query('q=a&q=b'), status: 400 });
   await allowed('member', 'get', base + '/notebooks');
   await allowed('member', 'get', one, { at });
-  await allowed('member', 'get', one, { at: base + '/short', status: 400 });
+  await allowed('member', 'get', one, { at: base + '/not%20an%20id', status: 400 });
   await guard('notes.write', client => client.delete(at), { spies: [fetch], without: ['notes.history'], signedOut });
   await allowed('member', 'post', base, { build: send(value), status: 201 });
   await allowed('member', 'post', base, { build: send({}), status: 400 });
@@ -202,7 +205,7 @@ it('opens notes only to the person they belong to', async () => {
     await allowed('member', 'put', one, { at, build: send(value), status });
   }
   complete();
-  const unset = await backendArea({ paths: [base], count: 10, mount: app => app.use(base, createNotesRouter({})) });
+  const unset = await backendArea({ paths: [base], count: 10, mount: app => app.use(base, createNotesRouter({ notesFor: createNotes({ dataService: { user: { readStrict: () => null } }, env: {}, getHouseholdAuth: () => ({}) }).notesFor })) });
   unset.grant('notes.history');
   await unset.allowed('member', 'get', base, { status: 503 });
 });

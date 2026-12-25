@@ -54,7 +54,7 @@ const NoteList = forwardRef(function NoteList({
             aria-current={selectedId === item.id ? 'true' : undefined} onClick={() => onOpen(item.id)}>
             <span className="notes-list__item-title">{item.title || 'Untitled'}</span>
             <span className="notes-list__item-meta">
-              {[notebookName(item.parent_id), formatDate(item.updated_time)].filter(Boolean).join(' · ')}
+              {[notebookName(item.notebookId), formatDate(item.updatedAt)].filter(Boolean).join(' · ')}
             </span>
           </Button>
         </li>)}

@@ -75,10 +75,10 @@ const makeBudget = () => new BudgetService({
   goalsStore: { load: async () => GOALS, save: async () => {} },
   healthStore: {
     loadWeightData: async () => ({ '2026-07-01': { lbs_adjusted_average: 200 } }),
-    getWorkoutsForDate: async () => ({ activity: [{ calories: 281 }], fitness: [] }),
+    getWorkoutsForDate: async () => ({ ledgers: [[{ calories: 281 }], []] }),
     getWorkoutsForRange: async () => ({
-      [HOT_DAY]: { activity: [{ calories: 281 }], fitness: [] },
-      [ARCHIVED_DAY]: { activity: [{ calories: 281 }], fitness: [] },
+      [HOT_DAY]: { ledgers: [[{ calories: 281 }], []] },
+      [ARCHIVED_DAY]: { ledgers: [[{ calories: 281 }], []] },
     }),
   },
   nutriListStore: store,

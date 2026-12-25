@@ -1,0 +1,72 @@
+import { INoteRepository } from '../application/ports/INoteRepository.mjs';
+import { NoteNotFound, NotebooksUnavailable, newestFirst, toNote, toNoteSummary, toNotebook } from '../domain/Note.mjs';
+
+/**
+ * Notes held in memory, for tests and for trying a screen with no service.
+ * `notebooks: false` gives a store that files nothing in notebooks. IDs are
+ * counting numbers, the way many services number their records.
+ */
+export class InMemoryNoteRepository extends INoteRepository {
+  #notebooks;
+  #books = [];
+  #notes = [];
+  #trash = [];
+  #clock;
+  #last = 0;
+
+  constructor({ notebooks = true, clock = Date.now } = {}) {
+    super();
+    this.#notebooks = notebooks;
+    this.#clock = clock;
+  }
+
+  describe() { return { notebooks: this.#notebooks }; }
+
+  async listNotebooks() { return [...this.#books]; }
+
+  async createNotebook({ title }) {
+    if (!this.#notebooks) throw new NotebooksUnavailable();
+    const notebook = toNotebook({ id: this.#nextId(), title, parentId: null });
+    this.#books.push(notebook);
+    return notebook;
+  }
+
+  async listNotes() { return [...this.#notes].sort(newestFirst).map(toNoteSummary); }
+
+  async searchNotes(query) {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return this.#notes
+      .filter((note) => words.every((word) => `${note.title}\n${note.body}`.toLowerCase().includes(word)))
+      .sort(newestFirst).map(toNoteSummary);
+  }
+
+  async getNote(id) { return this.#find(id); }
+
+  async createNote({ title, body, notebookId }) {
+    const now = this.#clock();
+    const note = toNote({ id: this.#nextId(), title, body, notebookId: this.#notebooks ? notebookId : null, createdAt: now, updatedAt: now });
+    this.#notes.push(note);
+    return note;
+  }
+
+  async updateNote(id, { title, body, notebookId }) {
+    const before = this.#find(id);
+    const note = toNote({ ...before, title, body, notebookId: this.#notebooks ? notebookId : null, updatedAt: this.#clock() });
+    this.#notes = this.#notes.map((row) => (row.id === id ? note : row));
+    return note;
+  }
+
+  async trashNote(id) {
+    const note = this.#find(id);
+    this.#notes = this.#notes.filter((row) => row.id !== id);
+    this.#trash.push(note);
+  }
+
+  #find(id) {
+    const note = this.#notes.find((row) => row.id === id);
+    if (!note) throw new NoteNotFound();
+    return note;
+  }
+
+  #nextId() { this.#last += 1; return String(this.#last); }
+}

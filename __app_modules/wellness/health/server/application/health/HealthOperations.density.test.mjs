@@ -15,12 +15,24 @@ describe('HealthOperations density context', () => {
     });
 
     expect(operations.context()).toEqual({
-      userId: 'fixture', densityLevels: first, densityRevision: densityRevision(first),
+      userId: 'fixture', densityLevels: first, densityRevision: densityRevision(first), units: { mass: 'lb' },
     });
     expect(calls).toBe(1);
     expect(operations.context()).toEqual({
-      userId: 'fixture', densityLevels: second, densityRevision: densityRevision(second),
+      userId: 'fixture', densityLevels: second, densityRevision: densityRevision(second), units: { mass: 'lb' },
     });
     expect(calls).toBe(2);
+  });
+
+  it('names the household\'s mass unit, read per call, and never changes a stored number', () => {
+    let setting = 'kg';
+    const operations = new HealthOperations({
+      healthData: {}, resolveDefaultUsername: () => 'fixture', densityLevels: () => [], massUnit: () => setting,
+    });
+    expect(operations.context().units).toEqual({ mass: 'kg' });
+    setting = undefined;
+    expect(operations.context().units).toEqual({ mass: 'lb' });
+    setting = 'stone';
+    expect(operations.context().units).toEqual({ mass: 'lb' });
   });
 });

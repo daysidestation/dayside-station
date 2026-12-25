@@ -91,6 +91,29 @@ GeoPulse store) appear only under `adapters/geopulse/`, a test fails if they
 reach `domain/`, `application/` or `api/`, the router receives its use cases
 from `composition.mjs`, and Life reads location history through the
 `ReadLocationHistory` contract exported from `public.mjs`.
+The same idea is a repository-wide ratchet, `inner-layers-vendor-neutral`, in
+`npm run audit:layers`. A file under `domain/`, `application/` or `api/`
+(owner servers and the numbered backend layers) that contains a vendor name
+counts once; the count may fall and may not rise. Comments count. The word
+list and the allowlist are in `tools/scripts/vendor-names.mjs`. An allowlist
+entry excuses one word under one path and states why the name is ours.
+`npm run audit:layers -- --list=inner-layers-vendor-neutral` prints each file
+with the names found. After cleaning a file, run `--update` and commit the
+lower baseline.
+A port is proven by its second adapter. A port that is meant to take more
+than one outside service has a contract: a map of rule name to check, in a
+`tests/<Port>.contract.mjs` file beside the port, run against every adapter by
+`describePortContract` (`tests/_lib/portContract.mjs`), which refuses fewer
+than two adapters. One of the adapters is in memory, and application tests
+use it in place of hand-made fakes. `brokenRules` turns the same rules on a
+deliberately wrong adapter. Ports with a contract today:
+
+| Port | Owner | Adapters under the contract |
+|---|---|---|
+| `INoteRepository` | Notes | files, Joplin Data API, in memory (with and without notebooks) |
+| `IProductLookup` | Health | Open Food Facts, Nutritionix, in memory |
+| `IHealthObservationSource` | Health | Strava lifelog, watch lifelog, in memory |
+
 Legacy waivers tied to physical paths (including API `utils/internalError` and
 admin storage paths) are not automatically granted at new owner paths. This
 stricter destination behavior is intentional pending explicit review of each

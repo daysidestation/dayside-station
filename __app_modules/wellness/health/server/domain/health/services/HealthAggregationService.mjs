@@ -2,7 +2,7 @@
  * HealthAggregator
  *
  * Pure domain utility for aggregating health data from multiple sources
- * (weight, Strava, FitnessSyncer, nutrition) into unified daily health metrics.
+ * (weight, workout and measurement sources, nutrition) into unified daily health metrics.
  *
  * All methods are static and pure — no I/O, no side effects.
  * I/O orchestration lives in AggregateHealthUseCase (application layer).
@@ -12,6 +12,7 @@
 
 import { HealthMetric } from "../entities/HealthMetric.mjs";
 import { WorkoutEntry } from "../entities/WorkoutEntry.mjs";
+import { mergeDailyMeasurements, measurementValue } from "./DailyMeasurements.mjs";
 
 export class HealthAggregator {
 
@@ -38,8 +39,8 @@ export class HealthAggregator {
    * @param {string} date - YYYY-MM-DD
    * @param {Object} sources - Data sources for the day
    * @param {Object} [sources.weight] - Weight data
-   * @param {Array} [sources.strava] - Strava activities
-   * @param {Object} [sources.fitness] - FitnessSyncer data
+   * @param {Array<{source: string, workouts: Object[]}>} [sources.workouts] - the day's workouts, one list per source, in order of trust
+   * @param {Array<{source: string, values: Object}>} [sources.measurements] - the day's measurements, one set per source, in order of trust
    * @param {Object} [sources.nutrition] - Nutrition data
    * @param {Object} [sources.coaching] - Coaching data
    * @param {Object} [sources.calibration] - DEXA calibration (F-007). When
@@ -50,10 +51,11 @@ export class HealthAggregator {
    * @returns {HealthMetric}
    */
   static aggregateDayMetrics(date, sources) {
-    const { weight, strava, fitness, nutrition, coaching, adjustedNutrition, calibration } = sources;
+    const { weight, nutrition, coaching, adjustedNutrition, calibration } = sources;
 
     // Merge workouts from all sources
-    const workouts = HealthAggregator.mergeWorkouts(strava, fitness?.activities || []);
+    const workouts = HealthAggregator.mergeWorkouts(sources.workouts);
+    const measured = mergeDailyMeasurements(sources.measurements);
 
     // Apply DEXA calibration to BIA-derived body composition when provided.
     // `calibration` is optional; existing callers don't pass it. Each accessor
@@ -102,13 +104,13 @@ export class HealthAggregator {
     } : null;
 
     // Build steps data
-    const stepsData = fitness?.steps ? {
-      count: fitness.steps.steps_count,
-      bmr: fitness.steps.bmr,
-      duration: fitness.steps.duration,
-      calories: fitness.steps.calories,
-      maxHr: fitness.steps.maxHeartRate,
-      avgHr: fitness.steps.avgHeartRate
+    const stepsData = measured.length ? {
+      count: measurementValue(measured, 'steps'),
+      bmr: measurementValue(measured, 'restingEnergy'),
+      duration: measurementValue(measured, 'activeMinutes'),
+      calories: measurementValue(measured, 'activeEnergy'),
+      maxHr: measurementValue(measured, 'maxHeartRate'),
+      avgHr: measurementValue(measured, 'avgHeartRate')
     } : null;
 
     return new HealthMetric({
@@ -122,107 +124,93 @@ export class HealthAggregator {
   }
 
   /**
-   * Merge workouts from Strava and FitnessSyncer, matching by duration
-   * @param {Array} stravaActivities - Strava workout data
-   * @param {Array} fitnessActivities - FitnessSyncer workout data
+   * Merge one day's workouts from any number of sources into one list.
+   *
+   * Sources are in order of trust. Each later source is matched against the
+   * workouts already gathered: a match adds that source to the workout, and
+   * anything unmatched becomes a workout of its own.
+   *
+   * Start time decides a match when both sides carry one: duration alone
+   * paired an evening 35-min ride with an afternoon 38-min strength session
+   * (taking its calories), and missed a run logged as 42 min moving by one
+   * source but 87 min elapsed by another (counting it twice). Duration is
+   * only the fallback without start times. Pairing is global and
+   * closest-first, so an earlier workout can never take a later one's closer
+   * match.
+   *
+   * @param {Array<{ source: string, workouts: Object[] }>} lists
    * @returns {WorkoutEntry[]}
    */
-  static mergeWorkouts(stravaActivities, fitnessActivities) {
-    const mergedWorkouts = [];
-    const usedFitnessIds = new Set();
-
+  static mergeWorkouts(lists) {
     // Duration tolerance for matching when start times are missing (5 minutes)
     const DURATION_TOLERANCE = 5;
     // Start-time tolerance: the same activity starts within a few minutes on both services
     const START_TOLERANCE = 10;
 
-    // Match each Strava activity with the SAME activity in FitnessSyncer.
-    // Start time decides when both sides carry one: duration alone paired an
-    // evening 35-min ride with an afternoon 38-min strength session (taking its
-    // calories), and missed a run logged as 42 min moving on Strava but 87 min
-    // elapsed on the watch (counting it twice). Duration is only the fallback
-    // without start times. Pairing is GLOBAL and closest-first, so an earlier
-    // Strava activity can never steal a later one's closer match.
-    const candidates = [];
-    stravaActivities.forEach((s, si) => {
-      const sStart = clockMinutes(s.startTime);
-      fitnessActivities.forEach((f, fi) => {
-        const fStart = clockMinutes(f.startTime);
-        if (sStart != null && fStart != null) {
-          const gap = Math.abs(sStart - fStart);
-          if (gap <= START_TOLERANCE) candidates.push({ si, fi, score: gap });
-          return;
-        }
-        const durationDiff = Math.abs((s.minutes || 0) - (f.minutes || 0));
-        if (durationDiff < DURATION_TOLERANCE) candidates.push({ si, fi, score: START_TOLERANCE + durationDiff });
+    // Each gathered workout is the rows that reported it, leading source first.
+    const gathered = [];
+    for (const { source, workouts } of lists || []) {
+      const rows = Array.isArray(workouts) ? workouts : [];
+      const known = gathered.length;
+      const candidates = [];
+      for (let gi = 0; gi < known; gi++) {
+        const lead = gathered[gi][0].row;
+        const leadStart = clockMinutes(lead.startTime);
+        rows.forEach((row, ri) => {
+          const start = clockMinutes(row.startTime);
+          if (leadStart != null && start != null) {
+            const gap = Math.abs(leadStart - start);
+            if (gap <= START_TOLERANCE) candidates.push({ gi, ri, score: gap });
+            return;
+          }
+          const durationDiff = Math.abs((lead.minutes || 0) - (row.minutes || 0));
+          if (durationDiff < DURATION_TOLERANCE) candidates.push({ gi, ri, score: START_TOLERANCE + durationDiff });
+        });
+      }
+      candidates.sort((a, b) => a.score - b.score || a.gi - b.gi || a.ri - b.ri);
+      const taken = new Set();
+      const matched = new Set();
+      for (const { gi, ri } of candidates) {
+        if (taken.has(gi) || matched.has(ri)) continue;
+        taken.add(gi);
+        matched.add(ri);
+        gathered[gi].push({ source, row: rows[ri] });
+      }
+      rows.forEach((row, ri) => {
+        if (!matched.has(ri)) gathered.push([{ source, row }]);
       });
-    });
-    candidates.sort((a, b) => a.score - b.score || a.si - b.si || a.fi - b.fi);
-    const matchFor = new Map();
-    for (const { si, fi } of candidates) {
-      if (matchFor.has(si) || usedFitnessIds.has(fi)) continue;
-      matchFor.set(si, fi);
-      usedFitnessIds.add(fi);
     }
 
-    stravaActivities.forEach((s, si) => {
-      // Normalize heart rate data
-      const stravaData = { ...s };
-      if (Array.isArray(stravaData.heartRateOverTime)) {
-        stravaData.heartRateOverTime = stravaData.heartRateOverTime.join('|');
-      }
-      if (Array.isArray(stravaData.heartRateTimes)) {
-        stravaData.heartRateTimes = stravaData.heartRateTimes.join('|');
-      }
-      const fitnessMatch = matchFor.has(si) ? fitnessActivities[matchFor.get(si)] : null;
+    const first = (reports, field) => reports.map(({ row }) => row[field]).find((value) => value != null && value !== '');
+    return gathered.map((reports) => new WorkoutEntry({
+      sources: reports.map(({ source }) => source),
+      title: first(reports, 'title'),
+      type: first(reports, 'type') ?? 'Activity',
+      duration: reports[0].row.minutes,
+      longestMinutes: Math.max(...reports.map(({ row }) => Number(row.minutes) || 0)),
+      calories: Math.max(...reports.map(({ row }) => Number(row.calories) || 0)),
+      avgHr: first(reports, 'avgHeartrate'),
+      maxHr: first(reports, 'maxHeartrate'),
+      distance: first(reports, 'distance'),
+      startTime: first(reports, 'startTime'),
+      endTime: first(reports, 'endTime'),
+      details: Object.fromEntries(reports.map(({ source, row }) => [source, row])),
+    }));
+  }
 
-      if (fitnessMatch) {
-        mergedWorkouts.push(new WorkoutEntry({
-          source: WorkoutEntry.SOURCES.STRAVA_FITNESS,
-          title: s.title || fitnessMatch.title,
-          type: s.type,
-          duration: s.minutes,
-          calories: Math.max(s.calories || 0, fitnessMatch.calories || 0),
-          avgHr: s.avgHeartrate || fitnessMatch.avgHeartrate,
-          maxHr: s.maxHeartrate,
-          strava: stravaData,
-          fitness: fitnessMatch
-        }));
-        return;
-      }
-
-      // No match - Strava only
-      mergedWorkouts.push(new WorkoutEntry({
-        source: WorkoutEntry.SOURCES.STRAVA,
-        title: s.title,
-        type: s.type,
-        duration: s.minutes,
-        calories: s.calories,
-        avgHr: s.avgHeartrate,
-        maxHr: s.maxHeartrate,
-        strava: stravaData
-      }));
-    });
-
-    // Add remaining FitnessSyncer activities
-    fitnessActivities.forEach((f, idx) => {
-      if (!usedFitnessIds.has(idx)) {
-        mergedWorkouts.push(new WorkoutEntry({
-          source: WorkoutEntry.SOURCES.FITNESS,
-          title: f.title,
-          type: 'Activity',
-          duration: f.minutes,
-          calories: f.calories,
-          avgHr: f.avgHeartrate,
-          distance: f.distance,
-          startTime: f.startTime,
-          endTime: f.endTime,
-          fitness: f
-        }));
-      }
-    });
-
-    return mergedWorkouts;
+  /**
+   * One day out of what every source holds.
+   * @param {Array<{ source: string, workouts: Object, measurements: Object }>} observations - as the store loads them, keyed by date inside
+   * @param {string} date - YYYY-MM-DD
+   * @returns {{ workouts: Array<{source: string, workouts: Object[]}>, measurements: Array<{source: string, values: Object}> }}
+   */
+  static observationsOn(observations, date) {
+    const list = Array.isArray(observations) ? observations : [];
+    return {
+      workouts: list.map(({ source, workouts }) => ({ source, workouts: workouts?.[date] || [] })),
+      measurements: list.map(({ source, measurements }) => ({ source, values: measurements?.[date] }))
+        .filter(({ values }) => values),
+    };
   }
 
 }

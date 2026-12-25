@@ -3,7 +3,8 @@
  * how often and how expensively, which changes may start a run, and which
  * kinds of repair it may propose. Pure; persistence and clocks live upstream.
  */
-// OpenAI models only: NutritionAuditor sends each as 'openai/<name>'.
+// The models the auditor may be set to. They are stored by name in the
+// household's settings; NutritionAuditor adds the provider prefix when it sends one.
 export const AUDITOR_MODELS = ['gpt-4o', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-5.6-luna'];
 export const TRIGGER_KINDS = ['captures', 'reviews', 'stabilization', 'scaleReconcile', 'artwork', 'dayRollover', 'edits', 'dailySweep'];
 export const PERMISSION_KINDS = ['naming', 'identification', 'mealPlacement', 'grouping', 'artwork', 'portion', 'nutrients', 'estimates', 'completeCaptures', 'questions'];

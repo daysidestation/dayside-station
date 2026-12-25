@@ -18,14 +18,16 @@ describe('ReconciliationProcessor', () => {
         '2026-03-16': { calories: 2100 },
         '2026-03-17': { calories: 0 },
       }),
-      loadFitnessData: vi.fn().mockResolvedValue({
-        '2026-03-15': { steps: { calories: 250 }, activities: [] },
-        '2026-03-16': { steps: { calories: 300 }, activities: [{ calories: 400, minutes: 45 }] },
-        '2026-03-17': { steps: { calories: 200 }, activities: [] },
-      }),
-      loadActivityData: vi.fn().mockResolvedValue({
-        '2026-03-16': [{ calories: 410, minutes: 44 }],
-      }),
+      loadObservations: vi.fn().mockResolvedValue([
+        { source: 'log', workouts: { '2026-03-16': [{ calories: 410, minutes: 44 }] }, measurements: {} },
+        { source: 'watch',
+          workouts: { '2026-03-16': [{ calories: 400, minutes: 45 }] },
+          measurements: {
+            '2026-03-15': { activeEnergy: 250 },
+            '2026-03-16': { activeEnergy: 300 },
+            '2026-03-17': { activeEnergy: 200 },
+          } },
+      ]),
       loadReconciliationData: vi.fn().mockResolvedValue({}),
       saveReconciliationData: vi.fn().mockResolvedValue(undefined),
     };

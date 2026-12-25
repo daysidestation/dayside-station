@@ -12,6 +12,7 @@ import { FoodItem } from "./FoodItem.mjs";
 import { getMealTimeFromHour, validateNutriLog, LogStatuses } from "./schemas.mjs";
 import { ValidationError } from '#domains/core/errors/index.mjs';
 import { serializeFoodItem as foodItemRecord } from '../../../../portable/contracts/nutrition/foodItemRecord.mjs';
+import { DEFAULT_TIMEZONE } from '#domains/core/utils/timezone.mjs';
 
 /**
  * NutriLog entity - aggregate root for food logging
@@ -98,7 +99,7 @@ export class NutriLog {
     this.#questions = Object.freeze([...data.questions]);
     this.#nutrition = Object.freeze({ ...data.nutrition });
     this.#metadata = Object.freeze({ ...data.metadata });
-    this.#timezone = data.timezone || data.metadata?.timezone || 'America/Los_Angeles';
+    this.#timezone = data.timezone || data.metadata?.timezone || DEFAULT_TIMEZONE;
     this.#createdAt = data.createdAt;
     this.#updatedAt = data.updatedAt;
     this.#acceptedAt = data.acceptedAt;
@@ -455,7 +456,7 @@ export class NutriLog {
       });
     }
 
-    const timezone = props.timezone || 'America/Los_Angeles';
+    const timezone = props.timezone || DEFAULT_TIMEZONE;
     const logId = props.id;
     if (typeof logId !== 'string' || !logId) {
       throw new ValidationError('id is required for NutriLog.create', { field: 'id' });
@@ -484,7 +485,7 @@ export class NutriLog {
       questions: props.questions || [],
       nutrition: props.nutrition || {},
       metadata: {
-        source: 'telegram',
+        source: 'chat',
         timezone,
         ...props.metadata,
       },
@@ -498,10 +499,10 @@ export class NutriLog {
   /**
    * Create from plain object
    * @param {object} obj
-   * @param {string} [timezone='America/Los_Angeles']
+   * @param {string} [timezone=DEFAULT_TIMEZONE]
    * @returns {NutriLog}
    */
-  static from(obj, timezone = 'America/Los_Angeles') {
+  static from(obj, timezone = DEFAULT_TIMEZONE) {
     if (obj instanceof NutriLog) return obj;
     return new NutriLog({ timezone, ...obj });
   }
@@ -511,11 +512,11 @@ export class NutriLog {
    * @param {object} legacy - Legacy NutriLog from existing data
    * @param {string} userId - System user ID (from config mapping)
    * @param {string} conversationId - Channel:identifier format
-   * @param {string} [timezone='America/Los_Angeles']
+   * @param {string} [timezone=DEFAULT_TIMEZONE]
    * @param {Date} currentTimestamp - Current timestamp for fallback values (required)
    * @returns {NutriLog}
    */
-  static fromLegacy(legacy, userId, conversationId, timezone = 'America/Los_Angeles', currentTimestamp, newUuid = null) {
+  static fromLegacy(legacy, userId, conversationId, timezone = DEFAULT_TIMEZONE, currentTimestamp, newUuid = null) {
     if (!(currentTimestamp instanceof Date) || isNaN(currentTimestamp.getTime())) {
       throw new ValidationError('currentTimestamp is required for NutriLog.fromLegacy', {
         field: 'currentTimestamp',

@@ -15,6 +15,7 @@ import { closureStatus, fastedMealsOf, resolveMinCalories, DAY_STATUS } from "..
 import { MEAL_BUCKETS } from '../../../portable/contracts/health/mealBuckets.mjs';
 import { RECONSTRUCTION_LOG_ID, RECONSTRUCTION_ITEM_NAME, isReconstructedRow } from '../../../portable/contracts/nutrition/reconstruction.mjs';
 import { validateAdjustmentCommand, prepareAdjustmentCommand } from "./HealthAdjustmentCommand.mjs";
+import { massUnit } from '../../../portable/contracts/health/mass.mjs';
 
 const NUTRITION_UPDATE_FIELDS = new Set([
   'item', 'name', 'unit', 'amount', 'grams', 'noom_color', 'color',
@@ -59,6 +60,7 @@ export class HealthOperations {
     clock = { now: () => Date.now() },
     completeness = () => null,
     budgetFloor = async () => null,
+    massUnit = () => null,
   }) {
     this.healthData = healthData;
     this.nutritionItems = nutritionItems;
@@ -74,6 +76,7 @@ export class HealthOperations {
     this.clock = clock;
     this.completeness = completeness;
     this.budgetFloor = budgetFloor;
+    this.massUnit = massUnit;
   }
 
   // The completeness threshold is the user's budget floor (the goal range's
@@ -102,6 +105,8 @@ export class HealthOperations {
       userId: userId || this.defaultUsername(),
       densityLevels,
       densityRevision: densityRevision(densityLevels),
+      // The unit the household reads body mass in. Stored values stay in pounds.
+      units: { mass: massUnit(this.massUnit()) },
     };
   }
 

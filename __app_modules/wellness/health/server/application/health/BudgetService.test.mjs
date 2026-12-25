@@ -93,8 +93,7 @@ describe('BudgetService.getBudget', () => {
         // fitness (plain Garmin daily rollup) — this is the real shape that
         // double-counted in production before the fix.
         getWorkoutsForDate: async () => ({
-          activity: [{ id: 1, title: 'Lunch Run', calories: 517, minutes: 42.47 }],
-          fitness: [{ title: 'Running', calories: 518, minutes: 87.18 }],
+          ledgers: [[{ id: 1, title: 'Lunch Run', calories: 517, minutes: 42.47 }], [{ title: 'Running', calories: 518, minutes: 87.18 }]],
         }),
         getWorkoutsForRange: async () => ({}),
       },
@@ -114,9 +113,8 @@ describe('BudgetService.getBudget', () => {
     const svc = makeService({
       healthStore: {
         getWorkoutsForDate: async () => ({
-          activity: [{ id: 20328539546, title: 'Max Built—Arms 1', startTime: '01:20 pm', minutes: 38.87,
-            calories: 187, homeSessionId: '20260925132040' }],
-          fitness: [],
+          ledgers: [[{ id: 20328539546, title: 'Max Built—Arms 1', startTime: '01:20 pm', minutes: 38.87,
+            calories: 187, homeSessionId: '20260925132040' }], []],
           home: [
             { sessionId: '20260925132040', startTime: at('2026-09-25T13:20:40-07:00'), durationMs: 2463000,
               timezone: tz, title: 'Max Built—Arms 1', stravaActivityId: 20328539546, avgHeartrate: 96 },
@@ -139,8 +137,7 @@ describe('BudgetService.getBudget', () => {
     const svc = makeService({
       healthStore: {
         getWorkoutsForDate: async () => ({
-          activity: [],
-          fitness: [{ title: 'Cardio Training', calories: 149, startTime: '02:07 pm', minutes: 20 }],
+          ledgers: [[], [{ title: 'Cardio Training', calories: 149, startTime: '02:07 pm', minutes: 20 }]],
           home: [{ sessionId: 's1', startTime: new Date('2026-09-25T14:06:16-07:00').getTime(), durationMs: 1233000,
             timezone: 'America/Los_Angeles', title: 'Game Cycling', avgHeartrate: 107 }],
         }),
@@ -154,7 +151,7 @@ describe('BudgetService.getBudget', () => {
   it('counts home sessions in the range fold too', async () => {
     const svc = makeService({
       healthStore: {
-        getWorkoutsForRange: async () => ({ '2026-09-02': { activity: [], fitness: [],
+        getWorkoutsForRange: async () => ({ '2026-09-02': { ledgers: [[], []],
           home: [{ sessionId: 's1', startTime: new Date('2026-09-02T14:00:00-07:00').getTime(), durationMs: 1800000,
             timezone: 'America/Los_Angeles', avgHeartrate: 120 }] } }),
       },
@@ -167,8 +164,7 @@ describe('BudgetService.getBudget', () => {
     const svc = makeService({
       healthStore: {
         getWorkoutsForDate: async () => ({
-          activity: [],
-          fitness: [{ title: 'Cycling', calories: 320, minutes: 42 }],
+          ledgers: [[], [{ title: 'Cycling', calories: 320, minutes: 42 }]],
         }),
       },
     });
@@ -514,7 +510,7 @@ function makeRangeService(over = {}) {
     { date: '2026-09-01', calories: 666, status: 'rejected' },  // never counts
     { date: '2026-09-01', calories: 555, status: 'deleted' },   // never counts
   ];
-  const workouts = () => over.workouts ?? { '2026-09-01': { activity: [{ calories: 300 }], fitness: [] } };
+  const workouts = () => over.workouts ?? { '2026-09-01': { ledgers: [[{ calories: 300 }], []] } };
   const svc = new BudgetService({
     goalsStore: { load: async () => { calls.goals += 1; return over.goals === undefined ? rangeGoals : over.goals; }, save: async () => {} },
     healthStore: {
@@ -524,7 +520,7 @@ function makeRangeService(over = {}) {
       // path different numbers can only ever prove they agree with themselves.
       getWorkoutsForDate: async (_u, date) => {
         calls.workoutsDate += 1;
-        return workouts()[date] ?? { activity: [], fitness: [] };
+        return workouts()[date] ?? { ledgers: [[], []] };
       },
       getWorkoutsForRange: async () => { calls.workoutsRange += 1; return workouts(); },
     },

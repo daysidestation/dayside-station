@@ -1,4 +1,6 @@
 /** Food mass is independent of the original household/serving quantity. */
+import { NUTRIENT_KEYS, MICRO_KEYS } from './nutrients.mjs';
+
 export function foodGrams(row) {
   if ('grams' in Object(row ?? {})) {
     return typeof row.grams === 'number' && Number.isFinite(row.grams) && row.grams > 0 ? row.grams : null;
@@ -88,8 +90,7 @@ export function capturedNutrientProvenance(row, source, grams = foodGrams(row)) 
     .map(key => [key, { source, grams }]));
 }
 
-export const NUTRIENT_KEYS = Object.freeze(['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'sodium', 'cholesterol']);
-export const MICRO_KEYS = Object.freeze(['fiber', 'sugar', 'sodium', 'cholesterol']);
+export { NUTRIENT_KEYS, MICRO_KEYS };
 
 /** All values on an entry describe that entry's portion, including known zeroes. */
 export function scaleFoodPortion(row, factor) {

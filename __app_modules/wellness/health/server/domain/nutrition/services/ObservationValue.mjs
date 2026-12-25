@@ -128,7 +128,7 @@ export function validateWeightUnit(unit) {
 
 /**
  * Range-checked even though `parseScan` already guarantees an integer 1..MAX_DENSITY_LEVEL,
- * because this row is reachable from callers that never touched the parser — a Telegram
+ * because this row is reachable from callers that never touched the parser — a chat
  * button, a replayed record, a hand-edited file. The failure it prevents is a
  * misdiagnosis: an out-of-range level sails through to `computeNutrition`, misses the
  * config table, and surfaces as MALFORMED_DENSITY_LEVEL — "fix the YAML" — when the truth

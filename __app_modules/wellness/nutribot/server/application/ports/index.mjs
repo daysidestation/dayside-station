@@ -7,4 +7,3 @@ export { INutriLogDatastore, isNutriLogDatastore } from "../../../../health/serv
 
 // Gateway ports
 export { IResponseContext, isResponseContext } from "#apps/common/ports/IResponseContext.mjs";
-export { INutritionLookup, isNutritionLookup } from "../../../../health/server/nutrition-ports.mjs";

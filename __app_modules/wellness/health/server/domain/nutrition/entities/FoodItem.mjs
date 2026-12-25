@@ -10,6 +10,7 @@ import { validateFoodItem } from "./schemas.mjs";
 import { ValidationError } from '#domains/core/errors/index.mjs';
 import { shortIdFromUuid } from '#domains/core/utils/id.mjs';
 import { foodGrams } from '../../../../portable/contracts/health/foodQuantity.mjs';
+import { statedNutrients } from '../../../../portable/contracts/health/nutrients.mjs';
 
 /**
  * FoodItem value object
@@ -40,14 +41,16 @@ export class FoodItem {
   #carbs;
   /** @type {number} */
   #fat;
-  /** @type {number} */
+  /** @type {number|null} null = nobody stated it */
   #fiber;
-  /** @type {number} */
+  /** @type {number|null} */
   #sugar;
-  /** @type {number} */
+  /** @type {number|null} */
   #sodium;
-  /** @type {number} */
+  /** @type {number|null} */
   #cholesterol;
+  /** @type {Object<string, number>} nutrients outside the core eight */
+  #extras;
   // Lifecycle / group fields (PRD Themes 2–3)
   /** @type {'item'|'group'} */
   #kind;
@@ -90,10 +93,11 @@ export class FoodItem {
     this.#protein = data.protein === undefined ? 0 : data.protein;
     this.#carbs = data.carbs === undefined ? 0 : data.carbs;
     this.#fat = data.fat === undefined ? 0 : data.fat;
-    this.#fiber = data.fiber === undefined ? 0 : data.fiber;
-    this.#sugar = data.sugar === undefined ? 0 : data.sugar;
-    this.#sodium = data.sodium === undefined ? 0 : data.sodium;
-    this.#cholesterol = data.cholesterol === undefined ? 0 : data.cholesterol;
+    this.#fiber = data.fiber;
+    this.#sugar = data.sugar;
+    this.#sodium = data.sodium;
+    this.#cholesterol = data.cholesterol;
+    this.#extras = Object.freeze(data.nutrients);
     // Lifecycle / group fields. `settled` is the one field whose ABSENCE is
     // meaningful (legacy row = settled), so it is never defaulted here.
     this.#kind = data.kind;
@@ -134,6 +138,13 @@ export class FoodItem {
   get sugar() { return this.#sugar; }
   get sodium() { return this.#sodium; }
   get cholesterol() { return this.#cholesterol; }
+  /**
+   * Every nutrient this food states, key to number: the core eight that hold
+   * a value, and any others. A key that is missing is unknown, never zero.
+   */
+  get nutrients() { return Object.freeze(statedNutrients({ ...this.#core(), nutrients: this.#extras })); }
+  /** The stated nutrients outside the core eight, as stored. */
+  get extraNutrients() { return this.#extras; }
   // Lifecycle / group getters
   get kind() { return this.#kind; }
   get parentId() { return this.#parentId; }
@@ -176,6 +187,11 @@ export class FoodItem {
 
   // ==================== Methods ====================
 
+  #core() {
+    return { calories: this.#calories, protein: this.#protein, carbs: this.#carbs, fat: this.#fat,
+      fiber: this.#fiber, sugar: this.#sugar, sodium: this.#sodium, cholesterol: this.#cholesterol };
+  }
+
   /**
    * Create a copy with updated properties
    * @param {Partial<object>} updates
@@ -199,6 +215,7 @@ export class FoodItem {
       sugar: this.#sugar,
       sodium: this.#sodium,
       cholesterol: this.#cholesterol,
+      nutrients: this.#extras,
       kind: this.#kind,
       parentId: this.#parentId,
       photoRef: this.#photoRef,

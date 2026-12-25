@@ -2,14 +2,16 @@
  * UPC Gateway
  * @module adapters/nutribot/UPCGateway
  *
- * Implements UPC barcode lookup using Open Food Facts API
- * with Nutritionix fallback.
+ * Looks a barcode up in each product database in turn (each an
+ * IProductLookup) and answers the first product found. Also fetches product
+ * images. Without `providers` it uses Open Food Facts, then Nutritionix when
+ * credentials are given.
  */
 
 import { createHash } from 'node:crypto';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
-import { normalizeProductNutrition, normalizeNutritionixNutrition } from "./normalizeProductNutrition.mjs";
-import { normalizeProductName } from "../../../portable/contracts/health/productName.mjs";
+import { OpenFoodFactsProductLookup } from './OpenFoodFactsProductLookup.mjs';
+import { NutritionixProductLookup } from './NutritionixProductLookup.mjs';
 
 // Default barcode image fallback
 const BARCODE_IMAGE_FALLBACK = (upc) => `https://images.barcodespider.com/upcimage/${upc}.jpg`;
@@ -30,19 +32,13 @@ export function isPlaceholderImage(buffer, digests = PLACEHOLDER_IMAGE_SHA256) {
   return known.has(createHash('sha256').update(buffer).digest('hex'));
 }
 
-// Open Food Facts API
-const OPEN_FOOD_FACTS_API = 'https://world.openfoodfacts.org/api/v0/product';
-
-// Nutritionix API
-const NUTRITIONIX_API = 'https://trackapi.nutritionix.com/v2/search/item';
-
 /**
  * UPC Gateway - looks up products by barcode
  */
 export class UPCGateway {
   #httpClient;
   #calorieColorService;
-  #nutritionix;
+  #providers;
   #logger;
   #placeholderDigests;
 
@@ -51,6 +47,7 @@ export class UPCGateway {
    * @param {import('#system/services/HttpClient.mjs').HttpClient} deps.httpClient
    * @param {import('#domains/nutrition/services/CalorieColorService.mjs').CalorieColorService} [deps.calorieColorService]
    * @param {{ appId: string, appKey: string }} [deps.nutritionix] - Nutritionix credentials for fallback lookups
+   * @param {import('../../application/nutrition/ports/IProductLookup.mjs').IProductLookup[]} [deps.providers] - product databases, asked in order
    * @param {Object} [deps.logger]
    * @param {string[]} [deps.placeholderDigests] - SHA-256 hex digests of stock "no image" files to refuse (default: PLACEHOLDER_IMAGE_SHA256)
    */
@@ -63,8 +60,13 @@ export class UPCGateway {
     }
     this.#httpClient = deps.httpClient;
     this.#calorieColorService = deps.calorieColorService;
-    this.#nutritionix = (deps.nutritionix?.appId && deps.nutritionix?.appKey) ? deps.nutritionix : null;
     this.#logger = deps.logger || console;
+    const shared = { httpClient: deps.httpClient, logger: this.#logger, imageFallback: BARCODE_IMAGE_FALLBACK,
+      colorFor: (nutrition, categories, grams) => this.#inferNoomColor(nutrition, categories, grams) };
+    this.#providers = deps.providers ?? [
+      new OpenFoodFactsProductLookup(shared),
+      ...(deps.nutritionix?.appId && deps.nutritionix?.appKey ? [new NutritionixProductLookup({ ...shared, ...deps.nutritionix })] : []),
+    ];
     this.#placeholderDigests = new Set(deps.placeholderDigests ?? PLACEHOLDER_IMAGE_SHA256);
   }
 
@@ -87,28 +89,16 @@ export class UPCGateway {
           return null;
         }
       };
-      const product = await tryProvider(() => this.#lookupOpenFoodFacts(normalizedUpc, strict));
-      if (product) {
+      for (const provider of this.#providers) {
+        const product = await tryProvider(() => provider.lookupByBarcode(normalizedUpc, { strict }));
+        if (!product) continue;
         this.#logger.info?.('upc.lookup.found', {
           upc: normalizedUpc,
-          source: 'openfoodfacts',
+          source: provider.source,
           name: product.name,
           hasImage: !!product.imageUrl,
         });
         return product;
-      }
-
-      // Fallback to Nutritionix
-      if (this.#nutritionix) {
-        const nxProduct = await tryProvider(() => this.#lookupNutritionix(normalizedUpc, strict));
-        if (nxProduct) {
-          this.#logger.info?.('upc.lookup.found', {
-            upc: normalizedUpc,
-            source: 'nutritionix',
-            name: nxProduct.name,
-          });
-          return nxProduct;
-        }
       }
 
       if (failure) throw failure;
@@ -161,93 +151,6 @@ export class UPCGateway {
       return buffer;
     } catch (error) {
       this.#logger.debug?.('upc.image.failed', { url, error: error.message });
-      return null;
-    }
-  }
-
-  /**
-   * Look up product from Open Food Facts
-   * @private
-   */
-  async #lookupOpenFoodFacts(upc, strict) {
-    try {
-      const response = await this.#httpClient.get(`${OPEN_FOOD_FACTS_API}/${upc}.json`, {
-        headers: {
-          'User-Agent': 'DaysideStation/1.0 (nutribot)',
-        },
-        ...(strict ? { timeout: 3500 } : {}),
-      });
-
-      if (!response.ok) {
-        if (strict && response.status !== 404) throw new Error(`Open Food Facts HTTP ${response.status}`);
-        this.#logger.debug?.('upc.off.httpError', { upc, status: response.status });
-        return null;
-      }
-
-      const data = response.data;
-
-      if (data.status !== 1 || !data.product) {
-        this.#logger.debug?.('upc.off.notFound', { upc, status: data.status });
-        return null;
-      }
-
-      const p = data.product;
-      const { nutrition, serving, nutritionLookup } = normalizeProductNutrition(p);
-
-      return {
-        upc,
-        // Names arrive as printed on the pack, often in capitals; normalize once here.
-        name: normalizeProductName(p.product_name || p.product_name_en) || 'Unknown Product',
-        brand: p.brands || null,
-        imageUrl: p.image_url || p.image_front_url || BARCODE_IMAGE_FALLBACK(upc),
-        noomColor: serving.unit === 'g' ? this.#inferNoomColor(nutrition, p.categories_tags || [], serving.size) : 'yellow',
-        serving,
-        nutritionLookup,
-
-        nutrition,
-      };
-    } catch (error) {
-      this.#logger.debug?.('upc.off.error', { upc, error: error.message });
-      if (strict) throw error;
-      return null;
-    }
-  }
-
-  /**
-   * Look up product from Nutritionix (fallback)
-   * @private
-   */
-  async #lookupNutritionix(upc, strict) {
-    try {
-      const response = await this.#httpClient.get(`${NUTRITIONIX_API}?upc=${upc}`, {
-        headers: {
-          'x-app-id': this.#nutritionix.appId,
-          'x-app-key': this.#nutritionix.appKey,
-        },
-        ...(strict ? { timeout: 3500 } : {}),
-      });
-
-      if (!response.ok || !response.data?.foods?.length) {
-        if (strict && !response.ok && response.status !== 404) throw new Error(`Nutritionix HTTP ${response.status}`);
-        this.#logger.debug?.('upc.nutritionix.notFound', { upc, status: response.status });
-        return null;
-      }
-
-      const food = response.data.foods[0];
-      const normalized = normalizeNutritionixNutrition(food);
-      const { nutrition, serving } = normalized;
-
-      return {
-        upc,
-        name: normalizeProductName(food.food_name) || 'Unknown Product',
-        brand: food.brand_name || null,
-        imageUrl: food.photo?.thumb || BARCODE_IMAGE_FALLBACK(upc),
-        noomColor: serving.unit === 'g' ? this.#inferNoomColor(nutrition, [], serving.size) : 'yellow',
-        ...normalized,
-      };
-    } catch (error) {
-      this.#logger.debug?.('upc.nutritionix.error', { upc, error: error.message });
-      if (strict) throw error;
       return null;
     }
   }

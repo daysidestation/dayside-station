@@ -59,6 +59,7 @@ it('reconciles Health mounts and enforces personal and administrator access befo
     saveHealthData: async (user, records) => { merged[user] = records; },
     loadWeightData: async () => ({}),
     loadActivityData: async () => ({}),
+    loadObservations: async () => [],
     loadFitnessData: async () => ({}),
     loadNutritionData: async () => ({}),
     loadCoachingData: async () => ({}),

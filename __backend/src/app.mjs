@@ -14,10 +14,8 @@ const PARENT_PRESENCE_APPROVAL_TYPE = 'parent.presence';
 const TABLET_ESCAPE = 'tablet.escape';
 // A browser nobody signed in asks an admin to open one meeting on a screen.
 const MEETING_JOIN = 'meeting.join';
-import { JoplinAdapter } from '#adapters/joplin/JoplinAdapter.mjs';
-import { resolveNotesConfig } from '#adapters/joplin/notesConfig.mjs';
 import { createNotesRouter } from './4_api/v1/routers/notes.mjs';
-import { createPersonalNotes } from '../../__app_modules/personal/notes/server/composition.mjs';
+import { createNotes } from '../../__app_modules/personal/notes/server/composition.mjs';
 import {hostname} from 'node:os';
 import {createKnowledgeRuntime,createAuthoredJournalEvidence,createJournalKnowledgeSource} from '../../__app_modules/personal/lifelog/server/knowledge-runtime.mjs';
 import { createTriageRuntime } from '../../__app_modules/personal/triage/server/composition.mjs';
@@ -1932,26 +1930,20 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     publishSupervisorPresence: (assertion) => stateGatesModule.ingress.observe(householdId, supervisorPresenceStateGatesPrincipal, assertion),
     logger: rootLogger,
   });
-  // Notes config and adapter are built ahead of the Life bootstrap, because
-  // Life offers the Notes owner their resonance notes in a review. The Notes
-  // router further down uses the same adapter.
-  const notesConfig = resolveNotesConfig({ getHouseholdAuth: (s) => configService.getHouseholdAuth(s) });
-  rootLogger.child({ module: 'notes' }).info('notes.config.loaded', {
-    source: notesConfig.source,
-    hasUrl: !!notesConfig.url,
-    hasToken: !!notesConfig.token,
-    owner: notesConfig.owner || null,
+  // Notes is built ahead of the Life bootstrap, because Life offers the Notes
+  // owner their resonance notes in a review. The Notes router is mounted further down.
+  const notesModule = createNotes({
+    dataService,
+    getHouseholdAuth: (s) => configService.getHouseholdAuth(s),
+    logger: rootLogger.child({ module: 'notes' }),
   });
-  const notesAdapter = notesConfig.missing.length === 0
-    ? new JoplinAdapter({ baseUrl: notesConfig.url, token: notesConfig.token })
-    : null;
   const lifeplanResult = bootstrapLifeplan({
     // Review: the profile listing for its startup check, the Notes adapter for
     // resonance notes, and its own attribution in the AI usage ledger.
     listUserProfiles: () => configService.getAllUserProfiles(),
     reviewNotes: {
-      adapter: notesAdapter,
-      owner: notesConfig.owner || null,
+      repository: notesModule.repository,
+      owner: notesModule.owner,
       notebookTitle: configService.getHouseholdAppConfig(householdId, 'life')?.review?.resonance_notebook || 'Resonance',
     },
     reviewDecisionGateway: scopedGateway(decisionGateway, { app: 'life', feature: 'review' }),
@@ -2515,12 +2507,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
 
   // Lifelog domain router
-  v1Routers.notes = createNotesRouter({
-    owner: notesConfig.owner,
-    missing: notesConfig.missing,
-    adapter: notesAdapter,
-    personalNotes: createPersonalNotes({ dataService }),
-  });
+  v1Routers.notes = createNotesRouter({ notesFor: notesModule.notesFor });
 
   v1Routers.lifelog = createLifelogApiRouter({
     weightService: createLifelogWeightService({ dataService, configService }),

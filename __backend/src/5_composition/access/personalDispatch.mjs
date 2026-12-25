@@ -69,7 +69,7 @@ export function personalBinding(path, policy) {
     case 'gratitude':
       return policy.kind === 'command' && route === 'selections/:category' && selectionUser;
     case 'notes':
-      // The router also checks the configured Joplin owner before dispatch.
+      // The router also checks the connected account's owner before dispatch.
       return ['', 'notebooks', ':id'].includes(route) && sessionUser;
     case 'emulator':
       if (route === 'library') return saveUser;

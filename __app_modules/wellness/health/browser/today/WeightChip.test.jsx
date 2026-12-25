@@ -8,11 +8,13 @@ vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) =
 // Highcharts has no layout engine to render into under jsdom; the chip's job is
 // to hand the chart the right entries, so the chart is stubbed to show them.
 vi.mock("../progress/WeightTrendChart.jsx", () => ({
-  WeightTrendChart: ({ entries }) => <div data-testid="chart-stub" data-dates={entries.map(e => e.date).join(',')}
+  WeightTrendChart: ({ entries, unit }) => <div data-testid="chart-stub" data-dates={entries.map(e => e.date).join(',')}
+    data-unit={unit} data-latest={entries.at(-1)?.avg?.toFixed(1)}
     data-measured={entries.filter(e => e.measurement != null).length} />,
 }));
 
 import { WeightChip } from "./WeightChip.jsx";
+import { HealthDisplayPreferencesProvider } from "../display/HealthDisplayPreferences.jsx";
 import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 
 function r(ui) { return render(<MantineProvider>{ui}</MantineProvider>); }
@@ -86,5 +88,23 @@ describe('WeightChip', () => {
     r(<WeightChip />);
     await waitFor(() => expect(screen.getByText('—')).toBeTruthy());
     expect(document.querySelector('.health-weightchip').getAttribute('aria-label')).toMatch(/no readings yet/);
+  });
+
+  it('a household set to kilograms reads kilograms: value, unit, trend, spoken label and chart', async () => {
+    apiMock.mockResolvedValue(Object.fromEntries([
+      entry('2026-08-28', 172.4, 172.0),
+      entry('2026-09-04', 170.9, 171.6),
+    ]));
+    r(<HealthDisplayPreferencesProvider userId="fixture" massUnit="kg"><WeightChip /></HealthDisplayPreferencesProvider>);
+    // 171.6 lb is 77.8 kg; the 7-day change of -0.4 lb is -0.2 kg.
+    expect(await screen.findByText('77.8')).toBeTruthy();
+    expect(screen.getByText('kg')).toBeTruthy();
+    expect(screen.queryByText('171.6')).toBeNull();
+    expect(screen.queryByText('lb')).toBeNull();
+    expect(screen.getByTestId('weight-delta').textContent).toContain('−0.2');
+    expect(screen.getByRole('group').getAttribute('aria-label')).toMatch(/^Weight 77\.8 kilograms, minus 0\.2 kilograms over 7 days$/);
+    const chart = await screen.findByTestId('chart-stub');
+    expect(chart.getAttribute('data-unit')).toBe('kg');
+    expect(chart.getAttribute('data-latest')).toBe('77.8');
   });
 });

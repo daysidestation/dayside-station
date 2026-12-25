@@ -8,6 +8,7 @@ import {
   CONTENT_RULES,
   AST_SEMANTIC_RULES,
   APPLICATION_INFRASTRUCTURE_RULES,
+  scanVendorNames,
 } from '../../../tools/scripts/audit-layer-imports.mjs';
 
 describe('audit-layer-imports', () => {
@@ -413,5 +414,29 @@ describe('audit-layer-imports', () => {
       expect(flagged('__backend/src/3_applications/admin/AppsConfigService.mjs',
         "fitness: 'household/config/fitness.yml',")).toBe(false);
     });
+  });
+});
+
+describe('inner-layers-vendor-neutral', () => {
+  const owner = '__app_modules/personal/sample/server';
+  it('counts a domain, application or api file that names a vendor once', () => {
+    for (const layer of ['domain', 'application', 'api']) {
+      const found = scanVendorNames(`${owner}/${layer}/Thing.mjs`, "// from Strava\nconst a = 'strava';\nconst b = 'Garmin';");
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({ rule: 'inner-layers-vendor-neutral', line: 1, spec: 'garmin, strava' });
+    }
+    expect(scanVendorNames('__backend/src/2_domains/x/Thing.mjs', 'const source = "plex";')).toHaveLength(1);
+  });
+  it('leaves adapters and composition alone', () => {
+    expect(scanVendorNames(`${owner}/adapters/StravaClient.mjs`, 'const strava = 1;')).toEqual([]);
+    expect(scanVendorNames(`${owner}/composition.mjs`, 'const strava = 1;')).toEqual([]);
+    expect(scanVendorNames('__backend/src/1_adapters/strava/Client.mjs', 'const strava = 1;')).toEqual([]);
+  });
+  it('matches whole words only and ignores ordinary words', () => {
+    expect(scanVendorNames(`${owner}/domain/Thing.mjs`, 'const complex = duplex + exists; canvas.zoom();')).toEqual([]);
+    expect(scanVendorNames(`${owner}/domain/Thing.mjs`, 'const kind = "home  assistant";')).toHaveLength(1);
+  });
+  it('a clean file is not counted', () => {
+    expect(scanVendorNames(`${owner}/domain/Thing.mjs`, 'export const source = "tracker";')).toEqual([]);
   });
 });

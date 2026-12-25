@@ -75,3 +75,26 @@ test('prepareEinkRenderData preserves the legacy first-twelve fallback', () => {
   );
   assert.deepEqual(prepared.weather.forecastHours, hourly.slice(0, 12));
 });
+
+test('the panel redraws for weather that looks different, not for a newer copy of the same', async () => {
+  const at = (minute) => new Date(Date.UTC(2026, 11, 25, 22, minute));
+  const hour = (n) => ({ time: `h${n}`, unix: Date.UTC(2026, 11, 25, 20 + n) / 1000, temp: 4.62 + n, code: 3, precip: 0, feel: 1, cloud: 90 });
+  let weather;
+  let now;
+  const service = new EinkPanelService({
+    panelStore: { getPanel: () => ({ content: { views: [{ id: 'home', layout: { children: [] }, data: {} }] } }), getTelemetry: () => ({}), saveTelemetry() {} },
+    dataSourceGateway: { resolve: async () => ({ weather }) },
+    fingerprint, clock: () => now, panelRenderer: { version: 'v1', render: async () => Buffer.from('') }, logger: { info() {} },
+  });
+  const hashAt = async (minute, current = {}) => {
+    now = at(minute);
+    weather = { now: now.toISOString(), unix: now.getTime() / 1000, hourly: Array.from({ length: 24 }, (_, n) => hour(n)),
+      current: { temp: 4.62, feel: 1.27, code: 3, cloud: 100, aqi: 33.04, precip: 0, pm2_5: 2.7, pm10: 3.5, ...current } };
+    return (await service.stateSnapshot('kitchen')).imageHash;
+  };
+  const first = await hashAt(10);
+  assert.equal(await hashAt(25), first);
+  assert.equal(await hashAt(40, { temp: 4.63, aqi: 33.2, pm10: 9 }), first);
+  assert.notEqual(await hashAt(40, { temp: 6 }), first);
+  assert.notEqual(await hashAt(40, { code: 61 }), first);
+});

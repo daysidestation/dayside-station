@@ -15,6 +15,7 @@ import traverseModule from '@babel/traverse';
 import { listIndexFiles, readIndexFile, readIndexFiles } from './index-snapshot.mjs';
 import { DESTINATION_ROOTS, destinationServerPath, matchesAuditLayer, targetsAuditLayer } from './audit-server-layout.mjs';
 import { declaredServerEntry } from './owner-entry-policy.mjs';
+import { vendorNamesIn } from './vendor-names.mjs';
 
 const traverse = typeof traverseModule === 'function' ? traverseModule : traverseModule.default;
 
@@ -226,6 +227,20 @@ export const CONTENT_RULES = [
 ];
 
 const DOMAIN_HIERARCHY_RULE = 'domains-no-upward-domain-imports';
+
+// A VENDOR IS AN ADAPTER DETAIL. A product name in domain/, application/ or
+// api/ means the inner layers know which outside system is connected, so
+// replacing it touches them. Counted once per file, so cleaning a file lowers
+// the count by one whatever it held. Words and excuses: vendor-names.mjs.
+export const VENDOR_NEUTRAL_RULE = 'inner-layers-vendor-neutral';
+const VENDOR_NEUTRAL_LAYERS = ['2_domains/', '3_applications/', '4_api/'];
+export function scanVendorNames(filePath, content) {
+  if (!VENDOR_NEUTRAL_LAYERS.some((layer) => matchesAuditLayer(filePath, layer))) return [];
+  const names = vendorNamesIn(filePath, content);
+  if (!names.length) return [];
+  const line = content.split('\n').findIndex((text) => vendorNamesIn(filePath, text).length > 0) + 1;
+  return [{ rule: VENDOR_NEUTRAL_RULE, file: filePath, line: line || 1, spec: names.join(', ') }];
+}
 
 export function scanContent(filePath, content) {
   const out = [];
@@ -674,7 +689,7 @@ if (isMain) {
   const all = files.flatMap(f => scanAstViolations(f, readSource(f)));
   const domainHierarchy = files.flatMap(f => scanDomainHierarchyViolations(f, readSource(f)));
   const portGovernance = analyzePortGovernance(portGraphFiles.map((file) => ({ file, content: readSource(file) })));
-  const allContent = files.flatMap(f => scanContent(f, readSource(f)));
+  const allContent = files.flatMap(f => [...scanContent(f, readSource(f)), ...scanVendorNames(f, readSource(f))]);
   const counts = {};
   for (const r of RULES) counts[r.rule] = all.filter(v => v.rule === r.rule).length;
   for (const r of AST_SEMANTIC_RULES) counts[r.rule] = all.filter(v => v.rule === r.rule).length;
@@ -683,6 +698,7 @@ if (isMain) {
   }
   for (const r of CONTENT_RULES) counts[r.rule] = allContent.filter(v => v.rule === r.rule).length;
   counts[DOMAIN_HIERARCHY_RULE] = domainHierarchy.length;
+  counts[VENDOR_NEUTRAL_RULE] = allContent.filter(v => v.rule === VENDOR_NEUTRAL_RULE).length;
 
   const listArg = args.find(a => a.startsWith('--list='));
   if (listArg) {

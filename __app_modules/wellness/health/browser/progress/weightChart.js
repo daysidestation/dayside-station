@@ -8,6 +8,7 @@
 // and intakeBurn.js already use.
 //
 import { addCalendarDays as addDays } from "../../../../../frontend/src/lib/calendarDay.js";
+import { massLabel } from "../../portable/contracts/health/mass.mjs";
 
 /** The window the chart covers. Twelve weeks: a weight trend is a season, not a month. */
 export const WINDOW_DAYS = 84;
@@ -140,7 +141,10 @@ export function goalDate(fromDate, days) {
 // chart and the screen-framework widget (__app_modules/Health/Weight.jsx), shrunk for
 // a ~300px card — no legend (the card's label names the measure), unrotated
 // fortnightly date ticks, bare pound labels, tighter spacing.
-export function buildWeightChartOptions({ entries, tokens, goalLbs = null, height = 260, compact = false }) {
+/** `entries` and `goalLbs` arrive already in the household's display `unit`; it only labels them. */
+export function buildWeightChartOptions({ entries, tokens, goalLbs = null, height = 260, compact = false, unit }) {
+  const unitLabel = massLabel(unit);
+  const unitPlural = massLabel(unit, { plural: true });
   if (!tokens || !entries?.length) return null;
   const windowed = windowEntries(entries);
   const range = axisRange(windowed, goalLbs != null ? [goalLbs] : []);
@@ -154,7 +158,7 @@ export function buildWeightChartOptions({ entries, tokens, goalLbs = null, heigh
     .filter(Boolean);
 
   const lbsTip = function pointFormatter() {
-    return `<b>${formatTickDate(this.x)}</b>: ${this.y.toFixed(1)} lbs`;
+    return `<b>${formatTickDate(this.x)}</b>: ${this.y.toFixed(1)} ${unitPlural}`;
   };
 
   return {
@@ -182,7 +186,7 @@ export function buildWeightChartOptions({ entries, tokens, goalLbs = null, heigh
       opposite: true,
       offset: -8,
       title: { enabled: false },
-      labels: { style: { color: tokens.textMid, fontSize: compact ? '0.65rem' : '0.8rem' }, format: compact ? '{value}' : '{value} lbs' },
+      labels: { style: { color: tokens.textMid, fontSize: compact ? '0.65rem' : '0.8rem' }, format: compact ? '{value}' : `{value} ${unitPlural}` },
     },
     xAxis: {
       type: 'datetime',
@@ -224,7 +228,7 @@ export function buildWeightChartOptions({ entries, tokens, goalLbs = null, heigh
         enableMouseTracking: false,
         dataLabels: { enabled: true, allowOverlap: true, align: 'left', verticalAlign: 'bottom',
           style: { color: tokens.textLow, fontSize: '0.65rem', fontWeight: '400', textOutline: 'none' },
-          formatter() { return this.point.index === 0 ? `Goal ${goalLbs} lb` : null; } },
+          formatter() { return this.point.index === 0 ? `Goal ${goalLbs} ${unitLabel}` : null; } },
       }] : []),
     ],
   };

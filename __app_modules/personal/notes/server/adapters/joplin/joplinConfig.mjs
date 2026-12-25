@@ -11,7 +11,7 @@ const clean = (v) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
  * env as fallback, per key. Empty strings count as unset. `missing` lists the
  * file-style key names still unset (never values).
  */
-export function resolveNotesConfig({ getHouseholdAuth, env = process.env } = {}) {
+export function resolveJoplinConfig({ getHouseholdAuth, env = process.env } = {}) {
   let auth = {};
   try { auth = getHouseholdAuth?.('joplin') || {}; } catch { auth = {}; }
   const out = { source: 'none', missing: [] };

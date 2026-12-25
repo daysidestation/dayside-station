@@ -5,8 +5,11 @@
  * Shared formatting utilities for consistent food item display.
  */
 
+import { DEFAULT_TIMEZONE } from '#domains/core/utils/timezone.mjs';
+
+
 /**
- * Noom color to emoji mapping
+ * Density color to emoji mapping
  */
 export const NOOM_COLOR_EMOJI = {
   green: '🟢',
@@ -15,7 +18,7 @@ export const NOOM_COLOR_EMOJI = {
 };
 
 /**
- * Get emoji for a noom color
+ * Get emoji for a density color
  * @param {string} color - green, yellow, or orange
  * @returns {string} Emoji or white circle fallback
  */
@@ -38,7 +41,7 @@ export function getTimeOfDay(hour) {
 /**
  * Get hour in a specific timezone for a given Date
  * @param {Date} now - The date/time to get the hour for (required, from application layer)
- * @param {string} timezone - IANA timezone string (e.g., 'America/Los_Angeles')
+ * @param {string} timezone - IANA timezone string (e.g., 'Europe/Paris')
  * @returns {number} Hour of day (0-23)
  */
 export function getHourInTimezone(now, timezone) {
@@ -78,12 +81,12 @@ export function getCurrentHourInTimezone(/* timezone */) {
  * @param {string} date - Date string YYYY-MM-DD
  * @param {Object} [options] - Options
  * @param {string} [options.timeOfDay] - Optional time of day override
- * @param {string} [options.timezone] - Timezone for current time (default: America/Los_Angeles)
+ * @param {string} [options.timezone] - Timezone for current time (default: the household default)
  * @param {Date} [options.now] - Current date/time for time of day calculation (required if timeOfDay not provided)
  * @returns {string} Formatted date header
  */
 export function formatDateHeader(date, options = {}) {
-  const { timeOfDay, timezone = 'America/Los_Angeles', now } = options;
+  const { timeOfDay, timezone = DEFAULT_TIMEZONE, now } = options;
   const logDate = new Date(date + 'T12:00:00');
 
   // Format: "Tue, 11 Nov 2025"

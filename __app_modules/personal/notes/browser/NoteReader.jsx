@@ -18,12 +18,13 @@ export function ReaderMessage({ title, hint, action, error, icon = 'notes' }) {
 }
 
 /** Why Save is unavailable, or null when the draft can be saved. */
-function saveReason(draft, hasNotebooks) {
+function saveReason(draft, hasNotebooks, filed) {
   const title = !draft.title.trim();
-  if (!draft.parent_id && !hasNotebooks) return 'There are no notebooks yet. Create the Inbox to save.';
-  if (title && !draft.parent_id) return 'Add a title and choose a notebook to save.';
+  if (!filed) return title ? 'Add a title to save.' : null;
+  if (!draft.notebookId && !hasNotebooks) return 'There are no notebooks yet. Create the Inbox to save.';
+  if (title && !draft.notebookId) return 'Add a title and choose a notebook to save.';
   if (title) return 'Add a title to save.';
-  if (!draft.parent_id) return 'Choose a notebook to save.';
+  if (!draft.notebookId) return 'Choose a notebook to save.';
   return null;
 }
 
@@ -42,21 +43,21 @@ function ToolButton({ icon, label, className = '', ...props }) {
  */
 export default function NoteReader({
   draft, onDraftChange, onSave, onCancel, busy, opening, detailError, onRetry, note, actionError,
-  notebookOptions, notebookName, sourceHref, onEdit, onTrash, empty, onCreateInbox, creatingInbox, inboxError,
+  notebookOptions, notebookName, sourceHref, onEdit, onTrash, empty, onCreateInbox, creatingInbox, inboxError, filed = true,
   onBack = null,
 }) {
   const reasonId = useId();
   const editorId = useId();
-  const reason = draft ? saveReason(draft, notebookOptions.length > 0) : null;
+  const reason = draft ? saveReason(draft, notebookOptions.length > 0, filed) : null;
   const back = onBack && <ToolButton icon="back" label="Back to notes" className="notes-reader__back" onClick={onBack} />;
   const editorLabel = note ? 'Edit note' : 'New note';
-  const notebook = note && notebookName(note.parent_id);
+  const notebook = note && notebookName(note.notebookId);
   return <section className="notes-reader" aria-label="Reader">
     {draft ? <form className="notes-reader__editor" aria-labelledby={editorId} onSubmit={onSave}>
       <header className="notes-reader__header">
         <h2 id={editorId} className="notes-pane__label notes-reader__caption">{editorLabel}</h2>
         <div className="notes-reader__tools">
-          {!notebookOptions.length && <Button variant="secondary" density="compact" className="notes-reader__icon-action"
+          {filed && !notebookOptions.length && <Button variant="secondary" density="compact" className="notes-reader__icon-action"
             busy={creatingInbox} onClick={onCreateInbox}><UiIcon name="plus" />Create Inbox</Button>}
           <Button variant="secondary" density="compact" busy={busy} onClick={onCancel}>Cancel</Button>
           <Button type="submit" density="compact" busy={busy} disabled={!!reason}
@@ -66,17 +67,17 @@ export default function NoteReader({
       <div className="notes-reader__fields">
         {reason && <p id={reasonId} className="notes-reader__reason">{reason}</p>}
         {actionError && <p role="alert" className="notes-reader__alert">{actionError.message}</p>}
-        {inboxError && !notebookOptions.length && <p role="alert" className="notes-reader__alert">{inboxError}</p>}
+        {inboxError && filed && !notebookOptions.length && <p role="alert" className="notes-reader__alert">{inboxError}</p>}
         <input className="ds-input notes-reader__title-field" aria-label="Title" placeholder="Title" required
           value={draft.title} disabled={busy} aria-busy={busy || undefined} onChange={event => onDraftChange({ ...draft, title: event.target.value })} />
-        <label className="notes-reader__field">
+        {filed && <label className="notes-reader__field">
           <span className="notes-reader__field-label">Notebook</span>
-          <Select density="compact" required value={draft.parent_id} disabled={busy} aria-busy={busy || undefined}
-            onChange={event => onDraftChange({ ...draft, parent_id: event.target.value })}>
+          <Select density="compact" required value={draft.notebookId ?? ''} disabled={busy} aria-busy={busy || undefined}
+            onChange={event => onDraftChange({ ...draft, notebookId: event.target.value })}>
             <option value="">Choose a notebook</option>
             {notebookOptions}
           </Select>
-        </label>
+        </label>}
         <textarea className="ds-input notes-reader__source" aria-label="Markdown" placeholder="Write in Markdown"
           value={draft.body} disabled={busy} aria-busy={busy || undefined} onChange={event => onDraftChange({ ...draft, body: event.target.value })} />
       </div>

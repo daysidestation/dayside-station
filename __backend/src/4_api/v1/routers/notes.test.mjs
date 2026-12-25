@@ -2,104 +2,128 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createNotesRouter } from './notes.mjs';
+import { createNotesAccess } from '../../../../../__app_modules/personal/notes/server/composition.mjs';
+import { InMemoryNoteRepository } from '../../../../../__app_modules/personal/notes/server/adapters/InMemoryNoteRepository.mjs';
 
-it('503 names the missing settings but no values', async () => {
-  const app = express();
-  app.use((req, _res, next) => { req.user = { sub: 'u' }; next(); });
-  app.use('/notes', createNotesRouter({ adapter: null, owner: 'o', missing: ['data_api_token'] }));
-  const res = await request(app).get('/notes').expect(503);
-  expect(res.body.error).toContain('data_api_token');
-  expect(res.body.missing).toEqual(['data_api_token']);
-});
-
-it('allows only the signed-in Joplin owner to write and forwards only note fields', async () => {
-  const id = 'a'.repeat(32);
-  const draft = { title: '  Note  ', body: '# Markdown', parent_id: 'b'.repeat(32), permanent: 1 };
-  const adapter = {
-    updateNote: vi.fn(async (_id, body) => ({ id, ...body })),
-    trashNote: vi.fn(),
-  };
+function mount(access) {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
     if (req.get('x-test-user')) req.user = { sub: req.get('x-test-user') };
     next();
   });
-  app.use('/notes', createNotesRouter({ adapter, owner: 'owner' }));
+  app.use('/notes', createNotesRouter({ notesFor: createNotesAccess(access) }));
+  return app;
+}
+const as = (app, user = 'owner') => ({
+  get: (path) => request(app).get(path).set('x-test-user', user),
+  post: (path, body) => request(app).post(path).set('x-test-user', user).send(body),
+  put: (path, body) => request(app).put(path).set('x-test-user', user).send(body),
+  delete: (path) => request(app).delete(path).set('x-test-user', user),
+});
+
+it('503 names the missing settings but no values', async () => {
+  const res = await as(mount({ owner: 'o', missing: ['data_api_token'] }), 'u').get('/notes').expect(503);
+  expect(res.body.error).toContain('data_api_token');
+  expect(res.body.missing).toEqual(['data_api_token']);
+});
+
+it('allows only the signed-in owner of the connected account to write, and saves only note fields', async () => {
+  const shared = new InMemoryNoteRepository();
+  const notebookId = (await shared.createNotebook({ title: 'Home' })).id;
+  const { id } = await shared.createNote({ title: 'Old', body: '', notebookId });
+  const update = vi.spyOn(shared, 'updateNote');
+  const app = mount({ shared, owner: 'owner' });
+  const draft = { title: '  Note  ', body: '# Markdown', notebookId, permanent: 1 };
 
   await request(app).put('/notes/' + id).send(draft).expect(401);
-  await request(app).put('/notes/' + id + '?username=owner').set('x-test-user', 'other').send(draft).expect(403);
-  expect(adapter.updateNote).not.toHaveBeenCalled();
+  const refused = await as(app, 'other').put('/notes/' + id + '?username=owner', draft).expect(403);
+  expect(refused.body).toEqual({ error: 'These notes belong to another user' });
+  expect(update).not.toHaveBeenCalled();
 
-  const saved = { title: 'Note', body: draft.body, parent_id: draft.parent_id };
-  await request(app).put('/notes/' + id).set('x-test-user', 'owner').send(draft).expect(200, { id, ...saved });
-  expect(adapter.updateNote).toHaveBeenCalledWith(id, saved);
-  await request(app).delete('/notes/' + id + '?permanent=1').set('x-test-user', 'owner').expect(200, { trashed: true });
-  expect(adapter.trashNote).toHaveBeenCalledWith(id);
+  const saved = (await as(app).put('/notes/' + id, draft).expect(200)).body;
+  expect(saved).toMatchObject({ id, title: 'Note', body: '# Markdown', notebookId });
+  expect(update).toHaveBeenCalledWith(id, { title: 'Note', body: '# Markdown', notebookId });
+  await as(app).delete('/notes/' + id + '?permanent=1').expect(200, { trashed: true });
+  await as(app).get('/notes/' + id).expect(404, { error: 'Note not found' });
 });
 
 it('serves a person their own notes by the verified sign-in, and nobody else', async () => {
-  const mine = { listNotes: vi.fn(async () => [{ id: 'a'.repeat(32) }]) };
-  const shared = { listNotes: vi.fn(async () => []) };
-  const app = express();
-  app.use((req, _res, next) => {
-    if (req.get('x-test-user')) req.user = { sub: req.get('x-test-user') };
-    next();
-  });
-  app.use('/notes', createNotesRouter({ adapter: shared, owner: 'owner', personalNotes: (name) => (name === 'me' ? mine : null) }));
+  const mine = new InMemoryNoteRepository({ notebooks: false });
+  await mine.createNote({ title: 'Mine', body: '', notebookId: null });
+  const app = mount({ shared: new InMemoryNoteRepository(), owner: 'owner', personal: (name) => (name === 'me' ? mine : null) });
 
   await request(app).get('/notes?username=me').expect(401);
-  await request(app).get('/notes?username=me').set('x-test-user', 'other').expect(403);
-  expect(mine.listNotes).not.toHaveBeenCalled();
-  expect((await request(app).get('/notes').set('x-test-user', 'me').expect(200)).body.notes).toHaveLength(1);
-  await request(app).get('/notes').set('x-test-user', 'owner').expect(200, { notes: [] });
+  await as(app, 'other').get('/notes?username=me').expect(403);
+  expect((await as(app, 'me').get('/notes').expect(200)).body.notes.map((note) => note.title)).toEqual(['Mine']);
+  await as(app).get('/notes').expect(200, { notes: [] });
 });
 
-describe('POST /notes/notebooks', () => {
-  const inbox = { id: 'c'.repeat(32), title: 'Inbox', parent_id: '' };
-  const mount = adapter => {
-    const app = express();
-    app.use(express.json());
-    app.use((req, _res, next) => {
-      if (req.get('x-test-user')) req.user = { sub: req.get('x-test-user') };
-      next();
-    });
-    app.use('/notes', createNotesRouter({ adapter, owner: 'owner' }));
-    return app;
-  };
+it('takes whatever ID shape the notes service uses, and refuses one that could not be an ID', async () => {
+  const mine = new InMemoryNoteRepository({ notebooks: false });
+  const app = mount({ personal: () => mine });
+  const made = (await as(app).post('/notes', { title: 'Rope', body: 'Two knots' }).expect(201)).body;
+  expect(made).toMatchObject({ id: '1', notebookId: null });
+  await as(app).get('/notes/1').expect(200);
+  await as(app).get('/notes/' + 'a'.repeat(32)).expect(404);
+  await as(app).get('/notes/not%20an%20id').expect(400, { error: 'Invalid note ID' });
+  await as(app).get('/notes?q=a&q=b').expect(400, { error: 'Invalid search query' });
+});
+
+describe('a notes service without notebooks', () => {
+  const app = () => mount({ personal: () => new InMemoryNoteRepository({ notebooks: false }) });
+
+  it('says so, and saves a note with a title and text alone', async () => {
+    const mounted = app();
+    await as(mounted).get('/notes/notebooks').expect(200, { notebooks: [], supported: false });
+    await as(mounted).post('/notes', { title: 'Rope' }).expect(400, { error: 'A title and Markdown body are required' });
+  });
+
+  it('answers 409 when asked to make a notebook', async () => {
+    await as(app()).post('/notes/notebooks', { title: 'Inbox' }).expect(409, { error: 'These notes have no notebooks' });
+  });
+});
+
+describe('a notes service with notebooks', () => {
+  it('requires a notebook for a note', async () => {
+    const app = mount({ shared: new InMemoryNoteRepository(), owner: 'owner' });
+    await as(app).post('/notes', { title: 'Rope', body: '' }).expect(400, { error: 'A title, Markdown body, and notebook are required' });
+  });
 
   it('creates a top-level notebook for the signed-in owner only', async () => {
-    const adapter = {
-      listNotebooks: vi.fn(async () => [{ id: 'd'.repeat(32), title: 'Inbox', parent_id: 'e'.repeat(32) }]),
-      createNotebook: vi.fn(async ({ title }) => ({ ...inbox, title, created_time: 1 })),
-    };
-    const app = mount(adapter);
+    const shared = new InMemoryNoteRepository();
+    const create = vi.spyOn(shared, 'createNotebook');
+    const app = mount({ shared, owner: 'owner' });
     await request(app).post('/notes/notebooks').send({ title: 'Inbox' }).expect(401);
-    await request(app).post('/notes/notebooks').set('x-test-user', 'other').send({ title: 'Inbox' }).expect(403);
-    expect(adapter.createNotebook).not.toHaveBeenCalled();
+    await as(app, 'other').post('/notes/notebooks', { title: 'Inbox' }).expect(403);
+    expect(create).not.toHaveBeenCalled();
 
-    const res = await request(app).post('/notes/notebooks').set('x-test-user', 'owner')
-      .send({ title: '  Inbox  ', parent_id: 'x' }).expect(201);
-    expect(res.body).toEqual({ notebook: inbox, created: true });
-    expect(adapter.createNotebook).toHaveBeenCalledWith({ title: 'Inbox' });
+    const res = await as(app).post('/notes/notebooks', { title: '  Inbox  ', parentId: 'x' }).expect(201);
+    expect(res.body).toEqual({ notebook: { id: '1', title: 'Inbox', parentId: null }, created: true });
+    expect(create).toHaveBeenCalledWith({ title: 'Inbox' });
+    await as(app).get('/notes/notebooks').expect(200, { notebooks: [res.body.notebook], supported: true });
   });
 
   it('reuses an existing top-level notebook of the same title instead of making a second', async () => {
-    const adapter = { listNotebooks: vi.fn(async () => [inbox]), createNotebook: vi.fn() };
-    const res = await request(mount(adapter)).post('/notes/notebooks').set('x-test-user', 'owner')
-      .send({ title: 'Inbox' }).expect(200);
+    const shared = new InMemoryNoteRepository();
+    const inbox = await shared.createNotebook({ title: 'Inbox' });
+    const create = vi.spyOn(shared, 'createNotebook');
+    const res = await as(mount({ shared, owner: 'owner' })).post('/notes/notebooks', { title: 'Inbox' }).expect(200);
     expect(res.body).toEqual({ notebook: inbox, created: false });
-    expect(adapter.createNotebook).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it.each([{}, { title: '   ' }, { title: 7 }, { title: 'x'.repeat(201) }])('rejects %j', async body => {
-    const adapter = { listNotebooks: vi.fn(), createNotebook: vi.fn() };
-    await request(mount(adapter)).post('/notes/notebooks').set('x-test-user', 'owner').send(body).expect(400);
-    expect(adapter.createNotebook).not.toHaveBeenCalled();
+    const shared = new InMemoryNoteRepository();
+    const create = vi.spyOn(shared, 'createNotebook');
+    await as(mount({ shared, owner: 'owner' })).post('/notes/notebooks', body).expect(400);
+    expect(create).not.toHaveBeenCalled();
   });
 
-  it('answers 502 when Joplin refuses', async () => {
-    const adapter = { listNotebooks: vi.fn(async () => []), createNotebook: vi.fn(async () => { throw new Error('down'); }) };
-    await request(mount(adapter)).post('/notes/notebooks').set('x-test-user', 'owner').send({ title: 'Inbox' }).expect(502);
+  it('answers 502 without naming the service when it fails', async () => {
+    const shared = new InMemoryNoteRepository();
+    vi.spyOn(shared, 'createNotebook').mockRejectedValue(new Error('Some Vendor API returned HTTP 500'));
+    await as(mount({ shared, owner: 'owner' })).post('/notes/notebooks', { title: 'Inbox' })
+      .expect(502, { error: 'The notes service could not complete the request' });
   });
 });

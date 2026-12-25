@@ -1,6 +1,7 @@
 import { CalorieReconciliationService } from "../../domain/health/services/CalorieReconciliationService.mjs";
 import { HealthAggregator } from "../../domain/health/services/HealthAggregationService.mjs";
 import { CalorieAdjustmentService } from "../../domain/health/services/CalorieAdjustmentService.mjs";
+import { mergeDailyMeasurements, measurementValue } from "../../domain/health/services/DailyMeasurements.mjs";
 
 const LBS_TO_KG = 1 / 2.205;
 
@@ -35,11 +36,10 @@ export class ReconciliationProcessor {
     // Start and BMR are steps of one run; `complete` is the line per run.
     this.#logger.debug?.('reconciliation.process.start', { userId, windowDays });
 
-    const [weightData, nutritionData, fitnessData, stravaData, existingRecon] = await Promise.all([
+    const [weightData, nutritionData, observations, existingRecon] = await Promise.all([
       this.#healthStore.loadWeightData(userId),
       this.#healthStore.loadNutritionData(userId),
-      this.#healthStore.loadFitnessData(userId),
-      this.#healthStore.loadActivityData(userId),
+      this.#healthStore.loadObservations(userId),
       this.#healthStore.loadReconciliationData(userId),
     ]);
 
@@ -84,41 +84,28 @@ export class ReconciliationProcessor {
       const weightDelta = (currWeight != null && prevWeight != null) ? currWeight - prevWeight : 0;
 
       const nutrition = nutritionData[date];
-      const fitness = fitnessData[date];
-      const strava = stravaData[date];
+      // One workout reported by several sources counts once: the merge keeps
+      // the largest calorie figure any of them states. A source drops its own
+      // repeated rows before they get here.
+      const day = HealthAggregator.observationsOn(observations, date);
+      const mergedWorkouts = HealthAggregator.mergeWorkouts(day.workouts);
+      const activeEnergy = measurementValue(mergeDailyMeasurements(day.measurements), 'activeEnergy');
 
-      // Deduplicate exercise calories — strava.yml entries may or may not have `calories`.
-      // mergeWorkouts takes max(strava, fitness) for duplicate activities.
-      const stravaActivities = Array.isArray(strava) ? strava : [];
-      const rawFitnessActivities = fitness?.activities || [];
-
-      // Deduplicate fitness activities — FitnessSyncer harvester has a known bug
-      // where the same activity appears multiple times in the same day
-      const seen = new Set();
-      const fitnessActivities = rawFitnessActivities.filter(a => {
-        const key = `${a.title}|${a.minutes}|${a.calories}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-
-      const mergedWorkouts = HealthAggregator.mergeWorkouts(stravaActivities, fitnessActivities);
-
-      // Estimate calories from HR when calories are missing (common for Strava weight training)
+      // Estimate calories from HR when calories are missing (common for weight training)
       const weightKg = currWeight ? currWeight * LBS_TO_KG : null;
       // With a MEASURED resting rate, a workout's gross calories include the
       // resting burn already counted for those minutes — count only the net.
       const restPerMin = anchored ? (seedBmr * 1.1) / 1440 : 0;
       const exerciseCalories = mergedWorkouts.reduce((sum, w) => {
         // The calories of a merged workout can come from the watch's ELAPSED
-        // time while `duration` is Strava's MOVING time; subtract resting burn
+        // time while `duration` is the leading source's MOVING time; subtract resting burn
         // over the longer of the two so a paired run isn't over-credited.
-        const minutes = Math.max(Number(w.duration || w.minutes) || 0, Number(w.strava?.minutes) || 0, Number(w.fitness?.minutes) || 0);
+        const minutes = Math.max(Number(w.duration || w.minutes) || 0, Number(w.longestMinutes) || 0);
         const net = (gross) => Math.round(Math.max(0, gross - restPerMin * minutes));
         if (w.calories > 0) return sum + net(w.calories);
         // Fall back to HR-based estimation
-        const hr = w.avgHr || w.strava?.avgHeartrate || w.fitness?.avgHeartrate;
-        const dur = w.duration || w.strava?.minutes || w.fitness?.minutes;
+        const hr = w.avgHr;
+        const dur = w.duration || w.longestMinutes;
         if (hr && dur && weightKg) {
           return sum + net(CalorieReconciliationService.estimateCaloriesFromHR(hr, dur, weightKg));
         }
@@ -132,10 +119,10 @@ export class ReconciliationProcessor {
         weightDelta,
         trackedCalories,
         exerciseCalories,
-        neatCalories: fitness?.steps?.calories ?? null,
+        neatCalories: activeEnergy ?? null,
         hasWeight: currWeight != null,
         hasNutrition: trackedCalories > 0,
-        hasSteps: fitness?.steps?.calories != null,
+        hasSteps: activeEnergy != null,
       };
     });
 

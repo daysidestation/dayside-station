@@ -19,6 +19,7 @@
 
 /** Chart box in user units. preserveAspectRatio="none" stretches it to the CSS box. */
 import { isISODate } from "../../portable/contracts/health/isoDate.mjs";
+import { fromPounds } from "../../portable/contracts/health/mass.mjs";
 
 export const VIEW_W = 100;
 export const VIEW_H = 28;
@@ -41,19 +42,25 @@ const num = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 
-export function normalizeWeightEntries(weightData) {
+/**
+ * `unit` is the household's display unit. The stored history is in pounds;
+ * every mass in the rows this returns is in `unit`, so everything built from
+ * them (series, deltas, chart points) is too. The stored field names stay.
+ */
+export function normalizeWeightEntries(weightData, { unit } = {}) {
+  const mass = (v) => fromPounds(num(v), unit);
   return Object.entries(weightData || {})
     .map(([key, entry]) => ({ ...entry, date: isISODate(key) ? key : entry?.date }))
     .filter(entry => isISODate(entry.date))
     .map(entry => ({
       ...entry,
       // Forward-filled: present every day, carried over from the last weigh-in.
-      lbs: num(entry.lbs),
+      lbs: mass(entry.lbs),
       // A real trip to the scale, or null. The only honest raw series.
-      measurement: num(entry.measurement),
-      avg: num(entry.lbs_adjusted_average),
+      measurement: mass(entry.measurement),
+      avg: mass(entry.lbs_adjusted_average),
       // Per-day, never today's value applied backwards — see buildWaterSeries.
-      waterWeight: num(entry.water_weight),
+      waterWeight: mass(entry.water_weight),
       fatPct: num(entry.fat_percent_adjusted_average),
       calorieBalance: num(entry.calorie_balance),
     }))
@@ -73,8 +80,8 @@ export function normalizeWeightEntries(weightData) {
  *   salt as a trend. A null delta means the history is too short to have one,
  *   and the chip must say so rather than print a confident 0.0.
  */
-export function buildWeightSeries(weightData, { days = 30, trendDays = 7, asOf } = {}) {
-  const all = normalizeWeightEntries(weightData).filter(entry => !asOf || entry.date <= asOf);
+export function buildWeightSeries(weightData, { days = 30, trendDays = 7, asOf, unit } = {}) {
+  const all = normalizeWeightEntries(weightData, { unit }).filter(entry => !asOf || entry.date <= asOf);
 
   const latestDate = all.at(-1)?.date;
   const windowStart = latestDate ? new Date(`${latestDate}T12:00:00Z`) : null;

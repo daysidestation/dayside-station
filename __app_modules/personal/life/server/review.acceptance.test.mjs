@@ -40,7 +40,7 @@ function build(over = {}) {
       '2025-09-20': { sources: { journalist: { messages: [{ id: 'm1', content: 'A private journal entry about the beans.', timestamp: '2025-09-20T21:15:00-06:00' }] } } },
       '2025-11-02': { sources: { calendar: [{ summary: 'Seed swap' }] } },
     },
-    notes: [{ id: 'n1', parent_id: 'nb1', title: 'What the garden taught me', created_time: Date.parse('2026-01-15T03:00:00Z') }],
+    notes: [{ id: 'n1', notebookId: 'nb1', title: 'What the garden taught me', createdAt: Date.parse('2026-01-15T03:00:00Z') }],
     sessions: new Set(['s-member', 's-other']),
     gatewayFails: false,
     gatewayCalls: [], recordReads: [], noteReads: 0, notified: 0, lines: [], urls: [],
@@ -61,7 +61,7 @@ function build(over = {}) {
     },
   };
   const notesAdapter = {
-    listNotebooks: async () => [{ id: 'nb1', parent_id: '', title: 'Resonance' }],
+    listNotebooks: async () => [{ id: 'nb1', parentId: null, title: 'Resonance' }],
     listNotes: async () => { world.noteReads += 1; return world.notes; },
   };
   const gateway = {
@@ -83,7 +83,7 @@ function build(over = {}) {
     dataPath, aggregator, notificationService, logger,
     userService: { getProfile: (name) => PROFILES.get(name) ?? null },
     listUserProfiles: () => PROFILES,
-    reviewNotes: { adapter: notesAdapter, owner: 'member', notebookTitle: 'Resonance' },
+    reviewNotes: { repository: notesAdapter, owner: 'member', notebookTitle: 'Resonance' },
     reviewDecisionGateway: gateway,
     reviewIdFactory: () => String(made += 1).padStart(32, '0'),
     reviewRandom: () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; },

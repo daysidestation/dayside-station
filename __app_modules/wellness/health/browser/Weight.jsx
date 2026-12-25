@@ -9,15 +9,22 @@ import upArrow from "../../../../frontend/src/assets/icons/up.svg";
 import downArrow from "../../../../frontend/src/assets/icons/down.svg";
 import plusIcon from "../../../../frontend/src/assets/icons/plus.svg";
 import minusIcon from "../../../../frontend/src/assets/icons/minus.svg";
+import { massLabel, weightHistoryIn } from "../portable/contracts/health/mass.mjs";
 
 export default function Weight() {
     const [weightData, setWeightData] = useState([]);
     const [today, setToday] = useState({});
     const [answer, setAnswer] = useState('loading'); // 'loading' | 'loaded' | 'failed'
+    const [unit, setUnit] = useState('lb');
+    const unitPlural = massLabel(unit, { plural: true });
   const reloadData = () => {
-    DaysideAPI('/api/v1/lifelog/weight').then((response) => {
-        
-        const list = response || [];
+    // The household's display unit comes with the health context; the history is stored in pounds.
+    Promise.all([
+      DaysideAPI('/api/v1/lifelog/weight'),
+      DaysideAPI('/api/v1/health/context').then((context) => context?.units?.mass || 'lb').catch(() => 'lb'),
+    ]).then(([response, massUnit]) => {
+        setUnit(massUnit);
+        const list = weightHistoryIn(response || [], massUnit);
         const keys = Object.keys(list);
         setWeightData(list);
 		const sortedList = keys.map(key => list[key]).sort((a, b) => new Date(a.date) - new Date(b.date));
@@ -91,9 +98,9 @@ export default function Weight() {
 				</thead>
 				<tbody>
 					<tr>
-						<td style={{border: "1px solid black", padding: "8px"}}>{Math.round(lbs_adjusted_average * 10) / 10} lbs</td>
+						<td style={{border: "1px solid black", padding: "8px"}}>{Math.round(lbs_adjusted_average * 10) / 10} {unitPlural}</td>
 						<td style={{border: "1px solid black", padding: "8px"}}>{Math.round(fat_percent_adjusted_average)}%</td>
-						<td style={{border: "1px solid black", padding: "8px"}}>{trend} {lbs_adjusted_average_7day_trend} lbs </td>
+						<td style={{border: "1px solid black", padding: "8px"}}>{trend} {Math.round(lbs_adjusted_average_7day_trend * 100) / 100} {unitPlural} </td>
 						<td style={{border: "1px solid black", padding: "8px"}}>{calorie_balance ? calorie_label : "Balanced"}</td>
 						<td style={{border: "1px solid black", padding: "8px", lineHeight:"1ex"}}>{daysToLose}<br/><small style={{margin:0, padding:0, fontSize:"1ex"}}>{dateToLose}</small></td>
 					</tr>
@@ -152,7 +159,7 @@ function HealthChart({data}) {
 					fontFamily: "Roboto Condensed",
 					fontSize: "1.1rem"
 				},
-				format: '{value}\u00A0lbs'
+				format: `{value}\u00A0${unitPlural}`
 			},
 			minorTickLength: 1,
 			tickLength: 3,
@@ -214,7 +221,7 @@ function HealthChart({data}) {
 				tooltip: {
 					headerFormat: '',
 					pointFormatter: function() {
-						return `<b>${this.category}</b>: ${this.y.toFixed(1)} lbs`;
+						return `<b>${this.category}</b>: ${this.y.toFixed(1)} ${unitPlural}`;
 					}
 				}
 			},
@@ -222,7 +229,7 @@ function HealthChart({data}) {
 				tooltip: {
 					headerFormat: '',
 					pointFormatter: function() {
-						return `<b>${this.category}</b>: ${this.y.toFixed(1)} lbs`;
+						return `<b>${this.category}</b>: ${this.y.toFixed(1)} ${unitPlural}`;
 					}
 				}
 			},
@@ -234,7 +241,7 @@ function HealthChart({data}) {
 				tooltip: {
 					headerFormat: '',
 					pointFormatter: function() {
-						return `<b>${this.category}</b>: ${this.y.toFixed(1)} lbs`;
+						return `<b>${this.category}</b>: ${this.y.toFixed(1)} ${unitPlural}`;
 					}
 				}
 			}

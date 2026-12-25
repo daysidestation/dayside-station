@@ -1,8 +1,8 @@
 /**
  * Health Domain
  *
- * Aggregates health data from multiple sources (weight, Strava,
- * FitnessSyncer, nutrition) into unified daily health metrics.
+ * Aggregates health data from multiple sources (weight, workouts,
+ * daily measurements, nutrition) into unified daily health metrics.
  *
  * @module domains/health
  */
