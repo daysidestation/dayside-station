@@ -61,7 +61,9 @@ warnings within a few seconds, so roles can be corrected while warning mode runs
 request once the screen is enrolled. `any` means every enrolled screen has it. No
 value means enrollment does not help.
 
-Entries hold route patterns, permission and role names, a device label and the app.
+Entries hold route patterns, permission and role names, a device label and the app. A request made by a
+program and not a page has the kind of program there: `program:android`, `program:player`, `program:script`, or
+`browser` when a page did not say which it was.
 They never hold a person's name, an address with its values, a body or a credential.
 
 To see what remains, group by kind in the log store:

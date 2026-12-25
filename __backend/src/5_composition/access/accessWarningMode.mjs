@@ -236,8 +236,15 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
   };
 }
 
-const appOf = req => {
-  try { return new URL(req.get('Referer')).pathname.split('/')[1] || 'home'; } catch { return null; }
+// The page that asked. A program has no page, so it gets the kind of program it is:
+// a phone's media player and the speaker hub both send no device name with a stream.
+const programs = [['program:android', /Dalvik\/|ExoPlayer|AndroidXMedia3|okhttp/i], ['program:player', /mpv|libmpv|Lavf|VLC/i],
+  ['program:script', /^(?:curl|Wget|python|node|undici|axios)/i], ['browser', /^Mozilla\//]];
+export const appOf = req => {
+  try { return new URL(req.get('Referer')).pathname.split('/')[1] || 'home'; } catch {
+    const agent = req.get('User-Agent') ?? '';
+    return programs.find(([, pattern]) => pattern.test(agent))?.[0] ?? null;
+  }
 };
 
 /** Reads service keys and can change none. */
