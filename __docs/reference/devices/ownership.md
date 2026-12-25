@@ -64,7 +64,8 @@ It stays that way until somebody presses "I found it". Sessions opened before a 
 **What the app does on `device_lost`** (core's `DeviceLost`, `LostDevice` in `webview-host`). Only that code, and only on
 a 403 or `push.refused`; any other refusal changes nothing.
 
-- One page covers every window: "This phone was signed out at home."
+- One page covers every window, from the first frame after a restart: "This phone was signed out at home." It takes every
+  touch and cannot be screenshotted (`LostCover` in shell-kit). Playback stops.
 - The session cookie, the shown notifications, the WebView's cached files, and the copies of photos, song lists and held
   messages are removed.
 - The push link closes and the app's calls to home stop. Whatever waits to be uploaded stays, and goes out once the

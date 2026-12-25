@@ -42,7 +42,7 @@ final class LostApp implements LostDevice.App {
 
     @Override public void cover(boolean lost) {
         ui.post(() -> {
-            try { LostCover.show(context, lost); }
+            try { LostCover.show(lost); }
             catch (LinkageError olderShell) { session.note("this app cannot show that the device was marked lost"); }
         });
     }
