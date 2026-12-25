@@ -107,7 +107,7 @@ export default function ReviewQueue() {
   const [signedOff, setSignedOff] = useState(null);
 
   // Race guard (the house pattern): a slow poll must never overwrite a newer
-  // reply, and must never resurrect an item a parent just marked.
+  // reply, and must never resurrect an item an admin just marked.
   const seqRef = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -131,7 +131,7 @@ export default function ReviewQueue() {
     }
   }, [logger, schoolAdminApi]);
 
-  // The catalog changes on the timescale of a parent editing YAML, so it is
+  // The catalog changes on the timescale of an admin editing YAML, so it is
   // read ONCE per mount rather than on every poll.
   useEffect(() => {
     let live = true;
@@ -297,7 +297,7 @@ export default function ReviewQueue() {
 
               <Divider my="sm" />
 
-              {/* WHAT WAS ASKED comes first: a parent cannot mark an answer
+              {/* WHAT WAS ASKED comes first: an admin cannot mark an answer
                   they cannot see the question for. It is the bank item's own
                   wording (or the sheet's), so it differs on every row — unlike
                   the rubric below, which is the same for the whole sheet. */}
@@ -328,7 +328,7 @@ export default function ReviewQueue() {
                   like it had no grading on it at all until an adult was
                   picked. The gate belongs on the write, which is the button
                   below — it does not exist for anyone but an adult. */}
-              {/* A parent explaining WHY is the most valuable thing on this
+              {/* An admin explaining WHY is the most valuable thing on this
                   screen, and it used to have nowhere to go — the route read
                   only a verdict and an id, so a box here would have thrown
                   their words away. It is stored with the verdict now. */}

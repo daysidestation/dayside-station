@@ -1431,7 +1431,7 @@ export function SessionInspector({ learnerId, sessionId, kids, onBack, backLabel
   // `OpenRemediation` returns `already_opened` for any session that has one,
   // live or abandoned (`OpenRemediation.mjs:57-66`), and the route answers it
   // at HTTP 201 — which `useTeacherWrite` reads as a save. A button offered
-  // past this point reports success, creates nothing, and tells a parent a
+  // past this point reports success, creates nothing, and tells an admin a
   // fresh sheet is waiting when the only sheet is a dead one.
   //
   // A retake that is abandoned or never scanned therefore strands the parent

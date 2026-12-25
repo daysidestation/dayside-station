@@ -728,9 +728,9 @@ export async function createLifecycleHarness({
      * in — which is what actually happens with a written sheet: the parent picks
      * it up and marks it in one sitting.
      */
-    async parentGrades(verdicts = {}, { sessionId = null, gradedBy = DEFAULT_GROWNUP } = {}) {
+    async adminGrades(verdicts = {}, { sessionId = null, gradedBy = DEFAULT_GROWNUP } = {}) {
       const id = sessionId ?? lastScan?.sessionId;
-      if (!id) throw new Error('parentGrades: no session to mark');
+      if (!id) throw new Error('adminGrades: no session to mark');
       const state = await stateOf(id);
       if (state.state === 'issued' || state.state === 'reprinted' || state.state === 'media_completed') {
         await useCases.submitPaperWork.execute({ sessionId: id, entries: {}, submittedBy: gradedBy });
@@ -837,7 +837,7 @@ export async function createLifecycleHarness({
       const marks = verdicts ?? Object.fromEntries(
         ['u2-q1', 'u2-q2', 'u2-q3', 'u2-q4', 'u2-q5', 'u2-q6'].map((id) => [id, 'correct']),
       );
-      await harness.parentGrades(marks, { sessionId });
+      await harness.adminGrades(marks, { sessionId });
       return harness.closeOutcome({ sessionId });
     },
 

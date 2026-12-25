@@ -1,6 +1,6 @@
 /**
  * The debrief's one AI call: scores the child's account on a 0-5 rubric, writes
- * at most one probe (when the account is thin), a parent conversation hook and
+ * at most one probe (when the account is thin), an admin conversation hook and
  * 1-2 follow-up questions. The learner's words reach the model only as a JSON
  * data field. A bad shape gets one retry; anything else falls back to the
  * deterministic question (no level, no probe, no hook).

@@ -6,7 +6,7 @@ import {useApprovalRequest} from './useApprovalRequest.js';
 import {ApprovalRequestShell} from './ApprovalRequestShell.jsx';
 import {SupervisionBoundary} from './SupervisionBoundary.jsx';
 import {ActivityScopeProvider} from './ActivityScope.jsx';
-import {ParentControls} from './ParentControls.jsx';
+import {SupervisionControls} from './SupervisionControls.jsx';
 import {DaysideAPI} from '@/lib/api.mjs';
 import {suspendActivities} from './activityLifecycle.js';
 import {BootSurface} from '@/lib/ui/BootSurface.jsx';
@@ -74,7 +74,7 @@ export function SupervisionHost({children,activityId='kiosk:menu',routePath=null
     renderChecking={reason=><BootSurface tone={bootTone} label="Checking access" status={checkingStatus(reason)}/>}
     onResume={onResume??(()=>window.location.replace(homeHref))}
     blockedContent={requestOnly?<ApprovalRequestShell context={context} activities={catalog?.activities??[]} learners={catalog?.learners??[]} approval={approval} onLearnerChange={setLearnerId} onActivityChange={id=>{const selected=catalog?.activities?.find(activity=>activity.id===id);if(selected?.path)window.location.assign(selected.path);}}/>:null}
-    parentControls={access.enabled===true?<ParentControls devices={access.devices??[]} api={api} onOpenChange={setParentOpen} onChanged={()=>access.refresh({invalidate:true})}/>:null}>
+    parentControls={access.enabled===true?<SupervisionControls devices={access.devices??[]} api={api} onOpenChange={setParentOpen} onChanged={()=>access.refresh({invalidate:true})}/>:null}>
     <ActivityScopeProvider value={{restricted:!!approval.session,activityId:context.activityId,learnerId,onMismatch:approval.endSession}}>{children}</ActivityScopeProvider>
   </SupervisionBoundary>;
 }

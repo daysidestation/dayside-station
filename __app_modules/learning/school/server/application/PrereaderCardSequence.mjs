@@ -142,7 +142,7 @@ export class PrereaderCardSequence {
     }
   }
 
-  /** The agenda's own "asked today", minus a parent's bypass for today. */
+  /** The agenda's own "asked today", minus an admin's bypass for today. */
   async #owed(day, learnerId, entry) {
     const asked = programAskedOn(day, {
       enrollment: { programId: entry.programId, subject: entry.subject, schedule: entry.schedule ?? null },

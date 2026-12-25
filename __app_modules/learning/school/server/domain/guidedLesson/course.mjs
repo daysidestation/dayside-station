@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '../documents/documentSource.mjs';
 import { evaluate, validateGenerator, values } from './expressions.mjs';
 import { isValidCopy } from './copySchema.mjs';
 
@@ -336,9 +336,7 @@ export function loadCourse({ course, lessons }, registry = {}) {
     }
     ensure(!expected.size, 'missing coverage ' + [...expected].join(', '));
   }
-  const revision = createHash('sha256')
-    .update(JSON.stringify([course, resolved]))
-    .digest('hex');
+  const revision = sha256Hex(JSON.stringify([course, resolved]));
   return {
     ...course,
     lessons: resolved,

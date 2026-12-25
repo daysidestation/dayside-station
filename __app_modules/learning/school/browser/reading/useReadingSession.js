@@ -424,7 +424,7 @@ export function useReadingSession({
       pickRef.current = decorated;
       setPick(decorated);
       // A title that lands AFTER the countdown expired still belongs on the
-      // read: the reading log's row is what a parent reads back.
+      // read: the reading log's row is what an admin reads back.
       if (attributionRef.current?.contentId === contentId && !attributionRef.current.title) {
         attributionRef.current = { ...attributionRef.current, title: decorated.title };
       }

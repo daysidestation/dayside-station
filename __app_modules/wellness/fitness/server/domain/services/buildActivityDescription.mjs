@@ -163,7 +163,7 @@ const MEMO_GRACE_MS = 10 * 60 * 1000;
  * Keep only the events that belong to ONE person's activity.
  *
  * A household session can outlast any one participant: the kids carry on
- * after a parent has stopped their watch. Described whole, the parent's
+ * after an admin has stopped their watch. Described whole, the parent's
  * activity was titled after a kids' video that started 48 s before their
  * watch stopped and ran another hour (2026-12-08). With the activity's own
  * span, media must have played inside it (MIN_WINDOW_OVERLAP_MS, or half of

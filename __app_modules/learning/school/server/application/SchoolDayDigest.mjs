@@ -90,7 +90,7 @@ export function repeatScansIn(ledger, learnerId) {
     && entry?.data?.learnerId === learnerId).length;
 }
 
-export class SchoolParentDigest {
+export class SchoolDayDigest {
   #roster; #learnerName; #completion; #termVerdicts; #economyToday; #coinsMode; #zeroDaysAlert;
   #ledger; #learnerSessionIds; #notifications; #teachers; #today; #timezone; #boundaryHour; #logger;
   #sent = new Set();
@@ -103,7 +103,7 @@ export class SchoolParentDigest {
     today, timezone = null, boundaryHour = 4, logger = console,
   } = {}) {
     if (!roster || !getLearnerDayCompletion?.execute || !notifications?.send || typeof today !== 'function') {
-      throw new Error('SchoolParentDigest requires roster, getLearnerDayCompletion, notifications and today');
+      throw new Error('SchoolDayDigest requires roster, getLearnerDayCompletion, notifications and today');
     }
     this.#roster = roster;
     this.#learnerName = learnerName;
@@ -399,4 +399,4 @@ function statusOf(results) {
   return 'failed';
 }
 
-export default SchoolParentDigest;
+export default SchoolDayDigest;

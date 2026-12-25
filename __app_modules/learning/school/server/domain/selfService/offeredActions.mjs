@@ -331,7 +331,7 @@ function waitingSentence(resolution) {
       // child watched a video that has no worksheet behind it, so there is
       // nothing left to print or answer — they FINISHED. An earlier draft
       // shared the `created` branch here and sent every media-only lesson off
-      // to fetch a parent as though something had broken. The common ending
+      // to fetch an admin as though something had broken. The common ending
       // for a video lesson must read like an ending.
       return 'All done — nice work.';
     default:

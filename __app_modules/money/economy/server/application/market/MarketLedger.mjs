@@ -147,7 +147,7 @@ export class MarketLedger {
     const { config } = this.config();
     const cur = currencyTable(config);
     const txns = this.#store.readJournal({ strict: false });
-    // A parent adjust may take an account below zero, but only by what the
+    // An admin adjust may take an account below zero, but only by what the
     // adjusts themselves took out.
     const adjustedBy = new Map();
     for (const t of txns) {

@@ -8,7 +8,7 @@ import SchoolAdminFrame from './SchoolAdminFrame.jsx';
  * planner config, never the published catalog"). The only write this screen can
  * make is `PUT /lifecycle/assignments/:learnerId`, which lands in
  * `school/plans/learners/{learnerId}.yml`. There is no code path from here to
- * a unit, a document or a bank — a parent can reassign all day without any risk
+ * a unit, a document or a bank — an admin can reassign all day without any risk
  * of editing curriculum.
  *
  * ORDER IS PRIORITY. There is no `priority` field in the assignment record —

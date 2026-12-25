@@ -156,7 +156,7 @@ describe('scenario 2 — the printed worksheet unit', () => {
     expect(await h.formMapFor(sessionId)).toBeNull();
 
     // --- a grown-up marks it ------------------------------------------------
-    const graded = await h.parentGrades(
+    const graded = await h.adminGrades(
       { ...ALL_RIGHT(U2.slice(0, 5)), 'u2-q6': 'incorrect' },
       { sessionId },
     );
@@ -298,7 +298,7 @@ describe('scenario 4 — failing, retrying, and being paid exactly once', () => 
     const firstSession = issued.sessionId;
     const firstArtifact = issued.effect.artifactId;
 
-    await h.parentGrades({ ...ALL_RIGHT(U2.slice(0, 3)), 'u2-q4': 'incorrect', 'u2-q5': 'incorrect', 'u2-q6': 'incorrect' }, { sessionId: firstSession });
+    await h.adminGrades({ ...ALL_RIGHT(U2.slice(0, 3)), 'u2-q4': 'incorrect', 'u2-q5': 'incorrect', 'u2-q6': 'incorrect' }, { sessionId: firstSession });
     const failed = await h.closeOutcome({ sessionId: firstSession });
     expect(failed.result).toBe('needs_remediation');
 
@@ -355,7 +355,7 @@ describe('scenario 4 — failing, retrying, and being paid exactly once', () => 
     expect(h.printedPdfs()).toHaveLength(2);
 
     // --- passing the second time pays, once ---------------------------------
-    await h.parentGrades(ALL_RIGHT(U2), { sessionId: retry.sessionId });
+    await h.adminGrades(ALL_RIGHT(U2), { sessionId: retry.sessionId });
     const passed = await h.closeOutcome({ sessionId: retry.sessionId });
     expect(passed.result).toBe('passed');
     expect(passed.reward.amount).toBe(5);
@@ -471,7 +471,7 @@ describe('scenario 5 — the idempotency matrix, driven for real', () => {
     h.advanceDays(1);
     await h.scanCard();
     const issued = await h.scanTokenMatching(/print your sheet/i);
-    await h.parentGrades(ALL_RIGHT(U2), { sessionId: issued.sessionId });
+    await h.adminGrades(ALL_RIGHT(U2), { sessionId: issued.sessionId });
 
     const first = await h.closeOutcome({ sessionId: issued.sessionId });
     const second = await h.closeOutcome({ sessionId: issued.sessionId });
@@ -489,7 +489,7 @@ describe('scenario 5 — the idempotency matrix, driven for real', () => {
     h.advanceDays(1);
     await h.scanCard();
     const issued = await h.scanTokenMatching(/print your sheet/i);
-    await h.parentGrades(ALL_RIGHT(U2), { sessionId: issued.sessionId });
+    await h.adminGrades(ALL_RIGHT(U2), { sessionId: issued.sessionId });
     await h.closeOutcome({ sessionId: issued.sessionId });
 
     expect(await h.coinsFor()).toBe(5);

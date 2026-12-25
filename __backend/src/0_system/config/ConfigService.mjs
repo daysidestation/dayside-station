@@ -477,7 +477,7 @@ export class ConfigService {
   /**
    * Machine-local, regenerable cache space. This intentionally lives outside
    * Dropbox-backed household data: caches are neither policy nor evidence and
-   * should not create sync churn or look like records a parent must preserve.
+   * should not create sync churn or look like records an admin must preserve.
    */
   getRuntimeCachePath(relativePath = '', householdId = null) {
     const hid = householdId ?? this.getDefaultHouseholdId();

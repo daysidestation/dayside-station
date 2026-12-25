@@ -627,7 +627,7 @@ function finalizeCurriculumNodes(nodes, expectationByTarget = new Map(), matched
       id: node.id,
       path: Object.freeze(node.path),
       // Direct evidence is useful in an inspector; summary rolls up this node
-      // and all descendants, so a parent remains a truthful aggregate.
+      // and all descendants, so an admin remains a truthful aggregate.
       directEvidenceCount: node.directEntries.length,
       evidenceState: 'recorded',
       summary: summarizeEvidence(node.entries),

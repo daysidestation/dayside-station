@@ -59,7 +59,7 @@ const has = (allowed, values) => {
  */
 function meets(rules, item) {
   if (rules.unrestricted) return null;
-  // Naming one item is a parent's deliberate exception to rating and library.
+  // Naming one item is an admin's deliberate exception to rating and library.
   if (rules.items && has(rules.items, item.lineage)) return null;
   const applies = key => key in rules && item.applies?.[key === 'maxRating' ? 'rating' : key] !== false;
   const selects = ['libraries', 'labels', 'people'].some(key => key in rules);

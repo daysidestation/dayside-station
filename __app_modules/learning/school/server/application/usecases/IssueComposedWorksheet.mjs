@@ -274,7 +274,7 @@ export class IssueComposedWorksheet {
     // single composite sheet that is already in the teacher's hand by then. If a
     // section turns out to have nowhere legal to record its issue, aborting
     // mid-loop leaves half the batch recorded and a piece of paper the record
-    // disagrees with — the one outcome a parent reading this log can never
+    // disagrees with — the one outcome an admin reading this log can never
     // reconstruct. So every section's event is proved legal here, while the only
     // thing that has to be undone is a card allocation.
     const illegal = sections

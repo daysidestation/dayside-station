@@ -78,7 +78,7 @@ export const LOCATION_DEVICE_ROUTES = Object.freeze([
 /**
  * Location routes (see withCapabilityRoutes). The location router still checks
  * every caller itself: a phone's device token and user binding, a browser's
- * own user, a parent or admin for place edits. Its phone routes are listed in
+ * own user, an admin for place edits. Its phone routes are listed in
  * `device_routes` (LOCATION_DEVICE_ROUTES).
  */
 export function withLocationAuthenticationConfiguration(configuration = {}) {

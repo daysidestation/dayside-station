@@ -5,10 +5,10 @@
  * `PrintService.#isAdult` applies server-side for print approval: an entry on
  * the household roster whose `birthyear` puts them at 18 or over. An unknown
  * birthyear FAILS CLOSED — it cannot approve — because the alternative is a
- * profile with a missing field silently gaining a parent's authority.
+ * profile with a missing field silently gaining an admin's authority.
  *
  * There is no login on the Admin app, so identity here is a deliberate choice
- * from the roster, persisted so a parent working through a stack of paper is not
+ * from the roster, persisted so an admin working through a stack of paper is not
  * re-picking themselves every page. Two things make that honest rather than
  * decorative:
  *

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '../documents/documentSource.mjs';
 import { GAPS } from '../cardLadder/mastery.mjs';
 import { hashString, seededShuffle } from '../cardLadder/checkItem.mjs';
 import { addDays } from '../termVerdict.mjs';
@@ -90,7 +90,7 @@ export function planDay(course, progress = {}, clock) {
     // The course is not persisted alongside progress. Compare each target
     // with the content under which the learner originally earned release.
     const fingerprints = Object.fromEntries(
-      course.journey.map((t) => [t.id, createHash('sha256').update(JSON.stringify(t)).digest('hex')]),
+      course.journey.map((t) => [t.id, sha256Hex(JSON.stringify(t))]),
     );
     if (revised) {
       const valid = (c) =>

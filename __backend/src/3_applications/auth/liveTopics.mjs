@@ -29,7 +29,7 @@ export const LIVE_TOPICS = Object.freeze({
   approvals: family('parent'),
   admin: family('parent'),
   notification: family('parent'),
-  // A live family event, run from a parent's phone.
+  // A live family event, run from an admin's phone.
   showrunner: family('parent'),
   // Whose money moved, and how much.
   'economy-market': family('parent'),

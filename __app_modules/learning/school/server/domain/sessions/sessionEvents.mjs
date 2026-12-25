@@ -9,7 +9,7 @@
  * Nothing here is stored; a mutable status field would be one more thing that can
  * disagree with the evidence.
  *
- * Two rules govern the reducer, and both exist because a parent reads this record
+ * Two rules govern the reducer, and both exist because an admin reads this record
  * exactly when something has already gone wrong:
  *
  *   1. It is TOTAL. An unknown type, an illegal transition, a duplicate seq, a
@@ -247,7 +247,7 @@ const SCHEMA = {
   // `attempts` is how many answers it took, >= 1 (a clear costs at least one).
   // There is deliberately NO upper bound: wrong answers re-ask until correct,
   // so a large count is a real fact about a child who struggled, and the one
-  // place that reads it (a parent asking "which question stumped them?") is
+  // place that reads it (an admin asking "which question stumped them?") is
   // exactly where truncating it would lie.
   checkpoint_cleared: {
     fields: ['checkpointId', 'attempts'],

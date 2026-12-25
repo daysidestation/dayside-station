@@ -346,7 +346,7 @@ export class CloseSessionOutcome {
     }
 
     // `requiresSignoff` is deliberately NOT taken from the unit's REWARD policy
-    // here. A reward waiting on a parent must not also hold the pass back —
+    // here. A reward waiting on an admin must not also hold the pass back —
     // that would leave the next unit locked behind a coin. Sign-off gates the
     // payment (in `rewardDecision`), not the result.
     // The bar stamped AT GRADING wins (advocacy A4). Unstamped events —
@@ -956,7 +956,7 @@ export class CloseSessionOutcome {
     });
 
     if (!decision.award) {
-      // Sign-off is the one skip that must NOT close the session: a parent has
+      // Sign-off is the one skip that must NOT close the session: an admin has
       // yet to make the decision, so closing it would settle a question nobody
       // answered. Everything else is settled by definition.
       if (decision.skipReason === 'awaiting_signoff') {

@@ -33,7 +33,7 @@ export class IntentService {
   /**
    * Open an intent. The bank has already shown the price (a quote) and the
    * child has pressed "buy". parties defaults to [owner]; transfers add the
-   * receiver; a cash-in is confirmed by the child after a parent recorded it.
+   * receiver; a cash-in is confirmed by the child after an admin recorded it.
    */
   async create({ owner, action, details = {}, quote = null, parties = null, createdByParent = null }) {
     const cfg = this.#cfg();
@@ -46,7 +46,7 @@ export class IntentService {
     if (action === 'join') p = [details.person || owner];
     const intent = openIntent({ id, owner, action, details, quote, parties: p, nowMs: this.#now(), ttlMs: cfg.identity.intent_ttl_ms });
     if (action === 'remote-start') intent.code = startCode(id);
-    if (owner === '*') intent.anyone = true;            // never usable as a parent's proof
+    if (owner === '*') intent.anyone = true;            // never usable as an admin's proof
     if (createdByParent) intent.createdByParent = createdByParent;
     // One open intent per person: a new one replaces any still waiting.
     await this.#store().updateState(INTENTS, (s) => {
@@ -137,7 +137,7 @@ export class IntentService {
         case 'sell': out = await this.#savings.sell({ person: intent.owner, positionId: d.positionId, units: d.units ?? null, intentId: intent.id, authorizedBy }); break;
         case 'cash-out': out = await this.#money.cashOut({ person: intent.owner, coins: d.coins, intentId: intent.id, authorizedBy }); break;
         case 'cash-in':
-          // Real money in is recorded by a parent: only an intent the parent
+          // Real money in is recorded by an admin: only an intent the parent
           // route opened (createdByParent, set server-side) may mint coins.
           if (!intent.createdByParent) throw new MarketError('NOT_PARENT', 'A grown-up records cash.');
           out = await this.#money.cashIn({ person: intent.owner, usd: d.usd, parent: intent.createdByParent, intentId: intent.id, authorizedBy });

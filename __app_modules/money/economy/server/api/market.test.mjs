@@ -14,10 +14,10 @@ function app(cfg = {}) {
   const intents = new IntentService({ ledger: m.ledger, market: m.market, money: m.money, savings: m.savings, people, events: m.events });
   const bank = new BankReadModel({ ledger: m.ledger, market: m.market, money: m.money, savings: m.savings, intents, people });
   const jobs = new MarketJobs({ ledger: m.ledger, market: m.market, money: m.money, savings: m.savings, intents });
-  const parentCheck = async (id) => { const i = id && intents.get(id); return i?.state === 'done' && people.isParent(i.owner) ? i.owner : null; };
+  const approverCheck = async (id) => { const i = id && intents.get(id); return i?.state === 'done' && people.isParent(i.owner) ? i.owner : null; };
   const a = express();
   a.use(express.json());
-  a.use('/m', createMarketRouter({ market: m.market, money: m.money, savings: m.savings, intents, bank, ledger: m.ledger, jobs, parentCheck }));
+  a.use('/m', createMarketRouter({ market: m.market, money: m.money, savings: m.savings, intents, bank, ledger: m.ledger, jobs, approverCheck }));
   return { ...m, intents, http: request(a) };
 }
 const flush = () => new Promise((r) => setTimeout(r, 30));

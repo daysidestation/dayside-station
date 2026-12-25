@@ -267,7 +267,7 @@ export class GradeSubmission {
 
     // --- verdicts already on record ------------------------------------------
     // Marking a paper sheet is not one moment: the engine can mark the bubbles
-    // now and a parent may read the written answers tomorrow. The review queue
+    // now and an admin may read the written answers tomorrow. The review queue
     // is therefore the durable per-item verdict sheet for the whole submission —
     // machine marks included — so the second call can see what the first decided
     // without the caller having to re-send a sheet it no longer holds.
@@ -334,7 +334,7 @@ export class GradeSubmission {
       for (const [itemId, given] of gradable) {
         // `quizSessionId` is a throwaway grader session opened fresh above —
         // it never appears anywhere else. The WORK session (`sessionId`, this
-        // execute()'s own argument) is what a parent handed in and what the
+        // execute()'s own argument) is what an admin handed in and what the
         // review queue and evidence readers key off of, so it travels in
         // provenance rather than being lost once the disposable one takes
         // over `sessionId` on the recorded attempt.
@@ -355,7 +355,7 @@ export class GradeSubmission {
           gradedBy: 'engine', gradedAt: nowIso, attemptId: result.attemptId ?? null,
         });
       }
-      // Recorded already-resolved, so they never appear in a parent's pending
+      // Recorded already-resolved, so they never appear in an admin's pending
       // queue — the queue is a verdict sheet here, not a to-do list.
       await this.#reviewQueue.enqueue(machineMarks);
     }

@@ -284,12 +284,12 @@ export class PianoCourseProgramLauncher {
       // (`Array.isArray(status.servedWork)`) and the two branches that DID
       // credit a lesson override it on their way out.
       //
-      // The two excused branches — a parent day-bypass, a co-progress lock —
+      // The two excused branches — an admin day-bypass, a co-progress lock —
       // keep this empty deliberately. They are `doneToday: true` with nobody
       // having played anything, and a served row is a claim that work WAS
       // performed: the board paints one `passed` (green) and the printed agenda
       // files it under what the child finished. Neither may say a child
-      // practised because a parent excused them.
+      // practised because an admin excused them.
       //
       // The cost is real and known: an excused day has no served work and no
       // `next`, so its disc leaves the board entirely. The fix for THAT is a

@@ -334,7 +334,7 @@ export async function runOps({
   // A LOCAL WRITE, deliberately — the only ops command that does not go through
   // the API. There is no HTTP door for a story read yet (plan 03 brings the
   // living-room reader), and the manual-correction path must work when the
-  // server is down, which is exactly when a parent is most likely to be
+  // server is down, which is exactly when an admin is most likely to be
   // reaching for it. Safe because the reading log is a plain study-day-sharded
   // file the running server re-reads on every status call — there is no cache
   // to go stale and no in-process authority to fight.
@@ -411,7 +411,7 @@ export async function runOps({
       print({ schema: 'school.ops-dry-run/v1', dryRun: true, write: { kind: 'story-read', row: captured[0] } }, stdout);
       return 0;
     }
-    // What a parent actually wants to know after recording it by hand: is the
+    // What an admin actually wants to know after recording it by hand: is the
     // child done now. Read back through the launcher rather than counting
     // here, so this cannot disagree with the board.
     const after = await launcher.status({ userId: learnerId });

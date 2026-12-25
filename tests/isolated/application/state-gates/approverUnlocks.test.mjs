@@ -143,7 +143,7 @@ describe('parent-locked areas through a real State Gates module and the installe
   const target = { subjectId: 'child_1', areas: ['curfew'] };
   const otp = (entry) => totpCode(base32Bytes(entry.secret), Math.floor(T0 / 30000));
 
-  it('consumes a admin code once across surfaces', async () => {
+  it('consumes an admin code once across surfaces', async () => {
     const { gates, unlock, decision } = await rig();
     const input = {deviceId:'tablet', code:codeAt(T0)};
     expect(await gates.approverUnlocks.verifyEscape(HOME,input)).toEqual({ok:true});

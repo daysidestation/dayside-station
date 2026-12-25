@@ -1,7 +1,7 @@
 /**
  * MoneyService: transfers, pools, cash-in and cash-out certificates, and
  * printed vouchers (spec §9). Every action here is called by IntentService
- * after the required fingerprints, or by a parent surface.
+ * after the required fingerprints, or by an admin surface.
  *
  * Ports: ledger, facts, printer { print(lines, { printer }) → { ok, error } }, people, events, logger.
  */
@@ -119,7 +119,7 @@ export class MoneyService {
     return Object.values(this.#store().readState(APPROVALS)).filter((a) => !state || a.state === state);
   }
 
-  /** A parent approves or declines a held item (transfer / cash-out). */
+  /** An admin approves or declines a held item (transfer / cash-out). */
   async decideApproval(id, { approve, parent, note = null }) {
     if (this.#chores && this.#store().readState(APPROVALS)[id]?.kind === 'chore') return this.#chores.decide(id, { approve, parent, note });
     let a = null;
@@ -272,7 +272,7 @@ export class MoneyService {
 
   /* -------------------------------------------------------------- cash-in */
 
-  /** A parent records real money received; the child's scan confirms it. */
+  /** An admin records real money received; the child's scan confirms it. */
   async cashIn({ person, usd, parent, intentId, authorizedBy }) {
     const ci = this.#cfg().cash_in;
     if (!ci.enabled) throw new MarketError('CASH_IN_OFF', 'Buying coins is turned off.');
@@ -395,7 +395,7 @@ export class MoneyService {
     this.#events?.publish?.('economy.certificate.voided', { id, reason });
   }
 
-  /** A parent scans a certificate's QR to pay it out. */
+  /** An admin scans a certificate's QR to pay it out. */
   async redeem({ token, parent }) {
     const parsed = parseInstrumentToken(token);
     if (!parsed) throw new MarketError('UNKNOWN_INSTRUMENT', 'That is not one of ours.');

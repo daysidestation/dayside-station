@@ -15,7 +15,7 @@
  * FAIL CLOSED, DELIBERATELY. An id that is not on the roster is not an adult,
  * and a profile whose `birthyear` is missing is not an adult either. The second
  * one is the interesting case: a household member added in a hurry, with the
- * year left blank, must not silently acquire a parent's authority. The cost of
+ * year left blank, must not silently acquire an admin's authority. The cost of
  * the closed default is a grown-up filling in their birthyear; the cost of the
  * open one is a child signing off their own work.
  *

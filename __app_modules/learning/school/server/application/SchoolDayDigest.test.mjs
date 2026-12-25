@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SchoolParentDigest } from "./SchoolParentDigest.mjs";
+import { SchoolDayDigest } from "./SchoolDayDigest.mjs";
 import { NotificationIntent } from '#domains/notification/entities/NotificationIntent.mjs';
 
 const TZ = 'America/Los_Angeles';
@@ -21,7 +21,7 @@ function makeDigest({
   const clock = { today };
   const answers = deliveries ? [...deliveries] : null;
   const computed = [];
-  const digest = new SchoolParentDigest({
+  const digest = new SchoolDayDigest({
     roster: () => learners.map((id) => ({ id })),
     learnerName,
     getLearnerDayCompletion: {
@@ -67,7 +67,7 @@ function makeDigest({
 const digests = (sent) => sent.filter((i) => i.dedupeKey?.startsWith('digest:'));
 const zeros = (sent) => sent.filter((i) => i.dedupeKey?.startsWith('zero:'));
 
-describe('SchoolParentDigest — the digest', () => {
+describe('SchoolDayDigest — the digest', () => {
   it('writes one line per child for a mixed day, to each teacher', async () => {
     const { digest, sent } = makeDigest({
       learners: ['learner_a', 'learner_b'],
@@ -267,7 +267,7 @@ describe('SchoolParentDigest — the digest', () => {
   });
 });
 
-describe('SchoolParentDigest — two empty study days', () => {
+describe('SchoolDayDigest — two empty study days', () => {
   const nothingDone = [section('obligated'), section('obligated')];
 
   it('fires when today and the previous study day both had work and none done', async () => {
@@ -389,7 +389,7 @@ describe('SchoolParentDigest — two empty study days', () => {
   });
 });
 
-describe('SchoolParentDigest — a held push', () => {
+describe('SchoolDayDigest — a held push', () => {
   it('retries a suppressed send until it is delivered, then stops', async () => {
     const { digest, sent } = makeDigest({ sections: { learner_a: [section('served')] }, deliveries: ['suppressed', 'suppressed', 'delivered'] });
     const result = await digest.run({ studyDay: '2026-10-20' });
@@ -446,7 +446,7 @@ describe('SchoolParentDigest — a held push', () => {
   });
 });
 
-describe('SchoolParentDigest — summarize (read-only)', () => {
+describe('SchoolDayDigest — summarize (read-only)', () => {
   it('returns the rows run() builds and sends nothing', async () => {
     const { digest, sent } = makeDigest({
       learners: ['learner_a', 'learner_b'],

@@ -905,7 +905,7 @@ export function createSchoolPrintScanConsumer({
                 // the only branch here with no ceremony, so the scan resolved,
                 // scored, logged `scan-partial-not-bridged`, and told nobody.
                 // The child re-fed the card twice more and got silence both
-                // times; a parent found it hours later by noticing the day's
+                // times; an admin found it hours later by noticing the day's
                 // disc count was wrong.
                 //
                 // This is strictly MORE actionable than `scan-rows-unmarked`,

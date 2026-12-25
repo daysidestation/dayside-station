@@ -249,7 +249,7 @@ export default function StudentPanel({ onOpen, bankTitles }) {
               <li key={item.itemId} className={`school-rail__feedback-item is-${item.kind === 'note' ? 'note' : item.verdict}`}>
                 <span className="school-rail__feedback-verdict" role="img"
                   aria-label={item.kind === 'note' ? 'Note' : item.verdict === 'correct' ? 'Correct' : 'Incorrect'}>
-                  {/* A parent's NOTE is never a wrong-answer X (student-advocacy #4). */}
+                  {/* An admin's NOTE is never a wrong-answer X (student-advocacy #4). */}
                   {item.kind === 'note' ? <NoteIcon /> : item.verdict === 'correct' ? <CorrectIcon /> : <IncorrectIcon />}
                 </span>
                 <span className="school-rail__feedback-note">

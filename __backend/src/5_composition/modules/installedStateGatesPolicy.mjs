@@ -78,7 +78,7 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
       accepted_publishers: ['parent-code', 'parent-phone'],
       visibility: 'subscriber',
     },
-    // Karaoke without the everyone-finished-schoolwork gate: a parent's own
+    // Karaoke without the everyone-finished-schoolwork gate: an admin's own
     // profile, by code or phone (the escape hatch for a holiday or a stuck count).
     'parent-unlock.karaoke': {
       schema_version: 1,
@@ -196,7 +196,7 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
         THRESHOLD_NOT_MET: 'No fitness rings have been recorded this week.',
       },
     },
-    // A parent area is open when either method unlocked it for this user on this kiosk.
+    // An admin area is open when either method unlocked it for this user on this kiosk.
     'parent.games-unlocked': {
       schema_version: 1,
       subject_kinds: ['learner'],
@@ -306,7 +306,7 @@ export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
     'fitness.reward-episode': { gate: 'school.work-complete', failure_posture: 'fail_closed' },
     'fitness.reward-episode.any-day': { gate: 'school.day-complete', failure_posture: 'fail_closed' },
     'kiosk.access': { gate: 'kiosk.friction-ok', failure_posture: 'fail_open' },
-    // Parent-locked areas of the shared piano kiosk. A parent profile's Games,
+    // Parent-locked areas of the shared piano kiosk. An admin profile's Games,
     // and the evening curfew lifted for whoever is selected. Neither touches a
     // child's schoolwork gate (piano.games, school.day-complete).
     'piano.parent-games': { gate: 'parent.games-unlocked', failure_posture: 'fail_closed' },

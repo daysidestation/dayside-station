@@ -21,7 +21,7 @@
  *
  * `tvState.isOn()` throwing → unknown (fail closed) — an unreachable power
  * sensor must not be read as either "definitely off" (would clobber) or
- * "definitely on" (would page a parent for nothing).
+ * "definitely on" (would page an admin for nothing).
  */
 export class LivingroomTvSurface {
   #wakeAndLoad;

@@ -16,7 +16,7 @@
  * WHAT EACH REVIEW ITEM SAYS. A queued item carries the QUESTION (`prompt`,
  * plus the `questionNumber` printed beside it) and, separately, the unit's
  * whole-sheet marking RUBRIC. Those were one field once, holding the rubric, so
- * a parent marking six questions read the same sentence six times with nothing
+ * an admin marking six questions read the same sentence six times with nothing
  * to tell them apart. The question text comes from the bank item where there is
  * one, and otherwise from the printed document — a rubric-graded worksheet has
  * no bank at all, and that is exactly the sheet a person has to read.

@@ -184,7 +184,7 @@ export class YamlDoNowDatastore {
 
   /**
    * Find an UNEXPIRED pending row matching surface + ref — the dedup lookup
-   * behind "an impatient re-scan while pending must not page a parent twice".
+   * behind "an impatient re-scan while pending must not page an admin twice".
    * @param {Object} param
    * @param {string} param.surface
    * @param {*} param.ref

@@ -28,7 +28,7 @@ import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { useRoster } from "./useRoster.js";
 import { deriveSession, buildThreads } from "./sessionLineage.js";
 
-/** The session state machine, in words, with the colour a parent reads at a glance. */
+/** The session state machine, in words, with the colour an admin reads at a glance. */
 const STATES = {
   created: { color: 'gray', label: 'Opened' },
   issued: { color: 'blue', label: 'Sheet printed' },

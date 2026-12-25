@@ -224,7 +224,7 @@ export default function MaterialsSection({ materials, sectionLabel, initialMater
     return <CollectionDetail collection={collection} onOpenWork={openWork} initialWorkId={initialWorkId} />;
   }
 
-  // The catalog (grid) layer is a render-prop so a parent can supply a grouped
+  // The catalog (grid) layer is a render-prop so an admin can supply a grouped
   // layout; default is the flat MaterialGrid. Everything above this line — the
   // player/collection/detail branches — is unchanged, so opening a detail
   // still REPLACES the catalog entirely (the hierarchy fix).
