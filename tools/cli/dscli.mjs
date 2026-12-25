@@ -33,6 +33,7 @@ function printTopLevelHelp(stdout) {
     '  health    Health analytics — aggregate, etc.',
     '  packs     Review, install and turn off Starter Library packs',
     '  connections  Connect Plex or Immich',
+    '  device    Devices: state, logs, keys, and an audit',
     '',
     'Output:',
     '  JSON to stdout on success (exit 0).',

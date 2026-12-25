@@ -60,7 +60,7 @@ it('requires operator authentication and a live exact grant for each installed d
   const { inspectInstalledCli, createJobDispatch } = await import('#composition/access/workloadSurfaceInventory.mjs');
   const { mounted } = await inspectInstalledCli();
   const commands = mounted.filter(row => row.operation.startsWith('dscli '));
-  expect(commands).toHaveLength(45);
+  expect(commands).toHaveLength(51);
   for (const { operation } of commands) {
     const [, owner, verb] = operation.split(' ');
     const id = 'cli.' + owner + '.' + verb;

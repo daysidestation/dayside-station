@@ -19,7 +19,7 @@ import yaml from 'js-yaml';
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../..');
-const CLI_PATH = path.join(REPO_ROOT, 'cli', 'ingest-health-archive.cli.mjs');
+const CLI_PATH = path.join(REPO_ROOT, 'tools/cli', 'ingest-health-archive.cli.mjs');
 
 const TEST_USER_ID = 'test-user';
 
