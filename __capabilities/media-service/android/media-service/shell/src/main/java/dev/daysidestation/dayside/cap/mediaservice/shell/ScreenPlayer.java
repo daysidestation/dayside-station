@@ -465,6 +465,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
                 .setTitle(e.title).setArtist(by).setDisplayTitle(e.title);
         if (!e.album.isEmpty()) meta.setAlbumTitle(e.album);
         java.util.Map<String, Object> said = itemExtras(e);
+        if (e == askedSong) said.put(NodeItems.EXTRA_COMING_SONG, true);
         if (!said.isEmpty()) {
             android.os.Bundle extras = new android.os.Bundle();
             for (java.util.Map.Entry<String, Object> x : said.entrySet()) {

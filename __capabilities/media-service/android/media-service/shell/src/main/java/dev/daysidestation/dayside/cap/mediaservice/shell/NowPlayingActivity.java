@@ -2992,7 +2992,7 @@ public class NowPlayingActivity extends Activity {
         // Before the player connects, the first frame's entry says it (phone 375: a poem's first frame was music's).
         if (c == null || c.getMediaItemCount() == 0) return frame != null && frame.longForm(remote());
         long d = c.getDuration();
-        if (remote() && d == C.TIME_UNSET) return true;
+        if (remote() && d == C.TIME_UNSET) return !NodeItems.isComingSong(c.getCurrentMediaItem());
         // A video is never long-form audio: it is the third kind (see kind()). Home's text kind
         // decides before the list and length rule, as the session does (a hymn is music).
         MediaItem item = c.getCurrentMediaItem();
