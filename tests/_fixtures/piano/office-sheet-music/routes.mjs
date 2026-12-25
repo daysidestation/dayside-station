@@ -129,8 +129,7 @@ export async function installOfficeRoutes(page, { pieces = deskPieces(), gamesOf
     const url = new URL(request.url());
     const p = url.pathname.replace(/^\/api\/v1\//, '');
     const method = request.method();
-    if (p === 'device/config') return json(route, { devices: { 'office-tv': { modules: { 'piano-visualizer': { keyboard: OFFICE_KEYBOARD } } } } });
-    if (p === 'piano/display-config') return json(route, { householdTimezone: 'UTC', parsed: { gameAccess: { disabledFor: gamesOffFor }, sheetmusic: { collections: SHELVES.map(({ label, ref }) => ({ label, ref })) } } });
+    if (p === 'piano/display-config') return json(route, { visualizer: { keyboard: OFFICE_KEYBOARD }, householdTimezone: 'UTC', parsed: { gameAccess: { disabledFor: gamesOffFor }, sheetmusic: { collections: SHELVES.map(({ label, ref }) => ({ label, ref })) } } });
     if (p === 'piano/users') return json(route, { users: USERS });
     let m = /^piano\/activity\/desk\/([^/]+)$/.exec(p);
     if (m) return json(route, { userId: m[1], name: m[1], pieces });

@@ -1122,7 +1122,7 @@ needed it too — a shared input predicate does not belong inside one game.
 
 **File:** `usePianoConfig.js`
 
-Loads piano configuration from the backend on mount. Fetches device config (`/api/v1/device/config`) for HA script references and app config (`/api/v1/admin/apps/piano/config`) for the `games` section. Fires Home Assistant `on_open` script on mount and `on_close` script on unmount.
+Loads piano configuration from `/api/v1/piano/display-config` on mount: the `games` section, and `visualizer`, the page's own block from the device file (keyboard range and HA script names). A shared screen may not read the whole device list, so the page never asks for it. Fires Home Assistant `on_open` script on mount and `on_close` script on unmount.
 
 **Returns:** `{ gamesConfig }` — the parsed `games` section from `piano.yml`, or `null` if unavailable.
 

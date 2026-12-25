@@ -28,7 +28,18 @@ export class PianoConfigProjection {
     if (config.office?.timing) parsed.office = { timing: config.office.timing };
     if (config.pianos) parsed.pianos = Object.fromEntries(Object.entries(config.pianos)
       .map(([id, piano]) => [id, displaySettings(piano ?? {})]));
-    return { parsed, householdTimezone: this.configService.getHouseholdTimezone(householdId) };
+    const visualizer = this.#visualizer(householdId);
+    return { parsed, ...(visualizer && { visualizer }), householdTimezone: this.configService.getHouseholdTimezone(householdId) };
+  }
+  /**
+   * The shared-room piano page's own block from the device file. The page gets it
+   * here because the whole device list names hosts and accounts, which a shared
+   * screen may not read.
+   */
+  #visualizer(householdId) {
+    const block = this.configService.getDeviceConfig?.('office-tv', householdId ?? null)?.modules?.['piano-visualizer'];
+    if (!block) return null;
+    return Object.fromEntries(['keyboard', 'on_open', 'on_close'].filter(key => Object.hasOwn(block, key)).map(key => [key, block[key]]));
   }
   #reload(householdId) {
     if (typeof this.configService.reloadHouseholdAppConfig !== 'function') return;
