@@ -125,6 +125,18 @@ public class ScreenCapabilitiesTest {
         assertFalse("the queue's own Next", nextSong(SNAP, ""));
     }
 
+    @Test public void eachPressOfNextGoesOnFromTheSongShown() throws Exception {
+        ScreenSnapshot snap = ScreenSnapshot.parse(new JSONObject(SCENE.replace("{\"contentId\":\"plex:102\"}",
+                "{\"queueItemId\":\"music:1\",\"contentId\":\"plex:102\",\"title\":\"Two\",\"artist\":\"A\"},{\"contentId\":\"plex:103\",\"title\":\"Three\"}")));
+        ScreenSnapshot.Entry two = ScreenPlayer.songAfter(snap.songs, snap.currentEntry());
+        assertEquals("Two", two.title);
+        assertEquals("A", two.artist);
+        assertEquals("the id it will have once it plays", "current:plex:102", two.queueItemId);
+        ScreenSnapshot.Entry three = ScreenPlayer.songAfter(snap.songs, two);
+        assertEquals("Three", three.title);
+        assertNull("past what the screen named: sent, nothing to show yet", ScreenPlayer.songAfter(snap.songs, three));
+    }
+
     @Test public void theNextSongIsNotAMedia3Command() throws Exception {
         // Media3 drops a Next with no next item: a notification's button would do nothing.
         assertFalse(ScreenPlayer.commandsFor(ScreenSnapshot.parse(new JSONObject(SCENE)), true, null).contains(Player.COMMAND_SEEK_TO_NEXT));

@@ -101,6 +101,13 @@ public class ScreenRemoteTest {
         assertEquals("playing", reply.getJSONObject("snapshot").getString("state"));
     }
 
+    @Test public void thePicturesOwnSongsGetTheirCoversTheSameWay() throws Exception {
+        body = "{\"state\":\"playing\",\"meta\":{\"sound\":{\"upcoming\":[{\"thumbnail\":\"/api/v1/display/plex/1\"},{\"thumbnail\":\"https://evil.example/x.png\"}]}}}";
+        org.json.JSONArray songs = remote.session("office-tv").getJSONObject("snapshot").getJSONObject("meta").getJSONObject("sound").getJSONArray("upcoming");
+        assertEquals("https://home.example/api/v1/display/plex/1", songs.getJSONObject(0).getString("thumbnail"));
+        assertFalse(songs.getJSONObject(1).has("thumbnail"));
+    }
+
     @Test public void thumbnailsBecomeBackendUrlsAndForeignOnesAreDropped() throws Exception {
         body = "{\"state\":\"playing\",\"currentItem\":{\"thumbnail\":\"/api/v1/display/share:s1\"},"
                 + "\"queue\":{\"items\":[{\"thumbnail\":\"https://evil.example/x.png\"},{\"thumbnail\":\"//evil.example/y\"}]}}";

@@ -169,6 +169,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
             return;
         }
         generation++;
+        askedSong = null;
         this.device = device;
         this.name = name == null || name.isEmpty() ? String.valueOf(device) : name;
         boolean seeded = seed != null && !seed.failed();
@@ -304,6 +305,12 @@ final class ScreenPlayer extends SimpleBasePlayer {
 
     /** The entries as the queue should read now: in the order a pending edit asked for (a moved row in its new place, a removed one gone), else the screen's. */
     private java.util.List<ScreenSnapshot.Entry> shownEntries() {
+        if (askedSong != null) {
+            // Next on a picture's own music: the song asked for stands in for the one the screen still reports.
+            boolean waiting = itemIntent.isOpen() && itemIntent.intent().equals(PlayerIntents.pack(askedSong.queueItemId, askedSong.title));
+            if (waiting && !snap.songs.isEmpty()) return java.util.Collections.singletonList(askedSong);
+            if (!waiting) askedSong = null;
+        }
         String actual = queueOrder(snap);
         String shown = queueIntent.shown(actual);
         if (shown.equals(actual)) return snap.entries;
@@ -610,19 +617,42 @@ final class ScreenPlayer extends SimpleBasePlayer {
     }
 
     /**
-     * Next for a picture's own music (ScreenSnapshot.moreSongs): its songs are not in the queue, and Media3 drops a
+     * Next for a picture's own music (ScreenSnapshot.songs): its songs are not in the queue, and Media3 drops a
      * Next with no next item, so it is never one of {@link #commandsFor}'s; Now playing and the mini player send it
      * with {@link #nextSong}. False when the queue has its own Next.
      */
     static boolean offersNextSong(ScreenSnapshot snap, boolean sendable, DeviceSurface.Capabilities caps) {
-        return sendable && snap.online() && !snap.entries.isEmpty() && snap.moreSongs
+        return sendable && snap.online() && !snap.entries.isEmpty() && snap.songs.size() > 1
                 && !TransportRow.hasNext(snap.current, snap.entries.size(), snap.repeat)
                 && (caps == null || caps.has("transport", "skipNext"));
     }
 
     boolean nextSongOffered() { return offersNextSong(snap, device != null && misses == 0 && !unconfirmed, capabilities()); }
 
-    void nextSong() { if (nextSongOffered()) send(ScreenCommands.nextSong(device)); }
+    /** The song asked for with Next, shown at once as a queue's next item is, until the screen reports it. */
+    private ScreenSnapshot.Entry askedSong;
+
+    void nextSong() {
+        if (!nextSongOffered()) return;
+        ScreenSnapshot.Entry shown = itemIntent.isOpen() && askedSong != null ? askedSong : snap.currentEntry();
+        ScreenSnapshot.Entry next = songAfter(snap.songs, shown);
+        if (next != null) {
+            askedSong = next;
+            itemIntent.ask(PlayerIntents.pack(next.queueItemId, next.title));
+            pendingSeek.begin(0, SystemClock.elapsedRealtime());
+            tickIntents();
+        }
+        send(ScreenCommands.nextSong(device), null);
+        // Not a Media3 command, so nothing redraws by itself.
+        invalidateState();
+        publishStatus();
+    }
+
+    /** The song after {@code shown}, so a second press goes on from the first; null past the songs the screen named. Pure. */
+    static ScreenSnapshot.Entry songAfter(java.util.List<ScreenSnapshot.Entry> songs, ScreenSnapshot.Entry shown) {
+        for (int i = 0; shown != null && i + 1 < songs.size(); i++) if (songs.get(i).contentId.equals(shown.contentId)) return songs.get(i + 1);
+        return null;
+    }
 
     /** Whether the target advertised the word this Media3 command sends; commands that send nothing are always kept. */
     private static boolean advertised(int command, DeviceSurface.Capabilities caps, boolean hasPrevious, boolean playing) {
