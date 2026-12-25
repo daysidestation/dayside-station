@@ -2,7 +2,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtempSync, openSync, readFileSync, rmSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -51,7 +51,11 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   await promisify(execFile)(process.execPath, ['tools/cli/service-key.cli.mjs', 'issue', 'content-filter-worker', '--out', keyFile], { env });
   const key = readFileSync(keyFile, 'utf8').trim();
   const atStation = { origin: 'https://' + host, 'x-forwarded-proto': 'https' };
-  writeFileSync(join(data, 'household/hardware/devices.yml'), 'devices:\n  den: {type: screen, fleet: true}\n');
+  writeFileSync(join(data, 'household/hardware/devices.yml'), 'devices:\n  den: {type: screen, fleet: true}\n'
+    + '  pocket: {type: phone, fleet: true, content_control: {provider: phone-inbox}}\n');
+  const token = 'pocket-token-' + 'q'.repeat(24);
+  mkdirSync(join(data, 'household/auth'), { recursive: true });
+  writeFileSync(join(data, 'household/auth/dayside-android.yml'), 'pocket: {token: ' + token + '}\n');
   const file = join(root, 'server.log');
   const out = openSync(file, 'w');
   const log = () => readFileSync(file, 'utf8').replace(/\x1b\[[0-9;]*m/g, '').split('\n')
@@ -71,6 +75,14 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     }
     expect((await call('/content-filter/jobs/claim', { key, body: { owner: 'worker' } })).status).toBeLessThan(400);
     expect((await call('/calendar/events', { key })).status).toBe(200);
+    // A phone that shows its own token is ready. One that shows none is let in only today.
+    const phone = { 'x-dayside-device': 'fleet:pocket' };
+    const logs = { events: [{ event: 'app.started' }] };
+    for (const headers of [{ ...phone, authorization: 'Bearer ' + token }, phone]) {
+      expect((await call('/device/pocket/commands?wait=0', { headers })).status).toBe(200);
+      expect((await call('/client-log', { headers, body: logs })).status).toBe(202);
+    }
+    expect((await call('/client-log', { headers: { ...phone, authorization: 'Bearer guess' }, body: logs })).status).toBe(401);
     // A screen paired from Admin before enforcement, with the owner's ordinary sign-in.
     const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
     const ask = async (path, body) => JSON.parse((await call('/device/station/' + path, { body, headers: atStation })).raw);
@@ -120,6 +132,10 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   expect(refused.filter(entry => entry.caller === 'screen').map(({ route, reason, device }) => [route, reason, device ?? null])).toEqual([
     ['GET /api/v1/health/day', 'not_open_to_this_screen', 'den']]);
   expect(JSON.stringify(rows)).not.toContain(key);
+  expect(JSON.stringify(rows)).not.toContain(token);
+  expect(refused.filter(entry => entry.device === 'fleet:pocket').map(({ route, reason }) => [route, reason]).sort()).toEqual([
+    ['GET /api/v1/device/:deviceId/commands', 'needs_enrolled_device_or_service'],
+    ['POST /api/v1/client-log', 'needs_enrolled_device_or_service']]);
   expect(about('WS connect', 'nobody signed in')).toMatchObject({ reason: 'sign_in_or_enrolled_device_required' });
   expect(refused.filter(entry => entry.route.startsWith('WS subscribe'))).toEqual([
     expect.objectContaining({ route: 'WS subscribe device-state', reason: 'sign_in_or_enrolled_device_required' }),

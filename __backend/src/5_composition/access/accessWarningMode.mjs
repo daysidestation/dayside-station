@@ -139,6 +139,7 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     return Object.create(req, {
       url: own(req.originalUrl.replace(/^\/api\/v1(?=\/|$)/, '') || '/'), headers: own({ ...req.headers }), params: own(params),
       authIdentity: own(identity ?? undefined), householdId: own(req.householdId ?? primary),
+      verifyWorkload: own(undefined),
       user: own(identity ? { ...req.user, sub: identity.membership.personId, accountId: identity.actor.id, hid: primary, sid: identity.session.id,
         roles: identity.membership.roles } : undefined),
       screen: own(undefined), personal: own(undefined), personalAdmission: own(undefined), roomAdmission: own(undefined), accessData: own(undefined),
@@ -218,6 +219,11 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     if (!rule) return row.surfaceId === 'unattributed-http' ? { ...about, effect: 'refuse', reason: 'no_rule_for_route' } : { ...about, effect: 'allow' };
     // These carry a proof of their own, which only their handler can check.
     if (rule.nativeContract || rule.deviceBinding === 'embedded') return { ...about, effect: 'unchecked' };
+    // The handler checks the phone's own token or signature. It has answered, so what the
+    // phone showed was right. An inbox request with no token is let in only until enforcement.
+    if (rule.deviceBinding === 'notification' || (rule.deviceBinding === 'phone' && /^Bearer \S+$/i.test(req.get('Authorization') ?? ''))) {
+      copy.verifyWorkload = async () => null;
+    }
     const refused = await refusalFor(rule, copy);
     if (!refused) return { ...about, effect: 'allow' };
     const reason = refused >= 500 ? 'rules_unavailable'

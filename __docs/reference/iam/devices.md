@@ -45,6 +45,18 @@ What a phone keeps offline is visible and changeable only for an owner or admini
 A person can never send a device's own reports, such as its presence or activity. Those
 need the device's credential.
 
+## What a phone sends by itself
+
+The app asks home for things with no page open. With enforcement on, each request needs one of these:
+
+- **Its own device token**, for what belongs to the phone: commands and their answers, the list of what it keeps, tag
+  taps, places, and its logs (`POST /api/v1/client-log`). The route checks the token against the household's entry for
+  that device. A wrong token gets 401, and a phone marked lost gets 403 `device_lost`.
+- **Its owner's session**, for what the owner sees or does, such as the library, what is playing and games.
+
+A request with only `X-Dayside-Device` names a device and proves nothing. It works until enforcement. Warning mode
+reports it as `needs_enrolled_device_or_service`, and stops once the phone shows its token.
+
 ## The phone before it has a credential
 
 Before scoped phone UAT, replace older builds with a phone APK built with `phone.bindingRequired: true` under device `defaults`. An unpaired scoped phone blocks shared media, progress and screen commands on every cold start. Forgetting the credential closes the owner partition and leaves the phone blocked across restarts. A legacy build (setting absent or false) uses the shared store before pairing and returns to it after forgetting, including for progress and screen commands.

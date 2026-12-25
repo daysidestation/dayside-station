@@ -10,7 +10,7 @@ export function recordEmbeddedAuthority(router, family, operations) {
     const method = Object.keys(route.methods)[0];
     if (!allowed.has(method + ' ' + route.path)) continue;
     checks.set(layer, {
-      path: '/api/v1/' + family + route.path, method,
+      path: ('/api/v1/' + family + route.path).replace(/\/$/, ''), method,
       handlers: route.stack.map(row => row.handle),
     });
   }
