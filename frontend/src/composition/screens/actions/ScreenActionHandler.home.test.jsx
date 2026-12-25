@@ -162,7 +162,7 @@ describe('ScreenActionHandler: home', () => {
   });
 
   describe('an app that keeps Back for itself (a game that asks before leaving)', () => {
-    const address = '/screen/living-room/party-games/jeopardy:x?return_to=%2Fscreen%2Fliving-room&session=game%3A1';
+    const address = '/screen/living-room/sample-app/sample-item:x?return_to=%2Fscreen%2Fliving-room&session=game%3A1';
     const holdBack = () => { getActionBus().emit('menu:open', { menuId: 'tv' }); getActionBus().capture(['escape'], () => true); };
     const withReload = async (run) => {
       const original = window.location;

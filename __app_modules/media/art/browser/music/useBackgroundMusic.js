@@ -60,7 +60,9 @@ export function useBackgroundMusic(audioRef, music) {
     let pos = 0;
     let gestureHandler = null;
 
-    const el = () => audioRef.current;
+    // The ref is already empty when the surface goes away; the element still has to be stopped.
+    const mounted = audioRef.current;
+    const el = () => audioRef.current ?? mounted;
 
     const bindGestureRetry = () => {
       if (gestureHandler) return;

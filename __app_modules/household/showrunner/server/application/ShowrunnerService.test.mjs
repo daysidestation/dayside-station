@@ -29,7 +29,7 @@ afterEach(() => { vi.useRealTimers(); });
 function gateway() {
   const screen = { online: true, state: 'idle', content: null };
   return {
-    screen, release: vi.fn(), rest: vi.fn(async () => on), settle: vi.fn(async () => on), run: vi.fn(async () => on), control: vi.fn(async () => on), card: vi.fn(async () => on),
+    screen, app: vi.fn(() => undefined), layUnder: vi.fn(async () => {}), leave: vi.fn(async () => on), release: vi.fn(), rest: vi.fn(async () => on), settle: vi.fn(async () => on), run: vi.fn(async () => on), control: vi.fn(async () => on), card: vi.fn(async () => on),
     observe: () => screen, status: () => ({ online: true, message: null, volume: null, media: null }),
   };
 }
@@ -505,4 +505,108 @@ describe('looking content up', () => {
     h.catalog.findItem.mockImplementation(async (_r, ref) => ({ item: null, presence: ref === 'plex:9' ? 'missing' : 'unreachable' }));
     expect((await h.service.open('winter')).problems).toEqual([{ scene: 'film', trigger: 'play', message: 'This film was not found.' }]);
   });
+});
+
+describe('scenes in several rooms', () => {
+  const both = () => {
+    const raw = file();
+    raw.scenes.push({ id: 'welcome', title: 'Welcome', type: 'ambient', rooms: ['piano', 'hall'], sound: 'hall', look: 'art:opener' });
+    return home({ shows: { winter: { raw } } });
+  };
+
+  it('shows an opening in both rooms, with the sound in one', async () => {
+    const h = both();
+    await h.service.open('winter');
+    const { live } = await h.scene('welcome');
+    expect(live.scenes.at(-1)).toMatchObject({ room: 'hall', rooms: ['piano', 'hall'], roomChoices: ['piano', 'hall'] });
+    await flush();
+    expect(h.gateways.screen.rest.mock.calls[0][1]).toMatchObject({ look: 'art:opener', silent: false });
+    expect(h.gateways.piano.rest.mock.calls[0][1]).toMatchObject({ picture: { ref: 'art:opener' }, silent: true });
+    const { rooms } = await h.service.live();
+    expect([rooms.piano.now.sceneId, rooms.hall.now.sceneId]).toEqual(['welcome', 'welcome']);
+    await h.control('welcome', 'black');
+    await flush();
+    expect(h.gateways.piano.card).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes on when the second room does not answer, and says so', async () => {
+    const h = both();
+    await h.service.open('winter');
+    h.gateways.piano.rest.mockResolvedValueOnce({ ...no, reason: 'The piano tablet is not answering. Is it on?' });
+    expect((await h.scene('welcome')).ok).toBe(true);
+    await flush();
+    expect((await h.service.live()).rooms.piano.message).toMatch('not answering');
+  });
+
+  it('runs a scene in another room on the spot, leaves the first one, and remembers it', async () => {
+    const h = home();
+    await h.service.open('winter');
+    await h.scene('dinner');
+    expect(await h.scene('dinner', { rooms: ['piano'] })).toMatchObject({ ok: true, live: { sceneId: 'dinner' } });
+    await flush();
+    expect(h.gateways.piano.rest).toHaveBeenCalledTimes(1);
+    expect(h.gateways.screen.settle).toHaveBeenCalledTimes(1);
+    expect((await h.make().live()).scenes[2].rooms).toEqual(['piano']);
+    // Opening it afresh is the file again.
+    expect((await h.service.open('winter', { restart: true })).scenes[2].rooms).toEqual(['hall']);
+  });
+
+  it('refuses a room that cannot do it, and keeps the scene where it was', async () => {
+    const h = home();
+    await h.service.open('winter');
+    expect(await h.scene('film', { rooms: ['piano'] })).toMatchObject({ ok: false, code: 'BROKEN' });
+    expect(await h.scene('film', { rooms: ['attic'] })).toMatchObject({ ok: false, code: 'BROKEN' });
+    expect((await h.service.live()).scenes[3].rooms).toEqual(['hall']);
+  });
+});
+
+describe('what lies under a film and a game', () => {
+  it('is on the TV as soon as the film is, and is given to a film that follows another', async () => {
+    const h = home();
+    await h.service.open('winter');
+    await h.scene('film');
+    await h.fire('film', 'play');
+    expect(h.gateways.screen.run.mock.calls[0][2]).toMatchObject({ under: 'art:late' });
+    expect(h.gateways.screen.layUnder).toHaveBeenCalledWith(expect.objectContaining({ id: 'hall' }), 'art:late');
+  });
+
+  it('a game is on by the TV’s word, over when the TV no longer has it, and a silent TV decides nothing', async () => {
+    const raw = file();
+    raw.scenes.push({ id: 'game', title: 'Game', type: 'game', room: 'hall', open: 'party-games/x' });
+    const h = home({ shows: { winter: { raw } } });
+    h.gateways.screen.run.mockResolvedValue({ ok: true, status: 'sent' });
+    await h.service.open('winter');
+    await h.scene('game');
+    await h.fire('game', 'start');
+    const now = async () => (await h.service.live()).rooms.hall.now;
+    h.gateways.screen.app.mockReturnValue(null); // still loading
+    await h.service.watch();
+    expect(await now()).toMatchObject({ kind: 'start', status: 'sent' });
+    h.gateways.screen.app.mockReturnValue({ id: 'party-games' });
+    await h.service.watch();
+    expect(await now()).toMatchObject({ kind: 'start', status: 'on' });
+    h.gateways.screen.app.mockReturnValue(undefined);
+    vi.setSystemTime(Date.now() + 60_000);
+    await h.service.watch();
+    expect((await now()).kind).toBe('start');
+    h.gateways.screen.app.mockReturnValue(null);
+    await h.service.watch();
+    vi.setSystemTime(Date.now() + 7000);
+    await h.service.watch();
+    expect((await now()).kind).toBe('rest');
+  });
+});
+
+it('ends the show: every room it used is left, and nothing is open', async () => {
+  const h = home();
+  await h.service.open('winter');
+  await h.scene('concert');
+  await h.scene('dinner');
+  await flush();
+  expect(await h.service.end()).toMatchObject({ show: null, sceneId: null });
+  await flush();
+  expect([h.gateways.piano.leave.mock.calls.length, h.gateways.screen.leave.mock.calls.length]).toEqual([1, 1]);
+  expect(h.disk.state).toMatchObject({ showId: null, onNow: {} });
+  await h.service.end();
+  expect(h.gateways.screen.leave).toHaveBeenCalledTimes(1);
 });

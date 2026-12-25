@@ -41,7 +41,7 @@ const ACTIVITY_EVENTS = ['keydown', 'pointerdown', 'click'];
  *   props: object        props passed to the widget
  */
 export function ScreenScreensaver({ config }) {
-  const { showOverlay, dismissOverlay, hasOverlay } = useScreenOverlay();
+  const { showOverlay, dismissOverlay, hasOverlay, hasBackdrop } = useScreenOverlay();
   const { reset, currentContent } = useMenuNavigationContext();
 
   // Active content = a non-browse surface on the nav stack (e.g. the readalong
@@ -63,7 +63,8 @@ export function ScreenScreensaver({ config }) {
 
   // Read latest suppression signals without re-running the effect.
   const hasOverlayRef = useRef(hasOverlay);
-  hasOverlayRef.current = hasOverlay;
+  // A picture that stays (a show's background) is what this screen rests on: no screensaver over it.
+  hasOverlayRef.current = hasOverlay || hasBackdrop;
   const contentActiveRef = useRef(contentActive);
   contentActiveRef.current = contentActive;
 

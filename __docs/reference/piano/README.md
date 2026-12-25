@@ -337,13 +337,17 @@ thing at a time on the tablet, through the same receiver as the phone's play, pa
 
 | `params.action` | Other params | On the tablet |
 |---|---|---|
-| `rest` | `title?`, `image?` | The resting card: the picture `image` (a path on this station), else a snowy village with the title |
-| `picture` | `image` | That picture, edge to edge. The resting card stays what the last `rest` made it |
+| `rest` | `title?`, `image?`, `music?` | The resting card: the picture `image` (a path on this station), else a snowy village with the title |
+| `picture` | `image`, `music?` | That picture, edge to edge. The resting card stays what the last `rest` made it |
 | `black` | | A black screen |
+| `end` | | The event is over: the stage closes and the tablet shows its own menu |
 | `up-next` | `userId`, `piece?` | "Up next", the person's picture, name and piece |
 | `applause` | `userId` | "Bravo, (name)!" |
 | `score` | `userId`, `contentId`, `play: 'perform'` | Selects that profile, then opens the score in Perform |
 | `karaoke` | `userId`, `contentId`, `title?`, `askParent?` | Selects that profile, then plays the song in the karaoke player |
+
+`music` is an art preset's `music` block (`queue`, `shuffle?`, `volume?`). It plays from the tablet for as long as that
+card is up, and the phone's play and pause act on it.
 
 The cards and songs are at `<piano>/stage`; a score opens on its own page with `?stage=<id>`. A card
 does not change the selected profile. When a song ends, fails, or is ended by hand, the resting card

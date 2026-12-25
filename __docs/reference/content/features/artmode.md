@@ -118,7 +118,7 @@ screen's `SessionSnapshot`: title, artist, cover, position, playing or paused. D
 the phone and `GET /api/v1/device/playing` show it like anything else that plays. It is
 marked `meta.background: true`, because it has no queue anyone owns: it cannot be moved,
 put back or restored, and it does not hold a screen against a meeting. A scene with
-music answers play, pause, next and previous by what happened; a picture without music
+music answers play, pause, stop, seek, next and previous by what happened; a picture without music
 refuses them with `ART_SCENE_ACTIVE`. Seeking to a time and Stop have no owner here and
 are refused.
 

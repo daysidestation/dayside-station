@@ -1,5 +1,23 @@
 @use "../../../../../__capabilities/gaming/browser/platform/ui/_tokens.scss" as gp;
 
+.gp-host-back {
+  background: var(--gp-stage);
+  padding: calc(0.5rem + env(safe-area-inset-top, 0px)) 1rem 0;
+
+  a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3rem;
+    border-radius: 0.4rem;
+    background: var(--gp-overlay);
+    color: var(--gp-paper);
+    font-family: var(--gp-font-ui);
+    font-weight: 600;
+    text-decoration: none;
+  }
+}
+
 .gp-host {
   min-height: 100vh; // real phone page — vh is correct here, unlike the TV frame
   background: var(--gp-stage);

@@ -75,6 +75,40 @@ describe('ArtMode music on the device session', () => {
     off?.();
   });
 
+  it('seeks and stops the song on request, and Play starts it again', async () => {
+    const session = source(), answers = [];
+    const off = getActionBus().subscribe('media:playback-applied', (answer) => answers.push(answer));
+    render(scene());
+    await waitFor(() => expect(session.getSnapshot().state).toBe('playing'));
+    const audio = screen.getByTestId('artmode-music');
+    const send = (command, value) => act(async () => { getActionBus().emit('media:playback', { command, value, commandId: command }); });
+    await send('seek-abs', 40);
+    expect(audio.currentTime).toBe(40);
+    await send('seek-rel', -15);
+    expect(audio.currentTime).toBe(25);
+    await send('stop');
+    expect([audio.currentTime, session.getSnapshot().state]).toEqual([0, 'paused']);
+    await send('play');
+    expect(session.getSnapshot().state).toBe('playing');
+    expect(answers.map(({ command, ok }) => [command, ok])).toEqual([['seek-abs', true], ['seek-rel', true], ['stop', true], ['play', true]]);
+    off?.();
+  });
+
+  it('under something else it makes no sound, answers nothing and says nothing, and starts again when uncovered', async () => {
+    const session = source(), answered = vi.fn();
+    const off = getActionBus().subscribe('media:playback-applied', answered);
+    const props = { music: { queue: 'carols' } };
+    const view = render(scene({ ...props, covered: true }));
+    await act(async () => { getActionBus().emit('media:playback', { command: 'pause', commandId: 'c1' }); });
+    expect(session.getSnapshot().state).toBe('idle');
+    expect([answered.mock.calls.length, played.mock.calls.length]).toEqual([0, 0]);
+    view.rerender(scene(props));
+    await waitFor(() => expect(session.getSnapshot().state).toBe('playing'));
+    view.rerender(scene({ ...props, covered: true }));
+    await waitFor(() => expect(session.getSnapshot().state).toBe('idle'));
+    off?.();
+  });
+
   it('a picture with no music reports no playback and answers no transport', async () => {
     const answered = vi.fn();
     const off = getActionBus().subscribe('media:playback-applied', answered);

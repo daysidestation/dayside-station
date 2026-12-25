@@ -166,6 +166,18 @@ export function StageProvider({ children }) {
       return refusal; // nothing changed, and whatever was already on its way goes on
     }
     if (pendingRef.current) finish(pendingRef.current, REFUSALS.REPLACED);
+    if (params.action === 'end') {
+      // The show is over: nothing of it stays, and the piano is at its own menu.
+      const now = live.current;
+      setView({ ...REST_VIEW, seq: ++seqRef.current });
+      setTitle(null);
+      setBackdrop(null);
+      setHoldUntil(0);
+      writeShow({ at: 0, title: null, image: null });
+      if (now.onStage || now.scoreId) { clearTheWay('end'); now.navigate(now.basePath, { replace: true }); }
+      logger().info('piano.stage.ended', { commandId: id });
+      return { ok: true };
+    }
     return new Promise((resolve) => {
       const command = { id, params, resolve, at: Date.now(), step: 'check', seq: null, token: null };
       command.timer = setTimeout(() => {
@@ -176,7 +188,7 @@ export function StageProvider({ children }) {
       pendingRef.current = command;
       advance();
     });
-  }, [advance, finish, toRest]);
+  }, [advance, clearTheWay, finish, toRest]);
 
   const mounted = useCallback((token) => {
     const command = pendingRef.current;

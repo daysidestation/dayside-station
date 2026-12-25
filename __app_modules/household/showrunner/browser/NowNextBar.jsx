@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { IconPlayerStopFilled, IconPlayerTrackNextFilled } from '@tabler/icons-react';
+import { IconArrowRight, IconPlayerStopFilled, IconPlayerTrackNextFilled } from '@tabler/icons-react';
 import { useArmedAction } from '@/lib/identity/useArmedAction.js';
 import { ActionButton, Reason, Spinner } from './ActionButton.jsx';
-import { STATE_WORDS, canStop, controlKey, isRunning, triggerState } from './words.js';
+import { STATE_WORDS, canStop, controlKey, isRunning, roomWords, roomsOf, sameRooms, triggerState } from './words.js';
 
 const byId = (items, id) => items.find(item => item.id === id);
 
@@ -36,6 +36,9 @@ function tappedItem(live, taps, roomId) {
   return { sceneId: scene.id, triggerId: item.triggerId ?? null, title, status: sending ? 'sending' : 'failed' };
 }
 
+/** The next scene is somewhere else: people have to get up, so it is said before Start is tapped. */
+const Moves = ({ live, rooms, title }) => <p className="sr-moves"><IconArrowRight size={20} aria-hidden="true" />{title ? `${title} moves` : 'Moves'} to {roomWords(live, rooms)}</p>;
+
 /** Always on screen: what is on, where, its real state and Stop; then what comes next. */
 export function NowNextBar({ show, viewed }) {
   const { live, taps, offline } = show;
@@ -44,7 +47,7 @@ export function NowNextBar({ show, viewed }) {
   const roomIds = Object.keys(live.rooms ?? {});
   const rows = roomIds.map(id => {
     const room = live.rooms[id];
-    const isHere = id === scene?.room;
+    const isHere = Boolean(scene?.rooms.includes(id));
     const tapped = tappedItem(live, taps, id);
     const stopScene = isHere ? scene.id : (canStop(room.now) ? room.now : tapped)?.sceneId;
     const stopTap = taps[controlKey(stopScene, 'rest')];
@@ -61,6 +64,8 @@ export function NowNextBar({ show, viewed }) {
   // Once a look, game or film is up, what comes next is the next scene.
   const next = scene?.type !== 'performers' && isRunning(nextState) ? null : waiting;
   const nextScene = live.scenes[index + 1] ?? null;
+  const nextRooms = nextScene ? roomsOf(live, nextScene) : [];
+  const moves = Boolean(scene) && nextRooms.length > 0 && !sameRooms(nextRooms, roomsOf(live, scene));
   const nextLabel = next && (scene.type === 'game' ? 'Start game' : scene.type === 'feature' ? 'Play' : next.label);
   const who = next && (next.person?.name || next.title);
   const nextWho = nextState?.status === 'idle' ? who : `${nextLabel} ${who ?? ''}`;
@@ -89,10 +94,12 @@ export function NowNextBar({ show, viewed }) {
       })}
       {!rows.length && <div className="sr-now"><div className="sr-now__words"><span className="sr-now__title">Nothing on yet</span></div></div>}
     </div>
+    {next && moves && <Moves live={live} rooms={nextRooms} title={nextScene.title} />}
     {next ? <ActionButton className="sr-next" icon={IconPlayerTrackNextFilled} label={`Next: ${nextLabel}`} state={nextState}
       disabled={offline || Boolean(next.problem)} onPress={() => show.fire(scene.id, next.id)}>
       {nextWho && <span className="sr-next__who">{nextWho}</span>}
     </ActionButton>
-      : <p className="sr-after">{nextScene ? <><span>{scene ? 'Next scene' : 'First scene'}</span> {nextScene.title}</> : <span>This is the last scene</span>}</p>}
+      : <p className="sr-after">{nextScene ? <><span>{scene ? 'Next scene' : 'First scene'}</span> {nextScene.title}{!moves && nextRooms.length > 0 && <span>{roomWords(live, nextRooms)}</span>}</> : <span>This is the last scene</span>}</p>}
+    {!next && moves && <Moves live={live} rooms={nextRooms} />}
   </footer>;
 }

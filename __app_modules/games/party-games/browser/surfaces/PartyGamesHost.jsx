@@ -1,6 +1,6 @@
 import { usePartyActivity } from '../experiences/usePartyActivity.js';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useWebSocketStatus, useWebSocketSubscription } from '@/hooks/useWebSocket.js';
 import { fetchSession, sendRuleCommand } from "../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
 import { printHostPacket, restartSession } from "../app/sessionClient.js";
@@ -15,7 +15,14 @@ const LOAD_FAILED = 'This game could not be opened. It may have ended. Check the
 const COMMAND_FAILED = 'That did not reach the game. Retry to see where the game is now, then try again.';
 const RESTART_FAILED = 'The game could not be restarted. Retry to see where the game is now, then try again.';
 
+/** The way back for a phone that came here from the show it is running: at the top of every state of the page. */
 export default function PartyGamesHost() {
+  const [search] = useSearchParams();
+  const fromShow = search.get('back') === 'show';
+  return <>{fromShow && <nav className="gp-host-back"><Link to="/showrunner">Back to the show</Link></nav>}<HostPage suffix={fromShow ? '?back=show' : ''} /></>;
+}
+
+function HostPage({ suffix }) {
   const { sessionId } = useParams();
   const navigate = useNavigate();
   const inFlight = useRef(false);
@@ -37,8 +44,8 @@ export default function PartyGamesHost() {
     identity.current = { id: replacementId, generation: identity.current.generation + 1, request: 0, revision: -1 };
     inFlight.current = false;
     setSession(null); setError(null); setPending(false); setConfirmRestart(false); setWagerDraft(100); setPrintStatus(null);
-    navigate(`/party-games/host/${encodeURIComponent(replacementId)}`, { replace: true });
-  }, [navigate]);
+    navigate(`/party-games/host/${encodeURIComponent(replacementId)}${suffix}`, { replace: true });
+  }, [navigate, suffix]);
   const accept = useCallback((token, value) => {
     if (identity.current !== token || value.header?.session_id !== token.id) return;
     if (value.replacementSessionId) { follows(token.id, value.replacementSessionId); return; }

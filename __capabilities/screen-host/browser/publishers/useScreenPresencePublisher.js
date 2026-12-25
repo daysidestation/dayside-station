@@ -47,7 +47,7 @@ export function useScreenPresencePublisher({ deviceId, active, playing = false, 
     if (!active) return () => { logger().info('unmounted', { deviceId }); };
     const timer = setInterval(send, HEARTBEAT_MS);
     return () => { clearInterval(timer); logger().info('unmounted', { deviceId }); };
-  }, [deviceId, active, playing, scene?.kind, scene?.ref, scene?.paused, scene?.ready, scene?.visitId]);
+  }, [deviceId, active, playing, scene?.kind, scene?.ref, scene?.paused, scene?.ready, scene?.visitId, scene?.app?.id, scene?.app?.sessionId]);
 }
 
 export default useScreenPresencePublisher;

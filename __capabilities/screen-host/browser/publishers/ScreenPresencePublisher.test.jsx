@@ -42,6 +42,20 @@ describe('ScreenPresencePublisher', () => {
   });
 });
 
+it('names the app that is open and the game session its host joins', async () => {
+  const { registerActivity } = await import('../../../../frontend/src/lib/deviceActivity/useDeviceActivity.js');
+  setup('tv');
+  act(() => { navApi.push({ type: 'app', props: {} }); });
+  let app, game;
+  act(() => { app = registerActivity({ schema: 'app.running', foreground: true, label: 'party-games', payload: { appId: 'party-games' } }); });
+  expect(lastMsg().scene).toEqual({ kind: 'other', ready: true, app: { id: 'party-games' } });
+  act(() => { game = registerActivity({ id: 'g1', schema: 'game.session', label: 'Jeopardy', focused: true, payload: { gameId: 'jeopardy', title: 'Jeopardy', phase: 'board' },
+    contexts: [{ schema: 'sharedSession', version: 1, payload: { activityId: 'g1', sessionId: 's1', role: 'host' } }] }); });
+  expect(lastMsg().scene.app).toEqual({ id: 'party-games', sessionId: 's1', title: 'Jeopardy' });
+  act(() => { game.dispose(); app.dispose(); });
+  expect(lastMsg().scene).toEqual({ kind: 'other', ready: true });
+});
+
 it('publishes a paused art scene even outside navigation', async () => {
   const {ScreenSceneProvider} = await import('../providers/ScreenSceneContext.jsx');
   const {useScreenScene} = await import('../providers/useScreenScene.js');

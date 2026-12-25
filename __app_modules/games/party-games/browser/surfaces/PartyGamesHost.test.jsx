@@ -341,3 +341,19 @@ it('ignores an old refresh error after a newer command revision succeeds', async
   await act(async () => old.reject(new Error('old offline')));
   expect(screen.queryByText('Controller unavailable')).toBeNull();
 });
+
+it('gives a phone that came from the show a way back, whatever state the page is in, and after a restart', async () => {
+  fetchSession.mockRejectedValueOnce(new Error('gone'));
+  const at = (path) => render(<MemoryRouter initialEntries={[path]}><Routes>
+    <Route path='/party-games/host/:sessionId' element={<PartyGamesHost />} /><Route path='/showrunner' element={<p>The show</p>} /></Routes></MemoryRouter>);
+  at('/party-games/host/game:one?back=show');
+  expect(await screen.findByText('Controller unavailable')).toBeTruthy();
+  fetchSession.mockImplementation(async (id) => (id === 'game:one' ? { header: { session_id: 'game:one' }, replacementSessionId: 'game:two' } : new Promise(() => {})));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(fetchSession).toHaveBeenLastCalledWith('game:two'));
+  fireEvent.click(screen.getByRole('link', { name: 'Back to the show' }));
+  expect(screen.getByText('The show')).toBeTruthy();
+  cleanup();
+  at('/party-games/host/game:three');
+  expect(screen.queryByRole('link', { name: 'Back to the show' })).toBeNull();
+});
