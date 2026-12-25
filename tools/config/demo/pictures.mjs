@@ -1,11 +1,13 @@
 /**
  * The small pictures the demo's screens ask for by name: icons for the
- * fitness menu, a square picture for each menu tile, and the wood frame, brass
+ * fitness menu, a square picture for each menu tile (a film shows its own scene), and the wood frame, brass
  * plate and screw around the artwork. All but the icons are drawn here, each only once.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { createCanvas as createPaper } from '@napi-rs/canvas';
 import { contentFiles, readContent } from './content.mjs';
+import { filmPicture } from './filmScenes.mjs';
 import { makeRandom } from './random.mjs';
 import { writeWhole } from './wholeFile.mjs';
 
@@ -102,6 +104,16 @@ function tracePath(pen, d) {
       command = command === 'M' ? 'L' : 'l';
     } else pen.lineTo(x, y);
   }
+}
+
+/** A film's own picture, cut to the square of a tile. `from` says how far from the left, 0 to 1. */
+function drawFilmTile({ film, from }) {
+  const size = 480;
+  const [width, height] = [Math.round((size * 16) / 9), size];
+  const frame = filmPicture(film, { width, height, seconds: 330 })(60);
+  const canvas = createPaper(size, size);
+  canvas.getContext('2d').drawImage(frame, Math.round((width - size) * from), 0, size, size, 0, 0, size, size);
+  return canvas.toBuffer('image/jpeg', 88);
 }
 
 function drawTile({ createCanvas }, { picture, color }) {
@@ -237,7 +249,7 @@ function drawRivet({ createCanvas }) {
 export async function makePictures({ mediaDir, dryRun = false }) {
   const pictures = {
     ...Object.fromEntries(ICONS.map((file) => [`icons/${path.basename(file)}`, () => fs.readFileSync(file, 'utf8')])),
-    ...Object.fromEntries(Object.entries(TILES).map(([uid, tile]) => [`lists/${uid}.jpg`, (canvas) => drawTile(canvas, tile)])),
+    ...Object.fromEntries(Object.entries(TILES).map(([uid, tile]) => [`lists/${uid}.jpg`, (canvas) => (tile.film ? drawFilmTile(tile) : drawTile(canvas, tile))])),
     'ui/artmode/frame.png': drawFrame, 'ui/artmode/brass.jpg': drawBrass, 'ui/artmode/rivet.png': drawRivet,
   };
   const names = Object.keys(pictures);

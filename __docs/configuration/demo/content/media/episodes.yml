@@ -1,6 +1,7 @@
 # A slow show in three parts, for a TV. Every household is partway through it: the first part is
 # finished, the second is half seen and the third is new. habits.yml says who watched what.
-# picture: which drawing it is: spring, summer or autumn.
+# picture: which drawing it is (tools/config/demo/filmScenes.mjs): spring, summer or autumn. All
+#   three show the same valley.
 
 - title: Spring
   file: video/slow-seasons/01 Spring.mp4

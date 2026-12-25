@@ -209,7 +209,7 @@ export async function seedMedia({ dataDir, mediaDir, today, now, seed, timeZone,
   const clipCounts = {};
   const made = {};
   for (const [group, films] of Object.entries(CLIPS)) {
-    const clips = makeFilms({ films, mediaDir, ffmpeg, dryRun });
+    const clips = await makeFilms({ films, mediaDir, ffmpeg, dryRun });
     made[group] = clips.skipped === 0;
     Object.assign(clipCounts, { [group]: clips.made, [`${group}Skipped`]: clips.skipped });
   }
