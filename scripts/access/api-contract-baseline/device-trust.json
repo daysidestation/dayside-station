@@ -24,7 +24,8 @@
       {"surfaceId":"http.device-trust","channel":"http","operation":"POST /api/v1/device-trust/devices/:deviceId/challenges","variant":"","operationId":"device.trust.challenges.issue.post"},
       {"surfaceId":"http.device-trust","channel":"http","operation":"POST /api/v1/device-trust/devices/:deviceId/keys","variant":"","operationId":"device.trust.keys.enroll.post"},
       {"surfaceId":"http.device-trust","channel":"http","operation":"POST /api/v1/device-trust/devices/:deviceId/keys/:keyId/confirm","variant":"","operationId":"device.trust.keys.confirm.post"},
-      {"surfaceId":"http.device-trust","channel":"http","operation":"POST /api/v1/device-trust/devices/:deviceId/keys/:keyId/revoke","variant":"","operationId":"device.trust.keys.revoke.post"}
+      {"surfaceId":"http.device-trust","channel":"http","operation":"POST /api/v1/device-trust/devices/:deviceId/keys/:keyId/revoke","variant":"","operationId":"device.trust.keys.revoke.post"},
+      {"surfaceId":"http.device-trust","channel":"http","operation":"PUT /api/v1/device-trust/devices/:deviceId/lost","variant":"","operationId":"device.trust.device-lost.put"}
     ],
     "sensitive": true,
     "effects": ["read","write","execute"],
