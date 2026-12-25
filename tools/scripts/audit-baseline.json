@@ -46,5 +46,6 @@
   "domains-tojson": 0,
   "domains-fromjson": 0,
   "no-storage-paths": 0,
-  "domains-no-upward-domain-imports": 0
+  "domains-no-upward-domain-imports": 0,
+  "inner-layers-vendor-neutral": 445
 }
