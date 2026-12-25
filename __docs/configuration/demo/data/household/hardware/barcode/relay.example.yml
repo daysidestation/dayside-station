@@ -1,5 +1,6 @@
 # Barcode scanners that pass each scan to the server, and whose food log a
 # scanned food goes into. The demo household has only the parents' phones.
+# scale_id: the scale whose weight the cards on the fridge sheet belong to.
 #
 # A Wi-Fi scanner board is listed by the id it reports, for example:
 #
@@ -8,5 +9,5 @@
 #       label: Pantry scanner
 #       route: nutribot      # content (play, queue, open) or nutribot (food barcodes)
 relays:
-  phone-scanner-1: { nutribot: { user_id: olive } }
+  phone-scanner-1: { nutribot: { user_id: olive }, scale_id: kitchen-scale }
   phone-scanner-2: { nutribot: { user_id: popeye } }

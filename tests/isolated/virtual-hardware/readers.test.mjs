@@ -11,6 +11,8 @@ import { ContentDispatcher } from '../../../__capabilities/device-dispatch/serve
 import { createLearnerActions } from '../../../__capabilities/device-dispatch/server/application/learnerActions.mjs';
 import { createTriggerApiRouter } from '../../../__capabilities/device-dispatch/server/composition/triggerApi.mjs';
 import { FitnessIdentityChannel } from '../../../__app_modules/wellness/fitness/server/adapters/eventbus/FitnessIdentityChannel.mjs';
+import { normalizeScaleNutribotConfig } from '../../../__app_modules/wellness/health/server/scale-config.mjs';
+import { ApplyScanToComposition } from '../../../__app_modules/wellness/health/server/application/nutrition/usecases/ApplyScanToComposition.mjs';
 import { createIdentityRelay } from '../../../__app_modules/wellness/fitness/server/application/identityRelay.mjs';
 import { EmergencyLockdownService } from '../../../__app_modules/wellness/fitness/server/application/services/EmergencyLockdownService.mjs';
 import { configFor, demoFile, demoSettings, quiet, virtualHouse } from './virtualHouse.mjs';
@@ -22,7 +24,7 @@ let house; let trigger; let calls; let relays; let identity;
 
 beforeEach(async () => {
   errors.length = 0;
-  calls = { food: [], tv: [], cards: [], school: [], people: [] };
+  calls = { food: [], scale: [], tv: [], cards: [], school: [], people: [] };
   const learnerActions = createLearnerActions({ logger: quiet });
   learnerActions.register('print-agenda', async ({ learnerId, location }) => { calls.cards.push({ learnerId, location }); return { status: 'agenda_printed' }; });
   const wakeAndLoadService = { execute: async (device, query) => { calls.tv.push([device, query]); return { ok: true }; } };
@@ -38,10 +40,14 @@ beforeEach(async () => {
   house = await virtualHouse({ cards: () => ({ readers, ...trigger.triggerConfig.nfc }) });
   const { eventBus } = house;
   const relay = demoFile('data/household/hardware/barcode/relay.example.yml');
+  const scale = Object.fromEntries(['setDensity', 'setContainer', 'endPlacement', 'clear', 'undo', 'commitNowFor'].map((name) => [name, (...said) => { calls.scale.push([name, ...said]); return true; }]));
+  const applyScanToComposition = new ApplyScanToComposition({
+    store: { ...scale, read: () => 'what was weighed' }, config: normalizeScaleNutribotConfig(house.settings.scales, { logger: quiet }), logger: quiet,
+  });
   const dispatch = createScanDispatch({
     schoolLifecycle: { handlesCode: (code) => code.startsWith('sch:'), handleScan: async (scan) => calls.school.push(scan) },
     schoolCalcResultImporter: null, triggerDispatchService: trigger.triggerDispatchService,
-    relayInstances: relay.relays, relayConfig: relay, applyScanToComposition: null, getObservationService: () => null,
+    relayInstances: relay.relays, relayConfig: relay, applyScanToComposition, getObservationService: () => scale,
     getLogFoodFromUPC: () => ({ execute: async ({ userId, upc }) => calls.food.push({ userId, upc }) }),
     nutribotIdentity: { defaultUserId: () => null, conversationIdFor: () => null }, screenNames: ['living-room'], urlRules: [], logger: quiet, barcodeLogger: quiet,
   });
@@ -82,8 +88,15 @@ describe('a barcode scanner', () => {
 
   it('offers only foods the demo knows, by name and code', () => {
     const foods = demoFile('content/health/foods.yml');
-    const labels = demoSettings()['virtual-devices'].labels.filter(({ reads }) => reads === 'food');
+    const labels = demoSettings()['virtual-devices'].labels.filter(({ reads, code }) => reads === 'food' && /^\d+$/.test(code));
     expect(labels.map(({ name, code }) => [name, code])).toEqual(Object.entries(foods).filter(([, { barcode }]) => barcode).map(([name, { barcode }]) => [name, barcode]));
+  });
+
+  it('says with the cards on the fridge what is on the kitchen scale', async () => {
+    for (const code of ['dl:190', 'rs:done']) { run('scanner-phone-scanner-1', 'food', { code }); await settle(); }
+    expect(calls.scale).toEqual([['setDensity', 'kitchen-scale', 5], ['endPlacement', 'kitchen-scale'], ['commitNowFor', 'kitchen-scale', 'what was weighed']]);
+    expect(Object.keys(house.settings.scales.scales)).toContain('kitchen-scale');
+    expect(calls.food).toEqual([]);
   });
 
   it('plays each media label on the TV', async () => {
