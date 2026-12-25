@@ -140,6 +140,13 @@ public final class ScreenSnapshot {
     /** The show and season of the current item ({@code currentItem.showId} / {@code seasonId}); NONE when not said. */
     public ShowContext context = ShowContext.NONE;
 
+    /**
+     * A picture's own music, the song playing first ({@code meta.sound.upcoming}): the queue does not list it, and the
+     * screen steps through it itself. The web's rule is hasOtherSongs (shared/contracts/media/soundMove.mjs). A player
+     * on the screen has its queue, and then this is empty. Each has the id its song has as the current item.
+     */
+    public List<Entry> songs = Collections.emptyList();
+
     /** The snapshot named its state (a missing one reads as "idle" in {@link #state}). */
     public boolean stateGiven;
     /** The snapshot said where playback is ({@code position} a number). */
@@ -249,16 +256,7 @@ public final class ScreenSnapshot {
         // A screen may play an item that is not in its queue (a brief, a direct load).
         if (currentIndex < 0 && currentItem != null) {
             String id = currentItem.optString("queueItemId", "");
-            Entry made = new Entry(id.isEmpty() ? "current:" + currentItem.optString("contentId", "") : id,
-                    currentItem.optString("contentId", ""), title(currentItem, null),
-                    currentItem.optString("thumbnail", ""), seconds(currentItem.opt("duration"), -1),
-                    first(currentItem, null, "format"), first(currentItem, null, "channel"), first(currentItem, null, "provider"));
-            made.share(ShareRef.parse(currentItem.optJSONObject("share")));
-            made.series = seriesOf(currentItem);
-            made.artist = first(currentItem, null, "artist");
-            made.album = first(currentItem, null, "album");
-            made.media = MediaFacts.of(currentItem.optJSONObject("media"));
-            entries.add(0, made);
+            entries.add(0, id.isEmpty() ? playingNow(currentItem) : outsideQueue(id, currentItem));
             currentIndex = 0;
         }
 
@@ -283,12 +281,36 @@ public final class ScreenSnapshot {
         parsed.fullscreen = full instanceof Boolean ? ((Boolean) full ? 1 : 0) : -1;
         parsed.context = ShowContext.of(cur);
         JSONObject meta = snap.optJSONObject("meta");
+        JSONObject sound = meta == null || meta.optJSONObject("playbackOwner") != null ? null : meta.optJSONObject("sound");
+        JSONArray upcoming = sound == null ? null : sound.optJSONArray("upcoming");
+        List<Entry> songs = new ArrayList<>();
+        for (int i = 0; upcoming != null && i < upcoming.length(); i++) {
+            JSONObject song = upcoming.optJSONObject(i);
+            if (song == null || song.optString("contentId", "").isEmpty()) continue;
+            songs.add(playingNow(song));
+        }
+        parsed.songs = Collections.unmodifiableList(songs);
         parsed.updatedAt = meta == null ? "" : meta.optString("updatedAt", "");
         parsed.stateGiven = !snap.optString("state", "").isEmpty();
         // An older hub sends a null position: no bar then, never one at 0 (DeviceTileModel).
         parsed.positionGiven = snap.opt("position") instanceof Number;
         parsed.rate = rate > 0 && !Double.isNaN(rate) && !Double.isInfinite(rate) ? (float) rate : -1f;
         return parsed;
+    }
+
+    /** An item that plays with no queue entry of its own, known by its content. */
+    private static Entry playingNow(JSONObject item) { return outsideQueue("current:" + item.optString("contentId", ""), item); }
+
+    private static Entry outsideQueue(String id, JSONObject item) {
+        Entry made = new Entry(id, item.optString("contentId", ""), title(item, null),
+                item.optString("thumbnail", ""), seconds(item.opt("duration"), -1),
+                first(item, null, "format"), first(item, null, "channel"), first(item, null, "provider"));
+        made.share(ShareRef.parse(item.optJSONObject("share")));
+        made.series = seriesOf(item);
+        made.artist = first(item, null, "artist");
+        made.album = first(item, null, "album");
+        made.media = MediaFacts.of(item.optJSONObject("media"));
+        return made;
     }
 
     /** {@code config.locked} as a set of words; absent or not a list of strings: empty. */

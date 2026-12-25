@@ -913,6 +913,13 @@ final class ScreenRemote {
             // The row playing keeps its relations: a screen may say them there and not on its current item.
             media(items.optJSONObject(i), i != playing);
         }
+        // A picture's own music: the songs Now playing goes through with Next (ScreenSnapshot.songs).
+        JSONObject meta = snapshot.optJSONObject("meta"), sound = meta == null ? null : meta.optJSONObject("sound");
+        JSONArray songs = sound == null ? null : sound.optJSONArray("upcoming");
+        for (int i = 0; songs != null && i < songs.length(); i++) {
+            absolute(songs.optJSONObject(i));
+            media(songs.optJSONObject(i), true);
+        }
         return snapshot;
     }
 

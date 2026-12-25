@@ -158,6 +158,12 @@ final class DeviceSurface {
         }
     }
 
+    /**
+     * Whether Move to… offers a target: not one that said what it takes and left out starting something (the piano
+     * tablet plays only what is started on it). One that said nothing is offered, and home answers for it.
+     */
+    static boolean takesMove(Capabilities caps) { return caps == null || caps.has("load", "play-now"); }
+
     /** Which keys of the D-pad face are drawn: the four arrows, OK, Back, Home. */
     static final class PadKeys {
         final boolean arrows, ok, back, home;

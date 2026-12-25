@@ -44,11 +44,11 @@ to the service's machine over a private channel and delete the copy.
 | `garage-sensors` | `/etc/dayside/garage-sensors.key`, or the file named by `GARAGE_SENSORS_KEY_FILE` | Yes |
 | `content-filter-worker` | The `DAYSIDE_SERVICE_KEY` environment variable, for example from a systemd `EnvironmentFile` only its user can read | No |
 | `home-assistant` | `secrets.yaml`, as `Bearer <key>`, used for the `Authorization` header of each `rest_command` that calls the station | No |
-| `eink-panels` | Built into each panel's firmware from the file named by `DAYSIDE_EINK_KEY_FILE` when it is flashed | No |
+| `eink-panels` | Stored on each panel by its [USB install](../../../__platforms/esp32/README.md#build-and-install), from `~/.config/dayside/keys/eink-panels.key` on the computer that installs it | No |
 | `house-upkeep` | `/etc/dayside-gate/house-upkeep.key` on the server, readable by the user the checks run as, or the file named by `HOUSE_UPKEEP_KEY_FILE` | Yes |
 
-A panel reads its key from its own firmware and calls over plain HTTP on the home network, so someone on that network
-could learn it. It opens only the panels' pictures. After `replace`, flash each panel within the five minutes, or it
+A panel reads its key from its own storage and calls over plain HTTP on the home network, so someone on that network
+could learn it. It opens only the panels' pictures. After `replace`, install each panel over USB again within the five minutes, or it
 shows its last picture until you do.
 
 An approval still needs the token from its own notification. A `rest_command` whose address is

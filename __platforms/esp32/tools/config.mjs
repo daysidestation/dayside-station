@@ -27,7 +27,7 @@ export function header(project, manifest) {
   const id = manifest.target.id
   if (!/^[\w.-]+$/.test(id)) throw Error('Invalid device id')
   const input = {
-    provisioning: { wifi_ssid: secret, wifi_password: secret },
+    provisioning: { wifi_ssid: secret, wifi_password: secret, ota_password: secret },
     backend: { host: secret, port: 3111 },
     device: { id },
     ota,
@@ -56,7 +56,12 @@ export function header(project, manifest) {
       writeFileSync(join(stage, path), readFileSync(join(root, checkedEntry(root, path))))
     }
     writeFileSync(join(cwd, 'public.yml'), JSON.stringify(input))
-    execFileSync(process.execPath, ['tools/gen-config.mjs', 'public.yml'], { cwd, env: {}, stdio: 'pipe' })
+    writeFileSync(join(cwd, 'service.key'), 'dlsc1~' + secret)
+    execFileSync(process.execPath, ['tools/gen-config.mjs', 'public.yml'], {
+      cwd,
+      env: { DAYSIDE_EINK_KEY_FILE: 'service.key' },
+      stdio: 'pipe',
+    })
     let source = readFileSync(join(cwd, 'include/config.h'), 'utf8')
     const reads = []
     for (const key of [
@@ -81,6 +86,12 @@ export function header(project, manifest) {
         return 'static char ' + key + '[128];'
       })
     }
+    // A service key is optional: a household without sign-in rules has none to store.
+    const optional = []
+    source = source.replace(/^#define +DS_KEY +.*$/m, () => {
+      optional.push('read("DS_KEY", DS_KEY, sizeof(DS_KEY));')
+      return 'static char DS_KEY[128];'
+    })
     if (!reads.some((r) => r.includes('WIFI_PASSWORD'))) throw Error('Missing network provisioning')
     if (source.includes('static char API_TOKEN')) reads.push('strlen(API_TOKEN) >= 32')
     if (source.includes('CODE_0[]')) {
@@ -102,6 +113,7 @@ static bool provisioned() {
   auto read = [&](const char* key, char* dest, size_t size) {
     return store.getString(key, dest, size) > 0 && dest[0] != 0;
   };
+  ${optional.join('\n  ')}
   bool ok = ${reads.join(' &&\n    ')};
   store.end();
   return ok;

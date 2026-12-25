@@ -169,6 +169,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
             return;
         }
         generation++;
+        askedSong = null;
         this.device = device;
         this.name = name == null || name.isEmpty() ? String.valueOf(device) : name;
         boolean seeded = seed != null && !seed.failed();
@@ -304,6 +305,12 @@ final class ScreenPlayer extends SimpleBasePlayer {
 
     /** The entries as the queue should read now: in the order a pending edit asked for (a moved row in its new place, a removed one gone), else the screen's. */
     private java.util.List<ScreenSnapshot.Entry> shownEntries() {
+        if (askedSong != null) {
+            // Next on a picture's own music: the song asked for stands in for the one the screen still reports.
+            boolean waiting = itemIntent.isOpen() && itemIntent.intent().equals(PlayerIntents.pack(askedSong.queueItemId, askedSong.title));
+            if (waiting && !snap.songs.isEmpty()) return java.util.Collections.singletonList(askedSong);
+            if (!waiting) askedSong = null;
+        }
         String actual = queueOrder(snap);
         String shown = queueIntent.shown(actual);
         if (shown.equals(actual)) return snap.entries;
@@ -379,6 +386,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
 
     /** The context last published with the line. */
     private String shownContext = "";
+    private boolean shownNextSong;
 
     /** The locked list last published with the line: a change is published even when the line is the same. */
     private String shownLocked;
@@ -391,13 +399,14 @@ final class ScreenPlayer extends SimpleBasePlayer {
                 : !intentLine().isEmpty() ? intentLine()
                 : !commandLine.isEmpty() && SystemClock.elapsedRealtime() - commandLineAt < COMMAND_LINE_MS
                 ? commandLine : snap.statusLine(name, startedHere(), place);
-        boolean offer = playAnywayOffered();
+        boolean offer = playAnywayOffered(), nextSong = nextSongOffered();
         String locked = lockedWords(), reach = reach().name(), context = contextWords(), rate = rateWords(), display = displayWords();
         // The reach rides with the line (Now playing's header reads it): a ready screen's line is the same
         // before and after its first answer, so a change of reach alone is published too. So does the item's
         // show and season (View season / View show), which change with the item and not the line.
         if (line.equals(shownLine) && locked.equals(shownLocked) && reach.equals(shownReach) && context.equals(shownContext)
-                && rate.equals(shownRate) && display.equals(shownDisplay) && offer == shownOffer) return;
+                && rate.equals(shownRate) && display.equals(shownDisplay) && offer == shownOffer && nextSong == shownNextSong) return;
+        shownNextSong = nextSong;
         shownRate = rate;
         shownDisplay = display;
         shownOffer = offer;
@@ -456,6 +465,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
                 .setTitle(e.title).setArtist(by).setDisplayTitle(e.title);
         if (!e.album.isEmpty()) meta.setAlbumTitle(e.album);
         java.util.Map<String, Object> said = itemExtras(e);
+        if (e == askedSong) said.put(NodeItems.EXTRA_COMING_SONG, true);
         if (!said.isEmpty()) {
             android.os.Bundle extras = new android.os.Bundle();
             for (java.util.Map.Entry<String, Object> x : said.entrySet()) {
@@ -467,7 +477,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
             }
             meta.setExtras(extras);
         }
-        meta.setStation(stamp(e));
+        meta.setStation(onScreen(device, stamp(e)));
         String art = ScreenShareHint.art(e);
         if (art.startsWith("https://")) meta.setArtworkUri(Uri.parse(art));
         MediaItem media = new MediaItem.Builder().setMediaId(e.mediaId()).setMediaMetadata(meta.build()).build();
@@ -533,6 +543,20 @@ final class ScreenPlayer extends SimpleBasePlayer {
         return upgrade == null ? said : upgrade + " " + said;
     }
 
+    /**
+     * The stamp with the screen the item was read from in front. Two screens can hold the same item (a Move's source
+     * and its target), and a controller sees the last screen's item until this one's is read. Pure.
+     */
+    static String onScreen(String device, String stamp) {
+        return "on:" + device + (stamp == null ? "" : " " + stamp);
+    }
+
+    /** Whether an item's stamp ({@link #onScreen}) says it was read from this screen. Pure. */
+    static boolean isOn(CharSequence station, String device) {
+        String on = "on:" + device, s = station == null ? "" : station.toString();
+        return s.equals(on) || s.startsWith(on + " ");
+    }
+
     /** A share's upgrade as a compared metadata value: null with none, else its whole percent (or "?" when unknown). Pure. */
     static String upgradeStamp(ShareRef share) {
         if (share == null || !share.upgrade) return null;
@@ -591,6 +615,44 @@ final class ScreenPlayer extends SimpleBasePlayer {
         java.util.Set<Integer> kept = new java.util.LinkedHashSet<>();
         for (int command : c) if (advertised(command, caps, hasPrevious, playing)) kept.add(command);
         return kept;
+    }
+
+    /**
+     * Next for a picture's own music (ScreenSnapshot.songs): its songs are not in the queue, and Media3 drops a
+     * Next with no next item, so it is never one of {@link #commandsFor}'s; Now playing and the mini player send it
+     * with {@link #nextSong}. False when the queue has its own Next.
+     */
+    static boolean offersNextSong(ScreenSnapshot snap, boolean sendable, DeviceSurface.Capabilities caps) {
+        return sendable && snap.online() && !snap.entries.isEmpty() && snap.songs.size() > 1
+                && !TransportRow.hasNext(snap.current, snap.entries.size(), snap.repeat)
+                && (caps == null || caps.has("transport", "skipNext"));
+    }
+
+    boolean nextSongOffered() { return offersNextSong(snap, device != null && misses == 0 && !unconfirmed, capabilities()); }
+
+    /** The song asked for with Next, shown at once as a queue's next item is, until the screen reports it. */
+    private ScreenSnapshot.Entry askedSong;
+
+    void nextSong() {
+        if (!nextSongOffered()) return;
+        ScreenSnapshot.Entry shown = itemIntent.isOpen() && askedSong != null ? askedSong : snap.currentEntry();
+        ScreenSnapshot.Entry next = songAfter(snap.songs, shown);
+        if (next != null) {
+            askedSong = next;
+            itemIntent.ask(PlayerIntents.pack(next.queueItemId, next.title));
+            pendingSeek.begin(0, SystemClock.elapsedRealtime());
+            tickIntents();
+        }
+        send(ScreenCommands.nextSong(device), null);
+        // Not a Media3 command, so nothing redraws by itself.
+        invalidateState();
+        publishStatus();
+    }
+
+    /** The song after {@code shown}, so a second press goes on from the first; null past the songs the screen named. Pure. */
+    static ScreenSnapshot.Entry songAfter(java.util.List<ScreenSnapshot.Entry> songs, ScreenSnapshot.Entry shown) {
+        for (int i = 0; shown != null && i + 1 < songs.size(); i++) if (songs.get(i).contentId.equals(shown.contentId)) return songs.get(i + 1);
+        return null;
     }
 
     /** Whether the target advertised the word this Media3 command sends; commands that send nothing are always kept. */
