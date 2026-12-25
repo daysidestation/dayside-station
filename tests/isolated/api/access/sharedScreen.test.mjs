@@ -21,6 +21,7 @@ const routes = ['GET /home/weather', 'GET /auth/context', 'GET /home/events', 'P
   'POST /device/:deviceId/session/item-action/:operationId/:action', 'POST /system/boot-error', 'POST /system/reload',
   'GET /shutdown/status', 'GET /proxy/media{/*splat}', 'GET /device/config', 'GET /home/calendar', 'GET /static/img/*splat',
   'GET /piano/users/:userId/progress', 'PUT /piano/users/:userId/preferences', 'PUT /piano/users/:userId/program-assignments',
+  'GET /gaming/environments/party-games/profile', 'POST /gaming/sessions', 'GET /gaming/sessions/:sessionId', 'GET /gaming/media/*splat', 'POST /gaming/diagnostics/sessions',
   'GET /emulator/library', 'GET /emulator/saves/:system/:gameId', 'PUT /emulator/checkpoint/:system/:gameId', 'POST /emulator/effects/:effectId',
   'POST /emulator/bt/pair', 'POST /arcade-game-sessions/observations', 'GET /arcade-bluetooth/:deviceId', 'POST /arcade-game-sessions/grants',
   'GET /school/report', 'POST /school/self-service/act', 'GET /school/teacher/today', 'PUT /school/calendar', 'GET /economy/users/:userId/wallet'];
@@ -224,6 +225,21 @@ it('plays console games, for people of this household and as itself', async () =
   await call('post', '/arcade-game-sessions/grants', own).expect(403);
 });
 
+it('hosts a party game only where people may use it', async () => {
+  const same = { 'Sec-Fetch-Site': 'same-origin' };
+  current = { ...current, grants: [grant('room.view', 'party-games')] };
+  await call('get', '/gaming/media/pack/bell.mp3').expect(200);
+  await call('get', '/gaming/environments/party-games/profile').expect(200);
+  await call('get', '/gaming/sessions/s1', same).expect(403);
+  await call('post', '/gaming/sessions', own).expect(403);
+  current = { ...current, grants: [grant('room.view', 'party-games'), grant('activity.record', 'party-games')] };
+  await call('get', '/gaming/environments/party-games/profile', same).expect(200);
+  await call('get', '/gaming/sessions/s1', same).expect(200);
+  await call('get', '/gaming/sessions/s1').expect(403);
+  await call('post', '/gaming/sessions', own).expect(200);
+  await call('post', '/gaming/diagnostics/sessions', own).expect(403);
+});
+
 it('files a play for a named person only from a screen that may act at the piano', async () => {
   // A play that names somebody can finish their piano lesson, and that pays.
   const media = [grant('room.view', 'media'), grant('activity.record', 'media')];
@@ -250,7 +266,7 @@ it('refuses a deny grant and a caller with a second identity', async () => {
 });
 
 it('lists only operations that have a permission, and none that are personal or administrative', () => {
-  expect(SHARED_SCREEN_AREAS).toEqual(['media', 'home', 'fitness', 'piano', 'school', 'emulator']);
+  expect(SHARED_SCREEN_AREAS).toEqual(['media', 'home', 'fitness', 'piano', 'school', 'emulator', 'party-games']);
   for (const { method, operation } of sharedScreenOperations()) {
     const policy = policyForHttp(method, operation.split(' ')[1]);
     expect(policy, operation).toBeTruthy();

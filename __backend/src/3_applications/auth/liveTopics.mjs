@@ -76,7 +76,7 @@ export const LIVE_TOPICS = Object.freeze({
   'bt.remote.key': family('fitness'),
 
   // Games, piano and school
-  gaming: family(['media', 'fitness']),
+  gaming: family(['media', 'fitness', 'party-games']),
   midi: family(['piano', 'media']),
   'piano.speaker': family('piano'),
   'chess-live': family('piano'),

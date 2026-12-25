@@ -9,6 +9,8 @@ const HOST_ROLES = new Set(['sysadmin', 'parent', 'gaming-host']);
 export function authenticatedGamingViewer(req) {
   const roles = new Set([...(req.roles || []), ...(req.user?.roles || [])].map(String));
   const participantId = req.user?.sub ? String(req.user.sub) : null;
+  // A paired screen that may host. It reached this route by the reviewed list alone.
+  if (!req.user && req.screen?.shared === true) return { role: 'host', participant_id: null };
   if ([...roles].some((role) => HOST_ROLES.has(role))) {
     return { role: 'host', participant_id: participantId };
   }
