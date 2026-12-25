@@ -156,7 +156,7 @@ The guest takes someone else's heart rate strap. The sidebar menu reassigns the 
 The guest wears a BLE-broadcasting HR monitor (most commonly Apple Watch in Workout mode). The backend BLE scanner discovers it and matches it to a pre-registered friend/family user ID.
 
 ```
-1. Guest's user ID must be pre-registered as a BLE HR user (env BLE_HR_USERS + fitness.yml entry)
+1. Guest's user ID must be pre-registered as a BLE HR user (`ble_users` and a device entry in the fitness config)
 2. Guest starts a Workout on their watch (Apple Watch only broadcasts HR during workouts)
 3. BLEManager scan finds an unmatched device advertising HR Service 0x180D
 4. Address-only matching:
@@ -170,7 +170,7 @@ The guest wears a BLE-broadcasting HR monitor (most commonly Apple Watch in Work
 
 **This flow is the subject of [`ble-heart-rate.md`](./ble-heart-rate.md)** — see it for:
 - GATT 0x2A37 packet format
-- `BLE_HR_USERS` env var and fitness.yml `ble_users:` block
+- The fitness config's `ble_users:` block
 - Scan-based discovery (no pairing, handles MAC rotation)
 - Limitations: Apple Watch requires active Workout; multi-unknown-device matching is a known gap
 
@@ -360,7 +360,7 @@ Roster union is part of the grouping key ([`race-session-grouping.md`](./race-se
 | Health dashboard / lifelog | Per-registered-user only; guests never appear |
 | Cross-session coin totals | Coins are session-scoped series; no lifespan aggregation for anyone, guests included |
 | `deviceAssignments` ledger | Reset every session; each session starts with clean assignments |
-| BLE matchings | Reset between scans; next session re-matches from current `BLE_HR_USERS` |
+| BLE matchings | Reset between scans; next session re-matches from the current `ble_users` |
 | Voice memos | Session-level artifacts, not attributed to any participant — a guest's spoken memo is indistinguishable from anyone else's |
 
 ---
