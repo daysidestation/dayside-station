@@ -46,7 +46,7 @@ The files above are the household's settings. Its activity (today's budget, meal
 
 The easiest way to run it is the demo image, which renders the household on first start and keeps it current. See the comments in [demo.Dockerfile](../../../tools/docker/demo.Dockerfile).
 
-- The demo container runs the generator before the server starts and every 15 minutes after that ([demo-entrypoint.sh](../../../tools/docker/demo-entrypoint.sh)). The server has two pieces of demo code: a [filmed ride](../../../__app_modules/wellness/recording/docs/display.md#the-workout-a-take-leaves-behind) is saved as a workout only here, and [pages from before a retake](#pages-that-were-open) are refused only here.
+- The demo container runs the generator before the server starts and every 15 minutes after that ([demo-entrypoint.sh](../../../tools/docker/demo-entrypoint.sh)). During a recording take it changes nothing; the first run after the take catches up. The server has two pieces of demo code: a [filmed ride](../../../__app_modules/wellness/recording/docs/display.md#the-workout-a-take-leaves-behind) is saved as a workout only here, and [pages from before a retake](#pages-that-were-open) are refused only here.
 - The generator needs the `demo-seed.marker` file, which only this template carries. Without it, nothing is generated and filmed rides are not saved.
 - The normal server image does not contain the generator.
 - What people wrote, own, plan and like is data: readable files in [content](content). Their dates count from the day the demo runs, such as `2 days ago` or `in 3 days`. The scripts only turn those into real dates and add what has to be worked out, such as heart rates and balances.
