@@ -1448,7 +1448,7 @@ export function phoneProgress({ registry, householdId, runAuthorized, record }) 
 const stationKeeper = req => {
   if (req.body?.browser === true) return 'browser';
   const agent = req.get('user-agent') ?? '';
-  return agent.startsWith('Dalvik/') ? 'android' : agent === 'node' ? 'terminal' : null;
+  return agent.startsWith('Dalvik/') ? 'android' : agent === 'node' || agent.includes(' DaysideTerminal/') ? 'terminal' : null;
 };
 
 /** Public bootstrap endpoints authenticate with the one-use claim or Keystore proof. */

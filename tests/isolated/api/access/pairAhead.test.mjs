@@ -70,7 +70,7 @@ it('tells an administrator how a screen was paired and where its key is, and not
   const read = async () => (await manage('screens').expect(200)).body.screens[0];
   const pairing = { at: now, how: 'code' };
   expect(await read()).toMatchObject({ pairing, signedIn: null, keyFingerprint: expect.stringMatching(/^[a-f0-9]{16}$/) });
-  for (const [agent, more, keeper] of [['Dalvik/2.1.0 (Linux)', {}, 'android'], ['node', {}, 'terminal'], ['Mozilla/5.0', { browser: true }, 'browser'],
+  for (const [agent, more, keeper] of [['Dalvik/2.1.0 (Linux)', {}, 'android'], ['node', {}, 'terminal'], ['Mozilla/5.0 (X11; Linux x86_64) Chrome/1 DaysideTerminal/1', {}, 'terminal'], ['Mozilla/5.0', { browser: true }, 'browser'],
     ['other', { keeper: 'android' }, null]]) {
     now += 1000;
     await den.open(credentialId, more, { 'User-Agent': agent });
