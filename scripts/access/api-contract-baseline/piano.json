@@ -37,9 +37,9 @@
       {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/effect-audit/:runId/clip/:label","variant":"","operationId":"piano.piano.effect.audit.runId.clip.label.post"},
       {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/effect-audit/:runId/manifest","variant":"","operationId":"piano.piano.effect.audit.runId.manifest.post"},
       {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/mash-notify","variant":"","operationId":"piano.piano.mash.notify.post"},
-      {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/room-recordings/:id/pieces/:number","variant":"","operationId":"piano.piano.piano.room.recordings.id.pieces.number.post"},
-      {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/room-recordings/:id/finish","variant":"","operationId":"piano.piano.piano.room.recordings.id.finish.post"},
-      {"surfaceId":"http.piano","channel":"http","operation":"PATCH /api/v1/piano/room-recordings/:id","variant":"","operationId":"piano.piano.piano.room.recordings.id.patch"}
+      {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/room-recordings/:id/pieces/:number","variant":"","operationId":"piano.piano.room.recordings.id.pieces.number.post"},
+      {"surfaceId":"http.piano","channel":"http","operation":"POST /api/v1/piano/room-recordings/:id/finish","variant":"","operationId":"piano.piano.room.recordings.id.finish.post"},
+      {"surfaceId":"http.piano","channel":"http","operation":"PATCH /api/v1/piano/room-recordings/:id","variant":"","operationId":"piano.piano.room.recordings.id.patch"}
     ],
     "sensitive": true,
     "effects": ["read","write","execute"],
@@ -221,33 +221,33 @@
     "authority": "admin"
   },
   {
-    "id": "piano.room-recording.write",
-    "resourceType": "router",
-    "scope": "household",
-    "defaultRoles": [],
-    "operations": [
-      {"surfaceId":"http.piano","channel":"http","operation":"DELETE /api/v1/piano/room-recordings/:id","variant":"","operationId":"piano.piano.piano.room.recordings.id.delete"}
-    ],
-    "sensitive": true,
-    "effects": ["read","write"],
-    "serviceId": "piano",
-    "authority": "admin"
-  },
-  {
     "id": "piano.room-recording.read",
     "resourceType": "router",
     "scope": "household",
     "defaultRoles": [],
     "operations": [
-      {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/room-recordings","variant":"","operationId":"piano.piano.piano.room.recordings.get"},
-      {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/room-recordings/:id/audio","variant":"","operationId":"piano.piano.piano.room.recordings.id.audio.get"},
-      {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/room-recordings","variant":"","operationId":"piano.piano.piano.room.recordings.head"},
-      {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/room-recordings/:id/audio","variant":"","operationId":"piano.piano.piano.room.recordings.id.audio.head"}
+      {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/room-recordings","variant":"","operationId":"piano.piano.room.recordings.get"},
+      {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/room-recordings","variant":"","operationId":"piano.piano.room.recordings.head"},
+      {"surfaceId":"http.piano","channel":"http","operation":"GET /api/v1/piano/room-recordings/:id/audio","variant":"","operationId":"piano.piano.room.recordings.id.audio.get"},
+      {"surfaceId":"http.piano","channel":"http","operation":"HEAD /api/v1/piano/room-recordings/:id/audio","variant":"","operationId":"piano.piano.room.recordings.id.audio.head"}
     ],
     "sensitive": true,
     "effects": ["read"],
     "serviceId": "piano",
     "authority": null
+  },
+  {
+    "id": "piano.room-recording.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.piano","channel":"http","operation":"DELETE /api/v1/piano/room-recordings/:id","variant":"","operationId":"piano.piano.room.recordings.id.delete"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write"],
+    "serviceId": "piano",
+    "authority": "admin"
   },
   {
     "id": "piano.roster-progress.read",
