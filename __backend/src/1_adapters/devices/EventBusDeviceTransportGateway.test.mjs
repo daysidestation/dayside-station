@@ -258,3 +258,13 @@ it('rejects malformed scene visit identifiers', () => {
   for (const visitId of ['',42,'x'.repeat(129)]) handler('client',{type:'screen.presence',deviceId:'tv',active:true,scene:{kind:'active',ready:true,visitId}});
   expect(listener.mock.calls.every(([message])=>!message.scene)).toBe(true);
 });
+
+it('passes on the app a screen names, and only well-formed parts of it', () => {
+  let handler; const listener = vi.fn();
+  const gateway = new EventBusDeviceTransportGateway({eventBus:{onClientMessage: fn => {handler=fn;}}});
+  gateway.subscribeScreenPresence(listener);
+  const say = app => { handler('client',{type:'screen.presence',deviceId:'tv',active:true,scene:{kind:'other',ready:true,app}}); return listener.mock.lastCall[0].scene; };
+  expect(say({id:'party-games',sessionId:'s1',title:'Jeopardy',extra:1})).toEqual({kind:'other',ready:true,app:{id:'party-games',sessionId:'s1',title:'Jeopardy'}});
+  expect(say({id:'party-games',sessionId:42})).toEqual({kind:'other',ready:true,app:{id:'party-games'}});
+  for (const app of [null,'x',{sessionId:'s1'}]) expect(say(app)).toEqual({kind:'other',ready:true});
+});

@@ -38,7 +38,7 @@ const DIMMER_KEYS = new Set(['ArrowDown']);
 const DEFAULT_CYCLE_KEYS = ['Tab', 'MediaRewind'];
 const round2 = (n) => Math.round(n * 100) / 100;
 // The commands ScreenActionHandler leaves to a scene with music.
-const ANSWERED_COMMANDS = new Set(['play', 'pause', 'toggle', 'next', 'prev', 'previous', 'skipnext', 'skipprev']);
+const ANSWERED_COMMANDS = new Set(['play', 'pause', 'toggle', 'next', 'prev', 'previous', 'skipnext', 'skipprev', 'stop', 'seek-abs', 'seek-rel']);
 let sceneVisitSequence = 0;
 const newSceneVisitId = () => globalThis.crypto?.randomUUID?.() || `art-${Date.now()}-${++sceneVisitSequence}`;
 const DEFAULT_FRAME = { top: 11.9, right: 6.5, bottom: 11.1, left: 7.0 };
@@ -482,6 +482,9 @@ function ArtMode({
     else if (c === 'fwd') musicSeek(SEEK_STEP_SEC);
     else if (c === 'rew') musicSeek(-SEEK_STEP_SEC);
     else if (c === 'pause') { setManualPaused(true); if (music && musicRef.current && !musicRef.current.paused) musicRef.current.pause(); }
+    else if (c === 'stop') { setManualPaused(true); if (music && musicRef.current) { musicRef.current.pause(); musicRef.current.currentTime = 0; } }
+    else if (c === 'seek-rel') musicSeek(p.value);
+    else if (c === 'seek-abs') musicSeek(p.value - (musicRef.current?.currentTime ?? 0));
     else if (c === 'play') { setManualPaused(false); if (music && musicRef.current?.paused) ran = musicRef.current.play(); }
     else if (c === 'toggle') { setManualPaused((value) => !value); musicToggle(); }
     // A scene with music answers its own transport, by what happened.

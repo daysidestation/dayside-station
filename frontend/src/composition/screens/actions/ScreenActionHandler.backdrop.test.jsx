@@ -114,6 +114,15 @@ describe('a picture that stays', () => {
     expect(seen()).toBe('art:village');
   });
 
+  it('has no music when another room has the sound, a reload included', async () => {
+    tv();
+    await emit('display:content', { id: 'art:village', stay: 'show', silent: true });
+    const props = () => JSON.parse(sessionStorage.getItem('screen.backdrop')).preset;
+    expect(props()).toEqual({ music: null, silent: true });
+    await emit('display:content', { id: 'art:village', stay: 'show' }); // now this room has it
+    expect(props()).toEqual({ music: { queue: 'x' } });
+  });
+
   it('comes back after a reload of the page, without the server', async () => {
     tv();
     await show('art:village');

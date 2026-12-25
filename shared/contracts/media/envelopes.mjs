@@ -30,6 +30,7 @@ const PLAYBACK_BROADCAST_STATES = Object.freeze([
 const isStr  = (v) => typeof v === 'string' && v.length > 0;
 const isNum  = (v) => typeof v === 'number' && Number.isFinite(v);
 const isBool = (v) => typeof v === 'boolean';
+const isObj  = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const isIntInRange = (v, lo, hi) =>
   typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
 
@@ -249,6 +250,7 @@ function validateCommandParams(command, params, errors) {
       errors.push('params.contentId: required non-empty string');
     }
     if (p.stay !== undefined && !isDisplayStay(p.stay)) errors.push('params.stay: must be "show" or "under" when present');
+    if (p.silent !== undefined && !isBool(p.silent)) errors.push('params.silent: must be a boolean when present');
     return;
   }
 
@@ -287,7 +289,7 @@ function validateCommandParams(command, params, errors) {
 
   if (command === 'stage') {
     if (!isStageAction(p.action)) {
-      errors.push('params.action: required stage action (rest, picture, black, up-next, applause, score, karaoke)');
+      errors.push('params.action: required stage action (rest, picture, black, end, up-next, applause, score, karaoke)');
       return;
     }
     if (STAGE_PERSON_ACTIONS.includes(p.action) && !isStr(p.userId)) errors.push(`params.userId: required for action "${p.action}"`);
@@ -297,6 +299,7 @@ function validateCommandParams(command, params, errors) {
     if (p.action === 'picture' && !isStr(p.image)) errors.push('params.image: required for action "picture"');
     // Only a picture this station serves, never an address elsewhere.
     if (p.image !== undefined && !(isStr(p.image) && /^\/(?!\/)/.test(p.image))) errors.push('params.image: must be a path on this station');
+    if (p.music !== undefined && !(isObj(p.music) && isStr(p.music.queue))) errors.push('params.music: must name a queue when present');
     if (p.play !== undefined && p.play !== 'perform') errors.push('params.play: must be "perform" when present');
     for (const key of ['title', 'piece']) {
       if (p[key] !== undefined && typeof p[key] !== 'string') errors.push(`params.${key}: must be a string when present`);

@@ -12,7 +12,7 @@ export const COMMAND_KINDS = Object.freeze([
 ]);
 
 /** What a `stage` command puts on the piano tablet. */
-export const STAGE_ACTIONS = Object.freeze(['rest', 'picture', 'black', 'up-next', 'applause', 'score', 'karaoke']);
+export const STAGE_ACTIONS = Object.freeze(['rest', 'picture', 'black', 'end', 'up-next', 'applause', 'score', 'karaoke']);
 /** The stage actions that are about one person. */
 export const STAGE_PERSON_ACTIONS = Object.freeze(['up-next', 'applause', 'score', 'karaoke']);
 /**
@@ -20,6 +20,8 @@ export const STAGE_PERSON_ACTIONS = Object.freeze(['up-next', 'applause', 'score
  * `show` also closes what is open now; `under` leaves that alone and changes only what is underneath.
  */
 export const isDisplayStay = (v) => v === 'show' || v === 'under';
+/** The params of a `display` command from a load query. `silent`: the picture without its music, for a second room. */
+export const displayParams = (contentId, { stay, silent } = {}) => ({ contentId, ...(stay ? { stay } : {}), ...(silent ? { silent: true } : {}) });
 export const isStageAction = (v) => STAGE_ACTIONS.includes(v);
 
 /** The presses an `input` command carries: a TV remote's D-pad, OK and Back. */

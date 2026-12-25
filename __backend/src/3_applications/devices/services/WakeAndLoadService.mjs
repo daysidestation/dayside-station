@@ -28,7 +28,7 @@ import { isMoveId } from '#shared-contracts/media/move.mjs';
 import { normalizeCastIntent } from '#shared-contracts/media/castIntent.mjs';
 import { hubPlayableContentId } from '#shared-contracts/media/hubSpeaker.mjs';
 import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
-import { isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
+import { displayParams, isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
 import { commandAllowed } from '#shared-contracts/media/capabilities.mjs';
 import { isEndOfQueueMode } from '#shared-contracts/media/sessionControls.mjs';
 import { SHARE_PARAMS } from '#shared-contracts/media/shareRef.mjs';
@@ -952,7 +952,7 @@ export class WakeAndLoadService {
             targetDevice: deviceId,
             command: isDisplay ? 'display' : 'queue',
             commandId: dispatchId,
-            params: isDisplay ? { contentId: resolvedContentId, ...(contentQuery.stay ? { stay: contentQuery.stay } : {}) } : (itemActionParams(contentQuery) ?? { ...passThroughOpts, op: requestedOp, contentId: resolvedContentId }),
+            params: isDisplay ? displayParams(resolvedContentId, contentQuery) : (itemActionParams(contentQuery) ?? { ...passThroughOpts, op: requestedOp, contentId: resolvedContentId }),
             origin: commandOrigin,
           });
           if (stopIfCancelled('load')) return result;

@@ -236,7 +236,7 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
 
     if (command === 'display') {
       logger().info('commands.display', { commandId, params });
-      bus.emit('display:content', { id: params.contentId, commandId, ...(params.stay ? { stay: params.stay } : {}) });
+      bus.emit('display:content', { id: params.contentId, commandId, ...(params.stay ? { stay: params.stay } : {}), ...(params.silent ? { silent: true } : {}) });
       return;
     }
 

@@ -660,6 +660,8 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       });
       return;
     }
+    // A scene's own music has no queue owner: the scene seeks it and answers (ArtMode).
+    if (sceneAnswers) { getActionBus().emit('media:playback', { command: op, value: payload.value, commandId: payload?.commandId }); return; }
     if (!dispatchTransport({ op, value: payload.value, commandId: payload?.commandId }, op)) {
       getActionBus().emit('command-handler-error', {
         commandId: payload?.commandId,
@@ -667,7 +669,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
         error: 'No playback owner is available to seek',
       });
     }
-  }, [dispatchTransport]);
+  }, [dispatchTransport, sceneAnswers]);
 
   const handleMediaGoLive = useCallback((payload) => {
     if (!dispatchTransport({ op: 'go-live', commandId: payload?.commandId }, 'go-live')) {
@@ -696,6 +698,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   const handleMediaSeekRel = useCallback((payload) => handleMediaSeek('seek-rel', payload), [handleMediaSeek]);
 
   const handleMediaPlayback = useCallback((payload) => {
+    if (sceneAnswers && ['stop', 'seek-abs', 'seek-rel'].includes(payload?.command)) return;
     if (artSceneActive && ['play','pause','toggle','next','prev','previous','skipnext','skipprev'].includes(payload?.command?.toLowerCase())) {
       // The scene owns the transport. One with music runs the command and answers it itself
       // (ArtMode); a still picture has nothing to command, so the sender is told so.
@@ -1168,7 +1171,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
 
   // `display` with `stay`: the picture becomes what this screen shows whenever nothing is open on it.
   // `show` closes what is open once the picture is drawn; `under` leaves it alone.
-  const handleStayingDisplay = useCallback(({ id, commandId, stay }) => {
+  const handleStayingDisplay = useCallback(({ id, commandId, stay, silent = false }) => {
     const generation = ++backdropGeneration.current;
     const bus = getActionBus();
     const open = fullscreenRef.current;
@@ -1180,8 +1183,10 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       bus.emit('screen:screensaver-dismiss', { reason: 'backdrop' });
       currentMenuRef.current = null;
       dismissOverlay();
+      leaveAppAddress(); // an app opened by its address must not open again at the next reload
     };
-    if (backdropRef.current?.props.sceneRef === id) {
+    const up = backdropRef.current?.props;
+    if (up?.sceneRef === id && Boolean(up.silent) === silent) {
       if (commandId) bus.emit('display:applied', { commandId });
       uncover();
       return;
@@ -1189,15 +1194,17 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     DaysideAPI(`api/v1/art/preset/${encodeURIComponent(id.slice('art:'.length))}`).then((preset) => {
       if (generation !== backdropGeneration.current) return;
       if (!preset) throw new Error('Preset unavailable');
-      mountBackdrop(id, preset, { commandId, onReady: uncover });
-      keepBackdrop(id, preset);
-      logger().info('screen.backdrop.set', { sceneRef: id, stay });
+      // The same picture in a second room, where another room has the sound.
+      const shown = silent ? { ...preset, music: null, silent } : preset;
+      mountBackdrop(id, shown, { commandId, onReady: uncover });
+      keepBackdrop(id, shown);
+      logger().info('screen.backdrop.set', { sceneRef: id, stay, silent });
     }).catch((error) => {
       if (generation !== backdropGeneration.current) return;
       logger().warn('screen.backdrop.failed', { sceneRef: id, error: error?.message });
       if (commandId) bus.emit('command-handler-error', { commandId, code: 'DISPLAY_FAILED', error: error?.message });
     });
-  }, [dismissOverlay, mountBackdrop]);
+  }, [dismissOverlay, mountBackdrop, leaveAppAddress]);
 
   // Ad-hoc ArtMode scene: a display:content art:<preset> id (from a URL param
   // or a WS display command) fetches the preset props and shows ArtMode fullscreen.

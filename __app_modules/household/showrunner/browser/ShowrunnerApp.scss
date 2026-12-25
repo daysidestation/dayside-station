@@ -152,6 +152,7 @@
 .sr-scene__title { font-size: 1.125rem; font-weight: 600; }
 .sr-scene__number { color: var(--ds-text-low); font-weight: 400; }
 .sr-scene__live { display: flex; align-items: center; gap: 5px; font-size: 1rem; line-height: 1; color: var(--ds-success); }
+.sr-scene__where { display: flex; align-items: center; gap: 0.5rem; font-size: 1rem; line-height: 1; }
 .sr-scene__problem { color: var(--ds-danger); }
 
 .sr-body {
@@ -168,6 +169,23 @@
   padding: 0.75rem 1rem 1rem;
   // Only looking: the pictures step back so nothing here seems ready to go.
   &[data-looking] :is(.sr-face, .sr-tile__art, .sr-look__picture, .sr-feature__poster) { opacity: 0.55; }
+}
+
+// --- Room --------------------------------------------------------------------
+.sr-room {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.625rem;
+  > svg { flex: none; color: var(--ds-text-mid); }
+  p { flex: 1; min-inline-size: 0; b { display: block; font-weight: 600; } span { display: flex; align-items: center; gap: 0.25rem; color: var(--ds-text-mid); } }
+  .sr-button { flex: none; white-space: nowrap; }
+}
+.sr-place { display: grid; text-align: start; > span + span { color: var(--ds-text-mid); font-weight: 400; } }
+.sr-aside { color: var(--ds-text-mid); }
+.sr-moves {
+  display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-block-size: 2.5rem; padding-inline: 0.75rem;
+  border-radius: var(--sr-radius); background: color-mix(in srgb, var(--ds-accent) 18%, var(--ds-surface)); color: var(--ds-accent); font-weight: 700;
 }
 
 // --- Performers ------------------------------------------------------------

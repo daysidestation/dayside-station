@@ -6,6 +6,7 @@ import { resolveProfile } from '../pianoUser.js';
 import { StageMounted, useStage } from './StageContext.js';
 import { ApplauseCard, PictureCard, RestCard, UpNextCard } from './StageCards.jsx';
 import StageSong from './StageSong.jsx';
+import { StageMusic } from './StageMusic.jsx';
 import './PianoStage.scss';
 
 /**
@@ -28,6 +29,7 @@ export function PianoStage() {
       {view.action === 'applause' && <ApplauseCard key={view.seq} profile={profile} />}
       {view.action === 'rest' && <RestCard title={title} image={backdrop} token={view.seq} />}
       {view.action === 'picture' && <PictureCard key={view.seq} image={view.image} title={title} token={view.seq} />}
+      {(view.action === 'rest' || view.action === 'picture') && view.music && <StageMusic music={view.music} />}
       {['up-next', 'applause', 'black'].includes(view.action) && <StageMounted token={view.seq} />}
       <button
         type="button"

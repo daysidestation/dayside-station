@@ -233,7 +233,23 @@ export function useShow() {
     }
   }, [applyLive, markOffline, refresh, refuse, writeTaps]);
 
-  const startScene = useCallback(sceneId => send(sceneKey(sceneId), 'scene', { sceneId }), [send]);
+  const startScene = useCallback((sceneId, rooms) => send(sceneKey(sceneId), 'scene', { sceneId, ...(rooms ? { rooms } : {}) }), [send]);
+  /** The show is over. Resolves false when the server did not take it. */
+  const endShow = useCallback(async () => {
+    const { controller, done } = withTimeout(TAP_TIMEOUT_MS);
+    logger.info('showrunner.end', {});
+    try {
+      const next = await DaysideAPI(`${base}/end`, {}, 'POST', { signal: controller.signal });
+      writeTaps(() => ({}));
+      applyLive(next);
+      void refresh({ force: true });
+      return true;
+    } catch (error) {
+      logger.warn('showrunner.end.failed', { status: error?.status ?? null });
+      if (!refuse(error) && isUnreachable(error)) markOffline(true);
+      return false;
+    } finally { done(); }
+  }, [applyLive, markOffline, refresh, refuse, writeTaps]);
   const fire = useCallback((sceneId, triggerId) => {
     const current = liveRef.current;
     const trigger = current?.scenes.find(scene => scene.id === sceneId)?.triggers.find(item => item.id === triggerId);
@@ -273,7 +289,7 @@ export function useShow() {
 
   const signedIn = useCallback(() => { setAccess(null); void refresh({ force: true }); }, [refresh]);
 
-  return { live, list, choosing, choose, access, setAccess, signedIn, offline, opening, openError, openShow, taps, startScene, fire, control };
+  return { live, list, choosing, choose, access, setAccess, signedIn, offline, opening, openError, openShow, endShow, taps, startScene, fire, control };
 }
 
 export default useShow;
