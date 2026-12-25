@@ -257,7 +257,7 @@ Features: drag-to-pan, scroll-to-zoom, minimap, keyboard shortcuts (arrows, +/-,
 
 | Hook | Location | Returns | Description |
 |------|----------|---------|-------------|
-| `useSnapshotFetch` | `useSnapshotFetch.js` | `{ src, loading, error, naturalSize, onImgLoad }` | Single snapshot fetch with blob URL lifecycle |
+| `useSnapshotFetch` | `useSnapshotFetch.js` | `{ src, loading, error, naturalSize, onImgLoad }` | Snapshot with blob URL lifecycle. Without live video, another one is fetched each time the active detections change; the last stays up until it is there |
 | `useHlsStream` | `useHlsStream.js` | `{ ready, videoSize }` | HLS stream via hls.js with auto-cleanup |
 | `useDetections` | `useDetections.js` | `detections[]` | Polls detection state every 2s |
 
@@ -287,7 +287,7 @@ Snapshots use the Reolink `/cgi-bin/api.cgi?cmd=Snap` endpoint over HTTPS with `
 
 ## Detection Badges
 
-When Home Assistant entities are configured in `homeassistant` block, the backend polls HA for detection state. Active detections render as colored badges on the feed:
+When Home Assistant entities are configured in `homeassistant` block, the backend polls HA for detection state. Active detections render as badges with a colored dot, at the bottom left of the feed because cameras write the time along the top. Their size follows the width of the picture:
 
 | Type | Color |
 |------|-------|

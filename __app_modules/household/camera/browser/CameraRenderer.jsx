@@ -3,7 +3,7 @@ import { useRef, useState, useMemo, useCallback } from 'react';
 import { getChildLogger } from "../../../../frontend/src/lib/logging/singleton.js";
 import useSnapshotFetch from "./useSnapshotFetch.js";
 import useHlsStream from "./useHlsStream.js";
-import useDetections from "./useDetections.js";
+import useDetections, { sightingOf } from "./useDetections.js";
 import "./CameraRenderer.scss";
 
 /**
@@ -23,8 +23,9 @@ export function CameraView({ cameraId, detections, crop = true, interactive = fa
   const containerRef = useRef(null);
 
   // --- Data hooks ---
-  const { src, loading, error, naturalSize, onImgLoad } = useSnapshotFetch(cameraId, logger);
   const { ready: liveReady, videoSize } = useHlsStream(cameraId, videoRef, logger);
+  // Without live video the still is all there is, so it follows what the camera sees.
+  const { src, loading, error, naturalSize, onImgLoad } = useSnapshotFetch(cameraId, logger, liveReady ? null : sightingOf(detections));
 
   // --- Warmup phase ---
   const [previewVisible, setPreviewVisible] = useState(false);
