@@ -287,6 +287,7 @@ import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
 import { createOperatorCutover } from '#composition/access/operatorCutover.mjs';
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { createScopedSocketAccess } from '#composition/access/scopedSocketAccess.mjs';
+import { createLiveSwitch } from '#composition/access/liveSwitch.mjs';
 import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
 import { YamlListDatastore } from "../../__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs";
 import { ListConfigCodec } from "../../__capabilities/content-catalog/server/adapters/providers/list/ListConfigCodec.mjs";
@@ -816,7 +817,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const mediaOwner = configService.getDefaultHouseholdId();
   let playbackPolicy;
   const socketAccess = createScopedSocketAccess({
-    scopedAuth: scopedAuthRuntime, domainConfig, requireIsolation: rollout.required,
+    scopedAuth: scopedAuthRuntime, domainConfig, requireIsolation: rollout.required, 
+    live: createLiveSwitch({ ids: configService.getAllHouseholdIds(), dataService, logger: rootLogger.child({ module: 'access' }) }),
     media: {
       ownerId: mediaOwner,
       authorizePlayback: input => playbackPolicy().authorizePlayback(input),
@@ -831,6 +833,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       }).execute(command),
     },
   });
+  const liveEnforced = () => Boolean(socketAccess) && socketAccess.enforced?.() !== false;
   if (operatorEnrollment && scopedAuthRuntime) {
     const cutover = createOperatorCutover({
       configService, dataService, scopedAuth: scopedAuthRuntime, inventoryOptions: operatorEnrollment.inventoryOptions,
@@ -1998,13 +2001,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'media' })
   });
 
-  // Legacy commands remain unavailable to scoped sockets.
+  // Legacy commands remain unavailable to scoped sockets, unless live connections are left open.
   const mediaCommands = createMediaQueueCommands({
     queues: mediaServices.mediaQueueService,
     createQueueId: crypto.randomUUID,
     publications: { changed: snapshot => eventBus.broadcast('media:queue', snapshot) },
     authorizeCommand: ({ householdId: target }) => {
-      if (scopedAuthRuntime || (target && target !== householdId)) return null;
+      if (liveEnforced() || (target && target !== householdId)) return null;
       return { checkQueue: async queue => {
         if (queue.items.some(item => typeof item.contentId !== 'string' || !item.contentId.trim())) {
           throw new Error('Invalid media queue item');
@@ -2750,7 +2753,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // The demo household's virtual devices. Null everywhere else, and then the
   // adapters below connect to the household's broker and printers as they always do.
   const virtualHardware = createVirtualHardware({
-    dataDir: configService.getDataDir(), configService, householdId, eventBus, busListens: () => !socketAccess,
+    dataDir: configService.getDataDir(), configService, householdId, eventBus, busListens: () => !liveEnforced(),
     nameOf: displayNameOf,
     // Read when somebody looks, long after the trigger settings below are loaded.
     cards: () => ({ readers: nfcReaderLocations, ...triggerConfig.nfc }),
@@ -2826,10 +2829,11 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const handlePartyGamesBuzz = makeBuzzerSelectHandler(broadcastEvent, gamingModule.observability, undefined, { inputSource: 'mqtt-selector' });
 
   // A mixed installation must never bridge a household topic through the ambient broker.
-  const legacyMqtt = !scopedAuthRuntime && !rollout.required;
+  // Read once: opening or closing the broker connections takes a restart.
+  const legacyMqtt = !liveEnforced();
   const householdInputs = new Map();
   const unavailableInputs = [];
-  if (enableMqtt && scopedAuthRuntime) {
+  if (enableMqtt && scopedAuthRuntime && !legacyMqtt) {
     const registry = mqttCredentialVerifier({ configService, dataService });
     for (const id of scopedHouseholds) {
       let inputs;
@@ -6466,9 +6470,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   registerWarningMode?.({
     configService, dataService, eventBus, clock: installationClock.epoch, appRoutes: authConfig?.app_routes,
     releasePinned: rollout.required,
-    stations: pairAhead && { registry: pairAhead.registry },
+    liveEnforced,
+    stations: (pairAhead ?? workloads) && { registry: pairAhead?.registry ?? workloads },
     signedIn(headers) {
-      const req = { headers, householdId: configService.getDefaultHouseholdId() };
+      const req = { headers, householdId: configService.getDefaultHouseholdId(), householdBinding: { mapped: true, ingressKind: 'browser' } };
       resolveToken(req, null, () => {});
       return req.user ?? null;
     },

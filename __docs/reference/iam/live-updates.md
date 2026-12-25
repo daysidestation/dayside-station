@@ -7,6 +7,31 @@ who may hear each topic.
 **Nothing is refused by this table yet.** [Warning mode](warning-mode.md) uses it to log what
 would be refused. Enforcement for live connections still has its own short list of topics.
 
+## A switch of their own
+
+Enforcement can start with HTTP while live connections stay as they were. On the station:
+
+```sh
+node tools/cli/iam-rollout.mjs live off     # or: on, status
+```
+
+`off` writes `live: false` to `system/auth/iam-rollout.yml`. Then the live connection follows only the
+[home network rules](../core/network-exposure.md), as it did before scoped sign-in: anyone on
+the home network can listen and send. HTTP stays enforced.
+
+- Without the setting, live connections are enforced together with HTTP. In a scoped house that
+  stops every sensor relay and nearly every topic, so choose `off` before you enforce HTTP.
+- `off` works only where one household lives. With more, the rules always apply.
+- The server reads the setting again within 15 seconds. After `on`, connections without a sign-in
+  are closed, at the latest at the next 30-second heartbeat. Sensors on the household's MQTT
+  broker follow at the next restart.
+- A file that cannot be read keeps the last answer. After a restart with such a file, the rules apply.
+- [Warning mode](warning-mode.md) keeps reporting live updates while they are open.
+- The release inventory lists open live connections and the old MQTT inputs as `opaque`, so it
+  does not report ready while the switch is `off`.
+
+The code is [`liveSwitch.mjs`](../../../__backend/src/5_composition/access/liveSwitch.mjs).
+
 ## Who hears what
 
 A connection is a [paired screen](shared-screens.md), a signed-in person, or nobody. It stays

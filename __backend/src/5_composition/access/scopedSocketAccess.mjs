@@ -8,7 +8,7 @@ const self = 'access.sessions.self';
 
 /** Only the server publisher can supply a resource. A subscription records
  * interest, never a grant, and cannot trigger a cache replay. */
-export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws', media, requireIsolation = false }) {
+export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws', media, requireIsolation = false, live = null }) {
   if (!scopedAuth) return requireIsolation ? {
     connect: async () => null, accepts: () => false,
     inventory: () => ({ mounted: [], opaque: [{ channel: 'ws', reason: 'scoped_sessions_required' }] }),
@@ -114,6 +114,8 @@ export function createScopedSocketAccess({ scopedAuth, domainConfig, path = '/ws
     } catch { return false; }
   }
   return {
+    // Asked by the bus before each decision, so the switch works without a restart.
+    enforced: () => live?.enforced() !== false,
     canDeliver, deliveryCurrent, revisionFor,
     async publish(actor, message, live) {
       if (!media || message.topic !== 'media:command' || !current('publish media:command') || actor.householdId !== media.ownerId

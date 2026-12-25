@@ -353,17 +353,29 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null }) {
  * Follows the saved switch, so warning mode starts and stops without a restart.
  * A judge that cannot be built is reported, and the house runs as before.
  */
-export function createWarningMode({ configService, dataService, clock, logger, appRoutes, advise, eventBus, signedIn, stations = null, releasePinned = false,
+export function createWarningMode({ configService, dataService, clock, logger, appRoutes, advise, eventBus, signedIn, stations = null, releasePinned = false, liveEnforced = () => releasePinned,
   setTimer = setInterval, clearTimer = clearInterval, checkEveryMs = 15_000, summaryEveryMs = 10 * minute }) {
   let active = null;
   let lastError = null;
+  /** What to watch: `all`, `live` updates only, or nothing (null). */
   const wanted = () => {
     const { found, value } = dataService.system.readStrictEntry('auth/iam-rollout');
+    if (!found || value?.warn !== true) return null;
     // With a pinned release and the switch on, refusals are real and logged as such.
-    return found && value?.warn === true && !(releasePinned && value.enabled === true);
+    // Live connections may still be open then (liveSwitch.mjs).
+    if (releasePinned && value.enabled === true) return liveEnforced() ? null : 'live';
+    return 'all';
   };
-  function start() {
+  function start(scope) {
     const runtime = createJudgeRuntime({ configService, dataService, clock });
+    if (scope === 'live') {
+      const warnings = new AccessWarnings({ logger, clock });
+      const timer = setTimer(() => warnings.summarize(), summaryEveryMs);
+      timer?.unref?.();
+      active = { scope, warnings, sockets: socketJudge({ runtime, warnings, signedIn, stations }), stop() { clearTimer(timer); warnings.summarize(); } };
+      logger?.info?.('iam.warning.started', { routes: 0, live: true });
+      return;
+    }
     const { routes, rules } = advise({ runtime, primary: runtime.primary, enforce: true });
     runtime.declarePermissions();
     const warnings = new AccessWarnings({ logger, clock });
@@ -371,19 +383,19 @@ export function createWarningMode({ configService, dataService, clock, logger, a
       serviceFor: serviceReader({ configService, dataService, clock, householdId: runtime.primary }) }) });
     const timer = setTimer(() => warnings.summarize(), summaryEveryMs);
     timer?.unref?.();
-    active = { warnings, sockets: socketJudge({ runtime, warnings, signedIn, stations }), stop() { stop(); clearTimer(timer); warnings.summarize(); } };
+    active = { scope, warnings, sockets: socketJudge({ runtime, warnings, signedIn, stations }), stop() { stop(); clearTimer(timer); warnings.summarize(); } };
     logger?.info?.('iam.warning.started', { routes: routes.size,
       policy: runtime.policies.read(runtime.primary).grants.length ? 'ready' : 'empty', members: runtime.directory.snapshot(runtime.primary)?.members.length ?? 0 });
   }
   function check() {
     try {
       const want = wanted();
-      if (want && !active) start();
-      else if (!want && active) {
+      if (active && active.scope !== want) {
         active.stop();
         active = null;
         logger?.info?.('iam.warning.stopped', {});
       }
+      if (want && !active) start(want);
       lastError = null;
     } catch (error) {
       if (lastError !== error.message) logger?.error?.('iam.warning.unavailable', { error: error.message });
