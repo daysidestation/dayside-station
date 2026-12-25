@@ -461,6 +461,9 @@
     justify-content: center;
     gap: var(--sp-5);
   }
+
+  // The games fill all five columns on the tablet; keep them off its edges.
+  &.piano-mode--games { padding-inline: var(--sp-5); box-sizing: border-box; min-width: 0; }
 }
 
 // Home screen: centered tiles above a live keyboard pinned to the foot.
@@ -484,9 +487,6 @@
     padding: 16px var(--sp-6, 3rem) var(--sp-3);
     .piano-menu__tiles { margin-block: auto; }
   }
-
-  // The games fill all five columns on the tablet; keep them off its edges.
-  &.piano-mode--games { padding-inline: var(--sp-5); box-sizing: border-box; min-width: 0; }
 
   // An owed video lesson under the strip, with a 224px column beside it: the
   // child's latest piece (straight in) over the Sheet Music tile (browse all).
