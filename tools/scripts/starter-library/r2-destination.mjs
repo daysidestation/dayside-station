@@ -2,6 +2,7 @@ import { sha256Bytes } from '#system/utils/sha256.mjs';
 import { encodeCanonicalJson } from '../../../__capabilities/starter-library/server/adapters/CatalogSignature.mjs';
 import { INDEX, blobKey } from '../../../__capabilities/starter-library/services/download/Downloads.mjs';
 import { releaseError, verifyReviewBundle } from './build-release.mjs';
+import { patiently } from './r2-store.mjs';
 
 /**
  * Where an approved release goes: a private bucket behind the download Worker.
@@ -10,7 +11,7 @@ import { releaseError, verifyReviewBundle } from './build-release.mjs';
  * replaces the one index, on condition that it is still the index that was compared. So
  * the files, the pointer and the check of the latest review are one step.
  */
-export function createR2Destination({ origin, store, reviewPublicKey }) {
+export function createR2Destination({ origin, store, reviewPublicKey, pause }) {
   async function readIndex() {
     const object = await store.get(INDEX);
     return { files: {}, pointer: null, review: null, ...(object && JSON.parse(object.bytes)), tag: object?.tag ?? null };
@@ -21,8 +22,12 @@ export function createR2Destination({ origin, store, reviewPublicKey }) {
     if (!bytes || sha256Bytes(bytes) !== sha256) throw releaseError('origin_download_failed');
     return bytes;
   }
-  /** Adds bytes under their digest. Answers whether they were not there before. */
-  const addBlob = (sha256, bytes) => store.put(blobKey(sha256), bytes, null);
+  /**
+   * Adds bytes under their digest, so a repeated write changes nothing. Answers whether
+   * they may be new. After a lost reply they may be, whatever the next attempt says.
+   */
+  const addBlob = (sha256, bytes) => patiently(async attempt =>
+    await store.put(blobKey(sha256), bytes, null) || attempt > 1, { pause });
 
   return {
     origin,
