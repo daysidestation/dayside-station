@@ -79,7 +79,7 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     const phone = { 'x-dayside-device': 'fleet:pocket' };
     const logs = { events: [{ event: 'app.started' }] };
     for (const headers of [{ ...phone, authorization: 'Bearer ' + token }, phone]) {
-      expect((await call('/device/pocket/commands?wait=0', { headers })).status).toBe(200);
+      expect((await call('/device/pocket/commands?wait=0', { headers })).status).toBe(204);
       expect((await call('/client-log', { headers, body: logs })).status).toBe(202);
     }
     expect((await call('/client-log', { headers: { ...phone, authorization: 'Bearer guess' }, body: logs })).status).toBe(401);
