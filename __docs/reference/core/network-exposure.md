@@ -1,6 +1,7 @@
 # Network Exposure Guidelines
 
-How to configure DNS, firewalls, and access control for DaysideStation.
+How to configure the reverse proxy, firewalls, and access control for DaysideStation. Names, addresses and ports, and how
+a request reaches the station from home and away, are in [Names, addresses and ports](network-map.md).
 
 **Related code:** `__backend/src/4_api/v1/routers/`, `__backend/src/0_system/http/middleware/`
 
@@ -10,10 +11,8 @@ How to configure DNS, firewalls, and access control for DaysideStation.
 
 ### DNS
 
-| Subdomain | Proxied | Resolves To | Purpose |
-|-----------|---------|-------------|---------|
-| `*.example.com` | Yes | Cloudflare edge | Production access |
-| `local.example.com` | No | `{LAN_SERVER_IP}` | LAN access (works offline) |
+One proxied record, for the one name. At home, devices go straight to the server without it: see
+[Names, addresses and ports](network-map.md#the-way-in).
 
 ### Firewall Rule
 
@@ -28,7 +27,6 @@ Block all traffic unless:
 |-----|----------------|--------|
 | Main Site Protection | `*.example.com` | Home + Work IPs only |
 | Webhook Bypass | `.../*/webhook` | Webhook source IPs |
-| Local API | `local.example.com` | Everyone (LAN-only by design) |
 
 ### Bot Webhook URLs
 
@@ -97,43 +95,8 @@ example.com → {YOUR_HOME_IP}
 *.example.com → CNAME → example.com
 ```
 
-#### Proxied vs Direct
-
-| Mode | Traffic Flow | Use Case |
-|------|--------------|----------|
-| Proxied | User → Cloudflare → Your Server | Main app (hides origin IP, DDoS protection) |
-| Direct | User → Your Server | LAN access, protocols that need direct connection |
-
-#### Local Access Pattern
-
-For LAN access with valid SSL that works even when internet is down:
-
-```
-local.example.com → CNAME → {DYNAMIC_DNS_HOST} → A → {LAN_SERVER_IP}
-```
-
-**Why this works:**
-1. **Real domain** — `local.example.com` is valid, so you can obtain a trusted SSL certificate
-2. **Private IP** — Points to LAN IP, only reachable on your network
-3. **No proxy** — Direct connection, doesn't require Cloudflare/internet
-4. **No cert warnings** — Browser trusts the cert because domain name matches
-
-**Why SSL matters locally:**
-
-Modern browsers require HTTPS for sensitive APIs:
-- `getUserMedia()` (camera/microphone)
-- `navigator.geolocation`
-- Service Workers (PWA/offline)
-- Clipboard API (write access)
-
-Without valid SSL, these features fail silently or show permission errors.
-
-**Internet-down fallback:**
-
-When internet is down, DNS won't resolve. Add to `/etc/hosts`:
-```
-{LAN_SERVER_IP}  local.example.com
-```
+Keep the record proxied, so it hides the home's address. Do not add a second name that points at the server's home
+address. Home access needs no DNS: see [Names, addresses and ports](network-map.md).
 
 ---
 
@@ -145,8 +108,7 @@ A reverse proxy routes requests to the correct container based on domain name.
 Internet → Reverse Proxy (port 443) → Docker Container (port 3111)
                 │
                 ├── app.example.com → dayside-station:3111
-                ├── other.example.com → other-app:8080
-                └── local.example.com → dayside-station:3111 (LAN only)
+                └── other.example.com → other-app:8080
 ```
 
 **Benefits:**
@@ -200,7 +162,7 @@ Internet (HTTPS) → Reverse Proxy (SSL termination) → Docker (HTTP, port 3111
 |--------|--------------|
 | **Let's Encrypt** | Use certbot, Caddy, or NPM; requires port 80/443 for validation; auto-renews |
 | **Cloudflare Origin** | Cloudflare terminates at edge; origin cert on your proxy; encrypted to origin |
-| **Wildcard cert** | Single cert for `*.example.com`; works for all subdomains including `local` |
+| **Wildcard cert** | Single cert for `*.example.com`; works for all subdomains |
 
 ---
 
@@ -552,20 +514,6 @@ logger.info('public.request', {
   imgDomain: new URL(imgUrl).hostname,
 });
 ```
-
----
-
-### Local Access Pattern
-
-Access DaysideStation on your LAN with valid SSL, even when internet is down.
-
-#### Setup
-
-1. **DNS record** — `local.example.com` → `{LAN_SERVER_IP}` (not proxied)
-2. **SSL cert** — Use wildcard (`*.example.com`) or dedicated cert
-3. **Fallback** — Add to `/etc/hosts` for offline access
-
-See [Local Access Pattern](#local-access-pattern) in DNS section for details.
 
 ---
 
