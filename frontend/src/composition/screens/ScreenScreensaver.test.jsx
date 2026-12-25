@@ -5,6 +5,7 @@ import { MenuNavigationProvider } from "../../../../__capabilities/screen-host/b
 import { useMenuNavigationContext } from "../../../../__capabilities/screen-host/browser/menu-navigation.mjs";
 import { getWidgetRegistry, resetWidgetRegistry } from '../../../../__capabilities/screen-host/browser/widgets/registry.js';
 import { ScreenScreensaver } from './ScreenScreensaver.jsx';
+import { forgetBackdrop, keepBackdrop } from './actions/backdropStore.js';
 
 function DummyArt() {
   return <div data-testid="dummy-art">art</div>;
@@ -60,6 +61,13 @@ describe('ScreenScreensaver', () => {
     expect(queryByTestId('dummy-art')).toBeNull();
     act(() => { vi.advanceTimersByTime(99000); });
     expect(queryByTestId('dummy-art')).toBeTruthy();
+  });
+
+  it('leaves the picture a show keeps up alone when the page reloads', () => {
+    keepBackdrop('art:village', {});
+    const { queryByTestId } = renderWithProviders({ widget: 'art', idle: 99, showOnLoad: true });
+    expect(queryByTestId('dummy-art')).toBeNull();
+    forgetBackdrop();
   });
 
   it('dismisses on input and swallows the first event', () => {

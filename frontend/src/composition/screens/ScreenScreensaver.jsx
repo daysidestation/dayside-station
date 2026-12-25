@@ -6,6 +6,7 @@ import { useMenuNavigationContext } from "../../../../__capabilities/screen-host
 import getLogger from '../../lib/logging/Logger.js';
 import { BROWSE_NAV_TYPES } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
 import { hasInitialScreenAction } from './screenAppPath.js';
+import { keptBackdrop } from './actions/backdropStore.js';
 import { getActionBus } from "../../../../__capabilities/screen-host/browser/input.mjs";
 
 let _logger;
@@ -58,7 +59,8 @@ export function ScreenScreensaver({ config }) {
   // fullscreen overlay slot before a showOnLoad screensaver does.
   const suppressShowOnLoad = useRef(
     typeof window !== 'undefined'
-      && hasInitialScreenAction(window.location.pathname, window.location.search),
+      // A reload during a show brings its picture back, too late for `hasBackdrop` to say so here.
+      && (hasInitialScreenAction(window.location.pathname, window.location.search) || Boolean(keptBackdrop())),
   ).current;
 
   // Read latest suppression signals without re-running the effect.
