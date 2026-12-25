@@ -15,7 +15,9 @@ import java.util.Map;
  * Http over HttpURLConnection. The backend is reached over the VPN at a private
  * address, where it trusts the caller by network: no credential is sent, only the
  * device header. Redirects are not followed, so a request never leaves the URL it
- * was built for.
+ * was built for. On a device somebody owns, a request with no Authorization of its own
+ * carries the owner's session (OwnerCookie); a read home refuses with 401 is asked once more
+ * with a renewed one, a write is not.
  *
  * While the household has this device marked lost nothing is sent (DeviceLost): a read fails
  * as an unreachable home does, and an upload as one that was not sent, so it is kept.
@@ -88,7 +90,7 @@ public final class BackendHttp implements Http {
     }
 
     @Override public Reply get(String url) throws IOException {
-        return finish(open(url, "GET", readMs));
+        return get(url, null);
     }
 
     @Override public Reply postJson(String url, String json) throws IOException {
@@ -96,9 +98,30 @@ public final class BackendHttp implements Http {
     }
 
     @Override public Reply get(String url, Map<String, String> headers) throws IOException {
+        boolean owner = !own(headers);
+        String session = owner ? OwnerCookie.forUrl(url) : null;
+        Reply reply = finish(read(url, headers));
+        return reply.status == 401 && owner && OwnerCookie.renewed(session, url)
+                ? finish(read(url, headers)) : reply;
+    }
+
+    private HttpURLConnection read(String url, Map<String, String> headers) throws IOException {
         HttpURLConnection c = open(url, "GET", readMs);
+        dress(c, headers);
+        return c;
+    }
+
+    /** The caller's headers, and the owner's session unless they already say who is asking. */
+    private static void dress(HttpURLConnection c, Map<String, String> headers) {
+        if (!own(headers)) OwnerCookie.on(c);
         if (headers != null) for (Map.Entry<String, String> h : headers.entrySet()) c.setRequestProperty(h.getKey(), h.getValue());
-        return finish(c);
+    }
+
+    private static boolean own(Map<String, String> headers) {
+        if (headers != null) for (String name : headers.keySet()) {
+            if ("Authorization".equalsIgnoreCase(name) || "Cookie".equalsIgnoreCase(name)) return true;
+        }
+        return false;
     }
 
     @Override public Reply postJson(String url, String json, Map<String, String> headers) throws IOException {
@@ -106,7 +129,9 @@ public final class BackendHttp implements Http {
     }
 
     @Override public Reply delete(String url) throws IOException {
-        return finish(open(url, "DELETE", readMs));
+        HttpURLConnection c = open(url, "DELETE", readMs);
+        dress(c, null);
+        return finish(c);
     }
 
     @Override public Reply putJson(String url, String json) throws IOException {
@@ -125,7 +150,7 @@ public final class BackendHttp implements Http {
             c = open(url, method, readMs);
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", "application/json");
-            if (headers != null) for (Map.Entry<String, String> h : headers.entrySet()) c.setRequestProperty(h.getKey(), h.getValue());
+            dress(c, headers);
             c.setFixedLengthStreamingMode(bytes.length);
             try (OutputStream out = c.getOutputStream()) { out.write(bytes); }
         } catch (IOException notSent) {
@@ -141,7 +166,7 @@ public final class BackendHttp implements Http {
             c = open(url, "POST", uploadReadMs);
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type", contentType);
-            for (Map.Entry<String, String> h : headers.entrySet()) c.setRequestProperty(h.getKey(), h.getValue());
+            dress(c, headers);
             c.setFixedLengthStreamingMode(file.length());
             c.connect();
             try (OutputStream out = c.getOutputStream(); InputStream in = new FileInputStream(file)) {
@@ -174,6 +199,7 @@ public final class BackendHttp implements Http {
      */
     @Override public Lines openLines(String url) throws IOException {
         final HttpURLConnection c = open(url, "GET", readMs);
+        dress(c, null);
         c.setRequestProperty("Accept", "text/event-stream");
         final int status;
         final java.io.BufferedReader reader;

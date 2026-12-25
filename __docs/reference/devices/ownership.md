@@ -24,6 +24,12 @@ device's setup or in this page's subject, not a step for the person to do.
 The first page waits up to 5 seconds for the answer, and only when the app holds no session. A session
 that still works is kept. One that was ended is replaced at the next app start.
 
+The app's own requests from its background part (lists, what is playing, capture, photos) carry the same session cookie
+(`OwnerCookie` in core), only to home's own HTTPS address, and a write also names that address as its `Origin`. Requests
+in the device's name (commands, keeps, taps, location, keys, the app log) send the device's token and no session. A read
+answered `401` gets one new session, at most once a minute, and is asked again; a write is not sent twice. The installed
+screens' own downloads (streams, artwork, app updates) do not carry it yet.
+
 ## Admin has its own lock
 
 Being signed in as the owner does not open Admin. With [IAM](../iam/README.md) enforced, Admin, and Finance where the
