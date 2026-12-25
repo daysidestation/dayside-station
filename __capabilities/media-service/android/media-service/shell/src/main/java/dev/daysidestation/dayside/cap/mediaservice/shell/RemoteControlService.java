@@ -81,6 +81,10 @@ public class RemoteControlService extends MediaSessionService {
     /** "1" while the screen's lock refusal can be answered with Play anyway (a button on Now playing), else "". */
     static final String EXTRA_PLAY_ANYWAY = "playAnyway";
 
+    /** Session extra, true while the screen's picture has more songs of its own: Next then goes as {@link #NEXT_SONG}. */
+    static final String EXTRA_NEXT_SONG = "nextSong";
+    static final String NEXT_SONG = "dev.daysidestation.dayside.remote.NEXT_SONG";
+
     static String playAnywayExtraValue(boolean offered) { return offered ? "1" : ""; }
     static final String PREFS = dev.daysidestation.dayside.shellkit.ScreenMemory.PREFS;
     private static final long WAIT_MS = 4000;
@@ -138,6 +142,7 @@ public class RemoteControlService extends MediaSessionService {
             extras.putString(EXTRA_RATE, player == null ? "" : player.rateWords());
             extras.putString(EXTRA_DISPLAY, player == null ? "" : player.displayWords());
             extras.putString(EXTRA_PLAY_ANYWAY, playAnywayExtraValue(player != null && player.playAnywayOffered()));
+            extras.putBoolean(EXTRA_NEXT_SONG, player != null && player.nextSongOffered());
             if (session != null) session.setSessionExtras(new Bundle(extras));
         });
         player.addListener(new Player.Listener() {
@@ -260,7 +265,8 @@ public class RemoteControlService extends MediaSessionService {
             // Only this app picks the screen or says it is watching; the system's controls
             // (notification, lock screen) get the player commands alone.
             if (getPackageName().equals(controller.getPackageName())) {
-                commands.add(new SessionCommand(TARGET, Bundle.EMPTY)).add(new SessionCommand(WATCH, Bundle.EMPTY));
+                commands.add(new SessionCommand(TARGET, Bundle.EMPTY)).add(new SessionCommand(WATCH, Bundle.EMPTY))
+                        .add(new SessionCommand(NEXT_SONG, Bundle.EMPTY));
             }
             return MediaSession.ConnectionResult.accept(commands.build(), MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS);
         }
@@ -282,6 +288,8 @@ public class RemoteControlService extends MediaSessionService {
                     return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE));
                 }
                 target(device, args.getString(EXTRA_NAME, device), args.getString(EXTRA_SNAPSHOT, null));
+            } else if (NEXT_SONG.equals(command.customAction)) {
+                player.nextSong();
             } else if (WATCH.equals(command.customAction)) {
                 if (args.getBoolean(EXTRA_ON, false)) { watchers.add(controller); markActive(); }
                 else watchers.remove(controller);

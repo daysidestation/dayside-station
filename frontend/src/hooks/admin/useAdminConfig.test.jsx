@@ -4,6 +4,7 @@ import { invalidateApiResources } from '../../lib/hooks/useApiResource.js';
 import { clearAdminDraft } from '../../modules/Admin/shared/useAdminDraftState.js';
 import { clearToken, getUser, setToken } from '../../lib/auth.js';
 import AdminSessionBoundary from '../../modules/Admin/shared/AdminSessionBoundary.jsx';
+import { PublicAuthContext } from '../../modules/Auth/PublicAuthContext.jsx';
 
 const { apiState } = vi.hoisted(() => ({ apiState: { calls: [], respond: null } }));
 vi.mock('../../lib/api.mjs', () => ({
@@ -264,7 +265,10 @@ describe('useAdminConfig resource ownership', () => {
     const token = owner => `header.${btoa(JSON.stringify({ sub: owner, sid: owner + '-session' }))}.signature`;
     act(() => setToken(token('amy')));
     const view = renderHook(() => useAdminConfig('session-switch.yml'), {
-      wrapper: ({ children }) => <AdminSessionBoundary>{children}</AdminSessionBoundary>,
+      // The gate waits for the household's sign-in context, which the app root reads first.
+      wrapper: ({ children }) => <PublicAuthContext.Provider value={{ data: { needsSetup: false } }}>
+        <AdminSessionBoundary>{children}</AdminSessionBoundary>
+      </PublicAuthContext.Provider>,
     });
     await waitFor(() => expect(view.result.current.raw).toBe('owner: amy\n'));
 

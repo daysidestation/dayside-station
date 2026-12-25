@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInstaller;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.ArrayList;
@@ -35,6 +36,7 @@ final class OwnUpdateConfirmation {
     /** The install session the pending update committed. */
     private int sessionId = -1;
     private String lastRefusal;
+    private PowerManager.WakeLock lit;
 
     OwnUpdateConfirmation(Context ctx, AccessibilityHub accessibility, EventLog eventLog, String appLabel) {
         this.ctx = ctx;
@@ -55,7 +57,30 @@ final class OwnUpdateConfirmation {
         handler.post(poll);
     }
 
+    /**
+     * Before the dialog opens: behind a dark screen it never becomes the active window, so there is
+     * nothing to tap. The wait is for the kiosk lock, which brings the page back as the screen
+     * wakes and would cover a dialog that is already there. Not on the main thread.
+     */
+    void lightScreen() throws InterruptedException {
+        boolean dark = false;
+        try {
+            PowerManager power = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            dark = !power.isInteractive();
+            if (lit == null) {
+                lit = power.newWakeLock(
+                        PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "dayside:update");
+                lit.setReferenceCounted(false);
+            }
+            lit.acquire(90_000);
+        } catch (RuntimeException refused) {
+            eventLog.add("self-update screen not lit: " + refused);
+        }
+        if (dark) Thread.sleep(3_000);
+    }
+
     void finish() {
+        try { if (lit != null) lit.release(); } catch (RuntimeException alreadyReleased) { }
         pending = false;
         sessionId = -1;
         handler.removeCallbacks(poll);

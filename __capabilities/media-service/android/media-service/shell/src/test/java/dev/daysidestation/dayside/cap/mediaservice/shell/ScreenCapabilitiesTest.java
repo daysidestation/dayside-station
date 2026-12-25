@@ -105,4 +105,55 @@ public class ScreenCapabilitiesTest {
         assertFalse("nothing is offered while reads fail",
                 ScreenPlayer.commandsFor(ScreenSnapshot.parse(new JSONObject(SNAP)), false, DeviceSurface.Capabilities.parse(full)).contains(Player.COMMAND_PLAY_PAUSE));
     }
+
+    // ── a picture's own music, and Move to… ────────────────────────────────────
+
+    private static final String SCENE = "{\"ok\":true,\"status\":200,\"snapshot\":{\"state\":\"playing\","
+            + "\"currentItem\":{\"contentId\":\"plex:101\",\"title\":\"One\",\"duration\":200},\"position\":12,"
+            + "\"meta\":{\"sound\":{\"upcoming\":[{\"contentId\":\"plex:101\"},{\"contentId\":\"plex:102\"}]}}}}";
+
+    private static boolean nextSong(String snap, String caps) throws Exception {
+        return ScreenPlayer.offersNextSong(ScreenSnapshot.parse(new JSONObject(snap)), true, DeviceSurface.Capabilities.parse(caps));
+    }
+
+    @Test public void aPicturesMusicOffersItsNextSongThoughItsQueueIsEmpty() throws Exception {
+        assertTrue(nextSong(SCENE, ""));
+        assertTrue(nextSong(SCENE, "{\"transport\":[\"skipNext\"]}"));
+        assertFalse("not advertised", nextSong(SCENE, PLAIN));
+        assertFalse("one song only", nextSong(SCENE.replace(",{\"contentId\":\"plex:102\"}", ""), ""));
+        assertFalse("a player over it has its own queue", nextSong(SCENE.replace("\"sound\"", "\"playbackOwner\":{\"sessionId\":\"s\"},\"sound\""), ""));
+        assertFalse("the queue's own Next", nextSong(SNAP, ""));
+    }
+
+    @Test public void eachPressOfNextGoesOnFromTheSongShown() throws Exception {
+        ScreenSnapshot snap = ScreenSnapshot.parse(new JSONObject(SCENE.replace("{\"contentId\":\"plex:102\"}",
+                "{\"queueItemId\":\"music:1\",\"contentId\":\"plex:102\",\"title\":\"Two\",\"artist\":\"A\"},{\"contentId\":\"plex:103\",\"title\":\"Three\"}")));
+        ScreenSnapshot.Entry two = ScreenPlayer.songAfter(snap.songs, snap.currentEntry());
+        assertEquals("Two", two.title);
+        assertEquals("A", two.artist);
+        assertEquals("the id it will have once it plays", "current:plex:102", two.queueItemId);
+        ScreenSnapshot.Entry three = ScreenPlayer.songAfter(snap.songs, two);
+        assertEquals("Three", three.title);
+        assertNull("past what the screen named: sent, nothing to show yet", ScreenPlayer.songAfter(snap.songs, three));
+    }
+
+    @Test public void theNextSongIsNotAMedia3Command() throws Exception {
+        // Media3 drops a Next with no next item: a notification's button would do nothing.
+        assertFalse(ScreenPlayer.commandsFor(ScreenSnapshot.parse(new JSONObject(SCENE)), true, null).contains(Player.COMMAND_SEEK_TO_NEXT));
+        assertEquals("skipNext", ScreenCommands.nextSong("livingroom-tv").getString("action"));
+    }
+
+    @Test public void moveToLeavesOutAScreenThatSaidItStartsNothing() {
+        assertFalse(DeviceSurface.takesMove(DeviceSurface.Capabilities.parse("{\"transport\":[\"play\",\"pause\"],\"config\":[\"volume\"],\"load\":[]}")));
+        assertTrue(DeviceSurface.takesMove(DeviceSurface.Capabilities.parse(PLAIN)));
+        assertTrue("said nothing: home answers for it", DeviceSurface.takesMove(null));
+    }
+
+    @Test public void anItemSaysWhichScreenItWasReadFrom() {
+        assertTrue(ScreenPlayer.isOn(ScreenPlayer.onScreen("office-tv", null), "office-tv"));
+        assertTrue(ScreenPlayer.isOn(ScreenPlayer.onScreen("office-tv", "hd:50"), "office-tv"));
+        assertFalse("the source's item, held a moment longer", ScreenPlayer.isOn(ScreenPlayer.onScreen("livingroom-tv", null), "office-tv"));
+        assertFalse(ScreenPlayer.isOn(ScreenPlayer.onScreen("office-tv-2", null), "office-tv"));
+        assertFalse(ScreenPlayer.isOn(null, "office-tv"));
+    }
 }

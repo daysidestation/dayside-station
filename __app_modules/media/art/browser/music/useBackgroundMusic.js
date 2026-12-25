@@ -68,6 +68,7 @@ export function useBackgroundMusic(audioRef, music, { movable = false } = {}) {
     let tracks = [];
     let occurrence = 0;
     let order = [];
+    let following = null;
     let pos = 0;
     let gestureHandler = null;
     let stuckTimer = null;
@@ -108,13 +109,22 @@ export function useBackgroundMusic(audioRef, music, { movable = false } = {}) {
       }, STUCK_MS);
     };
 
+    // The order of the next time round, drawn before it is needed so the songs announced are the ones that play.
+    // It never opens with the song that closes this one (no back-to-back repeat across the seam).
+    const orderAfter = () => {
+      if (!shuffle) return order;
+      following ??= shuffleOrderAvoiding(tracks.length, order[order.length - 1]);
+      return following;
+    };
+
     const playAt = (p) => {
       const e = el();
       if (!e || !tracks.length) return;
       const t = tracks[order[p]];
       e.src = t.mediaUrl;
       occurrence += 1;
-      const upcoming = order.slice(p).concat(order.slice(0, p)).map((i) => tracks[i]).filter((item) => item.id).slice(0, MOVED_SONGS);
+      const rest = order.slice(p);
+      const upcoming = rest.concat(orderAfter().filter((i) => !rest.includes(i))).map((i) => tracks[i]).filter((item) => item.id).slice(0, MOVED_SONGS);
       soundRef.current = t.id ? { ownerInstanceId, playbackRevision: occurrence, upcoming: upcoming.map((item, i) => ({
         queueItemId: `${ownerInstanceId}:${occurrence}:${i}`, contentId: item.id, title: item.title, format: 'audio', priority: 'queue',
         ...(item.artist ? { artist: item.artist } : {}), ...(item.thumbnail ? { thumbnail: item.thumbnail } : {}),
@@ -126,15 +136,12 @@ export function useBackgroundMusic(audioRef, music, { movable = false } = {}) {
     };
 
     // Move `delta` tracks (forward on +1 / track-ended; backward on -1 for prev).
-    // Re-shuffle on a forward wrap so the next loop differs (matches prior behavior).
+    // A forward wrap takes the next shuffle, so the next loop differs.
     const stepBy = (delta) => {
       if (!tracks.length) return;
       if (delta >= 0) {
-        const justPlayed = order[pos];
         pos = advanceIndex(pos, tracks.length);
-        // Re-shuffle on the forward wrap, but don't let the song that just ended the
-        // previous cycle open the next one (no back-to-back repeat across the seam).
-        if (pos === 0 && shuffle) order = shuffleOrderAvoiding(tracks.length, justPlayed);
+        if (pos === 0 && shuffle) { order = orderAfter(); following = null; }
       } else {
         pos = (pos - 1 + tracks.length) % tracks.length;
       }

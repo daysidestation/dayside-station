@@ -111,6 +111,13 @@ final class NodeItems {
         return item != null && item.mediaMetadata.extras != null && item.mediaMetadata.extras.getBoolean(EXTRA_VIDEO, false);
     }
 
+    /** On a song asked for with Next that the screen has not started: music, though its length is not known yet. */
+    static final String EXTRA_COMING_SONG = "comingSong";
+
+    static boolean isComingSong(MediaItem item) {
+        return item != null && item.mediaMetadata.extras != null && item.mediaMetadata.extras.getBoolean(EXTRA_COMING_SONG, false);
+    }
+
     /** Home's text kind for this item ("scripture", "talk", "poem", "hymn"), or "". */
     static String textKind(MediaItem item) {
         if (item == null || item.mediaMetadata.extras == null) return "";

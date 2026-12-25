@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import SchoolApp from "../../../../../__app_modules/learning/school/browser/SchoolApp.jsx";
 import { REJECT_WORD } from "../../../../../__app_modules/learning/school/browser/selfService/Keypad.jsx";
+import { WAITING_SENTENCE } from "../../../../../__app_modules/learning/school/browser/selfService/useSelfService.js";
 
 // Capture the WS subscribers PER TOPIC AS A LIST, so a `school.launch`
 // broadcast can be pushed through the REAL useSchoolLaunch hook.
@@ -410,8 +411,11 @@ describe('locked panel — printing', () => {
 
     expect(await screen.findByText(/did it print\?/i)).toBeInTheDocument();
     expect(screen.getByText('Alpha')).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: /lesson context/i })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId('selfservice-print-ok')).toHaveFocus());
+    // The question is a short message: it names the lesson and drops the trail.
+    expect(screen.getByText('Fractions 3')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: /lesson context/i })).toBeNull();
+    // Focus lands on the question, so nobody answers it before hearing it.
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Did it print?' })).toHaveFocus());
     expect(actMock).toHaveBeenCalledWith({ code: '481920', action: 'print' });
 
     fireEvent.click(screen.getByTestId('selfservice-print-ok'));
@@ -1213,14 +1217,17 @@ describe('locked panel — degraded backend', () => {
     expect(resolveMock).toHaveBeenCalledTimes(2);
   });
 
-  it('an unreachable backend (network error) degrades the same way', async () => {
+  it('an unreachable backend (network error) holds the code instead of refusing it', async () => {
     resolveMock.mockResolvedValue({ ok: false, status: 0, data: null });
     renderLocked();
     await screen.findByTestId('selfservice-keypad');
     await typeCode('481920');
 
-    expect(await screen.findByText(/school computer isn.t answering/i)).toBeInTheDocument();
-    expect(await screen.findByTestId('selfservice-keypad')).toBeInTheDocument();
+    // The digits stay in the slots and the panel keeps asking by itself.
+    expect(await screen.findByText(WAITING_SENTENCE)).toBeInTheDocument();
+    expect(screen.getByTestId('selfservice-entry')).toHaveTextContent('481920');
+    expect(screen.queryByText(/school computer isn.t answering/i)).toBeNull();
+    expect(screen.getByTestId('selfservice-keypad')).toBeInTheDocument();
   });
 
   it('a fault the backend caught (200 + the not-answering card) still offers a retry', async () => {
@@ -1240,13 +1247,17 @@ describe('locked panel — degraded backend', () => {
     expect(await screen.findByRole('heading', { name: 'Fractions 3' })).toBeInTheDocument();
   });
 
-  it('a 500 from /resolve degrades rather than showing "Try again"', async () => {
+  it('a 500 from /resolve holds the code and opens the card once the server answers', async () => {
     resolveMock.mockResolvedValueOnce({ ok: false, status: 500, data: { error: 'boom' } });
     renderLocked();
     await screen.findByTestId('selfservice-keypad');
     await typeCode('481920');
 
-    expect(await screen.findByText(/school computer isn.t answering/i)).toBeInTheDocument();
-    await waitFor(() => expect(selfServiceErrorLog).toHaveBeenCalled());
+    expect(await screen.findByText(WAITING_SENTENCE)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /try again|retry/i })).toBeNull();
+    expect(selfServiceErrorLog).toHaveBeenCalledWith('resolve.failed', { status: 500, holding: true });
+    // No second press: the first re-ask is answered and the card opens.
+    expect(await screen.findByRole('heading', { name: 'Fractions 3' })).toBeInTheDocument();
+    expect(resolveMock).toHaveBeenCalledTimes(2);
   });
 });

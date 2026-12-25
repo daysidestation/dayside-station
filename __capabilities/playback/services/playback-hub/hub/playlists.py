@@ -105,6 +105,25 @@ class Playlists:
         return self._build(slot, who, list(queue_rows(queue)), shuffle=shuffle, lead=lead, wind_down=wind_down,
                            baseline=membership(queue, shuffled))
 
+    def changed(self, slot, who, url):
+        """The queue, when the station's differs from what this playlist was made of; else None."""
+        try:
+            queue = self._station.queue(url)
+        except Unavailable:
+            self._log(who, 'reconcile.skip', reason='api_down')
+            return None
+        now, path = membership(queue, is_shuffled(url)), self.folder(slot) / '.membership'
+        try:
+            before = path.read_text().strip()
+        except OSError:
+            before = ''
+        if not before:
+            path.write_text(now + '\n')  # nothing to compare with yet
+        if before in ('', now):
+            return None
+        self._log(who, 'playlist.drift', membership_hash=f'{before}-{now}')
+        return queue
+
     def _build(self, slot, who, rows, *, baseline, order=None, shuffle=False, bumper='', lead='', wind_down=None,
                wanted=lambda: True):
         folder = self.folder(slot)

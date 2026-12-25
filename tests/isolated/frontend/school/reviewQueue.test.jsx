@@ -80,7 +80,7 @@ describe('ReviewQueue — showing the work', () => {
     expect(await screen.findByText('Test Learner')).toBeInTheDocument();
     // The unit reads as its title once the catalog is in; its id is the fallback.
     expect(await screen.findByText('Dividing Fractions')).toBeInTheDocument();
-    expect(screen.getByText('q3')).toBeInTheDocument();
+    expect(screen.getByText('Question 3')).toBeInTheDocument();
     expect(screen.getByText('Because you flip the second fraction over')).toBeInTheDocument();
     expect(screen.getByText('Written answer')).toBeInTheDocument();
   });
@@ -117,6 +117,8 @@ describe('ReviewQueue — showing the work', () => {
     expect(await screen.findByText(/We do not have the wording of this question/i)).toBeInTheDocument();
     // The rubric is still there, still labelled as the rubric.
     expect(screen.getByText(/How this unit says to mark it/i)).toBeInTheDocument();
+    // With no printed number, the item id stands in for it.
+    expect(screen.getAllByText('q3').length).toBeGreaterThan(0);
   });
 
   it('says so in words when the child wrote nothing, rather than showing an empty box', async () => {
@@ -140,16 +142,16 @@ describe('ReviewQueue — showing the work', () => {
   it('orders the queue newest first', async () => {
     pendingReviewMock.mockResolvedValue({
       items: [
-        item({ itemId: 'old', enqueuedAt: '2026-07-01T10:00:00.000Z' }),
-        item({ itemId: 'new', enqueuedAt: '2026-07-27T10:00:00.000Z' }),
+        item({ itemId: 'old', questionNumber: 1, enqueuedAt: '2026-07-01T10:00:00.000Z' }),
+        item({ itemId: 'new', questionNumber: 2, enqueuedAt: '2026-07-27T10:00:00.000Z' }),
       ],
     });
     renderQueue();
 
-    await screen.findByText('new');
+    await screen.findByText('Question 2');
     const cards = screen.getAllByTestId('review-item');
-    expect(within(cards[0]).getByText('new')).toBeInTheDocument();
-    expect(within(cards[1]).getByText('old')).toBeInTheDocument();
+    expect(within(cards[0]).getByText('Question 2')).toBeInTheDocument();
+    expect(within(cards[1]).getByText('Question 1')).toBeInTheDocument();
   });
 
   it('renders an empty state, not a blank screen, when nothing is waiting', async () => {
@@ -184,7 +186,7 @@ describe('ReviewQueue — signing off', () => {
     await screen.findByRole('button', { name: /Sign off as Papa/i });
 
     fireEvent.click(screen.getByText('Correct'));
-    fireEvent.click(screen.getByRole('button', { name: /Sign off as Papa/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign off as correct/i }));
 
     await waitFor(() => expect(resolveReviewMock).toHaveBeenCalledWith(
       'ses_a', 'q3', { verdict: 'correct', gradedBy: 'dad', note: null },
@@ -197,7 +199,7 @@ describe('ReviewQueue — signing off', () => {
     await screen.findByRole('button', { name: /Sign off as Papa/i });
 
     fireEvent.click(screen.getByText('Incorrect'));
-    fireEvent.click(screen.getByRole('button', { name: /Sign off as Papa/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign off as incorrect/i }));
 
     await waitFor(() => expect(resolveReviewMock).toHaveBeenCalledWith(
       'ses_a', 'q3', { verdict: 'incorrect', gradedBy: 'dad', note: null },
@@ -212,7 +214,7 @@ describe('ReviewQueue — signing off', () => {
     fireEvent.change(screen.getByLabelText(/note for/i), {
       target: { value: 'Right method — you forgot to simplify at the end.' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Sign off as Papa/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign off as incorrect/i }));
 
     await waitFor(() => expect(resolveReviewMock).toHaveBeenCalledWith(
       'ses_a', 'q3', {
@@ -242,7 +244,7 @@ describe('ReviewQueue — signing off', () => {
     expect(pendingReviewMock).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByText('Correct'));
-    fireEvent.click(screen.getByRole('button', { name: /Sign off as Papa/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign off as correct/i }));
 
     await waitFor(() => expect(pendingReviewMock).toHaveBeenCalledTimes(2));
   });
@@ -305,7 +307,7 @@ describe('ReviewQueue — nothing fails quietly', () => {
     await screen.findByRole('button', { name: /Sign off as Papa/i });
 
     fireEvent.click(screen.getByText('Correct'));
-    fireEvent.click(screen.getByRole('button', { name: /Sign off as Papa/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Sign off as correct/i }));
 
     const alert = await screen.findByTestId('review-item-error');
     expect(alert).toHaveTextContent(/did not save/i);

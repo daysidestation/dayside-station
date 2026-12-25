@@ -3214,15 +3214,12 @@ spawn_bg_downloader() {
           if [[ -n "$expected_cast_id" ]] && ! cast_mine "$slot" "$expected_cast_id"; then exit 0; fi
           if cpath=$(get_cached_path "$plex_id" "$url" "$name"); then
               if [[ -n "$expected_cast_id" ]] && ! cast_mine "$slot" "$expected_cast_id"; then exit 0; fi
-              printf '#EXTINF:-1,%s\n%s\n' "$title" "$cpath" >> "$dir/playlist.m3u"
               # Incremental: extend mpv's in-memory list live so a cold queue
               # gains variety during download instead of looping the primed
               # subset. Safe here because bg is forked AFTER the socket is up.
               # Best-effort: the authoritative full-list sync is the final
               # loadlist-replace reconcile in start_playback.
-              if [[ -S "$dir/mpv-socket" ]]; then
-                  mpv_ipc "$dir/mpv-socket" "{\"command\":[\"loadfile\",\"$cpath\",\"append\"]}" >/dev/null 2>&1 || true
-              fi
+              with_list_lock "$slot" append_track "$dir" "$title" "$cpath"
           else
               logev "$name" bg.skip plex_id="$plex_id" reason=cache_fail
           fi
@@ -3433,9 +3430,55 @@ sanitize_resume() { # playlist_file track pos -> "track pos"
     echo "$track $pos"
 }
 
-# Reload playlist.m3u into mpv (replace) while keeping the current track if it
-# survives the new list. loadlist resets pos to 0, so we re-seek to the
-# surviving entry's new index. Logs a reconcile.loadlist event.
+# Run a command while nothing else changes this slot's list. Putting a new list in takes
+# several steps, and a second one, or a track arriving in between, left tracks doubled.
+with_list_lock() { # slot command args...
+    local slot="$1"; shift
+    ( { command -v flock >/dev/null 2>&1 && flock -w 30 6; } || true; "$@" ) 6>"$(slot_dir "$slot")/.list.lock"
+}
+
+# A track that has arrived: at the end of playlist.m3u and of mpv's own list.
+append_track() { # dir title path
+    local dir="$1"
+    printf '#EXTINF:-1,%s\n%s\n' "$2" "$3" >> "$dir/playlist.m3u"
+    [[ -S "$dir/mpv-socket" ]] || return 0
+    mpv_ipc "$dir/mpv-socket" "{\"command\":[\"loadfile\",\"$3\",\"append\"]}" >/dev/null 2>&1 || true
+}
+
+# mpv's `start` applies to every file it opens, not only the first: left in place, a
+# resume at 12:30 began every later track at 12:30 too (found 2026-12-25). Clear it once
+# the resumed track has loaded; before that, clearing it would lose the resume.
+release_start_position() { # socket
+    local socket="$1" _i
+    for _i in {1..25}; do
+        [[ "$(mpv_get_prop "$socket" time-pos)" =~ ^-?[0-9] ]] && break
+        sleep 0.2
+    done
+    mpv_ipc "$socket" '{"command":["set_property","start","none"]}' >/dev/null || true
+}
+
+# Give mpv a new list around the track it is playing, without touching that track:
+# drop every other entry, append the new list, remove its copy of the playing track
+# and move the playing one there. A loadlist replace reopens the file, and the seek
+# that was meant to restore its place always failed because the file was still opening,
+# so the track jumped (found 2026-12-25). A track that ended (repeat `off`) would run on
+# into the appended entries in the wrong order, so mpv is held at the end meanwhile.
+mpv_swap_list() { # socket playlist_file index_of_playing_track -> 0 when mpv holds the new list
+    local socket="$1" file="$2" idx="$3" held=no rc=1
+    if [[ "$(mpv_get_prop "$socket" eof-reached)" == true ]]; then
+        held=yes; mpv_ipc "$socket" '{"command":["set_property","keep-open","always"]}' >/dev/null || true
+    fi
+    mpv_ipc "$socket" '{"command":["playlist-clear"]}' >/dev/null \
+        && mpv_ipc "$socket" "{\"command\":[\"loadlist\",\"$file\",\"append\"]}" >/dev/null \
+        && mpv_ipc "$socket" "{\"command\":[\"playlist-remove\",$((idx + 1))]}" >/dev/null \
+        && mpv_ipc "$socket" "{\"command\":[\"playlist-move\",0,$((idx + 1))]}" >/dev/null \
+        && [[ "$(mpv_get_prop "$socket" playlist-pos)" == "$idx" ]] && rc=0
+    [[ "$held" == yes ]] && { mpv_ipc "$socket" '{"command":["set_property","keep-open","yes"]}' >/dev/null || true; }
+    return "$rc"
+}
+
+# Give mpv the current playlist.m3u, keeping the playing track where it is when it
+# survives the new list. Logs a reconcile.loadlist event.
 # A bumper leads the window in ONCE. The playlist loops forever, so left in
 # place the lead-in would come back every lap — roughly every two hours, through
 # the night, which is worse than not having one at all.
@@ -3509,14 +3552,12 @@ track_has_next() {
     [[ "$n" =~ ^[0-9]+$ ]] && (( idx < n - 1 ))
 }
 
-loadlist_replace_preserving_pos() { # slot name [resume_eof|resume_eof_if_more] -> 0 on reconcile, 1 on skip/fail
+loadlist_replace_preserving_pos() { with_list_lock "$1" _loadlist_replace_preserving_pos "$@"; }
+_loadlist_replace_preserving_pos() { # slot name [resume_eof|resume_eof_if_more] -> 0 on reconcile, 1 on skip/fail
     local slot="$1" name="$2" resume="${3:-}" dir; dir="$(slot_dir "$slot")"
     local socket="$dir/mpv-socket"
     [[ -S "$socket" ]] || { logev "$name" reconcile.skip slot="$slot" reason=no_socket; return 1; }
     local cur_id before cur_pos; cur_id="$(mpv_current_plexid "$socket")"; before="$(mpv_playlist_count "$socket")"
-    # Capture the in-track time BEFORE the reload — loadlist replace resets both
-    # playlist-pos AND time-pos to 0, so without this the surviving track would
-    # audibly restart at 0:00 on every reconcile.
     cur_pos="$(mpv_get_prop "$socket" time-pos)"
     # Repeat `off` ends paused at the end of what mpv had (keep-open). On the
     # cold path that can be the end of the primed subset, before the rest
@@ -3533,17 +3574,18 @@ loadlist_replace_preserving_pos() { # slot name [resume_eof|resume_eof_if_more] 
           && "$(mpv_get_prop "$socket" eof-reached)" == true ]]; then
         _at_eof=yes
     fi
-    mpv_ipc "$socket" "{\"command\":[\"loadlist\",\"$dir/playlist.m3u\",\"replace\"]}" >/dev/null || {
-        logev "$name" reconcile.fail slot="$slot" reason=loadlist; return 1; }
     local idx; idx="$(playlist_index_of "$dir/playlist.m3u" "$cur_id")"
-    if (( idx >= 0 )); then
-        mpv_ipc "$socket" "{\"command\":[\"set_property\",\"playlist-pos\",$idx]}" >/dev/null || true
-        # Restore the in-track position so the surviving track keeps playing from
-        # where it was instead of restarting. Best-effort: only on a positive
-        # numeric sample; mpv clamps an at-EOF seek to the track end.
-        if [[ "$cur_pos" =~ ^[0-9]+([.][0-9]+)?$ ]] && awk "BEGIN{exit !($cur_pos > 0.5)}"; then
-            mpv_ipc "$socket" "{\"command\":[\"seek\",$cur_pos,\"absolute\"]}" >/dev/null || true
-        fi
+    if (( idx < 0 )) || ! mpv_swap_list "$socket" "$dir/playlist.m3u" "$idx"; then
+        # The playing track is gone from the list (or mpv moved on while the list
+        # was being changed): load the whole list, from that track's place if it has one.
+        local _at=""
+        (( idx >= 0 )) && [[ "$cur_pos" =~ ^[0-9]+([.][0-9]+)?$ ]] && _at="$cur_pos"
+        [[ -n "$_at" ]] && mpv_ipc "$socket" "{\"command\":[\"set_property\",\"start\",\"+$_at\"]}" >/dev/null
+        mpv_ipc "$socket" "{\"command\":[\"loadlist\",\"$dir/playlist.m3u\",\"replace\"]}" >/dev/null || {
+            mpv_ipc "$socket" '{"command":["set_property","start","none"]}' >/dev/null || true
+            logev "$name" reconcile.fail slot="$slot" reason=loadlist; return 1; }
+        (( idx >= 0 )) && mpv_ipc "$socket" "{\"command\":[\"set_property\",\"playlist-pos\",$idx]}" >/dev/null
+        [[ -n "$_at" ]] && release_start_position "$socket"
     fi
     local _resume_reason=""
     if [[ "$_at_eof" == yes && "$resume" == resume_eof ]]; then
@@ -3895,6 +3937,9 @@ start_playback() {
 
     # mpv is up; wait for its IPC socket before doing anything that needs it.
     if wait_for_mpv_socket "$dir" 8; then
+        release_start_position "$dir/mpv-socket"
+        # --playlist-start sticks too: a new list would begin at the resumed track's number.
+        mpv_ipc "$dir/mpv-socket" '{"command":["set_property","playlist-start","auto"]}' >/dev/null || true
         logev "$name" mpv.loaded slot="$slot" count="$(mpv_playlist_count "$dir/mpv-socket")"
         if [[ -n "$dispatch_cid" ]]; then
             local first_entry
@@ -4280,7 +4325,10 @@ mpv_check_stall() {
     printf '%s %s' "$id" "$now" > "$dir/.last_revalidate"
     rm -f "$(cache_path "$id")"
     get_cached_path "$id" "$url" "$tag" >/dev/null || true
-    loadlist_replace_preserving_pos "$slot" "$tag" || true
+    # Open the repaired file again at the same place.
+    [[ "$cur" =~ ^[0-9]+([.][0-9]+)?$ ]] && mpv_ipc "$socket" "{\"command\":[\"set_property\",\"start\",\"+$cur\"]}" >/dev/null
+    mpv_ipc "$socket" '{"command":["playlist-play-index","current"]}' >/dev/null || true
+    release_start_position "$socket"
     logev "$tag" cache.revalidate plex_id="$id" slot="$slot" reason=playback_stall
     return 0
 }

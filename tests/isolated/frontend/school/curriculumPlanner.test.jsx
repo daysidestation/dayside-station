@@ -18,12 +18,14 @@ import CurriculumPlanner from "../../../../__app_modules/learning/school/browser
 const rosterMock = vi.fn();
 const assignmentsMock = vi.fn();
 const putAssignmentMock = vi.fn();
+const curriculumUnitsMock = vi.fn();
 
 vi.mock("../../../../__app_modules/learning/school/browser/admin/schoolAdminApi.js", () => { const endpoints = {
   schoolAdminApi: {
     roster: (...a) => rosterMock(...a),
     assignments: (...a) => assignmentsMock(...a),
     putAssignment: (...a) => putAssignmentMock(...a),
+    curriculumUnits: (...a) => curriculumUnitsMock(...a),
     teachers: async () => ({ configured: false, teachers: [] }),
   },
   default: {},
@@ -62,6 +64,7 @@ beforeEach(() => {
   rosterMock.mockReset().mockResolvedValue([PARENT, CHILD]);
   assignmentsMock.mockReset().mockResolvedValue({ assignments: [record()] });
   putAssignmentMock.mockReset().mockResolvedValue(record());
+  curriculumUnitsMock.mockReset().mockResolvedValue({ units: [] });
 });
 
 describe('CurriculumPlanner — reading a plan', () => {
@@ -264,6 +267,6 @@ describe('CurriculumPlanner — nothing fails quietly', () => {
     expect(screen.getByText(/Nothing was saved.*courses and units must be arrays/)).toBeInTheDocument();
     expect(screen.getByText(/not what the console will use/)).toBeInTheDocument();
     // Still dirty — the parent must not think the change landed.
-    expect(screen.getByText('Unsaved changes.')).toBeInTheDocument();
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   });
 });

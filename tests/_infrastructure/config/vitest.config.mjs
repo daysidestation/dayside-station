@@ -64,6 +64,10 @@ export default {
       '@testing-library/react': path.join(frontendNodeModules, '@testing-library/react'),
       '@testing-library/jest-dom': path.join(frontendNodeModules, '@testing-library/jest-dom'),
       '@mantine/core': path.join(frontendNodeModules, '@mantine/core'),
+      // Every @mantine package that reads the provider needs its own line: the
+      // directory alias above loads core's CJS build, and an unaliased package
+      // loads its ESM build, which brings a second core with no provider.
+      '@mantine/dates': path.join(frontendNodeModules, '@mantine/dates'),
       '@mantine/dropzone': path.join(frontendNodeModules, '@mantine/dropzone'),
       '@mantine/hooks': path.join(frontendNodeModules, '@mantine/hooks'),
       '@mantine/notifications': path.join(frontendNodeModules, '@mantine/notifications'),

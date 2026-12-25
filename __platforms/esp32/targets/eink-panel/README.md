@@ -123,7 +123,7 @@ A panel sleeps almost all the time, so it cannot be reached whenever you like. T
 server opens a short window instead: with `provisioning.update_window_sec: 300` in the
 panel's yaml, `/config` carries `update_window` and the panel stays awake that long
 (never over 300 s) after each wake. Take the setting out afterwards, since it drains the
-battery. Below 3.5 V the panel skips the window. A failed transfer leaves the current
+battery. Below 3.5 V the panel skips the window. The E1003 reports no battery level (`bat` is 0 and `batteryPercent` is null, because its sense pin is not known), so nothing warns when it runs low and this check cannot protect it. A failed transfer leaves the current
 program in place.
 
 `provisioning.ota_password` must be stored on the panel first, by a USB install.

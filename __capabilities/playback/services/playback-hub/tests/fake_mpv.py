@@ -37,6 +37,7 @@ import signal
 import socket
 import sys
 import threading
+import time
 
 # Shared mutable state across connections.
 _lock = threading.Lock()
@@ -46,6 +47,7 @@ MEDIA_TITLE = ""          # mpv `media-title`
 AUDIO_DEVICE = ""         # mpv `audio-device` (configured output sink)
 AUDIO_DEVICE_LIST = []    # mpv `audio-device-list` device names
 META = {}                 # mpv `metadata` / `metadata/by-key/<k>` (lowercase keys)
+OPENING = 0.0             # until then the current entry is still opening
 PROPS = {}                # any other property a set_property (or seek) stored
 LOG_PATH = ""             # --log: append each received command here
 
@@ -65,6 +67,17 @@ def _read_m3u(path):
     return entries
 
 
+def _open():
+    """Start opening the current entry: no position and no seeking until it is open, and
+    `start` says where it begins, for every file (as mpv 0.37 does)."""
+    global OPENING
+    OPENING = time.monotonic() + 0.1
+    if "time-pos" in PROPS:
+        start = str(PROPS.get("start", "none"))
+        PROPS["time-pos"] = float(start) if start != "none" else 0.0
+    PROPS["eof-reached"] = False if "eof-reached" in PROPS else None
+
+
 def handle_command(cmd):
     """Process one parsed command dict, return a response dict."""
     global PLAYLIST, POS
@@ -79,6 +92,8 @@ def handle_command(cmd):
             prop = args[1]
             if prop == "playlist-count":
                 return {"data": len(PLAYLIST), "error": "success"}
+            if prop == "playlist":
+                return {"data": [{"filename": entry} for entry in PLAYLIST], "error": "success"}
             if prop == "playlist-pos":
                 return {"data": POS, "error": "success"}
             if prop == "path":
@@ -101,23 +116,56 @@ def handle_command(cmd):
                     return {"data": META[key], "error": "success"}
                 # mpv reports an error for an absent tag key.
                 return {"error": "property unavailable"}
+            if prop == "time-pos" and time.monotonic() < OPENING:
+                return {"error": "property unavailable"}
             if prop in PROPS:
                 return {"data": PROPS[prop], "error": "success"}
             return {"data": None, "error": "success"}
 
         if op == "loadlist" and len(args) >= 2:
             entries = _read_m3u(args[1])
+            if args[2:3] == ["append"]:
+                PLAYLIST = PLAYLIST + entries
+                return {"error": "success"}
             PLAYLIST = entries
-            POS = 0
+            first = str(PROPS.get("playlist-start", "auto"))
+            POS = int(first) if first.isdigit() and int(first) < len(entries) else 0
+            _open()
             return {"error": "success"}
 
         if op == "loadfile" and len(args) >= 2:
             PLAYLIST.append(args[1])
             return {"error": "success"}
 
+        # Changing the list around the playing entry never reopens it.
+        if op == "playlist-clear":
+            PLAYLIST = PLAYLIST[POS:POS + 1]
+            POS = 0
+            return {"error": "success"}
+
+        if op == "playlist-remove" and 0 <= args[1] < len(PLAYLIST):
+            del PLAYLIST[args[1]]
+            POS -= args[1] < POS
+            return {"error": "success"}
+
+        if op == "playlist-move":
+            source, target = args[1], args[2]
+            playing = source == POS
+            entry = PLAYLIST.pop(source)
+            target -= source < target
+            PLAYLIST.insert(target, entry)
+            if playing:
+                POS = target
+            return {"error": "success"}
+
+        if op == "playlist-play-index":
+            _open()
+            return {"error": "success"}
+
         if op == "set_property" and len(args) >= 3 and args[1] == "playlist-pos":
             try:
                 POS = int(args[2])
+                _open()
             except (TypeError, ValueError):
                 pass
             return {"error": "success"}
@@ -127,6 +175,8 @@ def handle_command(cmd):
             return {"error": "success"}
 
         if op == "seek" and len(args) >= 2:
+            if time.monotonic() < OPENING:
+                return {"error": "error running command"}
             PROPS["time-pos"] = args[1]
             return {"error": "success"}
 
