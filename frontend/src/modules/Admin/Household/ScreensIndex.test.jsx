@@ -63,6 +63,33 @@ it('changes areas without a code, and removes a screen after asking', async () =
   await waitFor(() => expect(calls('revoke')).toEqual([{ credentialId: 'screen.hall', expectedVersion: 2 }]));
 });
 
+it('opens how a screen is paired from its badge, and unpairs it from there', async () => {
+  const at = 1_800_000_000_000;
+  const cases = [['android', /Android's own key store/], ['browser', /screen's browser/], ['terminal', /only its display account/]];
+  for (const [keeper, text] of cases) {
+    list = { ...list, screens: [den, { ...hall, pairing: { at, how: 'installer' }, keyFingerprint: '0123456789abcdef', signedIn: { at, keeper } }] };
+    const view = show();
+    fireEvent.click(await screen.findByRole('button', { name: 'How Hall tablet is paired' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Hall tablet pairing' });
+    expect(dialog.textContent).toMatch(text);
+    expect(dialog.textContent).toMatch(/with no code/);
+    expect(dialog.textContent).toContain('0123 4567 89ab cdef');
+    if (keeper !== 'terminal') { view.unmount(); continue; }
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Unpair this screen' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Remove Hall tablet?' })).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(calls('revoke')).toEqual([{ credentialId: 'screen.hall', expectedVersion: 2 }]));
+  }
+  expect(screen.queryByRole('button', { name: 'How Den TV is paired' })).toBeNull();
+});
+
+it('says what it does not know about an older pairing', async () => {
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'How Hall tablet is paired' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Hall tablet pairing' });
+  expect(dialog.textContent).toMatch(/Not recorded/);
+  expect(dialog.textContent).toMatch(/None since the station last started/);
+});
+
 it('can pair before detailed access control is on, and says so', async () => {
   list = { ...list, ahead: true };
   status = 403;

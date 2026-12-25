@@ -17,7 +17,7 @@ let app, current, atHandler, person;
 const routes = ['GET /home/weather', 'GET /auth/context', 'GET /home/events', 'POST /home/ha/script/:scriptId', 'GET /home/keyboard{/:keyboard_id}', 'POST /home/ha/call',
   'GET /finance/data/daytoday', 'GET /economy/users/:userId/bank', 'GET /lifelog/weight', 'GET /health/daily', 'GET /admin/apps',
   'GET /fitness/sessions/:sessionId', 'DELETE /fitness/sessions/:sessionId', 'GET /fitness/sessions/dates', 'POST /play/log', 'GET /list/:source{/*splat}',
-  'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/:deviceId/off', 'GET /device/:deviceId/screen/toggle', 'GET /device/:deviceId/screen/:state', 'PUT /device/:deviceId/mix', 'GET /device/:deviceId/on', 'POST /device/:deviceId/load',
+  'GET /device/:deviceId', 'GET /device/:deviceId/screen/override', 'DELETE /device/:deviceId/screen/override', 'POST /device/:deviceId/screen/override', 'GET /prewarm/:token', 'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/:deviceId/off', 'GET /device/:deviceId/screen/toggle', 'GET /device/:deviceId/screen/:state', 'PUT /device/:deviceId/mix', 'GET /device/:deviceId/on', 'POST /device/:deviceId/load',
   'POST /device/:deviceId/session/item-action/:operationId/:action', 'POST /system/boot-error', 'POST /client-log', 'POST /system/reload',
   'GET /shutdown/status', 'GET /proxy/media{/*splat}', 'GET /device/config', 'GET /home/calendar', 'GET /static/img/*splat',
   'GET /piano/users/:userId/progress', 'PUT /piano/users/:userId/preferences', 'PUT /piano/users/:userId/program-assignments',
@@ -138,6 +138,24 @@ it('lets a screen control itself, whatever its areas, and no other screen', asyn
   await call('post', '/device/den/load', own).expect(403);
   await call('post', '/system/reload', own).expect(403);
   await call('get', '/proxy/media/private/file.mp4').expect(403);
+  expect(ran).not.toHaveBeenCalled();
+});
+
+it('lets the piano manage its own picture like any paired screen', async () => {
+  const same = { 'Sec-Fetch-Site': 'same-origin' };
+  current.grants = sharedScreenGrants('den', [{ id: 'piano', act: true }, { id: 'media', act: true }]);
+  for (const path of ['/device/den', '/device/den/screen/override']) await call('get', path, same).expect(200, { screen: 'den' });
+  for (const state of ['on', 'off']) await call('get', '/device/den/screen/' + state, same).expect(200, { screen: 'den' });
+  for (const method of ['post', 'delete']) await call(method, '/device/den/screen/override', own).expect(200);
+  await call('get', '/prewarm/one-time', same).expect(200);
+  ran.mockClear();
+  for (const path of ['/device/attic', '/device/attic/screen/override', '/device/attic/screen/off']) await call('get', path, same).expect(403);
+  for (const method of ['post', 'delete']) {
+    await call(method, '/device/attic/screen/override', own).expect(403);
+    await call(method, '/device/den/screen/override').expect(403);
+  }
+  current.grants = sharedScreenGrants('den', [{ id: 'piano', act: true }]);
+  await call('get', '/prewarm/one-time', same).expect(403);
   expect(ran).not.toHaveBeenCalled();
 });
 

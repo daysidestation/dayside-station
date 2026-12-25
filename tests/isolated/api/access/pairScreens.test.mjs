@@ -66,6 +66,7 @@ it.each([['ssh', { ssh: 'den.example' }], ['adb', { adb: '192.0.2.4:5555', packa
     expect(cookies[0]).toMatchObject({ name: '__Host-dayside_station', secure: true, httpOnly: true, sameSite: 'strict', path: '/' });
     expect(await keys.list()).toEqual([{ id: 'den', credentialId: 'screen.den', areas: [{ id: 'media', act: false }, { id: 'home', act: true }] },
       { id: 'hall', credentialId: null, areas: [] }]);
+    expect((await server.stations({ householdId: 'home', ids: ['den'] }))[0].pairing).toEqual({ at: now, how: 'installer' });
     // The private key stays in the screen's own file.
     const file = join(root, 'den.json');
     expect(statSync(file).mode & 0o777).toBe(0o600);
