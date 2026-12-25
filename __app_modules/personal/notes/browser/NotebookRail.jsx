@@ -7,7 +7,7 @@ export function orderNotebooks(notebooks = []) {
   const ids = new Set(notebooks.map(item => item.id));
   const children = new Map();
   for (const item of notebooks) {
-    const parent = item.parent_id && ids.has(item.parent_id) ? item.parent_id : '';
+    const parent = item.parentId && ids.has(item.parentId) ? item.parentId : '';
     children.set(parent, [...(children.get(parent) ?? []), item]);
   }
   const ordered = [];
@@ -34,7 +34,7 @@ function RailItem({ icon, label, count, depth = 0, active, onClick }) {
 
 function noteCounts(notes) {
   const counts = new Map();
-  for (const item of notes ?? []) counts.set(item.parent_id, (counts.get(item.parent_id) ?? 0) + 1);
+  for (const item of notes ?? []) counts.set(item.notebookId, (counts.get(item.notebookId) ?? 0) + 1);
   return counts;
 }
 

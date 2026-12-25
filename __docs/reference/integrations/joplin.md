@@ -1,16 +1,43 @@
 # Joplin
 
-Joplin Server syncs Joplin clients. The DaysideStation `JoplinAdapter`
-under `__backend/src/1_adapters/joplin/` uses the
+Joplin Server syncs Joplin clients. Dayside reaches a Joplin profile through
+`JoplinNoteRepository`, under
+`__app_modules/personal/notes/server/adapters/joplin/`. It uses the
 [Joplin Data API](https://joplinapp.org/help/api/references/rest_api/)
 served by a Joplin client with its clipper service enabled.
 
+Joplin is one of several places notes can be kept. Notes has its own model
+and a port, `INoteRepository` (`application/ports/`), and Joplin is an
+adapter behind it. The other adapters are `YamlNoteRepository` (a person's
+own notes in their data folder) and `InMemoryNoteRepository` (tests, and a
+stand-in for a service with numbered IDs and no notebooks). All of them pass
+the same contract suite, `application/ports/tests/INoteRepository.contract.mjs`.
+
+| Ours (`domain/Note.mjs`) | Joplin's name |
+|---|---|
+| `id` (any string) | `id` (32 hex characters) |
+| `notebookId`, or null | `parent_id` |
+| notebook `parentId`, or null | folder `parent_id` |
+| `createdAt`, `updatedAt` (milliseconds) | `created_time`, `updated_time` |
+| `sourceUrl`, or null | `source_url` |
+| `labels` | not read yet |
+
+Joplin's names stop at the adapter. The HTTP API, the Notes page and Life's
+review use ours. A notebook is optional in the model: `describe()` on a
+repository says whether the service has notebooks, and
+`GET /api/v1/notes/notebooks` passes that on as `supported`. When it is
+false the page drops the notebook rail and the notebook field, and a note is
+saved with a title and text alone. A missing note is a `NoteNotFound` (404).
+Any other failure is answered as 502 with no service named.
+
 Construct the adapter with `{ baseUrl, token }`. Use the private URL of the
 client's clipper service and its API token from secret configuration. The
-client profile determines which notebooks are visible. A caller can list
-notebooks and notes, search notes, fetch a note, create a Markdown note
-using `createNote({ title, body, parent_id })`, or create a top-level notebook
-(a Joplin folder) using `createNotebook({ title })`.
+client profile determines which notebooks are visible.
+
+To connect another notes service, write an adapter that extends
+`INoteRepository`, add it to the adapters in
+`tests/INoteRepository.contract.test.mjs`, and choose it in the Notes
+`composition.mjs`. Nothing in the domain, application or API layers changes.
 
 ## Notes app
 

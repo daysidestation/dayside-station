@@ -1,12 +1,22 @@
+import { INoteRepository } from '../../application/ports/INoteRepository.mjs'
+import { NoteNotFound, toNote, toNoteSummary, toNotebook } from '../../domain/Note.mjs'
+
 const SUMMARY_FIELDS = 'id,parent_id,title,created_time,updated_time'
 const NOTE_FIELDS = `${SUMMARY_FIELDS},body`
 
-export class JoplinAdapter {
+// Joplin's own names (parent_id, created_time, updated_time, source_url, folders)
+// stop here. Everything this class answers is in the shapes of domain/Note.mjs.
+const toOurNote = ({ id, parent_id, title, body, created_time, updated_time, source_url }) =>
+  toNote({ id, notebookId: parent_id, title, body, createdAt: created_time, updatedAt: updated_time, sourceUrl: source_url })
+const toTheirs = ({ title, body, notebookId }) => ({ title, body, parent_id: notebookId })
+
+export class JoplinNoteRepository extends INoteRepository {
   #baseUrl
   #token
   #fetch
 
   constructor({ baseUrl, token, fetch = globalThis.fetch }) {
+    super()
     this.#baseUrl = new URL(baseUrl)
     if (!['http:', 'https:'].includes(this.#baseUrl.protocol) ||
         this.#baseUrl.username || this.#baseUrl.password ||
@@ -38,6 +48,7 @@ export class JoplinAdapter {
     } catch {
       throw new Error('Joplin Data API request failed')
     }
+    if (response.status === 404) throw new NoteNotFound()
     if (!response.ok) throw Object.assign(new Error(`Joplin Data API returned HTTP ${response.status}`), { status: response.status })
     if (method === 'DELETE') return
     try {
@@ -57,30 +68,35 @@ export class JoplinAdapter {
     }
   }
 
+  describe() { return { notebooks: true } }
+
   async listNotebooks() {
     const folders = await this.#list('folders', { fields: 'id,parent_id,title' })
     const byId = new Map()
     const visit = (items, parentId) => {
       for (const { children, ...folder } of items) {
-        byId.set(folder.id, { ...folder, parent_id: folder.parent_id || parentId })
+        byId.set(folder.id, toNotebook({ id: folder.id, title: folder.title, parentId: folder.parent_id || parentId }))
         if (Array.isArray(children)) visit(children, folder.id)
       }
     }
-    visit(folders, '')
+    visit(folders, null)
     return [...byId.values()]
   }
 
   /** A notebook is a Joplin folder; only its title is sent, so it is created at the top level. */
-  createNotebook({ title }) {
-    return this.#request('folders', { body: { title } })
+  async createNotebook({ title }) {
+    const made = await this.#request('folders', { body: { title } })
+    return toNotebook({ id: made.id, title: made.title ?? title, parentId: made.parent_id })
   }
 
-  listNotes({ summary = false } = {}) {
-    return this.#list('notes', { fields: summary ? SUMMARY_FIELDS : NOTE_FIELDS, order_by: 'updated_time', order_dir: 'DESC' })
+  async listNotes() {
+    const rows = await this.#list('notes', { fields: SUMMARY_FIELDS, order_by: 'updated_time', order_dir: 'DESC' })
+    return rows.map(toOurNote).map(toNoteSummary)
   }
 
-  searchNotes(query, { summary = false } = {}) {
-    return this.#list('search', { query, type: 'note', fields: summary ? SUMMARY_FIELDS : NOTE_FIELDS })
+  async searchNotes(query) {
+    const rows = await this.#list('search', { query, type: 'note', fields: SUMMARY_FIELDS })
+    return rows.map(toOurNote).map(toNoteSummary)
   }
 
   #notePath(id) {
@@ -90,19 +106,21 @@ export class JoplinAdapter {
     return `notes/${encodeURIComponent(id)}`
   }
 
-  getNote(id) {
-    return this.#request(this.#notePath(id), { query: { fields: `${NOTE_FIELDS},source_url` } })
+  async getNote(id) {
+    return toOurNote(await this.#request(this.#notePath(id), { query: { fields: `${NOTE_FIELDS},source_url` } }))
   }
 
-  updateNote(id, { title, body, parent_id }) {
-    return this.#request(this.#notePath(id), { method: 'PUT', body: { title, body, parent_id } })
+  async updateNote(id, draft) {
+    const saved = await this.#request(this.#notePath(id), { method: 'PUT', body: toTheirs(draft) })
+    return toOurNote({ ...toTheirs(draft), ...saved, id })
   }
 
-  trashNote(id) {
-    return this.#request(this.#notePath(id), { method: 'DELETE' })
+  async trashNote(id) {
+    await this.#request(this.#notePath(id), { method: 'DELETE' })
   }
 
-  createNote({ title, body, parent_id }) {
-    return this.#request('notes', { body: { title, body, parent_id } })
+  async createNote(draft) {
+    const saved = await this.#request('notes', { body: toTheirs(draft) })
+    return toOurNote({ ...toTheirs(draft), ...saved })
   }
 }

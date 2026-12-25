@@ -56,8 +56,8 @@ function buildReviewRouter({ dataPath, aggregator, userService, listUserProfiles
   }
   if (!identity.ok) return refuse('error', 'profile_identity_mismatch', identity);
 
-  const notesSource = reviewNotes?.adapter
-    ? new ResonanceNotesSource({ adapter: reviewNotes.adapter, notebookTitle: reviewNotes.notebookTitle || 'Resonance' })
+  const notesSource = reviewNotes?.repository
+    ? new ResonanceNotesSource({ repository: reviewNotes.repository, notebookTitle: reviewNotes.notebookTitle || 'Resonance' })
     : null;
   const reviewService = new ReviewService({
     storeFor: (ownerKey) => new YamlReviewStore({ basePath: dataPath, ownerKey, logger: log }),
@@ -109,7 +109,7 @@ function buildReviewRouter({ dataPath, aggregator, userService, listUserProfiles
  * @param {Object} [deps.triage] - { run } handle the coach uses to start an inbox pass (resolved lazily by the host)
  * @param {Object} [deps.lifeEventSignals] - { mode: shadow|decide|off, min_confidence }
  * @param {Function} [deps.listUserProfiles] - Returns a Map of profile directory name to profile; Review does not start without it
- * @param {Object} [deps.reviewNotes] - { adapter, owner, notebookTitle } for resonance notes (optional)
+ * @param {Object} [deps.reviewNotes] - { repository, owner, notebookTitle } for resonance notes (optional)
  * @param {Object} [deps.reviewDecisionGateway] - IDecisionGateway that ranks review moments (optional)
  * @param {Function} [deps.reviewRandom] - Random function for the moment draw (defaults to Math.random)
  * @param {Function} [deps.reviewIdFactory] - Returns a new review id (defaults to a random 32 character hex id)

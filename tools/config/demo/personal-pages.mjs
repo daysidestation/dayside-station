@@ -4,7 +4,7 @@ import { YamlGratitudeDatastore } from '../../../__app_modules/personal/gratitud
 import { FilesystemWeeklyReviewStore } from '../../../__app_modules/personal/weekly-review/server/adapters/persistence/FilesystemWeeklyReviewStore.mjs';
 import { createYamlTriageStore } from '../../../__app_modules/personal/triage/server/adapters/YamlTriageStore.mjs';
 import { cardIdFor, refId } from '../../../__app_modules/personal/triage/server/domain/triageItem.mjs';
-import { NOTES_PATH } from '../../../__app_modules/personal/notes/server/adapters/YamlNotesAdapter.mjs';
+import { NOTES_PATH } from '../../../__app_modules/personal/notes/server/adapters/YamlNoteRepository.mjs';
 import { dateOf, readContent } from './content.mjs';
 import { ACCOUNT, DOMAIN, PASS_TIME, triageItems, versionOf, writeMailbox } from './mailAndTodos.mjs';
 import { PREFIX, SEED_MARK, hexId, isoAt, noLogger, sameContent, weekdayOf, writeChanged } from './personal-files.mjs';

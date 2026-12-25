@@ -21,8 +21,8 @@ const RETRY_SECONDS = [2, 4, 8, 30];
 const INBOX = 'Inbox';
 const SEARCH_DEBOUNCE_MS = 250;
 const MISSING_WORDS = {
-  data_api_url: 'the Joplin address',
-  data_api_token: 'the Joplin access token',
+  data_api_url: 'the notes service address',
+  data_api_token: 'the notes service access token',
   owner: 'which user owns the notes',
 };
 const missingWords = names => {
@@ -30,20 +30,22 @@ const missingWords = names => {
   return words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0];
 };
 
-function captureDraft(body, notebooks, collection = 'Inbox') {
+function captureDraft(body, notebooks, filed, collection = 'Inbox') {
   if (!body?.trim()) return null;
   const firstLine = body.split(/\r\n|[\r\n]/).map(line => line.trim()).find(Boolean);
-  const matches = notebooks.filter(item => !item.parent_id && item.title === collection);
+  const matches = notebooks.filter(item => !item.parentId && item.title === collection);
   return {
     title: Array.from(firstLine).slice(0, 120).join(''),
     body,
-    parent_id: matches.length === 1 ? matches[0].id : '',
+    notebookId: filed ? (matches.length === 1 ? matches[0].id : '') : null,
   };
 }
 
 export default function NotesApp({ capture: sharedDraft } = {}) {
   useDocumentTitle('Notes');
   const [notebooks, setNotebooks] = useState(null);
+  // False when the notes service files nothing in notebooks: the rail, the picker and the notebook field go away.
+  const [filed, setFiled] = useState(true);
   const [searchParams, setSearchParams] = useSearchParams();
   const { key: locationKey } = useLocation();
   const handledCapture = useRef(null);
@@ -96,7 +98,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     let timer = null;
     let attempt = 0;
     setLoadIssue(null);
-    const sorted = list => list.notes.toSorted((a, b) => b.updated_time - a.updated_time);
+    const sorted = list => list.notes.toSorted((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
     const load = () => {
       // A search only refetches the whole list when a save or trash has changed it.
       const refreshAll = query && allNotesStale.current;
@@ -114,6 +116,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
           allNotesStale.current = false;
         }
         setNotebooks(folders.notebooks);
+        setFiled(folders.supported !== false);
       }).catch(error => {
         if (controller.signal.aborted || error?.name === 'AbortError') return;
         attempt += 1;
@@ -164,7 +167,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
   useEffect(() => {
     if (!notebooks || busy || handledCapture.current === locationKey) return;
     if (sharedDraft && handledCapture.current != null) return;
-    const capture = captureDraft(sharedDraft?.text ?? searchParams.get('new'), notebooks, sharedDraft?.collection);
+    const capture = captureDraft(sharedDraft?.text ?? searchParams.get('new'), notebooks, filed, sharedDraft?.collection);
     if (!capture) return;
     handledCapture.current = locationKey;
     if (!leaveEditor()) return;
@@ -176,7 +179,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     const cleaned = new URLSearchParams(searchParams);
     cleaned.delete('new');
     setSearchParams(cleaned, { replace: true });
-  }, [notebooks, busy, dirty, locationKey, searchParams, setSearchParams, sharedDraft]);
+  }, [notebooks, filed, busy, dirty, locationKey, searchParams, setSearchParams, sharedDraft]);
 
   async function openNote(id) {
     if (!leaveEditor()) return;
@@ -208,11 +211,11 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
       const { notebook, created } = await DaysideAPI(`${base}/notebooks`, { title: INBOX }, 'POST');
       logger().info('notes.notebook.created', { reused: !created });
       setNotebooks(list => (list?.some(item => item.id === notebook.id) ? list : [...(list ?? []), notebook]));
-      if (draft) setDraft(current => ({ ...current, parent_id: notebook.id }));
+      if (draft) setDraft(current => ({ ...current, notebookId: notebook.id }));
       else {
         resetReader();
         setNote(null);
-        editDraft({ title: '', body: '', parent_id: notebook.id });
+        editDraft({ title: '', body: '', notebookId: notebook.id });
       }
       setRevision(value => value + 1);
     } catch (error) {
@@ -227,7 +230,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     if (!leaveEditor()) return;
     resetReader();
     setNote(null);
-    editDraft({ title: '', body: '', parent_id: folder || notebooks?.[0]?.id || '' });
+    editDraft({ title: '', body: '', notebookId: filed ? folder || notebooks?.[0]?.id || '' : null });
   }
 
   async function save(event) {
@@ -249,7 +252,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
   }
 
   async function trash() {
-    if (busy || !window.confirm(`Move “${note.title}” to Joplin Trash?`)) return;
+    if (busy || !window.confirm(`Move “${note.title}” to the trash?`)) return;
     setBusy(true);
     setActionError(null);
     try {
@@ -266,15 +269,15 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
 
   const notebookName = id => notebooks?.find(item => item.id === id)?.title;
   const notebookOptions = (notebooks ?? []).map(item => <option key={item.id} value={item.id}>
-    {item.parent_id && notebookName(item.parent_id) ? `${notebookName(item.parent_id)} / ` : ''}{item.title}
+    {item.parentId && notebookName(item.parentId) ? `${notebookName(item.parentId)} / ` : ''}{item.title}
   </option>);
-  const visibleNotes = notes?.filter(item => !folder || item.parent_id === folder);
-  const source = note?.source_url && URL.canParse(note.source_url) ? new URL(note.source_url) : null;
+  const visibleNotes = notes?.filter(item => !folder || item.notebookId === folder);
+  const source = note?.sourceUrl && URL.canParse(note.sourceUrl) ? new URL(note.sourceUrl) : null;
   const sourceHref = source && ['http:', 'https:'].includes(source.protocol) ? source.href : null;
   const retry = () => setRevision(value => value + 1);
 
   if (loadIssue?.kind === 'setup' || loadIssue?.kind === 'auth') {
-    return <AppChrome title="Notes"><section className="notes-app notes-app--blocked" aria-label="Joplin notes">
+    return <AppChrome title="Notes"><section className="notes-app notes-app--blocked" aria-label="Notes">
       {loadIssue.kind === 'setup'
         ? <ReaderMessage title="Notes isn't connected yet" hint={`Still needed: ${missingWords(loadIssue.missing)}.`}
           action={{ label: 'Check again', onClick: retry }} />
@@ -285,8 +288,8 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     </section></AppChrome>;
   }
 
-  if (notebooks?.length === 0 && !draft) {
-    return <AppChrome title="Notes"><section className="notes-app notes-app--blocked" aria-label="Joplin notes">
+  if (filed && notebooks?.length === 0 && !draft) {
+    return <AppChrome title="Notes"><section className="notes-app notes-app--blocked" aria-label="Notes">
       <ReaderMessage title="Start your notes" hint="Every note lives in a notebook, and there are none yet."
         action={{ label: 'Create Inbox and write a note', onClick: createInbox, primary: true, icon: 'plus', busy: creatingInbox }}
         error={inboxError} />
@@ -316,11 +319,11 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     logger().debug('notes.pane.back', {});
   };
 
-  return <AppChrome title="Notes"><section className={`notes-app${compact ? ' notes-app--single' : ''}`} aria-label="Joplin notes">
-    {!compact && <NotebookRail notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={selectFolder} />}
+  return <AppChrome title="Notes"><section className={`notes-app${compact ? ' notes-app--single' : ''}`} aria-label="Notes">
+    {!compact && filed && <NotebookRail notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={selectFolder} />}
     {showList && <NoteList ref={searchRef}
       title={(folder && notebookName(folder)) || 'All notes'}
-      picker={compact ? <NotebookSelect notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={selectFolder} /> : null}
+      picker={compact && filed ? <NotebookSelect notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={selectFolder} /> : null}
       empty={compact && visibleNotes?.length === 0 ? empty : null}
       search={search}
       onSearchChange={setSearch}
@@ -349,6 +352,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
       note={note}
       actionError={actionError}
       notebookOptions={notebookOptions}
+      filed={filed}
       onCreateInbox={createInbox}
       creatingInbox={creatingInbox}
       inboxError={inboxError}
@@ -356,7 +360,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
       sourceHref={sourceHref}
       onEdit={() => {
         setActionError(null);
-        editDraft({ title: note.title ?? '', body: note.body ?? '', parent_id: note.parent_id ?? '' });
+        editDraft({ title: note.title ?? '', body: note.body ?? '', notebookId: filed ? note.notebookId ?? '' : null });
       }}
       onTrash={trash}
       empty={empty} />}

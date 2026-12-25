@@ -146,10 +146,10 @@ describe('Review wiring in bootstrapLifeplan', () => {
       })),
     };
     const adapter = {
-      listNotebooks: vi.fn(async () => [{ id: 'nb1', parent_id: '', title: 'Resonance' }]),
-      listNotes: vi.fn(async () => [{ id: 'n1', parent_id: 'nb1', title: 'What the garden taught me', created_time: Date.parse('2025-07-04T12:00:00Z') }]),
+      listNotebooks: vi.fn(async () => [{ id: 'nb1', parentId: null, title: 'Resonance' }]),
+      listNotes: vi.fn(async () => [{ id: 'n1', notebookId: 'nb1', title: 'What the garden taught me', createdAt: Date.parse('2025-07-04T12:00:00Z') }]),
     };
-    const { http } = boot({ reviewDecisionGateway, reviewNotes: { adapter, owner: 'member', notebookTitle: 'Resonance' } });
+    const { http } = boot({ reviewDecisionGateway, reviewNotes: { repository: adapter, owner: 'member', notebookTitle: 'Resonance' } });
     const as = (path, body) => http.post(path).set('x-test-sub', 'member').send(body);
     const made = (await as('/life/reviews', { question: 'When did the garden do well?', period: PERIOD }).expect(201)).body.review;
     const saved = (await as('/life/reviews/save', { id: made.id, revision: 1, memory: ['The tomatoes.'] }).expect(200)).body.review;

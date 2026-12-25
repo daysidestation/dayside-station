@@ -100,6 +100,18 @@ entry excuses one word under one path and states why the name is ours.
 `npm run audit:layers -- --list=inner-layers-vendor-neutral` prints each file
 with the names found. After cleaning a file, run `--update` and commit the
 lower baseline.
+A port is proven by its second adapter. A port that is meant to take more
+than one outside service has a contract: a map of rule name to check, in a
+`tests/<Port>.contract.mjs` file beside the port, run against every adapter by
+`describePortContract` (`tests/_lib/portContract.mjs`), which refuses fewer
+than two adapters. One of the adapters is in memory, and application tests
+use it in place of hand-made fakes. `brokenRules` turns the same rules on a
+deliberately wrong adapter. Ports with a contract today:
+
+| Port | Owner | Adapters under the contract |
+|---|---|---|
+| `INoteRepository` | Notes | files, Joplin Data API, in memory (with and without notebooks) |
+
 Legacy waivers tied to physical paths (including API `utils/internalError` and
 admin storage paths) are not automatically granted at new owner paths. This
 stricter destination behavior is intentional pending explicit review of each

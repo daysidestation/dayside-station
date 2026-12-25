@@ -18,7 +18,7 @@ import { calculateGoalProgress } from '../../../__app_modules/personal/life/serv
 import { followUpStatus } from '../../../__app_modules/personal/life/server/domain/review/reviewRules.mjs';
 import { YamlGratitudeDatastore } from '../../../__app_modules/personal/gratitude/server/adapters/persistence/YamlGratitudeDatastore.mjs';
 import { installWeeklyReview } from '../../../__app_modules/personal/weekly-review/server/composition.mjs';
-import { createPersonalNotes } from '../../../__app_modules/personal/notes/server/composition.mjs';
+import { createNotesAccess, createPersonalNotes } from '../../../__app_modules/personal/notes/server/composition.mjs';
 import { createNotesRouter } from '../../../__backend/src/4_api/v1/routers/notes.mjs';
 import { createTriageRuntime } from '../../../__app_modules/personal/triage/server/composition.mjs';
 import { createFeedServices } from '../../../__app_modules/media/feed/server/composition.mjs';
@@ -157,7 +157,7 @@ describe('Notes', () => {
   const appFor = (sub) => {
     const app = express();
     app.use((req, _res, next) => { if (sub) req.user = { sub }; next(); });
-    app.use(createNotesRouter({ adapter: null, owner: null, missing: ['owner'], personalNotes: createPersonalNotes({ dataService: data }) }));
+    app.use(createNotesRouter({ notesFor: createNotesAccess({ missing: ['owner'], personal: createPersonalNotes({ dataService: data }) }) }));
     return app;
   };
 
@@ -165,7 +165,7 @@ describe('Notes', () => {
     const { body } = await request(appFor(DETECTIVE)).get('/');
     expect(body.notes.length).toBeGreaterThan(5);
     const books = (await request(appFor(DETECTIVE)).get('/notebooks')).body.notebooks.map((book) => book.id);
-    expect(body.notes.every((note) => books.includes(note.parent_id))).toBe(true);
+    expect(body.notes.every((note) => books.includes(note.notebookId))).toBe(true);
     expect((await request(appFor(DETECTIVE)).get(`/${body.notes[0].id}`)).body.body.length).toBeGreaterThan(20);
     expect((await request(appFor(DETECTIVE)).get('/').query({ q: 'honey tin' })).body.notes.length).toBeGreaterThan(0);
     const other = (await request(appFor(OWNER)).get('/')).body.notes.map((note) => note.id);
