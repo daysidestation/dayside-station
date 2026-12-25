@@ -8,6 +8,7 @@ import { ScreenOverlayProvider, useScreenOverlay } from '../../../../../__capabi
 import { ScreenSceneProvider, useScreenScene } from '../../../../../__capabilities/screen-host/browser/providers.mjs';
 import { deliverPress } from '../../../../../__capabilities/screen-host/browser/input.mjs';
 import { getWidgetRegistry } from '../../../../../__capabilities/screen-host/browser/public.mjs';
+import { getPlayerQueueOpRegistry } from '../../../../../__capabilities/playback/browser/contracts.mjs';
 import { ScreenActionHandler } from './ScreenActionHandler.jsx';
 
 const api = vi.hoisted(() => vi.fn());
@@ -59,6 +60,32 @@ describe('a picture that stays', () => {
     expect(screen.getByTestId('art:village').dataset.covered).toBe('false');
     expect(scene).toMatchObject({ ref: 'art:village', ready: true });
     expect(api).toHaveBeenCalledTimes(1);
+  });
+
+  it('is uncovered by Stop from another device, once the player says it stopped', async () => {
+    tv();
+    await show('art:village'); await draw('art:village');
+    await playFilm();
+    let answer = { ok: false, code: 'PLAYBACK_OWNER_ERROR', error: 'no' };
+    const off = getPlayerQueueOpRegistry().register(({ op }) => (op === 'stop' ? answer : undefined));
+    const answers = [];
+    getActionBus().subscribe('media:playback-applied', (result) => answers.push(result.ok));
+    await emit('media:playback', { command: 'stop', commandId: 's1' });
+    expect(seen()).toBe('film');
+    answer = { ok: true };
+    await emit('media:playback', { command: 'stop', commandId: 's2' });
+    expect(seen()).toBe('art:village');
+    expect(answers).toEqual([false, true]);
+    off();
+  });
+
+  it('leaves a stopped player up when there is no picture under it', async () => {
+    tv();
+    await playFilm();
+    const off = getPlayerQueueOpRegistry().register(() => ({ ok: true }));
+    await emit('media:playback', { command: 'stop', commandId: 's1' });
+    expect(seen()).toBe('film');
+    off();
   });
 
   it('can be changed underneath a film, which plays on', async () => {

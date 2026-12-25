@@ -644,10 +644,13 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     getActionBus().emit('media:playback-applied', { command, commandId, ...answer });
   }, []);
   // Hands the command to the owner and answers with its result; false (nothing answered for) when no owner is mounted.
-  const dispatchTransport = useCallback((request, command) => {
+  const dispatchTransport = useCallback((request, command, onOutcome = null) => {
     const pending = getPlayerQueueOpRegistry().dispatchForResult(request);
     if (!pending) return false;
-    if (request.commandId) pending.then((outcome) => answerPlayback(request.commandId, command, outcome));
+    pending.then((outcome) => {
+      if (request.commandId) answerPlayback(request.commandId, command, outcome);
+      onOutcome?.(outcome);
+    });
     return true;
   }, [answerPlayback]);
 
@@ -708,7 +711,13 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       return;
     }
     if (payload?.command?.toLowerCase() === 'stop') {
-      if (!dispatchTransport({ op: 'stop', commandId: payload?.commandId }, 'stop')) {
+      const stopping = fullscreenRef.current;
+      // A stopped player stays up, black, ready to start again. During a show the picture under it is what
+      // the room should see, so the player closes once it has stopped.
+      const uncover = (outcome) => {
+        if (outcome?.ok !== false && backdropRef.current && stopping && fullscreenRef.current === stopping) dismissOverlay();
+      };
+      if (!dispatchTransport({ op: 'stop', commandId: payload?.commandId }, 'stop', uncover)) {
         getActionBus().emit('command-handler-error', {
           commandId: payload?.commandId,
           code: 'PLAYBACK_OWNER_UNAVAILABLE',
