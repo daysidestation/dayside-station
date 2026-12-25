@@ -12,6 +12,7 @@ import { PAPER_KINDS } from '#apps/virtual-hardware/kinds/paper.mjs';
 import { PIANO_KINDS } from '#apps/virtual-hardware/kinds/piano.mjs';
 import { READER_KINDS } from '#apps/virtual-hardware/kinds/readers.mjs';
 import { SCREEN_KINDS } from '#apps/virtual-hardware/kinds/screens.mjs';
+import { playedScenes } from '#system/utils/demoStart.mjs';
 import { isDemoHousehold } from '#system/config/demoHousehold.mjs';
 
 const KINDS = [...GYM_KINDS, ...PAPER_KINDS, ...READER_KINDS, ...KITCHEN_KINDS, ...PIANO_KINDS, ...SCREEN_KINDS];
@@ -82,7 +83,7 @@ export function createVirtualHardware({ dataDir, configService, householdId, eve
       fitness: settings('fitness'), mats: settings('pressure-mats'), piano: settings('piano'), scales: settings('scales'), script: settings('virtual-devices'), nameOf, cards: cards() ?? {}, school: school(), screens: screens(),
       devices: configService.getHouseholdDevices(householdId)?.devices ?? {}, people: configService.getAllUserProfiles(),
     }),
-    kinds: KINDS, gateway: new VirtualSignalGateway({ eventBus, hub, cameras, screens, busListens, now }), refusal, scheduler, now, logger,
+    kinds: KINDS, gateway: new VirtualSignalGateway({ eventBus, hub, cameras, screens, busListens, now }), refusal, scheduler, played: playedScenes(dataDir), now, logger,
   });
   return {
     /** What the sensor and selector adapters use in place of a connection to a broker. */

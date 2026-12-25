@@ -32,8 +32,7 @@ export class VirtualHardware {
   #runs = new Map();
   #faults = new Map();
   #recent = [];
-  /** The scenes begun since the server started, which is also when a moment is set. */
-  #played = new Set();
+  #played;
   #nextRun = 1;
 
   /**
@@ -43,13 +42,15 @@ export class VirtualHardware {
    * @param {import('./ports/IVirtualSignalGateway.mjs').IVirtualSignalGateway} deps.gateway
    * @param {() => string|null} deps.refusal why nothing may be sent now, or null. Asked again before every action
    * @param {{after: Function, every: Function}} deps.scheduler
+   * @param {{has: Function, add: Function}} [deps.played] the scenes begun in this household
    */
-  constructor({ household, kinds, gateway, refusal, scheduler, now = Date.now, chance = Math.random, logger }) {
+  constructor({ household, kinds, gateway, refusal, scheduler, played = new Set(), now = Date.now, chance = Math.random, logger }) {
     this.#household = household;
     this.#kinds = kinds;
     this.#gateway = gateway;
     this.#refusal = refusal;
     this.#scheduler = scheduler;
+    this.#played = played;
     this.#now = now;
     this.#chance = chance;
     this.#logger = logger;
@@ -251,7 +252,7 @@ export class VirtualHardware {
     for (const run of [...this.#runs.values()]) if (run.scene) this.#end(run);
     const run = this.#begin({ label: scene.name, visitor, scene: scene.id });
     this.#until(run, SCENE_MS);
-    this.#played.add(scene.id);
+    try { this.#played.add(scene.id); } catch (error) { this.#logger.warn?.('virtual_hardware.scene_not_remembered', { scene: scene.id, error: error.message }); }
     this.#note(`${scene.name}: from the top`, visitor);
     return this.state();
   }
