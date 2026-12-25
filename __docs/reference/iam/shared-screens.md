@@ -33,6 +33,15 @@ only those. A screen that already works is skipped, so run it again after any in
 This needs our Android app with an HTTPS start page, or the [Linux terminal](../../../__platforms/linux/terminal/README.md).
 Install a version that has it first. For any other browser, use the code below.
 
+**An Android screen with ADB closed.** Install the app through its control API (`update`), then pair it the same way:
+
+1. Turn on `debug.execEnabled` with `settings set`.
+2. Run `exec am broadcast --user 0 -n <package>/dev.daysidestation.dayside.shell.PairControl -a dayside.station.OFFER`.
+   It answers with the screen's public key.
+3. On the server, run `screen-key.cli.mjs pair <screen> --key <key> --areas <areas>`. It answers with a household and a credential.
+4. Send `dayside.station.ACCEPT` with `--es household <id> --es credential <id>`, then `dayside.station.CHECK`. Both say `paired`.
+5. Run `settings reset debug.execEnabled`, and check that it is off. Do this even if a step failed.
+
 Whoever can run a command on the server, and reach a screen this way, can pair it. That is
 also true of everything else on both, so protect those two logins.
 

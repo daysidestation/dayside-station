@@ -31,6 +31,8 @@ const media = {
   ],
   act: [
     // Asks whether a video that stopped is back.
+    // The code is random, works once and was handed to this screen with a cast.
+    'GET /prewarm/:token',
     'POST /media-source/check','POST /play/log', 'POST /playback/outcomes', 'POST /item/menu-log', 'POST /list/menu-log', 'POST /stream/release'],
 };
 
@@ -263,7 +265,8 @@ const own = {
     'GET /static/equipment/:id', 'GET /static/img/*splat', 'GET /static/users/:id'],
   // Its own power and picture. Loading something on a screen comes from elsewhere.
   act: ['POST /device/:self/friction-ping', 'PUT /device/:self/mix', 'PUT /device/:self/mix/surface', 'GET /device/:self/volume/:level',
-    'GET /device/:self/off', 'GET /device/:self/screen/:state', 'POST /device/:self/session/item-action/:operationId/:action',
+    'GET /device/:self/off', 'GET /device/:self/screen/:state', 'POST /device/:self/screen/override', 'DELETE /device/:self/screen/override',
+    'POST /device/:self/session/item-action/:operationId/:action',
     'POST /device/:self/screen/suppress-wake',
     // Its app's own log. The route files it under the paired name, whatever the request says.
     'POST /system/boot-error', 'POST /client-log'],
