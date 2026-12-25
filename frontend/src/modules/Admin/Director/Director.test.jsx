@@ -26,6 +26,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
   server = { devices: { scenes: [], running: [] }, status: { current: null, last: null, take: null }, start: () => ({ current: null, last: lastStart('making'), take: null }) };
   api.mockReset().mockImplementation(async (path, data, method) => {
+    // No address of a demo. DemoStationLink.test.jsx has a household with one.
+    if (path === 'api/v1/admin/apps/demo-station/config') throw failed(404);
     if (path.startsWith(DEVICES)) { if (method === 'POST') server.devices = server.play(path.slice(DEVICES.length + 1), data); return server.devices; }
     if (path === `${PATH}/moments`) { if (server.moments) throw server.moments; return { moments }; }
     const answer = method === 'POST' ? server.start : server.status;
@@ -142,7 +144,7 @@ it('starts nothing during a recording take and says why', async () => {
 it('is no page, and no menu entry, in an ordinary household', async () => {
   show({ auth: { data: {}, demo: false } });
   await waitFor(() => expect(screen.getByTestId('address').textContent).toBe('/admin/content/lists/menus'));
-  expect(api).not.toHaveBeenCalled();
+  expect(api.mock.calls.map(([path]) => path)).toEqual(['api/v1/admin/apps/demo-station/config']);
   cleanup();
   // The household could not be read yet, so the server's answer decides.
   server.moments = failed(404);

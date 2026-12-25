@@ -29,7 +29,7 @@ export const navSections = [
   {
     label: 'DEMO',
     items: [
-      { label: 'Director', icon: IconMovie, to: '/admin/director', demo: true },
+      { label: 'Director', icon: IconMovie, to: '/admin/director', demo: true, linked: true },
       { label: 'Virtual devices', icon: IconDeviceRemote, to: '/admin/virtual-devices', demo: true },
     ],
   },
@@ -123,10 +123,11 @@ export const navSections = [
   }
 ];
 
-function AdminNav({ opened, onDismiss }) {
+/** `demoStation`: this household has the address of a demo to link to. */
+function AdminNav({ opened, onDismiss, demoStation = false }) {
   const auth = React.useContext(PublicAuthContext);
   const scoped = auth?.data?.sessionMode === 'scoped';
-  const hidden = item => (item.explorer && !explorerCatalog) || (item.demo && !auth?.demo) || (item.to === '/admin/household/access' && !scoped)
+  const hidden = item => (item.explorer && !explorerCatalog) || (item.demo && !auth?.demo && !(item.linked && demoStation)) || (item.to === '/admin/household/access' && !scoped)
     || (auth?.featuresOff ?? []).some(feature => feature.admin.some(path => isUnder(item.to, path)));
   const { catalog: explorerCatalog } = useExplorerCatalog();
   const list = useRef(null);
