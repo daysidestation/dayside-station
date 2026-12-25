@@ -76,6 +76,9 @@ public class OwnerCookieTest {
                 return true;
             }
         });
+        // The JDK does not show the handler a request's own Cookie or Authorization, Android does. The handler has its own test.
+        assertSame(OwnerCookie.DOWNLOADS, java.net.CookieHandler.getDefault());
+        java.net.CookieHandler.setDefault(null);
     }
 
     @After public void tearDown() {
@@ -131,6 +134,26 @@ public class OwnerCookieTest {
         assertNull(OwnerCookie.forUrl(base.replace("https://", "https://a@") + "/x"));
         OwnerCookie.provide(null);
         assertNull("a device nobody owns", OwnerCookie.forUrl(base + "/x"));
+    }
+
+    private static Map<String, List<String>> handled(String url, String... headers) throws Exception {
+        Map<String, List<String>> sent = new java.util.HashMap<>();
+        for (String h : headers) sent.put(h, Collections.singletonList("x"));
+        return OwnerCookie.DOWNLOADS.get(new java.net.URI(url), sent);
+    }
+
+    @Test public void aDownloadCarriesItToHomeAndNotPastARedirect() throws Exception {
+        java.net.CookieHandler.setDefault(OwnerCookie.DOWNLOADS);
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(base + "/api/v1/stream/x").openConnection();
+        assertEquals(200, c.getResponseCode());
+        assertEquals("dayside_session=one", last("cookie"));
+        assertEquals(1, handled(base + "/api/v1/stream/x", "Host").size());
+        assertTrue(handled("https://elsewhere.example/x", "Host").isEmpty());
+        assertTrue(handled(base.replace("https:", "http:") + "/x", "Host").isEmpty());
+        assertTrue("the device speaks", handled(base + "/x", "Authorization").isEmpty());
+        assertTrue("it has one", handled(base + "/x", "Cookie").isEmpty());
+        OwnerCookie.provide(null);
+        assertNull(java.net.CookieHandler.getDefault());
     }
 
     @Test public void aRefusedReadIsAskedOnceMoreWithANewSession() throws Exception {

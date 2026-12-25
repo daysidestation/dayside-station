@@ -66,7 +66,6 @@ interface GameFetch {
             c.setConnectTimeout(10_000);
             c.setReadTimeout(30_000);
             c.setRequestProperty("X-Dayside-Device", device.value());
-            dev.daysidestation.dayside.core.backend.OwnerCookie.on(c);
             try {
                 int status = c.getResponseCode();
                 if (status != 200) throw new Refused(status);

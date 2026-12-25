@@ -1,13 +1,22 @@
 package dev.daysidestation.dayside.core.backend;
 
 import dev.daysidestation.dayside.core.kiosk.Origins;
+import java.net.CookieHandler;
 import java.net.HttpURLConnection;
+import java.net.URI;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 
 /**
  * The signed-in owner on the app's own requests (__docs/reference/devices/ownership.md). The
  * WebView holds the session home gave this device's owner; a request about what the owner sees
  * or does carries the same one. Only to home's own https origin, and never beside the device's
  * credential: a request with an Authorization header speaks for the device, not for the owner.
+ *
+ * Two ways on. BackendHttp puts it on its own requests (on()). Every other download of this
+ * process, the installed screens' streams and pictures among them, gets it from the process's
+ * cookie handler, which Android asks about each address a request goes to, redirects included.
  *
  * webview-host provides the session (OwnerPages), and only on a device somebody owns. Without
  * one, every request goes out as it did before.
@@ -34,8 +43,27 @@ public final class OwnerCookie {
 
     /** Null on a device nobody owns, and when its provider stops. */
     public static void provide(Session s) {
-        synchronized (renewing) { session = s; renewedAt = Long.MIN_VALUE; }
+        synchronized (renewing) {
+            session = s;
+            renewedAt = Long.MIN_VALUE;
+            if (s != null) CookieHandler.setDefault(DOWNLOADS);
+            else if (CookieHandler.getDefault() == DOWNLOADS) CookieHandler.setDefault(null);
+        }
     }
+
+    static final CookieHandler DOWNLOADS = new CookieHandler() {
+        @Override public Map<String, List<String>> get(URI at, Map<String, List<String>> headers) {
+            for (String name : headers.keySet()) {
+                if ("Authorization".equalsIgnoreCase(name) || "Cookie".equalsIgnoreCase(name)) return Collections.emptyMap();
+            }
+            String cookie = forUrl(at.toString());
+            return cookie == null ? Collections.emptyMap()
+                    : Collections.singletonMap("Cookie", Collections.singletonList(cookie));
+        }
+
+        /** The jar is the WebView's: nothing a download answers changes who is signed in. */
+        @Override public void put(URI at, Map<String, List<String>> headers) { }
+    };
 
     /** Puts the session on a request to home, before it is sent. True when it carries one. For a
      *  request without the device's credential. */

@@ -28,7 +28,8 @@ The app's own requests from its background part (lists, what is playing, capture
 (`OwnerCookie` in core), only to home's own HTTPS address, and a write also names that address as its `Origin`. Requests
 in the device's name (commands, keeps, taps, location, keys, the app log) send the device's token and no session. A read
 answered `401` gets one new session, at most once a minute, and is asked again; a write is not sent twice. The installed
-screens' own downloads (streams, artwork, app updates) do not carry it yet.
+screens' own downloads (streams, saved music, artwork) get the cookie from the process's cookie handler. Android asks it
+about every address, so a redirect away from home carries nothing.
 
 ## Admin has its own lock
 
