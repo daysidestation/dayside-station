@@ -68,6 +68,28 @@ describe('the piano tablet', () => {
     expect(await t.gateway.card(piano, { kind: 'title', ref: 'art:opener', image: null })).toMatchObject({ ok: false, code: 'NO_PICTURE' });
   });
 
+  const picture = { ref: 'art:opener', image: '/opener.jpg', music: { queue: 'plex:5', shuffle: true } };
+  it('shows a scene’s own look with its music, and without it in a second room', async () => {
+    const t = tablet(), show = { title: 'Winter show', image: '/village.jpg', music: { queue: 'plex:6' } };
+    await settled(t.gateway.rest(piano, { ...show, picture, ambient: true }));
+    await settled(t.gateway.run(piano, { kind: 'look' }, { show, picture, silent: true }));
+    await settled(t.gateway.rest(piano, { ...show, ambient: true }));
+    await settled(t.gateway.rest(piano, show)); // between performers the piano itself is heard
+    await settled(t.gateway.card(piano, { kind: 'background', music: show.music, show }));
+    expect(t.sendStage.mock.calls.map(([, params]) => params)).toEqual([
+      { action: 'picture', image: '/opener.jpg', music: picture.music }, { action: 'picture', image: '/opener.jpg' },
+      { action: 'rest', title: 'Winter show', image: '/village.jpg', music: show.music }, { action: 'rest', title: 'Winter show', image: '/village.jpg' },
+      { action: 'rest', title: 'Winter show', image: '/village.jpg', music: show.music },
+    ]);
+  });
+
+  it('goes back to its own menu when the show is over', async () => {
+    const t = tablet();
+    await settled(t.gateway.leave(piano));
+    expect(t.sendStage).toHaveBeenCalledWith('piano-tablet', { action: 'end' }, expect.any(String));
+    expect(t.screen.clearOverride).toHaveBeenCalledWith('piano-tablet');
+  });
+
   it('waits for a tablet that is waking, and still asks one that is never heard from', async () => {
     const t = tablet();
     t.state.fresh = false;
@@ -140,19 +162,74 @@ describe('a TV', () => {
   }
   const film = { kind: 'play', content: 'plex:9' };
 
-  it('leaves a look alone that is already up', async () => {
+  it('never goes home for a look or between two films, so no menu can show', async () => {
+    const t = tv();
+    t.state.scene = { kind: 'media', ready: true };
+    await settled(t.gateway.rest(hall));
+    await settled(t.gateway.rest(hall, { look: 'art:dinner' }));
+    t.state.scene = { kind: 'media', ready: true };
+    await settled(t.gateway.run(hall, film, { under: 'art:late' }));
+    expect(t.sessions.input).not.toHaveBeenCalled();
+    expect(t.sendDisplay.mock.calls.map(([, ref, , how]) => [ref, how])).toEqual([
+      ['art:winter', { stay: 'show' }], ['art:dinner', { stay: 'show' }], ['art:late', { stay: 'show' }]]);
+    expect(t.sendDisplay.mock.invocationCallOrder[2]).toBeLessThan(t.wakeAndLoad.execute.mock.invocationCallOrder[0]);
+  });
+
+  it('puts a picture under what plays, and leaves a TV that is not there alone', async () => {
+    const t = tv();
+    await t.gateway.layUnder(hall, 'art:late');
+    expect(t.sendDisplay).toHaveBeenCalledWith('hall-tv', 'art:late', expect.any(String), { stay: 'under' });
+    t.state.fresh = false;
+    await t.gateway.layUnder(hall, 'art:late');
+    await t.gateway.layUnder(hall, null);
+    expect(t.sendDisplay).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes to the TV’s own menu when the show is over, a dark panel included', async () => {
+    const t = tv({ power: 'off' });
+    t.state.scene = { kind: 'art', ref: 'art:winter', ready: true };
+    expect(await settled(t.gateway.leave(hall))).toEqual({ ok: true, status: 'on' });
+    expect(t.sessions.input).toHaveBeenCalledWith('hall-tv', expect.objectContaining({ action: 'home' }));
+    expect(t.wakeAndLoad.execute).not.toHaveBeenCalled();
+  });
+
+  it('shows a picture without its music in a second room, a TV that is off included', async () => {
+    const t = tv({ power: 'off' });
+    t.wakeAndLoad.execute.mockImplementation(async () => { t.state.scene = { kind: 'active', ref: 'art:winter', ready: true }; return { ok: true }; });
+    await settled(t.gateway.rest(hall, { silent: true }));
+    expect(t.wakeAndLoad.execute.mock.calls[0][1]).toEqual({ display: 'art:winter', stay: 'show', silent: true });
+    t.state.power = 'on';
+    await settled(t.gateway.rest(hall, { silent: true }));
+    expect(t.sendDisplay.mock.calls[0][3]).toEqual({ stay: 'show', silent: true });
+  });
+
+  it('a game is on once the TV names it, with the session its host joins', async () => {
+    const t = tv();
+    t.wakeAndLoad.execute.mockImplementation(async () => { t.state.scene = { kind: 'other', ready: true, app: { id: 'party-games' } }; return { ok: true }; });
+    expect((await settled(t.gateway.run(hall, { kind: 'start', content: 'party-games/jeopardy:x' }))).status).toBe('on');
+    expect(t.gateway.status(hall).game).toBeNull();
+    t.state.scene.app = { id: 'party-games', sessionId: 's1', title: 'Jeopardy' };
+    expect(t.gateway.status(hall).game).toEqual({ sessionId: 's1', title: 'Jeopardy' });
+    t.state.scene = null;
+    expect(t.gateway.app(hall)).toBeUndefined();
+  });
+
+  it('makes a look that is already up the one that stays, without waiting for it', async () => {
     const t = tv();
     t.state.scene = { kind: 'active', ref: 'art:winter', ready: true };
     expect(await settled(t.gateway.rest(hall))).toEqual({ ok: true, status: 'on' });
-    expect([t.sessions.input, t.sendDisplay, t.wakeAndLoad.execute].some((port) => port.mock.calls.length)).toBe(false);
+    expect(t.sendDisplay).toHaveBeenCalledTimes(1);
+    expect(t.sessions.input).not.toHaveBeenCalled();
+    t.state.fresh = false;
+    expect((await settled(t.gateway.rest(hall))).ok).toBe(true);
+    expect([t.sendDisplay.mock.calls.length, t.wakeAndLoad.execute.mock.calls.length]).toEqual([1, 0]);
   });
 
-  it('closes what is on, then puts the look up, and waits to see it', async () => {
+  it('puts the look up over what is on, and waits to see it', async () => {
     const t = tv();
     t.state.scene = { kind: 'media', ready: true };
     expect((await settled(t.gateway.rest(hall))).status).toBe('on');
-    expect(t.sessions.input).toHaveBeenCalledWith('hall-tv', expect.objectContaining({ action: 'home' }));
-    expect(t.sendDisplay).toHaveBeenCalledWith('hall-tv', 'art:winter', expect.any(String));
+    expect(t.sendDisplay).toHaveBeenCalledWith('hall-tv', 'art:winter', expect.any(String), { stay: 'show' });
   });
 
   it('works on a TV that sits at home and says nothing', async () => {
@@ -168,12 +245,13 @@ describe('a TV', () => {
     expect(await settled(t.gateway.rest(hall))).toMatchObject({ ok: false, code: 'NOT_CONFIRMED' });
   });
 
-  it('does not send a look over something that will not close', async () => {
+  it('says so when what is on does not close', async () => {
     const t = tv();
     t.state.scene = { kind: 'media', ready: true };
+    t.sendDisplay.mockResolvedValue({ ok: true });
+    expect(await settled(t.gateway.rest(hall))).toMatchObject({ code: 'NOT_CONFIRMED' });
     t.sessions.input.mockResolvedValue({ ok: true });
-    expect(await settled(t.gateway.rest(hall))).toMatchObject({ code: 'HOME_TIMEOUT' });
-    expect(t.sendDisplay).not.toHaveBeenCalled();
+    expect(await settled(t.gateway.leave(hall))).toMatchObject({ code: 'HOME_TIMEOUT' });
   });
 
   it('wakes a TV that is off, with a guard that stands down for a call', async () => {
@@ -181,7 +259,7 @@ describe('a TV', () => {
     t.wakeAndLoad.execute.mockImplementation(async () => { t.state.scene = { kind: 'active', ref: 'art:winter', ready: true }; return { ok: true }; });
     expect((await settled(t.gateway.rest(hall))).status).toBe('on');
     const [, query, options] = t.wakeAndLoad.execute.mock.calls[0];
-    expect(query).toEqual({ display: 'art:winter' });
+    expect(query).toEqual({ display: 'art:winter', stay: 'show' });
     expect(options.guardAmbience()).toBe(true);
     t.state.call = true;
     expect(options.guardAmbience()).toBe(false);
@@ -240,7 +318,7 @@ describe('a TV', () => {
     t.wakeAndLoad.execute.mockImplementation(async () => { t.state.scene = { kind: 'active', ref: 'art:winter', ready: true }; return { ok: true }; });
     answer({ ok: false, cancelled: true });
     expect((await settled(rest)).status).toBe('on');
-    expect(t.wakeAndLoad.execute.mock.calls[1][1]).toEqual({ display: 'art:winter' });
+    expect(t.wakeAndLoad.execute.mock.calls[1][1]).toEqual({ display: 'art:winter', stay: 'show' });
   });
 
   it('gives up on a load that is never over within the time of one tap', async () => {
@@ -268,7 +346,7 @@ describe('a TV', () => {
     expect((await settled(run, 2000)).status).toBe('on');
   });
 
-  it('closes what is playing before a film', async () => {
+  it('closes what is playing before a film, in a room without a picture', async () => {
     const t = tv();
     t.state.scene = { kind: 'media', ready: true };
     t.wakeAndLoad.execute.mockImplementation(async () => { t.state.snapshot = playing; return { ok: true }; });

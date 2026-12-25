@@ -725,6 +725,8 @@ describe('a stage command (a live event run from a phone)', () => {
   it.each([
     ['rest', { action: 'rest' }],
     ['rest with a title', { action: 'rest', title: 'Christmas Eve' }],
+    ['rest with music', { action: 'rest', music: { queue: 'plex:5', shuffle: true, volume: 0.2 } }],
+    ['end', { action: 'end' }],
     ['up-next', { action: 'up-next', userId: 'test-learner', piece: 'Jingle Bells' }],
     ['up-next without a piece', { action: 'up-next', userId: 'test-learner' }],
     ['applause', { action: 'applause', userId: 'test-learner' }],
@@ -734,6 +736,7 @@ describe('a stage command (a live event run from a phone)', () => {
   it.each([
     ['no action', {}],
     ['an unknown action', { action: 'curtain' }],
+    ['music without a queue', { action: 'rest', music: { shuffle: true } }],
     ['a title that is not text', { action: 'rest', title: 3 }],
     ['up-next without a person', { action: 'up-next', piece: 'Jingle Bells' }],
     ['applause without a person', { action: 'applause' }],
@@ -744,4 +747,10 @@ describe('a stage command (a live event run from a phone)', () => {
     ['karaoke without a person', { action: 'karaoke', contentId: 'plex:1', title: 'A song' }],
     ['askParent that is not a boolean', { action: 'karaoke', userId: 'test-parent', contentId: 'plex:1', title: 'A song', askParent: 'yes' }],
   ])('refuses %s', (_name, params) => expect(stage(params).valid).toBe(false));
+});
+
+it('a display command may say that its picture stays, and that it makes no sound', () => {
+  const display = (params) => validateCommandEnvelope(buildCommandEnvelope({ targetDevice: 'tv', command: 'display', commandId: 'd1', params: { contentId: 'art:x', ...params } })).valid;
+  expect([{}, { stay: 'show' }, { stay: 'under', silent: true }].map(display)).toEqual([true, true, true]);
+  expect([{ stay: 'on' }, { silent: 'yes' }].map(display)).toEqual([false, false]);
 });

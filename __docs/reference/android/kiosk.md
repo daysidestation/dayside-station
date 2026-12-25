@@ -84,6 +84,7 @@ device is built; a build test fails a start URL that is not https.
 | Setting | Default | Meaning |
 |---|---|---|
 | `webview.startUrl` | empty | Start page, https |
+| `webview.previousUrl` | empty | The start page before this screen moved to another address. What pages saved there is copied once, and a page asked for there opens at the new address ([moving a screen](../core/finding-the-station.md#changing-a-screens-address)) |
 | `webview.bridgeOrigins` | empty | Comma-separated origins given the bridge, the microphone and the camera. Empty means the origin of the start URL |
 | `webview.allowedOrigins` | empty | Comma-separated origins the main frame may navigate to beyond the start URL's own. Empty (every device's default) means the start origin only |
 | `webview.backButton` | `reload` | `reload`, `page` (the page gets `dayside:back`), `ignore`, `history` (step back through the page history, then put the app behind the previous one; the phone's value), or `history-stay` (step back through the page history and stop at its start; the Shield's value, whose menus are page history). A device file usually sets it in its `keys:` block (see the Android README) |

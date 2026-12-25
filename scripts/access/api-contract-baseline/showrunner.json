@@ -22,6 +22,7 @@
     "defaultRoles": ["admin","owner"],
     "operations": [
       {"surfaceId":"http.showrunner","channel":"http","operation":"POST /api/v1/showrunner/open","variant":"","operationId":"showrunner.open.post"},
+      {"surfaceId":"http.showrunner","channel":"http","operation":"POST /api/v1/showrunner/end","variant":"","operationId":"showrunner.end.post"},
       {"surfaceId":"http.showrunner","channel":"http","operation":"POST /api/v1/showrunner/scene","variant":"","operationId":"showrunner.scene.post"},
       {"surfaceId":"http.showrunner","channel":"http","operation":"POST /api/v1/showrunner/trigger","variant":"","operationId":"showrunner.trigger.post"},
       {"surfaceId":"http.showrunner","channel":"http","operation":"POST /api/v1/showrunner/control","variant":"","operationId":"showrunner.control.post"}

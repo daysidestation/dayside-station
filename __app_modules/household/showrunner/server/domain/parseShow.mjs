@@ -4,7 +4,7 @@
  * looked up beforehand and passed in.
  */
 const ROOM_KINDS = ['piano', 'screen'];
-const ROOM_KIND_FOR = { performers: 'piano', ambient: 'screen', game: 'screen', feature: 'screen' };
+const ROOM_KIND_FOR = { performers: 'piano', game: 'screen', feature: 'screen' };
 const SCENE_TYPES = ['performers', 'board', 'ambient', 'game', 'feature'];
 
 const isMapping = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -47,8 +47,9 @@ export function showReferences(raw) {
  * @param {{ items?: object, boards?: object, looks?: object }} [context.resolved] keyed by reference. Items and looks:
  *   `{ state: 'found'|'missing', title, image, duration }`; boards: `{ state: 'found'|'loading', items }`. A reference
  *   that is not there was not answered in time: that is not a problem.
+ * @param {Record<string, string[]>} [context.chosen] the rooms the operator picked for a scene, instead of the file's
  */
-export function parseShow(raw, { id, people, deviceKnown = () => true, resolved = {} }) {
+export function parseShow(raw, { id, people, deviceKnown = () => true, resolved = {}, chosen = {} }) {
   const problems = [];
   const report = (scene, trigger, message) => { problems.push({ scene, trigger, message }); return message; };
   if (!isMapping(raw)) {
@@ -61,7 +62,7 @@ export function parseShow(raw, { id, people, deviceKnown = () => true, resolved 
     const ref = text(value);
     if (!ref) return null;
     if (!isLook(ref) || looks[ref]?.state === 'missing') { report(null, null, `The ${name} of this show was not found.`); return null; }
-    return { ref, image: looks[ref]?.image ?? null };
+    return { ref, image: looks[ref]?.image ?? null, music: looks[ref]?.music ?? null };
   };
   const titleCard = card(raw.title_card, 'title card'), background = card(raw.background, 'background');
 
@@ -90,9 +91,14 @@ export function parseShow(raw, { id, people, deviceKnown = () => true, resolved 
     if (repeated) sceneId = `${sceneId}-${index + 1}`;
     used.add(sceneId);
     const type = text(source.type);
+    // `room` is the one with the sound, and the one Pause and the volume act on. `rooms` are all of them.
+    const listed = [...new Set((chosen[sceneId] ?? (list(source.rooms).length ? list(source.rooms) : [source.room])).map(text).filter(Boolean))];
+    // Rooms picked by hand come with the one for the sound first.
+    const sound = chosen[sceneId] ? listed[0] : text(source.sound);
     const scene = {
-      id: sceneId, title: text(source.title) ?? sceneId, type: type ?? 'unknown', room: text(source.room), note: text(source.note),
-      state: 'ready', triggers: [], look: null, after: null, player: text(source.player),
+      id: sceneId, title: text(source.title) ?? sceneId, type: type ?? 'unknown', room: listed.includes(sound) ? sound : listed[0] ?? null,
+      rooms: listed, roomChoices: [], note: text(source.note),
+      state: 'ready', triggers: [], look: null, picture: null, after: null, player: text(source.player),
     };
     const broken = [];
     const breaks = (message) => { broken.push(report(sceneId, null, message)); };
@@ -100,11 +106,16 @@ export function parseShow(raw, { id, people, deviceKnown = () => true, resolved 
     else if (!SCENE_TYPES.includes(type)) breaks(type ? `“${type}” is not a kind of scene.` : 'This scene has no type.');
     if (repeated) report(sceneId, null, 'Two scenes have the same id.');
 
-    const room = scene.room ? rooms[scene.room] : null;
-    if (scene.room && !room) breaks(`The room “${scene.room}” is not set up in this show.`);
+    const missing = listed.find((roomId) => !rooms[roomId]);
+    if (missing) breaks(`The room “${missing}” is not set up in this show.`);
+    if (sound && !listed.includes(sound)) report(sceneId, null, `The sound of this scene is set to “${sound}”, which is not one of its rooms.`);
+    if (listed.length > 1 && type !== 'ambient') breaks('Only an ambient scene can be in more than one room.');
+    if (type !== 'ambient' || text(source.look) || listed.length) {
+      scene.roomChoices = Object.keys(rooms).filter((roomId) => !ROOM_KIND_FOR[type] || rooms[roomId].kind === ROOM_KIND_FOR[type]);
+    }
     const needsScreen = type !== 'ambient' || text(source.look);
     if (!scene.room && !broken.length && needsScreen) breaks('This scene has no room.');
-    if (room && ROOM_KIND_FOR[type] && room.kind !== ROOM_KIND_FOR[type]) {
+    if (ROOM_KIND_FOR[type] && listed.some((roomId) => rooms[roomId] && rooms[roomId].kind !== ROOM_KIND_FOR[type])) {
       breaks(ROOM_KIND_FOR[type] === 'piano' ? 'This kind of scene needs a piano room.' : 'This kind of scene needs a room with a TV.');
     }
 
@@ -158,7 +169,10 @@ export function parseShow(raw, { id, people, deviceKnown = () => true, resolved 
       const known = looks[look];
       trigger({ id: 'look', kind: 'look', label: 'Show', title: known?.title ?? scene.title, image: known?.image ?? null, content: look },
         !isLook(look) || known?.state === 'missing' ? 'This look was not found.' : null);
-      if (!scene.triggers.at(-1).problem) scene.look = look;
+      if (!scene.triggers.at(-1).problem) {
+        scene.look = look;
+        scene.picture = { ref: look, image: known?.image ?? null, music: known?.music ?? null, known: Boolean(known) || look === BLACK };
+      }
     }
 
     if (type === 'game') {

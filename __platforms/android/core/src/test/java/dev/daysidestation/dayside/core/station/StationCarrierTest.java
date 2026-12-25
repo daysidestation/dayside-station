@@ -104,7 +104,7 @@ public class StationCarrierTest {
             @Override public List<StationPlace> announced() { return at == null ? Collections.emptyList() : Collections.singletonList(at); }
             @Override public List<String> resolve() { return Collections.emptyList(); }
             @Override public List<String> neighbours() { return Collections.emptyList(); }
-        }, pool, System::currentTimeMillis, p -> { });
+        }, pool, System::currentTimeMillis, p -> { }, false);
         return new StationCarrier("station.test", 443, finder, pool);
     }
 
@@ -140,7 +140,7 @@ public class StationCarrierTest {
     @Test public void theAppsRequestsTakeItOnlyWhileItRuns() throws Exception {
         ProxySelector before = ProxySelector.getDefault();
         String[] origin = { "https://station.test" };
-        StationRoute.start(new File(dir.getRoot(), "r.json"), () -> origin[0], line -> { });
+        StationRoute.start(new File(dir.getRoot(), "r.json"), () -> origin[0], () -> false, line -> { });
         try {
             Proxy first = ProxySelector.getDefault().select(new URI("https://station.test/api/v1/x")).get(0);
             assertEquals(Integer.parseInt(StationRoute.forPage()[1]), ((InetSocketAddress) first.address()).getPort());

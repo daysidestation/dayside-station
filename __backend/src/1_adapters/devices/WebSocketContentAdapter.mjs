@@ -11,7 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { buildCommandEnvelope } from '#shared-contracts/media/envelopes.mjs';
 import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
-import { isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
+import { displayParams, isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { IContentControl } from '#apps/devices/ports/IContentControl.mjs';
 import { CONTENT_ID_KEYS, resolveContentId } from '#apps/devices/ports/contentControlQuery.mjs';
@@ -85,7 +85,7 @@ export class WebSocketContentAdapter extends IContentControl {
           targetDevice: this.#deviceId,
           command: 'display',
           commandId,
-          params: { contentId: query.display },
+          params: displayParams(query.display, query),
         });
         await this.#wsBus.broadcast(this.#topic, envelope);
         this.#logger.info?.('websocket.load.display', {

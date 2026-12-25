@@ -1,3 +1,4 @@
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DaysideAPI } from '@/lib/api.mjs';
@@ -31,12 +32,15 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); });
 
+let where;
+function Where() { where = useLocation(); return null; }
+const mount = () => render(<MemoryRouter initialEntries={['/showrunner']}><ShowrunnerApp /><Where /></MemoryRouter>);
 const button = name => screen.getByRole('button', { name });
 const bar = () => within(screen.getByRole('contentinfo'));
 const refetch = () => act(async () => { socket.notify({}); });
 const lookAt = name => fireEvent.click(within(screen.getByRole('navigation', { name: 'Scenes' })).getByRole('button', { name }));
 async function open() {
-  render(<ShowrunnerApp />);
+  mount();
   await screen.findByRole('navigation', { name: 'Scenes' });
 }
 /** A finger event with real coordinates; the test DOM's PointerEvent drops them. */
@@ -49,7 +53,7 @@ describe('opening a show', () => {
   it('always lets you pick the show, even when only one is dated today', async () => {
     server.list.shows = [{ id: 'a', title: 'Tonight', date: localToday(), sceneCount: 5, problems: [] }, { id: 'b', title: 'Old', date: '2020-01-01', sceneCount: 1, problems: [] }];
     server.post.mockImplementation(async () => { server.live = sampleLive(); return server.live; });
-    render(<ShowrunnerApp />);
+    mount();
     const tonight = await screen.findByRole('button', { name: /Tonight/ });
     expect(button(/Old/)).toBeEnabled();
     expect(posts('open')).toEqual([]);
@@ -60,7 +64,7 @@ describe('opening a show', () => {
 
   it('says what is wrong with a show, and still opens it', async () => {
     server.list.shows = [{ id: 'b', title: 'Old', date: '2020-01-01', sceneCount: 1, problems: [{ message: 'Unknown person' }] }];
-    render(<ShowrunnerApp />);
+    mount();
     fireEvent.click(await screen.findByRole('button', { name: /Old/ }));
     await waitFor(() => expect(posts('open')).toEqual([{ showId: 'b' }]));
     expect(screen.getByText('1 thing to fix')).toBeInTheDocument();
@@ -248,7 +252,7 @@ describe('connection and access', () => {
 
   it('polls every 4 seconds', async () => {
     vi.useFakeTimers();
-    render(<ShowrunnerApp />);
+    mount();
     await act(async () => { await vi.advanceTimersByTimeAsync(10); });
     const before = DaysideAPI.mock.calls.length;
     await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
@@ -270,7 +274,7 @@ describe('connection and access', () => {
 
   it('asks for sign-in on 401 and carries on after it', async () => {
     server.down = http(401);
-    render(<ShowrunnerApp />);
+    mount();
     expect(await screen.findByText('Sign in to run the show')).toBeInTheDocument();
     server.down = null;
     await act(async () => { fireEvent.click(button('Sign-in form')); });
@@ -279,7 +283,7 @@ describe('connection and access', () => {
 
   it('turns away anyone who is not a parent', async () => {
     server.down = http(403);
-    render(<ShowrunnerApp />);
+    mount();
     expect(await screen.findByText('Only a parent can run a show.')).toBeInTheDocument();
   });
 });
@@ -490,7 +494,7 @@ describe('lost answers, stopping early and quick presses', () => {
 
   it('keeps the sign-in form open while the server goes on refusing this person', async () => {
     server.down = http(403);
-    render(<ShowrunnerApp />);
+    mount();
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in as a parent' }));
     await refetch();
     expect(button('Sign-in form')).toBeInTheDocument();
@@ -511,4 +515,95 @@ it('groups performer steps and marks who is done', () => {
   const performers = performersOf(sampleLive().scenes[0]);
   expect(performers.map(({ name, piece, done }) => [name, piece, done])[0]).toEqual(['Sam', 'Jingle Bells', true]);
   expect(performers[1].done).toBe(false);
+});
+
+describe('rooms', () => {
+  it('says which room every scene uses, on the strip and on Start, before anything is started', async () => {
+    const live = sampleLive({ sceneId: null });
+    Object.assign(live.scenes[2], { room: 'living', rooms: ['piano', 'living'] });
+    server.live = live;
+    await open();
+    const strip = within(screen.getByRole('navigation', { name: 'Scenes' }));
+    expect(strip.getByRole('button', { name: /Karaoke/ })).toHaveTextContent('Piano');
+    expect(strip.getByRole('button', { name: /Party games/ })).toHaveTextContent('Living room');
+    lookAt(/Open one present/);
+    expect(button(/Start scene/)).toHaveTextContent('Open one present, Living room and Piano');
+    expect(screen.getByRole('main')).toHaveTextContent('Sound in Living room');
+  });
+
+  it('marks a next scene that moves to another room, and not one that stays', async () => {
+    server.live = sampleLive({ sceneId: 'karaoke' });
+    await open();
+    expect(bar().getByText('Moves to Living room')).toBeInTheDocument();
+    server.live = sampleLive({ sceneId: 'games' });
+    server.live.scenes[3].next = null;
+    await refetch();
+    expect(bar().queryByText(/oves to/)).toBeNull();
+    expect(bar().getByText('Living room', { selector: '.sr-after span' })).toBeInTheDocument();
+  });
+
+  it('starts a scene in another room, or in both, and moves the live one', async () => {
+    await open();
+    lookAt(/Open one present/);
+    fireEvent.click(button('Change room'));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Both rooms.*Sound in Living room/ }));
+    await waitFor(() => expect(posts('scene')).toEqual([{ sceneId: 'present', rooms: ['living', 'piano'], tapId: expect.any(String) }]));
+    server.live = sampleLive({ sceneId: 'present' });
+    await refetch();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change room' }));
+    const sheet = within(screen.getByRole('dialog'));
+    expect(sheet.getByRole('button', { name: 'Living room (now)' })).toBeDisabled();
+    fireEvent.click(sheet.getByRole('button', { name: 'Piano' }));
+    await waitFor(() => expect(posts('scene').at(-1)).toMatchObject({ sceneId: 'present', rooms: ['piano'] }));
+  });
+
+  it('offers no other room when there is none, and says when a scene has no music', async () => {
+    server.live = sampleLive({ sceneId: 'present' });
+    server.live.scenes[2].music = false;
+    await open();
+    expect(screen.getByText('This scene has no music.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pause music/ })).toBeNull();
+    lookAt(/Party games/);
+    expect(screen.queryByRole('button', { name: 'Change room' })).toBeNull();
+  });
+});
+
+describe('hosting a game', () => {
+  const running = (game) => {
+    const live = withNow('living', { sceneId: 'games', triggerId: 'start', kind: 'start', title: 'Charades' }, { sceneId: 'games' });
+    live.rooms.living.game = game;
+    return live;
+  };
+  const host = '/party-games/host/s%3A1?back=show';
+
+  it('takes the phone that started the game to its host controls, without a scan', async () => {
+    server.live = sampleLive({ sceneId: 'games' });
+    server.post.mockImplementation(async () => { server.live = running(null); return good(server.live); });
+    await open();
+    await act(async () => { fireEvent.click(button('Start game')); });
+    expect(where.pathname).toBe('/showrunner');
+    server.live = running({ sessionId: 's:1', title: 'Charades' });
+    await refetch();
+    await waitFor(() => expect(where.pathname + where.search).toBe(host));
+  });
+
+  it('only offers them to a phone that did not start it, or that came back', async () => {
+    server.live = running({ sessionId: 's:1', title: 'Charades' });
+    await open();
+    expect(where.pathname).toBe('/showrunner');
+    fireEvent.click(button('Host controls'));
+    expect(where.pathname + where.search).toBe(host);
+  });
+});
+
+it('ends the show after asking, and shows the list', async () => {
+  server.list.shows = [{ id: 'b', title: 'Other', date: '2020-01-01', sceneCount: 1, problems: [] }];
+  server.post.mockImplementation(async () => { server.live = { ...sampleLive(), show: null, sceneId: null, scenes: [], rooms: {} }; return server.live; });
+  await open();
+  fireEvent.click(button('Show menu'));
+  fireEvent.click(button('End show'));
+  expect(server.post).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End show' }));
+  expect(await screen.findByRole('button', { name: /Other/ })).toBeInTheDocument();
+  expect(posts('end')).toHaveLength(1);
 });

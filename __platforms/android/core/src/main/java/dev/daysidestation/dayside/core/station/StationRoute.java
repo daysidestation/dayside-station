@@ -34,6 +34,8 @@ public final class StationRoute {
     private final File file;
     /** The station's https origin, or "" when this device should not look for it. */
     private final Supplier<String> origin;
+    /** Whether this device leaves home (station.roams). */
+    private final Supplier<Boolean> roams;
     private final Consumer<String> log;
     private final ExecutorService pool = Executors.newCachedThreadPool(r -> daemon(r, "dayside-station"));
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> daemon(r, "dayside-station-timer"));
@@ -41,6 +43,7 @@ public final class StationRoute {
 
     // Guarded by this.
     private String serving = "";
+    private boolean away;
     private StationFinder finder;
     private StationCarrier carrier;
     private boolean stopped;
@@ -53,15 +56,16 @@ public final class StationRoute {
         Way(String host, int port, int door) { this.host = host; this.port = port; this.door = door; }
     }
 
-    private StationRoute(File file, Supplier<String> origin, Consumer<String> log) {
+    private StationRoute(File file, Supplier<String> origin, Supplier<Boolean> roams, Consumer<String> log) {
         this.file = file;
         this.origin = origin;
+        this.roams = roams;
         this.log = log;
     }
 
-    public static synchronized void start(File file, Supplier<String> origin, Consumer<String> log) {
+    public static synchronized void start(File file, Supplier<String> origin, Supplier<Boolean> roams, Consumer<String> log) {
         stop();
-        StationRoute route = new StationRoute(file, origin, log);
+        StationRoute route = new StationRoute(file, origin, roams, log);
         running = route;
         route.sync();
     }
@@ -91,6 +95,23 @@ public final class StationRoute {
         return w == null ? null : new String[] { w.host + ":" + w.port, String.valueOf(w.door) };
     }
 
+    /**
+     * Where {@code host} is, for a caller that opens its own connection on the usual port. Null when
+     * this route does not serve it or cannot tell: the caller then asks DNS. Blocks while it looks.
+     */
+    public static InetAddress address(String host, int port) {
+        StationRoute route = running;
+        StationFinder looking = null;
+        if (route != null) synchronized (route) {
+            Way w = route.way;
+            if (w != null && w.host.equalsIgnoreCase(host) && w.port == port) looking = route.finder;
+        }
+        StationPlace place = looking == null ? null : looking.find();
+        if (place == null || place.port != port) return null;
+        try { return InetAddress.getByAddress(host, InetAddress.getByName(place.address).getAddress()); }
+        catch (java.net.UnknownHostException notAnAddress) { return null; }
+    }
+
     /** { host, port } of an https origin with a name, or null: only a name can be checked by certificate. */
     static String[] routable(String origin) {
         try {
@@ -108,18 +129,20 @@ public final class StationRoute {
         if (stopped) return;
         String wanted;
         try { wanted = origin.get(); } catch (RuntimeException notConfigured) { wanted = ""; }
-        if (!wanted.equals(serving)) {
+        boolean leaves = roams.get();
+        if (!wanted.equals(serving) || leaves != away) {
             if (carrier != null) carrier.close();
             carrier = null;
             finder = null;
             way = null;
             serving = wanted;
+            away = leaves;
             String[] at = routable(wanted);
             if (at != null) try {
                 int port = Integer.parseInt(at[1]);
                 finder = new StationFinder(at[0], port, file, StationCheck.certificate(at[0],
-                        (SSLSocketFactory) SSLSocketFactory.getDefault(), timer), new HomeNetwork(at[0], pool), pool,
-                        () -> System.nanoTime() / 1_000_000L, place -> log.accept("station is at " + place));
+                        (SSLSocketFactory) SSLSocketFactory.getDefault(), timer), new HomeNetwork(at[0], leaves, pool), pool,
+                        () -> System.nanoTime() / 1_000_000L, place -> log.accept("station is at " + place), leaves);
                 carrier = new StationCarrier(at[0], port, finder, pool);
                 way = new Way(at[0], port, carrier.port());
             } catch (IOException noDoor) {
@@ -179,15 +202,18 @@ public final class StationRoute {
 
     private static final class HomeNetwork implements StationFinder.Network {
         private final String host;
+        private final boolean leaves;
         private final ExecutorService pool;
 
-        HomeNetwork(String host, ExecutorService pool) { this.host = host; this.pool = pool; }
+        HomeNetwork(String host, boolean leaves, ExecutorService pool) { this.host = host; this.leaves = leaves; this.pool = pool; }
 
-        private static List<String> own() {
+        @Override public boolean local() { return !own().isEmpty(); }
+
+        private List<String> own() {
             List<String> out = new ArrayList<>();
             try {
                 for (NetworkInterface card : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-                    if (!card.isUp() || card.isLoopback()) continue;
+                    if (!card.isUp() || card.isLoopback() || (leaves && mobile(card.getName()))) continue;
                     for (InterfaceAddress a : card.getInterfaceAddresses()) {
                         String address = a.getAddress().getHostAddress();
                         if (StationPlace.home(address)) out.add(address);
@@ -216,6 +242,9 @@ public final class StationRoute {
 
         @Override public List<String> neighbours() { return around(own()); }
     }
+
+    /** A mobile carrier's link. Its addresses look like a home's, and are the carrier's own. */
+    static boolean mobile(String card) { return card.matches("(v4-)?(rmnet|r_rmnet|ccmni|pdp|seth|wwan|clat|umts|usb_rmnet).*"); }
 
     static List<String> around(List<String> own) {
         List<String> out = new ArrayList<>();

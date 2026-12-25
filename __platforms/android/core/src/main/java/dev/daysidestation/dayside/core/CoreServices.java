@@ -38,9 +38,9 @@ final class CoreServices {
         }
         // Before anything that talks to the station.
         StationRoute.start(new java.io.File(ctx.getFilesDir(), "station.json"),
-                () -> cfg.stationFind() ? Backend.from(core).baseUrl() : "", line -> Diag.log("Dayside-Core", line));
+                () -> cfg.stationFind() ? Backend.from(core).baseUrl() : "", cfg::stationRoams, line -> Diag.log("Dayside-Core", line));
         core.settings().onChange(key -> {
-            if (key.equals("station.find") || key.equals("webview.startUrl") || key.equals(Backend.BASE_URL)) StationRoute.refresh();
+            if (key.startsWith("station.") || key.equals("webview.startUrl") || key.equals(Backend.BASE_URL)) StationRoute.refresh();
         });
         try {
             connectivity = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);

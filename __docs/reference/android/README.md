@@ -621,6 +621,7 @@ Settings the core declares on every device:
 | `accessibility.selfEnable` | boolean | false | Enable the app's accessibility service at each start |
 | `update.autoConfirm` | boolean | false | Tap the app's own update dialog |
 | `station.find` | boolean | false | Reach the station at its home address, with no DNS or internet ([finding the station](../core/finding-the-station.md)). Only a station with an https name can be looked for |
+| `station.roams` | boolean | false | With `station.find`, for a device that leaves home: a network is never searched address by address, and mobile data is asked nothing but DNS |
 
 Each capability's settings are explained in its section, below or in `kiosk.md`.
 
@@ -642,9 +643,11 @@ declare none.
 | core | `wifi.degradedRssiDbm` | INTEGER | -75 |  |
 | core | `wifi.degradedLinkMbps` | INTEGER | 20 |  |
 | core | `station.find` | BOOLEAN | false |  |
+| core | `station.roams` | BOOLEAN | false |  |
 | core | `accessibility.selfEnable` | BOOLEAN | false |  |
 | core | `update.autoConfirm` | BOOLEAN | false |  |
 | `webview-host` | `webview.startUrl` | STRING | empty | a device file's value must be https |
+| `webview-host` | `webview.previousUrl` | STRING | empty | the start page before the screen moved to another address |
 | `webview-host` | `webview.bridgeOrigins` | STRING | empty |  |
 | `webview-host` | `webview.allowedOrigins` | STRING | empty | origins the main frame may navigate to beyond the start URL's |
 | `webview-host` | `webview.backButton` | STRING | `reload` | `page`, `reload`, `ignore`, `history` (the phone), `history-stay`, `close` (the tablet) |
@@ -1904,6 +1907,34 @@ ledger: per device, the old app's list, `added` (permission and reason) and
 devices; each addition (the kiosk's page microphone and camera, the overlay
 grant, `QUERY_ALL_PACKAGES`, `WRITE_SETTINGS` and the shared core features) is
 listed there with its reason.
+
+### The device around the app: `setup:`
+
+A factory reset loses things the app cannot set for itself. A device file may list them
+under `setup:`, and `cli/device-setup.mjs` checks them or puts them back over ADB:
+
+| Key | What it states |
+|---|---|
+| `home`, `accessibility`, `batteryExempt` | `true`: our app is the home app, its accessibility service is on, it is exempt from battery saving |
+| `permissions` | Permissions the app must hold |
+| `settings` | Android settings by space: `global`, `secure`, `system` |
+| `appops` | Per package, an operation and its mode, for example a system app that may not play sounds |
+| `disabledPackages`, `keepPackages` | The maker's apps that are off, and those that must stay on |
+| `bluetooth` | Devices that must be paired, by `name` |
+| `byHand` | Steps only a person can do; printed with every check |
+
+```sh
+node __platforms/android/cli/device-setup.mjs <device> check   # changes nothing; exits 1 on a difference
+node __platforms/android/cli/device-setup.mjs <device> apply   # puts back what differs, then checks again
+```
+
+It runs by itself in two places. `verify-build.mjs` refuses a malformed block, and checks the
+device when it is connected; a device that differs is reported and does not fail the build.
+`enroll.mjs <device> first`, which follows every fresh install, applies it. Restart the device
+once after an `apply` that changed something: some settings are read only when an app starts.
+
+A package is switched off with `disable-user`, never removed. One that owns the device's
+accounts is refused, because Android can delete the accounts with it.
 
 ## Not covered by JVM tests
 

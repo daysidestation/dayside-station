@@ -37,7 +37,7 @@ public final class PersonalBuild {
 
     /** Settings that hold an address. Each must be https (or empty) on a personal device. */
     private static final List<String> URL_SETTINGS = Collections.unmodifiableList(Arrays.asList(
-            "webview.startUrl", "backend.baseUrl", "heartbeat.logStoreUrl", "heartbeat.backendUrl"));
+            "webview.startUrl", "webview.previousUrl", "backend.baseUrl", "heartbeat.logStoreUrl", "heartbeat.backendUrl"));
     /** Settings that hold a comma-separated list of origins. */
     private static final List<String> ORIGIN_LIST_SETTINGS = Collections.unmodifiableList(Arrays.asList(
             "links.origins", "webview.allowedOrigins", "webview.bridgeOrigins"));

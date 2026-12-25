@@ -25,6 +25,9 @@ import './ArtModeFonts.css';
 
 // How often to ask again after installed artwork was withdrawn and nothing replaced it.
 const STARTER_RETRY_MS = 30_000;
+// A picture that did not load is asked for again after this, then twice as long each time up to the most.
+const LOAD_RETRY_MS = 5_000;
+const LOAD_RETRY_MAX_MS = 60_000;
 const DIM_STEP = 0.1;
 const DIM_MAX = 0.85;
 const EXIT_KEYS = new Set(['Enter', ' ', 'Spacebar', 'Escape', 'Esc']);
@@ -38,7 +41,7 @@ const DIMMER_KEYS = new Set(['ArrowDown']);
 const DEFAULT_CYCLE_KEYS = ['Tab', 'MediaRewind'];
 const round2 = (n) => Math.round(n * 100) / 100;
 // The commands ScreenActionHandler leaves to a scene with music.
-const ANSWERED_COMMANDS = new Set(['play', 'pause', 'toggle', 'next', 'prev', 'previous', 'skipnext', 'skipprev']);
+const ANSWERED_COMMANDS = new Set(['play', 'pause', 'toggle', 'next', 'prev', 'previous', 'skipnext', 'skipprev', 'stop', 'seek-abs', 'seek-rel']);
 let sceneVisitSequence = 0;
 const newSceneVisitId = () => globalThis.crypto?.randomUUID?.() || `art-${Date.now()}-${++sceneVisitSequence}`;
 const DEFAULT_FRAME = { top: 11.9, right: 6.5, bottom: 11.1, left: 7.0 };
@@ -114,6 +117,9 @@ const smartQuotes = (s) => (s == null ? s : smartquotes.string(String(s)));
  *   intervalSec     timer period in seconds (advance 'timer'/'auto')
  *   crossfadeMs     cross-dissolve duration ms (transition 'crossfade')
  *   defaultViewMode initial view mode name (default 'gallery')
+ *   covered         something is open over this picture (a backdrop, see
+ *                   ScreenOverlayProvider): it stays painted, and its music, timer,
+ *                   keys and reports are off until it is uncovered
  *   measureText     optional (s)=>px text measurer (test seam; canvas in browser)
  */
 function ArtMode({
@@ -124,12 +130,16 @@ function ArtMode({
   curtainMinMs = CURTAIN_MIN_MS, curtainMaxMs = CURTAIN_MAX_MS, curtainCloseMs = CURTAIN_CLOSE_MS,
   music = null, collection = null, matching = null, reviewProfile = null, sceneRef = null, commandId = null,
   advance = 'hold', transition = 'curtains', intervalSec = null, crossfadeMs = CROSSFADE_MS,
-  rawKeys = true, cycleKeys = DEFAULT_CYCLE_KEYS, cycleDedupeMs = CYCLE_DEDUPE_MS,
+  rawKeys = true, cycleKeys = DEFAULT_CYCLE_KEYS, cycleDedupeMs = CYCLE_DEDUPE_MS, covered = false,
 }) {
   const [art, setArt] = useState(null);
   const [failed, setFailed] = useState(false);
+  // How many loads in a row did not put a picture up. Null after one that did.
+  const [missed, setMissed] = useState(null);
+  const miss = useCallback(() => setMissed((n) => (n ?? 0) + 1), []);
   const lastGoodArtRef = useRef(null);
   const imageErrorRef = useRef(false);
+  const brokenRef = useRef(false);                    // a panel of the picture that is up did not load
   const fallbackAttemptRef = useRef(null);
   const [sceneVisitId] = useState(newSceneVisitId);
   const matchingProfile = matching?.profile || null;
@@ -246,8 +256,10 @@ function ArtMode({
   const musicRef = useRef(null);
   const playbackMusic = useMemo(() => matchingProfile && music
     ? { ...music, eligibilityProfile: matchingProfile } : music, [music, matchingProfile]);
-  const { track: musicTrack, next: musicNext, prev: musicPrev, toggle: musicToggle, seek: musicSeek } = useBackgroundMusic(musicRef, playbackMusic);
-  const sceneReady = imagesReady && (!music || (!!musicTrack?.id && audioReadyTrackId === musicTrack.id));
+  const { track: musicTrack, next: musicNext, prev: musicPrev, toggle: musicToggle, seek: musicSeek } = useBackgroundMusic(musicRef, covered ? null : playbackMusic);
+  // Under something else only the picture counts, and one picked to match the music cannot be had without it.
+  const sceneReady = covered ? imagesReady || !!matchingProfile
+    : imagesReady && (!music || (!!musicTrack?.id && audioReadyTrackId === musicTrack.id));
   useEffect(() => {
     setArtScene({ kind: sceneKind, visitId: sceneVisitId, ...(sceneRef ? { ref: sceneRef } : {}), paused, ready: sceneReady });
   }, [setArtScene, sceneKind, sceneVisitId, sceneRef, paused, sceneReady]);
@@ -316,6 +328,7 @@ function ArtMode({
       return;
     }
     setImagesReady(true);
+    setMissed(null);
     setVisibleKeys((prev) => { const n = new Set(prev); n.add(key); return n; });
     const t = setTimeout(() => {
       if (!mountedRef.current) return;
@@ -326,6 +339,7 @@ function ArtMode({
   }, [crossfadeMs]);
 
   const onLayerError = useCallback((key) => {
+    if (!matchingProfile && layerRequestsRef.current.get(key) === requestSequenceRef.current) miss();
     layerRequestsRef.current.delete(key);
     if (matchingProfile) {
       setLayers([]); setVisibleKeys(new Set()); setImagesReady(false);
@@ -333,7 +347,7 @@ function ArtMode({
     }
     setLayers((prev) => prev.filter((layer) => layer.key !== key));
     setVisibleKeys((prev) => { const n = new Set(prev); n.delete(key); return n; });
-  }, [matchingProfile]);
+  }, [matchingProfile, miss]);
 
   // Crossfade path: fetch the next artwork and stack it as a new plane. It mounts
   // hidden (opacity 0) and dissolves in once its images paint (onLayerReady). No
@@ -359,19 +373,21 @@ function ArtMode({
         logger.info('artmode.crossfade.load', { key, count: data.panels.length });
       })
       .catch((err) => {
+        if (mountedRef.current && request === requestSequenceRef.current) miss();
         if (matchingProfile && request === requestSequenceRef.current) {
           setLayers([]); setVisibleKeys(new Set()); setImagesReady(false);
           setArt({ mode: 'neutral', panels: [], requestSequence: request });
         }
         logger.error('artmode.load-failed', { error: err.message });
       });
-  }, [fetchArtwork, logger, matchingProfile]);
+  }, [fetchArtwork, logger, matchingProfile, miss]);
 
   const loadCurtain = useCallback(() => {
     const request = ++requestSequenceRef.current;
     // Drop the curtain (covers the swap); it parts after the MIN dwell once the
     // art loads, or by MAX at the latest (a rail so it can never stick down).
     loadedRef.current = 0;
+    brokenRef.current = false;
     imageErrorRef.current = false;
     fallbackAttemptRef.current = null;
     clearCurtainTimers();
@@ -405,10 +421,11 @@ function ArtMode({
           setDisplayTrack(musicTrackRef.current);
           plaqueGateRef.current = false;
         }
+        miss();
         if (!reviewProfile) setFailed(true);
         logger.error('artmode.load-failed', { error: err.message });
       });
-  }, [logger, clearCurtainTimers, openCurtain, setCurtain, commitPending, curtainMaxMs, curtainCloseMs, fetchArtwork, matchingProfile, reviewProfile]);
+  }, [logger, clearCurtainTimers, openCurtain, setCurtain, commitPending, curtainMaxMs, curtainCloseMs, fetchArtwork, matchingProfile, reviewProfile, miss]);
 
   // Single entry point both the mount load and every advance go through; it picks
   // the active transition (cross-dissolve planes vs. the velvet curtain swap).
@@ -416,6 +433,15 @@ function ArtMode({
     () => (isCrossfade ? loadCrossfade() : loadCurtain()),
     [isCrossfade, loadCrossfade, loadCurtain],
   );
+
+  // Whatever the screen's own pace (it may be to hold one picture), a load that failed is tried again.
+  useEffect(() => {
+    if (!missed) return undefined;
+    const delay = Math.min(LOAD_RETRY_MAX_MS, LOAD_RETRY_MS * 2 ** (missed - 1));
+    logger.info('artmode.retry', { missed, delayMs: delay });
+    const id = setTimeout(load, delay);
+    return () => clearTimeout(id);
+  }, [missed, load, logger]);
 
   // If the fetch fails there are no images to wait on — part the curtain (still
   // honoring the minimum dwell so the effect never flashes by).
@@ -432,6 +458,8 @@ function ArtMode({
   // and shows live; every subsequent song pins the plaque (plaqueGateRef) and
   // triggers a curtain swap so plaque + art change together behind the drape.
   const firstTrackRef = useRef(true);
+  // Uncovered, the music begins again: its first song keeps the picture that is up.
+  useEffect(() => { if (covered) firstTrackRef.current = true; }, [covered]);
   useEffect(() => {
     if (!musicTrack) return;
     if (effectiveAdvance !== 'track') { setDisplayTrack(musicTrack); return; }
@@ -450,11 +478,11 @@ function ArtMode({
   // Timer advance: step the artwork every intervalMs (advance 'timer', or 'auto'
   // with no music). Music-independent; works with either transition.
   useEffect(() => {
-    if (effectiveAdvance !== 'timer' || intervalMs <= 0) return undefined;
+    if (covered || effectiveAdvance !== 'timer' || intervalMs <= 0) return undefined;
     const id = setInterval(() => { if (!paused) load(); }, intervalMs);
     logger.info('artmode.timer.start', { intervalMs });
     return () => clearInterval(id);
-  }, [effectiveAdvance, intervalMs, load, logger, paused]);
+  }, [covered, effectiveAdvance, intervalMs, load, logger, paused]);
 
   // Advance both song and art. With advance:'track', skipping the song re-picks the
   // artwork via the effect above (so no double-load); otherwise reload the art directly.
@@ -467,6 +495,7 @@ function ArtMode({
   //   pause     → play/pause the music (which holds the art in track mode)
   // Volume + escape are handled by the screen (system volume / overlay dismissal).
   useScreenAction('media:playback', useCallback((p) => {
+    if (covered) return;
     const c = p?.command?.toLowerCase();
     let ran = null;
     if (c === 'next' || c === 'skipnext') goNext();
@@ -474,6 +503,9 @@ function ArtMode({
     else if (c === 'fwd') musicSeek(SEEK_STEP_SEC);
     else if (c === 'rew') musicSeek(-SEEK_STEP_SEC);
     else if (c === 'pause') { setManualPaused(true); if (music && musicRef.current && !musicRef.current.paused) musicRef.current.pause(); }
+    else if (c === 'stop') { setManualPaused(true); if (music && musicRef.current) { musicRef.current.pause(); musicRef.current.currentTime = 0; } }
+    else if (c === 'seek-rel') musicSeek(p.value);
+    else if (c === 'seek-abs') musicSeek(p.value - (musicRef.current?.currentTime ?? 0));
     else if (c === 'play') { setManualPaused(false); if (music && musicRef.current?.paused) ran = musicRef.current.play(); }
     else if (c === 'toggle') { setManualPaused((value) => !value); musicToggle(); }
     // A scene with music answers its own transport, by what happened.
@@ -481,16 +513,17 @@ function ArtMode({
     const answer = (outcome) => { if (answers) getActionBus().emit('media:playback-applied', { command: p.command, commandId: p.commandId, ...outcome }); };
     Promise.resolve(ran).then(() => answer({ ok: true }),
       (error) => answer({ ok: false, code: 'PLAYBACK_OWNER_ERROR', error: error?.message || 'The music did not start' }));
-  }, [goNext, goPrev, musicSeek, musicToggle, music, sceneKind]));
+  }, [covered, goNext, goPrev, musicSeek, musicToggle, music, sceneKind]));
 
   // Playback-rate button is meaningless for background music, so the office screen
   // repurposes it to cycle ArtMode's view mode (the Tab behavior) — the only way to
   // reach view-mode cycling on adapter-driven screens where rawKeys is off.
   useScreenAction('media:rate', useCallback(() => {
+    if (covered) return;
     userCycledRef.current = true;
     setModeIdx((i) => { const n = nextMode(i); manualModeRef.current = n; return n; });
     logger.info('artmode.viewmode', { dir: 'next', via: 'rate' });
-  }, [logger]));
+  }, [covered, logger]));
 
   // D-pad navigation (remote screens, rawKeys:false): left/right shuffle the art,
   // up/down brighten/dim — the full interactive surface without raw keys. On raw-key
@@ -498,20 +531,26 @@ function ArtMode({
   // so this never double-fires there. ArrowUp brightens (less dim), matching the raw
   // BRIGHTER_KEYS path.
   useScreenAction('navigate', useCallback((p) => {
+    if (covered) return;
     const d = p?.direction;
     if (d === 'right') goNext();
     else if (d === 'left') goPrev();
     else if (d === 'up') setManualBias((b) => round2(b - DIM_STEP));
     else if (d === 'down') setManualBias((b) => round2(b + DIM_STEP));
-  }, [goNext, goPrev]));
+  }, [covered, goNext, goPrev]));
 
-  const exit = useCallback(() => { (onExit || dismiss)?.(); }, [onExit, dismiss]);
+  // `press` is what asked for it: a backdrop stays up for a phone's OK or Back.
+  const exit = useCallback((press) => { (onExit || dismiss)?.(press); }, [onExit, dismiss]);
 
   // OK/Enter (remote screens, rawKeys:false) arrives as the `select` action — exit the
   // scene cleanly instead of leaking the keypress to the menu beneath the overlay. On
   // raw-key screens Enter is swallowed by the capture handler (EXIT_KEYS), so this
   // never double-fires there; numpad screens don't emit `select` at all.
-  useScreenAction('select', useCallback(() => { logger.info('artmode.exit', { via: 'select' }); exit(); }, [exit, logger]));
+  useScreenAction('select', useCallback((p) => {
+    if (covered) return;
+    logger.info('artmode.exit', { via: 'select' });
+    exit({ remote: p?.remote === true });
+  }, [covered, exit, logger]));
   // View-mode cycle keys: configured per-screen, always including the Tab fallback.
   const cycleKeySet = useMemo(
     () => new Set([...(Array.isArray(cycleKeys) ? cycleKeys : DEFAULT_CYCLE_KEYS), 'Tab']),
@@ -522,7 +561,7 @@ function ArtMode({
   // keypads emit semantic ActionBus actions AND spurious companion nav keys — letting
   // the raw handler run there would double-trigger view-mode/shuffle/brightness.
   useEffect(() => {
-    if (!rawKeys) return undefined;
+    if (!rawKeys || covered) return undefined;
     const onKey = (e) => {
       const k = e.key;
       // Credits must be reachable: Tab moves to them, and keys inside them are theirs.
@@ -548,14 +587,14 @@ function ArtMode({
         userCycledRef.current = true;
         setModeIdx((i) => { const n = e.shiftKey ? prevMode(i) : nextMode(i); manualModeRef.current = n; return n; });
         logger.info('artmode.viewmode', { dir: e.shiftKey ? 'prev' : 'next', key: k });
-      } else if (EXIT_KEYS.has(k)) { logger.info('artmode.exit', { key: k }); exit(); }
+      } else if (EXIT_KEYS.has(k)) { logger.info('artmode.exit', { key: k }); exit({ remote: e.__remoteSynthetic === true }); }
       else if (NEXT_KEYS.has(k)) { logger.info('artmode.shuffle', { key: k }); (k === 'ArrowLeft' ? goPrev : goNext)(); }
       else if (BRIGHTER_KEYS.has(k)) setManualBias((b) => round2(b - DIM_STEP));
       else setManualBias((b) => round2(b + DIM_STEP));
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [exit, goNext, goPrev, logger, rawKeys, cycleKeySet, cycleDedupeMs]);
+  }, [covered, exit, goNext, goPrev, logger, rawKeys, cycleKeySet, cycleDedupeMs]);
 
   useWebSocketSubscription([ambientTopic], (msg) => {
     if (!ambientCurve || !msg) return;
@@ -616,6 +655,7 @@ function ArtMode({
     if ((matchingProfile || reviewProfile) && art?.requestSequence !== requestSequenceRef.current) return;
     loadedRef.current += 1;
     if (loadedRef.current >= panels.length && !imageErrorRef.current) {
+      if (!brokenRef.current) setMissed(null);
       lastGoodArtRef.current = art;
       setImagesReady(true);
       scheduleReveal();
@@ -623,7 +663,11 @@ function ArtMode({
   };
 
   const onImageError = () => {
-    if (!matchingProfile && !reviewProfile) { onLoaded(); return; }
+    if (!matchingProfile && !reviewProfile) {
+      if (!brokenRef.current) { brokenRef.current = true; miss(); }
+      onLoaded();
+      return;
+    }
     if (art?.requestSequence !== requestSequenceRef.current) return;
     imageErrorRef.current = true;
     logger.warn('artmode.review-image-failed', { artId: art?.match?.artId });
@@ -691,10 +735,10 @@ function ArtMode({
     if (isCrossfade ? visibleKeys.size : revealed && imagesReady) setPainted(activeArt);
     else if (isCrossfade || failed || art?.mode === 'neutral') setPainted(null);
   }, [isCrossfade, visibleKeys, revealed, imagesReady, activeArt, art, failed]);
-  useDeviceActivity(painted ? {schema:'scene.display',
+  useDeviceActivity(painted && !covered ? {schema:'scene.display',
     payload:{sceneId:typeof sceneRef === 'string' && sceneRef || sceneVisitId,rotation:effectiveAdvance,paused}} : null);
   useDeviceActivity(useMemo(() => {
-    if (!painted) return null;
+    if (!painted || covered) return null;
     const panel = painted.panels?.[0];
     const payload = { viewMode: mode.name };
     const artworkId = painted.match?.artId ?? panel?.id ?? panel?.meta?.id;
@@ -702,7 +746,7 @@ function ArtMode({
       if (typeof value === 'string' && value.trim()) payload[key] = value;
     }
     return { schema: 'art.display', label: 'Art Mode', focused: true, payload };
-  }, [painted, mode.name]));
+  }, [covered, painted, mode.name]));
   useEffect(() => {
     const ps = activeArt?.panels;
     if (!ps?.length) return;
@@ -855,7 +899,7 @@ function ArtMode({
         {starter && <StarterArtworkCredits key={starter.id} item={reviewed || starter} />}
 
         {/* Shared overlays (both transitions). */}
-        {music ? <audio ref={musicRef} className="artmode__audio" data-role="artmode-music" data-testid="artmode-music"
+        {music ? <audio ref={musicRef} className="artmode__audio" data-role={covered ? 'ambient' : 'artmode-music'} data-testid="artmode-music"
           onPlay={() => { setAudioReadyTrackId(musicTrack?.id ?? null); setAudioPaused(false); }} onPause={() => setAudioPaused(true)} /> : null}
 
         {/* Steel music nameplate. In hold mode it transitions on each song change

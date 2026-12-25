@@ -50,7 +50,7 @@ function module({ show = SHOW } = {}) {
 
 async function mounted() {
   let showrunner;
-  const fixture = await routerFixture({ owner: '__app_modules/household/showrunner', count: 8, json: false, owned: () => true,
+  const fixture = await routerFixture({ owner: '__app_modules/household/showrunner', count: 9, json: false, owned: () => true,
     mount: (app) => {
       showrunner = module(); // inside the capture, which notes the file each route comes from
       app.use(root, showrunner.router);
@@ -62,6 +62,7 @@ const calls = [
   ['get', '/'], ['head', '/'], ['get', '/live'], ['head', '/live'],
   ['post', '/open', { showId: 'winter' }], ['post', '/scene', { sceneId: 'dinner', tapId: 'a' }],
   ['post', '/trigger', { sceneId: 'dinner', triggerId: 'look', tapId: 'b' }], ['post', '/control', { sceneId: 'dinner', action: 'volume', value: 30, tapId: 'c' }],
+  ['post', '/end'],
 ];
 const at = (route) => root + (route === '/' ? '' : route);
 const send = (as, account, [method, route, body]) => { const call = as(account)[method](at(route)); return body ? call.send(body) : call; };
@@ -80,7 +81,7 @@ it('needs a signed-in caller with the grant, who is also a parent', async () => 
     expect(response.status, call[1] + ' ' + JSON.stringify(response.body)).toBe(200);
     expect(response.headers['cache-control']).toContain('no-store');
     if (call[0] !== 'head') valid(call[0], at(call[1]), response);
-    if (call[0] === 'post' && call[1] !== '/open') expect(response.body).toMatchObject({ ok: true, status: 'on', live: { sceneId: 'dinner' } });
+    if (call[0] === 'post' && !['/open', '/end'].includes(call[1])) expect(response.body).toMatchObject({ ok: true, status: 'on', live: { sceneId: 'dinner' } });
   }
 });
 
@@ -92,6 +93,7 @@ it('answers what it cannot do as declared', async () => {
   await post('/open', { showId: '../state' }, 404);
   await post('/open', { showId: 'winter' }, 200);
   await post('/scene', { sceneId: 'dinner' }, 400);
+  for (const rooms of [[], 'hall', ['']]) await post('/scene', { sceneId: 'dinner', tapId: 'r', rooms }, 400);
   await post('/scene', { sceneId: 'nowhere', tapId: 'a' }, 404);
   await post('/trigger', { sceneId: 'concert', triggerId: 'p0.solo', tapId: 'b' }, 404);
   for (const body of [{ action: 'explode' }, { action: 'volume' }, { action: 'volume', value: 101 }, { action: 'volume', value: '5' }]) await post('/control', { sceneId: 'dinner', tapId: 'c', ...body }, 400);

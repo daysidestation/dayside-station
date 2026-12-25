@@ -37,6 +37,15 @@ describe('transport while an art scene is showing', () => {
     expect(refused).not.toHaveBeenCalled();
   });
 
+  it('hands seeking and Stop to a scene with music', () => {
+    pauseOver('active');
+    const asked = vi.fn();
+    getActionBus().subscribe('media:playback', asked);
+    act(() => { getActionBus().emit('media:seek-abs', { value: 30, commandId: 'c2' }); getActionBus().emit('media:playback', { command: 'stop', commandId: 'c3' }); });
+    expect(asked).toHaveBeenCalledWith({ command: 'seek-abs', value: 30, commandId: 'c2' });
+    expect(refused).not.toHaveBeenCalled();
+  });
+
   it('refuses for a still picture', () => {
     pauseOver('art');
     expect(refused).toHaveBeenCalledWith(expect.objectContaining({ commandId: 'c1', code: 'ART_SCENE_ACTIVE' }));

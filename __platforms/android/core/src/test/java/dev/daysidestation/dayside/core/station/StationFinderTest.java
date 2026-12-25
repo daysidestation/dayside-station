@@ -32,11 +32,16 @@ public class StationFinderTest {
     @Before public void setUp() { file = new File(dir.getRoot(), "station.json"); }
     @After public void tearDown() { pool.shutdownNow(); }
 
-    private StationFinder finder() {
+    private volatile boolean local = true;
+
+    private StationFinder finder() { return finder(false); }
+
+    private StationFinder finder(boolean roams) {
         return new StationFinder("station.test", 443, file, (place, ms) -> {
             asked.add(place.toString());
             return there.getOrDefault(place.toString(), StationCheck.Answer.NONE);
         }, new StationFinder.Network() {
+            @Override public boolean local() { return local; }
             @Override public List<StationPlace> announced() { asked.add("mdns"); return announced; }
             @Override public List<String> resolve() throws Exception {
                 asked.add("dns");
@@ -44,7 +49,7 @@ public class StationFinderTest {
                 return dns;
             }
             @Override public List<String> neighbours() { asked.add("search"); return near; }
-        }, pool, now::get, place -> { });
+        }, pool, now::get, place -> { }, roams);
     }
 
     private static String text(StationPlace p) { return String.valueOf(p); }
@@ -134,6 +139,71 @@ public class StationFinderTest {
         java.nio.file.Files.write(file.toPath(), "{\"host\":\"other.test\",\"address\":\"10.0.0.5\",\"ports\":[443]}".getBytes());
         finder().find();
         assertFalse(asked.contains("10.0.0.5:443"));
+    }
+
+    @Test public void aDeviceThatLeavesHomeNeverSearchesAStrangersNetwork() {
+        near = Collections.singletonList("10.0.0.2");
+        there.put("10.0.0.2:443", StationCheck.Answer.READY);
+        assertNull(finder(true).find());
+        assertFalse(asked.contains("search"));
+        assertTrue(asked.contains("mdns"));
+    }
+
+    @Test public void onMobileDataOnlyDnsIsAsked() {
+        learnHome();
+        local = false;
+        asked.clear();
+        assertNull(finder(true).find());
+        assertEquals(Collections.singletonList("dns"), asked);
+    }
+
+    @Test public void awayItKeepsTheOutsideWayAndDoesNotWaitForHomeEachMinute() {
+        dns = Collections.singletonList("203.0.113.9");
+        there.put("203.0.113.9:443", StationCheck.Answer.READY);
+        local = false;
+        StationFinder f = finder(true);
+        assertEquals("203.0.113.9:443", text(f.find()));
+        now.addAndGet(60_000);
+        asked.clear();
+        assertEquals("203.0.113.9:443", text(f.find()));
+        assertEquals(Collections.singletonList("203.0.113.9:443"), asked);
+    }
+
+    @Test public void backHomeItUsesTheHomeAddressAgainWithNoDns() {
+        learnHome();
+        dns = Collections.singletonList("203.0.113.9");
+        there.put("203.0.113.9:443", StationCheck.Answer.READY);
+        there.remove("10.0.0.5:443");
+        StationFinder f = finder(true);
+        assertEquals("203.0.113.9:443", text(f.find()));
+        there.put("10.0.0.5:443", StationCheck.Answer.READY);
+        dns = Collections.emptyList();
+        f.networkChanged();
+        assertEquals("10.0.0.5:443", text(f.find()));
+    }
+
+    @Test public void awayWithNoWayHomeItFailsAtOnceForAWhileButNotOnAnotherNetwork() {
+        StationFinder f = finder(true);
+        assertNull(f.find());
+        asked.clear();
+        assertNull(f.find());
+        assertTrue(asked.isEmpty());
+        dns = Collections.singletonList("10.0.0.5");
+        there.put("10.0.0.5:443", StationCheck.Answer.READY);
+        f.networkChanged();
+        assertEquals("10.0.0.5:443", text(f.find()));
+    }
+
+    private void learnHome() {
+        dns = Collections.singletonList("10.0.0.5");
+        there.put("10.0.0.5:443", StationCheck.Answer.READY);
+        finder(true).find();
+        dns = Collections.emptyList();
+    }
+
+    @Test public void aMobileCarriersLinkIsNotAHomeNetwork() {
+        for (String yes : new String[] { "rmnet_data0", "v4-rmnet_data2", "ccmni1" }) assertTrue(yes, StationRoute.mobile(yes));
+        for (String no : new String[] { "wlan0", "eth0", "tun0", "swlan0" }) assertFalse(no, StationRoute.mobile(no));
     }
 
     @Test public void readsTheAnnouncementAndRefusesNonsense() {

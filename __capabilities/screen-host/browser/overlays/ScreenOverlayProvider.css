@@ -19,6 +19,19 @@
   background: #111111;
 }
 
+/* The picture under everything that opens: over the screen's own layout, under a
+   fullscreen overlay. A second one fades in over the first once it is drawn. */
+.screen-overlay--backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 999;
+  overflow: hidden;
+  background: #111111;
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+.screen-overlay--backdrop[data-shown] { opacity: 1; }
+
 /* PiP overlay - non-blocking sibling of fullscreen, sits above it so it stays visible */
 .screen-overlay--pip {
   position: absolute;

@@ -18,6 +18,7 @@ vi.mock('../input/ActionBus.js', () => {
 vi.mock("../navigation/useMenuNavigationContext.js", () => ({
   useHasMenuNavigationContext: vi.fn(() => false),
   useMenuNavigationContext: vi.fn(() => ({ currentContent: null })),
+  useOptionalMenuNavigationContext: () => null,
 }));
 
 function Dummy() { return <div data-testid="dummy">content</div>; }

@@ -544,3 +544,48 @@ describe('the shell waits while the show has the screen', () => {
     expect(where.pathname).toBe('/piano/studio');
   });
 });
+
+describe('music and the end of a show', () => {
+  let playing;
+  beforeEach(() => {
+    playing = false;
+    vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockImplementation(() => !playing);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => { playing = true; });
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => { playing = false; });
+    const api = h.api;
+    h.api = (path, ...rest) => (String(path).includes('/queue/') ? Promise.resolve({ items: [{ contentId: 'plex:1', title: 'Carol', mediaUrl: 'a.mp3' }] }) : api(path, ...rest));
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+  const music = { queue: 'plex:5' };
+  const transport = async (action) => {
+    act(() => { wsService._dispatch({ timestamp: Date.now(), ...buildCommandEnvelope({ targetDevice: DEVICE, command: 'transport', commandId: `t-${action}`, params: { action } }), topic: SCREEN_COMMAND_TOPIC(DEVICE) }); });
+    await settle(50);
+    return ackOf(`t-${action}`)[0];
+  };
+
+  it('plays a picture’s music here, takes Pause and Play, and stops with the next card that has none', async () => {
+    await kiosk();
+    const id = await stage({ action: 'picture', image: '/a.jpg', music });
+    await act(async () => { fireEvent.load(screen.getByTestId('stage-picture').querySelector('img')); });
+    expect(ackOf(id)[0]).toMatchObject({ ok: true });
+    expect(playing).toBe(true);
+    expect(await transport('pause')).toMatchObject({ ok: true });
+    expect(playing).toBe(false);
+    expect(await transport('play')).toMatchObject({ ok: true });
+    expect(playing).toBe(true);
+    await stage({ action: 'black' });
+    expect(playing).toBe(false);
+    expect(screen.queryByTestId('stage-music')).toBeNull();
+  });
+
+  it('goes back to its own menu when the show ends, and no longer holds the screen', async () => {
+    await kiosk();
+    await stage({ action: 'rest', title: 'Winter show', music });
+    expect(h.awake.get('stage')).toBe(true);
+    const id = await stage({ action: 'end' });
+    expect(ackOf(id)[0]).toMatchObject({ ok: true });
+    expect(where.pathname).not.toMatch('/stage');
+    expect(h.awake.get('stage')).toBe(false);
+    expect(playing).toBe(false);
+  });
+});

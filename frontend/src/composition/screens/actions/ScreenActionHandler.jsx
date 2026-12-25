@@ -1,7 +1,8 @@
 import BlackScene from '../widgets/BlackScene.jsx';
 import {useActivityScope} from '../../../../../__app_modules/household/supervision/browser/index.js';
 import {screenActionActivity} from './supervisionScope.mjs';
-import { Component, useCallback, useEffect, useMemo, useRef } from 'react';
+import { forgetBackdrop, keptBackdrop, keepBackdrop, BACKDROP_KEPT_MS } from './backdropStore.js';
+import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useScreenAction as useRawScreenAction } from "../../../../../__capabilities/screen-host/browser/input.mjs";
 import { useScreenScene } from '../../../../../__capabilities/screen-host/browser/providers.mjs';
 import { useScreenOverlay } from "../../../../../__capabilities/screen-host/browser/overlays.mjs";
@@ -137,7 +138,8 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     return () => { invalidate(); off.forEach(unsubscribe => unsubscribe()); };
   }, []);
   const itemActions = useMemo(() => getScreenItemActions(sessionSource), [sessionSource]);
-  const { showOverlay, dismissOverlay, hasOverlay, escapeInterceptorRef, fullscreenIdentity } = useScreenOverlay();
+  const { showOverlay, dismissOverlay, hasOverlay, escapeInterceptorRef, fullscreenIdentity, showBackdrop, clearBackdrop, backdrop } = useScreenOverlay();
+  const backdropRef = useRef(backdrop); backdropRef.current = backdrop;
   const fullscreenRef=useRef(fullscreenIdentity);fullscreenRef.current=fullscreenIdentity;
   const pip = usePip();
   const hasMenuNav = useHasMenuNavigationContext();
@@ -658,6 +660,8 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       });
       return;
     }
+    // A scene's own music has no queue owner: the scene seeks it and answers (ArtMode).
+    if (sceneAnswers) { getActionBus().emit('media:playback', { command: op, value: payload.value, commandId: payload?.commandId }); return; }
     if (!dispatchTransport({ op, value: payload.value, commandId: payload?.commandId }, op)) {
       getActionBus().emit('command-handler-error', {
         commandId: payload?.commandId,
@@ -665,7 +669,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
         error: 'No playback owner is available to seek',
       });
     }
-  }, [dispatchTransport]);
+  }, [dispatchTransport, sceneAnswers]);
 
   const handleMediaGoLive = useCallback((payload) => {
     if (!dispatchTransport({ op: 'go-live', commandId: payload?.commandId }, 'go-live')) {
@@ -694,6 +698,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   const handleMediaSeekRel = useCallback((payload) => handleMediaSeek('seek-rel', payload), [handleMediaSeek]);
 
   const handleMediaPlayback = useCallback((payload) => {
+    if (sceneAnswers && ['stop', 'seek-abs', 'seek-rel'].includes(payload?.command)) return;
     if (artSceneActive && ['play','pause','toggle','next','prev','previous','skipnext','skipprev'].includes(payload?.command?.toLowerCase())) {
       // The scene owns the transport. One with music runs the command and answers it itself
       // (ArtMode); a still picture has nothing to command, so the sender is told so.
@@ -902,6 +907,38 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     if ((parseFloat(el.style.opacity) || 0) >= 0.99) handleSleep();
   }, [getShader, handleSleep]);
 
+  // --- The picture that stays under everything that opens (`display` with `stay`) ---
+  const backdropGeneration = useRef(0);
+  const removeBackdrop = useCallback((reason) => {
+    backdropGeneration.current++;
+    forgetBackdrop();
+    if (backdropRef.current) logger().info('screen.backdrop.removed', { sceneRef: backdropRef.current.props.sceneRef, reason });
+    clearBackdrop();
+  }, [clearBackdrop]);
+  const mountBackdrop = useCallback((id, preset, { commandId = null, onReady = null } = {}) => {
+    const widget = preset.black ? BlackScene : getWidgetRegistry().get('art');
+    if (!widget) throw new Error('Art widget unavailable');
+    showBackdrop(DisplayWidget, {
+      widget, rawKeys: inputType === 'remote', ...preset, sceneRef: id, commandId,
+      onExit: (press) => { if (!press?.remote) removeBackdrop('exit'); },
+    }, { onReady });
+  }, [showBackdrop, inputType, removeBackdrop]);
+  // A reload in the middle of a show (a game that closes by reloading, a cold load) comes back to the
+  // picture, before the menu is ever drawn and without asking the server.
+  useLayoutEffect(() => {
+    const kept = keptBackdrop();
+    if (!kept || backdropRef.current) return;
+    logger().info('screen.backdrop.restored', { sceneRef: kept.id });
+    try { mountBackdrop(kept.id, kept.preset); } catch (error) { logger().warn('screen.backdrop.restore-failed', { error: error.message }); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page comes up
+  }, []);
+  // A show nobody ended does not hold the screen for good.
+  useEffect(() => {
+    if (!backdrop) return undefined;
+    const timer = setTimeout(() => removeBackdrop('expired'), BACKDROP_KEPT_MS);
+    return () => clearTimeout(timer);
+  }, [backdrop, removeBackdrop]);
+
   // --- Escape ---
   const handleEscape = useCallback((payload) => {
     if(pendingMenuLookupRef.current){pendingMenuLookupRef.current=false;menuRequestRef.current++;currentMenuRef.current=null;return;}
@@ -923,6 +960,13 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     }
 
     const shaderActive = shaderRef.current && parseFloat(shaderRef.current.style.opacity) > 0;
+
+    // Only the show's own picture is up. Back at the TV or Home takes it down; a phone's game pad,
+    // still sending Back as its game closes, does not.
+    if (backdropRef.current && !hasOverlay && !shaderActive) {
+      if (payload?.home || !payload?.remote) removeBackdrop('back');
+      return true;
+    }
 
     // Configurable fallback chain from YAML actions.escape
     if (Array.isArray(actions.escape)) {
@@ -968,7 +1012,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     logger().debug('escape.default', { hadShader: false, dismissed: hasOverlay });
     currentMenuRef.current = null;
     dismissOverlay();
-  }, [escapeInterceptorRef, pip, actions.escape, hasOverlay, dismissOverlay]);
+  }, [escapeInterceptorRef, pip, actions.escape, hasOverlay, dismissOverlay, removeBackdrop]);
 
   // --- Hardware Back (popstate) consumer ---
   // Mirror live overlay/pip state into refs so the consumer (invoked at
@@ -977,6 +1021,9 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   hasOverlayRef.current = hasOverlay;
   const pipRef = useRef(pip);
   pipRef.current = pip;
+
+  const navDepthRef = useRef(nav?.depth ?? 0);
+  navDepthRef.current = nav?.depth ?? 0;
 
   const consumeBack = useCallback(() => {
     // The visible error owns Back even while Retry is pending. Its lifecycle
@@ -1004,16 +1051,18 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       dismissOverlay();
       return true;
     }
+    if (backdropRef.current && navDepthRef.current === 0) {
+      removeBackdrop('back');
+      return true;
+    }
     return false;
-  }, [dismissOverlay, escapeInterceptorRef]);
+  }, [dismissOverlay, escapeInterceptorRef, removeBackdrop]);
 
   // --- Home: Back, level by level, until the screen is at its root view ---
   // Each level is one `escape` delivered exactly as the phone's Back is (deliverPress:
   // the ActionBus, then the Escape keydown if no modal claimed it), so Home closes and
   // stops whatever Back closes and stops at that level, and nothing more. The probe
   // reads live refs, because the closures of one render go stale between levels.
-  const navDepthRef = useRef(nav?.depth ?? 0);
-  navDepthRef.current = nav?.depth ?? 0;
   const navRef = useRef(nav);
   navRef.current = nav;
   const escapeChainRef = useRef(actions.escape);
@@ -1036,8 +1085,9 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       pip: !!pipRef.current?.hasPip,
       shader: shaderUp,
       nav: navDepthRef.current,
+      backdrop: backdropRef.current?.id ?? 0,
     };
-    const atRoot = !state.lookup && !state.overlay && !state.pip && !state.shader && state.nav === 0;
+    const atRoot = !state.lookup && !state.overlay && !state.backdrop && !state.pip && !state.shader && state.nav === 0;
     const captures = getActionBus().captureCount?.('escape') ?? 0;
     return { atRoot, signature: JSON.stringify({ ...state, captures }) };
   }, []);
@@ -1089,6 +1139,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       if (closed) dismissOverlay();
       if (pipRef.current?.hasPip) pipRef.current.dismiss?.();
       if ((navDepthRef.current ?? 0) > 0) navRef.current?.reset?.();
+      if (backdropRef.current) removeBackdrop('home');
       logger().info('screen.home.forced', { stopped, reason, before: left.signature });
       leaveAppAddress();
       // Still not at the root after closing everything by hand: reload, which is Home.
@@ -1103,7 +1154,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       // Home must always land: when the unwind itself fails, reload the page.
       reloadAsHome('failed', reason);
     }).finally(() => { homeRunningRef.current = false; });
-  }, [homeProbe, dismissOverlay, leaveAppAddress, reloadAsHome]);
+  }, [homeProbe, dismissOverlay, leaveAppAddress, reloadAsHome, removeBackdrop]);
 
   // --- Overlay: show a registered widget by name ---
   const handleDisplayOverlay = useCallback((payload) => {
@@ -1118,16 +1169,54 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     showOverlay(Component, {}, { mode: 'fullscreen' });
   }, [showOverlay]);
 
+  // `display` with `stay`: the picture becomes what this screen shows whenever nothing is open on it.
+  // `show` closes what is open once the picture is drawn; `under` leaves it alone.
+  const handleStayingDisplay = useCallback(({ id, commandId, stay, silent = false }) => {
+    const generation = ++backdropGeneration.current;
+    const bus = getActionBus();
+    const open = fullscreenRef.current;
+    const uncover = () => {
+      if (stay !== 'show') return;
+      if ((navDepthRef.current ?? 0) > 0) navRef.current?.reset?.();
+      // Something newer was opened while the picture was loading: that stays.
+      if (!open || fullscreenRef.current !== open) return;
+      bus.emit('screen:screensaver-dismiss', { reason: 'backdrop' });
+      currentMenuRef.current = null;
+      dismissOverlay();
+      leaveAppAddress(); // an app opened by its address must not open again at the next reload
+    };
+    const up = backdropRef.current?.props;
+    if (up?.sceneRef === id && Boolean(up.silent) === silent) {
+      if (commandId) bus.emit('display:applied', { commandId });
+      uncover();
+      return;
+    }
+    DaysideAPI(`api/v1/art/preset/${encodeURIComponent(id.slice('art:'.length))}`).then((preset) => {
+      if (generation !== backdropGeneration.current) return;
+      if (!preset) throw new Error('Preset unavailable');
+      // The same picture in a second room, where another room has the sound.
+      const shown = silent ? { ...preset, music: null, silent } : preset;
+      mountBackdrop(id, shown, { commandId, onReady: uncover });
+      keepBackdrop(id, shown);
+      logger().info('screen.backdrop.set', { sceneRef: id, stay, silent });
+    }).catch((error) => {
+      if (generation !== backdropGeneration.current) return;
+      logger().warn('screen.backdrop.failed', { sceneRef: id, error: error?.message });
+      if (commandId) bus.emit('command-handler-error', { commandId, code: 'DISPLAY_FAILED', error: error?.message });
+    });
+  }, [dismissOverlay, mountBackdrop, leaveAppAddress]);
+
   // Ad-hoc ArtMode scene: a display:content art:<preset> id (from a URL param
   // or a WS display command) fetches the preset props and shows ArtMode fullscreen.
   // Works on any screen, independent of the screensaver config.
   const handleDisplayContent = useCallback((payload) => {
-    const generation = ++displayGeneration.current;
     const id = payload?.id;
+    const generation = ++displayGeneration.current;
     if (!id || !String(id).startsWith('art:')) {
       if (payload?.commandId) getActionBus().emit('command-handler-error', {commandId:payload.commandId,code:'DISPLAY_FAILED',error:'Unsupported display content'});
       return;
     }
+    if (payload.stay) { handleStayingDisplay({ ...payload, id: String(id) }); return; }
     const preset = String(id).slice('art:'.length);
     DaysideAPI(`api/v1/art/preset/${encodeURIComponent(preset)}`)
       .then((props) => {
@@ -1155,7 +1244,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
         logger().warn('artmode.scene.unknown', { preset, error: err?.message });
         if (payload?.commandId) getActionBus().emit('command-handler-error', {commandId:payload.commandId,code:'DISPLAY_FAILED',error:err?.message});
       });
-  }, [showOverlay, dismissOverlay, inputType]);
+  }, [showOverlay, dismissOverlay, inputType, handleStayingDisplay]);
 
   // --- PIP doorbell (simulate doorbell event via webhook) ---
   const handlePipDoorbell = useCallback(() => {

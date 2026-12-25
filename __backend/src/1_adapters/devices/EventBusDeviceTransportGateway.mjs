@@ -4,6 +4,12 @@ import { normalizeCapabilities } from '#shared-contracts/media/capabilities.mjs'
 import { COMMAND_HANDLER_PRESENCE_TOPIC_PREFIX, DEVICE_ACK_TOPIC, DEVICE_START_TOPIC, DEVICE_STATE_TOPIC, HOMELINE_TOPIC, SCREEN_COMMAND_TOPIC, parseDeviceTopic } from '#shared-contracts/media/topics.mjs';
 import { ERROR_CODES } from '#shared-contracts/media/errors.mjs';
 
+const shortText = (value) => typeof value === 'string' && value.length > 0 && value.length <= 200;
+/** The app a screen says is open on it, and the game session in it. */
+const openAppOf = (app) => (shortText(app?.id) ? { app: {
+  id: app.id, ...(shortText(app.sessionId) ? { sessionId: app.sessionId } : {}), ...(shortText(app.title) ? { title: app.title } : {}),
+} } : {});
+
 export class EventBusDeviceTransportGateway {
   #eventBus; #broadcastEvent; #setTimer; #clearTimer;
   constructor({ eventBus, broadcastEvent = null, setTimer = setTimeout, clearTimer = clearTimeout }) {
@@ -113,7 +119,7 @@ export class EventBusDeviceTransportGateway {
         typeof value.ready === 'boolean' && (value.ref === undefined || typeof value.ref === 'string') &&
         (value.paused === undefined || typeof value.paused === 'boolean') &&
         (value.visitId === undefined || (typeof value.visitId === 'string' && value.visitId.length > 0 && value.visitId.length <= 128))
-        ? {kind:value.kind,ready:value.ready,...(value.ref !== undefined ? {ref:value.ref} : {}),...(value.paused !== undefined ? {paused:value.paused} : {}),...(value.visitId !== undefined ? {visitId:value.visitId} : {})} : null;
+        ? {kind:value.kind,ready:value.ready,...(value.ref !== undefined ? {ref:value.ref} : {}),...(value.paused !== undefined ? {paused:value.paused} : {}),...(value.visitId !== undefined ? {visitId:value.visitId} : {}),...openAppOf(value.app)} : null;
       listener({
         clientId,
         deviceId: message.deviceId,
