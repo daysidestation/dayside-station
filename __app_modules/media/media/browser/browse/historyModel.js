@@ -1,8 +1,8 @@
 // History (job 6): pure presentation rules for GET /media/household/history.
 // Days ("Today", "Yesterday", then dates) and clock times are the household's
 // (the response's `tz`, and each sitting's `localTime` date), not this
-// browser's. A sitting's time line ("<screen> · 8:28 to 9:08 · 7 songs") and
-// what its row's ▶ replays. No React, no fetch. Every string is words: a row from before
+// browser's. A sitting's name, its times ("8:28 AM" over "to 9:08"), its
+// support line ("<screen> · 7 songs") and what Play again replays. No React, no fetch. Every string is words: a row from before
 // play contexts (no kind, no title) never shows an id or "undefined".
 // Spec: __docs/reference/media/media-app.md, "History (job 6)".
 import { readableTitle } from "../household/householdModel.js";
@@ -74,10 +74,25 @@ export function dayLabel(key, { tz, now = new Date() } = {}) {
   return noon.toLocaleDateString([], options);
 }
 
+/** "Friday, December 25" for a household date: what "Today" and "Yesterday" stand for. */
+export function dayDate(key, { tz, now = new Date() } = {}) {
+  const m = LOCAL_DATE.exec(key ?? '');
+  if (!m) return null;
+  const noon = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
+  const options = { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' };
+  if (m[1] !== dateIn(now, tz).slice(0, 4)) options.year = 'numeric';
+  return noon.toLocaleDateString([], options);
+}
+
+const startOf = (sitting) => Date.parse(sitting?.startedAt) || 0;
+
 /**
- * Sittings (newest first) grouped by the household date they started on.
+ * Sittings grouped by the household date they started on.
+ * Days are newest first, and so are a day's sittings by the time they
+ * started: the row shows that time, so the list reads down the clock. Today
+ * and Yesterday also carry the date they stand for (`date`).
  * A sitting whose start cannot be read goes under "Earlier".
- * @returns {Array<{key: string, label: string, sittings: Object[]}>}
+ * @returns {Array<{key: string, label: string, date: string|null, sittings: Object[]}>}
  */
 export function groupByDay(sittings, { tz, now = new Date() } = {}) {
   const days = [];
@@ -87,12 +102,15 @@ export function groupByDay(sittings, { tz, now = new Date() } = {}) {
     const key = sittingDate(sitting, tz) ?? 'earlier';
     let day = byKey.get(key);
     if (!day) {
-      day = { key, label: key === 'earlier' ? 'Earlier' : dayLabel(key, { tz, now }), sittings: [] };
+      const label = key === 'earlier' ? 'Earlier' : dayLabel(key, { tz, now });
+      const date = label === 'Today' || label === 'Yesterday' ? dayDate(key, { tz, now }) : null;
+      day = { key, label, date, sittings: [] };
       byKey.set(key, day);
       days.push(day);
     }
     day.sittings.push(sitting);
   }
+  for (const day of days) day.sittings.sort((a, b) => startOf(b) - startOf(a));
   return days;
 }
 
@@ -128,46 +146,161 @@ export function spanLabel(from, to, tz) {
   return `${start.period ? `${start.time} ${start.period}` : start.time} to ${tail}`;
 }
 
-/** "7 songs", "2 episodes", "3 things" when the kinds are mixed or unknown. */
-export function countLabel(sitting) {
-  const count = Number.isFinite(sitting?.count) ? sitting.count : (sitting?.items?.length ?? 0);
-  const types = new Set((Array.isArray(sitting?.items) ? sitting.items : []).map((item) => item?.type ?? null));
-  const noun = types.size === 1 ? NOUNS[[...types][0]] : null;
-  const [one, many] = noun ?? ['thing', 'things'];
-  return `${count} ${count === 1 ? one : many}`;
+/**
+ * The row's time column: when the sitting started, and for a longer one the
+ * start of its last play as "to 9:08" (with its half of the day only when
+ * that differs from the start's).
+ * @returns {{start: string, end: string|null}|null}
+ */
+export function sittingTimes(sitting, tz) {
+  const a = parseInstant(sitting?.startedAt);
+  if (!a) return null;
+  const start = clockLabel(sitting.startedAt, tz);
+  const b = parseInstant(sitting?.lastStartedAt);
+  if (!b) return { start, end: null };
+  const from = clockParts(a, tz);
+  const to = clockParts(b, tz);
+  if (from.time === to.time && from.period === to.period) return { start, end: null };
+  return { start, end: `to ${from.period === to.period || !to.period ? to.time : `${to.time} ${to.period}`}` };
 }
 
-/** The sitting's name, as the server gave it; never empty. */
-export function sittingTitle(sitting) {
-  const label = typeof sitting?.label === 'string' ? sitting.label.trim() : '';
-  return label || 'Something played';
+const FILE_VIDEO = /\.(mp4|mov|m4v|mkv|webm|avi)$/i;
+const FILE_AUDIO = /\.(mp3|m4a|flac|ogg|wav)$/i;
+const FILE_STAMP = /^(\d{4})-?(\d\d)-?(\d\d)(?:[ _T-]+(\d\d)[.:-]?(\d\d)(?:[.:-]?\d\d)?)?(?=$|[ _-])[ _-]*/;
+
+/** A file name that starts with its date ("2020-12-18 15.57.16.mp4") as words: "Dec 18, 2020, 3:57 PM". */
+function fileDate(match) {
+  const [, y, mo, d, h, mi] = match.map((part) => (part === undefined ? undefined : Number(part)));
+  if (y < 1900 || y > 2200 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const date = new Date(Date.UTC(y, mo - 1, d, h ?? 12, mi ?? 0));
+  const options = { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' };
+  if (h !== undefined) Object.assign(options, { hour: 'numeric', minute: '2-digit' });
+  return date.toLocaleString([], options);
+}
+
+/** The kind of an item: its own, else what its file name says it is. */
+function itemType(item) {
+  if (item?.type) return item.type;
+  const title = typeof item?.title === 'string' ? item.title : '';
+  if (FILE_VIDEO.test(title)) return 'video';
+  if (FILE_AUDIO.test(title)) return 'track';
+  return null;
 }
 
 /**
- * The row's second line, times in the household's zone. Several items:
- * "<screen> · 8:28 to 9:08 · 7 songs" (the end is the last play's start). One
- * item: "<screen> · 8:28 · <its title>" (the title only when the row's name is
- * not already it).
+ * An item's name as words. A recording the catalog knows only by its file
+ * name reads as what the name holds: "2022-12-24 Christmas Message.mp4" is
+ * "Christmas Message", and one named for its timestamp alone
+ * ("2020-12-18 15.57.16.mp4", "20261222") is that date.
  */
-export function sittingTimeLine(sitting, nameFor, tz) {
-  const screen = sitting?.deviceId ? (nameFor?.(sitting.deviceId) ?? null) : null;
-  const items = Array.isArray(sitting?.items) ? sitting.items : [];
-  if ((sitting?.count ?? items.length) <= 1) {
-    const only = items[0];
-    const title = only ? readableTitle(only) : null;
-    const named = title && !title.startsWith('Untitled') && !sittingTitle(sitting).startsWith(title) ? title : null;
-    return [screen, clockLabel(sitting?.startedAt, tz), named].filter(Boolean).join(' · ');
-  }
-  return [screen, spanLabel(sitting?.startedAt, sitting?.lastStartedAt, tz), countLabel(sitting)].filter(Boolean).join(' · ');
+export function itemTitle(row) {
+  const title = readableTitle(row);
+  const bare = title.replace(FILE_VIDEO, '').replace(FILE_AUDIO, '').trim();
+  const stamp = FILE_STAMP.exec(bare);
+  if (!stamp) return bare || title;
+  const rest = bare.slice(stamp[0].length).trim();
+  if (rest) return rest;
+  return fileDate(stamp) ?? title;
 }
 
-/** Whether the row itself carries ▶ (an app's or a routine's plays do not). */
+/** "7 songs", "2 episodes"; "3 plays" when the kinds are mixed or unknown. */
+export function countLabel(sitting) {
+  const count = Number.isFinite(sitting?.count) ? sitting.count : (sitting?.items?.length ?? 0);
+  const known = (Array.isArray(sitting?.items) ? sitting.items : []).map(itemType).filter(Boolean);
+  const types = new Set(known);
+  const noun = types.size === 1 ? NOUNS[[...types][0]] : null;
+  const [one, many] = noun ?? ['play', 'plays'];
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+const NOTHING_NAMED = 'Something played';
+/** What the server calls a sitting it has no better name for. */
+const GENERIC_MUSIC = 'Music';
+const GENERIC_LIST = 'A household list';
+const LIST_SLUG = /^[a-z]+:([a-z][a-z0-9]*(?:-[a-z0-9]+)*)$/;
+
+/** Background music named by its first song rather than "Music" (every such row said the same). */
+function firstSong(sitting) {
+  if (sitting?.kind !== 'ambient') return null;
+  const first = (Array.isArray(sitting.items) ? sitting.items : []).find((item) => item?.contentId);
+  if (!first) return null;
+  const title = itemTitle(first);
+  return title.startsWith('Untitled') ? null : title;
+}
+
+/** A saved list the server could not name, by the words of its own key ("query:christmas-lookback" → "Christmas lookback"). */
+function listWords(sitting) {
+  const slug = LIST_SLUG.exec(typeof sitting?.launchedFrom?.id === 'string' ? sitting.launchedFrom.id : '')?.[1];
+  if (!slug || !/[a-z]{3}/.test(slug)) return null;
+  const words = slug.replace(/-/g, ' ');
+  return words[0].toUpperCase() + words.slice(1);
+}
+
+/**
+ * The sitting's name; never empty, never an id. The server's label, except
+ * where that label is the same for every row of its kind: background music
+ * reads as its first song, and a list with no name of its own as the words
+ * of its key.
+ */
+export function sittingTitle(sitting) {
+  const label = typeof sitting?.label === 'string' ? sitting.label.trim() : '';
+  if (label === GENERIC_MUSIC) return firstSong(sitting) ?? label;
+  if (label === GENERIC_LIST) return listWords(sitting) ?? label;
+  return label || NOTHING_NAMED;
+}
+
+/** How many more items a sitting named by its first song holds ("+4"), else 0. */
+export function sittingMore(sitting) {
+  const label = typeof sitting?.label === 'string' ? sitting.label.trim() : '';
+  if (label !== GENERIC_MUSIC || !firstSong(sitting)) return 0;
+  const count = Number.isFinite(sitting?.count) ? sitting.count : (sitting?.items?.length ?? 0);
+  return Math.max(0, count - 1);
+}
+
+/** Sittings of one song or a run of songs on a speaker: the list's small rows. */
+export function isMinorSitting(sitting) {
+  return sitting?.kind === 'ambient';
+}
+
+/** The screen a sitting played on, by name; null for a browser nobody named ("a browser" tells nobody where). */
+export function sittingScreen(sitting, nameFor) {
+  const id = sitting?.deviceId;
+  const name = id ? (nameFor?.(id) ?? null) : null;
+  return name && name !== (nameFor?.('browser:~') ?? null) ? name : null;
+}
+
+/**
+ * The row's support line; the times have their own column. Several items:
+ * "<screen> · 7 songs". One item: "<screen> · <its title>", or when the row's
+ * name is already that title, who or what it is from ("<screen> · <artist>").
+ */
+export function sittingWhereLine(sitting, nameFor) {
+  const screen = sittingScreen(sitting, nameFor);
+  const items = Array.isArray(sitting?.items) ? sitting.items : [];
+  if ((sitting?.count ?? items.length) > 1) return [screen, countLabel(sitting)].filter(Boolean).join(' · ');
+  const only = items[0];
+  const title = only ? itemTitle(only) : null;
+  const name0 = sittingTitle(sitting);
+  const named = title && !title.startsWith('Untitled') && !name0.startsWith(title) ? title : null;
+  const from = named ? null : [only?.grandparentTitle, only?.parentTitle]
+    .find((t) => typeof t === 'string' && t.trim() && !name0.startsWith(t.trim()));
+  return [screen, named ?? (from ? from.trim() : null)].filter(Boolean).join(' · ');
+}
+
+/** "Today, 4:48 to 5:31 PM": when a sitting happened, for the opened sitting's heading. */
+export function sittingWhen(sitting, { tz, now = new Date() } = {}) {
+  const key = sittingDate(sitting, tz);
+  const span = spanLabel(sitting?.startedAt, sitting?.lastStartedAt, tz);
+  return [key ? dayLabel(key, { tz, now }) : null, span].filter(Boolean).join(', ');
+}
+
+/** Whether the sitting can be played again (an app's or a routine's plays cannot). */
 export function isPlayableSitting(sitting) {
   return PLAYABLE_KINDS.has(sitting?.kind) && Array.isArray(sitting?.items) && sitting.items.some((item) => item?.contentId);
 }
 
 function asLeaf(row) {
-  return { id: row.contentId, title: readableTitle(row), thumbnail: row.thumbnail ?? null, type: row.type ?? null, itemType: 'leaf' };
+  return { id: row.contentId, title: itemTitle(row), thumbnail: row.thumbnail ?? null, type: row.type ?? null, itemType: 'leaf' };
 }
 
 /** A media sitting whose items are all episodes of one show (or one season). */

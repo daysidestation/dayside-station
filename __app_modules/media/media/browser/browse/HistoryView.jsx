@@ -1,18 +1,22 @@
 import { ResumeChapter } from '../household/ResumeChapter.jsx';
 // History (job 6): what the household played, on every screen, as sittings
 // (GET /api/v1/media/household/history). One list grouped by day, one row per
-// sitting: up to three small pictures, its name ("In the car", "Piano lesson ·
-// <name>", "Family Home Evening", a show or film), and "<screen> · 8:28 to
-// 9:08 · 7 songs" in the household's time. A row opens in place to its items,
-// each with the usual ⋯ verbs. A row's ▶ replays what the sitting played
-// (historyModel.sittingPlayTarget); an app's or a routine's sitting has none:
-// that app or routine decides what plays next.
+// sitting, read down the clock: when it started ("6:36 PM" over "to 6:42"),
+// one picture, its name ("In the car", "Piano lesson · <name>", "Family Home
+// Evening", a show, a film, or the first song of a run of music) and
+// "<screen> · 7 songs". A press opens the sitting: beside the list on a wide
+// screen, in place on a narrow one. Opened, it has Play again, which replays
+// what the sitting played (historyModel.sittingPlayTarget; an app's or a
+// routine's sitting has none: that app or routine decides what plays next),
+// and its items, each with the usual ⋯ verbs.
 // Spec: __docs/reference/media/media-app.md, "History (job 6)".
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActionIcon, Title } from '@mantine/core';
+import { Title } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { Button } from '@/lib/ui/Button.jsx';
 import {
-  IconBarbell, IconCalendarEvent, IconCar, IconChevronDown, IconListDetails, IconMovie, IconMusic,
+  IconBarbell, IconCalendarEvent, IconCar, IconListDetails, IconMovie, IconMusic,
   IconPiano, IconPlayerPlayFilled, IconSchool,
 } from '@tabler/icons-react';
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
@@ -24,18 +28,20 @@ import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
 import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { HOUSEHOLD_PATHS } from "../household/householdApi.js";
-import { readableTitle, toItem } from "../household/householdModel.js";
+import { toItem } from "../household/householdModel.js";
 import { useFavourites, useScreenNamer, householdResourceLogger } from "../household/useHousehold.js";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { ItemMenu } from "../household/ItemMenu.jsx";
 import {
-  clockLabel, groupByDay, isPlayableSitting, sittingPlayTarget, sittingTimeLine, sittingTitle,
+  clockLabel, countLabel, groupByDay, isMinorSitting, isPlayableSitting, itemTitle, sittingMore, sittingPlayTarget,
+  sittingScreen, sittingTimes, sittingTitle, sittingWhen, sittingWhereLine,
 } from "./historyModel.js";
 import "./History.scss";
 
 const EMPTY_COPY = 'Things played on any screen will show up here.';
-const PICTURES = 3;
 const SKELETON_ROWS = 5;
+// From this width the opened sitting sits beside the list (History.scss uses the same number).
+const WIDE_QUERY = '(min-width: 1100px)';
 
 const keyOf = (sitting) => sitting.id ?? `${sitting.deviceId}|${sitting.startedAt}`;
 
@@ -52,23 +58,19 @@ function kindIcon(sitting) {
   return IconMovie;
 }
 
-function Pictures({ sitting }) {
-  const pictures = sitting.items.filter((item) => item?.thumbnail).slice(0, PICTURES);
-  if (!pictures.length) {
+/**
+ * The sitting's picture: its first item's that has one, else an icon for its
+ * kind. A picture that will not load gives way to the icon too, so a row
+ * never shows an empty square.
+ */
+function Picture({ sitting, className = 'history-picture', iconSize = 22 }) {
+  const picture = sitting.items.find((item) => item?.thumbnail)?.thumbnail ?? null;
+  const [failed, setFailed] = useState(null);
+  if (!picture || failed === picture) {
     const Icon = kindIcon(sitting);
-    return (
-      <span className="history-pictures" aria-hidden>
-        <span className="history-picture history-picture--icon"><Icon size={22} /></span>
-      </span>
-    );
+    return <span className={`${className} history-picture--icon`} aria-hidden><Icon size={iconSize} /></span>;
   }
-  return (
-    <span className="history-pictures" aria-hidden data-count={pictures.length}>
-      {pictures.map((item) => (
-        <img key={item.contentId} className="history-picture" src={normalizeImageUrl(item.thumbnail)} alt="" loading="lazy" />
-      ))}
-    </span>
-  );
+  return <img className={className} src={normalizeImageUrl(picture)} alt="" loading="lazy" onError={() => setFailed(picture)} />;
 }
 
 /** The people a sitting named, as small photos; their names are already in the row's title. */
@@ -91,26 +93,40 @@ function Faces({ audience }) {
   );
 }
 
+function playSitting(target, run, position) {
+  const entryPoint = { point: 'history', position };
+  if (target.mode === 'continue') return run('playNow', target.item, { entryPoint });
+  return run('playItems', target.items[0], { items: target.items, entryPoint });
+}
+
+/** One played item as the verbs know it, named in words. */
+function itemOf(row) {
+  const title = itemTitle(row);
+  const item = toItem({ ...row, title, kind: 'item' });
+  return item ? { item, title } : null;
+}
+
 function SittingItems({ sitting, testId, favourites, run, tz }) {
   return (
     <ul className="history-items" data-testid={`${testId}-items`}>
       {sitting.items.map((row, position) => {
-        const title = readableTitle(row);
-        const item = toItem({ ...row, title, kind: 'item' });
-        if (!item) return null;
+        const named = itemOf(row);
+        if (!named) return null;
+        const { item, title } = named;
         const itemTestId = `${testId}-item-${position}`;
-        const meta = [row.grandparentTitle, clockLabel(row.startedAt, tz)].filter(Boolean).join(' · ');
+        const from = [row.grandparentTitle, row.parentTitle].find((t) => typeof t === 'string' && t.trim() && t.trim() !== title);
         return (
           <li key={`${row.contentId}-${row.startedAt}`} className="history-item" data-testid={itemTestId} data-content-id={row.contentId}>
             <PlainButton className="history-item-main" aria-label={`Open ${title}`}
               data-testid={`${itemTestId}-open`}
               onClick={() => run('open', item, { via: 'history' })}>
+              <span className="history-time">{clockLabel(row.startedAt, tz)}</span>
               {row.thumbnail
                 ? <img className="history-item-thumb" src={normalizeImageUrl(row.thumbnail)} alt="" loading="lazy" />
                 : <span className="history-item-thumb" aria-hidden />}
               <span className="history-text">
-                <span className="history-name">{title}<ResumeChapter row={row} /></span>
-                {meta ? <span className="history-meta">{meta}</span> : null}
+                <span className="history-item-name">{title}<ResumeChapter row={row} /></span>
+                {from ? <span className="history-meta">{from.trim()}</span> : null}
               </span>
             </PlainButton>
             <ItemMenu item={item} favourite={favourites.has(item.id)} testId={itemTestId}
@@ -122,46 +138,105 @@ function SittingItems({ sitting, testId, favourites, run, tz }) {
   );
 }
 
-function playSitting(target, run, position) {
-  const entryPoint = { point: 'history', position };
-  if (target.mode === 'continue') return run('playNow', target.item, { entryPoint });
-  return run('playItems', target.items[0], { items: target.items, entryPoint });
+/**
+ * What an opened sitting holds: Play again when it can be replayed, then its
+ * items. A sitting of one item has no list to show: its row is already that
+ * item, so Details and the ⋯ verbs sit beside Play again.
+ */
+function SittingBody({ sitting, position, favourites, run, tz }) {
+  const testId = `history-sitting-${position}`;
+  const target = isPlayableSitting(sitting) ? sittingPlayTarget(sitting) : null;
+  const targetTitle = target?.mode === 'continue' ? target.item.title : sittingTitle(sitting);
+  const rows = sitting.items.filter((row) => row?.contentId);
+  const only = rows.length === 1 ? itemOf(rows[0]) : null;
+  const onlyPosition = only ? sitting.items.indexOf(rows[0]) : -1;
+  const onlyTestId = `${testId}-item-${onlyPosition}`;
+  return (
+    <>
+      {(target || only) && (
+        <div className="history-actions" data-testid={only ? `${testId}-items` : undefined}>
+          {target && (
+            <Button density="compact" className="history-play" aria-label={`Play ${targetTitle} again`}
+              data-testid={`${testId}-play`} data-play-mode={target.mode}
+              onClick={() => playSitting(target, run, position)}>
+              <IconPlayerPlayFilled size={16} aria-hidden /> Play again
+            </Button>
+          )}
+          {only && (
+            <span className="history-only" data-testid={onlyTestId} data-content-id={rows[0].contentId}>
+              <Button variant="plain" density="compact" className="history-details" aria-label={`Open ${only.title}`}
+                data-testid={`${onlyTestId}-open`} onClick={() => run('open', only.item, { via: 'history' })}>
+                Details
+              </Button>
+              <ItemMenu item={only.item} favourite={favourites.has(only.item.id)} testId={onlyTestId}
+                onVerb={(kind) => run(kind, only.item, { entryPoint: { point: 'history', position: onlyPosition } })} />
+            </span>
+          )}
+        </div>
+      )}
+      {!only && <SittingItems sitting={sitting} testId={testId} favourites={favourites} run={run} tz={tz} />}
+    </>
+  );
 }
 
-function SittingRow({ sitting, position, open, onToggle, nameFor, favourites, run, tz }) {
+function SittingRow({ sitting, position, open, wide, onToggle, nameFor, favourites, run, tz }) {
   const testId = `history-sitting-${position}`;
   const title = sittingTitle(sitting);
-  const line = sittingTimeLine(sitting, nameFor, tz);
-  const target = isPlayableSitting(sitting) ? sittingPlayTarget(sitting) : null;
-  const targetTitle = target?.mode === 'continue' ? target.item.title : title;
-  const itemsId = `${testId}-items`;
+  const more = sittingMore(sitting);
+  const line = sittingWhereLine(sitting, nameFor);
+  const times = sittingTimes(sitting, tz);
+  const bodyId = `${testId}-body`;
   return (
-    <li className="history-sitting" data-testid={testId} data-kind={sitting.kind ?? 'unknown'} data-open={open ? 'true' : 'false'}>
-      <div className="history-sitting-row">
-        <PlainButton className="history-sitting-main" aria-expanded={open} aria-controls={itemsId}
-          data-testid={`${testId}-toggle`} onClick={onToggle}>
-          <Pictures sitting={sitting} />
-          <span className="history-text">
-            <span className="history-name" data-testid={`${testId}-label`}>{title}</span>
-            {line ? <span className="history-meta" data-testid={`${testId}-line`}>{line}</span> : null}
+    <li className="history-sitting" data-testid={testId} data-kind={sitting.kind ?? 'unknown'}
+      data-size={isMinorSitting(sitting) ? 'minor' : 'major'} data-open={open ? 'true' : 'false'}>
+      <PlainButton className="history-sitting-main" aria-expanded={open} aria-controls={open ? bodyId : undefined}
+        data-testid={`${testId}-toggle`} onClick={onToggle}>
+        <span className="history-time" data-testid={`${testId}-time`}>
+          {times ? <span>{times.start}</span> : null}
+          {times?.end ? <span>{times.end}</span> : null}
+        </span>
+        <Picture sitting={sitting} />
+        <span className="history-text">
+          <span className="history-name">
+            <span data-testid={`${testId}-label`}>{title}</span>
+            {more > 0 ? <span className="history-more" aria-label={`and ${more} more`}> +{more}</span> : null}
+            <Faces audience={sitting.audience} />
           </span>
-          <Faces audience={sitting.audience} />
-          <IconChevronDown size={18} className="history-chevron" aria-hidden />
-        </PlainButton>
-        {target && (
-          <ActionIcon variant="subtle" size="lg" radius="xl" className="history-play"
-            aria-label={`Play ${targetTitle}`} data-testid={`${testId}-play`} data-play-mode={target.mode}
-            onClick={() => playSitting(target, run, position)}>
-            <IconPlayerPlayFilled size={16} aria-hidden />
-          </ActionIcon>
-        )}
-      </div>
-      {open && (
-        <div id={itemsId}>
-          <SittingItems sitting={sitting} testId={testId} favourites={favourites} run={run} tz={tz} />
+          {line ? <span className="history-meta" data-testid={`${testId}-line`}>{line}</span> : null}
+        </span>
+      </PlainButton>
+      {open && !wide && (
+        <div id={bodyId} className="history-open">
+          <SittingBody sitting={sitting} position={position} favourites={favourites} run={run} tz={tz} />
         </div>
       )}
     </li>
+  );
+}
+
+/** The opened sitting beside the list, on a wide screen. */
+function SittingPane({ sitting, position, nameFor, favourites, run, tz }) {
+  const title = sittingTitle(sitting);
+  const more = sittingMore(sitting);
+  const single = (sitting.count ?? sitting.items.length) <= 1;
+  // One item: the row's own line (where, and what it was), then when. More: where, when, how many.
+  const line = (single
+    ? [sittingWhereLine(sitting, nameFor), sittingWhen(sitting, { tz })]
+    : [sittingScreen(sitting, nameFor), sittingWhen(sitting, { tz }), countLabel(sitting)]).filter(Boolean).join(' · ');
+  return (
+    <aside className="history-pane" id={`history-sitting-${position}-body`} data-testid="history-pane" aria-label={title}>
+      <div className="history-pane-head">
+        <Picture sitting={sitting} className="history-pane-picture" iconSize={48} />
+        <div className="history-pane-text">
+          <Title order={2} className="history-pane-title">
+            {title}{more > 0 ? <span className="history-more"> +{more}</span> : null}
+          </Title>
+          <span className="history-meta">{line}</span>
+          <Faces audience={sitting.audience} />
+        </div>
+      </div>
+      <SittingBody sitting={sitting} position={position} favourites={favourites} run={run} tz={tz} />
+    </aside>
   );
 }
 
@@ -170,7 +245,8 @@ function HistorySkeleton() {
     <ul className="history-list" data-testid="history-loading" aria-busy="true" aria-label="Loading history">
       {Array.from({ length: SKELETON_ROWS }, (_, i) => (
         <li key={i} className="history-sitting history-sitting--skeleton">
-          <Skeleton height={48} width={48} radius="sm" />
+          <Skeleton height={14} width={56} radius="sm" />
+          <Skeleton height={56} width={56} radius="sm" />
           <span className="history-text">
             <Skeleton height={14} width="40%" radius="sm" />
             <Skeleton height={12} width="65%" radius="sm" />
@@ -194,6 +270,7 @@ export function HistoryView() {
   const favourites = useFavourites();
   const { run, overlays } = useItemVerbs();
   const [openId, setOpenId] = useState(null);
+  const wide = useMediaQuery(WIDE_QUERY, false, { getInitialValueInEffect: false }) === true;
 
   const sittings = useMemo(
     () => (Array.isArray(data?.sittings) ? data.sittings.filter((s) => s && typeof s === 'object' && Array.isArray(s.items)) : []),
@@ -216,17 +293,23 @@ export function HistoryView() {
     });
   }, [data, hasResult, invalid]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Beside the list there is always a sitting open: the newest until one is chosen,
+  // and a press on the open one leaves it open. In place, a second press closes it.
+  const shownId = wide ? (sittings.some((s) => keyOf(s) === openId) ? openId : (days[0]?.sittings[0] ? keyOf(days[0].sittings[0]) : null)) : openId;
+
   const toggle = useCallback((sitting, position) => {
     setOpenId((current) => {
       const opening = current !== keyOf(sitting);
+      if (!opening && wide) return current;
       if (opening) {
         mediaLog.historySittingOpened({ kind: sitting.kind ?? null, surface: sitting.surface ?? null, count: sitting.count ?? null, position });
       }
       return opening ? keyOf(sitting) : null;
     });
-  }, []);
+  }, [wide]);
 
   let body;
+  let pane = null;
   if (busy && !hasResult) body = <HistorySkeleton />;
   else if (readError && sittings.length === 0) {
     body = <LoadErrorLine kind="history" testId="history-error" onRetry={retry} />;
@@ -239,12 +322,19 @@ export function HistoryView() {
         {readError ? <LoadErrorLine kind="history" testId="history-error" onRetry={retry} /> : null}
         {days.map((day) => (
           <section key={day.key} className="history-day" aria-labelledby={`history-day-${day.key}`} data-testid={`history-day-${day.key}`}>
-            <Title order={2} className="history-day-title" id={`history-day-${day.key}`}>{day.label}</Title>
+            <div className="history-day-head">
+              <Title order={2} className="history-day-title" id={`history-day-${day.key}`}>{day.label}</Title>
+              {day.date ? <span className="history-meta">{day.date}</span> : null}
+            </div>
             <ul className="history-list">
               {day.sittings.map((sitting) => {
                 const at = position++;
+                const open = shownId === keyOf(sitting);
+                if (open && wide) {
+                  pane = <SittingPane sitting={sitting} position={at} nameFor={nameFor} favourites={favourites} run={run} tz={tz} />;
+                }
                 return (
-                  <SittingRow key={keyOf(sitting)} sitting={sitting} position={at} open={openId === keyOf(sitting)}
+                  <SittingRow key={keyOf(sitting)} sitting={sitting} position={at} open={open} wide={wide}
                     onToggle={() => toggle(sitting, at)} nameFor={nameFor} favourites={favourites} run={run} tz={tz} />
                 );
               })}
@@ -257,8 +347,11 @@ export function HistoryView() {
 
   return (
     <div className="history-view" data-testid="history-view" {...regionProps}>
-      <Title order={1} className="history-title">History</Title>
-      {body}
+      <div className="history-main">
+        <Title order={1} className="history-title">History</Title>
+        {body}
+      </div>
+      {pane}
       {overlays}
     </div>
   );
