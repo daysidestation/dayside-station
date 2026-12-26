@@ -61,6 +61,17 @@ export function resolveDataDir() {
 }
 
 /**
+ * The container's entrypoint names its environment for the server it starts
+ * (tools/docker/entrypoint.sh). A command run in the container afterwards
+ * (`docker exec`) starts without that name, and the config it then reads leaves
+ * out the environment file (`system-local.{env}.yml`): the log store, among
+ * others. Name it here, as the server's own logging does for a container.
+ */
+export function adoptContainerEnvironment(env = process.env, inContainer = _isDocker) {
+  if (inContainer && !env.DAYSIDE_ENV) env.DAYSIDE_ENV = 'docker';
+}
+
+/**
  * Get the initialized ConfigService singleton.
  * Initializes from DAYSIDE_BASE_PATH on first call; subsequent calls return
  * the same instance.
@@ -86,6 +97,7 @@ export async function getConfigService() {
     } catch {
       // Not initialized yet — do it now.
       const dataDir = resolveDataDir();
+      adoptContainerEnvironment();
       const configService = await initConfigService(dataDir, { secretsProviderFactory: createSecretsProvider });
       configureLegacyCliCredentials(configService);
       _configService = configService;

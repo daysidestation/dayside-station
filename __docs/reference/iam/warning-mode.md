@@ -174,7 +174,9 @@ Only events the server itself logged are read: a page or a device can log an eve
 name, and those are left out.
 
 The log store is the one named by `--log-store` or `DAYSIDE_LOGSTORE`, otherwise the one
-the server ships its log to (`logging.remoteSink`). When it is not set up or cannot be
+the server ships its log to (`logging.remoteSink`), which the command reads from the same
+config as the server, the container's environment file included, so
+`docker exec CONTAINER node tools/cli/iam-rollout.mjs report` needs no address. When it is not set up or cannot be
 reached the command prints why and exits 2, so a report that could not look is never read
 as nothing to fix. A period that is not one exits 1.
 
