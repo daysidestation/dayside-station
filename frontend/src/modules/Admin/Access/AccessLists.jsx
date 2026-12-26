@@ -8,7 +8,7 @@ import { AccessProblem, PAGE_SIZE, Pager } from './EntityPage.jsx';
 import { useAccessShell, useNameOf, useWide } from './accessShell.js';
 import { BranchPage, TreePane } from './TreePage.jsx';
 import { reasonText, useAccessModel, useAccessRead } from './useAccessModel.js';
-import { CHANNEL_MANY, COMMON, INDEX, LOG_NAME, capital, KIND, PART, PLACE, ROLE_EDIT, SYSTEM, TREE, VERB, areaLevel, counted, sinceWords } from './words.js';
+import { CHANNEL_MANY, COMMON, INDEX, LOG_NAME, capital, KIND, PART, PLACE, ROLE_EDIT, SYSTEM, TREE, VERB, areaLevel, counted, sinceWords, momentWords } from './words.js';
 import { AREAS } from '../Household/ScreensIndex.jsx';
 
 const COUNT = { person: 'people', screen: 'screens', service: 'services', role: 'roles' };
@@ -97,14 +97,14 @@ const COLUMNS = {
   screen: [
     { key: 'pairing', label: INDEX.column.pairing, pane: true, text: facts => (facts.paired ? INDEX.paired : INDEX.notPaired), order: facts => (facts.paired ? 0 : 1), needs: facts => !facts.paired },
     { key: 'areas', label: INDEX.column.areas, wide: true, text: facts => (facts.paired ? areasText(facts.areas) : null), order: facts => -(facts.areas?.length ?? 0) },
-    { key: 'lastSeen', label: INDEX.column.lastSeen, text: (facts, now) => seen(facts.lastSeenAt, facts.seenKnown, now), order: facts => -(facts.lastSeenAt ?? 0), quiet: facts => facts.lastSeenAt == null },
+    { key: 'lastSeen', label: INDEX.column.lastSeen, text: (facts, now) => seen(facts.lastSeenAt, facts.seenKnown, now), hover: facts => momentWords(facts.lastSeenAt), order: facts => -(facts.lastSeenAt ?? 0), quiet: facts => facts.lastSeenAt == null },
   ],
   service: [
     // The call list itself, where it could be read: it is all a service can use. Without it, how long it is.
     { key: 'calls', label: INDEX.column.calls, text: facts => (facts.calls?.length ? facts.calls.map(call => call.entry).join(' ') : null), order: facts => -(facts.calls?.length ?? 0),
       cell: facts => <ul className="access-system__calls">{facts.calls.map(call => <li key={call.entry}><span className="access__id">{call.entry}</span>{call.conditional && <em>{SYSTEM.conditional}</em>}</li>)}</ul> },
     { key: 'apis', label: INDEX.column.apis, number: true, text: facts => (facts.calls?.length || facts.apiCount == null ? null : String(facts.apiCount)), order: facts => -(facts.apiCount ?? 0) },
-    { key: 'lastCall', label: INDEX.column.lastCall, pane: true, text: (facts, now) => seen(facts.lastCalledAt, facts.seenKnown, now), order: facts => -(facts.lastCalledAt ?? 0), needs: facts => facts.seenKnown && facts.lastCalledAt == null },
+    { key: 'lastCall', label: INDEX.column.lastCall, pane: true, text: (facts, now) => seen(facts.lastCalledAt, facts.seenKnown, now), hover: facts => momentWords(facts.lastCalledAt), order: facts => -(facts.lastCalledAt ?? 0), needs: facts => facts.seenKnown && facts.lastCalledAt == null },
   ],
   role: [
     { key: 'kind', label: INDEX.column.kind, pane: true, text: facts => (facts.builtIn ? INDEX.builtIn : INDEX.custom), order: facts => (facts.builtIn ? 0 : 1) },
@@ -175,7 +175,7 @@ function IndexRows({ kind, rows, words }) {
           const classes = [column.number && 'access-index__number', column.wide && 'access-index__wide', text == null && 'access-index__blank',
             marked && 'access-index__needs', text != null && column.quiet?.(row.facts) && 'access-index__quiet'].filter(Boolean).join(' ');
           // A fact a row does not have is an empty cell. A count that is a part of the row's page opens that part.
-          return <td key={column.key} role="cell" aria-label={text && !column.cell ? `${column.label}: ${text}` : undefined} className={classes || undefined}>
+          return <td key={column.key} role="cell" title={column.hover?.(row.facts) ?? undefined} aria-label={text && !column.cell ? `${column.label}: ${text}` : undefined} className={classes || undefined}>
             {text != null && column.cell ? column.cell(row.facts) : text != null && column.part ? <Link to={`${linkTo({ kind, id: row.id })}#${column.part}`}>{text}</Link> : text}</td>;
         })}
         {/* What can be changed opens already in Edit: one step fewer on the way to a change. */}

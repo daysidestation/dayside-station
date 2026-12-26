@@ -5,12 +5,12 @@ import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, HISTORY_PATH } from './accessLinks.js';
 import { AccessProblem, EditSlot, EntityLink, Section } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
-import { COMMON, HEADING, HISTORY, KIND, LOG_NAME, VERB, capital } from './words.js';
+import { COMMON, HEADING, HISTORY, KIND, LOG_NAME, VERB, capital, momentWords } from './words.js';
 import { useAccessModel, useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import './Access.scss';
 
-export const whenSaved = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export const whenSaved = at => momentWords(at);
 
 /** What one saved revision was, from what the history records about it. */
 export function describeRevision(row) {
@@ -73,7 +73,7 @@ function dayWord(day, now = Date.now()) {
   if (day === today - DAY) return HISTORY.yesterday;
   return new Date(day).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
-const timeOf = at => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+const timeOf = at => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const FILTERED = ['person', 'role', 'screen'];
 /** Whether a change touched the entity asked about. A permission is matched by the changes that name it. */
 const touches = (row, kind, id) => (kind === 'permission' ? (row.actions ?? []).includes(id)

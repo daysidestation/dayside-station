@@ -3,7 +3,7 @@ import { Button, NativeSelect, SegmentedControl, UnstyledButton } from '@mantine
 import { EntityLink, Figure, Figures, PagedRows, Pager, Section, soft } from './EntityPage.jsx';
 import { Link } from 'react-router-dom';
 import { ACCESS_API, MODE_PATH } from './accessLinks.js';
-import { COMMON, HEADING, KIND, LOG_NAME, REFUSAL, WARN, WARNING_CLASS, WARNING_CLASS_ORDER, WORD, capital, sinceWords } from './words.js';
+import { COMMON, HEADING, KIND, LOG_NAME, REFUSAL, WARN, WARNING_CLASS, WARNING_CLASS_ORDER, WORD, capital, sinceWords, momentWords } from './words.js';
 import { useAccessRead } from './useAccessModel.js';
 import { useNameOf } from './accessShell.js';
 
@@ -28,11 +28,9 @@ export function useRefusals(scope, since, enabled = true) {
   return useAccessRead(enabled ? refusalsPath(scope, since) : null, LOG_NAME.refusals);
 }
 
-const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 /** A moment as the page shows it, or "?" when the log gave none. */
 export function when(iso) {
-  const at = Date.parse(iso);
-  return Number.isFinite(at) ? DAY.format(at) : '?';
+  return momentWords(iso) ?? '?';
 }
 /** How long before the report was read. */
 export const ago = (iso, until) => sinceWords(Date.parse(iso), Date.parse(until));

@@ -362,7 +362,8 @@ it('opens the list behind every figure under Not covered that has one, and names
 it('states no figure twice on the Warnings page or the Overview', () => {
   // Every figure a person reads as a fact: the bold ones in the sentences and the values under labels.
   const figures = root => [...root.querySelectorAll('.access__refusals-total b, .access__refusals-judged, dl.access__facts--figures dd, .access-over__rows a, .access-over__kinds b')]
-    .flatMap(node => node.textContent.match(/\d[\d,]{2,}/g) ?? []);
+    // A year in a date is not a figure.
+    .flatMap(node => node.textContent.match(/\d[\d,]{2,}/g) ?? []).filter(value => !/^\d{4},$/.test(value));
   const { container } = open(<WarningsPage />);
   const warned = figures(container);
   expect(warned.length).toBeGreaterThan(3);

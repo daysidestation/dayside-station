@@ -8,7 +8,7 @@ import { AccessProblem, Section } from './EntityPage.jsx';
 import { describeRevision, whenSaved } from './PolicyHistory.jsx';
 import { useRefusals } from './Refusals.jsx';
 import { useAccessModel, useAccessRead } from './useAccessModel.js';
-import { COMMON, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, capital } from './words.js';
+import { COMMON, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, capital, recentWords } from './words.js';
 import './Access.scss';
 
 const MOST = 5;
@@ -91,7 +91,7 @@ export default function AccessHome() {
             {policy.data && <Section title={OVERVIEW.recent} aside={recent.length ? <Link className="access__section-link" to={HISTORY_PATH}>{HISTORY.title}</Link> : null}>
               {recent.length ? <ol className="access-over__changes">{recent.map(row => <li key={row.receipt ?? row.at}>
                 <Link to={`${HISTORY_PATH}?rev=${encodeURIComponent(row.receipt ?? '')}`}>
-                  <span className="access-over__note">{whenSaved(row.at)}</span>
+                  <span className="access-over__note" title={whenSaved(row.at)}>{recentWords(row.at)}</span>
                   <span className="access-over__label">{labelOf(row)}</span>
                   <span className="access-over__words">{row.sentence ?? describeRevision(row)}</span>
                 </Link>

@@ -104,6 +104,24 @@ export function sinceWords(at, now) {
   return `${Math.round(minutes / 1440)} days ago`;
 }
 
+const MOMENT = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const MOMENT_YEAR = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/**
+ * A moment, the one way every Access page writes it: day, month and the time on a 24-hour clock, with the year only
+ * when it is not this one. A recent moment is written with `sinceWords` and keeps this as what hovering shows.
+ */
+export function momentWords(at, now = Date.now()) {
+  const moment = typeof at === 'string' ? Date.parse(at) : Number(at);
+  if (at == null || !Number.isFinite(moment)) return null;
+  return (new Date(moment).getFullYear() === new Date(now).getFullYear() ? MOMENT : MOMENT_YEAR).format(moment);
+}
+/** A moment as a list writes it: how long ago when it was within the week, the date and time when it was not. */
+export function recentWords(at, now = Date.now()) {
+  const moment = typeof at === 'string' ? Date.parse(at) : Number(at);
+  if (at == null || !Number.isFinite(moment)) return null;
+  return now - moment < 7 * 86_400_000 && now >= moment ? sinceWords(moment, now) : momentWords(moment, now);
+}
+
 /** The index pages: People, Screens, Services, Roles. */
 export const INDEX = {
   column: {
