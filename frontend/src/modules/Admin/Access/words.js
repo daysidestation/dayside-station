@@ -189,7 +189,7 @@ export const TREE = {
   sensitiveOf: (count, of) => (count === of ? 'all' : `${count.toLocaleString()} of ${of.toLocaleString()}`),
   opens: count => `opens ${counted(count, 'API or view', 'APIs and views')}`,
   contains: 'Contains',
-  column: { part: 'Part', permission: 'Permission', permissions: 'Permissions', effects: 'Effects', sensitive: 'Sensitive', byDefault: 'Given by default to', whoCanUse: 'Who can use it',
+  column: { part: 'Part', permission: 'Permission', permissions: 'Permissions', effects: 'Effects', sensitive: 'Sensitive', whoCanUse: 'Who can use it',
     role: 'Role', holds: 'Holds', by: 'By', people: 'People', opensCount: 'APIs and views', services: 'Services', service: 'Service', apis: 'APIs', views: 'Views', needs: 'Needs the permission', api: 'API', view: 'View', distinct: 'Permissions needed' },
   noRole: 'no role',
   rolesThatGive: 'Roles that give it',

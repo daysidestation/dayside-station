@@ -16,13 +16,14 @@ function count(stats, row) {
   stats.permissions += 1;
   for (const effect of new Set(row.effects ?? [])) stats.effects[effect] = (stats.effects[effect] ?? 0) + 1;
   if (row.sensitive) stats.sensitive += 1;
-  for (const role of ROLES) if (row.defaultRoles?.includes(role)) stats[role] += 1;
+  // What each built-in role gives, from the server's role pages (`givenBy`). Unknown stays unknown: no figure.
+  for (const role of ROLES) stats[role] = row.givenBy == null || stats[role] == null ? null : stats[role] + (row.givenBy.includes(role) ? 1 : 0);
   stats.operations += row.operations ?? 0;
 }
 function add(stats, other) {
   for (const [name, value] of Object.entries(other)) {
     if (name === 'effects') for (const [effect, held] of Object.entries(value)) stats.effects[effect] = (stats.effects[effect] ?? 0) + held;
-    else stats[name] += value;
+    else stats[name] = value == null || stats[name] == null ? null : stats[name] + value;
   }
 }
 /** The effects that occur anywhere in a tree, in reading order: the columns its rows share. */

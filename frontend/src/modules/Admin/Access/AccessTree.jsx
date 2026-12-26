@@ -6,6 +6,7 @@ import { IconChevronRight } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, kindOfOperation, linkTo } from './accessLinks.js';
 import { ACCESS_WORD, AccessProblem, EntityLink } from './EntityPage.jsx';
+import { useBuiltInGives } from './builtInGives.js';
 import { buildOperationTree, buildPermissionTree, effectsIn, openableKeys, wordsOf } from './treeShapes.js';
 import { reasonText, useAccessRead } from './useAccessModel.js';
 import { API_PAGE, COMMON, HEADING, LOG_NAME, TREE, WORD, capital } from './words.js';
@@ -75,7 +76,7 @@ export function useScrollBack(ref, ready) {
 
 /** A number in a column. Zero is there to be skipped past. */
 export const TreeFigure = ({ value, label }) => (
-  <span className={`access-tree__figure${value ? '' : ' access-tree__figure--zero'}`} data-label={label}>{value.toLocaleString()}</span>
+  <span className={`access-tree__figure${value ? '' : ' access-tree__figure--zero'}`} data-label={label}>{value == null ? '…' : value.toLocaleString()}</span>
 );
 
 /**
@@ -160,7 +161,7 @@ function PermissionCells({ node, effects }) {
 function PermissionLeaf({ node, under, reasons, effects }) {
   const row = node.leaf;
   const prefix = under && row.id.startsWith(under + '.') ? under + '.' : '';
-  const roles = ROLE_ORDER.filter(role => row.defaultRoles?.includes(role));
+  const roles = row.givenBy;
   const unknown = [row.holders.people == null ? reasons.people : null, row.holders.screens == null ? reasons.screens : null].filter(Boolean);
   // "nobody" only when every count is known and none holds it.
   const quiet = row.holders.people === 0 && row.holders.screens === 0 && !row.holders.services;
@@ -172,7 +173,7 @@ function PermissionLeaf({ node, under, reasons, effects }) {
     {effects.map(effect => (row.effects?.includes(effect) ? <span key={effect} className="access-tree__effect">{effect}</span>
       : <span key={effect} className="access-tree__blank" />))}
     <span className="access-tree__sensitive">{row.sensitive && TREE.sensitiveWord}</span>
-    <span className="access-tree__roles">{roles.length ? roles.join(', ') : <span className="access-tree__quiet">{TREE.noRole}</span>}</span>
+    <span className="access-tree__roles">{roles == null ? '…' : roles.length ? roles.map(role => TREE.place[role]).join(', ') : <span className="access-tree__quiet">{TREE.noRole}</span>}</span>
     <span className="access-tree__figure" data-label={TREE.figure.opens(row.operations)}>{row.operations.toLocaleString()}</span>
     <span className="access-tree__held">
       {unknown.length > 0 && <span className="access__unknown-figure" title={unknown.map(reasonText).join('; ')}>?</span>}
@@ -207,7 +208,8 @@ function PaneLeaf({ to, id, under = '', current = false, children = null }) {
 export default function PermissionTree({ query = '', pane = null }) {
   const { data, error, reload } = useAccessRead(`${ACCESS_API}/permission-tree`, LOG_NAME.permissions);
   const words = useMemo(() => wordsOf(query), [query]);
-  const tree = useMemo(() => (data ? buildPermissionTree(data, words) : []), [data, words]);
+  const given = useBuiltInGives(data);
+  const tree = useMemo(() => (given ? buildPermissionTree(given, words) : []), [given, words]);
   const keys = useMemo(() => openableKeys(tree), [tree]);
   // Open to the first level under each group: enough to read what there is without opening anything.
   const groups = useMemo(() => tree.map(group => group.key), [tree]);
@@ -215,7 +217,7 @@ export default function PermissionTree({ query = '', pane = null }) {
   const frame = useRef(null);
   useScrollBack(frame, Boolean(data));
   if (error) return <AccessProblem error={error} what={capital(COMMON.thing.permissions)} onRetry={reload} />;
-  if (!data) return <LoadingState label={LOG_NAME.permissions} rows={6} />;
+  if (!given) return <LoadingState label={LOG_NAME.permissions} rows={6} />;
   const total = data.permissions.length;
   const shown = tree.reduce((sum, group) => sum + group.stats.permissions, 0);
   if (!shown) return <p className="access__none">{query ? [TREE.nothingMatches(query), TREE.tryFor.permission].join(' ') : COMMON.none}</p>;
@@ -249,7 +251,7 @@ export default function PermissionTree({ query = '', pane = null }) {
       <span className="access-tree__head-span access-tree__head-span--effects"><b>{TREE.column.effects}</b>
         {effects.map(effect => <i key={effect}>{capital(effect)}</i>)}</span>
       <span>{TREE.column.sensitive}</span>
-      <span className="access-tree__head-span access-tree__head-span--roles"><b>{TREE.column.byDefault}</b>{ROLE_ORDER.map(role => <i key={role}>{TREE.place[role]}</i>)}</span>
+      <span className="access-tree__head-span access-tree__head-span--roles"><b>{TREE.rolesThatGive}</b>{ROLE_ORDER.map(role => <i key={role}>{TREE.place[role]}</i>)}</span>
       <span>{HEADING.opens}</span>
       <span className="access-tree__head-held">{TREE.column.whoCanUse}</span>
     </div>

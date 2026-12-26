@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 const resource = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
 vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: async () => new Response('', { status: 503 }) }));
-import { policyNow } from './accessFixtures.js';
+import { answer, permissionTreeFixture, policyNow } from './accessFixtures.js';
 import { fixtureResource, inAccess } from './accessTestKit.jsx';
 import { linkTo } from './accessLinks.js';
 import { treeBesideOf } from './AccessLayout.jsx';
@@ -36,7 +36,7 @@ it('with room, keeps the tree at the left and says at the right what the groups 
   expect(screen.getByRole('heading', { level: 1, name: 'Permissions' })).toBeTruthy();
   expect(screen.getByText(/^A permission is one thing a person, screen or service may do\./)).toBeTruthy();
   const money = [...document.querySelectorAll('.access-tree-about tbody tr')].find(row => row.textContent.startsWith('Money'));
-  expect([...money.children].map(cell => cell.textContent)).toEqual(['Money', '24', '12', '12', '12', '0', '88']);
+  expect([...money.children].map(cell => cell.textContent)).toEqual(['Money', '24', '12', '24', '24', '0', '88']);
   // Choosing a branch puts its place in the address; the tree stays.
   fireEvent.click(pane('Permissions').getByRole('button', { name: 'finance' }));
   expect(address()).toBe('/admin/access/permissions?at=money%2Ffinance');
@@ -58,7 +58,7 @@ it('shows on a branch’s page what it contains, which roles give it and how, an
   expect(parts.queryByText('–')).toBeNull();
   const roles = section('Roles that give it');
   const row = name => [...roles.getByRole('link', { name }).closest('tr').children].map(cell => cell.textContent);
-  expect(row('Owner').slice(0, 3)).toEqual(['Owner', '12 of 24', 'comes with the place']);
+  expect(row('Owner').slice(0, 3)).toEqual(['Owner', 'all 24', 'comes with the place']);
   expect(roles.getByRole('link', { name: 'Owner' }).getAttribute('href')).toBe(linkTo({ kind: 'role', id: 'owner' }));
   cleanup();
   open(branchTo('permission', 'money/finance.reports'));
@@ -179,4 +179,32 @@ it('walks the tree from the keyboard: arrows between rows, right and left to ope
 
 it('names the top rows of a tree one way: groups, in the words beside it and in its count', () => {
   for (const kind of ['permission', 'operation', 'view']) expect(TREE.about[kind]).toMatch(/They are filed by group, then by /);
+});
+
+it('counts for a branch what each built-in role gives the same way in the tree, on the branch\u2019s page and on the role\u2019s page', () => {
+  // The role page is the server's expanded role: what the role holds by name, by its rule and through its parents.
+  const held = id => { const role = answer(`api/v1/admin/access/roles/${id}`).body; return new Set([...role.direct, ...role.selected, ...role.inherited.map(row => row.id)]); };
+  const under = permissionTreeFixture().permissions.filter(row => row.serviceId === 'finance');
+  const expected = ['owner', 'admin', 'member'].map(id => under.filter(row => held(id).has(row.id)).length);
+  // The fixture is shaped like the server: the owner gives all of it, a member not all.
+  expect(expected[0]).toBe(under.length);
+  expect(expected[2]).toBeLessThan(under.length);
+  // The role page's own count for the service.
+  ['owner', 'admin', 'member'].forEach((id, index) => {
+    const app = answer(`api/v1/admin/access/roles/${id}`).body.covers.apps.find(row => row.serviceId === 'finance');
+    expect(app?.count ?? 0).toBe(expected[index]);
+  });
+  // The tree's figures beside the group that holds only this service.
+  open('/admin/access/permissions');
+  const money = [...document.querySelectorAll('.access-tree-about tbody tr')].find(row => row.textContent.startsWith('Money'));
+  expect([...money.children].slice(3, 6).map(cell => Number(cell.textContent))).toEqual(expected);
+  cleanup();
+  // The branch's page.
+  open(branchTo('permission', 'money/finance'));
+  const roles = within(screen.getByRole('region', { name: 'Roles that give it' }));
+  const said = name => [...roles.getByRole('link', { name }).closest('tr').children][1].textContent;
+  expect(said('Owner')).toBe(`all ${under.length}`);
+  expect(said('Administrator')).toBe(expected[1] === under.length ? `all ${under.length}` : `${expected[1]} of ${under.length}`);
+  if (expected[2] === 0) expect(roles.queryByRole('link', { name: 'Member' })).toBeNull();
+  else expect(said('Member')).toBe(`${expected[2]} of ${under.length}`);
 });
