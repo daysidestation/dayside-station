@@ -6,7 +6,7 @@ const resource = vi.hoisted(() => vi.fn());
 const respond = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
 vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: respond }));
-import AccessHome from './AccessHome.jsx';
+import WarningsPage from './WarningsPage.jsx';
 import OperationPage from './OperationPage.jsx';
 import PermissionPage from './PermissionPage.jsx';
 import PrincipalPage from './PrincipalPage.jsx';
@@ -28,7 +28,7 @@ function open(element, at, path, overrides = {}) {
   respond.mockImplementation(policyServer());
   return render(inAdmin(element, { at, path }));
 }
-const home = overrides => open(<AccessHome />, '/admin/access', '/admin/access', overrides);
+const home = overrides => open(<WarningsPage />, '/admin/access/warnings', '/admin/access/warnings', overrides);
 const page = (element, kind, id, overrides) => open(element, linkTo({ kind, id }), `/admin/access/${kind}/:id`, overrides);
 const block = () => screen.getByRole('region', { name: 'What Enforce would refuse' });
 const asked = () => resource.mock.calls.map(([path]) => path).filter(path => path?.startsWith(REFUSALS));
@@ -90,7 +90,7 @@ it('says the warning log cannot be asked and why, and the rest of the page works
   expect(within(block()).getByRole('status').textContent).toMatch(/^The warning log cannot be asked: the log store did not answer\./);
   expect(within(block()).getByRole('button', { name: 'Ask again' })).toBeTruthy();
   expect(block().querySelector('details')).toBeNull();
-  expect(screen.getByRole('group', { name: 'Browse by kind' })).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1, name: 'Warnings' })).toBeTruthy();
   const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
   expect(notChecked.getByText('APIs that check for themselves')).toBeTruthy();
   expect(notChecked.getByText('The warning log cannot be asked, so there are no figures for the period.')).toBeTruthy();
@@ -101,7 +101,7 @@ it('says the warning log cannot be asked and why, and the rest of the page works
   cleanup();
   home({ [REFUSALS]: 503 });
   expect(within(block()).getByRole('alert').textContent).toMatch(/could not be read just now/);
-  expect(screen.getByRole('group', { name: 'Browse by kind' })).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1, name: 'Warnings' })).toBeTruthy();
 });
 
 it('says what was judged when nothing would be refused, so quiet is not read as covered', () => {
@@ -145,7 +145,7 @@ it('names what makes a period’s counts low, and shows “?” for a figure the
 it('says in Off that warnings are not being produced', () => {
   const off = { [MODEL]: { ...fixtureModel, mode: 'off', liveState: 'open' } };
   home({ ...off, [REFUSALS]: refusalsFixture({ kinds: [], notJudged: { checked: 0, summaries: 0, gaps: [] } }) });
-  expect(within(block()).getByRole('status').textContent).toMatch(/^The station is in Off, so warnings are not being produced and nothing is checked\.\s+Switch to Warn above/);
+  expect(within(block()).getByRole('status').textContent).toMatch(/^The station is in Off, so warnings are not being produced and nothing is checked\.\s+Switch to Warn on the Overview/);
   expect(within(screen.getByRole('region', { name: 'Not covered' })).queryByText('Stretches with no summary')).toBeNull();
   expect(within(block()).queryByText(/Nothing would have been refused/)).toBeNull();
   cleanup();

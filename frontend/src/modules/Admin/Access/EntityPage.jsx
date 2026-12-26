@@ -28,7 +28,7 @@ export function AccessProblem({ error, what, onRetry }) {
     <div className="access__actions">
       {problem.kind !== 'missing' && problem.kind !== 'refused' && onRetry
         && <Button size="xs" variant="default" onClick={onRetry}>Retry</Button>}
-      {problem.kind !== 'refused' && <Link to={ACCESS_HOME}>Search the access model</Link>}
+      {problem.kind !== 'refused' && <Link to={ACCESS_HOME}>Access overview</Link>}
     </div>
   </StateMessage>;
 }
@@ -159,7 +159,6 @@ export default function EntityPage({ kind, id, resource, title, published = null
   const word = typeof kind === 'function' ? (data ? kind(data) : null) : KIND_WORD[kind];
   // The crumb for the kind has no page of its own; the entity's crumb reads as its id.
   const base = `${ACCESS_HOME}/${typeof kind === 'function' ? 'operation' : kind}`;
-  useBreadcrumbLabel(base, null);
   useBreadcrumbLabel(`${base}/${encodeURIComponent(id)}`, id);
   const note = policyNote(model.data);
   return <div className="access access--entity">

@@ -567,6 +567,8 @@ export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) 
   const url = new URL(path.replace(/^\/?/, '/'), 'http://station.invalid');
   const parts = url.pathname.replace(/^\/api\/v1\/admin\/access\/?/, '').split('/').map(decodeURIComponent);
   const found = body => body ? { status: 200, body } : { status: 404, body: { code: 'not_found' } };
+  // The household's own list: the names people are called by. The invented people have none unless a spec gives one.
+  if (url.pathname === '/api/v1/admin/household') return found({ household: { id: 'home' }, members: people.map(row => ({ username: row.id, ...(row.name ? { display_name: row.name } : {}) })) });
   if (parts[0] === 'model') return found(model);
   if (parts[0] === 'mode') return found(mode);
   if (parts[0] === 'membership') return found(membershipNow());

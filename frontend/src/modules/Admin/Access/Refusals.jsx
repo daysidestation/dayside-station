@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button, SegmentedControl } from '@mantine/core';
 import { EntityLink, Facts, Figure, Figures, PagedRows, Pager, soft } from './EntityPage.jsx';
-import { ACCESS_API } from './accessLinks.js';
+import { Link } from 'react-router-dom';
+import { ACCESS_API, MODE_PATH } from './accessLinks.js';
 import { KIND } from './words.js';
 import { useAccessRead } from './useAccessModel.js';
 
@@ -195,7 +196,7 @@ function PeriodSwitch({ since, onSince, loading }) {
 }
 
 /** The states every refusals block shares before it has rows to show: null when the report can be shown, false when there is nothing to say yet. */
-function standing({ resource, mode, overview = false }) {
+function standing({ resource, mode }) {
   const { data, loading, error, reload } = resource;
   if (error && !data) {
     return <p className="access__lock" role="alert">What Enforce would refuse could not be read just now. The rest of this page does not depend on it.{' '}
@@ -208,8 +209,8 @@ function standing({ resource, mode, overview = false }) {
       {data.reason !== 'log_store_not_configured' && <Button size="compact-xs" variant="default" onClick={reload}>Ask again</Button>}</p>;
   }
   if (mode === 'off' && !data.total) {
-    return <p className="access__lock" role="status">The station is in Off, so warnings are not being produced and nothing is checked.
-      Switch to Warn {overview ? 'above' : 'on the Access overview'} to see what Enforce would refuse.</p>;
+    return <p className="access__lock" role="status">The station is in Off, so warnings are not being produced and nothing is checked.{' '}
+      <Link to={MODE_PATH}>Switch to Warn on the Overview</Link> to see what Enforce would refuse.</p>;
   }
   return null;
 }
@@ -241,7 +242,7 @@ function Frame({ job, since, onSince, loading, children }) {
  */
 export function RefusalsOverview({ model, resource, since, onSince }) {
   const report = resource.data;
-  const blocked = standing({ resource, mode: model?.mode, overview: true });
+  const blocked = standing({ resource, mode: model?.mode });
   const notJudged = report?.notJudged;
   const nothingJudged = notJudged && (!notJudged.summaries || !notJudged.checked);
   const low = cautions(notJudged);
@@ -255,7 +256,7 @@ export function RefusalsOverview({ model, resource, since, onSince }) {
       </p> : !nothingJudged && <p className="access__refusals-total">Nothing would have been refused in {periodWords(since)}.</p>}
       <p className={nothingJudged && !report.total ? 'access__refusals-total' : 'access__refusals-judged'}>{judgedLine(notJudged, since, report.total)}
         {!nothingJudged && notJudged?.unchecked > 0 && <> {plural(notJudged.unchecked, 'more')} reached APIs that are not covered, so a quiet list does not vouch for them.</>}
-        {!nothingJudged && low.length > 0 && <> These figures are low. <a href="#access-not-checked">Not covered</a> says why.</>}
+        {!nothingJudged && low.length > 0 && <> These figures are low. <a href="#not-covered">Not covered</a> says why.</>}
       </p>
       {report.total > 0 && <div className="access__split access__refusals-lists">
         <div>

@@ -325,7 +325,7 @@ through the [policy operations](administration.md#policy-operations).
 | `/admin/access/permission/<id>` | One permission: what needs it, the roles granting it, who holds it, and the requests that would be refused for want of it |
 | `/admin/access/role/<id>` | One role: the patterns it holds, its permissions by how it has them, its content limits with where each comes from, and its holders |
 | `/admin/access/person/<id>`, `/screen/<id>`, `/service/<id>` | How that caller gets access in its own terms, what Enforce would refuse it, and what it can do by service |
-| `/admin/access/new-role` | A new custom role: name, parent roles, the patterns it holds and content limits |
+| `/admin/access/roles/new` | A new custom role: name, parent roles, the patterns it holds and content limits |
 | `/admin/access/history` | Every saved revision of the policy, and the way back to one |
 | Any other address under `/admin/access/` | A not-found state inside the view, with a link to the search |
 

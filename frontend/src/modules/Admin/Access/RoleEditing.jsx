@@ -4,7 +4,7 @@ import { Button, Checkbox, MultiSelect, TextInput } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
 import { blank, nextId, parentChoices } from '../Household/RoleEditor.jsx';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
-import { ACCESS_API, ACCESS_HOME, linkTo } from './accessLinks.js';
+import { ACCESS_API, LIST_PATH, linkTo } from './accessLinks.js';
 import { AccessProblem, EntityLink, PagedRows, policyNote } from './EntityPage.jsx';
 import ChangeReview, { EditingLock } from './ChangeReview.jsx';
 import { useAccessModel, useAccessRead } from './useAccessModel.js';
@@ -119,14 +119,13 @@ export default function RoleEditing({ data, editing }) {
   </div>;
 }
 
-/** `/admin/access/new-role`: a custom role, made and published in one review. */
+/** `/admin/access/roles/new`: a role, made and published in one review. */
 export function NewRolePage() {
   const model = useAccessModel();
   const editing = usePolicyEditing();
   const navigate = useNavigate();
   const [draft, setDraft] = useState(blank('', ''));
   const opening = useRef(null);
-  useBreadcrumbLabel(`${ACCESS_HOME}/new-role`, 'New role');
   const { policy, published } = editing;
   const madeId = published?.candidate?.role?.id ?? null;
   // The read model is kept a few seconds, so the new role's page is opened once it can answer.
@@ -153,7 +152,7 @@ export function NewRolePage() {
         : policy && <RoleForm creating draft={draft} policy={policy} disabled={Boolean(editing.lock) || editing.held}
           onChange={next => setDraft(next.name === draft.name ? next : named(next.name))}
           onReview={() => editing.review({ kind: 'saveRole', role: { ...draft, name: draft.name.trim() } })}
-          onCancel={() => navigate(`${ACCESS_HOME}?kind=role`)} />}
+          onCancel={() => navigate(LIST_PATH.role)} />}
     </>}
   </div>;
 }

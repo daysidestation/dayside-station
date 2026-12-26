@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button, SegmentedControl, Select } from '@mantine/core';
 import { EntityLink, Facts, PagedRows, Section } from './EntityPage.jsx';
 import { WORD } from './words.js';
+import { NEW_ROLE_PATH } from './accessLinks.js';
 import ChangeReview, { EditingLock } from './ChangeReview.jsx';
 
 const BUILT_IN = ['owner', 'admin', 'member'];
@@ -80,7 +81,7 @@ function GiveRole({ data, editing }) {
       <Button size="xs" variant="default" disabled={blocked || !roleId}
         onClick={() => { editing.review({ kind: 'assign', assignment: { id: newAssignmentId(), roleId, subject: { kind: 'person', id: data.id }, resource: null } }); setRoleId(null); }}>
         Review</Button>
-      <Link to="/admin/access/new-role">Create a role</Link>
+      <Link to={NEW_ROLE_PATH}>New role</Link>
     </div>
     {reason && !editing.lock && <p className="access__row-note">{reason}</p>}
     {!reason && !editing.lock && <p className="access__row-note">Owner, Administrator and Member are places, not roles: see Place in the household above.

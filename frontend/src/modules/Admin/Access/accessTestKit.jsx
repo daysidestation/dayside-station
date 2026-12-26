@@ -1,6 +1,17 @@
 import React from 'react';
 import { MantineProvider } from '@mantine/core';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import AccessHome from './AccessHome.jsx';
+import AccessLayout, { ToList } from './AccessLayout.jsx';
+import { CatalogPage, IndexPage } from './AccessLists.jsx';
+import AccessNotFound from './AccessNotFound.jsx';
+import OperationPage from './OperationPage.jsx';
+import PermissionPage from './PermissionPage.jsx';
+import PolicyHistory from './PolicyHistory.jsx';
+import PrincipalPage from './PrincipalPage.jsx';
+import RolePage from './RolePage.jsx';
+import { NewRolePage } from './RoleEditing.jsx';
+import WarningsPage from './WarningsPage.jsx';
 import { answer, changeAreasFixture, previewFixture, publishFixture, screensNow } from './accessFixtures.js';
 
 /**
@@ -21,6 +32,42 @@ export function fixtureResource(overrides = {}, { reload = () => {} } = {}) {
 export function inAdmin(element, { at = '/admin/access', path = '/admin/access' } = {}) {
   return <MemoryRouter initialEntries={[at]}><MantineProvider>
     <Routes><Route path={path} element={element} /><Route path="*" element={<p>elsewhere</p>} /></Routes>
+  </MantineProvider></MemoryRouter>;
+}
+
+/**
+ * The whole view as the Admin app mounts it: the frame, and every address under
+ * `/admin/access`. `Where` shows the address reached, so a spec can read a redirect.
+ */
+export function inAccess(at = '/admin/access') {
+  const Where = () => { const { pathname, search, hash } = useLocation(); return <output data-testid="address">{pathname}{search}{hash}</output>; };
+  return <MemoryRouter initialEntries={[at]}><MantineProvider>
+    <Where />
+    <Routes>
+      <Route element={<AccessLayout />}>
+        <Route path="/admin/access" element={<AccessHome />} />
+        <Route path="/admin/access/people" element={<IndexPage key="person" kind="person" />} />
+        <Route path="/admin/access/screens" element={<IndexPage key="screen" kind="screen" />} />
+        <Route path="/admin/access/services" element={<IndexPage key="service" kind="service" />} />
+        <Route path="/admin/access/roles" element={<IndexPage key="role" kind="role" />} />
+        <Route path="/admin/access/roles/new" element={<NewRolePage />} />
+        <Route path="/admin/access/permissions" element={<CatalogPage key="permission" kind="permission" />} />
+        <Route path="/admin/access/apis" element={<CatalogPage key="operation" kind="operation" />} />
+        <Route path="/admin/access/views" element={<CatalogPage key="view" kind="view" />} />
+        <Route path="/admin/access/warnings" element={<WarningsPage />} />
+        <Route path="/admin/access/history" element={<PolicyHistory />} />
+        <Route path="/admin/access/operation/:id" element={<OperationPage />} />
+        <Route path="/admin/access/permission/:id" element={<PermissionPage />} />
+        <Route path="/admin/access/role/:id" element={<RolePage />} />
+        <Route path="/admin/access/person/:id" element={<PrincipalPage key="person" kind="person" />} />
+        <Route path="/admin/access/screen/:id" element={<PrincipalPage key="screen" kind="screen" />} />
+        <Route path="/admin/access/service/:id" element={<PrincipalPage key="service" kind="service" />} />
+        {['operation', 'permission', 'role', 'person', 'screen', 'service'].map(kind => <Route key={kind} path={`/admin/access/${kind}`} element={<ToList kind={kind} />} />)}
+        <Route path="/admin/access/new-role" element={<Navigate to="/admin/access/roles/new" replace />} />
+        <Route path="/admin/access/*" element={<AccessNotFound />} />
+      </Route>
+      <Route path="*" element={<p>elsewhere</p>} />
+    </Routes>
   </MantineProvider></MemoryRouter>;
 }
 

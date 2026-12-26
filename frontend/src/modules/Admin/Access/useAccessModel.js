@@ -31,7 +31,7 @@ export function describeAccessError(error, what = 'This page') {
   if (status === 403) return { kind: 'refused', title: 'Only an administrator can read the access model',
     detail: 'This sign-in does not open it. Nothing here is shown to anyone else.' };
   if (status === 404) return { kind: 'missing', title: `${what} is not in the access model`,
-    detail: 'It may have been renamed or removed. Search for it from the Access overview.' };
+    detail: 'It may have been renamed or removed. Search for it in the bar above.' };
   if (status === 503) return { kind: 'unavailable', title: 'The access model could not be built',
     detail: 'The server could not read the contracts, the policy or the pairings just now. Nothing was changed.' };
   return { kind: 'failed', title: `${what} failed to load`, detail: 'Check the connection, then try again.' };

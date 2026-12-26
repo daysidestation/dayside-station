@@ -68,7 +68,6 @@ export function HistoryRows({ editing }) {
 export default function PolicyHistory() {
   const model = useAccessModel();
   const editing = usePolicyEditing({ onPublished: model.reload });
-  useBreadcrumbLabel(`${ACCESS_HOME}/history`, 'History');
   const { policy } = editing;
   const note = policyNote(model.data);
   return <div className="access access--entity">

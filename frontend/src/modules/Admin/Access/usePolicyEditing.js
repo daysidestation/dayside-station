@@ -17,7 +17,7 @@ export function lockOf({ data, error }) {
     return { reason: 'unavailable', retry: true, text: 'The access policy could not be read just now, so it cannot be changed from here. Nothing was changed.' };
   }
   if (!data) return null;
-  if (data.mode === 'off') return { reason: 'off', text: 'The station is in Off, so the policy is shown and cannot be changed. Switch to Warn on the Access overview to edit it.' };
+  if (data.mode === 'off') return { reason: 'off', text: 'The station is in Off, so the policy is shown and cannot be changed. Switch to Warn on the Overview to edit it.' };
   if (data.mode === 'warn' && data.policySaved === false) return { reason: 'unsaved',
     text: 'Warn has not saved the policy yet. It does so within 15 seconds of being switched on, and nothing can be published until then.' };
   if (data.canChange !== true) return { reason: 'not_allowed', text: 'This sign-in can read the access policy and cannot change it.' };

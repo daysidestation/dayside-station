@@ -131,6 +131,6 @@ it.each([
 ])('gives an honest state for %i', (status, role, text) => {
   open(<PermissionPage />, 'permission', 'no.such.permission', { 'api/v1/admin/access/permissions': status });
   expect(screen.getByRole(role).textContent).toMatch(text);
-  expect(screen.queryByRole('link', { name: 'Search the access model' })?.getAttribute('href')).toBe(status === 401 || status === 403 ? undefined : '/admin/access');
+  expect(screen.queryByRole('link', { name: 'Access overview' })?.getAttribute('href')).toBe(status === 401 || status === 403 ? undefined : '/admin/access');
   expect(screen.queryByRole('button', { name: 'Retry' }) !== null).toBe(status === 503);
 });

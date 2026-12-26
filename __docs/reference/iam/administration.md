@@ -9,7 +9,7 @@ An administrator manages access at **Admin → Access** (`/admin/access`), under
 | Overview, `/admin/access` | Reads the mode and switches it between Off and Warn, each behind a confirmation. Enforce is shown with what its activation still needs and is not a button. Searches every API, UI view, permission, role, person, screen and service, browses each kind by its count, and reads [what Enforce would refuse](access-model.md#what-enforce-would-refuse-in-admin) and what is not checked. |
 | A person | Gives a custom role, takes an assigned one away, leaves a policy group, and sets a personal allow or deny where the server marks the permission editable. |
 | A role | Edits a custom role's name, parent roles, [patterns](permission-matrix.md) and [content limits](content-limits.md), or retires it. Built-in roles are read-only. |
-| New role, `/admin/access/new-role` | Creates a custom role. |
+| New role, `/admin/access/roles/new` | Creates a custom role. |
 | History, `/admin/access/history` | Lists every saved revision, newest first, and goes back to any but the current one. |
 | A shared screen | Changes the areas of a paired screen, after a review of what it gains and loses. Pairing, replacing and unpairing it stay on the Screens page. |
 | An API, UI view, permission or service | Read-only. A background service's call list is in code. |

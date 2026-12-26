@@ -2,7 +2,7 @@ import React from 'react';
 import { expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
-import { apiPathFor, linkTo } from './accessLinks.js';
+import { LIST_PATH, apiPathFor, legacyTarget, linkTo, listTo } from './accessLinks.js';
 
 function Shown() { return <p data-testid="id">{useParams().id}</p>; }
 
@@ -27,4 +27,32 @@ it('gives each kind its own page and sends a UI view to the operation page', () 
 it('asks the projection for the same entity', () => {
   expect(apiPathFor({ kind: 'operation', id: 'a/b.c' })).toBe('api/v1/admin/access/operations/a%2Fb.c');
   expect(apiPathFor({ kind: 'screen', id: 'screen-a' })).toBe('api/v1/admin/access/principals/screen/screen-a');
+});
+
+it('gives every kind a list page of its own, with the filter and the type of API in the address', () => {
+  expect(Object.values(LIST_PATH)).toEqual(['people', 'screens', 'services', 'roles', 'permissions', 'apis', 'views'].map(name => `/admin/access/${name}`));
+  expect(listTo('person')).toBe('/admin/access/people');
+  expect(listTo('permission', { q: 'queue write' })).toBe('/admin/access/permissions?q=queue+write');
+  expect(listTo('operation', { type: 'job' })).toBe('/admin/access/apis?type=job');
+  expect(listTo('operation', { type: 'http' })).toBe('/admin/access/apis');
+});
+
+it.each([
+  ['?kind=person', '', '/admin/access/people'],
+  ['?kind=screen&page=2', '', '/admin/access/screens'],
+  ['?kind=role&q=help', '', '/admin/access/roles?q=help'],
+  ['?kind=permission&page=2', '', '/admin/access/permissions'],
+  ['?kind=operation', '', '/admin/access/apis'],
+  ['?kind=operation&channel=ws', '', '/admin/access/apis?type=live'],
+  ['?kind=operation&channel=job&page=3', '', '/admin/access/apis?type=job'],
+  ['?kind=view', '', '/admin/access/views'],
+  ['', '#access-not-checked', '/admin/access/warnings#not-covered'],
+])('sends the older address %s%s to %s', (search, hash, to) => {
+  expect(legacyTarget(search, hash)).toBe(to);
+});
+
+it('leaves the Overview where it is, with or without a search', () => {
+  expect(legacyTarget('', '')).toBeNull();
+  expect(legacyTarget('?q=queue', '')).toBeNull();
+  expect(legacyTarget('?kind=nothing', '#mode')).toBeNull();
 });

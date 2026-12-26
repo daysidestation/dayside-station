@@ -110,7 +110,7 @@ it('says why an administrator cannot change their own access, and why a child is
 
 it('shows the editors switched off in Off, with the reason, and asks the server nothing', async () => {
   person('adult-three', { [POLICY]: policyInOff() });
-  expect(how().getByText(/The station is in Off, so the policy is shown and cannot be changed\. Switch to Warn on the Access overview to edit it\./)).toBeTruthy();
+  expect(how().getByText(/The station is in Off, so the policy is shown and cannot be changed\. Switch to Warn on the Overview to edit it\./)).toBeTruthy();
   expect(how().getByRole('button', { name: 'Remove role helper' }).disabled).toBe(true);
   expect(how().getByRole('textbox', { name: 'Role to give' }).disabled).toBe(true);
   expect(how().getByRole('button', { name: 'Review' }).disabled).toBe(true);
