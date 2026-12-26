@@ -79,8 +79,7 @@ $support: 0.82;
       opacity: $support;
       font-size: 0.8125rem;
     }
-    // The root's columns are narrower: as many whole titles as the line has
-    // room for. A title that does not fit wraps out of sight with its comma,
+    // A library's line: as many whole titles as it has room for. A title that does not fit wraps out of sight with its comma,
     // so the line never ends mid-word. (One too long for the line by itself
     // is cut with an ellipsis.)
     .browse-row-samples--whole {
@@ -135,33 +134,58 @@ $support: 0.82;
     .media-result-title { flex-basis: 164px; }
     .browse-row-count { flex-basis: 104px; text-align: left; }
   }
-
-  // The library that leads its kind: a larger name, and pictures of its first titles.
+  // The library that leads its kind: a larger name. Words only: a library is
+  // not a picture, and a strip of its first posters read as a grid of cards.
   .browse-row--lead.browse-row--lead {
     .result-row-main { padding-block: var(--mantine-spacing-xs); }
     .media-result-title { font-size: 1.5rem; font-weight: 600; line-height: 1.25; }
     .browse-row-count { opacity: 1; font-size: 0.875rem; }
-    .browse-lead-art {
-      display: flex;
-      flex-shrink: 0;
-      gap: 4px;
-      img {
-        display: block;
-        width: 56px;
-        height: 84px;
-        object-fit: cover;
-        border-radius: var(--mantine-radius-sm);
-        background: var(--media-surface);
-      }
-      &--square img { height: 56px; }
+  }
+  // The sources' page: a source is a line of the table. One small enough to
+  // list whole has its folders, each a link, where the others have their first
+  // titles; the rows are as tall as what they hold.
+  $source-name: 180px;
+  $source-count: 110px;
+  .browse-source { list-style: none; }
+  .browse-groups--sources .browse-row--source.browse-row--source {
+    .media-result-title { flex-basis: $source-name; font-size: 1rem; font-weight: 600; }
+    .browse-row-count { flex-basis: $source-count; }
+  }
+  .browse-source-first { margin: 0; padding: 0; list-style: none; }
+  .browse-source-first__link {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 32px;
+    color: var(--media-muted);
+    font-size: 0.875rem;
+    text-align: left;
+    &:hover { color: var(--media-text); text-decoration: underline; }
+  }
+  // The folders say what the source holds: it has no line of first titles.
+  .browse-source--whole .browse-row-samples.browse-row-samples { display: none; }
+  @media (min-width: 601px) {
+    .browse-source--whole {
+      display: grid;
+      // The row's icon, name and count with their gaps; the folders start where the titles do.
+      grid-template-columns: calc(24px + #{$source-name} + #{$source-count} + var(--mantine-spacing-xs) + var(--mantine-spacing-md) * 2) minmax(0, 1fr);
+      align-items: start;
+      .browse-source-first { padding-block: 2px 6px; }
     }
   }
+  @media (min-width: 1001px) {
+    // The bands' names are longer than a kind's ("Watch and listen").
+    .browse-groups--sources .browse-group { grid-template-columns: 136px minmax(0, 1fr); }
+  }
+  // One table: its bands are told apart by their names, with no rule between them.
+  .browse-groups--sources .browse-group + .browse-group:not(.browse-group--empty) { border-top: 0; padding-top: 0; }
 
   // ---- Index layout ---------------------------------------------------------------
   // The root reads top to bottom: the featured source's libraries, a band per
   // kind (two columns of bands on a wide screen), then one line that names
-  // the other sources and opens to their table. A source's own page of
-  // libraries is one table, the kind's name beside each band.
+  // the other sources and leads to their page. A source's own page of
+  // libraries is one table, the kind's name beside each band; the other
+  // sources' page is the same, a band per use.
   .browse-index {
     display: flex;
     flex-direction: column;
@@ -170,6 +194,8 @@ $support: 0.82;
 
   $label: 88px;
   .browse-groups { display: flex; flex-direction: column; }
+  // The columns of kinds are one run of bands until the screen is wide.
+  .browse-column { display: contents; }
   .browse-group {
     display: grid;
     grid-template-columns: $label minmax(0, 1fr);
@@ -183,7 +209,7 @@ $support: 0.82;
   .browse-group:has(.browse-row--lead) .browse-group-title.browse-group-title { padding-top: 22px; }
   .browse-list.browse-group-list,
   .browse-list.browse-list--sources { display: block; }
-  .browse-list--sources { padding-top: var(--mantine-spacing-xs); border-top: 1px solid var(--media-line); }
+  // The other sources' bands have longer names ("Watch and listen").
 
   // A pointer needs less height than a finger.
   @media (hover: hover) and (min-width: 601px) {
@@ -215,32 +241,32 @@ $support: 0.82;
     color: var(--media-text);
   }
 
-  // A library as a name with its count at the row's end, and the lead as its
-  // pictures with the name and the count beside them: a phone, and the
-  // columns of the wide root.
+  // A phone: a library is its name with its count at the row's end. The lead
+  // keeps its first titles, on a line of their own under its name.
   @mixin narrow-shelves {
-    .browse-row--library.browse-row--library {
+    .browse-row--library.browse-row--library:not(.browse-row--lead) {
       .media-result-title { flex: 1 1 auto; }
       .browse-row-count { flex: 0 0 auto; }
       .browse-row-samples { display: none; }
     }
-    @include lead-beside-art;
+    @include lead-over-titles;
+    .browse-row--lead.browse-row--lead .media-result-text { grid-template-columns: minmax(0, 1fr) auto; }
   }
-  @mixin lead-beside-art {
+  // The lead as two lines: its name and its count, then its first titles.
+  @mixin lead-over-titles {
     .browse-row--lead.browse-row--lead {
       .result-row-main { padding-block: 4px; }
       .media-result-text {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
-        grid-template-areas: "art name" "art count";
-        column-gap: var(--mantine-spacing-md);
-        row-gap: 2px;
-        align-items: center;
-        &:not(:has(.browse-lead-art)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "count"; }
+        grid-template-areas: "name count" "samples samples";
+        column-gap: var(--mantine-spacing-sm);
+        row-gap: 0;
+        align-items: baseline;
       }
-      .browse-lead-art { grid-area: art; img { width: 60px; height: 90px; } &--square img { height: 60px; } }
-      .media-result-title { grid-area: name; align-self: end; font-size: 1.5rem; }
-      .browse-row-count { grid-area: count; align-self: start; text-align: left; }
+      .media-result-title { grid-area: name; font-size: 1.5rem; }
+      .browse-row-count { grid-area: count; text-align: left; }
+      .browse-row-samples { grid-area: samples; height: 1.45em; line-height: 1.45; }
     }
   }
   // A source as a name over its first titles, with its count at the end.
@@ -262,8 +288,7 @@ $support: 0.82;
     .browse-group-title.browse-group-title { padding-top: 0; }
   }
   // A phone: a library is its name and its count; a source keeps its first
-  // titles under its name. The lead keeps its pictures, with the name and the
-  // count beside them.
+  // titles under its name.
   @media (max-width: 600px) {
     @include narrow-shelves;
     .browse-row--source.browse-row--source {
@@ -273,33 +298,48 @@ $support: 0.82;
       .media-result-title { font-size: 1rem; }
       .browse-row-count { align-self: center; }
     }
+    // The sources' page: a larger name; a small source's folders are rows under it, on the name's edge.
+    .browse-groups--sources .browse-row--source.browse-row--source .media-result-title { font-size: 1.25rem; }
+    .browse-source--whole .browse-row--source.browse-row--source {
+      min-height: 44px;
+      .media-result-text { display: flex; align-items: center; }
+      .media-result-title { flex: 1 1 auto; }
+      .browse-row-count { flex: 0 0 auto; }
+    }
+    .browse-source-first { padding-left: calc(26px + var(--mantine-spacing-xs)); padding-bottom: 6px; }
+    .browse-source-first__link { min-height: 44px; font-size: 0.9375rem; }
     .browse-featured > .browse-row.browse-row .media-result-text { display: flex; }
     .browse-group { padding-block: 6px; }
     .browse-group-title.browse-group-title { padding-top: 4px; padding-bottom: 6px; }
   }
 
   // ---- The wide root: the whole library on one screen ----------------------------------
-  // The kinds fill two columns, each a table of its own under its lead (the
-  // lead's pictures with its name and count beside them).
+  // The kinds fill two columns, each a table of its own under its lead (its
+  // name with its count beside it, over its first titles).
   @media (min-width: 1001px) {
     .browse-index--featured { gap: var(--mantine-spacing-lg); }
-    .browse-featured {
-      @include lead-beside-art;
-      .browse-groups { display: block; column-count: 2; column-gap: calc(var(--mantine-spacing-xl) * 2); }
-      .browse-group { grid-template-columns: minmax(0, 1fr); break-inside: avoid; padding-block: var(--mantine-spacing-xs); }
+    .browse-groups--libraries {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: calc(var(--mantine-spacing-xl) * 2);
+      align-items: start;
+      &:has(> .browse-column:only-child) { grid-template-columns: minmax(0, 1fr); }
+      .browse-column { display: block; min-width: 0; }
+      .browse-group { grid-template-columns: minmax(0, 1fr); padding-block: var(--mantine-spacing-xs); }
       .browse-group-title.browse-group-title { padding-top: 2px; padding-bottom: 4px; }
+    }
+    // A source's own page of libraries: one rule under its title, the width of
+    // the page, in place of a rule over each column.
+    .browse-page-head--ruled:has(+ .browse-index--libraries) { padding-bottom: var(--mantine-spacing-sm); border-bottom: 1px solid var(--media-line); }
+    .browse-index--libraries .browse-column > .browse-group:first-child { border-top: 0; }
+    .browse-groups--libraries {
+      @include lead-over-titles;
       .browse-row--library.browse-row--library:not(.browse-row--lead) .media-result-title { flex-basis: 176px; }
-      // The lead's first titles are a third line beside its pictures.
-      .browse-row--lead.browse-row--lead {
-        .media-result-text { grid-template-areas: "art name" "art count" "art samples"; row-gap: 0; &:not(:has(.browse-lead-art)) { grid-template-areas: "name" "count" "samples"; } }
-        .browse-row-samples { grid-area: samples; align-self: start; height: 1.45em; line-height: 1.45; }
-      }
-      .browse-row--lead.browse-row--lead .browse-lead-art { img { width: 56px; height: 84px; } &--square img { height: 56px; } }
     }
   }
 
-  // ---- The other sources: one line that names them, opened on request ----------------
-  .browse-sources--folding { border-top: 1px solid var(--media-line); }
+  // ---- The other sources: one line that names them and leads to their page ----------
+  .browse-sources-link { border-top: 1px solid var(--media-line); }
   .browse-sources-heading { margin: 0; font: inherit; }
   .browse-sources__toggle {
     display: flex;
@@ -323,8 +363,6 @@ $support: 0.82;
     font-size: 0.8125rem;
     opacity: $support;
   }
-  .browse-sources--folding .browse-list--sources { border-top: 0; padding-top: 0; }
-  .browse-sources--folding .browse-empty-shelves { margin-top: var(--mantine-spacing-xs); }
   @media (max-width: 600px) {
     // The tab bar has Home; the root's own trail would be that one word.
     .browse-breadcrumb--root { display: none; }
@@ -333,45 +371,31 @@ $support: 0.82;
     .browse-featured > .browse-row.browse-row { min-height: 44px; margin-bottom: 4px; }
     .browse-featured .browse-group { padding-block: 4px; }
     .browse-featured .browse-row--lead.browse-row--lead .result-row-main { padding-block: 2px; }
-    .browse-featured .browse-lead-art.browse-lead-art { img { width: 56px; height: 84px; } &--square img { height: 56px; } }
     .browse-featured .browse-group-title.browse-group-title { padding-top: 2px; padding-bottom: 4px; }
   }
 
-  // ---- Sources with nothing to show: one line, opened on request ---------------
-  .browse-empty-shelves {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    padding-top: var(--mantine-spacing-xs);
-    border-top: 1px solid var(--media-line);
-  }
-  .browse-empty-shelves__toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 44px;
+  // ---- Sources with nothing in them: one sentence of names, each a link, ends the page ------
+  .browse-group--empty.browse-group--empty {
+    display: block;
     color: var(--media-muted);
-    font-size: 0.875rem;
-    &:hover { color: var(--media-text); }
+    font-size: 0.8125rem;
+    line-height: 1.9;
+    .browse-group-title { display: inline; padding: 0; font-size: inherit; line-height: inherit; &::after { content: ': '; } }
+    @media (max-width: 600px) { line-height: 2.1; }
   }
   .browse-empty-shelves__list {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: var(--mantine-spacing-lg);
+    display: inline;
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-  // A phone: the links line up in two columns.
-  @media (max-width: 600px) {
-    .browse-empty-shelves__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+    li { display: inline; }
+    li:not(:last-child)::after { content: ', '; }
   }
   .browse-empty-shelves__link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    color: var(--media-muted);
-    font-size: 0.875rem;
+    display: inline;
+    color: inherit;
+    font-size: inherit;
+    line-height: inherit;
     &:hover { color: var(--media-text); text-decoration: underline; }
   }
 }

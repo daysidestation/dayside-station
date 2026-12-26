@@ -28,10 +28,11 @@
 // single to play.
 //
 // Index pages (2026-12-26): the root is "Library" — the featured source's
-// libraries as a table per kind (the kind's lead library first, larger, with
-// pictures of its first titles), the other sources as a table under them, and
-// the sources that hold nothing folded into one line. A source whose rows are
-// libraries lists them by kind too. See shelfModel.js.
+// libraries as a table per kind (the kind's lead library first, larger), and
+// one line that leads to the other sources' own page ("Other sources", the
+// path `sources`): a table by what they are for, ending with the names of the
+// ones that hold nothing. A source whose rows are libraries lists them by
+// kind too. See shelfModel.js.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Text, Stack, Title } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -63,9 +64,10 @@ import { prefetchBrowse } from "./prefetchBrowse.js";
 import { ancestorsOf, contentIdFromPath, episodeSubtitle, headerSummary, isEpisodePage, onlyChildIsSelf, pathFor, sectionsFor, soleSeasonOf, unwatchedCount, watchState, watchedSubtitle } from "./browseHeaderModel.js";
 import { useUnwatchedCount, unwatchedLine } from "./unwatchedCounts.js";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
-import { FEATURED_SOURCE, countLabel, featuredUrl, groupLibraries, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleArt, sampleLine, sourceOf } from "./shelfModel.js";
+import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, featuredUrl, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleLine, sourceOf, wholeShelf } from "./shelfModel.js";
 import { useShelfRows, useShelfSummaries } from "./shelfSummaries.js";
-import { LibraryGroups, EmptyShelves, OtherSources } from "./ShelfIndex.jsx";
+import { browseListUrl } from "./browsePath.js";
+import { LibraryGroups, OtherSourcesLink, SourceGroups, OTHER_SOURCES_FOCUS_ID } from "./ShelfIndex.jsx";
 import "./Browse.scss";
 
 // A person page shows this many of each kind before "More (k)".
@@ -100,6 +102,25 @@ export function inLibraryOf(row, page) {
   if (!section || row?.metadata?.librarySectionTitle) return row;
   return { ...row, metadata: { ...(row.metadata ?? {}), librarySectionTitle: section } };
 }
+/**
+ * The featured source's own page ends as the root does: the line that leads
+ * to the other sources, naming those that hold something. It reads the root's
+ * list and the sources' summaries (kept from the root when the person came
+ * from there).
+ */
+function OtherSourcesFoot({ onOpen }) {
+  const root = useShelfRows(browseListUrl('', { take: 50 }));
+  const rest = useMemo(
+    () => orderSources(dedupeSourceRows(root.items ?? [])).filter((row) => sourceOf(row) && sourceOf(row) !== FEATURED_SOURCE),
+    [root.items],
+  );
+  const summaries = useShelfSummaries(rest);
+  if (!rest.length) return null;
+  const names = rest.filter((row) => { const summary = summaries[String(row.id ?? row.itemId)]; return summary && !isEmptyShelf(summary); })
+    .map((row) => sourceRootPresentation(row).title);
+  return <OtherSourcesLink names={names} onOpen={() => onOpen(rest.length)} />;
+}
+
 /** A page worth a header: a container by the shared predicate, or a season/collection. */
 function headerWorthy(item) {
   if (!item) return false;
@@ -153,7 +174,9 @@ export function BrowseView({
   // A show with exactly one season lists that season (one tap fewer).
   const [soleSeason, setSoleSeason] = useState(null);
   const soleSeasonPath = soleSeason?.forPath === path ? soleSeason.path : null;
-  const listPath = soleSeasonPath ?? path;
+  // The other sources' page reads the root's list: it is the root without the featured source.
+  const isSources = splitPath(path).join('/') === OTHER_SOURCES_PATH;
+  const listPath = isSources ? '' : (soleSeasonPath ?? path);
   const listModifiers = useMemo(
     () => (/^\/?[^/]+\/[^/]+/.test(String(listPath)) ? { ...modifiers, expand: true } : modifiers),
     [listPath, modifiers],
@@ -172,11 +195,11 @@ export function BrowseView({
   const isRoot = splitPath(path).length === 0;
   const items = useMemo(() => {
     const rows = dedupeSourceRows(naturalBrowseOrder(rawItems));
-    return isRoot ? orderSources(rows) : rows;
-  }, [rawItems, isRoot]);
+    return isRoot || isSources ? orderSources(rows) : rows;
+  }, [rawItems, isRoot, isSources]);
   // The root lists the featured source's libraries outright.
-  const featuredRow = useMemo(() => (isRoot ? items.find((row) => sourceOf(row) === FEATURED_SOURCE) ?? null : null), [isRoot, items]);
-  const featuredShelf = useShelfRows(featuredRow ? featuredUrl(featuredRow) : null);
+  const featuredRow = useMemo(() => (isRoot || isSources ? items.find((row) => sourceOf(row) === FEATURED_SOURCE) ?? null : null), [isRoot, isSources, items]);
+  const featuredShelf = useShelfRows(featuredRow && isRoot ? featuredUrl(featuredRow) : null);
   const featuredLibraries = featuredRow && isLibraryIndex(featuredShelf.items) ? featuredShelf.items : null;
   const shelfRows = useMemo(() => [...items, ...(featuredLibraries ?? [])], [items, featuredLibraries]);
   const summaries = useShelfSummaries(shelfRows);
@@ -236,6 +259,7 @@ export function BrowseView({
   // source's name ("Movies & TV"); "…" while the title is on its way.
   const segments = splitPath(path);
   const crumbLabel = label ?? pageInfo?.title ?? (segments.length === 0 ? 'Library'
+    : isSources ? 'Other sources'
     : segments.length === 1 ? (sourceLabel(segments[0]) ?? segments[0]) : '…');
 
   // The header item: the page's info once read, else the tapped row it was
@@ -264,6 +288,7 @@ export function BrowseView({
   // address) the content's own parents.
   const trail = breadcrumbs.length > 0
     ? breadcrumbs
+    : isSources ? [{ path: '', label: 'Library' }]
     : ancestorsOf(pageInfo).map((a) => ({ path: pathFor(a.contentId), label: a.title }));
 
   useEffect(() => {
@@ -354,6 +379,30 @@ export function BrowseView({
     }, id);
   };
 
+  // The other sources' page sits under the root, wherever it was opened from.
+  const openOtherSources = (count) => {
+    mediaLog.listMoreExpanded({ surface: 'browse-other-sources', shown: 0, hidden: count });
+    pushFromBrowse('browse', {
+      path: OTHER_SOURCES_PATH,
+      label: 'Other sources',
+      breadcrumbs: [{ path: '', label: 'Library' }],
+    }, OTHER_SOURCES_FOCUS_ID);
+  };
+
+  // One of a source's first rows, opened from the sources' table: the trail goes through the source.
+  const openFirstRow = (source, item) => {
+    const id = item.id ?? item.itemId;
+    if (item.itemType !== 'container') { openDetail(id); return; }
+    const sourceId = source.id ?? source.itemId;
+    pushFromBrowse('browse', {
+      path: String(id).replace(':', '/'),
+      label: item.title ?? id,
+      modifiers,
+      containerItem: { ...item, id },
+      breadcrumbs: [...trail, { path, label: crumbLabel }, { path: pathFor(sourceId), label: sourceRootPresentation(source).title }],
+    }, id);
+  };
+
   const openCrumb = (crumb, index) => {
     mediaLog.browseCrumbOpened({ from: containerId, to: crumb.path, depth: index });
     replace('browse', { ...crumb, breadcrumbs: trail.slice(0, index) });
@@ -372,9 +421,8 @@ export function BrowseView({
   }, [items, total]);
 
   // `tag`: the featured source's own row heads its section, so it is not a list item.
-  // `lead`: the library that leads its kind: a larger name, and pictures of its
-  // first titles (`square` for an audio library) before their names.
-  const renderRow = (row, { tag: Tag = 'li', summary: summaryOverride, lead = false, square = false } = {}) => {
+  // `lead`: the library that leads its kind: a larger name.
+  const renderRow = (row, { tag: Tag = 'li', summary: summaryOverride, lead = false } = {}) => {
             const id = row.id ?? row.itemId;
             if (!id) return null;
             // An index row: what the shelf holds in place of its kind, a count
@@ -384,7 +432,6 @@ export function BrowseView({
             const summary = shelf ? (summaryOverride ?? summaries[String(id)] ?? null) : null;
             const held = shelf ? countLabel(row, summary) : null;
             const samples = shelf ? sampleLine(summary) : null;
-            const art = lead ? sampleArt(summary) : [];
             const count = held && <span className="browse-row-count" data-testid={`browse-row-count-${id}`}>{held}</span>;
             // Where the tap was, and the container page it was on, for the
             // play's context (media tech doc, "The item channel").
@@ -401,18 +448,13 @@ export function BrowseView({
                   item={{ ...row, id }}
                   title={sourceRootPresentation(row).title}
                   subtitle={(isSourceRow ? null : rowExtrasFor({ ...row, id }).playingOn?.onLine)
-                    // A shelf: its count, then (the lead library) pictures of its first titles, then their names.
+                    // A shelf: its count, then its first titles.
                     ?? (shelf && (count || samples) ? (
                       <>
                         {count}
-                        {art.length > 0 && (
-                          <span className={`browse-lead-art${square ? ' browse-lead-art--square' : ''}`} aria-hidden="true">
-                            {art.map((src) => <img key={src} src={src} alt="" loading="lazy" />)}
-                          </span>
-                        )}
                         {samples && (
-                          // In the root's narrower columns the line holds whole titles only (Browse.scss).
-                          isRoot ? (
+                          // A library's line holds whole titles only (Browse.scss).
+                          library ? (
                             <span className="browse-row-samples browse-row-samples--whole" title={samples}>
                               {summary.samples.map((name, at) => <span key={at}>{at ? `, ${name}` : name}</span>)}
                             </span>
@@ -487,9 +529,12 @@ export function BrowseView({
       </nav>
 
       {!isContainerView && segments.length < 2 && (
-        <div className="browse-page-head">
+        <div className={`browse-page-head${!isRoot && !isSources ? ' browse-page-head--ruled' : ''}`}>
           <Title order={1} className="browse-page-title" data-testid="browse-page-title">{isRoot ? 'Library' : crumbLabel}</Title>
-          {!isRoot && !loading && !error && total > 0 && (
+          {isSources && !loading && !error && items.length > (featuredRow ? 1 : 0) && (
+            <Text component="span" className="browse-page-count">{`${items.length - (featuredRow ? 1 : 0)} sources`}</Text>
+          )}
+          {!isRoot && !isSources && !loading && !error && total > 0 && (
             <Text component="span" className="browse-page-count">{countLabel({ id: `${segments[0]}:` }, { total, folders: items.every((row) => row.itemType === 'container') })}</Text>
           )}
         </div>
@@ -533,59 +578,50 @@ export function BrowseView({
             </ul>
           </section>
         ))
-        : isRoot ? (() => {
+        : isRoot || isSources ? (() => {
           // The featured source's row keeps its place whatever its page turns
           // out to hold: its libraries by kind, or (not libraries) nothing under it.
           const featured = !!featuredRow;
           const rest = items.filter((row) => !(featured && row === featuredRow));
           const empty = rest.filter((row) => isEmptyShelf(summaries[String(row.id ?? row.itemId)]));
           const held = rest.filter((row) => !empty.includes(row));
-          const folded = (
-            <EmptyShelves rows={empty} titleOf={(row) => sourceRootPresentation(row).title} openFor={focusedId}
-              onToggle={(open, count) => { if (open) mediaLog.listMoreExpanded({ surface: 'browse-empty-sources', shown: 0, hidden: count }); }}
+          // The other sources as a table: their own page, or the root of a household with no featured source.
+          const sources = rest.length > 0 && (
+            <SourceGroups groups={groupSources(held)} empty={empty} renderRow={renderRow}
+              firstRowsOf={(row) => wholeShelf(summaries[String(row.id ?? row.itemId)])}
+              onOpenFirst={openFirstRow}
+              titleOf={(row) => sourceRootPresentation(row).title}
               onOpen={(row) => openContainer(row, row.id ?? row.itemId)} />
           );
+          if (isSources) return sources || (items.length > 0 ? <StateMessage state="empty" data-testid="browse-empty" className="browse-empty" title="No other sources" /> : null);
           return (
-            <>
-              <div className={`browse-index${featured ? ' browse-index--featured' : ''}`}>
-                {featured && (
-                  <section className="browse-featured" aria-label={sourceRootPresentation(featuredRow).title} data-testid="browse-featured">
-                    {renderRow(featuredRow, {
-                      tag: 'div',
-                      summary: featuredLibraries ? { total: featuredShelf.total, folders: true, samples: [] } : undefined,
-                    })}
-                    {featuredLibraries && <LibraryGroups groups={groupLibraries(featuredLibraries)} renderRow={renderRow} />}
-                    {!featuredLibraries && !featuredShelf.settled && (
-                      <Stack gap="xs">{[0, 1, 2].map((i) => <Skeleton key={i} height={44} radius="sm" />)}</Stack>
-                    )}
-                  </section>
-                )}
-                {/* With a featured source the others wait behind one line that names them; the ones with nothing to show end that section. */}
-                {featured && held.length > 0 && (
-                  <OtherSources ids={rest.map((row) => row.id ?? row.itemId)} openFor={focusedId}
-                    names={held.filter((row) => summaries[String(row.id ?? row.itemId)]).map((row) => sourceRootPresentation(row).title)}
-                    onToggle={(open, count) => { if (open) mediaLog.listMoreExpanded({ surface: 'browse-other-sources', shown: 0, hidden: count }); }}>
-                    <ul className="browse-list browse-list--sources">
-                      {held.map((row) => renderRow(row))}
-                    </ul>
-                    {folded}
-                  </OtherSources>
-                )}
-                {!featured && held.length > 0 && (
-                  <section className="browse-sources" aria-label="Sources">
-                    <ul className="browse-list browse-list--sources">
-                      {held.map((row) => renderRow(row))}
-                    </ul>
-                  </section>
-                )}
-                {/* Nothing but empty sources (or no featured one): their line stands alone. */}
-                {!(featured && held.length > 0) && folded}
-              </div>
-            </>
+            <div className={`browse-index${featured ? ' browse-index--featured' : ''}`}>
+              {featured && (
+                <section className="browse-featured" aria-label={sourceRootPresentation(featuredRow).title} data-testid="browse-featured">
+                  {renderRow(featuredRow, {
+                    tag: 'div',
+                    summary: featuredLibraries ? { total: featuredShelf.total, folders: true, samples: [] } : undefined,
+                  })}
+                  {featuredLibraries && <LibraryGroups groups={groupLibraries(featuredLibraries)} renderRow={renderRow} />}
+                  {!featuredLibraries && !featuredShelf.settled && (
+                    <Stack gap="xs">{[0, 1, 2].map((i) => <Skeleton key={i} height={44} radius="sm" />)}</Stack>
+                  )}
+                </section>
+              )}
+              {/* With a featured source the others have a page of their own, behind one line that names them. */}
+              {featured && rest.length > 0 && (
+                <OtherSourcesLink onOpen={() => openOtherSources(rest.length)}
+                  names={held.filter((row) => summaries[String(row.id ?? row.itemId)]).map((row) => sourceRootPresentation(row).title)} />
+              )}
+              {!featured && sources}
+            </div>
           );
         })()
         : isLibraryIndex(items) ? (
-          <LibraryGroups groups={groupLibraries(items)} renderRow={renderRow} />
+          <div className="browse-index browse-index--featured browse-index--libraries">
+            <LibraryGroups groups={groupLibraries(items)} renderRow={renderRow} />
+            {segments.length === 1 && segments[0] === FEATURED_SOURCE && <OtherSourcesFoot onOpen={openOtherSources} />}
+          </div>
         )
         : (
           <ul className="browse-list">

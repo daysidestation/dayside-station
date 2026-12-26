@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  countLabel, featuredUrl, groupLibraries, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleArt, sampleLine, sourceOf, summaryOf, summaryUrl,
+  countLabel, featuredUrl, groupColumns, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleLine, sourceOf, summaryOf, summaryUrl, wholeShelf,
 } from './shelfModel.js';
 
 const library = (id, title, type) => ({ id: `plex:library/sections/${id}/all`, title, type, itemType: 'container', sourceType: 'librarySection' });
@@ -39,13 +39,32 @@ describe('Browse index model', () => {
     expect(films.items.map((row) => row.title)).toEqual(['Documentaries', 'Stage']);
     expect(audio.lead.title).toBe('Music');
     expect(audio.items.map((row) => row.title)).toEqual(['Music', 'Audiobooks']);
-    expect(audio.square).toBe(true);
   });
 
-  it('pictures the first titles of a shelf, three at most, skipping a title without one', () => {
-    const items = [{ thumbnail: '/a' }, { title: 'No picture' }, { thumbnail: '/b' }, { thumbnail: '/c' }, { thumbnail: '/d' }];
-    expect(sampleArt({ items })).toEqual(['/a', '/b', '/c']);
-    expect(sampleArt(null)).toEqual([]);
+  it('deals groups into two columns of about equal rows, in order; one group is one column', () => {
+    const group = (key, n) => ({ key, items: Array.from({ length: n }, (_, i) => i) });
+    const keys = (columns) => columns.map((column) => column.map((g) => g.key));
+    expect(keys(groupColumns([group('films', 5), group('series', 7), group('audio', 10)]))).toEqual([['films', 'series'], ['audio']]);
+    expect(keys(groupColumns([group('films', 12), group('series', 2), group('audio', 2)]))).toEqual([['films'], ['series', 'audio']]);
+    expect(keys(groupColumns([group('films', 5)]))).toEqual([['films']]);
+    expect(groupColumns([])).toEqual([]);
+  });
+
+  it('groups the other sources by what they are for, in the order they came; an unknown one goes under More', () => {
+    const rows = ['plex-live:', 'abs:', 'readalong:', 'art:', 'app:', 'newsource:'].map((id) => ({ id }));
+    expect(groupSources(rows).map((group) => [group.label, group.items.map((row) => row.id)])).toEqual([
+      ['Watch and listen', ['plex-live:', 'abs:']], ['Sing and read', ['readalong:']], ['Pictures', ['art:']], ['Games and apps', ['app:']], ['More', ['newsource:']],
+    ]);
+    expect(groupSources([])).toEqual([]);
+  });
+
+  it('lists a shelf whole only when its first page is all of it and every row has a name', () => {
+    const folders = [{ id: 'singalong:hymn', title: 'Hymns' }, { id: 'singalong:primary', title: 'primary songs' }];
+    expect(wholeShelf(summaryOf({ items: folders, total: 2 })).map(({ item, name }) => [item.id, name])).toEqual([['singalong:hymn', 'Hymns'], ['singalong:primary', 'Primary songs']]);
+    expect(wholeShelf(summaryOf({ items: folders, total: 704 }))).toEqual([]);
+    expect(wholeShelf(summaryOf({ items: [{ id: 'art:1', title: 'YK1028825' }], total: 1 }))).toEqual([]);
+    expect(wholeShelf(summaryOf({ items: [], total: 0 }))).toEqual([]);
+    expect(wholeShelf(null)).toEqual([]);
   });
 
   it('reads a shelf with one small request, and the featured source with its own first page', () => {
