@@ -30,6 +30,12 @@ export function callerOf({ caller, device = null, memberId = null, app = null },
 
 const quietly = read => { try { return read(); } catch { return null; } };
 
+// Both log writers and readers use this vocabulary. No free text from a request.
+const uncheckedReasons = new Set(['route_check', 'connection_check', 'missed_start']);
+export const uncheckedReason = value => uncheckedReasons.has(value) ? value : 'unknown';
+const isLiveReason = reason => reason === 'connection_check' || reason === 'missed_start';
+export const uncheckedHttpRoute = (route, reason) => !isLiveReason(reason) && httpApi(route) ? route : null;
+
 export const API_LIST_LIMIT = 100;
 export const SUMMARY_DETAIL_LIMIT = 16_384;
 
@@ -44,6 +50,8 @@ export function httpApi(route, id) {
 export class AccessWarnings {
   #rows = new Map();
   #unchecked = new Map();
+  // At most two entries. HTTP traffic must never crowd missed starts out of the report.
+  #liveUnchecked = new Map();
   #alreadyRefused = new Map();
   #failed = new Map();
   #totals = { checked: 0, wouldRefuse: 0, unchecked: 0, failed: 0, alreadyRefused: 0 };
@@ -95,18 +103,22 @@ export class AccessWarnings {
     return '[' + rows.join(',') + ']';
   }
 
-  #uncheckedRoute(route) {
-    const key = typeof route === 'string' ? route : null;
-    const known = this.#unchecked.get(key);
+  #uncheckedRoute(outcome) {
+    const reason = uncheckedReason(outcome.reason);
+    const live = isLiveReason(reason);
+    const route = uncheckedHttpRoute(outcome.route, reason);
+    const rows = live ? this.#liveUnchecked : this.#unchecked;
+    const key = JSON.stringify([route, reason]);
+    const known = rows.get(key);
     if (known) known.count += 1;
-    else if (this.#unchecked.size < this.uncheckedLimit) this.#unchecked.set(key, { count: 1, reported: 0 });
+    else if (live || rows.size < this.uncheckedLimit) rows.set(key, { route, reason, count: 1, reported: 0 });
   }
 
   record(outcome) {
     this.#totals.checked += 1;
     if (outcome.effect === 'unchecked') {
       this.#totals.unchecked += 1;
-      this.#uncheckedRoute(outcome.route);
+      this.#uncheckedRoute(outcome);
     }
     if (outcome.effect === 'failed') {
       this.#totals.failed += 1;
@@ -152,9 +164,10 @@ export class AccessWarnings {
       row.reported = row.count;
     }
     // The routes the judge could not speak for, by name: a count alone says nothing to try.
-    for (const [route, row] of this.#unchecked) {
+    for (const row of [...this.#unchecked.values(), ...this.#liveUnchecked.values()]) {
       if (row.count === row.reported) continue;
-      this.logger?.info?.('iam.warning.unchecked', { route, operationId: this.#operationId(route), count: row.count - row.reported, total: row.count });
+      this.logger?.info?.('iam.warning.unchecked', { route: row.route, operationId: row.route ? this.#operationId(row.route) : null, reason: row.reason,
+        count: row.count - row.reported, total: row.count });
       row.reported = row.count;
     }
     const since = Object.fromEntries(Object.entries(this.#totals).map(([name, total]) => [name, total - this.#reported[name]]));

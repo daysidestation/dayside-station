@@ -223,6 +223,15 @@ it('knows which routes the device contract leaves uncovered until its review is 
   expect(uncovered('POST /api/v1/sample/:deviceId/taps')).toBe(false);
 });
 
+it('reports the embedded route check without trying to repeat a station challenge', async () => {
+  const authorize = vi.fn();
+  const rule = { action: 'device.write', deviceBinding: 'embedded', policy: { callerKinds: ['device'] } };
+  const judge = judgeOf({ rule, authorize });
+  const route = 'POST /api/v1/device/station/challenge';
+  expect(await judge(asked(route, {}))).toMatchObject({ effect: 'unchecked', route, reason: 'route_check' });
+  expect(authorize).not.toHaveBeenCalled();
+});
+
 it('lets a phone into its inbox with the key it was enrolled with, and not with an older token', async () => {
   const rule = { action: 'device.inbox.write', deviceBinding: 'phone', policy: { callerKinds: ['device'] } };
   // The enforcing check: a phone is whoever its verified key says it is.

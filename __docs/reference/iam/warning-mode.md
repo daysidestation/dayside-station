@@ -74,7 +74,7 @@ keys of background services are not touched.
 | `iam.warning.started` | Judging began. Gives the number of routes and members. |
 | `iam.warning.would_refuse` | The first of a kind. Kinds differ by route, operation, permission, reason, caller, roles, device and app. |
 | `iam.warning.repeated` | Every ten minutes, how often a known kind came back. |
-| `iam.warning.unchecked` | Every ten minutes, each route the judge could not speak for, by name, and how often it was asked for. |
+| `iam.warning.unchecked` | Every ten minutes, counts by route and reason for requests and live messages without a separate Warn decision. |
 | `iam.warning.summary` | Every ten minutes, counts since the preceding summary, including intervals without refusals. Each available HTTP breakdown travels with its count. |
 | `iam.warning.kinds_capped` | Once, when 2,000 kinds are listed. Later kinds are counted in the summary and not listed. |
 | `iam.warning.judge_failed` | A request could not be judged. It was still answered normally. |
@@ -150,12 +150,26 @@ A caller that varies them makes new kinds, which is why the list stops at 2,000.
 |---|---|
 | `checked` | Requests and live messages the judge looked at |
 | `wouldRefuse` | Those it would refuse |
-| `unchecked` | Those on a route whose handler checks a proof of its own |
+| `unchecked` | Requests and live messages observed without a separate Warn decision. These are included in `checked`. |
 | `failed` | Those the judge broke on |
 | `alreadyRefused` | Requests a route answered 400 or above today. They were not judged and are not in `checked`. A request stopped before it reached any route, such as one the sign-in in front of Admin and Finance turned away, is not seen and not counted. |
 | `kinds`, `listIsFull` | How many kinds are listed, and whether the list is full |
 | `live` | The live switch, `on` or `off`. With `off`, live connections stay open to the home network under enforcement and outside the rules. |
 | `policyRevision` | The revision judged by |
+
+The `iam.warning.unchecked` event counts each route and reason separately.
+`count` is the change since the last summary. `total` is cumulative for that pair.
+Use the summary for the full count, since the route list is bounded. The two
+live reasons each have a reserved counter even when the route list fills.
+No caller, topic, connection ID or message content is stored in these counts.
+
+| Reason | Meaning |
+|---|---|
+| `route_check` | The route checks its own proof, such as a station challenge or session. |
+| `connection_check` | The live bus checks the connection or call itself. |
+| `missed_start` | Warn did not see the connection open. Review these separately to detect gaps in observation. Each affected subscription or send adds one to the count. |
+| `unknown` | Warn could not identify a check. For example, it could not resolve the session scope or read the list of assignable roles. |
+| `null` in the report | The old log line recorded no reason. |
 
 `screenArea` names the [shared screen area](shared-screens.md) that would allow the
 request once the screen is enrolled. `any` means every enrolled screen has it. No
@@ -176,13 +190,13 @@ node tools/cli/iam-rollout.mjs report --log-store http://HOST:9428
 
 It reads the warning events back from the log store and prints every kind of would-be
 refusal under its caller, with its count, route, reason, permission, operation, and when it
-was first and last seen. Then the same counted by route. Then "Not judged":
+was first and last seen. It then groups them by route. The "Not judged" section includes the following figures.
 
-- how many requests were judged, in how many summaries, and any stretch of more than 25
-  minutes with no summary, when nobody was looking;
+- how many requests and live messages Warn observed, how many summaries it wrote, and
+  any stretch of more than 25 minutes with no summary.
 - `unchecked`, `alreadyRefused` and `failed`, summed over the period, and the live switch
-  from the latest summary;
-- each unchecked route by name (live connections and messages are one unnamed row);
+  from the latest summary.
+- counts by route and reason, including unnamed rows for live messages.
 - what warning mode never looks at, as listed under [What it does not cover](#what-it-does-not-cover).
 
 Only events the server itself logged are read: a page or a device can log an event of any

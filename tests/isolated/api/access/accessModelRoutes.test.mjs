@@ -200,7 +200,8 @@ describe('the access model routes', () => {
       line('iam.warning.repeated', '2030-01-01T10:10:00Z', { ...refused, operationId: 'thing.list', policyRevision: 2, count: 4, total: 5 }),
       // From before warnings said for whom: the older caller label, and no operation id.
       line('iam.warning.would_refuse', '2030-01-01T11:00:00Z', { route: 'GET /api/v1/thing', reason: 'not_open_to_this_screen', caller: 'screen', device: 'screen-a', count: 1 }),
-      line('iam.warning.unchecked', '2030-01-01T11:10:00Z', { route: 'POST /api/v1/thing/pair', count: 3, total: 3 }),
+      line('iam.warning.unchecked', '2030-01-01T11:10:00Z', { route: 'POST /api/v1/thing/pair', reason: 'route_check', count: 2, total: 2 }),
+      line('iam.warning.unchecked', '2030-01-01T11:10:00Z', { count: 1, total: 1, reason: 'missed_start' }),
       line('iam.warning.summary', '2030-01-01T11:10:00Z', { checked: 40, wouldRefuse: 6, unchecked: 3, failed: 0, alreadyRefused: 7, live: 'on', policyRevision: 2,
         alreadyRefusedRoutes: JSON.stringify([{ id: 'thing.list', method: 'GET', path: '/api/v1/thing', count: 5 }]) }),
     ].join('\n') : '') });
@@ -216,7 +217,15 @@ describe('the access model routes', () => {
       notJudged: { checked: 40, unchecked: 3, alreadyRefused: 7, failed: 0, live: 'on', complete: true,
         alreadyRefusedRoutes: [{ id: 'thing.list', method: 'GET', path: '/api/v1/thing', count: 5 }], alreadyRefusedUnlisted: 2,
         failedRoutes: [], failedUnlisted: 0,
-        uncheckedRoutes: [{ route: 'POST /api/v1/thing/pair', operationId: null, count: 3 }] } });
+        uncheckedRoutes: [{ route: 'POST /api/v1/thing/pair', operationId: null, reason: 'route_check', count: 2 },
+          { route: null, operationId: null, reason: 'missed_start', count: 1 }] } });
+    const detail = structuredClone(all);
+    for (const reason of ['route_check', 'connection_check', 'missed_start', 'unknown', null]) {
+      detail.notJudged.uncheckedRoutes[0].reason = reason;
+      expect(validReport(detail)).toBe(true);
+    }
+    detail.notJudged.uncheckedRoutes[0].reason = 'anything-else';
+    expect(validReport(detail)).toBe(false);
     expect(all.kinds[0]).toEqual({ count: 5, callerKind: 'person', callerId: 'adult-b', roles: 'member', route: 'GET /api/v1/thing', operationId: 'thing.list',
       permission: 'thing.read', reason: 'not_permitted', screenArea: null, needs: null, apps: [], claimedDevices: [], policyRevision: 2,
       classification: 'real_refusal', nextStep: expect.stringMatching(/review/i),
