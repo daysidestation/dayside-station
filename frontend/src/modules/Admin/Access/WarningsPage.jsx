@@ -60,28 +60,30 @@ export function NotCovered({ model, refusals = null, since = '24h' }) {
   const listOf = (rows, count) => (count > 0 && Array.isArray(rows) && rows.length ? rows : null);
   const noRuleRows = listOf(unchecked?.withoutRuleRoutes, unchecked?.withoutRule);
   const undeclaredRows = listOf(unchecked?.undeclaredRoutes, unchecked?.undeclared);
-  const undeclared = unchecked?.undeclared === 0 ? WARN.undeclaredNone : unchecked?.undeclared == null ? WARN.gap.undeclared : null;
+  const undeclared = unchecked?.undeclared === 0 ? WARN.undeclaredNone : unchecked?.undeclared == null ? WARN.gap.undeclaredUnknown(reasonText(unchecked?.reasons?.undeclared)) : null;
+  const opens = (id, count) => <Opens id={id} count={count} open={open} onToggle={setOpen} />;
   return <Section title={WORD.notCovered} id="not-covered" job={WARN.job}>
     <div className="access__split">
       <div>
         <h3>{WARN.inCode}</h3>
         <Figures rows={[
           [WARN.selfChecked, selfChecked],
-          noRuleRows ? [WARN.noRule, <Opens id="no-rule" count={unchecked.withoutRule} open={open} onToggle={setOpen} />] : null,
-          undeclaredRows || (unchecked?.undeclared > 0) ? [WARN.undeclared, undeclaredRows ? <Opens id="undeclared" count={unchecked.undeclared} open={open} onToggle={setOpen} />
-            : <b className="access__figure">{unchecked.undeclared.toLocaleString()}</b>] : null,
-          invalid ? [WARN.contractApis, broken ?? <b className="access__figure">{invalid.toLocaleString()}</b>] : null,
+          noRuleRows && [WARN.noRule, opens('no-rule', unchecked.withoutRule)],
+          undeclaredRows && [WARN.undeclared, opens('undeclared', unchecked.undeclared)],
+          broken ? [WARN.contractApis, broken] : null,
         ]} />
         <ul className="access-gaps">
           {!noRuleRows && <li>{noRule}</li>}
           {!invalid && <li>{WARN.gap.contractsFine}</li>}
+          {Boolean(invalid) && !broken && <li>{WARN.gap.contractErrors(invalid)}</li>}
+          {!undeclaredRows && unchecked?.undeclared > 0 && <li>{WARN.gap.undeclaredCount(unchecked.undeclared)}</li>}
           {undeclared && <li>{undeclared}</li>}
           <li>{WARN.liveLine((LIVE[model.liveState] ?? String(model.liveState ?? '')).replace(/^./, letter => letter.toLowerCase()))}</li>
         </ul>
         {listed && <p className="access__job access-selfcheck__means">{WARN.selfCheckedMeans}</p>}
         {listed && <SelfChecked />}
-        {open === 'no-rule' && <ApiList id="no-rule" label={WARN.noRule} rows={noRuleRows} more={unchecked.withoutRule - noRuleRows.length} />}
-        {open === 'undeclared' && <ApiList id="undeclared" label={WARN.undeclared} rows={undeclaredRows} more={unchecked.undeclared - undeclaredRows.length} />}
+        {open === 'no-rule' && noRuleRows && <ApiList id="no-rule" label={WARN.noRule} rows={noRuleRows} more={unchecked.withoutRule - noRuleRows.length} />}
+        {open === 'undeclared' && undeclaredRows && <ApiList id="undeclared" label={WARN.undeclared} rows={undeclaredRows} more={unchecked.undeclared - undeclaredRows.length} />}
       </div>
       <PeriodNotJudged resource={refusals} since={since} />
     </div>

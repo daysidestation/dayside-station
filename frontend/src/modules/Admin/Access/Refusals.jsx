@@ -286,7 +286,9 @@ export function WarningFilters({ filter }) {
 export function RefusalsOverview({ model, resource, since, onSince, filter = null }) {
   const report = resource.data;
   const filtered = Boolean(filter && (filter.who || filter.api || filter.kind));
-  const matching = filtered && report?.kinds ? report.kinds.filter(row => !filter.kind || row.classification === filter.kind) : [];
+  const matching = filtered && report?.kinds ? report.kinds.filter(row => (!filter.kind || row.classification === filter.kind)
+    // Somebody with no id: the server narrows to the kind only, so the ones that do have an id are left out here.
+    && (!filter.who?.endsWith(':') || row.callerId == null)) : [];
   const blocked = standing({ resource, mode: model?.mode });
   const notJudged = report?.notJudged;
   const nothingJudged = notJudged && (!notJudged.summaries || !notJudged.checked);
@@ -357,6 +359,8 @@ export function ApiList({ id, label, rows, more = 0, unlisted = 0 }) {
 
 export function PeriodNotJudged({ resource, since }) {
   const [open, setOpen] = useState(null);
+  // Another period is another list: what was open closes.
+  useEffect(() => { setOpen(null); }, [since]);
   const report = resource?.data;
   if (!report) return null;
   if (report.available === false) {
@@ -381,9 +385,9 @@ export function PeriodNotJudged({ resource, since }) {
       [REFUSAL.onNotCovered, notJudged.uncheckedRoutes?.length
         ? <a className="access__figure-link" href="#not-covered-requests"><Figure count={notJudged.unchecked} one={REFUSAL.request} /></a> : <Figure count={notJudged.unchecked} one={REFUSAL.request} />],
     ].filter(Boolean)} />}
-    {open === 'already-refused' && <><p className="access__job">{WARN.alreadyRefusedMeans}</p>
+    {open === 'already-refused' && refusedRows && <><p className="access__job">{WARN.alreadyRefusedMeans}</p>
       <ApiList id="already-refused" label={WARN.alreadyRefused} rows={refusedRows} unlisted={notJudged.alreadyRefusedUnlisted ?? 0} /></>}
-    {open === 'warnings-broke' && <ApiList id="warnings-broke" label={WARN.failed} rows={failedRows} unlisted={notJudged.failedUnlisted ?? 0} />}
+    {open === 'warnings-broke' && failedRows && <ApiList id="warnings-broke" label={WARN.failed} rows={failedRows} unlisted={notJudged.failedUnlisted ?? 0} />}
     {/* Totals the log keeps without saying which APIs: each a sentence, so no figure stands with nothing behind it. */}
     <ul className="access-gaps">
       {!judged && <li>{REFUSAL.noSummaryLogged}</li>}

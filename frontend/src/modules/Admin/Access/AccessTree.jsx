@@ -98,7 +98,11 @@ export function TreeRows({ nodes, depth = 0, under = '', rows }) {
       <div className={`access-tree__row${node.group ? ' access-tree__row--group' : ''}${current === node.key ? ' access-tree__row--current' : ''}`} style={indent}>
         {lead?.(node)}
         <UnstyledButton className="access-tree__name" aria-expanded={open} aria-label={nameOf?.(node, open)} aria-current={current === node.key ? 'true' : undefined} onClick={press}
-          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); press(); } }}>
+          onKeyDown={event => {
+            if (event.key === 'Enter') { event.preventDefault(); press(); }
+            // The arrows open and close a branch where it stands. They never go to its page: that is Enter's.
+            if ((event.key === 'ArrowRight' && !open) || (event.key === 'ArrowLeft' && open)) { event.preventDefault(); event.stopPropagation(); toggle(node.key); }
+          }}>
           <IconChevronRight className="access-tree__chevron" size={14} stroke={2} aria-hidden="true" />
           <span className={node.group ? 'access-tree__group-name' : 'access-tree__branch-name'}>{node.label}</span>
           {node.group && !open && node.names?.length > 0 && <span className="access-tree__names">{node.names.join(', ')}</span>}

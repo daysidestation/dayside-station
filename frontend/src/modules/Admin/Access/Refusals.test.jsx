@@ -344,7 +344,7 @@ it('opens the list behind every figure under Not covered that has one, and names
   // What is counted without a list is a sentence that says so, never a bare figure.
   const said = [...screen.getByRole('region', { name: 'Not covered' }).querySelectorAll('.access-gaps li')].map(row => row.textContent);
   expect(said.some(line => /have no reviewed rule\. The server counts them when it starts and keeps no list of them\.$/.test(line))).toBe(true);
-  expect(said.some(line => /^APIs missing from the contracts are found by the contract check/.test(line))).toBe(true);
+  expect(said.some(line => /^How many APIs are missing from the contracts is not known: the server could not survey every route\.$/.test(line))).toBe(true);
   expect(said.some(line => /already refused by a route .* The log keeps the total, not which APIs\.$/.test(line))).toBe(true);
   expect(said.some(line => /^Warnings broke on 2 requests, which were not checked\./.test(line))).toBe(true);
   expect(said.some(line => /^Read from 143 summaries of the warning log\./.test(line))).toBe(true);
@@ -419,3 +419,32 @@ it('opens the APIs behind the other Not covered counts when the server lists the
   await click(figureOf('Warnings broke on'));
   expect(within(part.getByRole('list', { name: 'Warnings broke on' })).queryByRole('link')).toBeNull();
 });
+
+it.each([['already-refused', 'alreadyRefused'], ['warnings-broke', 'failed']])(
+  'closes the %s list when the shorter period has no rows', async (id, field) => {
+    const report = (since, count) => refusalsFixture({ since, notJudged: {
+      [field]: count, [field + 'Routes']: count ? [{ id: 'status.ping', method: 'GET', path: '/api/v1/ping', count }] : [],
+    } });
+    const { container } = open(<WarningsPage />, '/admin/access/warnings?since=3d', '/admin/access/warnings', {
+      ['=' + REFUSALS + '?since=3d&limit=500']: report('3d', 3),
+      [REFUSALS]: report('24h', 0),
+    });
+    await click(container.querySelector('button[aria-controls="' + id + '"]'));
+    expect(container.querySelector('#' + id + ' li')).toBeTruthy();
+    await click(within(block()).getByRole('radio', { name: '24 hours' }));
+    expect(asked().at(-1)).toBe(REFUSALS + '?since=24h&limit=500');
+    expect(container.querySelector('#' + id)).toBeNull();
+  });
+
+it.each([['no-rule', 'withoutRule'], ['undeclared', 'undeclared']])(
+  'closes the %s list when a refreshed model has no rows', async (id, field) => {
+    const snapshot = count => ({ ...fixtureModel, unchecked: { ...fixtureModel.unchecked,
+      [field]: count, [field + 'Routes']: count ? [{ id: null, method: 'GET', path: '/api/v1/example' }] : [],
+    } });
+    const { container, rerender } = home({ [MODEL]: snapshot(1) });
+    await click(container.querySelector('button[aria-controls="' + id + '"]'));
+    expect(container.querySelector('#' + id + ' li')).toBeTruthy();
+    resource.mockImplementation(fixtureResource({ [MODEL]: snapshot(0) }));
+    rerender(inAdmin(<WarningsPage />, { at: '/admin/access/warnings', path: '/admin/access/warnings' }));
+    expect(container.querySelector('#' + id)).toBeNull();
+  });

@@ -1,3 +1,4 @@
+import { useWide } from './accessShell.js';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { LoadingState } from '@/lib/ui';
@@ -14,12 +15,14 @@ const Part = ({ title, count, job, children }) => <section className="access-sys
   {count ? children : <p className="access__none">{COMMON.none}</p>}
 </section>;
 
-const FEW_JOBS = 90;
+const FEW_JOBS = 12;
 /** The jobs by name. A long list is one line until somebody wants it: the names are looked up, not read through. */
 function JobNames({ jobs }) {
+  // A wide window has the room to show every name in columns. A narrow one would be sixty lines to scroll past.
+  const wide = useWide();
   const names = <ul className="access-system__names">{jobs.map(row => <li key={row.id}>
     <Link className="access__id" to={linkTo({ kind: 'operation', id: row.id })}>{row.name ?? row.id}</Link></li>)}</ul>;
-  if (jobs.length <= FEW_JOBS) return names;
+  if (wide || jobs.length <= FEW_JOBS) return names;
   return <details className="access-system__all"><summary>{SYSTEM.showJobs(jobs.length)}</summary>{names}</details>;
 }
 
