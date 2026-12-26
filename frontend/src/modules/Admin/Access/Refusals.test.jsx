@@ -109,9 +109,9 @@ it('says what was judged when nothing would be refused, so quiet is not read as 
   home({ [REFUSALS]: refusalsFixture({ kinds: [] }) });
   expect(within(block()).getByText('Nothing would have been refused in the last 24 hours.')).toBeTruthy();
   expect(block().querySelector('.access__refusals-judged').textContent)
-    .toMatch(/^58,220 requests and live messages were checked across the house, between .+ Some more reached APIs that are not covered, so a quiet list does not vouch for them\. These figures are low\. Not covered says why\.$/);
+    .toMatch(/^58,220 requests and live messages were checked across the house, between .+ Some of them had no separate decision from Warn, so a quiet list does not vouch for those\. These figures are low\. Not covered says why\.$/);
   const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
-  expect(notChecked.getByText('On APIs that are not covered').nextSibling.textContent).toBe('312 requests');
+  expect(notChecked.getByText('No separate Warn decision').nextSibling.textContent).toBe('312 requests');
   expect(notChecked.getByText('GET /api/v1/hardware/sessions').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'hardware.sessions.get' }));
   expect(notChecked.getByText(/^Warnings never look at: scheduled jobs, command-line tools/)).toBeTruthy();
   cleanup();
@@ -339,7 +339,8 @@ it('opens the list behind every figure under Not covered that has one, and names
   expect(opens).toEqual({
     'APIs that check for themselves': 'self-checked',
     'APIs with a contract error': '#contract-errors',
-    'On APIs that are not covered': '#not-covered-requests',
+    'No separate Warn decision': '#not-covered-requests',
+    'Of these, no opening connection on record': '#not-covered-requests',
   });
   // What is counted without a list is a sentence that says so, never a bare figure.
   const said = [...screen.getByRole('region', { name: 'Not covered' }).querySelectorAll('.access-gaps li')].map(row => row.textContent);
@@ -548,4 +549,24 @@ it('says no label and value twice on Warnings, and nothing about the mode', () =
   expect(pairs.filter((pair, index) => pairs.indexOf(pair) !== index)).toEqual([]);
   expect(container.querySelector('.access-mode__means')).toBeNull();
   expect(container.textContent).not.toMatch(/answered by the old checks|logged as a warning\./);
+});
+
+it('says why Warn made no decision of its own, a row for each route and reason, and counts apart those with no opening connection on record', () => {
+  const live = { route: null, operationId: null }, one = { route: 'GET /api/v1/hardware/sessions', operationId: 'hardware.sessions.get' };
+  home({ [REFUSALS]: refusalsFixture({ limit: 500, notJudged: { unchecked: 100, uncheckedRoutes: [
+    { ...one, reason: 'route_check', count: 60 }, { ...one, reason: null, count: 9 }, { ...live, reason: 'connection_check', count: 20 },
+    { ...live, reason: 'missed_start', count: 5 }, { ...live, reason: 'unknown', count: 4 }, { ...live, count: 2 }] } }) });
+  const list = document.getElementById('not-covered-requests');
+  expect(list.querySelector('h3').textContent).toMatch(/^Requests and live messages without a separate Warn decision, in the last 24 hours/);
+  expect([...list.querySelectorAll('li')].map(row => [row.querySelector('.access__row-main > .access__row-note:last-child').textContent, row.querySelector('.access__row-why').textContent])).toEqual([
+    ['Checked by the API itself', '60 requests'], ['Reason not recorded', '9 requests'], ['Checked by the live connection', '20 requests'],
+    ['No opening connection on record', '5 requests'], ['Reason not known', '4 requests'], ['Reason not recorded', '2 requests']]);
+  const part = within(screen.getByRole('region', { name: 'Not covered' }));
+  const figure = [...document.querySelectorAll('dl.access__facts--figures > div')].find(row => row.textContent.startsWith('Of these, no opening connection'));
+  expect(figure.textContent).toContain('5 requests');
+  expect(list.textContent).toContain('Some of the station’s own messages never open a connection, so this is not a fault by itself.');
+  expect(document.body.textContent).not.toMatch(/missed|\blost\b/i);
+  // The total is the summaries' own, and the APIs that have no rule stay a list of their own.
+  expect(part.getByText('No separate Warn decision').nextSibling.textContent).toBe('100 requests');
+  expect(part.queryByText(/APIs that are not covered/)).toBeNull();
 });

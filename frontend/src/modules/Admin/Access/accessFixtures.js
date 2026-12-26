@@ -614,7 +614,9 @@ export const REFUSAL_KINDS = [
 ];
 export const fixtureNotJudged = (changes = {}) => ({
   checked: 58220, unchecked: 312, failed: 2, alreadyRefused: 140, live: 'on', policyRevision: 4, listWasFull: false,
-  uncheckedRoutes: [{ route: 'GET /api/v1/hardware/sessions', operationId: 'hardware.sessions.get', count: 280 }, { route: 'POST /api/v1/hardware/sessions', operationId: 'hardware.sessions.post', count: 32 }],
+  uncheckedRoutes: [{ route: 'GET /api/v1/hardware/sessions', operationId: 'hardware.sessions.get', reason: 'route_check', count: 240 },
+    { route: null, operationId: null, reason: 'connection_check', count: 40 }, { route: 'POST /api/v1/hardware/sessions', operationId: 'hardware.sessions.post', reason: 'route_check', count: 20 },
+    { route: null, operationId: null, reason: 'missed_start', count: 12 }],
   summaries: 143, firstSummary: new Date(REFUSALS_UNTIL - 24 * HOUR + 240_000).toISOString(), lastSummary: new Date(REFUSALS_UNTIL - 180_000).toISOString(),
   gaps: [{ from: new Date(REFUSALS_UNTIL - 11 * HOUR).toISOString(), to: new Date(REFUSALS_UNTIL - 10.25 * HOUR).toISOString() }],
   notCovered: ['scheduled_jobs', 'command_line_tools', 'mqtt_inputs', 'checks_inside_handlers', 'content_limits', 'playback_rules', 'secure_connection_and_recent_sign_in'],
