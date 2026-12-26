@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
+import * as GLOSSARY from './words.js';
 import { DEAD_WORDS, HEADING, HEADING_ORDER, KIND, VERB } from './words.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -76,4 +77,27 @@ it('puts no new copy anywhere but the glossary', () => {
   expect(over).toEqual([]);
   // A file that lost copy has its number lowered, so the copy cannot come back unnoticed.
   expect(Object.keys(OWN_COPY).filter(name => (counted[name] ?? 0) < OWN_COPY[name]).map(name => `${name}: lower to ${counted[name] ?? 0}`)).toEqual([]);
+});
+
+it('holds no dead word in the glossary itself', () => {
+  const hits = [];
+  for (const text of visibleStrings(readFileSync(join(HERE, 'words.js'), 'utf8'))) {
+    const copy = text.replace(/(\/|api\/)[\w/:.${}*-]+/g, ' ');
+    for (const dead of DEAD_WORDS) if (dead.test(copy)) hits.push(`${dead} in “${text.trim().slice(0, 90)}”`);
+  }
+  expect(hits).toEqual([]);
+});
+
+it('keeps no word in the glossary that nothing uses', () => {
+  // Every file that can use a word, the glossary among them: a definition is `key:`, a use is `NAME.key`.
+  const code = readdirSync(HERE).filter(name => /\.(jsx|js)$/.test(name) && !/\.test\./.test(name)).map(name => readFileSync(join(HERE, name), 'utf8')).join('\n')
+    .replace(/^import [^;]*;$/gm, '').replace(/^export \{[^}]*\}[^;]*;$/gm, '');
+  const unused = [];
+  for (const [name, value] of Object.entries(GLOSSARY)) {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) continue;
+    // A table read by a computed key (`NAME[kind]`) or handed on whole uses all of its rows.
+    if (new RegExp(`\\b${name}(\\[|\\s*[;,)\\]}])`).test(code)) continue;
+    for (const key of Object.keys(value)) if (!new RegExp(`\\b${name}\\??\\.${key}\\b`).test(code)) unused.push(`${name}.${key}`);
+  }
+  expect(unused).toEqual([]);
 });

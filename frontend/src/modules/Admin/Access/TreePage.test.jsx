@@ -33,7 +33,7 @@ it('with room, keeps the tree at the left and says at the right what the groups 
   open('/admin/access/permissions');
   expect(pane('Permissions').getByRole('searchbox').getAttribute('placeholder')).toBe('Filter permissions');
   expect(screen.getByRole('heading', { level: 1, name: 'Permissions' })).toBeTruthy();
-  expect(screen.getByText(/^A permission is one thing a caller may do\./)).toBeTruthy();
+  expect(screen.getByText(/^A permission is one thing a person, screen or service may do\./)).toBeTruthy();
   const money = [...document.querySelectorAll('.access-tree-about tbody tr')].find(row => row.textContent.startsWith('Money'));
   expect([...money.children].map(cell => cell.textContent)).toEqual(['Money', '24', '12', '12', '12', '0', '88']);
   // Choosing a branch puts its place in the address; the tree stays.

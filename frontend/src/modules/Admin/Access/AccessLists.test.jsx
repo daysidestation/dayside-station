@@ -51,7 +51,7 @@ it('tells the rows of a list apart by the facts the summary carries, in columns,
   cleanup();
   open('/admin/access/roles');
   expect(heads()).toEqual(['Role', 'Kind', 'People', 'Patterns', 'Gives']);
-  expect(cells('Helper')).toEqual(['Helperhelper', 'made here', '2 people', expect.stringMatching(/^\d+$/), expect.stringMatching(/^\d+ permissions$/), 'Edit']);
+  expect(cells('Helper')).toEqual(['Helperhelper', 'custom', '2 people', expect.stringMatching(/^\d+$/), expect.stringMatching(/^\d+ permissions$/), 'Edit']);
   expect(cells('Member')[1]).toBe('built in');
   expect(cells('Tutor')[2]).toBe('nobody');
   cleanup();

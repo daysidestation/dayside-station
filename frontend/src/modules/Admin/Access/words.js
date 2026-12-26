@@ -47,8 +47,6 @@ export const areaLevel = act => (act ? AREA_LEVEL.use : AREA_LEVEL.look);
 
 /** The other fixed words. */
 export const WORD = {
-  app: 'App', apps: 'Apps', wholeApps: 'Whole apps', domain: 'Domain',
-  personalSetting: 'Personal setting', personalSettings: 'Personal settings',
   callList: 'Call list', notCovered: 'Not covered', oldChecks: 'the old checks',
   inForce: 'in force today', fromEnforce: 'from Enforce on',
   setInCode: 'Set in code', comesWithPlace: 'comes with the place',
@@ -104,6 +102,24 @@ export function sinceWords(at, now) {
   return `${Math.round(minutes / 1440)} days ago`;
 }
 
+const MOMENT = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const MOMENT_YEAR = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/**
+ * A moment, the one way every Access page writes it: day, month and the time on a 24-hour clock, with the year only
+ * when it is not this one. A recent moment is written with `sinceWords` and keeps this as what hovering shows.
+ */
+export function momentWords(at, now = Date.now()) {
+  const moment = typeof at === 'string' ? Date.parse(at) : Number(at);
+  if (at == null || !Number.isFinite(moment)) return null;
+  return (new Date(moment).getFullYear() === new Date(now).getFullYear() ? MOMENT : MOMENT_YEAR).format(moment);
+}
+/** A moment as a list writes it: how long ago when it was within the week, the date and time when it was not. */
+export function recentWords(at, now = Date.now()) {
+  const moment = typeof at === 'string' ? Date.parse(at) : Number(at);
+  if (at == null || !Number.isFinite(moment)) return null;
+  return now - moment < 7 * 86_400_000 && now >= moment ? sinceWords(moment, now) : momentWords(moment, now);
+}
+
 /** The index pages: People, Screens, Services, Roles. */
 export const INDEX = {
   column: {
@@ -116,13 +132,12 @@ export const INDEX = {
   paired: 'paired', notPaired: 'not paired', noAreas: 'no area',
   // A screen's sign-ins and a service's calls are counted by the running server, so "never" would say too much.
   notSeen: 'not since the server started',
-  builtIn: 'built in', custom: 'made here',
+  builtIn: 'built in', custom: 'custom',
   roles: count => counted(count, 'role'), permissions: count => counted(count, 'permission'),
   nothingMatches: 'Nothing matches.', andMore: count => ` and ${count} more`,
   filter: kind => `Filter ${lowerKind(kind)}`,
   sortBy: label => `Sort by ${label.toLowerCase()}`,
   cannotList: (kind, reason) => `${KIND[kind].many} cannot be listed: ${reason}.`,
-  system: 'System and test',
   // Which screens each area is open on: the other way round from the table above it.
   areas: { title: 'By area', job: 'Which screens each area is open on, and what people may do there.', area: 'Area', use: 'Look and use', look: 'Look only', nowhere: 'on no screen' },
   edit: name => `Edit ${name}`,
@@ -132,7 +147,7 @@ export const INDEX = {
     person: 'Everybody in the household. A person gets access through their place, the roles they are given and their personal settings.',
     screen: 'The displays around the house. A screen is paired for areas, and each area lets people look, or look and use.',
     service: 'Programs that run without a person. Each has a call list, which is set in code and is all it can use.',
-    role: 'Named sets of permissions. Three come with a person’s place; the rest were made here and are given to people.',
+    role: 'Named sets of permissions. Three come with a person’s place; the rest are custom: made in this household and given to people.',
   },
   // Where each kind is added, when that is not here.
   made: {
@@ -145,7 +160,7 @@ export const INDEX = {
     person: { owner: 'Owner', admin: 'Administrators', member: 'Members', none: 'No place', signIn: 'Can sign in', noAccount: 'No account' },
     screen: { paired: 'Paired', notPaired: 'Not paired', seen: 'Seen in the last day' },
     service: { seen: 'Called since the server started', quiet: 'Not called since then' },
-    role: { builtIn: 'Come with a place', custom: 'Made here', held: 'In use' },
+    role: { builtIn: 'Come with a place', custom: 'Custom', held: 'In use' },
   },
   needs: {
     personal: names => `${names.length === 1 ? 'Has' : 'Have'} personal settings`,
@@ -178,7 +193,6 @@ export const TREE = {
     role: 'Role', holds: 'Holds', by: 'By', people: 'People', opensCount: 'APIs and views', services: 'Services', service: 'Service', apis: 'APIs', views: 'Views', needs: 'Needs the permission', api: 'API', view: 'View', distinct: 'Permissions needed' },
   noRole: 'no role',
   rolesThatGive: 'Roles that give it',
-  rolesJob: 'A role that holds the pattern gets what is added under it later; a role that names permissions one by one does not.',
   noRoleGives: 'No role gives any of it.',
   all: count => (count === 1 ? 'it' : `all ${count.toLocaleString()}`),
   some: (held, count) => `${held.toLocaleString()} of ${count.toLocaleString()}`,
@@ -189,11 +203,11 @@ export const TREE = {
   giveNone: 'No role can be given this: it is kept for the owner, the administrators or the system.',
   giveParts: 'A role is given one part at a time. Open a part to give it.',
   giveUnreadable: 'Roles cannot be read with this sign-in.',
-  needs: 'Permissions these need', needsJob: 'A caller with the permission may use every API here that needs it.',
+  needs: 'Permissions these need', needsJob: 'Whoever has the permission can use every API here that needs it.',
   noPermission: 'no permission',
   // What stands beside a tree when nothing in it is chosen.
   about: {
-    permission: 'A permission is one thing a caller may do. They are filed by app, then by the parts of their id. Every row above a permission is a pattern a role can hold.',
+    permission: 'A permission is one thing a person, screen or service may do. They are filed by app, then by the parts of their id. Every row above a permission is a pattern a role can hold.',
     operation: 'An API is one request the server answers. Each needs one permission. They are filed by app, then by service, then by path.',
     view: 'A view is one page of an app. Opening it needs one permission. They are filed by app, then by service.',
   },
@@ -224,7 +238,6 @@ export const TREE = {
   thisService: 'This service', theList: 'The list',
   reading: label => `Reading ${label}…`,
   firstListed: (count, total) => `The first ${count.toLocaleString()} of ${total.toLocaleString()} are listed. Filter to see the rest.`,
-  protection: 'How they are protected', needsPermission: 'Need a permission',
   whoCount: 'Who can use it',
 };
 
@@ -232,14 +245,13 @@ export const TREE = {
 export const SYSTEM = {
   title: 'System and test',
   lede: 'What runs on a timetable or only in a test installation. None of it is given by a role, and none of it is changed here: it is set in code.',
-  servicesAt: 'The services and their call lists are on the', services: 'Services', pageEnd: 'page.', servicesJob: 'Each service can use the calls on its list and nothing else.',
+  servicesAt: 'The services and their call lists are on the', services: 'Services', pageEnd: 'page.',
   jobs: 'Scheduled jobs', jobsJob: 'Run by the station on a timetable, with nobody asking.',
   roles: 'Test roles', rolesJob: 'For automated checks. They exist in test installations only and cannot be given in a household.',
   column: { service: 'Service', calls: 'Call list', job: 'Job', runsAs: 'Runs as', needs: 'Needs', role: 'Role', stands: 'Stands for', use: 'What it is for' },
   showJobs: count => `Show the ${count.toLocaleString()} jobs by name`,
   allRunAs: 'They all run as', and: 'and', allNeed: 'They all need', allNeedAfter: 'need',
-  conditional: 'when its condition holds', noCalls: 'no calls',
-  testOnly: 'test installations only',
+  conditional: 'when its condition holds',
   what: 'What runs without a person',
 };
 
@@ -300,7 +312,7 @@ export const ROLE_EDIT = {
   kept: 'The policy was published while Edit was open. The changes not yet reviewed are still here.',
   // Why a role cannot be retired yet.
   retireGroup: group => `The group ${group} is given this role. Take it away under “${HEADING.madeOf}” first.`,
-  retireGiven: ids => `This role is given to ${ids.join(', ')}. Take it away on that person’s page first.`,
+  retireGiven: { before: 'This role is given to', after: count => `Take it away on ${count === 1 ? 'that person’s page' : 'each person’s page'} first.` },
   retireChild: name => `The role ${name} inherits from this one. Change its parent roles first.`,
   // Why a draft cannot be reviewed yet.
   needsName: 'Give the role a name.', disagreeShort: about => `The parent roles disagree about ${andList(about)}.`,
@@ -344,7 +356,6 @@ export const ROLE_EDIT = {
 /** The History, and the Changes part of an entity's page. */
 export const HISTORY = {
   title: 'History',
-  lede: 'Every saved revision of the access policy and every change of owner or administrator, newest first.',
   place: 'Place', revision: number => `Revision ${number}`, current: 'current',
   earlier: count => `${count.toLocaleString()} earlier ${count === 1 ? 'one is' : 'ones are'} in the History.`,
   noneFor: {
@@ -353,14 +364,12 @@ export const HISTORY = {
   },
   none: 'No revision has been saved yet.', nothingMatches: 'No saved change matches.',
   filterKind: 'Changes to', filterEntity: 'Which one', any: 'Everything', anyOf: kind => `Any ${kind}`,
-  kinds: { person: 'People', role: 'Roles', screen: 'Screens', place: 'Places' },
   today: 'Today', yesterday: 'Yesterday',
   changed: 'Permissions it changed', changedNone: 'It named no permission.',
   about: 'What it changed', whoFor: count => (count ? `Access changed for ${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}.` : 'Nobody’s access changed.'),
   restoreJob: number => `Restoring makes a new revision with the policy as it was at revision ${number}. It is reviewed before it is published.`,
   isCurrent: 'This is the policy in use now.',
   placeNote: 'A change of place is not a revision of the policy, so there is nothing to restore. It is changed on the person’s page.',
-  choose: 'Choose a change to see what it did.',
   back: 'All changes',
   shown: (count, total) => (count === total ? `${total.toLocaleString()} ${total === 1 ? 'change' : 'changes'}` : `${count.toLocaleString()} of ${total.toLocaleString()} changes`),
   // What one saved change was, where the server did not send its own sentence. `notes` is keyed by the note the server saved.
@@ -408,7 +417,7 @@ export const WARN = {
     meeting_device_grant_required: 'allowed, but not yet given for that screen',
   },
   selfChecked: 'APIs that check for themselves',
-  selfCheckedMeans: 'Each has a permission in its contract. What it also asks for is proof only its own code can check, such as a pairing code, a signed request from a device or a provider\u2019s challenge, so warnings cannot vouch for it.', summariesRead: 'Summaries read',
+  selfCheckedMeans: 'Each has a permission in its contract. What it also asks for is proof only its own code can check, such as a pairing code, a signed request from a screen or phone, or a provider\u2019s challenge, so warnings cannot vouch for it.',
   someNotCovered: 'Some more reached APIs that are not covered, so a quiet list does not vouch for them.', contractErrors: 'Contract errors',
   // The filters of the Warnings page: who asked, which API, which class.
   filter: { who: 'Who asked', api: 'API', kind: 'Class', anybody: 'Anybody', anyApi: 'Any API', anyClass: 'Any class', clear: 'Clear filters', label: 'Filter warnings' },
@@ -416,11 +425,20 @@ export const WARN = {
   filtered: (requests, warnings) => `${counted(requests, 'request')} in ${counted(warnings, 'warning')} match.`,
   filteredNone: 'No warning matches these filters in this period.',
   // What is counted and cannot be listed: said in a sentence, never as a bare figure, with what its list would take.
+  // Figures that open a list of APIs, where the server gives the list.
+  noRule: 'APIs with no reviewed rule', undeclared: 'APIs missing from the contracts', alreadyRefused: 'Already refused by a route', failed: 'Warnings broke on',
+  undeclaredNone: 'No API is missing from the contracts.',
+  alreadyRefusedMeans: 'Answered 400 or above by the route itself, so warnings did not check them.',
+  moreApis: count => `${counted(count, 'more API is', 'more APIs are')} not listed.`,
+  unlisted: count => `${counted(count, 'request')} could not be put to an API: counted before the log kept which, or not sent over HTTP.`,
+  noPage: 'no page',
   gap: {
     noRuleNone: 'Every API has a reviewed rule.',
     noRule: count => `${counted(count, 'API has', 'APIs have')} no reviewed rule. The server counts them when it starts and keeps no list of them.`,
     noRuleUnknown: reason => `How many APIs have no reviewed rule is not known: ${reason}.`,
-    undeclared: 'APIs missing from the contracts are found by the contract check when the code is built. The running server does not know of them, so there is no count or list here.',
+    undeclaredCount: count => `${counted(count, 'API is', 'APIs are')} missing from the contracts. The server did not say which.`,
+    contractErrors: count => `${counted(count, 'API has', 'APIs have')} a contract error. The server did not say in which contract.`,
+    undeclaredUnknown: reason => `How many APIs are missing from the contracts is not known: ${reason}.`,
     contractsFine: 'No contract has an error.',
     alreadyRefused: count => `${counted(count, 'request was', 'requests were')} already refused by a route (answered 400 or above), so warnings did not check ${count === 1 ? 'it' : 'them'}. The log keeps the total, not which APIs.`,
     alreadyRefusedUnknown: 'How many requests a route had already refused was not counted in this period.',
@@ -428,7 +446,7 @@ export const WARN = {
     failedNone: 'Warnings broke on no request.',
     summaries: count => `Read from ${counted(count, 'summary', 'summaries')} of the warning log.`,
   },
-  listUnread: 'The list of APIs could not be read just now.', listNone: 'The server did not say which they are.', loading: 'the APIs', none: 'None',
+  listUnread: 'The list of APIs could not be read just now.', listNone: 'The server did not say which they are.', loading: 'the APIs',
   groupUnread: group => `The APIs of ${group} could not be read just now.`,
   groupCut: count => `Only the first ${count.toLocaleString()} APIs of this group were looked through.`,
   job: 'What warnings cannot vouch for. A quiet log does not cover these.',
@@ -466,11 +484,9 @@ export const COMMON = {
   previous: 'Previous', next: 'Next',
   range: (first, last, total, label) => `${first.toLocaleString()} to ${last.toLocaleString()} of ${total.toLocaleString()} ${label}`,
   filterCount: (count, label) => `Filter ${count.toLocaleString()} ${label}`, remove: 'Remove', through: 'through',
-  nothingChanged: UNCHANGED,
-  unreachable: UNREACHABLE, unreachableUnchanged: `${UNREACHABLE} ${UNCHANGED}`,
-  notSaved: NOT_SAVED, notSavedUnchanged: `${NOT_SAVED} ${UNCHANGED}`,
+  unreachableUnchanged: `${UNREACHABLE} ${UNCHANGED}`,
+  notSavedUnchanged: `${NOT_SAVED} ${UNCHANGED}`,
   refused: `The server refused this change. ${UNCHANGED}`,
-  readAgain: READ_AGAIN,
   changedElsewhere: what => `${what} was changed somewhere else while this was open. ${READ_AGAIN}`,
   signedOut: how => `The sign-in has ended. Sign in again ${how}. ${UNCHANGED}`,
   signInTo: what => `Sign in as an administrator to change ${what}.`,
@@ -728,6 +744,7 @@ const UNPAIRED = 'Nobody was signed in and the screen is not paired.';
 
 /** What Enforce would refuse, read back from the warning log: on the Warnings page and on the page of one thing. */
 export const REFUSAL = {
+  unit: count => (count === 1 ? ' request' : ' requests'),
   title: WOULD_REFUSE, periodLabel: 'Period',
   period: {
     '24h': { label: '24 hours', words: 'the last 24 hours' },
@@ -784,7 +801,7 @@ export const REFUSAL = {
   stale: (was, now) => `Last checked against revision ${was}. The policy is now revision ${now}.`,
   first: at => `first ${at}`, last: (at, since) => `last ${at}${since ? ` (${since})` : ''}`, lastSeen: since => `, last ${since}`,
   moreReasons: count => `; ${count} more`,
-  notListed: count => `${counted(count, 'more warning')} are not listed: the report holds the 500 most frequent.`,
+  notListed: count => `${counted(count, 'more warning is', 'more warnings are')} not listed: the report holds the 500 most frequent.`,
   // The classes.
   byClass: 'Warnings by what would stop them', under1: 'under 1%',
   noneListed: 'None of these is among the 500 most frequent warnings, which is what the report lists.', noneInPeriod: 'None in this period.',
@@ -840,6 +857,8 @@ export const REFUSAL = {
 export const ROLE_PAGE = {
   people: API_PAGE.people, nobodyHas: 'nobody has it',
   summary: (total, apps, people) => `Gives ${counted(total, 'permission')}${apps ? ` in ${counted(apps, 'app')}` : ''}${people ? ` to ${counted(people, 'person', 'people')}` : ''}.`,
+  // Where the total comes from, when part of it is a parent role's: so the figure above and the ones under Holds agree.
+  sources: (own, inherited, parents) => `${own.toLocaleString()} of its own and ${inherited.toLocaleString()} from ${andList(parents)}.`,
   givesNothing: 'Gives nothing: it holds no pattern and names no permission.',
   // Made of.
   builtInJob: 'Built in. Nothing is stored for it: it is worked out from each person’s place in the household.',
@@ -905,7 +924,8 @@ export const PROBLEM = {
     policy_unreadable: 'the access policy could not be read',
     policy_unavailable: 'there is no access policy to read',
     routes_not_surveyed: 'the routes have not been surveyed since the server started',
-    measured_by_the_contract_check: 'measured by the contract check, not while the server runs',
+    incomplete_route_survey: 'the server could not survey every route',
+    contracts_unavailable: 'a contract could not be read',
   },
   notKnown: 'not known',
   overview: 'Access overview',

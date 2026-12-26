@@ -372,3 +372,13 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 :root { --access-attention: var(--mantine-color-yellow-4); }
 :root[data-mantine-color-scheme='light'] { --access-attention: color-mix(in srgb, var(--mantine-color-yellow-9) 55%, var(--ds-text-high)); }
 .access .mantine-InputWrapper-required { color: var(--ds-danger, var(--access-attention)); }
+.access-apilist { margin-top: 10px; max-width: 62ch; }
+.access__figure-unit { font-size: 0.8125rem; font-weight: 400; }
+// A service on a phone: its name, then its call list under it, then when it last called.
+@container (max-width: 560px) {
+  .access-index.access-index--service tbody tr { flex-wrap: wrap; row-gap: 4px; }
+  .access-index.access-index--service tbody th { flex: 1 0 100%; }
+  .access-index.access-index--service tbody td { flex: 1 1 100%; text-align: left; overflow-wrap: anywhere; }
+}
+// Every permission of a pattern, listed: the names are read down the column, so they are not all in bold.
+.access-branch__table--whole tbody th a, .access-branch__table--whole tbody th .access__id { font-weight: 400; }

@@ -20,13 +20,9 @@ export function treeKeyDown(event) {
   if (event.key in STEPS) return go(rows[index + STEPS[event.key]]);
   if (event.key === 'Home') return go(rows[0]);
   if (event.key === 'End') return go(rows.at(-1));
-  if (event.key === 'ArrowRight' && branch) {
-    if (open) return go(rows[index + 1]);
-    event.preventDefault();
-    return at.click();
-  }
+  // A closed branch opens and an open one closes on its own row, before the key reaches here.
+  if (event.key === 'ArrowRight' && branch && open) return go(rows[index + 1]);
   if (event.key === 'ArrowLeft') {
-    if (branch && open) { event.preventDefault(); return at.click(); }
     // The branch above: the name of the item that holds the list this row is in.
     return go(at.closest('ul')?.closest('li')?.querySelector(':scope > .access-tree__row > .access-tree__name'));
   }

@@ -290,7 +290,8 @@ it('falls back to who and which API when the server does not class its warnings,
   page(<PrincipalPage kind="person" />, 'person', 'teen-one');
   // All of one class is what the sentence already says.
   expect(warn().querySelector('.access__refusals-total').textContent).toBe('16 requests this person asked for would have been refused in the last 24 hours, in 2 warnings.');
-  expect(within(warn()).getAllByText(/^Next: Review the caller/).length).toBe(2);
+  // A next step the rows share is said once above them.
+  expect(within(warn()).getAllByText(/^Next: Review the caller/).length).toBe(1);
   // A class the report does not know is shown by its own word, not dropped.
   expect(classesOf({ classTotals: [{ classification: 'something_new', kinds: 1, count: 3 }], kinds: [] })[0]).toMatchObject({ classification: 'something_new', listed: [] });
   expect(classesOf({ kinds: [] })).toBeNull();
@@ -343,7 +344,7 @@ it('opens the list behind every figure under Not covered that has one, and names
   // What is counted without a list is a sentence that says so, never a bare figure.
   const said = [...screen.getByRole('region', { name: 'Not covered' }).querySelectorAll('.access-gaps li')].map(row => row.textContent);
   expect(said.some(line => /have no reviewed rule\. The server counts them when it starts and keeps no list of them\.$/.test(line))).toBe(true);
-  expect(said.some(line => /^APIs missing from the contracts are found by the contract check/.test(line))).toBe(true);
+  expect(said.some(line => /^How many APIs are missing from the contracts is not known: the server could not survey every route\.$/.test(line))).toBe(true);
   expect(said.some(line => /already refused by a route .* The log keeps the total, not which APIs\.$/.test(line))).toBe(true);
   expect(said.some(line => /^Warnings broke on 2 requests, which were not checked\./.test(line))).toBe(true);
   expect(said.some(line => /^Read from 143 summaries of the warning log\./.test(line))).toBe(true);
@@ -361,7 +362,8 @@ it('opens the list behind every figure under Not covered that has one, and names
 it('states no figure twice on the Warnings page or the Overview', () => {
   // Every figure a person reads as a fact: the bold ones in the sentences and the values under labels.
   const figures = root => [...root.querySelectorAll('.access__refusals-total b, .access__refusals-judged, dl.access__facts--figures dd, .access-over__rows a, .access-over__kinds b')]
-    .flatMap(node => node.textContent.match(/\d[\d,]{2,}/g) ?? []);
+    // A year in a date is not a figure.
+    .flatMap(node => node.textContent.match(/\d[\d,]{2,}/g) ?? []).filter(value => !/^\d{4},$/.test(value));
   const { container } = open(<WarningsPage />);
   const warned = figures(container);
   expect(warned.length).toBeGreaterThan(3);
@@ -390,3 +392,59 @@ it('filters the warnings by who asked, by API and by class, from the address, an
   expect(block().querySelector('.access-classes')).toBeNull();
   expect(block().querySelector('[role=status]').textContent).toMatch(/requests? in \d+ warnings? match\.$/);
 });
+
+it('opens the APIs behind the other Not covered counts when the server lists them, and never links one without a page', async () => {
+  const report = refusalsFixture({ notJudged: { alreadyRefused: 9, alreadyRefusedRoutes: [{ id: 'status.ping', method: 'GET', path: '/api/v1/ping', count: 7 }], alreadyRefusedUnlisted: 2,
+    failed: 2, failedRoutes: [{ id: null, method: 'POST', path: '/api/v1/unlisted', count: 2 }], failedUnlisted: 0 } });
+  open(<WarningsPage />, '/admin/access/warnings', '/admin/access/warnings', {
+    [REFUSALS]: report,
+    'api/v1/admin/access/model': { ...fixtureModel, unchecked: { ...fixtureModel.unchecked, withoutRule: 3, withoutRuleRoutes: [{ id: 'status.ping', method: 'GET', path: '/api/v1/ping' }],
+      undeclared: 1, undeclaredRoutes: [{ id: null, method: 'GET', path: '/api/v1/nowhere' }] } },
+  });
+  const part = within(screen.getByRole('region', { name: 'Not covered' }));
+  const figureOf = label => part.getByText(label).nextSibling.querySelector('button');
+  // A count the server lists is a figure that opens the list; the sentence that stood for it is gone.
+  expect(part.queryByText(/keeps no list of them/)).toBeNull();
+  await click(figureOf('APIs with no reviewed rule'));
+  const noRule = within(part.getByRole('list', { name: 'APIs with no reviewed rule' }));
+  expect(noRule.getByRole('link', { name: 'GET /api/v1/ping' }).getAttribute('href')).toBe('/admin/access/operation/status.ping');
+  expect(part.getByText('2 more APIs are not listed.')).toBeTruthy();
+  await click(figureOf('APIs missing from the contracts'));
+  const missing = within(part.getByRole('list', { name: 'APIs missing from the contracts' }));
+  expect(missing.getByText('GET /api/v1/nowhere')).toBeTruthy();
+  expect(missing.queryByRole('link')).toBeNull();
+  await click(figureOf('Already refused by a route'));
+  expect(within(part.getByRole('list', { name: 'Already refused by a route' })).getByRole('link', { name: 'GET /api/v1/ping' })).toBeTruthy();
+  expect(part.getByText(/^2 requests could not be put to an API/)).toBeTruthy();
+  await click(figureOf('Warnings broke on'));
+  expect(within(part.getByRole('list', { name: 'Warnings broke on' })).queryByRole('link')).toBeNull();
+});
+
+it.each([['already-refused', 'alreadyRefused'], ['warnings-broke', 'failed']])(
+  'closes the %s list when the shorter period has no rows', async (id, field) => {
+    const report = (since, count) => refusalsFixture({ since, notJudged: {
+      [field]: count, [field + 'Routes']: count ? [{ id: 'status.ping', method: 'GET', path: '/api/v1/ping', count }] : [],
+    } });
+    const { container } = open(<WarningsPage />, '/admin/access/warnings?since=3d', '/admin/access/warnings', {
+      ['=' + REFUSALS + '?since=3d&limit=500']: report('3d', 3),
+      [REFUSALS]: report('24h', 0),
+    });
+    await click(container.querySelector('button[aria-controls="' + id + '"]'));
+    expect(container.querySelector('#' + id + ' li')).toBeTruthy();
+    await click(within(block()).getByRole('radio', { name: '24 hours' }));
+    expect(asked().at(-1)).toBe(REFUSALS + '?since=24h&limit=500');
+    expect(container.querySelector('#' + id)).toBeNull();
+  });
+
+it.each([['no-rule', 'withoutRule'], ['undeclared', 'undeclared']])(
+  'closes the %s list when a refreshed model has no rows', async (id, field) => {
+    const snapshot = count => ({ ...fixtureModel, unchecked: { ...fixtureModel.unchecked,
+      [field]: count, [field + 'Routes']: count ? [{ id: null, method: 'GET', path: '/api/v1/example' }] : [],
+    } });
+    const { container, rerender } = home({ [MODEL]: snapshot(1) });
+    await click(container.querySelector('button[aria-controls="' + id + '"]'));
+    expect(container.querySelector('#' + id + ' li')).toBeTruthy();
+    resource.mockImplementation(fixtureResource({ [MODEL]: snapshot(0) }));
+    rerender(inAdmin(<WarningsPage />, { at: '/admin/access/warnings', path: '/admin/access/warnings' }));
+    expect(container.querySelector('#' + id)).toBeNull();
+  });

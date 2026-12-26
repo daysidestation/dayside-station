@@ -66,7 +66,7 @@ export function TreePane({ kind, leaf = null, page = false }) {
       {/* How each is protected: the answer to "which of these need nothing at all". */}
       <NativeSelect className="access-pane__show" size="xs" aria-label={TREE.show} value={onList ? showOf(params) ?? '' : ''}
         data={[{ value: '', label: TREE.showAll(what) }, ...SHOWS.map(value => ({ value, label: TREE.shown[value] }))]}
-        onChange={event => navigate(shownTo(kind, event.currentTarget.value || null, { type: kind === 'operation' ? type : null }))} />
+        onChange={event => navigate(shownTo(kind, event.currentTarget.value || null, { type: kind === 'operation' ? type : null, at: leaf ? null : at }))} />
     </div>}
     {kind === 'permission' ? <PermissionTree query={sought} pane={pane} />
       : (!leaf || entity.data || entity.error) && <OperationTree key={channel} channel={channel} query={sought} pane={pane} />}

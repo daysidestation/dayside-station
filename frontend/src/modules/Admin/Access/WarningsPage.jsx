@@ -4,7 +4,7 @@ import { UnstyledButton } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, linkTo } from './accessLinks.js';
 import { AccessProblem, Figures, Section } from './EntityPage.jsx';
-import { PERIODS, PeriodNotJudged, PeriodRoutes, RefusalsOverview, useRefusals, whoScope } from './Refusals.jsx';
+import { ApiList, Opens, PERIODS, PeriodNotJudged, PeriodRoutes, RefusalsOverview, useRefusals, whoScope } from './Refusals.jsx';
 import { reasonText, useAccessModel, useAccessRead } from './useAccessModel.js';
 import { COMMON, HEADING, KIND, WARN, WORD, capital } from './words.js';
 
@@ -44,33 +44,46 @@ function SelfChecked() {
 /** What warnings cannot vouch for, so that "nothing to fix" is never read from a gap. Each figure with a list behind it opens the list. */
 export function NotCovered({ model, refusals = null, since = '24h' }) {
   const { unchecked, invalid, invalidContracts = [] } = model;
-  const [listed, setListed] = useState(false);
+  const [open, setOpen] = useState(null);
+  const listed = open === 'self-checked';
   // The figure is the way to its list where there is one to open.
   let selfChecked = figure(unchecked?.routes, unchecked?.reasons?.routes);
   if (unchecked?.routes) {
     selfChecked = <UnstyledButton className="access__figure access__figure--opens" aria-expanded={listed} aria-controls="self-checked"
-      onClick={() => setListed(open => !open)}>{unchecked.routes.toLocaleString()}</UnstyledButton>;
+      onClick={() => setOpen(was => (was === 'self-checked' ? null : 'self-checked'))}>{unchecked.routes.toLocaleString()}</UnstyledButton>;
   }
   const broken = invalid && invalidContracts.length ? <a className="access__figure access__figure--opens" href="#contract-errors">{invalid.toLocaleString()}</a> : null;
   // A figure stands here only when it opens its list. What is counted without a list is a sentence that says so.
   const noRule = unchecked?.withoutRule == null ? WARN.gap.noRuleUnknown(reasonText(unchecked?.reasons?.withoutRule))
     : unchecked.withoutRule ? WARN.gap.noRule(unchecked.withoutRule) : WARN.gap.noRuleNone;
+  // The APIs behind a count, where the server lists them; an older server gives the count alone and the sentence stays.
+  const listOf = (rows, count) => (count > 0 && Array.isArray(rows) && rows.length ? rows : null);
+  const noRuleRows = listOf(unchecked?.withoutRuleRoutes, unchecked?.withoutRule);
+  const undeclaredRows = listOf(unchecked?.undeclaredRoutes, unchecked?.undeclared);
+  const undeclared = unchecked?.undeclared === 0 ? WARN.undeclaredNone : unchecked?.undeclared == null ? WARN.gap.undeclaredUnknown(reasonText(unchecked?.reasons?.undeclared)) : null;
+  const opens = (id, count) => <Opens id={id} count={count} open={open} onToggle={setOpen} />;
   return <Section title={WORD.notCovered} id="not-covered" job={WARN.job}>
     <div className="access__split">
       <div>
         <h3>{WARN.inCode}</h3>
         <Figures rows={[
           [WARN.selfChecked, selfChecked],
-          invalid ? [WARN.contractApis, broken ?? <b className="access__figure">{invalid.toLocaleString()}</b>] : null,
+          noRuleRows && [WARN.noRule, opens('no-rule', unchecked.withoutRule)],
+          undeclaredRows && [WARN.undeclared, opens('undeclared', unchecked.undeclared)],
+          broken ? [WARN.contractApis, broken] : null,
         ]} />
         <ul className="access-gaps">
-          <li>{noRule}</li>
+          {!noRuleRows && <li>{noRule}</li>}
           {!invalid && <li>{WARN.gap.contractsFine}</li>}
-          <li>{WARN.gap.undeclared}</li>
+          {Boolean(invalid) && !broken && <li>{WARN.gap.contractErrors(invalid)}</li>}
+          {!undeclaredRows && unchecked?.undeclared > 0 && <li>{WARN.gap.undeclaredCount(unchecked.undeclared)}</li>}
+          {undeclared && <li>{undeclared}</li>}
           <li>{WARN.liveLine((LIVE[model.liveState] ?? String(model.liveState ?? '')).replace(/^./, letter => letter.toLowerCase()))}</li>
         </ul>
         {listed && <p className="access__job access-selfcheck__means">{WARN.selfCheckedMeans}</p>}
         {listed && <SelfChecked />}
+        {open === 'no-rule' && noRuleRows && <ApiList id="no-rule" label={WARN.noRule} rows={noRuleRows} more={unchecked.withoutRule - noRuleRows.length} />}
+        {open === 'undeclared' && undeclaredRows && <ApiList id="undeclared" label={WARN.undeclared} rows={undeclaredRows} more={unchecked.undeclared - undeclaredRows.length} />}
       </div>
       <PeriodNotJudged resource={refusals} since={since} />
     </div>

@@ -69,7 +69,7 @@ it('lists nobody for an API that is open to anyone, and says why', () => {
 
 it('shows a role by what it is made of, what it holds and what that covers today', () => {
   const { container } = open(<RolePage />, 'role', 'helper');
-  expect([...container.querySelectorAll('.access-head__state > span')].map(node => node.textContent)).toEqual(['helper', 'made here', '2 people']);
+  expect([...container.querySelectorAll('.access-head__state > span')].map(node => node.textContent)).toEqual(['helper', 'custom', '2 people']);
   expect(within(screen.getByRole('region', { name: 'Made of' })).getByRole('link', { name: 'member' }).getAttribute('href')).toBe(linkTo({ kind: 'role', id: 'member' }));
   // "Holds" comes before "Covers today": what the role is given, then what that comes to.
   const gives = screen.getByRole('region', { name: 'Gives' });

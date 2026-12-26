@@ -225,7 +225,7 @@ function modelNow() {
   },
   reasons: {},
   unchecked: { routes: operations.filter(row => row.unchecked).length, withoutRule: 3, undeclared: null, live: false,
-    reasons: { undeclared: 'measured_by_the_contract_check' } },
+    reasons: { undeclared: 'incomplete_route_survey' } },
   invalid: 2,
   invalidContracts: [{ owner: '__app_modules/widgets', operations: 2, errors: ['operations[1].access must be one of protected, public, refused'] }],
   index: older ? {
