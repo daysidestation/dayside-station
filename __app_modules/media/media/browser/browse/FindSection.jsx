@@ -5,7 +5,8 @@
 // a short fixed set, so they wrap rather than run sideways. The household's
 // favourites follow as small fixed shortcuts (one line, See all).
 import React, { useContext } from 'react';
-import { Title, UnstyledButton } from '@mantine/core';
+import { Title } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconBook, IconFolder, IconMovie, IconMusic, IconPhoto, IconLayoutGrid } from '@tabler/icons-react';
 import { useNav } from "../shell/NavProvider.jsx";
 import { SearchLauncherContext } from "../shell/SearchLauncherContext.js";
@@ -37,19 +38,19 @@ export function FindSection({ areas, children = null }) {
           const Icon = ICONS[area.icon] ?? IconFolder;
           return (
             <li key={area.key}>
-              <UnstyledButton className="home-find-area" data-testid={`home-find-${area.key}`} onClick={() => open(area, position)}>
+              <PlainButton className="home-find-area" data-testid={`home-find-${area.key}`} onClick={() => open(area, position)}>
                 <Icon size={22} aria-hidden />
                 <span>{area.label}</span>
-              </UnstyledButton>
+              </PlainButton>
             </li>
           );
         })}
         <li>
-          <UnstyledButton className="home-find-area home-find-area--all" data-testid="home-browse"
+          <PlainButton className="home-find-area home-find-area--all" data-testid="home-browse"
             onClick={() => { mediaLog.homeFindOpened({ area: 'browse', kind: 'browse', position: areas.length }); goToArea('browse'); }}>
             <IconLayoutGrid size={22} aria-hidden />
             <span>Browse everything</span>
-          </UnstyledButton>
+          </PlainButton>
         </li>
       </ul>
       {children}

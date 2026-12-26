@@ -3,7 +3,8 @@
 // bound to the local session (Now Playing) or a remote session (Peek). Queue
 // semantics are identical either way by design (J2 ≡ J5).
 import React, { useContext, useEffect, useState } from 'react';
-import { ActionIcon, Button, Group, Menu, Text, Badge, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Button, Group, Menu, Text, Badge } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconArrowsShuffle, IconRepeat, IconRepeatOnce, IconClearAll, IconChevronDown, IconChevronRight, IconDots } from '@tabler/icons-react';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { itemMenuEntries } from "../actions/itemMenuTable.js";
@@ -238,14 +239,14 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
         data-intent={(isCurrent ? itemIntentAttr : undefined) ?? (it.queueItemId === editedId ? queueIntentAttr : undefined)}
       >
         <span className="queue-item-index" aria-hidden="true">{idx + 1}</span>
-        <UnstyledButton
+        <PlainButton
           className="queue-item-title"
           data-testid={`queue-open-${it.queueItemId}`}
           aria-label={`Open ${title}${isCurrent ? ', playing now' : ''}`}
           onClick={() => openDetail(it)}
         >
           <span className="queue-item-text">{title}</span>
-        </UnstyledButton>
+        </PlainButton>
         {isCurrent && <span className="queue-item-now" data-testid="queue-now">Now</span>}
         {it.priority === 'upNext' && (
           <Badge size="xs" color="amber" variant="light" className="queue-badge">up next</Badge>
@@ -353,7 +354,7 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
       <ul className="queue-items">
         {earlier.length > 0 && (
           <li className="queue-earlier-row">
-            <UnstyledButton
+            <PlainButton
               data-testid="queue-earlier"
               className="queue-earlier"
               aria-expanded={earlierOpen}
@@ -361,7 +362,7 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
             >
               {earlierLabel(earlier.length)}
               {earlierOpen ? <IconChevronDown size={16} aria-hidden /> : <IconChevronRight size={16} aria-hidden />}
-            </UnstyledButton>
+            </PlainButton>
           </li>
         )}
         {earlierOpen && earlier.map(renderRow)}

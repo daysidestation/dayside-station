@@ -21,7 +21,7 @@ import { MediaContentSearch } from "../search/MediaContentSearch.jsx";
 import { FleetIndicator } from "./FleetIndicator.jsx";
 import { SettingsMenu } from "./SettingsMenu.jsx";
 import { StartFreshDialog } from "./StartFreshDialog.jsx";
-import { UnstyledButton } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { DestinationControl } from "../search/DestinationControl.jsx";
 import { FirstUseCard } from "../identity/FirstUseCard.jsx";
 import { DestinationInteractionContext } from "../cast/destinationInteraction.js";
@@ -50,7 +50,7 @@ export function Dock({ onOpenSearch, searchInputRef, launcherRef, destinationCon
           compact destination control at its right end. The first-use naming
           popover anchors to it. */}
       <div className="media-search-launcher" data-testid="media-search-launcher-row">
-        <UnstyledButton
+        <PlainButton
           ref={launcherRef}
           className="media-search-launcher-open"
           data-testid="media-search-launcher"
@@ -58,7 +58,7 @@ export function Dock({ onOpenSearch, searchInputRef, launcherRef, destinationCon
         >
           <UiIcon name="search" size={18} />
           <span>Search media…</span>
-        </UnstyledButton>
+        </PlainButton>
         {isPhone && (
           <FirstUseCard>
             <DestinationControl compact controlRef={destinationControlRef} open={destListOpen} onOpenChange={setDestListOpen} />

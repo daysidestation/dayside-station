@@ -1,5 +1,6 @@
 import React from 'react';
-import { Paper, Accordion, Stack } from '@mantine/core';
+import { Accordion, Stack } from '@mantine/core';
+import { SectionCard } from '#frontend/lib/ui/cards.jsx';
 import { DeviceHeader } from "./DeviceHeader.jsx";
 import { TransportRow } from "./TransportRow.jsx";
 import { SchedulesSection } from "./SchedulesSection.jsx";
@@ -36,7 +37,7 @@ export function DeviceCard({ slot, status, scheduledFires, mutations, predict, p
   const isPublic = slot?.class === 'public';
 
   return (
-    <Paper withBorder p="md" className="playback-hub-device-card">
+    <SectionCard className="playback-hub-device-card">
       <Stack gap="sm">
         <DeviceHeader
           slot={slot}
@@ -86,7 +87,7 @@ export function DeviceCard({ slot, status, scheduledFires, mutations, predict, p
           )}
         </Accordion>
       </Stack>
-    </Paper>
+    </SectionCard>
   );
 }
 

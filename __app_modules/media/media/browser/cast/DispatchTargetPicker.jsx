@@ -21,7 +21,8 @@
 //     source, so a pick only changes the preferred destination; the chrome
 //     never says Cast or Play there (2026-08-21 review finding).
 import React from 'react';
-import { ActionIcon, Button, Loader, Switch, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Button, Loader, Switch } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import {
   IconBrowser, IconCheck, IconDeviceDesktop, IconDeviceLaptop, IconDeviceMobile,
   IconDeviceTablet, IconDeviceTv, IconSpeakerphone, IconAlertCircle, IconMinus, IconPlus,
@@ -162,7 +163,7 @@ function PickerRow({
   return (
     <div className={`cast-row${pending ? ' cast-row--asking' : ''}${pressed && showCheck ? ' cast-row--selected' : ''}${disabled || soundOnly ? ' cast-row--disabled' : ''}`}
       data-state={busy ? 'busy' : playingThis ? 'playing-this' : metaTone}>
-      <UnstyledButton
+      <PlainButton
         data-testid={testId}
         className="cast-row__button"
         aria-pressed={showCheck ? pressed : undefined}
@@ -191,7 +192,7 @@ function PickerRow({
         {showCheck && !busy && (
           <span className="cast-row__check" aria-hidden>{pressed ? <IconCheck size={18} stroke={2.2} /> : null}</span>
         )}
-      </UnstyledButton>
+      </PlainButton>
       {trailing}
       {pending && replaceWhat && (
         <ReplacePrompt id={testId.replace(/^picker-(device-)?/, '')} what={replaceWhat} confirmLabel={confirmLabel} onConfirm={onConfirm} />
@@ -307,7 +308,7 @@ function SpeakersSection({ outputs, disabled, kind, autoOpen, holdsSelection, re
   const Chevron = open ? IconChevronDown : IconChevronRight;
   return (
     <div className="cast-picker__speakers" data-testid="picker-speakers-section">
-      <UnstyledButton
+      <PlainButton
         className="cast-picker__speakers-toggle"
         data-testid="picker-speakers-toggle"
         aria-expanded={open}
@@ -316,7 +317,7 @@ function SpeakersSection({ outputs, disabled, kind, autoOpen, holdsSelection, re
       >
         <Chevron size={16} stroke={1.8} aria-hidden />
         <span>Speakers and headphones ({outputs.length})</span>
-      </UnstyledButton>
+      </PlainButton>
       <div id={listId} className="cast-picker__list" role="group" aria-label="Speakers and headphones" data-testid="picker-speakers" hidden={!open}>
         {open && outputs.map(renderRow)}
       </div>
@@ -462,14 +463,14 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
       {hasFooter && (
         <div className="cast-picker__footer">
           {pickable.length > 1 && (
-            <UnstyledButton
+            <PlainButton
               data-testid="picker-multi-toggle"
               className="cast-picker__multi"
               aria-pressed={multi}
               onClick={toggleMulti}
             >
               {multi ? 'Choose one screen' : 'Choose several screens'}
-            </UnstyledButton>
+            </PlainButton>
           )}
           {multi && (
             <Button

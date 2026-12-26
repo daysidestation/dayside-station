@@ -5,7 +5,8 @@
 // from here. Keys (Enter jump, N next, R replay, F flag) work only while focus
 // is inside the panel — the Media app has keys of its own.
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Button, Group, Modal, Text } from '@mantine/core';
+import { Button, Group, Text } from '@mantine/core';
+import { FormDialog } from '@/lib/ui/FormDialog.jsx';
 import { Button as DsButton } from '@/lib/ui/Button.jsx';
 import { getUser, subscribeToken } from '../../../../../../frontend/src/lib/auth.js';
 import { daysideApiResponse } from '../../../../../../frontend/src/lib/api.mjs';
@@ -64,11 +65,11 @@ function useSignInContext(open) {
 function SignInModal({ opened, onClose }) {
   const ctx = useSignInContext(opened);
   return (
-    <Modal opened={opened} onClose={onClose} title="Sign in to flag" centered className="cf-rehearsal-signin" data-testid="cf-rehearsal-signin">
+    <FormDialog opened={opened} onClose={onClose} title="Sign in to flag" centered className="cf-rehearsal-signin" data-testid="cf-rehearsal-signin">
       <PublicAuthContext.Provider value={ctx}>
         <LoginScreen onLogin={onClose} />
       </PublicAuthContext.Provider>
-    </Modal>
+    </FormDialog>
   );
 }
 

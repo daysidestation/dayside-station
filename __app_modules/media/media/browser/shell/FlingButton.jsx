@@ -13,7 +13,8 @@
 // the panel also offers "Start where I am (m:ss)"; the beginning stays first
 // and selected.
 import React, { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
-import { Popover, UnstyledButton } from '@mantine/core';
+import { Popover } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconCast } from '@tabler/icons-react';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
@@ -176,7 +177,7 @@ function FlingControl({ fleet, outcomes, position: placement = 'top-end', size =
       returnFocus
     >
       <Popover.Target>
-        <UnstyledButton
+        <PlainButton
           data-testid="fling-button"
           className={`fling-button fling-button--${variant}${open ? ' fling-button--open' : ''}`}
           style={{ width: size, height: size }}
@@ -187,7 +188,7 @@ function FlingControl({ fleet, outcomes, position: placement = 'top-end', size =
           onClick={toggle}
         >
           <IconCast size={20} aria-hidden />
-        </UnstyledButton>
+        </PlainButton>
       </Popover.Target>
       <Popover.Dropdown data-testid="fling-panel" className="fling-panel" aria-label="Play on a screen">
         <div className="fling-heading">Play on a screen</div>

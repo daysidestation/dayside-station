@@ -4,7 +4,7 @@
 // comes from NavProvider so nested controls never lose their primary area.
 import { UiIcon } from '../../../../../frontend/src/lib/ui/UiIcon.jsx';
 import React from 'react';
-import { UnstyledButton } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconHome, IconLayoutGrid, IconDevices } from '@tabler/icons-react';
 import { useNav } from "./NavProvider.jsx";
 import { useSearchLauncher } from "./SearchLauncherContext.js";
@@ -17,7 +17,7 @@ const ITEMS = [
 
 function navItems(area, goToArea, idPrefix) {
   return ITEMS.map(({ area: itemArea, label, Icon }) => (
-    <UnstyledButton
+    <PlainButton
       key={itemArea}
       data-testid={`${idPrefix}-${itemArea}`}
       className={`media-nav-item ${area === itemArea ? 'media-nav-item--active' : ''}`}
@@ -26,7 +26,7 @@ function navItems(area, goToArea, idPrefix) {
     >
       <span className="media-nav-icon-wrap"><Icon size={22} stroke={1.6} aria-hidden /></span>
       <span className="media-nav-label">{label}</span>
-    </UnstyledButton>
+    </PlainButton>
   ));
 }
 
@@ -48,10 +48,10 @@ export function TabBar() {
       {/* One-thumb reach: the dock's search sits at the top of a phone, so the
           tab bar carries a Search action as well (RELY.12a). Not a destination. */}
       {launcher?.openSearch && (
-        <UnstyledButton data-testid="app-tab-search" className="media-nav-item" onClick={() => launcher.openSearch()}>
+        <PlainButton data-testid="app-tab-search" className="media-nav-item" onClick={() => launcher.openSearch()}>
           <span className="media-nav-icon-wrap"><UiIcon name="search" size={22} stroke={1.6} /></span>
           <span className="media-nav-label">Search</span>
-        </UnstyledButton>
+        </PlainButton>
       )}
     </nav>
   );

@@ -7,10 +7,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
-import { Alert, Button, Group, List, Radio, Stack, Text, TextInput, Title } from '@mantine/core';
-import { IconAlertCircle, IconArchive, IconArrowBackUp, IconArrowMerge, IconEdit, IconPlus } from '@tabler/icons-react';
+import { Button, Group, List, Radio, Stack, Text, TextInput, Title } from '@mantine/core';
+import { IconArchive, IconArrowBackUp, IconArrowMerge, IconEdit, IconPlus } from '@tabler/icons-react';
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
+import { Callout } from '@/lib/ui/Callout.jsx';
+import { ErrorState } from '@/lib/ui/states.jsx';
 import { RenameScreenDialog } from "./RenameScreenDialog.jsx";
 import { RoomNeighboursSection } from "./RoomNeighboursSection.jsx";
 import { useScreenAdmin } from "./useScreenAdmin.js";
@@ -221,9 +223,7 @@ export function ScreenAdminView() {
     return (
       <div className="fleet-view" data-testid="screen-admin-view">
         <Title order={1} mb="md">Screens</Title>
-        <Alert color="yellow" variant="light" icon={<IconAlertCircle size={18} />}>
-          The household screen list isn't available right now.
-        </Alert>
+        <ErrorState title="The household screen list isn't available right now" onRetry={() => registry.refresh?.()} />
       </div>
     );
   }
@@ -238,9 +238,9 @@ export function ScreenAdminView() {
     <div className="fleet-view" data-testid="screen-admin-view">
       <Title order={1} mb="md">Screens</Title>
       {registry?.error && (
-        <Alert color="yellow" variant="light" icon={<IconAlertCircle size={18} />} mb="md" data-testid="screen-admin-error">
+        <Callout tone="warning" data-testid="screen-admin-error">
           Couldn't refresh the screen list; it may be out of date.
-        </Alert>
+        </Callout>
       )}
       <AddScreenForm admin={admin} />
       <section className="house-section" aria-labelledby="screen-admin-list-title">

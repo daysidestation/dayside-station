@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 // Mocked hooks — controlled per-test via the implementations below.
-const hubConfigState = { config: null, loading: true, error: null, notConfigured: false };
+const hubConfigState = { config: null, loading: true, error: null, notConfigured: false, revalidate: vi.fn() };
 const hubStatusMap = new Map();
 const hubStatusState = { fetchedAt: new Date() };
 const hubMutations = {
@@ -23,7 +23,7 @@ vi.mock("./hooks/useHubConfig.js", () => ({
     loading: hubConfigState.loading,
     error: hubConfigState.error,
     notConfigured: hubConfigState.notConfigured,
-    revalidate: vi.fn(),
+    revalidate: hubConfigState.revalidate,
   }),
 }));
 
@@ -66,26 +66,28 @@ describe('PlaybackHubPage', () => {
     hubConfigState.loading = true;
     hubConfigState.error = null;
     hubConfigState.notConfigured = false;
+    hubConfigState.revalidate.mockClear();
     hubStatusMap.clear();
     hubStatusState.fetchedAt = new Date();
     deviceCardCalls.length = 0;
   });
 
-  it('renders a Loader while config is loading and no config yet', () => {
+  it('shows the shared loading state while config is loading and no config yet', () => {
     hubConfigState.loading = true;
     hubConfigState.config = null;
-    const { container } = renderPage();
-    // Mantine Loader has aria role "presentation"; just check class fallback
-    expect(container.querySelector('.mantine-Loader-root')).toBeTruthy();
+    renderPage();
+    expect(screen.getByLabelText('Loading the playback hub')).toHaveAttribute('aria-busy', 'true');
   });
 
-  it('renders an Alert with the error message when config failed to load', () => {
+  it('shows the error with its message and a Retry that reads the config again', () => {
     hubConfigState.loading = false;
     hubConfigState.config = null;
     hubConfigState.error = 'kaboom';
     renderPage();
-    expect(screen.getByText(/Couldn't load Playback Hub config/i)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load the playback hub settings");
     expect(screen.getByText(/kaboom/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(hubConfigState.revalidate).toHaveBeenCalledTimes(1);
   });
 
   it('says plainly that no hub is connected', () => {
@@ -99,7 +101,7 @@ describe('PlaybackHubPage', () => {
     hubConfigState.loading = false;
     hubConfigState.config = { devices: [], scheduled: [] };
     renderPage();
-    expect(screen.getByText(/No devices configured/i)).toBeInTheDocument();
+    expect(screen.getByText('No speakers are set up on the playback hub yet')).toBeInTheDocument();
   });
 
   it('renders one DeviceCard per device in order: red, yellow, green, blue, white', () => {

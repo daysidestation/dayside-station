@@ -11,7 +11,8 @@
 // or empty answer hides the whole section without a word: there is never an
 // empty Occasions section.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Paper, Text, Title } from '@mantine/core';
+import { Button, Text, Title } from '@mantine/core';
+import { SectionCard } from '@/lib/ui/cards.jsx';
 import { IconPlayerPlayFilled, IconListDetails } from '@tabler/icons-react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
@@ -112,8 +113,7 @@ function OccasionTile({ occasion, preview, large, position, nameFor, run }) {
   };
   const isStart = occasion.mode === 'start';
   return (
-    <Paper
-      withBorder radius="md" p={large ? 'md' : 'sm'}
+    <SectionCard
       className={`occasion-tile${large ? ' occasion-tile--large' : ''}`}
       data-testid={`home-occasion-${occasion.id}`} data-size={large ? 'large' : 'normal'}
     >
@@ -129,7 +129,7 @@ function OccasionTile({ occasion, preview, large, position, nameFor, run }) {
       >
         {isStart ? 'Start' : 'Pick'}
       </Button>
-    </Paper>
+    </SectionCard>
   );
 }
 

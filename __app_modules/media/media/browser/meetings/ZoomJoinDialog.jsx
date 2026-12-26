@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Button, Modal, Stack, Text, Textarea } from '@mantine/core';
-import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
+import { Button, Stack, Text, Textarea } from '@mantine/core';
+import { FormDialog } from '@/lib/ui/FormDialog.jsx';
 import { classifyZoom } from '../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
 import { joinZoom } from './zoomApi.js';
 
@@ -49,10 +49,8 @@ function ZoomForm({ deviceId, deviceName, onClose }) {
   const [invite, setInvite] = useState('');
   const { submit, pending, message } = useZoomJoin();
   const { url } = classifyZoom(invite);
-  const dismissedByStack = useDismissLayer(true, onClose);
   return (
-    <Modal opened onClose={onClose} title={`Join Zoom on ${deviceName}`} centered
-      closeButtonProps={{ 'aria-label': 'Close dialog' }} closeOnEscape={!dismissedByStack}>
+    <FormDialog opened onClose={onClose} title={`Join Zoom on ${deviceName}`} centered>
       <Stack>
         {message ? <Text role="status">{message}</Text> : (
           <>
@@ -69,7 +67,7 @@ function ZoomForm({ deviceId, deviceName, onClose }) {
           </>
         )}
       </Stack>
-    </Modal>
+    </FormDialog>
   );
 }
 

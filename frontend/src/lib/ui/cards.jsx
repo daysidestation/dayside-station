@@ -1,10 +1,10 @@
 // frontend/src/lib/ui/cards.jsx
 import './ds.scss';
 
-/** A surface panel. Use the form variant for elevated groups of editor fields. */
-export function SectionCard({ title, actions, children, variant, className = '' }) {
+/** A surface panel. Use the form variant for elevated groups of editor fields. Other props reach the section. */
+export function SectionCard({ title, actions, children, variant, className = '', ...rest }) {
   return (
-    <section className={`ds-card${variant === 'form' ? ' ds-card--form' : ''} ${className}`.trim()}>
+    <section {...rest} className={`ds-card${variant === 'form' ? ' ds-card--form' : ''} ${className}`.trim()}>
       {(title || actions) ? (
         <header className="ds-card__header">
           {title ? <h3 className="ds-card__title">{title}</h3> : <span />}

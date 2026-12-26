@@ -7,7 +7,8 @@ import { ResumeChapter } from '../household/ResumeChapter.jsx';
 // Each row has the same verbs as anywhere else, including favourites.
 import React, { useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
-import { Button, Text, UnstyledButton } from '@mantine/core';
+import { Button, Text } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { ErrorState, LoadingState, useRetryRegion } from '@/lib/ui';
 import mediaLog from "../logging/mediaLog.js";
@@ -92,7 +93,7 @@ export function PlayedEarlier({ screenId, currentContentId = null }) {
             const context = [row.grandparentTitle, playedAtLabel(row.startedAt ?? row.localTime)].filter(Boolean).join(' · ');
             return (
               <li key={`${row.contentId}-${row.startedAt}`} className="played-earlier-row" data-testid={testId} data-content-id={row.contentId}>
-                <UnstyledButton
+                <PlainButton
                   className="played-earlier-main"
                   data-testid={`${testId}-play`}
                   aria-label={`Open ${title}`}
@@ -106,7 +107,7 @@ export function PlayedEarlier({ screenId, currentContentId = null }) {
                     <span className="played-earlier-name">{title}<ResumeChapter row={row} /></span>
                     <span className="played-earlier-meta" data-testid={`${testId}-when`}>{context}</span>
                   </span>
-                </UnstyledButton>
+                </PlainButton>
                 {/* Where the tap was, for the play's context (media tech doc, "The item channel"). */}
                 <ItemMenu item={item} onVerb={kind => run(kind, item, { entryPoint: { point: 'history', position: index } })}
                   favourite={favourites.has(item.id)} testId={testId} />

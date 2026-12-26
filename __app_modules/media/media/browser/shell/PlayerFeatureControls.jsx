@@ -12,7 +12,8 @@
 // behind asks whether to keep the music playing.
 import { UiIcon } from '../../../../../frontend/src/lib/ui/UiIcon.jsx';
 import React, { useCallback, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Button, Group, Menu, Text, UnstyledButton } from '@mantine/core';
+import { Button, Group, Menu, Text } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import {
   IconBadgeCc, IconCheck, IconLanguage, IconMusic, IconPlayerPauseFilled, IconPlayerPlayFilled,
   IconPlayerSkipForwardFilled, IconPlayerStopFilled,
@@ -96,7 +97,7 @@ function TrackMenu({ kind, tracks, selected, onSelect, disabled, compact = false
     <ActionMenu position="top" withinPortal middlewares={{ flip: true, shift: true, size: { padding: 8 } }}
       dropdownProps={{ 'data-testid': `pf-${isSubs ? 'subtitles' : 'audio'}-menu`, className: 'pf-track-menu' }}
       trigger={compact ? (
-        <UnstyledButton
+        <PlainButton
           disabled={disabled}
           aria-label={label}
           title={label}
@@ -107,7 +108,7 @@ function TrackMenu({ kind, tracks, selected, onSelect, disabled, compact = false
           {isSubs ? <IconBadgeCc size={18} aria-hidden /> : <IconLanguage size={18} aria-hidden />}
           <span className="media-sr-only">{isSubs ? 'Subtitles: ' : 'Audio: '}</span>
           <span className="pf-chip-short">{isSubs ? (current?.label ?? 'Off') : (current?.label ?? list[0]?.label ?? '—')}</span>
-        </UnstyledButton>
+        </PlainButton>
       ) : (
         <Button
           variant="default" size="sm" disabled={disabled}

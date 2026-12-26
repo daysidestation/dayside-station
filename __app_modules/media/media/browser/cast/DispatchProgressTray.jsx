@@ -14,7 +14,7 @@
 //    Retry and a way to send that attempt to another screen.
 // One polite live region announces the newest outcome. Never modal (N1.3).
 import React, { useEffect, useMemo, useState } from 'react';
-import { UnstyledButton } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconAlertCircle, IconRefresh, IconX, IconDeviceRemote, IconPlayerPlayFilled, IconArrowBackUp, IconDevices, IconCheck, IconPlayerStopFilled, IconPlayerSkipForwardFilled, IconRotate } from '@tabler/icons-react';
 import { useDispatch } from "./useDispatch.js";
 import { useDevice } from "../fleet/useDevice.js";
@@ -294,14 +294,14 @@ function SendElsewhere({ d, sendElsewhere }) {
   if (choices.length === 0) return null;
   return (
     <>
-      <UnstyledButton
+      <PlainButton
         data-testid={`dispatch-elsewhere-${d.attemptId ?? d.dispatchId}`}
         className="cast-tray-action"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
         <IconDevices size={14} aria-hidden /> Another screen…
-      </UnstyledButton>
+      </PlainButton>
       {open && (
         <div className="cast-tray-elsewhere" data-testid={`dispatch-elsewhere-list-${d.attemptId ?? d.dispatchId}`} role="group" aria-label="Send to another screen">
           <TopMoreList
@@ -311,14 +311,14 @@ function SendElsewhere({ d, sendElsewhere }) {
             moreClassName="cast-tray-action"
             onExpand={(counts) => mediaLog.listMoreExpanded({ surface: 'send-elsewhere', ...counts })}
             renderItem={(device) => (
-              <UnstyledButton
+              <PlainButton
                 key={device.id}
                 className="cast-tray-action"
                 data-testid={`dispatch-elsewhere-to-${device.id}`}
                 onClick={() => { setOpen(false); sendElsewhere?.(d.attemptId ?? d.dispatchId, device.id); }}
               >
                 {deviceName(device, device.id)}
-              </UnstyledButton>
+              </PlainButton>
             )}
           />
         </div>
@@ -359,9 +359,9 @@ export function UndoAction({ d, removeDispatch, recordLocal }) {
     }
   };
   return (
-    <UnstyledButton data-testid="item-action-undo" className="cast-tray-action" onClick={run}>
+    <PlainButton data-testid="item-action-undo" className="cast-tray-action" onClick={run}>
       <IconArrowBackUp size={14} aria-hidden /> Undo
-    </UnstyledButton>
+    </PlainButton>
   );
 }
 
@@ -444,38 +444,38 @@ function TrayRow({ d, retry, removeDispatch, sendElsewhere, recordLocal, stopAtt
       <div className="cast-tray-actions">
         <UndoAction d={d} removeDispatch={removeDispatch} recordLocal={recordLocal} />
         {showStartOver && (
-          <UnstyledButton data-testid={`dispatch-start-over-${attemptId}`} onClick={() => startOver(attemptId)} className="cast-tray-action">
+          <PlainButton data-testid={`dispatch-start-over-${attemptId}`} onClick={() => startOver(attemptId)} className="cast-tray-action">
             <IconRotate size={14} aria-hidden /> Start over
-          </UnstyledButton>
+          </PlainButton>
         )}
         {showStop && (
-          <UnstyledButton data-testid={`dispatch-stop-${attemptId}`} aria-label={`Stop ${name}`} onClick={() => stopAttempt(attemptId)} className="cast-tray-action">
+          <PlainButton data-testid={`dispatch-stop-${attemptId}`} aria-label={`Stop ${name}`} onClick={() => stopAttempt(attemptId)} className="cast-tray-action">
             <IconPlayerStopFilled size={14} aria-hidden /> Stop
-          </UnstyledButton>
+          </PlainButton>
         )}
         {showRemote && (
-          <UnstyledButton data-testid={`dispatch-remote-${attemptId}`} onClick={openRemote} className="cast-tray-action">
+          <PlainButton data-testid={`dispatch-remote-${attemptId}`} onClick={openRemote} className="cast-tray-action">
             <IconDeviceRemote size={14} aria-hidden /> Steer it
-          </UnstyledButton>
+          </PlainButton>
         )}
         {d.distance === 'here' && SKIPPABLE_PHASES.has(phase) && typeof skipLocal === 'function' && (
-          <UnstyledButton data-testid={`dispatch-skip-${attemptId}`} onClick={() => skipLocal(attemptId)} className="cast-tray-action">
+          <PlainButton data-testid={`dispatch-skip-${attemptId}`} onClick={() => skipLocal(attemptId)} className="cast-tray-action">
             <IconPlayerSkipForwardFilled size={14} aria-hidden /> Skip now
-          </UnstyledButton>
+          </PlainButton>
         )}
         {phase === 'failed' && typeof d.retryAction === 'function' && (
-          <UnstyledButton data-testid={`dispatch-retry-${attemptId}`} onClick={() => d.retryAction()} className="cast-tray-action">
+          <PlainButton data-testid={`dispatch-retry-${attemptId}`} onClick={() => d.retryAction()} className="cast-tray-action">
             <IconRefresh size={14} aria-hidden /> Retry
-          </UnstyledButton>
+          </PlainButton>
         )}
         {showRetry && (
-          <UnstyledButton data-testid={`dispatch-retry-${attemptId}`} onClick={() => retry(attemptId)} className="cast-tray-action">
+          <PlainButton data-testid={`dispatch-retry-${attemptId}`} onClick={() => retry(attemptId)} className="cast-tray-action">
             <IconRefresh size={14} aria-hidden /> {retryLabel}
-          </UnstyledButton>
+          </PlainButton>
         )}
         {showRetry && phase !== 'unconfirmed' && <SendElsewhere d={d} sendElsewhere={sendElsewhere} />}
         {dismissible && (
-          <UnstyledButton
+          <PlainButton
             data-testid={`dispatch-dismiss-${attemptId}`}
             aria-label="Dismiss"
             aria-describedby={`dispatch-primary-${attemptId}`}
@@ -483,7 +483,7 @@ function TrayRow({ d, retry, removeDispatch, sendElsewhere, recordLocal, stopAtt
             className="cast-tray-dismiss"
           >
             <IconX size={14} aria-hidden />
-          </UnstyledButton>
+          </PlainButton>
         )}
       </div>
     </div>

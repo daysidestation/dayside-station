@@ -9,7 +9,8 @@ import { ResumeChapter } from '../household/ResumeChapter.jsx';
 // that app or routine decides what plays next.
 // Spec: __docs/reference/media/media-app.md, "History (job 6)".
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActionIcon, Title, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Title } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import {
   IconBarbell, IconCalendarEvent, IconCar, IconChevronDown, IconListDetails, IconMovie, IconMusic,
   IconPiano, IconPlayerPlayFilled, IconSchool,
@@ -101,7 +102,7 @@ function SittingItems({ sitting, testId, favourites, run, tz }) {
         const meta = [row.grandparentTitle, clockLabel(row.startedAt, tz)].filter(Boolean).join(' · ');
         return (
           <li key={`${row.contentId}-${row.startedAt}`} className="history-item" data-testid={itemTestId} data-content-id={row.contentId}>
-            <UnstyledButton className="history-item-main" aria-label={`Open ${title}`}
+            <PlainButton className="history-item-main" aria-label={`Open ${title}`}
               data-testid={`${itemTestId}-open`}
               onClick={() => run('open', item, { via: 'history' })}>
               {row.thumbnail
@@ -111,7 +112,7 @@ function SittingItems({ sitting, testId, favourites, run, tz }) {
                 <span className="history-name">{title}<ResumeChapter row={row} /></span>
                 {meta ? <span className="history-meta">{meta}</span> : null}
               </span>
-            </UnstyledButton>
+            </PlainButton>
             <ItemMenu item={item} favourite={favourites.has(item.id)} testId={itemTestId}
               onVerb={(kind) => run(kind, item, { entryPoint: { point: 'history', position } })} />
           </li>
@@ -137,7 +138,7 @@ function SittingRow({ sitting, position, open, onToggle, nameFor, favourites, ru
   return (
     <li className="history-sitting" data-testid={testId} data-kind={sitting.kind ?? 'unknown'} data-open={open ? 'true' : 'false'}>
       <div className="history-sitting-row">
-        <UnstyledButton className="history-sitting-main" aria-expanded={open} aria-controls={itemsId}
+        <PlainButton className="history-sitting-main" aria-expanded={open} aria-controls={itemsId}
           data-testid={`${testId}-toggle`} onClick={onToggle}>
           <Pictures sitting={sitting} />
           <span className="history-text">
@@ -146,7 +147,7 @@ function SittingRow({ sitting, position, open, onToggle, nameFor, favourites, ru
           </span>
           <Faces audience={sitting.audience} />
           <IconChevronDown size={18} className="history-chevron" aria-hidden />
-        </UnstyledButton>
+        </PlainButton>
         {target && (
           <ActionIcon variant="subtle" size="lg" radius="xl" className="history-play"
             aria-label={`Play ${targetTitle}`} data-testid={`${testId}-play`} data-play-mode={target.mode}

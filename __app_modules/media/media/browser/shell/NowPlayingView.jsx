@@ -13,7 +13,8 @@
 // mount. Playback-speed control goes through the session controller only.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
-import { ActionIcon, Tooltip, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Tooltip } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconArrowsMaximize, IconArrowsMinimize } from '@tabler/icons-react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
@@ -256,13 +257,13 @@ export function NowPlayingView({ destinationControlRef = null }) {
     >
       {!expanded && (
         <div className="now-playing-toolbar">
-          <UnstyledButton
+          <PlainButton
             data-testid="now-playing-back"
             className="np-back-btn"
             onClick={() => pop()}
           >
             <UiIcon name="back" /> {backDestination ?? 'Home'}
-          </UnstyledButton>
+          </PlainButton>
         </div>
       )}
 

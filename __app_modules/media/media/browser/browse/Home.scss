@@ -414,9 +414,11 @@
 }
 .occasion-tile {
   display: flex;
-  flex-direction: column;
   width: 13rem;
   max-width: 100%;
+  // The shared card wraps its content: the wrapper is the column, so the line
+  // and the button still sit at the bottom of a taller neighbour's height.
+  > .ds-card__body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .occasion-tile-name { line-height: 1.2; }
   .occasion-tile-line { margin-top: auto; padding-top: var(--mantine-spacing-xs); }
 }

@@ -140,7 +140,7 @@ export function RoutineHistoryView({ api = defaultApi }) {
             <Stack gap="xs">{[0, 1, 2].map((i) => <Skeleton key={i} height={64} radius="md" />)}</Stack>
           </LoadingState>
         ) : (
-          <Text c="dimmed" data-testid="routine-history-empty">No routine has started anything in the last 30 days.</Text>
+          <StateMessage state="empty" data-testid="routine-history-empty" title="No routine has started anything in the last 30 days" />
         ))}
       </section>
     </div>

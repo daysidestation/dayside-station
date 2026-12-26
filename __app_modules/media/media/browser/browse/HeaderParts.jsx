@@ -2,7 +2,8 @@
 // links to what an item is in and who made it (one tap to a page) and a summary
 // clamped to a few lines with More / Less.
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Avatar, Button, Group, Text, UnstyledButton } from '@mantine/core';
+import { Avatar, Button, Group, Text } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import mediaLog from "../logging/mediaLog.js";
 
 /**
@@ -12,7 +13,7 @@ import mediaLog from "../logging/mediaLog.js";
 export function ParentChip({ parent, onOpen, testId = 'parent-chip', onPrefetch = null }) {
   if (!parent) return null;
   return (
-    <UnstyledButton
+    <PlainButton
       className="media-parent-chip"
       data-testid={testId}
       aria-label={parent.role ? `${parent.role}: ${parent.title}` : parent.title}
@@ -27,7 +28,7 @@ export function ParentChip({ parent, onOpen, testId = 'parent-chip', onPrefetch 
           <Text component="span" size="sm" fw={600} className="media-parent-chip__name">{parent.title}</Text>
         </span>
       </Group>
-    </UnstyledButton>
+    </PlainButton>
   );
 }
 
@@ -53,7 +54,7 @@ export function GoToLinks({ links = [], person = null, onOpen, onPrefetch = null
             <React.Fragment key={name}>
               {index > 0 && ' & '}
               {contentId
-                ? <UnstyledButton className="media-person-link" onClick={() => onOpen({ contentId, title: name })}>{name}</UnstyledButton>
+                ? <PlainButton className="media-person-link" onClick={() => onOpen({ contentId, title: name })}>{name}</PlainButton>
                 : name}
             </React.Fragment>
           ))}

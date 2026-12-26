@@ -27,7 +27,8 @@
 // never pass a containerItem, so the header stays absent there — nothing
 // single to play.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Text, Stack, UnstyledButton } from '@mantine/core';
+import { Text, Stack } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconChevronRight } from '@tabler/icons-react';
 import { useListBrowse } from "./useListBrowse.js";
 import { useNav } from "../shell/NavProvider.jsx";
@@ -399,17 +400,17 @@ export function BrowseView({
   return (
     <Stack role="region" aria-label="Browse results" {...regionProps} data-testid="browse-view" className="browse-view" gap="md">
       <nav className="browse-breadcrumb" aria-label="Breadcrumb">
-        <UnstyledButton
+        <PlainButton
           data-testid="browse-crumb-home"
           className="browse-crumb browse-crumb--home"
           onClick={() => replace('home', {})}
         >
           Home
-        </UnstyledButton>
+        </PlainButton>
         {trail.map((crumb, index) => (
           <React.Fragment key={`${crumb.path}-${index}`}>
             <span className="browse-crumb-sep" aria-hidden="true">/</span>
-            <UnstyledButton
+            <PlainButton
               className="browse-crumb"
               data-testid={`browse-crumb-parent-${index}`}
               onPointerEnter={() => prefetchBrowse(contentIdFromPath(crumb.path), { modifiers })}
@@ -417,19 +418,19 @@ export function BrowseView({
               onClick={() => openCrumb(crumb, index)}
             >
               {crumb.label}
-            </UnstyledButton>
+            </PlainButton>
           </React.Fragment>
         ))}
         <span className="browse-crumb-sep" aria-hidden="true">/</span>
         {/* The current page is a link too: it goes to the top of this page. */}
-        <UnstyledButton
+        <PlainButton
           className="browse-crumb browse-crumb--current"
           aria-current="page"
           data-testid="browse-crumb-current"
           onClick={() => { const host = findScrollHost(rootRef.current); if (host) host.scrollTop = 0; }}
         >
           {crumbLabel}
-        </UnstyledButton>
+        </PlainButton>
       </nav>
 
       {isContainerView && (
@@ -455,7 +456,7 @@ export function BrowseView({
       )}
       {error && <LoadErrorLine kind="section" testId="browse-view-error" onRetry={retry} />}
       {!loading && !error && items.length === 0 && (
-        <Text c="dimmed" data-testid="browse-empty" className="browse-empty">Nothing here yet.</Text>
+        <StateMessage state="empty" data-testid="browse-empty" className="browse-empty" title="Nothing here yet" />
       )}
 
       {!loading && !error && !hideSelfList && (sections

@@ -13,7 +13,7 @@
 // let go (logged `search.destination-stale`), never shown by id. Until the
 // fleet answers the aim is named as it stands, since row ▶ still sends there.
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { UnstyledButton } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { useMergedRef } from '@mantine/hooks';
 import { IconChevronDown, IconDeviceDesktop, IconDeviceLaptop, IconHelpCircle } from '@tabler/icons-react';
 import { CastTargetContext } from "../cast/CastTargetProvider.jsx";
@@ -147,7 +147,7 @@ export function DestinationControl({
   const shown = asks && compact ? ASK_SHORT_LABEL : current.label;
   const spoken = asks ? `${ASK_LABEL}. Choose where things play` : `Plays on ${current.label}. Change where things play`;
   const control = (
-    <UnstyledButton
+    <PlainButton
       ref={ref}
       data-testid="search-destination-chip"
       className="media-destination-control"
@@ -178,7 +178,7 @@ export function DestinationControl({
         <span className="media-destination-control-name">{shown}</span>
       </span>
       <IconChevronDown className="media-destination-control-caret" size={16} stroke={2} aria-hidden />
-    </UnstyledButton>
+    </PlainButton>
   );
   return (
     <span className="media-destination-group" data-testid="search-destination-group" data-compact={compact || undefined}>

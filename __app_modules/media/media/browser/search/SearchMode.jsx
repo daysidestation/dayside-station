@@ -32,7 +32,8 @@ import { useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { isKeepable } from "../cast/phoneKeeps.js";
 import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionIcon, Button, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Button } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { useContentCombobox } from "../../../../../__capabilities/content-catalog/browser/picker-controller.mjs";
@@ -629,14 +630,14 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
               <>
                 <div className="search-mode-recents-head">
                   <span>Recent searches</span>
-                  <UnstyledButton className="search-mode-recents-clear" data-testid="search-mode-recent-clear" onClick={() => recents.clear()}>
+                  <PlainButton className="search-mode-recents-clear" data-testid="search-mode-recent-clear" onClick={() => recents.clear()}>
                     Clear
-                  </UnstyledButton>
+                  </PlainButton>
                 </div>
                 <ul className="search-mode-recents-list">
                   {recents.searches.map((entry, j) => (
                     <li key={entry.key} className="search-mode-recent">
-                      <UnstyledButton
+                      <PlainButton
                         className="search-mode-recent-pick"
                         data-recents-row
                         data-testid={`search-mode-recent-${j}`}
@@ -645,7 +646,7 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
                         <UiIcon name="search" size={16} />
                         <span className="search-mode-recent-text">{entry.text}</span>
                         {entry.tag && <span className="search-mode-recent-tag">· {entry.tag}</span>}
-                      </UnstyledButton>
+                      </PlainButton>
                       <ActionIcon
                         variant="subtle"
                         size="lg"

@@ -14,7 +14,8 @@ import { chapterTarget } from '../../../../../__capabilities/playback/browser/ch
 // creating a second surface.
 import { useSessionTimeline } from '../controller/useSessionTimeline.js';
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { ActionIcon, Drawer, Menu, Tooltip, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Menu, Tooltip } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import {
   IconDots,
   IconMinus,
@@ -29,6 +30,7 @@ import {
 } from '@tabler/icons-react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
+import { Sheet } from '@/lib/ui/Sheet.jsx';
 import { useSessionController } from "../controller/useSessionController.js";
 import { useIntent } from "../peek/useIntent.js";
 import { showsIntent, intentCue, intentWords } from "../peek/intent.js";
@@ -443,7 +445,7 @@ export function TransportBar({
       <div className={`np-bar${lead ? ' np-bar--lead' : ''}`}>
         {lead && <div className="np-bar-lead">{lead}</div>}
         <div className="np-bar-centre" role="group" aria-label="Playback">
-          <UnstyledButton
+          <PlainButton
             data-testid="np-prev"
             className="np-icon-btn"
             aria-label="Previous"
@@ -452,9 +454,9 @@ export function TransportBar({
             onClick={() => previousChapter != null ? runCommand('seekAbs', () => transport.seekAbs(previousChapter), previousChapter) : runCommand('skipPrev', () => transport.skipPrev?.())}
           >
             <IconPlayerSkipBackFilled size={20} />
-          </UnstyledButton>
+          </PlainButton>
           {showSeek && (
-            <UnstyledButton
+            <PlainButton
               data-testid="np-rew"
               className="np-icon-btn"
               aria-label="Back 10 seconds"
@@ -462,9 +464,9 @@ export function TransportBar({
               onClick={() => runCommand('seekRel', () => transport.seekRel?.(-SKIP_STEP_S))}
             >
               <IconRewindBackward10 size={20} />
-            </UnstyledButton>
+            </PlainButton>
           )}
-          <UnstyledButton
+          <PlainButton
             data-testid="np-toggle"
             className="np-icon-btn np-icon-btn--primary"
             aria-label={isPlaying ? 'Pause' : 'Play'}
@@ -473,9 +475,9 @@ export function TransportBar({
             onClick={() => runCommand(isPlaying ? 'pause' : 'play', () => (isPlaying ? transport.pause?.() : transport.play?.()))}
           >
             <UiIcon name={isPlaying ? 'pause' : 'play'} size={26} />
-          </UnstyledButton>
+          </PlainButton>
           {showSeek && (
-            <UnstyledButton
+            <PlainButton
               data-testid="np-ffw"
               className="np-icon-btn"
               aria-label="Forward 10 seconds"
@@ -483,9 +485,9 @@ export function TransportBar({
               onClick={() => runCommand('seekRel', () => transport.seekRel?.(SKIP_STEP_S))}
             >
               <IconRewindForward10 size={20} />
-            </UnstyledButton>
+            </PlainButton>
           )}
-          <UnstyledButton
+          <PlainButton
             data-testid="np-next"
             className="np-icon-btn"
             aria-label="Next"
@@ -494,7 +496,7 @@ export function TransportBar({
             onClick={() => nextChapter != null ? runCommand('seekAbs', () => transport.seekAbs(nextChapter), nextChapter) : runCommand('skipNext', () => transport.skipNext?.())}
           >
             <IconPlayerSkipForwardFilled size={20} />
-          </UnstyledButton>
+          </PlainButton>
         </div>
 
         <div className="np-bar-end">
@@ -651,23 +653,12 @@ export function TransportBar({
       <PlayerFeatureControls target={target} snapshot={snapshotOverride} withTracks={false} />
       {stopGuardDialog}
       {mix.advertisement && (
-        <Drawer
-          opened={soundOpen}
-          onClose={() => setSoundOpen(false)}
-          position="bottom"
-          size="auto"
-          title="Sound"
-          transitionProps={{ duration: 0 }}
-          classNames={{ content: 'np-sound-sheet' }}
-          // As tall as its rows (never the whole screen), the bar stays in view above it.
-          styles={{ content: { height: 'auto', maxHeight: '92dvh' } }}
-          data-testid="np-sound-sheet"
-        >
+        <Sheet open={soundOpen} onClose={() => setSoundOpen(false)} title="Sound">
           <PhoneMixerSheet
             deviceId={remoteId}
             speaker={mix.advertisement.phoneVolume === 'output' ? speaker : null}
           />
-        </Drawer>
+        </Sheet>
       )}
     </div>
   );

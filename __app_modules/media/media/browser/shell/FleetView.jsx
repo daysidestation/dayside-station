@@ -17,8 +17,8 @@ import { ActivityView } from '../fleet/ActivityView.jsx';
 // screen's answer, with plain words when it did not happen.
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
-import { Title, Text, Badge, Button, Progress, Group, Alert, Stack } from '@mantine/core';
-import { IconDeviceRemote, IconAlertCircle, IconPlayerPlay, IconPlayerPauseFilled, IconDevices, IconHistory, IconArrowBarToDown } from '@tabler/icons-react';
+import { Title, Text, Badge, Button, Progress, Group, Stack } from '@mantine/core';
+import { IconDeviceRemote, IconPlayerPlay, IconPlayerPauseFilled, IconDevices, IconHistory, IconArrowBarToDown } from '@tabler/icons-react';
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { FleetPlayPicker } from "../fleet/FleetPlayPicker.jsx";
@@ -33,6 +33,7 @@ import { useDevicePosition } from "../peek/useDevicePosition.js";
 import { stateColor } from "../theme/mediaTheme.js";
 import { deviceStateLabel } from "./stateCopy.js";
 import Skeleton from '@/lib/ui/Skeleton.jsx';
+import { Callout } from '@/lib/ui/Callout.jsx';
 import { Button as UiButton } from '@/lib/ui/Button.jsx';
 import { LoadingState, StateMessage } from '@/lib/ui/states.jsx';
 import { deviceKind } from "../cast/castCopy.js";
@@ -277,7 +278,7 @@ export function FleetView() {
     );
   }
   if (!devices.length) {
-    return <Text data-testid="fleet-empty" c="dimmed">No devices set up yet.</Text>;
+    return <StateMessage state="empty" data-testid="fleet-empty" title="No devices set up yet" />;
   }
 
   const groups = new Map();
@@ -307,9 +308,9 @@ export function FleetView() {
       </Group>
       <HouseQuietBar />
       {connected === false && (
-        <Alert data-testid="fleet-connection-warning" color="yellow" variant="light" icon={<IconAlertCircle size={18} />}>
+        <Callout tone="warning" data-testid="fleet-connection-warning">
           This device has lost touch with the house. Information may be out of date; it will reconnect automatically.
-        </Alert>
+        </Callout>
       )}
       <ul className="fleet-cards">
         <TopMoreList

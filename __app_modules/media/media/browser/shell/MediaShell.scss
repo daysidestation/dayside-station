@@ -183,6 +183,8 @@ $amber-ink: $on-accent;
 }
 // Device cards are a grid, so the Devices view gets a wider cap than lists.
 .fleet-view { max-width: 1200px; }
+// A note above a list (lost touch with the house, a stale screen list) keeps clear of it.
+.fleet-view > .ds-callout { margin-bottom: var(--ds-space-md); }
 
 // The browse view's destination line sits on the content edge too.
 .browse-view .cast-destination-line { padding-left: 0; }

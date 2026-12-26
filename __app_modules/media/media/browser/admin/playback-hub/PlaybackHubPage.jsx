@@ -1,11 +1,11 @@
 import React from 'react';
-import { Stack, Loader, Alert, Text } from '@mantine/core';
+import { Stack } from '@mantine/core';
 import { useHubStatus } from "./hooks/useHubStatus.js";
 import { useHubConfig } from "./hooks/useHubConfig.js";
 import { useHubMutations } from "./hooks/useHubMutations.js";
 import { useStaleness } from "./hooks/useStaleness.js";
 import { useStatusOverlay } from "../../../../../../frontend/src/hooks/useStatusOverlay.js";
-import { StateMessage } from "#frontend/lib/ui/states.jsx";
+import { EmptyState, ErrorState, LoadingState, StateMessage } from "#frontend/lib/ui/states.jsx";
 import DeviceCard from "./components/DeviceCard.jsx";
 import { StalenessBanner } from "./components/StalenessBanner.jsx";
 import "./PlaybackHubPage.scss";
@@ -32,13 +32,11 @@ export default function PlaybackHubPage() {
   const { isStale, secondsSinceUpdate } = useStaleness(statusFetchedAt);
 
   if (loading && !config) {
-    return <Loader p="md" />;
+    return <LoadingState label="the playback hub" />;
   }
   if (error && !config) {
     return (
-      <Alert color="red" title="Couldn't load Playback Hub config" m="md">
-        {error}
-      </Alert>
+      <ErrorState title="Couldn't load the playback hub settings" error={{ message: String(error) }} onRetry={revalidate} />
     );
   }
   if (notConfigured) {
@@ -47,9 +45,7 @@ export default function PlaybackHubPage() {
   }
   if (!config?.devices?.length) {
     return (
-      <Text c="dimmed" p="md">
-        No devices configured.
-      </Text>
+      <EmptyState title="No speakers are set up on the playback hub yet" />
     );
   }
 

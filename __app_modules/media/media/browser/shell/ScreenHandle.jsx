@@ -26,7 +26,7 @@
 // Two…"), a second Next steps on from it, and "<screen> stayed on One" says
 // when it did not happen.
 import React, { useContext, useEffect, useRef } from 'react';
-import { UnstyledButton } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import {
   IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerSkipForwardFilled, IconPlayerStopFilled,
   IconRefresh, IconAlertCircle, IconX, IconDeviceLaptop, IconRotate,
@@ -110,7 +110,7 @@ function SessionButtons({ deviceId, name, snapshot, controller, onStopped, view 
   const itemPhase = showsIntent(view?.item?.state) ? view.item.state : undefined;
   return (
     <>
-      <UnstyledButton
+      <PlainButton
         className={`np-icon-btn np-icon-btn--primary${playing ? '' : ' mini-resume'}`}
         data-testid="screen-handle-toggle"
         aria-label={playing ? `Pause ${name}` : `Resume ${name}`}
@@ -119,8 +119,8 @@ function SessionButtons({ deviceId, name, snapshot, controller, onStopped, view 
         onClick={() => run(playing ? 'pause' : 'play', () => (playing ? transport.pause?.() : transport.play?.()))}
       >
         {playing ? <IconPlayerPauseFilled size={20} /> : <IconPlayerPlayFilled size={18} />}
-      </UnstyledButton>
-      <UnstyledButton
+      </PlainButton>
+      <PlainButton
         className={`np-icon-btn${hasNext ? '' : ' mini-next--none'}`}
         data-testid="screen-handle-next"
         aria-label={`Next on ${name}`}
@@ -129,8 +129,8 @@ function SessionButtons({ deviceId, name, snapshot, controller, onStopped, view 
         onClick={() => run('skipNext', () => transport.skipNext?.())}
       >
         <IconPlayerSkipForwardFilled size={18} />
-      </UnstyledButton>
-      <UnstyledButton
+      </PlainButton>
+      <PlainButton
         className="np-icon-btn"
         data-testid="screen-handle-stop"
         aria-label={`Stop ${name}`}
@@ -148,7 +148,7 @@ function SessionButtons({ deviceId, name, snapshot, controller, onStopped, view 
         }}
       >
         <IconPlayerStopFilled size={18} />
-      </UnstyledButton>
+      </PlainButton>
     </>
   );
 }
@@ -157,7 +157,7 @@ function Bar({ deviceId, status, title, name, stateLine, onOpen, children, icon 
   return (
     <div className={`mini-player screen-handle screen-handle--${status}${status === 'failed' || status === 'preempted' ? ' mini-player--wrap' : ''}`} data-testid="screen-handle" data-device-id={deviceId} data-status={status}>
       {icon}
-      <UnstyledButton
+      <PlainButton
         className="mini-player-title screen-handle-open"
         data-testid="screen-handle-open"
         aria-label={`Open controls for ${name}, ${title}. ${stateLine}`}
@@ -167,7 +167,7 @@ function Bar({ deviceId, status, title, name, stateLine, onOpen, children, icon 
           <span className="mini-player-title-text" data-testid="screen-handle-title">▶ {title} · {name}</span>
           <span className="mini-player-state" data-testid="screen-handle-state" role="status">{stateLine}</span>
         </span>
-      </UnstyledButton>
+      </PlainButton>
       <div className="mini-player-controls">{children}</div>
     </div>
   );
@@ -236,10 +236,10 @@ function PlayBar({ record }) {
         stateLine={`Starting on ${name}…${step ? ` ${step}` : ''}`}
         icon={<span className="cast-tray-spinner screen-handle-spinner" data-testid="screen-handle-spinner" aria-hidden />}>
         <UndoAction d={record} removeDispatch={outcomes?.removeDispatch} recordLocal={outcomes?.recordLocal} />
-        <UnstyledButton className="np-icon-btn" data-testid="screen-handle-stop" aria-label={`Stop ${name}`}
+        <PlainButton className="np-icon-btn" data-testid="screen-handle-stop" aria-label={`Stop ${name}`}
           onClick={() => { mediaLog.screenHandleCommand({ deviceId, action: 'stop-start' }); outcomes?.stopAttempt?.(attemptId); }}>
           <IconPlayerStopFilled size={18} />
-        </UnstyledButton>
+        </PlainButton>
       </Bar>
     );
   }
@@ -255,15 +255,15 @@ function PlayBar({ record }) {
       <Bar deviceId={deviceId} status={view.status} title={title} name={name} onOpen={open}
         stateLine={why ? `${headline} · ${why}` : headline}
         icon={<span className="mini-player-problem" aria-hidden><IconAlertCircle size={18} /></span>}>
-        <UnstyledButton className="screen-handle-action" data-testid="screen-handle-retry" onClick={retry}>
+        <PlainButton className="screen-handle-action" data-testid="screen-handle-retry" onClick={retry}>
           <IconRefresh size={16} aria-hidden /> Retry
-        </UnstyledButton>
-        <UnstyledButton className="screen-handle-action" data-testid="screen-handle-play-here" onClick={playHere}>
+        </PlainButton>
+        <PlainButton className="screen-handle-action" data-testid="screen-handle-play-here" onClick={playHere}>
           <IconDeviceLaptop size={16} aria-hidden /> Play here
-        </UnstyledButton>
-        <UnstyledButton className="np-icon-btn" data-testid="screen-handle-dismiss" aria-label="Dismiss" onClick={dismiss}>
+        </PlainButton>
+        <PlainButton className="np-icon-btn" data-testid="screen-handle-dismiss" aria-label="Dismiss" onClick={dismiss}>
           <IconX size={16} />
-        </UnstyledButton>
+        </PlainButton>
       </Bar>
     );
   }
@@ -272,9 +272,9 @@ function PlayBar({ record }) {
   return (
     <Bar deviceId={deviceId} status={view.status} title={title} name={name} onOpen={open} stateLine={stateLine}>
       {record.startOver === true && typeof outcomes?.startOver === 'function' && (
-        <UnstyledButton className="screen-handle-action" data-testid="screen-handle-start-over" onClick={() => outcomes.startOver(attemptId)}>
+        <PlainButton className="screen-handle-action" data-testid="screen-handle-start-over" onClick={() => outcomes.startOver(attemptId)}>
           <IconRotate size={16} aria-hidden /> Start over
-        </UnstyledButton>
+        </PlainButton>
       )}
       <SessionButtons deviceId={deviceId} name={name} snapshot={snapshot} controller={controller} onStopped={dismiss} view={playView} />
     </Bar>
@@ -290,13 +290,13 @@ function StopFailedBar({ stop, stops }) {
     <Bar deviceId={stop.deviceId} status="failed" title="Stop" name={name} onOpen={() => push('peek', { deviceId: stop.deviceId })}
       stateLine={`Couldn't stop on ${name}`}
       icon={<span className="mini-player-problem" aria-hidden><IconAlertCircle size={18} /></span>}>
-      <UnstyledButton className="screen-handle-action" data-testid="screen-handle-stop-retry"
+      <PlainButton className="screen-handle-action" data-testid="screen-handle-stop-retry"
         onClick={() => { mediaLog.screenHandleRetry({ deviceId: stop.deviceId, status: 'stop-failed' }); stops.retry(stop.deviceId); }}>
         <IconRefresh size={16} aria-hidden /> Retry
-      </UnstyledButton>
-      <UnstyledButton className="np-icon-btn" data-testid="screen-handle-dismiss" aria-label="Dismiss" onClick={() => stops.dismiss(stop.deviceId)}>
+      </PlainButton>
+      <PlainButton className="np-icon-btn" data-testid="screen-handle-dismiss" aria-label="Dismiss" onClick={() => stops.dismiss(stop.deviceId)}>
         <IconX size={16} />
-      </UnstyledButton>
+      </PlainButton>
     </Bar>
   );
 }

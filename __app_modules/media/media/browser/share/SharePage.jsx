@@ -1,7 +1,8 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { Button, Group, Paper, SegmentedControl, Stack, Text, Textarea, Title, UnstyledButton } from '@mantine/core';
+import { Button, Group, SegmentedControl, Stack, Text, Textarea, Title } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconDeviceTv, IconPlaylistAdd, IconPlayerTrackNext, IconNotes, IconBookmark, IconBook } from '@tabler/icons-react';
-import { AppChrome, AppThemeProvider } from '@/lib/ui';
+import { AppChrome, AppThemeProvider, SectionCard } from '@/lib/ui';
 import { MEDIA_PACK } from '../theme/mediaTheme.js';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { ClientIdentityProvider } from '../identity/ClientIdentityProvider.jsx';
@@ -120,13 +121,13 @@ function RecentShares({ items, onOpen, onForget, onClear }) {
       <Button variant="subtle" size="compact-xs" onClick={onClear}>Clear history</Button>
     </Group>
     {items.map(e => <Group key={e.url} wrap="nowrap" gap="xs" className="share-page__recent-row">
-      <UnstyledButton className="share-page__recent-open" onClick={() => onOpen(e)} aria-label={`Share again: ${e.title || e.url}`}>
+      <PlainButton className="share-page__recent-open" onClick={() => onOpen(e)} aria-label={`Share again: ${e.title || e.url}`}>
         {e.thumbnail ? <img className="share-page__recent-cover" src={e.thumbnail} referrerPolicy="no-referrer" alt="" /> : <span className="share-page__recent-cover" />}
         <span style={{ minWidth: 0 }}>
           <Text size="sm" fw={500} lineClamp={1}>{e.title || new URL(e.url).hostname}</Text>
           <Text size="xs" c="dimmed" lineClamp={1}>{[e.screen && `${e.screen}`, ago(e.at)].filter(Boolean).join(' · ')}</Text>
         </span>
-      </UnstyledButton>
+      </PlainButton>
       <Button variant="subtle" size="compact-xs" color="gray" onClick={() => onForget(e.url)} aria-label={`Remove ${e.title || e.url} from history`}>✕</Button>
     </Group>)}
   </Stack>;
@@ -179,7 +180,7 @@ export default function SharePage({ takeEntry, Notes }) {
   const content = <ShareContent proposal={proposal} onDraft={setDraft} onSent={entry => setRecent(recordShare(entry))} />;
   return <AppThemeProvider pack={MEDIA_PACK} forceColorScheme="dark"><AppChrome title="Share">
     <div className="share-page">
-      <Paper p="md" radius="lg" withBorder>
+      <SectionCard>
         <Stack gap="lg">
           <Group justify="space-between">
             <Group gap="xs"><img src="/icon.svg" width="28" height="28" alt="" /><Text fw={700}>Dayside</Text></Group>
@@ -192,7 +193,7 @@ export default function SharePage({ takeEntry, Notes }) {
           <RecentShares items={recent.filter(e => proposal.kind !== 'link' || e.url !== proposal.url)} onOpen={open}
             onForget={url => setRecent(forgetShare(url))} onClear={() => setRecent(clearHistory())} />
         </Stack>
-      </Paper>
+      </SectionCard>
     </div>
   </AppChrome></AppThemeProvider>;
 }

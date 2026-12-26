@@ -1,0 +1,16 @@
+// The native chrome a classed button starts without. `:where` keeps this at
+// element weight, so any class on the button wins whatever order the sheets
+// load in; it still follows the base `button { font: inherit }`.
+button:where(.media-plain) {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  color: inherit;
+  font-size: var(--mantine-font-size-md);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}

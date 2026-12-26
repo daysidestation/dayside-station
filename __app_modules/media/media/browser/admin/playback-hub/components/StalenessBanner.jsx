@@ -1,6 +1,5 @@
 import React from 'react';
-import { Alert } from '@mantine/core';
-import { IconAlertTriangle } from '@tabler/icons-react';
+import { Callout } from '#frontend/lib/ui/Callout.jsx';
 
 /**
  * StalenessBanner — visible only when the live status feed is stale.
@@ -17,13 +16,9 @@ export function StalenessBanner({ isStale, secondsSinceUpdate }) {
     ? 'no snapshot received yet'
     : `last update ${secondsSinceUpdate}s ago`;
   return (
-    <Alert
-      icon={<IconAlertTriangle size={16} />}
-      color="yellow"
-      title="Live updates paused"
-    >
-      Status cards below may not reflect reality — {detail}.
-    </Alert>
+    <Callout tone="warning">
+      <strong>Live updates paused.</strong> The cards below may be out of date: {detail}.
+    </Callout>
   );
 }
 

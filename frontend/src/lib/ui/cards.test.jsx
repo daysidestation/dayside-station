@@ -32,6 +32,14 @@ describe('cards', () => {
     expect(container.querySelector('.ds-stat--emphasis')).toBeTruthy();
   });
 
+  it('SectionCard passes other props to its section', () => {
+    render(<SectionCard data-testid="tile" data-size="large" className="mine"><span>body</span></SectionCard>);
+    const section = screen.getByTestId('tile');
+    expect(section.tagName).toBe('SECTION');
+    expect(section.getAttribute('data-size')).toBe('large');
+    expect(section.className).toBe('ds-card mine');
+  });
+
   it('SectionCard with neither title nor actions renders NO header element', () => {
     const { container } = render(
       <SectionCard>

@@ -11,7 +11,8 @@
 // (search/PlayChoice.jsx).
 import React, { useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
-import { Loader, UnstyledButton } from '@mantine/core';
+import { Loader } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck } from '@tabler/icons-react';
 import { useUnwatchedCount } from "./unwatchedCounts.js";
 import { ItemMenu } from "../household/ItemMenu.jsx";
@@ -79,7 +80,7 @@ export function HomeTile({
   return (
     <div className={`home-tile home-tile--${size} home-tile--${kind}`} data-testid={testId} data-kind={kind}>
       <div className="home-tile-art">
-        <UnstyledButton
+        <PlainButton
           className="home-tile-picture"
           data-testid={`${testId}-picture`}
           aria-label={spokenPictureName}
@@ -112,7 +113,7 @@ export function HomeTile({
               {badge.text ?? <IconCheck size={14} aria-hidden />}
             </span>
           )}
-        </UnstyledButton>
+        </PlainButton>
         {onPlay && (
           <PlayChoice
             item={item}
@@ -122,7 +123,7 @@ export function HomeTile({
             onPlayOn={(ids) => onPlayOn(ids)}
             onChooseSeveral={typeof onVerb === 'function' ? () => onVerb('playOn') : null}
           >
-            <UnstyledButton
+            <PlainButton
               className={`home-tile-play${on ? ' home-tile-play--on' : ''}`}
               data-testid={`${testId}-play`}
               data-busy={starting || undefined}
@@ -137,7 +138,7 @@ export function HomeTile({
                 : on
                   ? (on.paused ? <IconPlayerPlayFilled size={16} aria-hidden /> : <IconPlayerPauseFilled size={16} aria-hidden />)
                   : playElsewhere ? <IconCast size={18} aria-hidden /> : <IconPlayerPlayFilled size={16} aria-hidden />}
-            </UnstyledButton>
+            </PlainButton>
           </PlayChoice>
         )}
       </div>

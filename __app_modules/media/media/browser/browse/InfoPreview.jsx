@@ -31,7 +31,8 @@
 // aborts the download.
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
-import { Button, Image, UnstyledButton } from '@mantine/core';
+import { Button, Image } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconMovie, IconPlayerStop, IconVolume, IconVolumeOff } from '@tabler/icons-react';
 import { itemKind } from "../habits/mediaHabits.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -136,7 +137,7 @@ export const InfoPreview = forwardRef(function InfoPreview({ item, onStart, onSt
                 poster={normalizeImageUrl(item.thumbnail) || undefined}
               />
               <span className="detail-preview-label" data-testid="detail-preview-label">Preview</span>
-              <UnstyledButton
+              <PlainButton
                 className="detail-preview-sound"
                 data-testid="detail-preview-sound"
                 aria-label={muted ? 'Sound on' : 'Sound off'}
@@ -144,7 +145,7 @@ export const InfoPreview = forwardRef(function InfoPreview({ item, onStart, onSt
                 onClick={() => setMuted((m) => !m)}
               >
                 {muted ? <IconVolumeOff size={18} /> : <IconVolume size={18} />}
-              </UnstyledButton>
+              </PlainButton>
             </>
           ) : (
             <Image src={normalizeImageUrl(item.thumbnail)} alt="" className="detail-poster" radius="md" />
