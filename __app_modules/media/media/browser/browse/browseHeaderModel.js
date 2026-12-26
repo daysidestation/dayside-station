@@ -226,7 +226,7 @@ function linksOf(item) {
     const contentId = (node.role === 'parent' && textLibraryPageOf(item.id)) || contentIdOf(node.id);
     if (!contentId || !node.title || links.some((link) => link.contentId === contentId)) continue;
     const plexKey = /^plex:(\d+)$/.exec(contentId)?.[1];
-    links.push({ contentId, title: node.title, role: nodeRole(node, item), thumbnail: plexKey ? PROXY_THUMB(plexKey) : null });
+    links.push({ contentId, title: node.title, role: nodeRole(node, item), kind: node.kind ?? null, thumbnail: plexKey ? PROXY_THUMB(plexKey) : null });
   }
   return links;
 }

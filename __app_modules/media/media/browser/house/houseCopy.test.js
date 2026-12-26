@@ -112,3 +112,24 @@ describe('routineRunLine (RQ-AUTO-05)', () => {
       .toMatchObject({ outcome: 'Started, not seen playing', tone: 'warn' });
   });
 });
+
+describe('clockTime', () => {
+  const now = new Date(2026, 9, 3, 14, 10).getTime(); // Saturday 3 October 2026, local
+  const local = (...parts) => new Date(...parts).toISOString();
+  const time = (...parts) => new Date(...parts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  it('gives the time alone today, and the weekday for the six days before', () => {
+    expect(clockTime(local(2026, 9, 3, 7, 2), now)).toBe(time(2026, 9, 3, 7, 2));
+    expect(clockTime(local(2026, 9, 2, 7, 2), now)).toBe(`Fri ${time(2026, 9, 2, 7, 2)}`);
+    expect(clockTime(local(2026, 8, 27, 7, 2), now)).toBe(`Sun ${time(2026, 8, 27, 7, 2)}`);
+  });
+
+  it('names the date once a weekday would be a week or more old, with the year when it differs', () => {
+    expect(clockTime(local(2026, 8, 26, 7, 2), now)).toBe(`Sep 26, ${time(2026, 8, 26, 7, 2)}`);
+    expect(clockTime(local(2025, 11, 5, 7, 2), now)).toBe(`Dec 5, 2025, ${time(2025, 11, 5, 7, 2)}`);
+  });
+
+  it('names the date for a time ahead of today', () => {
+    expect(clockTime(local(2026, 9, 5, 7, 2), now)).toBe(`Oct 5, ${time(2026, 9, 5, 7, 2)}`);
+  });
+});

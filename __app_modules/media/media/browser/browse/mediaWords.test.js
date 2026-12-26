@@ -227,7 +227,7 @@ describe('the person line and the links', () => {
     expect(ids(season)).toEqual(['plex:42', 'plex:11']);
   });
   it('a poem\'s collection opens its Library page', () => {
-    expect(goToOf(ITEMS.poem).links).toEqual([{ contentId: 'text:poem/hearth', title: 'Hearth', role: 'Poem collection', thumbnail: null }]);
+    expect(goToOf(ITEMS.poem).links).toEqual([{ contentId: 'text:poem/hearth', title: 'Hearth', role: 'Poem collection', kind: 'collection', thumbnail: null }]);
   });
   it('leaves out an id no page opens by', () => {
     const bare = { ...ITEMS.clip, relations: { tree: [{ role: 'parent', kind: 'event', id: 'f00d-1', title: 'Lake Day' }], credits: [] } };

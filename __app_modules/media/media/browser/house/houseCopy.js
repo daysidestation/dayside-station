@@ -15,14 +15,26 @@ function ms(iso) {
   return Number.isFinite(t) ? t : null;
 }
 
-/** "7:02", or "Fri 7:02" when it was not today. */
+const dayStart = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+
+/**
+ * "7:02" today, "Fri 7:02" in the six days before, and "Sep 12, 7:02" for
+ * anything older or ahead (with the year when it is not this one): a weekday
+ * alone names a different day every week.
+ */
 export function clockTime(iso, now = Date.now()) {
   const t = ms(iso);
   if (t == null) return '';
   const date = new Date(t);
+  const today = new Date(now);
   const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  if (new Date(now).toDateString() === date.toDateString()) return time;
-  return `${date.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+  const daysAgo = Math.round((dayStart(today) - dayStart(date)) / 86400000);
+  if (daysAgo === 0) return time;
+  if (daysAgo > 0 && daysAgo < 7) return `${date.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+  const day = date.toLocaleDateString([], {
+    month: 'short', day: 'numeric', ...(date.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }),
+  });
+  return `${day}, ${time}`;
 }
 
 function timeSuffix(iso, now) {
