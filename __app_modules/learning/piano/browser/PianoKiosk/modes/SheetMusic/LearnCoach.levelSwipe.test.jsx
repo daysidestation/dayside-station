@@ -204,7 +204,7 @@ describe('the drill\'s level ladder goes back a level', () => {
     expect(h.lab.readyHint ?? null).toBeNull();
   });
 
-  it('a hands warm-up (R5) on a certified unit offers no way back or forward: no button, no coin, no chevron, no swipe, no hint', async () => {
+  it('a hands warm-up (R5) on a certified unit offers explicit practice without a swipe or coin shortcut', async () => {
     // The coach hands this certified unit its R5 warm-up (one take of a hand before rejoining the hands).
     heldCheck((projection, plan) => {
       const right = plan.tasks.find((t) => t.passageId === 'a' && t.skill === 'right');
@@ -212,7 +212,8 @@ describe('the drill\'s level ladder goes back a level', () => {
       return { ...projection, recommended: warm, handsWarmUp: { a: warm } };
     });
     expect(h.lab.coachingTask).toMatchObject({ reason: 'hands-warm-up' });
-    for (const name of ['Practice Bronze', 'Back to the check', 'Back to Gold']) expect(screen.queryByRole('button', { name })).toBeNull();
+    expect(button('Practice Bronze')).toBeEnabled();
+    for (const name of ['Back to the check', 'Back to Gold']) expect(screen.queryByRole('button', { name })).toBeNull();
     expect(ladder().querySelectorAll('.piano-level-ladder__rungs button')).toHaveLength(0);
     expect(ladder().querySelector('.piano-level-ladder__chevron')).toBeNull();
     expect(h.lab.readyHint ?? null).toBeNull();

@@ -120,7 +120,7 @@ export function deskPieces(count = 10) {
  * Install the routes. Returns the live record of what the page wrote, so a test
  * can assert that practice was filed under the right player.
  */
-export async function installOfficeRoutes(page, { pieces = deskPieces(), gamesOffFor = [], studyDate = null } = {}) {
+export async function installOfficeRoutes(page, { pieces = deskPieces(), gamesOffFor = [], legacy = {}, studyDate = null } = {}) {
   const writes = [];
   const coach = new Map(); // `${user}/${scoreKey}` -> { revision, state }
   const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -158,7 +158,7 @@ export async function installOfficeRoutes(page, { pieces = deskPieces(), gamesOf
         entry.revision += 1;
         coach.set(key, entry);
       }
-      return json(route, { revision: entry.revision, state: entry.state, legacy: {} });
+      return json(route, { revision: entry.revision, state: entry.state, legacy });
     }
     m = /^piano\/users\/([^/]+)\/(practice\/[^/]+|preferences|attempts)$/.exec(p);
     if (m) {

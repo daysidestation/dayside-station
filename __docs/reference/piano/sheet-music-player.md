@@ -2894,16 +2894,17 @@ silent, undeadlockable staff.
 
 ### Practice Bronze / Practice Silver (manual door) and the ladder's swipe
 
-A unit that already holds its first certificate (a passage's Bronze, a join's Silver; stored `certification.silver`)
-hands over Gold, or its held clean check (`reason: 'silver-bar'`) while it waits on today's bar. Neither forces the
-child on (owner, 2026-12-02: "they should be able to go back and do the stuff that they've already done"). From either,
-the drill offers the unit's earlier practice: **Practice Bronze** on a passage, **Practice Silver** on a join (touch:
-beside Later; office: menu key C5, after Leave so no other choice moves). It starts the hands-together step
-(`silverReplayStart`: never the check, never a step the skipping policy locks) and holds that lap for the unit until the
-way forward: **Back to Gold** from Gold work, **Back to the check** while the unit waits on its bar. Picking another
-early step keeps the replay. It is practice: the unit is already certified, so a replay never re-celebrates. Logged as
-`piano.learn.coach.silver-again` (`on: true|false`; the event name is unchanged). Leaving the passage resets it to the
-coach's choice. A warm-up (R4's, R5's hands warm-up) offers neither.
+A first certificate unlocks **Practice Bronze** on a passage and **Practice Silver** on a join.
+Both use `certification.silver`. The practice control is available during warm-up, on a held check,
+and after a missed Gold take. On the office screen, focus the control on the level ladder or hold
+the lowest and highest keys and use C5 when the hint appears. During a due review C5 can still
+offer **Go for Gold**. The review stays queued when the learner chooses practice.
+
+Practice starts with the hands-together step when available. The coach skips locked steps and
+the certification check. Selecting practice records no take and preserves the certificate.
+**Back to Gold** or **Back to the check** returns to the current goal. Leaving the unit restores
+the recommendation. The coach logs `piano.learn.coach.silver-again` with `on` set to true on entry
+and false on return. Active takes, ceremonies and exits keep their controls.
 
 **The ladder goes back too.** On the tablet the same two moves are on the coach rail's level ladder:
 
@@ -2931,8 +2932,7 @@ via: 'swipe'|'tap', from, to, atEnd }`: `from`/`to` are task skills, `to` is nul
 This is the child's own door into the Silver lane, a neighbour of the no-beat step R1 enters automatically (see
 [Regression (R1) and the loop guard (R3)](#regression-r1-and-the-loop-guard-r3)). The two are not the same
 step: the manual door plays the Silver-lap steps (hands separate, then together), while R1 plays free
-no-beat play of the failed Gold step's own bars and hands. Only R1's step is called "Without the beat", and the
-manual door is hidden while the result card offers it. Unifying them is a later decision.
+no-beat play of the failed Gold step's own bars and hands. The result card can offer both **Without the beat** and earlier practice.
 
 ### Trouble-spot badges
 

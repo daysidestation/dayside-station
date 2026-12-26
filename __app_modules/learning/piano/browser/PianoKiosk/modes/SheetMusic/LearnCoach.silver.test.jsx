@@ -149,14 +149,14 @@ describe('Silver in LearnCoach', () => {
     expect(button('Back to Gold')).toBeInTheDocument();
   });
 
-  it('a failed Gold take card names the step back once: exactly one "without the beat" button, and no Practice Silver beside it', async () => {
+  it('a failed Gold take card names the step back once: exactly one "without the beat" button, and independent practice beside it', async () => {
     mount([seg('a', 0, 3)], { learn: { passages: { a: { complete: true } } } });
     expect(h.lab.coachingTask.mode).toBe('cued');
     const lost = (id) => ({ ...clean(id), diagnostics: { expected_notes: 8, matched_notes: 3, wrong_notes: 0, missed_notes: 5 }, criteria: { completeness: 0.4, cleanliness: 1, placement: 0.3 } });
     await finish(lost('l1'));
     await finish(lost('l2'));
     expect(screen.getAllByRole('button', { name: /without the beat/i })).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: 'Practice Bronze' })).toBeNull();
+    expect(button('Practice Bronze')).toBeEnabled();
   });
 
   it('opens a Silver passage on its next Gold step', () => {
@@ -340,6 +340,27 @@ describe('Silver in LearnCoach', () => {
     });
   });
 
+  it.each([['a', 'Bronze'], ['join:a:b', 'Silver']])('office offers earlier practice on certified %s before a take', async (id, metal) => {
+    const plan = planOf([seg('a', 0, 3), seg('b', 4, 7)]);
+    let state = null;
+    for (const passage of ['a', 'b', 'join:a:b']) {
+      state = apply(state, plan, plan.tasks.find(t => t.skill === 'silver' && t.passageId === passage), clean(passage), '2026-11-17');
+    }
+    const coach = fakeCoach(plan, state, '2026-11-18');
+    const strip = {};
+    const keys = { input: 'keyboard-only', choiceHint: () => 'menu C5', publishStrip: (source, entry) => { strip[source] = entry; } };
+    render(<KeyboardOnlyContext.Provider value={keys}>
+      <LearnCoach score={{ id: 'score', musicXml: '<x />' }} plan={plan} segment={plan.segments.find(s => s.id === id)}
+        coach={coach} onBack={vi.fn()} onPassageChange={vi.fn()} />
+    </KeyboardOnlyContext.Provider>);
+    const label = 'Practice ' + metal;
+    expect(strip.coach.actionsRef.current.silver?.label).toBe(label);
+    expect(screen.getByRole('button', { name: label })).toBeEnabled();
+    await act(async () => { strip.coach.actionsRef.current.silver.onSelect(); });
+    expect(h.lab.coachingTask).toMatchObject({ passageId: id, track: 'silver' });
+    expect(coach.record).not.toHaveBeenCalled();
+  });
+
   it('opens the day\'s first Gold on a warm-up: any take is a pass (no try-again card), then the Gold step follows', async () => {
     const plan = planOf([seg('a', 0, 3)]);
     // Piece Silver the day before; today nothing was played on it yet.
@@ -438,7 +459,7 @@ describe('Silver in LearnCoach', () => {
       expect(gold()).toMatchObject({ label: 'Back to Gold' });
       await act(async () => { gold().onSelect(); });
       expect(h.lab.coachingTask.track).toBe('gold');
-      expect(note()).toBeNull();
+      expect(note()).toHaveTextContent('Practice Bronze: hold the lowest and highest keys, then C5');
     });
   });
 
@@ -448,7 +469,7 @@ describe('Silver in LearnCoach', () => {
     // tomorrow (goldOpensOn); with it off (the default) Gold is recommended at once.
     const DAY = '2026-12-01';
     const take = (id) => ({ ...clean(id), criteria: { completeness: 1, cleanliness: 1, placement: 1 } });
-    const setup = ({ barMet = false, hold = true } = {}) => {
+    const setup = ({ barMet = false, hold = true, keys = null } = {}) => {
       const segments = [seg('a', 0, 3), seg('b', 4, 7)];
       const config = { scoreId: 'score', fingerprint: 'fp', segments, tempoMap: [{ onsetQuarter: 0, bpm: 120 }] };
       const oldPlan = createCoachPlan({ ...config, certification: { testOutFirst: false, ...OLD_SILVER_POLICY, goldHoldOvernight: hold } });
@@ -466,7 +487,7 @@ describe('Silver in LearnCoach', () => {
       state = applyCoachEvent(state, { id: 'skip-a', type: 'skip-rhythm', task: plan.tasks.find((t) => t.passageId === 'a' && t.rhythm) }, { plan, now: '2026-11-24T12:00:00Z', dayKey: '2026-11-24' });
       if (barMet) for (const id of ['m1', 'm2']) state = apply(state, plan, check(plan, 'a'), take(id), DAY);
       let coach = fakeCoach(plan, state, DAY);
-      const ui = () => <LearnCoach score={{ id: 'score', musicXml: '<x />' }} plan={plan} segment={plan.segments[0]} coach={coach} onBack={vi.fn()} onPassageChange={vi.fn()} />;
+      const ui = () => <KeyboardOnlyContext.Provider value={keys}><LearnCoach score={{ id: 'score', musicXml: '<x />' }} plan={plan} segment={plan.segments[0]} coach={coach} onBack={vi.fn()} onPassageChange={vi.fn()} /></KeyboardOnlyContext.Provider>;
       let view = null;
       const refresh = () => { coach = { ...coach, state, projection: projectCoach({ plan, state, dayKey: DAY }) }; view.rerender(ui()); };
       // Like the live hook: a recorded take updates the projection in the same update as the take's own state.
@@ -474,6 +495,21 @@ describe('Silver in LearnCoach', () => {
       view = render(ui());
       return { plan, get coach() { return coach; } };
     };
+
+    it('offers practice after missing timed-50, without a second outcome or a lost certificate', async () => {
+      const strip = {};
+      const keys = { input: 'keyboard-only', publishStrip: (id, entry) => { strip[id] = entry; } };
+      const t = setup({ barMet: true, hold: false, keys });
+      expect(h.lab.coachingTask.skill).toBe('timed-50');
+      await act(async () => { h.lab.onStarted(); });
+      expect(strip.coach.actionsRef.current.silver).toBeNull();
+      await act(async () => { h.lab.onOutcome(messy('miss')); });
+      expect(button('Practice Bronze')).toBeEnabled();
+      await act(async () => { strip.coach.actionsRef.current.silver.onSelect(); });
+      expect(h.lab.coachingTask.track).toBe('silver');
+      expect(t.coach.record).toHaveBeenCalledTimes(1);
+      expect(t.coach.projection.segments[0].certification.silver).toBeTruthy();
+    });
 
     it('hold on: opens on the clean check, not a Silver replay; the check that opens Gold leads to the first both-hands timed step', async () => {
       const t = setup();

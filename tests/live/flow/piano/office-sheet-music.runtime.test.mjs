@@ -22,7 +22,7 @@ const LOW = OFFICE_KEYBOARD.startNote;
 const HIGH = OFFICE_KEYBOARD.endNote;
 const KEY = { C2: 36, D2: 38, E2: 40, F2: 41, C3: 48, D3: 50, E3: 52, C4: 60, D4: 62, E4: 64, F4: 65, G4: 67, A4: 69, B4: 71, D5: 74 };
 /** The menu's keys (officeMenu MENU_KEYS): one choice each, fixed. */
-const MENU = { resume: KEY.C4, pieces: KEY.D4, previous: KEY.E4, next: KEY.F4, retry: KEY.G4, later: KEY.A4, leave: KEY.B4 };
+const MENU = { resume: KEY.C4, pieces: KEY.D4, previous: KEY.E4, next: KEY.F4, retry: KEY.G4, later: KEY.A4, leave: KEY.B4, silver: 72 };
 const SCALE = [60, 62, 64, 65, 67, 69, 71, 72]; // the fixture score: C4 up to C5
 
 const midi = (page, fn, ...args) => page.evaluate(([f, a]) => window.__officeMidi[f](...a), [fn, args]);
@@ -240,7 +240,7 @@ test('with the menu shut the low octave is music: F2 starts a take', async ({ pa
 
 // ── Two rails instead of five (2026-11-24, plan Task 5) ───────────────────────────────────────────
 // The office canvas: a status line on top (56 CSS px), the score, the coach rail at the bottom (72).
-const RAILS = { status: '.piano-learn-lab__toolbar', prompt: '.piano-learn-lab__prompt', score: '.piano-exercise-run__stage',
+const RAILS = { status: '.piano-learn-lab__toolbar', score: '.piano-exercise-run__stage',
   rail: '.piano-learn-lab__rail', coins: '.piano-learn-lab__rail-start', steps: '.piano-learn-lab__rail-middle', ladder: '.piano-learn-lab__rail-end' };
 const rails = (page) => page.evaluate((map) => Object.fromEntries(Object.entries(map).map(([name, sel]) => {
   const b = document.querySelector(sel)?.getBoundingClientRect();
@@ -263,7 +263,37 @@ const visibleTexts = (page) => page.evaluate(() => {
 });
 const countIn = (texts, pattern) => texts.reduce((n, text) => n + (text.match(pattern)?.length ?? 0), 0);
 
-test('two rails on the office canvas: fixed heights in every state, no fact twice, the result on the rail, the score ≥ 68% above the keyboard row', async ({ page }) => {
+test('office practice is visible and C5 returns to the certified step without scoring a take', async ({ page }) => {
+  const { writes } = await installOfficeRoutes(page, { studyDate: 'today', pieces: deskPieces(2),
+    legacy: { learn: { passages: { 'm0-3': { complete: true } } } } });
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await chord(page, [LOW, HIGH], 150);
+  await tap(page, KEY.D5);
+  await expect(page.locator('.office-piece-key')).toHaveCount(2);
+  await tap(page, KEY.C4);
+  await expect(page.locator('.piano-exercise-run')).toHaveAttribute('data-phase', 'ready', { timeout: 20000 });
+  await expect(page.locator('.piano-score-passage')).toHaveAttribute('data-engraving-ready', 'true', { timeout: 20000 });
+  await expect(page.locator('.piano-exercise-run')).toHaveAttribute('data-armed', 'true', { timeout: 20000 });
+
+  const count = () => writes.filter(w => w.event?.type === 'outcome').length;
+  const before = count();
+  const practice = page.getByRole('button', { name: 'Practice Bronze' });
+  await expect(practice).toBeVisible();
+  const control = await practice.boundingBox();
+  const rail = (await rails(page)).rail;
+  expect(within([control.x, control.y, control.width, control.height], rail)).toBe(true);
+  await practice.focus();
+  await expect(practice).toBeFocused();
+  await openMenu(page);
+  await tap(page, MENU.silver);
+  await expect(page.locator('.piano-level-ladder__note')).toContainText('Back to Gold');
+  await openMenu(page);
+  await tap(page, MENU.silver);
+  await expect(practice).toBeVisible();
+  expect(count()).toBe(before);
+});
+
+test('two rails on the office canvas: fixed heights in every state, no fact twice, the result on the rail, the score fits above the keyboard row', async ({ page }) => {
   await installOfficeRoutes(page, { studyDate: 'today', pieces: deskPieces(2) });
   await page.goto('/', { waitUntil: 'networkidle' });
   await chord(page, [LOW, HIGH], 150);
@@ -287,8 +317,11 @@ test('two rails on the office canvas: fixed heights in every state, no fact twic
   expect(keys).not.toBeNull();
   expect(keys.y).toBeGreaterThanOrEqual(ready.score[1] + ready.score[3] - 0.5);
   expect(keys.y + keys.height).toBeLessThanOrEqual(ready.rail[1] + 0.5);
-  // Score share ≥ 68% of the canvas (about 70% with the keyboard row; 75% before it came back).
-  expect(ready.score[2] * ready.score[3] / (1280 * 720)).toBeGreaterThanOrEqual(0.68);
+  // A short passage uses its natural engraved height plus three rem of headroom.
+  const height = await page.locator('.piano-exercise-run[data-score-fit="music"]').evaluate(el =>
+    parseFloat(el.style.getPropertyValue('--score-need')) + 3 * parseFloat(getComputedStyle(document.documentElement).fontSize));
+  expect(height).toBeGreaterThan(48);
+  expect(Math.abs(ready.score[3] - height)).toBeLessThanOrEqual(1);
   // No fact twice: the passage letter, bars and level each appear once.
   const texts = await visibleTexts(page);
   expect(countIn(texts, /\bA\b/g), texts.join(' | ')).toBe(1);
@@ -334,24 +367,39 @@ test('two rails on the office canvas: fixed heights in every state, no fact twic
   await expect(page.locator('.piano-learn-lab__prompt')).toContainText('Play any key to');
   await noClipping(page, 'rails-5-result');
 
-  // Counting: a clean take earns the piece its Silver (one passage) and goes back to the list; opened again,
+  // Counting: two clean checks earn the piece its Silver (one passage) and goes back to the list; opened again,
   // the coach is on the Gold lap's first step, which counts in.
   await tap(page, KEY.C4);
   await expect(page.locator('.piano-exercise-run')).toHaveAttribute('data-phase', 'ready');
+  await expect(page.locator('.piano-exercise-run')).toHaveAttribute('data-armed', 'true');
+  for (const note of SCALE) await tap(page, note, 220);
+  await expect(page.locator('.piano-exercise-run')).toHaveAttribute('data-phase', 'ready', { timeout: 15000 });
+  await expect(page.locator('.piano-exercise-run')).toHaveAttribute('data-armed', 'true');
   for (const note of SCALE) await tap(page, note, 220);
   await expect(page.locator('.office-piece-picker')).toBeVisible({ timeout: 30000 });
   await expect(page.locator('.office-game-chrome')).toBeVisible(); // the picker keeps the launcher's bar
   await tap(page, KEY.C4);
   await expect(page.locator('.piano-learn-lab__heading strong')).toContainText(/rhythm|beat/i, { timeout: 30000 });
   await expect(page.locator('.piano-exercise-run')).toHaveAttribute('data-phase', 'ready', { timeout: 20000 });
+  if (await page.locator('.piano-exercise-run[data-listening]').count()) {
+    await noClipping(page, 'rails-6-listen');
+    await openMenu(page);
+    await expect(page.locator('.office-menu__key[data-choice="retry"]')).toContainText('Skip guide');
+    await tap(page, MENU.retry);
+    await expect(page.locator('.piano-learn-lab')).toHaveAttribute('data-guide', 'echo');
+    await page.waitForTimeout(800); // Allow the intentional post-listen guard to expire before striking a key.
+  }
+  await expect(page.locator('.piano-exercise-run')).toHaveAttribute('data-armed', 'true');
   const gold = await rails(page);
   expect([gold.status[3], gold.rail[3], gold.rail[1] + gold.rail[3]]).toEqual([56, 72, 720]);
   await noClipping(page, 'rails-6-gold-ready');
-  await midi(page, 'press', SCALE[0]);
-  await midi(page, 'release', SCALE[0]);
+  await expect(page.locator('.office-menu')).toHaveCount(0);
+  await tap(page, SCALE[0], 220);
   await expect(page.locator('.piano-exercise-run')).toHaveAttribute('data-phase', 'countdown', { timeout: 5000 });
   await expect(page.locator('.piano-learn-lab__prompt .piano-learn-countin')).toBeVisible();
-  expect(await rails(page)).toEqual(gold);
+  const counting = await rails(page);
+  // The level shortcut makes room for the tally during a take.
+  for (const zone of ['status', 'rail', 'score', 'coins']) expect(counting[zone]).toEqual(gold[zone]);
   await noClipping(page, 'rails-7-counting');
 });
 

@@ -39,7 +39,7 @@
   .piano-level-ladder__count { font-size: 1.05rem; align-items: center; gap: 0.2rem; }
   // Where a swipe goes somewhere: a small chevron at the word's left (back) or right (forward), in solid muted ink.
   .piano-level-ladder__chevron { display: inline-grid; color: var(--piano-muted); font-size: 1.4rem; line-height: 1; }
-  // The office screen's way forward, in words (nothing on it can be pressed): one muted line under the word.
+  // The office screen shows the current menu shortcut under the level.
   .piano-level-ladder__note { margin: 0; white-space: nowrap; font-size: 0.85rem; font-weight: 700; line-height: 1.15; color: var(--piano-muted); }
 }
 // With that line the rail's height holds three rows no longer: the rungs stand left of the word and the line, side by side.
@@ -48,4 +48,17 @@
   .piano-level-ladder__rungs { grid-row: 1 / span 2; }
   .piano-level-ladder__count { align-self: end; }
   .piano-level-ladder__note { align-self: start; }
+}
+
+.piano-level-ladder__practice {
+  max-width: 15rem;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: .4rem;
+  padding: .25rem .5rem;
+  white-space: normal;
+  cursor: pointer;
+  &:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
 }

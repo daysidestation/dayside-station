@@ -699,19 +699,15 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     setChoice(null);
     begin(pitched.find((skill) => !skill.ready) ?? null);
   };
-  // THE WAY BACK A LEVEL (was "Silver again", then "Practice Silver"; 2026-12-02): on a unit that holds its first certificate, the
-  // coach's task (Gold work, or the held clean check, `reason: 'silver-bar'`) offers the unit's earlier practice ("Practice Bronze"
-  // on a passage, "Practice Silver" on a join), and that replay offers the way forward again ("Back to Gold", or "Back to the
-  // check" while the unit waits on its bar). A warm-up is neither. Hidden while the result card offers the coach's own "Without
-  // the beat" step-back (R1): that name belongs to it alone. The same two moves are the ladder's swipe and its coins.
+  // A certificate unlocks replay independently of today's recommendation.
+  // Selecting practice leaves reviews and the current Gold position intact.
   const reviewing = Boolean(task && isFreshnessReview(task) && (task.depth ?? 0) === 0 && !isGoldWork(task));
   const firstWord = isJoin ? 'Silver' : 'Bronze';
   const firstLevel = isJoin ? 'silver' : 'bronze';
   const checkTask = projected?.silverGated ? projected.skills.find((skill) => skill.reason === 'silver-bar') ?? null : null;
   const atCoachTask = Boolean(certification.silver && task && !isWarmUp(task) && (isGoldWork(task) || task.reason === 'silver-bar'));
   const replaying = Boolean(certification.silver && replayTask && task && !atCoachTask && !isWarmUp(task) && rootOf(task).key === replayTask.key);
-  // Where forward goes: the held check while the unit waits on its bar, else its Gold step (the Gold lane, as "Back to Gold" always did).
-  const backMove = replayStart && atCoachTask && recovery?.reason !== 'no-beat'
+  const backMove = replayStart && !replaying
     ? { label: `Practice ${firstWord}`, to: replayStart, go: () => { logger.info('piano.learn.coach.silver-again', { scoreId: score.id, passageId: segment.id, on: true, skill: replayStart.skill });
       begin(replayStart); } } : null;
   const forwardMove = !replaying ? null : checkTask
@@ -720,20 +716,24 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     : { label: 'Back to Gold', to: goldFirst, go: () => { logger.info('piano.learn.coach.silver-again', { scoreId: score.id, passageId: segment.id, on: false });
       setReplayKey(null); setLane('gold'); begin(null); setLane('gold'); } };
   // After an exit (its card, the win, the win's card) no move leads back into the unit.
-  const silverToggle = !certification.silver || ending || onWin || won ? null
+  const silverToggle = !certification.silver || ending || onWin || won || takeUnderway || celebrating ? null
     // On a review of a unit whose Gold lap is open, the child may go to Gold instead; the review stays queued.
     : reviewing && goldFirst && !run ? { label: 'Go for Gold', go: () => { logger.info('piano.learn.review.to-gold', { scoreId: score.id, passageId: segment.id });
       setReplayKey(null); begin(null); setLane('gold'); } }
     : forwardMove ?? backMove;
   // The ladder's swipe and coin taps (owner, 2026-12-02): finger right = back to the earlier practice, finger left = forward to the
   // coach's task; at either end nothing moves and the log says so. Never during a take, on the result card, or in a ceremony.
-  const ladderMoves = Boolean(certification.silver && task && !isWarmUp(task) && !run && !result && !moment);
+  const ladderMoves = Boolean(certification.silver && task && !reviewing && !isWarmUp(task) && !run && !result && !moment);
   const moveLadder = (direction, via) => {
     const move = direction === 'back' ? backMove : forwardMove;
     logger.info('piano.learn.ladder.swipe', { scoreId: score.id, passageId: segment.id, direction, via, from: task?.skill ?? null, to: move ? move.to?.skill ?? null : null, atEnd: !move });
     move?.go();
   };
-  const silverButton = silverToggle ? <button type="button" className="piano-learn-lab__action" aria-label={silverToggle.label} onClick={silverToggle.go}><span>{silverToggle.label}</span></button> : null;
+  const practice = silverToggle && backMove;
+  const silverButton = silverToggle ? <>
+    {practice && silverToggle !== practice && <button type="button" className="piano-learn-lab__action" onClick={practice.go}>{practice.label}</button>}
+    <button type="button" className="piano-learn-lab__action" aria-label={silverToggle.label} onClick={silverToggle.go}><span>{silverToggle.label}</span></button>
+  </> : null;
   // A due review is skippable after one try (owner, 2026-12-01): only on the result card of a take of it (or of a drill under it)
   // played here today. The skip leaves it for today; nothing is earned or lost.
   const reviewTried = Boolean(!ending && !onWin && result && isFreshnessReview(result.task) && result.message?.reason !== 'no-input');
@@ -901,7 +901,13 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   // menu, not a bare key: no key the piece plays is ever a command (officeMenu.js), and it is not offered during a take.
   const forwardHint = keyOnly && replaying && forwardMove && silverToggle === forwardMove && !takeUnderway && !celebrating
     ? keyOnly.choiceHint?.('silver') ?? null : null;
-  const ladderNote = forwardHint ? `${forwardMove.label}: ${forwardHint}` : null;
+  const canPractice = keyOnly && practice;
+  const practiceHint = canPractice && silverToggle === practice && keyOnly.choiceHint?.('silver');
+  const ladderNote = canPractice
+    ? <button type="button" className="piano-level-ladder__practice" aria-label={backMove.label} onClick={backMove.go}>
+        {backMove.label}{practiceHint && `: ${practiceHint}`}
+      </button>
+    : forwardHint ? `${forwardMove.label}: ${forwardHint}` : null;
   const swipe = useCardSwipe({ enabled: !keyOnly && ladderMoves, onSwipe: (side) => moveLadder(side === 'right' ? 'back' : 'forward', 'swipe') });
   // The unit's first coin goes back from the coach's task; while replaying, it and every rung above it go forward. Rungs are
   // read by this unit's certificates, not by the piece ladder's state (controller ruling, 2026-12-02): the first coin may be

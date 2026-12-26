@@ -673,7 +673,7 @@
   align-content: center;
 }
 /* The rail's middle zone: the step pills, and the live count in a slot of its own beside them. */
-.piano-exercise-run__rail-steps { flex: 0 1 auto; min-width: 0; height: 100%; display: flex; align-items: center; overflow: hidden; }
+.piano-exercise-run__rail-steps { flex: 0 1 auto; min-width: 0; max-width: 100%; height: 100%; display: flex; align-items: center; overflow: hidden; }
 .piano-exercise-run__rail-tally { justify-self: end; display: flex; align-items: center; font-variant-numeric: tabular-nums; }
 .piano-learn-lab__rail .piano-exercise-run__result.is-on-rail { grid-column: 1 / -1; }
 .piano-exercise-run__rail-tally .piano-exercise-run__tally,

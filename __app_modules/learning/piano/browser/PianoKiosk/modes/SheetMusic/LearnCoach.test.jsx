@@ -814,6 +814,7 @@ describe('due reviews', () => {
  it('"Go for Gold" leaves a review for the unit\'s Gold lap without skipping it', () => {
   const coach = reviewCoach();
   render(at('a', coach));
+  expect(screen.getAllByRole('button', { name: 'Practice Bronze' })[0]).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: 'Go for Gold' }));
   expect(h.lab.coachingTask).toMatchObject({ reason: 'warm-up' });
   expect(coach.skipReview).not.toHaveBeenCalled();
