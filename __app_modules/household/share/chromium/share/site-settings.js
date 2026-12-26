@@ -85,7 +85,7 @@ export async function siteSettings(root, browser) {
       el('div', { className: 'row' }, ask, el('div', { className: 'line' }, address, el('button', { textContent: 'Add' }))));
     const wrong = el('p', { role: 'alert' });
     address.addEventListener('input', () => { wrong.textContent = ''; });
-    form.lastChild.append(wrong);
+    form.lastChild.lastChild.after(wrong);
     form.onsubmit = async event => {
       event.preventDefault();
       const text = address.value.trim() && chosen().make(address.value);
@@ -99,7 +99,7 @@ export async function siteSettings(root, browser) {
         return;
       }
       // One that reads the page is worth a look before it is kept.
-      if (chosen().check) { openEditor(text, -1); return; }
+      if (chosen().check) { openEditor(text, -1).tryIt(); return; }
       if (sites.some(other => siteOf(other) === mapping.site)) { wrong.textContent = 'You have already added that site.'; return; }
       if (await store([...sites, text])) { address.value = ''; say(`Saved. Open something at ${mapping.pattern.host} and press Share.`); }
     };
@@ -115,7 +115,7 @@ export async function siteSettings(root, browser) {
     const area = el('textarea', { id: 'site-text', value: draft, rows: Math.min(24, draft.split('\n').length + 1), spellcheck: false });
     const wrong = el('p', { role: 'alert' });
     const results = el('div', { className: 'results' });
-    const changed = () => !editor.hidden && area.value.trim() !== text.trim();
+    const changed = () => !editor.hidden && (index < 0 || area.value.trim() !== text.trim());
     const guard = event => { if (changed()) event.preventDefault(); };
     window.addEventListener('beforeunload', guard);
     // What was found or wrong before a change says nothing about what is there now.
@@ -133,6 +133,7 @@ export async function siteSettings(root, browser) {
     const typed = () => {
       wrong.textContent = '';
       try { return read(area.value); } catch (error) {
+        rules.open = true;
         wrong.textContent = error.message;
         const before = area.value.split('\n').slice(0, error.line - 1).join('\n').length;
         area.focus();
@@ -154,18 +155,20 @@ export async function siteSettings(root, browser) {
       drawForm();
       say(allowed ? `Saved. Open something at ${mapping.pattern.host} and press Share.` : 'Saved. Without Chrome’s access, it reads a page only when you press the toolbar button or right-click there.');
     } });
-    const test = el('button', { type: 'button', className: 'plain', textContent: 'Test', onclick: async () => {
+    const test = el('button', { type: 'button', className: 'plain', textContent: 'Test', onclick: () => tryIt() });
+    const tryIt = async () => {
       const mapping = typed();
       results.replaceChildren();
       if (!mapping) return;
       if (!await browser.permissions.request(siteAccess(mapping)).catch(() => false)) { wrong.textContent = 'To test, Chrome needs your OK to read that site.'; return; }
       const tabs = (await browser.tabs.query({ url: siteAccess(mapping).origins })).filter(tab => tab.url && matchSite(mapping, tab.url))
         .toSorted((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0));
-      if (!tabs.length) { wrong.textContent = `Open a page that fits ${mapping.site} in another tab, then test again.`; return; }
+      if (!tabs.length) { wrong.textContent = `Test needs the page open. Open one at ${mapping.pattern.host} in another tab, then press Test.`; return; }
       const found = await readTab(browser, tabs[0].id, mapping);
       if (!found) { wrong.textContent = 'The page did not answer. Reload it, then test again.'; return; }
       showResults(results, mapping, tabs[0], found);
-    } });
+      results.scrollIntoView({ block: 'nearest' });
+    };
     const cancel = el('button', { type: 'button', className: 'plain', textContent: 'Cancel', onclick: () => {
       const draft = changed() && area.value;
       close();
@@ -181,10 +184,15 @@ export async function siteSettings(root, browser) {
       const undo = el('button', { type: 'button', className: 'plain', textContent: 'Undo', onclick: async () => { if (await store(sites.toSpliced(at, 0, gone))) say('Back again.'); } });
       status.replaceChildren('Deleted. ', undo);
     } });
-    editor.replaceChildren(el('label', { htmlFor: 'site-text', textContent: index < 0 ? 'New site' : `Edit ${parsed(text)?.pattern.host ?? 'site'}` }), area, wrong,
-      el('div', { className: 'line' }, save, test, cancel, remove), results, guide());
-    area.focus();
+    const host = parsed(text)?.pattern.host ?? 'site';
+    // A new one from a template usually works as it is, so what it finds comes first and its rules stay folded.
+    const rules = el('details', { open: index >= 0 || draft !== text }, el('summary', { textContent: 'The mapping' }), area, guide());
+    area.setAttribute('aria-label', `Mapping for ${host}`);
+    editor.replaceChildren(el('h3', { textContent: index < 0 ? `New site: ${host}` : host }), results, wrong,
+      el('div', { className: 'line' }, save, test, cancel, remove), rules);
+    (index < 0 ? save : area).focus();
     editor.scrollIntoView({ block: 'nearest' });
+    return { tryIt };
   }
 
   function showResults(results, mapping, tab, found) {
@@ -199,10 +207,10 @@ export async function siteSettings(root, browser) {
     const page = tab.title || tab.url;
     const unused = Object.keys(mapping.read).filter(name => !found[name] || found[name].several);
     results.replaceChildren(
-      el('p', { textContent: steps.play.value ? `On “${page}”, Share would use this. Nothing was sent.` : `Nothing to play was found on “${page}”. Share would let your station look at the page itself.` }),
+      el('p', { textContent: steps.play.value ? `On “${page}”, Share would use this. Nothing was sent.` : `Nothing to play was found on “${page}”. Start the video there and test again, or change what the mapping reads.` }),
       el('dl', {},
-        ...Object.entries(steps).flatMap(([field, { value, rule }]) => (value ? row(NAMES[field], value, by(field, rule))
-          : row(NAMES[field], 'Nothing found', field === 'play' ? '' : 'Your station looks for one itself'))),
+        ...Object.entries(steps).flatMap(([field, { value, rule }]) => (value ? row(NAMES[field], field === 'play' ? value.replace(/^url:/, '') : value, by(field, rule))
+          : row(NAMES[field], 'Nothing found', field === 'play' ? 'Your station would look at the page itself' : 'Your station looks for one itself'))),
         ...unused.flatMap(name => (found[name] ? row(`{${name}}`, 'More than one on the page', `${written(mapping.read[name][found[name].rule])} fits several. Name yours more exactly`)
           : row(`{${name}}`, 'Nothing found', `Tried ${mapping.read[name].map(written).join(', then ')}`)))));
   }

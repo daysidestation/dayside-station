@@ -75,7 +75,7 @@ describe('what it makes of a page', () => {
 });
 
 it.each([
-  ['', 1, /which site/], ['site: a.example/{id}', 1, /what to play/],
+  ['', 1, /which site/], ['site: a.example/{id}\n\n', 2, /what to play/],
   ['site: a.example\nplay: {page}', 2, /start with what plays it/], ['site: a.example\nplay: url:{nope}', 2, /nothing is called “nope”. You can use \{page\}/],
   ['site: a.example\nplay: url:{page}\nscript: x', 3, /not one of/], ['site: a.example\nplay: url:{page}\n  stray: x', 3, /does not belong/],
   ['site: a.example\n???', 2, /name: value/], ['site: /x\nplay: url:{page}', 1, /address/], ['site: a.example/{a}{b}\nplay: url:{page}', 1, /between/],

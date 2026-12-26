@@ -267,7 +267,6 @@ browser and the extension keep no list of their own: they ask `/preview`.
 | YouTube | videos, playlists, channels | the fetched file, or its stream (below) |
 | Internet Archive | `archive.org/details/<item>[/<file>]`, `/embed/`, `/download/` | `archive:<item>`, streamed from archive.org through the stream proxy; nothing is fetched, so the job goes to `streaming` at once. An item with no mp4 (a concert, a book) has no preview and is a note |
 | The household's Immich | `<web address>/…/photos/<asset>` (`webUrl` under `immich` in `adapters.yml`) | `immich:<asset>`, the id Media plays. Albums are not taken yet |
-
 | Any other web address | a media file, or a page with one | `url:<address>`, below |
 
 To add a site, write an `ISharedMediaSource` and add one line to the list, above the last one.
@@ -290,12 +289,16 @@ link stays a note.
   resolved like any other, so one from a server this station is not connected to has nothing to play and is passed over.
 - `missed` in a preview is how many ids were sent when none of them played. The share page then says that the mapping did
   not work. Each one passed over is logged as `share.play.missed` with the site and the rule's number, never the address.
+- A file that answers and will not play on the screen: the player asks once more with `/play/<id>?unplayable=true`, and
+  gets the next choice for the page, then the choices sent after it (`url:` ones), then the page itself. With none left it
+  gets the first again and shows its own "stopped" card. Logged as `web-media.would-not-play` with the site.
 - `more: true` means the cover is still being looked for. The page offers the screens at once and asks one more time.
 - Several recordings on a page and nothing to tell them apart: a client that sends the feature `choices` gets
   `{ kind: 'choices', title, choices: [{ url, title, cover }] }` and asks which one. Any other client gets a note. The
   station never picks one itself.
 - Private, loopback and link-local addresses are refused, by number and by what a name resolves to, again at every
-  redirect. A household allows a name of its own in `share/config.yml`:
+  redirect. yt-dlp and ffmpeg follow links by themselves, so what they open goes through a proxy on the station that
+  makes the same check (`publicProxy`). A household allows a name of its own in `share/config.yml`:
 
 ```yaml
 url:

@@ -135,3 +135,29 @@ describe('url: ids', () => {
     expect((await content.getItem(webMediaId(PAGE))).title).toBe('Found');
   });
 });
+
+describe('a file that answers and will not play on the screen', () => {
+  const mp4 = (...urls) => { for (const url of urls) web[url] = { type: 'video/mp4' }; };
+  const sourceOf = (item) => item.mediaUrl.sourceUrl;
+
+  it('gives way to the page’s next choice; after the last, the first comes back', async () => {
+    web[PAGE] = html('<title>Tour</title><meta property="og:video" content="/odd.mp4"><video controls src="/plain.mp4"></video>');
+    mp4('https://films.example/odd.mp4', 'https://films.example/plain.mp4');
+    const content = new WebMediaContentSource({ lookup });
+    const id = webMediaId(PAGE);
+    expect(sourceOf(await content.getItem(id))).toBe('https://films.example/odd.mp4');
+    expect(sourceOf(await content.getItem(id, { unplayable: true }))).toBe('https://films.example/plain.mp4');
+    expect(sourceOf(await content.getItem(id))).toBe('https://films.example/plain.mp4');
+    expect(sourceOf(await content.getItem(id, { unplayable: true }))).toBe('https://films.example/odd.mp4');
+  });
+
+  it('gives way to the choices sent after it, under the same id and with the sent details', async () => {
+    const film = 'https://media.example/7.mp4'; const song = 'https://media.example/7.mp3';
+    mp4(film);
+    web[song] = { type: 'audio/mpeg' };
+    const content = new WebMediaContentSource({ lookup });
+    content.remember(film, { title: 'Sent', others: ['url:https://media.example/none.mp4', `url:${song}`, `url:${PAGE}`] });
+    const next = await content.getItem(webMediaId(film), { unplayable: true });
+    expect(next).toMatchObject({ id: webMediaId(film), title: 'Sent', mediaType: 'audio', mediaUrl: { sourceUrl: song } });
+  });
+});

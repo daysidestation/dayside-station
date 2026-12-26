@@ -29,13 +29,15 @@ input, select, button { font: inherit; box-sizing: border-box; min-height: 2.75r
 input:not([type=checkbox]), select { background: var(--field); color: var(--text); border: 1px solid var(--edge); padding: 0 .75rem }
 input:not([type=checkbox]) { width: 18rem; max-width: 100% }
 textarea { display: block; box-sizing: border-box; width: 100%; margin: .25rem 0; font: .9375rem/1.5 ui-monospace, monospace; background: var(--field); color: var(--text); border: 1px solid var(--edge); border-radius: .375rem; padding: .6rem .75rem; resize: vertical; white-space: pre; overflow: auto }
-textarea + [role=alert]:not(:empty) { color: var(--text); font-weight: 600; margin: .25rem 0 .75rem }
-textarea ~ .line { margin-top: .5rem }
+.editor > [role=alert], .row > [role=alert] { color: var(--text); font-weight: 600 }
+.row > [role=alert] { grid-column: -2 / -1; line-height: 1.5; margin-top: .5rem }
+.editor .line { margin-top: 1rem }
+h3 { font: inherit; font-weight: 600; color: var(--text); margin: 0 }
 .site { grid-template-columns: 1fr auto; align-items: center }
 .site > :first-child { line-height: 1.5; min-width: 0; overflow-wrap: anywhere }
 .site b { color: var(--text); font-weight: 600 }
 .line > .end { margin-left: auto }
-.results { margin-top: 1rem }
+.results:not(:empty) { margin-top: .75rem }
 .results > p, .results span { color: var(--text) }
 .results dl { display: grid; grid-template-columns: 4rem 1fr; gap: .5rem .75rem; margin: .75rem 0 0 }
 .results dl > * { margin: 0; overflow-wrap: anywhere }

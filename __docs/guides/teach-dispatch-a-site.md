@@ -15,7 +15,7 @@ In Dispatch's Settings, under **Your sites**, choose what kind of site it is.
 | Jellyfin | your Jellyfin address | the file, straight from Jellyfin | The station must be able to open that file without signing in |
 | A page with a video | the address of one such page | the video the page holds | The video must open without signing in |
 
-The first three are saved at once. The last opens so you can try it: open a page of the site in another tab, then press **Test**. It lists what Share would play, the title and the cover, and the rule that found each. Nothing is sent.
+The first three are saved at once. For the last, have a page of the site open in another tab: it is tested at once, and you see what Share would play, the title and the cover, and the rule that found each. Press **Save site** when they are right. If not, open **The mapping**, change it and press **Test**. A test sends nothing.
 
 ## Write your own
 

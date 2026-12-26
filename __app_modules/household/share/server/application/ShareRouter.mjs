@@ -34,6 +34,12 @@ function sharedText(text) {
 /** Shares older than this are refused (the phone queued them while offline). */
 export const SHARE_MAX_AGE_MS = 10 * 60_000;
 
+/** The choices after the one that was taken go with it: if it will not play on the screen, they are next. */
+function withOthers(details, { address, others }) {
+  const web = /^url:/i.test(address) ? others.filter((id) => /^(url:)?https?:/i.test(id)).map((id) => (/^url:/i.test(id) ? id : `url:${id}`)) : [];
+  return details || web.length ? { details: { ...details, ...(web.length && { others: web }) } } : {};
+}
+
 export class ShareRouter {
   #handlers; #logger; #clock; #maxAgeMs; #gateway;
 
@@ -79,7 +85,7 @@ export class ShareRouter {
       this.#logger.info?.('share.unrouted', { host });
       return { routed: false, reason: 'not_castable' };
     }
-    const summary = await found.handler.accept({ url: found.address, target, username, inputId, features, ...(origin ? { origin } : {}), ...(details && { details }) });
+    const summary = await found.handler.accept({ url: found.address, target, username, inputId, features, ...(origin ? { origin } : {}), ...withOthers(details, found) });
     this.#logger.info?.('share.routed', { kind: found.handler.kind, target });
     return { routed: true, summary };
   }
@@ -101,7 +107,7 @@ export class ShareRouter {
   async #find(url, play = [], features = []) {
     for (const [missed, address] of [...play, url].entries()) {
       for (const handler of this.#handlers) {
-        if (handler.matches(address) && await (handler.holds?.(address, { features }) ?? true)) return { handler, address, missed: missed === play.length ? missed : 0 };
+        if (handler.matches(address) && await (handler.holds?.(address, { features }) ?? true)) return { handler, address, missed: missed === play.length ? missed : 0, others: [...play, url].slice(missed + 1) };
       }
       if (missed < play.length) this.#logger.info?.('share.play.missed', { site: new URL(url).hostname, rule: missed, source: address.split(':')[0] });
     }

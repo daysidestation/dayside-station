@@ -63,6 +63,8 @@ export class WebMediaLookup {
   #open; #probe; #frame; #logger; #clock;
   /** address -> { at, checkedAt, value: Promise } */
   #found = new Map();
+  /** address -> { at, urls: Set }: media that answered and would not play on a screen. */
+  #refused = new Map();
 
   /**
    * @param {object} deps
@@ -110,6 +112,29 @@ export class WebMediaLookup {
     }
   }
 
+  /** What `find` gave for this address would not play: the next `find` gives the next choice, or null. */
+  async refuse(url) {
+    const found = await this.find(url);
+    if (found?.kind !== 'media') return;
+    const urls = this.#refusedFor(url);
+    urls.add(found.mediaUrl);
+    this.#refused.delete(url);
+    this.#refused.set(url, { at: this.#clock(), urls });
+    while (this.#refused.size > KEEP_MAX) this.#refused.delete(this.#refused.keys().next().value);
+    this.#found.delete(url);
+    this.#logger.warn?.('web-media.would-not-play', { site: site(url), via: found.via });
+  }
+
+  /** Every choice is open again: a later play may be on a screen that can play them. */
+  forgive(url) {
+    if (this.#refused.delete(url)) this.#found.delete(url);
+  }
+
+  #refusedFor(url) {
+    const known = this.#refused.get(url);
+    return known && this.#clock() - known.at < KEEP_MS ? known.urls : new Set();
+  }
+
   /**
    * The cover that loads, waiting no longer than `waitMs`: `{ cover, settled }`. Not settled: a later ask may have one.
    */
@@ -145,6 +170,7 @@ export class WebMediaLookup {
 
   async #look(url) {
     const startedAt = this.#clock();
+    const refused = this.#refusedFor(url);
     // A file says what it is by its name: yt-dlp has nothing to add, and takes seconds to start.
     const known = mediaFormat(url) ? Promise.resolve(null) : this.#ytdlp(url, false);
     let page = null;
@@ -155,6 +181,7 @@ export class WebMediaLookup {
       const format = opened.response.ok ? mediaFormat(opened.url, type) : null;
       if (format) {
         drop(opened.response);
+        if (refused.has(url)) return null;
         return this.#media(url, { via: 'file', format, mediaUrl: url, at: opened.url, covers: format === 'image' ? [url] : [] });
       }
       if (opened.response.ok && (!type || /html|xml/i.test(type))) page = readPage(await readText(opened.response, PAGE_MAX_BYTES), opened.url);
@@ -170,7 +197,7 @@ export class WebMediaLookup {
     const choices = page ? [
       ...page.declared.map((mediaUrl) => ({ via: 'page', mediaUrl })),
       ...(page.recordings.length === 1 ? page.recordings[0].urls.map((mediaUrl) => ({ via: 'player', mediaUrl })) : []),
-    ] : [];
+    ].filter((choice) => !refused.has(choice.mediaUrl)) : [];
     const details = { title: page?.title, author: page?.author, durationSec: page?.durationSec, covers: page?.covers ?? [], icons: page?.icons ?? [] };
     for (const choice of choices) {
       const answer = await this.#answers(choice.mediaUrl);
@@ -179,7 +206,7 @@ export class WebMediaLookup {
     }
     const plain = page && !page.hasPlayer && !several;
     const found = await (plain ? within(known, startedAt + PLAIN_PAGE_MS - this.#clock()) : known) ?? (page?.hasPlayer && !several ? await this.#ytdlp(url, true) : null);
-    if (found) return this.#media(url, { ...found, title: found.title ?? details.title, author: found.author ?? details.author,
+    if (found && !refused.has(found.mediaUrl)) return this.#media(url, { ...found, title: found.title ?? details.title, author: found.author ?? details.author,
       durationSec: found.durationSec ?? details.durationSec, covers: [...details.covers, ...found.covers], icons: details.icons });
     if (several) {
       this.#logger.info?.('web-media.several', { site: site(url), count: page.recordings.length });

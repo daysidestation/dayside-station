@@ -94,7 +94,7 @@ export function onMediaInfoFetched(listener) {
   return () => mediaInfoFetchedListeners.delete(listener);
 }
 
-export async function fetchMediaInfo({ contentId, plex, media, shuffle, maxVideoBitrate, maxResolution, transcode, adaptive, session, resume, signal, prefetch = false }) {
+export async function fetchMediaInfo({ contentId, plex, media, shuffle, maxVideoBitrate, maxResolution, transcode, adaptive, session, resume, unplayable = false, signal, prefetch = false }) {
   signal?.throwIfAborted();
   // Normalize legacy params to contentId — backend handles all source resolution
   const rawContentId = contentId || (plex != null ? String(plex) : null) || media || null;
@@ -131,6 +131,7 @@ export async function fetchMediaInfo({ contentId, plex, media, shuffle, maxVideo
   const queryCommon = Object.fromEntries(Object.entries(quality).map(([key, value]) => [key, String(value)]));
   if (session !== undefined && session !== null) queryCommon.session = session;
   if (resume === false) queryCommon.resume = 'false';
+  if (unplayable) queryCommon.unplayable = 'true';
   // Which display asks: the server's playback risk memory may start a film it
   // has seen starve here at a lower rung (playback-quality.md, Risk memory).
   const display = resolvePlaybackDisplayId();

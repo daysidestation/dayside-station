@@ -101,7 +101,7 @@ export function parseMapping(text, checkSelector = () => true) {
     } else throw problem(row.line, 'this does not belong to anything above it');
   }
   if (found.site?.length !== 1 || !found.site[0].value) throw problem(1, 'say which site it is for, such as “site: photos.example.net/photos/{id}”');
-  if (!found.play?.length) throw problem(1, 'say what to play, such as “play: immich:{id}”');
+  if (!found.play?.length) throw problem(text.trimEnd().split('\n').length + 1, 'add what to play, such as “play: url:{page}”');
   const site = sitePattern(found.site[0]);
   const read = Object.fromEntries(Object.entries(found.read).map(([name, rules]) => {
     if (!rules.length || rules.length > LIMIT.rules) throw problem(found.readAt, `give “${name}” between 1 and ${LIMIT.rules} places to read it from`);
