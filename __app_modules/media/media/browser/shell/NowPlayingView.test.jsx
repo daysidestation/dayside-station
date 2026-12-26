@@ -30,6 +30,12 @@ const pop = vi.fn();
 let backDestination = 'Browse';
 vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ pop, push: vi.fn(), view: 'nowPlaying', backDestination }) }));
 vi.mock("./QueuePanel.jsx", () => ({ QueuePanel: () => <div data-testid="queue-stub" /> }));
+vi.mock("../household/PlayedEarlier.jsx", () => ({ PlayedEarlier: () => <div data-testid="played-earlier-stub" /> }));
+const lastPlayed = { row: null };
+vi.mock("./PeekLastOn.jsx", () => ({
+  useLastPlayed: () => lastPlayed.row,
+  PeekLastOnLine: ({ row, label }) => (row ? <div data-testid="peek-last-on">{label} {row.title}</div> : null),
+}));
 vi.mock("./SessionControlsPanel.jsx", () => ({
   SessionControlsPanel: () => <div data-testid="session-controls-stub" />,
   SessionControlMenuItems: () => <div data-testid="session-menu-items-stub" />,
@@ -316,6 +322,28 @@ describe('NowPlayingView', () => {
     expect(screen.getByTestId('now-playing-title')).toHaveTextContent('Nothing playing');
     expect(screen.queryByTestId('np-transport')).toBeNull();
     expect(screen.queryByTestId('handoff-section')).toBeNull();
+    // The empty state leads somewhere: Browse, and what this device played earlier.
+    expect(screen.getByTestId('np-empty-browse')).toBeInTheDocument();
+    expect(screen.getByTestId('played-earlier-stub')).toBeInTheDocument();
+    expect(screen.queryByTestId('peek-last-on')).toBeNull();
+  });
+
+  it('names what this device played last when nothing is playing, and opens it', () => {
+    state.snapshot = { ...makeSnapshot({ item: null, index: -1 }), queue: { items: [], currentIndex: -1, upNextCount: 0 } };
+    lastPlayed.row = { contentId: 'plex:9', title: 'Arrival', thumbnail: '/thumb/9' };
+    try {
+      renderNowPlaying();
+      expect(screen.getByTestId('peek-last-on')).toHaveTextContent('Last here Arrival');
+      expect(screen.getByTestId('np-last-open')).toHaveAccessibleName('Open Arrival');
+    } finally {
+      lastPlayed.row = null;
+    }
+  });
+
+  it('keeps Played earlier off Now Playing while something plays', () => {
+    renderNowPlaying();
+    expect(screen.queryByTestId('played-earlier-stub')).toBeNull();
+    expect(screen.queryByTestId('np-empty-browse')).toBeNull();
   });
 
   it('keeps the back button wired to nav pop', () => {

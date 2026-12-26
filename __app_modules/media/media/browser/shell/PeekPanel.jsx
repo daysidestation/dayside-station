@@ -5,7 +5,10 @@ import { QualityMenuItem } from "../quality/PlaybackQualityButtons.jsx";
 // state: play/pause and the item asked for (Next, Previous, a jump) show at
 // once, rather than a second set of transport controls.
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Button, Title, Text, Group, Stack, Badge, Menu } from '@mantine/core';
+import { Button, Title, Text, Menu } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
+import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
+import { useLastPlayed, PeekLastOnArt, PeekLastOnLine } from "./PeekLastOn.jsx";
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { IconPlaylistAdd, IconSwitchHorizontal } from '@tabler/icons-react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
@@ -175,151 +178,174 @@ export function PeekPanel({ deviceId }) {
     return invoke();
   }, [noteStop]);
 
+  const name = deviceName(device, deviceId);
+  // Nothing on: the hero says what this screen last played.
+  const lastPlayed = useLastPlayed(shownItem ? null : deviceId);
+  const lastOn = shownItem ? null : lastPlayed;
+  const hasQueue = (snap?.queue?.items?.length ?? 0) > 0;
+  // What this screen played earlier has its own column beside the queue (a
+  // wide screen) or follows it (a phone); the queue panel does not repeat it.
+  const liveOnly = snap?.currentItem?.isLive === true && (snap?.queue?.items?.length ?? 0) <= 1;
+
   return (
-    <Stack data-testid="peek-panel" className="peek-panel" gap="sm">
-      <Group justify="space-between">
-        <Button data-testid="peek-back" variant="subtle" color="gray" onClick={() => pop()}>
+    <div data-testid="peek-panel" className={`peek-panel${hasQueue && !liveOnly ? '' : ' peek-panel--noqueue'}`}>
+      <div className="peek-top">
+        <PlainButton data-testid="peek-back" className="np-back-btn" onClick={() => pop()}>
           <UiIcon name="back" /> {backDestination ?? 'Home'}
-        </Button>
-        {otherScreens.length > 0 && (
-          <ActionMenu
-            position="bottom-start" withinPortal shadow="md"
-            dropdownProps={{ 'data-testid': 'peek-switch-menu' }}
-            trigger={
-              <Button data-testid="peek-switch" className="session-controls-btn" variant="subtle" color="gray" leftSection={<IconSwitchHorizontal size={16} aria-hidden />}>
-                Switch screen
-              </Button>
-            }
-          >
-            <Menu.Label>Steer another screen</Menu.Label>
-            <TopMoreMenu
-              items={otherScreens}
-              n={SCREEN_TOP_N}
-              keepIds={onNowIds}
-              canTop={switchCanTop}
-              testId="peek-switch"
-              onExpand={(counts) => mediaLog.listMoreExpanded({ surface: 'peek-switch', ...counts })}
-              renderItem={(d) => (
-                <Menu.Item key={d.id} data-testid={`peek-switch-${d.id}`} className="session-controls-menu-item" onClick={() => switchTo(d.id)}>
-                  {deviceName(d, d.id)}{deviceLocation(d) ? ` · ${deviceLocation(d)}` : ''}
-                </Menu.Item>
-              )}
-            />
-          </ActionMenu>
-        )}
-        {entry?.isStale && <Badge color="yellow" variant="light">Out of date</Badge>}
-        {entry?.offline && <Badge color="gray" variant="light">Offline</Badge>}
-      </Group>
-
-      <Group justify="space-between">
-        <Title order={1} className="peek-title">
-          <DeviceIcon device={device} size={24} style={{ verticalAlign: 'text-bottom', marginRight: 8 }} />{deviceName(device, deviceId)}
-        </Title>
-        <PeekZoom key={deviceId} deviceId={deviceId} name={deviceName(device, deviceId)} />
-      </Group>
-      {location && <Text size="sm" c="dimmed" className="peek-location">{location}</Text>}
-
-      {/* One hero for the far session (Now Playing ruling 2026-11-27): its
-          picture, the title once, a subtitle, and the state in one word. */}
-      <div className={`np-head np-head--remote${heroArt ? '' : ' np-head--bare'}`}>
-        {heroArt && artFailed !== heroArt && (
-          <img className="np-art np-art--remote" data-testid="peek-art" src={heroArt} alt="" onError={() => setArtFailed(heroArt)} />
-        )}
-        <div className="np-titles">
-          {shownItem && <h2 className="now-playing-title peek-item-title" data-testid="peek-item-title" data-intent={itemPending ? itemIntent.state : undefined}>{itemTitle}</h2>}
-          {heroSub && <div className="np-subtitle">{heroSub}</div>}
-          <Text
-            size="sm"
-            className="peek-status np-where"
-            data-testid="peek-status"
-            data-pending={statePending || itemPending ? 'true' : undefined}
-          >
-            {/* The screen is named once, in the header; the state is a word. */}
-            {itemWords ?? (askedUnknown ? itemCue : null) ?? (shownItem ? (playbackStateLabel(snap?.state) || 'Waiting') : statusLine)}
-          </Text>
-          {itemAnnounced && <span className="media-sr-only" role="status" data-testid="peek-item-cue">{itemAnnounced}</span>}
-          {snap?.currentItem && (
-            <StartedByLine deviceId={deviceId} contentId={snap.currentItem.contentId ?? null} />
+        </PlainButton>
+        <div className="peek-top-end">
+          <PeekZoom key={deviceId} deviceId={deviceId} name={name} />
+          {otherScreens.length > 0 && (
+            <ActionMenu
+              position="bottom-end" withinPortal shadow="md"
+              dropdownProps={{ 'data-testid': 'peek-switch-menu' }}
+              trigger={
+                <Button data-testid="peek-switch" className="session-controls-btn peek-switch" variant="subtle" color="gray" leftSection={<IconSwitchHorizontal size={16} aria-hidden />}>
+                  Switch screen
+                </Button>
+              }
+            >
+              <Menu.Label>Steer another screen</Menu.Label>
+              <TopMoreMenu
+                items={otherScreens}
+                n={SCREEN_TOP_N}
+                keepIds={onNowIds}
+                canTop={switchCanTop}
+                testId="peek-switch"
+                onExpand={(counts) => mediaLog.listMoreExpanded({ surface: 'peek-switch', ...counts })}
+                renderItem={(d) => (
+                  <Menu.Item key={d.id} data-testid={`peek-switch-${d.id}`} className="session-controls-menu-item" onClick={() => switchTo(d.id)}>
+                    {deviceName(d, d.id)}{deviceLocation(d) ? ` · ${deviceLocation(d)}` : ''}
+                  </Menu.Item>
+                )}
+              />
+            </ActionMenu>
           )}
         </div>
       </div>
 
-      {/* The aim (where the next ▶ goes) only when it is somewhere else
-          (peek UX 2026-11-27): aimed at this very screen it repeated the
-          header's name and room, and its "Busy — started from" repeated the
-          Started by line above. */}
-      {/* On another screen's page "Playing on <aim>" read as where THIS
-          screen's item plays (2026-12-01): name it as the next Play. */}
-      {!aimIsThisScreen && <GlobalAimLabel prefix="Your next Play goes to" />}
-
-      <SessionControlFrame targetKind="remote">
-      {snap?.currentItem && <SeekBar
-        target={{ deviceId }}
-        availability={availability}
-        onCommand={handleCommand}
-      />}
-
-      <TransportBar
-        target={{ deviceId }}
-        seekReason={false}
-        snapshot={snap}
-        targetLabel={deviceName(device, deviceId)}
-        onCommand={handleCommand}
-        availability={availability}
-        playOn={snap?.currentItem ? (
-          <MoveToMenu key={deviceId} sourceId={deviceId} available={availability.available !== false} title={itemTitle}
-            captureLocalMoveNavigation={captureLocalMoveNavigation} />
-        ) : null}
-        settingsItems={availability.available
-          ? <QualityMenuItem target={{ deviceId }} targetLabel={deviceName(device, deviceId)} />
-          : null}
-        moreItems={<SessionControlMenuItems target={{ deviceId }} targetName={deviceName(device, deviceId)} />}
-      />
-
-      <SessionControlsPanel target={{ deviceId }} targetName={deviceName(device, deviceId)} />
-      {/* The filter rehearsal: only while this screen filters the film it plays. */}
-      <RehearsalPanel deviceId={deviceId} snapshot={snap} onCommand={handleCommand} />
-      {availability.available && <LineUpOffer target={{ deviceId }} targetName={deviceName(device, deviceId)} />}
-
-      {queueKeptCount != null && (
-        <Group data-testid="peek-queue-kept" role="status" gap="xs">
-          <Text>Queue kept: {queueKeptCount} item{queueKeptCount === 1 ? '' : 's'}</Text>
-          <Button
-            data-testid="peek-open-queue"
-            size="compact-sm"
-            variant="subtle"
-            onClick={() => {
-              queueRef.current?.scrollIntoView?.({ block: 'start' });
-              queueRef.current?.focus?.();
-            }}
-          >
-            Open queue
-          </Button>
-        </Group>
-      )}
-
-      <Group gap="xs">
-        {searchLauncher && (
-          <Button
-            data-testid="peek-add-to-queue"
-            className="session-controls-btn"
-            variant="default"
-            size="sm"
-            radius="xl"
-            leftSection={<IconPlaylistAdd size={16} />}
-            disabled={availability.available === false}
-            onClick={() => searchLauncher.openAddToQueue({ deviceId, name: deviceName(device, deviceId) })}
-          >
-            Add to this queue
-          </Button>
-        )}
-      </Group>
-
-      <div ref={queueRef} tabIndex={-1}>
-        <QueuePanel target={{ deviceId }} availability={availability} />
+      {/* The screen is named once: its name, its room, and whether it can be reached. */}
+      <div className="peek-heading">
+        <Title order={1} className="peek-title">
+          <DeviceIcon device={device} size={24} className="peek-title-icon" />{name}
+        </Title>
+        {location && <span className="peek-location">{location}</span>}
+        {entry?.isStale && <span className="peek-reach peek-reach--stale">Out of date</span>}
+        {entry?.offline && <span className="peek-reach">Offline</span>}
       </div>
+
+      <div className="peek-layout">
+      <SessionControlFrame targetKind="remote">
+      <section className="peek-main" aria-label="Playback">
+        {/* One hero for the far session (Now Playing ruling 2026-11-27): its
+            picture, the title once, a subtitle, and the state in one word. */}
+        <div className={`np-head np-head--remote${heroArt ? '' : ' np-head--bare'}`}>
+          {heroArt && artFailed !== heroArt && (
+            <img className="np-art np-art--remote" data-testid="peek-art" src={heroArt} alt="" onError={() => setArtFailed(heroArt)} />
+          )}
+          {!heroArt && <PeekLastOnArt row={lastOn} />}
+          <div className="np-titles">
+            {shownItem && <h2 className="now-playing-title peek-item-title" data-testid="peek-item-title" data-intent={itemPending ? itemIntent.state : undefined}>{itemTitle}</h2>}
+            {heroSub && <div className="np-subtitle">{heroSub}</div>}
+            <Text
+              size="sm"
+              className="peek-status np-where"
+              data-testid="peek-status"
+              data-pending={statePending || itemPending ? 'true' : undefined}
+            >
+              {/* The screen is named once, in the header; the state is a word. */}
+              {itemWords ?? (askedUnknown ? itemCue : null) ?? (shownItem ? (playbackStateLabel(snap?.state) || 'Waiting') : statusLine)}
+            </Text>
+            <PeekLastOnLine row={lastOn} />
+            {itemAnnounced && <span className="media-sr-only" role="status" data-testid="peek-item-cue">{itemAnnounced}</span>}
+            {snap?.currentItem && (
+              <StartedByLine deviceId={deviceId} contentId={snap.currentItem.contentId ?? null} />
+            )}
+          </div>
+        </div>
+
+        {snap?.currentItem && <SeekBar
+          target={{ deviceId }}
+          availability={availability}
+          onCommand={handleCommand}
+        />}
+
+        <TransportBar
+          target={{ deviceId }}
+          seekReason={false}
+          snapshot={snap}
+          targetLabel={name}
+          onCommand={handleCommand}
+          availability={availability}
+          playOn={snap?.currentItem ? (
+            <MoveToMenu key={deviceId} sourceId={deviceId} available={availability.available !== false} title={itemTitle}
+              captureLocalMoveNavigation={captureLocalMoveNavigation} />
+          ) : null}
+          settingsItems={availability.available
+            ? <QualityMenuItem target={{ deviceId }} targetLabel={name} />
+            : null}
+          moreItems={<SessionControlMenuItems target={{ deviceId }} targetName={name} />}
+        />
+
+        {/* A screen that has reported nothing has no session status to show:
+            the bar already says its controls are unavailable. */}
+        {realSnap && <SessionControlsPanel target={{ deviceId }} targetName={name} />}
+        {/* The filter rehearsal: only while this screen filters the film it plays. */}
+        <RehearsalPanel deviceId={deviceId} snapshot={snap} onCommand={handleCommand} />
+        {availability.available && <LineUpOffer target={{ deviceId }} targetName={name} />}
+
+        {queueKeptCount != null && (
+          <div className="peek-queue-kept" data-testid="peek-queue-kept" role="status">
+            <Text size="sm">Queue kept: {queueKeptCount} item{queueKeptCount === 1 ? '' : 's'}</Text>
+            <Button
+              data-testid="peek-open-queue"
+              size="compact-sm"
+              variant="subtle"
+              onClick={() => {
+                queueRef.current?.scrollIntoView?.({ block: 'start' });
+                queueRef.current?.focus?.();
+              }}
+            >
+              Open queue
+            </Button>
+          </div>
+        )}
+      </section>
+
+      <section className="peek-queue" aria-label="Queue" ref={queueRef} tabIndex={-1}>
+        <QueuePanel target={{ deviceId }} availability={availability} showPlayedEarlier={false} />
+        {/* Adding to this screen's queue, and (only when it is somewhere else,
+            peek UX 2026-11-27) where this device's own next Play goes: on
+            another screen's page "Playing on <aim>" read as where THIS screen's
+            item plays (2026-12-01), so it is named as the next Play. */}
+        {(searchLauncher || !aimIsThisScreen) && (
+          <div className="peek-add">
+            {searchLauncher && (
+              <Button
+                data-testid="peek-add-to-queue"
+                className={`session-controls-btn peek-add-btn${hasQueue ? '' : ' peek-add-btn--lead'}`}
+                variant={hasQueue ? 'subtle' : 'filled'}
+                color={hasQueue ? 'gray' : undefined}
+                size="sm"
+                leftSection={<IconPlaylistAdd size={16} />}
+                disabled={availability.available === false}
+                onClick={() => searchLauncher.openAddToQueue({ deviceId, name })}
+              >
+                Add to this queue
+              </Button>
+            )}
+            {/* A screen that cannot be added to has enough said about it already. */}
+            {!aimIsThisScreen && availability.available !== false && <GlobalAimLabel prefix="Your next Play goes to" />}
+          </div>
+        )}
+      </section>
       </SessionControlFrame>
-    </Stack>
+
+      <section className="peek-history" aria-label="Played earlier">
+        <PlayedEarlier key={deviceId} screenId={deviceId} currentContentId={snap?.currentItem?.contentId ?? null} />
+      </section>
+      </div>
+    </div>
   );
 }
 

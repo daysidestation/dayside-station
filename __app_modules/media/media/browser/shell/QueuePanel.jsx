@@ -9,6 +9,7 @@ import { IconArrowsShuffle, IconRepeat, IconRepeatOnce, IconClearAll, IconChevro
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { itemMenuEntries } from "../actions/itemMenuTable.js";
 import { queueWindow, earlierLabel, UP_NEXT_SHOWN } from "./nowPlayingModel.js";
+import { formatClock } from "../controller/useSessionControls.js";
 import { NavContext } from "./navContext.js";
 import { useSessionController } from "../controller/useSessionController.js";
 import { lockedControls } from "../controller/lockedControls.js";
@@ -151,10 +152,10 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
     return (
       <>
         <div data-testid="queue-empty" className="queue-empty">
-          <Text c="dimmed" size="sm">
+          <Text c="dimmed" size="sm" className="queue-empty-text">
             {playingSolo
               ? 'Nothing queued up next.'
-              : 'Queue is empty — add something from search or browse.'}
+              : remoteId ? 'The queue is empty.' : 'The queue is empty. Add something from Search or Browse.'}
           </Text>
           {/* A single playing item still ends: its end-of-queue choice applies. */}
           {playingSolo && <EndOfQueueChoice target={target} targetName={remoteId ? deviceName(remoteDevice, remoteId) : null} />}
@@ -248,6 +249,9 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
           <span className="queue-item-text">{title}</span>
         </PlainButton>
         {isCurrent && <span className="queue-item-now" data-testid="queue-now">Now</span>}
+        {!isCurrent && Number.isFinite(it.duration) && it.duration > 0 && (
+          <span className="queue-item-length" data-testid={`queue-length-${it.queueItemId}`}>{formatClock(it.duration)}</span>
+        )}
         {it.priority === 'upNext' && (
           <Badge size="xs" color="amber" variant="light" className="queue-badge">up next</Badge>
         )}
@@ -301,7 +305,8 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
 
   return (
     <div data-testid="queue-panel" className="queue-panel">
-      <Group className="queue-toolbar" gap="xs">
+      <Group className="queue-toolbar" gap={4} wrap="nowrap">
+        <Text component="h2" className="queue-title">Queue</Text>
         <Text size="sm" c="dimmed" className="queue-count">
           {q.items.length} item{q.items.length === 1 ? '' : 's'}
         </Text>
@@ -309,8 +314,9 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
           data-testid="queue-shuffle"
           aria-label="Shuffle"
           size="compact-sm"
+          className="queue-tool"
           variant={shuffle ? 'light' : 'subtle'}
-          color={shuffle ? 'amber' : 'gray'}
+          color="gray"
           aria-pressed={shuffle}
           data-intent={intentAttr(shuffleIntent)}
           leftSection={<IconArrowsShuffle size={16} />}
@@ -323,8 +329,9 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
           data-testid="queue-repeat"
           aria-label={REPEAT_LABEL[repeat] ?? 'Repeat off'}
           size="compact-sm"
+          className="queue-tool"
           variant={repeat !== 'off' ? 'light' : 'subtle'}
-          color={repeat !== 'off' ? 'amber' : 'gray'}
+          color="gray"
           data-intent={intentAttr(repeatIntent)}
           leftSection={repeat === 'one' ? <IconRepeatOnce size={16} /> : <IconRepeat size={16} />}
           disabled={!controlsAvailable}
@@ -336,12 +343,12 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
           data-testid="queue-clear"
           aria-label="Clear the queue"
           size="compact-sm"
+          className="queue-tool"
           variant="subtle"
           color="gray"
           leftSection={<IconClearAll size={16} />}
           disabled={!controlsAvailable}
           onClick={() => edit('clear')}
-          ml="auto"
         >
           Clear
         </Button>}

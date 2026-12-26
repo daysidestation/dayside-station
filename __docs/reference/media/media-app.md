@@ -913,11 +913,13 @@ before screens kept their own reads "saved earlier". Screens that load by URL
 ignore a start position, so a play there makes no "Continuing from" claim. Details show how
 far each screen has got when the household lists know the item.
 
-**Played earlier.** Every screen's queue panel — this device's and any remote
-one's — ends with what played there earlier, newest first, with picture, title
-and time, shuffled and "keep similar things playing" runs included, each with
-the full verb set. The ten most recent show; **Show more** adds twenty at a
-time.
+**Played earlier.** A screen's Remote lists what played there earlier, newest
+first, with picture, title and time, shuffled and "keep similar things playing"
+runs included, each with the full verb set. The ten most recent show; **Show
+more** adds twenty at a time. On a wide screen the list sits under the controls
+with the queue beside them; when the screen has no queue it takes the second
+column. This device's Now Playing shows the same list only when nothing is
+playing and nothing is queued (below).
 
 Local playback reports its progress with this device's identity (every request
 carries `X-Dayside-Device`); when a routine or another device started the item,
@@ -1556,8 +1558,15 @@ playing, the controls fade after 3 s without a pointer move (held while a bar
 menu is open) and come back on any move, touch or key. Add only appears as
 **Queue what others send** in More ⋯, with its one-line explanation; on this
 device it is unavailable ("This device only plays what you start on it").
-Played earlier is not on this device's Now Playing (the History page lists
-plays per screen); a screen's Remote keeps its own. Browse rows without artwork lead with a real icon per
+Played earlier is not on this device's Now Playing while something plays or
+waits in the queue (the History page lists plays per screen); a screen's Remote
+keeps its own. **Nothing playing and nothing queued** (2026-12-25): the page
+says "Nothing playing", names what this device played last ("Last here", with
+its picture on a wide screen, which opens the item), offers one **Browse**
+button, and lists Played earlier where the queue would be, so the page leads
+somewhere. On a wide screen an audio item's cover sits over its titles with the
+transport on its own line and the volume and menus on the next; the queue column
+has the heading **Queue**, its count, and each waiting row's length. Browse rows without artwork lead with a real icon per
 source (`browse/sourceIcons.jsx`), never a letter tile, and two source roots that
 read the same are one row.
 
@@ -2486,7 +2495,11 @@ Below the canvas, at every width, the shell stacks:
 Local Now Playing and a remote Peek use the same ordered controller frame:
 seek, transport, then queue. The queue is the whole play order: what already
 played folds into one "N played ›" row that opens in place, the current row
-reads **Now**, then the next five and More (k). A row opens the item's info
+reads **Now** (plain words on a filled row, no pill), each waiting row shows its
+length, then the next five and More (k). The panel is headed **Queue** with its
+count; Shuffle, Repeat and Clear are plain grey tools (Shuffle and Repeat fill
+when on). An empty queue says "The queue is empty." (on this device, "Add
+something from Search or Browse." follows). A row opens the item's info
 view; its ⋯ holds Play Now, Move up / down, Remove from queue and Open detail
 (`actions/itemMenuTable.js` surface `queue`). A queue holding only what plays
 now lists nothing (peek UX, 2026-11-27): its one row, count and Shuffle /
@@ -2519,8 +2532,16 @@ where I am", offered at ≥ 10% of a known duration, `cast/flingStart.js`). The
 start rides the snapshot `position`, which both destinations already honour —
 no new wire field.
 
-A Remote names its screen once, in the header (name, then room); the hero's
-state line is the state alone ("Playing", "Paused"), and Played earlier reads
+A Remote names its screen once, in the header (name, then room, then
+**Offline** or **Out of date** as outlined words when that is so); the hero's
+state line is the state alone ("Playing", "Paused"). A screen with nothing on
+says "Nothing playing right now" and, under it, what it last played and when
+("Last on", `shell/PeekLastOn.jsx`, the first row of its Played earlier read)
+with that picture; its **Add to this queue** is then the page's one filled
+button. A reachable screen with nothing on shows no "controls are unavailable"
+line (the disabled transport says it), the end-of-queue and sleep controls
+appear once the screen has reported a session, and a screen that cannot be
+added to shows no "Your next Play goes to" line. Played earlier reads
 titles, never ids (`householdModel.readableTitle`: a row whose title is its own
 id reads as its show or album, else "Untitled <kind>"). Hidden screen-reader
 text (`.media-sr-only`) is `user-select: none`, so a copy of the page carries

@@ -568,8 +568,7 @@ $amber-ink: $on-accent;
 // ---- Queue ------------------------------------------------------------------
 .queue-panel {
   .queue-toolbar {
-    padding: var(--mantine-spacing-xs) 0;
-    border-bottom: 1px solid chalk(0.06);
+    padding: 0 0 var(--mantine-spacing-xs);
   }
 
   .queue-items {
@@ -589,7 +588,7 @@ $amber-ink: $on-accent;
     &:hover { background: var(--mantine-color-dark-5); }
 
     &--current {
-      background: var(--mantine-color-dark-5);
+      background: var(--mantine-color-dark-6);
       .queue-item-title { color: var(--media-text); font-weight: 600; }
     }
 
@@ -1321,16 +1320,8 @@ $amber-ink: $on-accent;
 }
 
 // ---- Peek (remote control) -------------------------------------------------
+// Its layout is in NowPlaying.scss, with the hero and the bar it shares.
 .peek-panel {
-  // Location and status hug the device title instead of floating a full
-  // Stack gap away.
-  .peek-location { margin-top: calc(-1 * var(--mantine-spacing-sm)); }
-
-  .peek-status {
-    color: var(--mantine-color-dark-0);
-    font-weight: 600;
-  }
-
   // Optimistic-overlay feedback: anything awaiting device confirmation dims.
   [data-pending='true'] { opacity: 0.6; }
 

@@ -88,21 +88,19 @@
   color: var(--mantine-color-dark-1);
 }
 
+// The choices are words on one line; only the chosen one is filled.
 .queue-end-options.queue-end-segmented {
   display: inline-flex;
   flex-wrap: nowrap;
   gap: 0;
-  padding: 2px;
-  border: 1px solid var(--mantine-color-dark-4);
   border-radius: 999px;
-  background: var(--mantine-color-dark-7);
 }
 
 .queue-end-option__content {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
+  min-height: 36px;
   padding: 0 var(--mantine-spacing-sm);
   border-radius: 999px;
   color: var(--mantine-color-dark-1);
@@ -117,7 +115,7 @@
 }
 
 .queue-end-option[data-checked='true'] .queue-end-option__content {
-  background: var(--mantine-color-dark-4);
+  background: var(--mantine-color-dark-5);
   color: var(--mantine-color-dark-0);
 }
 
@@ -129,6 +127,20 @@
 // The whole play order: what played folds into "2 played ›", the current row
 // reads Now, the next five, then More. A row opens its info view; ⋯ edits.
 .queue-panel {
+  // Its heading, how much is in it, then the three tools as quiet words.
+  .queue-title {
+    margin: 0 var(--mantine-spacing-xs) 0 0;
+    font-size: var(--mantine-font-size-lg);
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--mantine-color-dark-0);
+  }
+
+  .queue-toolbar { align-items: center; }
+  .queue-tool { flex-shrink: 0; padding: 0 6px; color: var(--mantine-color-dark-1); font-weight: 500; }
+  .queue-tool[data-variant='light'] { color: var(--mantine-color-dark-0); }
+  .queue-count { margin-right: auto; white-space: nowrap; }
+
   .queue-earlier {
     display: inline-flex;
     align-items: center;
@@ -177,15 +189,18 @@
       text-overflow: ellipsis;
     }
 
-    .queue-item-now {
+    // "Now" and a row's length share the right edge: quiet facts, not badges
+    // (amber is for the one play control).
+    .queue-item-now,
+    .queue-item-length {
       flex-shrink: 0;
-      padding: 1px 8px;
-      border-radius: 999px;
-      background: var(--mantine-color-amber-5);
-      color: var(--mantine-color-dark-9);
-      font-size: 11px;
-      font-weight: 700;
+      color: var(--mantine-color-dark-1);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
     }
+
+    .queue-item-now { color: var(--mantine-color-dark-0); font-weight: 600; }
+    .queue-item-more { color: var(--mantine-color-dark-2); }
 
     &.queue-item--earlier .queue-item-text { color: var(--mantine-color-dark-2); }
     .queue-item-more { flex-shrink: 0; }
