@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { LoadingState } from '@/lib/ui';
 import { HISTORY_PATH } from './accessLinks.js';
-import { useAccessShell } from './AccessLayout.jsx';
+import { useAccessShell } from './accessShell.js';
 import ModeControl from './ModeControl.jsx';
 import { AccessProblem, Facts } from './EntityPage.jsx';
 import { reasonText, useAccessModel } from './useAccessModel.js';

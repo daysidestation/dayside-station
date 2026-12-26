@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { NativeSelect, TextInput } from '@mantine/core';
 import { useClickOutside, useHotkeys } from '@mantine/hooks';
@@ -8,6 +8,10 @@ import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import { ACCESS_API, ACCESS_HOME, HISTORY_PATH, LIST_PATH, MODE_PATH, NEW_ROLE_PATH, WARNINGS_PATH, legacyTarget, linkTo, listTo } from './accessLinks.js';
 import { useAccessModel, useAccessRead } from './useAccessModel.js';
 import { KIND, PLACE } from './words.js';
+import { Shell, useNameOf } from './accessShell.js';
+import { IndexPane } from './AccessLists.jsx';
+
+export { useAccessShell, useNameOf } from './accessShell.js';
 import './Access.scss';
 import './AccessFrame.scss';
 
@@ -34,12 +38,6 @@ export function destinationOf(pathname) {
   return FLAT.find(entry => entry.to === `${ACCESS_HOME}/${first}`) ?? (kind ? FLAT.find(entry => entry.kind === kind) : null)
     ?? (first === 'new-role' ? FLAT.find(entry => entry.kind === 'role') : null);
 }
-
-const Shell = createContext({ model: null, reloadModel() {}, nameOf: () => null });
-/** What the frame around every Access page knows: the summary it read, and the names of people, screens, services and places. */
-export const useAccessShell = () => useContext(Shell);
-/** The display name of a person, screen or service, or null when there is none and the id is what there is to show. */
-export const useNameOf = () => useContext(Shell).nameOf;
 
 function useNames(model) {
   // The household's own list carries the names people are called by; the access model knows people by id.
@@ -150,6 +148,14 @@ export function AccessBar({ model }) {
   </div>;
 }
 
+const LISTED = ['person', 'screen', 'service', 'role'];
+/** The list an open page belongs beside: a person, screen, service or role, and the new role being made. */
+export function besideOf(pathname) {
+  const [first, ...rest] = pathname.replace(/\/+$/, '').slice(ACCESS_HOME.length + 1).split('/');
+  if (`${ACCESS_HOME}/${first}/${rest.join('/')}` === NEW_ROLE_PATH) return { kind: 'role', id: null };
+  return LISTED.includes(first) && rest.length ? { kind: first, id: decodeURIComponent(rest.join('/')) } : null;
+}
+
 /** The crumb each kind is known by: the list an entity belongs to, so the way back is in the breadcrumb. */
 function useCrumbs() {
   useBreadcrumbLabel(`${ACCESS_HOME}/person`, KIND.person.many);
@@ -174,10 +180,15 @@ export default function AccessLayout() {
   const shell = useMemo(() => ({ model: model.data ?? null, reloadModel: model.reload, nameOf }), [model.data, model.reload, nameOf]);
   const moved = location.pathname.replace(/\/+$/, '') === ACCESS_HOME ? legacyTarget(location.search, location.hash) : null;
   if (moved) return <Navigate to={moved} replace />;
+  const beside = besideOf(location.pathname);
   return <Shell.Provider value={shell}>
     <div className="access-shell">
       <AccessBar model={model.data} />
-      <div className="access-shell__body"><Outlet /></div>
+      {/* With room for both, the list of a kind stays beside whichever of its pages is open. */}
+      <div className={`access-shell__body${beside ? ' access-shell__body--panes' : ''}`}>
+        {beside && <IndexPane key={beside.kind} kind={beside.kind} current={beside.id} />}
+        <div className="access-shell__page"><Outlet /></div>
+      </div>
     </div>
   </Shell.Provider>;
 }

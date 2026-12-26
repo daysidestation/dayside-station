@@ -9,7 +9,7 @@ import { limitLines } from './roleSelections.js';
 import { parsePattern, patternCovers, patternLabel, selectorPatterns } from './rolePatterns.js';
 import GivenTree from './GivenTree.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
-import { useNameOf } from './AccessLayout.jsx';
+import { useNameOf } from './accessShell.js';
 import { WARNINGS_PATH } from './accessLinks.js';
 import { HEADING, WORD } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';

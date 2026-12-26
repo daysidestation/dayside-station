@@ -9,7 +9,7 @@ import { ReviewDock, lockWord, policyChange } from './ChangeReview.jsx';
 import GivenTree from './GivenTree.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
-import { useNameOf } from './AccessLayout.jsx';
+import { useNameOf } from './accessShell.js';
 import { useAccessEntity, useAccessModel } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import { useMembership } from './useMembership.js';

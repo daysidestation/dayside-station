@@ -8,6 +8,7 @@ vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: async () => new Res
 import { fixtureModel } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAccess } from './accessTestKit.jsx';
 import { linkTo } from './accessLinks.js';
+import { besideOf } from './AccessLayout.jsx';
 
 afterEach(() => { cleanup(); resource.mockReset(); });
 const open = (at, overrides) => {
@@ -26,7 +27,51 @@ it('lists people, screens, services and roles from the summary without another r
   expect(asked().some(path => String(path).includes('/search?'))).toBe(false);
   cleanup();
   open('/admin/access/people');
-  expect(page().querySelectorAll('.access__rows > li').length).toBe(fixtureModel.counts.people);
+  expect(page().querySelectorAll('.access-index tbody tr').length).toBe(fixtureModel.counts.people);
+});
+
+const cells = name => [...within(page()).getByRole('link', { name }).closest('tr').children].map(cell => cell.textContent);
+
+it('tells the rows of a list apart by a few facts, in columns, with the id muted beside the name', () => {
+  open('/admin/access/people');
+  expect([...page().querySelectorAll('.access-index thead th')].map(cell => cell.textContent)).toEqual(['Person', 'Place', 'Roles', 'Sign-in']);
+  expect(cells('adult-three')).toEqual(['adult-three', 'Member', 'Helper', 'can sign in']);
+  expect(cells('adult-one')).toEqual(['adult-one', 'Owner', '–', 'can sign in']);
+  // No box around a row, and nothing to open but the name.
+  expect(page().querySelectorAll('tbody a').length).toBe(fixtureModel.counts.people);
+  cleanup();
+  open('/admin/access/roles');
+  expect(cells('Helper')).toEqual(['Helperhelper', 'custom', '2 people', expect.stringMatching(/^\d+ permissions$/)]);
+  expect(cells('Member')[1]).toBe('built in');
+  expect(cells('Tutor')[2]).toBe('nobody');
+  cleanup();
+  open('/admin/access/screens');
+  expect(cells('Panel C')).toEqual(['Panel Cpanel-c', 'not paired']);
+});
+
+it('leaves out the columns it cannot fill when the saved policy cannot be read, and guesses nothing', () => {
+  open('/admin/access/people', { '=api/v1/admin/access': 403 });
+  expect([...page().querySelectorAll('.access-index thead th')].map(cell => cell.textContent)).toEqual(['Person', 'Sign-in']);
+  cleanup();
+  open('/admin/access/services');
+  expect([...page().querySelectorAll('.access-index thead th')].map(cell => cell.textContent)).toEqual(['Service']);
+});
+
+it('keeps the list of a kind beside the page that is open, the open one marked, and beside no other kind of page', () => {
+  expect(besideOf('/admin/access/person/adult-three')).toEqual({ kind: 'person', id: 'adult-three' });
+  expect(besideOf('/admin/access/roles/new')).toEqual({ kind: 'role', id: null });
+  for (const path of ['/admin/access', '/admin/access/people', '/admin/access/permission/media.queue.write', '/admin/access/operation/media.queue.post', '/admin/access/warnings'])
+    expect(besideOf(path)).toBeNull();
+  open('/admin/access/person/adult-three');
+  const pane = within(screen.getByRole('navigation', { name: 'People' }));
+  expect(pane.getAllByRole('link').filter(link => link.getAttribute('aria-current') === 'page').map(link => link.textContent)).toEqual(['adult-threeMember']);
+  expect(pane.getByRole('link', { name: /^adult-one/ }).getAttribute('href')).toBe(linkTo({ kind: 'person', id: 'adult-one' }));
+  expect(pane.getByRole('link', { name: 'People' }).getAttribute('href')).toBe('/admin/access/people');
+  // The page itself is still there, once.
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  cleanup();
+  open('/admin/access/people');
+  expect(screen.queryByRole('navigation', { name: 'People' })).toBeNull();
 });
 
 it('offers a new role from the list of roles, and from no other list', () => {

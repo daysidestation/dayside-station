@@ -4,7 +4,7 @@ import { Button, TextInput } from '@mantine/core';
 import { LoadingState, StateMessage } from '@/lib/ui';
 import { ACCESS_HOME, KIND_WORD, channelWord, kindOfOperation, linkTo } from './accessLinks.js';
 import { ACCESS_STATE, VERB } from './words.js';
-import { useNameOf } from './AccessLayout.jsx';
+import { useNameOf } from './accessShell.js';
 import { describeAccessError, useAccessModel } from './useAccessModel.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import './Access.scss';
