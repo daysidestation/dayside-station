@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { mkdtempSync } from 'node:fs';
+import { expect, it, onTestFinished } from 'vitest';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import express from 'express';
@@ -11,7 +11,8 @@ import { createAuthRouter } from '#api/v1/routers/auth.mjs';
 const origin = 'https://test.example';
 const scope = { householdId: 'home', accountId: 'one' };
 function fixture() {
-  const config = { enabled: true, directory: mkdtempSync(join(tmpdir(), 'm1-')), origins: { [origin]: 'test.example' } };
+  const config = { enabled: true, directory: mkdtempSync(join(realpathSync(tmpdir()), 'm1-')), origins: { [origin]: 'test.example' } };
+  onTestFinished(() => rmSync(config.directory, { recursive: true, force: true }));
   let now = 1800000000000;
   const member = { ...scope, ageClass: 'adult', active: true, revision: 1, personId: 'a' };
   const reopen = () => createAccountFactors({ config, directory: { forAccount: () => member }, clock: () => now });

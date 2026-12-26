@@ -26,6 +26,24 @@ Which runner owns a file is decided by its imports: `from 'vitest'`, or bare
 | `npm run test:file -- <paths>` | the given files | everyday |
 | `npm run test:live` | `tests/live/**` against a running backend (vitest for api/adapter, Playwright for flow) | by hand only; it drives real devices |
 
+### Full unit gate prerequisites
+
+Run the full gate on Linux with the locked dependencies installed at the root,
+in `__backend` and in `frontend`. The Work writer requires Linux and the
+`flock` utility. The installed-server access tests use `libseccomp.so.2` to
+deny outbound traffic. The Home Assistant template test uses Python 3 with
+PyYAML and Jinja2.
+
+Two suites also audit installed data. Point `DAYSIDE_DATA_PATH` at a local
+read-only copy of the data tree for `registryCompleteness.test.mjs` (household
+app configs) and `singalongStoredShape.test.mjs` (the complete song library).
+An empty checkout alone cannot validate those files.
+
+For focused tests on macOS, use `npm run test:file -- <paths>`. Private factor
+storage rejects paths containing symlinks, so the fixtures resolve the system
+temporary directory before creating a private directory. File flush tests
+match descriptors by device and inode, including the file renamed into place.
+
 ### The unit gate is a ratchet
 
 `tools/scripts/gate-vitest.mjs` fails on a test file that fails and is not listed in

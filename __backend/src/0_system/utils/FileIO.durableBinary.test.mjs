@@ -7,6 +7,23 @@ import { writeBinaryAtomic, deleteFileStrict } from './FileIO.mjs';
 let root;
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'durable-binary-')); });
 afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { force: true, recursive: true }); });
+// Match the open descriptor to its published path even across rename or a
+// symlinked temp directory. This also works on hosts without Linux procfs.
+function fileIdentity({ dev, ino }) {
+  return `${dev}:${ino}`;
+}
+
+function recordFlushes() {
+  const synced = new Set();
+  const sync = fs.fsyncSync;
+  vi.spyOn(fs, 'fsyncSync').mockImplementation(fd => {
+    const identity = fileIdentity(fs.fstatSync(fd, { bigint: true }));
+    sync(fd);
+    synced.add(identity);
+  });
+  return target => expect(synced, target).toContain(fileIdentity(fs.statSync(target, { bigint: true })));
+}
+
 describe('durable binary publication', () => {
   it('creates private transaction files and directories with restrictive permissions', () => {
     const target=path.join(root,'private','backup.bin');
@@ -15,20 +32,22 @@ describe('durable binary publication', () => {
     expect(fs.statSync(path.dirname(target)).mode & 0o777).toBe(0o700);
   });
   it('flushes the parent after durable retirement', () => {
-    const target=path.join(root,'retired');fs.writeFileSync(target,'old');const synced=[];const sync=fs.fsyncSync;
-    vi.spyOn(fs,'fsyncSync').mockImplementation(fd=>{synced.push(fs.readlinkSync(`/proc/self/fd/${fd}`));sync(fd);});
-    deleteFileStrict(target,{durable:true});expect(fs.existsSync(target)).toBe(false);expect(synced).toContain(root);
+    const target = path.join(root, 'retired');
+    fs.writeFileSync(target, 'old');
+    const expectFlushed = recordFlushes();
+    deleteFileStrict(target, { durable: true });
+    expect(fs.existsSync(target)).toBe(false);
+    expectFlushed(root);
   });
   it('flushes newly created ancestor directory entries as well as file contents', () => {
-    const synced = [];
-    const sync = fs.fsyncSync;
-    vi.spyOn(fs, 'fsyncSync').mockImplementation(fd => { synced.push(fs.readlinkSync(`/proc/self/fd/${fd}`)); sync(fd); });
+    const expectFlushed = recordFlushes();
     const target = path.join(root, 'new-game', 'blobs', 'artifact.bin');
     writeBinaryAtomic(target, Buffer.from('progress'), { durable: true });
     expect(fs.readFileSync(target, 'utf8')).toBe('progress');
-    expect(synced).toContain(root);
-    expect(synced).toContain(path.join(root, 'new-game'));
-    expect(synced).toContain(path.join(root, 'new-game', 'blobs'));
+    expectFlushed(target);
+    expectFlushed(root);
+    expectFlushed(path.join(root, 'new-game'));
+    expectFlushed(path.join(root, 'new-game', 'blobs'));
   });
   it('preserves the previous published bytes when flushing staged contents fails', () => {
     const target = path.join(root, 'head.json');

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -84,7 +84,7 @@ it.each([false,true])('rotates the session without extending its deadline, revok
 
 it('rejects a code reused after reopening the installed factor repository', async ({ onTestFinished }) => {
   const { TOTP, Secret } = createRequire(new URL('../../../../__backend/src/app.mjs', import.meta.url))('otpauth');
-  const directory = mkdtempSync(join(tmpdir(), 'factor-session-'));
+  const directory = mkdtempSync(join(realpathSync(tmpdir()), 'factor-session-'));
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
   const config = { enabled: true, origins: { [origin]: 'home.example' }, directory };
   const { post, accountFactors, clock, advance, rows } = fixture(config);

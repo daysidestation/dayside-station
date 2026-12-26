@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -28,7 +28,7 @@ function store() {
 
 it('keeps scoped login, verified step-up and legacy cookie login isolated on a shared server', async ({ onTestFinished }) => {
   const { TOTP, Secret } = createRequire(new URL('../../../../__backend/src/app.mjs', import.meta.url))('otpauth');
-  const directory = mkdtempSync(join(tmpdir(), 'mixed-browser-auth-'));
+  const directory = mkdtempSync(join(realpathSync(tmpdir()), 'mixed-browser-auth-'));
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
   const origin = 'https://home.example';
   const config = createDefaultAuthenticationConfiguration('fixture-signing-key');
