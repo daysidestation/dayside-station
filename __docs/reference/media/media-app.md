@@ -1575,15 +1575,25 @@ remain generic filesystem media.
   enough that its first page is all of it (`shelfModel.wholeShelf`: Sing-along's
   three folders) has those folders in place of the titles, each a link
   straight to that folder (`browse-first-<id>`; the breadcrumb then goes
-  through the source). On a phone the folders are rows under the source's
-  name. A source with nothing in it, or whose list could not be read, is not
+  through the source). On a phone a source is words, as a library is: its
+  name and its count over its first titles, with no icon; a small source's
+  folders are that line of titles (they are the first thing on its own
+  page). A source with nothing in it, or whose list could not be read, is not
   a row: they end the page as one sentence, **Connected, nothing listed:**
-  and their names, each still a link to its page. Nothing on this page folds.
+  and their names, each still a link to its page (on a phone the words are
+  the last band's name, with the names as a short paragraph under it).
+  Nothing on this page folds.
+- **A source's own page** (Sing-along, Audiobooks, Live TV, Movies & TV) has
+  its title and count, then the header's row of controls for the whole
+  source (`BrowseHeader` with `titled={false}`): Play, Shuffle and More, the
+  same row a library's page has. The source is the row the page was opened
+  from, else its row in the root's list. A source with nothing in it has no
+  such row.
 - **A source whose rows are all libraries** (Movies & TV) lists them the same
   way as the root does, a band per kind in two columns on a wide screen, under
-  its own title and count ("22 libraries") and one rule the width of the page.
-  The featured source's page ends with the same **Other sources** line as the
-  root.
+  its own title and count ("22 libraries"), its row of controls and one rule
+  the width of the page. The featured source's page ends with the same
+  **Other sources** line as the root.
 - **An index row is a line of a table**: the shelf's name, its count (a bare
   "3,656" for a library, "704 channels" or "3 folders" for a source), then its
   first three titles. Names share one edge, counts the next, and the titles
@@ -1606,9 +1616,8 @@ remain generic filesystem media.
   order.
 - **An index row's ▶ and ⋮ wait for the pointer.** With a mouse or a keyboard
   they lie over the row's end and show when the row is pointed at or holds
-  focus. On touch a source's ⋮ stays in the row, muted, and there is no ▶:
-  playing a whole source is the menu's first entry. A library's row has no
-  menu on touch: its own page opens with Play, Shuffle and More. Every other
+  focus. On touch an index row has neither: a library's page and a source's
+  page each open with Play, Shuffle and More for the whole shelf. Every other
   Browse row keeps its ▶ and ⋮ in view, as plain marks without a box.
 - **Every container page has a header** (`browse/BrowseHeader.jsx`): picture
   (round for an author or artist, square for an album or book, 2:3 for a show
@@ -1631,7 +1640,8 @@ remain generic filesystem media.
   (`itemMenuTable.resumeLabel`). A collection plays whole and replaces the
   queue (`playContainerAsQueue`, which also takes a one-off `targetIds`).
 - **The page reads its own info** (`GET /api/v1/info/:source/:id`), so a page
-  opened by its address gets the same header. Plex containers carry
+  opened by its address gets the same header (a library too: its info names
+  it a container by `metadata.category`). Plex containers carry
   `contentRating`, `genres` (shows, seasons), `art`, `leafCount` and a show's
   `seasonCount` (`PlexAdapter.plexContainerFacts`).
 - **A show with one season lists its episodes under the show header** — no

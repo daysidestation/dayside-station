@@ -125,7 +125,8 @@ function OtherSourcesFoot({ onOpen }) {
 function headerWorthy(item) {
   if (!item) return false;
   const type = item.type ?? item.metadata?.type;
-  return isContainer(item) || LISTABLE_TYPES.has(type);
+  // A library's info names it a container only by its category.
+  return isContainer(item) || LISTABLE_TYPES.has(type) || item.metadata?.category === 'container';
 }
 
 function splitPath(path) {
@@ -270,6 +271,18 @@ export function BrowseView({
     return headerWorthy(base) ? base : null;
   }, [pageId, pageInfo, containerItem]);
   const isContainerView = !!headerItem;
+  // A source's own page ("Sing-along"): its title line, then the header's row
+  // of controls for the whole source (Play, Shuffle, More), which its row on
+  // an index page then need not carry. The source is the row it was opened
+  // from, else its row in the root's list.
+  const sourceSegment = segments.length === 1 && !isSources ? segments[0] : null;
+  const tappedSource = sourceSegment && sourceOf(containerItem) === sourceSegment ? containerItem : null;
+  const rootRows = useShelfRows(sourceSegment && !tappedSource ? browseListUrl('', { take: 50 }) : null);
+  const sourceItem = useMemo(() => {
+    if (!sourceSegment) return null;
+    const row = tappedSource ?? (rootRows.items ?? []).find((item) => sourceOf(item) === sourceSegment);
+    return row ? { ...row, id: `${sourceSegment}:`, itemType: 'container', title: sourceRootPresentation(row).title } : null;
+  }, [sourceSegment, tappedSource, rootRows.items]);
   const containerId = headerItem?.id ?? null;
 
   // A person or artist page lists its items by kind ("Books (14)").
@@ -538,6 +551,10 @@ export function BrowseView({
             <Text component="span" className="browse-page-count">{countLabel({ id: `${segments[0]}:` }, { total, folders: items.every((row) => row.itemType === 'container') })}</Text>
           )}
         </div>
+      )}
+
+      {sourceItem && !loading && !error && items.length > 0 && (
+        <BrowseHeader item={sourceItem} contentId={sourceItem.id} titled={false} itemCount={total || null} onOpenParent={() => {}} />
       )}
 
       {isContainerView && (

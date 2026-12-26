@@ -23,7 +23,7 @@ const BROWSE_TEST_IDS = Object.freeze({
 
 export function BrowseHeader({
   item, contentId, itemCount = null, durationSeconds = null, unwatched = null, onOpenParent, onPrefetchParent = null, playRef = null, summary: summaryOverride,
-  shownLinks = [], infoPending = false,
+  shownLinks = [], infoPending = false, titled = true,
 }) {
   const phone = useMediaQuery('(max-width: 480px)') ?? false;
   const facts = headerFacts(item, { itemCount, durationSeconds, unwatched });
@@ -44,6 +44,14 @@ export function BrowseHeader({
     ? <ClampedSummary key={phone ? 'phone' : 'mac'} text={summary} lines={phone ? 2 : 3} testId="browse-header-summary" contentId={contentId} />
     : null;
   const row = <ItemActionRow item={item} contentId={contentId} collection testIds={BROWSE_TEST_IDS} surface="browse" playRef={playRef} infoPending={infoPending} />;
+  // A source's own page has its title line above (BrowseView): the header is the row of controls alone.
+  if (!titled) {
+    return (
+      <header className="browse-header browse-header--bare" data-testid="browse-dispatch-header" data-kind={kind ?? undefined}>
+        <div className="browse-header__body">{row}</div>
+      </header>
+    );
+  }
   return (
     <header className="browse-header" data-testid="browse-dispatch-header" data-kind={kind ?? undefined}>
       {art && <Image src={art} alt="" className={`browse-header__art${shape}`} data-testid="browse-header-art" fit="cover" />}
