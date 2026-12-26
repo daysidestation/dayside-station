@@ -238,6 +238,10 @@ On GitHub, the [device build workflow](../../../.github/workflows/device-builds.
 
 ### When a check fails
 
+**Android preparation failed**. The public build runs Gradle online before the offline build. Check the exit status and category on each attempt. A wrapper download failed while getting Gradle itself. Dependency resolution covers plugins and libraries. A daemon failure means Gradle's build process could not start or disappeared. A task failure points to a build step. A network cause such as a timeout appears only when the tool reported it. An unknown failure or a successful rerun alone cannot identify the cause.
+
+The workflow checks both output streams for provisioning canaries first. It keeps raw messages, arguments and URLs private. Reproduce an unknown failure locally with the same synthetic selection. Keep private logs out of public build reports.
+
 **An import crosses owners** (`audit:owners`, or an owner's `publicSurface.guard` test). Import from the other owner's published entry, such as its `server/public.mjs`. If that entry lacks what you need, add a small function there. Don't widen the exceptions.
 
 **A reviewed file changed** (`boundaries.test.mjs`). Some files read device inputs or start other programs. Each has a reviewed SHA-256 in `tools/device/hostOperations.mjs` or `tools/device/deviceOperations.mjs`, and some entries also pin the files that call it. Any edit to a pinned file makes the review stale, even an unrelated one.
