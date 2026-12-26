@@ -290,7 +290,8 @@ it('falls back to who and which API when the server does not class its warnings,
   page(<PrincipalPage kind="person" />, 'person', 'teen-one');
   // All of one class is what the sentence already says.
   expect(warn().querySelector('.access__refusals-total').textContent).toBe('16 requests this person asked for would have been refused in the last 24 hours, in 2 warnings.');
-  expect(within(warn()).getAllByText(/^Next: Review the caller/).length).toBe(2);
+  // A next step the rows share is said once above them.
+  expect(within(warn()).getAllByText(/^Next: Review the caller/).length).toBe(1);
   // A class the report does not know is shown by its own word, not dropped.
   expect(classesOf({ classTotals: [{ classification: 'something_new', kinds: 1, count: 3 }], kinds: [] })[0]).toMatchObject({ classification: 'something_new', listed: [] });
   expect(classesOf({ kinds: [] })).toBeNull();

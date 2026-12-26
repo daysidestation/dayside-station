@@ -116,7 +116,7 @@ export const INDEX = {
   paired: 'paired', notPaired: 'not paired', noAreas: 'no area',
   // A screen's sign-ins and a service's calls are counted by the running server, so "never" would say too much.
   notSeen: 'not since the server started',
-  builtIn: 'built in', custom: 'made here',
+  builtIn: 'built in', custom: 'custom',
   roles: count => counted(count, 'role'), permissions: count => counted(count, 'permission'),
   nothingMatches: 'Nothing matches.', andMore: count => ` and ${count} more`,
   filter: kind => `Filter ${lowerKind(kind)}`,
@@ -132,7 +132,7 @@ export const INDEX = {
     person: 'Everybody in the household. A person gets access through their place, the roles they are given and their personal settings.',
     screen: 'The displays around the house. A screen is paired for areas, and each area lets people look, or look and use.',
     service: 'Programs that run without a person. Each has a call list, which is set in code and is all it can use.',
-    role: 'Named sets of permissions. Three come with a person’s place; the rest were made here and are given to people.',
+    role: 'Named sets of permissions. Three come with a person’s place; the rest are custom: made in this household and given to people.',
   },
   // Where each kind is added, when that is not here.
   made: {
@@ -145,7 +145,7 @@ export const INDEX = {
     person: { owner: 'Owner', admin: 'Administrators', member: 'Members', none: 'No place', signIn: 'Can sign in', noAccount: 'No account' },
     screen: { paired: 'Paired', notPaired: 'Not paired', seen: 'Seen in the last day' },
     service: { seen: 'Called since the server started', quiet: 'Not called since then' },
-    role: { builtIn: 'Come with a place', custom: 'Made here', held: 'In use' },
+    role: { builtIn: 'Come with a place', custom: 'Custom', held: 'In use' },
   },
   needs: {
     personal: names => `${names.length === 1 ? 'Has' : 'Have'} personal settings`,
@@ -300,7 +300,7 @@ export const ROLE_EDIT = {
   kept: 'The policy was published while Edit was open. The changes not yet reviewed are still here.',
   // Why a role cannot be retired yet.
   retireGroup: group => `The group ${group} is given this role. Take it away under “${HEADING.madeOf}” first.`,
-  retireGiven: ids => `This role is given to ${ids.join(', ')}. Take it away on that person’s page first.`,
+  retireGiven: { before: 'This role is given to', after: count => `Take it away on ${count === 1 ? 'that person’s page' : 'each person’s page'} first.` },
   retireChild: name => `The role ${name} inherits from this one. Change its parent roles first.`,
   // Why a draft cannot be reviewed yet.
   needsName: 'Give the role a name.', disagreeShort: about => `The parent roles disagree about ${andList(about)}.`,
@@ -840,6 +840,8 @@ export const REFUSAL = {
 export const ROLE_PAGE = {
   people: API_PAGE.people, nobodyHas: 'nobody has it',
   summary: (total, apps, people) => `Gives ${counted(total, 'permission')}${apps ? ` in ${counted(apps, 'app')}` : ''}${people ? ` to ${counted(people, 'person', 'people')}` : ''}.`,
+  // Where the total comes from, when part of it is a parent role's: so the figure above and the ones under Holds agree.
+  sources: (own, inherited, parents) => `${own.toLocaleString()} of its own and ${inherited.toLocaleString()} from ${andList(parents)}.`,
   givesNothing: 'Gives nothing: it holds no pattern and names no permission.',
   // Made of.
   builtInJob: 'Built in. Nothing is stored for it: it is worked out from each person’s place in the household.',

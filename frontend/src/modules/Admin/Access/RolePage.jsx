@@ -10,7 +10,7 @@ import { parsePattern, pathOf, patternLabel, selectorPatterns, tickPath } from '
 import GivenTree from './GivenTree.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
 import { useNameOf } from './accessShell.js';
-import { COMMON, HEADING, INDEX, PERSON, ROLE_EDIT, ROLE_PAGE, WHO, WORD, capital } from './words.js';
+import { COMMON, HEADING, INDEX, PERSON, PLACE, ROLE_EDIT, ROLE_PAGE, WHO, WORD, capital } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 
@@ -24,13 +24,14 @@ export function holdsOf(data, stored = null) {
   return selectorPatterns(stored?.definition?.selectors).map(entry => ({ ...parsePattern(entry), label: patternLabel(entry), from: data.id, inherited: false }));
 }
 
-export function roleHead(data) {
+export function roleHead(data, nameOf = () => null) {
   const total = data.covers?.total ?? allOf(data).length;
   const apps = data.covers?.apps ? new Set(data.covers.apps.map(row => row.app)).size : null;
   const people = data.holders.length;
   return {
     states: [data.builtIn ? INDEX.builtIn : INDEX.custom, people ? ROLE_PAGE.people(people) : ROLE_PAGE.nobodyHas],
-    summary: total ? ROLE_PAGE.summary(total, apps, people) : ROLE_PAGE.givesNothing,
+    summary: !total ? ROLE_PAGE.givesNothing : [ROLE_PAGE.summary(total, apps, people),
+      data.inherited?.length && data.parents?.length ? ROLE_PAGE.sources(total - data.inherited.length, data.inherited.length, data.parents.map(parent => nameOf('role', parent) ?? PLACE[parent] ?? parent)) : null].filter(Boolean).join(' '),
   };
 }
 
@@ -79,7 +80,8 @@ function MadeOf({ data, stored, editing, state, edit }) {
     {note && <p className="access__row-note">{note}</p>}
     {edit && state.draft && <p className="access__retire">
       <Button size="compact-xs" variant="subtle" color="red" disabled={blocked || Boolean(state.stuck)} onClick={state.retire}>{ROLE_PAGE.retire}</Button>
-      {state.stuck && <span className="access__row-note">{state.stuck}</span>}
+      {state.stuck?.people && <span className="access__row-note">{ROLE_EDIT.retireGiven.before} <span className="access__run">{state.stuck.people.map(person => <EntityLink key={person} kind="person" id={person} mono={false} />)}</span>. {ROLE_EDIT.retireGiven.after(state.stuck.people.length)}</span>}
+      {state.stuck && !state.stuck.people && <span className="access__row-note">{state.stuck}</span>}
     </p>}
   </Section>;
 }
@@ -108,7 +110,7 @@ function Gives({ data, stored }) {
   const kept = Object.entries(data.covers?.withheld ?? {}).filter(([, count]) => count > 0);
   return <Section title={HEADING.gives}>
     <div role="group" aria-label={ROLE_EDIT.holds}>
-      <h3>{ROLE_EDIT.holds}<span className="access__count">{holds.length + (data.direct.length ? 1 : 0)}</span></h3>
+      <h3>{ROLE_EDIT.holds}</h3>
       {!holds.length && !data.direct.length && <p className="access__none">{data.builtIn ? ROLE_PAGE.noPattern : ROLE_PAGE.nothingOwn}</p>}
       <ul className="access-through access-through--holds">
         {holds.map(entry => <li key={`${entry.from}:${entry.label}`} className="access-through__row">
@@ -193,11 +195,12 @@ export default function RolePage() {
     state.start();
     setParams(previous => { const next = new URLSearchParams(previous); next.delete('edit'); return next; }, { replace: true });
   }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nameOf = useNameOf();
   const change = draftChange(state, editing);
   const groups = (editing.policy?.assignments ?? []).some(row => row.roleId === id && row.subject?.kind === 'group');
   return <EntityPage kind="role" id={id} resource={resource} published={editing.published?.revision ?? null}
     dock={<ReviewDock change={change.dock} />}
-    head={data => ({ ...roleHead(data),
+    head={data => ({ ...roleHead(data, nameOf),
       edit: <EditSlot can={data.builtIn ? groups && Boolean(editing.policy && !editing.lock) : state.can} on={edit} done={change.done} busy={Boolean(change.dock)}
         onEdit={() => { setEdit(true); if (!data.builtIn) state.start(); }} onCancel={() => { setEdit(false); state.leave(); }}
         reason={data.builtIn ? capital(INDEX.builtIn) : lockWord(editing.lock) ?? (!state.stored && editing.policy ? ROLE_PAGE.notInPolicy : null)} /> })}>

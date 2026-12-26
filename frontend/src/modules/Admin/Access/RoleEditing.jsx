@@ -24,7 +24,8 @@ export function cannotRetire(role, policy) {
   const given = (policy?.assignments ?? []).filter(row => row.roleId === role.id);
   const group = given.find(row => row.subject?.kind === 'group');
   if (group) return ROLE_EDIT.retireGroup(group.subject.id);
-  if (given.length) return ROLE_EDIT.retireGiven([...new Set(given.map(row => row.subject?.id))]);
+  // The people are named by the page, each a link to where the role is taken away.
+  if (given.length) return { people: [...new Set(given.map(row => row.subject?.id))] };
   const child = (policy?.roles ?? []).find(row => row.parents?.includes(role.id));
   if (child) return ROLE_EDIT.retireChild(child.name);
   return null;
@@ -112,7 +113,7 @@ export function MadeOfFields({ draft, onChange, policy, creating = false, disabl
 function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
   const patterns = draft.patterns ?? [];
   return <div role="group" aria-label={ROLE_EDIT.holds}>
-    <h3>{ROLE_EDIT.holds}<span className="access__count">{patterns.length + (draft.direct.length ? 1 : 0)}</span></h3>
+    <h3>{ROLE_EDIT.holds}</h3>
     {/* What the role names and may no longer: said once, here, with the one way out. */}
     {stuck.length > 0 && <div className="access__stuck">
       <p>{ROLE_EDIT.stuck(stuck.length)}{' '}

@@ -107,6 +107,10 @@ export function KindRow({ kind, show = 'both', until, revision = null, step = tr
 
 const textOfKind = kind => `${kind.callerId ?? kind.callerKind} ${kind.route ?? ''} ${kind.operationId ?? ''} ${kind.permission ?? ''} ${shortReason(kind.reason)} ${kind.nextStep ?? ''}`;
 function KindRows({ kinds, show, until, revision, step = true }) {
+  // A next step every row shares is said once, above them; a row keeps its own only when the rows differ.
+  const steps = [...new Set(kinds.map(kind => kind.nextStep).filter(Boolean))];
+  const shared = step && kinds.length > 1 && steps.length === 1 && kinds.every(kind => kind.nextStep);
+  if (shared) return <><p className="access-classes__next">{REFUSAL.next(steps[0])}</p><KindRows kinds={kinds} show={show} until={until} revision={revision} step={false} /></>;
   return <PagedRows rows={kinds} label={REFUSAL.listed} className="access__rows--refusals" textOf={textOfKind}
     renderRow={kind => <KindRow key={[kind.callerKind, kind.callerId, kind.roles, kind.operation, kind.method, kind.route, kind.permission, kind.reason].map(String).join(':')}
       kind={kind} show={show} until={until} revision={revision} step={step} />} />;

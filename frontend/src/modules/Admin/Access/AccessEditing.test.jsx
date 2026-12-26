@@ -317,7 +317,10 @@ it('retires a custom role nobody has, through the same review, and says why one 
   role('helper');
   await edit();
   expect(screen.getByRole('button', { name: 'Retire this role' }).disabled).toBe(true);
-  expect(screen.getByText('This role is given to adult-three, teen-one. Take it away on that person’s page first.')).toBeTruthy();
+  // The people are named as links to their pages, where the role is taken away.
+  const note = screen.getByText(/^This role is given to/);
+  expect(note.textContent).toBe('This role is given to adult-threeteen-one. Take it away on each person’s page first.');
+  expect([...note.querySelectorAll('a')].map(link => link.getAttribute('href'))).toEqual(['/admin/access/person/adult-three', '/admin/access/person/teen-one']);
   cleanup();
   role('tutor');
   await edit();
