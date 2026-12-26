@@ -12,6 +12,8 @@ import { createAdminRecheck } from '#composition/starterLibrary.mjs';
 import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
+import { roomAccess } from '#api/middleware/screenIdentityResolver.mjs';
+import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 import { withRequestContext } from '#system/http/middleware/requestContext.mjs';
 import { signToken } from '#system/auth/jwt.mjs';
 import { legacyRoles, profiles, unscopedHousehold } from './_unscopedHousehold.mjs';
@@ -147,6 +149,21 @@ describe('the policy routes in warn', () => {
     await publish(administrator, { householdId: 'home', kind: 'restore', sourceRevision: 3 }, 4);
     state.now += 6000;
     expect(await decide()).toBe('allow');
+  });
+
+  it('a role that names a shared room\'s permission opens that room\'s door for the person given it', async () => {
+    const { administrator, judge, state } = fixture(on);
+    const identity = () => ({ ...judge.identityFor({ user: { sub: 'adult-b' } }), membership: judge.directory.member('home', 'adult-b') });
+    const room = express().use((req, _res, next) => { Object.assign(req, { authIdentity: identity(), householdId: 'home' }); next(); },
+      roomAccess({ sharedScreen: sharedScreenPolicy, installationHousehold: 'home', scopedAuth: judge }), (_req, res) => res.sendStatus(204));
+    await request(room).get('/camera').expect(403);
+    await publish(administrator, { householdId: 'home', kind: 'saveRole', role: { id: 'watcher', name: 'Watcher', direct: ['camera.read'], parents: [] } }, 1);
+    await publish(administrator, { householdId: 'home', kind: 'assign',
+      assignment: { id: 'adult-b.watcher', roleId: 'watcher', subject: { kind: 'person', id: 'adult-b' }, resource: null } }, 2);
+    state.now += 6000;
+    await request(room).get('/camera').expect(204);
+    // The role names reading, and nothing more.
+    await request(room).post('/camera/porch/move').set({ Host: 'home.example', 'X-Forwarded-Proto': 'https', Origin: 'https://home.example' }).expect(403);
   });
 
   it('a personal allow and deny go through the same preview and publish, and reach the judge', async () => {

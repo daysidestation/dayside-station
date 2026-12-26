@@ -161,6 +161,21 @@ describe.each(modes)('membership routes in %s', (_name, record) => {
     expect(files().household.head).toBe('adult-a');
   });
 
+  it('have the warning judge take up a change of place within seconds, so nobody is warned about by the place they just left', async () => {
+    const { as, change, configService, dataService } = fixture(record);
+    let now = Date.now();
+    const judge = createJudgeRuntime({ configService, dataService, clock: () => now });
+    const rolesOf = id => judge.directory.member('home', id)?.roles ?? [];
+    expect(rolesOf('adult-b')).not.toContain('admin');
+    const made = await change(as('adult-a'), { kind: 'role', personId: 'adult-b', role: 'admin' });
+    expect(made.status).toBe(200);
+    now += 6000;
+    expect(rolesOf('adult-b')).toContain('admin');
+    expect((await change(as('adult-a'), { kind: 'role', personId: 'adult-b', role: 'member' })).status).toBe(200);
+    now += 6000;
+    expect(rolesOf('adult-b')).not.toContain('admin');
+  });
+
   it('refuse a child, a person with no password, the owner’s own role, and a handover that is not confirmed', async () => {
     const { as, change, files, dataService } = fixture(record);
     const owner = as('adult-a');

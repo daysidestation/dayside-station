@@ -63,6 +63,14 @@ export function roomOperation(req) {
   return { control, domain, action: domain + (control ? '.control' : '.read') };
 }
 
+/**
+ * What a person is asked for at a shared room's door. The room permissions are
+ * declared for routers, and a permission held through a role is granted for the
+ * kind of thing it is declared for: asking for anything else turns away
+ * everybody whose permission came from a role.
+ */
+export const roomResource = (domain, householdId) => ({ type: 'router', id: domain, householdId });
+
 // Identity evidence for the station bootstrap capture. A replacement at the
 // same mount path cannot attest to this factory's secure-origin gate.
 const stationIngressHandlers = new WeakSet();
@@ -412,7 +420,7 @@ export function roomAccess({ sharedScreen, activitySeats, registry, scopedAuth, 
       return await scopedAuth.accessService.runAuthorized({
         ctx: { ...identity, surface: 'browser' },
         action,
-        resource: { type: 'app', id: domain, householdId },
+        resource: roomResource(domain, householdId),
         revalidate: () => scopedAuth.routes.isCurrent(identity) && !!scopedAuth.sessionStore.resolve({
           householdId, accountId: identity.actor.id, sid: identity.session.id,
         }),

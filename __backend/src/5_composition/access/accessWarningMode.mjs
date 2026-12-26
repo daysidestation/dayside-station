@@ -7,7 +7,7 @@ import { resolveScope } from '#domains/access/services/HouseholdResolution.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { runWithRequestContext } from '#system/runtime/requestContext.mjs';
 import { personalAccess } from '#api/middleware/personalAccess.mjs';
-import { isSignInPath, roomAccess, roomOperation } from '#api/middleware/screenIdentityResolver.mjs';
+import { isSignInPath, roomAccess, roomOperation, roomResource } from '#api/middleware/screenIdentityResolver.mjs';
 import { isAdminPath } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { readService } from '#api/middleware/serviceAccess.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
@@ -86,7 +86,8 @@ export function createJudgeRuntime({ configService, dataService, clock }) {
   const foundation = createAccessFoundation({ configService, dataService, clock, logger: null,
     contractRegistry: installedContracts, deferContractInstall: true, skipRetiredGrants: true });
   const { catalog } = foundation;
-  const memberships = { read: cached(clock, minute, id => foundation.memberships.read(id) ?? foundation.importer.proposedRoster(id)) };
+  // Kept as briefly as the policy: Admin changes a person's place, and a warning by the place they just left is a false one.
+  const memberships = { read: cached(clock, 5000, id => foundation.memberships.read(id) ?? foundation.importer.proposedRoster(id)) };
   const directory = new MembershipDirectory({ memberships, householdExists: id => configService.householdExists(id) });
   let proposal;
   const proposed = householdId => {
@@ -217,7 +218,7 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
       const room = roomOperation(req);
       if (room && req.authIdentity) {
         const decision = await runtime.accessService.authorize({ ...req.authIdentity, surface: 'browser' }, room.action,
-          { type: 'app', id: room.domain, householdId: primary });
+          roomResource(room.domain, primary));
         if (decision.effect !== 'allow') return 403;
         req.roomAdmission = room.action;
       }
