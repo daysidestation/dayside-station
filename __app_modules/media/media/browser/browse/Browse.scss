@@ -194,6 +194,8 @@ $support: 0.82;
 
   $label: 88px;
   .browse-groups { display: flex; flex-direction: column; }
+  // The columns of kinds are one run of bands until the screen is wide.
+  .browse-column { display: contents; }
   .browse-group {
     display: grid;
     grid-template-columns: $label minmax(0, 1fr);
@@ -317,16 +319,19 @@ $support: 0.82;
   @media (min-width: 1001px) {
     .browse-index--featured { gap: var(--mantine-spacing-lg); }
     .browse-groups--libraries {
-      display: block;
-      column-count: 2;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: calc(var(--mantine-spacing-xl) * 2);
-      .browse-group { grid-template-columns: minmax(0, 1fr); break-inside: avoid; padding-block: var(--mantine-spacing-xs); }
+      align-items: start;
+      &:has(> .browse-column:only-child) { grid-template-columns: minmax(0, 1fr); }
+      .browse-column { display: block; min-width: 0; }
+      .browse-group { grid-template-columns: minmax(0, 1fr); padding-block: var(--mantine-spacing-xs); }
       .browse-group-title.browse-group-title { padding-top: 2px; padding-bottom: 4px; }
     }
     // A source's own page of libraries: one rule under its title, the width of
-    // the page; the kinds under it are told apart by their names.
+    // the page, in place of a rule over each column.
     .browse-page-head--ruled:has(+ .browse-index--libraries) { padding-bottom: var(--mantine-spacing-sm); border-bottom: 1px solid var(--media-line); }
-    .browse-index--libraries .browse-group { border-top: 0; }
+    .browse-index--libraries .browse-column > .browse-group:first-child { border-top: 0; }
     .browse-groups--libraries {
       @include lead-over-titles;
       .browse-row--library.browse-row--library:not(.browse-row--lead) .media-result-title { flex-basis: 176px; }

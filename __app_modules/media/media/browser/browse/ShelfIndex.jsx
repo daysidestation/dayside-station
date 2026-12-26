@@ -6,22 +6,29 @@ import React from 'react';
 import { Text } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { groupColumns } from "./shelfModel.js";
 
 /**
  * Libraries under a heading per kind ("Films", "Series", "Audio"). One group
  * has no heading. Each kind's lead library is its first row, shown larger
- * (`renderRow(row, { lead })`).
+ * (`renderRow(row, { lead })`). The kinds are dealt into two columns
+ * (shelfModel.groupColumns), side by side on a wide screen and one after the
+ * other below that.
  */
 export function LibraryGroups({ groups, renderRow }) {
   return (
     <div className="browse-groups browse-groups--libraries" data-testid="browse-groups">
-      {groups.map((group) => (
-        <section key={group.key} className="browse-group" aria-label={group.label ?? undefined} data-testid={`browse-group-${group.key}`}>
-          {group.label && <Text component="h3" className="browse-group-title">{group.label}</Text>}
-          <ul className="browse-list browse-group-list">
-            {group.items.map((row) => renderRow(row, { lead: row === group.lead }))}
-          </ul>
-        </section>
+      {groupColumns(groups).map((column) => (
+        <div key={column[0].key} className="browse-column">
+          {column.map((group) => (
+            <section key={group.key} className="browse-group" aria-label={group.label ?? undefined} data-testid={`browse-group-${group.key}`}>
+              {group.label && <Text component="h3" className="browse-group-title">{group.label}</Text>}
+              <ul className="browse-list browse-group-list">
+                {group.items.map((row) => renderRow(row, { lead: row === group.lead }))}
+              </ul>
+            </section>
+          ))}
+        </div>
       ))}
     </div>
   );

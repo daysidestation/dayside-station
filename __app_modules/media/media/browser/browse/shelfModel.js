@@ -125,6 +125,25 @@ export function groupSources(rows) {
   return [...groups, rest].filter((group) => group.items.length > 0).map(({ sources, ...group }) => group);
 }
 
+/**
+ * Groups in two columns for a wide screen, in order: the first column takes
+ * groups until it holds about half the rows, the second the rest. One group is
+ * one column.
+ */
+export function groupColumns(groups) {
+  const list = groups ?? [];
+  const total = list.reduce((sum, group) => sum + group.items.length, 0);
+  const columns = [[], []];
+  let held = 0;
+  let second = false;
+  for (const group of list) {
+    if (!second && columns[0].length > 0 && held + group.items.length / 2 > total / 2) second = true;
+    columns[second ? 1 : 0].push(group);
+    if (!second) held += group.items.length;
+  }
+  return columns.filter((column) => column.length > 0);
+}
+
 /** The featured source's own first page: the same read its Browse page makes. */
 export function featuredUrl(row) {
   const id = idOf(row);

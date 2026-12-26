@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  countLabel, featuredUrl, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleLine, sourceOf, summaryOf, summaryUrl, wholeShelf,
+  countLabel, featuredUrl, groupColumns, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleLine, sourceOf, summaryOf, summaryUrl, wholeShelf,
 } from './shelfModel.js';
 
 const library = (id, title, type) => ({ id: `plex:library/sections/${id}/all`, title, type, itemType: 'container', sourceType: 'librarySection' });
@@ -39,6 +39,15 @@ describe('Browse index model', () => {
     expect(films.items.map((row) => row.title)).toEqual(['Documentaries', 'Stage']);
     expect(audio.lead.title).toBe('Music');
     expect(audio.items.map((row) => row.title)).toEqual(['Music', 'Audiobooks']);
+  });
+
+  it('deals groups into two columns of about equal rows, in order; one group is one column', () => {
+    const group = (key, n) => ({ key, items: Array.from({ length: n }, (_, i) => i) });
+    const keys = (columns) => columns.map((column) => column.map((g) => g.key));
+    expect(keys(groupColumns([group('films', 5), group('series', 7), group('audio', 10)]))).toEqual([['films', 'series'], ['audio']]);
+    expect(keys(groupColumns([group('films', 12), group('series', 2), group('audio', 2)]))).toEqual([['films'], ['series', 'audio']]);
+    expect(keys(groupColumns([group('films', 5)]))).toEqual([['films']]);
+    expect(groupColumns([])).toEqual([]);
   });
 
   it('groups the other sources by what they are for, in the order they came; an unknown one goes under More', () => {

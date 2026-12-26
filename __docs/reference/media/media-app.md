@@ -1533,8 +1533,9 @@ remain generic filesystem media.
   2026-12-26). It opens with the featured source (Movies & TV): its own row as
   the section's label (its name, then "22 libraries"), then a band per kind,
   **Films**, **Series** and **Audio**, each with the kind's name above its
-  table. On a wide screen the bands fill two columns, so the whole library is
-  on one screen; on a tablet and a phone they follow one another. Each kind
+  table. On a wide screen the bands fill two columns (dealt by row count,
+  `shelfModel.groupColumns`), so the whole library is on one screen; on a
+  tablet and a phone they follow one another. Each kind
   opens with its lead library (Movies, TV Shows, Music): a larger name with
   its count beside it, over its first titles. A library is words only, with no
   pictures. Under the bands one line, **Other sources**, names the sources
