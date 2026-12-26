@@ -256,7 +256,7 @@
       intake: intake.py
       network guard: network_guard.py
   baseline:
-    source: d173f6cfe45d2f35fe4e36b0f2e09f509582d32e75c533d119369134696ca092
+    source: a65d1b1058e770395173b5f28994c1a06297c8c1cfcdf620d78cab5daf96c66b
     commands: f63173f9fcc08401d6323b7497343ef5f762829092bc234dd29daceaee61bf21
     recipe: 73f20ad160229bcc61cb288fd645cde783ae26d2c05cb781f8eb817526b4010e
     registration:
@@ -431,8 +431,8 @@
   fixed:
     common: src/server.mjs
   baseline:
-    source: 45480bd32b3ca1ee64869db992d79f7bd98e7e47d96f83c4dbe0d36326d63d79
-    commands: ab2a4baf3e393315f65274a9e2eebf1fe0397453fa5f862a17d5ca2b5eb72045
+    source: 29056f491a5564e92ce4b803fdd932d08303a2805d79a99c75fcdd48bae3a7dc
+    commands: f07786e415e74626111adefd03c6a765000645213fd785e96ee28365bc1df2de
     recipe: ce28a9854bed25ab943b80e77ad34c8a55bc1a8831b91c40ceefa1520c11ac7a
     registration:
       controller: 790760481593f87b2add245a3ad6f8dc9c4f8be595c77132167261c8dc969a5d
