@@ -43,7 +43,10 @@
     display: flex;
     align-items: center;
     min-width: 0;
-    overflow-x: auto;
+    // A long trail scrolls sideways by touch or wheel. No bar: the strip is one line high,
+    // and overflow-x alone would also let a sub-pixel of line height scroll vertically.
+    overflow: auto hidden;
+    scrollbar-width: none;
     white-space: nowrap;
   }
 
@@ -181,6 +184,8 @@
 // Brand area
 .ds-nav-brand {
   border-bottom: 1px solid var(--ds-border);
+
+  &__logo { display: block; width: 100%; max-width: 13rem; height: auto; }
 }
 
 // ──────────────────────────────────────────────
