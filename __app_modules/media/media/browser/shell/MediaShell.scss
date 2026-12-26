@@ -181,8 +181,10 @@ $amber-ink: $on-accent;
     .browse-list > .ds-top-more-row { grid-column: 1 / -1; }
   }
 }
-// Devices is one directory column: a room gutter and its screens, so a narrower cap than lists.
-.fleet-view { max-width: 820px; }
+// Screens and Routines share this class and lay out across the wider cap. Devices
+// itself is one directory column (a room gutter and its screens), so it is narrower.
+.fleet-view { max-width: 1200px; }
+.fleet-view[data-testid='fleet-view'] { max-width: 820px; }
 // A note above a list (lost touch with the house, a stale screen list) keeps clear of it.
 .fleet-view > .ds-callout { margin-bottom: var(--ds-space-md); }
 
