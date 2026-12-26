@@ -37,7 +37,7 @@ function inspectArtifact(path) {
       || !names.includes('manifest.json') || !names.includes('features.js'))
     throw new Error('Unexpected extension contents')
   for (const [name, digest] of Object.entries(files)) {
-    if (!/^[a-z0-9-]+\.(js|html|css|json)$/.test(name) || !names.includes(name) || hash(extract(name)) !== digest)
+    if (!/^[a-z0-9-]+\.(js|html|css|json|png|woff2)$/.test(name) || !names.includes(name) || hash(extract(name)) !== digest)
       throw new Error('Invalid extension file')
   }
   return { path, target, modules, digest: hash(bytes) }

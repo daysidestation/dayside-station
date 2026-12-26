@@ -25,7 +25,7 @@ test.beforeAll(async () => {
       import { createRoot } from 'react-dom/client'
       import { BrowserRouter } from 'react-router-dom'
       import SharePage from '../__app_modules/media/media/browser/share/SharePage.jsx'
-      createRoot(document.getElementById('app')).render(<BrowserRouter><SharePage takeEntry={takeShareEntry}/></BrowserRouter>)
+      if (location.pathname.startsWith('/share')) createRoot(document.getElementById('app')).render(<BrowserRouter><SharePage takeEntry={takeShareEntry}/></BrowserRouter>)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
       'react-dom': absolute('frontend/node_modules/react-dom'), '@mantine': absolute('frontend/node_modules/@mantine') },
@@ -115,9 +115,10 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
     const routed = context.waitForEvent('page')
     await worker.evaluate(url => chrome.contextMenus.onClicked.dispatch({ menuItemId: 'share/send', linkUrl: url, pageUrl: 'https://example.org' }), video)
     const page = await routed
-    await page.getByText('Library', { exact: true }).click({ timeout: 8000 })
+    const library = page.getByRole('button', { name: 'Library', exact: true })
+    await expect(library).toBeVisible({ timeout: 8000 })
     expect(sent).toEqual([])
-    await page.getByText('Play now on Library').click()
+    await library.click()
     await expect(page.getByText('Sent to Library')).toBeVisible()
     expect(sent).toEqual([{ url: video, target: 'reading' }])
     for (const host of ['www', 'music']) {

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { registry } from '../../../tools/device/registry.mjs'
 import { build } from '../../../tools/device/build.mjs'
@@ -48,6 +48,15 @@ it('removes optional files and registration on rebuild and detects a changed wor
   expect(() => adapter.inspectArtifact(reduced.path)).toThrow(/Invalid extension file/)
 })
 
+const icons = { 16: 'icon-16.png', 32: 'icon-32.png', 48: 'icon-48.png', 128: 'icon-128.png' }
+
+it('ships the mark at each size it names', () => {
+  for (const [size, file] of Object.entries(icons)) {
+    const png = readFileSync('__platforms/chromium/shell/' + file)
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([Number(size), Number(size)])
+  }
+})
+
 const every = ['share/youtube', 'notes/capture', 'journalist/entry', 'nutribot/food-log', 'computer-activity/browser']
 const compose = profiles => extensionManifest(resolve({ id: 'browser', platform: 'chromium', buildable: true,
   profiles, include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), []))
@@ -56,7 +65,7 @@ it.each(every)('gives %s alone the same extension, plus only the access it names
   const { optional_permissions, content_scripts, ...shell } = compose([profile])
   expect(shell).toEqual({ manifest_version: 3, name: 'Dayside Dispatch', version: '2.0.0',
     description: expect.any(String), permissions: ['activeTab', 'contextMenus', 'storage'], incognito: 'not_allowed',
-    action: { default_title: 'Dayside Dispatch', default_popup: 'popup.html' }, omnibox: { keyword: 'ds' },
+    icons, action: { default_icon: icons, default_title: 'Dayside Dispatch', default_popup: 'popup.html' }, omnibox: { keyword: 'ds' },
     background: { service_worker: 'shell-worker.js' }, options_page: 'options.html' })
   expect(Boolean(content_scripts)).toBe(profile === 'share/youtube')
   expect(optional_permissions).toEqual(profile === 'computer-activity/browser' ? ['history', 'idle', 'tabs'] : undefined)

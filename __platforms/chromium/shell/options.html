@@ -2,9 +2,10 @@
 <html lang="en">
 <meta charset="utf-8">
 <title>Dayside Dispatch settings</title>
+<link rel="icon" href="icon-32.png">
 <link rel="stylesheet" href="shell.css">
 <body class="page">
-<h1>Dayside Dispatch</h1>
+<h1><img src="icon-128.png" alt="">Dayside Dispatch</h1>
 <form>
   <label>Station address<input type="url" placeholder="https://dayside.example.org" required autocomplete="off"></label>
   <button>Save station</button>
@@ -15,6 +16,10 @@
   <p>Type <kbd>ds</kbd>, a space, then one of these and your text.</p>
   <ul></ul>
   <label>Without a code, text goes to<select></select></label>
+</section>
+<section id="menus" hidden>
+  <h2>Right-click menu</h2>
+  <p>One item sits straight on the menu. Chrome puts two or more in a submenu.</p>
 </section>
 <div id="features"></div>
 <script type="module" src="options.js"></script>
