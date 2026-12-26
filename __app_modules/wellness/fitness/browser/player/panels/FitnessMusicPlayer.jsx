@@ -54,7 +54,9 @@ const FitnessMusicPlayer = forwardRef(({ selectedPlaylistId, videoPlayerRef }, r
 
   const hasTrack = Boolean(currentTrack);
   const recoverableError = isRecoverableMusicError(playerError?.kind);
+  const hasMediaElement = useCallback(() => Boolean(audioPlayerRef.current?.getMediaElement?.()), []);
   const recovery = useMusicRecovery({
+    hasMediaElement,
     hasTrack,
     playlistId: selectedPlaylistId,
     recoverableError,

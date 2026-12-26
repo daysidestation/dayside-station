@@ -16,6 +16,9 @@ export function createRecoveryLedger(options = {}) {
     now: () => globalThis.performance?.now?.() ?? Date.now(), ...options,
     mountBudgets: { 'dash-error': 3, ...options.mountBudgets } };
   const sessions = new Map();
+  // Background music competes with the foreground video for the same host.
+  // Keep spacing across track changes without retaining retired players.
+  const auxiliaryRetries = new WeakMap();
   let sessionsCreated = 0;
   let actionSequence = 0;
   const emit = (event, data) => {
@@ -44,7 +47,7 @@ export function createRecoveryLedger(options = {}) {
     emit('action-completed', { count: s.count, rollingCount: s.history.length });
     return true;
   };
-  const reserveAction = ({ sessionKey, mountId, actor, reason, actionId, bypassCooldown = false, isUrlRefresh = false }) => {
+  const reserveAction = ({ sessionKey, mountId, actor, reason, actionId, auxiliaryOwner, bypassCooldown = false, isUrlRefresh = false }) => {
     const id = actionId ?? `legacy-recovery-${++actionSequence}`;
     if (!sessionKey) return { allowed: false, attempt: 0, waitMs: 0, exhausted: false, deniedBy: 'missing-session', actionId: id };
     const s = get(sessionKey); const at = cfg.now(); prune(s, at);
@@ -62,6 +65,16 @@ export function createRecoveryLedger(options = {}) {
     if (Number.isFinite(budget) && mountId && (s.mounts.get(mountId)?.get(actor) || 0) >= budget) return deny('mount-budget');
     const cooldown = Math.max(4000, bypassCooldown ? 0 : cfg.cooldownMs * Math.pow(cfg.cooldownBackoffMultiplier, Math.max(0, s.count - 1)));
     if (s.lastAt !== null && at - s.lastAt < cooldown) return deny('cooldown', cooldown - (at - s.lastAt));
+    let auxiliaryDelayMs;
+    if (auxiliaryOwner && !bypassCooldown) {
+      const previousRetry = auxiliaryRetries.get(auxiliaryOwner);
+      const elapsed = previousRetry ? at - previousRetry.at : Infinity;
+      if (previousRetry && elapsed < previousRetry.delay) return deny('cooldown', previousRetry.delay - elapsed);
+      // Allow the initial recovery, then wait 15, 30 and at most 60 seconds
+      // between requests. A quiet interval restores the initial spacing.
+      auxiliaryDelayMs = elapsed >= 90_000 ? 15_000 : Math.min(previousRetry.delay * 2, 60_000);
+      auxiliaryRetries.set(auxiliaryOwner, { at, delay: auxiliaryDelayMs });
+    }
     s.count++; s.lastAt = at; s.healthySince = null;
     s.inFlight = { id, eligibleMs: 0 };
     const action = { id, atMs: at, attempt: s.count };
@@ -73,7 +86,7 @@ export function createRecoveryLedger(options = {}) {
       const mount = s.mounts.get(mountId); mount.set(actor, (mount.get(actor) || 0) + 1);
     }
     emit('action-reserved', { actor, reason, count: s.count, rollingCount: s.history.length });
-    return { allowed: true, actionId: id, attempt: s.count, waitMs: 0, exhausted: false, deniedBy: null, reason };
+    return { allowed: true, actionId: id, attempt: s.count, waitMs: 0, exhausted: false, deniedBy: null, reason, auxiliaryDelayMs };
   };
   const snapshot = (key) => {
     const s = sessions.get(key); if (!s) return null; prune(s);

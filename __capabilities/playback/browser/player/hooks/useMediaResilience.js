@@ -75,6 +75,7 @@ const SEEK_OVERLAY_GRACE_MS = 600;
 
 /** Media resilience: recovery orchestration + overlay state for the Player. */
 export function useMediaResilience({
+  auxiliary = false,
   getMediaEl,
   meta = {},
   seconds = 0,
@@ -139,6 +140,8 @@ export function useMediaResilience({
   // EVERY capped request, and both the deadline path and the jolt path can
   // hit the cap — onExhausted must fire once per exhaustion episode.
   const exhaustedNotifiedRef = useRef(false);
+  // An auxiliary Player owns one queue across renderer and track changes.
+  const auxiliaryOwnerRef = useRef({});
 
   // Release the ledger session when media changes (new session key) …
   const prevSessionKeyRef = useRef(playbackSessionKey);
@@ -403,6 +406,7 @@ export function useMediaResilience({
       sessionKey: playbackSessionKey,
       mountId: waitKey,
       actor: 'resilience',
+      auxiliaryOwner: auxiliary && !options.userInitiated ? auxiliaryOwnerRef.current : null,
       reason,
       bypassCooldown,
       isUrlRefresh: refreshUrl
@@ -481,7 +485,7 @@ export function useMediaResilience({
     } else {
       ledger.completeAction({ sessionKey: playbackSessionKey, actionId: gate.actionId });
     }
-  }, [actions, waitKeyFields, meta, onReload, onExhausted, statusRef, targetTimeSeconds, initialStart, waitKey, playbackSessionKey, maxSamePositionRetries, recoverySeekNudgeSeconds, maxAttempts, recoveryIdentity, held]);
+  }, [actions, waitKeyFields, meta, onReload, onExhausted, statusRef, targetTimeSeconds, initialStart, waitKey, playbackSessionKey, maxSamePositionRetries, recoverySeekNudgeSeconds, maxAttempts, recoveryIdentity, held, auxiliary]);
 
   const retryFromExhausted = useCallback(() => {
     recoveryIdentity?.acceptUserIntent('Retry');
@@ -990,7 +994,7 @@ export function useMediaResilience({
   // a frozen scalar changes).
   joltLatestRef.current = {
     getMediaEl, targetTimeSeconds, seconds, meta, waitKey, waitKeyFields,
-    onReload, onExhausted, actions, statusRef, playbackSessionKey,
+    onReload, onExhausted, actions, statusRef, playbackSessionKey, auxiliary,
     sourceHealable: sourceAvailability.healable,
     checkSource: sourceAvailability.checkNow,
     hasMediaError,
@@ -1214,6 +1218,7 @@ export function useMediaResilience({
         sessionKey: L.playbackSessionKey,
         mountId: L.waitKey,
         actor: 'jolt',
+        auxiliaryOwner: L.auxiliary ? auxiliaryOwnerRef.current : null,
         reason: plan.reason
       });
       if (!gate.allowed) {
@@ -1255,8 +1260,8 @@ export function useMediaResilience({
         refreshUrl: plan.refreshUrl, forceRemount: plan.forceRemount, seekToIntentMs,
       });
       activeActionRef.current = { actionId: gate.actionId, sessionKey: L.playbackSessionKey, target: recoveryIdentity?.getTarget() };
-      // Escalate again if we're still stuck after this rung has had time to work.
-      joltTimerRef.current = setTimeout(fireRung, STALL_JOLT_STEP_MS);
+      // Give even the final rung its full backoff before skipping the track.
+      joltTimerRef.current = setTimeout(fireRung, gate.auxiliaryDelayMs ?? STALL_JOLT_STEP_MS);
     };
 
     // Grace before the first jolt so a slow-but-succeeding seek/buffer isn't cut off.

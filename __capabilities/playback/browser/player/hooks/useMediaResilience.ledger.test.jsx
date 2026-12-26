@@ -27,6 +27,50 @@ const spend = (hook, args, count) => {
   }
 };
 describe('useMediaResilience shared incident ownership', () => {
+  it('backs off auxiliary jolts across tracks without spending the new visit', () => {
+    installLedger();
+    const el = makeFakeEl({ currentTime: 5, duration: 300, paused: false, seeking: false });
+    const args = baseArgs({ auxiliary: true, externalStalled: false, getMediaEl: () => el });
+    const hook = renderHook(props => useMediaResilience(props), { initialProps: args });
+    hook.rerender({ ...args, seconds: 5 });
+    hook.rerender({ ...args, seconds: 5, externalStalled: true, waitKey: 'stuck' });
+    advance(STALL_JOLT_GRACE_MS);
+    expect(args.onReload).toHaveBeenCalledTimes(1);
+    complete(args);
+    advance(STALL_JOLT_STEP_MS);
+    expect(args.onReload).toHaveBeenCalledTimes(1);
+    advance(15_000 - STALL_JOLT_STEP_MS);
+    expect(args.onReload).toHaveBeenCalledTimes(2);
+    complete(args);
+
+    const nextEl = makeFakeEl({ currentTime: 0, duration: 300, paused: false, seeking: false });
+    const next = { ...args, playbackSessionKey: 'next', waitKey: 'next', getMediaEl: () => nextEl };
+    hook.rerender(next);
+    hook.rerender({ ...next, externalStalled: true });
+    advance(STALL_JOLT_GRACE_MS);
+    expect(args.onReload).toHaveBeenCalledTimes(2);
+    expect(ledger.snapshot('next')?.count ?? 0).toBe(0);
+    advance(30_000 - STALL_JOLT_GRACE_MS);
+    expect(args.onReload).toHaveBeenCalledTimes(3);
+    expect(args.onExhausted).not.toHaveBeenCalled();
+  });
+
+  it('lets stalled music start during backoff and cancels the pending retry on progress', () => {
+    installLedger();
+    const args = baseArgs({ auxiliary: true, meta: { mediaType: 'audio', contentId: 'files:music' } });
+    const hook = renderHook(props => useMediaResilience(props), { initialProps: args });
+    advance(15_000);
+    complete(args);
+    advance(15_000);
+    complete(args);
+    advance(15_000);
+    expect(args.onReload).toHaveBeenCalledTimes(2);
+    hook.rerender({ ...args, seconds: 4 });
+    advance(15_000);
+    expect(args.onReload).toHaveBeenCalledTimes(2);
+    expect(args.onExhausted).not.toHaveBeenCalled();
+  });
+
   it('denies overlapping actions, then enforces minimum spacing after completion', () => {
     installLedger(); const args = baseArgs();
     const hook = renderHook(() => useMediaResilience(args));

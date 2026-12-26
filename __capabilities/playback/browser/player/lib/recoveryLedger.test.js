@@ -78,6 +78,20 @@ describe('shared recovery accounting', () => {
     now += 600000;
     expect(reserve().allowed).toBe(true);
   });
+  it('limits auxiliary requests per player across visits and resets after a quiet interval', () => {
+    const auxiliaryOwner = {};
+    for (const delay of [15_000, 30_000, 60_000, 60_000]) {
+      const gate = reserve({ auxiliaryOwner });
+      expect(gate).toMatchObject({ allowed: true, auxiliaryDelayMs: delay });
+      ledger.releaseSession(SESSION);
+      now += delay - 1;
+      expect(reserve({ auxiliaryOwner })).toMatchObject({ allowed: false, deniedBy: 'cooldown', waitMs: 1 });
+      expect(reserve({ sessionKey: 'video' + now }).allowed).toBe(true);
+      now++;
+    }
+    now += 30_000;
+    expect(reserve({ auxiliaryOwner })).toMatchObject({ allowed: true, auxiliaryDelayMs: 15_000 });
+  });
   it('does not let bypassCooldown override four-second minimum spacing', () => {
     finish(reserve());
     now += 3999;

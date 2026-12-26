@@ -412,6 +412,19 @@ writeup: `ops:docs/_wip/bugs/2026-07-10-player-resilience-soak-findings.md`.
 
 ---
 
+## Paused restores and background music
+
+When an owner operation completes with `autoplay: false`, the controller reports
+paused intent directly. A fresh element can already be paused, so neither
+`pause` nor `timeupdate` is guaranteed to arrive before the startup deadline.
+
+An auxiliary Player shares automatic reload spacing across its queue. After
+the first reload the ledger waits 15, 30, then 60 seconds between retries.
+A 90-second gap resets the delay. The foreground player keeps its own budget.
+The workout playlist watchdog can retry a missing queue, but once the audio
+element mounts the inner Player owns stream recovery. Replacing the whole
+Player would restart the download and discard the retry history.
+
 ## Remount storm brake
 
 On 2026-08-16 a piano kiosk opened **495 Plex transcode sessions in four minutes**

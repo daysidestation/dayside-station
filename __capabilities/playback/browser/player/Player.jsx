@@ -2094,6 +2094,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     || hasNoNativeTimeline(effectiveMeta) || hasNoNativeTimeline(activeSource);
 
   const { overlayProps, cancelDeadline, requestRecovery } = useMediaResilience({
+    auxiliary,
     getMediaEl: transportAdapter.getMediaEl,
     registrationSignal: mediaAccess,
     autoplayBlocked: !!mediaAccess?.autoplayBlocked,

@@ -30,6 +30,17 @@ describe('useMusicRecovery', () => {
     expect(result.current.exhausted).toBe(false);
   });
 
+  it('leaves a mounted stream to the player and resumes watching when it disappears', () => {
+    vi.useFakeTimers();
+    let mounted = true;
+    const { result } = renderHook(() => useMusicRecovery({ ...BASE, hasMediaElement: () => mounted }));
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(result.current.attempt).toBe(0);
+    mounted = false;
+    act(() => { vi.advanceTimersByTime(16_000); });
+    expect(result.current.attempt).toBe(1);
+  });
+
   it('auto-retries on silent stall up to maxAutoRetries, then exhausts', () => {
     vi.useFakeTimers();
     const { result } = renderHook(() => useMusicRecovery(BASE));

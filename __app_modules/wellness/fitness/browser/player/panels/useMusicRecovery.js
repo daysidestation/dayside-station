@@ -8,9 +8,8 @@ import { useEffect, useRef, useState, useCallback } from 'react';
  * giving up.
  *
  * `attempt` is woven into the inner <Player>'s React key so each retry forces a
- * clean remount, which re-fetches the queue. The music source is always
- * available, so a stall is a client-side resolution failure that self-heals on
- * retry; only after the retry budget is spent do we surface a manual affordance.
+ * clean remount, which re-fetches the queue. This watchdog covers a failed
+ * queue load. Once the audio element exists, Player handles stream stalls.
  *
  * Consumer contract: when `attempt` changes, the consumer must clear any
  * `recoverableError` it is feeding back in (it remounts on the `attempt` key,
@@ -19,6 +18,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
  * and will spend the budget at the `retryDelayMs` cadence until exhausted.
  *
  * Inputs:
+ *   hasMediaElement   optional live check for a stream already owned by Player
  *   hasTrack          boolean — true when a track is actually playing
  *   playlistId        string|number|null — selected playlist; null => idle
  *   recoverableError  boolean — true when the current error is worth retrying
@@ -34,6 +34,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
  */
 export function useMusicRecovery({
   hasTrack,
+  hasMediaElement,
   playlistId,
   recoverableError = false,
   thresholdMs = 15_000,
@@ -66,13 +67,22 @@ export function useMusicRecovery({
       return undefined;
     }
 
+    // The inner Player owns a mounted stream, including its recovery budget.
+    // Replacing it on this timer would restart the fetch and reset its backoff.
+    const deferToPlayer = () => {
+      if (recoverableError || !hasMediaElement?.()) return false;
+      stallTimerRef.current = setTimeout(scheduleAutoRetry, thresholdMs);
+      return true;
+    };
     const scheduleAutoRetry = () => {
+      if (deferToPlayer()) return;
       if (autoRetryCount >= maxAutoRetries) {
         setExhausted(true);
         return;
       }
       retryTimerRef.current = setTimeout(() => {
         retryTimerRef.current = null;
+        if (deferToPlayer()) return;
         setAutoRetryCount((n) => n + 1);
         setAttempt((n) => n + 1);
       }, retryDelayMs);
@@ -87,7 +97,7 @@ export function useMusicRecovery({
     }
 
     return clearTimers;
-  }, [playlistId, hasTrack, exhausted, recoverableError, autoRetryCount, maxAutoRetries, thresholdMs, retryDelayMs, clearTimers]);
+  }, [playlistId, hasTrack, hasMediaElement, exhausted, recoverableError, autoRetryCount, maxAutoRetries, thresholdMs, retryDelayMs, clearTimers]);
 
   const retry = useCallback(() => {
     setExhausted(false);
