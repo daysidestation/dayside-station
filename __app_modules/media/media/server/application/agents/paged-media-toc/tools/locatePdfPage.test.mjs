@@ -35,7 +35,7 @@ describe('locatePdfPage', () => {
   test('never reads outside the book and stops within its budget', async () => {
     const read = vi.fn(async (p) => p + 400);
     await locatePdfPage({ printedPage: 3, guess: 2, pageCount: 10, read });
-    expect(read.mock.calls.length).toBeLessThanOrEqual(6);
+    expect(read.mock.calls.length).toBeLessThanOrEqual(8);
     for (const [page] of read.mock.calls) {
       expect(page).toBeGreaterThanOrEqual(1);
       expect(page).toBeLessThanOrEqual(10);
@@ -71,5 +71,34 @@ describe('locateArticles', () => {
     const down = vi.fn(async () => { throw new Error('fetch failed'); });
     await expect(locateArticles({ articles, offset: 6, pageCount: 128, read: down })).rejects.toThrow('fetch failed');
     expect(down).toHaveBeenCalledTimes(2);
+  });
+
+  // The issue that showed the need: photo pages without numbers, and a distance that turns around.
+  const august = { 71: 92, 93: 122, 97: 126, 100: 134 };
+
+  test('counts from a numbered page close by when the page has no number', async () => {
+    const read = vi.fn(async (p) => august[p] ?? null);
+    const located = await locateArticles({ articles: [
+      { title: 'Lands', page: 92, pdfPage: 71, verified: true }, { title: 'Park', page: 120, pdfPage: 125, verified: false },
+    ], offset: 5, pageCount: 128, read });
+    expect(located[0]).toEqual({ title: 'Lands', page: 92, pdfPage: 71, verified: true });
+    expect(located[1].verified).toBe(true);
+    expect(Math.abs(located[1].pdfPage - 91)).toBeLessThanOrEqual(1);
+    expect(read).not.toHaveBeenCalledWith(71);
+  });
+
+  test('does not count from a numbered page far away', async () => {
+    const read = vi.fn(async (p) => (p === 10 ? 10 : null));
+    const [, far] = await locateArticles({ articles: [{ title: 'A', page: 10 }, { title: 'B', page: 60 }], offset: 0, pageCount: 128, read });
+    expect(far.verified).toBe(false);
+  });
+
+  test('comes back to an article once a later one shows where the pages are', async () => {
+    const read = vi.fn(async (p) => (p >= 50 && p <= 70 ? p + 20 : null));
+    const [first, second] = await locateArticles({
+      articles: [{ title: 'A', page: 71 }, { title: 'B', page: 60 }], offset: 0, pageCount: 128, read,
+    });
+    expect(first).toMatchObject({ pdfPage: 51, verified: true });
+    expect(second.verified).toBe(false);
   });
 });

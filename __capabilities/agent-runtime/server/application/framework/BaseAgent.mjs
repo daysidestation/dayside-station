@@ -19,6 +19,9 @@
  * registerAssignments().
  */
 export class BaseAgent {
+  /** An agent whose runs need more than the runtime's own limits sets `{ timeoutMs, maxToolCalls, maxSteps }`. */
+  static limits = null;
+
   static id;
   static description;
 
@@ -85,6 +88,7 @@ export class BaseAgent {
       tools: this.getTools(),
       systemPrompt: await this.#assemblePrompt(augmentedContext),
       context: { ...augmentedContext, memory },
+      ...(this.constructor.limits ? { limits: this.constructor.limits } : {}),
     });
 
     if (memory) {
@@ -118,6 +122,7 @@ export class BaseAgent {
       tools: this.getTools(),
       systemPrompt: await this.#assemblePrompt(augmentedContext),
       context: { ...augmentedContext, memory },
+      ...(this.constructor.limits ? { limits: this.constructor.limits } : {}),
     });
 
     try {

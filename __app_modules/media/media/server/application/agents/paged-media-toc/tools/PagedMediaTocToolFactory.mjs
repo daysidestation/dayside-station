@@ -2,7 +2,11 @@
 
 import { ToolFactory } from "../../../../../../../../__capabilities/agent-runtime/server/application/framework/ToolFactory.mjs";
 import { createTool } from "../../../../../../../../__capabilities/agent-runtime/server/application/ports/ITool.mjs";
-import { locateArticles } from './locatePdfPage.mjs';
+import { locateArticles, LOCATOR_VERSION } from './locatePdfPage.mjs';
+
+/** A contents file to locate: never done, or done by an earlier search that left articles unverified. */
+const needsLocating = (toc) => !toc.located
+  || ((toc.locator ?? 1) < LOCATOR_VERSION && toc.articles.some((a) => a.verified !== true));
 
 export class PagedMediaTocToolFactory extends ToolFactory {
   static domain = 'paged-media-toc';
@@ -72,7 +76,7 @@ export class PagedMediaTocToolFactory extends ToolFactory {
           for (const book of books) {
             const cached = tocCacheDatastore.readCache(book.id);
             const entry = { bookId: book.id, seriesId: series.id, seriesLabel: series.label, issueTitle: book.title, pageCount: book.pageCount };
-            const keep = () => { if (cached?.articles?.length > 0 && !cached.located) booksToLocate.push(entry); };
+            const keep = () => { if (cached?.articles?.length > 0 && needsLocating(cached)) booksToLocate.push(entry); };
             if (cached?.tocScanned) { keep(); continue; }
 
             // If articles exist, check whether they're junk (match redflags)
@@ -274,7 +278,7 @@ export class PagedMediaTocToolFactory extends ToolFactory {
     // ---------------------------------------------------------------
     const locateArticlePages = createTool({
       name: 'locate_article_pages',
-      description: 'Find the PDF page that holds each article. A magazine PDF often leaves pages out, so one offset per issue drifts; this reads printed page numbers around each article (at most 6 pages per article, no page twice) and returns the articles with pdfPage and verified. Pass its articles to write_toc_cache unchanged.',
+      description: 'Find the PDF page that holds each article. A magazine PDF often leaves pages out, so one offset per issue drifts; this reads printed page numbers around each article (no page twice) and returns the articles with pdfPage and verified. Pass its articles to write_toc_cache unchanged.',
       parameters: {
         type: 'object',
         properties: {
@@ -324,8 +328,8 @@ export class PagedMediaTocToolFactory extends ToolFactory {
       execute: async ({ bookId }) => {
         const cached = tocCacheDatastore.readCache(bookId);
         if (!cached) return { bookId, skipped: 'no_contents_file' };
-        if (cached.located) return { bookId, skipped: 'already_located' };
         if (!cached.articles?.length) return { bookId, skipped: 'no_articles' };
+        if (!needsLocating(cached)) return { bookId, skipped: 'already_located' };
         const pageCount = cached.pages || 0;
         if (pageCount <= 0) return { bookId, skipped: 'no_page_count' };
 
@@ -354,7 +358,7 @@ export class PagedMediaTocToolFactory extends ToolFactory {
         if (located.length === 0) return { bookId, skipped: 'no_articles_inside_the_book' };
 
         const verified = located.filter(a => a.verified).length;
-        tocCacheDatastore.writeCache(bookId, { ...cached, located: true, articles: located });
+        tocCacheDatastore.writeCache(bookId, { ...cached, located: true, locator: LOCATOR_VERSION, articles: located });
         logger.info?.('paged-media-toc.locate.cached', { bookId, articles: located.length, verified, unverified: located.length - verified, reads });
         return { bookId, articles: located.length, verified, unverified: located.length - verified, reads };
       },
@@ -419,7 +423,7 @@ export class PagedMediaTocToolFactory extends ToolFactory {
           tocScanned: true,
           tocPage: tocPage || null,
           tocPageOffset: offset,
-          ...(located ? { located: true } : {}),
+          ...(located ? { located: true, locator: LOCATOR_VERSION } : {}),
           articles: validArticles,
           ...(warnings.length > 0 ? { warnings } : {}),
         };

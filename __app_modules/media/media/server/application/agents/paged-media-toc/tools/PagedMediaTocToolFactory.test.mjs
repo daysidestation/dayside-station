@@ -122,7 +122,7 @@ describe('PagedMediaTocToolFactory', () => {
       const result = await tools.locate_cached_toc.execute({ bookId: 'scanned' });
       expect(result).toMatchObject({ bookId: 'scanned', verified: 2, unverified: 0 });
       expect(written).toEqual([{ id: 'scanned', data: {
-        ...caches.scanned, located: true,
+        ...caches.scanned, located: true, locator: 2,
         articles: [
           { title: 'Early', page: 20, pdfPage: 25, verified: true },
           { title: 'Late', page: 60, pdfPage: 61, verified: true },
@@ -145,6 +145,17 @@ describe('PagedMediaTocToolFactory', () => {
       expect(deps.aiGateway.chatWithImage).not.toHaveBeenCalled();
       expect(written[0].data.located).toBe(true);
       expect(written[0].data.articles).toEqual([{ title: 'Chapter', page: 12, pdfPage: 12, verified: true }]);
+    });
+
+    test('a file an earlier search left unfinished is searched again, once', async () => {
+      const { tools, written, deps } = setup();
+      const old = { ...caches.located, articles: [...caches.located.articles, { title: 'Missed', page: 60, pdfPage: 65, verified: false }] };
+      deps.tocCacheDatastore.readCache.mockImplementation((id) => (id === 'located' ? written.at(-1)?.data ?? old : null));
+      expect((await tools.scan_toc_cache.execute({})).booksToLocate.map((b) => b.bookId)).toEqual(['located']);
+      await tools.locate_cached_toc.execute({ bookId: 'located' });
+      expect(written).toHaveLength(1);
+      expect(written[0].data.articles[0]).toEqual(caches.located.articles[0]);
+      expect((await tools.scan_toc_cache.execute({})).booksToLocate).toEqual([]);
     });
 
     test('locate_cached_toc leaves a located file, an empty one and a missing one alone', async () => {

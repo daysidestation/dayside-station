@@ -6,6 +6,8 @@ import { systemPrompt } from "./prompts/system.mjs";
 export class PagedMediaTocAgent extends BaseAgent {
   static id = 'paged-media-toc';
   static description = 'Extracts table-of-contents data from paged media (magazines, comics) using AI vision';
+  // One issue can take a hundred page readings, and a run cut short loses the issue it was on.
+  static limits = { timeoutMs: 30 * 60 * 1000, maxToolCalls: 300, maxSteps: 300 };
 
   registerTools() {
     this.addToolFactory(new PagedMediaTocToolFactory(this.deps));
