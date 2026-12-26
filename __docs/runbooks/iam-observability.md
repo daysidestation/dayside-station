@@ -54,10 +54,19 @@ Confirm recovery by running the same window query after the fix and checking the
 
 ## Rehearse a trace
 
-[The decision trace test](../../tests/isolated/api/access/decisionTrace.test.mjs) follows one operation on an installed synthetic household: simulated in the API Explorer, then denied, allowed and revoked for a signed-in person. It finds each request's log lines by the server's request ID and the catalog operation ID, and checks that caller-supplied text stays out. It then takes the audit store away, sees a policy change refused with `audit_failed`, and sees the next change succeed once the store returns. It needs the same setup as the [test harness](../reference/iam/test-harness.md).
+[The decision trace test](../../tests/isolated/api/access/decisionTrace.test.mjs) compares Admin, Explorer and dispatch for the same signed-in owner. A second person calls the same operation at the same time and gets a refusal. The test joins each decision and outcome by server request ID and catalog operation ID, checks for caller text in the log, and verifies that revocation survives a cold restart.
+
+It also exercises two failures in a [disposable installation](../reference/iam/test-harness.md).
+
+| Interruption | Expected evidence | After recovery |
+| --- | --- | --- |
+| The evaluator cannot read the policy after a successful request | HTTP 503, `store_unreadable` and the `unavailable` alert | A fresh request succeeds at the same revision and its events raise no alert |
+| A policy change cannot write an audit receipt | `audit_failed` and unchanged policy bytes | A new preview and activation succeed |
+
+The [NFC contract test](../../tests/isolated/composition/nfcContract.test.mjs) checks a Teacher assignment on one enrolled phone. Admin can show the grant while the person's session remains unverified. Explorer reports that device proof is still needed. The phone gets a 428 challenge and writes the mapping only after confirmation. Removal, a second phone and a retry after revocation all leave the mapping unchanged.
 
 ```bash
-npm run test:file -- tests/isolated/api/access/decisionTrace.test.mjs
+npm run test:file -- --maxWorkers=1 --no-file-parallelism tests/isolated/api/access/decisionTrace.test.mjs tests/isolated/composition/nfcContract.test.mjs
 ```
 
 A live decision carries the operation ID of the route the request reached. A refusal before any route is matched has none.
