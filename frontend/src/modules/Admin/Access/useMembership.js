@@ -3,27 +3,16 @@ import { daysideApiResponse } from '../../../lib/api.mjs';
 import { ACCESS_API } from './accessLinks.js';
 import { useAccessRead } from './useAccessModel.js';
 import { MODEL_KEPT_MS } from './usePolicyEditing.js';
+import { LOG_NAME, PLACE_EDIT } from './words.js';
 
 export const MEMBERSHIP_API = `${ACCESS_API}/membership`;
 
-const REFUSED = {
-  owner_only: 'Only the owner can change this, and this sign-in is not the owner’s. Nothing was changed.',
-  owner_needs_handover: 'The owner stays the owner until the ownership is handed to somebody else. Nothing was changed.',
-  not_adult: 'A child’s account cannot be an administrator or the owner. Nothing was changed.',
-  no_sign_in: 'This person has no password yet, so they cannot be an administrator or the owner. Nothing was changed.',
-  no_profile: 'This person has no profile, so their place cannot be changed. Nothing was changed.',
-  no_change: 'This person already has that place. Nothing was changed.',
-  no_such_member: 'This person is no longer in the household. Nothing was changed.',
-  stale: 'The household’s people changed while this was open, or the review is more than five minutes old. It has been read again and nothing was changed. Make the change again.',
-  history_unavailable: 'The change could not be written to the history, so it was not made.',
-  login_required: 'The sign-in has ended. Sign in again as the owner. Nothing was changed.',
-};
+const REFUSED = PLACE_EDIT.refused;
 function failureOf(status, code) {
   if (REFUSED[code]) return REFUSED[code];
   if (status === 401) return REFUSED.login_required;
   if (status === 403) return REFUSED.owner_only;
-  return status ? 'The server could not check or save this change just now. Open the History to see whether anything was recorded.'
-    : 'The server could not be reached. Open the History to see whether anything was recorded.';
+  return status ? PLACE_EDIT.notSaved : PLACE_EDIT.unreachable;
 }
 
 /**
@@ -35,7 +24,7 @@ function failureOf(status, code) {
  * and the page then shows the place without a control.
  */
 export function useMembership({ enabled = true, onChanged = null } = {}) {
-  const { data, loading, error, reload } = useAccessRead(enabled ? MEMBERSHIP_API : null, 'household places');
+  const { data, loading, error, reload } = useAccessRead(enabled ? MEMBERSHIP_API : null, LOG_NAME.places);
   const [preview, setPreview] = useState(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);

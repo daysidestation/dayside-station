@@ -65,12 +65,10 @@ it('keeps one word for each thing', () => {
 // words.js and lower it. A file that is not listed has none.
 const OWN_COPY = {
   'AccessHome.jsx': 16, 'AccessLayout.jsx': 12, 'AccessLists.jsx': 4, 'AccessNotFound.jsx': 3, 'AccessTree.jsx': 37,
-  'CallersList.jsx': 6, 'ChangeReview.jsx': 56, 'EntityPage.jsx': 12, 'GivenTree.jsx': 8, 'Membership.jsx': 42,
-  'ModeControl.jsx': 28, 'OperationPage.jsx': 17, 'PermissionPage.jsx': 10, 'PersonAccess.jsx': 45, 'PolicyHistory.jsx': 18,
-  'PrincipalPage.jsx': 24, 'Refusals.jsx': 115, 'RoleEditing.jsx': 39, 'RoleLimits.jsx': 7, 'RolePage.jsx': 44,
-  'ScreenAreas.jsx': 35, 'SystemPage.jsx': 2, 'TreePage.jsx': 10, 'WarningsPage.jsx': 16, 'accessLinks.js': 4,
-  'accessShell.js': 1, 'rolePatterns.js': 2, 'roleSelections.js': 20, 'useAccessModel.js': 23, 'useMembership.js': 13,
-  'usePolicyEditing.js': 14,
+  'EntityPage.jsx': 12,
+  'PrincipalPage.jsx': 24, 'Refusals.jsx': 115, 'RolePage.jsx': 44,
+  'SystemPage.jsx': 2, 'TreePage.jsx': 10, 'WarningsPage.jsx': 16, 'accessLinks.js': 4,
+  'accessShell.js': 1, 'useAccessModel.js': 23,
 };
 
 it('puts no new copy anywhere but the glossary', () => {

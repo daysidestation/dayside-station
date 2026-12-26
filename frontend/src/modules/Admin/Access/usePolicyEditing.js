@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { ACCESS_API } from './accessLinks.js';
 import { useAccessRead } from './useAccessModel.js';
+import { LOG_NAME, REVIEW } from './words.js';
 
 /** How long the server keeps the read model: a published change shows in it after this. */
 export const MODEL_KEPT_MS = 5500;
@@ -12,33 +13,23 @@ export const MODEL_KEPT_MS = 5500;
  */
 export function lockOf({ data, error }) {
   if (error) {
-    if (error.status === 401) return { reason: 'refused', text: 'Sign in as an administrator to change the access policy.' };
-    if (error.status === 403) return { reason: 'refused', text: 'Only an administrator can change the access policy. This sign-in cannot.' };
-    return { reason: 'unavailable', retry: true, text: 'The access policy could not be read just now, so it cannot be changed from here. Nothing was changed.' };
+    if (error.status === 401) return { reason: 'refused', text: REVIEW.lock.signIn };
+    if (error.status === 403) return { reason: 'refused', text: REVIEW.lock.notAdmin };
+    return { reason: 'unavailable', retry: true, text: REVIEW.lock.unread };
   }
   if (!data) return null;
-  if (data.mode === 'off') return { reason: 'off', text: 'The station is in Off, so the policy is shown and cannot be changed. Switch to Warn on the Overview to edit it.' };
-  if (data.mode === 'warn' && data.policySaved === false) return { reason: 'unsaved',
-    text: 'Warn has not saved the policy yet. It does so within 15 seconds of being switched on, and nothing can be published until then.' };
-  if (data.canChange !== true) return { reason: 'not_allowed', text: 'This sign-in can read the access policy and cannot change it.' };
+  if (data.mode === 'off') return { reason: 'off', text: REVIEW.lock.off };
+  if (data.mode === 'warn' && data.policySaved === false) return { reason: 'unsaved', text: REVIEW.lock.unsaved };
+  if (data.canChange !== true) return { reason: 'not_allowed', text: REVIEW.lock.readOnly };
   return null;
 }
 
-const FAILURES = {
-  stale: 'The policy was changed somewhere else while this was open. It has been read again and nothing was published. Make the change again.',
-  off: 'The station is in Off now, so the policy cannot be changed. Nothing was published.',
-  signedOut: 'The sign-in has ended. Sign in again to change the policy. Nothing was published.',
-  refused: 'The server refused this change, and nothing was saved. Among the things it refuses: a change to an administrator’s own access, a permission this sign-in may not hand on, a permission bound to one machine, and content limits or a whole-app selection it does not accept.',
-  contracts: 'A contract file cannot be read, so publishing is paused: the permissions it declares would be dropped. Nothing was saved. The Access overview names the file.',
-  unavailable: 'The server could not check or save this change just now. Nothing was changed.',
-  unreachable: 'The server could not be reached. Nothing was changed.',
-};
 function failureOf(status, code) {
   const kind = status === 409 ? (code === 'read_only_in_off' ? 'off' : 'stale')
     : status === 401 ? 'signedOut' : status === 403 ? 'refused'
       : status === 503 && code === 'contracts_invalid' ? 'contracts'
         : status ? 'unavailable' : 'unreachable';
-  return { kind, text: FAILURES[kind] };
+  return { kind, text: REVIEW.failed[kind] };
 }
 
 /**
@@ -49,7 +40,7 @@ function failureOf(status, code) {
  * server's read model has caught up, so the page around the editor can reload.
  */
 export function usePolicyEditing({ enabled = true, onPublished = null } = {}) {
-  const { data, loading, error, reload } = useAccessRead(enabled ? ACCESS_API : null, 'access policy');
+  const { data, loading, error, reload } = useAccessRead(enabled ? ACCESS_API : null, LOG_NAME.policy);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);

@@ -5,30 +5,26 @@ import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, HISTORY_PATH } from './accessLinks.js';
 import { AccessProblem, EditSlot, EntityLink, Section } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
-import { HEADING, HISTORY, KIND, VERB } from './words.js';
+import { COMMON, HEADING, HISTORY, KIND, LOG_NAME, VERB, capital } from './words.js';
 import { useAccessModel, useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import './Access.scss';
 
-const NOTES = {
-  'seeded from profiles and declared defaults': 'Saved when Warn was switched on, from the member profiles and each permission’s default roles.',
-};
 export const whenSaved = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const people = count => `${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}`;
 
 /** What one saved revision was, from what the history records about it. */
 export function describeRevision(row) {
   if (row.kind === 'membership') {
-    const what = row.change === 'handover' ? `Ownership handed over from ${row.actor} to ${row.person}`
-      : `${row.person} made ${row.to === 'admin' ? 'an administrator' : 'a member'} by ${row.actor}`;
-    if (row.failed) return `${what}: started, and not made. Nothing changed.`;
-    if (row.incomplete) return `${what}. It did not finish cleanly: open both people and check their place.`;
-    return `${what}.`;
+    const what = row.change === 'handover' ? HISTORY.handedOver(row.actor, row.person)
+      : HISTORY.placeMade(row.person, row.to === 'admin' ? 'admin' : 'member', row.actor);
+    if (row.failed) return HISTORY.notMade(what);
+    if (row.incomplete) return HISTORY.notClean(what);
+    return what + '.';
   }
-  if (row.kind !== 'published') return 'A change was authorized here. No revision was recorded with it.';
-  if (row.sourceRevision !== undefined) return `Restored revision ${row.sourceRevision}.`;
-  if (row.note) return NOTES[row.note] ?? row.note;
-  return row.affectedCount ? `Changed access for ${people(row.affectedCount)}.` : 'Changed the policy. Nobody’s access changed.';
+  if (row.kind !== 'published') return HISTORY.authorized;
+  if (row.sourceRevision !== undefined) return HISTORY.restored(row.sourceRevision);
+  if (row.note) return HISTORY.notes[row.note] ?? row.note;
+  return row.affectedCount ? HISTORY.changedFor(row.affectedCount) : HISTORY.changedNobody;
 }
 
 /** The rows of the history that are about one entity, as far as the history records it. */
@@ -51,12 +47,13 @@ const ASKED = { person: 'person', role: 'role', screen: 'screen', permission: 'p
  */
 export function EntityChanges({ kind, id, history = undefined, permission = null }) {
   const about = kind === 'operation' ? permission : id;
-  const asked = useAccessRead(ASKED[kind] && about ? `${ACCESS_API}/history?${new URLSearchParams({ kind: ASKED[kind], id: about })}` : null, 'access history');
+  const query = ASKED[kind] && about ? new URLSearchParams({ kind: ASKED[kind], id: about }) : null;
+  const asked = useAccessRead(query ? `${ACCESS_API}/history?${query}` : null, LOG_NAME.history);
   const older = Boolean(asked.error) || (ASKED[kind] && !about);
   // Only an older server leaves the page to read the whole history for itself.
-  const own = useAccessRead(older && history === undefined ? ACCESS_API : null, 'access policy');
+  const own = useAccessRead(older && history === undefined ? ACCESS_API : null, LOG_NAME.policy);
   const rows = asked.data?.history ?? (older ? changesFor(kind, id, history ?? own.data?.history ?? [], { permission }) : []);
-  return <Section title={HEADING.changes} aside={<Link className="access__section-link" to={`${HISTORY_PATH}${ASKED[kind] && about && !older ? `?${new URLSearchParams({ kind: ASKED[kind], id: about })}` : ''}`}>{HISTORY.title}</Link>}>
+  return <Section title={HEADING.changes} aside={<Link className="access__section-link" to={query && !older ? `${HISTORY_PATH}?${query}` : HISTORY_PATH}>{HISTORY.title}</Link>}>
     {rows.length > 0 && <ul className="access__rows access__rows--changes">{rows.slice(0, CHANGES_SHOWN).map(row => <li key={row.receipt}>
       <span className="access__row-main"><span className="access__revision">{row.kind === 'membership' ? HISTORY.place : HISTORY.revision(row.newRevision ?? row.revision)}</span>
         <span className="access__row-note">{whenSaved(row.at)}</span></span>
@@ -104,7 +101,9 @@ function ChangeDetail({ row, editing }) {
         : <p className="access__none">{HISTORY.changedNone}</p>}
     </>}
     <div className="access-history__restore">
-      {!revision ? <p className="access__job">{HISTORY.placeNote}</p> : current ? <p className="access__job">{HISTORY.isCurrent}</p> : <>
+      {!revision && <p className="access__job">{HISTORY.placeNote}</p>}
+      {revision && current && <p className="access__job">{HISTORY.isCurrent}</p>}
+      {revision && !current && <>
         <Button size="xs" variant="default" disabled={Boolean(editing.lock) || editing.held}
           onClick={() => editing.review({ kind: 'restore', sourceRevision: number })}>{VERB.restore}</Button>
         <p className="access__job">{HISTORY.restoreJob(number)}</p>
@@ -192,9 +191,9 @@ export default function PolicyHistory() {
         <EditSlot done={change.done} busy={Boolean(change.dock)} />
       </div>
     </header>
-    {editing.loading ? <LoadingState label="the policy history" rows={4} />
+    {editing.loading ? <LoadingState label={COMMON.thing.history} rows={4} />
       : !policy ? (editing.lock?.reason === 'refused'
-        ? <AccessProblem error={{ status: 403 }} what="The policy history" />
+        ? <AccessProblem error={{ status: 403 }} what={capital(COMMON.thing.history)} />
         : <EditingLock editing={editing} />)
         : <>
           <EditingLock editing={editing} />

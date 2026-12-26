@@ -6,8 +6,7 @@ import { limitWords, parentsDisagree } from './roleSelections.js';
 import { ROLE_EDIT } from './words.js';
 
 /** When limits are saved and not yet applied, the page says so wherever they are shown or set. */
-export const limitsNotApplied = mode => (mode === 'off' || mode === 'warn'
-  ? 'Content limits are saved with the role and hide nothing yet. They apply once Enforce is on, and warnings do not look at them.' : null);
+export const limitsNotApplied = mode => (mode === 'off' || mode === 'warn' ? ROLE_EDIT.limitsNotApplied : null);
 
 const clean = values => [...new Set(values.map(value => value.trim()).filter(Boolean))];
 
@@ -49,16 +48,16 @@ export function LimitsField({ draft, onChange, roles, mode, disabled }) {
   const note = limitsNotApplied(mode);
   return <div className="access__limits" role="group" aria-label={ROLE_EDIT.limits}>
     <p className="access__form-label">{ROLE_EDIT.limits}</p>
-    <p className="access__row-note">Permissions decide which apps a person can use. These decide which films, shows and photos those apps show them. Leave it empty for no limit.{note ? ` ${note}` : ''}</p>
+    <p className="access__row-note">{ROLE_EDIT.limitsJob}{note ? ` ${note}` : ''}</p>
     {fromParents.length > 0 && <p className="access__row-note">{fromParents.map(role => <span key={role.id} className="access__limits-parent">
-      From <EntityLink kind="role" id={role.id} mono={false}>{role.name}</EntityLink>: {limitWords(role.content)} </span>)}
-      A limit set here replaces the parent’s. Tags always hidden add up.</p>}
-    {(fromParents.length > 0 || lifted) && <Checkbox size="sm" label="Lift the limits from parent roles" disabled={disabled}
-      description="People with the role are shown everything their permissions reach, apart from tags that are always hidden."
+      {ROLE_EDIT.limitsFrom} <EntityLink kind="role" id={role.id} mono={false}>{role.name}</EntityLink>: {limitWords(role.content)} </span>)}
+      {ROLE_EDIT.limitsReplace}</p>}
+    {(fromParents.length > 0 || lifted) && <Checkbox size="sm" label={ROLE_EDIT.lift} disabled={disabled}
+      description={ROLE_EDIT.liftJob}
       checked={lifted} onChange={event => put(event.currentTarget.checked
         ? { unrestricted: true, ...(content?.blockLabels ? { blockLabels: content.blockLabels } : {}) }
         : (content?.blockLabels ? { blockLabels: content.blockLabels } : null))} />}
-    <Select size="sm" label="Highest rating" description="Films and television above it are hidden, and so is anything unrated." data={ratings} clearable placeholder="Any rating"
+    <Select size="sm" label={ROLE_EDIT.rating} description={ROLE_EDIT.ratingJob} data={ratings} clearable placeholder={ROLE_EDIT.anyRating}
       value={sameRating[content?.maxRating] ?? content?.maxRating ?? null} disabled={disabled || lifted}
       onChange={value => set('maxRating', value)} comboboxProps={{ withinPortal: true }} />
     {lists.map(([key, label, description]) => <TagsInput key={key} size="sm" label={label} description={description}

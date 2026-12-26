@@ -223,9 +223,9 @@ it('keeps at least one area on a paired screen, and sends unpairing to the Scree
 
 it('says so when the screen changed somewhere else, was refused, or could not be saved', async () => {
   for (const [status, said] of [
-    [409, /changed somewhere else while this was open\. Its areas have been read again and nothing was saved/],
-    [403, /The server refused this change, and nothing was saved\. Changing a screen takes an administrator’s own sign-in/],
-    [401, /The sign-in has ended/], [503, /could not save this change just now\. Nothing was changed/],
+    [409, /changed somewhere else while this was open\. It has been read again\. Nothing was changed\. Make the change again\./],
+    [403, /The server refused this change\. Nothing was changed\. Changing a screen takes an administrator’s own sign-in/],
+    [401, /The sign-in has ended/], [503, /could not check or save this change just now\. Nothing was changed/],
   ]) {
     await shared('tablet-b', {}, { areas: [status, null] });
     await edit();
@@ -259,7 +259,7 @@ it('offers no Edit, with the reason, when the areas cannot be changed from here'
   }
   // A screen that is not paired has no areas to change, and is paired elsewhere.
   const { container } = await shared('panel-c');
-  expect(screen.getByText(/Not paired, so it has no areas\. It is paired, with its areas, on the/)).toBeTruthy();
+  expect(screen.getByText(/This screen is not paired, so it has no areas\. It is paired, with its areas, on the/)).toBeTruthy();
   expect(screen.getByText('Not paired', { selector: '.access-head__fixed' })).toBeTruthy();
   expect(hrefs(container)).toContain('/admin/household/screens');
   expect(respond).not.toHaveBeenCalled();
