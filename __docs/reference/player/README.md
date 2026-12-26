@@ -480,6 +480,11 @@ nothing watched it and its black frame carried no overlay.
   element was playing (garage `playback.fps_stats` showed `currentTime` advancing; the ledger logged
   sustained health) while the session snapshot's position stayed 0: check the element's own clock
   (`playback.playhead-frozen`, `playback.fps_stats`) before reading the event as a stall.
+- A clip remount fetches the recording from `/play`. `SinglePlayer` must carry the queue's
+  `contentId`, visit identity and segment into that descriptor. Otherwise `getContentTime()`
+  advances while `playerSessionBridge.matchesQueueVisit` rejects the clock and the snapshot stays
+  at zero. Keep the visit check so an outgoing renderer cannot supply the next clip's position.
+  The headless regression is in `Player.clipQueue.test.jsx`.
 
 ### A scheduled remount must not fire after playback recovered
 

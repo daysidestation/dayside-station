@@ -6,6 +6,9 @@ import React, { createRef } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Player from './Player.jsx';
+import { createPlayerSessionBridge } from '../sessions/playerSessionBridge.js';
+import { createPlayerSessionRegistry } from '../sessions/playerSessionRegistry.js';
+import { createRegistrySessionSource } from '../sessions/registrySessionSource.js';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { useCommonMediaController } from './hooks/useCommonMediaController.js';
 import { createRecoveryLedger, _setSharedLedgerForTests } from './lib/recoveryLedger.js';
@@ -204,7 +207,7 @@ describe('a clip queue through the Player', () => {
     expect(logs.at(-1)).toMatchObject({ seconds: 4100, percent: '82.0' });
   });
 
-  it('keeps the clip\'s identity in progress logs after a recovery remount', async () => {
+  it('publishes the clip clock and logs its identity after a recovery remount', async () => {
     const { ref } = await mountQueue([plexClip(1, 4000, 4300), plexClip(2, 100, 300)]);
     await act(async () => ref.current.beginRendererBoundary({ operationId: 'clip-remount',
       expectedContentId: 'plex:1001#1', targetSeconds: 4000, autoplay: true }));
@@ -219,5 +222,20 @@ describe('a clip queue through the Player', () => {
     const logs = playLogs();
     expect(logs.length).toBeGreaterThan(0);
     for (const log of logs) expect(log.assetId).toBe('plex:1001#1');
+
+    const registry = createPlayerSessionRegistry();
+    const bridge = createPlayerSessionBridge({ getPlayerHandle: () => ref.current, registry });
+    bridge.start();
+    try {
+      const source = createRegistrySessionSource({ registry, ownerId: 'tv', sessionId: 'test' });
+      act(() => node.dispatchEvent(new Event('playing')));
+      for (const position of [4119, 4180]) {
+        tick(node, position);
+        expect(ref.current.getContentTime()).toBe(position);
+        expect(source.getSnapshot()).toMatchObject({
+          state: 'playing', position, currentItem: { contentId: 'plex:1001#1' },
+        });
+      }
+    } finally { bridge.stop(); }
   });
 });

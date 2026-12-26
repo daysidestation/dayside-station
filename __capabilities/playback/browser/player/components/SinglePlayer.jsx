@@ -490,6 +490,11 @@ export function SinglePlayer(props = {}) {
       // server session for the whole recording, and could mark it watched.
       if (play?.segment != null) {
         withCap.id = play.id ?? play.contentId ?? withCap.id;
+        // Session capture checks the clip and its queue visit before using
+        // the mounted clock. The fresh descriptor knows only the recording.
+        withCap.contentId = play.contentId ?? withCap.id;
+        if (play.queueItemId != null) withCap.queueItemId = play.queueItemId;
+        if (play.guid != null) withCap.guid = play.guid;
         withCap.assetId = play.assetId ?? withCap.id;
         withCap.title = play.title ?? withCap.title;
         withCap.surround = play.surround ?? withCap.surround;
