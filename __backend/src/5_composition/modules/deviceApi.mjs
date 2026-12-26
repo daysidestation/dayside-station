@@ -263,6 +263,7 @@ export function createDeviceApiRouter(config) {
     // The audio mix capability (__capabilities/audio-mix): /device/:id/mix routes
     // and the offline fallback for a phone's mix command.
     audioMix: config.audioMix ?? null,
+    screenPairs: config.screenPairs ?? null,
     fleetService: fleet,
     presenceService: new DevicePresenceService({
       store: config.presenceStore ?? null,

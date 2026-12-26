@@ -39,6 +39,7 @@ function fixtures(mac) {
 
   add('linux', 'gym', ['fitness/sensor-bridge', 'screen-host/kiosk', 'screen-host/display-x11', 'hid-input/keypad'])
   add('linux', 'office', ['screen-host/kiosk', 'screen-host/display-sway', 'screen-host/mirror', 'screen-host/tv-link', 'audio-guard/playback-check'])
+  add('linux', 'desk', ['screen-host/kiosk', 'screen-host/display-sway', 'screen-host/second-screen', 'screen-host/tv-link', 'audio-guard/playback-check'])
   add('linux', 'keypad', ['hid-input/keypad'])
   add('linux', 'speakers', ['playback/hub'])
 

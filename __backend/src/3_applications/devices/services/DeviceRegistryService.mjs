@@ -13,7 +13,7 @@
  *   - `device` is the device it speaks for; its own id when not given.
  *   - `ours` says our software runs there; `sleeps` that long silences are normal; `listed: false` keeps a
  *     screen or a speaker out of `status()`.
- *   - `read(now)` answers `{ state, lastSeenAt?, detail?, asleep?, build?, bootedAt?, startedAt?, vitals?, health?, attached?, now? }` (may be async), where
+ *   - `read(now)` answers `{ state, lastSeenAt?, detail?, asleep?, build?, bootedAt?, startedAt?, vitals?, health?, attached?, displays?, now? }` (may be async), where
  *     state is:
  *     `now` is what it is playing (`{ state, title, image, position, duration }`), and the state:
  *       'online'  heard from within its window, or its link is open now
@@ -154,6 +154,7 @@ export class DeviceRegistryService {
       startedAt: said.find(({ reading }) => reading.startedAt)?.reading.startedAt ?? null,
       health: said.flatMap(({ reading }) => reading.health),
       attached: said.flatMap(({ reading }) => reading.attached),
+      displays: said.flatMap(({ reading }) => reading.displays),
       commands: this.#readCommands(id),
       lock: this.#readLock(id),
       sources: heard.map(({ source }) => source.id),
@@ -191,6 +192,7 @@ export class DeviceRegistryService {
       startedAt: iso(read.startedAt),
       health: read.health ?? [],
       attached: read.attached ?? [],
+      displays: read.displays ?? [],
     };
     this.#remember(source.id, reading, before);
     return reading;

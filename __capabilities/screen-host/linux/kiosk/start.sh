@@ -32,5 +32,8 @@ if [ -d "$DESKTOP" ] && install -m 0755 "$HERE/$ENTRY" "$DESKTOP/$ENTRY"; then
   gio set -t string "$DESKTOP/$ENTRY" metadata::xfce-exe-checksum "$(sha256sum "$DESKTOP/$ENTRY" | cut -d' ' -f1)" 2>/dev/null || true
 fi
 
+# Only a build with that part has a second window, whatever settings are left from before.
+[ -f "$HERE/../second-output/wake.sh" ] || unset KIOSK_SECOND_URL
+
 unset ELECTRON_RUN_AS_NODE NODE_OPTIONS
 exec "$HERE/electron/electron" "${DISPLAY_FLAGS[@]}"

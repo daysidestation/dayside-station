@@ -10,6 +10,7 @@ import { resolve } from '../../../tools/device/resolve.mjs'
 
 const all = ['fitness/sensor-bridge', 'screen-host/kiosk', 'screen-host/display-x11', 'hid-input/keypad']
 const office = ['screen-host/kiosk', 'screen-host/display-sway', 'screen-host/mirror', 'screen-host/tv-link', 'audio-guard/playback-check']
+const desk = office.map(id => id === 'screen-host/mirror' ? 'screen-host/second-screen' : id)
 const select = (profiles, settings = {}) => resolve({ id: 'garage', platform: 'linux', buildable: true, profiles,
   include: [], exclude: [], settings }, discover('.', 'linux'), new Map(), [])
 const planned = profiles => plan(select(profiles), readYaml)
@@ -70,6 +71,22 @@ it('builds one kiosk for X11 or for Sway, never without a display or with both',
   expect(registry.get('linux').adapter.validate(select(office))).toEqual([])
   expect(() => planned(['screen-host/kiosk'])).toThrow('Needs one display module')
   expect(() => planned([...office, 'screen-host/display-x11'])).toThrow('claim display')
+})
+
+it('gives the second output to a mirror or to a second screen, never to both', () => {
+  const { modules, host } = planned(desk)
+  expect(host.units).toContain('dayside-second-screen.service')
+  expect(host.units).not.toContain('dayside-mirror.service')
+  expect(host.packages).toEqual(planned(office).host.packages)
+  expect(host.needs).toContain('second-screen.env')
+  expect(modules.find(m => m.module === 'second-screen')).toMatchObject({ folder: 'second-output', copy: { 'mirror.sh': 'linux/mirror/mirror.sh' } })
+  expect(registry.get('linux').adapter.validate(select(desk))).toEqual([])
+  expect(() => planned([...office, 'screen-host/second-screen'])).toThrow('claim second-output')
+  expect(planned(all).modules.map(m => m.folder).sort()).toEqual(['display', 'keypad', 'kiosk', 'sensor-bridge'])
+  // Each unit names its scripts where the package puts them.
+  for (const [part, unit] of [['mirror', 'dayside-mirror'], ['second-screen', 'dayside-second-screen']]) {
+    expect(readFileSync(`__capabilities/screen-host/linux/${part}/${unit}.service`, 'utf8')).toContain('@RELEASE@/second-output/')
+  }
 })
 
 it('asks for Node only when a module runs on it', () => {

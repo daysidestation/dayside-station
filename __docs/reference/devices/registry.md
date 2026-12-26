@@ -58,7 +58,8 @@ missing. Linux terminals send it, and take their [commands](commands.md) the sam
 devices already send, through the same build and vitals rules.
 
 `health` lists what a device checks on itself: its page, its sound, its services, the link to its television. Each entry is
-`ok`, `warn` or `failed`, with a reason. `use` says when somebody last touched
+`ok`, `warn` or `failed`, with a reason. `displays` says whether a television the machine feeds is connected; for a
+[pair of screens](screen-pairs.md) the device's record then says whether that television is on. `use` says when somebody last touched
 it and whether it is making sound.
 
 ## The Devices page

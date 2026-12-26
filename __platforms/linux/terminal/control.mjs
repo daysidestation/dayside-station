@@ -10,9 +10,9 @@ async function json(req) {
 /**
  * Local commands for the window, over a Unix socket. There is no network port:
  * the socket's folder belongs to the device account, so only that account and
- * root can reach it.
+ * root can reach it. `others` are the terminal's further screens: `{"screen": name}` in a command means one of them.
  */
-export function control(path, actions) {
+export function control(path, first, others = {}) {
   rmSync(path, { force: true })
   const server = createServer({ requestTimeout: 5000, headersTimeout: 5000 }, async (req, res) => {
     const reply = (code, data = {}) => {
@@ -20,10 +20,13 @@ export function control(path, actions) {
       res.end(JSON.stringify(data))
     }
     const name = req.url.slice(1)
-    if (req.method === 'GET' && name === 'status') return reply(200, actions.status())
-    if (req.method !== 'POST' || !Object.hasOwn(actions, name) || name === 'status') return reply(404)
+    if (req.method === 'GET' && name === 'status') return reply(200, first.status())
+    if (req.method !== 'POST' || name === 'status') return reply(404)
     try {
-      if (name.startsWith('station/')) return reply(200, await actions[name](await json(req)))
+      const { screen, ...body } = await json(req)
+      const actions = screen === undefined ? first : Object.hasOwn(others, screen) ? others[screen] : null
+      if (!actions || !Object.hasOwn(actions, name)) return reply(404)
+      if (name.startsWith('station/')) return reply(200, await actions[name](body))
       const answer = await actions[name]()
       reply(200, name === 'sound' ? answer : actions.status())
     } catch { reply(503) }

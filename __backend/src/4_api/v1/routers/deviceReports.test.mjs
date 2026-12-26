@@ -10,9 +10,10 @@ import { stationRouter } from './device.mjs';
 import { createFleetRouter } from './fleet.mjs';
 
 const report = { protocol: 'device-report.v1', build: { id: 'b1' } };
-let app, reports, deviceCommands;
+let app, reports, deviceCommands, pair;
 
 beforeEach(() => {
+  pair = null;
   reports = new DeviceReportService({ scheduler: new NodeApplicationScheduler() });
   deviceCommands = { run: vi.fn(async () => ({ state: 'done', result: 1 })) };
   const registry = {
@@ -21,7 +22,7 @@ beforeEach(() => {
   };
   app = express();
   app.use(express.json(), (req, _res, next) => { req.householdId = 'home'; next(); });
-  app.use('/api/v1/device/station', stationRouter(registry, { reports }));
+  app.use('/api/v1/device/station', stationRouter(registry, { reports, pairs: { answer: () => pair } }));
   app.use('/api/v1/fleet', createFleetRouter({ deviceRegistry: {}, hardwareChecks: {}, deviceCommands,
     operatorOf: createOperatorCheck({ registry, householdId: 'home', identify: req => (req.get('test-admin') ? { actor: { id: 'a1' } } : null) }) }));
 });
@@ -66,4 +67,18 @@ it('reads use from the page log, for a real device id only', async () => {
   rows.length = 0;
   expect(await lastUse('den-tv', 1)).toBeNull();
   await expect(lastUse('a" or *', 1)).rejects.toThrow();
+});
+
+it('tells a screen of a pair whether it is in charge, at once when that is news', async () => {
+  const lead = (value, state = 'on') => ({ lead: value, other: 'den-desk', displays: [{ id: 'tv', state }] });
+  pair = lead(true);
+  const took = async (seen, wait) => { const from = Date.now(); const { body } = await say('dss1~den', { report, wait, seen }).expect(200); return [body, Date.now() - from]; };
+  const [first, soon] = await took({ lead: null, displays: [] }, 20);
+  expect([first, soon < 1000]).toEqual([{ commands: [], lead: true, displays: [{ id: 'tv', state: 'on' }] }, true]);
+  // One that keeps saying the old thing is held like any other, or it would call without a pause.
+  expect((await took({ lead: null, displays: [] }, 1))[1]).toBeGreaterThan(900);
+  const held = took(first, 20);
+  await vi.waitFor(() => { pair = lead(false, 'off'); reports.nudge('den-tv'); return new Promise(done => setTimeout(done, 100)); });
+  const [changed, waited] = await held;
+  expect([changed.lead, changed.commands, waited < 5000]).toEqual([false, [], true]);
 });

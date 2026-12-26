@@ -1,6 +1,6 @@
 # Dayside terminal
 
-One page, full screen, on a Linux display. It is our own window on a pinned Electron, so no browser needs to be installed. The kiosk feature in `__capabilities/screen-host/linux/kiosk` packages and starts it.
+One page, full screen, on a Linux display, or [one on each of two](#two-screens). It is our own window on a pinned Electron, so no browser needs to be installed. The kiosk feature in `__capabilities/screen-host/linux/kiosk` packages and starts it.
 
 ## What it does
 
@@ -32,17 +32,33 @@ In `/etc/dayside/kiosk.env`:
 | `KIOSK_READY` | CSS selector that is on the page once it works. Set one: an empty page passes the default | anything on the page |
 | `KIOSK_TIMEOUT` | Milliseconds without that selector before starting again | `30000` |
 
+A build with the `second-screen` part also reads `/etc/dayside/second-screen.env`:
+
+| Name | Meaning | Default |
+| --- | --- | --- |
+| `KIOSK_SECOND_URL`, `KIOSK_SECOND_OUTPUT` | Page and output of the second window. Without both, and `KIOSK_OUTPUT`, there is one window | none |
+| `KIOSK_SECOND_READY` | Its own ready selector | `KIOSK_READY` |
+| `TV_DISPLAY`, `TV_OUTPUT` | The television's id at the station, and its output. The report then says whether it is connected | none |
+
 Quote a selector: `KIOSK_READY='[data-fitness-ready="true"]'`.
+
+## Two screens
+
+The first window is the television's screen, on `KIOSK_OUTPUT`. The second is the monitor's. Each has its own storage, pairing, reports and recovery, so one that fails does not touch the other. The second keeps its files in `second/` in the storage folder.
+
+- **One is in charge.** It has the sound and the keys, and the other is muted. The station says which with each report. Until it first answers, the monitor is. While the station is away nothing changes hands.
+- **Beside a television in charge,** the monitor's page may set `data-companion` on its root element. `dark` puts the monitor to sleep. `mirror` shows a copy of the television there. Anything else shows the page.
+- **The monitor wakes** when it is put in charge, when the mark goes, when its page stops working, when the station is away or cannot tell whether the television is on, and when the terminal starts or stops.
 
 ## Commands
 
-Over the socket `/run/dayside-kiosk/control.sock`, which only root and the device account can open. There is no network port.
+Over the socket `/run/dayside-kiosk/control.sock`, which only root and the device account can open. There is no network port. With two screens, send `{"screen":"second"}` for the second; without it a command is for the first.
 
 | Command | Effect |
 | --- | --- |
 | `GET /status` | Whether the page is healthy and shown, its address, and graphics support |
 | `POST /show` | Come to the front, or open again. The desktop and taskbar icon does this |
-| `POST /sound` | Plays a moment of nothing and answers `ok`, `stalled`, or `skipped` while the page is not ready |
+| `POST /sound` | Plays a moment of nothing and answers `ok`, `stalled`, or `skipped` while the page is not ready or is muted |
 | `POST /reload` | Load the page again from Station |
 | `POST /desktop` | Step aside to show the desktop; again to come back |
 | `POST /station/check`, `/station/offer`, `/station/accept` | Pair this display with Station. An installer [does this over SSH](../../../__docs/reference/iam/shared-screens.md). HTTPS start pages only |

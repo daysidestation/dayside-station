@@ -39,7 +39,7 @@ function temperature(root = '/sys/class/hwmon') {
 }
 
 /** This computer and the package it runs, as the device account sees them. `release` is the installed package's folder. */
-export function machine({ release, health: found = '/run/dayside-health', run }) {
+export function machine({ release, health: found = '/run/dayside-health', ports = '/sys/class/drm', run }) {
   run ??= (command, args, options = {}) => new Promise((done, fail) =>
     execFile(command, args, { timeout: 15_000, maxBuffer: 8e6, ...options }, (error, stdout) => error ? fail(error) : done(stdout)))
   // Read once: the link moves when a newer package is installed, and this program is still the older one.
@@ -57,6 +57,13 @@ export function machine({ release, health: found = '/run/dayside-health', run })
       return { cpuPercent: percent(os.loadavg()[0] / os.cpus().length), memoryPercent: percent(1 - os.freemem() / os.totalmem()),
         diskPercent: disk && percent(1 - disk.bavail / disk.blocks), temperatureC: temperature() }
     },
+    /** The television this machine feeds, and whether it is connected. Left out when that cannot be read. */
+    displays({ TV_DISPLAY: id, TV_OUTPUT: output }) {
+      if (!id || !output) return undefined
+      const port = (attempt(() => readdirSync(ports)) ?? []).find(name => /^card\d+-/.test(name) && name.replace(/^card\d+-/, '') === output)
+      const status = port && attempt(() => readFileSync(join(ports, port, 'status'), 'utf8').trim())
+      return [{ id, ...(['connected', 'disconnected'].includes(status) && { connected: status === 'connected' }) }]
+    },
     async health() {
       const parts = await Promise.all([show([], units), show(['--user'], userUnits)])
         .catch(() => [[{ id: 'services', state: 'warn', detail: 'could not be read' }]])
@@ -64,13 +71,13 @@ export function machine({ release, health: found = '/run/dayside-health', run })
     },
     /** By exact names: a pattern makes journalctl read the whole journal first. */
     logs: async lines => (await run('journalctl', [...units.flatMap(name => ['-u', name]), ...userUnits.flatMap(name => ['--user-unit', name]), '-n', String(lines), '--no-pager', '-o', 'short-iso'])).trimEnd().split('\n'),
-    /** The real screen, whatever is in front, by the display part of this package. */
-    async screenshot() {
+    /** The real screen, whatever is in front, by the display part of this package. `output` when it is not the first window's. */
+    async screenshot(output) {
       if (!existsSync(display)) throw new Error('this package has no display part')
       const dir = mkdtempSync(join(os.tmpdir(), 'dayside-shot-'))
       try {
         const file = join(dir, 'screen.jpg')
-        await run('bash', ['-c', '. "$1"; display_capture "$2"', '_', display, file])
+        await run('bash', ['-c', '. "$1"; display_capture "$2"', '_', display, file], output ? { env: { ...process.env, KIOSK_OUTPUT: output } } : {})
         return { type: 'image/jpeg', data: readFileSync(file).toString('base64') }
       } finally { rmSync(dir, { recursive: true, force: true }) }
     },

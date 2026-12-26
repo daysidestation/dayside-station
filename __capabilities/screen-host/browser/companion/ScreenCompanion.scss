@@ -1,0 +1,64 @@
+.screen-companion {
+  position: absolute;
+  inset: 0;
+  z-index: 9000; // over anything this screen has open, under the messages it may still have to show
+  overflow: hidden;
+  background: var(--screen-screen-bg, #000);
+  color: var(--screen-font-color, #e8e8e8);
+  font-family: var(--screen-font-family, "Roboto Condensed", sans-serif);
+  font-variant-numeric: tabular-nums;
+
+  &--dark { background: #000; cursor: none; }
+}
+
+.companion-next {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: 90px 96px;
+  display: grid;
+  grid-template-columns: 720px minmax(0, 1fr);
+  column-gap: 120px;
+
+  :where(h1, p, ol) { margin: 0; padding: 0; }
+
+  &__now { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  &__art { max-width: 100%; max-height: 520px; object-fit: contain; object-position: left center; align-self: flex-start; border-radius: 8px; margin-bottom: 44px; }
+  h1 {
+    margin: 0;
+    font-size: 60px;
+    line-height: 1.12;
+    font-weight: 600;
+    text-wrap: balance;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+  &__now &__place { font-size: 30px; line-height: 1.3; opacity: 0.72; margin-top: 18px; }
+  &__bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.18); margin-top: 36px; overflow: hidden; }
+  &__bar i { display: block; height: 100%; background: var(--screen-accent-color, #4fc3f7); transform-origin: left; }
+  &__times { display: flex; justify-content: space-between; font-size: 28px; margin-top: 12px; }
+
+  &__list { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  &__list ol { list-style: none; }
+  &__list li {
+    display: grid;
+    grid-template-columns: 130px minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: 28px;
+    padding: 17px 0;
+    font-size: 34px;
+    line-height: 1.2;
+  }
+  &__list li:first-child { font-size: 52px; font-weight: 600; padding: 0 0 34px; }
+  &__when { font-size: 28px; font-weight: 400; text-align: right; opacity: 0.6; white-space: nowrap; }
+  &__title { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  &__list &__more { font-size: 28px; opacity: 0.6; padding: 22px 0 0 158px; }
+
+  // With nothing to list, what is on has the page.
+  &--alone { grid-template-columns: minmax(0, 1fr); }
+  &--alone h1 { font-size: 84px; max-width: 1300px; }
+  &--alone .companion-next__art { max-height: 460px; }
+  &--alone .companion-next__bar, &--alone .companion-next__times { width: 1000px; max-width: 100%; }
+}

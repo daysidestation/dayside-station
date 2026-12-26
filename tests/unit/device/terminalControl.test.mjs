@@ -12,7 +12,8 @@ it('takes a few commands over a local socket and nothing else', async ctx => {
   writeFileSync(socketPath, 'left behind by a crash')
   const actions = { status: () => ({ shown: true }), reload: vi.fn(), desktop: vi.fn(() => { throw new Error('no window') }), close: vi.fn(), sound: async () => ({ state: 'ok' }),
     'station/accept': async body => ({ paired: body.credentialId === 'screen.den' }) }
-  const server = control(socketPath, actions)
+  const second = { status: () => ({ shown: false }), reload: vi.fn(), 'station/check': async () => ({ paired: false }) }
+  const server = control(socketPath, actions, { second })
   ctx.onTestFinished(() => { server.close(); server.closeAllConnections(); rmSync(dir, { recursive: true }) })
   await once(server, 'listening')
   const call = (method, path, input) => new Promise((done, fail) => request({ socketPath, method, path }, async res => {
@@ -27,6 +28,12 @@ it('takes a few commands over a local socket and nothing else', async ctx => {
   expect(await call('POST', '/sound')).toEqual([200, { state: 'ok' }])
   expect(await call('POST', '/station/accept', '{"credentialId":"screen.den"}')).toEqual([200, { paired: true }])
   expect((await call('POST', '/station/accept', 'x'.repeat(5000)))[0]).toBe(503)
+  // Another screen of this terminal, by name. Without one, the first is meant.
+  expect(await call('POST', '/reload', '{"screen":"second"}')).toEqual([200, { shown: false }])
+  expect(second.reload).toHaveBeenCalledOnce()
+  expect(actions.reload).toHaveBeenCalledOnce()
+  expect(await call('POST', '/station/check', '{"screen":"second"}')).toEqual([200, { paired: false }])
+  for (const screen of ['third', '__proto__']) expect((await call('POST', '/reload', JSON.stringify({ screen })))[0]).toBe(404)
   for (const [method, path] of [['GET', '/reload'], ['POST', '/status'], ['POST', '/shell'], ['POST', '/__proto__']]) {
     expect((await call(method, path))[0]).toBe(404)
   }

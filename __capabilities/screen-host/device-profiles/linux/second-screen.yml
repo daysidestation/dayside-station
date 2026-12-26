@@ -1,0 +1,5 @@
+schema: 1
+id: second-screen
+module: second-screen
+depends: [capability/screen-host/display-sway]
+claims: [second-output]

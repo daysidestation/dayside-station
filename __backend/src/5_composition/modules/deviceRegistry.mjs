@@ -69,13 +69,14 @@ function androidRead(deviceId, readAndroidStatus) {
 }
 
 /** A terminal's last report as a reading. */
-function reportRead(deviceId, readReport) {
+function reportRead(deviceId, readReport, readDisplays) {
   return () => {
     const heard = readReport(deviceId);
     if (!heard) return { state: 'unknown' };
     const { build, bootedAt, startedAt, vitals, health = [], attached = [] } = heard.report;
     const wrong = health.filter(({ state }) => state !== 'ok').map(({ id, detail }) => (detail ? `${id}: ${detail}` : id));
     return { state: heard.online ? 'online' : 'offline', lastSeenAt: heard.at, build, bootedAt, startedAt, vitals, health, attached,
+      ...(readDisplays(deviceId).length && { displays: readDisplays(deviceId) }),
       detail: heard.online ? wrong.join(' · ') : 'Stopped reporting' };
   };
 }
@@ -96,7 +97,7 @@ export function nowPlaying(last) {
  * `readReport(deviceId)` (a terminal's last report) and `readCommands(deviceId)` are asked when the registry is read, so they may be set up later than this.
  */
 export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway, dataService, configService, checkoutDirectory, logger,
-  readAndroidStatus = null, readScreen = () => null, isPhonePresent = null, readLock, readReport = null, readCommands }) {
+  readAndroidStatus = null, readScreen = () => null, isPhonePresent = null, readLock, readReport = null, readDisplays = () => [], readCommands }) {
   const sink = configService?.get?.('logging.remoteSink');
   const logBase = sink?.enabled ? logStoreBaseFromSinkUrl(sink.url) : null;
   const queryLogs = logBase ? createLogStoreQuery({ baseUrl: logBase, limit: 200 }) : null;
@@ -318,7 +319,7 @@ export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway
     if (readReport && !['phone-inbox', 'dayside-android'].includes(device?.content_control?.provider)
         && (device?.screen_path || device?.content_control || device?.fleet)) {
       sources.push({ id: `${id}:terminal`, device: id, name: device.name || id, kind: device.type, listed: false,
-        get ours() { return readReport(id) !== null; }, read: reportRead(id, readReport) });
+        get ours() { return readReport(id) !== null; }, read: reportRead(id, readReport, readDisplays) });
     }
     if (device?.screen_path || device?.content_control || device?.fleet) {
       sources.push({ id: `${id}:screen`, device: id, name: device.name || id, kind: device.type, listed: false, keepalive: false,

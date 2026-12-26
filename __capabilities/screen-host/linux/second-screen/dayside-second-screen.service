@@ -1,0 +1,17 @@
+[Unit]
+Description=Dayside second screen, awake whenever the terminal is not running
+# Stops with the terminal, and after it.
+PartOf=dayside-kiosk.service
+Before=dayside-kiosk.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=@DEVICE_USER@
+EnvironmentFile=/etc/dayside/second-screen.env
+Environment=HOME=@DEVICE_HOME@ XDG_RUNTIME_DIR=/run/user/@DEVICE_UID@
+ExecStart=/bin/true
+ExecStop=/bin/bash @RELEASE@/second-output/wake.sh
+
+[Install]
+WantedBy=dayside-kiosk.service

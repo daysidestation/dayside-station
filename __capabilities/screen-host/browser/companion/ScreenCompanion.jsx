@@ -1,0 +1,101 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { getMixStore } from '../../../audio-mix/browser/public.js';
+import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
+import { acquireGamepadCapture } from '../input/adapters/GamepadAdapter.js';
+import { createCompanionTracker } from './companionView.js';
+import { useOtherScreen } from './useOtherScreen.js';
+import { UpNextView } from './UpNextView.jsx';
+import './ScreenCompanion.scss';
+
+const LOOK_MS = 1000;
+const NO_CONFIG = Object.freeze({});
+/** What the terminal reads off the page: `dark` turns the display off, `mirror` starts the copy of the other screen. */
+const MARKS = { off: 'dark', mirror: 'mirror' };
+
+/** No sound while the other screen is in charge. The level itself, which the station keeps, is not touched. */
+function useSilence(silent) {
+  useEffect(() => {
+    if (!silent) return undefined;
+    const store = getMixStore();
+    const hush = () => { if (store.getFade() !== 0) store.setFade(0); };
+    hush();
+    const off = store.subscribe(hush);
+    return () => { off(); store.setFade(1); };
+  }, [silent]);
+}
+
+/**
+ * Keys and buttons pressed at a screen that is not in charge do nothing. The listener is put on before any effect of
+ * the page runs, and stays, so it is ahead of every other one on the window.
+ */
+function useNoKeys(deaf) {
+  const deafRef = useRef(deaf);
+  deafRef.current = deaf;
+  useLayoutEffect(() => {
+    const drop = event => {
+      // A command (a transport, a phone's press) arrives as a made-up key event. Commands still count.
+      if (!deafRef.current || !event.isTrusted) return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    };
+    const kinds = ['keydown', 'keypress', 'keyup'];
+    kinds.forEach(kind => window.addEventListener(kind, drop, true));
+    return () => kinds.forEach(kind => window.removeEventListener(kind, drop, true));
+  }, []);
+  useEffect(() => (deaf ? acquireGamepadCapture(() => {}) : undefined), [deaf]);
+}
+
+/**
+ * The page beside the screen in charge, drawn over this screen's own page. That page stays mounted underneath and
+ * keeps answering commands, so an item sent here a moment before this screen is put in charge still plays.
+ *
+ * @param {object} pair from useScreenPair
+ * @param {{ Component, accepts }} [follow] draws a document's place; `accepts(place)` says whether it can
+ * @param {Record<string, React.ComponentType>} [live] by activity name: shows what is being played, with no document
+ */
+export function ScreenCompanion({ pair, follow = null, live = null }) {
+  const beside = pair.paired && !pair.lead;
+  const frame = useOtherScreen(pair.other, beside);
+  const [shown, setShown] = useState({ view: 'own', activity: null });
+  const [track] = useState(createCompanionTracker);
+  const latest = useRef(null);
+  latest.current = { lead: !beside, frame, config: pair.companion ?? NO_CONFIG,
+    hasDocument: activity => Boolean(activity.place && follow?.accepts(activity.place)),
+    hasLive: activity => Boolean(live?.[activity.name]) };
+  useSilence(beside);
+  useNoKeys(beside);
+
+  useEffect(() => {
+    const look = () => setShown(was => {
+      const next = track({ now: Date.now(), ...latest.current });
+      return next.view === was.view && next.activity === was.activity ? was : next;
+    });
+    look();
+    if (!beside) return undefined;
+    const timer = setInterval(look, LOOK_MS);
+    return () => clearInterval(timer);
+  }, [track, beside, frame, pair.companion]);
+
+  // Put in charge, the page is lit and its own at once, without waiting for the next look.
+  const view = beside ? shown.view : 'own';
+  const { activity } = shown;
+  useEffect(() => { if (pair.paired) getLogger().child({ component: 'screen-companion' }).info('screen.companion.view', { view }); }, [view, pair.paired]);
+  const mark = MARKS[view];
+  useEffect(() => {
+    if (!mark) return undefined;
+    document.documentElement.dataset.companion = mark;
+    return () => { delete document.documentElement.dataset.companion; };
+  }, [mark]);
+
+  // The terminal draws the copy of the other screen over this page; if it stops, this page is what shows.
+  if (view === 'own' || view === 'mirror') return null;
+  if (view === 'off') return <div className="screen-companion screen-companion--dark" data-testid="screen-companion" data-view={view} />;
+  const Live = live?.[activity.name];
+  return (
+    <div className="screen-companion" data-testid="screen-companion" data-view={view}>
+      {view === 'follow' ? <follow.Component place={activity.place} />
+        : view === 'live' ? <Live />
+          : <UpNextView activity={activity} items={frame?.items ?? []} readAt={frame?.readAt ?? 0} />}
+    </div>
+  );
+}

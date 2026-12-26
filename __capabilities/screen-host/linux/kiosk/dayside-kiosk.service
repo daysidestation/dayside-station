@@ -8,6 +8,7 @@ User=@DEVICE_USER@
 # From the build file, then from this machine, which wins.
 EnvironmentFile=-@RELEASE@/kiosk/build.env
 EnvironmentFile=/etc/dayside/kiosk.env
+EnvironmentFile=-/etc/dayside/second-screen.env
 Environment=HOME=@DEVICE_HOME@
 Environment=XDG_RUNTIME_DIR=/run/user/@DEVICE_UID@ DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@DEVICE_UID@/bus
 RuntimeDirectory=dayside-kiosk

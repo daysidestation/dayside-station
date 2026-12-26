@@ -314,9 +314,9 @@ export class SessionControlService extends ISessionControl {
     return result;
   }
 
-  adoptSnapshot(deviceId, commandId, snapshot) {
+  adoptSnapshot(deviceId, commandId, snapshot, { autoplay = true } = {}) {
     return this.sendCommand(this.#transport.buildCommand({ targetDevice: deviceId, command: 'adopt-snapshot', commandId,
-      params: { snapshot, autoplay: true } }));
+      params: { snapshot, autoplay } }));
   }
 
   /**
