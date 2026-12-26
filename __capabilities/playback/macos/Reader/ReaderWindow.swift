@@ -2,14 +2,9 @@ import AppKit
 import DesktopCore
 import WebKit
 
-private final class ReaderPanel: NSWindow {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
-}
-
-/// The reader's window: borderless, covering the reading monitor, holding the station page.
-/// It is an ordinary window above the menu bar, so only that display is covered and no Space moves.
-@MainActor final class ReaderWindow: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+/// The reader's window, holding the station page. It is an ordinary window that goes full screen on
+/// the reading monitor, so it has a Space of its own there, beside the full-screen apps.
+@MainActor final class ReaderWindow: NSObject, WKScriptMessageHandler, WKNavigationDelegate, NSWindowDelegate {
     static let fallbackNotice = "Reading monitor not connected. Showing here."
 
     private let identity: ReaderIdentity
@@ -19,7 +14,15 @@ private final class ReaderPanel: NSWindow {
     /// A message from the page's `reader` handler.
     var message: (Any) -> Void = { _ in }
 
-    private var window: ReaderPanel?
+    private var window: NSWindow?
+    /// A document should be showing. The window can take a second to follow, as macOS animates it.
+    private var wanted = false
+    /// False once the owner has taken the window out of full screen, until the next document.
+    private var fullScreen = true
+    /// macOS is moving the window in or out of full screen and takes no other request until done.
+    private var moving = false
+    private var target: NSScreen?
+    private var returnFocus = false
     private var webView: WKWebView?
     private var server: URL?
     private var notice: NSTextField?
@@ -34,7 +37,7 @@ private final class ReaderPanel: NSWindow {
         self.settings = settings
     }
 
-    var isShown: Bool { window?.isVisible == true }
+    var isShown: Bool { wanted }
 
     /// Opens the document on the reading monitor. False when no display or address can be found.
     func show(_ document: ReaderDocument, session: Session) -> Bool {
@@ -44,15 +47,18 @@ private final class ReaderPanel: NSWindow {
               let cookie = ReaderPage.cookie(session) else { return false }
         if server != session.server { forget() }
         server = session.server
-        let webView = self.webView ?? makeWebView()
-        self.webView = webView
-        let window = self.window ?? makeWindow(holding: webView)
+        let window = self.window ?? makeWindow()
         self.window = window
-        if !window.isVisible {
+        let webView = self.webView ?? makeWebView(in: window)
+        self.webView = webView
+        if !wanted {
             let front = NSWorkspace.shared.frontmostApplication
             previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
+            fullScreen = true
         }
-        place(window, on: screen, display: choice.display, fallback: choice.isFallback)
+        wanted = true
+        returnFocus = false
+        place(on: screen, display: choice.display, fallback: choice.isFallback)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(webView)
@@ -64,18 +70,24 @@ private final class ReaderPanel: NSWindow {
         return true
     }
 
-    /// Hides the window, empties the page and gives focus back to the app that had it. A document
-    /// closed from the phone while the owner works in another app takes no focus from that app.
+    /// Asks the station for the page again, after a load that never showed a document.
+    func reload() {
+        guard wanted else { return }
+        webView?.reloadFromOrigin()
+    }
+
+    /// Empties the page, removes the window with its Space and gives focus back to the app that had
+    /// it. A document closed from the phone while the owner works in another app takes no focus from
+    /// that app.
     func close() {
-        guard let window, window.isVisible else { return }
-        let hadFocus = NSApp.isActive
-        window.orderOut(nil)
+        guard wanted else { return }
+        wanted = false
+        returnFocus = NSApp.isActive
         unwatch()
         hideNotice()
         if let blank = URL(string: "about:blank") { webView?.load(URLRequest(url: blank)) }
-        if hadFocus, let previousApp, !previousApp.isTerminated { previousApp.activate() }
-        previousApp = nil
         shownOn = nil
+        settle()
         closed()
     }
 
@@ -85,28 +97,99 @@ private final class ReaderPanel: NSWindow {
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "reader")
         webView?.removeFromSuperview()
         webView = nil
-        window = nil
-        notice = nil
         server = nil
     }
 
     /// A display was plugged in or out, or the setting changed, while reading.
     func displaysChanged() {
-        guard let window, window.isVisible,
+        guard wanted, let window,
               let choice = readingDisplay(saved: settings.saved, connected: ReaderScreens.connected()),
               let screen = ReaderScreens.screen(for: choice.display) else { return }
-        guard choice.display.id != shownOn || window.frame != screen.frame else { return }
-        place(window, on: screen, display: choice.display, fallback: choice.isFallback)
+        guard choice.display.id != shownOn || window.screen != screen else { return }
+        place(on: screen, display: choice.display, fallback: choice.isFallback)
     }
 
-    private func place(_ window: NSWindow, on screen: NSScreen, display: Display, fallback: Bool) {
+    private func place(on screen: NSScreen, display: Display, fallback: Bool) {
         let moved = shownOn != display.id
         shownOn = display.id
-        window.setFrame(screen.frame, display: true)
+        target = screen
+        settle()
         if fallback, moved { showNotice() } else if !fallback { hideNotice() }
     }
 
-    private func makeWebView() -> WKWebView {
+    // MARK: Full screen
+
+    /// Takes the window one step towards where it should be. Each finished move calls it again.
+    private func settle() {
+        guard let window, !moving else { return }
+        let isFull = window.styleMask.contains(.fullScreen)
+        let isPlaced = target == nil || window.screen == target
+        if isFull {
+            if !wanted || !isPlaced { window.toggleFullScreen(nil) }
+        } else if wanted {
+            if !window.isVisible || !isPlaced, let area = target?.visibleFrame {
+                window.setFrame(area.insetBy(dx: area.width * 0.1, dy: area.height * 0.1), display: true)
+            }
+            window.makeKeyAndOrderFront(nil)
+            if fullScreen { window.toggleFullScreen(nil) }
+        } else {
+            window.orderOut(nil)
+            if returnFocus, let previousApp, !previousApp.isTerminated { previousApp.activate() }
+            returnFocus = false
+            previousApp = nil
+        }
+    }
+
+    // AppKit calls these on the main thread.
+
+    nonisolated func windowWillEnterFullScreen(_ notification: Notification) {
+        MainActor.assumeIsolated { moving = true }
+    }
+
+    nonisolated func windowDidEnterFullScreen(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            moving = false
+            fullScreen = true
+            Diagnostics.app.notice("reader.full_screen")
+            settle()
+            if wanted, let webView { window?.makeFirstResponder(webView) }
+        }
+    }
+
+    nonisolated func windowWillExitFullScreen(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            moving = true
+            // Neither closing nor changing display asked for this, so the owner did. Leave it a window.
+            if wanted, let window, target == nil || window.screen == target { fullScreen = false }
+        }
+    }
+
+    nonisolated func windowDidExitFullScreen(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            moving = false
+            settle()
+        }
+    }
+
+    nonisolated func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        MainActor.assumeIsolated {
+            moving = false
+            fullScreen = false
+            Diagnostics.app.error("reader.full_screen_failed")
+            settle()
+        }
+    }
+
+    nonisolated func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        MainActor.assumeIsolated { moving = false }
+    }
+
+    nonisolated func windowShouldClose(_ sender: NSWindow) -> Bool {
+        MainActor.assumeIsolated { close() }
+        return false
+    }
+
+    private func makeWebView(in window: NSWindow) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         // Kept in memory only, so the session is never written to disk by the page.
         configuration.websiteDataStore = .nonPersistent()
@@ -116,19 +199,25 @@ private final class ReaderPanel: NSWindow {
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.autoresizingMask = [.width, .height]
+        if let content = window.contentView {
+            view.frame = content.bounds
+            content.addSubview(view, positioned: .below, relativeTo: notice)
+        }
         return view
     }
 
-    private func makeWindow(holding webView: WKWebView) -> ReaderPanel {
-        let window = ReaderPanel(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+    func makeWindow() -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 1000),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.backgroundColor = .black
-        window.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
-        window.collectionBehavior = [.fullScreenAuxiliary, .stationary]
-        window.hidesOnDeactivate = false
+        window.title = "Dayside Station"
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.collectionBehavior = [.fullScreenPrimary, .managed]
+        window.delegate = self
         let content = NSView()
-        webView.frame = content.bounds
-        content.addSubview(webView)
         let label = NSTextField(labelWithString: Self.fallbackNotice)
         label.textColor = .white
         label.backgroundColor = NSColor.black.withAlphaComponent(0.75)
