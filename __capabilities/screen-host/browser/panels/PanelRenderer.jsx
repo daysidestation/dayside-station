@@ -3,6 +3,7 @@ import React, { useRef, useEffect } from 'react';
 import { getWidgetRegistry } from '../widgets/registry.js';
 import { useScreen } from '../providers/useScreen.js';
 import { usePip } from '../pip/usePip.js';
+import { WidgetBoundary } from './WidgetBoundary.jsx';
 import './PanelRenderer.css';
 
 function themeVars(theme) {
@@ -58,7 +59,9 @@ function WidgetNode({ node, fullPanel }) {
 
   return (
     <div className={className} style={{ ...flexItemStyle(node), ...theme }}>
-      <Component {...(node.props || {})} />
+      <WidgetBoundary widget={node.widget}>
+        <Component {...(node.props || {})} />
+      </WidgetBoundary>
     </div>
   );
 }
