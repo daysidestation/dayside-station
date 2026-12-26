@@ -48,6 +48,7 @@ async function deliver(page, lookup, items) {
 
 test('Media Screen Admin ignores routine lookups from closed or reopened retire dialogs', async ({ page, baseURL }) => {
   const { aborted, lookups, writes } = await openScreenAdmin(page, baseURL);
+  await page.getByTestId(`screen-admin-open-${lounge.id}`).click(); // a screen's actions sit under its row
   const opener = page.getByTestId(`screen-admin-retire-${lounge.id}`);
   const dialog = page.getByRole('dialog', { name: `Retire ${lounge.name}?` });
   await opener.press('Enter');
@@ -81,6 +82,7 @@ test('Media Screen Admin ignores routine lookups from closed or reopened retire 
 
 test('Media Screen Admin keeps merge routines scoped to the current visit and target selection', async ({ page, baseURL }) => {
   const { aborted, lookups, writes } = await openScreenAdmin(page, baseURL);
+  await page.getByTestId(`screen-admin-open-${tablet.id}`).click(); // a screen's actions sit under its row
   const opener = page.getByTestId(`screen-admin-merge-${tablet.id}`);
   const dialog = page.getByRole('dialog', { name: `Merge ${tablet.name}` });
   const target = dialog.getByRole('radio', { name: `${lounge.name} · ${lounge.room}`, exact: true });

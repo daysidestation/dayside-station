@@ -4,15 +4,20 @@
 // duplicate into its earlier self (confirm first, Unmerge afterwards); retire
 // a screen after seeing which routines point at it; restore a retired one.
 // Screens silent for 30 days fold into "Not seen lately".
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
 import { Button, Group, List, Radio, Stack, Text, TextInput, Title } from '@mantine/core';
-import { IconArchive, IconArrowBackUp, IconArrowMerge, IconEdit, IconPlus } from '@tabler/icons-react';
+import { IconArchive, IconArrowBackUp, IconArrowMerge, IconChevronDown, IconDeviceMobile, IconEdit, IconPlus } from '@tabler/icons-react';
 import { useFleetContext } from "../fleet/useFleetContext.js";
+import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
 import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
 import { Callout } from '@/lib/ui/Callout.jsx';
 import { ErrorState } from '@/lib/ui/states.jsx';
+import { TopMoreList } from '@/lib/ui/TopMore.jsx';
+import { PlainButton } from "../shared/PlainButton.jsx";
+import { isPlaceholderName } from "../identity/browserIdentity.js";
+import mediaLog from "../logging/mediaLog.js";
 import { RenameScreenDialog } from "./RenameScreenDialog.jsx";
 import { RoomNeighboursSection } from "./RoomNeighboursSection.jsx";
 import { useScreenAdmin } from "./useScreenAdmin.js";
@@ -20,7 +25,11 @@ import { clockTime, wasNameLabel } from "./houseCopy.js";
 import houseLog from "./houseLog.js";
 import "./House.scss";
 
-const KIND_LABEL = { screen: 'Set up in the house config', browser: 'A browser using the app', added: 'Added here' };
+const KIND_ORDER = ['screen', 'added', 'browser', 'other'];
+const KIND_GROUP = {
+  screen: 'Set up in the house config', added: 'Added here', browser: 'Browsers using the app', other: 'Other screens',
+};
+const FOLD_ROWS_SHOWN = 20;
 
 function seenLine(screen) {
   if (screen.online === true) return 'Online now';
@@ -28,55 +37,74 @@ function seenLine(screen) {
   return 'Not seen yet';
 }
 
-function ScreenItem({ screen, admin, others, aliasNames, onRename, onMerge, onRetire }) {
+const time = (iso) => { const t = Date.parse(iso ?? ''); return Number.isFinite(t) ? t : 0; };
+/** Online first (by name: they all report every few seconds), then the most recently seen. */
+const byPresence = (a, b) => (Number(b.online === true) - Number(a.online === true))
+  || (a.online === true ? 0 : time(b.lastSeen) - time(a.lastSeen)) || String(a.name).localeCompare(String(b.name));
+const isNameless = (screen) => screen.kind === 'browser' && isPlaceholderName(screen.name);
+
+function ScreenItem({ screen, admin, others, aliasNames, open, onToggle, onRename, onMerge, onRetire }) {
   const names = { ...aliasNames, ...(screen.aliasNames || {}) };
   const [error, setError] = useState(null);
   const { pending: unmerging, run: submitUnmerge } = useKeyedSubmission();
   const was = wasNameLabel(screen);
   const aliases = Array.isArray(screen.aliases) ? screen.aliases : [];
+  const online = screen.online === true;
   const unmerge = (aliasId) => submitUnmerge(aliasId, async () => {
     setError(null);
     const result = await admin.unmerge(aliasId);
     if (!result.ok) setError(result.code === 'NOT_MERGED' ? 'That duplicate is no longer merged.' : `Couldn't unmerge: ${result.error}`);
   });
   return (
-    <li className="house-item" data-testid={`screen-admin-item-${screen.id}`}>
-      <div className="house-item-head">
-        <Text fw={600}>{screen.name}</Text>
-        {was && <span className="house-was-name">{was}</span>}
-        {screen.room && <Text size="sm" c="dimmed">· {screen.room}</Text>}
-      </div>
-      <Text size="xs" c="dimmed">{KIND_LABEL[screen.kind] ?? 'Screen'} · {seenLine(screen)}</Text>
-      {aliases.length > 0 && (
-        <Stack gap={4} data-testid={`screen-admin-aliases-${screen.id}`}>
-          {aliases.map((aliasId, i) => (
-            <Group key={aliasId} gap="xs" wrap="nowrap">
-              <Text size="xs" style={{ flex: 1 }}>Includes {names[aliasId] ?? `merged duplicate ${i + 1}`}</Text>
-              <Button size="xs" variant="default" className="house-action" leftSection={<IconArrowBackUp size={14} aria-hidden />}
-                data-testid={`screen-admin-unmerge-${aliasId}`} disabled={unmerging.has(aliasId)} onClick={() => unmerge(aliasId)}>
-                Unmerge
+    <li className="house-item screens-row" data-testid={`screen-admin-item-${screen.id}`} data-online={online || undefined} data-open={open || undefined}>
+      <PlainButton className="screens-row-toggle" aria-expanded={open} data-testid={`screen-admin-open-${screen.id}`}
+        onClick={() => onToggle(screen.id)}>
+        <span className="screens-kind">{screen.type === 'phone' ? <IconDeviceMobile size={18} aria-hidden /> : <DeviceIcon device={screen} size={18} />}</span>
+        <span className="house-item-head">
+          <span className="screens-name">{screen.name}</span>
+          {was && <span className="house-was-name">{was}</span>}
+          {aliases.length > 0 && (
+            <span className="screens-merged">{aliases.length === 1 ? 'includes 1 merged duplicate' : `includes ${aliases.length} merged duplicates`}</span>
+          )}
+        </span>
+        <span className="screens-room">{screen.room || ''}</span>
+        <span className="screens-seen">{seenLine(screen)}</span>
+        <IconChevronDown className="screens-chevron" size={16} aria-hidden />
+      </PlainButton>
+      {open && (
+        <div className="screens-row-panel">
+          {aliases.length > 0 && (
+            <ul className="screens-aliases" data-testid={`screen-admin-aliases-${screen.id}`}>
+              {aliases.map((aliasId, i) => (
+                <li key={aliasId}>
+                  <span>Includes {names[aliasId] ?? `merged duplicate ${i + 1}`}</span>
+                  <Button size="compact-sm" variant="subtle" color="gray" className="house-action" leftSection={<IconArrowBackUp size={14} aria-hidden />}
+                    data-testid={`screen-admin-unmerge-${aliasId}`} disabled={unmerging.has(aliasId)} onClick={() => unmerge(aliasId)}>
+                    Unmerge
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {error && <Text size="sm" className="house-tone--failed" role="alert">{error}</Text>}
+          <div className="house-item-actions">
+            <Button size="compact-sm" variant="default" className="house-action" leftSection={<IconEdit size={14} aria-hidden />}
+              data-testid={`screen-admin-rename-${screen.id}`} onClick={() => onRename(screen)}>
+              Name and room
+            </Button>
+            {screen.kind !== 'screen' && others.length > 0 && (
+              <Button size="compact-sm" variant="subtle" color="gray" className="house-action" leftSection={<IconArrowMerge size={14} aria-hidden />}
+                data-testid={`screen-admin-merge-${screen.id}`} onClick={() => onMerge(screen)}>
+                Merge into…
               </Button>
-            </Group>
-          ))}
-        </Stack>
+            )}
+            <Button size="compact-sm" variant="subtle" color="gray" className="house-action" leftSection={<IconArchive size={14} aria-hidden />}
+              data-testid={`screen-admin-retire-${screen.id}`} onClick={() => onRetire(screen)}>
+              Retire
+            </Button>
+          </div>
+        </div>
       )}
-      {error && <Text size="sm" className="house-tone--failed" role="alert">{error}</Text>}
-      <div className="house-item-actions">
-        <Button size="xs" variant="default" className="house-action" leftSection={<IconEdit size={14} aria-hidden />}
-          data-testid={`screen-admin-rename-${screen.id}`} onClick={() => onRename(screen)}>
-          Name and room
-        </Button>
-        {screen.kind !== 'screen' && others.length > 0 && (
-          <Button size="xs" variant="default" className="house-action" leftSection={<IconArrowMerge size={14} aria-hidden />}
-            data-testid={`screen-admin-merge-${screen.id}`} onClick={() => onMerge(screen)}>
-            Merge into…
-          </Button>
-        )}
-        <Button size="xs" variant="default" className="house-action" leftSection={<IconArchive size={14} aria-hidden />}
-          data-testid={`screen-admin-retire-${screen.id}`} onClick={() => onRetire(screen)}>
-          Retire
-        </Button>
-      </div>
     </li>
   );
 }
@@ -86,27 +114,30 @@ function AddScreenForm({ admin }) {
   const [room, setRoom] = useState('');
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState(null);
+  const nameField = useRef(null);
   const add = async (override) => {
     const requestedName = (override ?? name).trim();
-    if (busy || !requestedName) return;
+    if (busy) return;
+    // With no name yet the button leads to the field that needs one.
+    if (!requestedName) { nameField.current?.focus(); return; }
     setBusy(true);
     const result = await admin.addScreen({ name: requestedName, room });
     setBusy(false);
     if (result.ok) { setName(''); setRoom(''); setAnswer(null); } else setAnswer(result);
   };
   return (
-    <section className="house-section" aria-labelledby="screen-admin-add-title" data-testid="screen-admin-add">
-      <Title order={2} size="h4" id="screen-admin-add-title">Add a screen</Title>
-      <Group component="form" align="flex-end" gap="xs" wrap="wrap" onSubmit={event => { event.preventDefault(); add(); }}>
-        <TextInput label="Name" value={name} disabled={busy} onChange={(e) => { setName(e.currentTarget.value); setAnswer(null); }}
-          data-testid="screen-admin-add-name" style={{ flex: '1 1 180px' }} />
-        <TextInput label="Room" value={room} disabled={busy} onChange={(e) => setRoom(e.currentTarget.value)}
-          data-testid="screen-admin-add-room" style={{ flex: '1 1 140px' }} />
-        <Button type="submit" className="house-action" leftSection={<IconPlus size={16} aria-hidden />} disabled={!name.trim()} loading={busy}
+    <section className="screens-add" aria-labelledby="screen-admin-add-title" data-testid="screen-admin-add">
+      <Title order={2} id="screen-admin-add-title">Add a screen</Title>
+      <form className="screens-add-form" onSubmit={event => { event.preventDefault(); add(); }}>
+        <TextInput label="Name" size="sm" value={name} disabled={busy} onChange={(e) => { setName(e.currentTarget.value); setAnswer(null); }}
+          data-testid="screen-admin-add-name" className="screens-add-name" ref={nameField} />
+        <TextInput label="Room" size="sm" value={room} disabled={busy} onChange={(e) => setRoom(e.currentTarget.value)}
+          data-testid="screen-admin-add-room" className="screens-add-room" />
+        <Button type="submit" size="sm" className="house-action" leftSection={<IconPlus size={16} aria-hidden />} loading={busy}
           data-testid="screen-admin-add-save">
           Add screen
         </Button>
-      </Group>
+      </form>
       {answer?.code === 'NAME_TAKEN' && (
         <Group gap="xs" role="alert">
           <Text size="sm">“{name.trim()}” is already taken.</Text>
@@ -124,10 +155,30 @@ function AddScreenForm({ admin }) {
   );
 }
 
+/** A folded group: closed until asked for, the newest twenty first, the rest under More. */
+function Fold({ testid, label, hint, rows, renderRow }) {
+  if (!rows.length) return null;
+  return (
+    <details className="screens-fold" data-testid={testid}>
+      <summary>
+        <span className="screens-fold-label">{label} ({rows.length})</span>
+        {hint && <span className="screens-fold-hint">{hint}</span>}
+        <IconChevronDown className="screens-chevron" size={16} aria-hidden />
+      </summary>
+      <ul className="house-list">
+        <TopMoreList items={rows} n={FOLD_ROWS_SHOWN} getId={(row) => row.id} moreAs="li" testId={testid}
+          onExpand={(counts) => mediaLog.listMoreExpanded({ surface: testid, ...counts })} renderItem={renderRow} />
+      </ul>
+    </details>
+  );
+}
+
 export function ScreenAdminView() {
   const { registry } = useFleetContext();
   const admin = useScreenAdmin({ registry });
   const [renaming, setRenaming] = useState(null);
+  const [openId, setOpenId] = useState(null);
+  const toggle = useCallback((id) => setOpenId(current => (current === id ? null : id)), []);
   const [merging, setMerging] = useState(null); // { screen, into, routines, error }
   const [retiring, setRetiring] = useState(null); // { screen, routines, error, loading }
   const [aliasNames, setAliasNames] = useState({});
@@ -230,56 +281,76 @@ export function ScreenAdminView() {
 
   const item = (screen) => (
     <ScreenItem key={screen.id} screen={screen} admin={admin} aliasNames={aliasNames}
-      others={live.filter((s) => s.id !== screen.id)}
+      others={live.filter((s) => s.id !== screen.id)} open={openId === screen.id} onToggle={toggle}
       onRename={setRenaming} onMerge={openMerge} onRetire={openRetire} />
   );
 
+  // The screens people named, by where they came from; browsers nobody named wait in their own fold.
+  const named = screens.filter((s) => !isNameless(s));
+  const nameless = [...screens.filter(isNameless), ...unnamed].sort(byPresence);
+  const groups = KIND_ORDER
+    .map((kind) => ({
+      kind,
+      rows: named.filter((s) => (KIND_GROUP[s.kind] ? s.kind : 'other') === kind).sort(byPresence),
+    }))
+    .filter((group) => group.rows.length);
+  const online = named.filter((s) => s.online === true).length;
+  const silent = [...notSeen].sort(byPresence);
+  const gone = [...retired].sort((a, b) => time(b.retiredAt) - time(a.retiredAt));
+
   return (
-    <div className="fleet-view" data-testid="screen-admin-view">
-      <Title order={1} mb="md">Screens</Title>
+    <div className="fleet-view screens-view" data-testid="screen-admin-view">
+      <header className="screens-head">
+        <div className="screens-title">
+          <Title order={1}>Screens</Title>
+          {registry?.loaded && (
+            <p className="screens-count" data-testid="screen-admin-count">
+              {named.length} {named.length === 1 ? 'screen' : 'screens'}, {online} online now. Pick one to rename, merge or retire it.
+            </p>
+          )}
+        </div>
+      </header>
       {registry?.error && (
         <Callout tone="warning" data-testid="screen-admin-error">
           Couldn't refresh the screen list; it may be out of date.
         </Callout>
       )}
-      <AddScreenForm admin={admin} />
-      <section className="house-section" aria-labelledby="screen-admin-list-title">
-        <Title order={2} size="h4" id="screen-admin-list-title">Every screen</Title>
-        <ul className="house-list" data-testid="screen-admin-list">{screens.map(item)}</ul>
-      </section>
-      <RoomNeighboursSection screens={live} adjacency={registry?.roomAdjacency ?? {}}
-        savePending={registry?.roomSavePending} admin={admin} />
-      {notSeen.length > 0 && (
-        <details className="house-section" data-testid="screen-admin-not-seen">
-          <summary><Text span fw={600}>Not seen lately ({notSeen.length})</Text> <Text span size="sm" c="dimmed">— silent for more than 30 days</Text></summary>
-          <ul className="house-list">{notSeen.map(item)}</ul>
-        </details>
-      )}
-      {unnamed.length > 0 && (
-        <details className="house-section" data-testid="screen-admin-unnamed">
-          <summary><Text span fw={600}>Unnamed browsers ({unnamed.length})</Text> <Text span size="sm" c="dimmed">— opened the app, never named, never played</Text></summary>
-          <ul className="house-list">{unnamed.map(item)}</ul>
-        </details>
-      )}
-      {retired.length > 0 && (
-        <details className="house-section" data-testid="screen-admin-retired">
-          <summary><Text span fw={600}>Retired ({retired.length})</Text></summary>
-          <ul className="house-list">
-            {retired.map((screen) => (
-              <li key={screen.id} className="house-item" data-testid={`screen-admin-retired-${screen.id}`}>
-                <Group justify="space-between" wrap="nowrap">
-                  <Text>{screen.name}</Text>
-                  <Button size="xs" variant="default" className="house-action" data-testid={`screen-admin-restore-${screen.id}`}
+      <div className="screens-cols">
+        <div className="screens-main" data-testid="screen-admin-list">
+          {groups.map(({ kind, rows }) => (
+            <section key={kind} className="screens-group" aria-labelledby={`screen-admin-group-${kind}`}>
+              <div className="screens-group-head">
+                <Title order={2} id={`screen-admin-group-${kind}`}>{KIND_GROUP[kind]} <span className="screens-group-count">{rows.length}</span></Title>
+                <span className="screens-col-label">Room</span>
+                <span className="screens-col-label">Last seen</span>
+              </div>
+              <ul className="house-list">{rows.map(item)}</ul>
+            </section>
+          ))}
+        </div>
+        <div className="screens-side">
+          <AddScreenForm admin={admin} />
+          <RoomNeighboursSection screens={live} adjacency={registry?.roomAdjacency ?? {}}
+            savePending={registry?.roomSavePending} admin={admin} />
+          <div className="screens-folds">
+            <Fold testid="screen-admin-unnamed" label="Unnamed browsers" hint="never given a name" rows={nameless} renderRow={item} />
+            <Fold testid="screen-admin-not-seen" label="Not seen lately" hint="silent for more than 30 days" rows={silent} renderRow={item} />
+            <Fold testid="screen-admin-retired" label="Retired" rows={gone} renderRow={(screen) => (
+              <li key={screen.id} className="house-item screens-row screens-row--retired" data-testid={`screen-admin-retired-${screen.id}`}>
+                <div className="screens-retired-line">
+                  <span className="screens-name">{screen.name}</span>
+                  {screen.retiredAt && <span className="screens-seen">Retired {clockTime(screen.retiredAt)}</span>}
+                  <Button size="compact-sm" variant="subtle" color="gray" className="house-action" data-testid={`screen-admin-restore-${screen.id}`}
                     disabled={restoring.has(screen.id)} onClick={() => restoreScreen(screen)}>
                     Restore
                   </Button>
-                </Group>
+                </div>
                 {restoreErrors[screen.id] && <Text size="xs" className="house-tone--failed" role="alert">{restoreErrors[screen.id]}</Text>}
               </li>
-            ))}
-          </ul>
-        </details>
-      )}
+            )} />
+          </div>
+        </div>
+      </div>
 
       <RenameScreenDialog
         open={!!renaming}

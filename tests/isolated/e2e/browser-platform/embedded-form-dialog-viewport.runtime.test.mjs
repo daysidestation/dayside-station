@@ -79,7 +79,7 @@ for (const fixture of catalogForms) {
 
 for (const fixture of [
   { name: 'Rename this device', route: '/media', prefix: 'settings-rename', opener: 'settings-rename-device', settings: true },
-  { name: 'Screen Admin Rename', route: '/media?view=screens', prefix: 'screen-admin-rename', opener: 'screen-admin-rename-fleet:lounge' },
+  { name: 'Screen Admin Rename', route: '/media?view=screens', prefix: 'screen-admin-rename', opener: 'screen-admin-rename-fleet:lounge', row: 'screen-admin-open-fleet:lounge' },
 ]) {
   test(`Media ${fixture.name} keeps Save reachable above the keyboard`, async ({ page }) => {
     const writes = [];
@@ -102,6 +102,7 @@ for (const fixture of [
 
     await page.goto(fixture.route);
     if (fixture.settings) await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    if (fixture.row) await page.getByTestId(fixture.row).click(); // the action sits under its row
     await page.getByTestId(fixture.opener).click();
     const field = page.getByTestId(`${fixture.prefix}-name`);
     const name = 'Fixture Display';

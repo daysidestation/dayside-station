@@ -271,8 +271,14 @@ test('HOUSE.4a/6a + AUTO.4a: renaming a routine target warns first; add, merge/u
     await openHouse(page);
     await page.getByTestId('fleet-open-screens').click();
     await expect(page.getByTestId('screen-admin-view')).toBeVisible();
+    // A screen's actions sit under its row: open the row first (one row is open at a time).
+    const openRow = async (id) => {
+      const row = page.getByTestId(`screen-admin-open-${id}`);
+      if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
+    };
 
     // Renaming a screen a routine uses says so first; routines follow it.
+    await openRow(`fleet:${DEVICE}`);
     await page.getByTestId(`screen-admin-rename-fleet:${DEVICE}`).click();
     await page.getByTestId('screen-admin-rename-name').fill(`Den receiver ${RUN}`);
     await page.getByTestId('screen-admin-rename-save').click();
@@ -291,11 +297,13 @@ test('HOUSE.4a/6a + AUTO.4a: renaming a routine target warns first; add, merge/u
     // Merge the duplicate browser into its earlier self, then unmerge.
     const dupId = `browser:${await clientId(dup.page)}`;
     const adminId = `browser:${await clientId(page)}`;
+    await openRow(dupId);
     await page.getByTestId(`screen-admin-merge-${dupId}`).click();
     await page.getByRole('radio', { name: `Admin tablet ${RUN}`, exact: true }).check();
     await shot(page, 'admin-merge-confirm-tablet');
     // The shared confirmation names its buttons (ConfirmModal has no test ids).
     await page.getByRole('dialog').getByRole('button', { name: 'Merge', exact: true }).click();
+    await openRow(adminId);
     await expect(page.getByTestId(`screen-admin-aliases-${adminId}`)).toContainText(`Includes Old tablet ${RUN}`);
     await expect(page.getByTestId(`screen-admin-item-${dupId}`)).toHaveCount(0);
     await shot(page, 'admin-merged-tablet');
@@ -303,10 +311,12 @@ test('HOUSE.4a/6a + AUTO.4a: renaming a routine target warns first; add, merge/u
     await expect(page.getByTestId(`screen-admin-item-${dupId}`)).toBeVisible({ timeout: 15000 });
 
     // Retire: the routines that point at a screen are shown first.
+    await openRow(`fleet:${DEVICE}`);
     await page.getByTestId(`screen-admin-retire-fleet:${DEVICE}`).click();
     await expect(page.getByTestId('screen-admin-retire-routines')).toContainText('Acceptance button: Morning');
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
     const addedId = (await added.getAttribute('data-testid')).replace('screen-admin-item-', '');
+    await openRow(addedId);
     await page.getByTestId(`screen-admin-retire-${addedId}`).click();
     await expect(page.getByTestId('screen-admin-retire-routines')).toContainText('No routines point at it.');
     await page.getByRole('dialog').getByRole('button', { name: 'Retire', exact: true }).click();
@@ -317,6 +327,7 @@ test('HOUSE.4a/6a + AUTO.4a: renaming a routine target warns first; add, merge/u
     await expect(page.getByTestId(`screen-admin-item-${addedId}`)).toBeVisible();
 
     // Put the receiver's name back for the next run (routines confirm again).
+    await openRow(`fleet:${DEVICE}`);
     await page.getByTestId(`screen-admin-rename-fleet:${DEVICE}`).click();
     await page.getByTestId('screen-admin-rename-name').fill('Acceptance receiver');
     await page.getByTestId('screen-admin-rename-save').click();

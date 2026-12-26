@@ -810,23 +810,54 @@ offline screen is not sent anything, and one that doesn't answer within 8 s
 counts as not reached. **Screens** and **Routines** lead to the two views
 below.
 
-**Screens** (RQ-HOUSE-08): every screen under its name, room, kind and when it
-was last seen. **Add a screen** (name, room); **Name and room** for any screen;
-**Merge into…** folds a duplicate browser or added screen into its earlier self
-after a confirmation that names the routines on both (Undo on the outcome for
-10 s, **Unmerge** on the screen afterwards); **Retire** first lists the
-routines that point at the screen; retired screens can be **Restored**.
-**Rooms next to each other** (with two or more rooms): **Neighbours** per room
-ties it to the rooms beside it (mutual); screens chosen together in neighbouring
-rooms get the same drift warning as screens in one room.
-Screens silent for 30 days fold into **Not seen lately**. A configured TV or
-kiosk cannot be merged away.
+**Screens** (RQ-HOUSE-08): every screen the household named, as one row each:
+an icon for its kind (green while it is online), its name, its room and when it
+was last seen. The rows are grouped by where the screen came from (**Set up in
+the house config**, **Added here**, **Browsers using the app**), online screens
+first and then the most recently seen; the line under the title counts them and
+how many are online. Picking a row opens it in place (one row at a time) with
+its actions: **Name and room** for any screen; **Merge into…** folds a duplicate
+browser or added screen into its earlier self after a confirmation that names
+the routines on both (Undo on the outcome for 10 s, **Unmerge** on the opened
+screen afterwards, beside each duplicate it includes); **Retire** first lists
+the routines that point at the screen. Beside the list (after it on a phone):
+**Add a screen** (name, room; with no name yet, the button moves to the name
+field); **Rooms next to each other** (with two or more rooms), one button per
+room that opens its **Neighbours** and reads "Next to …" once it has some (a
+link is mutual; screens chosen together in neighbouring rooms get the same drift
+warning as screens in one room); and three folds, closed until opened and
+showing their newest twenty before **More (k)**: **Unnamed browsers** (browsers
+still called "Browser 1a2b3c4d", whether or not they played anything), **Not
+seen lately** (silent for 30 days) and **Retired** (most recently retired first,
+each with **Restore**). A configured TV or kiosk cannot be merged away.
 
-**Routines** (RQ-AUTO-05): recent routine starts, newest first — when, which
-routine, which screen, what, and the outcome ("Played", "Started, not seen
-playing", "Failed: Living Room TV did not turn on", "Repeat ignored") — and,
-above them, **Before they run**: routines pointed at a screen that is off,
-unreachable, retired or unknown, or whose last start failed.
+**Routines** (RQ-AUTO-05): recent routine starts, newest first — the day (named
+once), the time, which routine, which screen, what, and the outcome ("Played",
+"Started, not seen playing", "Failed: Living Room TV did not turn on", "Repeat
+ignored", "Replaced by the next start") — with a line counting how they went.
+Starts by the same routine on the same screen that follow one another name the
+routine and screen once; the rows under it say only what differed. A play
+belongs to one start: when several routines start one screen within moments and
+the history credits the same play to each, only the last start before it shows
+"Played" with its title, and the earlier ones read "Replaced by the next start"
+with what they asked for (`ownPlays` in `house/houseCopy.js`). Beside the list
+(after it on a phone), **By routine** sums the loaded starts per routine: how
+many, on which screen, how many failed or were not seen playing, and one mark
+per start, oldest on the left. Above both, **Before they run**: routines pointed
+at a screen that is off, unreachable, retired or unknown, or whose last start
+failed.
+
+**What is on a phone** (`phone-keeps`, from a phone's card on Devices): the
+install in use leads, with whether it is connected, its model and last report,
+then **Kept on it now**: its room ("1.2 GB kept · 4 GB limit · 15 GB free on
+phone") and each kept item with its picture, state and **Remove** (the title
+opens the item); with nothing kept it says how to keep something and links to
+Browse. Keeps still waiting (with **Cancel**) and refusals sit above it.
+**Left by earlier installs** lists what older installs of the app on that phone
+still hold, each install on one line with when it was last seen; installs gone
+for 30 days say so; older installs that hold nothing are counted in one line
+("5 more installs, last seen Dec 16, kept nothing."). A phone never seen shows
+an empty state with **Check again**; the first read shows placeholder rows.
 
 ## The start page and the household's memory
 
@@ -2683,8 +2714,8 @@ informational and need no input. Journeys: `screen-tv-input.runtime.test.mjs`.
 | **Detail** | One item: artwork, what it is and how long ("Movie · 1 hr 56 min", "TV Show · 12 episodes"), description (the source's summary when it has no description), how far each screen has got, one primary Play that names where it plays ("Play on Office Screen" / "Play here"), Play here (when it goes elsewhere) and Play on…, then **More ⋯** with the queue verbs named for their screen, Add on…, Show briefly on…, Quality…, favourite and watched marks. Opening it never plays. | A tap on any row or tile; ⋯ Open detail. |
 | **Now Playing** | Full local transport: seek bar, prev/play-pause/next/stop, volume, the queue panel, the tappable aim line, and the same session controls as a screen's Remote. Hosts the visual output of the player. | The handle; Escape/Back returns (the Back button names where it goes, e.g. "Home" with a back chevron). |
 | **Fleet** | Configured devices and named browser screens, live and sorted with playing first. Each card offers **Remote**, **Play…**, inline **Pause**/**Stop** while active, and a truthful unavailable **Move here** until safe native adoption exists. Silent browser rows become uncertain after two minutes. Rows also carry start status, Started by, Add only, notes and "(was …)"; the view offers Pause all / Stop all / Resume all (see "The house view"). | Nav; fleet indicator. |
-| **Screens** | Screen admin: add, name and room, merge/unmerge, retire after the routines are shown, restore; "Not seen lately". | Devices → Screens; Settings. |
-| **Routines** | Routine history and the routines flagged before they run. | Devices → Routines; Settings. |
+| **Screens** | Screen admin: one row per named screen, opened in place for name and room, merge/unmerge and retire after the routines are shown; add a screen; room neighbours; folds for unnamed browsers, "Not seen lately" and retired screens (restore). | Devices → Screens; Settings. |
+| **Routines** | Routine history (a routine named once per run of starts), a per-routine summary, and the routines flagged before they run. | Devices → Routines; Settings. |
 | **Peek** | Remote control for one device: transport, seek, volume, and the same queue panel bound to the remote session. Controls show the asked value at once and stay live until the device confirms it (see **Intent versus actual**); a newer press supersedes, and a second Next steps on from the item the first asked for. | Fleet cards. |
 
 The queue panel is **one component used twice**: bound to the local session in
