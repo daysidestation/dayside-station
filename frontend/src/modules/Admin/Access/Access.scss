@@ -210,13 +210,36 @@
 
 // ---- Overview ---------------------------------------------------------------
 // The mode and how far Enforce is: two rows under one label column.
-.access--overview { max-width: 760px; }
+.access--overview { max-width: 1160px; }
+// One composed screen: what state access is in and what wants somebody, with how many there are of each kind beside it.
+.access-over { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px 64px; align-items: start; }
+@container (min-width: 980px) { .access-over { grid-template-columns: minmax(0, 760px) minmax(220px, 300px); } }
+.access-over__mode + .access__section { margin-top: 26px; }
+.access-over__changes {
+  list-style: none; margin: 0; padding: 0;
+  a { display: grid; grid-template-columns: 150px 92px minmax(0, 1fr); gap: 0 12px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--ds-border);
+    color: var(--ds-text-mid); text-decoration: none; &:hover { text-decoration: none; .access-over__words { color: var(--ds-accent); } } }
+}
+.access-over__label { color: var(--ds-text-low); font-size: 0.875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.access-over__words { color: var(--ds-text-high); }
+.access-over__kinds {
+  h2 { margin: 0 0 6px; font-size: 0.8125rem; font-weight: 600; color: var(--ds-text-mid); }
+  ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ds-border); }
+  a { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--ds-border);
+    color: var(--ds-text-high); text-decoration: none; &:hover { text-decoration: none; color: var(--ds-accent); } }
+  b { font-weight: 600; font-variant-numeric: tabular-nums; }
+}
+@container (max-width: 760px) {
+  .access-over__changes a { grid-template-columns: minmax(0, 1fr); .access-over__label { display: none; } }
+  .access-over__kinds a { min-height: 44px; align-items: center; }
+}
 .access-over__mode { margin-bottom: 6px; }
 .access-mode__row > .access-mode__track { justify-self: start; }
 .access-mode__row {
   display: grid; grid-template-columns: 72px fit-content(40%) minmax(0, 60ch); gap: 0 20px; align-items: center;
   & + .access-mode__row, .access-mode__notice + & { margin-top: 12px; }
   > .access-mode__enforce { grid-column: 2 / -1; }
+  &:has(> div.access-mode__enforce) { align-items: baseline; }
 }
 .access-mode__label { color: var(--ds-text-mid); font-size: 0.875rem; }
 // What needs somebody: one line each, the sentence is the way in.
@@ -259,10 +282,10 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 .access-mode__notice--done { border-left-color: var(--ds-success, var(--ds-accent)); color: var(--ds-text-high); }
 .access-mode__enforce {
   margin: 0; font-size: 0.875rem; color: var(--ds-text-mid); max-width: 60ch;
-  > summary { cursor: pointer; color: var(--ds-text-mid); &::marker { color: var(--ds-text-low); } }
-  > summary:hover { color: var(--ds-text-high); }
-  &[open] > summary { margin-bottom: 4px; }
-  ul { margin: 4px 0; padding-left: 18px; list-style: disc; }
+  // The steps are few and short, so they are on the page, numbered because each is a thing to do.
+  ol { margin: 2px 0 6px; padding-left: 20px; list-style: decimal; color: var(--ds-text-high); }
+  .access-mode__left { color: var(--ds-text-high); font-weight: 600; }
+  .access-mode__runbook { color: var(--ds-text-low); }
 }
 
 .access__search { margin-top: 4px; }

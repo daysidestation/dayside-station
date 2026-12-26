@@ -6,7 +6,7 @@ const resource = vi.hoisted(() => vi.fn());
 const respond = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
 vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: respond }));
-import AccessHome, { attention, lastChange } from './AccessHome.jsx';
+import AccessHome, { attention, kindCounts, lastChange } from './AccessHome.jsx';
 import { fixtureModel, fixtureMode } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAdmin } from './accessTestKit.jsx';
 
@@ -19,9 +19,9 @@ const model = changes => ({ 'api/v1/admin/access/model': { ...fixtureModel, ...c
 
 const attn = () => within(screen.getByRole('region', { name: 'Needs attention' }));
 
-it('says the mode, how far Enforce is, what needs attention and the last change, and nothing else', () => {
+it('says the mode, how far Enforce is, what needs attention, the last few changes and how many there are of each kind, and nothing else', () => {
   const { container } = open(model({ policySaved: true, policyRevision: 4 }));
-  expect([...container.querySelectorAll('h2')].map(heading => heading.textContent)).toEqual(['Needs attention', 'Last change']);
+  expect([...container.querySelectorAll('h2')].map(heading => heading.textContent)).toEqual(['Needs attention', 'Recent changes', 'In this household']);
   expect(screen.getByRole('button', { name: 'Warn' }).getAttribute('aria-pressed')).toBe('true');
   // Each row is one sentence that opens the page listing what it counted.
   const rows = attn().getAllByRole('listitem').map(row => [row.querySelector('a').textContent, row.querySelector('a').getAttribute('href')]);
@@ -31,9 +31,18 @@ it('says the mode, how far Enforce is, what needs attention and the last change,
     ['1 app has a contract error', '/admin/access/warnings#not-covered'],
     ['1 screen is not paired', '/admin/access/screens'],
   ]);
-  const last = within(screen.getByRole('region', { name: 'Last change' }));
-  expect(last.getByText(/^Revision \d+$/)).toBeTruthy();
-  expect(last.getByRole('link', { name: 'History' }).getAttribute('href')).toBe('/admin/access/history');
+  // The last few changes, newest first, each in the server's words and each the way to that change in the History.
+  const recent = within(screen.getByRole('region', { name: 'Recent changes' }));
+  const changes = recent.getAllByRole('listitem');
+  expect(changes.length).toBeLessThanOrEqual(5);
+  expect(changes[0].querySelector('.access-over__label').textContent).toMatch(/^Revision \d+$/);
+  expect(changes[1].querySelector('.access-over__words').textContent).toBe('Gave the role Helper (helper) to adult-three and teen-one.');
+  expect(changes[1].querySelector('a').getAttribute('href')).toMatch(/^\/admin\/access\/history\?rev=/);
+  expect(recent.getByRole('link', { name: 'History' }).getAttribute('href')).toBe('/admin/access/history');
+  // How many there are of each kind, each count the way into its list.
+  const kinds = within(screen.getByRole('navigation', { name: 'In this household' })).getAllByRole('link');
+  expect(kinds.map(link => link.getAttribute('href'))).toEqual(['people', 'screens', 'services', 'roles', 'permissions', 'apis', 'views'].map(name => `/admin/access/${name}`));
+  expect(kinds[0].textContent).toBe(`People${fixtureModel.counts.people}`);
   // Nothing is set apart as a note, no table of facts, and the mode is said once.
   expect(screen.queryByRole('note')).toBeNull();
   expect(container.querySelector('dl')).toBeNull();
@@ -93,10 +102,11 @@ it('says that no policy is saved yet as the first thing that needs attention', (
   expect(screen.queryByRole('region', { name: 'What Enforce would refuse' })).toBeNull();
 });
 
-it('shows how far Enforce is as one line that opens the steps, never as a button or a part of the switch', () => {
+it('shows how far Enforce is as the steps left, on the page, never as a button or a part of the switch', () => {
   open();
   expect(screen.queryByRole('button', { name: /Enforce/ })).toBeNull();
-  expect(screen.getByText('2 steps left').closest('details').open).toBe(false);
+  expect(screen.getByText('2 steps left')).toBeTruthy();
+  expect(document.querySelector('details')).toBeNull();
   // The steps are said in words; the config key each one names is in the runbook.
   expect(screen.getByText('No release is pinned.')).toBeTruthy();
   expect(screen.getByText('Household home does not use scoped sessions.')).toBeTruthy();
@@ -141,4 +151,10 @@ it.each([[403, /Only an administrator/], [401, /Sign in/], [503, /could not be b
   expect(screen.queryByRole('region', { name: 'Mode' })).toBeNull();
   // A page that refused does not offer itself as the way out.
   expect(screen.queryByRole('link', { name: 'Access overview' }) === null).toBe(status !== 503);
+});
+
+it('leaves out a count the server did not give, and the kinds altogether when it gave none', () => {
+  expect(kindCounts({ counts: { people: 3, roles: null }, index: { screens: [{}, {}] } }).map(row => [row.kind, row.value])).toEqual([['person', 3], ['screen', 2]]);
+  open(model({ counts: {}, index: {} }));
+  expect(screen.queryByRole('navigation', { name: 'In this household' })).toBeNull();
 });

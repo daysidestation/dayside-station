@@ -257,3 +257,11 @@ export const HISTORY = {
 
 /** The parts of a page a link can open at (`#…`). */
 export const PART = { getsAccess: 'gets-access' };
+
+/** The Access overview. */
+export const OVERVIEW = {
+  attention: 'Needs attention', nothing: 'Nothing needs attention.',
+  recent: 'Recent changes', unpublished: 'Nothing has been published yet.',
+  kinds: 'In this household',
+  stepsLeft: count => (count === 1 ? '1 step left' : `${count} steps left`),
+};

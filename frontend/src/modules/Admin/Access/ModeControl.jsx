@@ -4,6 +4,7 @@ import { ConfirmModal } from '@/lib/ui';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { ACCESS_API } from './accessLinks.js';
 import { useAccessRead } from './useAccessModel.js';
+import { OVERVIEW } from './words.js';
 
 const MODE_PATH = `${ACCESS_API}/mode`;
 
@@ -92,11 +93,11 @@ export default function ModeControl({ fallbackMode, onChanged }) {
     {notice && <p className={`access-mode__notice access-mode__notice--${notice.tone}`} role={notice.tone === 'problem' ? 'alert' : 'status'}>{notice.text}</p>}
     {data && mode !== 'enforce' && <div className="access-mode__row">
       <span className="access-mode__label">Enforce</span>
-      {steps.length > 0 ? <details className="access-mode__enforce">
-        <summary>{steps.length === 1 ? '1 step left' : `${steps.length} steps left`}</summary>
-        <ul>{steps.map(item => <li key={item}>{item}</li>)}</ul>
-        <p>{RUNBOOK}</p>
-      </details> : <p className="access-mode__enforce">Ready. {RUNBOOK}</p>}
+      {steps.length > 0 ? <div className="access-mode__enforce">
+        <p className="access-mode__left">{OVERVIEW.stepsLeft(steps.length)}</p>
+        <ol>{steps.map(item => <li key={item}>{item}</li>)}</ol>
+        <p className="access-mode__runbook">{RUNBOOK}</p>
+      </div> : <p className="access-mode__enforce">Ready. {RUNBOOK}</p>}
     </div>}
     <ConfirmModal opened={Boolean(asking)} onClose={() => setAsking(null)} onConfirm={change} loading={busy}
       title={CONFIRM[asking]?.title ?? 'Switch mode'} message={CONFIRM[asking]?.message}
