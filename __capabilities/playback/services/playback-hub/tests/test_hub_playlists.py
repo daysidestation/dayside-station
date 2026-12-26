@@ -4,7 +4,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import threading
@@ -310,56 +309,39 @@ class Lists(Case):
         self.assertEqual([], list(self.folder.iterdir()))
 
 
-class SameAsTheScript(Case):
-    """The script's own builder and the new one, over the same queues, leave the same files."""
+class ExpectedFiles(Case):
+    """Many queues, and the files each must leave. Checked against the shell script this program replaced."""
 
     FILES = ('playlist.m3u', '.membership', '.queue_ids', '.playlist_queue', '.playlist_order', '.bumper_pending')
-
-    def script(self, url, start):
-        code = '''source "$SCRIPT" >/dev/null 2>&1; set +e
-            curl_api() { cat "$HOME/answers/${1##*/}" 2>/dev/null; }
-            get_cached_path() { [[ "$1" == 5 ]] && return 1; echo "$BASE_DIR/cache/$1.mp3"; }
-            armed_field() { echo "$START"; }
-            fetch_and_cache 1 test "$URL" false "$BUMPER" >/dev/null 2>&1 || exit 1
-            [[ -s "$BASE_DIR/slots/1/.bg_remaining" ]] && cp "$BASE_DIR/slots/1/playlist.m3u" "$BASE_DIR/slots/1/first"
-            spawn_bg_downloader 1 test >/dev/null 2>&1; wait'''
-        bumper = self.url + '/bumper' if self.with_bumper else ''
-        return subprocess.run(['bash', '-c', code], timeout=60, env={
-            'PATH': os.environ['PATH'], 'HOME': str(self.base), 'PLAYBACK_HUB_DIR': str(self.base), 'START': start,
-            'SCRIPT': str(HERE.parent / 'playback-hub.sh'), 'URL': url, 'BUMPER': bumper}).returncode == 0
+    WANTED = json.loads((HERE / 'fixtures' / 'player-playlists.json').read_text())
 
     def files(self):
-        found = {name: (self.folder / name).read_text() if (self.folder / name).exists() else None for name in self.FILES}
+        found = {}
         for path in self.folder.iterdir():
+            if path.name in self.FILES:
+                found[path.name] = path.read_text().replace(self.url, '<url>').replace(str(self.base), '<base>')
             path.unlink()
         return found
 
-    def test_same_files(self):
-        (self.base / 'answers').mkdir()
+    def test_files(self):
         self.cache.get = lambda key, *_rest: None if key == '5' else self.base / 'cache' / f'{key}.mp3'
         odd = {'items': [{'contentId': 'plex:1', 'mediaUrl': '/m/1', 'title': 'Tab\there  é'}, {'contentId': 'x'},
                          {'contentId': 'media:a/b.mp3', 'mediaUrl': '/m/2'}, {'contentId': 9, 'mediaUrl': '/m/9'}]}
         queues = [queue('1'), queue('3', '1', '2'), queue('5', '1', '5', '2'), queue('1', '2', '3', startIndex=2), queue(),
                   queue('1', '2', '2', '3'), odd, queue('5')]
-        compared = 0
+        made = {}
         for number, answer in enumerate(queues):
             for asks in ('', '?start=3', '?shuffle=true'):
                 for start in ('', 'plex:3', '99') if 'start' in asks else ('',):
-                    for self.with_bumper in (False, True):
+                    for bumper in ('', '/bumper'):
                         name = f'q{number}{asks}'
                         for path, content in ((name, answer), ('bumper', queue('2', '8'))):
-                            (self.base / 'answers' / path).write_text(json.dumps(content))
                             self.server.answers[f'/{path}'] = content
-                        theirs = self.script(f'{self.url}/{name}', start), self.files()
-                        ours = self.lists.prepare(1, 'test', f'{self.url}/{name}', start=start,
-                                                  bumper=self.url + '/bumper' if self.with_bumper else '')
+                        ready = self.lists.prepare(1, 'test', f'{self.url}/{name}', start=start, bumper=bumper and self.url + bumper)
                         self.lists.finish(1, 'test')
-                        ours = ours, self.files()
-                        if theirs[0]:  # what a failed play leaves behind is never read
-                            self.assertEqual(theirs, ours, (name, start, self.with_bumper))
-                        self.assertEqual(theirs[0], ours[0], (name, start, self.with_bumper))
-                        compared += theirs[0]
-        self.assertGreater(compared, 50)
+                        files = self.files()
+                        made[f'{name} {start} {bumper}'] = files if ready else None  # what a failed play leaves is never read
+        self.assertEqual(self.WANTED, made)
 
 
 if __name__ == '__main__':

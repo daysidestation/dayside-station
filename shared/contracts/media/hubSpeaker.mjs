@@ -52,8 +52,8 @@ export function speakerRefusalText(code) {
 
 /**
  * The hub resolves a queue as `<queue_base><id>`, and its queue base is the
- * Plex queue route (`/api/v1/queue/plex/`; `resolve_queue_url` in
- * `__capabilities/playback/services/playback-hub/playback-hub.sh`). So it can play a Plex rating
+ * Plex queue route (`/api/v1/queue/plex/`; `resolve_queue` in
+ * `__capabilities/playback/services/playback-hub/hub/selection.py`). So it can play a Plex rating
  * key and nothing else. Answers `plex:<key>`, or null when it cannot play it.
  */
 export function hubPlayableContentId(contentId) {

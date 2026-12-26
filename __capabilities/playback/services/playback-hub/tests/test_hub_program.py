@@ -18,7 +18,7 @@ import wave
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from hub.program import Hub  # noqa: E402
+from hub.program import Hub, Settings  # noqa: E402
 
 REAL = shutil.which('mpv')
 RED, GREY, WHITE, LAMP = 'AA:00:00:00:00:01', 'AA:00:00:00:00:05', 'AA:00:00:00:00:07', 'switch.lamp'
@@ -113,6 +113,28 @@ class Sound:
 class Quiet(Hub):
     def _keep_keeper(self):
         pass
+
+
+class Settling(unittest.TestCase):
+    def test_only_a_real_change_counts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            settings = Settings(base)
+
+            def write(text):
+                new = base / 'new'
+                new.write_text(text)
+                new.replace(base / 'devices.yml')
+                return settings.load()
+            good = json.dumps({'devices': [{'slot': 1, 'mac': RED, 'color': 'red', 'name': 'red', 'queue': '100'}]})
+            self.assertTrue(write(good))
+            self.assertFalse(write(good))
+            self.assertFalse(write('devices: []'))
+            self.assertTrue(settings.problem)
+            self.assertEqual('100', settings()['devices'][0]['queue'])
+            self.assertFalse(write(good))
+            self.assertEqual('', settings.problem)
+            self.assertTrue(write(good.replace('100', '200')))
 
 
 @unittest.skipUnless(REAL, 'needs mpv')

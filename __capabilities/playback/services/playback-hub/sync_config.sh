@@ -2,8 +2,8 @@
 # Pull devices.yml from the DaysideStation server once.
 # The server hosts the canonical Dropbox-synced copy; this script
 # mirrors any change made on the Mac (via Dropbox -> homeserver)
-# onto the hub's working file. playback-hub.sh's refresh_loop picks
-# up the new content within REFRESH_INTERVAL.
+# onto the hub's working file. The running hub picks up
+# the new content within a minute.
 #
 # Hardening:
 #   - Stages download to .staging path so a partial / failed transfer

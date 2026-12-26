@@ -144,7 +144,6 @@ largeText:
   - __app_modules/learning/school/browser/status/AgendaStatusBoard.test.jsx
   - __docs/reference/android/phone.md
   - __docs/reference/economy/economy.md
-  - __capabilities/playback/services/playback-hub/playback-hub.sh
   # Hand-written, grown past 100 KB (2026-11-28) with the phone build's native
   # audio, Now playing and home screen, and the media app reference doc.
   - __docs/reference/media/media-app.md

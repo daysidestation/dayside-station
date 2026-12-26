@@ -1,68 +1,8 @@
-import json
-import os
 from pathlib import Path
-import subprocess
-import tempfile
 import unittest
 from unittest.mock import patch
 
 import web
-
-MODULE = Path(__file__).resolve().parent
-
-
-class ShellDispatch(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.base = Path(tmp.name)
-        (self.base / '.devices.runtime.json').write_text(json.dumps({
-            'queue_base': 'https://station.example.test:8443/api/v1/queue/plex/',
-            'devices': [],
-        }))
-
-    def shell(self, code):
-        result = subprocess.run(
-            ['bash', '-c', 'source "$1/playback-hub.sh"\n' + code, 'test', str(MODULE)],
-            env=dict(os.environ, PLAYBACK_HUB_DIR=str(self.base)), capture_output=True, text=True,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return result.stdout
-
-    def test_watchlist_url_comes_from_the_configured_origin(self):
-        self.assertEqual(self.shell('resolve_queue_url watchlist:night_stories').strip(),
-                         'https://station.example.test:8443/api/v1/queue/watchlist/night_stories')
-        self.assertEqual(self.shell('resolve_queue_url 42').strip(),
-                         'https://station.example.test:8443/api/v1/queue/plex/42')
-        self.shell('! resolve_queue_url watchlist:../plex/42')
-
-    def test_new_correlated_cast_cannot_fall_back_to_the_previous_playlist(self):
-        self.shell('''
-p=$(slot_dir 7)
-mkdir -p "$p"
-printf '%s\n' old-queue > "$p/playlist.m3u"
-curl_api() { return 1; }
-has_profile() { return 1; }
-log() { :; }
-fetch_and_cache 7 grey new-queue false
-! fetch_and_cache 7 grey new-queue false "" true
-''')
-
-    def test_a_stale_worker_cannot_publish_phase_or_claim_a_player(self):
-        armed = self.base / 'slots' / '7' / '.armed.json'
-        self.shell('''
-arm_slot 7 watchlist:night_stories "" "" api false "" "" "" false "" old-dispatch
-old=$(cast_id_of 7)
-arm_slot 7 42 "" "" api false "" "" "" false "" new-dispatch
-current=$(cast_id_of 7)
-record_dispatch_progress 7 "$old" connecting
-record_dispatch_progress 7 "$old" loaded 123 42
-record_dispatch_progress 7 "$current" loaded 456 54
-''')
-        record = json.loads(armed.read_text())
-        self.assertTrue(record['played'])
-        self.assertEqual(record['dispatch_id'], 'new-dispatch')
-        self.assertEqual(record['dispatch_progress'], {'phase': 'loaded', 'pid': 456, 'first_entry': 54})
 
 
 class HttpDispatch(unittest.TestCase):

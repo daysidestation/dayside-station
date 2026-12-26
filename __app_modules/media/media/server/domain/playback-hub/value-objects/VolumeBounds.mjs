@@ -9,7 +9,7 @@
  * `max` is the ceiling for ambient play. `explicit_max` is the ceiling for a
  * play that asked for its volume (explicit intent to listen, e.g. a phone
  * dial); unset, it is `max`. The playback hub applies the same rule
- * (`slot_ceiling` in playback-hub.sh).
+ * (`volume_ceiling` in hub/selection.py).
  *
  * The value also remembers which bounds were explicitly supplied so an outer
  * persistence mapper can preserve sparse configuration without teaching the

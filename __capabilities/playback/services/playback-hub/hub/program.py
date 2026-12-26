@@ -33,7 +33,7 @@ class Settings:
     """devices.yml, checked. A version with a mistake in it changes nothing."""
 
     def __init__(self, base):
-        self._source, self._checked, self._value, self._seen = base / 'devices.yml', base / '.devices.runtime.json', {}, None
+        self._source, self._checked, self._value, self._seen, self._text = base / 'devices.yml', base / '.devices.runtime.json', {}, None, ''
         self.problem = ''
 
     def __call__(self):
@@ -55,6 +55,9 @@ class Settings:
             self.problem = done.stderr.strip()
             return False
         value, self.problem = json.loads(done.stdout), ''
+        if done.stdout == self._text:
+            return False  # sync_config.sh copies the file every minute, changed or not
+        self._text = done.stdout
         temporary = self._checked.with_name(self._checked.name + '.new')
         temporary.write_text(done.stdout)
         temporary.replace(self._checked)
