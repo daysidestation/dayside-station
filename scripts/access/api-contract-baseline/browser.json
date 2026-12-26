@@ -5,7 +5,6 @@
     "scope": "person",
     "defaultRoles": [],
     "operations": [
-      {"surfaceId":"personal","channel":"spa","operation":"/capture","variant":"","operationId":"browser.capture"},
       {"surfaceId":"personal","channel":"spa","operation":"/feed/*","variant":"","operationId":"browser.feed.splat"},
       {"surfaceId":"personal","channel":"spa","operation":"/games/play/:system/:game","variant":"","operationId":"browser.games.play.system.game"},
       {"surfaceId":"personal","channel":"spa","operation":"/health","variant":"","operationId":"browser.health"},

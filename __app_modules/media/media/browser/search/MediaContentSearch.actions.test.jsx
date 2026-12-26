@@ -348,7 +348,7 @@ it('keeps Zoom out of search and joins only an eligible room on explicit confirm
   fireEvent.click(screen.getByText('Clear invitation'));
   fireEvent.input(screen.getByRole('textbox', { name: 'Search media…' }), { target: { value: 'https://zoom.us/register/private' } });
   expect(noteSearchWords.mock.calls.flat().filter(Boolean)).toEqual([]);
-  expect(screen.getByText(/Paste one direct Zoom/)).toBeTruthy();
+  expect(screen.getByText(/Use one direct Zoom/)).toBeTruthy();
   expect(fetchLinkPreview).not.toHaveBeenCalled();
   expect(playLinkOn).not.toHaveBeenCalled();
   expect(sessionStorage.getItem('media-app.last-search')).toBeNull();

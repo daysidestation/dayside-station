@@ -1,13 +1,10 @@
 import { features } from './features.js';
-import { commandsOf, describe, parse, runCommand } from './commands.js';
 import { menuItems, menusOf } from './menus.js';
 import { stationContext } from './station.js';
 
 const context = stationContext(chrome);
-const commands = commandsOf(features);
+const typed = features.find(f => f.typed)?.typed;
 const menus = menusOf(features);
-const escape = text => text.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-const read = async input => parse(input, commands, (await chrome.storage.local.get('defaultCommand')).defaultCommand);
 
 // One rebuild at a time: two at once would register an item twice.
 let built = Promise.resolve();
@@ -26,14 +23,17 @@ chrome.contextMenus.onClicked.addListener((info, tab) => menus.get(info.menuItem
   title: tab?.title, url: info.pageUrl, link: info.linkUrl, selection: info.selectionText,
 }, context));
 
-chrome.omnibox.onInputChanged.addListener(async (input, suggest) => {
-  chrome.omnibox.setDefaultSuggestion({ description: escape(describe(await read(input))) });
-  suggest(input.trim() ? [] : commands.map(c => ({ content: c.code + ' ', description: escape(c.code + '  ' + describe({ command: c })) })));
-});
+// The button acts on the page at once. There is no menu to open first.
+const pressed = features.find(f => f.button)?.button;
+chrome.action.onClicked.addListener(tab => pressed
+  ? pressed({ title: tab.title, url: tab.url }, context) : chrome.runtime.openOptionsPage());
+
+chrome.omnibox.setDefaultSuggestion({ description: typed ? 'Send to Dayside' : 'This build takes no typed text' });
 chrome.omnibox.onInputEntered.addListener(async input => {
-  // What was typed is kept: the capture page opens with it when nothing could take it.
-  if (!await runCommand(await read(input), context))
-    await chrome.tabs.create({ url: chrome.runtime.getURL('popup.html') + '#' + encodeURIComponent(input) });
+  const text = input.trim();
+  // What was typed is kept: the unsent page opens with it when nothing could take it.
+  if (!text || !typed || await typed(text, context) === false)
+    await chrome.tabs.create({ url: chrome.runtime.getURL('unsent.html') + '#' + encodeURIComponent(input) });
 });
 
 chrome.runtime.onMessage.addListener((message, sender) => {

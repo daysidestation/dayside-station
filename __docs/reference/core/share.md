@@ -25,8 +25,9 @@ Use the target's `current.json` under OUT to locate the verified `extension.zip`
 Compare its SHA-256 with the printed digest. Extract it to an empty folder.
 Open `chrome://extensions`, enable Developer mode, choose
 **Load unpacked**, and select that folder. Enter the HTTPS origin of your station
-in the extension options. Reload any already-open YouTube tab. **Share this page** in the toolbar popup shares
-the current URL. The context menu shares a link, selected text or the page.
+in the extension options. Reload any already-open YouTube tab. The toolbar button opens the share view
+for the current page in a small window. Typing `ds`, a space and any text in the address bar opens the same view
+with that text. The context menu shares a link, selected text or the page. Nothing is sent or saved until the person confirms.
 YouTube's custom menu button reads the copy field when clicked, including a
 checked **Start at**. If YouTube changes its markup, use the toolbar or context
 menu instead. The extension stores only the station origin.
@@ -39,20 +40,41 @@ menu instead. The extension stores only the station origin.
 - For **public links only**, `/share?url=<encoded URL>` and
   `/share/https://youtu.be/amlOe66kYTw` also work. Paths and queries can appear
   in web server logs. Never put invitations, credentials or private text there.
-- Opening the page only proposes actions. The client checks for Zoom first and
-  keeps unsupported invitations out of Notes and media preview. For other links,
-  `POST /api/v1/share/preview` accepts JSON `{ "url": "…" }`. The `queue` feature
-  in `X-Dayside-Share-Features` requests the source's content ID when available.
-  Legacy GET preview remains available.
-- **Play now** uses `POST /api/v1/share/link` with the selected share target.
-  A single YouTube video passes its timestamp to the screen as `startSeconds`.
-  **Play next** and **Add to queue** use the existing Media session controller
-  with the fleet device ID. They queue the individual video from its beginning.
-- **New note**, **Read later** and **Journal note** open editable Notes drafts.
-  A unique top-level Inbox, Read Later or Journal notebook is selected when
-  available. Otherwise choose a notebook before saving. The browser cannot
-  submit as a phone to the device-bound Journalist intake. To write a journal entry
-  as the signed-in person, use the [capture page](quick-input.md#the-capture-page).
+- Opening the page only proposes. It shows a tab for each place the share can go:
+  **Screen** when something can open the link, then **Note**, **Journal** and **Food**.
+  One tab is already chosen, the person can take another, and the text goes with them.
+  Tapping a screen sends; Enter or **Save** saves.
+- The share page does not know what a link is. It asks
+  `search/link/screenSender.js` which screens can take the link, and hands it to the
+  one tapped. Each kind of link (`mediaLink.js`, `zoomLink.js`) finds itself in the
+  text, lists its screens and does its own sending, with its own permission. To
+  support a new kind, add one there. Media search uses the same sender.
+- A media link is described by `POST /api/v1/share/preview` with JSON `{ "url": "…" }`.
+  The `queue` feature in `X-Dayside-Share-Features` requests the source's content ID
+  when available. Legacy GET preview remains available. **Play now** uses
+  `POST /api/v1/share/link` with the selected share target. A single YouTube video passes
+  its timestamp to the screen as `startSeconds`. **Play next** and **Add to queue** use the
+  existing Media session controller with the fleet device ID. They queue the individual
+  video from its beginning.
+- A Zoom invitation is never previewed, sorted or kept in the recent list. Joining keeps its
+  [own route and grants](../iam/devices.md#zoom-on-a-room-screen); permission to share does
+  not open a meeting.
+- Words with no link are sorted by `POST /api/v1/share/sort` with JSON `{ "text": "…" }`,
+  which answers `{ "destination": "note" | "journal" | "food" | null }`. The start of the text
+  (2,000 characters) goes to the household's typed-decision model, an outside service, before
+  the person confirms. The answer only picks the first tab. With no model, no sign-in, an
+  error or a slow answer, the tab is **Note**. The words are never logged.
+- Each place that keeps words is a module in its own app (`browser/capture.js`), joined in
+  `frontend/src/composition/share.jsx`. It saves as the person signed in to that browser, and
+  the page asks for sign-in at the save when there is none.
+
+  | Tab | Route | Notes |
+  |---|---|---|
+  | Note | `POST /api/v1/notes` | In the top-level **Inbox**, made on first use. Notes has no id for one attempt, so an unconfirmed save says to check Notes first. |
+  | Journal | `POST /api/v1/journalist/text` | Sends the session token. A station with cookie-only (scoped) sign-in has none to send, so the route answers `device_not_allowed` and the page says so. |
+  | Food | `POST /api/v1/health/nutrition/input` | Checks `/api/v1/auth/sessions` first, because this route logs to the default person when the sign-in has ended. |
+
+  Trying a failed Journal or Food save again sends the same id, so it is one entry.
 - For automation, use the existing authenticated commands below or the
   [Zoom API](../iam/devices.md#zoom-on-a-room-screen). The chooser ignores
   caller-provided destinations and actions.

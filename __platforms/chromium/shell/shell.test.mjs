@@ -1,48 +1,29 @@
 import { expect, it, vi } from 'vitest'
-import { commandsOf, defaultCommand, describe as label, parse, runCommand } from './commands.js'
 import { menuItems, menusOf } from './menus.js'
 import { stationContext, stationOrigin } from './station.js'
 import notes from '../../../__app_modules/personal/notes/chromium/capture/index.js'
-import journal from '../../../__app_modules/personal/journalist/chromium/entry/index.js'
-import food from '../../../__app_modules/wellness/nutribot/chromium/food-log/index.js'
 import share, { openShare } from '../../../__app_modules/household/share/chromium/share/index.js'
 import youtube from '../../../__app_modules/household/share/chromium/youtube/youtube-worker.js'
 
-const soon = { commands: [{ code: 'x', label: 'Later', available: false }] }
-const commands = commandsOf([share, journal, food, soon, notes])
 const recorder = () => { const opened = []; return { opened, open: async path => { opened.push(path); return true } } }
 
-it('routes by code and sends anything else to the default', () => {
-  expect(parse('n fix the tap', commands)).toMatchObject({ command: { code: 'n' }, text: 'fix the tap' })
-  expect(parse('J dinner', commands).command.code).toBe('j')
-  expect(parse('nap at two', commands)).toMatchObject({ command: { code: 'n' }, text: 'nap at two' })
-  expect(parse('  ', commands).text).toBe('')
-  expect(parse('hello', commandsOf([share])).command).toBe(null)
+it('sends typed text whole to the share view, in the fragment, and says when it could not', async () => {
+  const opened = []
+  const context = { open: async (path, options) => { opened.push([path, options]); return true } }
+  expect(await share.typed('j a & b #1', context)).toBe(true)
+  expect(opened).toEqual([['/share#text=j+a+%26+b+%231', { panel: true }]])
+  expect(await share.typed('x'.repeat(16385), context)).toBe(false)
+  expect(await share.typed('no station', { open: async () => false })).toBe(false)
+  expect(opened).toHaveLength(1)
 })
 
-it('never defaults to a placeholder, or drops text into one', async () => {
-  expect(defaultCommand(commands, 'x').code).toBe('n')
-  expect(defaultCommand(commands, 'j').code).toBe('j')
-  const parsed = parse('x dinner', commands)
-  expect(label(parsed)).toBe('Later (not available yet): dinner')
-  expect(await runCommand(parsed, recorder())).toBe(false)
-})
-
-it('sends journal and food text to the station page in the fragment', async () => {
+it('opens note drafts for pages, text and quotes', async () => {
   const context = recorder()
-  await runCommand(parse('j a & b #1', commands), context)
-  await runCommand(parse('f two eggs', commands), context)
-  expect(context.opened).toEqual(['/capture#to=journal&text=a+%26+b+%231', '/capture#to=food&text=two+eggs'])
-})
-
-it('opens note drafts for text, pages and quotes', async () => {
-  const context = recorder()
-  await runCommand(parse('n a & b + c', commands), context)
-  await notes.actions[0].run({ title: 'Page', url: 'https://example.org/?a=1' }, context)
+  await notes.menus.find(menu => menu.id === 'page').run({ title: 'Page', url: 'https://example.org/?a=1' }, context)
   const item = { title: 'Page', url: 'https://example.org/', selection: 'one\ntwo' }
   for (const id of ['quote', 'text']) await notes.menus.find(menu => menu.id === id).run(item, context)
   expect(context.opened.map(path => new URL(path, 'https://station.test').searchParams.get('new'))).toEqual([
-    'a & b + c', 'Page\n\nhttps://example.org/?a=1', 'Page\n\n> one\n> two\n\nhttps://example.org/', 'one\ntwo'])
+    'Page\n\nhttps://example.org/?a=1', 'Page\n\n> one\n> two\n\nhttps://example.org/', 'one\ntwo'])
 })
 
 it('shares selection, link or page through the fragment, and only web addresses', async () => {
@@ -63,11 +44,36 @@ it('shows one menu item in each place until the person chooses', () => {
     .toEqual({ 'share/send': ['page', 'link'] })
 })
 
+it('opens the share view for the page when the button is pressed, even with nothing to share', async () => {
+  const opened = []
+  const context = { open: async (path, options) => { opened.push([path, options]) } }
+  await share.button({ title: 'A & b', url: 'https://example.org/' }, context)
+  await share.button({ title: 'New Tab', url: 'chrome://newtab/' }, context)
+  expect(opened).toEqual([['/share#url=https%3A%2F%2Fexample.org%2F&title=A+%26+b', { panel: true }], ['/share', { panel: true }]])
+})
+
+it('opens a panel at the right of the browser window and replaces the last one', async () => {
+  const session = {}
+  const browser = {
+    storage: { local: { get: async () => ({ station: 'https://station.test' }) },
+      session: { get: async () => ({ ...session }), set: async value => Object.assign(session, value) } },
+    windows: { getLastFocused: async () => ({ left: 100, top: 50, width: 1400 }), create: vi.fn(async () => ({ id: 7 })), remove: vi.fn(async () => {}) },
+  }
+  await stationContext(browser).open('/share', { panel: true })
+  expect(browser.windows.create).toHaveBeenCalledWith({ url: 'https://station.test/share', type: 'popup', width: 440, height: 680, left: 1044, top: 122 })
+  expect(browser.windows.remove).not.toHaveBeenCalled()
+  await stationContext(browser).open('/share', { panel: true })
+  expect(browser.windows.remove).toHaveBeenCalledWith(7)
+  browser.windows.create.mockClear().mockRejectedValueOnce(new Error('Invalid value for bounds'))
+  await stationContext(browser).open('/share', { panel: true })
+  expect(browser.windows.create).toHaveBeenLastCalledWith({ url: 'https://station.test/share', type: 'popup', width: 440, height: 680 })
+})
+
 it('opens only station paths, and asks for a station when there is none', async () => {
   let station
   const browser = { storage: { local: { get: async () => ({ station }) } }, tabs: { create: vi.fn() }, runtime: { openOptionsPage: vi.fn() } }
   const context = stationContext(browser)
-  expect(await runCommand(parse('n x', commands), context)).toBe(false)
+  expect(await context.open('/notes')).toBe(false)
   expect(browser.runtime.openOptionsPage).toHaveBeenCalledOnce()
   station = 'https://station.test'
   expect(await context.open('/notes')).toBe(true)

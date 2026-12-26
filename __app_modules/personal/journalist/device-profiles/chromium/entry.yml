@@ -1,4 +1,0 @@
-schema: 1
-id: entry
-module: entry
-constraints: { target: extension }

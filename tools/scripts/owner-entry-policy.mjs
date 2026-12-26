@@ -46,7 +46,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/device-dispatch/shared/zoomInvite.mjs': null,
   '__capabilities/playback/browser/timeline.mjs': null,
   '__app_modules/media/media/browser/share/SharePage.jsx': null,
-  '__capabilities/quick-input/browser/CapturePage.jsx': null,
+  '__app_modules/personal/notes/browser/capture.js': null,
   '__app_modules/personal/journalist/browser/capture.js': null,
   '__app_modules/wellness/nutribot/browser/capture.js': null,
   '__app_modules/media/media/browser/playback.mjs': null,

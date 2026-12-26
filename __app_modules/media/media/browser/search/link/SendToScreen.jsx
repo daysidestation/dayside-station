@@ -1,0 +1,55 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Button, Group, SegmentedControl, Stack, Text, Title } from '@mantine/core';
+import { IconDeviceTv } from '@tabler/icons-react';
+
+/** One tap on a screen sends the link there. What sending means belongs to the offer (screenSender.js). */
+export function SendToScreen({ url, sender: { state, offer }, title, onSent }) {
+  const [action, setAction] = useState('play');
+  const [status, setStatus] = useState('');
+  const [sending, setSending] = useState(null);
+  const [final, setFinal] = useState(false);
+  const running = useRef(null);
+  useEffect(() => () => { running.current?.abort('left'); running.current = null; }, []);
+
+  async function send(screen) {
+    if (running.current) return;
+    const ctrl = running.current = new AbortController();
+    const say = message => { if (running.current === ctrl) setStatus(message); };
+    setSending(screen);
+    try {
+      const result = await screen.send({ action, onStatus: say, signal: ctrl.signal });
+      say(result.message);
+      if (result.ok && offer.remember)
+        onSent?.({ url, title: offer.title || '', thumbnail: offer.thumbnail || '', screen: screen.name, action });
+      if (running.current === ctrl) setFinal(Boolean(result.final));
+    } catch {
+      say(`Couldn’t confirm delivery. Check ${screen.name} before trying again.`);
+    } finally {
+      if (running.current === ctrl) { running.current = null; setSending(null); }
+    }
+  }
+
+  const { hostname, pathname } = new URL(url);
+  if (state === 'checking') return <Text role="status">Checking link and screens…</Text>;
+  if (state !== 'ready') return <Text role="alert">Couldn’t check this link for playback.</Text>;
+  const hint = offer.hint?.(action);
+  return <Stack>
+    <Group wrap="nowrap">
+      {offer.thumbnail && <img className="share-page__cover" src={offer.thumbnail} referrerPolicy="no-referrer" alt="" />}
+      <div style={{ minWidth: 0 }}>
+        <Title order={2} size="h3">{offer.title || title || hostname}</Title>
+        {(offer.subtitle || !offer.title) && <Text c="dimmed" size="sm">{offer.subtitle || pathname}</Text>}
+      </div>
+    </Group>
+    {offer.screens.length > 0 && <>
+      {offer.actions?.length > 1 && <SegmentedControl fullWidth aria-label="What to do" value={action} onChange={setAction} data={offer.actions} />}
+      <Group gap="xs" className="share-page__screens">
+        {offer.screens.map(screen => <Button key={screen.id} variant="light" size="md" disabled={Boolean(sending) || final}
+          leftSection={<IconDeviceTv size={18} />} onClick={() => send(screen)}>{screen.label}</Button>)}
+      </Group>
+    </>}
+    {(status || !offer.screens.length) && <Text role="status">{status || offer.none}</Text>}
+    {sending?.cancellable && <Group><Button variant="subtle" onClick={() => running.current?.abort('cancel')}>Cancel</Button></Group>}
+    {hint && <Text size="xs" c="dimmed">{hint}</Text>}
+  </Stack>;
+}

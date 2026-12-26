@@ -58,6 +58,19 @@ operations:
     responses: {"200":{"description":"What the link is. Nothing is fetched to play or started.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/SharePreview"},"examples":{"video":{"value":{"kind":"video","provider":"example","title":"Garden tour","channel":"Example","thumbnail":null,"durationSec":90}},"text":{"value":{"kind":"text","castable":false,"title":null,"destination":null,"destinations":[]}}}}}},"400":{"description":"Not a link","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"bad url"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"404":{"description":"Nothing takes this link","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"no_handler"}}}}}},"415":{"description":"JSON required","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"unsupported_media_type"}}}}}}}
 - surfaceId: http.share
   channel: http
+  operation: "POST /api/v1/share/sort"
+  variant: ""
+  operationId: share.sort.post
+  action: share.write
+  access: protected
+  registeredDispatch: {"owner":"share","kind":"command","effectTarget":"share.write"}
+  http:
+    description: "Suggest where typed words belong: a note, a journal entry or the food log. Nothing is saved. The words go to the configured decision model."
+    security: [{"session":[]},{"sessionCookie":[]},{"device":[]}]
+    requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"text":{"type":"string","maxLength":16384}},"required":["text"]},"examples":{"sample":{"value":{"text":"Two eggs and toast"}}}}}}
+    responses: {"200":{"description":"The suggested destination, or null when there is none","content":{"application/json":{"schema":{"type":"object","properties":{"destination":{"enum":["note","journal","food",null]}},"required":["destination"]},"examples":{"sample":{"value":{"destination":"food"}}}}}},"400":{"description":"No text, or too much","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"bad text"}}}}}},"401":{"description":"Current authenticated caller required"},"403":{"description":"Current household grant refused"},"415":{"description":"JSON only","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"unsupported_media_type"}}}}}}}
+- surfaceId: http.share
+  channel: http
   operation: "GET /api/v1/share/targets"
   variant: ""
   operationId: share.targets.get

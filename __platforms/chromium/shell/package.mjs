@@ -2,24 +2,24 @@ import { dirname, join } from 'node:path/posix'
 import { featureList } from './worker.js'
 
 const home = '__platforms/chromium/shell/'
-const shellFiles = ['commands.js', 'menus.js', 'options.html', 'options.js', 'popup.html', 'popup.js', 'shell-worker.js', 'shell.css', 'station.js']
+const shellFiles = ['menus.js', 'options.html', 'options.js', 'shell-worker.js', 'shell.css', 'station.js', 'unsent.html', 'unsent.js']
 // Written by __docs/assets/branding/construction/export_icons.py.
 const icons = Object.fromEntries([16, 32, 48, 128].map(size => [size, `icon-${size}.png`]))
-// The brand font the web app serves. A page here cannot count on it being installed.
-const font = 'frontend/public/fonts/ui/roboto-condensed-normal-latin.woff2'
-const reserved = new Set([...shellFiles, ...Object.values(icons), 'roboto-condensed.woff2', 'features.js', 'manifest.json'])
+// The brand fonts, copied from frontend/public/fonts/ui. They may not be installed on the computer.
+const assets = [...Object.values(icons), 'gabarito.woff2', 'roboto-condensed.woff2']
+const reserved = new Set([...shellFiles, ...assets, 'features.js', 'manifest.json'])
 
 // The shell owns the extension's identity and every surface. A feature may add
 // only access and page scripts, so any selection composes.
 const shell = () => ({
   manifest_version: 3,
   name: 'Dayside Dispatch',
-  version: '2.0.0',
+  version: '0.0.2',
   description: 'Capture and send to your Dayside Station from any page.',
   permissions: ['activeTab', 'contextMenus', 'storage'],
   incognito: 'not_allowed',
   icons,
-  action: { default_icon: icons, default_title: 'Dayside Dispatch', default_popup: 'popup.html' },
+  action: { default_icon: icons, default_title: 'Dayside Dispatch' },
   omnibox: { keyword: 'ds' },
   // The build bundles this file, so it needs no module loading.
   background: { service_worker: 'shell-worker.js' },
@@ -31,8 +31,7 @@ export function chromiumPackage(registration, read) {
   if (registration.schema !== 1 || registration.target.platform !== 'chromium')
     throw new Error('Invalid Chromium registration')
   const manifest = shell()
-  const result = new Map([...shellFiles, ...Object.values(icons)].map(path => [path, read(home + path)]))
-  result.set('roboto-condensed.woff2', read(font))
+  const result = new Map([...shellFiles, ...assets].map(path => [path, read(home + path)]))
   const features = []
   const entries = new Map()
   for (const { entry } of registration.modules) {

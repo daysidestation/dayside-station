@@ -135,7 +135,8 @@ export const MEDIA_PACK = {
       Radio: { styles: { body: { alignItems: 'center' }, label: { minHeight: rem(44), display: 'flex', alignItems: 'center' } } },
       Switch: { styles: { body: { alignItems: 'center' }, label: { minHeight: rem(44), display: 'flex', alignItems: 'center' } } },
       Input: {
-        styles: { input: { minHeight: rem(44) } },
+        // A text area takes its height from its rows, and an autosizing one refuses a minimum.
+        styles: (_theme, props) => (props.multiline ? {} : { input: { minHeight: rem(44) } }),
       },
       Badge: {
         defaultProps: { radius: 'sm', variant: 'light' },

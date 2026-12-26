@@ -1,24 +1,39 @@
+/* Colours and type: __docs/assets/branding. Ink and Paper are the only grounds the mark may sit on. */
+@font-face { font-family: Gabarito; font-weight: 400 900; src: url(gabarito.woff2) format("woff2") }
 @font-face { font-family: "Roboto Condensed"; font-weight: 100 900; src: url(roboto-condensed.woff2) format("woff2") }
-:root { color-scheme: dark; background: #141519; color: #f4f4f6 }
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#faf8f3, #1d1f1c); --text: light-dark(#1d1f1c, #faf8f3);
+  --support: light-dark(#5b5d57, #b4b4ab); --line: light-dark(#dedace, #383b36);
+  --field: light-dark(#fff, #262925); --edge: light-dark(#85877f, #7d8078);
+  --code: light-dark(#1e6b3a, #ffae1a); --tick: light-dark(#1e6b3a, #ffae1a);
+  background: var(--ground);
+}
 /* On body, not :root: Chromium gives body its own font and size on extension pages. */
-body { font: 16px "Roboto Condensed", system-ui }
-body.page { max-width: 34rem; margin: 8vh auto; padding: 1rem }
-body.popup { width: 20rem; margin: 0; padding: 1rem }
-h1 { display: flex; align-items: center; gap: .5em; font-size: 1.5rem; margin: 0 0 1rem } .popup h1 { font-size: 1.1rem; margin-bottom: .7rem }
-h1 img { width: 1.5em; height: 1.5em }
-h2 { font-size: 1.2rem; margin: 2.2rem 0 .3rem } h3 { font-size: 1.05rem; margin: 0 }
-p { line-height: 1.5; color: #c2c4cd; margin: .3rem 0 }
-input, select, button { font: inherit; border-radius: .6rem; padding: .7rem .9rem; box-sizing: border-box }
-input, select { width: 100%; margin: .4rem 0; background: #1f2026; color: inherit; border: 1px solid #878794 }
-fieldset { border: 0; border-top: 1px solid #33353f; margin: 1rem 0 0; padding: .9rem 0 0 }
-legend { float: left; padding: 0; width: 100%; font-weight: 600; margin-bottom: .3rem } legend + * { clear: both }
-fieldset label { display: flex; align-items: center; gap: .6rem; padding: .45rem 0; cursor: pointer }
-input[type=checkbox] { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #e5ab3a }
-button { background: #e5ab3a; color: #181818; font-weight: 600; border: 0; cursor: pointer }
-button:disabled { background: #2a2c35; color: #a4a7b3; cursor: default }
-.popup button { display: block; width: 100%; text-align: left; margin-top: .4rem; background: #1f2026; color: #f4f4f6 }
-.popup button:hover { background: #2a2c35 }
-ul { list-style: none; padding: 0; margin: 1rem 0 }
-li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: .9rem 0; border-top: 1px solid #33353f }
-li button { flex: none }
-kbd { font: inherit; font-weight: 600; color: #e5ab3a }
+body { font: 1.0625rem/1.5 "Roboto Condensed", system-ui; color: var(--support) }
+body.page { max-width: 38rem; margin: 0 auto; padding: 2.5rem 1.25rem }
+h1, h2 { font-family: Gabarito, system-ui; color: var(--text); line-height: 1.2 }
+h1 { display: flex; align-items: center; gap: .75rem; font-size: 1.75rem; font-weight: 800; margin: 0 0 1.75rem }
+h1 img { width: 3rem; height: 3rem }
+h2 { font-size: 1.25rem; font-weight: 600; margin: 0 }
+p { margin: .15rem 0 }
+[role=status]:empty, [role=alert]:empty { display: none }
+section { margin-top: 2.25rem }
+.row { display: grid; grid-template-columns: 10.5rem 1fr; padding: .5rem 0; border-top: 1px solid var(--line) }
+form.row { border: 0; padding: 0 }
+section > p + .row { margin-top: .75rem }
+.row > :first-child { line-height: 2.75rem }
+.line { display: flex; flex-wrap: wrap; gap: .75rem }
+input, select, button { font: inherit; box-sizing: border-box; min-height: 2.75rem; border-radius: .375rem }
+input:not([type=checkbox]), select { background: var(--field); color: var(--text); border: 1px solid var(--edge); padding: 0 .75rem }
+input:not([type=checkbox]) { width: 18rem; max-width: 100% }
+button { background: #ffae1a; color: #1d1f1c; font-weight: 600; border: 0; padding: 0 1rem; cursor: pointer }
+:focus-visible { outline: 2px solid var(--code); outline-offset: 2px }
+.option { display: flex; align-items: center; gap: .65rem; min-height: 2.75rem; cursor: pointer }
+.option:has(:checked) { color: var(--text) }
+input[type=checkbox] { width: 1.2rem; height: 1.2rem; min-height: 0; margin: 0; accent-color: var(--tick) }
+kbd { font: inherit; font-weight: 600; color: var(--code) }
+details { margin-top: 2.25rem; border-top: 1px solid var(--line) }
+summary { line-height: 2.75rem; cursor: pointer }
+dt { color: var(--text); margin-top: .5rem } dd { margin: 0 }
+@media (max-width: 32rem) { .row { grid-template-columns: 1fr } }

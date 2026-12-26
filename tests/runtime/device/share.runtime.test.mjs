@@ -1,5 +1,5 @@
 import { createServer } from 'node:https'
-import { test, expect, chromium } from '@playwright/test'
+import { test, expect as assert, chromium } from '@playwright/test'
 import { build as bundle } from 'esbuild'
 import { execFileSync } from 'node:child_process'
 import { resolve as absolute } from 'node:path'
@@ -11,7 +11,10 @@ import { resolve } from '../../../tools/device/resolve.mjs'
 
 const video = 'https://youtu.be/amlOe66kYTw?t=62&x=a%2Bb#part'
 
+// Each step opens a real extension tab, which can pass 5 s on a busy machine.
+const expect = assert.configure({ timeout: 15000 })
 let server, origin
+const note = page => page.getByRole('textbox', { name: 'Note', exact: true })
 test.use({ ignoreHTTPSErrors: true })
 
 
@@ -19,13 +22,13 @@ test.beforeAll(async () => {
   // Mount the production share surface and fragment reader in isolation.
   const result = await bundle({
     stdin: { resolveDir: absolute('frontend'), loader: 'jsx', contents: `
-      import { takeCaptureEntry, takeShareEntry } from './src/shareEntry.js'
-      window.captured = takeCaptureEntry()
+      import { takeShareEntry } from './src/shareEntry.js'
       import React from 'react'
       import { createRoot } from 'react-dom/client'
       import { BrowserRouter } from 'react-router-dom'
-      import SharePage from '../__app_modules/media/media/browser/share/SharePage.jsx'
-      if (location.pathname.startsWith('/share')) createRoot(document.getElementById('app')).render(<BrowserRouter><SharePage takeEntry={takeShareEntry}/></BrowserRouter>)
+      import Share from './src/composition/share.jsx'
+      localStorage.setItem('auth_token', 'synthetic')
+      if (location.pathname.startsWith('/share')) createRoot(document.getElementById('app')).render(<BrowserRouter><Share takeEntry={takeShareEntry} /></BrowserRouter>)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
       'react-dom': absolute('frontend/node_modules/react-dom'), '@mantine': absolute('frontend/node_modules/@mantine') },
@@ -43,6 +46,15 @@ test.beforeAll(async () => {
     if (req.url === '/app.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' })
       return res.end(script)
+    }
+    // Asked as soon as a page opens, which can be before Playwright intercepts it.
+    if (req.url === '/api/v1/share/sort') {
+      let body = ''
+      req.on('data', part => { body += part })
+      return req.on('end', () => {
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ destination: body.includes('eggs') ? 'food' : 'note' }))
+      })
     }
     res.writeHead(200, { 'Content-Type': 'text/html' })
     res.end('<div id="app"></div><script src="/app.js"></script>')
@@ -66,8 +78,10 @@ async function station(context) {
     if (hostname !== '127.0.0.1') return route.abort()
     if (pathname === '/share' || pathname === '/app.js') return route.continue()
     if (pathname === '/api/v1/device/config') return route.fulfill({ json: { devices: { tv: { name: 'Library', fleet: true } } } })
+    if (pathname === '/api/v1/share/preview' && request.postData()?.includes('example.org')) return route.fulfill({ status: 404, json: { error: 'no_handler' } })
     if (pathname === '/api/v1/share/preview') return route.fulfill({ json: { kind: 'video', title: 'Overture', contentId: 'youtube:amlOe66kYTw' } })
     if (pathname === '/api/v1/share/targets') return route.fulfill({ json: { targets: [{ id: 'reading', device: 'tv' }] } })
+    if (pathname === '/api/v1/share/sort') return route.continue()
     if (pathname === '/api/v1/share/link') sent.push(request.postDataJSON())
     return route.fulfill({ json: { ok: true } })
   })
@@ -79,7 +93,7 @@ test('standalone /share accepts manual text without an extension', async ({ page
   await page.goto(origin + '/share')
   await page.getByLabel('Link or text').fill('Manual entry')
   await page.getByText('Continue').click()
-  await expect(page.getByText('Journal note')).toBeVisible()
+  await expect(note(page)).toHaveValue('Manual entry')
 })
 
 for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', async ({}, info) => {
@@ -97,7 +111,7 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
     const sent = await station(context)
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
     const options = () => context.pages().find(page => page.url().endsWith('/options.html'))
-    await expect.poll(() => Boolean(options()), { timeout: 15000 }).toBe(true)
+    await expect.poll(() => Boolean(options())).toBe(true)
     const form = options()
     await form.waitForLoadState()
     const address = form.getByLabel('Station address')
@@ -111,16 +125,25 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
     await worker.evaluate(() => chrome.contextMenus.onClicked.dispatch({
       menuItemId: 'share/send', selectionText: 'Selected + café', pageUrl: 'https://example.org'
     }))
-    await expect((await opened).getByText('Selected + café')).toBeVisible()
+    await expect(note(await opened)).toHaveValue('Selected + café')
     const routed = context.waitForEvent('page')
     await worker.evaluate(url => chrome.contextMenus.onClicked.dispatch({ menuItemId: 'share/send', linkUrl: url, pageUrl: 'https://example.org' }), video)
     const page = await routed
     const library = page.getByRole('button', { name: 'Library', exact: true })
-    await expect(library).toBeVisible({ timeout: 8000 })
+    await expect(library).toBeVisible()
     expect(sent).toEqual([])
     await library.click()
     await expect(page.getByText('Sent to Library')).toBeVisible()
     expect(sent).toEqual([{ url: video, target: 'reading' }])
+    // The toolbar button: media offers screens, any other page is a note.
+    const press = async tab => {
+      const panel = context.waitForEvent('page')
+      await worker.evaluate(value => chrome.action.onClicked.dispatch(value), tab)
+      return panel
+    }
+    await expect((await press({ title: 'Overture', url: video })).getByRole('button', { name: 'Library', exact: true })).toBeVisible()
+    await expect(note(await press({ title: 'A story', url: 'https://example.org/story' }))).toHaveValue('A story\nhttps://example.org/story')
+    expect(sent).toHaveLength(1)
     for (const host of ['www', 'music']) {
       const site = await context.newPage()
       await site.goto('https://' + host + '.youtube.com/watch')
@@ -139,7 +162,7 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
 
 test('one extension carries every feature, and the build decides which', async ({}, info) => {
   const m = resolve({ id: 'browser', platform: 'chromium', variant: 'extension', buildable: true,
-    profiles: ['share/youtube', 'notes/capture', 'journalist/entry', 'nutribot/food-log', 'computer-activity/browser'],
+    profiles: ['share/youtube', 'notes/capture', 'computer-activity/browser'],
     include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), [])
   const artifact = await build(m, registry.get('chromium').adapter, info.outputPath('out'))
   const folder = info.outputPath('unpacked')
@@ -153,30 +176,29 @@ test('one extension carries every feature, and the build decides which', async (
     context.on('weberror', e => errors.push(e.error().message))
     const page = await context.newPage()
     await page.goto(new URL('options.html', worker.url()).href)
-    await expect(page.locator('#commands li')).toHaveText(['ds jJournal entry', 'ds nNew note', 'ds fFood log'])
-    await expect(page.getByText('Not available yet', { exact: true })).toHaveCount(3)
+    await expect(page.getByRole('heading', { name: 'Address bar' })).toBeVisible()
+    await expect(page.getByText('Activity log: nothing is collected yet')).toBeVisible()
     await page.getByLabel('Station address').fill(origin)
     await page.getByText('Save station').click()
     await expect(page.getByRole('status')).toHaveText('Saved.')
     await page.screenshot({ path: info.outputPath('settings.png'), fullPage: true })
     const type = text => worker.evaluate(value => chrome.omnibox.onInputEntered.dispatch(value, 'currentTab'), text)
     let opened = context.waitForEvent('page')
-    await type('n Fix the sprinkler')
-    await expect.poll(async () => (await opened).url()).toBe(origin + '/notes?new=Fix+the+sprinkler')
-    opened = context.waitForEvent('page')
-    await type('j Great dinner')
-    const capture = await opened
-    await expect.poll(() => capture.evaluate(() => [window.captured, location.href]))
-      .toEqual([origin + '/capture#to=journal&text=Great+dinner', origin + '/capture'])
+    await type('Two eggs and toast')
+    const typed = await opened
+    await expect(typed.getByRole('tab', { name: 'Food' })).toHaveAttribute('aria-selected', 'true')
+    await expect(typed.getByLabel('Food log')).toHaveValue('Two eggs and toast')
+    await typed.getByRole('tab', { name: 'Journal' }).click()
+    await expect(typed.getByLabel('Journal entry')).toHaveValue('Two eggs and toast')
+    await typed.screenshot({ path: info.outputPath('typed.png') })
     // With nowhere to send it, what was typed stays on screen.
     await worker.evaluate(() => chrome.storage.local.remove('station'))
-    opened = context.waitForEvent('page', page => page.url().includes('popup.html'))
+    opened = context.waitForEvent('page', page => page.url().includes('unsent.html'))
     await type('j Kept')
     const kept = await opened
-    await expect(kept.getByLabel('Capture')).toHaveValue('j Kept')
-    await expect(kept.getByRole('status')).toHaveText('Journal entry: Kept')
+    await expect(kept.getByLabel('Text to send')).toHaveValue('j Kept')
     await kept.setViewportSize({ width: 340, height: 330 })
-    await kept.screenshot({ path: info.outputPath('popup.png') })
+    await kept.screenshot({ path: info.outputPath('unsent.png') })
     expect(await worker.evaluate(() => chrome.permissions.getAll())).toEqual({ origins: ['https://music.youtube.com/*', 'https://www.youtube.com/*'],
       permissions: ['activeTab', 'contextMenus', 'storage'] })
     expect(errors).toEqual([])

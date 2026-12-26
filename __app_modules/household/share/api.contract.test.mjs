@@ -38,12 +38,13 @@ async function share() {
   const router = new ShareRouter({ handlers: [handler], gateway, logger });
   const endpoints = createShareQuickInputs({ router, policy, timezone: () => 'UTC', logger, deviceConfig: key => key === 'phone' ? { quick_input: { share: ['sample-user'] } } : null,
     ledgerStore: { read: user => structuredClone(ledgers.get(user) ?? null), write: (user, data) => { ledgers.set(user, structuredClone(data)); return true; } } });
+  const sorter = { sort: vi.fn(async () => 'food') };
   let app;
-  const fixture = await routerFixture({ owner: '__app_modules/household/share', count: 24, json: false, owned: () => true, mount: mounted => {
+  const fixture = await routerFixture({ owner: '__app_modules/household/share', count: 25, json: false, owned: () => true, mount: mounted => {
     app = mounted;
-    app.use(root, createShareRouter({ endpoints, policy, router, logger }));
+    app.use(root, createShareRouter({ endpoints, policy, router, sorter, logger }));
   } });
-  const ports = Object.values(handler).filter(port => port.mock).concat(notes.deliver);
+  const ports = Object.values(handler).filter(port => port.mock).concat(notes.deliver, sorter.sort);
   const withOptions = account => ({ ...fixture.as(account), options: path => account ? request(app).options(path).set('X-Fixture-Account', account) : request(app).options(path) });
   return { ...fixture, as: withOptions, handler, notes, ledgers, app, reached: () => ports.reduce((sum, port) => sum + port.mock.calls.length, 0) };
 }
@@ -103,6 +104,7 @@ it('takes and shows shares only for a caller holding the matching household gran
     { op: `GET ${root}/preview`, url: root + '/preview?url=' + encodeURIComponent(link) },
     { op: `POST ${root}/preview`, body: { url: link } },
     { op: `GET ${root}/targets` },
+    { op: `POST ${root}/sort`, body: { text: 'Two eggs' } },
     { op: `POST ${root}/link`, body: { url: link, target: 'den-tv' } },
     text('/text'),
     { op: `OPTIONS ${root}/text`, status: 403 },
@@ -128,6 +130,7 @@ it('answers refused and unusable shares as declared', async () => {
   const plain = { 'Content-Type': 'text/plain' };
   for (const call of [
     post('/preview', {}, 400), post('/preview', { text: '1' }, 200), { ...post('/preview', 'x', 415), set: plain },
+    post('/sort', {}, 400), post('/sort', { text: 'x'.repeat(16385) }, 400), { ...post('/sort', 'x', 415), set: plain },
     post('/link', { url: link, target: 'constructor' }, 400), { ...post('/link', 'x', 415), set: plain }, post('/link', { url: 'https://elsewhere.example/a', target: 'den-tv' }, 422),
     retry('unknown', 400), retry('s00000000000b', 404), retry('s0000000000e1', 404), retry('s0000000000e2', 429), retry('s0000000000e3', 409), retry('s0000000000e5', 400), { ...retry(job, 415, 'x'), set: plain },
     ...['', '/thumbnail', '/media'].flatMap(part => [['unknown', 400], ['s00000000000b', 404]].map(([id, status]) => ({ op: `GET ${root}/jobs/:id${part}`, url: `${root}/jobs/${id}${part}`, status }))),
