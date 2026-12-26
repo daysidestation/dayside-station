@@ -261,7 +261,8 @@ export function entity(kind, id) {
     const row = permission(id);
     if (!row) return null;
     const needing = operations.filter(entry => entry.action === id);
-    return { ...row, operations: needing, roles: roles.flatMap(role => roleHolds(role, id) ? [{ id: role.id, how: roleHolds(role, id) }] : []),
+    return { ...row, operations: needing, roles: roles.flatMap(role => { const how = roleHolds(role, id); const [held] = role.builtIn && how && how !== 'direct' ? heldPatterns(role) : [];
+      return how ? [{ id: role.id, how, ...(held ? { pattern: held.label } : {}) }] : []; }),
       holders: { people: peopleHolding(id), screens: unique(needing.flatMap(screensCalling)), services: unique(needing.flatMap(servicesCalling)) } };
   }
   if (kind === 'roles') {
