@@ -6,7 +6,6 @@ import { browserPreference } from '@/lib/browserPreference.js';
 import { useAppMainRef } from '@/lib/ui';
 import { sumCounted } from "../../portable/contracts/nutrition/countedRows.mjs";
 import { MacroBadges } from "./MacroBadges.jsx";
-import { ExerciseSection } from "./ExerciseSection.jsx";
 import { BUCKETS, UNGROUPED, EARLY_COLUMN, LATE_COLUMN, bucketLabel, localTodayISO } from "./mealBuckets.js";
 import { EntryRow } from "./EntryRow.jsx";
 import { groupRows, sortEntriesByCalories, calorieShares, dayCalorieScale } from "./groupRows.js";
@@ -93,7 +92,7 @@ function Section({
   const mealRows = entries.map(({ row, children }) => (children.length ? { ...row, children } : row));
   const mealDrag = useDraggableMeal(selecting ? null : bucket, mealRows);
   useFlipMoves(sectionRef, entries.map(({ row }) => row.uuid ?? row.id).join('|'));
-  // One scale for the whole day (LogTable's kcalScale): bars compare across rows, meals and ingredients.
+  // One scale for all meals (LogTable's kcalScale): bars compare across rows, meals and ingredients.
   const entryShares = calorieShares(entries.map(({ row, children, rollup }) => (children.length ? rollup.calories : row.calories)), kcalScale);
   // The section frame (heading + kcal + add row) is PERMANENT structure —
   // it never depends on whether data has arrived yet. Mark the subtotal
@@ -282,7 +281,7 @@ function DaySelectionBar({ barRef, byBucket, date, selection, moving, setMoving,
 }
 
 export function LogTable({
-  byBucket, date, active = true, sessions = [], exerciseAvailable = false, onRowTap, onConfirm, onRequestDelete,
+  byBucket, date, active = true, onRowTap, onConfirm, onRequestDelete,
   bucketHeaderAction, coldLoading = false, capturePendingBucket = null, capturePendingBuckets = [],
   measuredByUuid = null, onVoiceCapture, onTextCapture, onMealChanged, captureTasks = [], clarifications, onClearClarification,
   renderAddRow = null, addedIds = null, onMoveEntry = null, onMoveMeal = null, onMoveToDay = null,
@@ -461,11 +460,6 @@ export function LogTable({
       </div>
     );
   };
-  // Gated on `exerciseAvailable` (budget data has arrived), NOT on
-  // `sessions.length` — a zero-session day is a real, stable answer
-  // ("no workout yet today"), not an absence of data. Gating on length
-  // alone made the header pop in and out as sessions changed.
-  const showExercise = exerciseAvailable || sessions.length > 0;
   // The bar sits beside the grid, not in it: a sticky grid item can travel only
   // within its own grid row, which here is exactly as tall as the bar.
   const log = <div className="health-log-frame" ref={frameRef}>
@@ -483,14 +477,9 @@ export function LogTable({
             measuredByUuid={measuredByUuid} kcalScale={kcalScale} />
         </div>
       ) : null}
-      {showExercise ? (
-        <div className="health-log__wide">
-          <ExerciseSection date={date} sessions={sessions} active={active} />
-        </div>
-      ) : null}
     </div>
   </div>;
-  // One preview card for the whole day, at the cursor (RowPreview.jsx).
+  // One preview card for all meals, at the cursor (RowPreview.jsx).
   const withPreview = <RowPreviewProvider>{log}</RowPreviewProvider>;
   return onMoveEntry || onMoveMeal || onMoveToDay
     ? <MealDragProvider onMove={onMoveEntry} onMoveMeal={onMoveMeal} onMoveToDay={onMoveToDay}>

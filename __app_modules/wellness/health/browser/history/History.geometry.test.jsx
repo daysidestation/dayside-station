@@ -16,6 +16,15 @@ it.each([320, 390, 768, 1024, 1280, 1440])('keeps the populated diary editable a
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await page.locator('main, .health-today').evaluateAll(nodes =>
       nodes.every(e => e.scrollWidth <= e.clientWidth))).toBe(true);
+    const budget = await page.locator('.health-equation').boundingBox();
+    const workouts = await page.locator('.health-workouts').boundingBox();
+    expect(await page.locator('.health-exercise-trend__bars span').count()).toBe(30);
+    if (width >= 960) {
+      expect(Math.abs(budget.width - 2 * workouts.width)).toBeLessThan(1);
+      expect(workouts.y).toBe(budget.y);
+    } else {
+      expect(workouts.y).toBeGreaterThanOrEqual(budget.y + budget.height - 1);
+    }
     const week = page.locator('.health-weekstrip__days');
     expect(await week.locator('button').count()).toBe(7);
     expect(await week.evaluate(e => e.scrollWidth <= e.clientWidth && e.clientWidth <= 576)).toBe(true);
@@ -66,7 +75,7 @@ async function buildHealthFixture() {
   const css = output.find(file => file.fileName.endsWith('.css')).fileName;
   const today = '2026-12-26';
   const budget = { date: today, budget: 1600, range: { floor: 1200, top: 1600 }, maintenance: 2000,
-    food: 1450, exercise: 300, sessions: [], complete: true, loggingStatus: 'logged', zone: 'in-range' };
+    food: 1450, exercise: 300, exerciseMinutes: 35, sessions: [{ title: "Morning run", minutes: 35, calories: 300 }], complete: true, loggingStatus: 'logged', zone: 'in-range' };
   const items = Array.from({ length: 8 }, (_, i) => ({
     uuid: String(i + 1), date: today, kind: 'item', amount: 1, unit: 'serving', status: 'accepted',
     mealTime: ['morning', 'afternoon', 'evening', 'night'][Math.floor(i / 2)],

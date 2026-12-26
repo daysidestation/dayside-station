@@ -25,6 +25,8 @@ The study used synthetic records, a simplified ruler and simulated capture. Fire
 
 `GET /api/v1/health/budget/range?view=timeline` uses the same personal identity and `nutrition.history` permission as a budget range. The server chooses the inclusive local date `through`. Supplying `from`, `to` or `through` with this view returns 400. Missing goals return 409. Ordinary ranges still require both bounds and allow up to 62 days.
 
+Today shows 30 days of exercise ending on the selected date. Ordinary range rows include `exerciseMinutes` from the same merged workout ledger as the calorie credit. A zero marks a rest day. A missing or null duration leaves a gap and is excluded from active days and total time. The selected day uses the current diary sessions so new workouts appear immediately. The timeline payload stays unchanged.
+
 The private response contains `through` and ascending `days`. Each recorded day contains `date`, `food`, `exercise`, `maintenance`, `range`, `complete`, `declared`, `fastedMeals`, `loggingStatus`, `goalBasis` and `stale`. Estimates use current goals. A missing usable weight yields only `date` and `error: "NO_WEIGHT_DATA"`. A confirmed fast can have zero food. Missing calendar dates have no entry.
 
 Food includes active and archived entries. The first dated food, closure or weight bounds the workout lookup. Weight-only dates stay in the independently authorized `/api/v1/health/weight` response. The browser aligns both histories by date.
@@ -56,6 +58,7 @@ The Health pack in `frontend/src/lib/theme/packs.mjs` owns the palette. The shar
 | --- | --- | --- |
 | Keep Today and Progress aligned | One centered 1360px column and a stable scrollbar gutter | Check both edges at 390 and 1680px with classic scrollbars |
 | Separate numbers, labels and context | High emphasis for results, medium for labels, low for metadata. Soft separators differ from input edges. | Check both themes and the contrast between text roles |
+| Pair calories with exercise | At 960px and above, divide the summary 2∶1 between the existing ruler and exercise. Below 960px stack them. Below 768px keep whole-day entry ahead of exercise. | Check the split, rest days and the 390px tab bar clearance |
 | Preserve the weight chart | Use the shared Highcharts weight options for 12 weeks through the selected date. Show adjusted average as an area, measured weights as diamonds, and weight less recorded water as a hairline. | Test units, calendar ticks, missing measurements and missing water independently. Inspect the rendered chart alongside Weight.jsx |
 | Lead with daily balance | A signed kcal/day value, coverage and net, followed by aligned Food, Exercise and Weight rows. Keep status counts in the disclosure. | Check a day, a partially logged week and a surplus |
 | Make comparison local | Compare opens the previous equal-length period in one step. A and B share metric rows and a difference column. | Check previous, last year, custom ranges and missing values |

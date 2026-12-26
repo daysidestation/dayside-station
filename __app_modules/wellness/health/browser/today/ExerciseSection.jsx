@@ -5,6 +5,8 @@ import { ContentDisplayUrl } from "../../../../../frontend/src/lib/api.mjs";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { sumCounted } from "../../portable/contracts/nutrition/countedRows.mjs";
+import { exerciseMinutes } from '../../portable/contracts/health/exerciseMinutes.mjs';
+import { addCalendarDays } from '../../../../../frontend/src/lib/calendarDay.js';
 import { isCoarsePointer, useRowPreview } from "./RowPreview.jsx";
 
 const logger = createAppLogger('health').child('exercise');
@@ -82,7 +84,42 @@ function ExerciseRow({ workout, linked }) {
   </Row>;
 }
 
-export function ExerciseSection({ date, sessions, active = true }) {
+const shortDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+function ExerciseTrend({ date, recent, minutes }) {
+  const days = Array.from({ length: 30 }, (_, i) => {
+    const iso = addCalendarDays(date, i - 29);
+    // A fresh day can arrive ahead of the cached month.
+    const value = i === 29 ? minutes : recent.byDate.get(iso)?.exerciseMinutes;
+    return { iso, value };
+  });
+  const known = days.filter(day => day.value != null);
+  const active = known.filter(day => day.value > 0);
+  const peak = Math.max(1, ...active.map(day => day.value));
+  const total = active.reduce((sum, day) => sum + day.value, 0);
+  const duration = total >= 60 ? Math.floor(total / 60) + 'h ' + (total % 60) + 'm' : total + ' min';
+  return <div className="health-exercise-trend" aria-busy={recent.loading}>
+    <div className="health-exercise-trend__caption">
+      <span>Minutes · 30 days</span>
+      {known.length > 1 ? <span>{active.length} active {active.length === 1 ? 'day' : 'days'} · <strong>{duration}</strong></span>
+        : <span>{recent.loading ? 'Loading…' : 'History unavailable'}</span>}
+    </div>
+    <div className="health-exercise-trend__bars" role="img"
+      aria-label={known.length + ' of 30 days with recorded duration, ending ' + date}>
+      {days.map(({ iso, value }) => <span key={iso}
+        title={iso + ' · ' + (value == null ? 'Duration unavailable' : value + ' min')}
+        data-active={value > 0 || undefined}
+        style={{ height: value == null ? 0 : Math.max(5, value / peak * 100) + '%' }} />)}
+    </div>
+    <div className="health-exercise-trend__dates">
+      <time dateTime={days[0].iso}>{shortDate(days[0].iso)}</time>
+      {known.length > 1 && known.length < 30 && <span>{known.length}/30 days available</span>}
+      <time dateTime={date}>{shortDate(date)}</time>
+    </div>
+  </div>;
+}
+
+export function ExerciseSection({ date, sessions, active = true, recent, loading, unavailable }) {
   // One lightweight day index supplies verified links and program artwork.
   // Nutrition's workout ledger remains the authority for calorie credit.
   // Asked again when a new home session reaches the ledger (a workout that
@@ -91,16 +128,19 @@ export function ExerciseSection({ date, sessions, active = true }) {
   const details = useApiResource(date && linkIds ? `api/v1/fitness/sessions?date=${encodeURIComponent(date)}` : null,
     { enabled: active, swr: true, deps: [linkIds], label: 'Workout details', logger });
   const homeSessions = details.data?.sessions || [];
-  return <section className="health-meal health-meal--exercise">
-    <header className="health-meal__header">
-      <h4 className="health-meal__label">Exercise</h4>
-      <span className="health-meal__header-right">
-        <span className="health-meal__kcal">{sessions.length ? `+${Math.round(sumCounted(sessions, 'calories'))} kcal` : '—'}</span>
-      </span>
+  const minutes = exerciseMinutes(sessions);
+  return <section className="health-workouts" aria-busy={loading}>
+    <header>
+      <h4>Exercise</h4>
+      {sessions.length > 1 && <span>{minutes != null && minutes + ' min · '}+{Math.round(sumCounted(sessions, 'calories'))} kcal</span>}
     </header>
+    {!sessions.length && <div className="health-workouts__empty">
+      {loading ? 'Loading exercise…' : unavailable ? 'Exercise unavailable' : 'No exercise logged'}
+    </div>}
     {sessions.map((workout, index) => <ExerciseRow key={workout.id ?? `${date}-${index}`} workout={workout}
       linked={homeSessions.find(session => workout.homeSessionId && (String(session.sessionId) === String(workout.homeSessionId)
         || session.segments?.some(segment => String(segment.sessionId) === String(workout.homeSessionId))))} />)}
     {details.error ? <UnstyledButton className="health-exercise__retry" onClick={details.reload}>Workout details unavailable · Retry</UnstyledButton> : null}
+    {recent && <ExerciseTrend date={date} recent={recent} minutes={unavailable || loading ? null : minutes} />}
   </section>;
 }

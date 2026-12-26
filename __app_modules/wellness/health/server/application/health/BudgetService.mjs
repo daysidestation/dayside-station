@@ -10,6 +10,7 @@ import { zoneFor, statusForZone } from '../../../portable/contracts/health/budge
 import { closureStatus, fastedMealsOf } from "../coaching/dayCompleteness.mjs";
 import { isISODate } from '../../../portable/contracts/health/isoDate.mjs';
 import { isCountedRow } from '../../../portable/contracts/nutrition/countedRows.mjs';
+import { exerciseMinutes } from '../../../portable/contracts/health/exerciseMinutes.mjs';
 import { mergeHomeSessions } from "./homeWorkouts.mjs";
 import { MACRO_KEYS, MICRO_KEYS } from '../../../portable/contracts/health/nutrients.mjs';
 
@@ -441,13 +442,14 @@ export class BudgetService {
         throw err;
       }
       const { food, macros, loggedEntries, loggingStatus, goalBasis } = this.#foldItems(itemsByDate.get(date) || []);
-      const exercise = Math.round(sumExerciseCalories(flattenWorkoutSessions(workoutsByDate[date], energy.body)));
+      const sessions = flattenWorkoutSessions(workoutsByDate[date], energy.body);
+      const exercise = Math.round(sumExerciseCalories(sessions));
       const day = this.#dayContract({ date, energy, food, exercise, closure: closures[date] });
       if (timeline) {
         const { maintenance, range, complete, declared, fastedMeals, stale } = day;
         return { date, food, exercise, maintenance, range, complete, declared, fastedMeals, loggingStatus, goalBasis, stale };
       }
-      return { ...day, macros, loggedEntries, loggingStatus, goalBasis };
+      return { ...day, exerciseMinutes: exerciseMinutes(sessions), macros, loggedEntries, loggingStatus, goalBasis };
     });
   }
 }

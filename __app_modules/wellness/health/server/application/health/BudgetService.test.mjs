@@ -566,6 +566,16 @@ describe('BudgetService construction', () => {
 });
 
 describe('BudgetService.getBudgetRange', () => {
+  it('totals minutes from the credited ledger and distinguishes rest from unknown duration', async () => {
+    const { svc } = makeRangeService({ workouts: {
+      '2026-09-01': { ledgers: [[{ minutes: 21.4 }, { duration_min: 30.4 }], [{ minutes: 90 }]] },
+    } });
+    const days = await svc.getBudgetRange('kckern', '2026-08-31', '2026-09-01');
+    expect(days.map(day => day.exerciseMinutes)).toEqual([0, 52]);
+    const [unknown] = await makeRangeService().svc.getBudgetRange('kckern', '2026-09-01', '2026-09-01');
+    expect(unknown.exerciseMinutes).toBeNull();
+  });
+
   it('returns one entry per day, with a no-weight day as a gap object rather than failing the range', async () => {
     const { svc } = makeRangeService();
     const days = await svc.getBudgetRange('kckern', '2026-08-30', '2026-09-01');

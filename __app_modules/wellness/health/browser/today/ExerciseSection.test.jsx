@@ -135,9 +135,22 @@ describe('exercise row', () => {
     expect(await screen.findByRole('link')).toHaveAttribute('href', '/fitness/home/session-group-1');
   });
 
-  it('puts the section subtotal in the header-right cluster, like a meal', () => {
+  it('keeps the monthly trend on a rest day and excludes later dates and unknown durations', () => {
+    const recent = { byDate: new Map([
+      ['2026-09-04', { exerciseMinutes: 72 }], ['2026-09-05', { exerciseMinutes: 15 }],
+      ['2026-09-06', { exerciseMinutes: 90 }], ['2026-08-06', { exerciseMinutes: 60 }],
+    ]) };
+    render(<MantineProvider><ExerciseSection date="2026-09-05" sessions={[]} recent={recent} /></MantineProvider>);
+    expect(screen.getByText('No exercise logged')).toBeTruthy();
+    expect(screen.getByText('1h 12m')).toBeTruthy();
+    expect(screen.getByRole('img').children).toHaveLength(30);
+    expect(screen.getByTitle('2026-09-05 · 0 min')).toBeTruthy();
+    expect(screen.getByTitle('2026-09-03 · Duration unavailable')).toBeTruthy();
+  });
+
+  it('puts the section subtotal above multiple workouts', () => {
     show([{ title: 'Run', calories: 250 }, { title: 'Walk', calories: 61 }]);
-    expect(document.querySelector('.health-meal__header-right .health-meal__kcal')).toHaveTextContent('+311 kcal');
+    expect(document.querySelector('.health-workouts header')).toHaveTextContent('+311 kcal');
   });
 
   it('an unlinked workout still takes keyboard focus for its card', async () => {

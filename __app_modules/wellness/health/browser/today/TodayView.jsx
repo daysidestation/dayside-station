@@ -5,6 +5,7 @@ import { nutrientSummary } from "../../portable/contracts/nutrition/countedRows.
 import { SHARED_LOG_IDS } from "../../portable/contracts/nutrition/sharedLogIds.mjs";
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { isISODate } from "../../portable/contracts/health/isoDate.mjs";
+import { useMediaQuery } from '@mantine/hooks';
 import { ActionIcon, Button, Menu } from '@mantine/core';
 import { DateStepper, ErrorState, LoadingState, useDismissLayer, useFocusAfterRemoval, useRetryRegion } from '@/lib/ui';
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
@@ -15,6 +16,8 @@ import { useHealthDay } from "./useHealthDay.js";
 import { HEALTH_DASHBOARD_PATH, pendingReviewPath, observationsPath, healthDayPath, unavailableError, showDayStatus } from "../healthResources.js";
 import { useHealthDayPrefetch } from "./useHealthDayPrefetch.js";
 import { useAddedRowHighlight } from "./addFlow.js";
+import { ExerciseSection } from "./ExerciseSection.jsx";
+import { RowPreviewProvider } from "./RowPreview.jsx";
 import { EquationStrip } from "./EquationStrip.jsx";
 import { initialHistory } from '../history/historyState.js';
 import { useHistory } from '../history/useHistory.js';
@@ -859,6 +862,15 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   // A portion edit's error is shown on its own row (EntryRow). The one case
   // with no row to sit on — the entry left the day — falls back to a toast.
   const portionControl = { ...preview.control, reloadDay: day.reload };
+  // Keep whole-day entry above the phone tab bar, even on multi-workout days.
+  const phone = useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false });
+  const exercise = (
+    <RowPreviewProvider>
+      <ExerciseSection date={date} active={active} recent={history.recent}
+        loading={day.loading && !day.budget} unavailable={!day.budget}
+        sessions={day.budget?.sessions ?? []} />
+    </RowPreviewProvider>
+  );
   const strandedPortion = !coldLoading && draftHasAlert(preview.control.draft) && !dayHasEntry(movedDay.items, entryId(preview.control.draft.row));
 
   return (
@@ -881,16 +893,21 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
           busy={dayStatusSubmission.pending.has(date)} error={dayStatusErrors.get(date) ?? null}
           onSet={status => setDayStatus(date, status, day.reload)} /> : null}
       </div>
-      <EquationStrip loading={day.loading} budget={preview.budget} baseline={day.budget} budgetError={day.budgetError} goals={preview.budget?.goals}
-        macroCoverage={nutrientSummary(preview.items)} date={date} today={todayISO()}
-        onSetupGoals={onSetupGoals} />
-      {/* Watch-micro bars sit directly under the summary (F4.1); the macros
-          moved into the summary itself. They read the SAME day sums the budget
-          does — BudgetService computes both over one fold — so the bars and the
-          kcal number can never disagree. */}
-      <MacroBarRow macros={preview.budget?.macros} goals={preview.budget?.goals}
-        macroCoverage={nutrientSummary(preview.items)} microCoverage={preview.budget?.microCoverage}
-        showIntake={false} showMacros={false} />
+      <div className="health-day-summary">
+        <div>
+          <EquationStrip loading={day.loading} budget={preview.budget} baseline={day.budget} budgetError={day.budgetError} goals={preview.budget?.goals}
+            macroCoverage={nutrientSummary(preview.items)} date={date} today={todayISO()}
+            onSetupGoals={onSetupGoals} />
+          {/* Watch-micro bars sit directly under the summary (F4.1); the macros
+              moved into the summary itself. They read the SAME day sums the budget
+              does — BudgetService computes both over one fold — so the bars and the
+              kcal number can never disagree. */}
+          <MacroBarRow macros={preview.budget?.macros} goals={preview.budget?.goals}
+            macroCoverage={nutrientSummary(preview.items)} microCoverage={preview.budget?.microCoverage}
+            showIntake={false} showMacros={false} />
+        </div>
+        {!phone && exercise}
+      </div>
       {/* Follow-ups arrive on their own schedule (a 15 s poll, a scale), so they
           take no room on the page: a bell in the header (followUpTarget). */}
       <FollowUpTray active={active} target={followUpTarget} observations={unmatched}
@@ -922,13 +939,13 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
         Couldn't refresh · Retry</Button> : null}
       <DayInputBar date={date} today={todayISO()} active={active} entries={dayEntries(movedDay.items)} onResult={handleDayInput}
         onMoveDay={(rows, iso, options) => moves.moveFromDay(rows, iso, null, options)} onClaimMove={setSheetMove} onMoveHandedBack={setHandedBackMove} />
+      {phone && exercise}
       <section aria-label="Food log" {...foodLogRegion}
         onFocusCapture={event => {
           if (event.target.hasAttribute('data-portion-retry')) foodLogFocus.onFocusCapture(event);
         }}
         onBlurCapture={foodLogFocus.onBlurCapture}>
-        <LogTable active={active} clarifications={mealClarifications} onClearClarification={clearMealClarification} byBucket={preview.byBucket} date={date} sessions={preview.budget?.sessions || []}
-          exerciseAvailable={Boolean(day.budget)}
+        <LogTable active={active} clarifications={mealClarifications} onClearClarification={clearMealClarification} byBucket={preview.byBucket} date={date}
           fastedMeals={day.dayStatus?.fastedMeals || []} onMealFastChanged={day.reload}
           coldLoading={coldLoading} capturePendingBuckets={[...capturePending.values()].filter(pending => pending.date === date).map(pending => pending.bucket)}
           onRowTap={row => setEditing({ row, date })} onConfirm={day.reload} onRequestDelete={row => { deleteOwner.current += 1; setDeleteError(null); setPendingDelete({ row, date }); }}
