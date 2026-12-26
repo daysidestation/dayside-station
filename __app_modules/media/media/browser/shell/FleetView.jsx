@@ -1,10 +1,12 @@
 import { moveIdentity } from '../../../../../shared/contracts/media/soundMove.mjs';
 import { ActivityView } from '../fleet/ActivityView.jsx';
 // frontend/src/modules/Media/shell/FleetView.jsx
-// Every configured playback surface, live: state dot (the one stateColor
-// source — status can't lie), current item, progress, stale/offline badges.
-// Peek opens the remote control; Take Over appears only when a session is
-// actually active (portability phase wires the action).
+// Every configured playback surface, live. What is on now leads, large: its
+// name, state (one stateColor source: status can't lie), item, progress and
+// the one main action, Pause or Resume. Every other screen is a line in its
+// room with Remote and Play…; screens that are off or not heard from wait
+// under one control. Remote opens the remote control; Move here appears only
+// when a session is actually active.
 // House additions (P1/P2): every row shows its start progress or last
 // failure to everyone (RQ-HOUSE-04), how its playback started (RQ-HOUSE-07),
 // Add only with a way to switch it off (RQ-PLAY-10), the notes of a screen
@@ -17,12 +19,13 @@ import { ActivityView } from '../fleet/ActivityView.jsx';
 // screen's answer, with plain words when it did not happen.
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
-import { Title, Text, Badge, Button, Progress, Group, Stack } from '@mantine/core';
-import { IconDeviceRemote, IconPlayerPlay, IconPlayerPauseFilled, IconDevices, IconHistory, IconArrowBarToDown } from '@tabler/icons-react';
+import { Title, Text, Progress, Group, Stack } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
+import { IconChevronRight, IconPlayerPlay, IconPlayerPauseFilled, IconDevices, IconHistory } from '@tabler/icons-react';
 import { useFleetContext } from "../fleet/useFleetContext.js";
 import { useDevice } from "../fleet/useDevice.js";
 import { FleetPlayPicker } from "../fleet/FleetPlayPicker.jsx";
-import { deviceName, deviceLocation } from "../fleet/deviceDisplay.js";
+import { deviceName, deviceLocation, deviceGlyph } from "../fleet/deviceDisplay.js";
 import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
 import AudienceRow from "../fleet/AudienceRow.jsx";
 import { useNav } from "./NavProvider.jsx";
@@ -36,6 +39,7 @@ import Skeleton from '@/lib/ui/Skeleton.jsx';
 import { Callout } from '@/lib/ui/Callout.jsx';
 import { Button as UiButton } from '@/lib/ui/Button.jsx';
 import { LoadingState, StateMessage } from '@/lib/ui/states.jsx';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { deviceKind } from "../cast/castCopy.js";
 import { canShowNotes, wasNameLabel } from "../house/houseCopy.js";
 import { useStartStatuses, useStartedByAll } from "../house/useHouseSignals.js";
@@ -47,6 +51,7 @@ import { HouseQuietBar } from "../house/HouseQuietControls.jsx";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import mediaLog from "../logging/mediaLog.js";
 import "../house/House.scss";
+import "../fleet/Fleet.scss";
 
 // The Devices page leads with what is on; screens that are off or have not
 // been heard from wait under one control (the fleet keeps them last already).
@@ -55,8 +60,38 @@ const isOnNow = (device) => !OFF_STATES.has(device?.displayState ?? device?.stat
 
 const MOVE_HERE_UNAVAILABLE = "This screen's playback can't be moved here.";
 const ACTIVE_STATES = new Set(['playing', 'paused', 'buffering', 'stalled']);
+const NO_ROOM = 'Not in a room';
 
-function FleetCard({ device, activity, match, startStatus, startedBy }) {
+// Rooms lead with the screens people watch: a room is as early as its best
+// kind of device, and a device with no room comes last. Inside a room the
+// same order, then by name.
+const KIND_ORDER = ['tv', 'desktop', 'tablet', 'phone', 'speaker', 'browser'];
+const kindRank = (device) => {
+  const rank = KIND_ORDER.indexOf(deviceKind(device) === 'phone' ? 'phone' : deviceGlyph(device));
+  return rank < 0 ? KIND_ORDER.length : rank;
+};
+
+/** `devices` as [{ room, devices }] in that order. */
+export function fleetRooms(devices) {
+  const rooms = new Map();
+  for (const device of devices) {
+    const room = deviceLocation(device) || NO_ROOM;
+    if (!rooms.has(room)) rooms.set(room, []);
+    rooms.get(room).push(device);
+  }
+  const byKindThenName = (a, b) => kindRank(a) - kindRank(b) || deviceName(a, a.id).localeCompare(deviceName(b, b.id));
+  return [...rooms.entries()]
+    .map(([room, list]) => ({ room, devices: list.sort(byKindThenName), rank: Math.min(...list.map(kindRank)) }))
+    .sort((a, b) => (a.room === NO_ROOM) - (b.room === NO_ROOM) || a.rank - b.rank || a.room.localeCompare(b.room));
+}
+
+/** The line beside the page title while nothing is on. */
+export function houseSummary(devices) {
+  if (devices.length && !devices.some(isOnNow)) return 'Every screen is off or not heard from';
+  return 'Nothing is playing';
+}
+
+function FleetCard({ device, activity, match, startStatus, startedBy, featured = false, inRoom = false, implied = null, dim = false }) {
   const { id: deviceId, sourceId = deviceId } = device;
   const { entry } = useDevice(sourceId);
   const localId = useFleetContext()?.identity?.deviceId ?? null;
@@ -115,131 +150,139 @@ function FleetCard({ device, activity, match, startStatus, startedBy }) {
     try { result = getController(sourceId)?.transport?.[action]?.(opts); } catch (error) { result = Promise.reject(error); }
     result?.catch?.((error) => mediaLog.fleetCommandFailed({ deviceId, action, error: error?.message ?? String(error) }));
   };
+  const off = offline || !isOnNow({ state: devState });
+  const stateLabel = deviceStateLabel(offline ? (snap?.state ?? devState) : devState, { offline });
+  // A line under a heading that already says its state ("Off or not heard
+  // from", or a room of screens that are on and idle) keeps the word for a
+  // screen reader only; any other state is written out.
+  const impliedLabel = featured ? null : implied === 'off' ? (stateLabel === 'Off' ? 'Off' : 'Not reporting') : implied === 'idle' ? 'Idle' : null;
+  const className = [
+    'fleet-card', featured ? 'fleet-card--now' : 'fleet-card--row',
+    dim && off && !featured ? 'fleet-card--off' : '', inRoom ? 'fleet-card--in-room' : '',
+  ].filter(Boolean).join(' ');
+
+  const play = (
+    <PlainButton
+      ref={playOpenerRef}
+      data-testid={`fleet-play-${deviceId}`}
+      className="fleet-act fleet-act--go"
+      title={`Play something on ${name}`}
+      aria-expanded={playOpen}
+      onClick={() => setPlayOpen((v) => !v)}
+    >
+      Play…
+    </PlainButton>
+  );
+  const keeps = deviceKind(device) === 'phone' && (
+    <PlainButton data-testid={`fleet-keeps-${deviceId}`} className="fleet-act" onClick={() => push('phone-keeps', { deviceId })}>
+      On this phone
+    </PlainButton>
+  );
 
   return (
-    <li data-testid={`fleet-card-${deviceId}`} className="fleet-card">
-      <div className="fleet-card-head">
-        <span
-          className="fleet-card-dot"
-          style={{ backgroundColor: stateColor(devState, { offline }), borderColor: offline ? 'currentColor' : 'transparent' }}
-          aria-hidden
-        />
+    <li data-testid={`fleet-card-${deviceId}`} className={className}>
+      {/* The name is the way in: it opens this device's Remote. */}
+      <PlainButton
+        data-testid={`fleet-peek-${deviceId}`}
+        className="fleet-card-open"
+        title={`Open the remote for ${name}`}
+        onClick={() => push('peek', { deviceId: sourceId })}
+      >
         <span className="fleet-card-icon" aria-hidden><DeviceIcon device={device} /></span>
         <span className="fleet-card-titles">
           <span className="fleet-card-name">
+            <span className="fleet-sr">Remote: </span>
             {name}
             {was && <span className="house-was-name" data-testid={`fleet-was-name-${deviceId}`}> {was}</span>}
+            <IconChevronRight className="fleet-card-chev" size={featured ? 22 : 16} aria-hidden />
           </span>
-          {device?.isLocal && (
-            <span data-testid={`fleet-this-device-${deviceId}`} className="fleet-card-this-device">This device</span>
-          )}
-          {location && <span className="fleet-card-location">{location}</span>}
-        </span>
-        <span className="fleet-card-state" data-testid={`fleet-state-${deviceId}`}>
-          {deviceStateLabel(offline ? (snap?.state ?? devState) : devState, { offline })}
-        </span>
-        {entry?.isStale && <Badge size="xs" color="yellow" variant="light" className="fleet-card-stale">Out of date</Badge>}
-      </div>
-      {lineWords && (
-        <Text size="xs" className="fleet-card-intent" data-testid={`fleet-intent-${deviceId}`} role="status" aria-live="polite">{lineWords}</Text>
-      )}
-      {entry?.isStale && (
-        <Text data-testid={`fleet-uncertain-${deviceId}`} size="xs" c="yellow">
-          Last heard {entry.lastSeenAt ? new Date(entry.lastSeenAt).toLocaleString() : 'at an unknown time'}; control results may not be confirmed.
-        </Text>
-      )}
-      <StartStatusLine deviceId={deviceId} status={startStatus} kind={deviceKind(device)} />
-      {match && <strong>Shared match</strong>}
-      {activity && !useLegacyItem ? <ActivityView snapshot={activity}/> : item ? (
-        <div className="fleet-card-item">
-          {item.thumbnail && <img className="fleet-card-thumb" src={normalizeImageUrl(item.thumbnail)} alt="" loading="lazy" />}
-          <div className="fleet-card-item-meta">
-            <Text size="sm" fw={600} lineClamp={1}>{item.title ?? item.contentId}</Text>
-            {duration > 0 && (
-              <Group gap="xs" wrap="nowrap">
-                <Text size="xs" c="dimmed">{formatTime(position)}</Text>
-                <Progress aria-label={`Playback progress on ${name}`} value={(100 * position) / duration} size="xs" style={{ flex: 1 }} />
-                <Text size="xs" c="dimmed">{formatTime(duration)}</Text>
-              </Group>
+          <span className="fleet-card-sub">
+            {featured && (
+              <span className="fleet-card-dot" style={{ backgroundColor: stateColor(devState, { offline }) }} aria-hidden />
             )}
-          </div>
-        </div>
-      ) : (devState === 'unknown' && !offline) ? (
-        // An idle card is one line (the state label above says so); only a device
-        // that has not reported yet explains itself.
-        <Text size="xs" c="dimmed" className="fleet-card-hint">This device hasn't reported yet</Text>
-      ) : null}
-      {!activity && <AudienceRow audience={snap?.audience} deviceId={deviceId} />}
-      {isActive && <StartedByLine deviceId={deviceId} info={startedBy ?? null} />}
-      <AddOnlyNotice deviceId={deviceId} name={name} controls={controls} />
-      {!canShowNotes(device) && <RowNotes deviceId={deviceId} name={name} controls={controls} />}
-      <Group gap="xs" className="fleet-card-actions">
-        {deviceKind(device) === 'phone' && (
-          <Button
-            data-testid={`fleet-keeps-${deviceId}`}
-            size="compact-sm"
-            variant="default"
-            onClick={() => push('phone-keeps', { deviceId })}
-          >
-            On this phone
-          </Button>
+            <span className={`fleet-card-state${stateLabel === impliedLabel ? ' fleet-sr' : ''}`} data-testid={`fleet-state-${deviceId}`}>
+              {stateLabel}
+            </span>
+            {location && <span className="fleet-card-location">{location}</span>}
+            {device?.isLocal && (
+              <span data-testid={`fleet-this-device-${deviceId}`} className="fleet-card-this-device">This device</span>
+            )}
+            {entry?.isStale && <span className="fleet-card-stale">Out of date</span>}
+          </span>
+        </span>
+      </PlainButton>
+      <div className="fleet-card-play">{keeps}{play}</div>
+      <div className="fleet-card-body">
+        {lineWords && (
+          <Text size="xs" className="fleet-card-intent" data-testid={`fleet-intent-${deviceId}`} role="status" aria-live="polite">{lineWords}</Text>
         )}
-        <Button
-          data-testid={`fleet-peek-${deviceId}`}
-          size="compact-sm"
-          variant="default"
-          leftSection={<IconDeviceRemote size={16} />}
-          onClick={() => push('peek', { deviceId: sourceId })}
-        >
-          Remote
-        </Button>
-        <Button
-          ref={playOpenerRef}
-          data-testid={`fleet-play-${deviceId}`}
-          size="compact-sm"
-          variant="default"
-          leftSection={<IconPlayerPlay size={16} />}
-          aria-expanded={playOpen}
-          onClick={() => setPlayOpen((v) => !v)}
-        >
-          Play…
-        </Button>
+        {entry?.isStale && (
+          <Text data-testid={`fleet-uncertain-${deviceId}`} size="xs" className="fleet-card-uncertain">
+            Last heard {entry.lastSeenAt ? new Date(entry.lastSeenAt).toLocaleString() : 'at an unknown time'}; control results may not be confirmed.
+          </Text>
+        )}
+        <StartStatusLine deviceId={deviceId} status={startStatus} kind={deviceKind(device)} />
+        {match && <strong className="fleet-card-match">Shared match</strong>}
+        {activity && !useLegacyItem ? (
+          <div className="fleet-activity"><ActivityView snapshot={activity} /></div>
+        ) : item ? (
+          <div className="fleet-card-item">
+            {item.thumbnail && <img className="fleet-card-thumb" src={normalizeImageUrl(item.thumbnail)} alt="" loading="lazy" />}
+            <div className="fleet-card-item-meta">
+              <Text className="fleet-card-item-title" lineClamp={2}>{item.title ?? item.contentId}</Text>
+              {isActive && <StartedByLine deviceId={deviceId} info={startedBy ?? null} />}
+              {duration > 0 && (
+                <Group gap="xs" wrap="nowrap" className="fleet-card-progress">
+                  <Text size="xs" span>{formatTime(position)}</Text>
+                  <Progress aria-label={`Playback progress on ${name}`} value={(100 * position) / duration} size="xs" color="gray.2" style={{ flex: 1 }} />
+                  <Text size="xs" span>{formatTime(duration)}</Text>
+                </Group>
+              )}
+            </div>
+          </div>
+        ) : (devState === 'unknown' && !offline && featured) ? (
+          // A line in a room says "Not reporting" beside its name; only a
+          // device shown large explains itself.
+          <Text size="xs" className="fleet-card-hint">This device hasn't reported yet</Text>
+        ) : null}
+        {!activity && <AudienceRow audience={snap?.audience} deviceId={deviceId} />}
+        {isActive && !(item && !(activity && !useLegacyItem)) && <StartedByLine deviceId={deviceId} info={startedBy ?? null} />}
+        <AddOnlyNotice deviceId={deviceId} name={name} controls={controls} />
+        {!canShowNotes(device) && <RowNotes deviceId={deviceId} name={name} controls={controls} />}
+      </div>
+      <div className="fleet-card-actions">
         {isActive && (
           <>
-            <Button
+            <PlainButton
               data-testid={`fleet-${isPaused ? 'resume' : 'pause'}-${deviceId}`}
-              size="compact-sm"
-              variant="default"
-              leftSection={isPaused
-                ? <IconPlayerPlay size={14} aria-hidden />
-                : <IconPlayerPauseFilled size={14} aria-hidden />}
+              className="fleet-act fleet-act--main"
               onClick={() => sendTransport(isPaused ? 'play' : 'pause')}
             >
+              {isPaused ? <IconPlayerPlay size={18} aria-hidden /> : <IconPlayerPauseFilled size={18} aria-hidden />}
               {isPaused ? 'Resume' : 'Pause'}
-            </Button>
+            </PlainButton>
             <ScreenStopControl device={device ?? { id: deviceId }} name={name} onStop={event => guardStop((opts) => sendTransport('stop', opts), event.currentTarget)} />
             {stopGuardDialog}
             {!device?.isLocal && (
-              <Button
+              <PlainButton
                 data-testid={`fleet-takeover-${deviceId}`}
-                size="compact-sm"
-                variant="default"
-                leftSection={<IconArrowBarToDown size={16} aria-hidden />}
+                className="fleet-act"
                 disabled={!canMoveHere}
                 title={canMoveHere ? undefined : MOVE_HERE_UNAVAILABLE}
+                aria-describedby={canMoveHere ? undefined : `fleet-takeover-why-${deviceId}`}
                 onClick={() => moveHere(sourceId, { contentId: item?.contentId ?? null, title: item?.title ?? null })}
               >
                 Move here
-              </Button>
-            )}
-            {!device?.isLocal && !canMoveHere && (
-              <Text data-testid={`fleet-takeover-unavailable-${deviceId}`} size="xs" c="dimmed">
-                {MOVE_HERE_UNAVAILABLE}
-              </Text>
+              </PlainButton>
             )}
           </>
         )}
-      </Group>
+        {isActive && !device?.isLocal && !canMoveHere && (
+          <Text data-testid={`fleet-takeover-unavailable-${deviceId}`} id={`fleet-takeover-why-${deviceId}`} size="xs" className="fleet-card-why">
+            {MOVE_HERE_UNAVAILABLE}
+          </Text>
+        )}
+      </div>
       {playOpen && <FleetPlayPicker deviceId={deviceId} sourceId={sourceId} displayName={name} onClose={closePlay} openerRef={playOpenerRef} />}
     </li>
   );
@@ -256,12 +299,15 @@ export function FleetView() {
     return `${d.id}:${d.state ?? ''}:${item?.contentId ?? ''}`;
   }).join('|');
   const startedBy = useStartedByAll(playingKey);
+  const [offOpen, setOffOpen] = useState(false);
+  // A wide window has room for every screen; the fold is for a phone.
+  const wide = useMediaQuery('(min-width: 768px)') === true;
 
   if (loading) {
     return (
       <LoadingState data-testid="fleet-loading" role="status" label="devices">
-        <Stack gap="sm">
-          {[0, 1, 2].map((i) => <Skeleton key={i} height={120} radius="md" />)}
+        <Stack gap="xs">
+          {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} height={44} radius="sm" />)}
         </Stack>
       </LoadingState>
     );
@@ -293,39 +339,82 @@ export function FleetView() {
   const rows = [...groups.values()].flatMap(group => group.map((device, i) => ({
     ...device, match: group.length > 1 && i === 0,
   })));
+  const inUse = (d) => !!activities?.get(d.id)?.activities.length;
+  // Large: what plays or is in use now. Lines by room: everything else that is on.
+  const now = rows.filter(d => inUse(d) || (isOnNow(d) && ACTIVE_STATES.has(d.displayState ?? d.state)));
+  const nowIds = new Set(now.map(d => d.id));
+  const on = rows.filter(d => !nowIds.has(d.id) && isOnNow(d));
+  let off = rows.filter(d => !nowIds.has(d.id) && !isOnNow(d));
+  // A house with nothing on shows every screen: there is nothing to lead with.
+  // A More that would hide one screen is not worth its row either.
+  const nothingOn = !now.length && !on.length;
+  const listed = nothingOn || off.length === 1 ? [...on, ...off] : on;
+  if (listed.length !== on.length) off = [];
+  const rooms = fleetRooms(listed);
+  const card = (d, extra = {}) => (
+    <FleetCard key={d.id} device={d} activity={activities?.get(d.id)} match={d.match} startStatus={startStatuses.get(d.id) ?? null} startedBy={startedBy.get(d.id) ?? null} {...extra} />
+  );
+  const offCard = (d) => card(d, { implied: 'off', dim: true });
+  const offSection = off.length > 0 && (
+    <section className="fleet-room fleet-room--off" aria-label="Off or not heard from">
+      {(wide || offOpen) && <h2 className="fleet-room-name">Off or not heard from</h2>}
+      <ul className="fleet-list">
+        {wide ? off.map(offCard) : (
+          <TopMoreList
+            items={off}
+            n={0}
+            canTop={() => false}
+            moreAs="li"
+            testId="fleet"
+            moreClassName="fleet-more"
+            moreLabel={(count) => `Off or not heard from (${count})`}
+            onExpand={(counts) => { setOffOpen(true); mediaLog.listMoreExpanded({ surface: 'devices', shown: counts.shown + now.length + on.length, hidden: counts.hidden }); }}
+            renderItem={offCard}
+          />
+        )}
+      </ul>
+      {!wide && !offOpen && <p className="fleet-off-names" data-testid="fleet-off-names">{off.map(d => deviceName(d, d.id)).join(', ')}</p>}
+    </section>
+  );
   return (
     <div data-testid="fleet-view" className="fleet-view">
-      <Group justify="space-between" align="center" mb="sm" wrap="wrap" gap="xs">
-        <Title order={1}>Devices</Title>
-        <Group gap="xs">
-          <Button data-testid="fleet-open-screens" variant="subtle" className="house-action" leftSection={<IconDevices size={16} aria-hidden />} onClick={() => push('screens', {})}>
+      <header className="fleet-top">
+        <Title order={1} className="fleet-title">Devices</Title>
+        {/* With something on, the screens below say it themselves (and the house indicator counts them). */}
+        {now.length === 0 && <p className="fleet-summary" data-testid="fleet-summary">{houseSummary(rows)}</p>}
+        <HouseQuietBar />
+        <div className="fleet-admin">
+          <PlainButton data-testid="fleet-open-screens" className="fleet-act" onClick={() => push('screens', {})}>
+            <IconDevices size={16} aria-hidden />
             Screens
-          </Button>
-          <Button data-testid="fleet-open-routines" variant="subtle" className="house-action" leftSection={<IconHistory size={16} aria-hidden />} onClick={() => push('routines', {})}>
+          </PlainButton>
+          <PlainButton data-testid="fleet-open-routines" className="fleet-act" onClick={() => push('routines', {})}>
+            <IconHistory size={16} aria-hidden />
             Routines
-          </Button>
-        </Group>
-      </Group>
-      <HouseQuietBar />
+          </PlainButton>
+        </div>
+      </header>
       {connected === false && (
         <Callout tone="warning" data-testid="fleet-connection-warning">
           This device has lost touch with the house. Information may be out of date; it will reconnect automatically.
         </Callout>
       )}
-      <ul className="fleet-cards">
-        <TopMoreList
-          items={rows}
-          n={Infinity}
-          canTop={d => isOnNow(d) || !!activities?.get(d.id)?.activities.length}
-          moreAs="li"
-          testId="fleet"
-          moreLabel={(count) => `Off or not heard from (${count})`}
-          onExpand={(counts) => mediaLog.listMoreExpanded({ surface: 'devices', ...counts })}
-          renderItem={(d) => (
-            <FleetCard key={d.id} device={d} activity={activities?.get(d.id)} match={d.match} startStatus={startStatuses.get(d.id) ?? null} startedBy={startedBy.get(d.id) ?? null} />
-          )}
-        />
-      </ul>
+      {now.length > 0 && (
+        <ul className="fleet-now" aria-label="On now">
+          {now.map(d => card(d, { featured: true }))}
+        </ul>
+      )}
+      <div className="fleet-rooms">
+        {rooms.map(({ room, devices: list }) => (
+          <section className="fleet-room" key={room}>
+            <h2 className="fleet-room-name">{room}</h2>
+            <ul className="fleet-list">
+              {list.map(d => card(d, { inRoom: room !== NO_ROOM, implied: nothingOn ? 'off' : 'idle', dim: !nothingOn && !isOnNow(d) }))}
+            </ul>
+          </section>
+        ))}
+        {offSection}
+      </div>
     </div>
   );
 }

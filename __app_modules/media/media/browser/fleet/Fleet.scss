@@ -1,11 +1,13 @@
 // frontend/src/modules/Media/fleet/Fleet.scss
 // Fleet-owned styles, co-located like cast/Cast.scss and search/Search.scss.
-// Covers the inline "Play on this device" picker that expands inside a fleet
-// card; the card layout itself stays in shell/MediaShell.scss. The busy line
+// Covers the Devices view (shell/FleetView.jsx): the header, what is on now
+// shown large, the rooms and their lines, and the inline "Play on this device"
+// picker that opens under a device. The busy line
 // and spinner echo the cast picker's warning / search's still-searching
 // visuals so the flows read as one family. Palette: the app's dark amber
 // Mantine theme (theme/mediaTheme.js).
 
+@use "../../../../../frontend/src/styles/breakpoints" as *;
 @use "../theme/ink" as *;
 
 .fleet-play-panel {
@@ -119,3 +121,252 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+// ---- Devices view -------------------------------------------------------------
+// Three text tones: names and what plays are bright, states and support are
+// muted, room names and details are dim. Rules are hairlines; nothing is boxed.
+.fleet-view {
+  --fleet-hi: var(--media-text);
+  --fleet-mid: var(--media-muted);
+  --fleet-dim: var(--mantine-color-dark-2);
+  color: var(--fleet-mid);
+}
+
+.fleet-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--ds-space-md);
+  margin-bottom: var(--ds-space-sm);
+}
+.fleet-title.mantine-Title-root { color: var(--fleet-hi); }
+.fleet-summary {
+  margin: 0;
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.4;
+  color: var(--fleet-mid);
+  // On a phone the summary takes its own line under the title and its links.
+  order: 3;
+  flex-basis: 100%;
+  @include tablet-up { order: 0; flex: 1 1 auto; flex-basis: auto; }
+}
+.fleet-admin {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  margin-right: calc(-1 * var(--ds-space-sm));
+}
+// Pause all / Stop all: beside the links on a wide window, under the summary on a phone.
+.fleet-view .house-toolbar {
+  order: 4;
+  flex-basis: 100%;
+  margin: 0 0 0 calc(-1 * var(--ds-space-sm));
+  gap: 0;
+  @include tablet-up { order: 0; flex-basis: auto; margin: 0; }
+}
+@include tablet-up { .fleet-top .fleet-summary { flex: 0 1 auto; } }
+
+// A plain text action: a full touch target tall, as wide as its words.
+.fleet-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: var(--ds-control-touch-target);
+  padding: 0 var(--ds-space-sm);
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  color: var(--fleet-mid);
+  white-space: nowrap;
+  svg { color: var(--fleet-dim); flex: none; }
+  &:hover:not(:disabled) { color: var(--fleet-hi); background: chalk(0.05); }
+  &:disabled { color: var(--fleet-dim); }
+}
+// Start something there: the one accent on a device's line.
+.fleet-act--go { color: var(--media-accent); font-weight: 600; &:hover:not(:disabled) { color: var(--media-accent); } }
+// The one filled button of a device that is on.
+.fleet-act--main {
+  padding: 0 var(--ds-space-md);
+  background: var(--media-accent);
+  color: $on-accent;
+  font-weight: 700;
+  svg { color: inherit; }
+  &:hover:not(:disabled) { background: var(--mantine-color-amber-4); color: $on-accent; }
+}
+
+// Whole-house and Stop controls come from house/ as Mantine buttons; here
+// they read as the same plain text actions.
+.fleet-view .house-toolbar .mantine-Button-root,
+.fleet-card-actions .mantine-Button-root {
+  // Mantine sets its variant colours inline, so these are plain properties.
+  background: transparent;
+  border-color: transparent;
+  color: var(--fleet-mid);
+  &:hover:not(:disabled) { background: chalk(0.05); color: var(--fleet-hi); }
+  min-height: var(--ds-control-touch-target);
+  padding-inline: var(--ds-space-sm);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  .mantine-Button-section { color: var(--fleet-dim); margin-inline-end: 6px; }
+  @include mobile-only { .mantine-Button-section[data-position='left'] { display: none; } }
+}
+.fleet-card-actions .house-action--icon.mantine-Button-root { padding-inline: 0; min-width: 32px; }
+
+// ---- What is on now: large ----------------------------------------------------
+.fleet-now,
+.fleet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fleet-now { border-bottom: 1px solid var(--media-line); margin-bottom: var(--ds-space-md); @include tablet-up { margin-bottom: 0; } }
+
+.fleet-card { display: grid; min-width: 0; }
+.fleet-card-open { grid-area: open; display: flex; align-items: center; gap: var(--ds-space-sm); min-width: 0; min-height: var(--ds-control-touch-target); border-radius: var(--mantine-radius-sm); }
+.fleet-card-titles { min-width: 0; }
+.fleet-card-chev { flex: none; color: var(--fleet-dim); vertical-align: -0.15em; margin-left: 2px; }
+.fleet-card-open:hover .fleet-card-name { text-decoration: underline; text-decoration-color: var(--fleet-dim); text-underline-offset: 3px; }
+.fleet-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fleet-card-body { grid-area: body; min-width: 0; display: flex; flex-direction: column; gap: 6px; &:empty { display: none; } }
+.fleet-card-actions { grid-area: actions; display: flex; align-items: center; flex-wrap: wrap; &:empty { display: none; } }
+.fleet-card-play { grid-area: play; display: flex; align-items: center; justify-content: flex-end; margin-right: calc(-1 * var(--ds-space-sm)); }
+// Takes the actions' width without widening them (so a long name keeps its line).
+.fleet-card-why { width: 0; min-width: 100%; padding-left: var(--ds-space-sm); color: var(--fleet-dim); }
+.fleet-card > .fleet-play-panel { grid-area: picker; margin-bottom: var(--ds-space-sm); }
+.fleet-card-name { color: var(--fleet-hi); font-weight: 600; overflow-wrap: anywhere; }
+.fleet-card-sub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--fleet-mid);
+}
+.fleet-card-location::before,
+.fleet-card-this-device::before,
+.fleet-card-stale::before { content: "\00b7\00a0"; color: var(--fleet-dim); }
+.fleet-card-stale,
+.fleet-card-uncertain { color: var(--ds-warning); }
+.fleet-card-match { font-size: var(--mantine-font-size-xs); color: var(--fleet-mid); }
+.fleet-card-hint { color: var(--fleet-dim); }
+.fleet-activity { font-size: var(--mantine-font-size-sm); line-height: 1.5; color: var(--fleet-mid); > div > div > div:first-child { color: var(--fleet-hi); font-weight: 600; } }
+.fleet-view .fleet-card-audience img { border-color: var(--media-ink); }
+
+.fleet-card--now {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "open play" "body body" "actions actions" "picker picker";
+  padding: var(--ds-space-md) 0;
+  border-top: 1px solid var(--media-line);
+
+  .fleet-card-icon { display: none; }
+  .fleet-card-titles { display: flex; flex-direction: column; gap: 2px; }
+  .fleet-card-open { padding: 2px 0; }
+  .fleet-card-play { align-self: start; min-height: var(--ds-control-touch-target); }
+  .fleet-card-name { font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; }
+  .fleet-card-sub { font-size: var(--mantine-font-size-sm); }
+  .fleet-card-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .fleet-card-body { margin-top: var(--ds-space-lg); }
+  .fleet-card-actions { margin-top: var(--ds-space-md); gap: 0; }
+  .fleet-act--main { margin-right: var(--ds-space-sm); }
+  // Beside the one filled button the rest are words.
+  .fleet-card-actions .mantine-Button-section[data-position='left'] { display: none; }
+  .fleet-act--go { color: var(--fleet-hi); font-weight: 500; }
+  .fleet-act:not(.fleet-act--main):not(:disabled),
+  .fleet-card-actions .mantine-Button-root { color: var(--fleet-hi); }
+
+  @include tablet-up {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "open actions play" "body body body" "picker picker picker";
+    align-items: center;
+    padding: var(--ds-space-lg) 0;
+    .fleet-card-name { font-size: 28px; }
+    .fleet-card-actions { margin: 0; justify-content: flex-end; }
+    .fleet-card-actions { align-self: start; }
+    .fleet-card-why { text-align: right; padding-right: var(--ds-space-sm); }
+  }
+}
+
+.fleet-card-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-md);
+  max-width: 560px;
+}
+.fleet-card-thumb {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--media-surface);
+  flex: none;
+  @include tablet-up { width: 96px; height: 96px; }
+}
+.fleet-card-item-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fleet-card-item-title { color: var(--fleet-hi); font-size: var(--mantine-font-size-md); font-weight: 600; line-height: 1.3;  }
+.fleet-card-item .house-line { color: var(--fleet-dim); }
+.fleet-card-progress { margin-top: 6px; color: var(--fleet-mid); font-variant-numeric: tabular-nums; }
+
+// ---- Rooms and their lines ----------------------------------------------------
+// On a wide window a room is one band: its name in a gutter on the left, its
+// screens beside it, a hairline between rooms. On a phone the name sits above.
+.fleet-room-name {
+  margin: 0;
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.4;
+  font-weight: 400;
+  color: var(--fleet-dim);
+}
+@include mobile-only {
+  .fleet-room:not(.fleet-room--off) .fleet-room-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  // A hairline between rooms keeps the grouping the gutter shows on a wide window.
+  .fleet-room + .fleet-room { border-top: 1px solid var(--media-line); }
+  .fleet-room { padding: 2px 0; }
+  .fleet-room--off .fleet-room-name { padding: var(--ds-space-sm) 0 2px; }
+  .fleet-card--row .fleet-card-open { min-height: 52px; }
+}
+@include tablet-up {
+  .fleet-room {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    margin: 0;
+    padding: 6px 0;
+    border-top: 1px solid var(--media-line);
+  }
+  .fleet-now + .fleet-rooms .fleet-room:first-child { border-top: 0; }
+  .fleet-room-name { padding: 12px var(--ds-space-md) 0 0; font-size: var(--mantine-font-size-sm); }
+}
+
+.fleet-card--row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "open play" "body body" "actions actions" "picker picker";
+  align-items: center;
+  column-gap: var(--ds-space-sm);
+
+  .fleet-card-icon { display: flex; flex: none; color: var(--fleet-dim); }
+  .fleet-card-body { padding-left: calc(20px + var(--ds-space-sm)); }
+  // Name over state on a phone, side by side where there is room.
+  .fleet-card-titles { display: flex; flex-direction: column; padding: 4px 0; @include tablet-up { flex-direction: row; align-items: baseline; gap: 0 var(--ds-space-sm); } }
+  .fleet-card-name { font-size: var(--mantine-font-size-md); line-height: 1.35; }
+  .fleet-card-body { padding-bottom: var(--ds-space-sm); }
+  .fleet-card-thumb { width: 44px; height: 44px; }
+  .fleet-card-actions { padding-left: calc(20px + var(--ds-space-sm)); }
+}
+// On a wide window the room is the gutter beside the line, so the line says it
+// to a screen reader only. On a phone the list is flat and each line names its room.
+@include tablet-up {
+  .fleet-card--in-room .fleet-card-location { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+// The first thing shown on a line's second part carries no dot before it.
+.fleet-card--row .fleet-card-state.fleet-sr + :is(.fleet-card-location, .fleet-card-this-device)::before { content: none; }
+@include tablet-up { .fleet-card--in-room .fleet-card-state.fleet-sr + .fleet-card-location + .fleet-card-this-device::before { content: none; } }
+.fleet-card--off {
+  .fleet-card-name { font-weight: 400; color: var(--fleet-mid); }
+  .fleet-card-sub { color: var(--fleet-dim); }
+  .fleet-act--go { color: var(--fleet-mid); font-weight: 500; }
+}
+
+// The fold: one quiet control, the screens it holds named under it.
+.fleet-room--off .ds-top-more-row { margin-left: calc(-1 * var(--ds-space-sm)); }
+.fleet-more.mantine-Button-root { color: var(--fleet-mid); font-size: var(--mantine-font-size-sm); font-weight: 500; padding-inline: var(--ds-space-sm); }
+.fleet-off-names { margin: 0; font-size: var(--mantine-font-size-xs); line-height: 1.4; color: var(--fleet-dim); }

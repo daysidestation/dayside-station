@@ -14,7 +14,7 @@ const BY_EMOJI = [
 ];
 const BY_TYPE = {
   'shield-tv': IconDeviceTv, 'linux-pc': IconDeviceDesktop, 'android-tablet': IconDeviceTablet,
-  'midi-keyboard': IconPiano, speaker: IconVolume, 'speaker-lane': IconVolume, browser: IconBrowser,
+  'midi-keyboard': IconPiano, speaker: IconVolume, 'speaker-lane': IconVolume, browser: IconBrowser, phone: IconDeviceMobile,
 };
 
 /** The Tabler icon component for a device. */

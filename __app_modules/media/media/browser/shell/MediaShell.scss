@@ -181,8 +181,8 @@ $amber-ink: $on-accent;
     .browse-list > .ds-top-more-row { grid-column: 1 / -1; }
   }
 }
-// Device cards are a grid, so the Devices view gets a wider cap than lists.
-.fleet-view { max-width: 1200px; }
+// Devices is one directory column: a room gutter and its screens, so a narrower cap than lists.
+.fleet-view { max-width: 820px; }
 // A note above a list (lost touch with the house, a stale screen list) keeps clear of it.
 .fleet-view > .ds-callout { margin-bottom: var(--ds-space-md); }
 
@@ -1226,99 +1226,7 @@ $amber-ink: $on-accent;
 }
 
 // ---- Fleet ----------------------------------------------------------------------
-.fleet-cards {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--mantine-spacing-sm);
-
-  @include tablet-up { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  @include desktop-up { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
-.fleet-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mantine-spacing-sm);
-  padding: var(--mantine-spacing-md);
-  background: var(--mantine-color-dark-5);
-  border: 1px solid chalk(0.05);
-  border-radius: var(--mantine-radius-md);
-  transition: border-color var(--ds-motion-fast) ease;
-
-  &:hover { border-color: chalk(0.12); }
-
-  .fleet-card-head {
-    display: flex;
-    align-items: center;
-    gap: var(--mantine-spacing-xs);
-
-    .fleet-card-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      border: 1px solid transparent;
-      flex-shrink: 0;
-    }
-
-    .fleet-card-icon {
-      font-size: 20px;
-      line-height: 1;
-      flex-shrink: 0;
-    }
-
-    .fleet-card-titles {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-
-      .fleet-card-name {
-        font-weight: 600;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .fleet-card-this-device,
-      .fleet-card-location {
-        font-size: 12px;
-        color: var(--mantine-color-dark-1);
-      }
-    }
-
-    .fleet-card-state {
-      color: var(--mantine-color-dark-1);
-      font-size: 12px;
-      margin-left: auto;
-      text-align: right;
-      flex-shrink: 0;
-    }
-  }
-
-  .fleet-card-item {
-    display: flex;
-    align-items: center;
-    gap: var(--mantine-spacing-sm);
-    min-height: 52px;
-    padding: var(--mantine-spacing-xs);
-    background: var(--mantine-color-dark-6);
-    border-radius: var(--mantine-radius-sm);
-
-    .fleet-card-thumb {
-      width: 44px;
-      height: 44px;
-      object-fit: cover;
-      border-radius: var(--mantine-radius-sm);
-      flex-shrink: 0;
-    }
-
-    .fleet-card-item-meta { flex: 1; min-width: 0; }
-
-    .fleet-card-hint { padding: 0 var(--mantine-spacing-xs); }
-  }
-}
+// The Devices view's own rules live in fleet/Fleet.scss.
 
 // ---- Peek (remote control) -------------------------------------------------
 .peek-panel {
