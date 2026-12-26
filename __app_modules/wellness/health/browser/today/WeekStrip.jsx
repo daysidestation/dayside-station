@@ -11,7 +11,9 @@ export { addDays };
 const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const compactStatus = {
-  open: 'Open', confirmed: 'Low', fasting: 'Fast', gap: '—', incomplete: 'Part',
+  'Within goal': 'Goal', 'Over goal': 'Over', 'In progress': 'Open',
+  'Confirmed below floor': 'Low', Fasted: 'Fast', Incomplete: 'Part',
+  Unlogged: '—', Unavailable: '—', 'No weight': '—', Loading: '…',
 };
 
 const earlier = (a, b) => (a < b ? a : b);
@@ -121,7 +123,7 @@ export function WeekStrip({ date, today, onDateChange, viewportEnd, onViewportCh
               {signed != null && <span className={`health-weekstrip__kcal health-weekstrip__kcal--${tone}`}>{signedKcal(signed)}</span>}
               {status && <span className="health-weekstrip__status">{status}</span>}
               {status && <span className="health-weekstrip__short" aria-hidden="true">
-                {status === 'Unlogged' ? '—' : compactStatus[state]}
+                {compactStatus[status]}
               </span>}
             </UnstyledButton>
           );

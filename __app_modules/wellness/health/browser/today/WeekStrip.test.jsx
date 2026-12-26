@@ -83,8 +83,10 @@ describe('WeekStrip', () => {
       dayFor('2026-08-31'), { ...dayFor('2026-09-01'), food: 2100 }, dayFor('2026-09-05'),
     ] });
     strip();
-    for (const label of ['Within goal', 'Over goal', 'Confirmed below floor']) {
-      expect(await screen.findByRole('button', { name: new RegExp(label) })).toHaveTextContent(label);
+    for (const [label, compact] of [['Within goal', 'Goal'], ['Over goal', 'Over'], ['Confirmed below floor', 'Low']]) {
+      const cell = await screen.findByRole('button', { name: new RegExp(label) });
+      expect(cell).toHaveTextContent(label);
+      expect(cell.querySelector('.health-weekstrip__short')).toHaveTextContent(compact);
     }
   });
 
