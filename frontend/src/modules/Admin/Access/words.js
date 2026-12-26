@@ -224,6 +224,9 @@ export const PERSON = {
 
 /** The role editor. */
 export const ROLE_EDIT = {
+  limits: 'Content limits', setLimits: 'Set limits',
+  noLimits: 'None. People with the role are shown everything their permissions reach.',
+  disagree: about => `The parent roles disagree about ${about.join(' and ')}. Set ${about.length > 1 ? 'them' : 'it'} under Content limits, or change the parent roles. The server refuses the role as it stands.`,
   dropped: count => `This role was changed somewhere else while Edit was open, so ${count === 1 ? 'the 1 change' : `the ${count} changes`} not yet reviewed ${count === 1 ? 'was' : 'were'} dropped. The page shows the role as it is now: make the changes again.`,
   kept: 'The policy was published while Edit was open. The changes not yet reviewed are still here.',
 };

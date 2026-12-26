@@ -447,6 +447,10 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 .access__limits > p, .access__limits > .mantine-Checkbox-root { grid-column: 1 / -1; }
 .access__form--role > .mantine-InputWrapper-root { max-width: 320px; }
 .access__limits > .access__form-label { margin-bottom: -6px; }
+// Under the picker. With no limit set it is one line; set, the short fields share lines.
+.access-through + .access__limits, div + .access__limits { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--ds-border); }
+.access__limits.access__limits--none { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; > .access__form-label { margin: 0; } }
+.access__form--role > .access__lock { grid-column: 1 / -1; margin: 0; }
 .access__limits .access__row-note { margin-top: 0; max-width: 96ch; }
 .access__limits-parent { display: block; }
 .access__lock--problem { border-left-color: var(--ds-danger); background: color-mix(in srgb, var(--ds-danger) 9%, transparent); }

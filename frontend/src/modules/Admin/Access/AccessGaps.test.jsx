@@ -136,7 +136,7 @@ it('says before the server does that two parent roles disagree about a limit, un
   await pick('Parent roles', 'Reader');
   expect(screen.queryByRole('alert')).toBeNull();
   await pick('Parent roles', 'Older reader');
-  expect(screen.getByRole('alert').textContent).toMatch(/^The parent roles disagree about the highest rating\. Set it here, or change the parent roles\./);
+  expect(screen.getByRole('alert').textContent).toMatch(/^The parent roles disagree about the highest rating\. Set it under Content limits, or change the parent roles\./);
   expect(bar().getByRole('button', { name: 'Review' }).disabled).toBe(true);
   await pick('Highest rating', 'PG-13, TV-14');
   expect(screen.queryByRole('alert')).toBeNull();
@@ -308,4 +308,21 @@ it('reads the server\u2019s sources as they are: a built-in parent, a parent\u20
       addedFuture: [{ ...selection, actions: ['school.items.read'] }], removedFuture: [] }] }, changes: [] }, roles);
   expect(created.lines[0]).toMatchObject({ text: 'Create the role \u201cMade\u201d.', ids: [], detail: 'It names no permission by id.' });
   expect(created.lines[1]).toMatchObject({ text: 'Select everything in school that reads, and whatever is added there later.', ids: ['school.items.read'] });
+});
+
+it('puts the picker first in Edit and the content limits under it: one line while there are none, the fields once somebody sets one', async () => {
+  role('helper');
+  await edit();
+  const limits = screen.getByRole('group', { name: 'Content limits' });
+  // The picker comes before the limits on the page.
+  expect(screen.getByRole('group', { name: 'Holds' }).compareDocumentPosition(limits) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(limits.textContent).toBe('Content limitsNone. People with the role are shown everything their permissions reach.Set limits');
+  expect(screen.queryByRole('textbox', { name: 'Highest rating' })).toBeNull();
+  await click(within(limits).getByRole('button', { name: 'Set limits' }));
+  expect(screen.getByRole('textbox', { name: 'Highest rating' })).toBeTruthy();
+  cleanup();
+  // A role with limits has the fields open.
+  role('reader');
+  await edit();
+  expect(screen.getByRole('textbox', { name: 'Highest rating' }).value).toBe('PG, TV-Y7, TV-PG');
 });

@@ -9,7 +9,7 @@ import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
 import GivenTree from './GivenTree.jsx';
 import { useAccessRead } from './useAccessModel.js';
 import { MODEL_KEPT_MS, usePolicyEditing } from './usePolicyEditing.js';
-import { LimitsField } from './RoleLimits.jsx';
+import { LimitsField, ParentsDisagree } from './RoleLimits.jsx';
 import { parentsDisagree } from './roleSelections.js';
 import { blanketAt, draftOf, dropPattern, heldBy, narrowPattern, parsePattern, patternKey, patternLabel, reachable, sameHoldings, tickId, tickPath } from './rolePatterns.js';
 import { HEADING, KIND } from './words.js';
@@ -94,7 +94,7 @@ export function draftChange(state, editing, { creating = false } = {}) {
     onReview: state.review, onCancel: creating ? state.leave : () => state.setDraft(state.stored) } };
 }
 
-/** Name, parent roles and content limits of the role being edited. */
+/** Name and parent roles of the role being edited. Its content limits are under the picker. */
 export function MadeOfFields({ draft, onChange, policy, creating = false, disabled = false }) {
   const parents = parentChoices(policy.roles ?? [], draft.id);
   return <div className="access__form access__form--role">
@@ -104,7 +104,7 @@ export function MadeOfFields({ draft, onChange, policy, creating = false, disabl
     <MultiSelect label="Parent roles" description="The role also gets everything these roles give." disabled={disabled}
       data={parents.map(role => ({ value: role.id, label: role.name }))} value={draft.parents} placeholder={draft.parents.length ? undefined : 'none'}
       onChange={value => onChange({ ...draft, parents: value })} comboboxProps={{ withinPortal: true }} />
-    <LimitsField draft={draft} onChange={onChange} roles={policy.roles ?? []} mode={policy.mode} disabled={disabled} />
+    <ParentsDisagree draft={draft} roles={policy.roles ?? []} />
   </div>;
 }
 
@@ -181,6 +181,7 @@ export function GivesEditing({ draft, onChange, policy, disabled = false }) {
           : <GivenTree name={`role.pick.${draft.id || 'new'}`} ids={[...pick.held.keys()]} pick={pick}
             none="No permission can be put in a role from this sign-in." />}
     </div>
+    <LimitsField draft={draft} onChange={onChange} roles={policy.roles ?? []} mode={policy.mode} disabled={disabled} />
   </Section>;
 }
 
