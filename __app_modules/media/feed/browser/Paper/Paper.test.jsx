@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { showFeedToast } from '../feedToasts.jsx';
 import Paper from './Paper.jsx';
-import { deliverOutcome } from './paperModel.js';
+import { deliverOutcome, storyLinks } from './paperModel.js';
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => apiMock(...args) }));
@@ -115,7 +115,7 @@ describe('Paper newsstand', () => {
     expect(within(stories).getByRole('link', { name: /Budget clears the Senate/ })).toHaveAttribute('href', 'https://apnews.com/budget');
     expect(within(stories).getAllByRole('link')).toHaveLength(3);
 
-    const issues = screen.getByRole('navigation', { name: 'Back issues' });
+    const issues = screen.getByRole('navigation', { name: 'Editions' });
     const todayRow = within(issues).getByRole('link', { name: /No\. 142/ });
     expect(todayRow).toHaveAttribute('aria-current', 'page');
     expect(todayRow).toHaveTextContent('Senate passes the budget');
@@ -230,7 +230,7 @@ describe('Paper newsstand', () => {
     renderPaper();
     await screen.findByRole('img', { name: /No\. 142/ });
 
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Back issues' })).getByRole('link', { name: /No\. 141/ }));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Editions' })).getByRole('link', { name: /No\. 141/ }));
     expect(screen.getByTestId('where')).toHaveTextContent('/feed/paper/2026-11-20');
 
     const image = await screen.findByRole('img', { name: /No\. 141/ });
@@ -257,6 +257,24 @@ describe('Paper newsstand', () => {
     renderPaper('/feed/paper/2026-10-01');
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('No edition for this date'));
     expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getAllByText(/no edition for this date/i)).toHaveLength(1);
+    expect(button('Reprint')).toBeDisabled();
+    expect(button('Compose')).toBeEnabled();
+  });
+
+  test('the header steps to the editions either side of the one shown', async () => {
+    fakeApi();
+    renderPaper();
+    await screen.findByRole('img', { name: /No\. 142/ });
+    expect(screen.queryByRole('link', { name: /^Newer edition/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Older edition, Fri, Nov 20' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/feed/paper/2026-11-20');
+    await screen.findByRole('img', { name: /No\. 141/ });
+    expect(screen.queryByRole('link', { name: /^Older edition/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Newer edition, today' }));
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/feed\/paper$/);
   });
 
   test('offers a picker when several papers are configured', async () => {
@@ -272,6 +290,21 @@ describe('Paper newsstand', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/feed/paper?paper=kids-paper');
     expect(await screen.findByRole('heading', { name: 'The Kid Gazette' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('No edition yet'));
+  });
+});
+
+describe('storyLinks', () => {
+  test('keeps the printed headline and names each link by the outlet the paper credits, else leaves the host to show', () => {
+    const [story] = storyLinks({ stories: [{
+      headline: 'The paper’s own headline', ids: ['h1'], urls: ['https://www.bbc.co.uk/a', 'https://news.google.com/b'], titles: ['A', 'B'], sources: ['BBC News'],
+    }] });
+    expect(story.headline).toBe('The paper’s own headline');
+    expect(storyLinks({ stories: [{ urls: ['https://ksl.com/storm'], titles: ['Storm reaches the coast'] }] })[0].headline)
+      .toBe('Storm reaches the coast');
+    expect(story.links).toEqual([
+      { url: 'https://www.bbc.co.uk/a', title: 'A', host: 'bbc.co.uk', source: 'BBC News' },
+      { url: 'https://news.google.com/b', title: 'B', host: 'news.google.com', source: '' },
+    ]);
   });
 });
 

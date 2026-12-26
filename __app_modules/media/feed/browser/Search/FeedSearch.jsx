@@ -8,13 +8,38 @@ import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
 import { useVisibleRefresh } from "@/lib/hooks/useVisibleRefresh.js";
 import { useFeedWorkspace } from "../FeedWorkspaceContext.jsx";
-import "../FeedShared.scss";
+import { safeImage } from "../Scroll/cards/utils.js";
 import { webLink } from "../../shared/webLink.mjs";
+import "./FeedSearch.scss";
 
 const resultKey = item => item.stateKey || item.id;
 const NO_RESULTS = { items: [], nextCursor: null, total: 0, coverage: null };
 const searchTimeoutMs = 10_000;
 const SEARCH_FILTER_STATES = ['all', 'unread', 'read', 'saved', 'archived'];
+const STATE_LABELS = { all: 'All', unread: 'Unread', read: 'Read', saved: 'Saved', archived: 'Archived' };
+const SCOPE_KEYS = ['mode', 'source', 'from', 'to'];
+
+// "Dec 23" this year, "Dec 23, 2025" before it.
+function resultDate(value) {
+  const date = value ? new Date(value) : null;
+  if (!date || !Number.isFinite(date.getTime())) return null;
+  const options = { month: 'short', day: 'numeric' };
+  if (date.getFullYear() !== new Date().getFullYear()) options.year = 'numeric';
+  return { iso: date.toISOString(), text: date.toLocaleDateString(undefined, options) };
+}
+
+// Feed descriptions often open by repeating the headline and arrive cut mid-word.
+// Show what follows the headline, ended on a whole word, and nothing when
+// only a few words (a source name, half a sentence) are left.
+function resultSummary(item) {
+  let text = String(item.summary || item.desc || '').replace(/\s+/g, ' ').trim();
+  const title = String(item.title || '').trim();
+  let shared = 0;
+  while (shared < title.length && shared < text.length && title[shared].toLowerCase() === text[shared].toLowerCase()) shared++;
+  if (title && shared >= title.length * 0.6) text = text.slice(shared).replace(/^[\s\-–—:|.]+/, '');
+  if (/(\.\.\.|…)$/.test(text)) text = `${text.replace(/\s*\S*(\.\.\.|…)$/, '').replace(/[\s,;:(\-–—]+$/, '')}…`;
+  return text.split(' ').length >= 8 ? text : '';
+}
 
 function localDateBoundary(value, endOfDay) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
@@ -79,6 +104,9 @@ export default function FeedSearch() {
     && fromDay > toDay;
   const [query, setQuery] = useState(committedQuery);
   const [source, setSource] = useState(committedSource);
+  const scopeCount = SCOPE_KEYS.filter(key => params.get(key)).length;
+  const [scopeOpen, setScopeOpen] = useState(scopeCount > 0);
+  const [openActions, setOpenActions] = useState(null);
   const [resultPage, setResultPage] = useState(null);
   const [foreground, setForeground] = useState('initial');
   const [requestError, setRequestError] = useState(null);
@@ -326,52 +354,81 @@ export default function FeedSearch() {
     if (value) next.set(key, value); else next.delete(key);
     setParams(next);
   };
+  const commitSource = () => { if (source.trim() !== committedSource) setFilter('source', source.trim()); };
+  const clearKeys = keys => {
+    const next = new URLSearchParams(params);
+    keys.forEach(key => next.delete(key));
+    setParams(next);
+  };
+  const filtered = activeState !== 'all' || scopeCount > 0;
+  const emptyTitle = committedQuery ? `No results for “${committedQuery}”` : 'No results';
+  const emptyHint = filtered ? 'Filters are narrowing this search.' : committedQuery ? 'Try fewer or different words.' : null;
   const appendFailure = failure?.append ? failure : null;
   const reading = searching || loadingMore || syncing;
   const paginationDisabled = reading || syncError;
   return (
     <section className="feed-search" aria-labelledby="feed-search-title" {...regionProps}>
-      <h1 id="feed-search-title">Search your feed</h1>
+      <h1 id="feed-search-title" className="feed-search__title">Search your feed</h1>
       <form className="feed-search__form" onSubmit={submit} role="search">
-        <input ref={inputRef} value={query} onChange={event => setQuery(event.target.value)} placeholder="Search headlines, sources, summaries…" aria-label="Search feed history" />
-        <Button bare type="submit">Search</Button>
+        <input ref={inputRef} value={query} onChange={event => setQuery(event.target.value)} placeholder="Headlines, sources, summaries" aria-label="Search feed history" />
+        <Button bare type="submit" className="feed-search__submit">Search</Button>
       </form>
-      <div className="feed-filter-tabs" role="group" aria-label="Search filters">
-        {SEARCH_FILTER_STATES.map(state => (
-          <Button bare key={state} className={activeState === state ? 'active' : ''}
-            aria-pressed={activeState === state}
-            onClick={() => setFilter('state', state === 'all' ? '' : state)}>{state}</Button>
-        ))}
+      <div className="feed-search__bar">
+        <div className="feed-search__states" role="radiogroup" aria-label="Read state">
+          {SEARCH_FILTER_STATES.map(state => (
+            <label key={state} className="feed-search__state">
+              <input type="radio" name="feed-search-state" value={state} checked={activeState === state}
+                onChange={() => setFilter('state', state === 'all' ? '' : state)} />
+              <span>{STATE_LABELS[state]}</span>
+            </label>
+          ))}
+        </div>
+        <Button bare className="feed-search__scope-toggle" aria-expanded={scopeOpen} aria-controls="feed-search-scope"
+          onClick={() => setScopeOpen(open => !open)}>
+          {scopeCount ? `Filters (${scopeCount})` : 'Filters'}
+        </Button>
       </div>
-      <form className="feed-search__advanced" aria-label="Search scope" onSubmit={submit}>
+      <form id="feed-search-scope" className="feed-search__scope" aria-label="Search scope" hidden={!scopeOpen} onSubmit={submit}>
         <label>Mode<Select density="compact" value={params.get('mode') || ''} onChange={event => setFilter('mode', event.target.value)}><option value="">Any</option><option value="reader">Reader</option><option value="headlines">Headlines</option><option value="scroll">Scroll</option></Select></label>
-        <label>Source<input value={source} onChange={event => setSource(event.target.value)} placeholder="Name or type" /></label>
+        <label>Source<input type="text" value={source} onChange={event => setSource(event.target.value)} onBlur={commitSource}
+          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commitSource(); } }} placeholder="Name or type" /></label>
         <label>From<input type="date" value={fromDay} onChange={event => setFilter('from', event.target.value)} /></label>
         <label>To<input type="date" value={toDay} onChange={event => setFilter('to', event.target.value)} /></label>
+        {scopeCount > 0 && <Button bare className="feed-search__scope-clear" onClick={() => clearKeys(SCOPE_KEYS)}>Clear</Button>}
         {dateRangeInvalid ? <span className="feed-search__range-error" role="alert">From must be on or before To</span> : null}
-        <Button bare type="submit">Apply</Button>
       </form>
-      {coverage && <p className="feed-search__coverage" role="status">{visibleTotal} result{visibleTotal === 1 ? '' : 's'} · {coverage.retentionMonths}-month history{coverage.status === 'running' ? ` · indexing (${coverage.indexed || 0})` : coverage.status === 'failed' ? ' · backfill paused' : ''}</p>}
+      {coverage && <p className={visibleTotal ? 'feed-search__coverage' : 'feed-search__coverage feed-search__coverage--none'} role="status"><strong>{visibleTotal.toLocaleString()} result{visibleTotal === 1 ? '' : 's'}</strong> · {coverage.retentionMonths}-month history{coverage.status === 'running' ? ` · indexing (${coverage.indexed || 0})` : coverage.status === 'failed' ? ' · backfill paused' : ''}</p>}
       {searching && <StateMessage state="loading" role="status" title="Searching…" />}
       {failure && !appendFailure && <ErrorState title={null} error={failure.error} onRetry={retry} />}
-      {!dateRangeInvalid && !searching && !failure && items.length === 0 && !nextCursor && <EmptyState title="No matching items in indexed history." />}
+      {!dateRangeInvalid && !searching && !failure && items.length === 0 && !nextCursor && (
+        <EmptyState title={emptyTitle} hint={emptyHint}
+          action={filtered ? { label: 'Clear filters', onClick: () => clearKeys(['state', ...SCOPE_KEYS]) } : undefined} />
+      )}
       <div className="feed-search__results" ref={resultsRef}>
         {items.map(item => {
           const key = resultKey(item);
           const isFocusTarget = appendFocus?.key === key;
-          const publicationDate = item.publishedAt ? new Date(item.publishedAt) : null;
-          const metadata = [
-            item.sourceInfo?.label || item.source,
-            publicationDate && Number.isFinite(publicationDate.getTime()) ? publicationDate.toLocaleDateString() : null,
-            item.state?.syncStatus === 'pending' ? 'sync pending' : null,
-          ].filter(Boolean).join(' · ');
-          return <article className="feed-result" key={key}>
-            <div className="feed-result__meta">{metadata}</div>
+          const published = resultDate(item.publishedAt);
+          const summary = resultSummary(item);
+          const picture = safeImage(item.image);
+          const link = webLink(item.url);
+          const read = Boolean(item.state?.isRead ?? item.isRead);
+          const actionsOpen = openActions === key;
+          return <article className={`feed-result${read ? ' feed-result--read' : ''}${picture ? ' feed-result--pictured' : ''}${actionsOpen ? ' feed-result--open' : ''}`} key={key}>
+            <div className="feed-result__meta">
+              <span>{item.sourceInfo?.label || item.source}</span>
+              {published && <time dateTime={published.iso}>{published.text}</time>}
+              {item.state?.isSaved && <span>Saved</span>}
+              {item.state?.syncStatus === 'pending' && <span>sync pending</span>}
+            </div>
+            <Button bare className="feed-result__more" aria-expanded={actionsOpen} onClick={() => setOpenActions(actionsOpen ? null : key)}>More</Button>
             <h2 ref={isFocusTarget ? appendedHeadingRef : null} tabIndex={isFocusTarget ? -1 : undefined}>
-              {webLink(item.url) ? <a href={webLink(item.url)} target="_blank" rel="noreferrer">{item.title}</a> : item.title}
+              {link ? <a href={link} target="_blank" rel="noreferrer">{item.title}</a> : item.title}
             </h2>
-            {item.summary && <p>{item.summary}</p>}
-            <div className="feed-item-actions">
+            {summary && <p className="feed-result__summary">{summary}</p>}
+            {picture && <img className="feed-result__picture" src={picture} alt="" loading="lazy" decoding="async"
+              onError={event => { event.currentTarget.hidden = true; }} />}
+            <div className="feed-result__actions">
               <Button bare aria-pressed={!!item.state?.isSaved} onClick={() => actOnItem(item, item.state?.isSaved ? 'unsave' : 'save')}>{item.state?.isSaved ? 'Saved' : 'Save'}</Button>
               <Button bare onClick={() => actOnItem(item, item.state?.isArchived ? 'unarchive' : 'archive')}>{item.state?.isArchived ? 'Restore' : 'Archive'}</Button>
               <Button bare onClick={() => actOnItem(item, item.state?.isRead ? 'unread' : 'read')}>{item.state?.isRead ? 'Mark unread' : 'Mark read'}</Button>
@@ -380,7 +437,7 @@ export default function FeedSearch() {
         })}
       </div>
       {syncError && (
-        <div>
+        <div className="feed-search__notice">
           <StateMessage state="error" role="alert" detail="Search results could not be refreshed." />
           <Button ref={syncRetryRef} density="compact" variant="secondary" aria-disabled={reading || undefined}
             aria-busy={syncing || undefined} onClick={() => { if (!reading) reload('reconcile'); }}>

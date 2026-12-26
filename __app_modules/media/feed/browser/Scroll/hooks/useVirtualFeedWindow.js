@@ -115,20 +115,52 @@ export function useVirtualFeedWindow(containerRef, items, enabled, options = {})
   }, [containerRef, enabled, estimatedHeight, gap, items, maxMounted, measureRef, overscan, viewport]);
 }
 
-export function useMasonryVirtualWindow(containerRef, items, enabled, getItemMetrics, scrollRef) {
-  const viewport = useScrollViewport(scrollRef, enabled);
-  if (!enabled || items.length <= DEFAULT_MAX_MOUNTED) return items;
-  const localTop = Math.max(0, viewport.top - (containerRef.current?.offsetTop || 0));
-  const min = Math.max(0, localTop - DEFAULT_OVERSCAN_PX);
-  const max = localTop + viewport.height + DEFAULT_OVERSCAN_PX;
-  const visible = [];
+// Unmeasured cards always get this many mounts, so the masonry keeps growing.
+const MEASURE_RESERVE = 12;
+
+/**
+ * Which masonry cards to mount, at most maxMounted, in list order: the cards in
+ * the viewport first, then a reserve of unmeasured cards, then measured cards in
+ * the overscan nearest the viewport, then any unmeasured cards that still fit.
+ * A window of short cards can hold more than maxMounted: without the reserve the
+ * list would stop measuring and stop growing, and cutting in list order would
+ * drop the bottom of the viewport before the overscan above it.
+ */
+export function selectMasonryWindow(items, getItemMetrics, {
+  viewportTop = 0,
+  viewportHeight = 900,
+  overscan = DEFAULT_OVERSCAN_PX,
+  maxMounted = DEFAULT_MAX_MOUNTED,
+} = {}) {
+  if (items.length <= maxMounted) return items;
+  const viewportBottom = viewportTop + viewportHeight;
+  const inView = [];
+  const near = [];
   const pending = [];
   for (const item of items) {
     const metrics = getItemMetrics(item.id);
-    if (!metrics) pending.push(item);
-    else if (metrics.top + metrics.height >= min && metrics.top <= max) visible.push(item);
+    if (!metrics) { pending.push(item); continue; }
+    const bottom = metrics.top + metrics.height;
+    if (bottom >= viewportTop && metrics.top <= viewportBottom) inView.push(item);
+    else if (bottom >= viewportTop - overscan && metrics.top <= viewportBottom + overscan) {
+      near.push({ item, distance: bottom < viewportTop ? viewportTop - bottom : metrics.top - viewportBottom });
+    }
   }
-  return [...visible, ...pending.slice(0, Math.max(0, DEFAULT_MAX_MOUNTED - visible.length))].slice(0, DEFAULT_MAX_MOUNTED);
+  const chosen = new Set(inView.slice(0, maxMounted));
+  const reserve = Math.min(pending.length, MEASURE_RESERVE, maxMounted - chosen.size);
+  near.sort((a, b) => a.distance - b.distance);
+  for (const { item } of near.slice(0, Math.max(0, maxMounted - chosen.size - reserve))) chosen.add(item);
+  for (const item of pending.slice(0, maxMounted - chosen.size)) chosen.add(item);
+  return items.filter(item => chosen.has(item));
+}
+
+export function useMasonryVirtualWindow(containerRef, items, enabled, getItemMetrics, scrollRef) {
+  const viewport = useScrollViewport(scrollRef, enabled);
+  if (!enabled || items.length <= DEFAULT_MAX_MOUNTED) return items;
+  return selectMasonryWindow(items, getItemMetrics, {
+    viewportTop: Math.max(0, viewport.top - (containerRef.current?.offsetTop || 0)),
+    viewportHeight: viewport.height,
+  });
 }
 
 export default useVirtualFeedWindow;

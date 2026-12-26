@@ -30,9 +30,9 @@ export default function FitnessBody({ item }) {
       <h3 style={{
         margin: '0 0 0.5rem',
         fontSize: '0.95rem',
-        fontWeight: 500,
+        fontWeight: 600,
         color: 'var(--feed-pure-white)',
-        lineHeight: 1.35,
+        lineHeight: 1.3,
       }}>
         {item.title}
       </h3>

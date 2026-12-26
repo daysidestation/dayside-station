@@ -139,6 +139,7 @@ function FeedLayout() {
   const navigate = useNavigate();
   const isScroll = location.pathname.startsWith('/feed/scroll');
   const isHeadlines = location.pathname.startsWith('/feed/headlines');
+  const isReader = location.pathname.startsWith('/feed/reader');
   const isSearch = Boolean(useMatch(SEARCH_PATH));
   const isPaper = Boolean(useMatch('/feed/paper/*'));
   const currentHeadlinePage = isHeadlines ? location.pathname.split('/').filter(Boolean)[2] : '';
@@ -180,12 +181,23 @@ function FeedLayout() {
       if (start < rail.scrollLeft) rail.scrollLeft = start;
       else if (end > rail.scrollLeft + rail.clientWidth) rail.scrollLeft = end - rail.clientWidth;
     };
-    reveal();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(reveal);
-    observer.observe(rail);
-    for (const tab of rail.children) observer.observe(tab);
-    return () => observer.disconnect();
+    // Mark which edges hide more tabs, so the rail can fade them out there.
+    const markEdges = () => {
+      rail.toggleAttribute('data-more-start', rail.scrollLeft > 1);
+      rail.toggleAttribute('data-more-end', rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 1);
+    };
+    const settle = () => { reveal(); markEdges(); };
+    settle();
+    rail.addEventListener('scroll', markEdges, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(settle);
+    if (observer) {
+      observer.observe(rail);
+      for (const tab of rail.children) observer.observe(tab);
+    }
+    return () => {
+      rail.removeEventListener('scroll', markEdges);
+      observer?.disconnect();
+    };
   }, [location.pathname]);
 
   useHotkey('/', () => {
@@ -225,12 +237,13 @@ function FeedLayout() {
         '--feed-reading-scale': readingPreferences.fontScale,
         '--feed-reading-line-height': readingPreferences.lineHeight,
         '--feed-reading-measure': `${readingPreferences.measure}ch`,
+        // On the app root, so a view can size itself against the tab rail.
+        '--feed-tabs-height': `${tabsHeight}px`,
       }}
     >
       {/* Persistent nav on every mode so Reader/Headlines stay discoverable
           from Scroll; compact modifier keeps it unobtrusive while scrolling. (F-12) */}
-      <nav ref={tabsRef} className={isScroll ? 'feed-tabs feed-tabs--compact' : 'feed-tabs'}
-        style={{ '--feed-tabs-height': `${tabsHeight}px` }} aria-label="Feed modes">
+      <nav ref={tabsRef} className={isScroll ? 'feed-tabs feed-tabs--compact' : 'feed-tabs'} aria-label="Feed modes">
         {/* The mode links scroll sideways as one rail on a phone, so the
             controls to the right keep their row instead of wrapping. */}
         <div ref={modesRef} className="feed-tabs__modes">
@@ -253,9 +266,12 @@ function FeedLayout() {
           </label>
         )}
         <NavLink to={SEARCH_PATH} aria-label="Search feed history" className={({ isActive }) => `feed-tabs__icon ${isActive ? 'active' : ''}`}>Search</NavLink>
-        <Button bare className="feed-density-toggle" onClick={() => setDensity(density === 'compact' ? 'comfortable' : 'compact')} aria-label={`Use ${density === 'compact' ? 'comfortable' : 'compact'} density`}>
-          {density === 'compact' ? 'Comfort' : 'Compact'}
-        </Button>
+        {/* Density only changes Reader's row height, so only Reader offers it. */}
+        {isReader && (
+          <Button bare className="feed-density-toggle" onClick={() => setDensity(density === 'compact' ? 'comfortable' : 'compact')} aria-label={`Use ${density === 'compact' ? 'comfortable' : 'compact'} density`}>
+            {density === 'compact' ? 'Comfort' : 'Compact'}
+          </Button>
+        )}
         <ReadingAppearance pathname={location.pathname} />
         {(summary.pendingSync + pendingMutations) > 0 && <Button bare className="feed-sync-status" onClick={retrySync} title="Retry synchronization" aria-label={`Retry ${summary.pendingSync + pendingMutations} pending change${summary.pendingSync + pendingMutations === 1 ? '' : 's'}`}><span aria-hidden="true">↻</span><span className="feed-sync-status__label">{summary.pendingSync + pendingMutations} pending</span></Button>}
       </nav>

@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Button } from '@/lib/ui/Button.jsx';
+import { safeImage } from "../Scroll/cards/utils.js";
 
 /**
  * Sidebar with collapsible categories and feed filter toggles.
@@ -66,8 +67,17 @@ export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed
   return (
     <div className="reader-sidebar">
       <h4 className="reader-sidebar-title">Feeds</h4>
-      {activeFeeds.size > 0 && (
-        <Button bare className="reader-view-all" onClick={onClearFilters}>View All</Button>
+      {/* Present while a filter is set even before the feeds arrive, so the
+          way back to everything never drops out of the Tab order. */}
+      {(feeds.length > 0 || activeFeeds.size > 0) && (
+        <Button bare
+          type="button"
+          className={`reader-view-all ${activeFeeds.size === 0 ? 'active' : ''}`}
+          onClick={onClearFilters}
+          aria-pressed={activeFeeds.size === 0}
+        >
+          All feeds{feeds.length > 0 && <span className="reader-count" aria-hidden="true">{feeds.length}</span>}
+        </Button>
       )}
       {grouped.map(([category, catFeeds]) => {
         const pressed = categoryPressState(catFeeds);
@@ -80,13 +90,13 @@ export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed
                 onClick={() => toggleCollapse(category)}
                 aria-expanded={!collapsed[category]}
                 aria-label={`${collapsed[category] ? 'Expand' : 'Collapse'} ${category}`}
-              >▾</Button>
+              ><span className="reader-chevron" aria-hidden="true" /></Button>
               <Button bare
                 type="button"
                 className="reader-category-label"
                 onClick={() => handleCategoryClick(catFeeds)}
                 aria-pressed={pressed}
-              >{category}</Button>
+              >{category}<span className="reader-count" aria-hidden="true">{catFeeds.length}</span></Button>
             </div>
             {!collapsed[category] && catFeeds.map(feed => (
               <Button bare
@@ -95,7 +105,10 @@ export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed
                 onClick={() => handleFeedClick(feed.id)}
                 aria-pressed={activeFeeds.has(feed.id)}
               >
-                <span aria-hidden="true">{activeFeeds.has(feed.id) ? '✓' : '○'}</span> {feed.title}
+                {safeImage(feed.iconUrl)
+                  ? <img className="reader-feed-icon" src={safeImage(feed.iconUrl)} alt="" width="14" height="14" loading="lazy" />
+                  : <span className="reader-feed-icon" aria-hidden="true" />}
+                <span className="reader-feed-title">{feed.title}</span>
               </Button>
             ))}
           </div>

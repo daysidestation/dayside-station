@@ -4,7 +4,7 @@ import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import { StateMessage } from '@/lib/ui/states.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
-import { formatAge, proxyIcon, proxyImage, colorFromLabel, safeImage } from "../cards/utils.js";
+import { formatAge, proxyIcon, proxyImage, colorFromLabel, safeImage, cardExcerpt } from "../cards/utils.js";
 import { renderSection } from "./sections/index.jsx";
 import { feedLog } from "../feedLog.js";
 import FeedPlayer from "../../players/FeedPlayer.jsx";
@@ -30,8 +30,11 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
   const age = validTimestamp ? formatAge(validTimestamp) : null;
   const heroImage = safeImage(item.image) || safeImage(ogImage);
   const isYouTube = item.contentType === 'youtube' && item.meta?.videoId;
-  const subtitle = isYouTube ? null : (item.body || ogDescription);
-  const hasArticle = sections.length > 0 && !loading;
+  // A YouTube watch page has no article: what extraction returns is the site
+  // footer. The video is the content; its description stands in under the title.
+  const shownSections = isYouTube ? sections.filter(section => section.type !== 'article') : sections;
+  const subtitle = cardExcerpt(item.body || ogDescription, item.title);
+  const hasArticle = shownSections.length > 0 && !loading;
   const CONTENT_TYPES = new Set(['body', 'article', 'player', 'embed', 'gallery', 'media', 'comments', 'scripture', 'timeline']);
   const hasContentSections = hasArticle && sections.some(s => CONTENT_TYPES.has(s.type));
   // Feed links are other people's data: only absolute http(s) URLs become an
@@ -313,34 +316,35 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
           {dateStr && <span className="detail-date">{dateStr}</span>}
           {!hasArticle && subtitle && <p className="detail-subtitle">{subtitle}</p>}
           <div className="detail-state-actions">
+            {/* The one main action leads; the state toggles follow as plain text. */}
+            {openUrl && (
+              <a
+                href={openUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="detail-open-link"
+                onClick={() => {
+                  feedLog.interaction('external-link', {
+                    id: item.id,
+                    title: item.title,
+                    source: item.source,
+                    url: item.link,
+                    paywall: !!item.meta?.paywall,
+                  });
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z" />
+                </svg>
+                {item.meta?.paywall ? 'Open via archive' : 'Open in browser'}
+              </a>
+            )}
             <Button bare type="button" aria-pressed={!!item.state?.isSaved} onClick={() => onStateAction?.(item.state?.isSaved ? 'unsave' : 'save')}>{item.state?.isSaved ? 'Saved' : 'Save'}</Button>
             <Button bare type="button" onClick={() => onStateAction?.(item.state?.isArchived ? 'unarchive' : 'archive')}>{item.state?.isArchived ? 'Restore' : 'Archive'}</Button>
             <Button bare type="button" onClick={() => onStateAction?.((item.state?.isRead ?? item.isRead) ? 'unread' : 'read')}>{(item.state?.isRead ?? item.isRead) ? 'Mark unread' : 'Mark read'}</Button>
             <OfflineEditionButton item={item} detail={{ sections, ogImage, ogDescription }} announce={inModal} />
           </div>
           {item.link && !openUrl && <span className="detail-link-text">{item.link}</span>}
-          {openUrl && (
-            <a
-              href={openUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="detail-open-link"
-              onClick={() => {
-                feedLog.interaction('external-link', {
-                  id: item.id,
-                  title: item.title,
-                  source: item.source,
-                  url: item.link,
-                  paywall: !!item.meta?.paywall,
-                });
-              }}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z" />
-              </svg>
-              {item.meta?.paywall ? 'Open via archive' : 'Open in browser'}
-            </a>
-          )}
         </div>
 
         {loading && (
@@ -356,7 +360,7 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
           </div>
         )}
 
-        {!loading && sections.map((section, i) => (
+        {!loading && shownSections.map((section, i) => (
           <div key={i} className="detail-section">
             {renderSection(section, { onPlay, activeMedia, playback, item, onNavigateToItem, detailActions })}
           </div>

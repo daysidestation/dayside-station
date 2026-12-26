@@ -1,0 +1,384 @@
+@use "../feedMixins.scss" as *;
+
+// =========================================================================
+// Feed search. One reading column: the query, who and when to look in, then
+// the matches as plain rows. Token values (--feed-*) come from .feed-app.
+// Three text tones: text-1 for unread titles and what was typed, text-2 for
+// support, text-3 for details and row actions.
+// =========================================================================
+
+.feed-search {
+  width: min(52rem, calc(100% - 2rem));
+  margin: 0 auto;
+  padding: 1.5rem 0 5rem;
+  color: var(--feed-text-1);
+}
+
+// The active Search tab and the field already name the page.
+.feed-search__title,
+.feed-search__state input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.feed-search__form {
+  display: flex;
+  gap: 0.5rem;
+
+  input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 0.9rem;
+    border: 1px solid var(--feed-border-strong);
+    border-radius: var(--feed-radius-md);
+    background: var(--feed-surface-2);
+    color: var(--feed-text-1);
+    font: inherit;
+    font-size: 1rem;
+
+    &::placeholder { color: var(--feed-text-3); }
+    &:focus-visible { outline: var(--ds-focus-width) solid var(--feed-accent); outline-offset: -1px; }
+  }
+}
+
+// The one filled control on the page.
+.feed-search__submit {
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border: 1px solid var(--feed-accent);
+  border-radius: var(--feed-radius-md);
+  background: var(--feed-accent-bg);
+  color: var(--feed-accent-strong);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover { background: color-mix(in srgb, var(--feed-accent) 26%, transparent); }
+}
+
+.feed-search__bar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-top: 0.5rem;
+  border-bottom: 1px solid var(--feed-border);
+}
+
+// Read state: one choice of five, drawn as text tabs.
+.feed-search__states {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+.feed-search__state {
+  position: relative;
+  flex: none;
+  cursor: pointer;
+
+  span {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    margin-bottom: -1px;
+    padding: 0 0.7rem;
+    border-bottom: 2px solid transparent;
+    color: var(--feed-text-3);
+    font-size: 0.875rem;
+  }
+
+  &:first-child span { padding-left: 0; }
+  &:hover span { color: var(--feed-text-2); }
+  input:checked + span { border-bottom-color: var(--feed-accent); color: var(--feed-text-1); }
+  input:focus-visible + span { outline: var(--ds-focus-width) solid var(--feed-accent); outline-offset: -2px; }
+}
+
+.feed-search__scope-toggle {
+  @include feed-quiet;
+  flex: none;
+  min-height: 40px;
+  padding: 0 0.5rem;
+  font: inherit;
+  font-size: 0.875rem;
+
+  &[aria-expanded="true"] { color: var(--feed-text-1); }
+}
+
+.feed-search__scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem 0.75rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--feed-border);
+
+  &[hidden] { display: none; }
+
+  label { display: grid; gap: 0.25rem; color: var(--feed-text-3); font-size: 0.75rem; }
+
+  input,
+  select {
+    box-sizing: border-box;
+    height: 40px;
+    min-height: 40px;
+    padding: 0 0.6rem;
+    border: 1px solid var(--feed-border-strong);
+    border-radius: var(--feed-radius-sm);
+    background: var(--feed-surface-2);
+    color: var(--feed-text-1);
+    font: inherit;
+    font-size: 0.875rem;
+    color-scheme: dark;
+
+    &::placeholder { color: var(--feed-text-3); }
+    &:focus-visible { outline: var(--ds-focus-width) solid var(--feed-accent); outline-offset: 1px; }
+  }
+
+  // Sized to what goes in them: a mode name, a source name, a date.
+  select { width: 8.5rem; }
+  input[type="text"] { width: 11rem; }
+  input[type="date"] { width: 9.5rem; }
+}
+
+.feed-search__scope-clear {
+  @include feed-quiet;
+  min-height: 40px;
+  padding: 0 0.5rem;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.feed-search__range-error {
+  flex-basis: 100%;
+  color: var(--feed-danger-text);
+  font-size: 0.8rem;
+}
+
+// The count heads the list. With nothing found it stays a detail line and the
+// empty state speaks.
+.feed-search__coverage {
+  margin: 1.1rem 0 0.4rem;
+  color: var(--feed-text-3);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+
+  strong {
+    margin-right: 0.15rem;
+    color: var(--feed-text-1);
+    font-family: var(--feed-font-condensed);
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+}
+
+.feed-search__coverage--none {
+  margin: 0.9rem 0 0;
+
+  strong { margin: 0; color: inherit; font: inherit; }
+}
+
+// Loading, empty and failed reads sit in the column without a box of their own.
+.feed-search .ds-state {
+  align-items: center;
+  padding: 3rem 1rem;
+  background: none;
+  text-align: center;
+}
+
+// A match: source and date, the headline, a summary when the feed gave one,
+// and the story's picture when it has one. No rules between rows.
+.feed-result {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "meta meta more"
+    "title title title"
+    "summary summary summary"
+    "actions actions actions";
+  align-items: center;
+  column-gap: 1.25rem;
+  padding: 0.6rem 0 0.65rem;
+
+  h2 {
+    grid-area: title;
+    margin: 0.1rem 0 0;
+    font-family: var(--feed-font-condensed);
+    font-size: 1.2rem;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+
+    &:hover { text-decoration: underline; text-underline-offset: 0.15em; }
+    &:focus-visible { outline: var(--ds-focus-width) solid var(--feed-accent); outline-offset: 2px; }
+  }
+}
+
+
+// The picture sits beside the headline and summary, under the source line.
+.feed-result--pictured {
+  grid-template-areas:
+    "meta meta more"
+    "title title picture"
+    "summary summary picture"
+    "actions actions actions";
+}
+
+.feed-result__picture {
+  grid-area: picture;
+  align-self: start;
+  width: 7rem;
+  aspect-ratio: 16 / 10;
+  margin-top: 0.15rem;
+  border-radius: var(--feed-radius-sm);
+  background: var(--feed-surface-2);
+  object-fit: cover;
+
+  &[hidden] { display: none; }
+}
+
+// A read item steps back; the unread ones carry the list.
+.feed-result--read h2 { color: var(--feed-text-2); font-weight: 400; }
+
+.feed-result__meta {
+  grid-area: meta;
+  display: flex;
+  min-width: 0;
+  color: var(--feed-text-3);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  span:first-child { overflow: hidden; text-overflow: ellipsis; }
+  > * + * { flex: none; }
+  > * + *::before { content: "·"; margin: 0 0.4em; }
+}
+
+.feed-result__summary {
+  grid-area: summary;
+  display: -webkit-box;
+  max-width: 42rem;
+  margin: 0.2rem 0 0;
+  overflow: hidden;
+  color: var(--feed-text-2);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+// Opening the item is the row's action. Save, Archive and Mark read are plain
+// words in the detail tone: with a mouse they follow the source and date while
+// the pointer or focus is on the row, otherwise More unfolds them.
+.feed-result__more,
+.feed-result__actions button {
+  @include feed-quiet;
+  min-height: 24px;
+  padding: 0;
+  font: inherit;
+  font-size: 0.8rem;
+  white-space: nowrap;
+
+  &:hover { background: none; }
+}
+
+.feed-result__more {
+  grid-area: more;
+  justify-self: end;
+
+  &[aria-expanded="true"] { color: var(--feed-text-1); }
+}
+
+.feed-result__actions {
+  grid-area: actions;
+  display: none;
+  gap: 1.25rem;
+}
+
+.feed-result--open .feed-result__actions { display: flex; }
+
+@media (hover: hover) and (pointer: fine) and (min-width: 601px) {
+  .feed-result {
+    grid-template-areas:
+      "meta actions actions"
+      "title title title"
+      "summary summary summary";
+  }
+
+  // With no More to clear, the picture starts level with the source line.
+  .feed-result--pictured {
+    grid-template-areas:
+      "meta actions picture"
+      "title title picture"
+      "summary summary picture";
+  }
+
+  .feed-result__more { display: none; }
+  // Faded, not hidden: the actions stay in the tab order and in the
+  // accessibility tree, so a result with no link can still be saved by keyboard.
+  .feed-result__actions { display: flex; gap: 1rem; opacity: 0; }
+
+  .feed-result:hover .feed-result__actions,
+  .feed-result:focus-within .feed-result__actions { opacity: 1; }
+}
+
+.feed-search__notice { margin-top: 1rem; text-align: center; }
+
+.feed-search__more {
+  display: block;
+  margin: 1.5rem auto;
+}
+
+@media (pointer: coarse) {
+  .feed-search__state span,
+  .feed-search__scope-toggle,
+  .feed-search__scope-clear,
+  .feed-search__scope input,
+  .feed-search__scope select,
+  .feed-result__more,
+  .feed-result__actions button { min-height: 44px; }
+
+  // More reaches 44px by overlapping the row's padding, so the line keeps its height.
+  .feed-result__more { margin: -0.65rem 0; padding-left: 0.75rem; }
+
+  .feed-search__scope input,
+  .feed-search__scope select { height: 44px; }
+}
+
+@media (max-width: 600px) {
+  .feed-search { padding-top: 1rem; }
+  .feed-search__state span { padding: 0 0.5rem; }
+
+  // Mode and Source share a line, then the two dates share the next.
+  .feed-search__scope {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+
+    select,
+    input[type="text"],
+    input[type="date"] { width: 100%; min-width: 0; }
+  }
+
+  .feed-search__scope-clear { order: 1; justify-self: start; padding: 0; }
+  .feed-search__range-error { grid-column: 1 / -1; }
+
+  .feed-result { column-gap: 0.75rem; }
+  .feed-result__picture { width: 4.5rem; aspect-ratio: 1; }
+}

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { feedStorageKeys, feedToken as token, signIn } from './feed-session.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -238,6 +239,7 @@ test('Reader refreshes the reopened article when a pending note saves', async ({
   let save;
   let notes = [];
   let failNotesRead = false;
+  await signIn(page);
   await page.route('**/api/v1/feed/reader/stream?**', route => route.fulfill({ json: {
     items: [article('note-story', 'Article with a pending note'), article('other-story', 'Another article')],
     exhausted: true,
@@ -286,12 +288,11 @@ test('Reader refreshes the reopened article when a pending note saves', async ({
 });
 
 test('Reader keeps a retired account note acknowledgement out of the replacement account', async ({ page, context }) => {
-  const token = owner => 'header.' + Buffer.from(JSON.stringify({ sub: owner })).toString('base64url') + '.signature';
   const ownerOf = route => route.request().headers().authorization === 'Bearer ' + token('bob') ? 'bob' : 'amy';
   let save;
   let bobReads = 0;
   let bobRead;
-  await page.addInitScript(amy => { if (!localStorage.getItem('ds_token')) localStorage.setItem('ds_token', amy); }, token('amy'));
+  await signIn(page, 'amy');
   await page.route('**/api/v1/feed/workspace', route => route.fulfill({ json: { preferencesStored: true } }));
   await page.route('**/api/v1/feed/reader/stream?**', route => route.fulfill({ json: {
     items: [article('shared-note-story', ownerOf(route) + ' shared article')], exhausted: true,
@@ -312,12 +313,13 @@ test('Reader keeps a retired account note acknowledgement out of the replacement
   await context.route('**/note-test-tab', route => route.fulfill({ contentType: 'text/html', body: '<title>Account switch</title>' }));
   const switcher = await context.newPage();
   await switcher.goto('/note-test-tab');
-  await switcher.evaluate(bob => {
-    localStorage.setItem('feed:annotation-cache:bob', JSON.stringify([
+  const bobCache = feedStorageKeys('bob').annotationCache;
+  await switcher.evaluate(([bob, cache]) => {
+    localStorage.setItem(cache, JSON.stringify([
       { id: 'bob-cached', itemId: 'shared-note-story', note: 'Bob cached note' },
     ]));
     localStorage.setItem('ds_token', bob);
-  }, token('bob'));
+  }, [token('bob'), bobCache]);
   await page.getByRole('button', { name: /bob shared article/ }).click();
   await expect.poll(() => bobReads).toBe(1);
 
@@ -328,7 +330,7 @@ test('Reader keeps a retired account note acknowledgement out of the replacement
   await expect(page.getByText('Bob cached note', { exact: true })).toBeVisible();
   await expect(page.getByText('Amy private note', { exact: true })).toHaveCount(0);
   expect(bobReads).toBe(1);
-  expect(await switcher.evaluate(() => JSON.parse(localStorage.getItem('feed:annotation-cache:bob')))).toEqual([
+  expect(await switcher.evaluate(cache => JSON.parse(localStorage.getItem(cache)), bobCache)).toEqual([
     { id: 'bob-cached', itemId: 'shared-note-story', note: 'Bob cached note' },
   ]);
   await switcher.close();
@@ -338,6 +340,7 @@ test('Reader shows a late offline save in the reopened article and replays it on
   let write;
   let sent = 0;
   let saved;
+  await signIn(page);
   await page.route('**/api/v1/feed/reader/stream?**', route => route.fulfill({ json: {
     items: [article('notes', 'First story'), article('other', 'Other story')], exhausted: true,
   } }));
@@ -379,6 +382,8 @@ test('Reader observes a note queued and acknowledged in another tab', async ({ p
   const updated = { ...original, note: 'Server revision' };
   let reads = 0;
   const writes = [];
+  const keys = feedStorageKeys();
+  await signIn(context);
   await page.route('**/api/v1/feed/reader/stream?**', route => route.fulfill({ json: {
     items: [article('story', 'Shared story')], exhausted: true,
   } }));
@@ -400,13 +405,13 @@ test('Reader observes a note queued and acknowledged in another tab', async ({ p
     queueId: 'pending-edit', method: 'PATCH', path: '/api/v1/feed/annotations/note',
     data: { note: 'Pending revision' }, createdAt: '2026-07-01T12:00:00Z',
   };
-  await writer.evaluate(row => localStorage.setItem('feed:annotation-queue:household', JSON.stringify([row])), operation);
+  await writer.evaluate(([key, row]) => localStorage.setItem(key, JSON.stringify([row])), [keys.annotationQueue, operation]);
   await expect(page.getByText('Pending revision', { exact: true })).toBeVisible();
   await expect(page.getByText('1 note change waiting to sync.')).toBeVisible();
-  await writer.evaluate(note => {
-    localStorage.setItem('feed:annotation-cache:household', JSON.stringify([note]));
-    localStorage.setItem('feed:annotation-queue:household', '[]');
-  }, updated);
+  await writer.evaluate(([stored, note]) => {
+    localStorage.setItem(stored.annotationCache, JSON.stringify([note]));
+    localStorage.setItem(stored.annotationQueue, '[]');
+  }, [keys, updated]);
   await expect(page.getByText(updated.note, { exact: true })).toBeVisible();
   await expect(page.getByText('1 note change waiting to sync.')).toHaveCount(0);
   expect(writes).toEqual([]);
@@ -414,6 +419,8 @@ test('Reader observes a note queued and acknowledged in another tab', async ({ p
 });
 
 test('two Readers replay one queued item change and reconcile both open inboxes', async ({ page, context }) => {
+  const pendingKey = feedStorageKeys().pending;
+  await signIn(context);
   const sibling = await context.newPage();
   const pages = [page, sibling];
   const writes = [];
@@ -457,18 +464,18 @@ test('two Readers replay one queued item change and reconcile both open inboxes'
     await expect.poll(() => writes.length).toBe(1);
     // Observe the native contender settling while the first transport is held.
     // Waiting on the browser callback makes the negative send assertion deterministic.
-    await sibling.evaluate(() => {
+    await sibling.evaluate(lockName => {
       const request = navigator.locks.request.bind(navigator.locks);
       navigator.locks.request = (name, ...args) => {
         const result = request(name, ...args);
-        if (name === 'feed:pending-mutations:household') {
+        if (name === lockName) {
           result.then(() => { window.itemReplaySettled = true; });
         }
         return result;
       };
       delete navigator.onLine;
       window.dispatchEvent(new Event('online'));
-    });
+    }, pendingKey);
     await expect.poll(async () => writes.length > 1 || await sibling.evaluate(() => !!window.itemReplaySettled)).toBe(true);
     expect(writes).toEqual([{ itemIds: ['story'], action: 'save' }]);
     await expect(pending(sibling)).toBeVisible();
@@ -483,6 +490,6 @@ test('two Readers replay one queued item change and reconcile both open inboxes'
     await expect(reader.getByRole('button', { name: 'Mark read', exact: true })).toBeVisible();
     await expect(reader.getByRole('button', { name: 'Saved', pressed: true, exact: true })).toBeVisible();
   }
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('feed:pending-mutations:household')))).toEqual([]);
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), pendingKey)).toEqual([]);
   expect(writes).toHaveLength(1);
 });

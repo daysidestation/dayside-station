@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { feedToken as token } from './feed-session.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
-const token = owner => 'header.' + Buffer.from(JSON.stringify({ sub: owner })).toString('base64url') + '.signature';
 const format = 'dayside.feed-export/v1';
 
 async function installPortableDataFixture(page, context) {

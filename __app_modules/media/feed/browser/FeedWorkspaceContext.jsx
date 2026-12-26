@@ -360,7 +360,9 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
     )), items || []);
   }, []);
 
-  const mutateItems = useCallback(async (items, action, { onApply, onSettled } = {}) => {
+  // `toast: false` is for changes the reader did not ask for by name, such as
+  // marking an article read by opening it. Failures still raise their toast.
+  const mutateItems = useCallback(async (items, action, { onApply, onSettled, toast = true } = {}) => {
     const owner = mountedOwner.current;
     const view = preferenceView.current;
     const isCurrent = () => view && view === preferenceView.current && owner === feedQueueOwner();
@@ -385,7 +387,7 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
         : optimistic.map(item => updateItemState(item, { ...item.state, syncStatus: 'pending' }));
       if (isCurrent()) {
         if (!transaction) onApply?.(queued);
-        showFeedToast({ title: 'Saved offline', message: 'This change will synchronize when the connection returns.' });
+        if (toast) showFeedToast({ title: 'Saved offline', message: 'This change will synchronize when the connection returns.' });
       }
       return { items: queued.map(item => ({ id: item.id, state: item.state })), queued: true };
     };
@@ -468,7 +470,7 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
       if (!isCurrent()) return result;
       onSettled?.({ action, items: settled, queued: false });
       const inverse = { read: 'unread', unread: 'read', save: 'unsave', unsave: 'save', archive: 'unarchive', unarchive: 'archive' }[action];
-      showFeedToast({
+      if (toast) showFeedToast({
         title: action === 'archive' ? 'Archived' : action === 'save' ? 'Saved' : 'Updated',
         message: (
           <span>

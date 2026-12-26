@@ -1,25 +1,19 @@
-// frontend/src/modules/Feed/contentPlugins/youtube.jsx
+import { cardExcerpt } from '../Scroll/cards/utils.js';
+
 // =========================================================================
 // Scroll Body (masonry card)
 // =========================================================================
 
-// Strip leading emoji / symbol characters from body text
-function stripLeadingEmoji(text) {
-  if (!text) return text;
-  // ZWJ (\u200d) and VS16 (\ufe0f) are kept as alternation, not in the class,
-  // to avoid misleading-character-class (they combine with adjacent glyphs).
-  return text.replace(/^(?:[\p{Emoji_Presentation}\p{Extended_Pictographic}\s]|\u200d|\ufe0f)+/u, '');
-}
-
 export function YouTubeScrollBody({ item }) {
-  const body = stripLeadingEmoji(item.body);
+  const body = cardExcerpt(item.body, item.title);
 
   return (
     <>
       <h3 style={{
         margin: 0,
         fontSize: '0.95rem',
-        fontWeight: 500,
+        fontWeight: 600,
+        lineHeight: 1.3,
         color: 'var(--feed-pure-white)',
         wordBreak: 'break-word',
       }}>

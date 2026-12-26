@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { feedToken as token } from './feed-session.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -37,7 +38,6 @@ test('rapid Reader visits keep the latest local visit while earlier checkpoint w
 });
 
 test('accepting an invite in another tab replaces the open Reader workspace and retires its checkpoint', async ({ page, context }) => {
-  const token = name => 'header.' + Buffer.from(JSON.stringify({ sub: name })).toString('base64url') + '.signature';
   const workspaces = [];
   const writes = [];
   let amyWrite;

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import DOMPurify from 'dompurify';
-import { colorFromLabel, formatAge, safeImage } from "../Scroll/cards/utils.js";
+import { formatAge, safeImage } from "../Scroll/cards/utils.js";
 import FeedPlayer from "../players/FeedPlayer.jsx";
 import { useFeedPlayer } from "../players/FeedPlayerContext.jsx";
 import { inlineYouTubeDetailPath, useInlineYouTubeDetail } from "../players/useInlineYouTubeDetail.js";
@@ -77,19 +77,25 @@ export default function ArticleRow({ article, isNew = false, initiallyExpanded =
     if (diffMins < 60) return `${diffMins}m ago`;
     const diffHrs = Math.floor(diffMins / 60);
     if (diffHrs < 24) return `${diffHrs}h ago`;
-    // Same year: show month/day + time
-    const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    // Older than a day: the date alone. The time of day is in the open article.
     if (d.getFullYear() === now.getFullYear()) {
-      return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + time;
+      return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
     }
-    return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) + ' ' + time;
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
   };
 
   const primaryTag = article.tags?.[0];
+  // The row already names the source; the open article adds who, when and which folder.
+  const metaParts = [
+    article.author !== article.feedTitle && article.author,
+    hasPublishedDate && publishedDate.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
+    primaryTag,
+  ].filter(Boolean);
+  if (!metaParts.length && article.feedTitle) metaParts.push(article.feedTitle);
   const contentClassName = `article-content${fullHeight ? ' full' : ''}${overflows && !fullHeight ? ' capped' : ''}`;
 
-  // Strip emojis from preview text
-  const cleanPreview = (article.preview || '').replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '').replace(/\s+/g, ' ').trim();
+  // Strip emojis from preview text; some sources send it with entities still encoded
+  const cleanPreview = decodeEntities(article.preview || '').replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '').replace(/\s+/g, ' ').trim();
 
   const faviconUrl = safeImage(article.iconUrl);
   const videoId = article.contentType === 'youtube' && article.meta?.videoId;
@@ -98,64 +104,56 @@ export default function ArticleRow({ article, isNew = false, initiallyExpanded =
   return (
     <div ref={rowRef} className={`article-row ${expanded ? 'expanded' : ''} ${isRead ? 'read' : 'unread'}`}>
       <Button bare className="article-row-header" onClick={handleExpand} aria-expanded={expanded} aria-controls={`article-${encodeURIComponent(article.id)}`}>
-        {faviconUrl && (
-          <img className="article-favicon" src={faviconUrl} alt="" width="16" height="16" />
+        {faviconUrl
+          ? <img className="article-favicon" src={faviconUrl} alt="" width="16" height="16" />
+          : <span className="article-favicon-slot" aria-hidden="true" />}
+        {article.feedTitle && (
+          <span className="article-feed-name">{article.feedTitle}<span className="article-feed-sep" aria-hidden="true"> &middot;</span></span>
         )}
-        <span className="article-title">{article.title}</span>
-        <span className="feed-visually-hidden">{isRead ? 'Read' : 'Unread'}</span>
-        {isNew && <span className="article-new-marker">New</span>}
-        {!expanded && article.feedTitle && (
-          <span className="article-feed-name">&middot; {article.feedTitle} &middot;</span>
-        )}
-        {!expanded && (
-          <span className="article-preview">{cleanPreview}</span>
-        )}
+        <span className="article-headline">
+          <span className="article-title">{article.title}</span>
+          <span className="feed-visually-hidden">{isRead ? 'Read' : 'Unread'}</span>
+          {isNew && <span className="article-new-marker">New</span>}
+          {!expanded && cleanPreview && (
+            <span className="article-preview">{cleanPreview}</span>
+          )}
+        </span>
         {hasPublishedDate && <span className="article-time">{formatTime()}</span>}
-        {primaryTag && (
-          <span
-            className="article-tag"
-            style={{ backgroundColor: colorFromLabel(primaryTag) }}
-          >
-            {primaryTag}
-          </span>
-        )}
       </Button>
 
       {expanded && (
         <div className="article-expanded" id={`article-${encodeURIComponent(article.id)}`}>
-          <div className="article-meta">
-            {article.feedTitle && <span>{article.feedTitle}</span>}
-            {article.author && <span> &middot; {article.author}</span>}
-            {hasPublishedDate && (
-              <span> &middot; {publishedDate.toLocaleString()}</span>
-            )}
-          </div>
-          <div className="article-state-actions">
-            <Button bare type="button" aria-pressed={!!article.state?.isSaved} onClick={() => onStateAction?.(article, article.state?.isSaved ? 'unsave' : 'save')}>{article.state?.isSaved ? 'Saved' : 'Save'}</Button>
-            <Button bare type="button" onClick={() => onStateAction?.(article, article.state?.isArchived ? 'unarchive' : 'archive')}>{article.state?.isArchived ? 'Restore' : 'Archive'}</Button>
-            <Button bare type="button" onClick={() => onStateAction?.(article, isRead ? 'unread' : 'read')}>{isRead ? 'Mark unread' : 'Mark read'}</Button>
-            <OfflineEditionButton item={article} onRemoved={() => {
-              const row = rowRef.current;
-              const activeElement = row?.ownerDocument?.activeElement;
-              onOfflineRemoved?.(article.id, Boolean(row && activeElement && row.contains(activeElement)));
-            }} />
+          <div className="article-byline">
+            <div className="article-meta">{metaParts.join(' \u00b7 ')}</div>
+            <div className="article-state-actions">
+              <Button bare type="button" aria-pressed={!!article.state?.isSaved} onClick={() => onStateAction?.(article, article.state?.isSaved ? 'unsave' : 'save')}>{article.state?.isSaved ? 'Saved' : 'Save'}</Button>
+              <Button bare type="button" onClick={() => onStateAction?.(article, article.state?.isArchived ? 'unarchive' : 'archive')}>{article.state?.isArchived ? 'Restore' : 'Archive'}</Button>
+              <Button bare type="button" onClick={() => onStateAction?.(article, isRead ? 'unread' : 'read')}>{isRead ? 'Mark unread' : 'Mark read'}</Button>
+              <OfflineEditionButton item={article} onRemoved={() => {
+                const row = rowRef.current;
+                const activeElement = row?.ownerDocument?.activeElement;
+                onOfflineRemoved?.(article.id, Boolean(row && activeElement && row.contains(activeElement)));
+              }} />
+            </div>
           </div>
           {detailPath ? (
             <>
               <ReaderYouTubePlayer key={detailPath} article={article} detailPath={detailPath} />
               {article.preview && (
-                <p className="article-content">{article.preview}</p>
+                <p className="article-content">{decodeEntities(article.preview)}</p>
               )}
               {sourceLink && (
-                <a
-                  className="article-source-link"
-                  href={sourceLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  Open on YouTube &rarr;
-                </a>
+                <div className="article-footer">
+                  <a
+                    className="article-source-link"
+                    href={sourceLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    Open on YouTube &rarr;
+                  </a>
+                </div>
               )}
             </>
           ) : (
@@ -166,25 +164,29 @@ export default function ArticleRow({ article, isNew = false, initiallyExpanded =
                   className={contentClassName}
                   dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(article.content) }}
                 /> : <p ref={contentRef} tabIndex={-1} className={contentClassName}>{article.preview || 'No article text is available.'}</p>}
-              {overflows && !fullHeight && (
-                <Button bare className="article-readmore" onClick={(e) => {
-                  e.stopPropagation();
-                  readMoreOwnsFocus.current = document.activeElement === e.currentTarget;
-                  setFullHeight(true);
-                }}>
-                  Read more
-                </Button>
-              )}
-              {sourceLink && (
-                <a
-                  className="article-source-link"
-                  href={sourceLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  Open original &rarr;
-                </a>
+              {((overflows && !fullHeight) || sourceLink) && (
+                <div className="article-footer">
+                  {overflows && !fullHeight && (
+                    <Button bare className="article-readmore" onClick={(e) => {
+                      e.stopPropagation();
+                      readMoreOwnsFocus.current = document.activeElement === e.currentTarget;
+                      setFullHeight(true);
+                    }}>
+                      Read more
+                    </Button>
+                  )}
+                  {sourceLink && (
+                    <a
+                      className="article-source-link"
+                      href={sourceLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      Open original &rarr;
+                    </a>
+                  )}
+                </div>
               )}
             </>
           )}
@@ -193,6 +195,12 @@ export default function ArticleRow({ article, isNew = false, initiallyExpanded =
       )}
     </div>
   );
+}
+
+/** Decode HTML entities in plain text. The parsed document is inert: nothing in it runs or loads. */
+function decodeEntities(text) {
+  if (!/&[a-z#0-9]+;/i.test(text) || typeof DOMParser === 'undefined') return text;
+  return new DOMParser().parseFromString(text, 'text/html').documentElement.textContent || '';
 }
 
 function ReaderYouTubePlayer({ article, detailPath }) {
