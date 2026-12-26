@@ -600,3 +600,14 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   .access-tree__figure--zero, .access-tree__blank, .access-tree__held:empty, .access-tree__sensitive:empty { display: none; }
   .access-tree__held { white-space: normal; }
 }
+
+// A figure that opens the list it counted reads as a link; the list sits under the figures.
+.access .access__figure--opens, .access .access__figure-link { color: var(--ds-accent); cursor: pointer; text-decoration: none; &:hover { text-decoration: underline; } }
+.access .access__figure-link .access__figure { color: inherit; }
+.access-selfcheck {
+  list-style: none; margin: 10px 0 0; padding: 0; font-size: 0.875rem;
+  > li { padding: 6px 0; border-top: 1px solid var(--ds-border); }
+  ul { list-style: none; margin: 2px 0 0; padding: 0; columns: 2 260px; column-gap: 24px; li { padding: 1px 0; break-inside: avoid; overflow-wrap: anywhere; } }
+}
+.access-selfcheck__group { color: var(--ds-text-high); font-weight: 600; .access__count { margin-left: 8px; font-weight: 400; } }
+#contract-errors, #not-covered-requests, #self-checked { scroll-margin-top: calc(var(--access-bar-height, 56px) + 16px); }

@@ -59,3 +59,29 @@ it('keeps one word for each thing', () => {
     for (const dead of DEAD_WORDS) expect(dead.test(word), `${word} against ${dead}`).toBe(false);
   }
 });
+
+// How many strings each file still puts on screen from its own source, counted 2026-12-26. The glossary is where copy
+// belongs; these are what was written before that was the rule. A number here only ever goes down: move the string to
+// words.js and lower it. A file that is not listed has none.
+const OWN_COPY = {
+  'AccessHome.jsx': 16, 'AccessLayout.jsx': 12, 'AccessLists.jsx': 4, 'AccessNotFound.jsx': 3, 'AccessTree.jsx': 37,
+  'CallersList.jsx': 6, 'ChangeReview.jsx': 56, 'EntityPage.jsx': 12, 'GivenTree.jsx': 8, 'Membership.jsx': 42,
+  'ModeControl.jsx': 28, 'OperationPage.jsx': 17, 'PermissionPage.jsx': 10, 'PersonAccess.jsx': 45, 'PolicyHistory.jsx': 18,
+  'PrincipalPage.jsx': 24, 'Refusals.jsx': 115, 'RoleEditing.jsx': 39, 'RoleLimits.jsx': 7, 'RolePage.jsx': 44,
+  'ScreenAreas.jsx': 35, 'SystemPage.jsx': 2, 'TreePage.jsx': 10, 'WarningsPage.jsx': 16, 'accessLinks.js': 4,
+  'accessShell.js': 1, 'rolePatterns.js': 2, 'roleSelections.js': 20, 'useAccessModel.js': 23, 'useMembership.js': 13,
+  'usePolicyEditing.js': 14,
+};
+
+it('puts no new copy anywhere but the glossary', () => {
+  const over = [];
+  const counted = {};
+  for (const name of SOURCES) {
+    const found = visibleStrings(readFileSync(join(HERE, name), 'utf8'));
+    counted[name] = found.length;
+    if (found.length > (OWN_COPY[name] ?? 0)) over.push(`${name}: ${found.length} strings, ${OWN_COPY[name] ?? 0} allowed. Put the new copy in words.js. Last found: “${found.at(-1).trim().slice(0, 80)}”`);
+  }
+  expect(over).toEqual([]);
+  // A file that lost copy has its number lowered, so the copy cannot come back unnoticed.
+  expect(Object.keys(OWN_COPY).filter(name => (counted[name] ?? 0) < OWN_COPY[name]).map(name => `${name}: lower to ${counted[name] ?? 0}`)).toEqual([]);
+});

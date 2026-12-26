@@ -12,7 +12,7 @@ import { NewRolePage } from './RoleEditing.jsx';
 import { summarize } from './ChangeReview.jsx';
 import { areaChanges, taken } from './ScreenAreas.jsx';
 import { effectWords, parentsDisagree, selectionPermissions, selectionWords } from './roleSelections.js';
-import { fixtureCatalog, fixtureModel, policyInOff, policyNow, resetFixtures } from './accessFixtures.js';
+import { fixtureCatalog, fixtureModel, policyInOff, policyNow, resetFixtures, entity } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAdmin, policyServer } from './accessTestKit.jsx';
 
 // What production could not manage from Admin before: a role's whole-service
@@ -325,4 +325,38 @@ it('puts the picker first in Edit and the content limits under it: one line whil
   role('reader');
   await edit();
   expect(screen.getByRole('textbox', { name: 'Highest rating' }).value).toBe('PG, TV-Y7, TV-PG');
+});
+
+// ---- The picker: what a tick does to a row that is already held, and which pattern is named ----
+const box = name => screen.getByRole('checkbox', { name });
+
+it('unticks a fully held row instead of widening it, and shows a pattern narrowed to reads as partly held', async () => {
+  role('coach');
+  await edit();
+  expect(box('Everything in Wellness').getAttribute('data-state')).toBe('all');
+  // Narrowed to reads, the row is no longer all held: the box says some.
+  await click(box('Reads only, for fitness.*'));
+  expect(box('Everything in Wellness').getAttribute('data-state')).toBe('some');
+  expect(box('Everything in Wellness').checked).toBe(false);
+  await click(box('Reads only, for fitness.*'));
+  expect(box('Everything in Wellness').getAttribute('data-state')).toBe('all');
+  // A tick on a row that is all held takes it away. It never adds a wider pattern.
+  await click(box('Everything in Wellness'));
+  expect(box('Everything in Wellness').getAttribute('data-state')).toBe('none');
+  await click(bar().getByRole('button', { name: 'Review' }));
+  expect(sent('preview')[0].candidate.role.patterns).toEqual([]);
+});
+
+it('names, for each permission a role covers, the narrowest of its patterns that covers it', async () => {
+  const coach = entity('roles', 'coach');
+  const wide = coach.patterns[0];
+  expect(wide.pattern).toBe('fitness.*');
+  role('coach', { 'api/v1/admin/access/roles/coach': { ...coach, patterns: [wide, { ...wide, pattern: 'fitness.sessions.*', label: 'fitness.sessions.*' }] } });
+  const covers = within(screen.getByRole('group', { name: 'Covers today' }));
+  fireEvent.click(covers.getByRole('button', { name: 'Expand all' }));
+  const text = screen.getByRole('group', { name: 'Covers today' }).textContent;
+  // Two patterns, and each is named where it is the one that covers.
+  expect(text).toMatch(/through fitness\.sessions\.\*/);
+  expect(text).toMatch(/through fitness\.\*/);
+  expect(text).not.toMatch(/through a pattern it holds/);
 });

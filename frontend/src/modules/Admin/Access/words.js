@@ -265,3 +265,12 @@ export const OVERVIEW = {
   kinds: 'In this household',
   stepsLeft: count => (count === 1 ? '1 step left' : `${count} steps left`),
 };
+
+/** The Warnings page's "Not covered" part. */
+export const WARN = {
+  selfChecked: 'APIs that check for themselves', summariesRead: 'Summaries read',
+  someNotCovered: 'Some more reached APIs that are not covered, so a quiet list does not vouch for them.', contractErrors: 'Contract errors',
+  listUnread: 'The list of APIs could not be read just now.', loading: 'the APIs', none: 'None',
+  groupUnread: group => `The APIs of ${group} could not be read just now.`,
+  groupCut: count => `Only the first ${count.toLocaleString()} APIs of this group were looked through.`,
+};

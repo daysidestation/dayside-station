@@ -83,7 +83,7 @@ it('reads another period when the switch is used, for the block and for Not chec
   expect(within(block()).getAllByText(/Last checked against revision 3\. The policy is now revision 4\./).length).toBe(2);
   const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
   expect(notChecked.getByText('In the last 3 days, from the warning log')).toBeTruthy();
-  expect(notChecked.getByText('Checked').nextSibling.textContent).toMatch(/^171,400 requests and live messages, in \d+ summaries$/);
+  expect(notChecked.getByText('Summaries read').nextSibling.textContent).toMatch(/^\d+$/);
 });
 
 it('says the warning log cannot be asked and why, and the rest of the page works', () => {
@@ -109,7 +109,7 @@ it('says what was judged when nothing would be refused, so quiet is not read as 
   home({ [REFUSALS]: refusalsFixture({ kinds: [] }) });
   expect(within(block()).getByText('Nothing would have been refused in the last 24 hours.')).toBeTruthy();
   expect(block().querySelector('.access__refusals-judged').textContent)
-    .toMatch(/^58,220 requests and live messages were checked across the house, between .+ 312 mores? reached APIs that are not covered, so a quiet list does not vouch for them\. These figures are low\. Not covered says why\.$/);
+    .toMatch(/^58,220 requests and live messages were checked across the house, between .+ Some more reached APIs that are not covered, so a quiet list does not vouch for them\. These figures are low\. Not covered says why\.$/);
   const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
   expect(notChecked.getByText('On APIs that are not covered').nextSibling.textContent).toBe('312 requests');
   expect(notChecked.getByText('GET /api/v1/hardware/sessions').closest('a').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'hardware.sessions.get' }));
@@ -324,4 +324,47 @@ it('takes a role away from a whole group on the role’s page', async () => {
   // A role given to no group has no such row.
   page(<RolePage />, 'role', 'helper');
   expect(screen.queryByText('Given to group')).toBeNull();
+});
+
+it('opens the list behind every figure under Not covered that has one, and names the ones that have none', async () => {
+  open(<WarningsPage />);
+  const part = within(screen.getByRole('region', { name: 'Not covered' }));
+  // Every figure in the part, by its label: what it opens, or the reason it opens nothing.
+  const opens = Object.fromEntries([...screen.getByRole('region', { name: 'Not covered' }).querySelectorAll('dl.access__facts--figures > div')].map(row => {
+    const way = row.querySelector('dd a, dd button');
+    return [row.querySelector('dt').textContent, way ? way.getAttribute('href') ?? way.getAttribute('aria-controls') : null];
+  }));
+  expect(opens).toEqual({
+    'APIs that check for themselves': 'self-checked',
+    // Counted by the contract check; no answer of the server lists them.
+    'APIs with no reviewed rule': null, 'APIs missing from the contracts': null,
+    'APIs with a contract error': '#contract-errors',
+    // Totals of requests, which are not kept one by one.
+    'Summaries read': null, 'Already refused by a route today': null, 'Warnings broke on': null,
+    'On APIs that are not covered': '#not-covered-requests',
+  });
+  expect(document.getElementById('contract-errors')).toBeTruthy();
+  expect(document.getElementById('not-covered-requests')).toBeTruthy();
+  // The list is read only when it is asked for, and every API in it opens its page.
+  expect(document.getElementById('self-checked')).toBeNull();
+  await act(async () => { fireEvent.click(part.getByRole('button', { name: String(fixtureModel.unchecked.routes) })); });
+  const list = within(screen.getByRole('list', { name: 'APIs that check for themselves' }));
+  const links = list.getAllByRole('link');
+  expect(links).toHaveLength(fixtureModel.unchecked.routes);
+  expect(links[0].getAttribute('href')).toMatch(/^\/admin\/access\/operation\//);
+});
+
+it('states no figure twice on the Warnings page or the Overview', () => {
+  // Every figure a person reads as a fact: the bold ones in the sentences and the values under labels.
+  const figures = root => [...root.querySelectorAll('.access__refusals-total b, .access__refusals-judged, dl.access__facts--figures dd, .access-over__rows a, .access-over__kinds b')]
+    .flatMap(node => node.textContent.match(/\d[\d,]{2,}/g) ?? []);
+  const { container } = open(<WarningsPage />);
+  const warned = figures(container);
+  expect(warned.length).toBeGreaterThan(3);
+  expect(warned.filter((value, index) => warned.indexOf(value) !== index)).toEqual([]);
+  // A label and its value are said once.
+  const pairs = [...container.querySelectorAll('dl > div')].map(row => `${row.querySelector('dt').textContent}: ${row.querySelector('dd').textContent}`);
+  expect(new Set(pairs).size).toBe(pairs.length);
+  // The mode is the Overview's to explain.
+  expect(container.textContent).not.toMatch(/answered by the old checks/);
 });

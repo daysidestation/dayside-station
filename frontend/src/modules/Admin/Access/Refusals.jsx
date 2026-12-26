@@ -3,7 +3,7 @@ import { Button, SegmentedControl } from '@mantine/core';
 import { EntityLink, Facts, Figure, Figures, PagedRows, Pager, Section, soft } from './EntityPage.jsx';
 import { Link } from 'react-router-dom';
 import { ACCESS_API, MODE_PATH } from './accessLinks.js';
-import { HEADING, KIND, WARNING_CLASS, WARNING_CLASS_ORDER } from './words.js';
+import { HEADING, KIND, WARN, WARNING_CLASS, WARNING_CLASS_ORDER } from './words.js';
 import { useAccessRead } from './useAccessModel.js';
 
 // What Enforce would refuse, read back from the warning log: on the Overview
@@ -297,7 +297,8 @@ export function RefusalsOverview({ model, resource, since, onSince }) {
         from <b>{report.callers.length.toLocaleString()}</b> who asked, on <b>{plural(report.routes.length, 'API')}</b>.
       </p> : !nothingJudged && <p className="access__refusals-total">Nothing would have been refused in {periodWords(since)}.</p>}
       <p className={nothingJudged && !report.total ? 'access__refusals-total' : 'access__refusals-judged'}>{judgedLine(notJudged, since, report.total)}
-        {!nothingJudged && notJudged?.unchecked > 0 && <> {notJudged.unchecked.toLocaleString()} more reached APIs that are not covered, so a quiet list does not vouch for them.</>}
+        {/* How many is said once, under Not covered, with the list of them. */}
+        {!nothingJudged && notJudged?.unchecked > 0 && <> {WARN.someNotCovered}</>}
         {!nothingJudged && low.length > 0 && <> These figures are low. <a href="#not-covered">Not covered</a> says why.</>}
       </p>
       {report.total > 0 && classesOf(report) && <WarningClasses report={report} revision={model?.policyRevision} />}
@@ -341,8 +342,10 @@ export function PeriodNotJudged({ resource, since }) {
   return <div>
     <h3>In {periodWords(since)}, from the warning log</h3>
     <Figures rows={[
-      ['Checked', notJudged.summaries ? <><Figure count={notJudged.checked} one="request" /> and live messages, in {plural(notJudged.summaries, 'summary', 'summaries')}</> : 'None. No summary was logged in this period.'],
-      judged && ['On APIs that are not covered', <Figure count={notJudged.unchecked} one="request" />],
+      // How many were checked is said once, above, where it is what the warnings are a part of.
+      notJudged.summaries ? [WARN.summariesRead, <b className="access__figure">{notJudged.summaries.toLocaleString()}</b>] : ['Checked', 'None. No summary was logged in this period.'],
+      judged && ['On APIs that are not covered', notJudged.uncheckedRoutes?.length
+        ? <a className="access__figure-link" href="#not-covered-requests"><Figure count={notJudged.unchecked} one="request" /></a> : <Figure count={notJudged.unchecked} one="request" />],
       judged && ['Already refused by a route today', notJudged.alreadyRefused == null ? unknown('not counted in this period') : <><Figure count={notJudged.alreadyRefused} one="request" />
         <span className="access__row-extra">answered 400 or above, so not checked</span></>],
       judged && ['Warnings broke on', notJudged.failed ? <Figure count={notJudged.failed} one="request" /> : <b className="access__figure">None</b>],
@@ -362,7 +365,7 @@ export function PeriodRoutes({ resource, since }) {
   const routes = notJudged.uncheckedRoutes ?? [];
   return <>
     <div className="access__split">
-      {routes.length > 0 && <div>
+      {routes.length > 0 && <div id="not-covered-requests">
         <h3>Requests to APIs that are not covered, in {periodWords(since)}<span className="access__count">{routes.length}</span></h3>
         <PagedRows rows={routes} label="APIs" pageSize={GROUP_PAGE} className="access__rows--tally" textOf={row => `${row.route} ${row.operationId ?? ''}`}
           renderRow={row => <li key={`${row.route ?? 'unnamed'}:${row.operationId ?? ''}`}>
