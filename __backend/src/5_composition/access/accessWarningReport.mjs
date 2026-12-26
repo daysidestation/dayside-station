@@ -27,16 +27,24 @@ const word = value => (typeof value === 'string' && value !== '' ? value.slice(0
  * throws: the page that asked has other things to show. A period that is not
  * one gives `{ invalid: 'invalid_period' }`.
  */
+/** An address that is not one is the same as none: the server must start and the page be told. */
+function sourceAt(baseUrl, fetchImpl) {
+  try { return baseUrl ? new LogStoreAccessWarningSource({ baseUrl, fetchImpl }) : null; } catch { return null; }
+}
+
 export function createRefusalsReader({ baseUrl = null, fetchImpl, clock = Date.now, operationIdOf = () => null, logger = null, keepMs = 30_000,
-  source = baseUrl ? new LogStoreAccessWarningSource({ baseUrl, fetchImpl }) : null }) {
-  // One page asks for several views of the same period.
+  source = sourceAt(baseUrl, fetchImpl) }) {
+  // One page asks for several views of the same period, often at once: they share one question to the store.
   const kept = new Map();
-  async function events(length) {
+  function events(length) {
     const known = kept.get(length);
-    if (known && clock() - known.until < keepMs) return known;
+    if (known && clock() - known.until < keepMs) return known.read;
+    for (const [period, entry] of kept) if (clock() - entry.until >= keepMs) kept.delete(period);
     const until = clock();
-    const read = { until, from: until - length, ...await source.read({ since: until - length, until }) };
-    kept.set(length, read);
+    const read = source.read({ since: until - length, until }).then(found => ({ until, from: until - length, ...found }));
+    kept.set(length, { until, read });
+    // A failed read is asked again by the next request.
+    read.catch(() => { if (kept.get(length)?.read === read) kept.delete(length); });
     return read;
   }
   return async function read({ since = '24h', callerKind = null, callerId = null, operationId = null, permission = null, limit = 100 } = {}) {

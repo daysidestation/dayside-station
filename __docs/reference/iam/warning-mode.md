@@ -108,7 +108,7 @@ operation's page in Admin.
 | `callerKind` | `person`, `screen`, `service`, `program` or `anonymous` |
 | `callerId` | The member id, the paired screen's id or the service's id. Absent for `program` and `anonymous`. |
 | `roles` | A person's roles |
-| `operationId` | The route's operation id in the contracts, with its variant after `~`. Absent for a route no contract names, and for live updates. |
+| `operationId` | The route's operation id in the contracts, with its variant after `~`; where a route has several variants, the first declared. Absent for a route no contract names, and for live updates. |
 | `route` | The route pattern, or `WS connect`, `WS subscribe <family>`, `WS send <name>` |
 | `permission`, `reason` | The permission asked for, and the reason from the table above |
 | `policyRevision` | The revision of the policy the request was judged by. On `repeated`, the latest. |
@@ -123,10 +123,12 @@ is nobody signed in, including a device that only claims a name in a header: the
 kept in `device` and is not an id. `program` is the same with no page behind it.
 
 A kind is the fixed list of fields above together with `needs`, `caller`, `device`, `app`
-and `screenArea`. Nothing of the request itself can make a new kind: no address with its
-values, no request id, no credential. `policyRevision` is not part of the kind, so saving
-a policy does not start every kind again. Ids come from the member list, the pairings and
-the service list, so the number of kinds is bounded by them, and the list stops at 2,000.
+and `screenArea`. No address with its values, request id, credential or body is part of
+it. `policyRevision` is not either, so saving a policy does not start every kind again.
+`callerId` comes only from the member list, the pairings and the service list, so it adds
+no more kinds than there are callers. Three parts are short labels the request chooses:
+the device name it claims, the page that asked, and the name of a live topic or message.
+A caller that varies them makes new kinds, which is why the list stops at 2,000.
 
 ### What the summary counts
 
@@ -166,8 +168,11 @@ was first and last seen. Then the same counted by route. Then "Not judged":
   minutes with no summary, when nobody was looking;
 - `unchecked`, `alreadyRefused` and `failed`, summed over the period, and the live switch
   from the latest summary;
-- each unchecked route by name;
+- each unchecked route by name (live connections and messages are one unnamed row);
 - what warning mode never looks at, as listed under [What it does not cover](#what-it-does-not-cover).
+
+Only events the server itself logged are read: a page or a device can log an event of any
+name, and those are left out.
 
 The log store is the one named by `--log-store` or `DAYSIDE_LOGSTORE`, otherwise the one
 the server ships its log to (`logging.remoteSink`). When it is not set up or cannot be

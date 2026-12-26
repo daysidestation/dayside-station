@@ -165,7 +165,7 @@ export function reportLines(report, { since }) {
   for (const gap of notJudged.gaps) lines.push(`  no summary between ${gap.from} and ${gap.to}`);
   lines.push('', '  Unchecked routes' + (notJudged.uncheckedRoutes.length ? '' : ': none named in this period'));
   for (const row of notJudged.uncheckedRoutes) {
-    lines.push(`  ${String(row.count).padStart(6)}  ${row.route ?? 'live connection opened before judging began'}${row.operationId ? '  ' + row.operationId : ''}`);
+    lines.push(`  ${String(row.count).padStart(6)}  ${row.route ?? 'live connections and messages (not named)'}${row.operationId ? '  ' + row.operationId : ''}`);
   }
   lines.push('', '  Never looked at');
   for (const id of notJudged.notCovered) lines.push('    ' + (NOT_COVERED_WORDS[id] ?? id));

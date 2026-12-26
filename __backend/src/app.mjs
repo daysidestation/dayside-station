@@ -291,7 +291,7 @@ import { accessModelAuthority, createAccessModelSources } from '#composition/acc
 import { createUnscopedPolicyAdministration } from '#composition/access/unscopedPolicyAdministration.mjs';
 import { createPolicySeeder } from '#composition/access/seedPolicy.mjs';
 import { createRefusalsReader, logStoreBase } from '#composition/access/accessWarningReport.mjs';
-import { routeOperationIds } from '#composition/access/warningOperations.mjs';
+import { installedOperationIds } from '#composition/access/warningOperations.mjs';
 import { createAccessModelRouter } from '../../__capabilities/iam/server/public.mjs';
 import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
 import { YamlListDatastore } from "../../__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs";
@@ -6062,7 +6062,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   v1Routers.admin.use('/access', createAccessModelRouter({
     model: accessModelSources.model, logger: rootLogger.child({ module: 'access-model' }),
     refusals: createRefusalsReader({ baseUrl: logStoreBase({ configService }), clock: installationClock.epoch,
-      operationIdOf: routeOperationIds(), logger: rootLogger.child({ module: 'access-model' }) }),
+      operationIdOf: installedOperationIds, logger: rootLogger.child({ module: 'access-model' }) }),
     authorize: accessModelAuthority({ scopedAuth: scopedAuthRuntime, checkAuthority, householdId: configService.getDefaultHouseholdId() }),
   }));
   if (workloads || pairAhead) {

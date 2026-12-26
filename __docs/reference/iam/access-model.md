@@ -211,7 +211,7 @@ everything else:
 { available: false, reason, since, total: 0, refusals: 0, kinds: [], callers: [], routes: [], notJudged: null }
 ```
 
-`reason` is `log_store_not_configured` (no `DAYSIDE_LOGSTORE` and no `logging.remoteSink`),
+`reason` is `log_store_not_configured` (no `DAYSIDE_LOGSTORE` and no `logging.remoteSink`, or an address that is not one),
 `log_store_unreachable`, or `report_failed`. A period that is not one answers 400
 `{ code: 'invalid_period' }`, a `callerKind` that is not one 400 `{ code:
 'invalid_caller_kind' }`. The log store is asked once for a period and the answer kept for

@@ -22,7 +22,7 @@ import { createAccessFoundation, installedContracts } from './foundation.mjs';
 import { nfcContracts } from './deviceDispatch.mjs';
 import { matchingAction } from './contractCatalog.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
-import { routeOperationIds } from './warningOperations.mjs';
+import { installedOperationIds } from './warningOperations.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 import * as backgroundServicePolicy from '#apps/auth/backgroundService.mjs';
 
@@ -426,12 +426,14 @@ export function createWarningMode({ configService, dataService, clock, logger, a
     if (releasePinned && value.enabled === true) return liveEnforced() ? null : 'live';
     return 'all';
   };
-  const operationIdOf = routeOperationIds();
+  const operationIdOf = installedOperationIds;
   // What each warning says beside the request: its operation, the policy it was judged by and the live switch.
   const warningsFor = runtime => new AccessWarnings({ logger, clock, operationIdOf,
     policyRevision: () => runtime.policies.read(runtime.primary)?.revision ?? null,
     live: () => liveSetting(dataService.system.readStrictEntry('auth/iam-rollout').value) });
   function start(scope) {
+    // Read the contracts' operation ids now, with the rest of the start, and not on the first refusal.
+    operationIdOf('');
     const runtime = createJudgeRuntime({ configService, dataService, clock });
     const serviceFor = serviceReader({ configService, dataService, clock, householdId: runtime.primary });
     if (scope === 'live') {

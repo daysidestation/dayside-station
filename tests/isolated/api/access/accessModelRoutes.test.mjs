@@ -157,7 +157,7 @@ describe('the access model routes', () => {
 
   it('say what enforcement would refuse, for the whole house and for one caller, operation or permission', async () => {
     const { state, client, administrator } = fixture(on);
-    const line = (event, at, data) => JSON.stringify({ _msg: event, _time: at,
+    const line = (event, at, data) => JSON.stringify({ _msg: event, _time: at, 'context.source': 'backend',
       ...Object.fromEntries(Object.entries(data).map(([name, value]) => ['data.' + name, String(value)])) });
     const refused = { route: 'GET /api/v1/thing', permission: 'thing.read', reason: 'not_permitted', callerKind: 'person', callerId: 'adult-b', roles: 'member' };
     state.logStore = async (_url, { body }) => ({ ok: true, text: async () => (body.get('query').includes('2030-01-01T00:00:00.000Z,') ? [

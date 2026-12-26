@@ -26,7 +26,8 @@ export class LogStoreAccessWarningSource {
     try {
       for (let from = since; from < until; from += day) {
         const to = Math.min(until, from + day);
-        const query = `_time:[${new Date(from).toISOString()},${new Date(to).toISOString()}) AND (${messages})`;
+        // Only what the server itself logged: a page or a device may log an event of any name.
+        const query = `_time:[${new Date(from).toISOString()},${new Date(to).toISOString()}) AND context.source:"backend" AND (${messages})`;
         const response = await this.fetchImpl(this.endpoint, {
           method: 'POST',
           body: new URLSearchParams({ query, limit: String(limit) }),
@@ -40,7 +41,7 @@ export class LogStoreAccessWarningSource {
           const group = Object.hasOwn(groups, record._msg) ? groups[record._msg] : null;
           const at = Date.parse(record._time);
           // The phrase search may match another event that quotes one of these names.
-          if (!group || !Number.isFinite(at)) continue;
+          if (!group || !Number.isFinite(at) || record['context.source'] !== 'backend') continue;
           const row = { at };
           for (const [name, value] of Object.entries(record)) if (name.startsWith('data.')) row[name.slice(5)] = value;
           result[group].push(row);

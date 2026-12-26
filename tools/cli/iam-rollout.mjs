@@ -174,7 +174,7 @@ async function reportSettings({ storeNamed }) {
   let baseUrl = logStoreBase();
   let operationIdOf;
   if (!storeNamed) try { baseUrl ??= logStoreBase({ configService: await (await import('./_bootstrap.mjs')).getConfigService() }); } catch { /* Named on the command line, or not at all. */ }
-  try { operationIdOf = (await import('#composition/access/warningOperations.mjs')).routeOperationIds(); } catch { /* Older events then show their route only. */ }
+  try { operationIdOf = (await import('#composition/access/warningOperations.mjs')).installedOperationIds; } catch { /* Older events then show their route only. */ }
   return { baseUrl, operationIdOf };
 }
 

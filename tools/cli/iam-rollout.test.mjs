@@ -64,6 +64,7 @@ describe('report', () => {
     expect((await reportCommand(['--log-store', 'http://named.test:9428'], { baseUrl: 'http://log-store.test', fetchImpl: named })).exitCode).toBe(2);
     expect(String(named.mock.calls[0][0])).toBe('http://named.test:9428/select/logsql/query');
     expect((await reportCommand(['--since', '30d'], { source })).exitCode).toBe(1);
+    expect((await reportCommand(['--log-store', 'not-an-address:9428'], {})).exitCode).toBe(2);
   });
 });
 

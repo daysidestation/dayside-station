@@ -92,14 +92,18 @@ describe('the report of what enforcement would refuse', () => {
 
 describe('the warning events in the log store', () => {
   const lines = rows => ({ ok: true, text: async () => rows.map(row => JSON.stringify(row)).join('\n') });
+  const own = { 'context.source': 'backend' };
 
   it('asks a day at a time for the four events and keeps their data', async () => {
     const fetchImpl = vi.fn(async (_url, { body }) => (body.get('query').includes('[2030-01-01T00:00:00.000Z') ? lines([
-      { _msg: 'iam.warning.would_refuse', _time: '2030-01-01T10:00:00Z', 'data.route': 'GET /api/v1/things', 'data.count': '1', 'context.host': 'elsewhere', level: 'warn' },
-      { _msg: 'iam.warning.summary', _time: '2030-01-01T10:10:00Z', 'data.checked': '10' },
-      { _msg: 'iam.warning.unchecked', _time: '2030-01-01T10:10:00Z', 'data.route': 'POST /api/v1/things/pair', 'data.count': '2' },
+      { _msg: 'iam.warning.would_refuse', _time: '2030-01-01T10:00:00Z', 'data.route': 'GET /api/v1/things', 'data.count': '1', 'context.host': 'elsewhere', level: 'warn', ...own },
+      { _msg: 'iam.warning.summary', _time: '2030-01-01T10:10:00Z', 'data.checked': '10', ...own },
+      { _msg: 'iam.warning.unchecked', _time: '2030-01-01T10:10:00Z', 'data.route': 'POST /api/v1/things/pair', 'data.count': '2', ...own },
+      // A page or a device may log an event of any name. Only the server's own are read.
+      { _msg: 'iam.warning.would_refuse', _time: '2030-01-01T10:05:00Z', 'data.callerId': 'Canary Display Name', 'data.count': '99999', 'context.source': 'frontend' },
+      { _msg: 'iam.warning.summary', _time: '2030-01-01T10:06:00Z', 'data.checked': '99999' },
       { _msg: 'something.else', _time: '2030-01-01T10:10:00Z', 'data.note': 'quotes iam.warning.summary' },
-    ]) : lines([{ _msg: 'iam.warning.repeated', _time: '2030-01-02T10:00:00Z', 'data.route': 'GET /api/v1/things', 'data.count': '3' }])));
+    ]) : lines([{ _msg: 'iam.warning.repeated', _time: '2030-01-02T10:00:00Z', 'data.route': 'GET /api/v1/things', 'data.count': '3', ...own }])));
     const source = new LogStoreAccessWarningSource({ baseUrl: 'http://log-store.test:9428', fetchImpl });
     const found = await source.read({ since: Date.parse('2030-01-01T00:00:00Z'), until: Date.parse('2030-01-02T12:00:00Z') });
     expect(found).toEqual({ truncated: false,
@@ -108,7 +112,7 @@ describe('the warning events in the log store', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     const [url, { method, body }] = fetchImpl.mock.calls[1];
     expect([String(url), method]).toEqual(['http://log-store.test:9428/select/logsql/query', 'POST']);
-    expect(body.get('query')).toBe('_time:[2030-01-02T00:00:00.000Z,2030-01-02T12:00:00.000Z) AND '
+    expect(body.get('query')).toBe('_time:[2030-01-02T00:00:00.000Z,2030-01-02T12:00:00.000Z) AND context.source:"backend" AND '
       + '("iam.warning.would_refuse" OR "iam.warning.repeated" OR "iam.warning.summary" OR "iam.warning.unchecked")');
   });
 
@@ -129,11 +133,15 @@ describe('the refusals reader', () => {
     expect(await read({ since: '24h' })).toMatchObject({ available: true, since: '24h', total: 1, from: '2030-01-01T00:00:00.000Z' });
     expect(await read({ since: '24h', callerKind: 'person', callerId: 'member-a' })).toMatchObject({ available: true, total: 0 });
     expect(source.read).toHaveBeenCalledTimes(1);
+    // Asked at once, as a page does, they still share one question to the store.
+    now += 31_000;
+    await Promise.all([read({ since: '24h' }), read({ since: '24h', callerKind: 'screen' }), read({ since: '24h', permission: 'things.read' })]);
+    expect(source.read).toHaveBeenCalledTimes(2);
     expect(source.read).toHaveBeenCalledWith({ since: now - 86_400_000, until: now });
     await read({ since: '3d' });
     now += 31_000;
     await read({ since: '24h' });
-    expect(source.read).toHaveBeenCalledTimes(3);
+    expect(source.read).toHaveBeenCalledTimes(4);
   });
 
   it('never throws: an unreachable store, no store and a bad question each have an answer', async () => {
@@ -142,6 +150,14 @@ describe('the refusals reader', () => {
     expect(await down({ since: '1d' })).toEqual({ available: false, reason: 'log_store_unreachable', since: '1d', total: 0, refusals: 0, kinds: [], callers: [], routes: [], notJudged: null });
     expect(logger.warn).toHaveBeenCalledWith('access.refusals.unavailable', { error: 'ECONNREFUSED' });
     expect(await createRefusalsReader({})()).toMatchObject({ available: false, reason: 'log_store_not_configured', since: '24h' });
+    // An address that is not one must not stop the server that is being put together.
+    expect(await createRefusalsReader({ baseUrl: 'log-store.test:9428' })()).toMatchObject({ available: false, reason: 'log_store_not_configured' });
+    // After a failure the store is asked again, not remembered as down.
+    let up = false;
+    const flaky = createRefusalsReader({ source: { read: async () => { if (!up) throw new Error('down'); return { rows: [], summaries: [], unchecked: [] }; } } });
+    expect((await flaky()).available).toBe(false);
+    up = true;
+    expect((await flaky()).available).toBe(true);
     expect(await down({ since: 'always' })).toEqual({ invalid: 'invalid_period' });
     expect(await down({ callerKind: 'role' })).toEqual({ invalid: 'invalid_caller_kind' });
   });
