@@ -47,3 +47,10 @@ it('reconciles agenda mounts and guards creation and revision-checked edits', as
     expect(compiled.permissions.find(p => p.id === action).sharedWith).toEqual([agendaOwner, learningOwner]);
   }
 }, 90000);
+
+it('lets an owner with the enforcing grant read the installed agenda environment', async () => {
+  const { app, member } = await contentAgendaFixture();
+  member.roles = ['owner'];
+  await request(app).get('/api/v1/admin/content/agendas/_environment')
+    .set('Authorization', 'Bearer verified').expect(200, { dataRoot: 'household' });
+});

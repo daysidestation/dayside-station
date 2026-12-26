@@ -14,12 +14,13 @@ let root;
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'people-contract-')); });
 afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 
-const mounted = async ({ directory } = {}) => {
+const mounted = async ({ directory, ownerRoles = null } = {}) => {
   const store = new YamlNamedGuestStore({ pathForHousehold: () => join(root, 'guests.yml') });
   const write = vi.spyOn(store, 'write'), userIds = vi.fn(() => ['member-1']);
   const service = directory === undefined ? new PeopleDirectory({ guestStore: store, householdDirectory: { userIds, userProfile: () => ({ display_name: 'Member One' }) } }) : directory;
   const references = vi.fn(async () => []);
   const fixture = await routerFixture({ owner: '__capabilities/household-identity', count: 6, owned: row => row.surfaceId === 'http.people',
+    ...(ownerRoles ? { people: { owner: ownerRoles, admin: ['admin'], member: ['member'], other: ['member'] } } : {}),
     mount: app => {
       app.use((req, _res, next) => { const held = req.authIdentity?.membership.roles; if (held) req.roles = held; next(); });
       app.use(path, createPeopleRouter({ householdId: 'home', directory: service, logger, references }));
@@ -73,8 +74,24 @@ it('changes the guest list only for an administrator holding the write grant', a
   expect(write).not.toHaveBeenCalled();
 });
 
-it('reports a missing directory to an administrator with the read grant', async () => {
+it('lets an administrator with the enforcing grant through the handler check', async () => {
+  const fixture = await mounted();
+  fixture.grant('admin.people.read', 'admin');
+  expect(fixture.valid('get', path, await fixture.as('admin').get(path).expect(200)).people).toHaveLength(1);
+});
+
+it('refuses a member without the required grant, and reports a missing directory', async () => {
+  const plain = await mounted();
+  plain.grant('admin.people.read', 'member');
+  await plain.as('member').get(path).expect(403);
+  expect(plain.userIds).not.toHaveBeenCalled();
   const absent = await mounted({ directory: null });
   absent.grant('admin.people.read', 'admin');
   absent.valid('get', path, await absent.as('admin').get(path).expect(503));
+});
+
+it('lets a granted owner read people through the enforcing stack', async () => {
+  const fixture = await mounted({ host: false, ownerRoles: ['owner'] });
+  fixture.grant('admin.people.read', 'owner');
+  expect(fixture.valid('get', path, await fixture.as('owner').get(path).expect(200)).people).toHaveLength(1);
 });

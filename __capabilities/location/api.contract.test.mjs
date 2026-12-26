@@ -13,7 +13,7 @@ const library = { name: 'Library', kind: 'other', lat: 10.5, lng: 20.5, radiusM:
 const point = n => ({ id: 'point-' + n, at: new Date(now - n * 60_000).toISOString(), lat: 10.5, lng: 20.5 });
 const batch = { batchId: 'batch-0001', deviceId: 'example-phone', points: [point(1), point(2)] };
 
-async function setup() {
+async function setup({ ownerRoles = null } = {}) {
   const memory = createMemoryLocationStore();
   for (const user of ['member', 'other']) {
     memory.data.add(user, [{ id: user, at: '2026-01-02T10:00:00.000Z', lat: 1, lng: user === 'other' ? 77 : 2 }]);
@@ -30,7 +30,9 @@ async function setup() {
     adapters: { store: memory.store, timeline: memory.timeline, places, scheduler: { after },
       ledger: { load: user => structuredClone(ledger.get(user) ?? { batches: {}, events: {} }), save: (user, next) => ledger.set(user, structuredClone(next)) } },
     logger: { debug() {}, info() {}, warn() {}, error() {} } }).router;
-  const fixture = await routerFixture({ owner, count: 8, owned: row => row.sourceOwner === owner, mount: app => {
+  const fixture = await routerFixture({ owner, count: 8, owned: row => row.sourceOwner === owner,
+    ...(ownerRoles ? { people: { owner: ownerRoles, admin: ['admin'], member: ['member'], other: ['member'] } } : {}),
+    mount: app => {
     app.use((req, _res, next) => { req.roles = req.authIdentity?.membership.roles ?? []; next(); });
     app.use(base, locationRouter());
     app.use(errorHandlerMiddleware());
@@ -41,6 +43,13 @@ async function setup() {
   };
   return { ...fixture, memory, places, publish, after, reads, phone };
 }
+
+it('lets an owner with the enforcing grant edit household places', async () => {
+  const f = await setup({ ownerRoles: ['owner'] });
+  f.grant('location.places.write', 'owner');
+  const response = await f.as('owner').post(base + '/places').send(library).expect(201);
+  expect(response.body.place.id).toBe('library');
+});
 
 it('keeps each member’s location history to that member', async () => {
   const f = await setup();

@@ -15,7 +15,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
   'arcade.play-unlimited': row('owner', 'sysadmin', 'parent', 'gaming-host'),
   'content-filter.review': row('owner', 'admin', 'sysadmin', 'parent', 'guardian'),
   'participants.manage': row('owner', 'admin', 'sysadmin', 'parent', 'gaming-host'),
-  'games.host': row('sysadmin', 'parent', 'gaming-host'),
+  'games.host': row('sysadmin', 'parent', 'gaming-host', 'admin', 'owner'),
   'lessons.publish': row('owner', 'admin', 'sysadmin', 'parent', 'lesson-publisher'),
   'places.edit': row('owner', 'admin', 'sysadmin', 'parent'),
   'piano.attempts.write': row('sysadmin', 'parent', 'kiosk', 'piano-instructor', 'gaming-host'),

@@ -14,6 +14,7 @@ const authority = makeAuthority();
 const mounted = async () => {
   const keys = new MemoryKeyStore(), save = vi.spyOn(keys, 'saveAll'), sendOwnerPush = vi.fn(async () => ({ ok: true })), endAccess = vi.fn();
   const fixture = await routerFixture({ owner: '__capabilities/device-trust', count: 9, owned: row => row.surfaceId === 'http.device-trust',
+    people: { owner: ['owner'], admin: ['admin'], member: ['member'], other: ['member'] },
     mount: app => {
       // Sign-in resolves these roles from the membership.
       app.use((req, _res, next) => { if (req.authIdentity) req.roles = req.authIdentity.membership.roles; next(); });
@@ -29,6 +30,15 @@ const mounted = async () => {
   };
   return { ...fixture, keys, save, sendOwnerPush, endAccess, phone, enroll };
 };
+
+it('lets a granted household owner read and change device trust', async () => {
+  const { as, grant, enroll } = await mounted();
+  expect((await enroll()).status).toBe(202);
+  grant('device.trust.read', 'owner');
+  await as('owner').get(base + '/keys').expect(200);
+  grant('device.trust.write', 'owner');
+  await as('owner').put(mine.replace('/keys', '/lost')).send({ lost: true }).expect(200);
+});
 
 it('enrolls a key only for the device itself, holding its own credential', async () => {
   const { as, grant, valid, save, sendOwnerPush, phone, enroll } = await mounted();

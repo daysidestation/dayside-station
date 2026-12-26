@@ -21,6 +21,7 @@ const mounted = async () => {
   const read = vi.fn(() => existsSync(file) ? yaml.load(readFileSync(file, 'utf8')) : null);
   let bridge;
   const fixture = await routerFixture({ owner: '__capabilities/home-assistant-bridge', count: 19, owned: row => row.surfaceId === 'http.home-assistant',
+    people: { owner: ['owner'], admin: ['admin'], member: ['member'], other: ['member'] },
     mount: app => {
       // Sign-in resolves these roles from the membership.
       app.use((req, _res, next) => { if (req.authIdentity) req.roles = req.authIdentity.membership.roles; next(); });
@@ -39,6 +40,12 @@ const mounted = async () => {
   };
   return { ...fixture, bridge, press, gates, read, clock, file, pairing };
 };
+
+it('lets a granted household owner read the bridge administration data', async () => {
+  const { as, grant } = await mounted();
+  grant('admin.home-assistant.read', 'owner');
+  await as('owner').get(admin + '/exposure').expect(200);
+});
 
 it('lets only an administrator holding the read grant see what is exposed and paired', async () => {
   const { as, grant, valid, state, read, gates, pairing } = await mounted();

@@ -23,7 +23,7 @@ import express from 'express';
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 
-const ADMIN_ROLES = new Set(['owner', 'sysadmin', 'admin']);
+const ADMIN_ROLES = new Set(['sysadmin', 'admin', 'owner']);
 
 const isAdmin = (req) => (req.roles ?? req.user?.roles ?? []).some(role => ADMIN_ROLES.has(role));
 

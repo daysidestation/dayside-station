@@ -23,7 +23,7 @@ import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 
 const BEARER = /^Bearer\s+(\S+)$/i;
-const OWNER_ROLES = new Set(['owner', 'sysadmin', 'admin']);
+const OWNER_ROLES = new Set(['sysadmin', 'admin', 'owner']);
 /** The contexts a device may ask a challenge for over HTTP; the others ride a push, a 428 or the bus. */
 const HTTP_CHALLENGE_CONTEXTS = new Set(['enroll']);
 
