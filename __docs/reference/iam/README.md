@@ -12,7 +12,7 @@ An installation runs in one of three [access modes](access-mode.md):
 
 An administrator sees the whole model at **Admin → Access** (`/admin/access`): every API and UI view, the permission it needs, the roles that grant it, and the people, shared screens and background services that can use it. In `warn` the same view edits the saved household policy and shows what `enforce` would refuse. See [the access model](access-model.md) and [administration](administration.md).
 
-Every mounted operation is declared in an owner's `api.contract.yml`. [API contracts](api-contracts.md#verification-at-merge) holds the latest measurement, and [what is pending](pending.md) lists what stands between `warn` and `enforce`.
+The Architecture workflow checks 3,598 mounted operations against the owners' `api.contract.yml` files and compares warning decisions with enforcement on every push to `main`. [API contracts](api-contracts.md#verification-at-merge) holds the latest measurement, and [what is pending](pending.md) lists what stands between `warn` and `enforce`.
 
 ## Household model
 

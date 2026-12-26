@@ -4,7 +4,7 @@
 
 ## Deployment settings
 
-For a new installation or public demo, leave both settings unset. Each accepts the exact string `1` to opt in. The two settings are independent.
+For a new installation or public demo, leave the backend setting unset. The repository variable is set to `1` to run CI independently of each installation's runtime setting.
 
 | Where to set `DAYSIDE_IAM_CONTRACTS` | Unset or `0` | `1` |
 | --- | --- | --- |
@@ -55,21 +55,25 @@ A signed-in parent needs `supervision.parent.read` or `supervision.parent.write`
 
 ## Verification at merge
 
-On December 25, 2026, the strict comparison (`check-api-contracts.mjs --mode ci`) exited 0 against the contracts and reviewed permissions at `9f4641bd67`. The inventory came from a disposable capture taken earlier the same day, 88 commits before that commit, so a route mounted in between is not counted.
+The Architecture workflow runs `api-contracts` on every push to `main` and every pull request. The [first CI run](https://github.com/daysidestation/dayside-station/actions/runs/51887703499) on December 25, 2026 captured 3,594 operations under scoped sign-in. Its 12 diagnostics all concerned four membership operations that only mount before scoped sign-in. CI now captures that router separately and checks both sets together.
+
+A [temporary branch](https://github.com/daysidestation/dayside-station/actions/runs/51889294399/job/160426688693) added one undeclared route. The checker reported `missing-declaration` and failed with 3,599 mounted operations and 3,598 declarations.
+
+The [first passing job](https://github.com/daysidestation/dayside-station/actions/runs/51891878233/job/160436667862) at `f41d2d65f6` produced the following counts. Both commands exited 0. The contract report contained no diagnostics and the [702-request comparison](warning-mode.md#what-warnings-cannot-tell-you) found no unlisted differences.
 
 | Measure | Count |
 | --- | ---: |
-| Mounted operations | 3,565 |
-| Declared operations | 3,565 |
-| HTTP | 3,301 |
-| Browser entries (127 in `frontend`, 3 in `__capabilities/iam`) | 130 |
+| Mounted operations | 3,598 |
+| Declared operations | 3,598 |
+| HTTP | 3,324 |
+| Browser entries (137 in `frontend`, 3 in `__capabilities/iam`) | 140 |
 | CLI commands | 64 |
 | Scheduled jobs | 60 |
 | Live topics | 10 |
-| Protected / public / refused | 3,007 / 96 / 462 |
-| Reviewed permissions, covering 3,012 operations | 452 |
+| Protected / public / refused | 3,040 / 96 / 462 |
+| Reviewed permissions, covering 3,045 operations | 452 |
 | Owners with a contract file | 55 |
-| Contract tests passed / failed | 317 / 0 |
+| Contract tests passed / failed, totaled by owner | 335 / 0 |
 
 | Diagnostic | New errors | Total including known gaps |
 | --- | ---: | ---: |
@@ -80,7 +84,7 @@ On December 25, 2026, the strict comparison (`check-api-contracts.mjs --mode ci`
 | Opaque | 0 | 0 |
 | Unmounted | 0 | 0 |
 
-No gap is allowed: `scripts/access/api-contract-baseline/` has no `_gaps.json`, and its 120 files hold the reviewed permissions, one line per operation. The `api-contracts` job in CI is skipped until the repository variable `DAYSIDE_IAM_CONTRACTS` is `1`, so nothing yet stops a new route from merging without a declaration. [What is pending](pending.md) tracks turning it on. A clean comparison still requires separate [installed scenario evidence](enforcement.md) before household rollout.
+The 120 files in [the reviewed baseline](../../../scripts/access/api-contract-baseline/) contain no gap allowances. The `api-contract-coverage` artifact contains the contract report and the [differential report](warning-mode.md#what-warnings-cannot-tell-you). A clean comparison still requires separate [installed scenario evidence](enforcement.md) before household rollout.
 
 ## Adding or changing an operation
 

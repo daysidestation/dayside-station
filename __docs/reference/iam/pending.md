@@ -13,20 +13,9 @@ Every mounted operation is declared and no enforcement binding is pending ([API 
 5. The household's owner recorded as the installation's owner, and the member list imported.
 6. Installed acceptance, a release pinned to the tested build, and per-surface cutover.
 
-## Known faults in the enforcing stack
+## What CI measures
 
-The [differential measurement](warning-mode.md#what-warnings-cannot-tell-you) found two places where enforcement refuses a request it should allow. Warnings report both as allowed. Each is listed in [known.json](../../../scripts/access/differential/known.json) and has to be fixed before activation.
-
-| Fault | Requests affected |
-| --- | --- |
-| A handler with a role check of its own looks for the older role names and refuses the household owner. | `GET /device-trust/keys`, `PUT /device-trust/devices/:deviceId/lost`, `POST /location/places`, `GET` and `PUT /home-assistant/admin/exposure` (owner); `GET /admin/people` and `GET /admin/content/agendas/_environment` (owner and admin); `GET /admin/recording/overview` answers 404 |
-| A paired screen or background service is refused on a route at its router's root, though its list names the route. | `POST /client-log` from every paired screen and the playback hub |
-
-## Checks that do not run yet
-
-- **The `api-contracts` job in CI is off.** `.github/workflows/architecture.yml` skips it until the repository variable `DAYSIDE_IAM_CONTRACTS` is `1`, and it has never run. Until it does, nothing stops a route from merging without a declaration, and `npm run access:differential`, a step of that job, runs only by hand.
-- **The inventory behind the published counts is a capture older than the contracts it was compared with.** A fresh capture needs the installed rehearsal. Routes added since then show in a local `npm run api:contracts:check` as declarations with no mounted route until the inventory is recaptured.
-- **`unchecked.undeclared` in the access model is always `null`.** Routes missing from the contracts are measured by the contract check, not while the server runs.
+The Architecture workflow runs `api-contracts` on every push to `main`. It checks [contract coverage](api-contracts.md#verification-at-merge) and [compares warnings with enforcement](warning-mode.md#what-warnings-cannot-tell-you). The Access view leaves `unchecked.undeclared` at `null` because only the CI inventory compares mounted operations with the declarations.
 
 ## Not measured
 

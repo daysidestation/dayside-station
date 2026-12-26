@@ -224,10 +224,17 @@ follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
 `npm run access:differential` measures the judge against the enforcing stack. It builds
 a disposable installation with invented data, sends 702 requests on today's checks with
 warnings on, restarts the same data with access enforced, sends them again and compares.
-The judge and enforcement agree on 467 requests. Both allow 183 and refuse 284. The
+In the [first passing CI job](https://github.com/daysidestation/dayside-station/actions/runs/51891878233/job/160436667862), the judge and enforcement agreed on 467 requests. Both allowed 183 and refused 284. The
 other 235 are listed, each with its reason, in
 [known.json](../../../scripts/access/differential/known.json), and the command fails when
-a difference appears that is not listed there. The report is `/tmp/access-differential.json`.
+a difference appears that is not listed there. CI publishes `/tmp/access-differential.json`
+alongside `api-contract-coverage.json` in the `api-contract-coverage` artifact. A difference
+has `known: false` when its request ID or kind differs from the reviewed entry, or the
+enforcing status differs from the recorded status. Any such row fails CI. An agreement
+has `known: null`. Check `noLongerDiffer` for entries that no longer match a measured
+difference, including requests that now agree. In that run, 229 requests were unchecked
+and six involved a 503 response. None had `known: false`, no entries were unused, and
+neither `judge_lenient` nor `judge_strict` occurred.
 
 | What the measurement found | Requests | What it means for you |
 |---|---|---|
