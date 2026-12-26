@@ -2339,7 +2339,9 @@ contexts plays come from are the things the start page offers to start.
       that differs from the start's ("11:58 AM", "to 1:50 PM");
     - one picture, its first item's that has one, else an icon for its kind
       (a car, a note, a piano, a barbell, a school, a calendar, a list, a
-      film); a picture that fails to load gives way to the icon. Music rows
+      film). The square holds that icon until the picture has decoded, so a
+      slow cover is never a blank tile, and a picture that fails to load
+      leaves the icon there. Music rows
       have a smaller picture and a lighter name than a film, a show, a list
       or an app's sitting, so an evening's film stands out from the songs
       around it;
@@ -2418,7 +2420,23 @@ contexts plays come from are the things the start page offers to start.
   - Under Play again are the sitting's items, each with picture, title, what
     it is from and the time it started, a press to open it, and the full ⋯
     verbs (`useItemVerbs`). An item with no picture, or one that fails to
-    load, has the icon for its sitting's kind. The history read describes
+    load, has the icon for its sitting's kind.
+    - A sitting whose items share one cover (an album: two or more items,
+      and every picture the read gave is the same; `sharedCover`) is read as
+      a track list. The cover is shown once, on the sitting (its row, or the
+      pane's picture), and each item is one line: its number, its name, who
+      it is by only when that differs from the rest, its time at the row's
+      end, and its ⋯. Who the items are all by (`sharedFrom`) is said once:
+      under the pane's title, or beside Play again when the sitting is
+      opened in place.
+    - A sitting of more than ten items shows eight at a time (`itemWindow`).
+      Under them a line moves on ("9–16 of 35 songs ›") and back ("‹ 1–8")
+      and ends with when the last item began ("to 10:04 PM"), so the page
+      keeps its length and a long sitting is never a wall of rows. Only the
+      items in sight are looked up. Play again still replays the whole
+      sitting.
+
+    The history read describes
     only each sitting's first three items; the rest arrive as the player
     reported them, with no picture and sometimes a name cut short ("Nocturnes:
     No. 10 in A flat Op"). Such an item is looked up as its row comes into
@@ -2434,7 +2452,11 @@ contexts plays come from are the things the start page offers to start.
     words, and an item's time starts its support line ("4:48 PM · Mega
     Man"). A play from there records the entry point
     `{ point: 'history', position }`. A sitting of one item has no list
-    repeating its row: Details (open it) and its ⋯ sit beside Play again.
+    repeating its row: Details (open it) sits beside Play again, and in the
+    pane its ⋯ too. Opened in place there is no ⋯: the item's own page has
+    the same verbs under More. An app's or a routine's sitting of one item
+    has nothing to play again: in the pane Details is its one filled button,
+    and in place its row does not open at all, a press on it opens the item.
   - A read the server marks `degraded` (catalog lookups ran out of time, so
     some pictures are missing) is read once more ten seconds later, like the
     start page's (`household/useRetryDegradedResource.js`).
