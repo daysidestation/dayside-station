@@ -200,7 +200,7 @@ export function registerRemoteCatalogSources(registry, config, httpClient) {
   // Register Komga adapter for comic/manga reading if configured
   if (config.komga?.host && config.komga?.apiKey && httpClient) {
     const issueContents = config.dataPath
-      ? new YamlIssueContentsReader({ rootDir: path.join(config.dataPath, 'content', 'komga', 'toc') }) : null;
+      ? new YamlIssueContentsReader({ rootDir: path.join(config.dataPath, 'komga', 'toc') }) : null;
     registry.register(
       new KomgaAdapter({
         host: config.komga.host,
