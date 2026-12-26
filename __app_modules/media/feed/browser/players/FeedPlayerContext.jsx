@@ -1,4 +1,5 @@
 import { LocalSessionContext, useControllerSnapshot } from '../../../media/browser/embedded.mjs';
+import { adjustableNonMusic, isMusicPlayback } from '../../../../../__capabilities/playback/browser/contracts.mjs';
 import { feedMedia } from './feedMedia.js';
 /* eslint-disable react-refresh/only-export-components -- provider and its required consumer hook form one context module */
 import { createContext, useEffect, useState, useContext, useReducer, useCallback, useMemo } from 'react';
@@ -145,7 +146,13 @@ export function FeedPlayerProvider({ children }) {
   }, [current, state.activeMedia]);
 
   useEffect(() => { controller?.config.setVolume(state.volume * 100); }, [controller, state.volume]);
-  useEffect(() => { controller?.config.setPlaybackRate(state.speed); }, [controller, state.speed]);
+  const supportsRate = typeof controller?.config?.setPlaybackRate === 'function' && controller.capabilities?.speed?.available !== false;
+  const showSpeed = !controller || (supportsRate && adjustableNonMusic(snapshot));
+  // Keep the spoken-word preference for the next item without speeding up music.
+  const music = supportsRate && !snapshot?.currentItem?.isLive && isMusicPlayback(snapshot) && !snapshot?.config?.locked?.includes('rate');
+  useEffect(() => {
+    if (controller && (showSpeed || music)) controller.config.setPlaybackRate(music ? 1 : state.speed);
+  }, [controller, showSpeed, music, state.speed]);
 
   const stop = useCallback(() => controller?.transport.stop(), [controller]);
 
@@ -197,7 +204,7 @@ export function FeedPlayerProvider({ children }) {
   // Without this, every provider render creates a new object reference,
   // triggering all consumers (Scroll, FeedLayout, etc.) to re-render.
   const value = useMemo(() => ({
-    ...state, activeMedia,
+    ...state, showSpeed, activeMedia,
     controller, target, setTarget,
     play,
     stop,
@@ -210,7 +217,7 @@ export function FeedPlayerProvider({ children }) {
     cycleSpeed,
     dispatch,
   }), [
-    state, activeMedia, controller, target,
+    state, showSpeed, activeMedia, controller, target,
     play, stop, resumePaused, claimInlinePlayback, releaseInlinePlayback, setVolume, toggleMute,
     setSpeed, cycleSpeed,
   ]);

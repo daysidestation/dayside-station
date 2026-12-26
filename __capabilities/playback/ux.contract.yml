@@ -9,3 +9,17 @@ controls:
     mayOpenSameSession: [mini, compact, inline, specialized, hardware]
     enable: one
     disable: off
+  playbackRate:
+    when: adjustableNonMusic
+    directOrMenu: [full, standard]
+    mayOpenSameSession: [mini, compact, inline, specialized, hardware]
+  queue:
+    when: multipleItems
+    directOrMenu: [full, standard]
+    mayOpenSameSession: [mini, compact, inline, specialized, hardware]
+    actions: [jump]
+  queueEdit:
+    when: editableQueue
+    directOrMenu: [full, standard]
+    mayOpenSameSession: [mini, compact, inline, specialized, hardware]
+    actions: [reorder, remove, clear]

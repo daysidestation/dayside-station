@@ -21,6 +21,20 @@ profiles may open another view of the same session. A test must follow that rout
 operate the control, check its state and verify the target. A link alone proves
 only navigation.
 
+## Conditional controls
+
+| Situation | Required action |
+| --- | --- |
+| Adjustable non-live video or spoken audio, including podcasts and audiobooks | Change playback speed while playing or paused |
+| Music or rate lock | Omit Speed. Feed retains the listener’s spoken speed and uses normal speed for music when allowed. |
+| Two or more queue items, including music | Choose another item when navigation is supported |
+| Same queue with editing supported and unlocked | Reorder, remove and clear |
+| Queue editing locked | Keep supported navigation available and omit edits |
+
+Use the published media kind first. When absent, use track type, artist or album metadata. Generic audio alone does not establish music. A single item can repeat without needing a queue editor. Adding new content from a picker is a separate action.
+
+The Media and embedded remote tests operate the settings and queue menus on separate local and remote controllers. The Feed local test switches from podcast to music to audiobook and removes a queued track. Native Android and other registered surfaces still need their own speed and queue checks.
+
 ## Audit coverage
 
 | Surface | Evidence | Limit |

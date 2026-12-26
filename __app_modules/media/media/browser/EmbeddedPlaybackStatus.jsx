@@ -7,7 +7,7 @@ import { NavContext } from './shell/navContext.js';
 import { LocalPlaybackOutcomes } from './shell/LocalPlaybackOutcomes.jsx';
 import { DispatchProgressTray } from './cast/DispatchProgressTray.jsx';
 import { TransportBar } from './shell/TransportBar.jsx';
-import { SoloRepeat } from './shell/QueuePanel.jsx';
+import { EmbeddedQueue } from './shell/QueuePanel.jsx';
 import { SeekBar } from './shell/SeekBar.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
 
@@ -21,6 +21,7 @@ function RemoteControls({ deviceId, onClose }) {
   const target = useMemo(() => ({ deviceId }), [deviceId]);
   const { snapshot } = useSessionController(target);
   const name = deviceName(device, deviceId);
+  const available = !entry?.offline && !entry?.isStale;
   return (
     <section className="embedded-remote" aria-label={`Remote for ${name}`}>
       <div className="embedded-remote-title">
@@ -30,9 +31,9 @@ function RemoteControls({ deviceId, onClose }) {
       </div>
       {snapshot?.currentItem && <>
         <SeekBar target={target} />
-        <TransportBar target={target} targetLabel={name} />
-        <SoloRepeat target={target} available={!entry?.offline && !entry?.isStale} />
+        <TransportBar target={target} targetLabel={name} availability={{ available }} />
       </>}
+      <EmbeddedQueue target={target} available={available} />
     </section>
   );
 }
