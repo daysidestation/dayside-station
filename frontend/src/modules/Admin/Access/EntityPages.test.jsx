@@ -48,6 +48,9 @@ it('shows a UI view as a route that people open, with no request runner', () => 
   expect(screen.getByRole('region', { name: 'Who can open it' })).toBeTruthy();
   expect(screen.getByText('it is inside the administration area')).toBeTruthy();
   expect(screen.queryByRole('region', { name: 'Send a live request' })).toBeNull();
+  // Screens and services are not worked out for a view, so the page does not say "none" for them.
+  expect(screen.queryByRole('group', { name: 'Shared screens' })).toBeNull();
+  expect(screen.getByText(/worked out for HTTP requests only/)).toBeTruthy();
 });
 
 it('lists no callers for an open operation and says why', () => {
@@ -94,6 +97,12 @@ it('shows a person by roles and personal grants, and says which rules decide in 
   expect(container.querySelector('details.access__group[open]')).toBeNull();
 });
 
+it('does not claim which rules decide for a person when the mode cannot be read', () => {
+  open(<PrincipalPage kind="person" />, 'person', 'teen-one', { 'api/v1/admin/access/model': 503 });
+  expect(screen.getByText(/it is not known which rules decide today/)).toBeTruthy();
+  expect(screen.queryByText(/not used until warnings are on/)).toBeNull();
+});
+
 it('says the policy shown is proposed, and that nothing is enforced, while it is', () => {
   open(<RolePage />, 'role', 'owner');
   expect(screen.getByRole('note').textContent).toMatch(/proposed policy.*Nothing is enforced/);
@@ -113,6 +122,6 @@ it.each([
 ])('gives an honest state for %i', (status, role, text) => {
   open(<PermissionPage />, 'permission', 'no.such.permission', { 'api/v1/admin/access/permissions': status });
   expect(screen.getByRole(role).textContent).toMatch(text);
-  expect(screen.getByRole('link', { name: 'Search the access model' }).getAttribute('href')).toBe('/admin/access');
+  expect(screen.queryByRole('link', { name: 'Search the access model' })?.getAttribute('href')).toBe(status === 401 || status === 403 ? undefined : '/admin/access');
   expect(screen.queryByRole('button', { name: 'Retry' }) !== null).toBe(status === 503);
 });

@@ -22,7 +22,8 @@ function ServiceGroup({ serviceId, summary, children }) {
 export function decidesLine(mode) {
   if (mode === 'enforce') return 'The roles and personal grants below decide what this person can do.';
   if (mode === 'warn') return 'Today\u2019s checks still decide, using the Assigned Roles on this person\u2019s profile. The roles and grants below are what warnings judge by.';
-  return 'Today\u2019s checks decide, using the Assigned Roles on this person\u2019s profile. The roles and grants below are not used until warnings are on.';
+  if (mode === 'off') return 'Today\u2019s checks decide, using the Assigned Roles on this person\u2019s profile. The roles and grants below are not used until warnings are on.';
+  return null;
 }
 
 export function PersonView({ data, model }) {
@@ -32,7 +33,7 @@ export function PersonView({ data, model }) {
       ['Age class', data.ageClass],
     ]} />
     <Section title="How this person gets access" job="A person gets access through roles and personal grants in the access policy.">
-      <p className="access__decides">{decidesLine(model?.mode)} <Link to="/admin/household/members">Profiles are on the Members page.</Link></p>
+      <p className="access__decides">{decidesLine(model?.mode) ?? 'The mode could not be read, so it is not known which rules decide today.'} <Link to="/admin/household/members">Profiles are on the Members page.</Link></p>
       <h3>Roles<span className="access__count">{data.roles.length}</span></h3>
       <PagedRows rows={data.roles} label="roles" none="none" textOf={row => row.id}
         renderRow={row => <li key={`${row.id}:${row.through}`}>

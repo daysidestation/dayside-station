@@ -44,8 +44,10 @@ export function OperationView({ data }) {
       data.unchecked && ['Warnings', 'Not judged. Its handler checks its own proof, so the warning judge cannot speak for it.'],
     ]} />
     {data.access === 'protected' && <Section title={view ? 'Who can open it' : 'Who can call it'}
-      job="People get here through a role or a personal grant, shared screens through an area, background services through their call list.">
-      <CallersList callers={data.callers} />
+      job={data.channel === 'http' ? 'People get here through a role or a personal grant, shared screens through an area, background services through their call list.'
+        : 'People get here through a role or a personal grant.'}>
+      <CallersList callers={data.callers} only={data.channel === 'http' ? null : ['people']} />
+      {data.channel !== 'http' && <p className="access__decides">Shared screens and background services are worked out for HTTP requests only, so none are listed here.</p>}
     </Section>}
     <LiveRequest row={data} />
   </>;

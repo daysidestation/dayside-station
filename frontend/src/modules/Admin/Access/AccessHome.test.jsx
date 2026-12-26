@@ -27,6 +27,20 @@ it('shows computed counts, and “?” with the reason for one that could not be
   expect(screen.getByText('People shows “?” because the member list could not be read.')).toBeTruthy();
 });
 
+it('does not list a kind whose count could not be computed as if there were none', () => {
+  open(model({ counts: { ...fixtureModel.counts, screens: null }, reasons: { screens: 'pairing_records_unreadable' }, index: { ...fixtureModel.index, screens: [] } }), '/admin/access?kind=screen');
+  const results = within(screen.getByRole('region', { name: 'Results' }));
+  expect(results.getByRole('status').textContent).toBe('Shared screens cannot be listed: the pairing records could not be read.');
+  expect(results.queryByText('none')).toBeNull();
+});
+
+it('says how many permissions there are when it can show only the first fifty', () => {
+  open(undefined, '/admin/access?kind=permission');
+  const results = screen.getByRole('region', { name: 'Results' });
+  expect(results.querySelectorAll('.access__rows > li').length).toBe(50);
+  expect(within(results).getByText(`The first 50 of ${fixtureModel.counts.permissions}. Type part of an id in the search box to reach the rest.`)).toBeTruthy();
+});
+
 it('says what the mode is, that the policy is proposed, and what is not checked', () => {
   open();
   expect(screen.getByRole('button', { name: 'Warn' }).getAttribute('aria-pressed')).toBe('true');
@@ -107,4 +121,6 @@ it.each([[403, /Only an administrator/], [401, /Sign in/], [503, /could not be b
   open({ 'api/v1/admin/access/model': status });
   expect(screen.getByRole('alert').textContent).toMatch(text);
   expect(screen.queryByRole('group', { name: 'Browse by kind' })).toBeNull();
+  // A page that refused does not offer itself as the way out.
+  expect(screen.queryByRole('link', { name: 'Search the access model' }) === null).toBe(status !== 503);
 });

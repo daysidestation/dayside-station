@@ -25,7 +25,7 @@ export function AccessProblem({ error, what, onRetry }) {
     <div className="access__actions">
       {problem.kind !== 'missing' && problem.kind !== 'refused' && onRetry
         && <Button size="xs" variant="default" onClick={onRetry}>Retry</Button>}
-      <Link to={ACCESS_HOME}>Search the access model</Link>
+      {problem.kind !== 'refused' && <Link to={ACCESS_HOME}>Search the access model</Link>}
     </div>
   </StateMessage>;
 }

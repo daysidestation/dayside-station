@@ -32,9 +32,9 @@ const GROUPS = [
  * Who can call an operation, or who holds a permission: people, shared
  * screens and background services, kept apart, each row with its own reason.
  */
-export default function CallersList({ callers }) {
+export default function CallersList({ callers, only = null }) {
   return <div className="access__callers">
-    {GROUPS.map(group => {
+    {GROUPS.filter(group => !only || only.includes(group.key)).map(group => {
       const rows = callers?.[group.key] ?? [];
       return <div key={group.key} className="access__callers-group" role="group" aria-label={group.title}>
         <h3>{group.title}<span className="access__count">{rows.length}</span></h3>

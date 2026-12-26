@@ -10,7 +10,7 @@ import { reasonText, useAccessRead } from './useAccessModel.js';
 /** The seven kinds, in the order the model is read: who, then what they hold, then what it opens. */
 export const KINDS = [
   { kind: 'person', count: 'people', label: 'People', index: 'people' },
-  { kind: 'screen', count: 'screens', label: 'Shared screens', index: 'screens' },
+  { kind: 'screen', count: 'screens', label: 'Shared screens', tally: 'Paired screens', index: 'screens' },
   { kind: 'service', count: 'services', label: 'Background services', index: 'services' },
   { kind: 'role', count: 'roles', label: 'Roles', index: 'roles' },
   { kind: 'permission', count: 'permissions', label: 'Permissions' },
@@ -67,7 +67,7 @@ function OperationRows({ channel, query, page, onPage, label }) {
 }
 
 /** Mixed results, and permissions, come from the search route: at most fifty, ranked by the server. */
-function SearchRows({ query, kind }) {
+function SearchRows({ query, kind, total = null }) {
   const { data, error, reload } = useAccessRead(`${ACCESS_API}/search?${queryString({ query, kind })}`, 'access search');
   if (error) return <AccessProblem error={error} what="The search" onRetry={reload} />;
   if (!data) return <LoadingState label="results" rows={4} />;
@@ -79,7 +79,9 @@ function SearchRows({ query, kind }) {
         {row.label && row.label !== row.id && <span className="access__row-note access__id">{row.id}</span>}</span>
       <span className="access__row-why">{KIND_WORD[row.kind] ?? row.kind}</span>
     </li>)}</ul>
-    {results.length >= SEARCH_LIMIT && <p className="access__pager"><span>The first {SEARCH_LIMIT} matches. Add a word to narrow them.</span></p>}
+    {results.length >= SEARCH_LIMIT && <p className="access__pager"><span>{!query && total != null
+      ? `The first ${SEARCH_LIMIT} of ${total.toLocaleString()}. Type part of an id in the search box to reach the rest.`
+      : `The first ${SEARCH_LIMIT} matches. Add a word to narrow them.`}</span></p>}
   </>;
 }
 
@@ -95,6 +97,9 @@ export default function AccessSearch({ model }) {
   const page = Math.max(0, Number.parseInt(params.get('page') ?? '0', 10) || 0);
   const [text, setText] = useState(params.get('q') ?? '');
   const query = useDebounced(text.trim());
+  // The address can change without the box: the menu entry clears a search.
+  const addressed = params.get('q') ?? '';
+  useEffect(() => { if (addressed !== query) setText(addressed); }, [addressed]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = changes => setParams(previous => {
     const next = new URLSearchParams(previous);
     for (const [key, value] of Object.entries(changes)) if (value === null || value === '' || value === 0) next.delete(key); else next.set(key, String(value));
@@ -117,12 +122,12 @@ export default function AccessSearch({ model }) {
           className={`access__tally${kind === item.kind ? ' access__tally--current' : ''}`}
           onClick={() => set({ kind: kind === item.kind ? null : item.kind, page: null, channel: null })}>
           <span className="access__tally-number">{count == null ? '?' : count.toLocaleString()}</span>
-          <span className="access__tally-label">{item.label}</span>
+          <span className="access__tally-label">{item.tally ?? item.label}</span>
         </UnstyledButton>;
       })}
     </div>
     {unknown.length > 0 && <ul className="access__unknown">{unknown.map(item => <li key={item.kind}>
-      {item.label} shows “?” because {reasonText(model.reasons?.[item.count])}.</li>)}</ul>}
+      {item.tally ?? item.label} shows “?” because {reasonText(model.reasons?.[item.count])}.</li>)}</ul>}
 
     {(entry || query) && <div className="access__results" role="region" aria-label="Results" aria-live="polite">
       <div className="access__results-head">
@@ -131,8 +136,10 @@ export default function AccessSearch({ model }) {
           onChange={event => set({ channel: event.currentTarget.value === 'http' ? null : event.currentTarget.value, page: null })} />}
       </div>
       {!entry ? <SearchRows query={query} kind={null} />
-        : entry.index ? <IndexRows entry={entry} rows={model.index?.[entry.index] ?? []} words={words} page={page} onPage={next => set({ page: next })} />
-          : kind === 'permission' ? <SearchRows query={query} kind="permission" />
+        : entry.index && model.counts?.[entry.count] == null
+          ? <p className="access__none" role="status">{entry.label} cannot be listed: {reasonText(model.reasons?.[entry.count])}.</p>
+          : entry.index ? <IndexRows entry={entry} rows={model.index?.[entry.index] ?? []} words={words} page={page} onPage={next => set({ page: next })} />
+          : kind === 'permission' ? <SearchRows query={query} kind="permission" total={model.counts?.permissions ?? null} />
             : <OperationRows key={`${kind}:${channel}:${query}`} channel={kind === 'view' ? 'spa' : channel} query={query} page={page}
               onPage={next => set({ page: next })} label={kind === 'view' ? 'UI views' : API_CHANNELS.find(item => item.value === channel).label.replace(/^(?!HTTP)./, letter => letter.toLowerCase())} />}
     </div>}

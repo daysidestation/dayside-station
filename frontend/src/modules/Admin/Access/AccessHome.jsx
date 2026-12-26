@@ -68,7 +68,8 @@ export default function AccessHome() {
           <AccessSearch model={model} />
           <NotChecked model={model} />
           <p className="access__related">
-            {scoped && <><Link to="/admin/household/access">Change roles and assignments</Link>{' '}</>}
+            {scoped && <><Link to="/admin/household/access">Change roles and assignments</Link>{' '}
+              <Link to="/admin/developer/api-explorer">API Explorer</Link>{' '}</>}
             <Link to="/admin/household/members">Members</Link>{' '}
             <Link to="/admin/household/devices">Devices</Link>{' '}
             <Link to="/admin/household/screens">Screens</Link>{' '}

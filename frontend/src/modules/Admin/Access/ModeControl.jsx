@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { UnstyledButton } from '@mantine/core';
 import { ConfirmModal } from '@/lib/ui';
 import { daysideApiResponse } from '../../../lib/api.mjs';
@@ -35,6 +35,9 @@ export default function ModeControl({ fallbackMode, onChanged }) {
   const [asking, setAsking] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+  // The server keeps the model for five seconds, so the page is read again once that has passed.
+  const later = useRef(null);
+  useEffect(() => () => clearTimeout(later.current), []);
   const mode = data?.mode ?? fallbackMode ?? null;
   const readOnly = !data || mode === 'enforce';
   const missing = data?.enforce?.missing ?? [];
@@ -56,6 +59,8 @@ export default function ModeControl({ fallbackMode, onChanged }) {
       setAsking(null);
       reload();
       onChanged?.();
+      clearTimeout(later.current);
+      later.current = setTimeout(() => onChanged?.(), 5500);
     }
   }
 
