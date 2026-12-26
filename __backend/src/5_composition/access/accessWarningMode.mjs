@@ -59,11 +59,19 @@ const deviceContractRecords = ['auth/nfc-contract-active', 'auth/nfc-contract-re
 export function routesWithoutContract({ dataService, clock, contractsOn = () => process.env.DAYSIDE_IAM_CONTRACTS === '1',
   manifests = () => loadContractManifests(nfcContracts.owners), expand = expandContractManifest }) {
   let routes;
-  const filed = cached(clock, 5000, () => deviceContractRecords.some(path => dataService.system.readStrictEntry(path).found));
+  // What cannot be read is taken as filed: a warning must be something that was seen.
+  const filed = cached(clock, 5000, () => {
+    try { return deviceContractRecords.some(path => dataService.system.readStrictEntry(path).found); } catch { return true; }
+  });
+  const declared = () => {
+    try {
+      return new Set(manifests().flatMap(manifest => expand(manifest).declaration?.operations ?? [])
+        .filter(entry => !meetingActions.has(entry.action)).map(entry => entry.operation));
+    } catch { return new Set(); }
+  };
   return operation => {
     if (!contractsOn() || filed('device')) return false;
-    routes ??= new Set(manifests().flatMap(manifest => expand(manifest).declaration?.operations ?? [])
-      .filter(entry => !meetingActions.has(entry.action)).map(entry => entry.operation));
+    routes ??= declared();
     return routes.has(operation);
   };
 }

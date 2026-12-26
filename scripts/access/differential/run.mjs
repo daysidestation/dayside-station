@@ -10,6 +10,7 @@
  *
  * Run one at a time, on Linux, from a checkout with a built frontend and no .env file.
  */
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
@@ -217,7 +218,14 @@ async function main() {
   const all = values.set ? (await import(pathToFileURL(resolve(values.set)).href)).requests : requests;
   const set = values.only ? all.filter(row => values.only.split(',').some(part => row.id.startsWith(part))) : all;
   const root = mkdtempSync(join(tmpdir(), 'dayside-differential-'));
-  const stop = () => { running?.kill('SIGKILL'); process.exit(130); };
+  // Stopped from outside: no `finally` runs after exit, so take the server and the keys along.
+  const stop = () => {
+    running?.kill('SIGKILL');
+    // A server that is still starting is not yet in `running`. It is this process's own child.
+    spawnSync('pkill', ['-KILL', '-P', String(process.pid)]);
+    if (!values.keep) rmSync(root, { recursive: true, force: true });
+    process.exit(130);
+  };
   process.on('SIGINT', stop).on('SIGTERM', stop);
   const stdio = values.verbose ? ['ignore', 'inherit', 'inherit'] : 'ignore';
   try {

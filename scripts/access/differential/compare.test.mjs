@@ -66,6 +66,15 @@ describe('compare', () => {
     expect(result.differences[0].known).toBe(false);
   });
 
+  it('does not accept a listing once enforcement answers something else than the entry names', () => {
+    const known = [{ id: 'sample', kind: 'unchecked', reason: 'Refused today as well.', enforcing: 403 }];
+    expect(one('unchecked', 403, { legacyStatus: 403, known }).differences[0].known).toBe(true);
+    const opened = one('unchecked', 200, { legacyStatus: 403, known });
+    expect(opened.differences[0]).toMatchObject({ kind: 'unchecked', known: false });
+    expect(exitCode(opened)).toBe(1);
+    expect(() => one('unchecked', 403, { known: [{ ...known[0], enforcing: 'refused' }] })).toThrow(/status/);
+  });
+
   it('refuses a known list with no reason, a repeated id, or a lenient judge without a ticket', () => {
     const bad = known => () => one('allow', 403, { known });
     expect(bad([{ id: 'sample', kind: 'judge_lenient', ticket: 'sample1' }])).toThrow(/reason/);

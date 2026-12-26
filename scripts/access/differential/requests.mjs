@@ -121,17 +121,19 @@ const stillOpen = [
 ];
 
 // Each background service: a call on its list, and one that no list holds.
-const listed = {
-  'content-filter-worker': ['POST', '/content-filter/jobs/claim', {}],
-  'playback-hub': ['POST', '/client-log', { events: [] }],
-  'garage-sensors': ['GET', '/emulator/input/report-decoders'],
-  'garage-keypad': ['POST', '/fitness/kiosk_screenshot', {}],
-  'home-assistant': ['GET', '/trigger/sample/state/on'],
-  'eink-panels': ['GET', '/eink/sample-panel/config'],
-  'house-upkeep': ['GET', '/fitness/emergency'],
-};
-const byBackgroundService = Object.keys(BACKGROUND_SERVICES).flatMap(id => [
-  one('service-key', 'service-' + id, ...listed[id]),
+const listed = [
+  ['POST', '/content-filter/jobs/claim', {}], ['POST', '/client-log', { events: [] }], ['GET', '/emulator/input/report-decoders'],
+  ['POST', '/fitness/kiosk_screenshot', {}], ['GET', '/trigger/sample/state/on'], ['GET', '/eink/sample-panel/config'],
+  ['GET', '/fitness/emergency'],
+];
+// The first sample that is on the service's own list.
+function onItsList({ id, calls }) {
+  const sample = listed.find(([method, path]) => calls.some(call => call.method === method && call.pattern.test(path)));
+  if (!sample) throw new Error(`No sample request is on the list of ${id}`);
+  return sample;
+}
+const byBackgroundService = Object.entries(BACKGROUND_SERVICES).flatMap(([id, service]) => [
+  one('service-key', 'service-' + id, ...onItsList(service)),
   one('service-key', 'service-' + id, 'GET', '/arcade-game-sessions/open'),
   one('service-key', 'service-' + id, 'GET', '/finance/accounts'),
 ]);

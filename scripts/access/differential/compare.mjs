@@ -28,11 +28,12 @@ function byId(rows, run) {
 
 function listed(known) {
   const entries = byId(known, 'known').values();
-  for (const { id, kind, reason, ticket } of entries) {
+  for (const { id, kind, reason, ticket, enforcing } of entries) {
     if (!KINDS.includes(kind)) throw new Error(`${id}: unknown kind of difference`);
     if (typeof reason !== 'string' || !reason.trim()) throw new Error(`${id}: a known difference needs a reason`);
     // The judge promising what enforcement will refuse is the one that must not be forgotten.
     if (kind === 'judge_lenient' && !ticket) throw new Error(`${id}: a lenient judge needs a ticket`);
+    if (enforcing !== undefined && !Number.isInteger(enforcing)) throw new Error(`${id}: enforcing is the status it answers`);
   }
   return byId(known, 'known');
 }
@@ -48,8 +49,11 @@ export function compare({ legacy, enforcing, known = [] }) {
   for (const [id, row] of before) {
     const kind = kindOf(row, after.get(id));
     if (!kind) { agree += 1; continue; }
+    // A listed difference is the one that was looked at: the same kind, and the same enforcing answer when the entry names it.
+    const entry = accepted.get(id);
     differences.push({ id, kind, legacyStatus: row.status, verdict: row.verdict, reason: row.reason ?? null,
-      enforcingStatus: after.get(id).status, known: accepted.get(id)?.kind === kind });
+      enforcingStatus: after.get(id).status,
+      known: entry?.kind === kind && (entry.enforcing === undefined || entry.enforcing === after.get(id).status) });
   }
   return { agree, differences };
 }
