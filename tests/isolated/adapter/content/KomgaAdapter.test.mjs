@@ -69,7 +69,7 @@ describe('KomgaAdapter', () => {
       expect(result.totalPages).toBe(24);
       expect(result.readingDirection).toBe('rtl');
       expect(result.resumePosition).toBe(5);
-      expect(result.thumbnail).toBe('/api/v1/proxy/komga/books/book-123/thumbnail');
+      expect(result.thumbnail).toBe('/api/v1/proxy/komga/api/v1/books/book-123/thumbnail');
       expect(result.isReadable()).toBe(true);
     });
 
@@ -240,9 +240,9 @@ describe('KomgaAdapter', () => {
 
       const item = await adapter.getItem('komga:book-123');
 
-      expect(item.getPageUrl(0)).toBe('/api/v1/proxy/komga/books/book-123/pages/1');
-      expect(item.getPageUrl(5)).toBe('/api/v1/proxy/komga/books/book-123/pages/6');
-      expect(item.getPageUrl(23)).toBe('/api/v1/proxy/komga/books/book-123/pages/24');
+      expect(item.getPageUrl(0)).toBe('/api/v1/proxy/komga/api/v1/books/book-123/pages/1');
+      expect(item.getPageUrl(5)).toBe('/api/v1/proxy/komga/api/v1/books/book-123/pages/6');
+      expect(item.getPageUrl(23)).toBe('/api/v1/proxy/komga/api/v1/books/book-123/pages/24');
     });
   });
 
@@ -276,7 +276,7 @@ describe('KomgaAdapter', () => {
       });
       return new KomgaAdapter(
         { host: 'http://localhost:25600', apiKey: 'test-key' },
-        { httpClient: mockHttpClient }
+        { httpClient: mockHttpClient, readContents: answers.readContents }
       );
     };
 
@@ -295,12 +295,13 @@ describe('KomgaAdapter', () => {
       expect(validatePageManifest(manifest)).toEqual({ valid: true, errors: [] });
       expect(manifest).toEqual({
         title: 'August 2010',
+        cover: '/api/v1/proxy/komga/api/v1/books/book-123/thumbnail',
         totalPages: 3,
         readingDirection: 'rtl',
         pages: [
-          { index: 1, url: '/api/v1/proxy/komga/page/book-123/1', width: 3200, height: 4810, label: 'Page 1', description: 'Scanned page 1 of 3' },
-          { index: 2, url: '/api/v1/proxy/komga/page/book-123/2', width: 6400, height: 4810, label: 'Page 2', description: 'Scanned page 2 of 3' },
-          { index: 3, url: '/api/v1/proxy/komga/page/book-123/3', label: 'Page 3', description: 'Scanned page 3 of 3' },
+          { index: 1, url: '/api/v1/proxy/komga/page/book-123/1', thumbnail: '/api/v1/proxy/komga/page/book-123/1?w=300', width: 3200, height: 4810, label: 'Page 1', description: 'Scanned page 1 of 3' },
+          { index: 2, url: '/api/v1/proxy/komga/page/book-123/2', thumbnail: '/api/v1/proxy/komga/page/book-123/2?w=300', width: 6400, height: 4810, label: 'Page 2', description: 'Scanned page 2 of 3' },
+          { index: 3, url: '/api/v1/proxy/komga/page/book-123/3', thumbnail: '/api/v1/proxy/komga/page/book-123/3?w=300', label: 'Page 3', description: 'Scanned page 3 of 3' },
         ],
         credits: [],
       });
@@ -315,6 +316,25 @@ describe('KomgaAdapter', () => {
       expect(manifest.readingDirection).toBe('ltr');
       expect(manifest.pages.map(page => page.url.split('/').pop())).toEqual(['1', '2', '3']);
       expect(validatePageManifest(manifest).valid).toBe(true);
+    });
+
+    test('names the series and lists the articles whose page is known, in page order', async () => {
+      const toc = { located: true, articles: [
+        { title: 'Kaziranga', page: 120, pdfPage: 3, verified: true },
+        { title: 'Lost', page: 9, pdfPage: 1, verified: false },
+        { title: 'Tail Power', page: 18, pdfPage: 2, verified: true },
+        { title: 'Past the end', page: 200, pdfPage: 9, verified: true },
+      ] };
+      const named = { ...book, seriesTitle: 'Example Magazine' };
+      const readContents = vi.fn(() => toc);
+      const manifest = await adapterWith({ book: named, pages, readContents }).getPageManifest('komga:book-123');
+      expect(readContents).toHaveBeenCalledWith('book-123');
+      expect(manifest.series).toBe('Example Magazine');
+      expect(manifest.contents).toEqual([{ title: 'Tail Power', page: 2 }, { title: 'Kaziranga', page: 3 }]);
+      expect(validatePageManifest(manifest).valid).toBe(true);
+
+      const unreadable = () => { throw new Error('bad file'); };
+      expect(await adapterWith({ book, pages, readContents: unreadable }).getPageManifest('book-123')).not.toHaveProperty('contents');
     });
 
     test('a Komga failure is thrown, never answered with a made-up manifest', async () => {

@@ -1,4 +1,5 @@
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
+import { isUsableName } from '#apps/common/nameRule.mjs';
 import { createDefaultAuthenticationConfiguration } from './defaultAuthenticationConfiguration.mjs';
 import { assertUsablePassword } from './passwordRule.mjs';
 
@@ -6,7 +7,7 @@ const invalid = (field, message) => { throw new ApplicationError(message, { code
 const USERNAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
 function text(value, field, label) {
-  if (typeof value !== 'string' || !value.trim() || value.length > 100 || /\p{Cc}/u.test(value)) invalid(field, `Enter ${label}`);
+  if (!isUsableName(value)) invalid(field, `Enter ${label}`);
   return value.trim();
 }
 

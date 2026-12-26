@@ -34,8 +34,9 @@ function harness({ pageCount = 128, page = pageOf(), configured = true } = {}) {
 
 describe('snapPageWidth', () => {
   it('snaps a requested width up to the ladder, and past the top rung to the original', () => {
-    expect(PAGE_WIDTH_LADDER).toEqual([800, 1200, 1800, 2600]);
-    expect(snapPageWidth(1)).toBe(800);
+    expect(PAGE_WIDTH_LADDER).toEqual([300, 800, 1200, 1800, 2600]);
+    expect(snapPageWidth(1)).toBe(300);
+    expect(snapPageWidth(301)).toBe(800);
     expect(snapPageWidth(800)).toBe(800);
     expect(snapPageWidth(900)).toBe(1200);
     expect(snapPageWidth(1200)).toBe(1200);
@@ -47,6 +48,22 @@ describe('snapPageWidth', () => {
 });
 
 describe('PageRenditionService', () => {
+  it('asks the source for its own small pictures, two at a time, and goes on after one fails', async () => {
+    const { service, source } = harness();
+    const answers = [];
+    source.openPage.mockImplementation(() => new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
+    const asked = ['1', '2', '3', '4'].map((page) => service.get({ id: 'book-1', page, width: '300' }));
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(source.openPage).toHaveBeenCalledWith('book-1', 1, { thumbnail: true });
+    answers[0].reject(new Error('busy'));
+    await vi.waitFor(() => expect(answers).toHaveLength(3));
+    answers[1].resolve(pageOf());
+    await vi.waitFor(() => expect(answers).toHaveLength(4));
+    answers[2].resolve(pageOf());
+    answers[3].resolve(pageOf());
+    expect((await Promise.all(asked)).map((result) => result.kind)).toEqual(['upstream_failed', 'miss', 'miss', 'miss']);
+  });
+
   it('w=900 renders at 1200', async () => {
     const { service, render, cache } = harness();
     const result = await service.get({ id: 'book-1', page: '125', width: '900' });

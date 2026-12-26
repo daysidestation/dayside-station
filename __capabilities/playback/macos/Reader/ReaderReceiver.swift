@@ -32,6 +32,9 @@ import Foundation
         "reading": ["turn", "goTo", "zoom", "fit", "pan", "layout", "close"],
     ]
     static let beat: TimeInterval = 5
+    /// How long the page may take to show the document, and how often it is asked for again.
+    static let patience: TimeInterval = 20
+    static let reloads = 2
 
     let identity: ReaderIdentity
     private let environment: Environment
@@ -39,6 +42,8 @@ import Foundation
     var open: (ReaderDocument) -> Bool = { _ in false }
     /// Closes the reader window.
     var close: () -> Void = {}
+    /// Loads the page again.
+    var reload: () -> Void = {}
 
     private var session: Session?
     private var connection: ReaderConnection?
@@ -49,6 +54,7 @@ import Foundation
     private var cancelRetry: (() -> Void)?
     private var cancelBeat: (() -> Void)?
     private var cancelEcho: (() -> Void)?
+    private var cancelOpening: (() -> Void)?
     private var beats = 0
     private var seen: [String: Date] = [:]
 
@@ -77,6 +83,7 @@ import Foundation
         session = nil
         resting = false
         pageHasScreen = false
+        cancelOpening?(); cancelOpening = nil
         seen.removeAll()
         environment.log("reader.stopped", [:])
         close()
@@ -163,6 +170,7 @@ import Foundation
         case .open(let document):
             if open(document) {
                 pageHasScreen = true
+                awaitDocument(reloadsLeft: Self.reloads)
                 environment.log("reader.document_requested", [:])
                 acknowledge(command, now: now)
             } else {
@@ -185,6 +193,7 @@ import Foundation
     func pageReleased() {
         guard pageHasScreen else { return }
         pageHasScreen = false
+        cancelOpening?(); cancelOpening = nil
         guard isOpen else { return }
         send(presence(online: true))
         send(state(reason: "change"))
@@ -199,11 +208,31 @@ import Foundation
     /// A message from the page's `reader` handler: `open` when a document shows, `close` when it goes.
     func pageMessage(_ body: Any) {
         switch (body as? [String: Any])?["type"] as? String {
-        case "open": environment.log("reader.document_opened", [:])
+        case "open":
+            cancelOpening?(); cancelOpening = nil
+            environment.log("reader.document_opened", [:])
         case "close":
             environment.log("reader.document_closed", [:])
             close()
         default: environment.log("reader.message_ignored", [:])
+        }
+    }
+
+    /// A page asked for while the station restarts can load in part and wait forever. The app says
+    /// nothing while the page has the screen, so ask again, then close and take the screen back.
+    private func awaitDocument(reloadsLeft: Int) {
+        cancelOpening?()
+        cancelOpening = environment.after(Self.patience) { [weak self] in
+            guard let self, self.pageHasScreen else { return }
+            self.cancelOpening = nil
+            if reloadsLeft > 0 {
+                self.environment.log("reader.page_reloaded", [:])
+                self.reload()
+                self.awaitDocument(reloadsLeft: reloadsLeft - 1)
+            } else {
+                self.environment.log("reader.page_gave_up", [:])
+                self.close()
+            }
         }
     }
 

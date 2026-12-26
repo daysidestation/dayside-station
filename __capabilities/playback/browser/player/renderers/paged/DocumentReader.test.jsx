@@ -154,6 +154,70 @@ describe('DocumentReader', () => {
     expect(screen.getByText('Page unavailable')).toBeTruthy();
   });
 
+  it('readies the pages around the one on screen once that one has arrived', async () => {
+    await mount({ page: 3 });
+    const ready = () => screen.queryAllByTestId('document-reader-ready').map((spread) => Number(new URL(spread.querySelector('img').src, 'http://x').pathname.split('/').pop()));
+    expect(ready()).toEqual([]);
+    act(() => { fireEvent.load(screen.getByRole('img', { name: /Scanned page 3/ })); });
+    expect(ready()).toEqual([4, 5, 6, 2]);
+    // The picture that was waiting is the one shown, so nothing is loaded again.
+    const waiting = screen.getAllByTestId('document-reader-ready')[0].querySelector('img');
+    key('ArrowRight');
+    expect(shown()).toContain(4);
+    expect(screen.getByTestId('document-reader-spread').querySelector('img')).toBe(waiting);
+  });
+
+  it('says which issue and article is open', async () => {
+    serve({ ...manifest(), series: 'Example Magazine', cover: '/api/v1/cover', contents: [{ title: 'Tail Power', page: 2 }, { title: 'Kaziranga', page: 4 }] });
+    await mount();
+    expect(screen.getByText('Example Magazine · August 2010')).toBeTruthy();
+    expect(screen.queryByRole('heading')).toBeNull();
+    key(']');
+    expect(shown()).toEqual([2]);
+    expect(screen.getByRole('heading').textContent).toBe('Tail Power');
+    key(']'); key('ArrowRight'); key('[');
+    expect(shown()).toEqual([4]);
+    expect(screen.getByRole('heading').textContent).toBe('Kaziranga');
+  });
+
+  it('opens all pages with G, goes to the one chosen, and comes back with Escape', async () => {
+    await mount({ page: 2 });
+    key('g');
+    expect(screen.getByRole('dialog', { name: 'Pages and contents' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Page 5' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(shown()).toEqual([5]);
+    key('g');
+    act(() => { fireEvent.keyDown(document.activeElement, { key: 'Escape' }); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(shown()).toEqual([5]);
+  });
+
+  it('goes back with Shift+Space, and lists its shortcuts', async () => {
+    await mount({ page: 3 });
+    act(() => { fireEvent.keyDown(window, { key: ' ', shiftKey: true }); });
+    expect(shown()).toEqual([2]);
+    key('?');
+    expect(screen.getByRole('dialog', { name: 'Shortcuts' })).toBeTruthy();
+    act(() => { fireEvent.keyDown(document.body, { key: 'Escape' }); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('closes on Escape, once, and leaves the key to the screen when it cannot close', async () => {
+    const clear = vi.fn();
+    const host = vi.fn();
+    window.addEventListener('keydown', host);
+    await mount({ clear });
+    act(() => { fireEvent.keyDown(document.body, { key: 'Escape' }); });
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(host).not.toHaveBeenCalled();
+    cleanup();
+    await mount();
+    act(() => { fireEvent.keyDown(document.body, { key: 'Escape' }); });
+    expect(host).toHaveBeenCalledTimes(1);
+    window.removeEventListener('keydown', host);
+  });
+
   it('says the document is unavailable for a manifest that does not validate', async () => {
     serve({ title: 'x', totalPages: 3, pages: [] });
     await mount();

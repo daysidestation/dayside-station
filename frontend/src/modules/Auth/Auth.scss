@@ -1,38 +1,171 @@
+// The sign-in and setup frame (AuthFrame.jsx). Colours are the `front` pack's
+// roles. The page form and public/restarting.html share one composition: a
+// change to the horizon belongs in both.
+
+// ── As a panel in an app's own page ──
 .auth-container {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  background: var(--ds-bg-base, #0C0E14);
-  padding: var(--ds-space-4, 16px);
+  color: var(--ds-text-high);
 }
 
 .auth-card {
   width: 100%;
-  max-width: 440px;
-  background: var(--ds-bg-surface, #12141C);
-  border: 1px solid var(--ds-border, #2A2E3D);
-  color: var(--ds-text-primary, #E8EBF5);
+  max-width: 27rem;
+  padding: 1.75rem;
+  border-radius: 8px;
+  background: var(--ds-background);
+}
+.auth-card--wide { max-width: 34rem; }
+
+.auth-brand { margin-bottom: 1.75rem; }
+.auth-brand__lockup { display: block; width: 11.5rem; max-width: 80%; height: auto; }
+.auth-brand__household {
+  margin: 0.75rem 0 0;
+  color: var(--ds-text-mid);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
-.setup-card {
-  max-width: 760px;
+.auth-title.auth-title { font-size: 1.375rem; line-height: 1.2; }
+.auth-lead { margin: 0.375rem 0 0; color: var(--ds-text-mid); line-height: 1.45; text-wrap: balance; }
+
+// ── As the whole window ──
+.auth-container--page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--ds-background);
+  overflow-x: clip;
+
+  > .auth-card {
+    flex: 1 0 auto;
+    // Hung from the top, not centred: a message under the fields must not move them.
+    // The foot leaves room for the sun, which stands above the horizon.
+    padding: calc(clamp(2rem, 14vh, 12rem) + var(--browser-safe-area-top, 0px)) 1.5rem clamp(3.5rem, 6vw, 6rem);
+    border-radius: 0;
+    background: none;
+  }
+
+  > .auth-card--wide { padding-top: calc(clamp(2rem, 7vh, 6rem) + var(--browser-safe-area-top, 0px)); }
+
+  .auth-brand { margin-bottom: 2.25rem; }
+  .auth-brand__lockup { width: 16rem; }
+  .auth-title.auth-title { font-size: 1.875rem; line-height: 1.12; }
+  .auth-lead { font-size: 1.0625rem; }
 }
 
-.auth-card .mantine-Title-root,
-.auth-card .mantine-Text-root,
-.auth-card .mantine-Stepper-stepLabel,
-.auth-card .mantine-Stepper-stepDescription,
-.auth-card .mantine-InputLabel-root {
-  color: var(--ds-text-primary, #E8EBF5);
+// The curve of the day side with the sun up behind it, in the mark's flat colours.
+.auth-horizon {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: clamp(72px, min(12vw, 16vh), 360px);
+  pointer-events: none;
+
+  &__earth, &__earth::before { position: absolute; inset: 0; clip-path: circle(150vw at 50% 150vw); }
+  &__earth { background: #8fcdf4; }
+  &__earth::before { content: ''; top: clamp(8px, 1vw, 22px); background: #2f8a4e; }
+  &__sun {
+    --size: clamp(84px, 11vw, 260px);
+    position: absolute;
+    left: 72%;
+    top: calc(var(--size) * -0.36);
+    width: var(--size);
+    height: var(--size);
+    border: calc(var(--size) * 0.17) solid #e4481c;
+    border-radius: 50%;
+    background: #ffae1a;
+  }
 }
 
-.auth-card .mantine-Input-input {
-  background-color: var(--ds-bg-base, #0C0E14);
-  border-color: var(--ds-border, #2A2E3D);
-  color: var(--ds-text-primary, #E8EBF5);
+// A short window: a phone with its keyboard open, or on its side. The horizon is
+// below the form in the flow, so it shrinks to a strip and never costs the form room.
+@media (max-height: 540px) {
+  .auth-container--page {
+    > .auth-card { padding-top: calc(1rem + var(--browser-safe-area-top, 0px)); padding-bottom: 2.25rem; }
+    .auth-brand { margin-bottom: 1.125rem; }
+    .auth-brand__lockup { width: 12rem; }
+    .auth-brand__household { margin-top: 0.375rem; }
+    .auth-title.auth-title { font-size: 1.5rem; }
+    .auth-horizon { height: 40px; }
+    .auth-horizon__sun { --size: 56px; }
+  }
+}
+@media (max-height: 540px) and (min-width: 700px) {
+  .auth-container--page > .auth-card {
+    max-width: 50rem;
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    column-gap: 3rem;
+    align-content: start;
+    .auth-brand { margin: 0.25rem 0 0; }
+  }
 }
 
-.auth-card .mantine-Input-input::placeholder {
-  color: var(--ds-text-secondary, #9CA3B8);
+// ── Controls ──
+.auth-card {
+  > section:focus { outline: none; }
+
+  // Text under 16px makes a phone zoom into the field.
+  .mantine-InputWrapper-label { margin-bottom: 0.375rem; font-size: 0.9375rem; }
+  .mantine-InputWrapper-description { color: var(--ds-text-mid); }
+  .mantine-Input-wrapper { --input-height: 2.875rem; --input-fz: 1rem; }
+  .mantine-Input-input:focus, .mantine-Input-input:focus-within {
+    border-color: var(--ds-accent);
+    outline: 2px solid var(--ds-accent);
+    outline-offset: 0;
+  }
+
+  .mantine-Button-root {
+    --button-height: 2.875rem;
+    --button-fz: 1rem;
+    border-radius: 6px;
+    &:focus-visible { outline: 3px solid var(--ds-accent); outline-offset: 3px; }
+  }
+  // Properties, not Mantine's --button-* variables: it writes those inline for a
+  // named variant. A filled button may carry no data-variant at all.
+  .mantine-Button-root:is([data-variant='filled'], :not([data-variant])) {
+    background: var(--ds-text-high);
+    color: var(--ds-background);
+    .mantine-Button-loader { --button-color: var(--ds-background); }
+    &:hover:not(:disabled, [data-disabled], [data-loading]) { background: color-mix(in srgb, var(--ds-text-high) 88%, var(--ds-background)); }
+    // Still readable while it waits for the fields.
+    &:is(:disabled, [data-disabled]):not([data-loading]) {
+      background: color-mix(in srgb, var(--ds-text-high) 16%, var(--ds-background));
+      color: var(--ds-text-mid);
+    }
+  }
+  .mantine-Button-root:is([data-variant='default'], [data-variant='subtle']) {
+    background: transparent;
+    color: var(--ds-text-high);
+    &:hover:not(:disabled, [data-disabled], [data-loading]) { background: color-mix(in srgb, var(--ds-text-high) 8%, transparent); }
+    &:is(:disabled, [data-disabled]) { color: var(--ds-text-low); }
+  }
+  .mantine-Button-root[data-variant='default'] { border-color: var(--ds-border); }
+  .mantine-Button-root:disabled { cursor: default; }
+
+  .mantine-Alert-root {
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--ds-danger);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--ds-danger) 12%, var(--ds-background));
+  }
+  .mantine-Alert-message { color: var(--ds-text-high); font-size: 1rem; }
+  .mantine-InputWrapper-error { color: var(--ds-danger); }
+
+  .mantine-Code-root {
+    background: color-mix(in srgb, var(--ds-text-high) 12%, var(--ds-background));
+    color: var(--ds-text-high);
+    overflow-wrap: anywhere;
+    // A command to copy: one click takes all of it.
+    &[data-block] { margin: 0.375rem 0 0.625rem; padding: 0.5rem 0.75rem; font-size: 0.875rem; white-space: pre-wrap; user-select: all; }
+  }
+
+  // A message in place of the form sits on the page, not in a box of its own.
+  .ds-state { padding: 0; background: none; font-size: 1.0625rem; }
+  .ds-state__title { font-size: 1.375rem; line-height: 1.2; }
+  .ds-state__detail { font-size: 1.0625rem; line-height: 1.45; }
+  a { color: var(--ds-text-high); text-underline-offset: 0.2em; }
 }

@@ -13,19 +13,7 @@
 
 import { IFeedSourceAdapter, CONTENT_TYPES } from "../../application/ports/IFeedSourceAdapter.mjs";
 import { HttpClient } from '#system/services/HttpClient.mjs';
-
-/**
- * The PDF page that holds an article. A contents file the agent has located
- * records it per article (`pdfPage`); an older file has only the printed page
- * and one offset for the whole issue.
- */
-const pdfPageOf = (article, offset) => (Number.isSafeInteger(article.pdfPage) ? article.pdfPage : article.page + offset);
-
-/** The articles a contents file can vouch for: in a located file, only those whose page was verified. */
-const trustedArticles = (toc) => {
-  const articles = toc?.articles || [];
-  return toc?.located ? articles.filter(a => a.verified === true) : articles;
-};
+import { pdfPageOf, trustedArticles } from '#shared/contracts/reading/issueContents.mjs';
 
 export class KomgaFeedAdapter extends IFeedSourceAdapter {
   #client;

@@ -10,7 +10,7 @@
  *
  * Endpoints (all under /api/v1/admin/household):
  * - GET    /                   - Read household config + all member profiles
- * - PUT    /                   - Update household top-level fields (name, head, apps)
+ * - PUT    /                   - Update household top-level fields (name, head, apps); 400 for an unusable name
  * - POST   /members            - Create new member (profile + add to users list)
  * - GET    /members/:username  - Read a specific user's profile
  * - PUT    /members/:username  - Update a user's profile

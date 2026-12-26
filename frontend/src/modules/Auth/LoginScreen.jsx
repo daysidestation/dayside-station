@@ -1,6 +1,6 @@
 // frontend/src/modules/Auth/LoginScreen.jsx
 import { useContext, useState } from 'react';
-import { Stack, TextInput, Button, Text, Title, Paper, Alert, Code } from '@mantine/core';
+import { Stack, TextInput, Button, Text, Alert, Code } from '@mantine/core';
 import { DaysideAPI } from '../../lib/api.mjs';
 import { setToken } from '../../lib/auth.js';
 import { ErrorState, LoadingState, useRetryRegion } from '../../lib/ui/index.js';
@@ -8,22 +8,21 @@ import { submitBrowserSession } from './browserEnrollment.js';
 import { PublicAuthContext } from './PublicAuthContext.jsx';
 import PasswordInput from './methods/PasswordInput.jsx';
 import AccountFactorInput from './methods/AccountFactorInput.jsx';
-import './Auth.scss';
+import AuthFrame, { AuthLead, AuthTitle } from './AuthFrame.jsx';
 
-export default function LoginScreen({ onLogin, preferFactors = false }) {
+/** `page`: nothing else is on the screen. Leave it out inside an app's own page or dialog. */
+export default function LoginScreen({ onLogin, preferFactors = false, page = false }) {
   const { data, error, pending, reload } = useContext(PublicAuthContext);
   const [formContext, setFormContext] = useState(data);
   // Keep the last accepted mode available while the next route check runs.
   if (data && data !== formContext) setFormContext(data);
   const { regionProps, retry } = useRetryRegion(reload, !formContext && pending);
 
-  return <div className="auth-container">
-    <Paper component="section" {...regionProps} aria-label="Sign-in setup" className="auth-card" p="xl" radius="md">
-      {formContext ? <LoginForm context={formContext} onLogin={onLogin} preferFactors={preferFactors} />
-        : error ? <ErrorState error={error} onRetry={retry} label="Sign-in setup" />
-        : <LoadingState label="Sign-in setup" rows={2} />}
-    </Paper>
-  </div>;
+  return <AuthFrame page={page} {...regionProps} aria-label="Sign-in setup">
+    {formContext ? <LoginForm context={formContext} onLogin={onLogin} preferFactors={preferFactors} page={page} />
+      : error ? <ErrorState error={error} onRetry={retry} label="Sign-in setup" />
+      : <LoadingState label="Sign-in setup" rows={2} />}
+  </AuthFrame>;
 }
 
 function stepFor(setupAdmin) {
@@ -31,7 +30,7 @@ function stepFor(setupAdmin) {
   return setupAdmin ? 'setup-password' : 'setup-username';
 }
 
-function LoginForm({ context, onLogin, preferFactors }) {
+function LoginForm({ context, onLogin, preferFactors, page }) {
   const nextSetupAdmin = context.needsSetup ? context.setupAdmin ?? '' : null;
   const [setupAdmin, setSetupAdmin] = useState(nextSetupAdmin);
   const [username, setUsername] = useState(setupAdmin ?? '');
@@ -109,25 +108,27 @@ function LoginForm({ context, onLogin, preferFactors }) {
   };
 
   const isSetup = step === 'setup-username' || step === 'setup-password';
-  const subtitle = isSetup ? 'First-Time Setup' : 'DaysideStation';
   if (!isSetup && chooseFactor && factorMethods.length) {
     if (enrolling) return <AccountFactorInput key="enroll" householdId={context.householdId}
       purpose="enroll" methods={factorMethods} onVerified={() => setEnrolling(false)} onCancel={() => setEnrolling(false)} />;
     return <>
       <AccountFactorInput key="sign-in" householdId={context.householdId} purpose="sign-in" methods={factorMethods}
         onVerified={onLogin} onCancel={() => setChooseFactor(false)} />
-      <Button variant="subtle" mt="md" onClick={() => setEnrolling(true)}>Set up an authenticator</Button>
+      <Button variant="subtle" fullWidth mt="xs" onClick={() => setEnrolling(true)}>Set up an authenticator</Button>
     </>;
   }
 
   return (
     <form onSubmit={handleSubmit}>
-      <Stack gap="md" align="center">
-        <Title order={3}>{context.householdName || 'DaysideStation'}</Title>
-        <Text c="dimmed" size="sm">{subtitle}</Text>
+      <Stack gap="md">
+        <div>
+          <AuthTitle>{isSetup ? 'First-time setup' : 'Sign in'}</AuthTitle>
+          {isSetup ? <AuthLead>Set up this station&apos;s administrator.</AuthLead>
+            : page && <AuthLead>A private station for one household.</AuthLead>}
+        </div>
 
         {step === 'setup-password' ? (
-          <Text size="sm" w="100%">
+          <Text size="sm">
             Setting password for <strong>{username}</strong>
           </Text>
         ) : (
@@ -135,34 +136,32 @@ function LoginForm({ context, onLogin, preferFactors }) {
             label="Username"
             value={username}
             onChange={(e) => setUsername(e.currentTarget.value)}
-            w="100%"
           />
         )}
 
         {step === 'setup-password' && (
           <TextInput
-            label="Setup Code"
-            description={<>On the machine that runs the station, run <Code>node tools/cli/setup-code.cli.mjs</Code>. In Docker, run <Code>docker compose exec -u node dayside-station node tools/cli/setup-code.cli.mjs</Code>.</>}
+            label="Setup code"
+            descriptionProps={{ component: 'div' }}
+            description={<>On the machine that runs the station, run:<Code block>node tools/cli/setup-code.cli.mjs</Code>
+              In Docker, run:<Code block>docker compose exec -u node dayside-station node tools/cli/setup-code.cli.mjs</Code></>}
             value={code}
             onChange={(e) => setCode(e.currentTarget.value)}
             autoComplete="one-time-code"
             autoCapitalize="none"
             spellCheck={false}
-            w="100%"
           />
         )}
 
         {step !== 'setup-username' && (
-          <div style={{ width: '100%' }}>
-            <PasswordInput
-              value={password}
-              onChange={setPassword}
-              label={step === 'setup-password' ? 'Choose a Password' : undefined}
-            />
-          </div>
+          <PasswordInput
+            value={password}
+            onChange={setPassword}
+            label={step === 'setup-password' ? 'Choose a password' : undefined}
+          />
         )}
 
-        {error && <Alert color="red" w="100%">{error}</Alert>}
+        {error && <Alert color="red">{error}</Alert>}
 
         <Button
           type="submit"
@@ -175,10 +174,10 @@ function LoginForm({ context, onLogin, preferFactors }) {
           }
         >
           {step === 'setup-username' ? 'Continue' :
-           step === 'setup-password' ? 'Set Password & Sign In' :
-           'Sign In'}
+           step === 'setup-password' ? 'Set password and sign in' :
+           'Sign in'}
         </Button>
-        {!isSetup && factorMethods.length > 0 && <Button type="button" variant="default" onClick={() => {
+        {!isSetup && factorMethods.length > 0 && <Button type="button" variant="default" fullWidth onClick={() => {
           setPassword('');
           setChooseFactor(true);
         }}>Use a passkey or authenticator</Button>}

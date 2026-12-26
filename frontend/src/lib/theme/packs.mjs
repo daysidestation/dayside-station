@@ -36,6 +36,28 @@ export const PACKS = Object.freeze({
     light: Object.freeze({}),
     status: Object.freeze({ success: '#34D399', warning: '#FBBF24', danger: '#F87171', info: '#60A5FA' }),
   }),
+  // Sign-in and setup. The brand guide allows the lockup on two backgrounds only:
+  // Ink (#1D1F1C) and Paper (#FAF8F3). public/restarting.html uses the same values.
+  front: Object.freeze({
+    name: 'front',
+    character: 'The front door: the lockup on Ink or Paper, one plain column of type, and the '
+      + 'curve of the day side along the foot of the page. The main action is the ink itself.',
+    primaryColor: 'blue',
+    accent: '#FFAE1A',
+    colors: Object.freeze({
+      background: '#1D1F1C', surface: '#1D1F1C', surfaceAlt: '#161815', border: '#7C7F74',
+      textHigh: '#FAF8F3', textMid: '#C4C0B3', textLow: '#A39D8E',
+    }),
+    status: Object.freeze({ danger: '#FF9C80' }),
+    light: Object.freeze({
+      accent: '#1E6B3A',
+      colors: Object.freeze({
+        background: '#FAF8F3', surface: '#FAF8F3', surfaceAlt: '#FFFFFF', border: '#8B8472',
+        textHigh: '#1D1F1C', textMid: '#5D5748', textLow: '#6F6857',
+      }),
+      status: Object.freeze({ danger: '#B32D0B' }),
+    }),
+  }),
   health: Object.freeze({
     name: 'health',
     character: 'Slate and Paper frame the diary. Sky identifies information and Field Green marks the goal.',

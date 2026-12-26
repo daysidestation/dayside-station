@@ -41,11 +41,11 @@ export class KomgaPageImageSource extends IPageImageSource {
     return request;
   }
 
-  async openPage(bookId, page) {
+  async openPage(bookId, page, { thumbnail = false } = {}) {
     if (!this.#adapter?.isConfigured?.()) return { kind: 'unconfigured' };
     let response;
     try {
-      response = await this.#request(`/api/v1/books/${bookId}/pages/${page}`, 'image/jpeg');
+      response = await this.#request(`/api/v1/books/${bookId}/pages/${page}${thumbnail ? '/thumbnail' : ''}`, 'image/jpeg');
     } catch (error) {
       return { kind: 'failed', reason: error.message };
     }

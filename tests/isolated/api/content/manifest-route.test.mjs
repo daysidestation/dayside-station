@@ -45,7 +45,7 @@ describe('GET /api/v1/content/manifest/:source/*', () => {
     expect(validatePageManifest(res.body)).toEqual({ valid: true, errors: [] });
     expect(res.body).toMatchObject({ title: 'August 2010', totalPages: 3, readingDirection: 'ltr', credits: [] });
     expect(res.body.pages[2]).toEqual({
-      index: 3, url: '/api/v1/proxy/komga/page/BOOK1/3', width: 3200, height: 4810,
+      index: 3, url: '/api/v1/proxy/komga/page/BOOK1/3', thumbnail: '/api/v1/proxy/komga/page/BOOK1/3?w=300', width: 3200, height: 4810,
       label: 'Page 3', description: 'Scanned page 3 of 3',
     });
     expect(res.headers['cache-control']).toBe('no-store');

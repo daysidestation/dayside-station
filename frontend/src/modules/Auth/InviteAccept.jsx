@@ -2,11 +2,12 @@
 import { useState, useEffect } from 'react';
 import useDocumentTitle from '../../hooks/useDocumentTitle.js';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Stack, TextInput, Button, Text, Title, Paper, Alert, Loader, Center } from '@mantine/core';
+import { Stack, TextInput, Button, Alert } from '@mantine/core';
 import { PasswordInput } from '@mantine/core';
 import { DaysideAPI } from '../../lib/api.mjs';
 import { setToken } from '../../lib/auth.js';
-import './Auth.scss';
+import { LoadingState } from '../../lib/ui/states.jsx';
+import AuthFrame, { AuthLead, AuthTitle } from './AuthFrame.jsx';
 
 export default function InviteAccept() {
   useDocumentTitle('Invite');
@@ -56,76 +57,64 @@ export default function InviteAccept() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="auth-container">
-        <Center><Loader /></Center>
-      </div>
-    );
-  }
+  if (loading) return <AuthFrame page><LoadingState label="invite" rows={2} /></AuthFrame>;
 
-  if (invalid) {
-    return (
-      <div className="auth-container">
-        <Paper className="auth-card" p="xl" radius="md">
-          <Stack align="center" gap="md">
-            <Title order={3}>Invalid Invite</Title>
-            <Text c="dimmed">This invite link is invalid or has already been used.</Text>
-          </Stack>
-        </Paper>
-      </div>
-    );
-  }
+  if (invalid) return (
+    <AuthFrame page>
+      <AuthTitle>Invalid invite</AuthTitle>
+      <AuthLead>This invite link is invalid or has already been used.</AuthLead>
+    </AuthFrame>
+  );
 
   return (
-    <div className="auth-container">
-      <Paper className="auth-card" p="xl" radius="md">
-        <form onSubmit={handleSubmit}>
-          <Stack gap="md">
-            <Title order={3}>Welcome, {invite.username}</Title>
-            <Text c="dimmed" size="sm">Set up your account to get started.</Text>
+    <AuthFrame page>
+      <form onSubmit={handleSubmit}>
+        <Stack gap="md">
+          <div>
+            <AuthTitle>Welcome, {invite.username}</AuthTitle>
+            <AuthLead>Set up your account to get started.</AuthLead>
+          </div>
 
-            <TextInput
-              label="Display Name"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.currentTarget.value)}
-            />
-            {invite.requiresCode && (
-              <PasswordInput
-                label="Recipient code"
-                description="Ask the person who invited you for the separate code."
-                autoComplete="one-time-code"
-                value={recipientCode}
-                onChange={(e) => setRecipientCode(e.currentTarget.value)}
-                required
-              />
-            )}
+          <TextInput
+            label="Display name"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.currentTarget.value)}
+          />
+          {invite.requiresCode && (
             <PasswordInput
-              label={invite.requiresCode === false ? 'Current password' : 'Password'}
-              value={password}
-              onChange={(e) => setPassword(e.currentTarget.value)}
-              placeholder="At least 8 characters"
+              label="Recipient code"
+              description="Ask the person who invited you for the separate code."
+              autoComplete="one-time-code"
+              value={recipientCode}
+              onChange={(e) => setRecipientCode(e.currentTarget.value)}
+              required
             />
-            <PasswordInput
-              label="Confirm Password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.currentTarget.value)}
-              error={confirmPassword && password !== confirmPassword ? 'Passwords do not match' : null}
-            />
+          )}
+          <PasswordInput
+            label={invite.requiresCode === false ? 'Current password' : 'Password'}
+            value={password}
+            onChange={(e) => setPassword(e.currentTarget.value)}
+            description="At least 8 characters"
+          />
+          <PasswordInput
+            label="Confirm password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.currentTarget.value)}
+            error={confirmPassword && password !== confirmPassword ? 'Passwords do not match' : null}
+          />
 
-            {error && <Alert color="red">{error}</Alert>}
+          {error && <Alert color="red">{error}</Alert>}
 
-            <Button
-              type="submit"
-              loading={submitting}
-              disabled={!password || password.length < 8 || password !== confirmPassword}
-              fullWidth
-            >
-              Create Account
-            </Button>
-          </Stack>
-        </form>
-      </Paper>
-    </div>
+          <Button
+            type="submit"
+            loading={submitting}
+            disabled={!password || password.length < 8 || password !== confirmPassword}
+            fullWidth
+          >
+            Create account
+          </Button>
+        </Stack>
+      </form>
+    </AuthFrame>
   );
 }

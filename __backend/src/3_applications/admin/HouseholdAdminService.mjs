@@ -19,6 +19,7 @@ import {
   NotFoundError,
   ConflictError
 } from '#apps/common/errors/SemanticErrors.mjs';
+import { isUsableName } from '#apps/common/nameRule.mjs';
 import { membershipKey, membershipOf } from '#domains/access/services/ProfileMembership.mjs';
 
 const MEMBERSHIP_ELSEWHERE = 'Owner and Administrator are changed by the owner on the person\'s Access page.';
@@ -131,7 +132,10 @@ export class HouseholdAdminService {
     const { name, head, apps } = body;
     // The head is the owner. It moves only by the owner's handover (Access, the person's page).
     if (head !== undefined && head !== household.head) throw new ConflictError(MEMBERSHIP_ELSEWHERE, { code: 'membership_protected' });
-    if (name !== undefined) household.name = name;
+    if (name !== undefined) {
+      if (!isUsableName(name)) throw new ValidationError('Enter a household name of 1 to 100 characters');
+      household.name = name.trim();
+    }
     if (apps !== undefined) household.apps = apps;
     this.#writeHousehold(household);
     this.logger.info?.('admin.household.updated');

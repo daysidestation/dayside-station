@@ -19,6 +19,8 @@ enum ReaderChecks {
         checkHandover()
         checkReconnect()
         checkPageMessages()
+        checkStuckPage()
+        checkWindow()
         try await checkReadingControl()
         checkReadingRow()
         try writeFrames()
@@ -213,6 +215,7 @@ enum ReaderChecks {
         var logs: [String] = []
         var opened: [ReaderDocument] = []
         var closes = 0
+        var reloads = 0
         var accepts = true
         var now = ISO8601DateFormatter().date(from: "2030-01-01T00:00:10Z")!
         lazy var receiver: ReaderReceiver = {
@@ -228,6 +231,7 @@ enum ReaderChecks {
                 log: { [unowned self] event, _ in self.logs.append(event) }))
             receiver.open = { [unowned self] document in self.opened.append(document); return self.accepts }
             receiver.close = { [unowned self] in self.closes += 1 }
+            receiver.reload = { [unowned self] in self.reloads += 1 }
             return receiver
         }()
         var socket: Socket { sockets.last! }
@@ -405,6 +409,42 @@ enum ReaderChecks {
         bench.receiver.pageMessage(["type": "dance"])
         bench.receiver.pageMessage("open")
         precondition(bench.closes == 1 && bench.logs.filter { $0 == "reader.message_ignored" }.count == 2)
+    }
+
+    /// A page that never shows its document is asked for twice more, then the app takes the screen back.
+    @MainActor static func checkStuckPage() {
+        let show = #""command":"display","params":{"contentId":"komga:7"}"#
+        let bench = Bench().connected()
+        bench.command("c1", show)
+        bench.fire(ReaderReceiver.patience)
+        bench.fire(ReaderReceiver.patience)
+        precondition(bench.reloads == 2 && bench.closes == 0)
+        bench.fire(ReaderReceiver.patience)
+        precondition(bench.reloads == 2 && bench.closes == 1 && bench.logs.last == "reader.page_gave_up")
+        bench.receiver.pageReleased()
+        bench.command("c2", show)
+        precondition(bench.opened.count == 2)
+        // A document that shows, a closed window and a sign-out each end the wait.
+        bench.receiver.pageMessage(["type": "open"])
+        precondition(!bench.pending.contains(ReaderReceiver.patience))
+        bench.receiver.pageReleased()
+        bench.command("c3", show)
+        bench.receiver.pageReleased()
+        precondition(!bench.pending.contains(ReaderReceiver.patience))
+        bench.command("c4", show)
+        bench.receiver.stop()
+        precondition(bench.pending.isEmpty)
+    }
+
+    /// The reader has its own Space: a normal window that can go full screen, never one that floats
+    /// over other apps or joins their Spaces.
+    @MainActor static func checkWindow() {
+        let defaults = UserDefaults(suiteName: "reader-checks-window")!
+        let window = ReaderWindow(identity: identity, settings: ReaderSettings(defaults: defaults)).makeWindow()
+        precondition(window.level == .normal && window.styleMask.isSuperset(of: [.titled, .closable, .resizable]))
+        precondition(window.collectionBehavior.contains(.fullScreenPrimary))
+        precondition(window.collectionBehavior.isDisjoint(with: [.fullScreenAuxiliary, .stationary, .canJoinAllSpaces]))
+        precondition(window.title == "Dayside Station" && !window.isVisible)
     }
 
     /// Leaves what the app says to the station, and the script it gives the page, for the caller to hold

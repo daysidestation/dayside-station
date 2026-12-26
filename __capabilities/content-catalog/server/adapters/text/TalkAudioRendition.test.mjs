@@ -101,11 +101,11 @@ describe('TalkAudioRendition', () => {
     });
     const r = new TalkAudioRendition({ mediaBasePath: base, run, logger: {} });
     const all = Promise.all(['1', '2', '3'].map(n => r.pathFor(`ldsgc/c/${n}`)));
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
     await settle();
     expect(run).toHaveBeenCalledTimes(2);
     gates[0].resolve();
-    await settle();
-    expect(run).toHaveBeenCalledTimes(3);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(3));
     gates[1].resolve();
     gates[2].resolve();
     expect(await all).toHaveLength(3);

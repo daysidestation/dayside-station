@@ -4,11 +4,15 @@
  *
  * {
  *   title: 'August 2010',
+ *   series: 'Example Magazine',       // optional
+ *   cover: '/api/v1/…',               // optional; a small picture of the front
+ *   contents: [{ title: 'Kaziranga', page: 91 }], // optional; what starts on which page, in page order
  *   totalPages: 128,
  *   readingDirection: 'ltr',          // optional; 'ltr' | 'rtl'; absent means 'ltr'
  *   pages: [{
  *     index: 1,                       // 1..totalPages, in order
  *     url: '/api/v1/…',               // same-origin path under /api/v1/
+ *     thumbnail: '/api/v1/…',         // optional; the page at about 300 pixels wide
  *     width: 3200, height: 4810,      // optional; pixels of the source page
  *     label: 'Page 1',
  *     description: 'Scanned page 1 of 128',
@@ -49,6 +53,17 @@ export function validatePageManifest(manifest) {
   if (readingDirection !== undefined && !READING_DIRECTIONS.includes(readingDirection)) {
     errors.push("readingDirection must be 'ltr' or 'rtl'");
   }
+  if (manifest.series !== undefined && !hasText(manifest.series)) errors.push('series must be a non-empty string when present');
+  if (manifest.cover !== undefined && !isPageUrl(manifest.cover)) errors.push(`cover must be a path under ${PAGE_URL_PREFIX}`);
+  if (manifest.contents !== undefined) {
+    const { contents } = manifest;
+    if (!Array.isArray(contents)) errors.push('contents must be a list');
+    else contents.forEach((entry, offset) => {
+      if (!hasText(entry?.title)) errors.push(`contents[${offset}].title must be a non-empty string`);
+      if (!Number.isSafeInteger(entry?.page) || entry.page < 1 || entry.page > totalPages) errors.push(`contents[${offset}].page must be a page of the document`);
+      else if (offset > 0 && entry.page < contents[offset - 1]?.page) errors.push(`contents[${offset}].page must not come before the entry above it`);
+    });
+  }
   if (credits !== undefined && !Array.isArray(credits)) errors.push('credits must be a list');
 
   if (!Array.isArray(pages)) {
@@ -66,6 +81,7 @@ export function validatePageManifest(manifest) {
     }
     if (page.index !== offset + 1) errors.push(`${at}.index must be ${offset + 1}`);
     if (!isPageUrl(page.url)) errors.push(`${at}.url must be a path under ${PAGE_URL_PREFIX}`);
+    if (page.thumbnail != null && !isPageUrl(page.thumbnail)) errors.push(`${at}.thumbnail must be a path under ${PAGE_URL_PREFIX}`);
     for (const side of ['width', 'height']) {
       if (page[side] != null && !isPositive(page[side])) errors.push(`${at}.${side} must be a positive number when present`);
     }

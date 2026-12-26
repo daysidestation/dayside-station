@@ -7,7 +7,7 @@ export const ADMIN_HOUSEHOLD_PATH = '/api/v1/admin/household';
 /**
  * Hook for managing household data via the admin household API.
  *
- * Provides update, create-member, remove-member, and invite operations,
+ * Provides rename, create-member, remove-member, and invite operations,
  * with structured logging and error handling.
  *
  * @returns {object} Household commands and command error state
@@ -16,6 +16,13 @@ export function useAdminHousehold() {
   const logger = useMemo(() => getLogger().child({ hook: 'useAdminHousehold' }), []);
 
   const [error, setError] = useState(null);
+
+  /** The caller shows this one's error beside its field. */
+  const renameHousehold = useCallback(async (name) => {
+    const result = await DaysideAPI(ADMIN_HOUSEHOLD_PATH, { name }, 'PUT');
+    logger.info('admin.household.renamed');
+    return result;
+  }, [logger]);
 
   const createMember = useCallback(async (memberData) => {
     try {
@@ -53,7 +60,7 @@ export function useAdminHousehold() {
   const clearError = useCallback(() => setError(null), []);
 
   return {
-    error, createMember, removeMember, generateInvite, clearError
+    error, renameHousehold, createMember, removeMember, generateInvite, clearError
   };
 }
 
