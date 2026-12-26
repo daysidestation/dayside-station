@@ -10,9 +10,9 @@
  * invented callers' passwords. Stop it with SIGTERM; it removes everything it made.
  * One installation at a time on a host: never beside `npm run access:differential`.
  */
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { setPriority, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createInstallation, withInstallation } from '../differential/run.mjs';
 
@@ -51,6 +51,9 @@ try {
   try {
     await withInstallation(installation, async child => {
       server = child;
+      mkdirSync(dirname(values.state), { recursive: true });
+      // Written new, so the mode holds: it names the invented callers' passwords and keys.
+      rmSync(values.state, { force: true });
       writeFileSync(values.state, JSON.stringify({
         pid: process.pid, serverPid: child.pid, root, port, data, log, events, logStoreSwitch: env.DAYSIDE_E2E_LOGSTORE_SWITCH,
         host: 'default.test', env, passwords: secrets.passwords, services: secrets.services,

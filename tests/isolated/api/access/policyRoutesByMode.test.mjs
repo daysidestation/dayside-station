@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
 import { accessModelAuthority } from '#composition/access/accessModelSources.mjs';
 import { createAccessModeRuntime } from '#composition/access/accessModeRuntime.mjs';
-import { createJudgeRuntime } from '#composition/access/accessWarningMode.mjs';
+import { createJudge, createJudgeRuntime } from '#composition/access/accessWarningMode.mjs';
 import { createPolicySeeder, SEED_NOTE } from '#composition/access/seedPolicy.mjs';
 import { createUnscopedPolicyAdministration } from '#composition/access/unscopedPolicyAdministration.mjs';
 import { createAdminRecheck } from '#composition/starterLibrary.mjs';
@@ -157,13 +157,20 @@ describe('the policy routes in warn', () => {
     const room = express().use((req, _res, next) => { Object.assign(req, { authIdentity: identity(), householdId: 'home' }); next(); },
       roomAccess({ sharedScreen: sharedScreenPolicy, installationHousehold: 'home', scopedAuth: judge }), (_req, res) => res.sendStatus(204));
     await request(room).get('/camera').expect(403);
+    // The warning judge asks the same at the door as enforcement does. The route's own rule is passed here.
+    const verdict = createJudge({ runtime: judge, appRoutes: { admin: ['admin/*'] },
+      rules: { ruleFor: () => ({ action: 'camera.read', isRoom: true, policy: { callerKinds: ['account'] } }), authorize: (_rule, _req, _res, next) => next() } });
+    const asked = () => verdict({ layer: {}, row: { operation: 'GET /api/v1/camera' }, params: {},
+      req: { method: 'GET', originalUrl: '/api/v1/camera', path: '/camera', headers: {}, get: () => undefined, user: { sub: 'adult-b' } } });
+    expect(await asked()).toMatchObject({ effect: 'refuse', reason: 'not_permitted', memberId: 'adult-b' });
     await publish(administrator, { householdId: 'home', kind: 'saveRole', role: { id: 'watcher', name: 'Watcher', direct: ['camera.read'], parents: [] } }, 1);
     await publish(administrator, { householdId: 'home', kind: 'assign',
       assignment: { id: 'adult-b.watcher', roleId: 'watcher', subject: { kind: 'person', id: 'adult-b' }, resource: null } }, 2);
     state.now += 6000;
     await request(room).get('/camera').expect(204);
+    expect(await asked()).toMatchObject({ effect: 'allow' });
     // The role names reading, and nothing more.
-    await request(room).post('/camera/porch/move').set({ Host: 'home.example', 'X-Forwarded-Proto': 'https', Origin: 'https://home.example' }).expect(403);
+    await request(room).post('/camera/sample/move').set({ Host: 'home.example', 'X-Forwarded-Proto': 'https', Origin: 'https://home.example' }).expect(403);
   });
 
   it('a personal allow and deny go through the same preview and publish, and reach the judge', async () => {
