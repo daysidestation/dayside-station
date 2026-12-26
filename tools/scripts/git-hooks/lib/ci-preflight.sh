@@ -39,7 +39,10 @@ run() {
 
 code=$(printf '%s\n' "$files" | grep -vE '^(__docs/|docs/)|\.md$' || true)
 if [ -n "$code" ] && [ -f tests/unit/device/parity.test.mjs ]; then
-  run "device inputs and fixed registrations" --environment node \
+  # --dir keeps the run to this checkout's own copies. A bare path is a filter,
+  # and it also matches the copies inside linked worktrees (.worktrees/<name>),
+  # which belong to other branches.
+  run "device inputs and fixed registrations" --environment node --dir tests/unit/device \
     tests/unit/device/cutover.test.mjs tests/unit/device/parity.test.mjs
 fi
 
