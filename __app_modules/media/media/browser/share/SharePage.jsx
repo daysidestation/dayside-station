@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { Button, Group, Stack, Text, Textarea } from '@mantine/core';
+import React, { useEffect, useRef, useState } from 'react';
+import { Button, Group, Stack, Text, Textarea, Title } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
-import { AppChrome, AppThemeProvider, SectionCard } from '@/lib/ui';
+import { AppThemeProvider } from '@/lib/ui';
 import { MEDIA_PACK } from '../theme/mediaTheme.js';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { ClientIdentityProvider } from '../identity/ClientIdentityProvider.jsx';
@@ -66,8 +66,21 @@ function ShareContent({ proposal, destinations, onSent, onPick }) {
     ? <ClientIdentityProvider><FleetProvider><PeekProvider>{tabs}</PeekProvider></FleetProvider></ClientIdentityProvider> : tabs;
 }
 
+/** Inside Dispatch's popout, tells it how tall this page is, so that the popout is no taller. */
+function useFittedFrame() {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (window.parent === window || typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(() => window.parent.postMessage({ dayside: 'size', height: Math.ceil(ref.current.getBoundingClientRect().height) }, '*'));
+    watch.observe(ref.current, { box: 'border-box' });
+    return () => watch.disconnect();
+  }, []);
+  return ref;
+}
+
 export default function SharePage({ takeEntry, destinations }) {
-  useDocumentTitle('Share');
+  useDocumentTitle('Dispatch');
+  const page = useFittedFrame();
   const [proposal, setProposal] = useState(() => readShare(takeEntry()));
   const [recent, setRecent] = useState(readHistory);
   // The entry module strips the payload from the address for telemetry; put a
@@ -81,12 +94,11 @@ export default function SharePage({ takeEntry, destinations }) {
   const go = next => { setProposal(next); syncShareLocation(next, 'push'); };
   const open = ({ url, sent }) => go({ ...shareProposal({ url }), ...(sent && { sent }) });
   const pick = ({ url, title, cover }) => go(shareProposal({ url, title, name: title, cover: cover ?? '' }));
-  return <AppThemeProvider pack={MEDIA_PACK} forceColorScheme="dark"><AppChrome title="Share">
-    <div className="share-page">
-      <SectionCard>
-        <Stack gap="lg">
-          <Group justify="space-between">
-            <Group gap="xs"><img src="/icon.svg" width="28" height="28" alt="" /><Text fw={700}>Dayside</Text></Group>
+  return <AppThemeProvider pack={MEDIA_PACK} forceColorScheme="dark"><main className="share-page">
+    <div className="share-page__fit" ref={page}>
+        <Stack gap="md">
+          <Group justify="space-between" className="share-page__head">
+            <Group gap="xs"><img src="/icon.svg" width="28" height="28" alt="" /><Title order={1} size="h3">Dispatch</Title></Group>
             {proposal.kind !== 'empty' && <Button variant="subtle" size="xs" onClick={() => go({ kind: 'empty' })}>Clear</Button>}
           </Group>
           {proposal.kind === 'empty' ? <ManualEntry onSubmit={go} />
@@ -94,7 +106,6 @@ export default function SharePage({ takeEntry, destinations }) {
           <RecentShares items={recent.filter(e => proposal.kind !== 'link' || e.url !== proposal.url)} onOpen={open}
             onForget={url => setRecent(forgetShare(url))} onClear={() => setRecent(clearHistory())} />
         </Stack>
-      </SectionCard>
     </div>
-  </AppChrome></AppThemeProvider>;
+  </main></AppThemeProvider>;
 }

@@ -5,6 +5,9 @@ import { openWindow, stationAccess, stationOrigin } from './station.js';
 
 const RULE = 1;
 const RETRY_MS = 2000;
+/** Chromium lets a popout be 600 px tall. */
+const TALLEST = 600;
+const SHORTEST = 120;
 
 /** One thing at a time in the popout, and never nothing: an empty one is a speck under the button. */
 const only = id => { for (const section of document.querySelectorAll('section')) section.hidden = !id || !section.matches(id); };
@@ -99,13 +102,19 @@ async function show(station, url) {
   frame.title = 'Dayside Station';
   frame.allow = 'publickey-credentials-get';
   frame.src = url;
+  // As tall as the page says it is. Until then the wait is shown; a page that never says gets the full height.
+  frame.style.height = '0';
+  const fit = height => { only(null); clearTimeout(unsaid); frame.style.height = Math.min(TALLEST, Math.max(SHORTEST, height)) + 'px'; };
+  let unsaid = setTimeout(fit, 10_000, TALLEST);
+  frame.addEventListener('load', () => { clearTimeout(unsaid); if (frame.style.height === '0px') unsaid = setTimeout(fit, 1500, TALLEST); });
   // The station's page can lead to Settings, saying which address it is about.
   window.addEventListener('message', async ({ source, origin, data }) => {
-    if (source !== frame.contentWindow || origin !== station || data?.dayside !== 'settings') return;
+    if (source !== frame.contentWindow || origin !== station) return;
+    if (data?.dayside === 'size' && Number.isFinite(data.height)) fit(data.height);
+    if (data?.dayside !== 'settings') return;
     await chrome.tabs.create({ url: chrome.runtime.getURL('options.html') + '#' + encodeURIComponent(String(data.about ?? '').slice(0, 2048)) });
     window.close();
   });
-  only(null);
   document.body.append(frame);
 }
 
