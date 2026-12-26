@@ -206,3 +206,47 @@ export const SYSTEM = {
   testOnly: 'test installations only',
   what: 'What runs without a person',
 };
+
+/** A person's page. */
+export const PERSON = {
+  // What Edit changes, against what answers today. Said once, at the top of Edit.
+  editNote: (decidedBy, mode) => (decidedBy === 'policy' ? 'Edit changes the access policy, which answers for this person today. A change is in force as soon as it is published.'
+    : decidedBy === 'profile' ? (mode === 'off' ? 'Edit changes the saved policy. The old checks answer for this person today, from their place and the roles on their profile, and the saved policy is not used until warnings are on.'
+      : 'Edit changes the saved policy. The old checks answer for this person today, from their place and the roles on their profile: what is published here shows in warnings and refuses nothing until Enforce is on.')
+      : 'It could not be read which rules answer for this person today. Edit changes the saved policy.'),
+  // The server did not say which rules answer today, so the page claims neither.
+  savedOnly: comes => `In the saved policy: ${comes}`,
+  ownOnly: 'their own records only',
+  fromParent: 'from its parent role',
+  byPattern: 'by',
+};
+
+/** The role editor. */
+export const ROLE_EDIT = {
+  dropped: count => `This role was changed somewhere else while Edit was open, so ${count === 1 ? 'the 1 change' : `the ${count} changes`} not yet reviewed ${count === 1 ? 'was' : 'were'} dropped. The page shows the role as it is now: make the changes again.`,
+  kept: 'The policy was published while Edit was open. The changes not yet reviewed are still here.',
+};
+
+/** The History, and the Changes part of an entity's page. */
+export const HISTORY = {
+  title: 'History',
+  lede: 'Every saved revision of the access policy and every change of owner or administrator, newest first.',
+  place: 'Place', revision: number => `Revision ${number}`, current: 'current',
+  earlier: count => `${count.toLocaleString()} earlier ${count === 1 ? 'one is' : 'ones are'} in the History.`,
+  noneFor: {
+    person: 'No saved change is recorded for this person.', role: 'No saved revision has changed this role.', screen: 'No saved change is recorded for this screen.',
+    permission: 'No saved revision has changed who can use this.', operation: 'No saved revision has changed who can use this.', other: 'No saved change is recorded here.',
+  },
+  none: 'No revision has been saved yet.', nothingMatches: 'No saved change matches.',
+  filterKind: 'Changes to', filterEntity: 'Which one', any: 'Everything', anyOf: kind => `Any ${kind}`,
+  kinds: { person: 'People', role: 'Roles', screen: 'Screens', place: 'Places' },
+  today: 'Today', yesterday: 'Yesterday',
+  changed: 'Permissions it changed', changedNone: 'It named no permission.',
+  about: 'What it changed', whoFor: count => (count ? `Access changed for ${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}.` : 'Nobody’s access changed.'),
+  restoreJob: number => `Restoring makes a new revision with the policy as it was at revision ${number}. It is reviewed before it is published.`,
+  isCurrent: 'This is the policy in use now.',
+  placeNote: 'A change of place is not a revision of the policy, so there is nothing to restore. It is changed on the person’s page.',
+  choose: 'Choose a change to see what it did.',
+  back: 'All changes',
+  shown: (count, total) => (count === total ? `${total.toLocaleString()} ${total === 1 ? 'change' : 'changes'}` : `${count.toLocaleString()} of ${total.toLocaleString()} changes`),
+};

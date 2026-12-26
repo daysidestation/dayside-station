@@ -117,7 +117,6 @@ it('shows a person by place, roles and personal settings, then what that comes t
   const { container } = open(<PrincipalPage kind="person" />, 'person', 'teen-one');
   expect(hrefs(container)).toContain(linkTo({ kind: 'role', id: 'helper' }));
   expect(hrefs(container)).toContain(linkTo({ kind: 'permission', id: 'finance.reports.read' }));
-  expect(screen.getByText(/The old checks answer for this person today, from their place and the roles on their profile/)).toBeTruthy();
   expect(hrefs(container)).toContain('/admin/household/members');
   // The header says what the saved policy comes to, and that it is not what answers today.
   expect(container.querySelector('.access-head__summary').textContent).toMatch(/^From Enforce on: \d+ permissions, through Member and Helper\. Until then the old checks answer\.$/);
@@ -132,7 +131,7 @@ it('does not claim which rules decide for a person when the server does not say'
   const person = answer('api/v1/admin/access/principals/person/teen-one').body;
   open(<PrincipalPage kind="person" />, 'person', 'teen-one', { 'api/v1/admin/access/model': 503,
     'api/v1/admin/access/principals/person/teen-one': { ...person, decidedBy: undefined, profileRoles: null } });
-  expect(screen.getByText('It could not be read which rules answer for this person today.')).toBeTruthy();
+  expect(document.querySelector('.access-head__summary').textContent).not.toMatch(/old checks answer|From Enforce on/);
   expect(screen.getByText('the profile could not be read')).toBeTruthy();
   // The place is in force whatever decides the rest; nothing from the policy is said to be.
   expect(screen.queryByText('from Enforce on')).toBeNull();
@@ -160,10 +159,10 @@ it.each(PAGES)('gives a %s the one skeleton: identity and state in the header, t
   const parts = [...container.querySelectorAll('.access__section-head > h2')].map(heading => heading.firstChild.textContent);
   expect(parts.every(part => HEADING_ORDER.includes(part))).toBe(true);
   expect(parts).toEqual([...parts].sort((a, b) => HEADING_ORDER.indexOf(a) - HEADING_ORDER.indexOf(b)));
-  // A part is there only where it can ever have something in it: the history records nothing by role, screen or service,
+  // A part is there only where it can ever have something in it: the history records nothing by service,
   // and warnings are counted by who asked, not by role.
   expect(parts.slice(-2).filter(part => ['Warnings', 'Changes'].includes(part)))
-    .toEqual({ role: [], screen: ['Warnings'], service: ['Warnings'] }[kind] ?? ['Warnings', 'Changes']);
+    .toEqual({ role: ['Changes'], service: ['Warnings'] }[kind] ?? ['Warnings', 'Changes']);
   expect(container.textContent).not.toMatch(/does not record|keeps no history|counted by who asked/);
   expect(new Set(parts).size).toBe(parts.length);
   // Nothing is set apart as a note, and nothing is a box of label and value pairs.
@@ -181,4 +180,17 @@ it.each([
   expect(screen.getByRole(role).textContent).toMatch(text);
   expect(screen.queryByRole('link', { name: 'Access overview' })?.getAttribute('href')).toBe(status === 401 || status === 403 ? undefined : '/admin/access');
   expect(screen.queryByRole('button', { name: 'Retry' }) !== null).toBe(status === 503);
+});
+
+it('lists under Changes what the history says of this entity, in the server’s words, and falls back for a server that cannot say', () => {
+  open(<RolePage />, 'role', 'helper');
+  const changes = within(screen.getByRole('region', { name: 'Changes' }));
+  expect(changes.getByText('Gave the role Helper (helper) to adult-three and teen-one.')).toBeTruthy();
+  expect(changes.getByRole('link', { name: 'History' }).getAttribute('href')).toBe('/admin/access/history?kind=role&id=helper');
+  cleanup();
+  // A server from before the history could be asked about one entity.
+  open(<PermissionPage />, 'permission', 'finance.reports.read', { 'api/v1/admin/access/history': 404 });
+  const older = within(screen.getByRole('region', { name: 'Changes' }));
+  expect(older.getByText(/^Revision 4/)).toBeTruthy();
+  expect(older.getByRole('link', { name: 'History' }).getAttribute('href')).toBe('/admin/access/history');
 });

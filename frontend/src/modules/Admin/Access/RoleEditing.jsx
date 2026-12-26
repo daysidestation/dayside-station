@@ -51,14 +51,33 @@ export function useRoleDraft(editing, roleId) {
   const { policy } = editing;
   const role = policy?.roles?.find(row => row.id === roleId) ?? null;
   const stored = useMemo(() => (role?.definition ? draftOf(role.definition) : null), [role?.definition]);
-  useEffect(() => { setDraft(null); }, [policy?.revision, roleId]);
+  // A draft is made from the role as it is saved. Another publish on the page (a group, a person's role) leaves that as it was,
+  // so the draft stays. When the role itself is saved differently the draft no longer fits: it goes, and the page says how much went.
+  const storedKey = role?.definition ? JSON.stringify(role.definition) : null;
+  const was = useRef({ roleId, storedKey, stored, revision: policy?.revision });
+  const [dropped, setDropped] = useState(0);
+  const [kept, setKept] = useState(false);
+  useEffect(() => {
+    const before = was.current;
+    was.current = { roleId, storedKey, stored, revision: policy?.revision };
+    if (before.roleId !== roleId) { setDraft(null); setDropped(0); setKept(false); return; }
+    if (before.storedKey === storedKey) {
+      if (before.revision != null && before.revision !== policy?.revision && changesIn(draft, stored) > 0) setKept(true);
+      return;
+    }
+    const mine = ['saveRole', 'retireRole'].includes(editing.published?.candidate?.kind);
+    const lost = before.storedKey && !mine ? changesIn(draft, before.stored) : 0;
+    setDraft(null);
+    setKept(false);
+    setDropped(lost);
+  }, [policy?.revision, roleId, storedKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const count = changesIn(draft, stored);
   const disagree = draft ? parentsDisagree(draft, policy?.roles ?? []) : [];
   const stuck = role?.definition ? cannotRetire(role, policy) : null;
   return {
-    draft, setDraft, role, stored, count, stuck,
+    draft, setDraft, role, stored, count, stuck, dropped, kept,
     can: Boolean(stored && policy && !editing.lock),
-    start() { setDraft(stored); },
+    start() { setDraft(stored); setDropped(0); setKept(false); },
     leave() { setDraft(null); editing.cancel(); },
     blocked: !draft ? null : !draft.name.trim() ? 'Give the role a name.' : disagree.length ? `The parent roles disagree about ${disagree.join(' and ')}.` : null,
     review() { editing.review({ kind: 'saveRole', role: { ...draft, name: draft.name.trim() } }); },

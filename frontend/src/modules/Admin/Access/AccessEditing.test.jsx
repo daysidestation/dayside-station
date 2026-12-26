@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 
 const resource = vi.hoisted(() => vi.fn());
 const respond = vi.hoisted(() => vi.fn());
@@ -10,7 +10,7 @@ import PrincipalPage from './PrincipalPage.jsx';
 import RolePage from './RolePage.jsx';
 import PolicyHistory from './PolicyHistory.jsx';
 import AccessNotFound from './AccessNotFound.jsx';
-import { NewRolePage } from './RoleEditing.jsx';
+import { NewRolePage, useRoleDraft } from './RoleEditing.jsx';
 import { summarize } from './ChangeReview.jsx';
 import { lockOf } from './usePolicyEditing.js';
 import { fixtureModel, policyInOff, policyNow, previewFixture, resetFixtures } from './accessFixtures.js';
@@ -38,7 +38,8 @@ const filter = value => fireEvent.change(screen.getByRole('searchbox', { name: '
 
 it('says on every row whether it is in force today or waits for Enforce, and shows no control until Edit', async () => {
   person('adult-three');
-  expect(how().getByText(/The old checks answer for this person today, from their place and the roles on their profile\. The roles and personal settings below are the saved policy/)).toBeTruthy();
+  // Reading, each row says its own standing and no paragraph says it again.
+  expect(how().queryByRole('note')).toBeNull();
   const profile = how().getByText('Profile roles').closest('li');
   expect(profile.querySelector('.access__run').textContent).toBe('member');
   expect(within(profile).getByText('in force today')).toBeTruthy();
@@ -47,6 +48,8 @@ it('says on every row whether it is in force today or waits for Enforce, and sho
   // Reading the page, nothing can be changed by a stray click.
   expect(how().queryByRole('button')).toBeNull();
   await edit();
+  // What Edit changes, against what answers today, is said once, at the top of Edit.
+  expect(how().getByRole('note').textContent).toBe('Edit changes the saved policy. The old checks answer for this person today, from their place and the roles on their profile: what is published here shows in warnings and refuses nothing until Enforce is on.');
   // Member comes with the place, with nothing to remove; Helper is given in the policy, removable.
   expect(how().getByRole('button', { name: 'Remove role helper' }).disabled).toBe(false);
   expect(how().queryByRole('button', { name: 'Remove role member' })).toBeNull();
@@ -425,4 +428,62 @@ it('closes a role’s edit when the policy it was opened on is replaced', async 
   view.rerender(inAdmin(<RolePage />, { at: '/admin/access/role/tutor', path: '/admin/access/role/:id' }));
   expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+});
+
+// ---- Round 3: one review at a time, a draft that outlives another publish, a dock that takes the focus -------
+it('states why a permission is there once, on the highest row whose permissions all come the same way', () => {
+  person('adult-three');
+  const can = within(screen.getByRole('region', { name: 'Can use' }));
+  fireEvent.click(can.getByRole('button', { name: 'Expand all' }));
+  const through = [...screen.getByRole('region', { name: 'Can use' }).querySelectorAll('.access-tree__through')].map(cell => cell.textContent).filter(Boolean);
+  // Each way is said at most once per branch: no permission repeats the row above it.
+  const rows = [...screen.getByRole('region', { name: 'Can use' }).querySelectorAll('.access-tree__row')];
+  const said = rows.map(row => [Number(row.style.getPropertyValue('--depth')), row.querySelector('.access-tree__through')?.textContent ?? '']);
+  said.forEach(([depth, text], index) => {
+    if (!text.startsWith('through')) return;
+    for (let next = index + 1; next < said.length && said[next][0] > depth; next += 1) expect(said[next][1].startsWith('through')).toBe(false);
+  });
+  expect(through.some(text => text.startsWith('through'))).toBe(true);
+  expect(resource.mock.calls.some(([path]) => String(path).endsWith('/principals/person/adult-three?sources=branch'))).toBe(true);
+});
+
+it('moves the focus to the review when it opens, so the next key press is in it', async () => {
+  person('adult-three');
+  await edit();
+  await click(how().getByRole('button', { name: 'Remove role helper' }));
+  const dock = await screen.findByRole('region', { name: 'Review the change' });
+  expect(document.activeElement).toBe(dock);
+  expect(dock.getAttribute('tabindex')).toBe('-1');
+});
+
+it('never has a change of place and a change of policy under review together', async () => {
+  person('adult-three');
+  await edit();
+  const place = () => within(how().getByRole('group', { name: 'Change the place' }));
+  expect(place().getByRole('button', { name: 'Make an administrator' })).toBeTruthy();
+  await click(how().getByRole('button', { name: 'Remove role helper' }));
+  await screen.findByRole('region', { name: 'Review the change' });
+  // While the policy's review is open, the place offers nothing to start.
+  expect(place().queryByRole('button', { name: 'Make an administrator' })).toBeNull();
+  expect(screen.getAllByRole('region', { name: 'Review the change' })).toHaveLength(1);
+});
+
+it('keeps a role’s unreviewed changes when something else is published, and says how many went when the role itself changed', () => {
+  const definition = { id: 'tutor', name: 'Tutor', parents: [], direct: ['school.items.write'], patterns: [] };
+  const policy = revision => ({ householdId: 'h', revision, roles: [{ id: 'tutor', name: 'Tutor', definition }], assignments: [] });
+  const editing = { policy: policy(4), lock: null, published: null, cancel() {}, review() {} };
+  const { result, rerender } = renderHook(props => useRoleDraft(props.editing, 'tutor'), { initialProps: { editing } });
+  act(() => result.current.start());
+  act(() => result.current.setDraft({ ...result.current.draft, name: 'Tutor two' }));
+  expect(result.current.count).toBe(1);
+  // A group is saved: the policy moves on a revision, the role is as it was.
+  rerender({ editing: { ...editing, policy: policy(5), published: { revision: 5, candidate: { kind: 'saveGroup' } } } });
+  expect(result.current.draft.name).toBe('Tutor two');
+  expect(result.current.kept).toBe(true);
+  expect(result.current.dropped).toBe(0);
+  // The role is saved differently somewhere else: the draft no longer fits.
+  const moved = { ...policy(6), roles: [{ id: 'tutor', name: 'Tutor', definition: { ...definition, direct: [] } }] };
+  rerender({ editing: { ...editing, policy: moved } });
+  expect(result.current.draft).toBeNull();
+  expect(result.current.dropped).toBe(1);
 });

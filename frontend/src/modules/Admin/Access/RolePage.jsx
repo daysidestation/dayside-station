@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '@mantine/core';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import EntityPage, { EditSlot, EntityLink, LinkRun, PagedRows, Section } from './EntityPage.jsx';
@@ -8,8 +8,9 @@ import { limitsNotApplied } from './RoleLimits.jsx';
 import { limitLines } from './roleSelections.js';
 import { parsePattern, pathOf, patternLabel, selectorPatterns, tickPath } from './rolePatterns.js';
 import GivenTree from './GivenTree.jsx';
+import { EntityChanges } from './PolicyHistory.jsx';
 import { useNameOf } from './accessShell.js';
-import { HEADING, WORD } from './words.js';
+import { HEADING, ROLE_EDIT, WORD } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 
@@ -142,6 +143,8 @@ export function RoleView({ data, editing = null, state = null, edit = false }) {
   const stored = data.builtIn ? null : editing?.policy?.roles?.find(row => row.id === data.id) ?? null;
   const editingNow = edit && Boolean(state?.draft);
   return <>
+    {state?.dropped > 0 && <p className="access__lock" role="alert">{ROLE_EDIT.dropped(state.dropped)}</p>}
+    {editingNow && state.kept && <p className="access__edit-note" role="status">{ROLE_EDIT.kept}</p>}
     <MadeOf data={data} stored={stored} editing={editing} state={state} edit={edit} />
     {editingNow ? <GivesEditing draft={state.draft} onChange={state.setDraft} policy={editing.policy} disabled={Boolean(editing.lock) || editing.held} />
       : <Gives data={data} stored={stored} />}
@@ -152,6 +155,7 @@ export function RoleView({ data, editing = null, state = null, edit = false }) {
           <span className="access__row-why">{THROUGH[row.through] ?? row.through}</span>
         </li>} />
     </Section>
+    {!data.builtIn && <EntityChanges kind="role" id={data.id} />}
   </>;
 }
 
@@ -161,7 +165,13 @@ export default function RolePage() {
   const editing = usePolicyEditing({ onPublished: resource.reload });
   const state = useRoleDraft(editing, id);
   const [edit, setEdit] = useState(false);
-  useEffect(() => { setEdit(false); }, [id, editing.policy?.revision]);
+  // A publish ends the edit, unless changes not yet reviewed are still in the draft: those stay on screen, in Edit.
+  const shownId = useRef(id);
+  useEffect(() => {
+    const same = shownId.current === id;
+    shownId.current = id;
+    if (!same || !(state.draft && state.count > 0)) setEdit(false);
+  }, [id, editing.policy?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sent here from a branch of the permissions (`?give=<path>`): Edit opens with that pattern ticked, for review like any other change.
   const [params, setParams] = useSearchParams();
   const give = params.get('give');

@@ -168,9 +168,14 @@ const AFTER = {
 export function ReviewDock({ change }) {
   const dock = useRef(null);
   const state = change?.state ?? null;
-  useEffect(() => { if (state === 'review' || state === 'failed') dock.current?.scrollIntoView?.({ block: 'nearest' }); }, [state, change?.step]);
+  // The review is where the next key press belongs: it comes into view and takes the focus, so Tab goes to Publish and a screen reader starts reading it.
+  useEffect(() => {
+    if (state !== 'review' && state !== 'failed') return;
+    dock.current?.scrollIntoView?.({ block: 'nearest' });
+    dock.current?.focus?.({ preventScroll: true });
+  }, [state, change?.step]);
   if (!change) return null;
-  if (state === 'failed') return <div ref={dock} className="access-dock access-dock--problem" role="alert">
+  if (state === 'failed') return <div ref={dock} tabIndex={-1} className="access-dock access-dock--problem" role="alert">
     <p>{change.text}</p>
     <div className="access__actions"><Button size="xs" variant="default" onClick={change.onDismiss}>Close</Button>{change.extra}</div>
   </div>;
@@ -181,7 +186,7 @@ export function ReviewDock({ change }) {
     <Button size="xs" disabled={Boolean(change.blocked)} onClick={change.onReview}>{VERB.review}</Button>
     <Button size="xs" variant="subtle" onClick={change.onCancel}>{VERB.cancel}</Button>
   </div>;
-  return <section ref={dock} className={`access-dock access-dock--review${change.danger ? ' access-dock--danger' : ''}`} aria-label="Review the change">
+  return <section ref={dock} tabIndex={-1} className={`access-dock access-dock--review${change.danger ? ' access-dock--danger' : ''}`} aria-label="Review the change">
     <h3>{change.title}</h3>
     <div className="access-review">
       <div className="access-review__part">

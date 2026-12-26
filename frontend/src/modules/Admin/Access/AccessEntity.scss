@@ -140,3 +140,8 @@
   .access-classes__means { grid-column: 1 / -1; grid-row: 2; }
   .access-classes__kinds { grid-column: 1 / -1; text-align: left; }
 }
+
+// What Edit changes, against what answers today: one line at the top of Edit.
+.access__edit-note { margin: 0 0 12px; padding-left: 12px; border-left: 2px solid var(--ds-accent); max-width: 78ch; font-size: 0.875rem; color: var(--ds-text-mid); }
+.access-dock:focus { outline: none; }
+.access-dock:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }

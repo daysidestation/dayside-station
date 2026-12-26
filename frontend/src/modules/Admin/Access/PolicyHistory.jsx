@@ -5,7 +5,7 @@ import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, HISTORY_PATH } from './accessLinks.js';
 import { AccessProblem, EditSlot, EntityLink, PagedRows, Section } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
-import { HEADING, VERB } from './words.js';
+import { HEADING, HISTORY, VERB } from './words.js';
 import { useAccessModel, useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import './Access.scss';
@@ -72,27 +72,30 @@ export function changesFor(kind, id, history = [], { permission = null } = {}) {
 }
 
 const CHANGES_SHOWN = 5;
+// What the history is asked about: an API or a view is changed by changing its permission.
+const ASKED = { person: 'person', role: 'role', screen: 'screen', permission: 'permission', operation: 'permission' };
 
 /**
- * "Changes", the last part of a page whose entity the history can speak for (a
- * person, a permission, an API, a view): the saved changes that touched it,
- * newest first, and the way to all of it. A role, a screen and a service have
- * no such part, because the history records nothing by them.
+ * "Changes", the last part of an entity's page: the saved changes that touched
+ * it, newest first, in the server's words, and the way to all of it. The
+ * server is asked for this entity's rows; one from before it could say falls
+ * back to what the whole history records by person or permission.
  */
 export function EntityChanges({ kind, id, history = undefined, permission = null }) {
-  // Pages without an editor read the history for themselves; one that has it passes it in.
-  const own = useAccessRead(history === undefined && (kind === 'permission' || kind === 'operation') ? ACCESS_API : null, 'access policy');
-  const rows = changesFor(kind, id, history ?? own.data?.history ?? [], { permission });
-  const none = kind === 'permission' || kind === 'operation' ? 'No saved revision has changed who can use this.'
-    : kind === 'person' ? 'No change of place is recorded for this person.' : null;
-  return <Section title={HEADING.changes} aside={<Link className="access__section-link" to={HISTORY_PATH}>History</Link>}>
+  const about = kind === 'operation' ? permission : id;
+  const asked = useAccessRead(ASKED[kind] && about ? `${ACCESS_API}/history?${new URLSearchParams({ kind: ASKED[kind], id: about })}` : null, 'access history');
+  const older = Boolean(asked.error) || (ASKED[kind] && !about);
+  // Only an older server leaves the page to read the whole history for itself.
+  const own = useAccessRead(older && history === undefined ? ACCESS_API : null, 'access policy');
+  const rows = asked.data?.history ?? (older ? changesFor(kind, id, history ?? own.data?.history ?? [], { permission }) : []);
+  return <Section title={HEADING.changes} aside={<Link className="access__section-link" to={`${HISTORY_PATH}${ASKED[kind] && about && !older ? `?${new URLSearchParams({ kind: ASKED[kind], id: about })}` : ''}`}>{HISTORY.title}</Link>}>
     {rows.length > 0 && <ul className="access__rows access__rows--changes">{rows.slice(0, CHANGES_SHOWN).map(row => <li key={row.receipt}>
-      <span className="access__row-main"><span className="access__revision">{row.kind === 'membership' ? 'Place' : `Revision ${row.newRevision ?? row.revision}`}</span>
+      <span className="access__row-main"><span className="access__revision">{row.kind === 'membership' ? HISTORY.place : HISTORY.revision(row.newRevision ?? row.revision)}</span>
         <span className="access__row-note">{whenSaved(row.at)}</span></span>
-      <span className="access__row-why">{describeRevision(row)}</span>
+      <span className="access__row-why">{row.sentence ?? describeRevision(row)}</span>
     </li>)}</ul>}
-    {rows.length > CHANGES_SHOWN && <p className="access__row-note">{(rows.length - CHANGES_SHOWN).toLocaleString()} earlier ones are in the History.</p>}
-    {!rows.length && none && <p className="access__none">{none}</p>}
+    {rows.length > CHANGES_SHOWN && <p className="access__row-note">{HISTORY.earlier(rows.length - CHANGES_SHOWN)}</p>}
+    {!rows.length && (asked.data || older) && <p className="access__none">{HISTORY.noneFor[kind] ?? HISTORY.noneFor.other}</p>}
   </Section>;
 }
 

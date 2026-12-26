@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Button, SegmentedControl, Select } from '@mantine/core';
 import { EntityLink, Section } from './EntityPage.jsx';
-import { HEADING, WORD } from './words.js';
+import { HEADING, PERSON, WORD } from './words.js';
 import { NEW_ROLE_PATH } from './accessLinks.js';
 import { EditingLock } from './ChangeReview.jsx';
 import PlaceRow from './Membership.jsx';
@@ -130,8 +130,10 @@ export default function PersonAccess({ data, model, editing = null, membership =
   const others = data.exceptions.filter(row => !listed.has(row.permission));
   const unset = mine.filter(row => row.editable && !row.exceptions?.length);
   const blocked = Boolean(editing?.lock) || Boolean(editing?.held);
-  return <Section title={HEADING.arrives} job={decidesText(data.decidedBy, model?.mode)}>
+  return <Section title={HEADING.arrives}>
     {editing && <EditingLock editing={editing} />}
+    {/* What is in force is on each row. What Edit changes, against what answers today, is said once, here. */}
+    {edit && <p className="access__edit-note" role="note">{PERSON.editNote(data.decidedBy, model?.mode)}</p>}
     <ul className={`access-through${edit ? ' access-through--edit' : ''}`}>
       <PlaceRow data={data} editing={membership} edit={edit} />
       {data.decidedBy !== 'policy' && data.profileRoles !== undefined && <li className="access-through__row">

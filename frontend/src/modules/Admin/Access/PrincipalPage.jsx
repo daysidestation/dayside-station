@@ -10,10 +10,11 @@ import GivenTree from './GivenTree.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { EntityChanges } from './PolicyHistory.jsx';
 import { useNameOf } from './accessShell.js';
-import { useAccessEntity, useAccessModel } from './useAccessModel.js';
+import { useAccessModel, useAccessRead } from './useAccessModel.js';
+import { apiPathFor } from './accessLinks.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import { useMembership } from './useMembership.js';
-import { HEADING, PLACE, WORD } from './words.js';
+import { HEADING, PERSON, PLACE, WORD } from './words.js';
 
 const plural = (count, one, many = one + 's') => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 const list = words => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] ?? '');
@@ -37,7 +38,9 @@ function OperationGroups({ services, reason }) {
     </AppGroup>)}</div>} />;
 }
 
-const permissionsOf = data => data.services.flatMap(group => group.permissions);
+// A person's permissions come grouped by the way they are held (`?sources=branch`); an older server lists each with its own way.
+const permissionsOf = data => data.services.flatMap(group => group.permissions
+  ?? (group.branches ?? []).flatMap(branch => branch.permissions.map(row => ({ ...row, via: branch.via }))));
 const operationsOf = data => data.services.reduce((sum, group) => sum + group.operations.length, 0);
 
 /** What the header says of a person: who they are in two or three words, and what their access comes to. */
@@ -51,7 +54,7 @@ export function personHead(data, { membership = null, policy = null, nameOf = ()
     states: [data.ageClass, data.signIn ? 'can sign in' : 'no account', place ? PLACE[place] ?? place : null],
     summary: !data.signIn ? 'No account. This person can sign in nowhere, so they can use nothing.'
       : !all.length ? 'Can use nothing: no role or personal setting gives a permission.'
-        : data.decidedBy === 'policy' ? `Can use ${comes}` : `From Enforce on: ${comes} Until then the old checks answer.`,
+        : data.decidedBy === 'policy' ? `Can use ${comes}` : data.decidedBy === 'profile' ? `From Enforce on: ${comes} Until then the old checks answer.` : PERSON.savedOnly(comes),
   };
 }
 
@@ -62,7 +65,7 @@ export function PersonView({ data, model, editing = null, membership = null, edi
     const row = via.get(id);
     if (!row) return null;
     const word = row.via?.kind === 'role' ? nameOf('role', row.via.id) ?? editing?.policy?.roles?.find(role => role.id === row.via.id)?.name ?? row.via.id : row.via?.kind === 'exception' ? 'a personal setting' : row.via?.kind === 'group' ? `group ${row.via.id}` : null;
-    return { word, node: personReason(row.via, row.own) };
+    return { word, node: personReason(row.via, row.own), also: row.own ? PERSON.ownOnly : null };
   };
   const standing = standingOf(data.decidedBy);
   return <>
@@ -98,6 +101,7 @@ export function ScreenView({ data, model, state = null, edit = false }) {
       </>}
     </Section>
     <RefusalsFor kind="screen" id={data.id} model={model} />
+    <EntityChanges kind="screen" id={data.id} />
   </>;
 }
 
@@ -145,14 +149,18 @@ export function ServiceView({ data, model }) {
  */
 export default function PrincipalPage({ kind }) {
   const { id } = useParams();
-  const resource = useAccessEntity(kind, id);
+  const person = kind === 'person', screen = kind === 'screen';
+  const resource = useAccessRead(id ? `${apiPathFor({ kind, id })}${person ? '?sources=branch' : ''}` : null, `access ${kind}`);
   const nameOf = useNameOf();
   const [edit, setEdit] = useState(false);
   useEffect(() => { setEdit(false); }, [id]);
-  const person = kind === 'person', screen = kind === 'screen';
-  const editing = usePolicyEditing({ enabled: person, onPublished: resource.reload });
+  const policyEditing = usePolicyEditing({ enabled: person, onPublished: resource.reload });
   // The household's own list follows a change of place within a few seconds; the policy read shows it in the history.
-  const membership = useMembership({ enabled: person, onChanged() { resource.reload(); editing.reload(); } });
+  const places = useMembership({ enabled: person, onChanged() { resource.reload(); policyEditing.reload(); } });
+  // One review at a time on the page: while a change of place is open nothing in the policy starts, and the other way about.
+  // Starting either puts the other away, so two reviews are never on screen together.
+  const editing = { ...policyEditing, held: policyEditing.held || places.held, review(...args) { places.cancel(); return policyEditing.review(...args); } };
+  const membership = { ...places, held: places.held || policyEditing.held, review(...args) { policyEditing.cancel(); return places.review(...args); } };
   // The mode decides whether a screen's pairing record is read at all.
   const mode = useAccessModel().data?.mode ?? null;
   const areas = useScreenAreas({ data: screen ? resource.data : null, mode, onChanged: resource.reload, enabled: screen });
