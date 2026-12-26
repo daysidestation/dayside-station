@@ -5,7 +5,11 @@ import { station } from './station.mjs'
 import { bringIn, carryOver } from './carry.mjs'
 import { judge, PROBE } from './sound.mjs'
 import { carrier, directions, routable, whereabouts } from './address.mjs'
+import { machine } from './machine.mjs'
+import { reporter } from './reporter.mjs'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 const env = process.env
 const config = policy({
@@ -63,7 +67,7 @@ function start() {
     fetch: (url, options) => store.fetch(url, { ...options, credentials: 'omit' }) })
   const secure = config.start.startsWith('https://')
 
-  let win = null, shown = true, healthy = false, probing = false
+  let win = null, shown = true, healthy = false, probing = false, lastInputAt = null, lastSound = null
   const watch = watchdog(config.timeout, () => { log('page is not healthy; starting it again'); open() })
 
   function open() {
@@ -90,6 +94,7 @@ function start() {
     contents.on('did-navigate-in-page', (_event, url, main) => {
       if (main && win === next && !config.allowed(url)) watch.failed()
     })
+    contents.on('input-event', (_event, { type }) => { if (type !== 'mouseMove') lastInputAt = new Date().toISOString() })
     contents.on('did-finish-load', () => contents.setVisualZoomLevelLimits(1, 1).catch(() => {}))
     contents.loadURL(config.start, { extraHeaders: 'Cache-Control: no-cache\n' }).catch(error => log('load failed:', error.code))
     previous?.destroy()
@@ -135,7 +140,10 @@ function start() {
       old?.destroy()
     },
     // Whether sound still advances. Skipped while the page is not ready.
-    sound: async () => win && healthy ? judge(await win.webContents.executeJavaScript(PROBE, true)) : { state: 'skipped' },
+    sound: async () => {
+      if (!win || !healthy) return { state: 'skipped' }
+      return lastSound = judge(await win.webContents.executeJavaScript(PROBE, true))
+    },
     // Pairing, for an installer on this machine. Shown pages pick it up when they load again.
     ...(secure && { 'station/check': identity.check, 'station/offer': identity.offer, 'station/accept': identity.accept }),
   }
@@ -146,6 +154,52 @@ function start() {
     win.focus()
   }
 
+  /** Waits for the page to work again, after something that takes it away. */
+  async function ready(limit = 60_000) {
+    await sleep(2000)
+    for (const end = Date.now() + limit; Date.now() < end; await sleep(500)) if (healthy) return { healthy }
+    throw new Error('the page did not become ready')
+  }
+
+  // Tell the station how this display is, and take its commands from there.
+  function report(files) {
+    if (!env.DAYSIDE_RELEASE) return
+    const here = machine({ release: env.DAYSIDE_RELEASE, healthFiles: (env.KIOSK_HEALTH_FILES ?? '').split(' ').filter(Boolean) })
+    const startedAt = new Date().toISOString()
+    const pending = join(files, 'restart.json')
+    const calls = reporter({ origin: new URL(config.start).origin, bearer: identity.bearer, log,
+      fetch: (url, options) => store.fetch(url, { ...options, credentials: 'omit' }),
+      read: async () => ({
+        build: here.build, bootedAt: here.bootedAt, startedAt, vitals: here.vitals(),
+        use: { lastInputAt, sounding: win?.webContents.isCurrentlyAudible() ?? false },
+        endpoints: [{ id: 'main', screen: true, player: true }],
+        health: [
+          { id: 'page', state: healthy ? 'ok' : 'warn', detail: !win ? 'closed' : !healthy ? 'not ready' : shown ? undefined : 'behind the desktop' },
+          ...(lastSound ? [{ id: 'sound', state: lastSound.state === 'ok' ? 'ok' : 'failed', detail: lastSound.state }] : []),
+          ...await here.health(),
+        ],
+      }),
+      commands: {
+        reload() { actions.reload(); return ready() },
+        show() { actions.show(); return ready() },
+        sound: actions.sound,
+        screenshot: here.screenshot,
+        logs: ({ lines }) => here.logs(Math.max(1, Math.min(500, Math.trunc(lines) || 100))),
+        // Answered by the next start, once the page works: only that shows it came back.
+        restart(_params, id) {
+          writeFileSync(pending, JSON.stringify({ id }))
+          quitting = true
+          app.exit(0)
+          return new Promise(() => {})
+        },
+      } })
+    if (existsSync(pending)) {
+      const { id } = JSON.parse(readFileSync(pending, 'utf8'))
+      unlinkSync(pending)
+      ready().then(result => calls.answer({ id, ok: true, result }), error => calls.answer({ id, ok: false, error: error.message })).finally(() => calls.keep())
+    } else calls.keep()
+  }
+
   control(env.KIOSK_SOCKET, actions).on('error', error => { log(error.message); app.exit(1) })
   const files = app.getPath('userData')
   // The page asks for household information as soon as it opens, so sign in first.
@@ -154,7 +208,10 @@ function start() {
     .catch(error => log('settings not imported:', error.message))
     .then(() => carryOver({ from: env.KIOSK_PREVIOUS_URL, to: config.start, file: join(files, 'carried.json'), run: aside, log }))
     .catch(error => log('saved settings not copied:', error.message))
-    .then(() => identity.keep()).catch(error => log(error.message)).finally(open)
+    .then(() => identity.keep()).catch(error => log(error.message)).finally(() => {
+      open()
+      try { report(files) } catch (error) { log('not reporting:', error.message) }
+    })
   else open()
 
   setInterval(() => {

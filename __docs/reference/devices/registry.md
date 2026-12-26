@@ -54,8 +54,11 @@ Station's own latest commit is never compared with a device. The rules are in
 
 [`device-report.v1`](../../../shared/contracts/devices/deviceReport.mjs) is the one shape for what a device says about
 itself. Only `deviceId` and `build` are required. Readings out of range are dropped, so a missing number is shown as
-missing. No route takes these reports yet: today the sources above read what devices already send, through the same
-build and vitals rules.
+missing. Linux terminals send it, and take their [commands](commands.md) the same way. The other sources above read what
+devices already send, through the same build and vitals rules.
+
+`health` lists what a device checks on itself: its page, its sound, its services. `use` says when somebody last touched
+it and whether it is making sound.
 
 ## The Devices page
 

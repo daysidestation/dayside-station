@@ -82,6 +82,12 @@ const services = {
     name: 'House upkeep',
     calls: [['GET /fitness/emergency'], ['GET /arcade-game-sessions/open'], ['GET /content-filter/jobs'], ['GET /school/reading/session']],
   },
+  // `dscli device`, on the computer of whoever looks after the devices.
+  'device-operator': {
+    name: 'Device operator',
+    calls: [['GET /fleet/devices'], ['GET /fleet/:id'], ['POST /fleet/:id/commands'], ['GET /device'], ['GET /device/config'], ['GET /fitness'],
+      ['GET /device/:deviceId/on'], ['GET /device/:deviceId/off'], ['GET /device/:deviceId/volume/:level']],
+  },
 };
 
 export const BACKGROUND_SERVICES = Object.freeze(Object.fromEntries(Object.entries(services).map(([id, { name, calls, live = {} }]) =>

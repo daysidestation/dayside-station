@@ -1,0 +1,58 @@
+import { setTimeout as sleep } from 'node:timers/promises'
+
+const WAIT_S = 25
+
+/**
+ * Tells the station how this terminal is, and does what the station asks.
+ *
+ * Each call is held by the station until there is something to do, and what was done goes with the next one. So
+ * nothing here listens on the network.
+ *
+ * `bearer()` answers this display's session, or null while it is not paired. `read()` answers the report.
+ * `commands` are functions by name; each answers its result or throws.
+ */
+export function reporter({ origin, fetch, bearer, read, commands, log = () => {}, pause = sleep }) {
+  let results = []
+  let failures = 0
+
+  async function turn(wait = WAIT_S) {
+    const credential = await bearer()
+    if (!credential) return false
+    const sent = [...results]
+    const response = await fetch(origin + '/api/v1/device/station/report', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout((wait + 15) * 1000),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + credential },
+      body: JSON.stringify({ wait, results: sent, report: { protocol: 'device-report.v1', nextReportWithin: 60, commands: Object.keys(commands), ...await read() } }),
+    })
+    if (!response.ok) throw new Error('report refused: ' + response.status)
+    const answer = await response.json()
+    results = results.slice(sent.length)
+    for (const { id, action, params } of answer.commands ?? []) {
+      log('asked to', action)
+      try {
+        if (!Object.hasOwn(commands, action)) throw new Error('unknown command')
+        results.push({ id, ok: true, result: await commands[action](params ?? {}, id) ?? null })
+      } catch (error) { results.push({ id, ok: false, error: error.message }) }
+    }
+    return true
+  }
+
+  return {
+    turn,
+    /** An answer to a command that was given before this program started again. */
+    answer(result) { results.push(result) },
+    async keep() {
+      for (;;) {
+        try {
+          const paired = await turn()
+          failures = 0
+          if (!paired) await pause(60_000)
+        } catch (error) {
+          // Said once, not every minute of an outage.
+          if (++failures === 1) log('not reporting:', error.message)
+          await pause(Math.min(60_000, 5_000 * failures))
+        }
+      }
+    },
+  }
+}

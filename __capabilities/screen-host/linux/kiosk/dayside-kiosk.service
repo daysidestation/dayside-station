@@ -13,6 +13,8 @@ Environment=XDG_RUNTIME_DIR=/run/user/@DEVICE_UID@ DBUS_SESSION_BUS_ADDRESS=unix
 RuntimeDirectory=dayside-kiosk
 RuntimeDirectoryMode=0700
 Environment=KIOSK_SOCKET=/run/dayside-kiosk/control.sock
+# Its package, for the build it reports to the station.
+Environment=DAYSIDE_RELEASE=@RELEASE@
 ExecStart=/bin/bash @RELEASE@/kiosk/start.sh
 # Ask only the app to stop: it crashes when its helper processes are told at the same moment.
 KillMode=mixed

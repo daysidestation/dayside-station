@@ -10,6 +10,9 @@ One page, full screen, on a Linux display. It is our own window on a pinned Elec
 - **Recovery:** if the page crashes, or `KIOSK_READY` has not matched for `KIOSK_TIMEOUT`, the window is made again. If the app itself stops, systemd starts it again.
 - **Sign-in:** a paired display signs itself in before the page opens. Its private key stays in `station.json` in the folder below.
 - **Finding the station:** with an HTTPS start page it needs no DNS and no internet, and follows the station to a new address or port. See [Finding the station](../../../__docs/reference/core/finding-the-station.md).
+- **Reports:** a paired display tells the station which package it runs, how its page, sound and services are, and how
+  the computer is doing. It takes `reload`, `restart`, `show`, `sound`, `screenshot` and `logs` from there, through
+  [`dscli device`](../../../__docs/reference/devices/commands.md). It makes the call itself, so nothing listens here.
 - **Background programs** find it the same way when their unit starts Node with `--import @RELEASE@/station/lookup.mjs`. It covers HTTPS on port 443 and needs `DAYSIDE_HOST`, `DAYSIDE_PORT` and a `StateDirectory`.
 - **Settings from another browser:** put its `localStorage` entries, as `[[name, value], …]`, in `import.json` in the folder below before the first start. They are added once and replace nothing.
 - **Storage** is kept between starts in `~/.config/dayside-terminal`.
@@ -28,6 +31,7 @@ In `/etc/dayside/kiosk.env`:
 | `KIOSK_SCALE` | Page scale, `1.4` for 140%. Usually set by the build file | `1`, or the desktop's own on Wayland |
 | `KIOSK_READY` | CSS selector that is on the page once it works. Set one: an empty page passes the default | anything on the page |
 | `KIOSK_TIMEOUT` | Milliseconds without that selector before starting again | `30000` |
+| `KIOSK_HEALTH_FILES` | Files, separated by spaces, in which other checks on this computer say what they found. Each holds `{"checked_at": time, "health": {"id", "state": "ok", "warn" or "failed", "detail"}}` and joins the report | none |
 
 Quote a selector: `KIOSK_READY='[data-fitness-ready="true"]'`.
 

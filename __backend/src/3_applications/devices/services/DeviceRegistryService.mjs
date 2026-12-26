@@ -13,7 +13,7 @@
  *   - `device` is the device it speaks for; its own id when not given.
  *   - `ours` says our software runs there; `sleeps` that long silences are normal; `listed: false` keeps a
  *     screen or a speaker out of `status()`.
- *   - `read(now)` answers `{ state, lastSeenAt?, detail?, asleep?, build?, bootedAt?, vitals?, now? }` (may be async), where
+ *   - `read(now)` answers `{ state, lastSeenAt?, detail?, asleep?, build?, bootedAt?, startedAt?, vitals?, health?, attached?, now? }` (may be async), where
  *     state is:
  *     `now` is what it is playing (`{ state, title, image, position, duration }`), and the state:
  *       'online'  heard from within its window, or its link is open now
@@ -49,6 +49,7 @@ export class DeviceRegistryService {
   #readDevices;
   #readBuilds;
   #readLock;
+  #readCommands;
   #store;
   #clock;
   #startedAt;
@@ -61,21 +62,23 @@ export class DeviceRegistryService {
 
   /**
    * @param {{ sources?: object[], readDevices?: () => object, readBuilds?: () => object,
-   *   readLock?: (deviceId: string) => object|null,
+   *   readLock?: (deviceId: string) => object|null, readCommands?: (deviceId: string) => string[],
    *   store?: { load(): object, save(heard: object): void }, clock?: { now(): number },
    *   queryLogs?: (logsql: string) => Promise<object[]>, logger?: object,
    *   scheduler: { withDeadline(work: Promise<any>, options: object): Promise<any> } }} deps
    *   `readDevices` answers the household's devices by id; `readBuilds` the newest build by target;
-   *   `readLock` what the lock watch last found, null for a device that is no kiosk.
+   *   `readLock` what the lock watch last found, null for a device that is no kiosk; `readCommands` what a device can be
+   *   told to do from here.
    *   `scheduler` is the IApplicationScheduler that bounds each read.
    */
-  constructor({ sources = [], readDevices = () => ({}), readBuilds = () => ({}), readLock = () => null, store = null, clock = Date,
+  constructor({ sources = [], readDevices = () => ({}), readBuilds = () => ({}), readLock = () => null, readCommands = () => [], store = null, clock = Date,
     queryLogs = null, scheduler, logger = null } = {}) {
     if (!scheduler?.withDeadline) throw new TypeError('DeviceRegistryService requires scheduler');
     this.#sources = sources;
     this.#readDevices = readDevices;
     this.#readBuilds = readBuilds;
     this.#readLock = readLock;
+    this.#readCommands = readCommands;
     this.#store = store;
     this.#clock = clock;
     this.#startedAt = clock.now();
@@ -148,6 +151,10 @@ export class DeviceRegistryService {
       usedAt: [...new Set(heard.flatMap(({ reading }) => reading.used))].sort((a, b) => a - b).map((slot) => iso(slot * USE_SLOT_MS)),
       bootedAt: said.find(({ reading }) => reading.bootedAt)?.reading.bootedAt ?? null,
       vitals: Object.assign({}, ...said.map(({ reading }) => reading.vitals).reverse()),
+      startedAt: said.find(({ reading }) => reading.startedAt)?.reading.startedAt ?? null,
+      health: said.flatMap(({ reading }) => reading.health),
+      attached: said.flatMap(({ reading }) => reading.attached),
+      commands: this.#readCommands(id),
       lock: this.#readLock(id),
       sources: heard.map(({ source }) => source.id),
     };
@@ -181,6 +188,9 @@ export class DeviceRegistryService {
       now: read.now ?? null,
       used: recentUse(before?.used, now, read.now?.state === 'playing'),
       vitals: parseVitals(read.vitals),
+      startedAt: iso(read.startedAt),
+      health: read.health ?? [],
+      attached: read.attached ?? [],
     };
     this.#remember(source.id, reading, before);
     return reading;

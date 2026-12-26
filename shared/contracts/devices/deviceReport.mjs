@@ -2,6 +2,9 @@
  * What a device says about itself, in one shape for every platform (device-report.v1). Only `deviceId` and
  * `build` are required; a small board sends what it has. A field that is not understood is dropped, never guessed
  * at: a number missing here is shown as missing, not as zero.
+ *
+ * `bootedAt` is the machine and `startedAt` our program on it. `use` says when somebody last touched it and whether it
+ * is making sound now, so nobody's screen is restarted under them.
  */
 export const DEVICE_REPORT_PROTOCOL = 'device-report.v1';
 
@@ -63,6 +66,8 @@ export function parseDeviceReport(raw) {
     protocol: DEVICE_REPORT_PROTOCOL, deviceId, build,
     page: text(raw.page?.build) ? { build: text(raw.page.build) } : undefined,
     bootedAt: time(raw.bootedAt),
+    startedAt: time(raw.startedAt),
+    use: raw.use && typeof raw.use === 'object' ? compact({ lastInputAt: time(raw.use.lastInputAt), sounding: raw.use.sounding === true }) : undefined,
     nextReportWithin: Number.isFinite(every) && every > 0 ? Math.min(Math.round(every), 7 * DAY_S) : undefined,
     vitals: parseVitals(raw.vitals),
     health: listed(raw.health, state(HEALTH_STATES)),

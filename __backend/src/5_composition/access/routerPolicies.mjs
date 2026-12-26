@@ -242,7 +242,7 @@ export function policyForHttp(method, path) {
     return policy('device', 'command', { action: 'device.content-trim', credential: device, delegated: true });
   }
   if (family === 'device' && group === 'station' && method === 'POST'
-      && ['pair', 'redeem', 'challenge', 'session'].includes(route) && !detail) {
+      && ['pair', 'redeem', 'challenge', 'session', 'report'].includes(route) && !detail) {
     return policy('device', kind, { action: 'device.enrollment', scope: 'system', credential: open, delegated: true });
   }
   if (family === 'auth') {

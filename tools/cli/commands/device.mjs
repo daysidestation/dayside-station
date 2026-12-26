@@ -1,10 +1,14 @@
 /**
  * dscli device: what the household's devices are doing, and whether each is ours and trusted.
  *
- * Reads only. The device list comes from the running station, the same answer as Admin's
- * Devices page. Keys come from the server's own `screen-key` and `device-keys` tools.
+ * One place to see and work every screen: it asks the station and never the device, so nobody needs to
+ * sign in to a device or know its address. The device list is the same answer as Admin's Devices page.
+ * Keys come from the server's own `screen-key` and `device-keys` tools.
  */
 import { execFile } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/logStoreQuery.mjs';
@@ -19,11 +23,24 @@ Usage:
   dscli device list [--role ROLE]      Every device: what it is, what it can do, its build
                                        Roles: terminal, hub, relay, panel, peripheral, server
   dscli device peripherals             What is attached to the relays, hubs and terminals
+  dscli device status [ID]             How each one is, and what is wrong with it
   dscli device show ID                 Everything the station knows about one
-  dscli device logs ID [--q WORDS] [--hours N]
-                                       Its newest log events (relays, hubs and panels)
+  dscli device logs ID [--q WORDS] [--hours N] [--lines N]
+                                       Its newest log events; a terminal's own service log
   dscli device keys [ID]               Which screens are paired, and each phone's keys
   dscli device audit [ID] [--hours N]  Is each one our build, trusted, and whose is it?
+
+Work a screen, through the station:
+  dscli device screenshot ID --out FILE  What is on it now
+  dscli device sound ID                  Does its sound still play? (makes no noise)
+  dscli device reload ID --allow-write   Load its page again
+  dscli device restart ID --allow-write  Start its app again
+  dscli device show-page ID --allow-write  Bring its page to the front, or open it again
+  dscli device volume ID LEVEL --allow-write
+  dscli device on ID | off ID --allow-write
+
+Reload and restart are refused while somebody is using the screen, and say what is on. To do it
+anyway add --interrupt. "no_answer" means it may or may not have happened; nothing is sent again.
 
 Audit passes a device when it runs one of our builds, holds a key this server knows, and is
 scoped: to one person (a phone) or to the household (a shared tablet, a kiosk, a TV).
@@ -33,6 +50,8 @@ Environment:
   DSCLI_SERVER          How to run a command on the server, when this is another computer:
                         "ssh server.example docker exec -u node dayside-station"
   DSCLI_LOG_STORE_URL   The log store. On the server it comes from the settings
+  DSCLI_KEY_FILE        The device-operator key (default: ~/.config/dayside/keys/device-operator.key).
+                        Only sent over https, or to this computer itself. The commands above need it
 `.trimStart();
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -40,14 +59,32 @@ const ID = /^[a-z0-9][a-z0-9_-]{0,99}$/i;
 const runFile = promisify(execFile);
 
 class CannotReach extends Error {}
+class Refused extends Error {}
 
-async function get(deps, path) {
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** The operator's key, for a station it may be sent to. Never in the clear over a network. */
+function keyFor(url, deps) {
+  const { protocol, hostname } = new URL(url);
+  if (protocol !== 'https:' && !LOOPBACK.has(hostname)) return null;
+  const file = process.env.DSCLI_KEY_FILE || join(homedir(), '.config/dayside/keys/device-operator.key');
+  try { return (deps.readFile ?? readFileSync)(file, 'utf8').trim().replace(/^Authorization:\s*Bearer\s+/i, '') || null; } catch { return null; }
+}
+
+async function get(deps, path, { body: sent, timeoutMs = 30_000 } = {}) {
   const url = (process.env.DSCLI_BACKEND_URL || 'http://localhost:3111') + path;
+  const key = keyFor(url, deps);
   let response;
-  try { response = await deps.fetch(url, { signal: AbortSignal.timeout(30_000) }); } catch (error) {
+  try {
+    response = await deps.fetch(url, { signal: AbortSignal.timeout(timeoutMs),
+      headers: { ...(key && { Authorization: `Bearer ${key}` }), ...(sent && { 'Content-Type': 'application/json' }) },
+      ...(sent && { method: 'POST', body: JSON.stringify(sent) }) });
+  } catch (error) {
     throw new CannotReach(`${url}: ${error.message}`);
   }
   const body = await response.json().catch(() => null);
+  // A command that did not work still says how it ended.
+  if (sent && body && Object.hasOwn(body, 'state')) return body;
   if (!response.ok || !body) return { status: response.status, error: body?.error ?? body?.code ?? 'request_failed' };
   return body;
 }
@@ -56,6 +93,25 @@ async function read(deps, path) {
   const body = await get(deps, path);
   if (body.status && body.error) throw Object.assign(new Error(body.error), { status: body.status });
   return body;
+}
+
+const OUTCOMES = {
+  in_use: 'Somebody is using it. Add --interrupt to do it anyway.',
+  offline: 'It is not in touch with the station now.',
+  no_answer: 'It did not answer. It may or may not have done it; nothing is sent again.',
+  unsupported: 'This device does not take that command.',
+  failed: 'It tried and could not.',
+};
+
+/** Tells a screen to do something, and answers with what it did. */
+async function command(deps, id, action, { params, interrupt = false } = {}) {
+  const answer = await get(deps, `/api/v1/fleet/${id}/commands`, { body: { action, ...(params && { params }), interrupt }, timeoutMs: 90_000 });
+  if (answer.state === 'done') return answer.result;
+  if (answer.error === 'operator_required') {
+    throw new Refused('The station needs the device-operator key. Set DSCLI_KEY_FILE, and an https DSCLI_BACKEND_URL.');
+  }
+  const { ok, ...rest } = answer;
+  throw Object.assign(new Error(OUTCOMES[answer.state] ?? answer.error), { status: answer.status, answer: answer.state && rest });
 }
 
 /** Runs one of the server's own tools, there or here. */
@@ -102,6 +158,12 @@ const brief = (device, flags) => ({ id: device.id, name: device.name, role: role
   can: abilitiesOf(device, flags), connection: device.connection.state, lastSeenAt: device.connection.lastSeenAt,
   build: device.software.build?.id ?? null, software: device.software.state });
 
+/** How one device is, in a line: what is wrong first. */
+const condition = device => ({ id: device.id, name: device.name, connection: device.connection.state, lastSeenAt: device.connection.lastSeenAt,
+  build: device.software.build?.id ?? null, software: device.software.state, startedAt: device.startedAt ?? null,
+  now: device.now && { state: device.now.state, title: device.now.title },
+  problems: (device.health ?? []).filter(row => row.state !== 'ok'), commands: device.commands ?? [] });
+
 /** The station's own answer about what each device can do, by id. */
 const flagsById = async deps => Object.fromEntries((await read(deps, '/api/v1/device')).devices.map(row => [row.id, row.capabilities]));
 
@@ -117,6 +179,12 @@ const ACTIONS = {
     const { peripherals, notRecorded } = listPeripherals({ devices, config, fitness: fitness.error ? null : fitness });
     return { at, count: peripherals.length, peripherals, notRecorded };
   },
+  async status([id], deps) {
+    const { at, devices } = await read(deps, '/api/v1/fleet/devices');
+    if (!id) return { at, count: devices.length, devices: devices.map(condition) };
+    const device = devices.find(row => row.id === id);
+    return device ? { at, ...condition(device), health: device.health ?? [], attached: device.attached ?? [], vitals: device.vitals } : null;
+  },
   async show([id], deps) {
     const { devices } = await read(deps, '/api/v1/fleet/devices');
     return devices.find(device => device.id === id) ?? null;
@@ -124,10 +192,30 @@ const ACTIONS = {
   async logs([id], deps, flags) {
     const query = new URLSearchParams({ ...(typeof flags.q === 'string' && { q: flags.q }), ...(flags.hours && { hours: flags.hours }) });
     const answer = await get(deps, `/api/v1/fleet/${id}?${query}`);
-    if (answer.error === 'not_a_member') return null;
+    // A terminal keeps its own service log. A device that takes no commands has none here.
+    if (answer.error === 'not_a_member') {
+      const { devices } = await read(deps, '/api/v1/fleet/devices');
+      if (!devices.find(device => device.id === id)?.commands?.includes('logs')) return null;
+      const lines = await command(deps, id, 'logs', { params: { lines: Number(flags.lines) || 100 } });
+      return { id, lines: typeof flags.q === 'string' ? lines.filter(line => line.toLowerCase().includes(flags.q.toLowerCase())) : lines };
+    }
     if (answer.error) throw Object.assign(new Error(answer.error), { status: answer.status });
     return { id, info: answer.info, logs: answer.logs };
   },
+  async screenshot([id], deps, { out }) {
+    const { type, data } = await command(deps, id, 'screenshot');
+    const picture = Buffer.from(data, 'base64');
+    // Never over a file that is already there.
+    (deps.writeFile ?? writeFileSync)(out, picture, { flag: 'wx' });
+    return { id, type, bytes: picture.length, out };
+  },
+  sound: async ([id], deps) => ({ id, sound: (await command(deps, id, 'sound')).state }),
+  reload: async ([id], deps, { interrupt }) => ({ id, done: 'reload', result: await command(deps, id, 'reload', { interrupt: interrupt === true }) }),
+  restart: async ([id], deps, { interrupt }) => ({ id, done: 'restart', result: await command(deps, id, 'restart', { interrupt: interrupt === true }) }),
+  'show-page': async ([id], deps) => ({ id, done: 'show-page', result: await command(deps, id, 'show') }),
+  volume: async ([id, level], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/volume/${level}`) }),
+  on: async ([id], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/on`) }),
+  off: async ([id], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/off`) }),
   async keys([id], deps) {
     const { screens, keys, unread } = await trustFacts({ ...deps, queryLogs: async () => [{}] });
     const mine = (rows, field) => rows && rows.filter(row => !id || row[field] === id);
@@ -140,8 +228,9 @@ const ACTIONS = {
     return { at, ...auditDevices({ devices: id ? devices.filter(device => device.id === id) : devices, config, flags, ...facts }), unread };
   },
 };
-const NEEDS_ID = new Set(['show', 'logs']);
-const TAKES_ID = new Set([...NEEDS_ID, 'keys', 'audit']);
+const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off']);
+const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', ...WRITES]);
+const TAKES_ID = new Set([...NEEDS_ID, 'status', 'keys', 'audit']);
 
 async function run(parsed, deps) {
   if (parsed.help) {
@@ -152,12 +241,20 @@ async function run(parsed, deps) {
     printError(deps.stderr, { error, message });
     return { exitCode: EXIT_USAGE };
   };
-  const [name, ...args] = parsed.positional;
+  const [name, ...given] = parsed.positional;
+  const args = name === 'volume' ? given.slice(0, 1) : given;
   if (!name || !Object.hasOwn(ACTIONS, name)) return usage('unknown_action', `Choose ${Object.keys(ACTIONS).join(', ')}.`);
   if (args.length > (TAKES_ID.has(name) ? 1 : 0) || (NEEDS_ID.has(name) && !args.length) || !args.every(id => ID.test(id))) {
     return usage('invalid_device_id', 'Give one device id shown by `dscli device list`, before any flags.');
   }
-  const { hours } = parsed.flags;
+  if (name === 'volume') {
+    if (given.length !== 2 || !/^\d{1,3}$/.test(given[1]) || Number(given[1]) > 100) return usage('invalid_level', 'Give a level from 0 to 100, after the device id.');
+    args.push(given[1]);
+  }
+  if (name === 'screenshot' && typeof parsed.flags.out !== 'string') return usage('missing_out', 'Say where to put the picture: --out FILE.');
+  if (WRITES.has(name) && !deps.allowWrite) return usage('allow_write_required', 'This changes what the screen does. Add --allow-write.');
+  const { hours, lines } = parsed.flags;
+  if (lines !== undefined && !(/^[1-9]\d{0,2}$/.test(lines) && lines <= 500)) return usage('invalid_lines', 'Give --lines a number from 1 to 500.');
   if (hours !== undefined && !/^[1-9]\d{0,2}$/.test(hours)) return usage('invalid_hours', 'Give --hours a number from 1 to 999.');
   try {
     const result = await ACTIONS[name](args, deps, parsed.flags);
@@ -172,6 +269,14 @@ async function run(parsed, deps) {
       printError(deps.stderr, { error: 'backend_unreachable', message: error.message });
       return { exitCode: EXIT_BACKEND };
     }
+    if (error instanceof Refused) {
+      printError(deps.stderr, { error: 'operator_required', message: error.message });
+      return { exitCode: EXIT_FAIL };
+    }
+    if (error.answer) {
+      printError(deps.stderr, { id: args[0], ...error.answer, error: error.answer.state, ...(error.answer.error && { cause: error.answer.error }), message: error.message });
+      return { exitCode: EXIT_FAIL };
+    }
     printError(deps.stderr, { error: 'request_failed', message: error.message, ...(error.status && { status: error.status }) });
     return { exitCode: EXIT_FAIL };
   }
@@ -179,9 +284,9 @@ async function run(parsed, deps) {
 
 export default {
   actions: Object.freeze(Object.keys(ACTIONS)),
-  actionKinds: Object.freeze(Object.fromEntries(Object.keys(ACTIONS).map(name => [name, 'data']))),
+  actionKinds: Object.freeze(Object.fromEntries(Object.keys(ACTIONS).map(name => [name, WRITES.has(name) ? 'command' : 'data']))),
   name: 'device',
-  description: 'The household\'s devices: state, logs, keys and an audit',
+  description: 'The household\'s devices: how they are, their logs and keys, and working their screens',
   requiresBackend: true,
   run,
 };

@@ -13,6 +13,8 @@ const stationBootstrapPolicies = Object.freeze({
   'POST /api/v1/device/station/pair': 'station-bootstrap-pairing',
   'POST /api/v1/device/station/redeem': 'station-bootstrap-claim',
   'POST /api/v1/device/station/session': 'station-bootstrap-signature',
+  // Not a bootstrap step: it presents the session the step above gave.
+  'POST /api/v1/device/station/report': 'station-report-session',
 });
 
 export function stationBootstrapPolicy(operation) {

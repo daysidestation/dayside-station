@@ -1468,7 +1468,8 @@ const stationKeeper = req => {
 };
 
 /** Public bootstrap endpoints authenticate with the one-use claim or Keystore proof. */
-export function stationRouter(registry) {
+/** `reports` keeps what paired screens say about themselves (DeviceReportService). */
+export function stationRouter(registry, { reports = null } = {}) {
   const router = express.Router();
   for (const [path, method] of [
     ['pair', 'requestPairing'], ['redeem', 'redeemStation'], ['challenge', 'stationChallenge'], ['session', 'stationSession'],
@@ -1486,6 +1487,21 @@ export function stationRouter(registry) {
       return res.json(result);
     })));
   }
+  // A paired screen says how it is, and waits here for something to do. The session it was
+  // given above is sent as a bearer, so a page on the screen cannot speak for it.
+  router.post('/report', checkedHandler('station/report', asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const credential = /^Bearer (\S+)$/.exec(req.get('Authorization') ?? '')?.[1];
+    const station = credential ? await registry.verifyStation(credential, req.householdId) : null;
+    if (station?.kind !== 'device' || station.householdId !== req.householdId) return res.sendStatus(401);
+    if (!reports) return res.sendStatus(503);
+    const { report, results, wait } = isRecord(req.body) ? req.body : {};
+    const kept = reports.receive(station.id, { report, results });
+    if (!kept.ok) return res.status(400).json({ ok: false, error: kept.error });
+    let gone = false;
+    const commands = await reports.collect(station.id, wait, stop => res.once('close', () => { gone = !res.writableEnded; stop(); }));
+    return gone ? undefined : res.json({ commands });
+  })));
   return router;
 }
 

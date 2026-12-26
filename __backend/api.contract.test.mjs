@@ -826,13 +826,14 @@ import { checkApiContracts } from '../scripts/access/check-api-contracts.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const stationBase = '/api/v1/device/station';
-const stationPaths = ['challenge', 'pair', 'redeem', 'session'];
+const stationPaths = ['challenge', 'pair', 'redeem', 'session', 'report'];
 const stationAction = 'device.enrollment.write';
 const stationPolicies = {
   challenge: 'station-bootstrap-challenge',
   pair: 'station-bootstrap-pairing',
   redeem: 'station-bootstrap-claim',
   session: 'station-bootstrap-signature',
+  report: 'station-report-session',
 };
 
 async function stationContractFixture(registry, { replace, alias = stationBase, enforce = true, ingress = 'genuine' } = {}) {
@@ -877,7 +878,7 @@ async function stationContractFixture(registry, { replace, alias = stationBase, 
 
 it('attests exactly the mounted station body-proof commands, rejecting substituted registration and security metadata', async () => {
   const f = await stationContractFixture({});
-  expect(f.rows).toHaveLength(4);
+  expect(f.rows).toHaveLength(stationPaths.length);
   for (const name of stationPaths) {
     const selector = 'POST ' + stationBase + '/' + name;
     const observation = f.rows.find(row => row.operation === selector);
@@ -892,7 +893,7 @@ it('attests exactly the mounted station body-proof commands, rejecting substitut
   expect(compiled.permissions[0]).toMatchObject({ id: stationAction, scope: 'system', defaultRoles: [], sensitive: true,
     effects: ['read', 'write', 'provision'] });
   expect(f.catalog.action(stationAction)).toMatchObject({ scope: 'system', proof: ['open'], surfaces: ['browser'], callerKinds: ['anonymous'] });
-  expect(compiled.operations).toHaveLength(4);
+  expect(compiled.operations).toHaveLength(stationPaths.length);
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
   for (const name of stationPaths) {
     const op = compiled.openApi.paths[stationBase + '/' + name].post;
@@ -1014,7 +1015,7 @@ it('keeps secure station ingress and one-use claim and key proof authoritative a
   const f = await stationContractFixture(registry);
   const compiled = f.compile();
   expect(compiled.issues).toEqual([]);
-  expect(compiled.operations).toHaveLength(4);
+  expect(compiled.operations).toHaveLength(stationPaths.length);
   const { openApi } = compiled;
   const send = (name, body, { origin, host = 'station.example', secure = true, household = 'home', server = f.result } = {}) => {
     const call = request(server).post(stationBase + '/' + name).set('Host', host).set('test-household', household);

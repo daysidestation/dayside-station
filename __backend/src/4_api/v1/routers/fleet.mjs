@@ -7,12 +7,17 @@ import express from 'express';
  *   POST /api/v1/fleet/checks/start and /checks/:id   open a round; answer one check
  *   GET /api/v1/fleet/status        the hardware and services that are not screens or speakers, their
  *                                   state and when last heard from (the phone's Devices tab, Other)
+ *   POST /api/v1/fleet/:id/commands   tell a screen to do something and wait for its answer (DeviceCommandService).
+ *                                   Needs an administrator or the operator key: a screenshot or a log is not for
+ *                                   everyone on the home network
  *   GET /api/v1/fleet/:id?q=&hours=  one member's drill-down: what it is, and its
  *                                   newest log events, narrowed by the words in q
  * The log events come from the household log store through this server; the
  * phone never reaches the store itself.
  */
-export function createFleetRouter({ deviceRegistry, hardwareChecks }) {
+const STATUS = { in_use: 409, offline: 409, unsupported: 422, failed: 502, no_answer: 504 };
+
+export function createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands = null, operatorOf = async () => null }) {
   const router = express.Router();
   router.get('/status', async (req, res, next) => {
     try { res.json({ ok: true, ...(await deviceRegistry.status()) }); } catch (err) { next(err); }
@@ -32,6 +37,18 @@ export function createFleetRouter({ deviceRegistry, hardwareChecks }) {
       if (err.code === 'NO_ROUND') return res.status(409).json({ ok: false, error: 'not_started' });
       return next(err);
     }
+  });
+  router.post('/:id/commands', async (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      const by = await operatorOf(req);
+      if (!by) return res.status(401).json({ ok: false, error: 'operator_required' });
+      if (!deviceCommands) return res.status(503).json({ ok: false, error: 'not_set_up' });
+      const { action, params, interrupt } = req.body ?? {};
+      if (typeof action !== 'string') return res.status(400).json({ ok: false, error: 'action_required' });
+      const answer = await deviceCommands.run({ deviceId: req.params.id, action, params, interrupt: interrupt === true, by });
+      return res.status(STATUS[answer.state] ?? 200).json({ ok: answer.state === 'done', ...answer });
+    } catch (err) { return next(err); }
   });
   router.get('/:id', async (req, res, next) => {
     try {
