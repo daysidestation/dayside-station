@@ -203,8 +203,6 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-system__parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px 56px; align-items: start; }
 @container (min-width: 1000px) {
   .access-system__parts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  // The long list of jobs has the right column to itself; the services and the test roles share the left.
-  .access-system__part:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
 }
 .access-system__part {
   h2 { font-size: 1rem; font-weight: 600; color: var(--ds-text-high); .access__count { margin-left: 8px; font-weight: 400; } }
@@ -292,4 +290,26 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-history__back { margin-bottom: 12px; font-size: 0.875rem; }
 @container (max-width: 560px) {
   .access-history__day li > a { grid-template-columns: 48px minmax(0, 1fr); .access-history__label { display: none; } }
+}
+
+// What every job shares is one sentence; the names then stand in columns.
+.access-system__shared { margin: 0 0 8px; font-size: 0.875rem; color: var(--ds-text-mid); }
+.access-system__names { list-style: none; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--ds-border); columns: 3 220px; column-gap: 28px; font-size: 0.8125rem;
+  li { padding: 3px 0; break-inside: avoid; overflow-wrap: anywhere; } a { text-decoration: none; &:hover { text-decoration: underline; } } }
+
+// The same tree as the page of a narrow screen: no pane edge, no inner scroll, rows a finger can hit.
+.access-pane.access-pane--tree.access-pane--page {
+  position: static; max-height: none; overflow: visible; padding-right: 0; border-right: 0;
+  .access-pane__filter { max-width: 360px; }
+  .access-pane__type { max-width: 220px; }
+  .access-tree.access-tree--pane { font-size: 0.875rem; .access-tree__row { min-height: 40px; align-items: center; } }
+}
+
+.access-system__column { display: grid; gap: 34px; align-content: start; min-width: 0; }
+.access-pane.access-pane--tree.access-pane--page { padding-left: 8px; }
+@container (max-width: 560px) {
+  // A service's name stands over its call list where there is no room beside it.
+  .access .access-system__table thead { display: none; }
+  .access .access-system__table tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--ds-border); }
+  .access .access-system__table tbody th, .access .access-system__table tbody td { display: block; width: auto; padding: 1px 0; border: 0; }
 }

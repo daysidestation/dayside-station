@@ -4,10 +4,9 @@ import { TextInput, UnstyledButton } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconSearch } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, API_TYPES, LIST_PATH, NEW_ROLE_PATH, SYSTEM_PATH, linkTo } from './accessLinks.js';
-import PermissionTree, { OperationTree } from './AccessTree.jsx';
 import { AccessProblem, PAGE_SIZE, Pager } from './EntityPage.jsx';
 import { useAccessShell, useNameOf, useWide } from './accessShell.js';
-import { ApiTypeSwitch, BranchPage } from './TreePage.jsx';
+import { BranchPage, TreePane } from './TreePage.jsx';
 import { reasonText, useAccessModel, useAccessRead } from './useAccessModel.js';
 import { CHANNEL_MANY, INDEX, KIND, PART, PLACE, TREE, areaLevel, counted, sinceWords } from './words.js';
 
@@ -287,15 +286,10 @@ export function CatalogPage({ kind }) {
   const wide = useWide();
   const filter = useFilter();
   const word = KIND[kind].many;
-  const type = API_TYPES.find(entry => entry.type === filter.params.get('type')) ?? API_TYPES[0];
   if (wide || filter.params.get('at')) return <BranchPage kind={kind} back={!wide} />;
+  // On a narrow screen the tree is the page: one line a row, a name opening its own page.
   return <div className="access access--list access--catalog">
-    <header className="access-list__head">
-      <h1 className="access__title">{word}</h1>
-      <FilterBox label={TREE.filter(lower(kind === 'operation' ? CHANNEL_MANY[type.channel] : word))} filter={filter} />
-      {kind === 'operation' && <ApiTypeSwitch value={type.type} onChange={value => filter.set({ type: value === 'http' ? null : value })} />}
-    </header>
-    {kind === 'permission' ? <PermissionTree query={filter.query} />
-      : <OperationTree key={`${kind}:${type.channel}`} channel={kind === 'view' ? 'spa' : type.channel} query={filter.query} />}
+    <header className="access-list__head"><h1 className="access__title">{word}</h1></header>
+    <TreePane kind={kind} page />
   </div>;
 }

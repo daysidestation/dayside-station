@@ -25,7 +25,7 @@ export const branchTo = (kind, key, type = null) => `${LIST_PATH[kind]}?${new UR
  * names and one count. A branch opens its page at `?at=`; a permission, an API
  * or a view opens its own address, and stays marked here.
  */
-export function TreePane({ kind, leaf = null }) {
+export function TreePane({ kind, leaf = null, page = false }) {
   const [params] = useSearchParams();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -37,12 +37,12 @@ export function TreePane({ kind, leaf = null }) {
   const type = leaf ? (API_TYPES.find(entry => entry.channel === entity.data?.channel)?.type ?? chosen ?? 'http') : onList ? typeOf(params).type : chosen ?? 'http';
   const channel = kind === 'view' ? 'spa' : API_TYPES.find(entry => entry.type === type).channel;
   const at = onList ? params.get('at') : null;
-  const pane = { at, leaf, service: leaf ? entity.data?.serviceId ?? null : null, onPick: node => { if (onList && at === node.key) return true; navigate(branchTo(kind, node.key, kind === 'operation' ? type : null)); return false; } };
+  const pane = { closed: page, at, leaf, service: leaf ? entity.data?.serviceId ?? null : null, onPick: node => { if (onList && at === node.key) return true; navigate(branchTo(kind, node.key, kind === 'operation' ? type : null)); return false; } };
   const what = lower(kind === 'operation' ? CHANNEL_MANY[channel] : KIND[kind].many);
-  return <nav className="access-pane access-pane--tree" aria-label={KIND[kind].many}>
-    <div className="access-pane__head">
+  return <nav className={`access-pane access-pane--tree${page ? ' access-pane--page' : ''}`} aria-label={KIND[kind].many}>
+    {!page && <div className="access-pane__head">
       <Link className="access-pane__title" to={LIST_PATH[kind]}>{KIND[kind].many}</Link>
-    </div>
+    </div>}
     <TextInput className="access-pane__filter" size="xs" type="search" aria-label={TREE.filter(what)} placeholder={TREE.filter(what)}
       leftSection={<IconSearch size={14} stroke={1.75} />} value={text} onChange={event => setText(event.currentTarget.value)} />
     {kind === 'operation' && <NativeSelect className="access-pane__type" size="xs" aria-label={TREE.typeOfApi} value={type}

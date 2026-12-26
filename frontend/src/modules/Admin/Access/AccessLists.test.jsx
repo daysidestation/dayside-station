@@ -176,14 +176,15 @@ it('shows the APIs as a tree of one type at a time, the type kept in the address
   open('/admin/access/apis?type=job');
   expect(within(page()).getByRole('status').textContent).toBe('6 scheduled jobs, in 6 groups');
   expect(asked()).toContain('api/v1/admin/access/operation-tree?channel=job');
-  expect(within(page()).getByRole('radio', { name: 'Scheduled jobs' }).checked).toBe(true);
-  fireEvent.click(within(page()).getByRole('radio', { name: 'Over HTTP' }));
+  // The type is one short choice, sized to its words, not a strip across the page.
+  expect(within(page()).getByRole('combobox', { name: 'Type of API' }).value).toBe('job');
+  fireEvent.change(within(page()).getByRole('combobox', { name: 'Type of API' }), { target: { value: 'http' } });
   expect(screen.getByTestId('address').textContent).toBe('/admin/access/apis');
   expect(asked()).toContain('api/v1/admin/access/operation-tree?channel=http');
   cleanup();
   open('/admin/access/views');
   expect(within(page()).getByRole('status').textContent).toMatch(/^\d+ views, in 6 groups$/);
-  expect(within(page()).queryByRole('radiogroup', { name: 'Type of API' })).toBeNull();
+  expect(within(page()).queryByRole('combobox', { name: 'Type of API' })).toBeNull();
 });
 
 it('shows the server’s count of roles when it names none of them, and never calls a role unused on a count it could not read', () => {
