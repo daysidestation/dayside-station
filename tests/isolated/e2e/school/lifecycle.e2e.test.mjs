@@ -833,15 +833,16 @@ describe('the artifacts a child is handed', () => {
 // ---------------------------------------------------------------------------
 
 describe('the agenda opens with the week\'s silver', () => {
-  it('prints the bank figure and the next item first, under the name', async () => {
+  it('prints the bank figure and the next item, closing the day\'s work', async () => {
     const card = await h.scanCard();
     expect(card.printed).toBe(true);
     const lines = h.lastReceiptText().split('\n').map((l) => l.trim()).filter(Boolean);
-    // The tape's first line under the name. The wallet is real and empty
+    // The line closes the day's work, after the items and the notes. The wallet is real and empty
     // (0 is a figure the bank answered, not a guess), and the title is the
     // preview's, shortened at a word to keep the line on one row.
     expect(lines[0]).toBe('TEST LEARNER');
-    expect(lines[1]).toBe('In the bank: 0 silver · Next: Equivalent…');
+    expect(lines.filter((l) => l === 'In the bank: 0 silver · Next: Equivalent…')).toHaveLength(1);
+    expect(lines.indexOf('In the bank: 0 silver · Next: Equivalent…')).toBeGreaterThan(1);
   });
 
   it('before coins are live there is no line at all, never "0 silver"', async () => {
@@ -859,7 +860,7 @@ describe('the agenda opens with the week\'s silver', () => {
     const economyDir = path.join(h.dataDir, 'users', DEFAULT_LEARNER, 'apps', 'economy');
     const before = fs.existsSync(economyDir) ? fs.readdirSync(economyDir, { recursive: true }) : [];
     const { document } = await h.useCases.previewAgenda.execute({ learnerId: DEFAULT_LEARNER });
-    expect(document.blocks[0]).toEqual({
+    expect(document.blocks).toContainEqual({
       type: 'rich_text', md: 'In the bank: 0 silver · Next: Equivalent…', align: 'center',
     });
     const after = fs.existsSync(economyDir) ? fs.readdirSync(economyDir, { recursive: true }) : [];

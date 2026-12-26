@@ -68,8 +68,8 @@ describe('OpenAIAdapter', () => {
 
     test('initializes with defaults', () => {
       const a = new OpenAIAdapter({ apiKey: 'test' }, { httpClient: mockHttpClient });
-      // Production default model bumped from gpt-4o to gpt-4.1
-      expect(a.model).toBe('gpt-4.1');
+      // The production default model (household integrations.yml `ai: model` overrides it)
+      expect(a.model).toBe('gpt-5.6-terra');
       expect(a.maxTokens).toBe(1000);
       expect(a.isConfigured()).toBe(true);
     });

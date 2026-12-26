@@ -555,28 +555,42 @@ describe('agendaDocument — the economy line', () => {
   const FULL = 'sections, codes, bulk, reading and notes';
   const EMPTY = 'empty plan with notes and a printed time';
 
-  it.each(baseline.cases.map((c) => [c.name, c]))('without it, prints exactly what it printed before (%s)', (_name, c) => {
-    expect(agendaDocument(c.args)).toEqual(c.document);
-    expect(JSON.stringify(agendaDocument({ ...c.args, economyLine: null }))).toBe(JSON.stringify(c.document));
+  // Since the fixture was recorded, a sheet with typed codes opens with one line saying how to use them.
+  const SCAN_HELP = { type: 'rich_text', md: 'Scan a QR code or type its number on the school screen.' };
+  const hasCodes = (document) => document.blocks.some((block) => block.type === 'scan_action' && block.panelCode);
+  const today = (document) => (hasCodes(document) ? { ...document, blocks: [SCAN_HELP, ...document.blocks] } : document);
+
+  it.each(baseline.cases.map((c) => [c.name, c]))('without it, prints what it printed before, under the code help line when there are codes (%s)', (_name, c) => {
+    expect(agendaDocument(c.args)).toEqual(today(c.document));
+    expect(JSON.stringify(agendaDocument({ ...c.args, economyLine: null }))).toBe(JSON.stringify(today(c.document)));
   });
 
-  it('with it, the line is the first block, centred', () => {
+  // The line closes the day's work: after the notes, above the footer and the printed time.
+  const withLine = (c, md) => {
+    const doc = valid(agendaDocument({ ...c.args, economyLine: md }));
+    const line = { type: 'rich_text', md, align: 'center' };
+    const at = doc.blocks.findIndex((block) => JSON.stringify(block) === JSON.stringify(line));
+    return { doc, at, rest: doc.blocks.filter((_, index) => index !== at) };
+  };
+
+  it('with it, the line is centred, added once, and changes nothing else', () => {
     const c = fixture(FULL);
-    const doc = valid(agendaDocument({ ...c.args, economyLine: 'In the bank: 7 silver · Next: Math' }));
-    expect(doc.blocks[0]).toEqual({ type: 'rich_text', md: 'In the bank: 7 silver · Next: Math', align: 'center' });
-    expect(doc.blocks.slice(1)).toEqual(c.document.blocks);
+    const { doc, at, rest } = withLine(c, 'In the bank: 7 silver · Next: Math');
+    expect(at).toBeGreaterThan(0);
+    expect(rest).toEqual(today(c.document).blocks);
+    expect(doc.blocks.slice(at + 1).every((block) => block.type === 'rich_text')).toBe(true);
   });
 
-  it('opens the "nothing assigned" sheet too', () => {
+  it('closes the "nothing assigned" sheet too', () => {
     const c = fixture(EMPTY);
-    const doc = valid(agendaDocument({ ...c.args, economyLine: 'In the bank: 7 silver' }));
-    expect(doc.blocks[0]).toEqual({ type: 'rich_text', md: 'In the bank: 7 silver', align: 'center' });
-    expect(doc.blocks.slice(1)).toEqual(c.document.blocks);
+    const { at, rest } = withLine(c, 'In the bank: 7 silver');
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(rest).toEqual(today(c.document).blocks);
   });
 
   it('a blank line is no line', () => {
     const c = fixture(FULL);
-    expect(agendaDocument({ ...c.args, economyLine: '   ' })).toEqual(c.document);
+    expect(agendaDocument({ ...c.args, economyLine: '   ' })).toEqual(today(c.document));
   });
 });
 

@@ -67,8 +67,8 @@ describe('ZoneProfileStore hysteresis', () => {
     return sync(hr);
   };
 
-  test('a first real Cool reading is committed instantly; a higher first reading is not trusted', () => {
-    expect(sync(110).currentZoneId).toBeNull();
+  test('a first real Cool reading is committed instantly; a first reading in Warm or above is not trusted', () => {
+    expect(sync(140).currentZoneId).toBeNull();
     expect(sync(50).currentZoneId).toBe('cool');
   });
 

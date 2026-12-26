@@ -33,7 +33,7 @@ describe('tokenResolver', () => {
     const req = mockReq(`Bearer ${token}`, ['kiosk']);
     await callNext(middleware, req, mockRes());
     expect(req.roles).toEqual(expect.arrayContaining(['kiosk', 'parent']));
-    expect(req.user).toEqual({ sub: 'user_1', hid: 'default', sid: null, roles: ['parent'] });
+    expect(req.user).toEqual({ sub: 'user_1', hid: 'default', sid: null, roles: ['parent'], expiresAt: expect.any(Number) });
   });
 
   it('no-ops when no authorization header present', async () => {

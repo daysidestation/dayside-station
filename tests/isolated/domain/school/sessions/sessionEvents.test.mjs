@@ -283,11 +283,12 @@ describe('the finish-code row is re-read after the sheet has settled', () => {
 describe('TRANSITIONS', () => {
   it('is the closed table from the spec', () => {
     expect(TRANSITIONS).toEqual({
-      created: ['issued', 'media_dispatched', 'launch_dispatched', 'program_dispatched', 'external_activity_dispatched', 'abandoned'],
+      // `submitted` straight from `created` is a lesson answered on the screen: no paper step.
+      created: ['issued', 'submitted', 'media_dispatched', 'launch_dispatched', 'program_dispatched', 'external_activity_dispatched', 'abandoned'],
       issued: ['submitted', 'reprinted', 'failed', 'abandoned'],
       reprinted: ['submitted', 'reprinted', 'abandoned'],
       media_dispatched: ['media_completed', 'media_stalled', 'abandoned'],
-      media_completed: ['issued', 'submitted'],
+      media_completed: ['issued', 'submitted', 'outcome_recorded'],
       media_stalled: ['media_dispatched', 'abandoned'],
       launch_dispatched: ['outcome_recorded', 'abandoned'],
       program_dispatched: ['outcome_recorded', 'abandoned'],

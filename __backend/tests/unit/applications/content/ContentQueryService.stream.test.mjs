@@ -38,11 +38,12 @@ describe('ContentQueryService searchStream answered-empty protocol', () => {
     const { stream, release } = serviceWithAnsweredAndPending();
     try {
       assert.deepEqual(await stream.next(), {
-        value: { event: 'pending', sources: ['empty', 'slow'], intent: null }, done: false,
+        // `top: true` says a best-match frame will follow for a text search.
+        value: { event: 'pending', sources: ['empty', 'slow'], intent: null, top: true }, done: false,
       });
       const emptyFrame = stream.next();
       assert.deepEqual(await withinProtocolTick(emptyFrame), {
-        value: { event: 'results', source: 'empty', items: [], pending: ['slow'] }, done: false,
+        value: { event: 'results', source: 'empty', tier: undefined, items: [], pending: ['slow'] }, done: false,
       });
     } finally {
       release();
@@ -62,7 +63,7 @@ describe('ContentQueryService searchStream answered-empty protocol', () => {
         await stream.next();
         const emptyFrame = stream.next();
         assert.deepEqual(await withinProtocolTick(emptyFrame), {
-          value: { event: 'results', source: 'empty', items: [], pending: ['slow'] }, done: false,
+          value: { event: 'results', source: 'empty', tier: undefined, items: [], pending: ['slow'] }, done: false,
         });
       } finally {
         release();

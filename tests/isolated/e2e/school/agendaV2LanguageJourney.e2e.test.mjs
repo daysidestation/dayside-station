@@ -154,6 +154,8 @@ describe('the v2 agenda — math and language together, one card', () => {
     expect(schoolEvents[0].payload).toEqual({
       type: 'school.launch',
       learnerId: DEFAULT_LEARNER,
+      // Each launch carries its own id, so the screen can tell a new one from a repeat.
+      launchId: expect.any(String),
       target: {
         kind: 'program', program: 'sentence-ladder', corpusId: 'glossika-korean',
         studyGrant: expect.any(String),

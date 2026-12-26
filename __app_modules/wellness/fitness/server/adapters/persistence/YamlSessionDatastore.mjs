@@ -359,6 +359,10 @@ export class YamlSessionDatastore extends ISessionDatastore {
       createdAt: memo?.createdAt || new Date().toISOString(),
       ...(memo?.memoId ? { memoId: String(memo.memoId) } : {}),
     };
+    // A memo with no id is matched to its timeline event by time and text. Without the
+    // same time on both, the summary is rebuilt with a second copy of the sentence.
+    const eventAt = Date.now();
+    if (!canonicalMemo.memoId) canonicalMemo.timestamp = eventAt;
 
     if (!data.summary || typeof data.summary !== 'object') data.summary = {};
     if (!Array.isArray(data.summary.voiceMemos)) data.summary.voiceMemos = [];
@@ -382,7 +386,7 @@ export class YamlSessionDatastore extends ISessionDatastore {
     if (!Array.isArray(data.timeline.events)) data.timeline.events = [];
     data.timeline.events.push({
       type: 'voice_memo',
-      timestamp: Date.now(),
+      timestamp: eventAt,
       data: {
         ...(canonicalMemo.reviewPending ? { reviewPending: true } : {}),
         ...(canonicalMemo.reviewReason ? { reviewReason: canonicalMemo.reviewReason } : {}),

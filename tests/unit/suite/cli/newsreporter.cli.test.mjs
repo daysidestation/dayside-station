@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parse, buildBody } from '#backend/../cli/newsreporter.cli.mjs';
+import { parse, buildBody } from '../../../../__app_modules/media/newsreporter/cli/newsreporter.cli.mjs';
 
 describe('newsreporter CLI arg parser', () => {
   it('parses reporter id and all flags', () => {

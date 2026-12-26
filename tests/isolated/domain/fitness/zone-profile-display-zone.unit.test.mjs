@@ -34,9 +34,10 @@ describe('ZoneProfileStore displayZoneId', () => {
   afterEach(() => vi.useRealTimers());
 
   test('shows the raw zone before trust, without publishing it as the committed zone', () => {
-    const profile = sync(130);
+    // A first reading in Cool or Active is accepted at once; Warm or above still has to be earned.
+    const profile = sync(150);
     expect(profile.currentZoneId).toBeNull();
-    expect(profile.displayZoneId).toBe('active');
+    expect(profile.displayZoneId).toBe('warm');
   });
 
   test('displayZoneId matches currentZoneId once the climb is confirmed', () => {

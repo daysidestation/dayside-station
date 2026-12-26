@@ -156,7 +156,11 @@ describe('ConfigService', () => {
       expect(svc.getUserAuth('strava', 'alice').token).toBe('strava-token');
     });
 
-    test('uses head of household as default user', () => {
+    // A credential with no owner named belongs to nobody, unless the install has one
+    // household and has said that household owns such credentials.
+    test('names no default user until the one household is set as the credential owner', () => {
+      expect(svc.getUserAuth('strava')).toBeNull();
+      svc.setLegacyCredentialHousehold('home');
       expect(svc.getUserAuth('strava').token).toBe('strava-token');
     });
 
@@ -169,8 +173,12 @@ describe('ConfigService', () => {
       expect(svc.getHouseholdAuth('plex', 'home').token).toBe('plex-token');
     });
 
-    test('uses default household', () => {
+    test('names no default household until the one household is set as the credential owner', () => {
+      expect(svc.getHouseholdAuth('plex')).toBeNull();
+      svc.setLegacyCredentialHousehold('home');
       expect(svc.getHouseholdAuth('plex').token).toBe('plex-token');
+      svc.setLegacyCredentialHousehold('elsewhere');
+      expect(svc.getHouseholdAuth('plex')).toBeNull();
     });
 
     test('returns null for missing household auth', () => {

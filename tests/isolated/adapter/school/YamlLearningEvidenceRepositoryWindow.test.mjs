@@ -13,7 +13,9 @@ vi.mock('#system/utils/FileIO.mjs', async () => {
   const actual = await vi.importActual('#system/utils/FileIO.mjs');
   return {
     ...actual,
-    loadYamlSafe: (file) => { reads.push(path.basename(file)); return actual.loadYamlSafe(file); },
+    // Day files are opened through School's parse cache, which resolves each one's path
+    // on every read, cached or not. That is the one call per file opened.
+    resolveYamlPath: (file) => { reads.push(path.basename(file)); return actual.resolveYamlPath(file); },
   };
 });
 
