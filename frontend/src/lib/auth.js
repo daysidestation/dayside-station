@@ -17,14 +17,19 @@ export function getToken() {
   return localStorage.getItem(TOKEN_KEY);
 }
 
+// A cookie-only sign-in also changes who the next same-origin request is for.
+export function notifySessionChange() {
+  for (const listener of tokenListeners) listener();
+}
+
 export function setToken(token) {
   localStorage.setItem(TOKEN_KEY, token);
-  for (const listener of tokenListeners) listener();
+  notifySessionChange();
 }
 
 export function clearToken() {
   localStorage.removeItem(TOKEN_KEY);
-  for (const listener of tokenListeners) listener();
+  notifySessionChange();
 }
 
 // Who the server says this page is, when the sign-in is only a cookie: an owned

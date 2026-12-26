@@ -1,4 +1,4 @@
-import { clearToken, getToken } from '../../lib/auth.js';
+import { clearToken, getToken, notifySessionChange } from '../../lib/auth.js';
 
 export function readAccessSession(signal) {
   return fetch('/api/v1/auth/me', { signal, credentials: 'same-origin', cache: 'no-store' });
@@ -8,10 +8,11 @@ function storedBearer() {
   try { return getToken(); } catch { return null; }
 }
 
-function discardBearer(bearer) {
+function acceptCookieSession(bearer) {
   try {
-    if (bearer && storedBearer() === bearer) clearToken();
+    if (bearer && storedBearer() === bearer) return clearToken();
   } catch { /* The verified cookie does not use browser preference storage. */ }
+  notifySessionChange();
 }
 
 
@@ -43,6 +44,6 @@ export async function submitBrowserSession(path, credentials, householdId, { sig
       code: 'session_unavailable',
     });
   }
-  discardBearer(storedBearer());
+  acceptCookieSession(storedBearer());
   return identity;
 }

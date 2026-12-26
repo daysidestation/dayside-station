@@ -22,6 +22,7 @@
  */
 import { createClipQueueWire } from '@shared-contracts/media/clipQueueWire.mjs';
 import getLogger from '../lib/logging/Logger.js';
+import { subscribeToken } from '../lib/auth.js';
 import { HOMELINE_CALL_TOPIC_PREFIX } from '@shared-contracts/media/topics.mjs';
 
 // Adaptive throttling: progressive delays that never give up
@@ -86,7 +87,17 @@ class WebSocketService {
     const wsUrl = this._getWsUrl();
     this.logger.info('websocket.connecting', { url: wsUrl });
 
-    this.ws = new WebSocket(wsUrl);
+    try {
+      this.ws = new WebSocket(wsUrl);
+    } catch (error) {
+      // A browser can refuse the connection synchronously, even after a valid sign-in.
+      this.connecting = false;
+      this.connected = false;
+      this.logger.info('websocket.error', { reason: error.name, reconnectTier: this.reconnectTier });
+      this._notifyStatusListeners();
+      this._scheduleReconnect();
+      return;
+    }
 
     this.ws.onopen = () => {
       this.logger.info('websocket.connected');
@@ -147,16 +158,39 @@ class WebSocketService {
       this.reconnectTimeout = null;
     }
 
-    if (this.ws) {
-      this.ws.close();
-      this.ws = null;
-    }
-
-    this.connected = false;
-    this.connecting = false;
     this.reconnectTier = 0;
     this.degradedMode = false;
+    this._clearAutoReloadTimer();
+    this._detachSocket();
+  }
+
+  _detachSocket() {
+    // A late close from this socket must not clear its replacement.
+    const old = this.ws;
+    this.ws = null;
+    this.connected = false;
+    this.connecting = false;
+    this._stopStaleCheck();
+    if (old) {
+      old.onopen = old.onmessage = old.onclose = old.onerror = null;
+      old.close();
+    }
     this._notifyStatusListeners();
+  }
+
+  /** The server reads the session cookie only when the connection opens. */
+  sessionChanged() {
+    const active = this.ws || this.reconnectTimeout;
+    // Never send a previous caller's queued work or call credentials as the new one.
+    this.messageQueue.length = 0;
+    for (const [id, { filter }] of this.subscribers) {
+      if (this.authorizedTopics.has(filter)) this.subscribers.delete(id);
+    }
+    this.authorizedTopics.clear();
+    if (!active) return;
+    this.logger.info('websocket.session-changed');
+    this.disconnect();
+    this.connect();
   }
 
   /** Reassert every consumer's desired topics, including authorized call topics. */
@@ -208,18 +242,7 @@ class WebSocketService {
       const requested = this._recoveryOwners.size > 0;
       this._recoveryOwners.clear();
       this._ordinaryReconnectPending = false;
-      if (requested && this.ws) {
-        // Detach the obsolete socket before closing: its late close must not
-        // clear a replacement socket or schedule another reconnect.
-        const oldSocket = this.ws;
-        oldSocket.onopen = oldSocket.onmessage = oldSocket.onclose = oldSocket.onerror = null;
-        this.ws = null;
-        this.connected = false;
-        this.connecting = false;
-        this._stopStaleCheck();
-        oldSocket.close();
-        this._notifyStatusListeners();
-      }
+      if (requested && this.ws) this._detachSocket();
       this.reconnectTier++;
       this.connect();
     }, delay);
@@ -550,6 +573,8 @@ export const wsService = new WebSocketService();
 // Expose for watchdog health checks via DevTools Protocol
 if (typeof window !== 'undefined') {
   window.__wsService = wsService;
+  const unsubscribe = subscribeToken(() => wsService.sessionChanged());
+  import.meta.hot?.dispose(unsubscribe);
 }
 
 // Also export the class for testing
