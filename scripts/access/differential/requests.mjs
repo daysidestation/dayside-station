@@ -76,6 +76,14 @@ const byService = services.flatMap(([service, read, method, write, body]) => [
   ...(read ? ['owner', 'admin', 'member', 'child', 'anonymous'].map(as => one('service.' + service, as, 'GET', read)) : []),
   ...(method ? ['owner', 'member', 'anonymous'].map(as => one('service.' + service, as, method, write, body)) : []),
 ]);
+// School routes require an authenticated, supervised kiosk; ordinary callers above
+// intentionally have no kiosk proof.
+byService.push(
+  one('service.school', 'screen-school', 'GET', '/school/roster'),
+  one('service.school', 'screen-school', 'POST', '/school/quiz-requests', {
+    userId: 'admin', unitId: 'sample-unit', materialId: 'sample-material',
+  }),
+);
 
 // What each area opens, asked by every screen: the one paired for it, the six paired for
 // something else, and one that is not paired.

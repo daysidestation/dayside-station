@@ -19,7 +19,6 @@ The Architecture workflow runs `api-contracts` on every push to `main`. It check
 
 ## Not measured
 
-- School routes answer 403 to every caller in the disposable installation, on both stacks, so the school service has no judged read or write of its own in the differential measurement. The cause is not known.
 - No route whose proof only its handler checks could be sent with invented data.
 - Speech and the agenda rules check answer 503 in the disposable installation.
 - An installation with two households cannot run on today's checks, so the judge was never measured there.

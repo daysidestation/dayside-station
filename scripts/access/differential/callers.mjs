@@ -3,7 +3,7 @@
  * Each is set up the way a house sets it up before enforcement (profiles, pair-ahead
  * screen keys, service keys), so the same data serves both runs.
  */
-import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { createRequire } from 'node:module';
@@ -17,6 +17,7 @@ import { createAccountFactors } from '#composition/access/accountFactors.mjs';
 import { createMembershipRuntime } from '#composition/access/memberships.mjs';
 import { createScreenKeys } from '../../../tools/cli/screen-key.cli.mjs';
 import { createServiceKeys } from '../../../tools/cli/service-key.cli.mjs';
+import { KioskSessionAuthority } from '../../../__app_modules/household/supervision/server/adapters/KioskSessionAuthority.mjs';
 
 const HOUSEHOLD = 'default';
 const HOST = 'default.test';
@@ -88,6 +89,19 @@ export async function provisionCallers(env) {
       publicKey: publicKey.export({ type: 'spki', format: 'der' }).toString('base64'), areas: [{ id: area, act: true }] });
     secrets.screens[screenFor(area)] = { credentialId, privateKey };
   }
+  // The supervision stop sample targets child-public before the school samples run.
+  // Give the existing school station its own scope so that stop stays in effect.
+  const school = screenFor('school');
+  const supervision = JSON.parse(readFileSync(join(data, 'household/supervision/config.yml'), 'utf8'));
+  supervision.scopes.school = [school];
+  supervision.devices.push({ id: school, required_capabilities: ['browser'] });
+  write('household/supervision/config', supervision);
+  const credential = randomBytes(32).toString('hex');
+  const authConfig = JSON.parse(readFileSync(join(data, 'household/auth/supervision.yml'), 'utf8'));
+  authConfig.devices = { ...authConfig.devices, [school]: { credential } };
+  write('household/auth/supervision', authConfig);
+  const kiosk = new KioskSessionAuthority({ ...authConfig, householdId: HOUSEHOLD, clock: { now: Date.now }, makeId: randomUUID });
+  secrets.schoolKiosk = (await kiosk.issue({ deviceId: school, credential })).token;
   const serviceKeys = createServiceKeys({ dataService, householdId: HOUSEHOLD });
   for (const id of Object.keys(BACKGROUND_SERVICES)) secrets.services[id] = (await serviceKeys.issue(id)).credential;
   return secrets;
@@ -186,12 +200,33 @@ export async function signIn({ mode, port, secrets }) {
     stations.set(id, { cookie, at: Date.now() });
     return cookie;
   }
+  // The browser heartbeat expires after five seconds. Refresh before school requests.
+  async function liveSchoolHeaders(id) {
+    const schoolHeaders = { ...browser, cookie: await station(id), 'x-dayside-device': id, 'x-kiosk-session': secrets.schoolKiosk };
+    const bootstrap = await send(port, { path: '/api/v1/supervision/bootstrap', headers: schoolHeaders });
+    if (!Number.isSafeInteger(bootstrap.value?.commandRevision)) throw new Error(`school kiosk got no supervision revision (${bootstrap.status})`);
+    const acknowledgement = await send(port, { method: 'POST', path: '/api/v1/supervision/consumer-ack', headers: schoolHeaders,
+      body: { protocol: 2, blocked: false, commandRevision: bootstrap.value.commandRevision } });
+    if (!acknowledgement.value?.acknowledged) throw new Error(`school kiosk could not acknowledge enforcement (${acknowledgement.status})`);
+    // The ACK starts asynchronous reconciliation.
+    const until = Date.now() + 4000;
+    do {
+      const permit = await send(port, { path: '/api/v1/supervision/access?activityId=school%3Aworkspace', headers: schoolHeaders });
+      if (permit.value?.allowed === true) return schoolHeaders;
+      if (permit.value?.reason !== 'SUPERVISION_ENFORCEMENT_UNAVAILABLE') {
+        throw new Error(`school supervision refused access (${permit.status}, ${permit.value?.reason ?? 'no permit'})`);
+      }
+      await new Promise(done => setTimeout(done, 50));
+    } while (Date.now() < until);
+    throw new Error('school browser acknowledgement was not reconciled');
+  }
   return async function headersFor(as) {
     if (!CALLERS.includes(as)) throw new Error('Unknown caller: ' + as);
     // The owner's own session, at an address this household does not answer to.
     if (as === 'owner-elsewhere') return { ...browser, host: 'elsewhere.test', origin: 'https://elsewhere.test', cookie: cookies.owner };
     if (as in people) return { ...browser, ...(cookies[as] && { cookie: cookies[as] }) };
     if (as === 'anonymous') return browser;
+    if (as === screenFor('school')) return liveSchoolHeaders(as);
     if (as === UNPAIRED) return { ...browser, 'x-dayside-device': UNPAIRED };
     if (as.startsWith('screen-')) return { ...browser, cookie: await station(as), 'x-dayside-device': as };
     if (as === 'phone-token') return { 'x-dayside-device': 'fleet:' + PHONE, authorization: 'Bearer ' + secrets.phone };

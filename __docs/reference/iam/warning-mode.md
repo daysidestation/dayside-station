@@ -222,8 +222,14 @@ follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
 ## What warnings cannot tell you
 
 `npm run access:differential` measures the judge against the enforcing stack. It builds
-a disposable installation with invented data, sends 702 requests on today's checks with
+a disposable installation with invented data, sends 704 requests on today's checks with
 warnings on, restarts the same data with access enforced, sends them again and compares.
+The school screen pairs with the school area and presents a supervised kiosk session.
+It acknowledges the browser command and waits for a permit before reading the roster
+or requesting a quiz. It has a separate supervision scope so the earlier stop request
+does not lock it. A household account alone cannot satisfy this guard. The teacher
+page also exercises a refusal that the judge predicts for the school screen.
+
 In the [first passing CI job](https://github.com/daysidestation/dayside-station/actions/runs/51891878233/job/160436667862), the judge and enforcement agreed on 467 requests. Both allowed 183 and refused 284. The
 other 235 are listed, each with its reason, in
 [known.json](../../../scripts/access/differential/known.json), and the command fails when
