@@ -1,0 +1,337 @@
+import { decideAccess } from '#domains/access/services/AccessPolicy.mjs';
+import { resolveGrants } from '../domain/resolveGrants.mjs';
+import { describeRoles, expandRoleGrants } from '../domain/roleGrants.mjs';
+
+/**
+ * A read-only picture of who can use what: operations and views, the permission
+ * each needs, the roles that grant it, and the people, screens and services
+ * that can call it.
+ *
+ * Three kinds of caller get access in three different ways, and the picture
+ * keeps them apart. A person holds permissions through roles and personal
+ * exceptions. A shared screen opens the operations of its areas. A background
+ * service calls the entries of its list. A screen or a service never gets a
+ * role.
+ *
+ * Pure: everything it reads is handed in. __docs/reference/iam/access-model.md
+ */
+const builtIns = ['owner', 'admin', 'member'];
+const actionDefaults = { callerKinds: ['account'], surfaces: ['browser'], proof: ['session'], authority: null, relationship: null };
+const text = value => typeof value === 'string' ? value : '';
+const tokens = query => text(query).toLowerCase().split(/\s+/).filter(Boolean);
+const byId = (a, b) => a.id.localeCompare(b.id);
+const emptyCallers = () => ({ people: [], screens: [], services: [] });
+
+function memo(compute) {
+  const known = new Map();
+  return key => {
+    if (!known.has(key)) known.set(key, compute(key));
+    return known.get(key);
+  };
+}
+
+export function createAccessModel({
+  manifests = [], policy = null, roster = null, screens = null, services = [], mode = 'off', live = 'on', liveState = 'open',
+  policySaved = false, rosterSaved = false, installation = null, unchecked = null, alsoNeeds = () => [], reasons = {},
+}) {
+  const householdId = policy?.householdId ?? roster?.householdId ?? null;
+  const members = (roster?.members ?? []).filter(member => member?.active !== false);
+  const paired = (screens?.paired ?? []).filter(screen => screen.paired !== false);
+
+  // Permissions and operations, from every contract that could be read.
+  const permissions = new Map();
+  const operations = new Map();
+  const invalidContracts = [];
+  for (const manifest of manifests) {
+    if (manifest.invalid) continue;
+    for (const permission of manifest.permissions ?? []) {
+      if (!permissions.has(permission.id)) permissions.set(permission.id, { ...actionDefaults, ...permission, owner: manifest.owner });
+    }
+  }
+  const uncheckedOperations = new Set(unchecked?.operations ?? []);
+  for (const manifest of manifests) {
+    const rows = Array.isArray(manifest.operations) ? manifest.operations : [];
+    if (manifest.invalid) {
+      invalidContracts.push({ owner: text(manifest.owner), operations: Array.isArray(manifest.operations) ? rows.length : null,
+        errors: (manifest.errors ?? []).slice(0, 5).map(String) });
+    }
+    for (const row of rows) {
+      if (!row || typeof row.operationId !== 'string' || typeof row.operation !== 'string') continue;
+      const id = row.operationId + (row.variant ? '~' + row.variant : '');
+      if (operations.has(id)) continue;
+      const action = typeof row.action === 'string' ? row.action : null;
+      operations.set(id, {
+        id, channel: text(row.channel), operation: row.operation,
+        serviceId: permissions.get(action)?.serviceId ?? text(manifest.owner).split('/').pop(),
+        action, access: manifest.invalid ? 'invalid' : text(row.access),
+        ...(manifest.invalid ? { invalid: true } : {}),
+        ...(uncheckedOperations.has(row.operation) ? { unchecked: true } : {}),
+      });
+    }
+  }
+  const rows = [...operations.values()];
+  const valid = rows.filter(row => !row.invalid);
+  const operationsOf = memo(action => valid.filter(row => row.action === action));
+
+  // People: the same decision the access rules make, for someone who has signed in
+  // and shown every proof the permission asks for.
+  const rolePermissions = [...permissions.values()];
+  const inherited = memo(member => {
+    if (!policy || !member.accountId) return [];
+    // A policy the rules would reject gives nobody anything through a role.
+    try { return expandRoleGrants(policy, rolePermissions, { householdId, actor: { kind: 'account', id: member.accountId }, membership: member }); }
+    catch { return []; }
+  });
+  function holds(member, permission) {
+    if (!member.accountId) return null;
+    const system = permission.scope === 'system';
+    const snapshot = system ? installation?.policy : policy;
+    if (!snapshot) return null;
+    const surface = permission.surfaces.includes('browser') ? 'browser' : permission.surfaces[0];
+    const ctx = {
+      // As the access rules do it: an installation permission is decided without the household membership.
+      householdId, surface, actor: { kind: 'account', id: member.accountId }, membership: system ? null : member, now: 1,
+      installationRoles: installation?.rolesOf?.(member) ?? [],
+      evidence: ['session', ...permission.proof].map(kind => ({ kind, expiresAt: 2 })),
+    };
+    const resource = { type: permission.resourceType, householdId: system ? null : householdId, ownerId: member.personId };
+    let granted = null;
+    const decision = decideAccess(ctx, permission, resource, snapshot, 'candidate', (...args) => {
+      granted = resolveGrants(...args, system ? [] : inherited(member));
+      return granted;
+    });
+    if (decision.effect !== 'allow' || !granted) return null;
+    const role = granted.roleSources?.[0]?.roleId
+      ?? snapshot.grants.find(row => granted.sources.includes(row.id) && row.grantee.kind === 'role')?.grantee.id;
+    if (role) return { kind: 'role', id: role };
+    const won = snapshot.grants.find(row => granted.sources.includes(row.id));
+    return won?.grantee.kind === 'group' ? { kind: 'group', id: won.grantee.id } : { kind: 'exception', id: granted.sources[0] };
+  }
+  const peopleHolding = memo(action => {
+    const permission = permissions.get(action);
+    if (!permission) return [];
+    return members.flatMap(member => {
+      const via = holds(member, permission);
+      return via ? [{ id: member.personId, via, ...(permission.scope === 'person' ? { own: true } : {}) }] : [];
+    }).sort(byId);
+  });
+
+  // Screens and services: by the reviewed lists, never by a role.
+  const screensOpening = memo(operation => paired.flatMap(screen => {
+    const entry = (screen.opens ?? []).find(row => row.operation === operation);
+    return entry ? [{ id: screen.id, via: { area: entry.area ?? 'any', kind: entry.kind } }] : [];
+  }).sort(byId));
+  const servicesCalling = memo(operation => services.flatMap(service => {
+    const call = service.calls.find(row => row.operation === operation);
+    return call ? [{ id: service.id, via: { entry: call.entry, ...(call.conditional ? { conditional: true } : {}) } }] : [];
+  }).sort(byId));
+
+  function callers(row) {
+    if (row.invalid || row.access !== 'protected') return emptyCallers();
+    const doors = alsoNeeds(row).filter(action => action !== row.action);
+    const people = (row.action ? peopleHolding(row.action) : [])
+      .filter(person => doors.every(action => peopleHolding(action).some(other => other.id === person.id)));
+    const http = row.channel === 'http';
+    return { people, screens: http ? screensOpening(row.operation) : [], services: http ? servicesCalling(row.operation) : [] };
+  }
+  const union = lists => [...new Map(lists.flat().map(entry => [entry.id, entry])).values()].sort(byId);
+
+  // Roles: the built-in three, the household's own, and any a grant or a member names.
+  const described = (() => {
+    if (!policy) return new Map();
+    try { return new Map(describeRoles(policy, rolePermissions, { validatePermissions: false }).map(role => [role.id, role])); }
+    catch { return new Map(); }
+  })();
+  const roleIds = [...new Set([...builtIns, ...described.keys(),
+    ...(policy?.grants ?? []).filter(row => row.grantee?.kind === 'role').map(row => row.grantee.id),
+    ...members.flatMap(member => member.roles ?? [])])].sort();
+  function roleHolders(id) {
+    const groups = new Map((policy?.groups ?? []).map(group => [group.id, group.personIds]));
+    const assigned = new Set((policy?.assignments ?? []).filter(row => row.roleId === id).flatMap(({ subject }) =>
+      subject.kind === 'person' ? [subject.id]
+        : subject.kind === 'account' ? members.filter(member => member.accountId === subject.id).map(member => member.personId)
+          : subject.kind === 'group' ? groups.get(subject.id) ?? [] : []));
+    return members.filter(member => member.roles?.includes(id) || assigned.has(member.personId))
+      .map(member => ({ kind: 'person', id: member.personId, through: member.roles?.includes(id) ? 'membership' : 'assignment' })).sort(byId);
+  }
+  const role = memo(id => {
+    if (!roleIds.includes(id)) return null;
+    const summary = described.get(id);
+    const granted = (policy?.grants ?? []).filter(row => row.grantee?.kind === 'role' && row.grantee.id === id);
+    const selected = new Set(summary?.futureActions ?? []);
+    const direct = new Set([...granted.filter(row => row.effect === 'allow').map(row => row.action),
+      ...(summary?.direct ?? []).filter(action => !selected.has(action))]);
+    return {
+      id, name: summary?.name ?? id, builtIn: builtIns.includes(id), parents: summary?.parents ?? [],
+      direct: [...direct].sort(),
+      inherited: (summary?.inherited ?? []).map(({ action, path }) => ({ id: action, from: path.at(-1) })),
+      selected: [...selected].filter(action => !direct.has(action)).sort(),
+      denied: [...new Set(granted.filter(row => row.effect === 'deny').map(row => row.action))].sort(),
+      holders: roleHolders(id),
+    };
+  });
+  const rolesGranting = memo(action => roleIds.flatMap(id => {
+    const row = role(id);
+    const how = row.direct.includes(action) ? 'direct' : row.selected.includes(action) ? 'default'
+      : row.inherited.some(entry => entry.id === action) ? 'inherited' : null;
+    return how ? [{ id, how }] : [];
+  }));
+
+  const byService = list => {
+    const groups = new Map();
+    for (const entry of list) {
+      if (!groups.has(entry.serviceId)) groups.set(entry.serviceId, []);
+      groups.get(entry.serviceId).push(entry);
+    }
+    return [...groups].sort(([a], [b]) => a.localeCompare(b));
+  };
+  const screenLabel = screen => screen.label ?? screen.id;
+
+  function person(id) {
+    const member = members.find(row => row.personId === id);
+    if (!member) return null;
+    const signIn = Boolean(member.accountId);
+    const held = [...permissions.values()].flatMap(permission => {
+      const entry = peopleHolding(permission.id).find(row => row.id === id);
+      return entry ? [{ id: permission.id, serviceId: permission.serviceId, via: entry.via, ...(entry.own ? { own: true } : {}) }] : [];
+    });
+    const personal = (policy?.grants ?? []).filter(row => ['person', 'account'].includes(row.grantee?.kind)
+      && (row.grantee.id === id || row.grantee.id === member.accountId));
+    return {
+      kind: 'person', id, signIn, ...(signIn ? {} : { reason: 'no_account' }), ageClass: member.ageClass ?? null,
+      roles: roleIds.flatMap(roleId => roleHolders(roleId).filter(row => row.id === id).map(row => ({ id: roleId, through: row.through }))),
+      exceptions: personal.map(row => ({ id: row.id, permission: row.action, effect: row.effect })),
+      services: byService(held).map(([serviceId, list]) => ({
+        serviceId, permissions: list.map(({ serviceId: _service, ...rest }) => rest),
+        operations: list.reduce((sum, entry) => sum
+          + operationsOf(entry.id).filter(needing => callers(needing).people.some(caller => caller.id === id)).length, 0),
+      })),
+    };
+  }
+  function screen(id) {
+    const known = (screens?.paired ?? []).find(row => row.id === id);
+    if (!known) return null;
+    const opened = known.paired === false ? [] : known.opens ?? [];
+    const declared = new Map(valid.filter(row => row.channel === 'http').map(row => [row.operation, row]));
+    const matched = opened.flatMap(entry => declared.has(entry.operation)
+      ? [{ ...declared.get(entry.operation), via: { area: entry.area ?? 'any', kind: entry.kind } }] : []);
+    return {
+      kind: 'screen', id, label: screenLabel(known), paired: known.paired !== false, areas: known.areas ?? [],
+      services: byService(matched).map(([serviceId, list]) => ({ serviceId, operations: list })),
+      undeclared: opened.filter(entry => !declared.has(entry.operation)).map(entry => entry.operation).sort(),
+    };
+  }
+  function service(id) {
+    const known = services.find(row => row.id === id);
+    if (!known) return null;
+    const declared = new Map(valid.filter(row => row.channel === 'http').map(row => [row.operation, row]));
+    const matched = known.calls.flatMap(call => declared.has(call.operation)
+      ? [{ ...declared.get(call.operation), via: { entry: call.entry, ...(call.conditional ? { conditional: true } : {}) } }] : []);
+    return {
+      kind: 'service', id, label: known.name ?? id, readOnly: true, source: known.source ?? null,
+      calls: known.calls.map(call => ({ entry: call.entry, conditional: Boolean(call.conditional), operation: declared.get(call.operation)?.id ?? null })),
+      live: known.live ?? { sends: [], hears: [] },
+      services: byService(matched).map(([serviceId, list]) => ({ serviceId, operations: list })),
+    };
+  }
+
+  const counted = (value, name, missing) => value === null
+    ? [null, { [name]: reasons[name] ?? missing }] : [value, {}];
+  function summary() {
+    const [people, peopleWhy] = counted(roster ? members.length : null, 'people', 'member_list_unavailable');
+    const [screenCount, screensWhy] = counted(screens?.paired ? paired.length : null, 'screens', 'pairings_unavailable');
+    const [roles, rolesWhy] = counted(policy ? roleIds.length : null, 'roles', 'policy_unavailable');
+    return {
+      mode, live, liveState, policyRevision: policy?.revision ?? null, policySaved: Boolean(policy && policySaved), rosterSaved: Boolean(roster && rosterSaved),
+      counts: {
+        people, screens: screenCount, services: services.length, roles, permissions: permissions.size,
+        apis: valid.filter(row => row.channel !== 'spa').length, views: valid.filter(row => row.channel === 'spa').length,
+      },
+      reasons: { ...peopleWhy, ...screensWhy, ...rolesWhy },
+      unchecked: {
+        routes: unchecked?.routes ?? null, withoutRule: unchecked?.withoutRule ?? null, undeclared: null,
+        live: liveState === 'open',
+        reasons: { ...(unchecked?.routes == null ? { routes: unchecked?.reason ?? 'routes_not_surveyed' } : {}),
+          ...(unchecked?.withoutRule == null ? { withoutRule: unchecked?.reason ?? 'routes_not_surveyed' } : {}),
+          undeclared: 'measured_by_the_contract_check' },
+      },
+      invalid: rows.filter(row => row.invalid).length,
+      invalidContracts,
+      index: {
+        people: members.map(member => ({ id: member.personId, signIn: Boolean(member.accountId) })).sort(byId),
+        screens: (screens?.paired ?? []).map(row => ({ id: row.id, label: screenLabel(row), paired: row.paired !== false })).sort(byId),
+        services: services.map(row => ({ id: row.id, label: row.name ?? row.id })).sort(byId),
+        roles: roleIds.map(id => ({ id, builtIn: builtIns.includes(id) })),
+      },
+    };
+  }
+
+  const matches = (words, ...fields) => {
+    const haystack = fields.map(text).join(' ').toLowerCase();
+    return words.every(word => haystack.includes(word));
+  };
+  function search(query, { kind = null } = {}) {
+    const words = tokens(query);
+    if (!words.length && !kind) return [];
+    const whole = words.join(' ');
+    const candidates = [
+      ...members.map(member => ({ kind: 'person', id: member.personId, label: member.personId })),
+      ...(screens?.paired ?? []).map(row => ({ kind: 'screen', id: row.id, label: screenLabel(row) })),
+      ...services.map(row => ({ kind: 'service', id: row.id, label: row.name ?? row.id })),
+      ...roleIds.map(id => ({ kind: 'role', id, label: described.get(id)?.name ?? id })),
+      ...[...permissions.values()].map(row => ({ kind: 'permission', id: row.id, label: row.id, also: row.serviceId })),
+      ...rows.map(row => ({ kind: row.channel === 'spa' ? 'view' : 'operation', id: row.id, label: row.operation, also: row.action })),
+    ];
+    // An exact id first, then a name that starts with the words, then anything containing them.
+    const rank = entry => {
+      const id = entry.id.toLowerCase(), label = entry.label.toLowerCase();
+      return id === whole || label === whole ? 0 : id.startsWith(whole) || label.startsWith(whole) ? 1 : 2;
+    };
+    return candidates.filter(entry => (!kind || entry.kind === kind) && matches(words, entry.id, entry.label, entry.also))
+      .map((entry, order) => ({ entry, order, rank: rank(entry) }))
+      .sort((a, b) => a.rank - b.rank || a.order - b.order).slice(0, 50)
+      .map(({ entry: { kind: found, id, label } }) => ({ kind: found, id, label }));
+  }
+
+  return {
+    summary,
+    operations({ query = '', channel = null, limit = 100, offset = 0 } = {}) {
+      const words = tokens(query);
+      const found = rows.filter(row => (!channel || row.channel === channel)
+        && matches(words, row.id, row.operation, row.action, row.serviceId, row.channel));
+      const from = Math.max(0, Math.trunc(Number(offset)) || 0);
+      const size = Math.min(500, Math.max(1, Math.trunc(Number(limit)) || 100));
+      return { total: found.length, items: found.slice(from, from + size) };
+    },
+    operation(id) {
+      const row = operations.get(id);
+      if (!row) return null;
+      const permission = permissions.get(row.action);
+      return {
+        ...row,
+        permission: permission ? { id: permission.id, serviceId: permission.serviceId, sensitive: permission.sensitive } : null,
+        alsoNeeds: row.invalid ? [] : alsoNeeds(row).filter(action => action !== row.action),
+        callers: callers(row),
+      };
+    },
+    permission(id) {
+      const row = permissions.get(id);
+      if (!row) return null;
+      const needing = operationsOf(id);
+      const { serviceId, effects, scope, sensitive, defaultRoles } = row;
+      return {
+        id, serviceId, effects, scope, sensitive, defaultRoles, operations: needing, roles: rolesGranting(id),
+        holders: {
+          people: peopleHolding(id),
+          screens: union(needing.map(entry => callers(entry).screens)),
+          services: union(needing.map(entry => callers(entry).services)),
+        },
+      };
+    },
+    role,
+    principal(kind, id) {
+      return kind === 'person' ? person(id) : kind === 'screen' ? screen(id) : kind === 'service' ? service(id) : null;
+    },
+    search,
+  };
+}

@@ -271,6 +271,7 @@ export async function main() {
   let routeBinding;
   let installedHttpSurfaces;
   let warningInputs;
+  let accessModelSources;
   const runtimeSurfaceReaders = new Map();
   const runtimeStartup = createRuntimeStartup();
   const inspectSurfaces = () => inspectRuntimeSurfaces(installedHttpSurfaces, runtimeSurfaceReaders, (channel, code) =>
@@ -287,6 +288,7 @@ export async function main() {
     },
     registerRuntimeStart: runtimeStartup.register,
     registerWarningMode(inputs) { warningInputs = inputs; },
+    registerAccessModel(sources) { accessModelSources = sources; },
     contractRegistry: selectServerContracts,
     registerRuntimeSurfaceInventory: (channel, read) => runtimeSurfaceReaders.set(channel, read),
     server,
@@ -313,6 +315,8 @@ export async function main() {
     routeBinding.runtime.installContracts(inventory(observed).rows);
     installedHttpSurfaces.registrations = routeBinding.runtime.catalog.inventory();
   });
+  // The access model reads the same route survey warning mode judges by.
+  accessModelSources?.setAdvise(capture.advise);
   if (warningInputs) {
     const warningMode = createWarningMode({ ...warningInputs, advise: capture.advise, logger });
     server.once('close', () => warningMode.close());

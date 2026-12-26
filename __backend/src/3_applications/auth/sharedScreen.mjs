@@ -371,6 +371,10 @@ const holds = (grants, action, area) => grants.some(grant => grant.action === ac
 const permits = (grants, { area, kind }) => holds(grants, 'room.view', area)
   && (kind === 'view' || area === anyArea || holds(grants, 'activity.record', area));
 
+/** Every reviewed operation these grants open, with the area that opens it. For showing, not for deciding a request. */
+export const sharedScreenOpens = grants => rows.filter(row => permits(grants, row))
+  .map(({ operation, area, kind }) => ({ operation, area, kind }));
+
 // A play that names somebody is a piano lesson of theirs, and finishing one pays coins.
 // The screen must then be allowed to act at the piano as well.
 const namesPianoPlayer = { 'POST /play/log': 'piano' };

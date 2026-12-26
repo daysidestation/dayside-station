@@ -1,0 +1,300 @@
+import { describe, expect, it } from 'vitest';
+import { createAccessModel } from '../../../../__capabilities/iam/server/application/AccessModel.mjs';
+import { liveState, readContractManifests, uncheckedRoutes } from '#composition/access/accessModelSources.mjs';
+
+// An invented household: one administrator, one adult member, one child with no sign-in.
+const member = (personId, roles, extra = {}) => ({
+  householdId: 'home', personId, accountId: 'account-' + personId, ageClass: 'adult', active: true, revision: 1, roles, ...extra,
+});
+const roster = { householdId: 'home', members: [
+  member('adult-a', ['member', 'admin']), member('adult-b', ['member']), member('child-a', ['member'], { accountId: null, ageClass: 'child' }),
+] };
+const permission = (id, serviceId, extra = {}) => ({
+  id, serviceId, resourceType: 'router', scope: 'household', defaultRoles: ['admin', 'owner'], sensitive: false, resolver: 'registered.dispatch',
+  effects: ['read'], callerKinds: ['account'], surfaces: ['browser'], proof: ['session'], ...extra,
+});
+const operation = (operationId, text, action, extra = {}) => ({
+  surfaceId: 'http.' + operationId.split('.')[0], channel: 'http', operation: text, variant: '', action, operationId, access: 'protected', ...extra,
+});
+const manifests = [
+  { owner: '__app_modules/media/media', permissions: [permission('media.queue.write', 'media', { effects: ['write'] }), permission('media.read', 'media')],
+    operations: [
+      operation('media.queue.add', 'POST /api/v1/media/queue', 'media.queue.write'),
+      operation('media.queue.next', 'POST /api/v1/media/queue/next', 'media.queue.write'),
+      operation('media.list', 'GET /api/v1/list', 'media.read'),
+      operation('media.health', 'GET /api/v1/media/health', null, { access: 'public' }),
+    ] },
+  { owner: 'frontend', permissions: [permission('media.enter', 'media', { resourceType: 'app' })],
+    operations: [
+      operation('browser.media', '/media', 'media.enter', { channel: 'spa' }),
+      operation('browser.media.queue', '/media/queue', 'media.enter', { channel: 'spa' }),
+    ] },
+];
+const allow = (id, action, grantee, extra = {}) => ({ id, action, scope: 'household', effect: 'allow', grantee, ...extra });
+const policy = (grants = [], extra = {}) => ({
+  householdId: 'home', schema: 'household-access/v1', revision: 4, roles: [], assignments: [], groups: [],
+  grants: [
+    ...['media.queue.write', 'media.read', 'media.enter'].map(action => allow('starter.admin.' + action, action, { kind: 'role', id: 'admin' })),
+    ...grants,
+  ], ...extra,
+});
+const screens = { paired: [
+  { id: 'screen-a', label: 'Screen A', areas: [{ id: 'media', act: true }], opens: [
+    { operation: 'POST /api/v1/media/queue', area: 'media', kind: 'act' }, { operation: 'GET /api/v1/list', area: 'media', kind: 'view' },
+    { operation: 'GET /api/v1/auth/context', area: null, kind: 'view' },
+  ] },
+  { id: 'screen-b', label: 'Screen B', areas: [{ id: 'school', act: false }], opens: [{ operation: 'GET /api/v1/auth/context', area: null, kind: 'view' }] },
+  { id: 'screen-c', label: 'Screen C', paired: false, areas: [], opens: [] },
+] };
+const services = [
+  { id: 'queue-worker', name: 'Queue worker', source: 'services.mjs', live: { sends: [], hears: [] },
+    calls: [{ entry: 'POST /media/queue', operation: 'POST /api/v1/media/queue', conditional: false }] },
+  { id: 'other-worker', name: 'Other worker', source: 'services.mjs', live: { sends: [], hears: [] },
+    calls: [{ entry: 'GET /elsewhere', operation: 'GET /api/v1/elsewhere', conditional: true }] },
+];
+const model = (overrides = {}) => createAccessModel({
+  manifests, policy: policy(), roster, screens, services, mode: 'warn', live: 'on', liveState: 'judged', policySaved: true, ...overrides,
+});
+
+describe('who can call an operation', () => {
+  it('names the administrator by role, the screen by area and the service by list entry, and nobody else', () => {
+    expect(model().operation('media.queue.add').callers).toEqual({
+      people: [{ id: 'adult-a', via: { kind: 'role', id: 'admin' } }],
+      screens: [{ id: 'screen-a', via: { area: 'media', kind: 'act' } }],
+      services: [{ id: 'queue-worker', via: { entry: 'POST /media/queue' } }],
+    });
+  });
+
+  it('never gives a screen or a service a role', () => {
+    const { callers } = model().operation('media.queue.add');
+    for (const entry of [...callers.screens, ...callers.services]) expect(entry.via).not.toHaveProperty('kind', 'role');
+    expect(model().role('admin').holders).toEqual([{ kind: 'person', id: 'adult-a', through: 'membership' }]);
+  });
+
+  it('a personal deny removes the person', () => {
+    const denied = model({ policy: policy([{ id: 'deny.adult-a', action: 'media.queue.write', scope: 'household', effect: 'deny',
+      grantee: { kind: 'person', id: 'adult-a' } }]) });
+    expect(denied.operation('media.queue.add').callers.people).toEqual([]);
+    expect(denied.operation('media.list').callers.people.map(row => row.id)).toEqual(['adult-a']);
+  });
+
+  it('a personal allow adds the person as an exception', () => {
+    const allowed = model({ policy: policy([allow('allow.adult-b', 'media.queue.write', { kind: 'person', id: 'adult-b' })]) });
+    expect(allowed.operation('media.queue.add').callers.people).toEqual([
+      { id: 'adult-a', via: { kind: 'role', id: 'admin' } },
+      { id: 'adult-b', via: { kind: 'exception', id: 'allow.adult-b' } },
+    ]);
+  });
+
+  it('a grant made to a group is named as the group, not as a role or an exception', () => {
+    const grouped = model({ policy: policy([allow('allow.group', 'media.queue.write', { kind: 'group', id: 'helpers' })]),
+      roster: { ...roster, members: roster.members.map(row => row.personId === 'adult-b' ? { ...row, groups: ['helpers'] } : row) } });
+    expect(grouped.operation('media.queue.add').callers.people).toContainEqual({ id: 'adult-b', via: { kind: 'group', id: 'helpers' } });
+  });
+
+  it('a member with no account can sign in nowhere, so holds nothing', () => {
+    const open = model({ policy: policy([allow('allow.child-a', 'media.read', { kind: 'person', id: 'child-a' })]) });
+    expect(open.operation('media.list').callers.people.map(row => row.id)).toEqual(['adult-a']);
+    expect(open.principal('person', 'child-a')).toMatchObject({ signIn: false, reason: 'no_account', services: [] });
+  });
+
+  it('an operation behind a second door lists only those who hold both', () => {
+    const behind = model({
+      policy: policy([allow('allow.adult-b', 'media.queue.write', { kind: 'person', id: 'adult-b' })]),
+      alsoNeeds: row => row.id === 'media.queue.add' ? ['media.enter'] : [],
+    });
+    expect(behind.operation('media.queue.add')).toMatchObject({ alsoNeeds: ['media.enter'] });
+    expect(behind.operation('media.queue.add').callers.people.map(row => row.id)).toEqual(['adult-a']);
+    expect(behind.operation('media.queue.next').callers.people.map(row => row.id)).toEqual(['adult-a', 'adult-b']);
+  });
+
+  it('a public operation lists no callers: it is open, and its access class says so', () => {
+    expect(model().operation('media.health')).toMatchObject({ access: 'public', action: null, callers: { people: [], screens: [], services: [] } });
+  });
+});
+
+describe('who holds a permission', () => {
+  it('is the union of the callers of its operations', () => {
+    const view = model({ policy: policy([allow('allow.adult-b', 'media.queue.write', { kind: 'person', id: 'adult-b' })]) });
+    const found = view.permission('media.queue.write');
+    const union = kind => [...new Map(found.operations.flatMap(row => view.operation(row.id).callers[kind]).map(row => [row.id, row])).values()]
+      .sort((a, b) => a.id.localeCompare(b.id));
+    expect(found.holders).toEqual({ people: union('people'), screens: union('screens'), services: union('services') });
+    expect(found.holders.people.map(row => row.id)).toEqual(['adult-a', 'adult-b']);
+    expect(found.holders.screens.map(row => row.id)).toEqual(['screen-a']);
+    expect(found.holders.services.map(row => row.id)).toEqual(['queue-worker']);
+  });
+
+  it('shows the operations that need it and the roles that grant it', () => {
+    expect(model().permission('media.queue.write')).toMatchObject({
+      id: 'media.queue.write', serviceId: 'media', effects: ['write'], scope: 'household', sensitive: false, defaultRoles: ['admin', 'owner'],
+      operations: [{ id: 'media.queue.add' }, { id: 'media.queue.next' }],
+    });
+    expect(model().permission('media.queue.write').roles).toContainEqual({ id: 'admin', how: 'direct' });
+    expect(model().permission('nothing.here')).toBeNull();
+  });
+
+  it('a household role holds what it names and what it inherits, and its holders are the people assigned', () => {
+    const custom = model({ policy: policy([], {
+      roles: [{ id: 'helper', name: 'Helper', direct: ['media.read'], parents: [], selectors: [] },
+        { id: 'lead', name: 'Lead', direct: ['media.queue.write'], parents: ['helper'], selectors: [] }],
+      assignments: [{ id: 'assign.lead', roleId: 'lead', subject: { kind: 'person', id: 'adult-b' }, resource: null }],
+    }) });
+    expect(custom.role('lead')).toMatchObject({
+      id: 'lead', builtIn: false, direct: ['media.queue.write'], inherited: [{ id: 'media.read', from: 'helper' }],
+      holders: [{ kind: 'person', id: 'adult-b', through: 'assignment' }],
+    });
+    expect(custom.operation('media.list').callers.people).toContainEqual({ id: 'adult-b', via: { kind: 'role', id: 'lead' } });
+    expect(custom.role('nobody')).toBeNull();
+  });
+});
+
+describe('one person, screen or service', () => {
+  it('says how each gets access and what it can do, by service', () => {
+    const view = model();
+    expect(view.principal('person', 'adult-a')).toMatchObject({
+      kind: 'person', id: 'adult-a', signIn: true, roles: [{ id: 'admin', through: 'membership' }, { id: 'member', through: 'membership' }],
+      services: [{ serviceId: 'media', operations: 5 }],
+    });
+    expect(view.principal('screen', 'screen-a')).toMatchObject({
+      kind: 'screen', paired: true, areas: [{ id: 'media', act: true }], undeclared: ['GET /api/v1/auth/context'],
+      services: [{ serviceId: 'media', operations: [{ id: 'media.queue.add', via: { area: 'media', kind: 'act' } }, { id: 'media.list', via: { area: 'media', kind: 'view' } }] }],
+    });
+    expect(view.principal('screen', 'screen-c')).toMatchObject({ paired: false, services: [] });
+    expect(view.principal('service', 'other-worker')).toMatchObject({
+      kind: 'service', readOnly: true, source: 'services.mjs', calls: [{ entry: 'GET /elsewhere', conditional: true, operation: null }], services: [],
+    });
+    expect(view.principal('service', 'queue-worker').calls).toEqual([{ entry: 'POST /media/queue', conditional: false, operation: 'media.queue.add' }]);
+    for (const [kind, id] of [['person', 'nobody'], ['screen', 'nothing'], ['service', 'nothing'], ['role', 'admin']]) {
+      expect(view.principal(kind, id)).toBeNull();
+    }
+  });
+});
+
+describe('the summary', () => {
+  it('counts what it can and says why for what it cannot', () => {
+    const summary = model().summary();
+    expect(summary).toMatchObject({
+      mode: 'warn', live: 'on', liveState: 'judged', policyRevision: 4, policySaved: true,
+      counts: { people: 3, screens: 2, services: 2, roles: 3, permissions: 3, apis: 4, views: 2 }, invalid: 0,
+    });
+    expect(summary.counts.views).toBe(manifests.flatMap(row => row.operations).filter(row => row.channel === 'spa').length);
+    const blind = model({ roster: null, screens: null, policy: null, reasons: { screens: 'pairing_records_unreadable' } }).summary();
+    expect(blind.counts).toMatchObject({ people: null, screens: null, roles: null, apis: 4 });
+    expect(blind.reasons).toEqual({ people: 'member_list_unavailable', screens: 'pairing_records_unreadable', roles: 'policy_unavailable' });
+    expect(blind.policySaved).toBe(false);
+  });
+
+  it('says what the judge does not check', () => {
+    const summary = model({ liveState: 'open', unchecked: { routes: 1, withoutRule: 0, operations: ['GET /api/v1/list'] } }).summary();
+    expect(summary.unchecked).toMatchObject({ routes: 1, withoutRule: 0, live: true, undeclared: null });
+    expect(model({ unchecked: { operations: ['GET /api/v1/list'] } }).operation('media.list').unchecked).toBe(true);
+    expect(model().summary().unchecked).toMatchObject({ routes: null, reasons: { routes: 'routes_not_surveyed' } });
+  });
+
+  it('a contract with an error is counted as invalid, and the other services are still listed', () => {
+    const broken = { owner: '__app_modules/games/chess', invalid: true, errors: ['/operations/0 must have required property access'],
+      operations: [{ operationId: 'chess.move', operation: 'POST /api/v1/chess/move', channel: 'http', action: 'chess.write' }, 'nonsense'] };
+    const view = model({ manifests: [...manifests, broken, { owner: '__app_modules/games/arcade', invalid: true, errors: ['unreadable'] }] });
+    const summary = view.summary();
+    expect(summary.invalid).toBe(1);
+    expect(summary.invalidContracts).toEqual([
+      { owner: '__app_modules/games/chess', operations: 2, errors: ['/operations/0 must have required property access'] },
+      { owner: '__app_modules/games/arcade', operations: null, errors: ['unreadable'] },
+    ]);
+    expect(summary.counts).toMatchObject({ apis: 4, views: 2, permissions: 3 });
+    expect(view.operation('chess.move')).toMatchObject({ invalid: true, access: 'invalid', callers: { people: [], screens: [], services: [] } });
+    expect(view.operations({ query: 'media' }).total).toBe(6);
+  });
+});
+
+describe('finding things', () => {
+  it('lists operations and views by words, in pages', () => {
+    const view = model();
+    expect(view.operations().total).toBe(6);
+    expect(view.operations({ query: 'queue post' }).items.map(row => row.id)).toEqual(['media.queue.add', 'media.queue.next']);
+    expect(view.operations({ channel: 'spa' }).items.map(row => row.id)).toEqual(['browser.media', 'browser.media.queue']);
+    expect(view.operations({ limit: 2, offset: 1 }).items.map(row => row.id)).toEqual(['media.queue.next', 'media.list']);
+    expect(view.operations({ query: 'queue' }).items[0]).toEqual({
+      id: 'media.queue.add', channel: 'http', operation: 'POST /api/v1/media/queue', serviceId: 'media', action: 'media.queue.write', access: 'protected',
+    });
+  });
+
+  it('searches operations, views, permissions and roles together, at most fifty', () => {
+    const many = { owner: '__app_modules/media/feed', permissions: [], operations: Array.from({ length: 80 }, (_, index) =>
+      operation('feed.queue.' + index, 'GET /api/v1/feed/queue/' + index, null, { access: 'public' })) };
+    const view = model({ manifests: [...manifests, many], policy: policy([], {
+      roles: [{ id: 'queue-keeper', name: 'Queue keeper', direct: ['media.queue.write'], parents: [], selectors: [] }] }) });
+    const found = view.search('queue');
+    expect(found).toHaveLength(50);
+    expect(new Set(found.map(row => row.kind))).toEqual(new Set(['service', 'role', 'permission', 'operation', 'view']));
+    // What starts with the word comes before what only contains it.
+    expect(found.slice(0, 2)).toEqual([{ kind: 'service', id: 'queue-worker', label: 'Queue worker' }, { kind: 'role', id: 'queue-keeper', label: 'Queue keeper' }]);
+    expect(view.search('media.queue.write')[0]).toEqual({ kind: 'permission', id: 'media.queue.write', label: 'media.queue.write' });
+    expect(view.search('screen a')).toEqual([{ kind: 'screen', id: 'screen-a', label: 'Screen A' }]);
+    expect(view.search('adult-b')).toEqual([{ kind: 'person', id: 'adult-b', label: 'adult-b' }]);
+    expect(view.search('')).toEqual([]);
+    expect(view.search('', { kind: 'service' }).map(row => row.id)).toEqual(['queue-worker', 'other-worker']);
+  });
+});
+
+describe('reading the contracts', () => {
+  const good = owner => ({ version: 1, owner, permissions: [permission('thing.read', 'thing')],
+    operations: [operation('thing.list', 'GET /api/v1/thing', 'thing.read', { http: { responses: { 200: { description: 'ok' } } } })] });
+
+  it('keeps a contract with an error as invalid and reads the rest, without throwing', () => {
+    const files = {
+      'good': good('good'),
+      // No access class: the schema refuses it.
+      'bad-schema': { version: 1, owner: 'bad-schema', permissions: [], operations: [{ operationId: 'bad.one', operation: 'GET /api/v1/bad', channel: 'http' }] },
+    };
+    const read = readContractManifests(['good', 'bad-schema', 'unreadable'], ([owner]) => {
+      if (!files[owner]) throw new Error('cannot read ' + owner);
+      return [files[owner]];
+    });
+    expect(read.map(row => [row.owner, row.invalid === true])).toEqual([['good', false], ['bad-schema', true], ['unreadable', true]]);
+    expect(read[0].operations).toHaveLength(1);
+    expect(read[1].operations).toHaveLength(1);
+    expect(read[1].errors.length).toBeGreaterThan(0);
+    expect(read[2]).toMatchObject({ errors: ['cannot read unreadable'] });
+    const summary = createAccessModel({ manifests: read }).summary();
+    expect(summary.invalid).toBe(1);
+    expect(summary.counts.apis).toBe(1);
+  });
+
+  it('reads every installed contract in this repository', () => {
+    const read = readContractManifests();
+    expect(read.length).toBeGreaterThan(40);
+    expect(read.filter(row => row.invalid).map(row => row.owner)).toEqual([]);
+    const summary = createAccessModel({ manifests: read }).summary();
+    expect(summary.counts.views).toBeGreaterThan(100);
+    expect(summary.counts.apis).toBeGreaterThan(1000);
+  });
+});
+
+describe('the mode, from the switches as they are', () => {
+  it('names the existing states and changes none', () => {
+    expect(liveState({ record: null })).toBe('open');
+    expect(liveState({ record: { enabled: true } })).toBe('open');
+    expect(liveState({ record: { enabled: false, warn: true } })).toBe('judged');
+    expect(liveState({ record: { enabled: true, warn: true }, liveEnforced: true })).toBe('enforced');
+    expect(liveState({ record: { enabled: true, warn: true, live: false }, liveEnforced: false })).toBe('judged');
+    expect(liveState({ record: { enabled: true, live: false }, liveEnforced: false })).toBe('open');
+  });
+});
+
+describe('what the judge cannot speak for', () => {
+  it('counts routes whose handler checks its own proof, and routes with no rule', () => {
+    const layers = [{}, {}, {}, {}];
+    const rules = new Map([[layers[0], { nativeContract: true }], [layers[1], { deviceBinding: 'embedded' }], [layers[2], { action: 'thing.read' }]]);
+    const survey = {
+      routes: new Map([
+        [layers[0], [{ operation: 'POST /api/v1/a' }]], [layers[1], [{ operation: 'GET /api/v1/b', mountedOperation: 'GET /api/v1/mounted/b' }]],
+        [layers[2], [{ operation: 'GET /api/v1/c' }]], [layers[3], [{ operation: 'GET /api/v1/d', surfaceId: 'unattributed-http' }, { operation: 'GET /api/v1/e' }]],
+      ]),
+      rules: { ruleFor: layer => rules.get(layer) ?? null },
+    };
+    expect(uncheckedRoutes(survey)).toEqual({ routes: 2, withoutRule: 1, operations: ['GET /api/v1/mounted/b', 'POST /api/v1/a'] });
+    expect(uncheckedRoutes(null)).toEqual({ routes: null, withoutRule: null, operations: [], reason: 'routes_not_surveyed' });
+  });
+});

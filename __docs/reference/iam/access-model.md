@@ -1,0 +1,173 @@
+# The access model, read-only
+
+Seven routes under `/api/v1/admin/access/` describe who can use what: every API
+operation and UI view, the permission it needs, the roles that grant the
+permission, and the people, shared screens and background services that can
+call it. They change nothing. Admin's Access view reads them.
+
+They answer in every mode (`off`, `warn`, `enforce`), with or without scoped
+sign-in, and whether or not the API contracts are installed.
+
+## Who may read it
+
+An administrator, and nobody else, in every mode. The router asks the Admin
+parent's own administrator check again for each request, after the checks in
+front of Admin have run:
+
+| Installation | The check |
+|---|---|
+| Without scoped sign-in | Somebody is signed in. The stored account behind the session still has a role that opens Admin, and the session is still live (`createAdminRecheck`). A token that claims a role the account no longer has is refused. |
+| With scoped sign-in | The access rules' `admin.enter` decision for the signed-in person. |
+
+Not signed in: 401. Signed in without the right: 403. Another household than the
+installation's own: 403. The check runs before the model is read. Every answer
+carries `Cache-Control: no-store`.
+
+Where the installation lets the house network itself into Admin (no
+`system/auth/iam-rollout` switch, and a network role that opens Admin), that
+admission does not read the model: it names people and what each holds, so it
+always takes a signed-in administrator.
+
+## Three kinds of caller
+
+The model keeps three ways of getting access apart and never turns one into
+another.
+
+| Caller | Gets access through | The reason shown (`via`) |
+|---|---|---|
+| Person | Roles, and personal allow and deny, in the household access policy | `{ kind: 'role', id }`, `{ kind: 'exception', id }` (the grant's id), or `{ kind: 'group', id }` for a grant made to a group |
+| Shared screen | The [areas](shared-screens.md) chosen when it was paired | `{ area, kind }`, where `kind` is `view` or `act`, and `area` is `any` for what every paired screen opens |
+| Background service | Its [call list](background-services.md), which is in code | `{ entry }`, the entry as written in the list; `conditional: true` when the entry also checks what is asked for |
+
+A screen or a service never appears with a role. A service's list cannot be
+edited in Admin: its page is read-only and names the file that holds the list.
+
+For a person the model runs the same decision the access rules run
+(`decideAccess`, with the role expansion in `roleGrants.mjs`), for somebody who
+has signed in and shown every proof the permission asks for. So it also applies
+the rules that are not grants: a permission with administrator authority needs
+an adult administrator, and a member with no account can sign in nowhere and
+holds nothing. A grant on one named resource is not counted as holding the
+permission. A permission over a person's own records is marked `own: true`.
+
+An operation inside the administration area lists only people who also hold
+`admin.enter`; its page names that second permission in `alsoNeeds`.
+
+Only `protected` operations list callers. A `public` operation is open and a
+`refused` one is closed; `access` says which.
+
+## What it is read from
+
+| Part | Source |
+|---|---|
+| Operations, views and permissions | Every installed owner's `api.contract.yml`, read for this purpose without installing it. UI views are the `spa` operations. |
+| Policy and member list | The saved ones when the household has them. Otherwise the member list a migration would propose and the starter policy, exactly what [warning mode](warning-mode.md) judges by. `policySaved` and `rosterSaved` say which. |
+| Screens | The pairing records, for each device that can be paired. |
+| Services | `BACKGROUND_SERVICES` in `__backend/src/3_applications/auth/backgroundService.mjs`. |
+| Mode and live state | `mode` and `live` are the ones [the access mode](access-mode.md) reports, read through the same runtime: `off`, `warn` or `enforce`, and the live-connection switch `on` or `off`. `liveState` is what happens to a live connection as the server runs: `enforced` when the access rules decide it, `judged` when warnings only report on it, otherwise `open`. |
+| Unchecked routes | The route survey warning mode uses: routes whose handler checks its own proof (the judge marks them `unchecked`), and routes with no rule. |
+
+A contract file that cannot be read, or that the schema refuses, is kept and
+marked invalid. Its operations are listed with `invalid: true` and no callers,
+`invalid` counts them, and `invalidContracts` names the file and the first
+errors. Every other owner is still listed, and the server starts as usual: the
+contracts are read on the first request, not at start-up.
+
+The model is built on request and kept for five seconds. A saved policy or a
+new pairing shows on the next read after that.
+
+## Routes
+
+All are `GET`, declared in `__capabilities/iam/api.contract.yml` with the
+permission `access.policy.read`.
+
+| Route | Returns |
+|---|---|
+| `model` | The summary, below |
+| `operations?query=&channel=&limit=&offset=` | `{ total, items: [OperationRow] }`. `query` is words that must all appear; `limit` is at most 500 and 100 by default |
+| `operations/:id` | `OperationRow & { permission, alsoNeeds, callers: Callers }` |
+| `permissions/:id` | `{ id, serviceId, effects, scope, sensitive, defaultRoles, operations: [OperationRow], roles: [{ id, how }], holders: Callers }` |
+| `roles/:id` | `{ id, name, builtIn, parents, direct, inherited: [{ id, from }], selected, denied, holders: [{ kind: 'person', id, through }] }` |
+| `principals/:kind/:id` | One person, screen or service, below. `kind` is `person`, `screen` or `service` |
+| `search?query=&kind=` | `{ results: [{ kind, id, label }] }`, at most fifty |
+
+An id nobody has answers 404 `{ code: 'not_found' }`. A model that cannot be
+built answers 503 `{ code: 'access_model_unavailable' }`.
+
+```
+OperationRow  { id, channel, operation, serviceId, action, access }
+              plus invalid: true, or unchecked: true, where they apply
+Callers       { people:   [{ id, via: { kind: 'role' | 'exception' | 'group', id }, own? }],
+                screens:  [{ id, via: { area, kind } }],
+                services: [{ id, via: { entry, conditional? } }] }
+```
+
+An operation's `id` is its `operationId` in the contract, followed by `~` and
+the variant where one operation has several. `channel` is `http`, `spa`, `ws`,
+`cli` or `job`. `action` is the permission's id, or null.
+
+`holders` on a permission is the people who hold it, and the screens and
+services that can call any operation needing it. `how` on a role says whether
+the role names the permission (`direct`), gets it by default or by a future
+selection (`default`), or from a parent role (`inherited`).
+
+### Summary
+
+```
+{ mode, live, liveState, policyRevision, policySaved, rosterSaved,
+  counts:  { people, screens, services, roles, permissions, apis, views },
+  reasons: { people?, screens?, roles? },
+  unchecked: { routes, withoutRule, undeclared, live, reasons },
+  invalid, invalidContracts: [{ owner, operations, errors }],
+  index: { people: [{ id, signIn }], screens: [{ id, label, paired }],
+           services: [{ id, label }], roles: [{ id, builtIn }] } }
+```
+
+Every count is computed. One that cannot be computed is `null`, and `reasons`
+holds a word for why, such as `member_list_unreadable`, `pairing_unavailable`,
+`pairing_records_unreadable` or `policy_unreadable`. `screens` counts paired
+screens; `index.screens` also lists the ones that could be paired. `apis` is
+every valid operation that is not a view.
+
+`unchecked.routes` is the number of routes the judge cannot speak for,
+`unchecked.withoutRule` the number with no reviewed rule, and `unchecked.live`
+is true while `liveState` is `open`.
+`unchecked.undeclared` is always `null`: routes missing from the contracts are
+measured by the [contract check](api-contracts.md), not while the server runs.
+
+### One person, screen or service
+
+```
+person   { kind, id, signIn, reason?, ageClass, roles: [{ id, through }],
+           exceptions: [{ id, permission, effect }],
+           services: [{ serviceId, permissions: [{ id, via, own? }], operations }] }
+screen   { kind, id, label, paired, areas: [{ id, act }],
+           services: [{ serviceId, operations: [OperationRow & { via }] }], undeclared }
+service  { kind, id, label, readOnly: true, source,
+           calls: [{ entry, conditional, operation }], live: { sends, hears },
+           services: [{ serviceId, operations: [OperationRow & { via }] }] }
+```
+
+A person's `operations` is the number of operations they can call in that
+service. A screen's `undeclared` lists what its areas open that no contract
+declares. A service call's `operation` is the declared operation's id, or null.
+
+### Search
+
+Words must all appear in the id, the label, or (for an operation) its
+permission. An exact id comes first, then what starts with the words, then
+what contains them. `kind` is `person`, `screen`, `service`, `role`,
+`permission`, `operation` or `view`; with a `kind` and no words it lists the
+first fifty of that kind.
+
+## Code
+
+| File | Holds |
+|---|---|
+| `__capabilities/iam/server/application/AccessModel.mjs` | The model. Pure: everything it reads is handed in. |
+| `__capabilities/iam/server/api/accessModel.mjs` | The router. |
+| `__backend/src/5_composition/access/accessModelSources.mjs` | Reads the contracts, policy, member list, pairings, service lists and switches, and holds the administrator check. |
+
+`app.mjs` mounts the router on the Admin parent at `/access`, in front of the
+policy routes described in [administration](administration.md). It answers its
+own seven paths and passes every other request on to them.

@@ -114,6 +114,29 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     const added = files(data).filter(path => /access|membership|iam|audit/.test(path) && !access.includes(path));
     expect(added).toEqual(Array(4).fill(expect.stringContaining('/auth/audit/')));
     for (const path of added) expect(readFileSync(path, 'utf8')).toContain('action: admin.enter');
+    // The access model describes the same rules the judge uses, to the owner and nobody else.
+    for (const path of ['/model', '/operations', '/search?query=den', '/principals/screen/den']) {
+      expect((await call('/admin/access' + path)).status, path).toBe(401);
+      expect((await call('/admin/access' + path, screen)).status, path).toBe(401);
+    }
+    const read = async path => JSON.parse((await call('/admin/access' + path, { cookie })).raw);
+    const model = await read('/model');
+    expect(model).toMatchObject({
+      mode: 'warn', live: 'on', liveState: 'judged', policyRevision: 1, policySaved: false, invalid: 0, invalidContracts: [], reasons: {},
+      counts: { people: 1, screens: 1, services: 7, roles: 3 }, unchecked: { routes: expect.any(Number), withoutRule: expect.any(Number) },
+    });
+    expect(model.counts.views).toBeGreaterThan(100);
+    expect(model.counts.apis).toBeGreaterThan(1000);
+    expect(await read('/principals/screen/den')).toMatchObject({ kind: 'screen', paired: true, areas: [{ id: 'home', act: false }] });
+    const weather = (await read('/operations?query=' + encodeURIComponent('GET /api/v1/home/weather'))).items[0];
+    const { callers } = await read('/operations/' + encodeURIComponent(weather.id));
+    expect(callers.screens).toEqual([{ id: 'den', via: { area: 'home', kind: 'view' } }]);
+    expect(callers.people).toEqual([{ id: 'admin', via: { kind: 'role', id: expect.stringMatching(/^(owner|admin)$/) } }]);
+    const claim = (await read('/operations?query=' + encodeURIComponent('POST /api/v1/content-filter/jobs/claim'))).items[0];
+    expect((await read('/operations/' + encodeURIComponent(claim.id))).callers.services)
+      .toEqual([{ id: 'content-filter-worker', via: { entry: 'POST /content-filter/jobs/claim' } }]);
+    // Reading it saves no policy and no member list.
+    expect(files(data).filter(path => /access|membership|iam/.test(path) && !/audit/.test(path) && !access.includes(path))).toEqual([]);
   }, undefined, { stdio: ['ignore', out, out] });
 
   const rows = log();

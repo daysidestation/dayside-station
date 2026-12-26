@@ -36,6 +36,7 @@ A child visiting another home keeps their home membership. The design lets the h
 - [Permission matrix](permission-matrix.md) explains inheritance, service selectors and device restrictions.
 - [Test-harness roles](test-harness.md) cover personas, time travel and planted states in installations made of invented data.
 - [Household administration](administration.md) covers policy preview, activation and role assignment.
+- [The access model](access-model.md) covers the read-only routes that say who can use what, in every mode.
 - [Managing household access](household-guide.md) is the step-by-step guide for a household administrator.
 - [Content limits](content-limits.md) covers limits on which films, shows and photos a role's holders see.
 - [Sharing with people outside the household](../sharing/README.md) covers guests, relays and contributions.

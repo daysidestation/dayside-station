@@ -16,7 +16,8 @@ import { createPolicyAdministration } from '#composition/access/policyAdministra
 import { createWorkloads } from '#composition/access/workloads.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
-import { mountAccessMode, mountAdministration } from '../../../__capabilities/iam/server/public.mjs';
+import { mountAccessMode, mountAdministration, createAccessModel, createAccessModelRouter } from '../../../__capabilities/iam/server/public.mjs';
+import { accessModelAuthority } from '#composition/access/accessModelSources.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const path = '/api/v1/admin/access';
@@ -68,6 +69,19 @@ it('keeps household policy and installation credentials behind their separate ad
       });
       app.use(workloads, workloadManagementRouter(registry, { sharedScreen: sharedScreenPolicy,
         screensFor: () => [{ id: 'den', name: 'Den screen' }, { id: 'hall' }] }));
+      // The read-only model, over a small invented catalog and this household's own policy and members.
+      const thing = { id: 'thing.read', serviceId: 'thing', resourceType: 'router', scope: 'household', defaultRoles: [], sensitive: false, effects: ['read'] };
+      app.use(path, createAccessModelRouter({
+        authorize: accessModelAuthority({ scopedAuth: runtime, householdId: 'home', checkAuthority: async () => ({ allowed: false }) }),
+        model: async () => createAccessModel({
+          mode: 'enforce', live: 'on', liveState: 'enforced', policySaved: true, rosterSaved: true, policy: runtime.policies.read('home'), roster: runtime.memberships.read('home'),
+          manifests: [{ owner: '__app_modules/thing', permissions: [thing], operations: [
+            { operationId: 'thing.list', channel: 'http', operation: 'GET /api/v1/thing', variant: '', action: 'thing.read', access: 'protected' }] }],
+          screens: { paired: [{ id: 'den', label: 'Den screen', areas: [{ id: 'home', act: false }], opens: [{ operation: 'GET /api/v1/thing', area: 'home', kind: 'view' }] }] },
+          services: [{ id: 'agent', name: 'Agent', source: 'services.mjs', live: { sends: [], hears: [] },
+            calls: [{ entry: 'GET /thing', operation: 'GET /api/v1/thing', conditional: false }] }],
+        }),
+      }));
       app.use(path, mountAdministration(express.Router(), administration, { includeCatalog: false }));
       app.use(path, mountAccessMode(express.Router(), {
         read: () => ({ mode: 'off', live: 'on', enforce: { ready: false, missing: ['No release is pinned.'], procedure: 'runbook' } }),
@@ -81,7 +95,8 @@ it('keeps household policy and installation credentials behind their separate ad
   const manifests = loadContractManifests(['__capabilities/iam', '__backend']).map(manifest => ({ version: manifest.version, owner: manifest.owner,
     permissions: manifest.permissions.filter(row => actions.includes(row.id)),
     operations: manifest.operations.filter(row => actions.includes(row.action)) }));
-  expect(manifests.flatMap(row => row.operations)).toHaveLength(15);
+  // Fifteen policy, mode and credential operations, and the model's seven routes with their HEAD forms.
+  expect(manifests.flatMap(row => row.operations)).toHaveLength(29);
   const compiled = compileContracts({ catalog: runtime.catalog, manifests, rows: observed.rows });
   expect(compiled.issues).toEqual([]);
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
@@ -105,8 +120,26 @@ it('keeps household policy and installation credentials behind their separate ad
   await as('ada', 'get', path).expect(403);
   allow('admin.enter', 'grants.change', 'access.policy.read', 'access.policy.write');
   await as('pat', 'get', path).expect(403);
+  // The read-only model sits behind the same saved grant, and each answer fits its declaration.
+  const model = { '/model': '/model', '/operations': '/operations?query=thing', '/operations/{id}': '/operations/thing.list',
+    '/permissions/{id}': '/permissions/thing.read', '/roles/{id}': '/roles/admin', '/principals/{kind}/{id}': '/principals/person/ada',
+    '/search': '/search?query=thing' };
+  for (const [declared, route] of Object.entries(model)) {
+    await as(null, 'get', path + route).expect(401);
+    await as('pat', 'get', path + route).expect(403);
+    const response = await as('ada', 'get', path + route).expect(200);
+    expect(response.headers['cache-control']).toMatch(/no-store/);
+    valid('get', path + declared, response);
+    await as('ada', 'head', path + route).expect(200);
+  }
+  for (const route of ['/principals/screen/den', '/principals/service/agent']) valid('get', path + '/principals/{kind}/{id}', await as('ada', 'get', path + route).expect(200));
+  expect((await as('ada', 'get', path + '/permissions/access.policy.read').expect(404)).body).toEqual({ code: 'not_found' });
+  allow('admin.enter', 'grants.change', 'access.policy.write');
+  await as('ada', 'get', path + '/model').expect(403);
+  allow('admin.enter', 'grants.change', 'access.policy.read', 'access.policy.write');
   const revision = valid('get', path, await as('ada', 'get', path).expect(200)).revision;
   await as('ada', 'head', path).expect(200);
+
   const change = { revision, candidate: { householdId: 'home', kind: 'restore', sourceRevision: revision } };
   await as('pat', 'post', path + '/preview', change).expect(403);
   proofAt = Date.now() - 86400000;

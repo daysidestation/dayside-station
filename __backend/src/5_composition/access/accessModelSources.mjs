@@ -1,0 +1,202 @@
+import { createAccessModel, rolePermissions } from '../../../../__capabilities/iam/server/public.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { isAdminPath } from '#api/middleware/sensitiveBrowserAccess.mjs';
+import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
+import { pairableScreens, sharedScreenAreas, sharedScreenOpens } from '#apps/auth/sharedScreen.mjs';
+import { createJudgeRuntime } from './accessWarningMode.mjs';
+import { matchingAction } from './contractCatalog.mjs';
+import { expandContractManifest } from './contractManifest.mjs';
+import { installedContracts } from './foundation.mjs';
+
+/**
+ * What the access model is read from: the contracts, the household's policy and
+ * member list, the screens' pairings and the services' call lists.
+ *
+ * It reads the same rules warning mode judges by, in every mode: the saved
+ * policy and member list when there are any, otherwise the ones a migration
+ * would propose. It installs nothing and writes nothing.
+ * __docs/reference/iam/access-model.md
+ */
+const SERVICE_LIST_SOURCE = '__backend/src/3_applications/auth/backgroundService.mjs';
+
+/**
+ * Each owner's contract, read on its own. One that cannot be read, or that the
+ * schema refuses, is kept as `invalid` with whatever operations it lists, so a
+ * mistake in one file hides nothing else and stops nothing.
+ */
+export function readContractManifests(owners = [...new Set(installedContracts.owners)], load = loadContractManifests) {
+  return owners.map(owner => {
+    let manifest;
+    try { [manifest] = load([owner]); } catch (error) { return { owner, invalid: true, errors: [error.message] }; }
+    const { declaration, errors } = expandContractManifest(manifest);
+    if (declaration) return { owner, permissions: declaration.permissions, operations: declaration.operations };
+    return { owner, invalid: true, errors, operations: Array.isArray(manifest?.operations) ? manifest.operations : undefined };
+  });
+}
+
+/**
+ * What happens to a live connection as the server runs: `enforced` when the access
+ * rules decide it, `judged` when warnings only report on it, otherwise `open`.
+ * The switch itself is the mode's `live`.
+ */
+export const liveState = ({ record, liveEnforced = false }) => (
+  liveEnforced ? 'enforced' : record?.warn === true ? 'judged' : 'open');
+
+/** The routes warning mode marks `unchecked`, and those with no rule at all. */
+export function uncheckedRoutes(survey) {
+  if (!survey) return { routes: null, withoutRule: null, operations: [], reason: 'routes_not_surveyed' };
+  const operations = [];
+  let withoutRule = 0;
+  for (const [layer, rows] of survey.routes) {
+    for (const row of rows) {
+      const operation = row.mountedOperation ?? row.operation;
+      const rule = survey.rules.ruleFor(layer, operation.split(' ', 1)[0]);
+      if (!rule) withoutRule += row.surfaceId === 'unattributed-http' ? 1 : 0;
+      else if (rule.nativeContract || ['embedded', 'provider'].includes(rule.deviceBinding)) operations.push(operation);
+    }
+  }
+  const unique = [...new Set(operations)].sort();
+  return { routes: unique.length, withoutRule, operations: unique };
+}
+
+/**
+ * The Admin parent's own administrator check, asked again for each request.
+ * With scoped sign-in it is the `admin.enter` decision; without, the stored
+ * account's roles and live session, and always a signed-in person. Either way
+ * only for this installation's household.
+ */
+export function accessModelAuthority({ scopedAuth = null, checkAuthority, householdId }) {
+  const refuse = (status, code) => ({ allowed: false, status, code });
+  return async req => {
+    if (!scopedAuth?.routes.enabledFor(req)) {
+      // The house network alone may open the rest of Admin. It does not read who holds what.
+      if (!req.user) return refuse(401, 'login_required');
+      const verdict = await checkAuthority(req);
+      return verdict?.allowed === true && req.householdId !== householdId ? refuse(403, 'forbidden') : verdict;
+    }
+    const identity = req.authIdentity;
+    if (!identity?.session || identity.actor?.kind !== 'account') return refuse(401, 'unauthenticated');
+    if (identity.householdId !== req.householdId || req.householdId !== householdId) return refuse(403, 'forbidden');
+    const decision = await scopedAuth.accessService.authorize({ ...identity, surface: 'browser' }, 'admin.enter',
+      { type: 'app', id: 'admin', householdId });
+    return decision.effect === 'allow' ? { allowed: true } : refuse(403, 'forbidden');
+  };
+}
+
+export function createAccessModelSources({
+  configService, dataService, clock = Date.now, stations = null, readMode = () => ({ mode: 'off', live: 'on' }), liveEnforced = () => false,
+  appRoutes = {}, logger = null, keepMs = 5000,
+}) {
+  let advise = null;
+  let fixed = null;
+  let kept = null;
+  const complain = (event, error) => logger?.error?.(event, { error: error.message });
+
+  // The contracts and the routes do not change while the server runs. Without the
+  // route survey the result is not kept, so the next request tries again.
+  function fixedParts() {
+    if (fixed) return fixed;
+    const runtime = createJudgeRuntime({ configService, dataService, clock });
+    let survey = null;
+    try { survey = advise ? advise({ runtime, primary: runtime.primary, enforce: true }) : null; }
+    catch (error) { complain('access.model.survey_failed', error); }
+    const surveyed = survey !== null;
+    const manifests = readContractManifests();
+    const invalid = manifests.filter(row => row.invalid);
+    if (invalid.length) logger?.warn?.('access.model.contracts_invalid', { owners: invalid.map(row => row.owner) });
+    // As warning mode declares them: each permission, with the roles that hold it by default.
+    const declared = manifests.filter(row => !row.invalid).flatMap(row => row.permissions);
+    for (const permission of declared) {
+      try {
+        const action = runtime.catalog.action(permission.id) ? null : matchingAction(runtime.catalog, permission);
+        if (action) runtime.catalog.registerAction(action);
+      } catch { /* A permission the catalog refuses is shown as declared and held by nobody. */ }
+    }
+    runtime.catalog.permissions = () => declared;
+    const known = new Map(rolePermissions(runtime.catalog).map(row => [row.id, row]));
+    const described = manifests.map(row => row.invalid ? row : { ...row, permissions: row.permissions.map(permission => {
+      const action = runtime.catalog.action(permission.id);
+      const { callerKinds, surfaces, proof, relationship } = action ?? {};
+      return { ...permission, ...(action ? { callerKinds, surfaces, proof, relationship } : {}), authority: known.get(permission.id)?.authority ?? null };
+    }) });
+    const parts = { runtime, manifests: described, unchecked: uncheckedRoutes(survey) };
+    if (surveyed) fixed = parts;
+    return parts;
+  }
+
+  const services = Object.values(BACKGROUND_SERVICES).map(({ id, name, calls, live }) => ({
+    id, name, live, source: SERVICE_LIST_SOURCE,
+    calls: calls.map(call => ({ entry: `${call.method} ${call.path}`, operation: call.operation, conditional: Boolean(call.when) })),
+  }));
+
+  async function pairedScreens(householdId, reasons) {
+    if (!stations?.registry) {
+      reasons.screens = 'pairing_unavailable';
+      return null;
+    }
+    try {
+      const known = pairableScreens(configService.getHouseholdDevices(householdId));
+      const found = await stations.registry.stations({ householdId, ids: known.map(row => row.id) });
+      return { paired: found.map((row, index) => {
+        const grants = row.credentialId ? row.grants ?? [] : null;
+        return { id: row.id, label: known[index].name, paired: grants !== null,
+          areas: grants ? sharedScreenAreas(grants) : [], opens: grants ? sharedScreenOpens(grants) : [] };
+      }) };
+    } catch (error) {
+      complain('access.model.pairings_unreadable', error);
+      reasons.screens = 'pairing_records_unreadable';
+      return null;
+    }
+  }
+
+  function rollout() {
+    try {
+      const { found, value } = dataService.system.readStrictEntry('auth/iam-rollout');
+      return found ? value : null;
+    } catch { return null; }
+  }
+
+  async function read() {
+    const { runtime, manifests, unchecked } = fixedParts();
+    const { primary } = runtime;
+    const reasons = {};
+    const attempt = (name, reason, work) => {
+      try { return work(); } catch (error) {
+        complain('access.model.' + name + '_unreadable', error);
+        reasons[reason] = name + '_unreadable';
+        return null;
+      }
+    };
+    const policy = attempt('policy', 'roles', () => runtime.policies.read(primary));
+    const roster = attempt('member_list', 'people', () => runtime.directory.snapshot(primary));
+    const installationPolicy = attempt('installation_policy', 'installation', () => runtime.policies.read(null));
+    return {
+      manifests, policy, roster, services, unchecked, reasons,
+      screens: await pairedScreens(primary, reasons),
+      policySaved: Boolean(policy) && attempt('policy', 'roles', () => runtime.policySaved(primary)) === true,
+      rosterSaved: Boolean(roster) && attempt('member_list', 'people', () => runtime.memberships.read(primary) !== null) === true,
+      installation: installationPolicy && { policy: installationPolicy,
+        rolesOf: member => member.accountId ? runtime.accessService.installationAuthority.rolesFor(member.accountId) : [] },
+      // The administration area has a door of its own, in front of each permission.
+      alsoNeeds: row => row.channel === 'http' && isAdminPath(row.operation.split(' ')[1]?.replace(/^\/api\/v1(?=\/|$)/, '') ?? '', appRoutes)
+        ? ['admin.enter'] : [],
+      // The mode and the live switch exactly as the mode route reports them.
+      ...(({ mode, live }) => ({ mode, live }))(readMode()),
+      liveState: liveState({ record: rollout(), liveEnforced: liveEnforced() === true }),
+    };
+  }
+
+  return {
+    /** The route survey, once the server has assembled its routes. */
+    setAdvise(survey) { advise = survey; },
+    /** The household this installation's model describes. */
+    householdId: () => configService.getDefaultHouseholdId(),
+    /** The model as it stands. Kept for a few seconds: one page asks several questions. */
+    async model() {
+      if (kept && clock() - kept.at < keepMs) return kept.model;
+      const model = createAccessModel(await read());
+      kept = { at: clock(), model };
+      return model;
+    },
+  };
+}

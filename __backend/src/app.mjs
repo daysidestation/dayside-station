@@ -287,6 +287,8 @@ import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.m
 import { createScopedSocketAccess } from '#composition/access/scopedSocketAccess.mjs';
 import { createLiveSwitch } from '#composition/access/liveSwitch.mjs';
 import { createAccessModeRuntime } from '#composition/access/accessModeRuntime.mjs';
+import { accessModelAuthority, createAccessModelSources } from '#composition/access/accessModelSources.mjs';
+import { createAccessModelRouter } from '../../__capabilities/iam/server/public.mjs';
 import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
 import { YamlListDatastore } from "../../__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs";
 import { ListConfigCodec } from "../../__capabilities/content-catalog/server/adapters/providers/list/ListConfigCodec.mjs";
@@ -630,7 +632,7 @@ const __dirname = path.dirname(new URL(import.meta.url).pathname);
  * @param {boolean} [options.enableMqtt=true] - Whether to enable MQTT (false for toggle mode - legacy handles it)
  * @returns {Promise<express.Application>} Configured Express app
  */
-export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory, contractRegistry, registerRuntimeStart, registerWarningMode, clock: installationClock = systemClock, harness = null, demo = null }) {
+export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerHttpPolicy, registerOperatorAuthority, registerRuntimeSurfaceInventory, contractRegistry, registerRuntimeStart, registerWarningMode, registerAccessModel, clock: installationClock = systemClock, harness = null, demo = null }) {
   const assetProbe = new FilesystemAssetProbe();
   const isDocker = assetProbe.exists('/.dockerenv');
   // Transitional legacy consumers still expect this narrow persistence object.
@@ -6031,6 +6033,23 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: adminApiLogger
   });
 
+  // The access model, read-only: mounted in every mode, with or without scoped sign-in
+  // or installed contracts. It asks the Admin parent's administrator check again itself.
+  const accessModeRuntime = createAccessModeRuntime({
+    dataService, ids: configService.getAllHouseholdIds(), iam: authConfig.iam, rollout,
+    logger: rootLogger.child({ module: 'access-mode' }),
+  });
+  const accessModelSources = createAccessModelSources({
+    configService, dataService, clock: installationClock.epoch, appRoutes: authConfig?.app_routes,
+    readMode: accessModeRuntime.read, liveEnforced,
+    stations: (pairAhead ?? workloads) && { registry: pairAhead?.registry ?? workloads },
+    logger: rootLogger.child({ module: 'access-model' }),
+  });
+  registerAccessModel?.(accessModelSources);
+  v1Routers.admin.use('/access', createAccessModelRouter({
+    model: accessModelSources.model, logger: rootLogger.child({ module: 'access-model' }),
+    authorize: accessModelAuthority({ scopedAuth: scopedAuthRuntime, checkAuthority, householdId: configService.getDefaultHouseholdId() }),
+  }));
   if (workloads || pairAhead) {
     v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads ?? pairAhead.registry, { sharedScreen: sharedScreenPolicy,
       ...(pairAhead && { ahead: true, identify: pairAhead.identify }),
@@ -6044,10 +6063,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     if (includeCatalog) mountInspectableRouter(v1Routers.admin, '/api-explorer', createApiExplorerRouter(administration.explorer));
   }
   // The access mode (off | warn | enforce), behind Admin's own guard in every mode.
-  mountAccessMode(v1Routers.admin, createAccessModeRuntime({
-    dataService, ids: configService.getAllHouseholdIds(), iam: authConfig.iam, rollout,
-    logger: rootLogger.child({ module: 'access-mode' }),
-  }), {
+  mountAccessMode(v1Routers.admin, accessModeRuntime, {
     admitted: req => !scopedAuthRuntime || req.authIdentity?.householdId === req.householdId,
     // Without the live policy or scoped sign-in, Admin trusts the house network: read only.
     mayChange: req => (scopedAuthRuntime ? req.authIdentity?.householdId === req.householdId : liveActionAllowed(req, 'admin.enter')),

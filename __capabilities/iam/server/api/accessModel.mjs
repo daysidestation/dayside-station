@@ -1,0 +1,37 @@
+import { Router } from 'express';
+
+/**
+ * The access model, read-only, for an administrator: in every mode, with or
+ * without scoped sign-in and whether or not the contracts are installed.
+ *
+ * `authorize(req)` is the Admin parent's own administrator check, asked again
+ * for each request: `{ allowed }`, or `{ allowed: false, status, code }`.
+ * `model()` gives the current model. __docs/reference/iam/access-model.md
+ */
+export function createAccessModelRouter({ model, authorize, logger = null }) {
+  if (typeof model !== 'function' || typeof authorize !== 'function') throw new TypeError('The access model needs a model and an administrator check');
+  const router = Router();
+  const word = value => typeof value === 'string' ? value.slice(0, 200) : '';
+  const answer = find => async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      const { allowed, status = 403, code = 'forbidden' } = await authorize(req) ?? {};
+      if (allowed !== true) return res.status(status).json({ code });
+      const found = find(await model(), req);
+      return found === null || found === undefined ? res.status(404).json({ code: 'not_found' }) : res.json(found);
+    } catch (error) {
+      logger?.error?.('access.model.unavailable', { error: error.message });
+      return res.status(503).json({ code: 'access_model_unavailable' });
+    }
+  };
+  router.get('/model', answer(view => view.summary()));
+  router.get('/operations', answer((view, { query }) => view.operations({
+    query: word(query.query), channel: word(query.channel) || null, limit: query.limit, offset: query.offset,
+  })));
+  router.get('/operations/:id', answer((view, { params }) => view.operation(params.id)));
+  router.get('/permissions/:id', answer((view, { params }) => view.permission(params.id)));
+  router.get('/roles/:id', answer((view, { params }) => view.role(params.id)));
+  router.get('/principals/:kind/:id', answer((view, { params }) => view.principal(params.kind, params.id)));
+  router.get('/search', answer((view, { query }) => ({ results: view.search(word(query.query), { kind: word(query.kind) || null }) })));
+  return router;
+}

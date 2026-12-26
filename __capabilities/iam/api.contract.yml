@@ -424,6 +424,299 @@ operations:
     action: explorer.view
     operationId: explorer.page
     access: protected
+  - surfaceId: http.access
+    channel: http
+    operation: GET /api/v1/admin/access/model
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.model
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read the access model summary
+      description: "The mode, the live state, the policy revision, counts of people, screens, services, roles, permissions, APIs and views, and what is unchecked or invalid. A count that cannot be computed is null, with its reason beside it. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      responses:
+        '200':
+          description: Read the access model summary
+          content:
+            application/json:
+              schema: {type: object, required: [mode, live, liveState, policyRevision, policySaved, counts, reasons, unchecked, invalid], properties: {mode: {type: string, enum: [off, warn, enforce]}, live: {type: string, enum: ['on', 'off']}, liveState: {type: string, enum: [enforced, judged, open]}, policyRevision: {type: [integer, 'null']}, policySaved: {type: boolean}, rosterSaved: {type: boolean}, counts: {type: object}, reasons: {type: object}, unchecked: {type: object}, invalid: {type: integer}, invalidContracts: {type: array, items: {type: object}}, index: {type: object}}}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/model
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.model.head
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read the access model summary
+      description: "The mode, the live state, the policy revision, counts of people, screens, services, roles, permissions, APIs and views, and what is unchecked or invalid. A count that cannot be computed is null, with its reason beside it. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      responses:
+        '200':
+          description: Read the access model summary
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: GET /api/v1/admin/access/operations
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.operations
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: List operations and views
+      description: "Operations and UI views with the permission each needs. `query` filters by words, `channel` by channel; `limit` and `offset` page the list. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: query, in: query, required: false, schema: {type: string}}, {name: channel, in: query, required: false, schema: {type: string}}, {name: limit, in: query, required: false, schema: {type: string}}, {name: offset, in: query, required: false, schema: {type: string}}]
+      responses:
+        '200':
+          description: List operations and views
+          content:
+            application/json:
+              schema: {type: object, required: [total, items], properties: {total: {type: integer}, items: {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}}}}}}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/operations
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.operations.head
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: List operations and views
+      description: "Operations and UI views with the permission each needs. `query` filters by words, `channel` by channel; `limit` and `offset` page the list. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: query, in: query, required: false, schema: {type: string}}, {name: channel, in: query, required: false, schema: {type: string}}, {name: limit, in: query, required: false, schema: {type: string}}, {name: offset, in: query, required: false, schema: {type: string}}]
+      responses:
+        '200':
+          description: List operations and views
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: GET /api/v1/admin/access/operations/:id
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.operation
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read one operation and who can call it
+      description: "One operation or view, its permission, and the people, screens and services that can call it, each with its own reason. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200':
+          description: Read one operation and who can call it
+          content:
+            application/json:
+              schema: {allOf: [{type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}}}, {type: object, required: [callers], properties: {permission: {type: [object, 'null']}, alsoNeeds: {type: array, items: {type: string}}, callers: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}}}]}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '404': {description: Nothing has this id}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/operations/:id
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.operation.head
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read one operation and who can call it
+      description: "One operation or view, its permission, and the people, screens and services that can call it, each with its own reason. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200':
+          description: Read one operation and who can call it
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '404': {description: Nothing has this id}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: GET /api/v1/admin/access/permissions/:id
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.permission
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read one permission and who holds it
+      description: "One permission, the operations that need it, the roles that grant it, and who holds it. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200':
+          description: Read one permission and who holds it
+          content:
+            application/json:
+              schema: {type: object, required: [id, serviceId, effects, scope, sensitive, defaultRoles, operations, roles, holders], properties: {id: {type: string}, serviceId: {type: string}, effects: {type: array, items: {type: string}}, scope: {type: string}, sensitive: {type: boolean}, defaultRoles: {type: array, items: {type: string}}, operations: {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}}}}, roles: {type: array, items: {type: object}}, holders: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}}}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '404': {description: Nothing has this id}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/permissions/:id
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.permission.head
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read one permission and who holds it
+      description: "One permission, the operations that need it, the roles that grant it, and who holds it. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200':
+          description: Read one permission and who holds it
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '404': {description: Nothing has this id}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: GET /api/v1/admin/access/roles/:id
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.role
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read one role
+      description: "One role, the permissions it names, inherits and selects, and the people who hold it. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200':
+          description: Read one role
+          content:
+            application/json:
+              schema: {type: object, required: [id, builtIn, direct, inherited, selected, holders], properties: {id: {type: string}, name: {type: string}, builtIn: {type: boolean}, parents: {type: array, items: {type: string}}, direct: {type: array, items: {type: string}}, inherited: {type: array, items: {type: object}}, selected: {type: array, items: {type: string}}, denied: {type: array, items: {type: string}}, holders: {type: array, items: {type: object}}}}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '404': {description: Nothing has this id}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/roles/:id
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.role.head
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read one role
+      description: "One role, the permissions it names, inherits and selects, and the people who hold it. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200':
+          description: Read one role
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '404': {description: Nothing has this id}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: GET /api/v1/admin/access/principals/:kind/:id
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.principal
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read one person, screen or service
+      description: "How one person, shared screen or background service gets access, and what it can do, by service. `kind` is person, screen or service. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: kind, in: path, required: true, schema: {type: string}}, {name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200':
+          description: Read one person, screen or service
+          content:
+            application/json:
+              schema: {type: object, required: [kind, id, services], properties: {kind: {type: string, enum: [person, screen, service]}, id: {type: string}, services: {type: array, items: {type: object}}}}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '404': {description: Nothing has this id}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/principals/:kind/:id
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.principal.head
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read one person, screen or service
+      description: "How one person, shared screen or background service gets access, and what it can do, by service. `kind` is person, screen or service. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: kind, in: path, required: true, schema: {type: string}}, {name: id, in: path, required: true, schema: {type: string}}]
+      responses:
+        '200':
+          description: Read one person, screen or service
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '404': {description: Nothing has this id}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: GET /api/v1/admin/access/search
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.search
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Search the access model
+      description: "People, screens, services, roles, permissions, operations and views that match the words in `query`, at most fifty. `kind` keeps one kind. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: query, in: query, required: false, schema: {type: string}}, {name: kind, in: query, required: false, schema: {type: string}}]
+      responses:
+        '200':
+          description: Search the access model
+          content:
+            application/json:
+              schema: {type: object, required: [results], properties: {results: {type: array, items: {type: object, required: [kind, id, label], properties: {kind: {type: string}, id: {type: string}, label: {type: string}}}}}}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/search
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.search.head
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Search the access model
+      description: "People, screens, services, roles, permissions, operations and views that match the words in `query`, at most fifty. `kind` keeps one kind. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: query, in: query, required: false, schema: {type: string}}, {name: kind, in: query, required: false, schema: {type: string}}]
+      responses:
+        '200':
+          description: Search the access model
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The access model could not be read}
 components:
   schemas:
     IamPermission:

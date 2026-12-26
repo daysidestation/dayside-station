@@ -18,7 +18,8 @@ import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.m
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
-import { mountAdministration } from '../../../__capabilities/iam/server/public.mjs';
+import { mountAdministration, createAccessModel, createAccessModelRouter } from '../../../__capabilities/iam/server/public.mjs';
+import { accessModelAuthority } from '#composition/access/accessModelSources.mjs';
 
 const path = '/api/v1/admin/access';
 const logger = { info() {}, warn() {}, error() {}, debug() {}, child() { return this; } };
@@ -92,6 +93,10 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
         const admin = createAdminRouter({ logger, listManagementService: {}, yamlConfigFileService: {}, appsConfigService: {},
           schedulerAdminService: {}, integrationsQueryService: {}, householdAdminService: {}, adminImageService: {},
           adminArtService: { listWorks() {}, patchWork() {} } });
+        admin.use('/access', createAccessModelRouter({
+          model: async () => createAccessModel({ mode: enforce ? 'enforce' : 'off' }),
+          authorize: accessModelAuthority({ scopedAuth: runtime, householdId: 'home', checkAuthority: async () => ({ allowed: false }) }),
+        }));
         mountAdministration(admin, api, { path: '/access' });
         mountInspectableRouter(admin, '/api-explorer', createApiExplorerRouter(api.explorer));
         router.use(express.json(), (req, res, next) => {
@@ -134,6 +139,24 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
       runtime.policies.activate(id, policy.revision, { ...policy, roles: [{ id: 'teacher', name: 'Teacher', direct: ['nfc.tags.map'], parents: [] }, { id: 'reader', name: 'Reader', direct: ['explorer.view'], parents: [] }], grants: [...policy.grants, ...extra] });
     }
     const app = express().use(capture.result);
+    // The read-only access model: its declarations compile against the mounted routes, an
+    // administrator reads it in both modes, and a member is refused in both.
+    const [declared] = loadContractManifests(iamContracts.owners);
+    const modelOperations = declared.operations.filter(row => row.operationId.startsWith('iam.model.'));
+    expect(modelOperations.map(row => row.operation).sort()).toEqual(['model', 'operations', 'operations/:id', 'permissions/:id',
+      'principals/:kind/:id', 'roles/:id', 'search'].flatMap(route => ['GET', 'HEAD'].map(method => `${method} ${path}/${route}`)).sort());
+    expect(observed.filter(row => row.observed && modelOperations.some(entry => entry.operation === row.operation))).toHaveLength(modelOperations.length);
+    const summary = await request(app).get(path + '/model').expect(200);
+    expect(summary.headers['cache-control']).toMatch(/no-store/);
+    expect(summary.body).toMatchObject({ mode: enforce ? 'enforce' : 'off', counts: { people: null, permissions: 0 } });
+    await request(app).get(path + '/operations/none').expect(404);
+    const administrator = identity;
+    const other = runtime.directory.member('home', 'home-bob');
+    identity = { ...administrator, membership: other, actor: { kind: 'account', id: other.accountId } };
+    for (const route of ['/model', '/operations', '/operations/none', '/permissions/none', '/roles/admin', '/principals/person/home-bob', '/search?query=a']) {
+      expect([route, (await request(app).get(path + route)).status]).toEqual([route, 403]);
+    }
+    identity = administrator;
     const explorerPath = '/api/v1/admin/api-explorer';
     const explorer = await request(app).get(explorerPath + '/catalog').expect(200);
     expect(explorer.headers['cache-control']).toBe('no-store');
@@ -260,5 +283,11 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     expect(runtime.policies.read(householdId).revision).toBe(page.body.revision);
     await request(app).post(`${path}/activate`).send({ revision: page.body.revision, digest: preview.body.digest }).expect(200);
     expect(runtime.policies.read(householdId).revision).toBe(page.body.revision + 1);
+    // Last, because compiling changes the catalog: under enforcement the model's declarations
+    // match the routes as they are registered, with nothing left to review.
+    if (enforce) {
+      expect(compileContracts({ catalog: runtime.catalog, rows: observed, resolvers: iamContracts.resolvers, manifests: [{ ...declared,
+        permissions: declared.permissions.filter(row => row.id === 'access.policy.read'), operations: modelOperations }] }).issues).toEqual([]);
+    }
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

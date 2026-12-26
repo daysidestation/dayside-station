@@ -74,6 +74,8 @@ export function createJudgeRuntime({ configService, dataService, clock }) {
   const session = Object.freeze({ id: 'warning-mode', authMethod: 'passkey', credentialRevision: null });
   return {
     ...foundation, directory, policies, accessService, primary,
+    /** Whether the household has saved a policy of its own, or is judged by the proposed one. */
+    policySaved: householdId => foundation.policies.readForDecision(householdId).revision > 0,
     /**
      * Adds every declared permission, with the roles that hold it by default. A
      * full contract install is not possible here: it asks each route to prove that
