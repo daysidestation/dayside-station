@@ -101,17 +101,18 @@ it('keeps household policy and installation credentials behind their separate ad
     'iam.membership.activate', 'iam.membership.check', 'iam.membership.preview', 'iam.membership.read',
   ]);
   for (const manifest of manifests) manifest.operations = manifest.operations.filter(row => !unscoped.includes(row));
-  // Fifteen policy, mode and credential operations, and the model's ten routes with their HEAD forms.
-  expect(manifests.flatMap(row => row.operations)).toHaveLength(35);
+  // Fifteen policy, mode and credential operations, and the model's eleven routes with their HEAD forms.
+  expect(manifests.flatMap(row => row.operations)).toHaveLength(37);
   const compiled = compileContracts({ catalog: runtime.catalog, manifests, rows: observed.rows });
   expect(compiled.issues).toEqual([]);
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
   expect(compiled.permissions.map(row => [row.id, row.defaultRoles]).sort()).toEqual(actions.map(id => [id, []]).sort());
   const grant = (action, grantee, scope = 'household') => ({ id: action, action, scope, effect: 'allow', grantee });
-  const household = { ...grant('x', { kind: 'role', id: 'admin' }) };
-  const allow = (...names) => runtime.policies.activate('home', runtime.policies.read('home').revision,
-    { grants: names.map(action => ({ ...household, id: action, action })) });
-  allow('admin.enter', 'grants.change');
+  // An administrator holds the household's permissions by membership. A denial by name takes one away.
+  const withhold = (...names) => runtime.policies.activate('home', runtime.policies.read('home').revision,
+    { grants: [...['admin.enter', 'grants.change'].map(action => grant(action, { kind: 'role', id: 'admin' })),
+      ...names.map(action => ({ ...grant(action, { kind: 'person', id: 'ada' }), id: 'withheld.' + action, effect: 'deny' }))] });
+  withhold('access.policy.read');
 
   const app = request(capture.result);
   const as = (who, method, route, body) => { actor = who; const call = app[method](route); return body ? call.send(body) : call; };
@@ -121,15 +122,15 @@ it('keeps household policy and installation credentials behind their separate ad
     return response.body;
   };
 
-  // Household policy: administrators holding the saved grant, never an ordinary member.
+  // Household policy: an administrator who is not denied it, never an ordinary member.
   await as(null, 'get', path).expect(401);
   await as('ada', 'get', path).expect(403);
-  allow('admin.enter', 'grants.change', 'access.policy.read', 'access.policy.write');
+  withhold();
   await as('pat', 'get', path).expect(403);
-  // The read-only model sits behind the same saved grant, and each answer fits its declaration.
+  // The read-only model sits behind the same permission, and each answer fits its declaration.
   const model = { '/model': '/model', '/operations': '/operations?query=thing', '/operations/{id}': '/operations/thing.list',
     '/permissions/{id}': '/permissions/thing.read', '/roles/{id}': '/roles/admin', '/principals/{kind}/{id}': '/principals/person/ada',
-    '/search': '/search?query=thing', '/refusals': '/refusals?since=1d' };
+    '/search': '/search?query=thing', '/refusals': '/refusals?since=1d', '/system': '/system' };
   for (const [declared, route] of Object.entries(model)) {
     await as(null, 'get', path + route).expect(401);
     await as('pat', 'get', path + route).expect(403);
@@ -140,9 +141,9 @@ it('keeps household policy and installation credentials behind their separate ad
   }
   for (const route of ['/principals/screen/den', '/principals/service/agent']) valid('get', path + '/principals/{kind}/{id}', await as('ada', 'get', path + route).expect(200));
   expect((await as('ada', 'get', path + '/permissions/access.policy.read').expect(404)).body).toEqual({ code: 'not_found' });
-  allow('admin.enter', 'grants.change', 'access.policy.write');
+  withhold('access.policy.read');
   await as('ada', 'get', path + '/model').expect(403);
-  allow('admin.enter', 'grants.change', 'access.policy.read', 'access.policy.write');
+  withhold();
   const revision = valid('get', path, await as('ada', 'get', path).expect(200)).revision;
   await as('ada', 'head', path).expect(200);
 

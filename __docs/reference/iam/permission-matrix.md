@@ -2,11 +2,76 @@
 
 [Identity and access management](README.md) · [Deployment settings](api-contracts.md) · [Household policy](administration.md)
 
-A service administrator selects a **row** of eligible actions, such as `nfc.*`. A synthetic observer selects the **read column** across services, written `*.read`. These labels describe selections. The runtime evaluates structured metadata and the verified target. Household roles cannot use the synthetic observer selector.
+A role holds **patterns**. A pattern is `*`, a prefix followed by `.*`, or one permission's id. It covers every permission beneath it: the ones that exist now and the ones declared later, sensitive ones included. A new operation's permission falls under a prefix some role already holds, and nobody has to add it.
+
+| A role holds | It covers |
+| --- | --- |
+| `*` | Everything a role can hold |
+| `school.*` | Every permission the service `school` declares |
+| `school.reports.*` | Every permission under that prefix |
+| `school.* (read)` | Those of them whose every effect is a read |
+| `school.read` | That one permission |
+
+## What a pattern is matched against
+
+A pattern is matched against a permission's **path**, segment by segment, never against a route or an HTTP verb. The path is the permission's id when the id starts with the service that declares it. About a third of the declared ids do not (`admin.<service>.…`, `installation.<service>.…`, `cli.…`, `operator.…`). Those keep their ids, which are stored in policies, contracts and tests, and their path leads with the service instead:
+
+| Id | Declared by | Path |
+| --- | --- | --- |
+| `school.read` | `school` | `school.read` |
+| `admin.shutdown.read` | `shutdown` | `shutdown.admin.read` |
+| `installation.shutdown.read` | `shutdown` | `shutdown.installation.read` |
+| `cli.finance.accounts` | `finance` | `finance.cli.accounts` |
+| `admin.enter` | `iam` | `iam.admin.enter` |
+
+So `shutdown.*` is everything `shutdown` declares and nothing else, and no blanket reaches a permission of another service. `admin.*` is not a pattern: no service is called `admin`. A blanket's first segment must be a declared service. A single permission is named by its id. `GET /api/v1/admin/access/catalog` and `permissions/:id` give each permission's `path`, and a page that shows a tree shows the path. [permissionPatterns.mjs](../../../__capabilities/iam/server/domain/permissionPatterns.mjs) holds the grammar and the path; a [test](../../../tests/isolated/api/access/permissionPatterns.test.mjs) checks that every declared permission has a path of its own under its service.
+
+## What a pattern covers, and what it never reaches
+
+On a role a household makes, a pattern covers the permissions beneath it that a role can hold: household permissions with ordinary effects (read, write, execute) that a person can call. It is read against the declared permissions on every decision, so nothing is stored but the pattern.
+
+| Never covered by any pattern | Why |
+| --- | --- |
+| Test-harness powers | They exist only in a [test installation](test-harness.md). A household role cannot carry a harness name, and `*` does not expand to a `harness.` action. |
+| Another household's data | A policy gives nothing to a caller of another household, and a resource of another household is refused before any grant is read. |
+| Owner-only actions | Changing who is owner or administrator. Only the owner holds them, by membership. |
+| Administrator-only permissions | Those declared with an authority, and every `admin.` id. They need an adult administrator by membership, whatever a role says. |
+| Installation settings and a person's own records | `system` and `person` permissions have their own rules. |
+| What only a device or a service calls | A device or a service is given a permission by name, with its target. A pattern is for people. |
+| Acting as another person | `explorer.assume` stays a grant made by name. |
+
+`roles/:id` counts, in `covers.withheld`, the permissions that sit under a role's blankets by name and are kept back by one of these. Where a service declares most of its permissions as administrator-only, as `fitness` does, its blanket gives a role only the few that are not.
+
+A person's explicit deny beats a pattern. Roles stack: a role with parent roles holds its parents' patterns too, and the role's page names the parent each comes from.
+
+## Built-in roles
+
+Nothing is stored for them. They are computed from verified membership:
+
+| Role | Holds |
+| --- | --- |
+| Owner | `*`: every household permission a person can call |
+| Administrator | `*` without the owner-only actions |
+| Member | The defaults the contracts declare for a member |
+
+A household permission declared later is the owner's and the administrator's at once, without a new policy revision. An administrator needs no grant for one, and loses one only by an explicit denial. The rule reads the permissions the contracts declare: an action the server defines for itself and no contract declares is given by the saved policy's grants, as before. The grants a starter policy lists for them are still read and add nothing. `*` belongs to membership: a custom role that names `admin` or `owner` as a parent, or a built-in role given by an assignment, gets that role's reviewed ordinary defaults and no more.
+
+## Who may give a pattern
+
+Only an administrator changes a role, and nobody gives more than they hold:
+
+- `*` is the owner's alone to give, because it also covers what is declared later: putting it on a role, giving it to a role as a parent, and giving a role that holds it to a person or a group.
+- Any other pattern is checked permission by permission: the one giving it must hold everything it covers today.
+- Nobody adds a pattern to a role they hold themselves, directly, through a parent role or through a group.
+- A role cannot be its own ancestor.
+
+## Whole-service selections saved earlier
+
+A role saved before patterns may hold `selectors: [{ serviceId, effects, includeFuture }]`. One with `includeFuture: true` is read as the pattern `<serviceId>.* (ordinary only)`, with its effects: it covers the service's reviewed ordinary administrator defaults, exactly as it did, and does not gain the sensitive permissions a new pattern covers. One with `includeFuture: false` gave nothing of its own. A role is written with `patterns` from its next save on, `{ pattern, effects?, ordinary? }` where it is narrowed, and `selectors` is stored no more. To widen an ordinary-only pattern, replace it with the plain one; the review says what that adds.
 
 ## Installed declarations
 
-The [IAM](../../../__capabilities/iam/api.contract.yml) and [NFC](../../../__capabilities/device-dispatch/api.contract.yml) manifests declare these permissions. Availability depends on [startup selection](api-contracts.md#deployment-settings). A default role supplies only the grant portion of a decision. Other services declare their permissions in their own `api.contract.yml`; `/admin/household/access` lists them all with their default roles. Ordinary household actions default to admin and owner.
+The [IAM](../../../__capabilities/iam/api.contract.yml) and [NFC](../../../__capabilities/device-dispatch/api.contract.yml) manifests declare these permissions. Availability depends on [startup selection](api-contracts.md#deployment-settings). A default role supplies only the grant portion of a decision. Other services declare their permissions in their own `api.contract.yml`; `/admin/household/access` lists them all with their default roles. A default role matters for a member, and for a selection saved earlier; the owner and an administrator hold a household permission with or without one.
 
 | Service | Action | Effects | Default roles | Additional boundary |
 | --- | --- | --- | --- | --- |
@@ -29,37 +94,29 @@ The NFC management expansion adds the read, map and remove variants of `POST /ap
 
 `nfc.tags.read` retains its previous device scope and defaults and adds the `read` variant of `POST /api/v1/device/:deviceId/nfc/admin`. It can list or inspect tags without recording a scan, submitting a tap or altering an assignment. The enrolled phone must have NFC admin eligibility and both its credential and its current owner must authorize the read. Unlock or signing proof continues to apply to mutations according to the phone configuration. Existing conditional uses of `nfc.tags.read` for map, remove and tap disclosure remain in effect.
 
-The household permissions are authority-restricted and excluded from custom direct actions, service/effect selectors and inherited built-in defaults. Existing delegable phone read selections can use the new read variant with the same device and owner requirements. The three additional household permissions and the extra phone read operation have been reviewed without changing activation settings.
+The household permissions are authority-restricted and excluded from custom direct actions, patterns and inherited built-in defaults. Existing delegable phone read selections can use the new read variant with the same device and owner requirements. The three additional household permissions and the extra phone read operation have been reviewed without changing activation settings.
 
 ## Checks that ask a role directly
 
 Some operations must stay restricted while enforcement is off. They ask `rolesAllow(roles, permission)`, and one table in [rolePermissions.mjs](../../../shared/contracts/rolePermissions.mjs) says which roles hold each permission. Code never names a role itself: `parent` and `guardian` are role ids some households store, and a dorm or a barracks would use others. Write "admin" in text people read. Keep the ids that are already stored; renaming one needs a migration.
 
-## Household inheritance
+## How a role is stored
 
-| Selection | Stored representation | What happens when an owner adds an action |
+| Selection | Stored representation | What happens when a permission is declared later |
 | --- | --- | --- |
-| Built-in owner, admin or member | Verified household membership | Gains reviewed defaults for that role |
-| Fixed custom role, such as teacher | Explicit action IDs in `direct` | Keeps its fixed list |
-| Inherited role | Role IDs in `parents` | Follows eligible changes in its ancestors |
-| Scoped service administrator, such as `nfc.*` | Service selector with all ordinary effects | Gains eligible administrator defaults for that service when future inclusion is enabled |
-| Scoped reader, such as `nfc.read` | Service selector with only the read effect | Gains only eligible pure reads for that service when future inclusion is enabled |
+| Built-in owner, admin or member | Verified household membership | Owner and administrator hold it at once; a member only when it is declared as a member default |
+| A pattern, such as `nfc.*` | Its text in `patterns` | Covered when it falls under the prefix |
+| A narrowed pattern, such as `nfc.* (read)` | `{ pattern, effects }` in `patterns` | Covered when it falls under the prefix and every effect is listed |
+| One permission | Its id in `direct` or `patterns` | Nothing |
+| Inherited role | Role IDs in `parents` | Follows its ancestors' patterns |
 | Device or service credential | Fixed grants and assigned targets | Requires independently authorized credential scope |
 
-For example, a custom role can include this entry in its `selectors` array.
+Bind the role to a subject and optional resource on the assignment. A role assigned for one phone cannot extend that assignment to another phone.
 
-```yaml
-serviceId: nfc
-effects: [read]
-includeFuture: true
-```
-
-For all eligible NFC effects, use `effects: "*"`. For a frozen selection, store the reviewed IDs in `direct` and leave future inclusion off. Bind the role to a subject and optional resource on the assignment. A role assigned for one phone cannot extend that assignment to another phone.
-
-The [role evaluator](../../../__capabilities/iam/server/domain/roleGrants.mjs) checks each selector independently. Combining NFC read on phone A with NFC administration on phone B never grants write on A. An action must match every declared effect. Automatic service expansion requires ordinary, delegable, non-sensitive household actions with the admin default. Authority-restricted actions such as `admin.enter` cannot be acquired through a custom service wildcard.
+The [role evaluator](../../../__capabilities/iam/server/domain/roleGrants.mjs) checks each pattern independently. Combining NFC read on phone A with NFC administration on phone B never grants write on A. A narrowed pattern needs every declared effect of a permission to be listed.
 
 The server still checks scope, current membership, caller kind, resource, denials, proof and device eligibility. For enrolled NFC dispatch, check both the device and its assigned owner. See [device authentication](devices.md) and [policy administration](administration.md).
 
 ## Test-harness roles
 
-`oculusDei`, `spiritusDei`, `manusDei`, `incarnatioDei`, `angelusDei`, `tempusDei`, `verbumDei` and `opusDei` are reserved names. Household role policy refuses them. They work only in an installation made of invented data, where they select `*.read`, `*.write`, `*.execute`, `*.impersonate`, `*.inject`, `*.clock`, `*.provision` and the union of the seven. See [test-harness roles](test-harness.md) for the fence and how to write a test with them.
+`oculusDei`, `spiritusDei`, `manusDei`, `incarnatioDei`, `angelusDei`, `tempusDei`, `verbumDei` and `opusDei` are reserved names. Household role policy refuses them. They work only in an installation made of invented data, where they select `*.read`, `*.write`, `*.execute`, `*.impersonate`, `*.inject`, `*.clock`, `*.provision` and the union of the seven. Those are selections by effect across services, which no household pattern can say. `GET /api/v1/admin/access/system` lists them read-only, marked as a test installation's. See [test-harness roles](test-harness.md) for the fence and how to write a test with them.

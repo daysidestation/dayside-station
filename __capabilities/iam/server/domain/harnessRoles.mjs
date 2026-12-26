@@ -18,6 +18,22 @@ const capabilities = Object.freeze({
 export const harnessCapabilities = Object.freeze(Object.keys(capabilities));
 export const harnessRoles = Object.freeze([...harnessCapabilities, 'opusDei']);
 
+const meanings = Object.freeze({
+  oculusDei: 'Reads everything in a test run: logs, stored state and metrics.',
+  spiritusDei: 'Changes the invented data of a test run.',
+  manusDei: 'Runs functions, jobs and scripts in a test run, with their outside effects captured.',
+  incarnatioDei: 'Acts as another invented person within one test run.',
+  angelusDei: 'Injects messages, webhooks and events into a test run.',
+  tempusDei: 'Sets and moves the clock of a test run.',
+  verbumDei: 'Creates and destroys a test installation.',
+  opusDei: 'All seven of the other test-harness roles together.',
+});
+
+/** Each harness role with its one capability and what it is for. For display: none of them can be granted in a household. */
+export const harnessRoleList = Object.freeze(harnessRoles.map(id => Object.freeze({
+  id, capability: capabilities[id] ? `*.${capabilities[id]}` : 'all seven', meaning: meanings[id],
+})));
+
 /** The capabilities these roles stand for, or null when one of them is unknown. */
 export function expandHarnessRoles(roles) {
   if (!Array.isArray(roles) || !roles.length || !roles.every(role => harnessRoles.includes(role))) return null;

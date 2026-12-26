@@ -90,8 +90,9 @@ permission `access.policy.read`.
 | `operations/:id` | `OperationRow & { permission, alsoNeeds, callers: Callers }` |
 | `permission-tree` | Every permission once, for browsing as a tree, [below](#trees) |
 | `operation-tree?channel=&query=&group=&service=&rows=` | The operations of one channel as an outline, or with `rows=1` the operations themselves, [below](#trees) |
-| `permissions/:id` | `{ id, serviceId, effects, scope, sensitive, defaultRoles, operations: [OperationRow], roles: [{ id, how }], holders: Callers }` |
-| `roles/:id` | `{ id, name, builtIn, parents, direct, inherited: [{ id, from }], selected, denied, holders: [{ kind: 'person', id, through }] }` |
+| `permissions/:id` | `{ id, path, serviceId, effects, scope, sensitive, defaultRoles, operations: [OperationRow], roles: [{ id, how, pattern?, from? }], holders: Callers }` |
+| `roles/:id` | `{ id, name, builtIn, parents, patterns: [Pattern], covers: Covers, direct, inherited: [{ id, from }], selected, denied, holders: [{ kind: 'person', id, through }] }` |
+| `system` | `{ readOnly: true, services: [{ id, label, source, calls: [{ entry, conditional }] }], jobs: [{ id, name, serviceId, permission }], harnessRoles: [{ id, capability, meaning, testInstallationOnly: true, grantable: false }] }`: what runs without a person and is never given by a role |
 | `principals/:kind/:id` | One person, screen or service, below. `kind` is `person`, `screen` or `service` |
 | `search?query=&kind=&limit=&offset=` | `{ results: [{ kind, id, label }], total }`: one page of the matches, at most fifty, and how many match in all |
 | `refusals?since=&callerKind=&callerId=&operation=&permission=&limit=` | [What enforcement would refuse](#what-enforcement-would-refuse), below |
@@ -102,9 +103,12 @@ built answers 503 `{ code: 'access_model_unavailable' }`.
 ```
 OperationRow  { id, channel, operation, serviceId, action, access }
               plus invalid: true, or unchecked: true, where they apply
-Callers       { people:   [{ id, via: { kind: 'role' | 'exception' | 'group', id }, own? }],
+Callers       { people:   [{ id, via: { kind: 'role' | 'exception' | 'group', id, pattern?, from? }, own? }],
                 screens:  [{ id, via: { area, kind } }],
                 services: [{ id, via: { entry, conditional? } }] }
+Pattern       { pattern, label, effects?, ordinary?, without?, from, inherited }
+Covers        { total, sensitive, apps: [{ app, serviceId, count, of }],
+                withheld: { administratorOnly, ownerOnly, personal, installation, other } }
 ```
 
 An operation's `id` is its `operationId` in the contract, followed by `~` and
@@ -113,8 +117,21 @@ the variant where one operation has several. `channel` is `http`, `spa`, `ws`,
 
 `holders` on a permission is the people who hold it, and the screens and
 services that can call any operation needing it. `how` on a role says whether
-the role names the permission (`direct`), gets it by default or by a future
-selection (`default`), or from a parent role (`inherited`).
+the role names the permission (`direct`), covers it by a pattern of its own or
+as a built-in role (`default`), or gets it from a parent role (`inherited`).
+`pattern` is the [pattern](permission-matrix.md) responsible, as people read
+it, and `from` the parent role that holds it. A person's `via` carries the same
+two when a role covers the permission through a pattern. `path` is what a
+pattern is matched against.
+
+A role's `patterns` are its own, then each parent's with `inherited: true` and
+the parent in `from`. The owner's is `*`; an administrator's is `*` with
+`without: 'owner-only'`; a member has none. `label` is the pattern as people
+read it, such as `school.* (read)`. `selected` is what the role's own patterns
+cover today, and `inherited` what its parents give. `covers` counts all of it:
+`apps` by the owner and service that declare the permissions, with `of` the
+number that service declares, and `withheld` the permissions that sit under
+the role's blankets by name and that a mandatory check keeps back.
 
 ### Summary
 
@@ -293,7 +310,7 @@ carries it as `item`, so it can be shown without being opened.
 
 `app.mjs` mounts the router on the Admin parent at `/access`, in front of the
 policy routes described in [administration](administration.md). It answers its
-own eight paths and passes every other request on to them.
+own eleven paths and passes every other request on to them.
 
 ## The Access view in Admin
 
@@ -306,9 +323,9 @@ through the [policy operations](administration.md#policy-operations).
 | `/admin/access` | The [mode](access-mode.md) with its Off and Warn switch, whether the policy is saved or proposed, a search across every kind, the seven counts as the way to browse one kind, [what Enforce would refuse](#what-enforce-would-refuse-in-admin), and what is not checked. `?q=`, `?kind=`, `?channel=` and `?page=` keep a search or a list in the address. Permissions, APIs and UI views open as a [tree](#the-trees-in-admin); `?page=` on one of them is dropped. |
 | `/admin/access/operation/<id>` | One API or UI view: its permission, who can use it, and who would be refused it |
 | `/admin/access/permission/<id>` | One permission: what needs it, the roles granting it, who holds it, and the requests that would be refused for want of it |
-| `/admin/access/role/<id>` | One role: its permissions by how it has them, the whole services a custom role selects, its content limits with where each comes from, and its holders |
+| `/admin/access/role/<id>` | One role: the patterns it holds, its permissions by how it has them, its content limits with where each comes from, and its holders |
 | `/admin/access/person/<id>`, `/screen/<id>`, `/service/<id>` | How that caller gets access in its own terms, what Enforce would refuse it, and what it can do by service |
-| `/admin/access/new-role` | A new custom role: name, parent roles, the permissions it names, whole-service selections and content limits |
+| `/admin/access/new-role` | A new custom role: name, parent roles, the patterns it holds and content limits |
 | `/admin/access/history` | Every saved revision of the policy, and the way back to one |
 | Any other address under `/admin/access/` | A not-found state inside the view, with a link to the search |
 
@@ -381,7 +398,7 @@ publish, and once more when the five-second copy of the model has expired.
 | Page | What is edited |
 |---|---|
 | Person | Give a custom role, take an assigned one away, leave a policy group that gives a role (`saveGroup`), and a personal allow or deny where the policy read marks the permission `editable`. The profile's Assigned Roles are shown beside the policy's roles with which of the two decides (`decidedBy`). |
-| Role | A custom role's name, parent roles, named permissions, whole-service selections and content limits; retire one that nobody holds and nothing inherits from. Built-in roles have no editor. A role given to a group lists the group and its people, and is taken from the whole group there (`revoke`). |
+| Role | A custom role's name, parent roles, patterns and content limits; retire one that nobody holds and nothing inherits from. Built-in roles have no editor. A role given to a group lists the group and its people, and is taken from the whole group there (`revoke`). |
 | Shared screen | Its areas, through the [pairing routes](shared-screens.md#pair-a-screen-with-a-code), not the policy. |
 | New role | The id is made from the name and never collides with an existing role. |
 | History | Go back to any revision but the current one, through the same preview and publish. |
@@ -394,14 +411,13 @@ is not an adult with an account, a role with a permission bound to one device.
 A `409` reads the policy again and says so; `403` and `503` say what was not
 saved. A background service has nothing to edit here.
 
-**Whole-service selections.** A selection names a service and effects (reads,
-writes, runs things) and gives the role every ordinary permission of that
-service whose effects are all among them, with whatever the service adds
-later (`selectors: [{ serviceId, effects, includeFuture: true }]`). The role's
-page lists its own selections and its parents'; what they give today is the
-projection's `selected`. The form counts what a selection would give and does
-not offer one this sign-in may not hand on. The review says which selection is
-added or dropped and lists the permissions the role gains and loses.
+**Patterns.** A role is saved with the [patterns](permission-matrix.md) it
+holds (`patterns: ['school.*', { pattern: 'media.*', effects: ['read'] }]`).
+The preview's `diff.roleChanges[].addedPatterns` and `removedPatterns` say, for
+each, what it covers today by service (`covers`), and in `text` that it also
+covers what is declared under it later. `added` and `removed` list the
+permissions the role gains and loses. A whole-service selection saved earlier
+is shown as an ordinary-only pattern.
 
 **Content limits.** The role's page lists the [limits](content-limits.md) in
 force and whether each is set on the role or comes from a parent. The form

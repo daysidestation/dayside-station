@@ -1,5 +1,6 @@
 import { DomainInvariantError, ValidationError } from '#domains/core/errors/index.mjs';
 import { describeRoles, futureRolePermissions } from './roleGrants.mjs';
+import { coverage, patternLabel, withPatterns } from './permissionPatterns.mjs';
 
 const invalid = () => new ValidationError('Invalid role change', { code: 'invalid_binding' });
 const only = (value, keys) => value && Object.keys(value).every(key => keys.includes(key));
@@ -10,8 +11,9 @@ export function applyRoleChange(policy, candidate, permissions) {
   let next;
   if (candidate.householdId !== policy.householdId) throw invalid();
   if (candidate.kind === 'saveRole' && only(candidate, ['householdId', 'kind', 'role'])) {
-    const role = candidate.role;
-    if (!role || builtIn(role.id)) throw invalid();
+    if (!candidate.role || builtIn(candidate.role.id)) throw invalid();
+    // Written as patterns from here on: a whole-service selection of the older kind is stored as the pattern it means.
+    const role = withPatterns(candidate.role);
     next = { ...policy, roles: roles.some(row => row.id === role.id)
       ? roles.map(row => row.id === role.id ? role : row) : [...roles, role] };
   } else if (candidate.kind === 'retireRole' && only(candidate, ['householdId', 'kind', 'roleId'])) {
@@ -27,8 +29,22 @@ export function applyRoleChange(policy, candidate, permissions) {
 }
 
 const difference = (left, right, key = JSON.stringify) => left.filter(entry => !right.some(other => key(other) === key(entry)));
-const futureKey = source => JSON.stringify([source.path, source.defaultRole, source.serviceId,
+const futureKey = source => JSON.stringify([source.path, source.defaultRole, source.serviceId, source.pattern, source.ordinary === true,
   Array.isArray(source.effects) ? [...source.effects].sort() : source.effects]);
+
+/** What a pattern does, in words, for the review before a change is published. */
+export function describePattern(source, permissions, gained = true) {
+  const label = patternLabel(source);
+  const { total, sensitive, services } = coverage(futureRolePermissions(source, permissions));
+  const where = services.map(({ serviceId, count }) => `${serviceId} ${count}`).join(', ');
+  const counted = total === 1 ? '1 permission' : `${total} permissions`;
+  if (!gained) return `Removes ${label}: the role no longer covers ${counted}${where ? ` (${where})` : ''} through it, or anything added under it later.`;
+  const now = total ? `covers ${counted} today (${where})${sensitive ? `, ${sensitive} of them sensitive` : ''}` : 'covers nothing today';
+  const later = source.pattern === '*' ? 'It will also cover every permission a role can hold that is added later.'
+    : source.pattern.endsWith('.*') ? `It will also cover every permission added under ${source.pattern.slice(0, -2)} later.` : '';
+  const narrowed = source.ordinary ? ' Ordinary permissions only, as this selection always was: it does not cover sensitive ones.' : '';
+  return `Adds ${label}: ${now}.${later ? ' ' + later : ''}${narrowed}`;
+}
 const leaves = role => role ? [...role.direct.map(action => ({ action, path: [role.id] })), ...role.inherited] : [];
 const fixed = (policy, entries) => entries.filter(entry => policy.roles?.find(role => role.id === entry.path.at(-1))?.direct.includes(entry.action));
 const actions = rows => [...new Set(rows.map(entry => entry.action))];
@@ -54,7 +70,14 @@ export function describeRoleChanges(policy, next, permissions) {
     const withActions = source => ({ ...source, actions: futureRolePermissions(source, permissions).map(p => p.id) });
     const addedFuture = difference(after?.future ?? [], before?.future ?? [], futureKey).map(withActions);
     const removedFuture = difference(before?.future ?? [], after?.future ?? [], futureKey).map(withActions);
+    const patterns = (sources, gained) => sources.filter(source => source.pattern && source.path.length === 1).map(source => {
+      const { pattern, effects, ordinary } = source;
+      return { pattern, ...(effects ? { effects } : {}), ...(ordinary ? { ordinary: true } : {}), label: patternLabel(source),
+        covers: coverage(futureRolePermissions(source, permissions)), future: pattern.endsWith('*'),
+        text: describePattern(source, permissions, gained) };
+    });
     return [{ roleId, before, after, added: difference(actions(afterLeaves), actions(beforeLeaves)),
-      removed: difference(actions(beforeLeaves), actions(afterLeaves)), addedSources, removedSources, addedFuture, removedFuture }];
+      removed: difference(actions(beforeLeaves), actions(afterLeaves)), addedSources, removedSources, addedFuture, removedFuture,
+      addedPatterns: patterns(addedFuture, true), removedPatterns: patterns(removedFuture, false) }];
   });
 }

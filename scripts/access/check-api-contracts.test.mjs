@@ -96,11 +96,13 @@ describe('contract drift', () => {
     expect(widened.exitCode).toBe(1);
     expect(widened.reviewRequired).toBe(true);
     expect(widened.permissionDeltas).toContainEqual(expect.objectContaining({ id: permission.id, before: expect.objectContaining({ scope: 'person' }), after: expect.objectContaining({ scope: 'household' }), reviewRequired: true }));
-    expect(widened.roleDeltas).toEqual([]);
+    // A household permission is the owner's and the administrator's by membership, and no other role's.
+    expect(widened.roleDeltas.map(row => row.role).sort()).toEqual(['admin', 'owner']);
   });
 
   it('reports a widened default role using valid household declarations', () => {
     const manifest = validManifest();
+    manifest.permissions[0].defaultRoles = ['member'];
     const after = compiledFixture(manifest);
     manifest.permissions[0].defaultRoles = [];
     const before = compiledFixture(manifest);
@@ -108,7 +110,7 @@ describe('contract drift', () => {
     const widened = checkApiContracts(after);
     expect(widened.exitCode).toBe(1);
     expect(widened.reviewRequired).toBe(true);
-    expect(widened.roleDeltas).toContainEqual(expect.objectContaining({ role: 'admin', before: [], after: [expect.objectContaining({ scope: 'household', id: permission.id })], reviewRequired: true }));
+    expect(widened.roleDeltas).toContainEqual(expect.objectContaining({ role: 'member', before: [], after: [expect.objectContaining({ scope: 'household', id: permission.id })], reviewRequired: true }));
   });
 });
 

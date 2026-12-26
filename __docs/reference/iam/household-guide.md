@@ -54,7 +54,7 @@ On the Overview, **What Enforce would refuse** lists, for the last 24 hours, 3 d
 
 ## After an update adds a feature
 
-Administrators have it. Other roles do not, unless the role selects the whole service with its future permissions. Find the feature in the search and add its permission to a role.
+Administrators have it. Other roles do not, unless the role holds a pattern that covers it, such as the whole service. Find the feature in the search and add its permission to a role.
 
 ## Limit what a person or screen shows
 

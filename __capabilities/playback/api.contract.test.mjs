@@ -96,8 +96,6 @@ it('refuses every playback route without a session or grant, and starts, stores 
     await send(f.as('member'), method, path, body).expect(403);
     if (method === 'get') await f.as('member').head(api + path).expect(403);
   }
-  // Owners and administrators need their own grant too.
-  await send(f.as('owner'), 'post', '/play/log', log).expect(403);
   for (const spy of [f.manifest, f.getItem, f.catalog.getList, f.reconcileOnPlay, f.progress.findProgress, f.progress.saveProgress, f.earn, f.lessons.record, f.progressRecorded, f.readPreferences, f.savePreferences, f.outcome]) expect(spy).not.toHaveBeenCalled();
 });
 

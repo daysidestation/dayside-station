@@ -515,6 +515,45 @@ operations:
         '503': {description: The access model could not be read}
   - surfaceId: http.access
     channel: http
+    operation: GET /api/v1/admin/access/system
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.system
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read what runs without a person
+      description: "The background services with their call lists, the jobs, and the test-harness roles, which exist only in a test installation. None of them is given by a role, and none can be changed here. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      responses:
+        '200':
+          description: Read what runs without a person
+          content:
+            application/json:
+              schema: {type: object, required: [readOnly, services, jobs, harnessRoles], properties: {readOnly: {type: boolean}, services: {type: array, items: {type: object}}, jobs: {type: array, items: {type: object}}, harnessRoles: {type: array, items: {type: object, required: [id, capability, meaning, testInstallationOnly, grantable]}}}}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/system
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.system.head
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read what runs without a person
+      description: "The background services with their call lists, the jobs, and the test-harness roles, which exist only in a test installation. None of them is given by a role, and none can be changed here. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      responses:
+        '200':
+          description: Read what runs without a person
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
     operation: GET /api/v1/admin/access/refusals
     variant: ''
     action: access.policy.read
@@ -658,7 +697,7 @@ operations:
           description: Read one permission and who holds it
           content:
             application/json:
-              schema: {type: object, required: [id, serviceId, effects, scope, sensitive, defaultRoles, operations, roles, holders], properties: {id: {type: string}, serviceId: {type: string}, effects: {type: array, items: {type: string}}, scope: {type: string}, sensitive: {type: boolean}, defaultRoles: {type: array, items: {type: string}}, operations: {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}}}}, roles: {type: array, items: {type: object}}, holders: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}}}
+              schema: {type: object, required: [id, serviceId, effects, scope, sensitive, defaultRoles, operations, roles, holders], properties: {id: {type: string}, path: {type: string}, serviceId: {type: string}, effects: {type: array, items: {type: string}}, scope: {type: string}, sensitive: {type: boolean}, defaultRoles: {type: array, items: {type: string}}, operations: {type: array, items: {type: object, required: [id, channel, operation, serviceId, action, access], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, invalid: {type: boolean}, unchecked: {type: boolean}}}}, roles: {type: array, items: {type: object}}, holders: {type: object, required: [people, screens, services], properties: {people: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [kind, id], properties: {kind: {type: string, enum: [role, exception, group]}, id: {type: string}}}, own: {type: boolean}}}}, screens: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [area], properties: {area: {type: string}, kind: {type: string}}}}}}, services: {type: array, items: {type: object, required: [id, via], properties: {id: {type: string}, via: {type: object, required: [entry], properties: {entry: {type: string}, conditional: {type: boolean}}}}}}}}}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '404': {description: Nothing has this id}
@@ -693,7 +732,7 @@ operations:
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
     http:
       summary: Read one role
-      description: "One role, the permissions it names, inherits and selects, and the people who hold it. Read-only, and answered in every mode."
+      description: "One role, the patterns it holds and inherits, what they cover today by app, the permissions it names, inherits and selects, and the people who hold it. Read-only, and answered in every mode."
       security: [{session: []}, {sessionCookie: []}]
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses:
@@ -701,7 +740,7 @@ operations:
           description: Read one role
           content:
             application/json:
-              schema: {type: object, required: [id, builtIn, direct, inherited, selected, holders], properties: {id: {type: string}, name: {type: string}, builtIn: {type: boolean}, parents: {type: array, items: {type: string}}, direct: {type: array, items: {type: string}}, inherited: {type: array, items: {type: object}}, selected: {type: array, items: {type: string}}, denied: {type: array, items: {type: string}}, holders: {type: array, items: {type: object}}}}
+              schema: {type: object, required: [id, builtIn, direct, inherited, selected, holders], properties: {id: {type: string}, name: {type: string}, builtIn: {type: boolean}, parents: {type: array, items: {type: string}}, direct: {type: array, items: {type: string}}, inherited: {type: array, items: {type: object}}, selected: {type: array, items: {type: string}}, denied: {type: array, items: {type: string}}, holders: {type: array, items: {type: object}}, patterns: {type: array, items: {type: object, required: [pattern, label, from, inherited], properties: {pattern: {type: string}, label: {type: string}, effects: {type: array, items: {type: string}}, ordinary: {type: boolean}, without: {type: string}, from: {type: string}, inherited: {type: boolean}}}}, covers: {type: object, required: [total, sensitive, apps, withheld], properties: {total: {type: integer}, sensitive: {type: integer}, apps: {type: array, items: {type: object, required: [app, serviceId, count, of]}}, withheld: {type: object}}}}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '404': {description: Nothing has this id}
@@ -716,7 +755,7 @@ operations:
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
     http:
       summary: Read one role
-      description: "One role, the permissions it names, inherits and selects, and the people who hold it. Read-only, and answered in every mode."
+      description: "One role, the patterns it holds and inherits, what they cover today by app, the permissions it names, inherits and selects, and the people who hold it. Read-only, and answered in every mode."
       security: [{session: []}, {sessionCookie: []}]
       parameters: [{name: id, in: path, required: true, schema: {type: string}}]
       responses:
@@ -897,6 +936,7 @@ components:
       required: [id, serviceId, resourceType, scope, defaultRoles, sensitive, effects, operations, authority]
       properties:
         id: {type: string}
+        path: {type: string, description: "What a pattern is matched against: the id, led by the service that declares it."}
         serviceId: {type: string}
         resourceType: {type: string}
         scope: {type: string, enum: [household, person]}

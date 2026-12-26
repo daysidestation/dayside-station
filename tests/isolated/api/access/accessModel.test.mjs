@@ -59,7 +59,7 @@ const model = (overrides = {}) => createAccessModel({
 describe('who can call an operation', () => {
   it('names the administrator by role, the screen by area and the service by list entry, and nobody else', () => {
     expect(model().operation('media.queue.add').callers).toEqual({
-      people: [{ id: 'adult-a', via: { kind: 'role', id: 'admin' } }],
+      people: [{ id: 'adult-a', via: { kind: 'role', id: 'admin', pattern: '* (without owner-only actions)' } }],
       screens: [{ id: 'screen-a', via: { area: 'media', kind: 'act' } }],
       services: [{ id: 'queue-worker', via: { entry: 'POST /media/queue' } }],
     });
@@ -81,7 +81,7 @@ describe('who can call an operation', () => {
   it('a personal allow adds the person as an exception', () => {
     const allowed = model({ policy: policy([allow('allow.adult-b', 'media.queue.write', { kind: 'person', id: 'adult-b' })]) });
     expect(allowed.operation('media.queue.add').callers.people).toEqual([
-      { id: 'adult-a', via: { kind: 'role', id: 'admin' } },
+      { id: 'adult-a', via: { kind: 'role', id: 'admin', pattern: '* (without owner-only actions)' } },
       { id: 'adult-b', via: { kind: 'exception', id: 'allow.adult-b' } },
     ]);
   });
@@ -146,6 +146,90 @@ describe('who holds a permission', () => {
     });
     expect(custom.operation('media.list').callers.people).toContainEqual({ id: 'adult-b', via: { kind: 'role', id: 'lead' } });
     expect(custom.role('nobody')).toBeNull();
+  });
+});
+
+describe('what a role holds, as patterns', () => {
+  const school = { owner: '__app_modules/learning/school', permissions: [
+    permission('school.read', 'school', { sensitive: true, defaultRoles: [] }),
+    permission('school.reports.send', 'school', { effects: ['read', 'execute'], sensitive: true, defaultRoles: [] }),
+    permission('school.teacher.write', 'school', { effects: ['write'], authority: 'admin', sensitive: true, defaultRoles: [] }),
+    permission('school.participant.read', 'school', { scope: 'person', sensitive: true, defaultRoles: [] }),
+    permission('admin.school.read', 'school', { authority: 'admin', sensitive: true, defaultRoles: [] }),
+    permission('admin.roster.write', 'household', { effects: ['write'], authority: 'owner', sensitive: true, defaultRoles: [] }),
+  ], operations: [operation('school.list', 'GET /api/v1/school', 'school.read'), operation('school.nightly', 'school nightly', 'school.reports.send', { channel: 'job', surfaceId: 'jobs' })] };
+  const withRoles = (roles, extra = {}) => model({ manifests: [...manifests, school], policy: policy([], { roles,
+    assignments: [{ id: 'assign', roleId: roles.at(-1).id, subject: { kind: 'person', id: 'adult-b' }, resource: null }], ...extra }),
+  roster: { householdId: 'home', members: [...roster.members, member('adult-o', ['member', 'owner'])] } });
+  const teacher = { id: 'teacher', name: 'Teacher', direct: [], parents: [], patterns: ['school.*'] };
+  const lead = { id: 'lead', name: 'Lead', direct: ['media.read'], parents: ['teacher'], patterns: [{ pattern: 'media.*', effects: ['write'] }] };
+
+  it('shows the few patterns, its parents\' with the parent named, and what they cover today by app', () => {
+    const view = withRoles([teacher, lead]);
+    expect(view.role('teacher')).toMatchObject({
+      patterns: [{ pattern: 'school.*', label: 'school.*', from: 'teacher', inherited: false }],
+      direct: [], selected: ['school.read', 'school.reports.send'],
+      covers: { total: 2, sensitive: 2, apps: [{ app: '__app_modules/learning/school', serviceId: 'school', count: 2, of: 5 }],
+        // Under `school.*` by name and kept by a mandatory check: these need more than a role.
+        withheld: { administratorOnly: 2, ownerOnly: 0, personal: 1, installation: 0, other: 0 } },
+    });
+    expect(view.role('lead')).toMatchObject({
+      patterns: [{ pattern: 'media.*', effects: ['write'], label: 'media.* (write)', from: 'lead', inherited: false },
+        { pattern: 'school.*', label: 'school.*', from: 'teacher', inherited: true }],
+      direct: ['media.read'], selected: ['media.queue.write'], inherited: [{ id: 'school.read', from: 'teacher' }, { id: 'school.reports.send', from: 'teacher' }],
+      covers: { total: 4, apps: [{ serviceId: 'school', count: 2, of: 5 }, { serviceId: 'media', count: 2, of: 2 }] },
+    });
+  });
+
+  it('shows the owner as *, an administrator as * without the owner-only actions, and a member with no pattern', () => {
+    const view = withRoles([teacher]);
+    expect(view.role('owner')).toMatchObject({ patterns: [{ pattern: '*', label: '*', from: 'owner', inherited: false }], covers: { total: 8, withheld: { personal: 1, ownerOnly: 0 } } });
+    expect(view.role('admin')).toMatchObject({ patterns: [{ pattern: '*', without: 'owner-only', label: '* (without owner-only actions)' }],
+      covers: { total: 7, withheld: { ownerOnly: 1, personal: 1 } } });
+    expect(view.role('member')).toMatchObject({ patterns: [], covers: { total: 0 } });
+    // The owner holds the owner-only action, the administrator does not, through membership alone.
+    expect(view.permission('admin.roster.write').holders.people).toEqual([{ id: 'adult-o', via: { kind: 'role', id: 'owner', pattern: '*' } }]);
+  });
+
+  it('names, for a permission and an operation, the pattern through which each role and person is covered', () => {
+    const view = withRoles([teacher, lead]);
+    expect(view.permission('school.read')).toMatchObject({ id: 'school.read', path: 'school.read' });
+    expect(view.permission('admin.school.read').path).toBe('school.admin.read');
+    expect(view.permission('school.read').roles).toEqual([
+      { id: 'admin', how: 'default', pattern: '* (without owner-only actions)' },
+      { id: 'lead', how: 'inherited', pattern: 'school.*', from: 'teacher' },
+      { id: 'owner', how: 'default', pattern: '*' },
+      { id: 'teacher', how: 'default', pattern: 'school.*' },
+    ]);
+    expect(view.permission('media.read').roles).toContainEqual({ id: 'lead', how: 'direct' });
+    expect(view.operation('school.list')).toMatchObject({ permission: { id: 'school.read', path: 'school.read' } });
+    expect(view.operation('school.list').callers.people).toEqual([
+      { id: 'adult-a', via: { kind: 'role', id: 'admin', pattern: '* (without owner-only actions)' } },
+      { id: 'adult-b', via: { kind: 'role', id: 'lead', pattern: 'school.*', from: 'teacher' } },
+      { id: 'adult-o', via: { kind: 'role', id: 'owner', pattern: '*' } },
+    ]);
+    // The teacher's pattern does not reach what an administrator alone may do.
+    expect(view.permission('school.teacher.write').holders.people.map(row => row.id)).toEqual(['adult-a', 'adult-o']);
+  });
+
+  it('reads a whole-service selection of the older kind as an ordinary-only pattern', () => {
+    const view = withRoles([{ id: 'old', name: 'Old', direct: [], parents: [], selectors: [{ serviceId: 'media', effects: ['read'], includeFuture: true }] }]);
+    expect(view.role('old')).toMatchObject({ patterns: [{ pattern: 'media.*', effects: ['read'], ordinary: true, label: 'media.* (read; ordinary only)' }],
+      selected: ['media.enter', 'media.read'] });
+  });
+
+  it('lists what runs without a person, read-only: services, jobs and the harness roles of a test installation', () => {
+    const system = withRoles([teacher]).system();
+    expect(system).toMatchObject({ readOnly: true,
+      services: [{ id: 'other-worker', label: 'Other worker', calls: [{ entry: 'GET /elsewhere', conditional: true }] },
+        { id: 'queue-worker', source: 'services.mjs', calls: [{ entry: 'POST /media/queue', conditional: false }] }],
+      jobs: [{ id: 'school.nightly', name: 'school nightly', serviceId: 'school', permission: 'school.reports.send' }] });
+    expect(system.harnessRoles).toHaveLength(8);
+    expect(system.harnessRoles[0]).toEqual({ id: 'oculusDei', capability: '*.read', meaning: expect.stringMatching(/test run/), testInstallationOnly: true, grantable: false });
+    expect(system.harnessRoles.at(-1)).toMatchObject({ id: 'opusDei', capability: 'all seven', grantable: false });
+    // None of them is a role of the household.
+    expect(withRoles([teacher]).summary().index.roles.map(row => row.id)).toEqual(['admin', 'member', 'owner', 'teacher']);
+    expect(withRoles([teacher]).role('opusDei')).toBeNull();
   });
 });
 

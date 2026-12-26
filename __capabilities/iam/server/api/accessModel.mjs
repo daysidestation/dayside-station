@@ -61,6 +61,7 @@ export function createAccessModelRouter({ model, authorize, refusals = null, log
   })));
   router.get('/permissions/:id', answer((view, { params }) => view.permission(params.id)));
   router.get('/roles/:id', answer((view, { params }) => view.role(params.id)));
+  router.get('/system', answer(view => view.system()));
   router.get('/principals/:kind/:id', answer((view, { params }) => view.principal(params.kind, params.id)));
   router.get('/search', answer((view, { query }) => view.searchPage(word(query.query), {
     kind: word(query.kind) || null, limit: query.limit, offset: query.offset,

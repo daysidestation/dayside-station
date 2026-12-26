@@ -144,7 +144,7 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     const [declared] = loadContractManifests(iamContracts.owners);
     const modelOperations = declared.operations.filter(row => row.operationId.startsWith('iam.model.'));
     expect(modelOperations.map(row => row.operation).sort()).toEqual(['model', 'operation-tree', 'operations', 'operations/:id', 'permission-tree', 'permissions/:id',
-      'principals/:kind/:id', 'refusals', 'roles/:id', 'search'].flatMap(route => ['GET', 'HEAD'].map(method => `${method} ${path}/${route}`)).sort());
+      'principals/:kind/:id', 'refusals', 'roles/:id', 'search', 'system'].flatMap(route => ['GET', 'HEAD'].map(method => `${method} ${path}/${route}`)).sort());
     expect(observed.filter(row => row.observed && modelOperations.some(entry => entry.operation === row.operation))).toHaveLength(modelOperations.length);
     const summary = await request(app).get(path + '/model').expect(200);
     expect(summary.headers['cache-control']).toMatch(/no-store/);
@@ -153,7 +153,7 @@ it.each([false, true])('lists current eligible actions only (enforce=%s)', async
     const administrator = identity;
     const other = runtime.directory.member('home', 'home-bob');
     identity = { ...administrator, membership: other, actor: { kind: 'account', id: other.accountId } };
-    for (const route of ['/model', '/operations', '/operations/none', '/permissions/none', '/roles/admin', '/principals/person/home-bob', '/search?query=a', '/refusals', '/permission-tree', '/operation-tree?rows=1']) {
+    for (const route of ['/model', '/operations', '/operations/none', '/permissions/none', '/roles/admin', '/principals/person/home-bob', '/search?query=a', '/refusals', '/system', '/permission-tree', '/operation-tree?rows=1']) {
       expect([route, (await request(app).get(path + route)).status]).toEqual([route, 403]);
     }
     identity = administrator;

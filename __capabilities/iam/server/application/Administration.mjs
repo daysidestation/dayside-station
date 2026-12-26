@@ -1,5 +1,6 @@
 import { applyRoleChange, describeRoleChanges } from '../domain/roleChanges.mjs';
 import { describeRoles, expandRoleGrants, isDelegableRolePermission, validateRolePolicy } from '../domain/roleGrants.mjs';
+import { permissionPath } from '../domain/permissionPatterns.mjs';
 import { assignmentRole, createAssignmentTargets, workloadSubject } from './AssignmentTargets.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { requireRecentProof } from './RecentProof.mjs';
@@ -337,6 +338,17 @@ export function createAdministration({ hash, policies, directory, accessService,
   const targetsFor = (identity, role, subject) => workloadSubject(subject)
     ? workloadTargets(identity, role, subject) : eligibleTargets(identity, role);
 
+  // `*` also covers whatever is declared later, so only the owner puts it on a role or hands such a role to anyone.
+  const mayGiveEverything = identity => identity.membership.roles.includes('owner');
+  // Read from the role and its parents alone: the rest of a candidate is not yet checked when this is asked.
+  const holdsEverything = (snapshot, roleId, seen = new Set()) => {
+    const role = (snapshot.roles ?? []).find(row => row.id === roleId);
+    if (!role || seen.has(roleId)) return false;
+    seen.add(roleId);
+    const own = (Array.isArray(role.patterns) ? role.patterns : []).some(entry => entry === '*' || entry?.pattern === '*');
+    return own || (Array.isArray(role.parents) ? role.parents : []).some(parent => holdsEverything(snapshot, parent, seen));
+  };
+
   async function prepareRoleChanges(identity, state, next) {
     const { householdId, policy, members, permission, resourceFor, explainFor } = state;
     const catalog = permissions(householdId);
@@ -346,6 +358,8 @@ export function createAdministration({ hash, policies, directory, accessService,
       ...row.addedSources.map(source => source.action),
       ...row.addedFuture.flatMap(source => source.actions),
     ]));
+    // Nobody gives more than they hold. Every other pattern is checked permission by permission.
+    if (roleChanges.some(row => row.addedFuture.some(source => source.pattern === '*')) && !mayGiveEverything(identity)) return denied;
     for (const action of added) {
       if (!await canDelegate(identity, policy, byAction.get(action))) return denied;
     }
@@ -425,6 +439,8 @@ export function createAdministration({ hash, policies, directory, accessService,
           || (!before && !restore && (!id.startsWith('policy.') || id.length === 'policy.'.length))
           || (!before && members.some(member => member.personId === id || member.groups?.includes(id))))) return denied;
       const added = (after?.personIds ?? []).filter(personId => !before?.personIds.includes(personId));
+      if (added.length > 0 && !mayGiveEverything(identity) && (next.assignments ?? []).some(row => row.subject.kind === 'group'
+          && row.subject.id === id && holdsEverything(next, row.roleId))) return denied;
       const removed = (before?.personIds ?? []).filter(personId => !after?.personIds.includes(personId));
       if (added.some(personId => !members.some(member => member.personId === personId && assignmentMember(member)))) return denied;
       groupChanges.push({ id, added, removed });
@@ -480,6 +496,7 @@ export function createAdministration({ hash, policies, directory, accessService,
         continue;
       }
       const old = previous.get(id);
+      if (!mayGiveEverything(identity) && holdsEverything(next, row.roleId)) return denied;
       if (!assignmentEdit && old?.subject.kind === 'group' && row.subject.kind === 'group'
           && old.subject.id === row.subject.id && old.subjectMembers && row.subjectMembers
           && old.subjectMembers.some(pin => row.subjectMembers.some(other => other.personId === pin.personId && other.accountId !== pin.accountId))) return denied;
@@ -691,7 +708,9 @@ export function createAdministration({ hash, policies, directory, accessService,
       const targets = await assignmentTargets.targets(identity, policy, role);
       return { targets: targets.map(({ type, id, label }) => ({ type, id, label })) };
     }, dispatch),
-    catalog: (identity, dispatch) => authorized(identity, 'admin.enter', () => ({ permissions: permissions(identity.householdId) }), dispatch),
+    catalog: (identity, dispatch) => authorized(identity, 'admin.enter', () => ({
+      permissions: permissions(identity.householdId).map(({ callerKinds: _callerKinds, ...entry }) => ({ ...entry, path: permissionPath(entry) })),
+    }), dispatch),
     preview: (identity, candidate, revision, { catalogAvailable = true } = {}) => change(identity, candidate, revision, undefined, catalogAvailable),
     activate: (identity, digest, revision, { catalogAvailable = true } = {}) => change(identity, pending.get(digest)?.candidate, revision, digest ?? null, catalogAvailable),
   };

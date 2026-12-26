@@ -80,7 +80,7 @@ function fixture(config, { networkRoles = [] } = {}) {
 
 const routes = ['/model', '/operations', '/operations?query=thing&limit=1', '/operations/thing.list', '/permissions/thing.read', '/roles/admin',
   '/principals/person/adult-a', '/principals/screen/screen-a', '/principals/service/thing-worker', '/search?query=thing',
-  '/refusals', '/refusals?since=3d&callerKind=person&callerId=adult-b',
+  '/system', '/refusals', '/refusals?since=3d&callerKind=person&callerId=adult-b',
   '/permission-tree', '/operation-tree', '/operation-tree?channel=spa&query=thing', '/operation-tree?rows=1&group=services&service=thing'];
 
 describe.each([
@@ -151,8 +151,16 @@ describe('the access model routes', () => {
       },
     });
     expect(Object.keys(await get('/permissions/thing.read')).sort())
-      .toEqual(['defaultRoles', 'effects', 'holders', 'id', 'operations', 'roles', 'scope', 'sensitive', 'serviceId']);
-    expect(await get('/roles/admin')).toMatchObject({ id: 'admin', builtIn: true, direct: ['thing.read'], holders: [{ kind: 'person', id: 'adult-a' }] });
+      .toEqual(['defaultRoles', 'effects', 'holders', 'id', 'operations', 'path', 'roles', 'scope', 'sensitive', 'serviceId']);
+    expect(await get('/roles/admin')).toMatchObject({ id: 'admin', builtIn: true, direct: ['thing.read'], holders: [{ kind: 'person', id: 'adult-a' }],
+      patterns: [{ pattern: '*', without: 'owner-only', label: '* (without owner-only actions)', from: 'admin', inherited: false }],
+      covers: { total: 1, apps: [{ serviceId: 'thing', count: 1, of: 1 }] } });
+    // What runs without a person: read-only, with the harness roles marked as a test installation's.
+    const system = await get('/system');
+    expect(Object.keys(system).sort()).toEqual(['harnessRoles', 'jobs', 'readOnly', 'services']);
+    expect(system).toMatchObject({ readOnly: true, services: [{ id: 'thing-worker', calls: [{ entry: 'GET /thing' }] }] });
+    expect(system.harnessRoles.map(row => row.id)).toEqual(['oculusDei', 'spiritusDei', 'manusDei', 'incarnatioDei', 'angelusDei', 'tempusDei', 'verbumDei', 'opusDei']);
+    expect(system.harnessRoles.every(row => row.testInstallationOnly === true && row.grantable === false && row.meaning.length > 10)).toBe(true);
     expect(await get('/search?query=thing&kind=permission')).toEqual({ results: [{ kind: 'permission', id: 'thing.read', label: 'thing.read' }], total: 1 });
     expect(await get('/search?query=thing&kind=permission&offset=1')).toEqual({ results: [], total: 1 });
   });

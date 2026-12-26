@@ -109,7 +109,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       // Before scoped sign-in, membership has its own administrator and owner checks.
       || /^\/api\/v1\/admin\/access\/membership(?:\/(?:preview|activate))?$/.test(path)
       // The read-only access model asks again, in every mode, whether the caller is an administrator.
-      || /^\/api\/v1\/admin\/access\/(?:model|search|refusals|permission-tree|operation-tree|operations(?:\/:id)?|permissions\/:id|roles\/:id|principals\/:kind\/:id)$/.test(path)
+      || /^\/api\/v1\/admin\/access\/(?:model|system|search|refusals|permission-tree|operation-tree|operations(?:\/:id)?|permissions\/:id|roles\/:id|principals\/:kind\/:id)$/.test(path)
       || /^\/api\/v1\/admin\/access\/workloads\/(?:issue|rotate|revoke|metadata|bindOwner|screens|pair|areas)$/.test(path));
     const isPublic = owner === 'platform' && policy.proof.includes('open');
     // Special-purpose callers must keep their own identity and resource checks.

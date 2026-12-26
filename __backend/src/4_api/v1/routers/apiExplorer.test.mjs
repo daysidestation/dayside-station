@@ -23,7 +23,9 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
     householdId: params.id === 'foreign' || (rule.action === 'school.extra' && params.id === 'withheld') ? 'other' : householdId,
     id: rule.action.startsWith('explorer.') ? 'admin' : 'school' }));
   const grant = action => ({ id: action, action, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'admin' } });
-  let policy = { householdId, revision: 1, grants: [grant('explorer.view'), grant('school.read'), grant('school.extra')],
+  // An administrator holds what the household declares by membership. What is hidden from this one is denied by name.
+  const keptBack = action => ({ ...grant(action), id: 'denied.' + action, effect: 'deny', grantee: { kind: 'account', id: 'viewer' } });
+  let policy = { householdId, revision: 1, grants: [grant('explorer.view'), grant('school.read'), grant('school.extra'), keptBack('school.hidden'), keptBack('explorer.simulate')],
     roles: [{ id: 'teacher', name: 'Teacher', direct: ['school.read'], parents: [] }], assignments: [], groups: [] };
   const activate = vi.fn(), effect = vi.fn();
   const policies = { readForDecision: () => policy, activate };
@@ -95,7 +97,7 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
 
   const denied = await explain('school.read');
   expect(denied.status).toBe(403);
-  policy = { ...policy, revision: 2, grants: [...policy.grants, grant('explorer.simulate')] };
+  policy = { ...policy, revision: 2, grants: [...policy.grants.filter(row => row.id !== 'denied.explorer.simulate'), grant('explorer.simulate')] };
   const hidden = await explain('school.hidden');
   expect(hidden.status).toBe(404);
   const preview = await explain('school.read').expect(200);
@@ -135,7 +137,7 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
   expect((await explain('school.read')).body.effect).toBe('allow');
   expect(await explain('school.read', { policy: {} }).then(res => res.status)).toBe(403);
   expect(await explain('school.read', { roleId: 'oculusDei' }).then(res => res.status)).toBe(403);
-  policy = { ...policy, revision: 4, grants: [...policy.grants, grant('school.hidden')] };
+  policy = { ...policy, revision: 4, grants: [...policy.grants.filter(row => row.id !== 'denied.school.hidden'), grant('school.hidden')] };
   const fullyVisible = await explain('school.mixed', { variant: 'read', roleId: null, params: { id: 'school' } }).expect(200);
   expect(fullyVisible.body.additionalPermissions).toEqual({
     decisions: [expect.objectContaining({ action: 'school.extra', effect: 'allow' }),
@@ -149,7 +151,7 @@ it('simulation cannot invoke or expose a hidden operation', async () => {
     'x-dayside-iam': { registeredOperationId: 'school.optional' },
   });
   expect(fullDocs['/optional/{splat}'].get.summary).toBe('Private hidden description');
-  policy = { ...policy, revision: 5, grants: policy.grants.filter(row => row.action !== 'school.read') };
+  policy = { ...policy, revision: 5, grants: [...policy.grants.filter(row => row.action !== 'school.read'), keptBack('school.read')] };
   const withheldDocs = (await request(app).get(base + '/catalog').expect(200)).body.openApi.paths;
   expect(withheldDocs['/optional']).toBeUndefined();
   expect(withheldDocs['/optional/{splat}']).toBeUndefined();

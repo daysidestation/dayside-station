@@ -12,9 +12,14 @@ const catalogPaths = ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targ
 const catalogOperations = [...catalogPaths.flatMap(path => ['GET', 'HEAD'].map(method => [method, path])), ['POST', '/api/v1/admin/access/effective'], ['POST', '/api/v1/admin/api-explorer/explain'], ['POST', '/api/v1/admin/api-explorer/assumption'], ['DELETE', '/api/v1/admin/api-explorer/assumption']];
 const adminResource = ctx => ctx?.householdId ? { type: 'app', id: 'admin', householdId: ctx.householdId } : null;
 
+// With who may call each: a role's pattern covers what a person can use, never what only a device or a service calls.
 function householdPermissions(catalog) {
   return catalog.permissions().filter(permission => permission.scope !== 'system'
-    && !permission.effects.some(effect => ['impersonate', 'inject', 'clock', 'provision'].includes(effect)));
+    && !permission.effects.some(effect => ['impersonate', 'inject', 'clock', 'provision'].includes(effect)))
+    .map(permission => {
+      const callerKinds = permission.callerKinds ?? catalog.action(permission.id)?.callerKinds;
+      return callerKinds ? { ...permission, callerKinds: [...callerKinds] } : permission;
+    });
 }
 
 // Registered routes keep their router policy until the full reviewed assembly is
