@@ -203,6 +203,7 @@ export const SYSTEM = {
   jobs: 'Scheduled jobs', jobsJob: 'Run by the station on a timetable, with nobody asking.',
   roles: 'Test roles', rolesJob: 'For automated checks. They exist in test installations only and cannot be given in a household.',
   column: { service: 'Service', calls: 'Call list', job: 'Job', runsAs: 'Runs as', needs: 'Needs', role: 'Role', stands: 'Stands for', use: 'What it is for' },
+  showJobs: count => `Show the ${count.toLocaleString()} jobs by name`,
   allRunAs: 'They all run as', and: 'and', allNeed: 'They all need', allNeedAfter: 'need',
   conditional: 'when its condition holds', noCalls: 'no calls', none: 'none',
   testOnly: 'test installations only',

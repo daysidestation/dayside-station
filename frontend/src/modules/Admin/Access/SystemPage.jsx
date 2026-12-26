@@ -14,6 +14,15 @@ const Part = ({ title, count, job, children }) => <section className="access-sys
   {count ? children : <p className="access__none">{SYSTEM.none}</p>}
 </section>;
 
+const FEW_JOBS = 12;
+/** The jobs by name. A long list is one line until somebody wants it: the names are looked up, not read through. */
+function JobNames({ jobs }) {
+  const names = <ul className="access-system__names">{jobs.map(row => <li key={row.id}>
+    <Link className="access__id" to={linkTo({ kind: 'operation', id: row.id })}>{row.name ?? row.id}</Link></li>)}</ul>;
+  if (jobs.length <= FEW_JOBS) return names;
+  return <details className="access-system__all"><summary>{SYSTEM.showJobs(jobs.length)}</summary>{names}</details>;
+}
+
 /**
  * `/admin/access/system`: what runs without a person and is never given by a
  * role. The background services with their call lists, the scheduled jobs,
@@ -60,8 +69,7 @@ export default function SystemPage() {
           {oneService && <>{SYSTEM.allRunAs} <span className="access__id">{oneService}</span>{onePermission ? ` ${SYSTEM.and} ` : '.'}</>}
           {onePermission && <>{oneService ? SYSTEM.allNeedAfter : SYSTEM.allNeed} <EntityLink kind="permission" id={onePermission} />.</>}
         </p>}
-        {oneService && onePermission ? <ul className="access-system__names">{jobs.map(row => <li key={row.id}>
-          <Link className="access__id" to={linkTo({ kind: 'operation', id: row.id })}>{row.name ?? row.id}</Link></li>)}</ul>
+        {oneService && onePermission ? <JobNames jobs={jobs} />
           : <table className="access-index access-system__table">
             <thead><tr><th scope="col">{SYSTEM.column.job}</th>{!oneService && <th scope="col">{SYSTEM.column.runsAs}</th>}{!onePermission && <th scope="col">{SYSTEM.column.needs}</th>}</tr></thead>
             <tbody>{jobs.map(row => <tr key={row.id}>

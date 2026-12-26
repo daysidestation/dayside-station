@@ -108,10 +108,11 @@ it('shows a service of the APIs as what its APIs need, then the APIs, and marks 
 it('without room, the tree is the page, and a branch chosen in an address is a page of its own with the way back', () => {
   room(false);
   open('/admin/access/permissions');
-  // The same one-line tree, as the page: closed to its groups, a name opening its own page.
+  // The same one-line tree, as the page: a name opening its own page.
   const tree = within(screen.getByRole('navigation', { name: 'Permissions' }));
   expect(document.querySelector('.access--catalog .access-pane--page')).toBeTruthy();
-  expect(document.querySelectorAll('.access-pane--page [aria-expanded="true"]')).toHaveLength(0);
+  // A tree as short as the invented household's is read open; a long one starts closed to its groups.
+  expect(document.querySelectorAll('.access-pane--page [aria-expanded="true"]').length).toBeGreaterThan(0);
   expect(tree.getByText('Money')).toBeTruthy();
   cleanup();
   open(branchTo('permission', 'money/finance'));

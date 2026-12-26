@@ -23,6 +23,8 @@ const store = (name, value) => {
  */
 // On a phone the tree starts as its groups: ten lines that fit one screen.
 const NONE_OPEN = [];
+// A tree this short is read open: closed, it would leave most of the screen empty.
+const FITS_OPEN = 28;
 
 export function useOpenRows(name, { filtering = false, filterKey = '', initial = null } = {}) {
   // A tree with no name keeps what is open only while it is on the page.
@@ -203,7 +205,7 @@ export default function PermissionTree({ query = '', pane = null }) {
   const keys = useMemo(() => openableKeys(tree), [tree]);
   // Open to the first level under each group: enough to read what there is without opening anything.
   const groups = useMemo(() => tree.map(group => group.key), [tree]);
-  const openRows = useOpenRows('permission', { filtering: words.length > 0, filterKey: query, initial: pane?.closed ? NONE_OPEN : groups });
+  const openRows = useOpenRows('permission', { filtering: words.length > 0, filterKey: query, initial: pane?.closed && tree.reduce((sum, group) => sum + 1 + group.children.length, 0) > FITS_OPEN ? NONE_OPEN : groups });
   const frame = useRef(null);
   useScrollBack(frame, Boolean(data));
   if (error) return <AccessProblem error={error} what="The permissions" onRetry={reload} />;
@@ -302,7 +304,7 @@ export function OperationTree({ channel = 'http', query = '', pane = null }) {
   const data = read.data ?? (last.current?.channel === channel ? last.current.data : null);
   const filtering = wordsOf(query).length > 0;
   const groupsOpen = useMemo(() => (data?.groups ?? []).map(group => group.id), [data]);
-  const openRows = useOpenRows(`operation.${channel}`, { filtering, filterKey: `${channel} ${query}`, initial: pane?.closed ? NONE_OPEN : groupsOpen });
+  const openRows = useOpenRows(`operation.${channel}`, { filtering, filterKey: `${channel} ${query}`, initial: pane?.closed && (data?.groups ?? []).reduce((sum, group) => sum + 1 + (group.services?.length ?? 0), 0) > FITS_OPEN ? NONE_OPEN : groupsOpen });
   // The services opened by hand while a filter matches too much. They belong to that filter: another starts with none.
   const pickedFor = `${channel} ${query}`;
   const [pick, setPick] = useState({ for: pickedFor, keys: new Set() });

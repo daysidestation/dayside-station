@@ -313,3 +313,15 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
   .access .access-system__table tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--ds-border); }
   .access .access-system__table tbody th, .access .access-system__table tbody td { display: block; width: auto; padding: 1px 0; border: 0; }
 }
+
+// ---- One colour for one job -----------------------------------------------------
+// A name that opens its page is the name: near-white, the accent only under the pointer. The accent is kept for
+// what does something (Edit, New role, Give, Restore) and for the way to another place said in words.
+.access .access-index__name, .access .access-over__rows a, .access .access-about__who a, .access .access-branch__table th a {
+  color: var(--ds-text-high); &:hover { color: var(--ds-accent); }
+}
+.access .access-system__names a, .access .access-selfcheck a { color: var(--ds-text-mid); &:hover { color: var(--ds-accent); } }
+// A short choice is as wide as its longest value, not as the pane.
+.access-pane--tree .access-pane__type { max-width: 200px; }
+
+.access-system__all { font-size: 0.875rem; > summary { cursor: pointer; color: var(--ds-accent); padding: 4px 0; } &[open] > summary { margin-bottom: 6px; } }
