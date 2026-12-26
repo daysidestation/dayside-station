@@ -410,6 +410,55 @@ export const refusalsUnavailable = (reason = 'log_store_unreachable', since = '2
   available: false, reason, since, total: 0, refusals: 0, kinds: [], callers: [], routes: [], notJudged: null,
 });
 
+// ---- Place in the household --------------------------------------------------
+const placeOf = person => (person.roles.includes('owner') ? 'owner' : person.roles.includes('admin') ? 'admin' : 'member');
+const unfitOf = person => (person.ageClass !== 'adult' ? 'not_adult' : !person.signIn ? 'no_sign_in' : null);
+/** What `GET api/v1/admin/access/membership` answers, as `you` see it. */
+export function membershipNow(you = FIXTURE_SELF) {
+  const owner = people.find(person => placeOf(person) === 'owner');
+  return { ownerId: owner?.id ?? null, you, canChange: owner?.id === you,
+    people: people.map(person => ({ id: person.id, membership: placeOf(person), adult: person.ageClass === 'adult', signIn: person.signIn, unfit: unfitOf(person) })) };
+}
+/**
+ * Plays the membership `preview` and `activate` routes for `daysideApiResponse`,
+ * as `you`. `refuse` maps a route to `[status, body]`.
+ */
+export function membershipServer({ you = FIXTURE_SELF, refuse = {} } = {}) {
+  const pending = new Map();
+  const json = (status, body) => new Response(JSON.stringify(body), { status });
+  return async (path, init) => {
+    const route = path.split('/').at(-1);
+    if (refuse[route]) return json(...refuse[route]);
+    const now = membershipNow(you);
+    if (!now.canChange) return json(403, { code: 'owner_only' });
+    if (route === 'preview') {
+      const { kind, personId, role } = init?.data?.change ?? {};
+      const target = people.find(person => person.id === personId);
+      if (!target) return json(404, { code: 'no_such_member' });
+      if (kind === 'role' && target.id === you) return json(409, { code: 'owner_needs_handover' });
+      if ((kind === 'handover' || role === 'admin') && unfitOf(target)) return json(409, { code: unfitOf(target) });
+      const summary = kind === 'handover'
+        ? { kind, personId, from: placeOf(target), to: 'owner', outgoing: you, outgoingTo: 'admin', signedOut: [you, personId], text: '' }
+        : { kind, personId, from: placeOf(target), to: role, signedOut: [personId], text: '' };
+      const digest = 'membership-' + (pending.size + 1);
+      pending.set(digest, summary);
+      return json(200, { digest, summary, needsConfirm: kind === 'handover' });
+    }
+    const { digest, confirm } = init?.data ?? {};
+    const summary = pending.get(digest);
+    if (!summary) return json(409, { code: 'stale' });
+    if (summary.kind === 'handover' && confirm !== summary.personId) return json(400, { code: 'confirm_required' });
+    pending.delete(digest);
+    const target = people.find(person => person.id === summary.personId);
+    const place = (person, to) => { person.roles = [...person.roles.filter(id => !['owner', 'admin', 'member'].includes(id)), to]; };
+    place(target, summary.to);
+    if (summary.kind === 'handover') place(people.find(person => person.id === you), 'admin');
+    history.push({ kind: 'membership', receipt: 'membership-receipt-' + history.length, at: Date.UTC(2031, 2, 10, 8, history.length), change: summary.kind,
+      actor: you, person: summary.personId, from: summary.from, to: summary.to });
+    return json(200, { done: true, summary });
+  };
+}
+
 /** Plays a projection route. `path` is what the page asks for, with or without a leading slash. */
 export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) {
   const url = new URL(path.replace(/^\/?/, '/'), 'http://station.invalid');
@@ -417,6 +466,7 @@ export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) 
   const found = body => body ? { status: 200, body } : { status: 404, body: { code: 'not_found' } };
   if (parts[0] === 'model') return found(model);
   if (parts[0] === 'mode') return found(mode);
+  if (parts[0] === 'membership') return found(membershipNow());
   if (parts[0] === '') return found(policyNow());
   if (parts[0] === 'catalog') return found(fixtureCatalog());
   if (parts[0] === 'refusals') {

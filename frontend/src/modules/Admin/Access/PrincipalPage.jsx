@@ -3,9 +3,11 @@ import { Link, useParams } from 'react-router-dom';
 import EntityPage, { EntityLink, Facts, OperationRow, PagedRows, Section } from './EntityPage.jsx';
 import { personReason, screenReason, serviceReason } from './CallersList.jsx';
 import PersonAccess from './PersonAccess.jsx';
+import Membership from './Membership.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
+import { useMembership } from './useMembership.js';
 
 const plural = (count, one, many = one + 's') => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 
@@ -17,13 +19,14 @@ function ServiceGroup({ serviceId, summary, children }) {
   </details>;
 }
 
-export function PersonView({ data, model, editing = null }) {
+export function PersonView({ data, model, editing = null, membership = null }) {
   return <>
     <Facts rows={[
       ['Sign-in', data.signIn ? 'Has an account and can sign in.' : 'No account. This person can sign in nowhere, so they hold nothing.'],
       ['Age class', data.ageClass],
     ]} />
-    <PersonAccess data={data} model={model} editing={editing} />
+    <Membership data={data} editing={membership} />
+    <PersonAccess data={data} model={model} editing={editing} membership={membership?.membership ?? null} />
     <RefusalsFor kind="person" id={data.id} model={model} published={editing?.published?.revision ?? null} />
     <Section title="What this person can do" count={data.services.length ? plural(data.services.length, 'service') : null}
       job="Permissions held, by service. Open a service to see each permission and why it is held.">
@@ -118,8 +121,10 @@ export default function PrincipalPage({ kind }) {
   const { id } = useParams();
   const resource = useAccessEntity(kind, id);
   const editing = usePolicyEditing({ enabled: kind === 'person', onPublished: resource.reload });
+  // The member list the server keeps for a few seconds follows a change of place; the policy read shows it in the history.
+  const membership = useMembership({ enabled: kind === 'person', onChanged() { resource.reload(); editing.reload(); } });
   const View = VIEWS[kind];
   return <EntityPage kind={kind} id={id} resource={resource} published={editing.published?.revision ?? null}>
-    {(data, model) => <View data={data} model={model} {...(kind === 'person' ? { editing } : {})} />}
+    {(data, model) => <View data={data} model={model} {...(kind === 'person' ? { editing, membership } : {})} />}
   </EntityPage>;
 }

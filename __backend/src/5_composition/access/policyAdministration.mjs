@@ -6,6 +6,7 @@ import { YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredential
 import { workloadEnrollmentGrants } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { nfcDeviceBinding } from './deviceDispatch.mjs';
 import { registeredResolver } from './registeredDispatch.mjs';
+import { membershipHistory } from './householdMembership.mjs';
 
 const catalogPaths = ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets', '/api/v1/admin/api-explorer/catalog'];
 const catalogOperations = [...catalogPaths.flatMap(path => ['GET', 'HEAD'].map(method => [method, path])), ['POST', '/api/v1/admin/access/effective'], ['POST', '/api/v1/admin/api-explorer/explain'], ['POST', '/api/v1/admin/api-explorer/assumption'], ['DELETE', '/api/v1/admin/api-explorer/assumption']];
@@ -244,7 +245,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
     const legacy = dataService.household.readStrictEntry('auth/policy-audit', id).value?.entries ?? [];
     return [...committed, ...legacy.map(row => ({
       kind: 'authorization', receipt: row.receipt, at: row.at, revision: row.revision,
-    }))];
+    })), ...membershipHistory(dataService, id)];
   };
   const current = identity => {
     const { householdId, actor, session } = identity;

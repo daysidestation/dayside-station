@@ -22,7 +22,11 @@ import { adminDraftOwnerKey, clearAdminDraft, useAdminDraftState } from '../shar
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { useAdminSessionKey } from '../shared/useAdminSessionKey.js';
 
-const AVAILABLE_ROLES = ['sysadmin', 'admin', 'parent', 'member', 'kiosk'];
+const AVAILABLE_ROLES = ['parent', 'member', 'kiosk'];
+// Owner and Administrator are not profile edits: the owner sets them on the person's Access page, and the server refuses them here.
+const MEMBERSHIP_ROLES = ['sysadmin', 'admin', 'household-admin'];
+const placeOf = profile => (profile?.type === 'owner' ? 'Owner'
+  : (profile?.roles ?? []).some(role => MEMBERSHIP_ROLES.includes(role)) ? 'Administrator' : 'Member');
 
 function MemberEditor() {
   const { username } = useParams();
@@ -224,8 +228,10 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus, accessL
                 label="Type"
                 value={getField('type') || null}
                 onChange={(val) => updateField('type', val)}
+                disabled={original?.type === 'owner'}
+                description={original?.type === 'owner' ? 'The owner. Ownership is handed over on the Access page.' : undefined}
                 data={[
-                  { value: 'owner', label: 'Owner' },
+                  { value: 'owner', label: 'Owner', disabled: true },
                   { value: 'family_member', label: 'Family Member' },
                 ]}
               />
@@ -416,13 +422,21 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus, accessL
                 description={accessLink ? "Legacy profile roles. Review verified membership and permission bundles in Identity & Access." : "Controls what this user can access. A change signs them out everywhere."}
                 readOnly={Boolean(accessLink)}
                 data={AVAILABLE_ROLES}
-                value={getField('roles') || []}
-                onChange={(value) => updateField('roles', value)}
+                value={(getField('roles') || []).filter(role => !MEMBERSHIP_ROLES.includes(role))}
+                onChange={(value) => updateField('roles', [...value, ...(getField('roles') || []).filter(role => MEMBERSHIP_ROLES.includes(role))])}
                 placeholder="Select roles"
                 searchable
                 clearable
               />
             </SectionCard>
+
+            {!accessLink && <SectionCard variant="form" title="Place in the household">
+              <Group gap="sm">
+                <Badge variant="light" data-testid="member-place">{placeOf(original)}</Badge>
+                <Text size="sm" c="dimmed">Owner and Administrator are set by the owner.</Text>
+                <Anchor component={GuardedLink} size="sm" to={`/admin/access/person/${encodeURIComponent(username)}`}>Change it on this person’s Access page</Anchor>
+              </Group>
+            </SectionCard>}
 
             {/* Auth Status Section */}
             <SectionCard variant="form" title="Auth Status">

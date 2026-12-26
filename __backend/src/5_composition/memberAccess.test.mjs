@@ -56,9 +56,12 @@ it('signs a person out when their roles change, so the old roles stop applying',
   const { id } = sessions.create({ username: 'leaving' });
   household.updateMember('leaving', { display_name: 'New name', roles: ['sysadmin'] });
   expect(sessions.isActive(id)).toBe(true);
-  household.updateMember('leaving', { roles: ['member'] });
+  // A profile edit never makes or unmakes an administrator: that is the owner's, on the Access page.
+  expect(() => household.updateMember('leaving', { roles: ['member'] })).toThrow(/Owner and Administrator/);
+  expect(sessions.isActive(id)).toBe(true);
+  household.updateMember('leaving', { roles: ['sysadmin', 'member'] });
   expect(sessions.isActive(id)).toBe(false);
-  expect(await auth.login('leaving', 'leaving password')).toMatchObject({ roles: ['member'] });
+  expect(await auth.login('leaving', 'leaving password')).toMatchObject({ roles: ['sysadmin', 'member'] });
 });
 
 it('retires an invitation the removed person never used', () => {

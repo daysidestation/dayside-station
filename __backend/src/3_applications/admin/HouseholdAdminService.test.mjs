@@ -68,13 +68,30 @@ describe('household', () => {
     ]);
   });
 
-  it('updates only name, head and apps, and keeps every other household field', () => {
-    service.updateHousehold({ name: 'Renamed', head: 'learner-b', apps: { fitness: true }, users: [], household_id: 'hijack' });
+  it('never moves the head: the owner hands over on the Access page, and nothing else is saved with a refused change', () => {
+    const before = fs.readFileSync(file('household/household.yml'), 'utf8');
+    expect(() => service.updateHousehold({ name: 'Renamed', head: 'learner-b' })).toThrow(ConflictError);
+    expect(fs.readFileSync(file('household/household.yml'), 'utf8')).toBe(before);
+  });
+
+  it('never makes or unmakes an owner or an administrator through a profile edit, and still saves the other roles', () => {
+    writeYaml('users/learner-b/profile.yml', { username: 'learner-b', type: 'family_member', roles: ['member', 'admin'] });
+    const before = fs.readFileSync(file('users/learner-b/profile.yml'), 'utf8');
+    for (const body of [{ roles: ['member', 'admin', 'sysadmin'] }, { roles: ['member'] }, { roles: ['member', 'admin', 'household-admin'] }, { type: 'owner' }]) {
+      expect(() => service.updateMember('learner-b', body)).toThrow(ConflictError);
+      expect(fs.readFileSync(file('users/learner-b/profile.yml'), 'utf8')).toBe(before);
+    }
+    service.updateMember('learner-b', { roles: ['admin', 'parent'], display_name: 'B' });
+    expect(readYaml('users/learner-b/profile.yml')).toMatchObject({ roles: ['admin', 'parent'], display_name: 'B', type: 'family_member' });
+  });
+
+  it('updates only name and apps (and an unchanged head), and keeps every other household field', () => {
+    service.updateHousehold({ name: 'Renamed', head: 'learner-a', apps: { fitness: true }, users: [], household_id: 'hijack' });
     const saved = readYaml('household/household.yml');
     expect(saved).toEqual({
       household_id: 'hh-test',
       name: 'Renamed',
-      head: 'learner-b',
+      head: 'learner-a',
       apps: { fitness: true },
       users: ['learner-a', 'learner-b'],
       timezone: 'America/Los_Angeles',

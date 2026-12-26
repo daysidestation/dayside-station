@@ -18,10 +18,13 @@ const defaultProfiles = profiles;
 
 export function unscopedHousehold(record = { enabled: true, warn: true }, profiles = defaultProfiles) {
   const root = mkdtempSync(join(tmpdir(), 'dayside-saved-policy-'));
+  // As the running server keeps it: read at start, and told when a handover moves it.
+  let head = 'adult-a';
   const configService = {
+    noteHeadOfHousehold: (_id, next) => { head = next; }, reloadUserProfile() {},
     getDataDir: () => root, getHouseholdPath: path => join(root, 'household', path ?? ''),
     getAllHouseholdIds: () => ['home'], householdExists: id => id === 'home', getDefaultHouseholdId: () => 'home',
-    getHouseholdUsers: () => Object.keys(profiles), getHeadOfHousehold: () => 'adult-a',
+    getHouseholdUsers: () => Object.keys(profiles), getHeadOfHousehold: () => head,
     getHouseholdDevices: () => ({ devices: {} }), getHouseholdAuth: () => null, getAllUserProfiles: () => new Map(Object.entries(profiles)),
   };
   const dataService = new DataService({ configService });

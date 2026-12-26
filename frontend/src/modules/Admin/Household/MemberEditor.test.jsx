@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
@@ -85,4 +86,25 @@ it('links to role assignments by resolved household and stable person identifier
   renderEditor();
   const link = await screen.findByRole('link', { name: 'Review role assignments and membership sources' });
   expect(link.getAttribute('href')).toBe('/admin/household/access/assignments?household=home&person=stable-person-id');
+});
+
+it('shows Owner and Administrator as the person’s place, links to their Access page, and never offers or drops those roles', async () => {
+  DaysideAPI.mockImplementation(async (path, _body, method) => (path === 'api/v1/admin/access' ? { catalogAvailable: true, householdId: 'home', mode: 'warn', subjects: [] }
+    : method === 'PUT' ? { ok: true } : { member: { username: 'test-user', display_name: 'Test User', type: 'family_member', roles: ['admin', 'household-admin', 'parent'] }, authStatus: null }));
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: /auth/i }));
+  expect((await screen.findByTestId('member-place')).textContent).toBe('Administrator');
+  expect(screen.getByRole('link', { name: 'Change it on this person’s Access page' }).getAttribute('href')).toBe('/admin/access/person/test-user');
+  // The roles a profile edit may set, with the place's own roles kept out of reach and out of the way.
+  const pills = [...document.querySelectorAll('.mantine-Pill-label')].map(pill => pill.textContent);
+  expect(pills).toEqual(['parent']);
+  fireEvent.click(screen.getByPlaceholderText('Select roles'));
+  const options = (await screen.findAllByRole('option')).map(option => option.textContent);
+  expect(options).not.toContain('admin');
+  expect(options).not.toContain('sysadmin');
+  fireEvent.click(screen.getByRole('option', { name: 'kiosk' }));
+  fireEvent.click(screen.getByRole('button', { name: /save/i }));
+  await screen.findByTestId('member-place');
+  const saved = DaysideAPI.mock.calls.find(([, , method]) => method === 'PUT')?.[1];
+  expect(saved.roles.sort()).toEqual(['admin', 'household-admin', 'kiosk', 'parent']);
 });

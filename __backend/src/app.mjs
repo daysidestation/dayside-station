@@ -289,6 +289,7 @@ import { createLiveSwitch } from '#composition/access/liveSwitch.mjs';
 import { createAccessModeRuntime } from '#composition/access/accessModeRuntime.mjs';
 import { accessModelAuthority, createAccessModelSources } from '#composition/access/accessModelSources.mjs';
 import { createUnscopedPolicyAdministration } from '#composition/access/unscopedPolicyAdministration.mjs';
+import { createHouseholdMembershipRoutes } from '#composition/access/householdMembership.mjs';
 import { createPolicySeeder } from '#composition/access/seedPolicy.mjs';
 import { createRefusalsReader, logStoreBase } from '#composition/access/accessWarningReport.mjs';
 import { installedOperationIds } from '#composition/access/warningOperations.mjs';
@@ -6076,6 +6077,15 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     const includeCatalog = selectedContracts?.owners.includes('__capabilities/iam') === true;
     mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog });
     if (includeCatalog) mountInspectableRouter(v1Routers.admin, '/api-explorer', createApiExplorerRouter(administration.explorer));
+  }
+  // Owner, administrator and member come from the profiles until there is scoped sign-in. Only the owner changes them.
+  if (!scopedAuthRuntime) {
+    createHouseholdMembershipRoutes({
+      configStore: adminConfigStore, configService, dataService, householdId: configService.getDefaultHouseholdId(),
+      clock: installationClock.epoch, logger: rootLogger.child({ module: 'access-membership' }),
+      authorize: accessModelAuthority({ checkAuthority, householdId: configService.getDefaultHouseholdId() }),
+      ...createMemberAccess({ accounts: new DataServiceAuthAccountRepository({ dataService, configService }), sessions: authSessionStore }),
+    }).mount(v1Routers.admin, { path: '/access/membership' });
   }
   unscopedPolicy?.mount(v1Routers.admin, { path: '/access' });
   // The access mode (off | warn | enforce), behind Admin's own guard in every mode.

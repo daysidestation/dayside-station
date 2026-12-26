@@ -71,7 +71,7 @@ Without scoped sign-in (`unscopedPolicyAdministration.mjs`):
 - The policy read is the saved one, or the proposed one until `warn` saves it. `GET` adds `mode` (`off` or `warn`) and `policySaved`. Before a policy is saved nothing can be published: activation answers `409`.
 - The editors work from the declared contracts, read without installing them. A role of permissions whose handler checks its own records is given across the household. A permission bound to one device (phone tags, meetings) is assigned once its contract is installed.
 - A personal allow or deny exists for the money permissions that are plain reads, as it does under scoped sign-in.
-- Nobody changes their own access: an administrator cannot give themselves a role or a personal exception, and the built-in `owner`, `admin` and `member` roles are not edited here. Who is owner or administrator comes from the member list.
+- Nobody changes their own access: an administrator cannot give themselves a role or a personal exception, and the built-in `owner`, `admin` and `member` roles are not edited here. Who is owner or administrator comes from the member list, which only the owner changes ([Owner, administrator and member](#owner-administrator-and-member)).
 - A request that cannot be checked or answered gets `503 { code: 'policy_unavailable' }` or `503 { status: 503 }`. The rest of Admin is not affected.
 - While an installed contract cannot be read, preview and publish answer `503 { code: 'contracts_invalid' }`: its grants would look retired, and publishing would drop them. Reading still works.
 - `GET` returns every person against every permission and is large (about half a megabyte for three people). Read it once for a page.
@@ -81,6 +81,36 @@ The read-only [access model](access-model.md) is mounted on the same parent at `
 The Access view and the older role editors both use the mounted operations above. Preview returns a diff and digest without changing the stored revision. Activation rechecks the current identity, policy revision, pending digest and recent proof before saving. A consumed digest cannot activate the same revision again.
 
 The separate workload-management routes under `/api/v1/admin/access/workloads` manage workload credentials. Device authentication and eligibility, household routing, transport checks and operation-specific proof remain at their own boundaries because each verifies a different part of the invocation. Household grant changes cannot confer device identity or satisfy a proof challenge.
+
+## Owner, administrator and member
+
+Without scoped sign-in (`off` and `warn`) a person's place in the household is read from two files, and from nowhere else: the member's profile and the household file. `ProfileMembership.mjs` is the one reading of it.
+
+| Place | What records it |
+| --- | --- |
+| Owner | The household file names the person as `head`, and their profile has `type: owner` (with the `sysadmin` role) |
+| Administrator | The profile holds `admin` and `household-admin`: the first is what today's Admin and Finance checks read, the second is what the member list of the access rules reads |
+| Member | Neither |
+
+Only the owner changes it, on the person's page in the Access view ("Place in the household"). The Members page shows the place and links there.
+
+| Operation | Mounted HTTP interface |
+| --- | --- |
+| Read everybody's place, and whether this sign-in may change it | `GET /api/v1/admin/access/membership` |
+| Preview a change | `POST /api/v1/admin/access/membership/preview` with `{ change }` |
+| Make a previewed change | `POST /api/v1/admin/access/membership/activate` with `{ digest, confirm? }` |
+
+`change` is `{ kind: 'role', personId, role: 'admin' | 'member' }` or `{ kind: 'handover', personId }`. Preview answers `{ digest, summary, needsConfirm }` and saves nothing; a digest is good for five minutes, for the sign-in that asked, while the people it names stay as previewed.
+
+- **Who may ask.** The routes sit behind the Admin parent's own check, asked again for every request, in `off` and in `warn`: not signed in is `401`, not an administrator is `403`. A change is then allowed to the owner alone, read from the stored files and never from the session: an administrator who is not the owner gets `403 { code: 'owner_only' }`.
+- **The household always has an owner.** The owner's own role cannot be set (`409 owner_needs_handover`). Ownership leaves a person only by a handover to another adult who can sign in, and the outgoing owner stays an administrator. The handover is written in an order in which every state on the way has an owner and keeps the outgoing owner inside Admin.
+- **A handover is confirmed twice.** Activation must repeat the successor's id in `confirm`, or it answers `400 confirm_required`. The page asks on a second step.
+- **Who can be made an administrator or the owner.** An adult by the profile's birth year, with a password. A child's account is refused (`409 not_adult`), as is a person with no password (`409 no_sign_in`).
+- **Nothing else moves.** A change rewrites the profiles of the people it names and, for a handover, the household's `head`. Every other role on those profiles is kept, and nobody else's access changes. The people named are signed out everywhere, since a session carries the roles it was created with.
+- **History.** Each change is written to `household/auth/membership-history` before anything else, and is listed with the policy's revisions (`history` rows of kind `membership`, with `change`, `actor`, `person`, `from`, `to`). A change that cannot be recorded is refused (`503 history_unavailable`). One that failed after being recorded is marked `failed`, or `incomplete` when the ownership had already moved.
+- **No other way in.** `PUT /api/v1/admin/household/members/:username` refuses a profile edit that adds or removes `sysadmin`, `admin` or `household-admin`, or that makes or unmakes `type: owner`, and `PUT /api/v1/admin/household` refuses a new `head` (`409`, `membership_protected`). Before this any administrator could give those to anybody, themself included.
+
+Under scoped sign-in the place comes from the saved member list and these routes are not mounted; the person's page shows the place without a control.
 
 ## Household role defaults and assignments
 

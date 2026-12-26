@@ -54,6 +54,15 @@ export class ConfigService {
   }
 
   /**
+   * Refresh the in-memory head after the household file was written with a new
+   * one (an ownership handover), so readers of it need no restart.
+   */
+  noteHeadOfHousehold(householdId, head) {
+    const hid = householdId ?? this.getDefaultHouseholdId();
+    if (this.#config.households?.[hid] && typeof head === 'string' && head) this.#config.households[hid].head = head;
+  }
+
+  /**
    * The household roster, in declared order — the single source of truth for
    * membership AND ordering. Defaults the household id like every sibling
    * accessor here; it previously did not, so calling it with no argument

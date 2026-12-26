@@ -19,6 +19,9 @@ import {
   NotFoundError,
   ConflictError
 } from '#apps/common/errors/SemanticErrors.mjs';
+import { membershipKey } from '#domains/access/services/ProfileMembership.mjs';
+
+const MEMBERSHIP_ELSEWHERE = 'Owner and Administrator are changed by the owner on the person\'s Access page.';
 
 const roleKey = ({ roles }) => JSON.stringify([...(Array.isArray(roles) ? roles : [])].sort());
 
@@ -126,8 +129,9 @@ export class HouseholdAdminService {
   updateHousehold(body = {}) {
     const household = this.#readHousehold();
     const { name, head, apps } = body;
+    // The head is the owner. It moves only by the owner's handover (Access, the person's page).
+    if (head !== undefined && head !== household.head) throw new ConflictError(MEMBERSHIP_ELSEWHERE, { code: 'membership_protected' });
     if (name !== undefined) household.name = name;
-    if (head !== undefined) household.head = head;
     if (apps !== undefined) household.apps = apps;
     this.#writeHousehold(household);
     this.logger.info?.('admin.household.updated');
@@ -247,6 +251,11 @@ export class HouseholdAdminService {
     for (const [key, value] of Object.entries(body)) {
       if (key === 'username') continue; // Cannot change username
       updatedProfile[key] = value;
+    }
+
+    // Owner and administrator are not profile edits: any administrator could otherwise make one, themself included.
+    if (membershipKey(updatedProfile) !== membershipKey(profile)) {
+      throw new ConflictError(MEMBERSHIP_ELSEWHERE, { code: 'membership_protected' });
     }
 
     // First, so a failure never leaves a session with roles the profile lost.

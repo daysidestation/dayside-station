@@ -281,3 +281,25 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   .access__rows--refusals > li { grid-template-columns: minmax(0, 1fr); }
   .access__seen { justify-items: start; }
 }
+
+// ---- Place in the household: member, administrator, owner -------------------
+// The same track as the access mode: one of three is the case, the others are named.
+.access-place {
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(132px, auto);
+  margin: 2px 0 0; padding: 0; list-style: none;
+  border: 1px solid var(--ds-border); border-radius: 6px; overflow: hidden;
+}
+.access-place__step {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 40px; padding: 4px 18px;
+  border-left: 1px solid var(--ds-border);
+  font-weight: 600; color: var(--ds-text-low);
+  &:first-child { border-left: 0; }
+  &--current { background: var(--ds-accent); color: var(--ds-background); }
+}
+.access-place__means { margin-top: 10px; color: var(--ds-text-high); max-width: 76ch; }
+.access-place__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+@container (max-width: 760px) {
+  .access-place { grid-auto-columns: minmax(0, 1fr); width: 100%; }
+  .access-place__step { padding: 4px 8px; }
+}

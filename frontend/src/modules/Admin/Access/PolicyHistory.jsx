@@ -19,6 +19,13 @@ const people = count => `${count.toLocaleString()} ${count === 1 ? 'person' : 'p
 
 /** What one saved revision was, from what the history records about it. */
 export function describeRevision(row) {
+  if (row.kind === 'membership') {
+    const what = row.change === 'handover' ? `Ownership handed over from ${row.actor} to ${row.person}`
+      : `${row.person} made ${row.to === 'admin' ? 'an administrator' : 'a member'} by ${row.actor}`;
+    if (row.failed) return `${what}: started, and not made. Nothing changed.`;
+    if (row.incomplete) return `${what}. It did not finish cleanly: open both people and check their place.`;
+    return `${what}.`;
+  }
   if (row.kind !== 'published') return 'A change was authorized here. No revision was recorded with it.';
   if (row.sourceRevision !== undefined) return `Went back to revision ${row.sourceRevision}.`;
   if (row.note) return NOTES[row.note] ?? row.note;
@@ -28,7 +35,8 @@ export function describeRevision(row) {
 /** Newest first. A revision that is not the current one can be gone back to. */
 export function HistoryRows({ editing }) {
   const { policy } = editing;
-  const rows = [...(policy.history ?? [])].sort((a, b) => (b.newRevision ?? b.revision ?? 0) - (a.newRevision ?? a.revision ?? 0) || b.at - a.at);
+  // By when it was made: a change of membership has no revision of the policy to be placed by.
+  const rows = [...(policy.history ?? [])].sort((a, b) => b.at - a.at || (b.newRevision ?? b.revision ?? 0) - (a.newRevision ?? a.revision ?? 0));
   return <PagedRows rows={rows} label="revisions" none="No revision has been saved yet."
     textOf={row => `${row.newRevision ?? row.revision} ${describeRevision(row)} ${(row.actions ?? []).join(' ')}`}
     renderRow={row => {
@@ -37,7 +45,7 @@ export function HistoryRows({ editing }) {
       const actions = row.actions ?? [];
       return <li key={row.receipt}>
         <span className="access__row-main">
-          <span className="access__revision">Revision {number}</span>
+          <span className="access__revision">{row.kind === 'membership' ? 'Membership' : `Revision ${number}`}</span>
           {current && <em className="access__flag">current</em>}
           <span className="access__row-note">{when(row.at)}</span>
         </span>
@@ -66,7 +74,7 @@ export default function PolicyHistory() {
     <header className="access__head">
       <p className="access__kind">Access policy</p>
       <h1 className="access__title">History</h1>
-      <p className="access__lede">The saved revisions of the access policy, newest first. Going back to one is itself previewed and published as a new revision.</p>
+      <p className="access__lede">The saved revisions of the access policy and every change of owner or administrator, newest first. Going back to a revision is itself previewed and published as a new revision.</p>
     </header>
     {note && <p className="access__note" role="note">{note}</p>}
     {editing.loading ? <LoadingState label="the policy history" rows={4} />

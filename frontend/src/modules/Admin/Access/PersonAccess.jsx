@@ -82,7 +82,7 @@ function GiveRole({ data, editing }) {
       <Link to="/admin/access/new-role">Create a role</Link>
     </div>
     {reason && !editing.lock && <p className="access__row-note">{reason}</p>}
-    {!reason && !editing.lock && <p className="access__row-note">Owner, Administrator and Member come from the member list, not from here.
+    {!reason && !editing.lock && <p className="access__row-note">Owner, Administrator and Member come from the member list, not from here: see Place in the household above.
       {bound && ' A role with a permission bound to one device cannot be assigned yet.'}</p>}
   </div>;
 }
@@ -130,7 +130,7 @@ function PersonalSettings({ data, editing }) {
  * profile, and their roles and personal settings in the access policy. With
  * `editing` the policy part is changed here, through preview and publish.
  */
-export default function PersonAccess({ data, model, editing = null }) {
+export default function PersonAccess({ data, model, editing = null, membership = null }) {
   const policy = editing?.policy ?? null;
   const roles = rolesOf(data, policy);
   const canEdit = Boolean(editing && policy);
@@ -141,7 +141,7 @@ export default function PersonAccess({ data, model, editing = null }) {
         : data.profileRoles === null ? <><span className="access__unknown-figure">?</span> <span className="access__row-extra">the profile could not be read</span></>
           : <>{data.profileRoles.length ? <span className="access__run">{data.profileRoles.map(id => <span key={id} className="access__id">{id}</span>)}</span>
             : <span className="access__none">none</span>}
-          <span className="access__row-extra">used by today’s checks; <Link to="/admin/household/members">edited on the Members page</Link></span></>],
+          <span className="access__row-extra">used by today’s checks; <Link to="/admin/household/members">edited on the Members page</Link>{membership ? ', except Owner and Administrator, which are set above' : ''}</span></>],
     ]} />
     {editing && <EditingLock editing={editing} />}
     {editing && <ChangeReview editing={editing} roles={policy?.roles} />}
