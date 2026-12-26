@@ -22,6 +22,7 @@ import GateCeremony, { hostVerdictAt as verdictAt } from '../Games/GateCeremony.
 import Icon from '../../../ui/icons/Icon.jsx';
 import { railModel, unitNames } from './passageRail.js';
 import { useKeyboardOnly, useKeyStrip } from './office/KeyboardOnlyContext.js';
+import { useScorePlace } from '../../../PianoActivity.jsx';
 import './LearnCoach.scss';
 
 const EMPTY = {};
@@ -74,6 +75,7 @@ export const PIECE_CEREMONY_MS = 7600;
 const pieceMarkSize = (count) => (count <= 8 ? '6rem' : count <= 12 ? '4.6rem' : count <= 24 ? '4rem' : count <= 48 ? '3rem' : '2rem');
 // A join has no label of its own: it is named by the bars it spans.
 const barsOf = (passage) => passage?.barLabel ?? passage?.label ?? (Number.isInteger(passage?.inMeasure) ? `Bars ${passage.inMeasure + 1}–${passage.outMeasure + 1}` : '');
+const lowerStep = (name) => String(name ?? '').replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase());
 const lower = (label) => label.charAt(0).toLowerCase() + label.slice(1);
 /** A recovery step's button label and onward-line sentence, from one place. A
  * slower step without a known tempo says so without a number. */
@@ -269,6 +271,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
   // once a piece had Silver the coach offered only Gold, and a child who wanted Silver could not play it).
   const [replayKey, setReplayKey] = useState(null);
   const [run, setRun] = useState(null); // the task of a take that has begun
+  const [dropped, setDropped] = useState(false); // that take was left (Start over, Listen) and the next has not begun
   const [result, setResult] = useState(null); // the last finished take, until the next one begins
   const [moment, setMoment] = useState(null); // the pass being celebrated
   const [runNumber, setRunNumber] = useState(0);
@@ -416,7 +419,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     autoListened?.add(listenKey(playing));
     taking.current = true;
     winAtStart.current = winRef.current?.key ?? null;
-    setRun(playing); setResult(null); setOffer(null);
+    setRun(playing); setDropped(false); setResult(null); setOffer(null);
     // A new take began under a held pass (Listen, a restart): the hold is over, and its pending advance is stale.
     if (holdingRef.current) { setHolding(false); setHoldWords(null); setMoment(null); }
     afterHold.current = null;
@@ -691,7 +694,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     && !coach.state?.evidence?.some((entry) => entry.task?.key === task.key && (!coach.dayKey || entry.dayKey === coach.dayKey));
   const guidePhases = goldGuidePhases(task, { first, join: isJoin, measures: task?.range?.end - task?.range?.start + 1 });
   const rhythmStep = Boolean(task) && rootOf(task).rhythm === true && !ending;
-  const takeUnderway = Boolean(run && !result && !moment);
+  const takeUnderway = Boolean(run && !dropped && !result && !moment);
   const skippable = rhythmStep && !moment && !takeUnderway && (!result || result.missed >= 1);
   const skipRhythm = () => {
     logger.info('piano.learn.rhythm.skip', { userId: coach.profileId, scoreId: score.id, passageId: segment.id, misses: misses[task.key] ?? 0 });
@@ -964,6 +967,11 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
     later: busy ? null : reviewTried ? { label: 'Skip check', onSelect: skipReview } : skippable ? { label: 'Skip rhythm', onSelect: skipRhythm } : rhythmStep && (task.depth ?? 0) === 0 ? null : canSetAside ? { label: 'Come back later', onSelect: comeBackLater } : null,
   });
 
+  // For a screen that follows this one: the step under way, and the one the coach has lined up behind it.
+  const following = next && task && next.key !== task.key ? next : null;
+  useScorePlace('step', task && { label: `${barsOf(segment)}, ${lowerStep(setName(rootOf(task)))}`,
+    ...(following && { next: nextName(following, segment, measures) }) });
+
   // The office menu draws the whole passage map (the passage picker beside Previous and Next).
   const menuMap = keyOnly?.menuMapTarget ? createPortal(<PassagePath variant="rail" model={rail} />, keyOnly.menuMapTarget) : null;
   const railProps = { railStart: coins, railEnd: ladder };
@@ -976,7 +984,7 @@ function CoachSession({ score, title, plan, segment, coach, measures = EMPTY_LIS
       resultLabel={won ? 'You did it. More next time.' : result?.message.title ?? null} resultActions={keyOnly ? null : resultActions} resultContinueLabel={resultContinueLabel} onResultContinue={resultContinue}
       resultOnwardNote={won ? 'One moment…' : null}
       rutControls={keyOnly || result || !inRut ? null : rutButtons} extraControls={keyOnly || result ? null : <>{offerButton}{memoryButton}{silverButton}{laterButton}</>} tempoChoice={keyOnly ? null : tempoChoice}
-      onPickStep={keyOnly ? null : pickStep} onStarted={started} onOutcome={finish} onHoldEnd={endHold} holdCaption={holdWords} player={player} {...railProps}
+      onPickStep={keyOnly ? null : pickStep} onStarted={started} onAbandoned={() => setDropped(true)} onOutcome={finish} onHoldEnd={endHold} holdCaption={holdWords} player={player} {...railProps}
       onListen={(meta) => { autoListened?.add(listenKey(task)); if (meta?.auto) onListen?.(task, meta); else onListen?.(task); }}
       autoListen={listenFirst && !autoListened?.has(listenKey(task))}
       tempo={{ ...tempo, tempoMap: plan.tempoMap, adjustable: false }} feedback={feedback}

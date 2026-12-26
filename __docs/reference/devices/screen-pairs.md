@@ -44,4 +44,6 @@ try is after the TV has been switched off and on. All of it carries one `moveId`
 | The page | `GET /api/v1/device/:id/pair`, then `screen-pair:<id>` on the socket |
 
 `lead` is null while the station does not know yet, just after it starts. A screen then stays as it was.
+What the page not in charge shows is the household's choice: see
+[companion views](../content/content-configuration.md#companion-views).
 `dscli device status <tv>` shows the TV's state under `displays`.

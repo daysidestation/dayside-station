@@ -1,3 +1,4 @@
+import { passageRange } from './passageRange.js';
 import { badgeLabel } from './scoreTroubleSpots.js';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
@@ -393,14 +394,7 @@ export default function ScorePassage({
    * with nothing on screen to say so. Unreadable means "the whole score", which
    * is always playable.
    */
-  const targetRange = useMemo(() => {
-    if (rangeIndices && Number.isInteger(rangeIndices.start) && Number.isInteger(rangeIndices.end)
-      && rangeIndices.start >= 0 && rangeIndices.end >= rangeIndices.start) return rangeIndices;
-    if (!Array.isArray(measures) || measures.length !== 2) return null;
-    const [start, end] = measures;
-    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start) return null;
-    return { start: start - 1, end: end - 1 };
-  }, [measures, rangeIndices]);
+  const targetRange = useMemo(() => passageRange({ measures, rangeIndices }), [measures, rangeIndices]);
   // The bars shown dimmed before the target (a drill's lead-in): engraved, never judged. Only whole bars that exist.
   const leadBars = targetRange && Number.isInteger(leadIn) && leadIn > 0 ? Math.min(leadIn, targetRange.start) : 0;
   const range = useMemo(

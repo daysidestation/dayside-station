@@ -28,7 +28,7 @@ const settle = async (value) => { power = value; await after(3000); await after(
 
 it('says nothing about a screen outside a pair, and reads nothing without one', async () => {
   expect(pairs.answer('gym')).toBeNull();
-  expect(pairs.answer('den-tv')).toEqual({ lead: null, other: 'den-desk', displays: [] });
+  expect(pairs.answer('den-tv')).toEqual({ lead: null, other: 'den-desk', displays: [], companion: null });
   online = false;
   await after(3000);
   pairs = make([]);

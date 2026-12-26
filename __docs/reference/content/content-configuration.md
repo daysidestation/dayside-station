@@ -705,6 +705,25 @@ Household-level configuration can override system defaults:
 | Watch state classifiers | household content config | Custom watched/unwatched thresholds |
 | Default shader | household display config | Visual preferences |
 
+### Companion views
+
+When [two screens share a room](../core/screen-framework.md#two-screens-in-one-room), the household's media app config says what
+the second one shows, by the library of what is playing on the first. Without this block it is off.
+
+```yaml
+companion:
+  default: off
+  libraries:          # names as the library has them
+    Concerts: up-next
+    Audiobooks: up-next
+    Home Videos: mirror
+  activities:         # for what has no library, by the activity's owner
+    piano: follow
+```
+
+The values are `off`, `mirror`, `up-next` and `follow`. Any other word is `off`, and so is the `false` that YAML makes of an
+unquoted `off`. A library that is not listed takes `default`.
+
 ### Reusable list values and projections
 
 The content catalog exposes `server/list-codec.mjs` for the existing list normalization, serialization, cascade and action extraction rules. It preserves the legacy persistence format; runtime action decorations are projection values and are not list settings. `server/list-menu-projector.mjs` projects a canonical list into an internal `{id, title, image, items}` envelope containing content `Item` entities. Its `sourceId` identifies the caller's list; authored order follows sections and items. An optional `artworkForUid(uid)` callback supplies artwork for items without explicit images, and an optional `resourcePresenter(resource)` presents resolved thumbnail resources. The optional action decorator receives isolated `{item, resolved}` values and returns an item with runtime actions, or returns nothing to retain the original projection.

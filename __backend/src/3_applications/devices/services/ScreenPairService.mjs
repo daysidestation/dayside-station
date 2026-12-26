@@ -26,11 +26,12 @@ export class ScreenPairService {
    * @param {(deviceId: string) => { report: object, online: boolean } | null} deps.readReport
    * @param {(deviceId: string) => object[]} deps.activitiesOf what a screen has open
    * @param {{ getSnapshot, transport, adoptSnapshot }} deps.sessions
+   * @param {() => object | null} deps.companion what the household shows beside each library
    * @param {(deviceId: string, pair: object) => void} deps.onLead tells a screen that the charge changed
    */
-  constructor({ pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, nameOf = id => id, scheduler, clock = Date, logger = null }) {
+  constructor({ pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, nameOf = id => id, companion = () => null, scheduler, clock = Date, logger = null }) {
     this.#listed = pairs;
-    this.#deps = { readPower, readReport, activitiesOf, sessions, onLead, nameOf, scheduler, clock, logger };
+    this.#deps = { readPower, readReport, activitiesOf, sessions, onLead, nameOf, companion, scheduler, clock, logger };
   }
 
   /** @returns {() => void} stops it */
@@ -119,7 +120,7 @@ export class ScreenPairService {
     const pair = this.#of(deviceId);
     if (!pair) return null;
     return { lead: pair.lead === null ? null : pair[pair.lead] === deviceId, other: deviceId === pair.tv ? pair.monitor : pair.tv,
-      displays: this.displays(pair.tv) };
+      displays: this.displays(pair.tv), companion: this.#deps.companion() };
   }
 
   /** The displays of a device that is the TV of a pair, with their state. */

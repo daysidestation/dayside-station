@@ -21,6 +21,9 @@ import { ScreenActionHandler } from './actions/ScreenActionHandler.jsx';
 import { ScreenMoveProgress } from './move/ScreenMoveProgress.jsx';
 import { getWidgetRegistry } from "../../../../__capabilities/screen-host/browser/public.mjs";
 import { useScreenSubscriptions } from "../../../../__capabilities/screen-host/browser/subscriptions.mjs";
+import { ScreenCompanion, useScreenPair } from "../../../../__capabilities/screen-host/browser/companion.mjs";
+import { scoreFollow } from './companion/ScoreFollowView.jsx';
+import { LIVE_VIEWS } from './companion/PlayedNotesView.jsx';
 import { ScreenCommandReceiver } from './ScreenCommandReceiver.jsx';
 import { ScreenScreensaver } from './ScreenScreensaver.jsx';
 import { ScreenExit } from './ScreenExit.jsx';
@@ -224,11 +227,11 @@ export function ScreenAutoplay({ routes, layout }) {
  * Must be mounted inside ScreenOverlayProvider to access overlay context.
  * This is a renderless component (returns null).
  */
-function ScreenSubscriptionHandler({ subscriptions }) {
-  const { showOverlay, dismissOverlay, hasOverlay } = useScreenOverlay();
+function ScreenSubscriptionHandler({ subscriptions, paused = false }) {
+  const { showOverlay, dismissOverlay, hasOverlay, fullscreenComponent } = useScreenOverlay();
   const pip = usePip();
   const registry = useMemo(() => getWidgetRegistry(), []);
-  useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, registry, { hasOverlay, pip });
+  useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, registry, { hasOverlay, pip, paused, fullscreenComponent });
   return null;
 }
 
@@ -307,6 +310,12 @@ function ScreenSurface({ screenId, configLoad }) {
   /** True on an ad-hoc screen: its device is this browser (`$browser` resolved), not a fleet name. */
   const browserScreen = resolvedConfig?.browserScreen ?? false;
   const screenKeys = useScreenKeyLabels(config?.input);
+  // Two screens in one room: the one that is not in charge hears no keys and no events, makes no sound and shows the
+  // page beside the other. It still answers commands. A screen with no partner is always in charge.
+  const pair = useScreenPair(browserScreen ? null : config?.websocket?.guardrails?.device ?? null);
+  const beside = pair.paired && !pair.lead;
+  const besideRef = React.useRef(beside);
+  besideRef.current = beside;
   const inputHealthyRef = React.useRef(false);
   const screenRootRef = React.useRef(null);
 
@@ -390,7 +399,7 @@ function ScreenSurface({ screenId, configLoad }) {
     let presses = [];
     const failsafe = (e) => {
       const key = e.key || e.code?.replace(/^(Digit|Numpad)/, '');
-      if (key !== '4') return;
+      if (key !== '4' || besideRef.current) return;
       const healthy = inputHealthyRef.current;
       const verdict = rescueGesture({ presses, now: Date.now(), inputHealthy: healthy, repeat: e.repeat });
       presses = verdict.presses;
@@ -412,6 +421,8 @@ function ScreenSurface({ screenId, configLoad }) {
       if (typeof document.hasFocus !== 'function') return;
       if (document.visibilityState === 'hidden') return;
       if (document.hasFocus()) return;
+      // The keys belong to the screen in charge; do not take them back from it.
+      if (besideRef.current) return;
 
       window.focus?.();
       if (!document.hasFocus()) {
@@ -614,13 +625,14 @@ function ScreenSurface({ screenId, configLoad }) {
                   {sessionControls && sessionSource && (
                     <ScreenSessionControlsHost controls={sessionControls} source={sessionSource} />
                   )}
-                  <ScreenSubscriptionHandler subscriptions={config.subscriptions} />
+                  <ScreenSubscriptionHandler subscriptions={config.subscriptions} paused={beside} />
                   <ScreenScreensaver config={config.screensaver} />
                   <ScreenExit config={config.exit} />
                   <ScreenPresencePublisher deviceId={config.websocket?.guardrails?.device} />
                   <ScreenProvider config={config.layout}>
                     {suppressLayout ? <ActionLoadingShell /> : <PanelRenderer />}
                   </ScreenProvider>
+                  <ScreenCompanion pair={pair} follow={scoreFollow} live={LIVE_VIEWS} />
                 </PipManager>
                 </SessionSourceProvider>
               </ScreenOverlayProvider>

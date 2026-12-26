@@ -21,6 +21,7 @@ export function createScreenPairs({ configService, deviceService, activityServic
     readPower: async id => (await deviceService.get(id)?.getState())?.power?.displays,
     readReport: id => reports.latest(id),
     activitiesOf: id => activityService.current(id).activities,
+    companion: () => configService.getHouseholdAppConfig(null, 'media')?.companion ?? null,
     nameOf: id => configService.getDeviceConfig(id)?.name ?? id,
     onLead(id, { lead, other }) {
       reports.nudge(id);
