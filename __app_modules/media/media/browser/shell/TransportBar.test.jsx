@@ -110,7 +110,7 @@ describe('TransportBar', () => {
     render(<TransportBar target="local" lead={<span data-testid="lead" />} />);
     expect(screen.getByTestId('lead').closest('.np-bar-lead')).not.toBeNull();
     expect(screen.getByTestId('np-toggle').closest('.np-bar-centre')).not.toBeNull();
-    expect(screen.getByTestId('np-more').closest('.np-bar-end')).not.toBeNull();
+    expect(screen.getByTestId('np-stop').closest('.np-bar-end')).not.toBeNull();
     expect(screen.getByTestId('np-settings').closest('.np-bar-end')).not.toBeNull();
   });
 
@@ -139,10 +139,31 @@ describe('TransportBar', () => {
     expect(transport.skipPrev).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId('np-next'));
     expect(transport.skipNext).toHaveBeenCalledTimes(1);
-    // Stop lives in More ⋯ (Now Playing ruling 2026-11-27).
+    // With nothing else for More ⋯ to hold, Stop is a button of its own.
+    expect(screen.queryByTestId('np-more')).toBeNull();
+    fireEvent.click(screen.getByTestId('np-stop'));
+    expect(transport.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Stop in More ⋯ when the caller has items for it', () => {
+    render(<TransportBar target="local" moreItems={<span>Sleep timer</span>} />);
+    expect(screen.queryByTestId('np-stop')).toBeNull();
     openMore();
     fireEvent.click(screen.getByTestId('np-stop'));
     expect(transport.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('compact: no Previous or Next with nowhere to go, and volume leads the row', () => {
+    state.snapshot = makeSnapshot({ index: 0, count: 1 });
+    const { unmount } = render(<TransportBar target="local" compact />);
+    expect(screen.queryByTestId('np-prev')).toBeNull();
+    expect(screen.queryByTestId('np-next')).toBeNull();
+    expect(screen.getByTestId('np-volume').closest('.np-bar-start')).not.toBeNull();
+    unmount();
+    state.snapshot = makeSnapshot({ index: 0, count: 2 });
+    render(<TransportBar target="local" compact />);
+    expect(screen.queryByTestId('np-prev')).toBeNull();
+    expect(screen.getByTestId('np-next')).toBeEnabled();
   });
 
   it('disables prev at the head of the queue', () => {
@@ -488,7 +509,7 @@ describe('TransportBar', () => {
   });
 
   it('labels every control for assistive tech', () => {
-    render(<TransportBar target="local" />);
+    render(<TransportBar target="local" moreItems={<span>Sleep timer</span>} />);
     openMore();
     for (const label of ['Previous', 'Next', 'Pause', 'Back 10 seconds', 'Forward 10 seconds', 'Stop', 'Volume', 'More', 'Playback settings']) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();

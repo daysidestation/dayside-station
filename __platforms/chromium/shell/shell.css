@@ -44,6 +44,15 @@ iframe { display: block; width: 100%; height: 600px; border: 0 }
 body.popout { width: 440px; margin: 0 }
 body.popout section { margin: 0; padding: 1.5rem }
 body.popout .line { margin-top: 1.25rem }
+/* Drawn as the station's page draws itself, always dark, so that one gives way to the other without a flash. */
+body.popout:has(#waiting:not([hidden])), body.popout:has(iframe) { background: #14161b; color-scheme: dark }
+#waiting { --text: #f1f3f5; --support: #9ba1ad; color: var(--support); font: 1rem/1.5 -apple-system, system-ui, sans-serif }
+body.popout #waiting { padding: 1rem }
+#waiting h1 { min-height: 2.75rem; margin: 0 0 1rem; gap: .625rem; font: 700 1rem/1.5 -apple-system, system-ui, sans-serif }
+#waiting h1 img { width: 1.75rem; height: 1.75rem }
+#about { color: var(--text); font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere }
+#from { font-size: .875rem }
+#waiting [role=status] { margin-top: 1rem }
 button, a.button { background: #ffae1a; color: #1d1f1c; font-weight: 600; border: 0; padding: 0 1rem; cursor: pointer }
 a.button { line-height: 2.75rem; border-radius: .375rem; text-decoration: none; cursor: grab }
 section > p + .line { margin-top: .75rem }

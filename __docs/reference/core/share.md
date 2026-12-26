@@ -30,6 +30,7 @@ in the extension options. Reload any already-open YouTube tab. The toolbar butto
 for the current page in a popout under the button (Chrome asks once to allow the station's address there), or in a
 separate window when the person prefers that in Settings. Typing `ds`, a space and any text in the address bar opens the same view
 with that text. The context menu shares a link, selected text or the page. Nothing is sent or saved until the person confirms.
+While a screen plays what is being shared, the page shows that screen's controls in place of the send buttons, also when it is opened again later.
 YouTube's custom menu button reads the copy field when clicked, including a
 checked **Start at**. If YouTube changes its markup, use the toolbar or context
 menu instead. The extension stores the station's address, your menu choices and any [sites you taught it](../../guides/teach-dispatch-a-site.md).

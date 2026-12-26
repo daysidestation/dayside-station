@@ -282,12 +282,15 @@ function VolumeControl({ volume, disabled, onSet, onStep, coarse, throttleMs, in
 /**
  * The bar. `lead` (title block), `playOn` (the caller's Play on… / Move to…),
  * `moreItems` (Menu items after Stop) and `trailing` (e.g. Shrink) are
- * optional slots, so this device and a screen share one layout.
+ * optional slots, so this device and a screen share one layout. With no
+ * `moreItems`, Stop is a button, not a menu of one. `compact` is one row for
+ * a small window: volume, transport, the rest; no Previous or Next while
+ * there is nowhere to go.
  */
 export function TransportBar({
   target, snapshot: snapshotOverride = null, onCommand = null, pendingActions = {}, targetLabel = null,
   availability = null, lead = null, playOn = null, moreItems = null, settingsItems = null, trailing = null,
-  seekReason = true,
+  seekReason = true, compact = false,
 }) {
   const coarse = useCoarsePointer();
   const session = useSessionController(target);
@@ -441,24 +444,65 @@ export function TransportBar({
   );
   const volumeDisabled = !controlsAvailable || typeof config.setVolume !== 'function';
   const stopDisabled = !controlsAvailable || typeof transport.stop !== 'function' || isPending('stop');
+  const volumeControl = (
+    <div className="np-volume-hold" data-testid="np-volume-hold" style={{ display: 'contents' }} {...soundHold}>
+    {hardwareVolume ? (
+      <VolumeControl
+        volume={speaker.level ?? 0}
+        disabled={speaker.disabled || speaker.level === null}
+        onSet={() => {}}
+        onStep={(delta) => speaker.onStep(delta > 0 ? 1 : -1)}
+        coarse
+        throttleMs={0}
+        intentAttr={speaker.disabled ? 'pending' : undefined}
+      />
+    ) : mixMaster ? (
+      <VolumeControl
+        volume={mixMaster.muted ? 0 : mixMaster.level}
+        disabled={false}
+        onSet={(level) => mix.setLevel('master', level)}
+        onStep={(delta) => mix.step('master', delta > 0 ? 1 : -1)}
+        coarse={coarse}
+        throttleMs={VOLUME_DRAG_THROTTLE_MS}
+        intentAttr={mix.pending.master ? 'pending' : undefined}
+        step={mixStep}
+        stepSize={mixStep}
+      />
+    ) : (
+      <VolumeControl
+        volume={volume}
+        disabled={volumeDisabled}
+        onSet={setVolume}
+        onStep={stepVolume}
+        coarse={coarse}
+        throttleMs={remoteId ? VOLUME_DRAG_THROTTLE_MS : 0}
+        intentAttr={volumeIntentAttr}
+      />
+    )}
+    </div>
+  );
+  const askStop = (event) => guardStop((opts) => runCommand('stop', () => transport.stop?.(opts)), moreItems ? moreRef.current : event.currentTarget);
   const speedReasonId = `np-rate-reason-${targetKey}`;
 
   return (
     <div className="np-transport" data-testid="np-transport">
       {targetLabel && <span className="media-sr-only" data-testid="np-target-label">{targetLabel}</span>}
-      <div className={`np-bar${lead ? ' np-bar--lead' : ''}${hasPlayableItem ? '' : ' np-bar--idle'}`}>
+      <div className={`np-bar${lead ? ' np-bar--lead' : ''}${hasPlayableItem ? '' : ' np-bar--idle'}${compact ? ' np-bar--compact' : ''}`}>
+        {compact && <div className="np-bar-start">{volumeControl}</div>}
         {lead && <div className="np-bar-lead">{lead}</div>}
         <div className="np-bar-centre" role="group" aria-label="Playback">
-          <PlainButton
-            data-testid="np-prev"
-            className="np-icon-btn"
-            aria-label="Previous"
-            data-intent={itemIntentAttr}
-            disabled={!controlsAvailable || !hasPrev || isPending('skipPrev')}
-            onClick={() => previousChapter != null ? runCommand('seekAbs', () => transport.seekAbs(previousChapter), previousChapter) : runCommand('skipPrev', () => transport.skipPrev?.())}
-          >
-            <IconPlayerSkipBackFilled size={20} />
-          </PlainButton>
+          {(!compact || hasPrev) && (
+            <PlainButton
+              data-testid="np-prev"
+              className="np-icon-btn"
+              aria-label="Previous"
+              data-intent={itemIntentAttr}
+              disabled={!controlsAvailable || !hasPrev || isPending('skipPrev')}
+              onClick={() => previousChapter != null ? runCommand('seekAbs', () => transport.seekAbs(previousChapter), previousChapter) : runCommand('skipPrev', () => transport.skipPrev?.())}
+            >
+              <IconPlayerSkipBackFilled size={20} />
+            </PlainButton>
+          )}
           {showSeek && (
             <PlainButton
               data-testid="np-rew"
@@ -491,56 +535,24 @@ export function TransportBar({
               <IconRewindForward10 size={20} />
             </PlainButton>
           )}
-          <PlainButton
-            data-testid="np-next"
-            className="np-icon-btn"
-            aria-label="Next"
-            data-intent={itemIntentAttr}
-            disabled={!controlsAvailable || !hasNext || isPending('skipNext')}
-            onClick={() => nextChapter != null ? runCommand('seekAbs', () => transport.seekAbs(nextChapter), nextChapter) : runCommand('skipNext', () => transport.skipNext?.())}
-          >
-            <IconPlayerSkipForwardFilled size={20} />
-          </PlainButton>
+          {(!compact || hasNext) && (
+            <PlainButton
+              data-testid="np-next"
+              className="np-icon-btn"
+              aria-label="Next"
+              data-intent={itemIntentAttr}
+              disabled={!controlsAvailable || !hasNext || isPending('skipNext')}
+              onClick={() => nextChapter != null ? runCommand('seekAbs', () => transport.seekAbs(nextChapter), nextChapter) : runCommand('skipNext', () => transport.skipNext?.())}
+            >
+              <IconPlayerSkipForwardFilled size={20} />
+            </PlainButton>
+          )}
         </div>
 
         <div className="np-bar-end">
           {/* Speed is rare: it lives in the ⚙ menu; the bar shows it only when it is not 1×. */}
           {showSpeed && rate !== 1 && <span className="np-rate-chip" data-testid="np-rate-chip" data-intent={rateIntentAttr}>{playbackRateLabel(rate)}</span>}
-          <div className="np-volume-hold" data-testid="np-volume-hold" style={{ display: 'contents' }} {...soundHold}>
-          {hardwareVolume ? (
-            <VolumeControl
-              volume={speaker.level ?? 0}
-              disabled={speaker.disabled || speaker.level === null}
-              onSet={() => {}}
-              onStep={(delta) => speaker.onStep(delta > 0 ? 1 : -1)}
-              coarse
-              throttleMs={0}
-              intentAttr={speaker.disabled ? 'pending' : undefined}
-            />
-          ) : mixMaster ? (
-            <VolumeControl
-              volume={mixMaster.muted ? 0 : mixMaster.level}
-              disabled={false}
-              onSet={(level) => mix.setLevel('master', level)}
-              onStep={(delta) => mix.step('master', delta > 0 ? 1 : -1)}
-              coarse={coarse}
-              throttleMs={VOLUME_DRAG_THROTTLE_MS}
-              intentAttr={mix.pending.master ? 'pending' : undefined}
-              step={mixStep}
-              stepSize={mixStep}
-            />
-          ) : (
-            <VolumeControl
-              volume={volume}
-              disabled={volumeDisabled}
-              onSet={setVolume}
-              onStep={stepVolume}
-              coarse={coarse}
-              throttleMs={remoteId ? VOLUME_DRAG_THROTTLE_MS : 0}
-              intentAttr={volumeIntentAttr}
-            />
-          )}
-          </div>
+          {!compact && volumeControl}
           <TrackButtons target={target} snapshot={snapshotOverride} />
           {showSettings && <ActionMenu
             position="top-end"
@@ -580,40 +592,47 @@ export function TransportBar({
             {settingsItems}
           </ActionMenu>}
           {playOn}
-          <ActionMenu
-            position="top-end"
-            withinPortal={false}
-            shadow="md"
-            dropdownProps={{ 'data-testid': 'np-more-menu', className: 'np-more-menu' }}
-            trigger={
-              <ActionIcon
-                ref={moreRef}
-                data-testid="np-more"
-                className="np-icon-btn"
-                variant="subtle"
-                color="gray"
-                size={44}
-                radius="xl"
-                aria-label="More"
-                title="More"
-                onClick={() => mediaLog.nowPlayingMoreOpened?.({ target: targetKey })}
-              >
-                <IconDots size={20} />
-              </ActionIcon>
-            }
-          >
-            <Menu.Item
-              data-testid="np-stop"
-              aria-label="Stop"
-              leftSection={<IconPlayerStopFilled size={16} />}
-              disabled={stopDisabled}
-              onClick={() => guardStop((opts) => runCommand('stop', () => transport.stop?.(opts)), moreRef.current)}
+          {moreItems ? (
+            <ActionMenu
+              position="top-end"
+              withinPortal={false}
+              shadow="md"
+              dropdownProps={{ 'data-testid': 'np-more-menu', className: 'np-more-menu' }}
+              trigger={
+                <ActionIcon
+                  ref={moreRef}
+                  data-testid="np-more"
+                  className="np-icon-btn"
+                  variant="subtle"
+                  color="gray"
+                  size={44}
+                  radius="xl"
+                  aria-label="More"
+                  title="More"
+                  onClick={() => mediaLog.nowPlayingMoreOpened?.({ target: targetKey })}
+                >
+                  <IconDots size={20} />
+                </ActionIcon>
+              }
             >
-              Stop
-            </Menu.Item>
-            {moreItems && <Menu.Divider />}
-            {moreItems}
-          </ActionMenu>
+              <Menu.Item
+                data-testid="np-stop"
+                aria-label="Stop"
+                leftSection={<IconPlayerStopFilled size={16} />}
+                disabled={stopDisabled}
+                onClick={askStop}
+              >
+                Stop
+              </Menu.Item>
+              <Menu.Divider />
+              {moreItems}
+            </ActionMenu>
+          ) : (
+            <ActionIcon data-testid="np-stop" className="np-icon-btn" variant="subtle" color="gray" size={44} radius="xl"
+              aria-label="Stop" title="Stop" disabled={stopDisabled} onClick={askStop}>
+              <IconPlayerStopFilled size={20} />
+            </ActionIcon>
+          )}
           {trailing}
         </div>
       </div>
