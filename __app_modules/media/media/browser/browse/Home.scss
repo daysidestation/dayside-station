@@ -233,11 +233,25 @@
   .home-grid:has(> .home-grid-lead > .home-tile--poster) { grid-template-columns: 240px minmax(0, 520px); column-gap: 48px; }
   .home-grid-rows > .home-tile { --home-art-h: 104px; column-gap: 20px; padding: 14px 0; }
   .home-grid-rows > .home-tile:first-child, .home-grid-rows > .home-group-label + .home-tile { padding-top: 0; }
-  // The empty Favourites page: today's picks are the smaller offer.
-  .home-empty-offer--picks .home-grid-rows > .home-tile { --home-art-col: 56px; padding: 10px 0; }
-  .home-empty-offer--picks .home-grid-rows > .home-group-label + .home-tile { padding-top: 0; }
-  .home-empty-offer--picks .home-grid-rows .home-tile-title { font-size: 0.9375rem; }
   .home-grid-rows .home-tile-title { font-size: 1.0625rem; }
+  // Today's picks are five at most, so the opened page gives them the room:
+  // a cover or poster as large as the window's height lets it be with its
+  // button still in sight, and rows a size up beside it.
+  .home-row--picks.home-row--grid:has(.home-grid-lead > .home-tile--square),
+  .home-row--picks.home-row--grid:has(.home-grid-lead > .home-tile--poster) { max-width: 1280px; }
+  .home-row--picks .home-grid:has(> .home-grid-lead > .home-tile--square) {
+    grid-template-columns: minmax(0, clamp(280px, calc(100vh - 460px), 540px)) minmax(0, 640px);
+    column-gap: 72px;
+  }
+  .home-row--picks .home-grid:has(> .home-grid-lead > .home-tile--poster) {
+    grid-template-columns: minmax(0, clamp(220px, calc((100vh - 460px) / 1.5), 380px)) minmax(0, 640px);
+    column-gap: 72px;
+  }
+  .home-row--picks .home-grid-lead .home-tile--as-lead { max-width: none; }
+  .home-row--picks .home-grid-lead .home-tile--as-lead .home-tile-title { font-size: 1.625rem; }
+  .home-row--picks .home-grid-rows > .home-tile--as-row { column-gap: 24px; padding: 16px 0; }
+  .home-row--picks .home-grid-rows > .home-tile--as-row:first-child { padding-top: 0; }
+  .home-row--picks .home-grid-rows .home-tile-title { font-size: 1.1875rem; }
   .home-grid-rows .home-tile-line,
   .home-grid-rows .home-tile-context,
   .home-grid-rows .home-tile-when { font-size: 0.875rem; }
@@ -249,7 +263,14 @@
 .home-empty-offer--picks .home-grid-rows > .home-tile--as-row {
   --home-art-col: 64px;
   .home-tile-art { width: 100%; height: auto; }
-  @media (min-width: 900px) { --home-art-col: 80px; }
+}
+// With the room the covers are a size that reads: larger on the picks' own
+// page than among the empty Favourites page's offers.
+@media (min-width: 900px) {
+  .home-row--picks .home-grid-rows > .home-tile--as-row { --home-art-col: 112px; }
+  .home-empty-offer--picks .home-grid-rows > .home-tile--as-row { --home-art-col: 96px; padding: 14px 0; }
+  .home-empty-offer--picks .home-grid-rows > .home-tile--as-row:first-child { padding-top: 0; }
+  .home-empty-offer--picks .home-grid-rows .home-tile-title { font-size: 1.0625rem; }
 }
 
 .home-grid-lead { min-width: 0; }
@@ -271,12 +292,12 @@
   min-width: 0;
   align-items: start;
 
-  // With the room the two offers sit side by side under the note: what has
-  // been playing is the wider one.
+  // With the room the two offers sit side by side under the note, each with
+  // half the page.
   @media (min-width: 1100px) {
     &[data-offers="2"] {
       max-width: 1120px;
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       column-gap: 64px;
       row-gap: 28px;
       > .home-empty-note { grid-column: 1 / -1; max-width: 720px; }
@@ -707,6 +728,21 @@
     .home-tile-head { flex-wrap: wrap; row-gap: 6px; }
     .home-tile-head .home-tile-body { flex: 1 0 100%; margin-right: 0; }
   }
+}
+
+// Phone, a section opened whole: the lead's ⋯ sits at the end of its title
+// line, in the column the rows' ⋯ share, and the filled button stands alone.
+@media (max-width: 599px) {
+  .home-grid-lead .home-tile--as-lead {
+    .home-tile-head { position: relative; }
+    .home-tile-head .home-tile-body { padding-right: 36px; }
+    .home-tile-more { position: absolute; top: -10px; right: 0; margin: 0 -8px 0 0; }
+    .home-tile-head:has(.home-tile-context) .home-tile-more { top: 10px; }
+  }
+  // The opened picks leave their kind out here: a cover, a name and a reason
+  // fill a phone's row.
+  .home-row--picks .home-tile-context { display: none; }
+  .home-row--picks .home-grid-lead .home-tile--as-lead .home-tile-head .home-tile-more { top: -10px; }
 }
 
 // Occasions (job 3): a list, one line each, no boxes. The action is words at

@@ -42,6 +42,7 @@ import { OccasionTiles, occasionsPath } from "./OccasionTiles.jsx";
 import { PlayingNow } from "./PlayingNow.jsx";
 import { FindSection } from "./FindSection.jsx";
 import { findAreas } from "./findAreas.js";
+import { kindLabel } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { HOUSEHOLD_PATHS, suggestionsPath } from "../household/householdApi.js";
 import { toItem, formatLeft, spotLine, differingSpots, whereLine, playedAtLabel } from "../household/householdModel.js";
 import { useFavourites, householdResourceLogger } from "../household/useHousehold.js";
@@ -118,7 +119,8 @@ export function tileMeta(rowId, item, entry, nameFor, { editionCount = 1 } = {})
 
 /**
  * What an episode or a track belongs to ("Mega Man · Season 1"), shown small
- * over its title: a part's own name rarely says what it is a part of.
+ * over its title: a part's own name rarely says what it is a part of. A pick
+ * on a section's own page has its kind there instead ("Film", "Album").
  */
 export function tileContext(item) {
   const line = [item?.grandparentTitle, item?.parentTitle]
@@ -247,7 +249,7 @@ export function HomeView({ section = null }) {
         kind={null}
         size={large ? 'large' : 'normal'}
         layout={large ? 'lead' : 'row'}
-        context={tileContext(raw) ?? tileContext(entry)}
+        context={tileContext(raw) ?? tileContext(entry) ?? (section && rowId === 'picks' ? kindLabel(raw) : null)}
         when={section && when !== 'none' ? tileWhen(entry, { short: when === 'short' }) : null}
         playWords={playWordsFor(item)}
         quick={quick ? quick(item) : null}
