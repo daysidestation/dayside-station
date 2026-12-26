@@ -98,6 +98,14 @@ describe('normalizePlayableItem', () => {
     expect(normalizePlayableItem({ id: 'plex:1', format: 'audio', parentTitle: 'An Album' })).not.toHaveProperty('showId');
   });
 
+  it('an item publishes the library it is from, from the /play answer or its own hint, never from its container\'s', () => {
+    const metadata = { librarySectionTitle: 'Music' };
+    expect(normalizePlayableItem({ id: 'plex:1', metadata }).library).toBe('Music');
+    expect(normalizePlayableItem({ id: 'plex:1' }, { contentId: 'plex:1', library: 'Music' }).library).toBe('Music');
+    expect(normalizePlayableItem({ id: 'plex:1' }, { contentId: 'plex:10', library: 'Music' })).not.toHaveProperty('library');
+    expect(normalizePlayableItem({ id: 'plex:1', metadata: { librarySectionTitle: 5 } })).not.toHaveProperty('library');
+  });
+
   it('an item publishes what home says it is, from the /play answer or its own hint, never from its container\'s', () => {
     const block = { terms: { unit: 'track' }, relations: { tree: [] }, art: { shape: 'square' } };
     expect(normalizePlayableItem({ id: 'plex:1', ...block })).toMatchObject(block);

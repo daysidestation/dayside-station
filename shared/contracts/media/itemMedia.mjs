@@ -11,12 +11,21 @@
  * own player's item. A queue row carries `terms`, `art.shape` and `relations.source` only ({@link withRowMedia});
  * whoever adopts the session gives the current row the rest back ({@link withItemRelations}).
  *
+ * Beside the block, `library` is the title of the library the item is from ("Music"), on a queue item and on
+ * `currentItem` ({@link libraryOf}). A household's settings are keyed by it.
+ *
  * Every field is optional, and one that is not an object is read as missing: words never make a snapshot
  * invalid. This module is the one place the fields are named.
  */
 
 const FIELDS = ['terms', 'relations', 'art'];
 const record = (value) => (value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null);
+
+/** The title of the library `item` is from: as presented, else its catalog metadata's. Null when neither says. */
+export function libraryOf(item) {
+  const text = (value) => (typeof value === 'string' && value.trim() ? value : null);
+  return text(item?.library) ?? text(item?.metadata?.librarySectionTitle);
+}
 
 /** The item's block from its presented answer (`src`), else from the item it was loaded as (`fallback`). */
 export function presentedMedia(src, fallback = null) {
@@ -43,9 +52,9 @@ export function withStartedFrom(media, entry) {
   };
 }
 
-/** `item` without its block, for a merge where another item's words must not come through. */
+/** `item` without its block and library, for a merge where another item's words must not come through. */
 export function withoutMedia(item) {
-  const { terms: _terms, relations: _relations, art: _art, ...rest } = item ?? {};
+  const { terms: _terms, relations: _relations, art: _art, library: _library, ...rest } = item ?? {};
   return rest;
 }
 
@@ -73,7 +82,7 @@ function only(value, field) {
 }
 
 function rowMedia(item) {
-  if (!record(item) || !FIELDS.some((field) => field in item)) return item;
+  if (!record(item) || ![...FIELDS, 'library'].some((field) => field in item)) return item;
   const { terms, relations, art } = item;
   const list = record(record(relations)?.source) ? only(relations, 'source') : null;
   const shape = only(art, 'shape');
@@ -87,7 +96,7 @@ function rowMedia(item) {
 
 /**
  * A session snapshot as it is reported: each queue row with its words, its picture's shape and the list it was
- * started from. What it belongs to and who made it are on `currentItem` alone.
+ * started from. What it belongs to, who made it and its library are on `currentItem` alone.
  */
 export function withRowMedia(snapshot) {
   const items = snapshot?.queue?.items;

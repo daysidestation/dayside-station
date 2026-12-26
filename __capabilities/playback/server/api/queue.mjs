@@ -6,6 +6,7 @@ import { splatPath } from "#api/utils/wildcard.mjs";
 import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mjs";
 import { episodeContextOf } from '#shared/contracts/media/episodeContext.mjs';
 import { seriesOf } from '#shared/contracts/media/series.mjs';
+import { libraryOf } from '#shared/contracts/media/itemMedia.mjs';
 
 // Same rule as content-catalog's listConfigCodec isPlainObject; kept local so the
 // playback API does not import another capability's domain.
@@ -64,6 +65,9 @@ export function toQueueItem(item) {
     ...(typeof item.resume === 'boolean' ? { resume: item.resume } : {}),
     active: item.active !== false,
     ...(item.shader && { shader: item.shader }),
+
+    // The library it is from, by title: the screen reports it on its currentItem.
+    ...(libraryOf(item) ? { library: libraryOf(item) } : {}),
 
     // Hierarchy context
     parentTitle: item.metadata?.parentTitle,

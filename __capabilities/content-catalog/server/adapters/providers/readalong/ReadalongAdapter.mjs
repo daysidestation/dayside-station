@@ -1555,8 +1555,11 @@ export class ReadalongAdapter {
           });
 
           if (resolved?.isContainer && resolved.volume) {
-            // Volume-level request - return items based on bookmark
-            return this._resolveContainerPlayables(resolved, manifest);
+            // Volume-level request: the chapter getItem picks, read whole. A queue row under any
+            // other id is not the chapter the player mounts, and its position is not reported.
+            const [next] = await this._resolveContainerPlayables(resolved, manifest);
+            const chapter = next ? await this._readItem(next.id) : null;
+            return chapter?.mediaUrl ? [chapter] : [];
           }
         }
       }
@@ -1639,7 +1642,7 @@ export class ReadalongAdapter {
     if (inProgressChapter) targetChapterId = inProgressChapter;
 
     // Build single item for the target chapter
-    const simplePath = `${textVersion}/${targetChapterId}`;
+    const simplePath = `${volume}/${textVersion}/${targetChapterId}`;
     const audioPath = `${volume}/${audioRecording || textVersion}/${targetChapterId}`;
 
     return [{

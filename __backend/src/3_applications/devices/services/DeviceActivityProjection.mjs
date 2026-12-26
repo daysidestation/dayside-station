@@ -6,7 +6,7 @@ const limits = {summary:8192,detail:32768,extended:131072};
 const bytes = value => Buffer.byteLength(JSON.stringify(value));
 const pick = (object, fields) => Object.fromEntries(fields.filter(k => Object.hasOwn(object,k)).map(k => [k,object[k]]));
 const scalar = (object, fields) => pick(object,fields.filter(k => ['boolean','string','number'].includes(typeof object[k])));
-const item = value => value && scalar(value,['contentId','queueItemId','format','title','duration','thumbnail','priority']);
+const item = value => value && scalar(value,['contentId','queueItemId','format','title','library','duration','thumbnail','priority']);
 const media = e => e.schema === 'media.playback';
 
 export function legacySession(snapshot,selectedId) {

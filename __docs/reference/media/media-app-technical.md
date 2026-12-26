@@ -3692,6 +3692,9 @@ Absent for anything that is not an episode (a film, a song: an album and an
 artist are a parent and grandparent too, never a show). The validator refuses
 an id without its source (`shared/contracts/media/episodeContext.mjs`).
 
+`library` is the title of the library the item is from (`Music`, `TV Shows`), on
+queue items and on a session's `currentItem`.
+
 An item also carries what home says it is: `terms` (its words), `relations`
 (what it belongs to, who made it, the list it was started from) and `art` (its
 picture and shape). A session snapshot has all three on `currentItem`. Each queue

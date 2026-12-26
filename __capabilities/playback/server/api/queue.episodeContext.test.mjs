@@ -11,6 +11,10 @@ describe('toQueueItem: episode context', () => {
     });
     expect(item).toMatchObject({ parentId: '59494', showId: 'plex:59493', seasonId: 'plex:59494', showTitle: 'Bluey (2018)', seasonTitle: 'Season 1' });
   });
+  it('an item names its library, when its source has one', () => {
+    expect(toQueueItem({ id: 'plex:9', title: 'A song', metadata: { librarySectionTitle: 'Music' } }).library).toBe('Music');
+    expect(toQueueItem({ id: 'plex:9', title: 'A song', metadata: {} })).not.toHaveProperty('library');
+  });
   it('a song carries none', () => {
     const item = toQueueItem({ id: 'plex:9', source: 'plex', title: 'A song', metadata: { type: 'track', parentId: '2', grandparentId: '1' } });
     expect(item).not.toHaveProperty('showId');
