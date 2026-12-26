@@ -18,7 +18,7 @@ import { fromPounds, toPounds, massLabel } from "../../portable/contracts/health
 import { daysToGoal, goalDate, DEFAULT_TARGET_BODY_FAT_PCT } from "./weightChart.js";
 
 // A household with no goals has no budget to chart. That is not a failure.
-const needsGoals = resource => unavailableError(resource)?.status === 409;
+const needsGoals = resource => resource.error?.status === 409;
 
 const goalsPath = 'api/v1/health/goals';
 const logger = createAppLogger('health').child('progress');

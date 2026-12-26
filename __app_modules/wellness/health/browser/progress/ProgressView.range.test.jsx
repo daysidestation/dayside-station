@@ -13,7 +13,7 @@ vi.mock('highcharts-react-official', () => ({ default: () => <div data-testid="h
 
 import { ProgressView } from "./ProgressView.jsx";
 import { HealthDisplayPreferencesProvider } from "../display/HealthDisplayPreferences.jsx";
-import { isApiResourceFresh, primeApiResource, resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
+import { invalidateApiResources, isApiResourceFresh, primeApiResource, resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 
 const rangeDays = (from, to) => {
   const days = [];
@@ -256,4 +256,30 @@ it('restores the selected chart on return and follows a new user’s display uni
   rerender(view('other', 'kg'));
   expect(await screen.findByLabelText('Selected period')).toHaveTextContent('kg');
   expect(screen.getByLabelText('Selected period')).not.toHaveTextContent('lb');
+});
+
+it.each([500, 409])('replaces retained archive totals on a failed refresh (%i)', async status => {
+  const fallback = apiMock.getMockImplementation();
+  let reads = 0;
+  apiMock.mockImplementation(async path => {
+    if (path.includes('view=timeline') && ++reads === 2) {
+      throw Object.assign(new Error('Archive failed'), { status });
+    }
+    return fallback(path);
+  });
+  render(<MantineProvider><ProgressView /></MantineProvider>);
+  expect(await screen.findByText('Inspect 2012')).toBeInTheDocument();
+  await act(async () => invalidateApiResources(path => path.includes('view=timeline')));
+  await waitFor(() => expect(screen.queryByText('Inspect 2012')).toBeNull(), { timeout: 1500 });
+  if (status === 409) {
+    expect(screen.getByText('No daily budget yet')).toBeVisible();
+    expect(screen.queryByLabelText('Daily breakdown')).toBeNull();
+    expect(screen.getByLabelText('Goals').compareDocumentPosition(screen.getByLabelText('Daily calorie balance'))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  } else {
+    expect(screen.getByText(/Recent balances only/)).toBeVisible();
+    expect(screen.getByLabelText('Daily breakdown')).toHaveTextContent('Food 1500');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Inspect 2012')).toBeInTheDocument();
+  }
 });
