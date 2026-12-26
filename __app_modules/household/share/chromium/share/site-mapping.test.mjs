@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { applyMapping, joinSites, mapped, matchSite, parseMapping, readPage, splitSites } from './site-mapping.js';
-import { templates } from './site-templates.js';
 import { sharePath } from './index.js';
 
 const photo = 'site: photos.example.net/*photos/{id}\nplay: immich:{id}';
@@ -122,26 +122,18 @@ author: A. Composer`;
   expect(share(text, 'https://music.example/opus/75')).toBeUndefined();
 });
 
-describe('templates', () => {
-  const made = (id, answer) => templates.find(t => t.id === id).make(answer);
+describe('the guide', () => {
+  // What a person copies from it has to work as it stands.
+  const text = readFileSync('__docs/guides/teach-dispatch-a-site.md', 'utf8');
+  const mappings = [...text.matchAll(/```yaml\n([\s\S]*?)```/g)].map(([, block]) => block).filter(block => block.startsWith('site:'));
+  const from = (word, url, html) => share(mappings.find(one => one.includes(word)), url, html);
+  it('has only mappings that can be read', () => { expect(mappings.length).toBeGreaterThan(4); mappings.forEach(one => expect(() => parseMapping(one)).not.toThrow()); });
   it.each([
-    ['immich', 'photos.example.net', 'https://photos.example.net/albums/2/photos/a1', ['immich:a1']],
-    ['immich', 'http://10.1.1.1:2283/', 'http://10.1.1.1:2283/photos/a1', ['immich:a1']],
-    ['plex', 'https://app.plex.tv/desktop/#!/server/abc123/details?key=%2Flibrary%2Fmetadata%2F5&context=x', 'https://app.plex.tv/desktop/#!/server/abc123/details?key=%2Flibrary%2Fmetadata%2F77&context=y', ['plex:77']],
-    ['jellyfin', 'https://jf.example/web/', 'https://jf.example/web/#/details?id=f00&serverId=1', ['url:https://jf.example/Videos/f00/stream?static=true']],
-  ])('%s', (id, answer, url, play) => expect(share(made(id, answer), url).play).toEqual(play));
-  it('someone else’s Plex is not yours', () => {
-    const text = made('plex', 'https://app.plex.tv/desktop/#!/server/mine/details?key=%2Flibrary%2Fmetadata%2F5');
-    expect(share(text, 'https://app.plex.tv/desktop/#!/server/theirs/details?key=%2Flibrary%2Fmetadata%2F5')).toBeUndefined();
-    expect(made('plex', 'app.plex.tv')).toBeNull();
-  });
-  it.each(['immich', 'jellyfin'])('a page of some other site is not a %s address', id => {
-    expect(made(id, 'https://videos.example.org/watch/first-steps')).toBeNull();
-    expect(made(id, 'videos.example.org')).toContain('site: videos.example.org/');
-  });
-  it('a page with a video reads all three', () => {
-    document.head.innerHTML = '<meta property="og:image" content="/c.jpg">';
-    expect(share(made('video', 'my.example/watch/one'), 'https://my.example/watch/two', '<h1>Two</h1><video src="/2.mp4"></video>')).toEqual({ url: 'https://my.example/watch/two', play: ['url:https://my.example/2.mp4'], name: 'Two', cover: 'https://my.example/c.jpg', missed: [] });
-  });
-  it('each is a mapping whatever the address', () => templates.filter(t => t.id !== 'plex').forEach(t => expect(() => parseMapping(t.make('a.example'))).not.toThrow()));
+    ['immich:', 'https://photos.example.net/albums/7/photos/abc', ['immich:abc']],
+    ['plex:', 'https://app.plex.tv/desktop/#!/server/SERVER/details?key=%2Flibrary%2Fmetadata%2F512&context=x', ['plex:512']],
+    ['/Videos/', 'https://jellyfin.example.net/web/#/details?id=9f&serverId=2', ['url:https://jellyfin.example.net/Videos/9f/stream?static=true']],
+  ])('%s', (word, url, play) => expect(from(word, url).play).toEqual(play));
+  it('leaves someone else’s Plex server alone', () => expect(from('plex:', 'https://app.plex.tv/desktop/#!/server/theirs/details?key=%2Flibrary%2Fmetadata%2F512')).toBeUndefined());
+  it('reads a page with a video', () => expect(from('video source @src', 'https://videos.example.org/watch/two', '<h1>Two</h1><video><source src="/2.mp4"></video>'))
+    .toMatchObject({ play: ['url:https://videos.example.org/2.mp4'], name: 'Two' }));
 });

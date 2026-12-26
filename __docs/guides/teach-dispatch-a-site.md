@@ -4,18 +4,11 @@
 
 What you write is a **mapping**: a few rules, never a script. It stays in your browser's extension. Export it to use it in another browser.
 
-## Start from a template
+## Add one
 
-In Dispatch's Settings, under **Your sites**, choose what kind of site it is.
+In Dispatch's Settings, under **Your sites**, drop the mapping file on the box, or press **Choose file**. One file can hold several, with a line of `---` between them. **Write one** opens an empty one to type in.
 
-| Template | What you type | What it plays | What it needs |
-| --- | --- | --- | --- |
-| Immich | your Immich address | the photo or video, through your station's own Immich connection | Immich set up on the station. An item on an Immich the station is not connected to is not offered |
-| Plex | the address of any film or show open in Plex | the item, through your station's own Plex connection | Plex set up on the station. The mapping names your server, so an item on another server is not mistaken for yours |
-| Jellyfin | your Jellyfin address | the file, straight from Jellyfin | The station must be able to open that file without signing in |
-| A page with a video | the address of one such page | the video the page holds | The video must open without signing in |
-
-The first three are saved at once. For the last, have a page of the site open in another tab: it is tested at once, and you see what Share would play, the title and the cover, and the rule that found each. Press **Save site** when they are right. If not, open **The mapping**, change it and press **Test**. A test sends nothing.
+Press **Edit** beside a site to change its mapping. With a page of the site open in another tab, **Test** shows what Share would play, the title and the cover, and the rule that found each. It sends nothing.
 
 ## Write your own
 
@@ -62,3 +55,49 @@ A film has no `.mp3` and a song has no `.mp4`. The station tries each choice and
 - A right-clicked link is not open, so only its address can be used. Rules that read the page are left out.
 - The station opens the media address itself and never gets your sign-in or cookies.
 - The station refuses addresses on your home network unless the household [allows the name](../reference/core/share.md#any-other-web-address). This does not affect `immich:` and `plex:`, which use the station's own connection.
+
+## Mappings to copy
+
+Put your own address in place of the example one.
+
+**Immich**, through your station's own connection to it. A photo on an Immich the station is not connected to is not offered.
+
+```yaml
+site: photos.example.net/*photos/{id}
+play: immich:{id}
+```
+
+**Plex**, through your station's own connection to it. Open any film in Plex and copy your server's id from the address, in place of `SERVER`. An item on another server is then not mistaken for yours.
+
+```yaml
+site: app.plex.tv/desktop/#!/server/SERVER/details?key=%2Flibrary%2Fmetadata%2F{id}*
+play: plex:{id}
+```
+
+**Jellyfin**, straight from the server. The station must be able to open the file without signing in.
+
+```yaml
+site: jellyfin.example.net/web/*#/details?id={id}*
+play: url:https://jellyfin.example.net/Videos/{id}/stream?static=true
+cover: https://jellyfin.example.net/Items/{id}/Images/Primary
+```
+
+**A page with a video.** The video must open without signing in.
+
+```yaml
+site: videos.example.org/watch/*
+read:
+  file:
+    - video @src
+    - video source @src
+    - audio @src
+  name:
+    - meta[property="og:title"] @content
+    - h1
+  cover:
+    - meta[property="og:image"] @content
+    - video @poster
+play: url:{file}
+title: "{name}"
+cover: "{cover}"
+```

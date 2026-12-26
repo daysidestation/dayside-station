@@ -29,10 +29,8 @@ input, select, button { font: inherit; box-sizing: border-box; min-height: 2.75r
 input:not([type=checkbox]), select { background: var(--field); color: var(--text); border: 1px solid var(--edge); padding: 0 .75rem }
 input:not([type=checkbox]) { width: 18rem; max-width: 100% }
 textarea { display: block; box-sizing: border-box; width: 100%; margin: .25rem 0; font: .9375rem/1.5 ui-monospace, monospace; background: var(--field); color: var(--text); border: 1px solid var(--edge); border-radius: .375rem; padding: .6rem .75rem; resize: vertical; white-space: pre; overflow: auto }
-.editor > [role=alert], .row > [role=alert] { color: var(--text); font-weight: 600 }
-.row > [role=alert] { grid-column: -2 / -1; line-height: 1.5; margin-top: .5rem }
+.editor > [role=alert] { color: var(--text); font-weight: 600 }
 .editor .line { margin-top: 1rem }
-h3 { font: inherit; font-weight: 600; color: var(--text); margin: 0 }
 .site { grid-template-columns: 1fr auto; align-items: center }
 .site > :first-child { line-height: 1.5; min-width: 0; overflow-wrap: anywhere }
 .site b { color: var(--text); font-weight: 600 }
@@ -50,8 +48,10 @@ button, a.button { background: #ffae1a; color: #1d1f1c; font-weight: 600; border
 a.button { line-height: 2.75rem; border-radius: .375rem; text-decoration: none; cursor: grab }
 section > p + .line { margin-top: .75rem }
 button.plain { background: none; color: var(--code) }
-form > .row + .row { border: 0; padding-top: 0 }
-.none { padding: .5rem 0 }
+.drop { margin-top: .75rem; padding: 1.25rem; border: 2px dashed var(--edge); border-radius: .375rem }
+.drop.over { border-color: var(--code) }
+.drop p { color: var(--text); font-weight: 600; margin: 0 0 .75rem }
+.row.site:last-child { border-bottom: 1px solid var(--line) }
 .site > button, .line > .end { margin-right: -1rem }
 .editor { margin-top: 1rem }
 .editor details { margin-top: 1rem }

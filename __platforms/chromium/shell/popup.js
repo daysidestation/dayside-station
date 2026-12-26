@@ -19,14 +19,45 @@ async function allowFrame(station) {
   }] });
 }
 
-/** A station that forwards to another address cannot be framed: Chrome's OK covers the saved one only. */
-const forwards = url => fetch(url, { redirect: 'manual', cache: 'no-store' }).then(answer => answer.type === 'opaqueredirect', () => false);
+/** Where the station forwards `url`, when that is another address. It cannot be framed: Chrome's OK covers the saved one only. */
+async function forwardedTo(station, url) {
+  let next = null;
+  const heard = ({ statusCode, responseHeaders }) => {
+    const to = statusCode >= 300 && statusCode < 400 && responseHeaders.find(({ name }) => name.toLowerCase() === 'location')?.value;
+    if (to) next = new URL(to, url).href;
+  };
+  chrome.webRequest.onHeadersReceived.addListener(heard, { urls: stationAccess(station).origins, types: ['xmlhttprequest'] }, ['responseHeaders']);
+  try { await fetch(url, { redirect: 'manual', cache: 'no-store' }); } catch { /* the page itself will say that it cannot be reached */ }
+  chrome.webRequest.onHeadersReceived.removeListener(heard);
+  return next && new URL(next).origin !== station && stationOrigin(new URL(next).origin) ? next : null;
+}
 
 async function show(station, url) {
   document.querySelector('#ask').hidden = true;
-  if (await forwards(url)) {
-    document.querySelector('#address').textContent = new URL(station).hostname;
+  const next = await forwardedTo(station, url);
+  // A station that has moved keeps the page. Anything else, such as a sign-in service, needs a window of its own.
+  if (next && new URL(next).pathname !== new URL(url).pathname) {
+    document.querySelector('#elsewhere').hidden = false;
+    document.querySelector('#anyway').onclick = async () => { await openWindow(chrome, url); window.close(); };
+    return;
+  }
+  if (next) {
+    const { origin, hostname, pathname, search } = new URL(next);
+    // The part after # is never sent, so a forwarding address does not give it back.
+    const there = origin + pathname + search + new URL(url).hash;
+    document.querySelector('#address').textContent = hostname;
     document.querySelector('#moved').hidden = false;
+    document.querySelector('#use').onclick = async () => {
+      // Asked first: Chrome only asks while the press is fresh. It may close the popout, so the address is kept meanwhile.
+      const asked = chrome.permissions.request(stationAccess(origin)).catch(() => false);
+      await chrome.storage.local.set({ station: origin });
+      const allowed = await asked;
+      if (hostname !== new URL(station).hostname) await chrome.permissions.remove(stationAccess(station)).catch(() => {});
+      document.querySelector('#moved').hidden = true;
+      if (allowed) return show(origin, there);
+      await openWindow(chrome, there);
+      window.close();
+    };
     return;
   }
   await allowFrame(station);
@@ -62,8 +93,6 @@ async function start() {
     return window.close();
   }
   const inWindow = async () => { await openWindow(chrome, url); window.close(); };
-  document.querySelector('#settings').addEventListener('click', async () => { await chrome.runtime.openOptionsPage(); window.close(); });
-  document.querySelector('#anyway').addEventListener('click', inWindow);
   if (surface === 'window') return inWindow();
   if (await chrome.permissions.contains(stationAccess(station))) return show(station, url);
   document.querySelector('#ask').hidden = false;

@@ -1,5 +1,4 @@
 import { applyMapping, joinSites, matchSite, parseMapping, parsed, readTab, savedSites, saveSites, siteAccess, splitSites } from './site-mapping.js';
-import { templates } from './site-templates.js';
 
 const el = (tag, props = {}, ...children) => {
   const { data, ...rest } = props;
@@ -25,22 +24,24 @@ const GUIDE = [
   ['play', 'What to play, such as immich:{id}, or url: and a web address.'],
   ['title, cover, length, author', 'Yours to add. Your station looks for any you leave out.'],
 ];
-const guide = () => el('details', {}, el('summary', { textContent: 'How to write one' }),
+const guide = open => el('details', { open }, el('summary', { textContent: 'How to write one' }),
   el('dl', {}, ...GUIDE.flatMap(([name, text]) => [el('dt', { textContent: name }), el('dd', { textContent: text })])),
   el('p', { textContent: 'Under any of them, a list with a dash before each choice is tried from the top.' }));
 
 /** The settings section where a person teaches Dispatch their own sites. */
 export async function siteSettings(root, browser) {
-  const list = el('div'), form = el('form', { noValidate: true }), editor = el('div', { className: 'editor', hidden: true });
+  const list = el('div'), editor = el('div', { className: 'editor', hidden: true });
   const status = el('p', { role: 'status' });
-  const exportButton = el('button', { type: 'button', className: 'plain', textContent: 'Export' });
-  const importButton = el('button', { type: 'button', className: 'plain', textContent: 'Import' });
+  const button = (textContent, onclick) => el('button', { type: 'button', className: 'plain', textContent, onclick });
   const file = el('input', { type: 'file', accept: '.txt,.yaml,.yml,text/plain', hidden: true });
-  const files = el('div', { className: 'line' }, importButton, exportButton);
+  const exportButton = button('Export', exportAll);
+  const drop = el('div', { className: 'drop' }, el('p', { textContent: 'Drop a mapping file here' }),
+    el('div', { className: 'line' }, el('button', { type: 'button', textContent: 'Choose file', onclick: () => file.click() }),
+      button('Write one', () => openEditor('', -1)), exportButton));
   root.append(el('h2', { textContent: 'Your sites' }),
-    el('p', { textContent: 'Teach Dispatch a site of your own, such as a photo server or a page you made. Share then knows what to play from it.' }),
-    list, status, form, editor, files, file);
-  const others = [list, form, files];
+    el('p', { textContent: 'Teach Dispatch a site of your own. A mapping file tells it what to play from each page.' }),
+    list, drop, status, editor, file);
+  const others = [list, drop];
   let sites = await savedSites(browser);
   const say = text => { status.textContent = text; };
 
@@ -61,7 +62,7 @@ export async function siteSettings(root, browser) {
   };
 
   function drawList() {
-    list.replaceChildren(...(sites.length ? [] : [el('p', { className: 'none', textContent: 'None yet. Start with one below.' })]), ...sites.map((text, i) => {
+    list.replaceChildren(...sites.map((text, i) => {
       const mapping = parsed(text), host = mapping?.pattern.host;
       // The host is enough to know it by, unless two of them share it.
       const name = host && sites.filter(other => parsed(other)?.pattern.host === host).length === 1 ? host : siteOf(text);
@@ -73,49 +74,16 @@ export async function siteSettings(root, browser) {
     exportButton.hidden = !sites.length;
   }
 
-  function drawForm() {
-    const kind = el('select', { id: 'site-kind' }, ...templates.map(t => el('option', { value: t.id, textContent: t.label })));
-    const address = el('input', { id: 'site-address', type: 'text', autocomplete: 'off', spellcheck: false });
-    const ask = el('label', { htmlFor: 'site-address' }), help = el('p');
-    const chosen = () => templates.find(t => t.id === kind.value);
-    const show = () => { const t = chosen(); ask.textContent = t.ask; address.placeholder = t.example; help.textContent = t.help; };
-    kind.addEventListener('change', show);
-    form.replaceChildren(
-      el('div', { className: 'row' }, el('label', { htmlFor: 'site-kind', textContent: 'Add a site' }), el('div', {}, kind, help)),
-      el('div', { className: 'row' }, ask, el('div', { className: 'line' }, address, el('button', { textContent: 'Add' }))));
-    const wrong = el('p', { role: 'alert' });
-    address.addEventListener('input', () => { wrong.textContent = ''; });
-    form.lastChild.lastChild.after(wrong);
-    form.onsubmit = async event => {
-      event.preventDefault();
-      const text = address.value.trim() && chosen().make(address.value);
-      let mapping = null;
-      try { mapping = text && read(text); } catch { /* not an address a mapping can start with */ }
-      say('');
-      if (!mapping) {
-        const { label, check, example } = chosen();
-        wrong.textContent = !address.value.trim() ? 'Type the address first.' : `That is not ${check ? 'a web' : `${/^[AEIOU]/.test(label) ? 'an' : 'a'} ${label}`} address. It should look like ${example}`;
-        address.focus();
-        return;
-      }
-      // One that reads the page is worth a look before it is kept.
-      if (chosen().check) { openEditor(text, -1).tryIt(); return; }
-      if (sites.some(other => siteOf(other) === mapping.site)) { wrong.textContent = 'You have already added that site.'; return; }
-      if (await store([...sites, text])) { address.value = ''; say(`Saved. Open something at ${mapping.pattern.host} and press Share.`); }
-    };
-    show();
-  }
-
   /** `draft` is a changed text to carry on with. */
   function openEditor(text, index, draft = text) {
     // One thing at a time: the list and its buttons come back when this closes.
     for (const other of others) other.hidden = true;
     editor.hidden = false;
     say('');
-    const area = el('textarea', { id: 'site-text', value: draft, rows: Math.min(24, draft.split('\n').length + 1), spellcheck: false });
+    const area = el('textarea', { id: 'site-text', value: draft, rows: Math.min(24, Math.max(8, draft.split('\n').length + 1)), spellcheck: false });
     const wrong = el('p', { role: 'alert' });
     const results = el('div', { className: 'results' });
-    const changed = () => !editor.hidden && (index < 0 || area.value.trim() !== text.trim());
+    const changed = () => !editor.hidden && area.value.trim() !== text.trim();
     const guard = event => { if (changed()) event.preventDefault(); };
     window.addEventListener('beforeunload', guard);
     // What was found or wrong before a change says nothing about what is there now.
@@ -133,7 +101,6 @@ export async function siteSettings(root, browser) {
     const typed = () => {
       wrong.textContent = '';
       try { return read(area.value); } catch (error) {
-        rules.open = true;
         wrong.textContent = error.message;
         const before = area.value.split('\n').slice(0, error.line - 1).join('\n').length;
         area.focus();
@@ -152,11 +119,9 @@ export async function siteSettings(root, browser) {
       if (!await store(next)) return;
       if (before) await giveBack(before);
       close();
-      drawForm();
       say(allowed ? `Saved. Open something at ${mapping.pattern.host} and press Share.` : 'Saved. Without Chrome’s access, it reads a page only when you press the toolbar button or right-click there.');
     } });
-    const test = el('button', { type: 'button', className: 'plain', textContent: 'Test', onclick: () => tryIt() });
-    const tryIt = async () => {
+    const test = el('button', { type: 'button', className: 'plain', textContent: 'Test', onclick: async () => {
       const mapping = typed();
       results.replaceChildren();
       if (!mapping) return;
@@ -168,7 +133,7 @@ export async function siteSettings(root, browser) {
       if (!found) { wrong.textContent = 'The page did not answer. Reload it, then test again.'; return; }
       showResults(results, mapping, tabs[0], found);
       results.scrollIntoView({ block: 'nearest' });
-    };
+    } });
     const cancel = el('button', { type: 'button', className: 'plain', textContent: 'Cancel', onclick: () => {
       const draft = changed() && area.value;
       close();
@@ -185,14 +150,10 @@ export async function siteSettings(root, browser) {
       status.replaceChildren('Deleted. ', undo);
     } });
     const host = parsed(text)?.pattern.host ?? 'site';
-    // A new one from a template usually works as it is, so what it finds comes first and its rules stay folded.
-    const rules = el('details', { open: index >= 0 || draft !== text }, el('summary', { textContent: 'The mapping' }), area, guide());
-    area.setAttribute('aria-label', `Mapping for ${host}`);
-    editor.replaceChildren(el('h3', { textContent: index < 0 ? `New site: ${host}` : host }), results, wrong,
-      el('div', { className: 'line' }, save, test, cancel, remove), rules);
-    (index < 0 ? save : area).focus();
+    editor.replaceChildren(el('label', { htmlFor: 'site-text', textContent: index < 0 ? 'New mapping' : `Mapping for ${host}` }), area, wrong,
+      el('div', { className: 'line' }, save, test, cancel, remove), results, guide(index < 0));
+    area.focus();
     editor.scrollIntoView({ block: 'nearest' });
-    return { tryIt };
   }
 
   function showResults(results, mapping, tab, found) {
@@ -215,32 +176,34 @@ export async function siteSettings(root, browser) {
           : row(`{${name}}`, 'Nothing found', `Tried ${mapping.read[name].map(written).join(', then ')}`)))));
   }
 
-  exportButton.addEventListener('click', () => {
+  function exportAll() {
     const href = URL.createObjectURL(new Blob([joinSites(sites)], { type: 'text/plain' }));
     el('a', { href, download: 'dispatch-sites.txt' }).click();
     setTimeout(() => URL.revokeObjectURL(href), 10000);
-  });
-  importButton.addEventListener('click', () => file.click());
-  file.addEventListener('change', async () => {
-    const [picked] = file.files;
+  }
+
+  async function add(picked) {
     if (!picked) return;
     const texts = splitSites(await picked.text());
-    file.value = '';
     let mappings;
     try { mappings = texts.map(text => { try { return read(text); } catch (error) { throw new Error(`${siteOf(text)}. ${error.message}`); } }); } catch (error) {
-      say(`Nothing was imported. There is a mistake in ${error.message}`);
+      say(`Nothing was added. There is a mistake in ${error.message}`);
       return;
     }
-    if (!texts.length) { say('That file has no sites in it.'); return; }
+    if (!texts.length) { say('Nothing was added. That file has no mapping in it.'); return; }
     const incoming = new Set(mappings.map(mapping => mapping.site));
     const origins = [...new Set(mappings.filter(readsPage).flatMap(mapping => siteAccess(mapping).origins))];
     const allowed = !origins.length || await browser.permissions.request({ origins }).catch(() => false);
     if (await store([...sites.filter(text => !incoming.has(siteOf(text))), ...texts]))
-      say(`${texts.length === 1 ? '1 site' : `${texts.length} sites`} imported.${allowed ? '' : ' Chrome will read those pages only when you press the toolbar button or right-click there.'}`);
-  });
+      say(`Added ${texts.length === 1 ? mappings[0].pattern.host : `${texts.length} sites`}. ${allowed ? 'Open a page there and press Share.' : 'Without Chrome’s access, it reads a page only when you press the toolbar button or right-click there.'}`);
+  }
+  file.addEventListener('change', async () => { await add(file.files[0]); file.value = ''; });
+  // Dropped beside the box, a file would replace this page with itself.
+  root.addEventListener('dragover', event => { event.preventDefault(); drop.classList.add('over'); });
+  root.addEventListener('dragleave', event => { if (!root.contains(event.relatedTarget)) drop.classList.remove('over'); });
+  root.addEventListener('drop', event => { event.preventDefault(); drop.classList.remove('over'); if (editor.hidden) add(event.dataTransfer.files[0]); });
 
   drawList();
-  drawForm();
   // The share page's “Fix mapping” leads here with the address it was about.
   const about = decodeURIComponent(location.hash.slice(1));
   const index = about ? sites.findIndex(text => { const mapping = parsed(text); return mapping && matchSite(mapping, about); }) : -1;

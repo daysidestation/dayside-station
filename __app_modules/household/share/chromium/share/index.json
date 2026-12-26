@@ -1,5 +1,5 @@
 {
   "entry": "share.js",
-  "files": ["bookmarklet.js", "site-mapping.js", "site-settings.js", "site-templates.js"],
+  "files": ["bookmarklet.js", "site-mapping.js", "site-settings.js"],
   "manifest": { "permissions": ["scripting"] }
 }

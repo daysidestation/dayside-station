@@ -233,7 +233,7 @@ test('one extension carries every feature, and the build decides which', async (
     await kept.setViewportSize({ width: 340, height: 330 })
     await kept.screenshot({ path: info.outputPath('unsent.png') })
     expect(await worker.evaluate(async () => { const all = await chrome.permissions.getAll(); return { origins: all.origins, permissions: all.permissions.sort() } })).toEqual({ origins: ['https://music.youtube.com/*', 'https://www.youtube.com/*'],
-      permissions: ['activeTab', 'contextMenus', 'declarativeNetRequestWithHostAccess', 'scripting', 'storage'] })
+      permissions: ['activeTab', 'contextMenus', 'declarativeNetRequestWithHostAccess', 'scripting', 'storage', 'webRequest'] })
     expect(errors).toEqual([])
   } finally {
     await context.close()
@@ -283,13 +283,22 @@ test('the popout frames the station, signed in, and no other page can', async ({
     expect(await frame.evaluate(() => [localStorage.getItem('signed-in-here'), Boolean(navigator.serviceWorker.controller)])).toEqual(['yes', true])
     await popout.screenshot({ path: info.outputPath('popout.png') })
 
-    // A station that moved forwards from its old address: the popout says so instead of showing a refused frame.
-    const old = createServer({ key: server.key, cert: server.cert }, (req, res) => { res.writeHead(307, { Location: origin + req.url }); res.end() })
+    // A station that moved forwards from its old address: one press takes the new one, and what was shared comes along.
+    let to = url => origin + url
+    const old = createServer({ key: server.key, cert: server.cert }, (req, res) => { res.writeHead(307, { Location: to(req.url) }); res.end() })
     await new Promise(done => old.listen(0, '127.0.0.1', done))
     const moved = await open('#text=Hello', 'https://127.0.0.1:' + old.address().port)
-    await expect(moved.getByRole('button', { name: 'Open Settings' })).toBeVisible()
+    await expect(moved.getByText('Your station has moved to 127.0.0.1')).toBeVisible()
     await expect(moved.locator('iframe')).toHaveCount(0)
     await moved.screenshot({ path: info.outputPath('popout-moved.png') })
+    await moved.getByRole('button', { name: 'Use the new address' }).click()
+    await expect(moved.frameLocator('iframe').getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('Hello')
+    expect(await moved.evaluate(() => chrome.storage.local.get('station'))).toEqual({ station: origin })
+    // A sign-in in front of the station is not a move.
+    to = () => origin + '/login?next=share'
+    const gate = await open('#text=Hello', 'https://127.0.0.1:' + old.address().port)
+    await expect(gate.getByRole('button', { name: 'Open in a window' })).toBeVisible()
+    await expect(gate.getByRole('button', { name: 'Use the new address' })).toBeHidden()
     old.close()
 
     // The refusal still stands for everyone else.
@@ -333,13 +342,25 @@ test('a site is shared using only the mapping a person wrote', async ({}, info) 
     const film = await context.newPage()
     await film.goto(site + '/watch/one')
 
-    // A template asks only for the address. One that reads the page opens to be tried first.
-    await settings.getByLabel('Your Immich address').fill(site)
-    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    // A file is the usual way in; one can also be written here.
+    const photos = info.outputPath('photos.yml')
+    writeFileSync(photos, `site: ${site}/*photos/{id}\nplay: immich:{id}\n`)
+    const picking = settings.waitForEvent('filechooser')
+    await settings.getByRole('button', { name: 'Choose file' }).click()
+    await (await picking).setFiles(photos)
     await expect(settings.getByText('Plays from Immich')).toBeVisible()
-    await settings.getByLabel('Add a site').selectOption('video')
-    await settings.getByLabel('One such page').fill(site + '/watch/one')
-    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    await settings.getByRole('button', { name: 'Write one' }).click()
+    await settings.getByRole('textbox', { name: 'New mapping' }).fill(`site: ${site}/watch/*
+read:
+  file: video source @src
+  name: h1
+  cover:
+    - meta[property="og:image"] @content
+    - video @poster
+play: url:{file}
+title: "{name}"
+cover: "{cover}"`)
+    await settings.getByRole('button', { name: 'Test', exact: true }).click()
     await expect(settings.getByText(site + '/films/one.mp4')).toBeVisible()
     await expect(settings.getByText('Found by video source @src')).toBeVisible()
     await settings.screenshot({ path: info.outputPath('mapping-test.png'), fullPage: true })
@@ -373,7 +394,7 @@ test('a site is shared using only the mapping a person wrote', async ({}, info) 
     const mistake = info.outputPath('mistake.txt')
     writeFileSync(mistake, 'site: a.example/{id}\nplay: immich:{other}\n')
     await settings.locator('input[type=file]').setInputFiles(mistake)
-    await expect(settings.getByRole('status').last()).toContainText('Nothing was imported. There is a mistake in a.example/{id}. Line 2:')
+    await expect(settings.getByRole('status').last()).toContainText('Nothing was added. There is a mistake in a.example/{id}. Line 2:')
     const rows = settings.getByRole('button', { name: /^Edit / })
     for (const left of [1, 0]) {
       await rows.first().click()
@@ -382,8 +403,10 @@ test('a site is shared using only the mapping a person wrote', async ({}, info) 
     }
     await settings.getByRole('button', { name: 'Undo' }).click()
     await expect(rows).toHaveCount(1)
-    await settings.locator('input[type=file]').setInputFiles(saved)
-    await expect(settings.getByRole('status').last()).toContainText('2 sites imported.')
+    // Dropped anywhere on the section, a file counts as chosen.
+    const dropped = await settings.evaluateHandle(text => { const data = new DataTransfer(); data.items.add(new File([text], 'sites.txt')); return data }, readFileSync(saved, 'utf8'))
+    await settings.locator('.drop').dispatchEvent('drop', { dataTransfer: dropped })
+    await expect(settings.getByRole('status').last()).toContainText('Added 2 sites.')
     await expect(rows).toHaveCount(2)
 
     // “Fix mapping” leads to the mapping it is about.
