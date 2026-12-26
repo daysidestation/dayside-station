@@ -36,7 +36,7 @@ vi.mock("../logging/mediaLog.js", () => {
   return { default: stub, mediaLog: stub };
 });
 
-import { HomeView, tileMeta, SECTION_ORDER } from "./HomeView.jsx";
+import { HomeView, tileMeta, tileContext, tileWhen, SECTION_ORDER, SECTION_LIMIT } from "./HomeView.jsx";
 import { createFleetStore } from "../fleet/fleetStore.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
@@ -594,5 +594,85 @@ describe('tileMeta', () => {
     expect(tileMeta('picks', { reason: { code: 'added', text: 'Added this week' } }, null, () => null)).toBe('Added this week');
     expect(tileMeta('favourites', { continue: { title: 'Ch 2' } }, null, () => null, { editionCount: 4 })).toBe('Next: Ch 2 · 4 editions');
     expect(tileMeta('favourites', {}, null, () => null, { editionCount: 3 })).toBe('3 editions');
+  });
+});
+
+describe('HomeView: the lead, the rows and what a part belongs to', () => {
+  it('the lead has the filled button that says where it plays; a row has a plain ▶', async () => {
+    renderHome();
+    const lead = await screen.findByTestId('home-tile-carry-on-plex:1');
+    expect(lead).toHaveAttribute('data-layout', 'lead');
+    expect(within(lead).getByTestId('home-tile-carry-on-plex:1-play')).toHaveTextContent('Play here');
+    const row = screen.getByTestId('home-tile-carry-on-plex:2');
+    expect(row).toHaveAttribute('data-layout', 'row');
+    expect(within(row).getByTestId('home-tile-carry-on-plex:2-play')).toHaveTextContent('');
+  });
+
+  it('an episode says its show over its title', async () => {
+    routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g7', empty: false, rows: [
+      { id: 'carry-on', title: 'Carry on', items: [
+        { id: 'plex:81', kind: 'item', type: 'episode', title: 'Keepy Uppy', reason: 'next-episode', parentTitle: 'Season 1', grandparentTitle: 'Bluey' },
+      ] },
+    ] } });
+    renderHome();
+    expect(await screen.findByTestId('home-tile-carry-on-plex:81-context')).toHaveTextContent('Bluey · Season 1');
+  });
+
+  it('a section shows its lead and four rows, then See all for the rest', async () => {
+    const items = Array.from({ length: 8 }, (_, i) => ({ id: `plex:9${i}`, kind: 'item', type: 'movie', title: `Film ${i}`, reason: 'unfinished' }));
+    routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g8', empty: false, rows: [{ id: 'carry-on', title: 'Carry on', items }] } });
+    renderHome();
+    await screen.findByTestId('home-tile-carry-on-plex:90');
+    expect(SECTION_LIMIT['carry-on']).toBe(5);
+    expect(screen.getByTestId('home-line-carry-on')).toHaveAttribute('data-shown', '5');
+    fireEvent.click(screen.getByTestId('home-see-all-carry-on'));
+    expect(push).toHaveBeenCalledWith('home-section', { section: 'carry-on' });
+  });
+
+  it('tileContext and tileWhen', () => {
+    expect(tileContext({ grandparentTitle: 'Bluey', parentTitle: 'Season 1' })).toBe('Bluey · Season 1');
+    expect(tileContext({ parentTitle: 'Abbey Road' })).toBe('Abbey Road');
+    expect(tileContext({ title: 'Arrival' })).toBeNull();
+    expect(tileWhen(null)).toBeNull();
+    expect(tileWhen({ lastPlayed: '2020-03-04 21:00:00' })).toMatch(/2020/);
+    expect(tileWhen({ reason: 'next-episode', afterPlayedAt: '2020-03-04 21:00:00' })).toMatch(/^Last one .*2020/);
+  });
+});
+
+describe('HomeView: a section opened whole', () => {
+  it('has the way back to the start page', async () => {
+    renderHome({ section: 'carry-on' });
+    fireEvent.click(await screen.findByTestId('home-section-back'));
+    expect(goToArea).toHaveBeenCalledWith('home');
+  });
+
+  it('Something for now keeps Surprise me', async () => {
+    renderHome({ section: 'picks' });
+    await screen.findByTestId('home-grid-picks');
+    expect(screen.getByTestId('home-surprise')).toBeInTheDocument();
+  });
+
+  it('Favourites with nothing saved says how one is made and offers what has been playing, one step from a favourite', async () => {
+    routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g9', empty: false, rows: [
+      { id: 'carry-on', title: 'Carry on', items: [
+        { id: 'plex:1', kind: 'item', type: 'movie', title: 'Arrival', reason: 'unfinished', percent: 25, playhead: 1800, duration: 3840 },
+      ] },
+    ] } });
+    renderHome({ section: 'favourites' });
+    const empty = await screen.findByTestId('home-favourites-empty');
+    expect(empty).toHaveTextContent('No favourites yet.');
+    expect(within(empty).getByTestId('home-tile-carry-on-plex:1')).toBeInTheDocument();
+    expect(within(empty).getByTestId('home-tile-picks-plex:700')).toBeInTheDocument();
+    expect(within(empty).queryByTestId('home-tile-carry-on-plex:1-play')).toBeNull();
+    fireEvent.click(within(empty).getByRole('button', { name: 'Add Arrival to favourites' }));
+    await waitFor(() => expect(apiMock.mock.calls.some(([path, , method]) => path === 'api/v1/media/household/favourites' && method === 'POST')).toBe(true));
+    fireEvent.click(screen.getByTestId('home-favourites-browse'));
+    expect(goToArea).toHaveBeenCalledWith('browse');
+  });
+
+  it('Carry on with nothing in it says so', async () => {
+    routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g10', empty: true, rows: [] } });
+    renderHome({ section: 'carry-on' });
+    expect(await screen.findByTestId('home-section-empty')).toHaveTextContent('Nothing to carry on');
   });
 });

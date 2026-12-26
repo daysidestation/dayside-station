@@ -1,8 +1,10 @@
 // browse/OccasionTiles.jsx
 // Occasions on the start page (job 3; media-app.md "The start page, section by
 // section"): the household's occasions for now, worked out nightly on the
-// server (GET api/v1/media/occasions), the likeliest first and larger. Each
-// tile names the occasion, its screen, and what starting it would do:
+// server (GET api/v1/media/occasions), the likeliest first. Each is one line
+// of a list (no boxes): the occasion's name with its screen beside it, what
+// starting it would do under that, and its one action as words at the line's
+// end. The likeliest occasion's name is a size larger. A line says:
 // "Next: Genesis 12 · 3 items · 22 min" (Start: a programme or a watchlist,
 // read from its resolved queue) or "Pick from 33" (Pick: a menu or a weekly
 // list, which opens its page).
@@ -11,8 +13,8 @@
 // or empty answer hides the whole section without a word: there is never an
 // empty Occasions section.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Text, Title } from '@mantine/core';
-import { SectionCard } from '@/lib/ui/cards.jsx';
+import { Title } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconPlayerPlayFilled, IconListDetails } from '@tabler/icons-react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
@@ -37,8 +39,11 @@ export function dispatchIdOf(screenId) {
   return null;
 }
 
+// A length someone can picture: minutes up to three hours, then hours.
 function minutes(seconds) {
-  return Number.isFinite(seconds) && seconds > 0 ? `${Math.max(1, Math.round(seconds / 60))} min` : null;
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  const mins = Math.max(1, Math.round(seconds / 60));
+  return mins > 180 ? `${Math.round(mins / 60)} h` : `${mins} min`;
 }
 
 /** What starting it would do, in one line, from its resolved queue or list. */
@@ -95,6 +100,15 @@ function useOccasionPreviews(occasions) {
   return previews;
 }
 
+// The line's facts break only between facts ("… · 4 items · 56 min").
+function facts(line) {
+  if (typeof line !== 'string' || !line.includes(' · ')) return line;
+  const parts = line.split(' · ');
+  return parts.map((part, i) => (
+    <span key={i} className="occasion-tile-fact">{part}{i < parts.length - 1 ? ' · ' : ''}</span>
+  ));
+}
+
 function OccasionTile({ occasion, preview, large, position, nameFor, run }) {
   const name = occasion.name ?? preview.title ?? 'Occasion';
   const screen = occasion.usualScreen ? (nameFor?.(occasion.usualScreen) ?? occasion.usualScreen) : null;
@@ -113,23 +127,24 @@ function OccasionTile({ occasion, preview, large, position, nameFor, run }) {
   };
   const isStart = occasion.mode === 'start';
   return (
-    <SectionCard
-      className={`occasion-tile${large ? ' occasion-tile--large' : ''}`}
-      data-testid={`home-occasion-${occasion.id}`} data-size={large ? 'large' : 'normal'}
-    >
-      <Title order={large ? 3 : 4} className="occasion-tile-name">{name}</Title>
-      {screen ? <Text size="sm" c="dimmed" className="occasion-tile-screen">{screen}</Text> : null}
-      <Text size="sm" className="occasion-tile-line">{occasionLine(occasion, preview)}</Text>
-      <Button
-        size={large ? 'md' : 'sm'} mt="sm"
-        variant={isStart ? 'filled' : 'light'}
-        leftSection={isStart ? <IconPlayerPlayFilled size={16} aria-hidden /> : <IconListDetails size={16} aria-hidden />}
+    <li className={`occasion-tile${large ? ' occasion-tile--large' : ''}`}
+      data-testid={`home-occasion-${occasion.id}`} data-size={large ? 'large' : 'normal'}>
+      <div className="occasion-tile-words">
+        <span className="occasion-tile-head">
+          <Title order={3} className="occasion-tile-name">{name}</Title>
+          {screen ? <span className="occasion-tile-screen">{screen}</span> : null}
+        </span>
+        <span className="occasion-tile-line">{facts(occasionLine(occasion, preview))}</span>
+      </div>
+      <PlainButton
+        className={`occasion-tile-action occasion-tile-action--${isStart ? 'start' : 'pick'}`}
         aria-label={isStart ? `Start ${name}${screen ? ` on ${screen}` : ''}` : `Pick from ${name}`}
         onClick={isStart ? start : pick}
       >
+        {isStart ? <IconPlayerPlayFilled size={14} aria-hidden /> : <IconListDetails size={16} aria-hidden />}
         {isStart ? 'Start' : 'Pick'}
-      </Button>
-    </SectionCard>
+      </PlainButton>
+    </li>
   );
 }
 
@@ -149,17 +164,17 @@ export function OccasionTiles({ occasions, nameFor = null, run, deviceId = null 
     loggedRef.current = key;
     mediaLog.homeOccasionsShown({ deviceId, offered: list.length, shown: shown.length, ids: shown.map((o) => o.id) });
   }, [settled, list, shown, deviceId]);
-  // Drawn once every list has answered, so the larger first tile never jumps.
+  // Drawn once every list has answered, so the list never jumps.
   if (!settled || !shown.length) return null;
   return (
     <section className="home-row home-row--occasions" data-testid="home-row-occasions" aria-label="Occasions">
       <div className="home-row-head"><Title order={2} className="home-row-title">Occasions</Title></div>
-      <div className="occasion-line">
+      <ul className="occasion-line">
         {shown.map((occasion, position) => (
           <OccasionTile key={occasion.id} occasion={occasion} preview={previews[occasion.id]}
             large={position === 0} position={position} nameFor={nameFor} run={run} />
         ))}
-      </div>
+      </ul>
     </section>
   );
 }

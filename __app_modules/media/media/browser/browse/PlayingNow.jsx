@@ -160,14 +160,14 @@ function PlayingNowRow({ entry, position, device, fleetEntry, startedBy, startin
           </Button>
         )}
         {canRemote && (
-          <Button size="sm" variant="default" data-testid={`${testId}-remote`} aria-describedby={describedBy}
+          <Button size="sm" variant="subtle" color="gray" data-testid={`${testId}-remote`} aria-describedby={describedBy}
             leftSection={<IconDeviceRemote size={14} aria-hidden />}
             onClick={() => { command('remote'); push('peek', { deviceId }); }}>
             Remote
           </Button>
         )}
         {canMove && (
-          <Button size="sm" variant="default" data-testid={`${testId}-move-here`} aria-describedby={describedBy}
+          <Button size="sm" variant="subtle" color="gray" data-testid={`${testId}-move-here`} aria-describedby={describedBy}
             leftSection={<IconArrowBarToDown size={14} aria-hidden />}
             onClick={() => { command('move-here'); moveHere(entry.deviceId, entry); }}>
             Move here

@@ -1,113 +1,50 @@
 // browse/TileLine.jsx
-// One start-page section as ONE line of whole tiles (media-app.md, "Layout
-// rules that follow": no endless sideways rows). The line measures its width
-// and its tiles, shows as many WHOLE tiles as fit, and hides the rest; the
-// heading then offers "See all (k)", k being the tiles left out, which opens
-// the section as a full grid (the `home-section` view). Nothing scrolls
-// sideways and no tile is ever cut at the edge.
-//
-// Measuring: every tile renders first; a layout effect (before paint) reads the
-// line's width and each tile's width and hides the ones past the fit. When the
-// line's width changes, the ResizeObserver callback measures at once: hidden
-// cells are shown for the synchronous read and hidden again (no paint between),
-// so no frame ever shows the old count at the new width.
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
-import { Button, Title } from '@mantine/core';
+// One start-page section as a short list (media-app.md, "Layout rules that
+// follow": no endless sideways rows, size follows importance). The section's
+// first item is its lead (HomeTile `lead`), the rest are rows under it; the
+// list shows at most `limit` items and the heading then offers "See all (k)",
+// k being the items left out, which opens the section whole (the
+// `home-section` view, TileGrid below). Nothing scrolls sideways and no item
+// is ever cut at an edge: the items past the limit are hidden, never clipped.
+import React, { useEffect, useRef } from 'react';
+import { Title } from '@mantine/core';
+import { IconChevronLeft } from '@tabler/icons-react';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import mediaLog from "../logging/mediaLog.js";
 
-const DEFAULT_GAP = 16;
-
 /**
- * Pure: how many whole tiles of `widths` fit in `available` px with `gap`
- * between them. At least one when there is any (a lone tile wider than the
- * line is shrunk by CSS, never cut).
- * @param {number[]} widths
- * @param {number} available
- * @param {number} [gap]
+ * Pure: how many of `total` items a section shows under `limit`.
+ * At least one when there is any.
+ * @param {number} total
+ * @param {number|null} [limit]
  */
-export function fitCount(widths, available, gap = DEFAULT_GAP) {
-  if (!widths.length) return 0;
-  let used = 0;
-  let count = 0;
-  for (const width of widths) {
-    const next = used + (count ? gap : 0) + width;
-    if (next > available + 0.5) break;
-    used = next;
-    count += 1;
-  }
-  return Math.max(1, count);
-}
-
-function gapOf(el) {
-  if (typeof window === 'undefined' || !el) return DEFAULT_GAP;
-  const value = parseFloat(window.getComputedStyle(el).columnGap);
-  return Number.isFinite(value) ? value : DEFAULT_GAP;
+export function shownCount(total, limit = null) {
+  if (total <= 0) return 0;
+  if (!Number.isFinite(limit) || limit === null) return total;
+  return Math.min(total, Math.max(1, Math.floor(limit)));
 }
 
 /**
  * @param {Object} props
  * @param {string} props.id - section id (test ids, logs)
  * @param {React.ReactNode} props.title
- * @param {React.ReactNode[]} props.tiles - one node per tile, in order
- * @param {(hidden: number) => void} [props.onSeeAll] - opens the full grid
+ * @param {React.ReactNode[]} props.tiles - one node per item, in order
+ * @param {number|null} [props.limit] - the most items shown here (null = all)
+ * @param {(hidden: number) => void} [props.onSeeAll] - opens the section whole
  * @param {React.ReactNode} [props.action] - a control at the heading's right (e.g. Surprise me)
  * @param {2|3} [props.level] - heading level (3 inside another section)
  */
-export function TileLine({ id, title, tiles, onSeeAll = null, action = null, level = 2 }) {
-  const lineRef = useRef(null);
-  const widthRef = useRef(null);
-  const [fit, setFit] = useState(null);
+export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, action = null, level = 2 }) {
   const total = tiles.length;
-
-  const measure = useCallback(() => {
-    const line = lineRef.current;
-    if (!line) return;
-    const cells = [...line.children];
-    // Read every tile's width, hidden ones included: show them for this
-    // synchronous read, then put the attribute back (React owns it).
-    const wasHidden = cells.map((cell) => cell.hidden);
-    for (const cell of cells) cell.hidden = false;
-    const widths = cells.map((cell) => cell.getBoundingClientRect().width);
-    cells.forEach((cell, i) => { cell.hidden = wasHidden[i]; });
-    const next = fitCount(widths, line.clientWidth, gapOf(line));
-    setFit((prev) => {
-      if (prev !== next) mediaLog.homeLineFit({ section: id, shown: next, total: widths.length, width: line.clientWidth });
-      return next;
-    });
-  }, [id]);
-
-  // Measure with every tile shown (fit === null), before paint.
-  useLayoutEffect(() => {
-    if (fit === null) measure();
-  }, [fit, measure]);
-
-  // The tile set changed: measure again from all of them.
-  const totalRef = useRef(total);
-  useLayoutEffect(() => {
-    if (totalRef.current === total) return;
-    totalRef.current = total;
-    setFit(null);
-  }, [total]);
-
-  useLayoutEffect(() => {
-    const line = lineRef.current;
-    if (!line || typeof ResizeObserver === 'undefined') return undefined;
-    widthRef.current = line.clientWidth;
-    const observer = new ResizeObserver(() => {
-      const width = lineRef.current?.clientWidth ?? null;
-      if (width === widthRef.current) return;
-      widthRef.current = width;
-      // Flushed here: a state update from an observer callback is otherwise
-      // scheduled, and one frame would show the old count at the new width.
-      flushSync(measure);
-    });
-    observer.observe(line);
-    return () => observer.disconnect();
-  }, [measure]);
-
-  const shown = fit === null ? total : Math.min(fit, total);
+  const shown = shownCount(total, limit);
   const hidden = total - shown;
+  const loggedRef = useRef(null);
+  useEffect(() => {
+    const key = `${shown}/${total}`;
+    if (loggedRef.current === key) return;
+    loggedRef.current = key;
+    mediaLog.homeLineFit({ section: id, shown, total });
+  }, [id, shown, total]);
   const titleId = `home-line-${id}-title`;
   return (
     <section className={`home-row home-row--${id}`} data-testid={`home-row-${id}`} aria-labelledby={titleId}>
@@ -116,14 +53,14 @@ export function TileLine({ id, title, tiles, onSeeAll = null, action = null, lev
         <div className="home-row-head-actions">
           {action}
           {hidden > 0 && onSeeAll && (
-            <Button variant="subtle" color="gray" size="sm" className="home-see-all" data-testid={`home-see-all-${id}`}
+            <PlainButton className="home-link home-see-all" data-testid={`home-see-all-${id}`}
               onClick={() => { mediaLog.homeSeeAll({ section: id, shown, hidden }); onSeeAll(hidden); }}>
               See all ({hidden})
-            </Button>
+            </PlainButton>
           )}
         </div>
       </div>
-      <div className="home-line" ref={lineRef} data-testid={`home-line-${id}`} data-shown={shown}>
+      <div className="home-line" data-testid={`home-line-${id}`} data-shown={shown}>
         {tiles.map((tile, index) => (
           <div key={tile?.key ?? index} className="home-line-cell" hidden={index >= shown || undefined}>{tile}</div>
         ))}
@@ -132,14 +69,40 @@ export function TileLine({ id, title, tiles, onSeeAll = null, action = null, lev
   );
 }
 
-/** A section opened whole (See all): every tile, wrapping, no line limit. */
-export function TileGrid({ id, title, tiles }) {
+/**
+ * A section opened whole (See all): its lead at the start, every other item
+ * as a row beside it (under it on a phone), no limit.
+ * @param {Object} props
+ * @param {string} props.id
+ * @param {React.ReactNode} props.title
+ * @param {React.ReactNode[]} props.tiles - the lead first
+ * @param {() => void} [props.onBack] - back to the start page
+ * @param {React.ReactNode} [props.action] - a control at the heading's right
+ * @param {React.ReactNode} [props.empty] - what the page says when it holds nothing
+ */
+export function TileGrid({ id, title, tiles, onBack = null, action = null, empty = null }) {
+  const [lead, ...rest] = tiles;
   return (
     <section className={`home-row home-row--${id} home-row--grid`} data-testid={`home-grid-${id}`} aria-label={typeof title === 'string' ? title : undefined}>
+      {onBack && (
+        <PlainButton className="home-link home-back" data-testid="home-section-back" onClick={onBack}>
+          <IconChevronLeft size={16} aria-hidden />
+          Home
+        </PlainButton>
+      )}
       <div className="home-row-head">
-        <Title order={1} className="home-row-title">{title}</Title>
+        <Title order={1} className="home-row-title home-row-title--page">
+          {title}
+          {tiles.length > 1 && <span className="home-row-count" aria-label={`${tiles.length} items`}>{tiles.length}</span>}
+        </Title>
+        <div className="home-row-head-actions">{action}</div>
       </div>
-      <div className="home-grid">{tiles}</div>
+      {tiles.length === 0 ? empty : (
+        <div className={`home-grid${rest.length ? '' : ' home-grid--single'}`}>
+          <div className="home-grid-lead">{lead}</div>
+          {rest.length > 0 && <div className="home-grid-rows">{rest}</div>}
+        </div>
+      )}
     </section>
   );
 }
