@@ -49,6 +49,19 @@ it('shows the person’s place and lets the owner make a member an administrator
   expect(reload).toHaveBeenCalled();
 });
 
+it('reads the page again once the server’s kept member list has caught up, so the roles shown agree with the new place', async () => {
+  vi.useFakeTimers();
+  try {
+    person('adult-three');
+    await click(place().getByRole('button', { name: 'Make an administrator' }));
+    await click(within(place().getByRole('region', { name: 'Review the change' })).getByRole('button', { name: 'Publish' }));
+    const atOnce = reload.mock.calls.length;
+    expect(atOnce).toBeGreaterThan(0);
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    expect(reload.mock.calls.length).toBeGreaterThan(atOnce);
+  } finally { vi.useRealTimers(); }
+});
+
 it('hands the ownership over only after a second confirmation that names the successor', async () => {
   person('adult-two');
   expect(current()).toBe('Administrator');

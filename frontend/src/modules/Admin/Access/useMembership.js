@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { ACCESS_API } from './accessLinks.js';
 import { useAccessRead } from './useAccessModel.js';
+import { MODEL_KEPT_MS } from './usePolicyEditing.js';
 
 export const MEMBERSHIP_API = `${ACCESS_API}/membership`;
 
@@ -43,7 +44,8 @@ export function useMembership({ enabled = true, onChanged = null } = {}) {
   const turn = useRef(0);
   const notify = useRef(onChanged);
   notify.current = onChanged;
-  useEffect(() => () => { turn.current += 1; }, []);
+  const later = useRef(null);
+  useEffect(() => () => { turn.current += 1; clearTimeout(later.current); }, []);
 
   async function send(route, body) {
     const mine = ++turn.current;
@@ -91,7 +93,12 @@ export function useMembership({ enabled = true, onChanged = null } = {}) {
       setConfirming(false);
       setDone(result.summary);
       // After a handover this sign-in has ended: there is nothing left to read with it.
-      if (result.summary?.kind !== 'handover') { reload(); notify.current?.(); }
+      if (result.summary?.kind === 'handover') return;
+      reload();
+      notify.current?.();
+      // The server keeps its member list a few seconds: the roles beside the place are read once more when it has caught up.
+      clearTimeout(later.current);
+      later.current = setTimeout(() => notify.current?.(), MODEL_KEPT_MS);
     },
     cancel() {
       turn.current += 1;

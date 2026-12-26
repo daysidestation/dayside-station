@@ -261,6 +261,7 @@ const steps = {
     const { page } = await signedIn(OWNER);
     const control = page.getByRole('group', { name: 'Access mode' });
     await control.getByRole('button', { name: 'Off', exact: true }).click();
+    await page.getByRole('dialog').waitFor({ timeout: 30000 });
     await shot(page, '05a-confirm-off');
     await page.getByRole('dialog').getByRole('button', { name: 'Switch to Off' }).click();
     await control.getByRole('status').waitFor({ timeout: 30000 });
@@ -343,6 +344,10 @@ const steps = {
     await place.getByRole('button', { name: 'Make an administrator' }).waitFor({ timeout: 30000 });
     check(7, 'and back to a member', await current() === 'Member' && await placeOf(MEMBER) === 'member'
       && (await ask(state, promoted, 'GET', 'admin/access/model')).status !== 200, 'the session they held as an administrator no longer opens Admin');
+    // The roles listed beside the place are read again once the server's kept member list has caught up.
+    await delay(7000);
+    const beside = (await page.locator('.access').first().innerText()).match(/Assigned Roles on the profile\s*([^\n]*)/)?.[1] ?? '';
+    check(7, 'and the roles shown beside the place agree, without a reload', /^member\b/.test(beside.trim()) && !/admin/.test(beside), beside.slice(0, 80));
     await shot(page, '07d-member-again');
 
     // The handover, up to its second confirmation. It is not completed.
