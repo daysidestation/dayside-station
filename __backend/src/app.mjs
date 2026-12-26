@@ -100,7 +100,7 @@ import { personDisplayName } from "#domains/notification/push/pushText.mjs";
 
 import express from 'express';
 import { createPolicyAdministration } from './5_composition/access/policyAdministration.mjs';
-import { CredentialScope, mountAdministration, workloadScope } from '../../__capabilities/iam/server/public.mjs';
+import { CredentialScope, mountAccessMode, mountAdministration, workloadScope } from '../../__capabilities/iam/server/public.mjs';
 import cors from 'cors';
 import axios from 'axios';
 import crypto from 'node:crypto';
@@ -281,11 +281,12 @@ import { inspectBuiltBrowserSurfaces } from '#composition/access/browserSurfaceI
 import { checkCliDispatch } from '#composition/access/workloadPolicies.mjs';
 import { createInstalledOperator } from '#composition/access/installedOperator.mjs';
 import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
-import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
+import { liveActionAllowed, liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
 import { createOperatorCutover } from '#composition/access/operatorCutover.mjs';
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { createScopedSocketAccess } from '#composition/access/scopedSocketAccess.mjs';
 import { createLiveSwitch } from '#composition/access/liveSwitch.mjs';
+import { createAccessModeRuntime } from '#composition/access/accessModeRuntime.mjs';
 import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
 import { YamlListDatastore } from "../../__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs";
 import { ListConfigCodec } from "../../__capabilities/content-catalog/server/adapters/providers/list/ListConfigCodec.mjs";
@@ -6042,6 +6043,15 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog });
     if (includeCatalog) mountInspectableRouter(v1Routers.admin, '/api-explorer', createApiExplorerRouter(administration.explorer));
   }
+  // The access mode (off | warn | enforce), behind Admin's own guard in every mode.
+  mountAccessMode(v1Routers.admin, createAccessModeRuntime({
+    dataService, ids: configService.getAllHouseholdIds(), iam: authConfig.iam, rollout,
+    logger: rootLogger.child({ module: 'access-mode' }),
+  }), {
+    admitted: req => !scopedAuthRuntime || req.authIdentity?.householdId === req.householdId,
+    // Without the live policy or scoped sign-in, Admin trusts the house network: read only.
+    mayChange: req => (scopedAuthRuntime ? req.authIdentity?.householdId === req.householdId : liveActionAllowed(req, 'admin.enter')),
+  });
 
   // Test infrastructure router (dev/test only)
   const { createTestRouter } = await import("./4_api/v1/routers/test.mjs");

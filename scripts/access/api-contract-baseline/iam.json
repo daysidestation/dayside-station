@@ -6,7 +6,9 @@
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/access","variant":"","operationId":"iam.policy.inspect"},
-      {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access","variant":"","operationId":"iam.policy.head"}
+      {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access","variant":"","operationId":"iam.policy.head"},
+      {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/access/mode","variant":"","operationId":"iam.mode.read"},
+      {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access/mode","variant":"","operationId":"iam.mode.check"}
     ],
     "sensitive": true,
     "effects": ["read"],
@@ -19,6 +21,7 @@
     "scope": "household",
     "defaultRoles": [],
     "operations": [
+      {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/mode","variant":"","operationId":"iam.mode.set"},
       {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/preview","variant":"","operationId":"iam.policy.preview"},
       {"surfaceId":"http.access","channel":"http","operation":"POST /api/v1/admin/access/activate","variant":"","operationId":"iam.policy.activate"}
     ],

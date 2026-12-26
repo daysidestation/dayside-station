@@ -17,6 +17,10 @@ In a Docker install, run it inside the app's container, so it changes the live d
 The running server notices within 15 seconds, without a restart. Warnings need no
 pinned release, member list or saved policy.
 
+`warn on` is the same as `mode warn`, and `warn off` the same as `mode off`. The
+[access mode](access-mode.md) names this switch together with the pinned release, and Admin
+reads and sets it through `/api/v1/admin/access/mode`.
+
 Warnings are a flag of their own. `on` and `off` without `warn` set the access
 policy itself, which also guards Admin and Finance in a house that has not been
 enrolled. Switching warnings never changes that setting.

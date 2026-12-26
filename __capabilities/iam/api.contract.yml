@@ -72,6 +72,43 @@ operations:
       responses: {"200": {"description": "Household policy, eligible subjects and role assignments. Credential identifiers and secrets are never included."}, "401": {"description": "Current session required"}, "403": {"description": "Administrator access refused"}, "503": {"description": "Policy storage unavailable"}}
   - surfaceId: http.access
     channel: http
+    operation: GET /api/v1/admin/access/mode
+    variant: ""
+    action: access.policy.read
+    operationId: iam.mode.read
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      description: "The installation's access mode (off, warn or enforce), the live-connection switch, and what turning enforcement on still needs. Reading leaves the switches as they are."
+      security: [{"session": []}, {"sessionCookie": []}]
+      responses: {"200": {"description": "The mode and the enforcement checklist", "content": {"application/json": {"schema": {"type": "object", "required": ["mode", "live", "enforce"], "properties": {"mode": {"enum": ["off", "warn", "enforce"]}, "live": {"enum": ["on", "off"]}, "enforce": {"type": "object", "required": ["ready", "missing", "procedure"], "properties": {"ready": {"type": "boolean"}, "missing": {"type": "array", "items": {"type": "string"}}, "procedure": {"type": "string"}}}}}, "examples": {"sample": {"value": {"mode": "warn", "live": "on", "enforce": {"ready": false, "missing": ["No release is pinned (auth.iam.release_revision)."], "procedure": "__docs/runbooks/identity-access-rollout.md"}}}}}}}, "401": {"description": "Current session required"}, "403": {"description": "Administrator access refused"}, "503": {"description": "The switch record could not be read or saved", "content": {"application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"enum": ["mode_unavailable", "policy_adapter_unavailable"]}, "missing": {"type": "array", "items": {"type": "string"}}, "procedure": {"type": "string"}}}, "examples": {"sample": {"value": {"code": "mode_unavailable"}}}}}}}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/mode
+    variant: ""
+    action: access.policy.read
+    operationId: iam.mode.check
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      description: "Check that the access mode can be read."
+      security: [{"session": []}, {"sessionCookie": []}]
+      responses: {"200": {"description": "The mode can be read"}, "401": {"description": "Current session required"}, "403": {"description": "Administrator access refused"}, "503": {"description": "The switch record could not be read"}}
+  - surfaceId: http.access
+    channel: http
+    operation: POST /api/v1/admin/access/mode
+    variant: ""
+    action: access.policy.write
+    operationId: iam.mode.set
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "command", "effectTarget": "access.policy.write"}
+    http:
+      description: "Switch the access mode between off and warn. The warning flag is the only switch changed (a house with no switch record gets one that spells out its present settings); the running server follows within 15 seconds. Enforce is never set or left here. Needs a proven administrator: where Admin trusts the house network, the mode is set from the command line."
+      security: [{"session": []}, {"sessionCookie": []}]
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["mode"], "properties": {"mode": {"enum": ["off", "warn"]}}}, "examples": {"sample": {"value": {"mode": "off"}}}}}}
+      responses: {"200": {"description": "The mode now in effect", "content": {"application/json": {"schema": {"type": "object", "required": ["mode"], "properties": {"mode": {"enum": ["off", "warn"]}}}, "examples": {"sample": {"value": {"mode": "off"}}}}}}, "400": {"description": "Not a mode", "content": {"application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"enum": ["invalid_mode"]}, "missing": {"type": "array", "items": {"type": "string"}}, "procedure": {"type": "string"}}}, "examples": {"sample": {"value": {"code": "invalid_mode"}}}}}}, "409": {"description": "Enforce was asked for, the installation is already enforcing, or the record changed while it was written", "content": {"application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"enum": ["enforce_needs_activation", "enforce_active", "changed_concurrently"]}, "missing": {"type": "array", "items": {"type": "string"}}, "procedure": {"type": "string"}}}, "examples": {"sample": {"value": {"code": "enforce_needs_activation", "missing": ["No release is pinned (auth.iam.release_revision)."], "procedure": "__docs/runbooks/identity-access-rollout.md"}}}}}}, "401": {"description": "Current session required"}, "403": {"description": "Administrator access refused", "content": {"application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"enum": ["forbidden", "administrator_required"]}}}, "examples": {"sample": {"value": {"code": "administrator_required"}}}}}}, "503": {"description": "The switch record could not be read or saved", "content": {"application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"enum": ["mode_unavailable", "policy_adapter_unavailable"]}, "missing": {"type": "array", "items": {"type": "string"}}, "procedure": {"type": "string"}}}, "examples": {"sample": {"value": {"code": "mode_unavailable"}}}}}}}
+  - surfaceId: http.access
+    channel: http
     operation: POST /api/v1/admin/access/preview
     variant: ""
     action: access.policy.write

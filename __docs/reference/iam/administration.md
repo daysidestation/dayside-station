@@ -4,6 +4,10 @@
 
 See [deployment settings](api-contracts.md#deployment-settings) for the default-off switch, the persisted NFC exception and the independent CI setting. When the IAM contract is installed, an authorized administrator can read the catalog at `GET /api/v1/admin/access/catalog`. See the [permission matrix](permission-matrix.md) for what each selection grants.
 
+## Access mode
+
+`GET` and `POST /api/v1/admin/access/mode` read the installation's [access mode](access-mode.md) and switch it between `off` and `warn`. They are mounted on the Admin router in every installation, with or without scoped sign-in, and need `access.policy.read` and `access.policy.write`. Setting the mode needs a session admitted by the browser policy or by scoped sign-in; where Admin trusts the house network it is read only. `enforce` is reported with its checklist and is never set or left through them.
+
 ## Policy operations
 
 The installed server creates `createAccessFoundation` through scoped authentication. Its policy store, membership directory, action catalog and AccessService are shared by the policy administration application. `app.mjs` calls `mountAdministration` on the real Admin parent at `/access` exactly once. Registration rejects a second activation handler on that parent before adding any routes. The mount helper also supports mounting at the root of a standalone router, as used in the existing isolated application tests.

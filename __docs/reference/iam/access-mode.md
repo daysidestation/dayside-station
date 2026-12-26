@@ -1,0 +1,88 @@
+# Access mode
+
+The access mode is one name, `off`, `warn` or `enforce`, for states the installation
+already has. It adds no behaviour and no stored field, and it is installation-wide.
+
+| Existing state | Mode | A request the rules would refuse |
+|---|---|---|
+| Warnings off, no pinned release | `off` | Answered by today's checks; nothing logged |
+| Warnings on, no pinned release | `warn` | Answered by today's checks; a [warning](warning-mode.md) is logged |
+| Pinned release, scoped sessions in every household | `enforce` | Refused |
+
+The mode reads two places:
+
+- `warn` in `system/auth/iam-rollout.yml`, the switch record.
+- `iam.release_revision` and `iam.households.<id>.sessions` in `system/config/auth.yml`. These are
+  start-up settings. A pinned release with scoped sessions wins over the warning flag.
+
+Reading the mode writes nothing to either place, so a server start changes nothing.
+
+`enforce` says the installation is pinned and scoped: today's checks no longer answer. Whether
+the access rules themselves decide is in the checklist (`enforce.ready` from the API). With the
+policy switch off the release's baseline rules decide, and with a release that is not verified
+for the running build every request is answered 503.
+
+## What the mode is not
+
+- **`enabled`** in the switch record is not part of the mode. It is the
+  [live browser policy](browser-policy.md): with `enabled: true`, Admin, Finance, the sessions
+  list and invitation creation refuse anyone but an administrator, in every mode. Setting the
+  mode never changes it. Its own command is `iam-rollout.mjs on | off | status`.
+- **`live`** in the switch record is the [live-connection switch](live-updates.md). Setting the
+  mode never changes it. Its own command is `iam-rollout.mjs live on | off | status`.
+
+## The command
+
+```sh
+node tools/cli/iam-rollout.mjs mode status   # or: mode off, mode warn
+```
+
+In a Docker install, run it inside the app's container, so it changes the live data:
+`docker exec CONTAINER node tools/cli/iam-rollout.mjs mode status`.
+
+| Command | Effect |
+|---|---|
+| `mode status` (or `mode`) | Prints `Mode <mode>` and, below it, the switches as saved. Writes nothing. |
+| `mode off` | Writes `warn: false`. Every other field of the record stays as it was. |
+| `mode warn` | Writes `warn: true`. Every other field of the record stays as it was. |
+| `mode enforce` | Sets nothing. Prints the [activation procedure](../../runbooks/identity-access-rollout.md) and what it still needs. Exit code 1. |
+
+`off` and `warn` take effect in the running server within 15 seconds, without a restart. On an
+installation in `enforce`, `mode off` and `mode warn` change nothing and exit 1: enforcement is
+entered and left only by the activation procedure.
+
+A house with no switch record runs as if it said `enabled: false`. The first `mode off` or
+`mode warn` creates the record with that value spelled out.
+
+`warn on`, `warn off` and `warn status` keep working. `warn on` is `mode warn` and `warn off` is
+`mode off`, and each prints its equivalent.
+
+## The Admin API
+
+Both routes are on the Admin router, behind Admin's own guard. Their permissions are
+`access.policy.read` and `access.policy.write`. Setting the mode also needs a proven
+administrator: a session admitted by the browser policy (`enabled: true`) or by scoped sign-in.
+
+| Request | Answer |
+|---|---|
+| `GET /api/v1/admin/access/mode` | `200 { mode, live, enforce: { ready, missing, procedure } }` |
+| `POST /api/v1/admin/access/mode` with `{ "mode": "off" }` or `{ "mode": "warn" }` | `200 { mode }` |
+| `POST` with `{ "mode": "enforce" }` | `409 { code: "enforce_needs_activation", missing, procedure }` |
+| `POST` with any mode, on an installation in `enforce` | `409 { code: "enforce_active", procedure }` |
+| `POST` with anything else | `400 { code: "invalid_mode" }` |
+| `POST` where Admin trusts the house network (browser policy off, no scoped sign-in) | `403 { code: "administrator_required" }` |
+| The switch record cannot be read or saved | `503 { code: "mode_unavailable" }` |
+| The record changed while it was written | `409 { code: "changed_concurrently" }` |
+
+- `mode` is `off`, `warn` or `enforce`.
+- `live` is `on` or `off`, the live-connection switch as saved.
+- `enforce.missing` lists what the activation procedure still needs: a pinned release, scoped
+  sessions in each household, a release verified for the running build, and the policy switch on.
+  `enforce.ready` is true when the list is empty. `enforce.procedure` is the runbook's path.
+- A change is logged as `iam.mode.changed` with `from` and `mode`.
+
+With the browser policy on (`enabled: true`) or with scoped sign-in, a caller with no session
+gets 401 and a member who is not an administrator gets 403, reading or writing, and nothing is
+read or written for them. With the browser policy off, Admin's role check decides who reads the
+mode, as it does for every other Admin route, and nobody sets it through the API: use the
+command.

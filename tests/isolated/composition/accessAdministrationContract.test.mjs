@@ -16,7 +16,7 @@ import { createPolicyAdministration } from '#composition/access/policyAdministra
 import { createWorkloads } from '#composition/access/workloads.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { inventory } from '../../../scripts/access/api-inventory.mjs';
-import { mountAdministration } from '../../../__capabilities/iam/server/public.mjs';
+import { mountAccessMode, mountAdministration } from '../../../__capabilities/iam/server/public.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const path = '/api/v1/admin/access';
@@ -40,6 +40,7 @@ it('keeps household policy and installation credentials behind their separate ad
   let current = true;
   let proofAt = Date.now();
   let actor = null;
+  const modes = [];
   const session = () => ({ id: 'session', authMethod: 'passkey', proofAt, expiresAt: Date.now() + 60000 });
   Object.assign(runtime, { routes: { enabledFor: () => true, isCurrent: () => current }, eligibilityConflicts: () => false,
     sessionStore: { resolve: () => current ? session() : null } });
@@ -68,6 +69,10 @@ it('keeps household policy and installation credentials behind their separate ad
       app.use(workloads, workloadManagementRouter(registry, { sharedScreen: sharedScreenPolicy,
         screensFor: () => [{ id: 'den', name: 'Den screen' }, { id: 'hall' }] }));
       app.use(path, mountAdministration(express.Router(), administration, { includeCatalog: false }));
+      app.use(path, mountAccessMode(express.Router(), {
+        read: () => ({ mode: 'off', live: 'on', enforce: { ready: false, missing: ['No release is pinned.'], procedure: 'runbook' } }),
+        set(mode) { modes.push(mode); return mode; },
+      }, { path: '/mode', admitted: req => req.authIdentity?.householdId === req.householdId }));
       return app;
     } });
   const observed = inventory({ mounted: capture.mounted, registrations: runtime.catalog.inventory() });
@@ -76,7 +81,7 @@ it('keeps household policy and installation credentials behind their separate ad
   const manifests = loadContractManifests(['__capabilities/iam', '__backend']).map(manifest => ({ version: manifest.version, owner: manifest.owner,
     permissions: manifest.permissions.filter(row => actions.includes(row.id)),
     operations: manifest.operations.filter(row => actions.includes(row.action)) }));
-  expect(manifests.flatMap(row => row.operations)).toHaveLength(12);
+  expect(manifests.flatMap(row => row.operations)).toHaveLength(15);
   const compiled = compileContracts({ catalog: runtime.catalog, manifests, rows: observed.rows });
   expect(compiled.issues).toEqual([]);
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
@@ -111,6 +116,18 @@ it('keeps household policy and installation credentials behind their separate ad
   await as('pat', 'post', path + '/activate', { revision, digest: 'unknown' }).expect(403);
   valid('post', path + '/activate', await as('ada', 'post', path + '/activate', { revision, digest: 'unknown' }).expect(409));
   expect(runtime.policies.read('home').revision).toBe(revision);
+
+  // The access mode sits behind the same two permissions.
+  await as(null, 'get', path + '/mode').expect(401);
+  await as(null, 'post', path + '/mode', { mode: 'off' }).expect(401);
+  await as('pat', 'get', path + '/mode').expect(403);
+  await as('pat', 'post', path + '/mode', { mode: 'warn' }).expect(403);
+  expect(modes).toEqual([]);
+  valid('get', path + '/mode', await as('ada', 'get', path + '/mode').expect(200));
+  valid('post', path + '/mode', await as('ada', 'post', path + '/mode', { mode: 'warn' }).expect(200));
+  valid('post', path + '/mode', await as('ada', 'post', path + '/mode', { mode: 'enforce' }).expect(409));
+  valid('post', path + '/mode', await as('ada', 'post', path + '/mode', { mode: 'on' }).expect(400));
+  expect(modes).toEqual(['warn']);
 
   // Installation credentials: the installation owner, with an explicit grant.
   const issue = who => as(who, 'post', workloads + '/issue', { credentialId: 'den-agent' });

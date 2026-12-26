@@ -5,6 +5,7 @@ export { DEVICE_UNLOCK, requireRecentProof, needsRecentProof } from './applicati
 export { resolveGrants } from './domain/resolveGrants.mjs';
 export { Provisioning } from './application/Provisioning.mjs';
 export { createAdministration, mountAdministration, bindCatalogDispatch, takeCatalogDispatch } from './composition.mjs';
+export { mountAccessMode } from './api/accessMode.mjs';
 export { workloadScope } from './application/WorkloadScope.mjs';
 export { contentRulesFor } from './domain/roleGrants.mjs';
 export { decideContent } from './domain/contentRules.mjs';

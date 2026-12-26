@@ -73,6 +73,12 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
       expect((await call(path)).status, path).toBe(/admin|finance/.test(path) ? 401 : 200);
       expect((await call(path, { cookie })).status, path).toBe(200);
     }
+    // The mode names this state on the installed Admin router, behind the same sign-in.
+    expect((await call('/admin/access/mode')).status).toBe(401);
+    expect(JSON.parse((await call('/admin/access/mode', { cookie })).raw)).toMatchObject({ mode: 'warn', live: 'on', enforce: { ready: false } });
+    expect((await call('/admin/access/mode', { body: { mode: 'off' } })).status).toBe(401);
+    expect(JSON.parse((await call('/admin/access/mode', { cookie, body: { mode: 'warn' } })).raw)).toEqual({ mode: 'warn' });
+    expect(setBrowserPolicy('status', data)).toBe('on');
     expect((await call('/content-filter/jobs/claim', { key, body: { owner: 'worker' } })).status).toBeLessThan(400);
     expect((await call('/calendar/events', { key })).status).toBe(200);
     // A phone that shows its own token is ready. One that shows none is let in only today.
@@ -104,9 +110,9 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     await delay(1000);
     socket.close();
     // Judging leaves no policy, member list or audit entry behind. The new records
-    // are the existing Admin check's own, for the owner who opened it and paired a screen.
+    // are the existing Admin check's own, for the owner who opened it, read and set the mode and paired a screen.
     const added = files(data).filter(path => /access|membership|iam|audit/.test(path) && !access.includes(path));
-    expect(added).toEqual(Array(2).fill(expect.stringContaining('/auth/audit/')));
+    expect(added).toEqual(Array(4).fill(expect.stringContaining('/auth/audit/')));
     for (const path of added) expect(readFileSync(path, 'utf8')).toContain('action: admin.enter');
   }, undefined, { stdio: ['ignore', out, out] });
 

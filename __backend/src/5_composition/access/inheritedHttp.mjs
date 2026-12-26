@@ -105,7 +105,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       && /^\/api\/v1\/device\/:deviceId\/(?:nfc\/(?:admin|taps)|otp\/enroll|tablet-escape)$/.test(path)
       && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.device', channel: 'http', operation })];
     const administration = owner === 'access' && (catalogDiscovery
-      || /^\/api\/v1\/admin\/access(?:\/(?:preview|activate))?$/.test(path)
+      || /^\/api\/v1\/admin\/access(?:\/(?:preview|activate|mode))?$/.test(path)
       || /^\/api\/v1\/admin\/access\/workloads\/(?:issue|rotate|revoke|metadata|bindOwner|screens|pair|areas)$/.test(path));
     const isPublic = owner === 'platform' && policy.proof.includes('open');
     // Special-purpose callers must keep their own identity and resource checks.
