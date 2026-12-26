@@ -83,6 +83,55 @@ export function accessModelAuthority({ scopedAuth = null, checkAuthority, househ
   };
 }
 
+/**
+ * The rules warning mode judges by, built again for a reader of its own: the
+ * judge's runtime with the route survey and every declared permission, and the
+ * contracts as they were read. `surveyed` is false until the server has
+ * assembled its routes.
+ */
+export function readAccessRules({ configService, dataService, clock = Date.now, advise = null, logger = null }) {
+  const complain = (event, error) => logger?.error?.(event, { error: error.message });
+  const runtime = createJudgeRuntime({ configService, dataService, clock });
+  let survey = null;
+  try { survey = advise ? advise({ runtime, primary: runtime.primary, enforce: true }) : null; }
+  catch (error) { complain('access.model.survey_failed', error); }
+  const manifests = readContractManifests();
+  const invalid = manifests.filter(row => row.invalid);
+  if (invalid.length) logger?.warn?.('access.model.contracts_invalid', { owners: invalid.map(row => row.owner) });
+  // As warning mode declares them: each permission, with the roles that hold it by default.
+  const declared = manifests.filter(row => !row.invalid).flatMap(row => row.permissions);
+  for (const permission of declared) {
+    try {
+      const action = runtime.catalog.action(permission.id) ? null : matchingAction(runtime.catalog, permission);
+      if (action) runtime.catalog.registerAction(action);
+    } catch { /* A permission the catalog refuses is shown as declared and held by nobody. */ }
+  }
+  runtime.catalog.permissions = () => declared;
+  const known = new Map(rolePermissions(runtime.catalog).map(row => [row.id, row]));
+  const described = manifests.map(row => row.invalid ? row : { ...row, permissions: row.permissions.map(permission => {
+    const action = runtime.catalog.action(permission.id);
+    const { callerKinds, surfaces, proof, relationship } = action ?? {};
+    return { ...permission, ...(action ? { callerKinds, surfaces, proof, relationship } : {}), authority: known.get(permission.id)?.authority ?? null };
+  }) });
+  return { runtime, manifests: described, unchecked: uncheckedRoutes(survey), surveyed: survey !== null };
+}
+
+/**
+ * The roles on each member's profile ("Assigned Roles"), which today's checks
+ * read. They are shown beside the roles of the access policy and never mixed
+ * into them: enforcement gives a person nothing for a profile role.
+ */
+export function profileRolesOf(runtime, roster) {
+  const roles = {};
+  for (const member of roster?.members ?? []) {
+    try {
+      const listed = runtime.accounts.readLegacyIdentity(member.storageKey ?? member.personId).profile?.roles;
+      roles[member.personId] = Array.isArray(listed) ? [...new Set(listed.filter(role => typeof role === 'string' && role))].sort() : [];
+    } catch { roles[member.personId] = null; }
+  }
+  return roles;
+}
+
 export function createAccessModelSources({
   configService, dataService, clock = Date.now, stations = null, readMode = () => ({ mode: 'off', live: 'on' }), liveEnforced = () => false,
   appRoutes = {}, logger = null, keepMs = 5000,
@@ -96,31 +145,8 @@ export function createAccessModelSources({
   // route survey the result is not kept, so the next request tries again.
   function fixedParts() {
     if (fixed) return fixed;
-    const runtime = createJudgeRuntime({ configService, dataService, clock });
-    let survey = null;
-    try { survey = advise ? advise({ runtime, primary: runtime.primary, enforce: true }) : null; }
-    catch (error) { complain('access.model.survey_failed', error); }
-    const surveyed = survey !== null;
-    const manifests = readContractManifests();
-    const invalid = manifests.filter(row => row.invalid);
-    if (invalid.length) logger?.warn?.('access.model.contracts_invalid', { owners: invalid.map(row => row.owner) });
-    // As warning mode declares them: each permission, with the roles that hold it by default.
-    const declared = manifests.filter(row => !row.invalid).flatMap(row => row.permissions);
-    for (const permission of declared) {
-      try {
-        const action = runtime.catalog.action(permission.id) ? null : matchingAction(runtime.catalog, permission);
-        if (action) runtime.catalog.registerAction(action);
-      } catch { /* A permission the catalog refuses is shown as declared and held by nobody. */ }
-    }
-    runtime.catalog.permissions = () => declared;
-    const known = new Map(rolePermissions(runtime.catalog).map(row => [row.id, row]));
-    const described = manifests.map(row => row.invalid ? row : { ...row, permissions: row.permissions.map(permission => {
-      const action = runtime.catalog.action(permission.id);
-      const { callerKinds, surfaces, proof, relationship } = action ?? {};
-      return { ...permission, ...(action ? { callerKinds, surfaces, proof, relationship } : {}), authority: known.get(permission.id)?.authority ?? null };
-    }) });
-    const parts = { runtime, manifests: described, unchecked: uncheckedRoutes(survey) };
-    if (surveyed) fixed = parts;
+    const parts = readAccessRules({ configService, dataService, clock, advise, logger });
+    if (parts.surveyed) fixed = parts;
     return parts;
   }
 
@@ -172,6 +198,7 @@ export function createAccessModelSources({
     const installationPolicy = attempt('installation_policy', 'installation', () => runtime.policies.read(null));
     return {
       manifests, policy, roster, services, unchecked, reasons,
+      profileRoles: roster ? attempt('profile', 'profileRoles', () => profileRolesOf(runtime, roster)) : null,
       screens: await pairedScreens(primary, reasons),
       policySaved: Boolean(policy) && attempt('policy', 'roles', () => runtime.policySaved(primary)) === true,
       rosterSaved: Boolean(roster) && attempt('member_list', 'people', () => runtime.memberships.read(primary) !== null) === true,

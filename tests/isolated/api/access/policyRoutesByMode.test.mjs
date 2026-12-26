@@ -1,0 +1,264 @@
+// @vitest-environment node
+import express from 'express';
+import request from 'supertest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
+import { accessModelAuthority } from '#composition/access/accessModelSources.mjs';
+import { createAccessModeRuntime } from '#composition/access/accessModeRuntime.mjs';
+import { createJudgeRuntime } from '#composition/access/accessWarningMode.mjs';
+import { createPolicySeeder, SEED_NOTE } from '#composition/access/seedPolicy.mjs';
+import { createUnscopedPolicyAdministration } from '#composition/access/unscopedPolicyAdministration.mjs';
+import { createAdminRecheck } from '#composition/starterLibrary.mjs';
+import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
+import { permissionGate } from '#api/middleware/permissionGate.mjs';
+import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
+import { withRequestContext } from '#system/http/middleware/requestContext.mjs';
+import { signToken } from '#system/auth/jwt.mjs';
+import { legacyRoles, profiles, unscopedHousehold } from './_unscopedHousehold.mjs';
+
+// The Admin parent as it is mounted without scoped sign-in: the live browser policy,
+// the permission gate, then the policy routes over an invented household on disk.
+let house;
+afterEach(() => house?.remove());
+
+function fixture(record, { seeded = record?.warn === true, networkRoles = [], surveyed = true } = {}) {
+  house = unscopedHousehold(record);
+  const { configService, dataService } = house;
+  const state = { sessions: [{ id: 'session-a', username: 'adult-a' }, { id: 'session-b', username: 'adult-b' }], now: Date.now() };
+  const clock = () => state.now;
+  const sessionStore = { list: () => state.sessions, isActive: id => state.sessions.some(row => row.id === id), touch() {} };
+  const jwtConfig = { issuer: 'dayside-station', algorithm: 'HS256' };
+  const appRoutes = { admin: ['admin/*'] };
+  // What warning mode does as it starts: the judge's rules, and the seed.
+  const judge = createJudgeRuntime({ configService, dataService, clock });
+  judge.declarePermissions();
+  if (seeded) createPolicySeeder({ dataService, clock })(judge);
+  const mode = createAccessModeRuntime({ dataService, ids: ['home'], iam: undefined, rollout: null });
+  const logger = { error: vi.fn(), warn: vi.fn() };
+  const policy = createUnscopedPolicyAdministration({
+    configService, dataService, clock, readMode: mode.read, logger, sessionLive: sessionStore.isActive,
+    authorize: accessModelAuthority({ householdId: 'home', checkAuthority: createAdminRecheck({
+      accounts: { getAccount: async id => profiles[id] ?? null }, sessions: sessionStore, roles: legacyRoles }) }),
+  });
+  if (surveyed) policy.setAdvise(() => ({ routes: new Map(), rules: {} }));
+  const app = express().use(express.json(), withRequestContext((req, _res, next) => { req.householdId = 'home'; req.roles = [...networkRoles]; next(); }));
+  app.use(tokenResolver({ jwtSecret: 'fixture', jwtConfig, sessionStore }));
+  app.use(liveBrowserAccess({ policy: createLiveBrowserPolicy({ dataService, configService, sessionStore, clock }), appRoutes }));
+  app.use(permissionGate({ roles: legacyRoles, appRoutes }));
+  const admin = express.Router();
+  policy.mount(admin, { path: '/access' });
+  admin.get('/features', (_req, res) => res.json({ working: true }));
+  app.use('/admin', admin);
+  const cookie = (sub, sid) => 'dayside_session=' + signToken({ sub, hid: 'home', sid, roles: profiles[sub].roles ?? [] }, 'fixture', { ...jwtConfig, expiresIn: '1h' });
+  const client = request(app);
+  const as = who => ({
+    get: path => client.get('/admin/access' + path).set('Cookie', who ?? []),
+    post: (path, body) => client.post('/admin/access' + path).set('Cookie', who ?? []).send(body),
+  });
+  return { state, judge, logger, client, administrator: as(cookie('adult-a', 'session-a')), member: as(cookie('adult-b', 'session-b')), nobody: as(null),
+    saved: () => judge.savedPolicies.read('home') };
+}
+
+const helper = { householdId: 'home', kind: 'saveRole', role: { id: 'helper', name: 'Helper', direct: ['calendar.read'], parents: [] } };
+const giveHelper = { householdId: 'home', kind: 'assign', assignment: { id: 'adult-b.helper', roleId: 'helper', subject: { kind: 'person', id: 'adult-b' }, resource: null } };
+const writes = [['post', '/preview', { revision: 1, candidate: helper }], ['post', '/activate', { revision: 1, digest: 'none' }]];
+const reads = [['get', ''], ['get', '/catalog'], ['get', '/targets?roleId=helper'],
+  ['post', '/effective', { revision: 1, subject: { kind: 'person', id: 'adult-b' }, action: 'calendar.read', resource: { type: 'router', id: 'calendar' } }]];
+
+async function publish(who, candidate, revision) {
+  const preview = await who.post('/preview', { revision, candidate });
+  expect([preview.status, preview.body.status]).toEqual([200, undefined]);
+  const done = await who.post('/activate', { revision, digest: preview.body.digest });
+  expect([done.status, done.body]).toEqual([200, { revision: revision + 1 }]);
+  return preview.body;
+}
+
+describe.each([
+  ['the switch on', { enabled: true, warn: true }],
+  ['the switch off', { enabled: false, warn: true }],
+])('the policy routes in warn, with %s', (_name, record) => {
+  it('show an administrator the saved policy, and publish a change through preview', async () => {
+    const { administrator, saved } = fixture(record);
+    const shown = await administrator.get('');
+    expect(shown.status).toBe(200);
+    expect(shown.headers['cache-control']).toBe('no-store');
+    expect(shown.body).toMatchObject({ householdId: 'home', revision: 1, canChange: true, catalogAvailable: true, mode: 'warn', policySaved: true });
+    expect(shown.body.history).toEqual([expect.objectContaining({ kind: 'published', oldRevision: 0, newRevision: 1, note: SEED_NOTE })]);
+    expect(shown.body.subjects.filter(row => row.kind === 'person').map(row => row.id)).toEqual(['adult-a', 'adult-b', 'child-c']);
+    expect(shown.body.assignmentSubjects.map(row => row.id)).toEqual(['adult-b']);
+    expect(shown.body.roleActions).toContain('calendar.read');
+    expect(shown.body.roles.map(role => role.id)).toEqual(expect.arrayContaining(['owner', 'admin', 'member']));
+    const preview = await publish(administrator, helper, 1);
+    expect(preview.diff).toMatchObject({ kind: 'saveRole', roleChanges: [expect.objectContaining({ roleId: 'helper' })] });
+    expect(saved()).toMatchObject({ revision: 2, roles: [helper.role] });
+    expect((await administrator.get('')).body).toMatchObject({ revision: 2, history: [{ newRevision: 2 }, { newRevision: 1, note: SEED_NOTE }] });
+    expect((await administrator.get('/catalog')).body.permissions.find(row => row.id === 'calendar.read'))
+      .toMatchObject({ serviceId: 'calendar', resourceType: 'router' });
+  });
+
+  it('refuse a member who is not an administrator, and anybody not signed in, on every route', async () => {
+    const { member, nobody, administrator, saved } = fixture(record);
+    const written = house.policyFile();
+    for (const [verb, path, body] of [...reads, ...writes]) {
+      expect([verb, path, (await member[verb](path, body)).status]).toEqual([verb, path, 403]);
+      expect([verb, path, (await nobody[verb](path, body)).status]).toEqual([verb, path, 401]);
+    }
+    // A digest somebody else was given does not publish for them either.
+    const preview = await administrator.post('/preview', { revision: 1, candidate: helper });
+    expect((await member.post('/activate', { revision: 1, digest: preview.body.digest })).status).toBe(403);
+    expect(house.policyFile()).toBe(written);
+    expect(saved().revision).toBe(1);
+  });
+
+  it('refuse a session that has ended and a change made against an older revision', async () => {
+    const { administrator, state, saved } = fixture(record);
+    await publish(administrator, helper, 1);
+    const late = await administrator.post('/preview', { revision: 1, candidate: giveHelper });
+    expect([late.status, late.body]).toEqual([409, { status: 409 }]);
+    const preview = await administrator.post('/preview', { revision: 2, candidate: giveHelper });
+    expect(preview.status).toBe(200);
+    state.sessions = [];
+    expect((await administrator.post('/activate', { revision: 2, digest: preview.body.digest })).status).toBe(401);
+    expect(saved().revision).toBe(2);
+  });
+});
+
+describe('the policy routes in warn', () => {
+  const on = { enabled: true, warn: true };
+
+  it('a role given to a person changes what the judge decides for them, without a restart', async () => {
+    const { administrator, judge, state } = fixture(on);
+    const person = { ...judge.identityFor({ user: { sub: 'adult-b' } }), surface: 'browser' };
+    const decide = async () => (await judge.accessService.authorize({ ...person, membership: judge.directory.member('home', 'adult-b') },
+      'calendar.read', { type: 'router', id: 'calendar', householdId: 'home' })).effect;
+    expect(await decide()).toBe('deny');
+    await publish(administrator, helper, 1);
+    const preview = await publish(administrator, giveHelper, 2);
+    expect(preview.changes).toEqual([expect.objectContaining({ subject: { kind: 'person', id: 'adult-b' }, action: 'calendar.read',
+      before: expect.objectContaining({ effect: 'deny' }), after: expect.objectContaining({ effect: 'allow' }) })]);
+    // The judge keeps a policy for five seconds.
+    state.now += 6000;
+    expect(await decide()).toBe('allow');
+    // Taking the role away again brings the refusal back.
+    await publish(administrator, { householdId: 'home', kind: 'revoke', assignmentId: 'adult-b.helper' }, 3);
+    state.now += 6000;
+    expect(await decide()).toBe('deny');
+    // And the history restores the revision that gave it.
+    await publish(administrator, { householdId: 'home', kind: 'restore', sourceRevision: 3 }, 4);
+    state.now += 6000;
+    expect(await decide()).toBe('allow');
+  });
+
+  it('a personal allow and deny go through the same preview and publish, and reach the judge', async () => {
+    const { administrator, saved, judge, state } = fixture(on);
+    const decide = async () => (await judge.accessService.authorize({ ...judge.identityFor({ user: { sub: 'adult-b' } }), surface: 'browser' },
+      'finance.enter', { type: 'app', id: 'finance', householdId: 'home' })).effect;
+    const row = (await administrator.get('')).body.permissions.find(entry => entry.personId === 'adult-b' && entry.action === 'finance.enter');
+    expect(row).toMatchObject({ access: 'denied', editable: true, exceptions: [] });
+    expect(await decide()).toBe('deny');
+    const preview = await publish(administrator, { householdId: 'home', personId: 'adult-b', action: 'finance.enter', effect: 'allow' }, 1);
+    expect(preview.diff).toMatchObject({ personId: 'adult-b', action: 'finance.enter', effect: 'allow',
+      before: { effect: 'deny' }, after: { effect: 'allow' } });
+    expect(saved().grants.filter(grant => grant.grantee.kind === 'person')).toEqual([
+      expect.objectContaining({ action: 'finance.enter', effect: 'allow', grantee: { kind: 'person', id: 'adult-b' } })]);
+    state.now += 6000;
+    expect(await decide()).toBe('allow');
+    await publish(administrator, { householdId: 'home', personId: 'adult-b', action: 'finance.enter', effect: 'deny' }, 2);
+    state.now += 6000;
+    expect(await decide()).toBe('deny');
+    await publish(administrator, { householdId: 'home', personId: 'adult-b', action: 'finance.enter', effect: 'inherit' }, 3);
+    expect(saved().grants.filter(grant => grant.grantee.kind === 'person')).toEqual([]);
+    // A permission with no personal exception of its own is refused, not saved.
+    expect((await administrator.post('/preview', { revision: 4, candidate: { householdId: 'home', personId: 'adult-b', action: 'admin.enter', effect: 'allow' } })).status).toBe(403);
+  });
+
+  it('the owner cannot take their own way in away, or give themselves a role', async () => {
+    const { administrator, saved } = fixture(on);
+    await publish(administrator, helper, 1);
+    for (const candidate of [
+      { householdId: 'home', personId: 'adult-a', action: 'admin.enter', effect: 'deny' },
+      { householdId: 'home', personId: 'adult-a', action: 'finance.enter', effect: 'deny' },
+      { householdId: 'home', kind: 'assign', assignment: { id: 'self.helper', roleId: 'helper', subject: { kind: 'person', id: 'adult-a' }, resource: null } },
+      { householdId: 'home', kind: 'saveRole', role: { id: 'owner', name: 'Owner', direct: [], parents: [] } },
+    ]) expect([candidate, (await administrator.post('/preview', { revision: 2, candidate })).status]).toEqual([candidate, 403]);
+    expect(saved().revision).toBe(2);
+    expect((await administrator.get('')).body.membershipSources.find(row => row.personId === 'adult-a').roles).toContain('owner');
+  });
+
+  it('a policy that cannot be read answers 503 there, and the rest of Admin keeps working', async () => {
+    const { administrator, client } = fixture(on);
+    house.dataService.household.writeAtomic('auth/access', { schema: 'not-a-policy' }, 'home');
+    for (const [verb, path, body] of [...reads.slice(0, 1), ...writes]) {
+      expect([path, (await administrator[verb](path, body)).status]).toEqual([path, 503]);
+    }
+    const other = await client.get('/admin/features').set('Cookie', administrator.get('').get('Cookie'));
+    expect([other.status, other.body]).toEqual([200, { working: true }]);
+  });
+
+  it('before a policy is saved, shows the proposal and publishes nothing', async () => {
+    const { administrator } = fixture(on, { seeded: false });
+    expect((await administrator.get('')).body).toMatchObject({ revision: 1, mode: 'warn', policySaved: false, history: [] });
+    const preview = await administrator.post('/preview', { revision: 1, candidate: helper });
+    expect(preview.status).toBe(200);
+    expect((await administrator.post('/activate', { revision: 1, digest: preview.body.digest })).status).toBe(409);
+    expect(house.policyFile()).toBeNull();
+  });
+});
+
+describe.each([
+  ['the switch on', { enabled: true, warn: false }],
+  ['the switch off', { enabled: false, warn: false }],
+  ['no switch saved', null],
+])('the policy routes in off, with %s', (_name, record) => {
+  it('show an administrator the policy warn would save, and change nothing', async () => {
+    const { administrator } = fixture(record);
+    const shown = await administrator.get('');
+    expect(shown.status).toBe(200);
+    expect(shown.body).toMatchObject({ revision: 1, canChange: false, mode: 'off', policySaved: false, catalogAvailable: true, roleActions: [], assignmentSubjects: [] });
+    expect(shown.body.roles.every(role => role.canChange === false)).toBe(true);
+    expect(shown.body.permissions.every(row => row.editable === false)).toBe(true);
+    for (const [verb, path, body] of writes) {
+      const refused = await administrator[verb](path, body);
+      expect([path, refused.status, refused.body]).toEqual([path, 409, { code: 'read_only_in_off' }]);
+    }
+    for (const [verb, path, body] of reads.slice(1, 2)) expect([path, (await administrator[verb](path, body)).status]).toEqual([path, 200]);
+    expect(house.policyFile()).toBeNull();
+    expect(house.rosterFile()).toBeNull();
+  });
+
+  it('refuse a member who is not an administrator, and anybody not signed in, on every route', async () => {
+    const { member, nobody } = fixture(record);
+    for (const [verb, path, body] of [...reads, ...writes]) {
+      expect([verb, path, (await member[verb](path, body)).status]).toEqual([verb, path, 403]);
+      expect([verb, path, (await nobody[verb](path, body)).status]).toEqual([verb, path, 401]);
+    }
+    expect(house.policyFile()).toBeNull();
+  });
+});
+
+describe.each([['warn', { enabled: false, warn: true }], ['off', { enabled: false, warn: false }], ['off with no switch', null]])(
+  'the house network on its own, in %s', (_name, record) => {
+    it('opens none of the policy routes, even where it opens the rest of Admin', async () => {
+      const { nobody, client } = fixture(record, { networkRoles: ['sysadmin'] });
+      await client.get('/admin/features').expect(200);
+      for (const [verb, path, body] of [...reads, ...writes]) {
+        expect([verb, path, (await nobody[verb](path, body)).status]).toEqual([verb, path, 401]);
+      }
+    });
+  });
+
+it('publishes before the route survey has arrived', async () => {
+  const { administrator, saved } = fixture({ enabled: true, warn: true }, { surveyed: false });
+  await publish(administrator, helper, 1);
+  expect(saved().revision).toBe(2);
+});
+
+it('a policy saved in warn is kept and shown read-only after the mode goes back to off', async () => {
+  const { administrator, saved } = fixture({ enabled: true, warn: true });
+  await publish(administrator, helper, 1);
+  house.setSwitch({ enabled: true, warn: false });
+  expect((await administrator.get('')).body).toMatchObject({ revision: 2, mode: 'off', policySaved: true, canChange: false });
+  expect((await administrator.post('/preview', { revision: 2, candidate: giveHelper })).body).toEqual({ code: 'read_only_in_off' });
+  expect(saved().revision).toBe(2);
+  expect(house.switchFile()).toBe('enabled: true\nwarn: false\n');
+});

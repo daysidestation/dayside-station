@@ -239,6 +239,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
       kind: 'published', receipt: row.receipt, at: row.at, oldRevision: row.oldRevision, newRevision: row.newRevision,
       actions: row.actions, affectedCount: row.subjects.length,
       ...(row.sourceRevision !== undefined ? { sourceRevision: row.sourceRevision } : {}),
+      ...(row.note ? { note: row.note } : {}),
     }));
     const legacy = dataService.household.readStrictEntry('auth/policy-audit', id).value?.entries ?? [];
     return [...committed, ...legacy.map(row => ({

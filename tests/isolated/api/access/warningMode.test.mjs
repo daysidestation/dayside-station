@@ -109,7 +109,8 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     socket.send(JSON.stringify({ type: 'bus_command', action: 'subscribe', topics: ['device-state:den', 'media:queue'] }));
     await delay(1000);
     socket.close();
-    // Judging leaves no policy, member list or audit entry behind. The new records
+    // Entering warn saved the policy the judge proposed, once, before the first request. Judging
+    // itself leaves no policy, member list or audit entry behind. The new records
     // are the existing Admin check's own, for the owner who opened it, read and set the mode and paired a screen.
     const added = files(data).filter(path => /access|membership|iam|audit/.test(path) && !access.includes(path));
     expect(added).toEqual(Array(4).fill(expect.stringContaining('/auth/audit/')));
@@ -122,7 +123,7 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     const read = async path => JSON.parse((await call('/admin/access' + path, { cookie })).raw);
     const model = await read('/model');
     expect(model).toMatchObject({
-      mode: 'warn', live: 'on', liveState: 'judged', policyRevision: 1, policySaved: false, invalid: 0, invalidContracts: [], reasons: {},
+      mode: 'warn', live: 'on', liveState: 'judged', policyRevision: 1, policySaved: true, rosterSaved: false, invalid: 0, invalidContracts: [], reasons: {},
       counts: { people: 1, screens: 1, services: 7, roles: 3 }, unchecked: { routes: expect.any(Number), withoutRule: expect.any(Number) },
     });
     expect(model.counts.views).toBeGreaterThan(100);
@@ -135,6 +136,19 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     const claim = (await read('/operations?query=' + encodeURIComponent('POST /api/v1/content-filter/jobs/claim'))).items[0];
     expect((await read('/operations/' + encodeURIComponent(claim.id))).callers.services)
       .toEqual([{ id: 'content-filter-worker', via: { entry: 'POST /content-filter/jobs/claim' } }]);
+    // Admin's policy routes read that saved policy, for the owner and nobody else.
+    const policyFile = join(data, 'household/auth/access.yml');
+    expect(access).toContain(policyFile);
+    const seeded = readFileSync(policyFile, 'utf8');
+    expect(seeded).toContain('seeded from profiles and declared defaults');
+    expect((await call('/admin/access')).status).toBe(401);
+    expect((await call('/admin/access', screen)).status).toBe(401);
+    expect((await call('/admin/access/preview', { body: { revision: 1, candidate: { householdId: 'default' } } })).status).toBe(401);
+    expect((await call('/admin/access/activate', { body: { revision: 1, digest: 'none' } })).status).toBe(401);
+    expect(await read('')).toMatchObject({ revision: 1, mode: 'warn', policySaved: true, canChange: true, catalogAvailable: true,
+      history: [{ kind: 'published', oldRevision: 0, newRevision: 1, note: 'seeded from profiles and declared defaults' }] });
+    expect(readFileSync(policyFile, 'utf8')).toBe(seeded);
+    expect(setBrowserPolicy('status', data)).toBe('on');
     // Reading it saves no policy and no member list.
     expect(files(data).filter(path => /access|membership|iam/.test(path) && !/audit/.test(path) && !access.includes(path))).toEqual([]);
   }, undefined, { stdio: ['ignore', out, out] });

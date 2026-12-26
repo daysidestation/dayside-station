@@ -288,6 +288,8 @@ import { createScopedSocketAccess } from '#composition/access/scopedSocketAccess
 import { createLiveSwitch } from '#composition/access/liveSwitch.mjs';
 import { createAccessModeRuntime } from '#composition/access/accessModeRuntime.mjs';
 import { accessModelAuthority, createAccessModelSources } from '#composition/access/accessModelSources.mjs';
+import { createUnscopedPolicyAdministration } from '#composition/access/unscopedPolicyAdministration.mjs';
+import { createPolicySeeder } from '#composition/access/seedPolicy.mjs';
 import { createAccessModelRouter } from '../../__capabilities/iam/server/public.mjs';
 import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
 import { YamlListDatastore } from "../../__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs";
@@ -6045,7 +6047,16 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     stations: (pairAhead ?? workloads) && { registry: pairAhead?.registry ?? workloads },
     logger: rootLogger.child({ module: 'access-model' }),
   });
-  registerAccessModel?.(accessModelSources);
+  // Without scoped sign-in the policy routes read and edit the saved policy warning mode judges by.
+  const unscopedPolicy = scopedAuthRuntime ? null : createUnscopedPolicyAdministration({
+    configService, dataService, clock: installationClock.epoch, readMode: accessModeRuntime.read,
+    authorize: accessModelAuthority({ checkAuthority, householdId: configService.getDefaultHouseholdId() }),
+    sessionLive: sid => authSessionStore.isActive(sid), logger: rootLogger.child({ module: 'access-policy' }),
+  });
+  registerAccessModel?.({ ...accessModelSources, setAdvise(survey) {
+    accessModelSources.setAdvise(survey);
+    unscopedPolicy?.setAdvise(survey);
+  } });
   v1Routers.admin.use('/access', createAccessModelRouter({
     model: accessModelSources.model, logger: rootLogger.child({ module: 'access-model' }),
     authorize: accessModelAuthority({ scopedAuth: scopedAuthRuntime, checkAuthority, householdId: configService.getDefaultHouseholdId() }),
@@ -6062,6 +6073,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog });
     if (includeCatalog) mountInspectableRouter(v1Routers.admin, '/api-explorer', createApiExplorerRouter(administration.explorer));
   }
+  unscopedPolicy?.mount(v1Routers.admin, { path: '/access' });
   // The access mode (off | warn | enforce), behind Admin's own guard in every mode.
   mountAccessMode(v1Routers.admin, accessModeRuntime, {
     admitted: req => !scopedAuthRuntime || req.authIdentity?.householdId === req.householdId,
@@ -6490,6 +6502,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     configService, dataService, eventBus, clock: installationClock.epoch, appRoutes: authConfig?.app_routes,
     releasePinned: rollout.required,
     liveEnforced,
+    // Entering warn saves the policy the judge proposes, once (seedPolicy.mjs).
+    seed: createPolicySeeder({ dataService, clock: installationClock.epoch, logger: rootLogger.child({ module: 'access-policy' }) }),
     stations: (pairAhead ?? workloads) && { registry: pairAhead?.registry ?? workloads },
     signedIn(headers) {
       const req = { headers, householdId: configService.getDefaultHouseholdId(), householdBinding: { mapped: true, ingressKind: 'browser' } };

@@ -26,9 +26,14 @@ function editableSnapshot(policy) {
 }
 
 export class YamlAccessPolicyStore extends IAccessPolicyRepository {
-  constructor({ dataService, catalog, logger, validateBindings = null, validateRoles = null }) {
+  /**
+   * `skipRetiredGrants`: a saved grant whose permission this build does not declare is
+   * left out when the policy is read, where otherwise the whole policy is refused. It
+   * gives nothing either way. For readers that decide no request (warning mode).
+   */
+  constructor({ dataService, catalog, logger, validateBindings = null, validateRoles = null, skipRetiredGrants = false }) {
     super();
-    Object.assign(this, { dataService, catalog, logger, validateBindings, validateRoles });
+    Object.assign(this, { dataService, catalog, logger, validateBindings, validateRoles, skipRetiredGrants });
   }
 
   #scope(householdId) {
@@ -44,9 +49,10 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
         || !Number.isSafeInteger(value.revision) || value.revision < 0 || !Array.isArray(value.grants)
         || !Array.isArray(value.bindings ?? []) || !Array.isArray(value.groupProfiles ?? [])) throw invalid();
     const seen = new Set();
-    const grants = value.grants.map(row => {
+    const grants = value.grants.flatMap(row => {
       const grant = new Grant(row);
       const action = this.catalog.action(grant.action);
+      if (!action && this.skipRetiredGrants && !validatePermissions) return [];
       const installationLimit = householdId === null && grant.mandatory && grant.scope === 'system';
       if (!action || seen.has(grant.id)) throw invalid();
       // System actions have no household membership against which to resolve these selectors.
@@ -54,7 +60,7 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
       if (!installationLimit && ((householdId === null) !== (action.scope === 'system')
           || (grant.scope === 'system') !== (action.scope === 'system'))) throw invalid();
       seen.add(grant.id);
-      return grant;
+      return [grant];
     });
     const bindings = structuredClone(value.bindings ?? []);
     const groupProfiles = structuredClone(value.groupProfiles ?? []);
@@ -134,6 +140,8 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
           subjects: receipt.subjects, actions: receipt.actions, scopes: receipt.scopes,
           oldRevision: current.revision, newRevision: updated.revision,
           ...(receipt.sourceRevision !== undefined ? { sourceRevision: receipt.sourceRevision } : {}),
+          // Why the revision exists, where no person published it.
+          ...(typeof receipt.note === 'string' && receipt.note ? { note: receipt.note.slice(0, 200) } : {}),
         };
         changes = [summary, ...(changes ?? [])].slice(0, 50);
         recovery = [editableSnapshot(current), ...(recovery ?? [])].slice(0, 50);

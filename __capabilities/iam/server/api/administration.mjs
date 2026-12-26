@@ -11,7 +11,13 @@ export function takeCatalogDispatch(req) {
   return dispatch;
 }
 
-export function mountAdministration(router, api, { path = '/', includeCatalog = true } = {}) {
+/**
+ * `identityOf(req)` gives the verified person, by default the scoped sign-in's. `before(req,
+ * method)` may answer in the application's place with `{ status, body }`: the mounting side's
+ * own check of every request. `shape(result, method)` adds what the mounting side knows.
+ * Without them the routes are those of an installation with scoped sign-in.
+ */
+export function mountAdministration(router, api, { path = '/', includeCatalog = true, identityOf = req => req.authIdentity, before = null, shape = result => result, failed = null } = {}) {
   const prefix = path === '/' ? '' : path;
   const activation = `${prefix}/activate`;
   if (router.stack.some(layer => layer.route?.path === activation && layer.route.methods.post)) {
@@ -19,18 +25,30 @@ export function mountAdministration(router, api, { path = '/', includeCatalog = 
   }
 
   function handle(method) {
-    return async (req, res) => {
+    const answer = async (req, res) => {
       const { revision, candidate, digest } = req.body ?? {};
       res.set('Cache-Control', 'no-store');
-      if (req.authIdentity?.householdId !== req.householdId) return res.sendStatus(403);
+      const refusal = await before?.(req, method);
+      if (refusal) return res.status(refusal.status).json(refusal.body);
+      const identity = await identityOf(req);
+      if (identity?.householdId !== req.householdId) return res.sendStatus(403);
       const dispatch = takeCatalogDispatch(req);
-      const result = method === 'catalog'
-        ? await api.catalog(req.authIdentity, dispatch)
-        : method === 'effective' ? await api.effective(req.authIdentity, req.body, dispatch)
-        : method === 'targets' ? await api.targets(req.authIdentity, req.query.roleId, dispatch)
-        : method === 'inspect' ? await api.inspect(req.authIdentity, { catalogAvailable: includeCatalog })
-        : await api[method](req.authIdentity, method === 'preview' ? candidate : digest, revision, { catalogAvailable: includeCatalog });
+      const result = shape(method === 'catalog'
+        ? await api.catalog(identity, dispatch)
+        : method === 'effective' ? await api.effective(identity, req.body, dispatch)
+        : method === 'targets' ? await api.targets(identity, req.query.roleId, dispatch)
+        : method === 'inspect' ? await api.inspect(identity, { catalogAvailable: includeCatalog })
+        : await api[method](identity, method === 'preview' ? candidate : digest, revision, { catalogAvailable: includeCatalog }), method);
       res.set('Cache-Control', 'no-store').status(result.status ?? 200).json(result);
+    };
+    if (!before) return answer;
+    // The mounting side's own checks read stored records. One that cannot be read refuses the request.
+    return async (req, res) => {
+      try { return await answer(req, res); } catch (error) {
+        failed?.(error);
+        if (res.headersSent) return undefined;
+        return res.set('Cache-Control', 'no-store').status(503).json({ code: 'policy_unavailable' });
+      }
     };
   }
   router.get(path, handle('inspect'));

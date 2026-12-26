@@ -137,7 +137,7 @@ const emptyContracts = Object.freeze({ owners: Object.freeze([]), resolvers: Obj
 export function createAccessFoundation({
   configService, dataService, clock = Date.now, logger,
   catalog = createBrowserSurfaceCatalog(), bindingCatalogFor, guestFor, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
-  contractRegistry = emptyContracts, contractRows, deferContractInstall = false,
+  contractRegistry = emptyContracts, contractRows, deferContractInstall = false, skipRetiredGrants = false,
 }) {
   let ready = !deferContractInstall && !contractRegistry.owners.length;
   let everyOwner = false;
@@ -173,7 +173,7 @@ export function createAccessFoundation({
     validateMemberships: (householdId, roster) => bindings.assertValidMembership(householdId, roster),
   });
   const policies = new YamlAccessPolicyStore({
-    dataService, catalog, logger, validateBindings: candidate => bindings.assertValidCandidate(candidate),
+    dataService, catalog, logger, skipRetiredGrants, validateBindings: candidate => bindings.assertValidCandidate(candidate),
     validateRoles: (candidate, options) => validateRolePolicy(candidate, rolePermissions(catalog), options),
   });
   const bindings = new ScopedPolicyBindings({

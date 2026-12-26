@@ -61,7 +61,8 @@ Only `protected` operations list callers. A `public` operation is open and a
 | Part | Source |
 |---|---|
 | Operations, views and permissions | Every installed owner's `api.contract.yml`, read for this purpose without installing it. UI views are the `spa` operations. |
-| Policy and member list | The saved ones when the household has them. Otherwise the member list a migration would propose and the starter policy, exactly what [warning mode](warning-mode.md) judges by. `policySaved` and `rosterSaved` say which. |
+| Policy and member list | The saved ones when the household has them. Otherwise the member list a migration would propose and the starter policy, exactly what [warning mode](warning-mode.md) judges by. `policySaved` and `rosterSaved` say which. Entering `warn` [saves the policy](warning-mode.md#what-it-judges-against); the member list stays with the profiles until enforcement. |
+| Profile roles | Each member's profile, read as today's checks read it. |
 | Screens | The pairing records, for each device that can be paired. |
 | Services | `BACKGROUND_SERVICES` in `__backend/src/3_applications/auth/backgroundService.mjs`. |
 | Mode and live state | `mode` and `live` are the ones [the access mode](access-mode.md) reports, read through the same runtime: `off`, `warn` or `enforce`, and the live-connection switch `on` or `off`. `liveState` is what happens to a live connection as the server runs: `enforced` when the access rules decide it, `judged` when warnings only report on it, otherwise `open`. |
@@ -139,6 +140,7 @@ measured by the [contract check](api-contracts.md), not while the server runs.
 
 ```
 person   { kind, id, signIn, reason?, ageClass, roles: [{ id, through }],
+           profileRoles: [id] | null, decidedBy: 'profile' | 'policy',
            exceptions: [{ id, permission, effect }],
            services: [{ serviceId, permissions: [{ id, via, own? }], operations }] }
 screen   { kind, id, label, paired, areas: [{ id, act }],
@@ -147,6 +149,13 @@ service  { kind, id, label, readOnly: true, source,
            calls: [{ entry, conditional, operation }], live: { sends, hears },
            services: [{ serviceId, operations: [OperationRow & { via }] }] }
 ```
+
+A person has two sets of roles, kept apart. `roles` are the access policy's: the ones
+the judge reads in `warn` and the rules enforce. `profileRoles` are the "Assigned
+Roles" on the member's profile, which today's checks read; `null` means they could not
+be read. `decidedBy` says which of the two answers this person's requests now:
+`profile` in `off` and `warn`, `policy` in `enforce`. A profile role gives nothing in
+the access rules and is never listed as a role there.
 
 A person's `operations` is the number of operations they can call in that
 service. A screen's `undeclared` lists what its areas open that no contract

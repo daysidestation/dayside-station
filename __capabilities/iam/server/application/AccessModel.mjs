@@ -33,6 +33,7 @@ function memo(compute) {
 export function createAccessModel({
   manifests = [], policy = null, roster = null, screens = null, services = [], mode = 'off', live = 'on', liveState = 'open',
   policySaved = false, rosterSaved = false, installation = null, unchecked = null, alsoNeeds = () => [], reasons = {},
+  profileRoles = null,
 }) {
   const householdId = policy?.householdId ?? roster?.householdId ?? null;
   const members = (roster?.members ?? []).filter(member => member?.active !== false);
@@ -200,6 +201,9 @@ export function createAccessModel({
     return {
       kind: 'person', id, signIn, ...(signIn ? {} : { reason: 'no_account' }), ageClass: member.ageClass ?? null,
       roles: roleIds.flatMap(roleId => roleHolders(roleId).filter(row => row.id === id).map(row => ({ id: roleId, through: row.through }))),
+      // The roles on the profile, which today's checks read, beside the policy's own. Null when they could not be read.
+      profileRoles: profileRoles?.[id] ?? null,
+      decidedBy: mode === 'enforce' ? 'policy' : 'profile',
       exceptions: personal.map(row => ({ id: row.id, permission: row.action, effect: row.effect })),
       services: byService(held).map(([serviceId, list]) => ({
         serviceId, permissions: list.map(({ serviceId: _service, ...rest }) => rest),

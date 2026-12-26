@@ -35,7 +35,8 @@ function MemberEditorSession({ username, sessionKey, householdId }) {
   const { data, loading, error, reload } = useApiResource(`/api/v1/admin/household/members/${username}`);
 
   const { data: access } = useApiResource('api/v1/admin/access', { dedupe: false, label: 'member access', retryTransient: false });
-  const person = access?.catalogAvailable === true && (!householdId || access.householdId === householdId) && access.subjects?.find(row => row.kind === 'person' && row.profileKey === username);
+  // In off and warn (`mode` is set) today's checks still read the profile's roles, so they stay editable here.
+  const person = access?.catalogAvailable === true && access.mode === undefined && (!householdId || access.householdId === householdId) && access.subjects?.find(row => row.kind === 'person' && row.profileKey === username);
 
   const back = (
     <Anchor

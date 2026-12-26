@@ -44,8 +44,11 @@ In a Docker install, run it inside the app's container, so it changes the live d
 |---|---|
 | `mode status` (or `mode`) | Prints `Mode <mode>` and, below it, the switches as saved. Writes nothing. |
 | `mode off` | Writes `warn: false`. Every other field of the record stays as it was. |
-| `mode warn` | Writes `warn: true`. Every other field of the record stays as it was. |
+| `mode warn` | Writes `warn: true`. Every other field of the record stays as it was. The running server then [saves the household's policy](warning-mode.md#what-it-judges-against) if it has none. |
 | `mode enforce` | Sets nothing. Prints the [activation procedure](../../runbooks/identity-access-rollout.md) and what it still needs. Exit code 1. |
+
+The command itself saves no policy: the server does, as its judge starts. Running `mode warn`
+again on an installation already in `warn` changes nothing.
 
 `off` and `warn` take effect in the running server within 15 seconds, without a restart. On an
 installation in `enforce`, `mode off` and `mode warn` change nothing and exit 1: enforcement is

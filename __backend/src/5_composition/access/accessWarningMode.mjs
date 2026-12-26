@@ -82,7 +82,7 @@ const enrolledKey = /^Bearer dlsc1~\S+$/;
 export function createJudgeRuntime({ configService, dataService, clock }) {
   const primary = configService.getDefaultHouseholdId();
   const foundation = createAccessFoundation({ configService, dataService, clock, logger: null,
-    contractRegistry: installedContracts, deferContractInstall: true });
+    contractRegistry: installedContracts, deferContractInstall: true, skipRetiredGrants: true });
   const { catalog } = foundation;
   const memberships = { read: cached(clock, minute, id => foundation.memberships.read(id) ?? foundation.importer.proposedRoster(id)) };
   const directory = new MembershipDirectory({ memberships, householdExists: id => configService.householdExists(id) });
@@ -107,6 +107,8 @@ export function createJudgeRuntime({ configService, dataService, clock }) {
   const session = Object.freeze({ id: 'warning-mode', authMethod: 'passkey', credentialRevision: null });
   return {
     ...foundation, directory, policies, accessService, primary,
+    /** The store itself and the proposal, for seeding and for Admin's editors (seedPolicy.mjs). */
+    savedPolicies: foundation.policies, proposedPolicy: proposed,
     /** Whether the household has saved a policy of its own, or is judged by the proposed one. */
     policySaved: householdId => foundation.policies.readForDecision(householdId).revision > 0,
     /**
@@ -403,7 +405,7 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null, serv
  * Follows the saved switch, so warning mode starts and stops without a restart.
  * A judge that cannot be built is reported, and the house runs as before.
  */
-export function createWarningMode({ configService, dataService, clock, logger, appRoutes, advise, eventBus, signedIn, stations = null, releasePinned = false, liveEnforced = () => releasePinned,
+export function createWarningMode({ configService, dataService, clock, logger, appRoutes, advise, eventBus, signedIn, stations = null, releasePinned = false, liveEnforced = () => releasePinned, seed = null,
   setTimer = setInterval, clearTimer = clearInterval, checkEveryMs = 15_000, summaryEveryMs = 10 * minute }) {
   let active = null;
   let lastError = null;
@@ -429,11 +431,15 @@ export function createWarningMode({ configService, dataService, clock, logger, a
     }
     const { routes, rules } = advise({ runtime, primary: runtime.primary, enforce: true });
     runtime.declarePermissions();
+    // A policy to judge by that the owner can edit: saved once, and tried again while it cannot be (seedPolicy.mjs).
+    let seedDue = seed !== null;
+    const trySeed = () => { try { if (seedDue && seed(runtime) === true) seedDue = false; } catch { /* Still due. The judge starts without it. */ } };
+    trySeed();
     const warnings = new AccessWarnings({ logger, clock });
     const stop = watchRoutes({ routes, warnings, logger, judge: createJudge({ runtime, rules, appRoutes, stations, serviceFor }) });
     const timer = setTimer(() => warnings.summarize(), summaryEveryMs);
     timer?.unref?.();
-    active = { scope, warnings, sockets: socketJudge({ runtime, warnings, signedIn, stations, serviceFor, logger }), stop() { stop(); clearTimer(timer); warnings.summarize(); } };
+    active = { scope, warnings, trySeed, sockets: socketJudge({ runtime, warnings, signedIn, stations, serviceFor, logger }), stop() { stop(); clearTimer(timer); warnings.summarize(); } };
     logger?.info?.('iam.warning.started', { routes: routes.size,
       policy: runtime.policies.read(runtime.primary).grants.length ? 'ready' : 'empty', members: runtime.directory.snapshot(runtime.primary)?.members.length ?? 0 });
   }
@@ -446,6 +452,7 @@ export function createWarningMode({ configService, dataService, clock, logger, a
         logger?.info?.('iam.warning.stopped', {});
       }
       if (want && !active) start(want);
+      else active?.trySeed?.();
       lastError = null;
     } catch (error) {
       if (lastError !== error.message) logger?.error?.('iam.warning.unavailable', { error: error.message });

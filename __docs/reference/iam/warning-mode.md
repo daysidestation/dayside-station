@@ -15,7 +15,8 @@ In a Docker install, run it inside the app's container, so it changes the live d
 `docker exec CONTAINER node tools/cli/iam-rollout.mjs warn off`.
 
 The running server notices within 15 seconds, without a restart. Warnings need no
-pinned release, member list or saved policy.
+pinned release and no member list. The household's policy is saved as warning mode
+starts, if it has none.
 
 `warn on` is the same as `mode warn`, and `warn off` the same as `mode off`. The
 [access mode](access-mode.md) names this switch together with the pinned release, and Admin
@@ -33,10 +34,39 @@ enrolled. Switching warnings never changes that setting.
 
 ## What it judges against
 
-A saved member list and policy are used when they exist. Otherwise the judge uses
-the ones the migration would propose: members from the current profiles, and the
-starter policy with every permission's default roles. Saving a policy changes the
-warnings within a few seconds, so roles can be corrected while warning mode runs.
+The saved household policy, and the people on the member list.
+
+**The policy is saved when warning mode starts.** A household with no saved policy
+gets one as the judge starts: on the change to `warn`, and when a server starts in
+`warn`. It is the starter policy for the permissions this build declares, saved as
+revision 1 with the history entry `seeded from profiles and declared defaults`. From
+then on the judge and Admin read that one saved policy, and an administrator edits it
+through the [policy routes](administration.md#policy-operations).
+
+- A policy that is already saved is never replaced: not by entering `warn` again, not
+  by a restart, and not after the mode has been `off` in between.
+- A build that declares a permission the saved policy does not mention adds that
+  permission's default grants as a new revision, reported as `iam.policy.defaults_added`
+  and shown in the history. Every permission the policy does mention is left as saved.
+- Saving it changes no verdict. It is the policy the judge proposed until then.
+- A published change reaches the judge within five seconds.
+- A policy that cannot be saved is reported once as `iam.policy.seed_failed`. The judge
+  keeps using the proposed one and tries again every 15 seconds.
+- In `off` nothing is saved.
+- A saved grant whose permission this build no longer declares is left out as the judge
+  and Admin read the policy, and reported as `iam.policy.retired_grants_ignored`. It is
+  dropped from the file the next time a change is published. With enforcement on, such a
+  policy is refused whole, as before.
+
+**The member list is not saved.** Until enforcement imports it, the judge reads people
+from their profiles, as the import would list them: a new member shows within a minute,
+and the import finds nothing in its way. A saved member list is used when there is one.
+The roles on a profile ("Assigned Roles") are what today's checks read. They give
+nobody anything in the access rules, and the [access model](access-model.md) shows
+them beside the policy's roles.
+
+Only the installation's own household is seeded. The pairings of shared screens and the
+keys of background services are not touched.
 
 ## The log
 
@@ -48,6 +78,10 @@ warnings within a few seconds, so roles can be corrected while warning mode runs
 | `iam.warning.summary` | Every ten minutes, even with no refusals: requests checked, would-be refusals, unchecked and failed. |
 | `iam.warning.judge_failed` | A request could not be judged. It was still answered normally. |
 | `iam.warning.unavailable` | The judge could not start. The house runs as with `off`. |
+| `iam.policy.seeded` | The household's policy was saved for the first time. Gives the revision and the number of grants. |
+| `iam.policy.seed_failed` | The policy could not be saved. The judge uses the proposed one and tries again. |
+| `iam.policy.defaults_added` | A build declared new permissions and their default grants were added to the saved policy. Gives the new revision and the number of grants. |
+| `iam.policy.retired_grants_ignored` | The saved policy holds grants for permissions this build does not declare. |
 
 | Reason | What fixes it |
 |---|---|
