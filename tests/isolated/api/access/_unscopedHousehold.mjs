@@ -14,7 +14,9 @@ export const profiles = {
 };
 export const legacyRoles = { sysadmin: { apps: ['*'] }, parent: { apps: ['fitness'] }, member: { apps: ['fitness'] } };
 
-export function unscopedHousehold(record = { enabled: true, warn: true }) {
+const defaultProfiles = profiles;
+
+export function unscopedHousehold(record = { enabled: true, warn: true }, profiles = defaultProfiles) {
   const root = mkdtempSync(join(tmpdir(), 'dayside-saved-policy-'));
   const configService = {
     getDataDir: () => root, getHouseholdPath: path => join(root, 'household', path ?? ''),
@@ -25,7 +27,7 @@ export function unscopedHousehold(record = { enabled: true, warn: true }) {
   const dataService = new DataService({ configService });
   for (const [id, profile] of Object.entries(profiles)) {
     dataService.user.writeAtomic('profile', profile, id);
-    if (id !== 'child-c') dataService.user.writeAtomic('account/login', { password_hash: 'digest-' + id }, id);
+    if (!id.startsWith('child-')) dataService.user.writeAtomic('account/login', { password_hash: 'digest-' + id }, id);
   }
   dataService.household.writeAtomic('household', { household_id: 'home', head: 'adult-a', users: Object.keys(profiles) }, 'home');
   if (record) dataService.system.writeAtomic('auth/iam-rollout', record);
