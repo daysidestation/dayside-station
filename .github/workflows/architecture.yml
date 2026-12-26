@@ -12,7 +12,9 @@ on:
 # A newer push to the same branch or pull request supersedes the older run.
 # main is never cancelled: checks there compare against the previous push.
 concurrency:
-  group: architecture-${{ github.ref }}
+  # A group holds one waiting run and cancels the one before it, so each run on
+  # main gets a group of its own.
+  group: architecture-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
