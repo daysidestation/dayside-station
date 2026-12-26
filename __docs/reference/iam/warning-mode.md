@@ -224,7 +224,7 @@ follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
 ## What warnings cannot tell you
 
 `npm run access:differential` measures the judge against the enforcing stack. It builds
-a disposable installation with invented data, sends 704 requests on today's checks with
+a disposable installation with invented data, sends 709 requests on today's checks with
 warnings on, restarts the same data with access enforced, sends them again and compares.
 The school screen pairs with the school area and presents a supervised kiosk session.
 It acknowledges the browser command and waits for a permit before reading the roster
@@ -254,7 +254,9 @@ neither `judge_lenient` nor `judge_strict` occurred.
 
 The judge does not run a handler's own checks. The differential includes the household
 owner's and administrator's requests, as well as client logs sent by paired screens and
-the playback hub, to catch a handler refusing a caller the judge allowed.
+the playback hub, to catch a handler refusing a caller the judge allowed. The owner activates
+the state-gates policy, reads policy and assertions, and records and retracts a sample statement.
+The second pass advances the statement revisions because it uses the same data.
 
 The measurement also had to do these things before the two stacks could be compared, and
 warning mode assumes each of them:

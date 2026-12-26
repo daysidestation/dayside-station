@@ -10,29 +10,37 @@
  * api.contract.yml; add a row here only when it must also be restricted before then.
  */
 const row = (...roles) => Object.freeze(roles);
+const host = row('sysadmin', 'parent', 'gaming-host');
+// A token from the old sign-in or a role from the network proves no scoped membership.
+const beforeScopedSignIn = Object.freeze({
+  'participants.manage': host,
+  'state-gates.administer': row('admin', 'sysadmin'),
+  'state-gates.attest': row('admin', 'sysadmin', 'parent'),
+});
 
 export const ROLE_PERMISSIONS = Object.freeze({
   'arcade.play-unlimited': row('owner', 'sysadmin', 'parent', 'gaming-host'),
   'content-filter.review': row('owner', 'admin', 'sysadmin', 'parent', 'guardian'),
   // A declared screen inherits network roles and has no signed-in household administrator.
-  'participants.host-screen': row('sysadmin', 'parent', 'gaming-host'),
-  'participants.manage': row('owner', 'admin', 'sysadmin', 'parent', 'gaming-host'),
-  'games.host': row('sysadmin', 'parent', 'gaming-host', 'admin', 'owner'),
+  'participants.host-screen': host,
+  'participants.manage': row('owner', 'admin', ...host),
+  'games.host': host,
   'lessons.publish': row('owner', 'admin', 'sysadmin', 'parent', 'lesson-publisher'),
   'places.edit': row('owner', 'admin', 'sysadmin', 'parent'),
   'piano.attempts.write': row('sysadmin', 'parent', 'kiosk', 'piano-instructor', 'gaming-host'),
   'piano.recordings.delete': row('owner', 'admin', 'sysadmin', 'parent'),
   // A technical sysadmin account is nobody in the household, so it runs no shows.
   'shows.run': row('owner', 'admin', 'parent', 'guardian'),
-  'state-gates.administer': row('admin', 'sysadmin'),
-  'state-gates.attest': row('admin', 'sysadmin', 'parent'),
+  'state-gates.administer': row('owner', ...beforeScopedSignIn['state-gates.administer']),
+  'state-gates.attest': row('owner', ...beforeScopedSignIn['state-gates.attest']),
 });
 
 /** @param {Iterable<string>|null|undefined} roles @param {keyof typeof ROLE_PERMISSIONS} permission */
-export function rolesAllow(roles, permission) {
+export function rolesAllow(roles, permission, { scoped = false } = {}) {
   if (!Object.hasOwn(ROLE_PERMISSIONS, permission)) throw new TypeError(`Unknown permission: ${permission}`);
   if (roles == null || typeof roles === 'string') return false;
-  return [...roles].some((role) => ROLE_PERMISSIONS[permission].includes(role));
+  const allowed = scoped ? ROLE_PERMISSIONS[permission] : beforeScopedSignIn[permission] ?? ROLE_PERMISSIONS[permission];
+  return [...roles].some((role) => allowed.includes(role));
 }
 
 /** The roles a household profile carries. Its owner is marked by `type`, not by a role. */

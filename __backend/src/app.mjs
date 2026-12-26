@@ -287,7 +287,7 @@ import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.m
 import { createScopedSocketAccess } from '#composition/access/scopedSocketAccess.mjs';
 import { createLiveSwitch } from '#composition/access/liveSwitch.mjs';
 import { createAccessModeRuntime } from '#composition/access/accessModeRuntime.mjs';
-import { accessModelAuthority, createAccessModelSources } from '#composition/access/accessModelSources.mjs';
+import { accessModelAuthority, adminRouteAuthorities, createAccessModelSources } from '#composition/access/accessModelSources.mjs';
 import { createUnscopedPolicyAdministration } from '#composition/access/unscopedPolicyAdministration.mjs';
 import { createHouseholdMembershipRoutes } from '#composition/access/householdMembership.mjs';
 import { createPolicySeeder } from '#composition/access/seedPolicy.mjs';
@@ -5982,7 +5982,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
     sessions: authSessionStore, roles: authConfig?.roles,
   });
-  const signedInAdmin = accessModelAuthority({
+  const { signedInAdmin, starterLibrary: starterAuthority } = adminRouteAuthorities({
     scopedAuth: scopedAuthRuntime, checkAuthority, householdId: configService.getDefaultHouseholdId(),
   });
   // Recording takes: off unless system config has a `recording` block.
@@ -6019,7 +6019,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     agendaRouter:participantRuntime.agenda.adminRouter,
     healthCoachAdminRouter,
     starterLibraryRouter: starterLibrary?.createAdminRouter({
-      checkAuthority: req => scopedAuthRuntime?.routes.enabledFor(req) ? signedInAdmin(req) : checkAuthority(req),
+      checkAuthority: starterAuthority,
     }),
     economyAdminRouter: economyApi.market.adminRouter,
     peopleRouter:participantRuntime.peopleRouter,

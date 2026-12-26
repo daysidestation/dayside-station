@@ -86,6 +86,15 @@ export function accessModelAuthority({ scopedAuth = null, checkAuthority, househ
   };
 }
 
+/** Recording and Access require a signed-in person. Starter Library keeps its legacy check until scoped sign-in. */
+export function adminRouteAuthorities({ scopedAuth = null, checkAuthority, householdId }) {
+  const signedInAdmin = accessModelAuthority({ scopedAuth, checkAuthority, householdId });
+  return {
+    signedInAdmin,
+    starterLibrary: req => scopedAuth?.routes.enabledFor(req) ? signedInAdmin(req) : checkAuthority(req),
+  };
+}
+
 /**
  * The rules warning mode judges by, built again for a reader of its own: the
  * judge's runtime with the route survey and every declared permission, and the

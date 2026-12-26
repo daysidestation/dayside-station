@@ -1,7 +1,7 @@
 [
   {"id":"service.emulator.anonymous.get.emulator-effects","kind":"unchecked","enforcing":401,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},
   {"id":"service.emulator.anonymous.post.emulator-bt-pair","kind":"unchecked","enforcing":401,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},
-  {"id":"service.party-games.owner.post.gaming-sessions","kind":"unchecked","enforcing":404,"reason":"The owner can host a game. Both stacks answer 404 definition_not_found for the sample game, so the judge is not asked."},
+  {"id":"service.party-games.owner.post.gaming-sessions","kind":"unchecked","enforcing":403,"reason":"The local network can host today and the sample definition does not exist (404). The scoped owner has no game host role (403)."},
   {"id":"service.party-games.member.post.gaming-sessions","kind":"unchecked","enforcing":403,"reason":"Today's handler answers 404 to this sample (it names something the disposable installation does not have), so the judge is not asked. Enforcement answers 403."},
   {"id":"service.party-games.anonymous.post.gaming-sessions","kind":"unchecked","enforcing":401,"reason":"Today's handler answers 404 to this sample (it names something the disposable installation does not have), so the judge is not asked. Enforcement answers 401."},
   {"id":"service.agenda.member.get.admin-content-agendas-environment","kind":"unchecked","enforcing":403,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},

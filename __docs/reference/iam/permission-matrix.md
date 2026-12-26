@@ -106,6 +106,8 @@ The household permissions are authority-restricted and excluded from custom dire
 
 Some operations must stay restricted while enforcement is off. They ask `rolesAllow(roles, permission)`, and one table in [rolePermissions.mjs](../../../shared/contracts/rolePermissions.mjs) says which roles hold each permission. Code never names a role itself: `parent` and `guardian` are role ids some households store, and a dorm or a barracks would use others. Write "admin" in text people read. Keep the ids that are already stored; renaming one needs a migration.
 
+For participant management and state gates, pass `{ scoped: true }` only with the roles of the current authenticated membership in this household. A scoped owner can administer state gates and attest. A scoped owner or admin can manage participants. Legacy sessions and network roles keep their earlier host and state-gate checks. Hosting a party game still requires a game host role.
+
 ## How a role is stored
 
 | Selection | Stored representation | What happens when a permission is declared later |

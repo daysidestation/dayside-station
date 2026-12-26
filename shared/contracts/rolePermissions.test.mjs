@@ -13,6 +13,19 @@ describe('role permissions', () => {
     expect(() => rolesAllow(['admin'], 'toString')).toThrow('Unknown permission');
   });
 
+  it('keeps the old host, administration and attestation checks until a scoped sign-in', () => {
+    for (const permission of ['participants.manage', 'state-gates.administer', 'state-gates.attest']) {
+      expect(rolesAllow(['owner'], permission)).toBe(false);
+      expect(rolesAllow(['owner'], permission, { scoped: true })).toBe(true);
+      expect(rolesAllow(['member'], permission, { scoped: true })).toBe(false);
+    }
+    expect(rolesAllow(['admin'], 'participants.manage')).toBe(false);
+    expect(rolesAllow(['admin'], 'participants.manage', { scoped: true })).toBe(true);
+    expect(rolesAllow(['parent'], 'state-gates.attest')).toBe(true);
+    expect(rolesAllow(['parent'], 'state-gates.administer')).toBe(false);
+    expect(rolesAllow(['owner'], 'games.host', { scoped: true })).toBe(false);
+  });
+
   it('never gives a kiosk or a plain member an administrator permission', () => {
     for (const permission of Object.keys(ROLE_PERMISSIONS)) {
       expect(rolesAllow(['member'], permission)).toBe(false);

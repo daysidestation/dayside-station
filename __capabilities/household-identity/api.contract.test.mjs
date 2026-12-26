@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import express from 'express';
+import request from 'supertest';
 import { routerFixture } from '../../tests/_lib/api-contract/routerFixture.mjs';
 import { createPeopleRouter } from './server/api/people.mjs';
 import { YamlNamedGuestStore } from './server/adapters/YamlNamedGuestStore.mjs';
@@ -74,6 +76,14 @@ it('changes the guest list only for an administrator holding the write grant', a
   expect(write).not.toHaveBeenCalled();
 });
 
+it('refuses a legacy administrator without a host role before reading people', async () => {
+  const app = express(), directory = { list: vi.fn(async () => []), revision: async () => 1 };
+  app.use((req, _res, next) => { req.user = { sub: 'person', hid: 'home', roles: ['admin'] }; next(); });
+  app.use(path, createPeopleRouter({ householdId: 'home', directory, logger }));
+  expect((await request(app).get(path).expect(403)).body.code).toBe('authorization_denied');
+  expect(directory.list).not.toHaveBeenCalled();
+});
+
 it('lets an administrator with the enforcing grant through the handler check', async () => {
   const fixture = await mounted();
   fixture.grant('admin.people.read', 'admin');
@@ -91,7 +101,7 @@ it('refuses a member without the required grant, and reports a missing directory
 });
 
 it('lets a granted owner read people through the enforcing stack', async () => {
-  const fixture = await mounted({ host: false, ownerRoles: ['owner'] });
+  const fixture = await mounted({ ownerRoles: ['owner'] });
   fixture.grant('admin.people.read', 'owner');
   expect(fixture.valid('get', path, await fixture.as('owner').get(path).expect(200)).people).toHaveLength(1);
 });
