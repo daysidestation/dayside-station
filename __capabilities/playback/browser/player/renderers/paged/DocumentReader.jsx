@@ -4,6 +4,7 @@ import { useReadingActivity } from '../../useReadingActivity.js';
 import { aspectOf, columnsFor, drawnSizes, groupOf, groupPages } from './pageLayout.js';
 import { initialView, pageView } from './pageView.js';
 import PageBrowser from './PageBrowser.jsx';
+import { readerKey } from './readerKey.js';
 import { useBoxSize } from './useBoxSize.js';
 import { createWheelTurns } from './wheelTurns.js';
 
@@ -17,18 +18,19 @@ const READY = [1, 2, 3, -1];
 // The empty band over a page that is tall enough to hold the heading.
 const HEADING_PX = 80;
 const SHORTCUTS = [
-  ['→  Space  Page Down', 'Next page'],
-  ['←  Shift Space  Page Up', 'Previous page'],
-  ['↓  ↑', 'Move down or up, then on to the next page'],
-  ['Scroll', 'Turn the page, or move around when zoomed in'],
-  ['G', 'All pages and contents'],
-  [']  [', 'Next or previous article'],
-  ['Home  End', 'First or last page'],
-  ['+  −  0', 'Zoom in, out, whole page'],
-  ['W', 'Fit to width or to page'],
-  ['D', 'One page or two'],
-  ['?', 'These shortcuts'],
-  ['Esc', 'Close'],
+  // Keys, number pad, what they do
+  ['→  Space  Page Down', '6', 'Next page'],
+  ['←  Shift Space  Page Up', '4', 'Previous page'],
+  ['↓  ↑', '2  8', 'Move down or up, then on to the next page'],
+  ['Scroll', '', 'Turn the page, or move around when zoomed in'],
+  ['G  Enter', '5  Enter', 'All pages and contents'],
+  [']  [', '9  7', 'Next or previous article'],
+  ['Home  End', '1  3', 'First or last page'],
+  ['+  −  0', '+  −  0', 'Zoom in, out, whole page'],
+  ['W', '*', 'Fit to width or to page'],
+  ['D', '', 'One page or two'],
+  ['?', '.', 'These shortcuts'],
+  ['Esc', '/', 'Close'],
 ];
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const isField = (node) => node instanceof HTMLElement
@@ -261,7 +263,8 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
     if (!manifest) return undefined;
     const onKey = (event) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || isField(event.target)) return;
-      const { rtl: reversed, groups: all, fit, columns: shownColumns } = stateRef.current;
+      const { rtl: reversed, groups: all, fit, columns: shownColumns, clear: close } = stateRef.current;
+      const closes = event.key !== 'Escape' && typeof close === 'function';
       const onButton = event.target instanceof HTMLElement && event.target.closest('button') !== null;
       // Space and Enter press the button that has focus.
       if (onButton && (event.key === ' ' || event.key === 'Enter')) return;
@@ -287,7 +290,10 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
         t: () => setPanel('pages'),
         Enter: () => setPanel('pages'),
         '?': () => setPanel((was) => (was === 'keys' ? null : 'keys')),
-      }[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+        // Only from the number pad: the Escape key itself is taken below. Here, so a screen with a
+        // programmed pad hears it first.
+        Escape: closes ? () => control({ action: 'close' }) : null,
+      }[readerKey(event)];
       if (!act) return;
       event.preventDefault();
       wake();
@@ -303,7 +309,8 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   useEffect(() => {
     if (panel === 'pages' || (panel !== 'keys' && !closable)) return undefined;
     const onKey = (event) => {
-      if (event.key !== 'Escape') return;
+      // With the list open, the pad's / puts it away too.
+      if ((panel === 'keys' ? readerKey(event) : event.key) !== 'Escape') return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (panel === 'keys') setPanel(null);
@@ -491,7 +498,10 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
     <div className="document-reader__progress" aria-hidden="true"><i style={{ inlineSize: `${(100 * pagesShown[pagesShown.length - 1]) / pageCount}%` }} /></div>
     {panel === 'pages' && <PageBrowser manifest={manifest} page={firstShown} onOpen={open} onClose={() => setPanel(null)} />}
     {panel === 'keys' && <div className="document-reader__keys" role="dialog" aria-label="Shortcuts" onClick={() => setPanel(null)}>
-      <dl>{SHORTCUTS.map(([keys, does]) => <div key={does}><dt>{keys}</dt><dd>{does}</dd></div>)}</dl>
+      <table>
+        <thead><tr><th>Keys</th><th>Number pad</th><th /></tr></thead>
+        <tbody>{SHORTCUTS.map(([keys, pad, does]) => <tr key={does}><td>{keys}</td><td>{pad}</td><td>{does}</td></tr>)}</tbody>
+      </table>
     </div>}
   </section>;
 }

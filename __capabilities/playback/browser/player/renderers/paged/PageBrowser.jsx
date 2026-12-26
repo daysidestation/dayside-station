@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { readerKey } from './readerKey.js';
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
@@ -59,17 +60,18 @@ export default function PageBrowser({ manifest, page, onOpen, onClose }) {
     const onKey = (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const now = latest.current;
+      const key = readerKey(event);
       const across = (step) => clamp(now.chosen + (now.rtl ? -step : step), 1, now.pageCount);
       const down = (sign) => { const all = tiles(); return all.length ? vertical(all, now.chosen - 1, sign) + 1 : now.chosen; };
       const article = (step) => now.contents[clamp(now.current + step, 0, now.contents.length - 1)]?.page ?? now.chosen;
       const move = {
         ArrowRight: () => across(1), ArrowLeft: () => across(-1), ArrowDown: () => down(1), ArrowUp: () => down(-1),
         Home: () => 1, End: () => now.pageCount, ']': () => article(1), '[': () => article(-1),
-      }[event.key];
+      }[key];
       const inList = event.target instanceof Element && event.target.closest('.page-browser__contents, .page-browser__bar');
       if (move) setChosen(move());
-      else if (event.key === 'Escape' || event.key === 'g' || event.key === 't') now.onClose();
-      else if ((event.key === 'Enter' || event.key === ' ') && !inList) now.onOpen(now.chosen);
+      else if (key === 'Escape' || key === 'g' || key === 't') now.onClose();
+      else if ((key === 'Enter' || key === ' ') && !inList) now.onOpen(now.chosen);
       else return;
       event.preventDefault();
       // Neither the page below nor the screen may take the same key.

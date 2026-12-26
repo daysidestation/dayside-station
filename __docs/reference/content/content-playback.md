@@ -591,6 +591,8 @@ The heading shows the cover, the series and issue, and the article being read. W
 | Drag | Pan when zoomed |
 | Pinch, Ctrl-scroll | Zoom |
 
+The number pad does the same (`paged/readerKey.js`): 4 and 6 are Left and Right, 8 and 2 Up and Down, 7 and 9 the articles, 1 and 3 the first and last page, 5 or Enter opens the grid and picks a page in it, `/` is Escape, `*` is W and `.` lists the shortcuts. On a screen whose pad is programmed, its own keys win while a page is showing.
+
 On a far screen (a box at least 1600 pixels wide with no mouse and no touch) the reader works for four arrows and two buttons. The first zoom in from a pair shows one page as wide as the screen, from its top; the last zoom out, or Fit to page, returns to the pair. A page at full width is reported as the zoom it amounts to, so a remote can offer the way out. Down reads to the foot of the page and then starts the next one at its top, and Up is the reverse. Only the page indicator is drawn, inside the edges. On every screen the controls fade after a few seconds without input.
 
 All of them go through the reader's one `control(command)` function, which takes the reading commands of `shared/contracts/media/reading.mjs`. A remote controller sends the same commands.

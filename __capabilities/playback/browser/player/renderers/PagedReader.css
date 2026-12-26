@@ -260,27 +260,26 @@
   background: rgb(0 0 0 / 0.6);
 }
 
-.document-reader__keys dl {
-  margin: 0;
-  padding: 1.5rem 2rem;
+.document-reader__keys table {
+  padding: 1.25rem 1.75rem;
   border-radius: 0.5rem;
   background: #2a211a;
+  text-align: start;
 }
 
-.document-reader__keys dl > div {
-  display: grid;
-  grid-template-columns: 14rem auto;
-  gap: 1rem;
-  padding-block: 0.3rem;
-}
-
-.document-reader__keys dt {
-  color: #f9d396;
+.document-reader__keys :is(th, td) {
+  padding: 0.3rem 2rem 0.3rem 0;
+  font-weight: 400;
+  text-align: start;
   white-space: pre;
 }
 
-.document-reader__keys dd {
-  margin: 0;
+.document-reader__keys th {
+  color: #c1b2a1;
+}
+
+.document-reader__keys td:not(:last-child) {
+  color: #f9d396;
 }
 
 /* Every page at once, under its articles, with the contents beside. */

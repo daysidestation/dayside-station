@@ -218,6 +218,30 @@ describe('DocumentReader', () => {
     window.removeEventListener('keydown', host);
   });
 
+  it('is worked from the number pad, and gives way to a pad the screen has programmed', async () => {
+    const pad = (key, code) => act(() => { fireEvent.keyDown(document.activeElement, { key, code }); });
+    const programmed = vi.fn((event) => { if (event.key === '/' && programmed.on) event.stopImmediatePropagation(); });
+    programmed.on = true;
+    window.addEventListener('keydown', programmed);
+    const clear = vi.fn();
+    await mount({ page: 3, clear });
+    pad('6', 'Numpad6');
+    expect(shown()).toEqual([4]);
+    pad('4', 'Numpad4'); pad('4', 'Numpad4');
+    expect(shown()).toEqual([2]);
+    pad('5', 'Numpad5'); pad('6', 'Numpad6'); pad('5', 'Numpad5');
+    expect(shown()).toEqual([3]);
+    pad('5', 'Numpad5'); pad('/', 'NumpadDivide');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(clear).not.toHaveBeenCalled();
+    pad('/', 'NumpadDivide');
+    expect(clear).not.toHaveBeenCalled();
+    programmed.on = false;
+    pad('/', 'NumpadDivide');
+    expect(clear).toHaveBeenCalledTimes(1);
+    window.removeEventListener('keydown', programmed);
+  });
+
   it('says the document is unavailable for a manifest that does not validate', async () => {
     serve({ title: 'x', totalPages: 3, pages: [] });
     await mount();
