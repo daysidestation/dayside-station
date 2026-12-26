@@ -1,8 +1,9 @@
 import React from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import EntityPage, { EntityLink, Facts, OperationRow, PagedRows, Section } from './EntityPage.jsx';
 import { personReason, screenReason, serviceReason } from './CallersList.jsx';
 import PersonAccess from './PersonAccess.jsx';
+import ScreenAreas from './ScreenAreas.jsx';
 import Membership from './Membership.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { useAccessEntity } from './useAccessModel.js';
@@ -52,21 +53,15 @@ function OperationGroups({ services, reason }) {
   </ServiceGroup>);
 }
 
-export function ScreenView({ data, model }) {
+export function ScreenView({ data, model, onChanged = null }) {
   return <>
     <Facts rows={[
       ['Label', data.label && data.label !== data.id ? data.label : null],
       ['Paired', data.paired ? 'Yes' : 'Not paired. It can be paired, and opens nothing until it is.'],
     ]} />
     <Section title="How this screen gets access" count={data.areas.length}
-      job="A shared screen gets access through the areas chosen when it was paired. It never holds a role.">
-      <PagedRows rows={data.areas} label="areas" none={data.paired ? 'No areas. It opens only what every paired screen opens.' : 'none'}
-        textOf={row => row.id}
-        renderRow={row => <li key={row.id}>
-          <span className="access__row-main"><span className="access__id">{row.id}</span></span>
-          <span className="access__row-why">{row.act ? 'may view and act' : 'may view'}</span>
-        </li>} />
-      <p className="access__decides">Areas are set by pairing the screen again. <Link to={`/admin/household/devices/${encodeURIComponent(data.id)}`}>Open this device</Link></p>
+      job="A shared screen gets access through its areas, kept in its pairing record. It never holds a role.">
+      <ScreenAreas data={data} model={model} onChanged={onChanged} />
     </Section>
     <RefusalsFor kind="screen" id={data.id} model={model} />
     <Section title="What this screen can do" count={data.services.length ? plural(data.services.length, 'service') : null}
@@ -116,7 +111,7 @@ export function ServiceView({ data, model }) {
 
 const VIEWS = { person: PersonView, screen: ScreenView, service: ServiceView };
 
-/** One person, shared screen or background service, each in its own terms. A person's policy is edited on their page. */
+/** One person, shared screen or background service, each in its own terms. A person's policy and a screen's areas are edited on their page. */
 export default function PrincipalPage({ kind }) {
   const { id } = useParams();
   const resource = useAccessEntity(kind, id);
@@ -125,6 +120,6 @@ export default function PrincipalPage({ kind }) {
   const membership = useMembership({ enabled: kind === 'person', onChanged() { resource.reload(); editing.reload(); } });
   const View = VIEWS[kind];
   return <EntityPage kind={kind} id={id} resource={resource} published={editing.published?.revision ?? null}>
-    {(data, model) => <View data={data} model={model} {...(kind === 'person' ? { editing, membership } : {})} />}
+    {(data, model) => <View data={data} model={model} {...(kind === 'person' ? { editing, membership } : kind === 'screen' ? { onChanged: resource.reload } : {})} />}
   </EntityPage>;
 }

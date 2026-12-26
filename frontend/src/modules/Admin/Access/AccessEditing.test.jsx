@@ -67,7 +67,7 @@ it('gives a role with an explicit household-wide assignment, and says who gains 
   person('adult-two');
   fireEvent.click(how().getByRole('textbox', { name: 'Role to give' }));
   const options = await screen.findAllByRole('option');
-  expect(options.map(option => option.textContent)).toEqual(['Helper', 'Tutor', 'Tag keeper (bound to one device)']);
+  expect(options.map(option => option.textContent)).toEqual(['Helper', 'Tutor', 'Tag keeper (bound to one device)', 'Reader', 'Older reader']);
   expect(how().getByText(/A role with a permission bound to one device cannot be assigned yet/)).toBeTruthy();
   expect(options[2].getAttribute('data-combobox-disabled')).toBe('true');
   await click(options[1]);
@@ -217,7 +217,7 @@ it('creates a custom role whose id comes from its name and does not collide', as
   await click(screen.getByRole('button', { name: 'Review changes' }));
   expect(sent('preview')[0].candidate).toEqual({ kind: 'saveRole', householdId: 'home', role: { id: 'story-reader', name: 'Story reader', direct: [], parents: [], selectors: [] } });
   expect(screen.getByText('Create the role “Story reader”.')).toBeTruthy();
-  expect(screen.getByText('It names no permission of its own.')).toBeTruthy();
+  expect(screen.getByText('It names no permission by id.')).toBeTruthy();
   await click(screen.getByRole('button', { name: 'Publish' }));
   expect(screen.getByRole('status').textContent).toMatch(/now revision 5/);
   expect(screen.getByRole('link', { name: 'the role’s page' }).getAttribute('href')).toBe('/admin/access/role/story-reader');
@@ -290,7 +290,7 @@ it('lets an assignment that is not in force be taken away, and names a role that
   expect(how().getByText(/not in force: this person cannot use it as things stand/)).toBeTruthy();
   expect(how().getByRole('button', { name: 'Remove role tutor' }).disabled).toBe(false);
   fireEvent.click(how().getByRole('textbox', { name: 'Role to give' }));
-  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Helper (gives no permission yet)', 'Tag keeper (bound to one device)']);
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Helper (gives no permission yet)', 'Tag keeper (bound to one device)', 'Reader', 'Older reader']);
 });
 
 it('holds the controls after a publish until the policy has been read again, and closes a role form opened on an older policy', async () => {

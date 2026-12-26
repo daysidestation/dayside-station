@@ -1,7 +1,7 @@
 import React from 'react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { answer, previewFixture, publishFixture } from './accessFixtures.js';
+import { answer, changeAreasFixture, previewFixture, publishFixture, screensNow } from './accessFixtures.js';
 
 /**
  * What `useApiResource` returns for a path, from the invented household.
@@ -28,7 +28,7 @@ export const hrefs = container => [...container.querySelectorAll('a[href]')].map
 
 /**
  * Plays `preview` and `activate` for `daysideApiResponse` against the invented
- * household. `refuse` maps a route (`preview`, `activate`) to `[status, body]`.
+ * household, and the pairing routes `screens` and `areas`. `refuse` maps a route to `[status, body]`.
  */
 export function policyServer(refuse = {}) {
   const pending = new Map();
@@ -36,7 +36,10 @@ export function policyServer(refuse = {}) {
   return async (path, init) => {
     const route = path.split('/').at(-1);
     const { revision, candidate, digest } = init?.data ?? {};
-    if (refuse[route]) return json(...refuse[route]);
+    if (refuse[route]) return refuse[route][1] === null ? new Response('', { status: refuse[route][0] }) : json(...refuse[route]);
+    // The pairing routes answer a status with no body when they refuse.
+    if (route === 'screens') return json(200, screensNow());
+    if (route === 'areas') { const [status, body] = changeAreasFixture(init?.data); return body ? json(status, body) : new Response('', { status }); }
     if (route === 'preview') {
       const result = previewFixture(candidate);
       if (!result) return json(403, { status: 403 });

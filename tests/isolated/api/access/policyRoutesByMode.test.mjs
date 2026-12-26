@@ -172,6 +172,32 @@ describe('the policy routes in warn', () => {
     expect((await administrator.post('/preview', { revision: 4, candidate: { householdId: 'home', personId: 'adult-b', action: 'admin.enter', effect: 'allow' } })).status).toBe(403);
   });
 
+  it('a whole-service selection and content limits on a custom role are previewed and published, and a wrong one is refused', async () => {
+    const { administrator, member, saved } = fixture(on);
+    const role = { id: 'helper', name: 'Helper', direct: [], parents: [],
+      selectors: [{ serviceId: 'calendar', effects: ['read'], includeFuture: true }], content: { maxRating: 'PG', blockLabels: ['private'] } };
+    const candidate = { householdId: 'home', kind: 'saveRole', role };
+    expect((await member.post('/preview', { revision: 1, candidate })).status).toBe(403);
+    const preview = await publish(administrator, candidate, 1);
+    const [change] = preview.diff.roleChanges;
+    expect(change).toMatchObject({ roleId: 'helper', before: null, after: { content: role.content },
+      addedFuture: [{ path: ['helper'], serviceId: 'calendar', effects: ['read'], includeFuture: true }], removedFuture: [] });
+    expect(saved().roles).toEqual([role]);
+    // The policy read gives the editors the stored definition and the limits in force.
+    expect((await administrator.get('')).body.roles.find(row => row.id === 'helper')).toMatchObject({
+      canChange: true, content: role.content, definition: role, future: [{ path: ['helper'], serviceId: 'calendar', effects: ['read'] }] });
+    for (const wrong of [
+      { ...role, content: { maxRating: 'X' } }, { ...role, content: {} }, { ...role, content: { unrestricted: true, maxRating: 'G' } },
+      { ...role, selectors: [{ serviceId: 'no-such-service', effects: ['read'], includeFuture: true }] },
+      { ...role, selectors: [{ serviceId: 'calendar', effects: ['delete'], includeFuture: true }] },
+      { ...role, selectors: [{ serviceId: 'calendar', effects: [], includeFuture: true }] },
+    ]) {
+      const refused = await administrator.post('/preview', { revision: 2, candidate: { ...candidate, role: wrong } });
+      expect([refused.status, refused.body]).toEqual([403, { status: 403 }]);
+    }
+    expect(saved().revision).toBe(2);
+  });
+
   it('the owner cannot take their own way in away, or give themselves a role', async () => {
     const { administrator, saved } = fixture(on);
     await publish(administrator, helper, 1);

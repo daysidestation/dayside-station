@@ -251,9 +251,9 @@ through the [policy operations](administration.md#policy-operations).
 | `/admin/access` | The [mode](access-mode.md) with its Off and Warn switch, whether the policy is saved or proposed, a search across every kind, the seven counts as the way to browse one kind, [what Enforce would refuse](#what-enforce-would-refuse-in-admin), and what is not checked. `?q=`, `?kind=`, `?channel=` and `?page=` keep a search or a list in the address. |
 | `/admin/access/operation/<id>` | One API or UI view: its permission, who can use it, and who would be refused it |
 | `/admin/access/permission/<id>` | One permission: what needs it, the roles granting it, who holds it, and the requests that would be refused for want of it |
-| `/admin/access/role/<id>` | One role: its permissions by how it has them, and its holders |
+| `/admin/access/role/<id>` | One role: its permissions by how it has them, the whole services a custom role selects, its content limits with where each comes from, and its holders |
 | `/admin/access/person/<id>`, `/screen/<id>`, `/service/<id>` | How that caller gets access in its own terms, what Enforce would refuse it, and what it can do by service |
-| `/admin/access/new-role` | A new custom role: name, parent roles and the permissions it names |
+| `/admin/access/new-role` | A new custom role: name, parent roles, the permissions it names, whole-service selections and content limits |
 | `/admin/access/history` | Every saved revision of the policy, and the way back to one |
 | Any other address under `/admin/access/` | A not-found state inside the view, with a link to the search |
 
@@ -302,7 +302,8 @@ publish, and once more when the five-second copy of the model has expired.
 | Page | What is edited |
 |---|---|
 | Person | Give a custom role, take an assigned one away, leave a policy group that gives a role (`saveGroup`), and a personal allow or deny where the policy read marks the permission `editable`. The profile's Assigned Roles are shown beside the policy's roles with which of the two decides (`decidedBy`). |
-| Role | A custom role's name, parent roles and named permissions; retire one that nobody holds and nothing inherits from. Built-in roles have no editor. A role given to a group lists the group and its people, and is taken from the whole group there (`revoke`). |
+| Role | A custom role's name, parent roles, named permissions, whole-service selections and content limits; retire one that nobody holds and nothing inherits from. Built-in roles have no editor. A role given to a group lists the group and its people, and is taken from the whole group there (`revoke`). |
+| Shared screen | Its areas, through the [pairing routes](shared-screens.md#pair-a-screen-with-a-code), not the policy. |
 | New role | The id is made from the name and never collides with an existing role. |
 | History | Go back to any revision but the current one, through the same preview and publish. |
 
@@ -312,7 +313,33 @@ sign-in cannot change it, or the policy could not be read. What the server will
 not do is said where the control is: an administrator's own page, a person who
 is not an adult with an account, a role with a permission bound to one device.
 A `409` reads the policy again and says so; `403` and `503` say what was not
-saved. Shared screens and background services have nothing to edit here.
+saved. A background service has nothing to edit here.
+
+**Whole-service selections.** A selection names a service and effects (reads,
+writes, runs things) and gives the role every ordinary permission of that
+service whose effects are all among them, with whatever the service adds
+later (`selectors: [{ serviceId, effects, includeFuture: true }]`). The role's
+page lists its own selections and its parents'; what they give today is the
+projection's `selected`. The form counts what a selection would give and does
+not offer one this sign-in may not hand on. The review says which selection is
+added or dropped and lists the permissions the role gains and loses.
+
+**Content limits.** The role's page lists the [limits](content-limits.md) in
+force and whether each is set on the role or comes from a parent. The form
+sets them, lifts a parent's, and says when two parent roles disagree before
+the server refuses the role. A change of limits moves no permission, so the
+review names the role's holders from the policy read, and the roles that
+inherit the change. Without scoped sign-in the limits are saved and hide
+nothing; the page and the review say so.
+
+**A shared screen's areas.** The screen's page reads the pairing record
+(`POST /api/v1/admin/access/workloads/screens`) and changes the areas with
+`POST …/workloads/areas` and the record's version. There is no server preview:
+the review is the difference between the areas, with the number of APIs the
+screen can call today that a removed area closes. A `409` reads the record
+again. The control is switched off, with the reason, in `off`, for a screen
+that is not paired, and for a sign-in the pairing routes refuse. Pairing,
+replacing and unpairing stay on the Screens page, which the page links to.
 
 On a station without scoped sign-in, `/admin/household/access` and
 `/admin/developer/api-explorer` lead here. With it, the role editors and the

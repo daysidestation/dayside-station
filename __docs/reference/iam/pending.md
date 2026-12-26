@@ -28,9 +28,9 @@ The Architecture workflow runs `api-contracts` on every push to `main`. It check
 
 | Missing | Where it is done instead |
 | --- | --- |
-| Changing a shared screen's areas | Where the screen is paired; the screen's page shows them read-only |
 | Access panels on a member's or a device's own Admin page | The person's and the screen's page in the Access view |
-| A role's content limits and whole-service selections | The role editors at `/admin/household/access`, with scoped sign-in; the Access view keeps them untouched |
+| Pairing, replacing or unpairing a shared screen | The Screens page, linked from the screen's page |
+| A content limit that hides something before `enforce` | Limits are saved in `warn` and apply only under scoped sign-in |
 | Creating or renaming a policy group | The policy operations (`saveGroup`); the view shows a group's role, lets a person leave it and takes a role from it |
 | A background service's call list, and issuing service keys | Code, and the [workload routes](administration.md#policy-operations) |
 | Sending a live request from an API's page | The API Explorer, linked from the page where the catalog is installed |

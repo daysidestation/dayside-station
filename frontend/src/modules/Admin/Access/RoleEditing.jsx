@@ -9,6 +9,8 @@ import { AccessProblem, EntityLink, PagedRows, policyNote } from './EntityPage.j
 import ChangeReview, { EditingLock } from './ChangeReview.jsx';
 import { useAccessModel, useAccessRead } from './useAccessModel.js';
 import { MODEL_KEPT_MS, usePolicyEditing } from './usePolicyEditing.js';
+import { LimitsField, SelectionsField } from './RoleLimits.jsx';
+import { parentsDisagree, selectionKey } from './roleSelections.js';
 import './Access.scss';
 
 const slug = name => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
@@ -48,16 +50,16 @@ function PermissionPicker({ permissions, selected, disabled, onChange }) {
 }
 
 /**
- * The name, parent roles and named permissions of one custom role. The
- * permission list is read when the form opens. Whatever else the stored role
- * holds (content limits, service selections) is sent back untouched.
+ * One custom role: its name, parent roles, named permissions, whole-service
+ * selections and content limits. The permission list is read when the form
+ * opens. The role is sent whole, so what the form does not touch stays as stored.
  */
 export function RoleForm({ draft, onChange, policy, creating = false, disabled = false, unchanged = false, onReview, onCancel }) {
   const { data: catalog, error, reload } = useAccessRead(`${ACCESS_API}/catalog`, 'permission list');
   const allowed = new Set(policy.roleActions ?? []);
   const parents = parentChoices(policy.roles ?? [], draft.id);
   const stuck = draft.direct.filter(id => !allowed.has(id));
-  const kept = [draft.content ? 'content limits' : null, draft.selectors?.length ? 'whole-service selections' : null].filter(Boolean);
+  const disagree = parentsDisagree(draft, policy.roles ?? []);
   return <div className="access__form">
     <TextInput label="Name" value={draft.name} disabled={disabled} required
       description={creating ? (draft.id ? <>Its id will be <span className="access__id">{draft.id}</span>, and stays the same if the name changes later.</> : 'The id is made from the name.') : null}
@@ -74,10 +76,11 @@ export function RoleForm({ draft, onChange, policy, creating = false, disabled =
       {stuck.map(id => <p key={id} className="access__row-note"><span className="access__id">{id}</span> cannot be given through a role any more.{' '}
         <Button size="compact-xs" variant="subtle" disabled={disabled} onClick={() => onChange({ ...draft, direct: draft.direct.filter(action => action !== id) })}>Remove it</Button></p>)}
       <p className="access__row-note">Only permissions a custom role may carry are listed. Privileged ones, and ones over a single person’s own records, cannot be put in one.</p>
-      {kept.length > 0 && <p className="access__row-note">This role also has {kept.join(' and ')}. They are kept as they are.</p>}
     </div>
+    {catalog?.permissions && <SelectionsField draft={draft} onChange={onChange} permissions={catalog.permissions} allowed={allowed} disabled={disabled} />}
+    <LimitsField draft={draft} onChange={onChange} roles={policy.roles ?? []} mode={policy.mode} disabled={disabled} />
     <div className="access__actions">
-      <Button size="sm" variant="default" disabled={disabled || unchanged || !draft.name.trim() || (creating && !draft.id)} onClick={onReview}>Review changes</Button>
+      <Button size="sm" variant="default" disabled={disabled || unchanged || disagree.length > 0 || !draft.name.trim() || (creating && !draft.id)} onClick={onReview}>Review changes</Button>
       <Button size="sm" variant="subtle" disabled={disabled} onClick={onCancel}>Cancel</Button>
     </div>
   </div>;
@@ -92,8 +95,11 @@ export default function RoleEditing({ data, editing }) {
   // closes it: sending the old role whole would undo what changed in between.
   useEffect(() => { setDraft(null); }, [policy?.revision]);
   const same = (a = [], b = []) => a.length === b.length && a.every(item => b.includes(item));
+  const limits = content => JSON.stringify(Object.keys(content ?? {}).sort().map(key => [key, content[key]]));
   const unchanged = Boolean(draft && role?.definition && draft.name.trim() === role.definition.name
-    && same(draft.parents, role.definition.parents) && same(draft.direct, role.definition.direct));
+    && same(draft.parents, role.definition.parents) && same(draft.direct, role.definition.direct)
+    && same((draft.selectors ?? []).map(selectionKey), (role.definition.selectors ?? []).map(selectionKey))
+    && limits(draft.content) === limits(role.definition.content));
   if (data.builtIn) return <p className="access__lock">Built-in roles are not edited here. Their permissions follow each permission’s default roles, and who holds them comes from the member list.</p>;
   if (!policy) return <EditingLock editing={editing} />;
   const stuck = role?.definition ? cannotRetire(role, policy) : null;
@@ -106,7 +112,7 @@ export default function RoleEditing({ data, editing }) {
         onReview={() => editing.review({ kind: 'saveRole', role: { ...draft, name: draft.name.trim() } })}
         onCancel={() => { setDraft(null); editing.cancel(); }} />
         : <div className="access__actions">
-          <Button size="xs" variant="default" disabled={blocked} onClick={() => setDraft({ ...role.definition })}>Edit this role</Button>
+          <Button size="xs" variant="default" disabled={blocked} onClick={() => setDraft({ ...role.definition, selectors: role.definition.selectors ?? [] })}>Edit this role</Button>
           <Button size="xs" variant="subtle" color="red" disabled={blocked || Boolean(stuck)} onClick={() => editing.review({ kind: 'retireRole', roleId: role.id })}>Retire this role</Button>
           {stuck && !editing.lock && <span className="access__row-note">{stuck}</span>}
         </div>}

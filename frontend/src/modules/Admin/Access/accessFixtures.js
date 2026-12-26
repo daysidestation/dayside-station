@@ -48,6 +48,10 @@ const ROLES = [
   { id: 'tutor', name: 'Tutor', builtIn: false, parents: [], direct: ['school.items.write', 'school.notes.write'] },
   // Holds a permission bound to one device, so it cannot be given across the household.
   { id: 'tag-keeper', name: 'Tag keeper', builtIn: false, parents: [], direct: ['devices.labels.write'], deviceBound: true },
+  // Selects a whole service, and limits what its holders are shown. The second inherits both and sets one limit of its own.
+  { id: 'reader', name: 'Reader', builtIn: false, parents: [], direct: ['media.queue.read'],
+    selectors: [{ serviceId: 'school', effects: ['read'], includeFuture: true }], content: { maxRating: 'PG', blockLabels: ['private'] } },
+  { id: 'older-reader', name: 'Older reader', builtIn: false, parents: ['reader'], direct: [], content: { maxRating: 'PG-13' } },
 ];
 const PEOPLE = [
   { id: 'adult-one', signIn: true, ageClass: 'adult', roles: ['owner'], profileRoles: ['admin'] },
@@ -56,6 +60,7 @@ const PEOPLE = [
   { id: 'teen-one', signIn: true, ageClass: 'minor', roles: ['member', 'helper'], profileRoles: ['member'] },
   { id: 'child-one', signIn: true, ageClass: 'minor', roles: ['member'], profileRoles: [] },
   { id: 'child-two', signIn: false, ageClass: 'minor', roles: [], profileRoles: null },
+  { id: 'adult-four', signIn: true, ageClass: 'adult', roles: ['member', 'reader'], profileRoles: ['member'] },
 ];
 const EXCEPTIONS = [{ id: 'grant-7', person: 'teen-one', permission: 'finance.reports.read', effect: 'allow' },
   { id: 'grant-9', person: 'child-one', permission: 'media.queue.write', effect: 'deny' },
@@ -69,19 +74,19 @@ const HISTORY = [
 /** The administrator the invented household's pages are opened by. */
 export const FIXTURE_SELF = 'adult-one';
 const copy = value => JSON.parse(JSON.stringify(value));
-let roles, people, exceptions, history, revision;
+let roles, people, exceptions, history, revision, screens;
 /** Puts the invented household back as it starts. Specs that publish call it afterwards. */
 export function resetFixtures() {
-  roles = copy(ROLES); people = copy(PEOPLE); exceptions = copy(EXCEPTIONS); history = copy(HISTORY); revision = 4;
+  roles = copy(ROLES); people = copy(PEOPLE); screens = copy(SCREENS); exceptions = copy(EXCEPTIONS); history = copy(HISTORY); revision = 4;
 }
+const SCREENS = [
+  { id: 'screen-a', label: 'Shared screen A', paired: true, version: 3, areas: [{ id: 'media', act: true }, { id: 'school', act: false }] },
+  { id: 'tablet-b', label: 'Shared tablet B', paired: true, version: 1, areas: [{ id: 'school', act: true }] },
+  { id: 'panel-c', label: 'Wall panel C', paired: false, version: null, areas: [] },
+];
 resetFixtures();
 const builtInRole = id => Boolean(byId(roles, id)?.builtIn);
 const throughOf = roleId => (builtInRole(roleId) ? 'membership' : 'assignment');
-const screens = [
-  { id: 'screen-a', label: 'Shared screen A', paired: true, areas: [{ id: 'media', act: true }, { id: 'school', act: false }] },
-  { id: 'tablet-b', label: 'Shared tablet B', paired: true, areas: [{ id: 'school', act: true }] },
-  { id: 'panel-c', label: 'Wall panel C', paired: false, areas: [] },
-];
 const services = [
   { id: 'relay-one', label: 'Sensor relay', calls: [{ entry: 'POST /api/v1/fitness/sessions', conditional: false }, { entry: 'GET /api/v1/fitness/settings', conditional: true }, { entry: 'POST /api/v1/fitness/telemetry', conditional: false }], live: { sends: ['fitness:updates'], hears: [] } },
   { id: 'scheduler', label: 'Scheduler', calls: [{ entry: 'POST /api/v1/media/exports', conditional: false }], live: { sends: [], hears: ['media:updates'] } },
@@ -91,7 +96,30 @@ const SOURCE = '__backend/src/3_applications/auth/backgroundService.mjs';
 const byId = (list, id) => list.find(row => row.id === id);
 const permission = id => byId(permissions, id);
 const roleDirect = role => role.direct ?? [];
-const roleSelected = role => role.builtIn ? permissions.filter(row => row.defaultRoles.includes(role.id)).map(row => row.id) : [];
+const selectedBy = selector => (selector.includeFuture ? permissions.filter(row => !row.sensitive && row.defaultRoles.includes('admin')
+  && row.serviceId === selector.serviceId && (selector.effects === '*' || row.effects.every(effect => selector.effects.includes(effect)))).map(row => row.id) : []);
+const roleSelected = role => role.builtIn ? permissions.filter(row => row.defaultRoles.includes(role.id)).map(row => row.id)
+  : [...new Set((role.selectors ?? []).flatMap(selectedBy))];
+// A role's own limits over its parents'; blocked tags add up. Null when two parents disagree and the role does not settle it.
+function roleContent(role, all = roles) {
+  const inherited = (role.parents ?? []).map(id => all.find(row => row.id === id)).filter(Boolean).map(parent => roleContent(parent, all)).filter(Boolean);
+  const own = role.content ?? {};
+  const base = {};
+  for (const key of ['unrestricted', 'maxRating', 'libraries', 'items', 'labels', 'people']) {
+    const values = [...new Set(inherited.filter(row => key in row).map(row => JSON.stringify(row[key])))];
+    if (values.length > 1 && !(key in own)) return null;
+    if (values.length) base[key] = JSON.parse(values[0]);
+  }
+  const blockLabels = [...new Set([...inherited, own].flatMap(row => row.blockLabels ?? []))];
+  if (own.unrestricted) for (const key of Object.keys(base)) delete base[key];
+  else if (Object.keys(own).some(key => key !== 'blockLabels')) delete base.unrestricted;
+  const result = { ...base, ...own, ...(blockLabels.length ? { blockLabels } : {}) };
+  return Object.keys(result).length ? result : undefined;
+}
+const roleFuture = (role, all = roles, path = [role.id]) => [
+  ...(role.selectors ?? []).filter(row => row.includeFuture).map(row => ({ path, ...row })),
+  ...(role.parents ?? []).map(id => all.find(row => row.id === id)).filter(parent => parent && !parent.builtIn).flatMap(parent => roleFuture(parent, all, [...path, parent.id])),
+];
 const roleInherited = role => role.parents.flatMap(parent => {
   const from = byId(roles, parent);
   return [...roleDirect(from), ...roleSelected(from)].map(id => ({ id, from: parent }));
@@ -169,7 +197,8 @@ function entity(kind, id) {
   }
   if (kind === 'roles') {
     const row = byId(roles, id);
-    return row && { id, name: row.name, builtIn: row.builtIn, parents: row.parents, direct: roleDirect(row), inherited: roleInherited(row), selected: roleSelected(row),
+    return row && { id, name: row.name, builtIn: row.builtIn, parents: row.parents, direct: roleDirect(row), inherited: roleInherited(row),
+      selected: roleSelected(row).filter(action => !roleDirect(row).includes(action)),
       denied: row.denied ?? [], holders: people.filter(person => person.roles.includes(id)).map(person => ({ kind: 'person', id: person.id, through: throughOf(id) })) };
   }
   return null;
@@ -220,9 +249,11 @@ function search(query, kind) {
 const HOUSEHOLD = 'home';
 const custom = role => !role.builtIn;
 const leaves = role => [...new Set([...roleDirect(role), ...roleSelected(role), ...roleInherited(role).map(row => row.id)])];
-const summaryOf = role => ({
-  id: role.id, name: role.name, direct: role.builtIn ? roleSelected(role) : roleDirect(role), parents: role.parents,
-  inherited: roleInherited(role).map(row => ({ action: row.id, path: [role.id, row.from] })), future: [], futureActions: [],
+const summaryOf = (role, all = roles) => ({
+  id: role.id, name: role.name, direct: role.builtIn ? roleSelected(role) : [...new Set([...roleDirect(role), ...roleSelected(role)])], parents: role.parents,
+  inherited: roleInherited(role).map(row => ({ action: row.id, path: [role.id, row.from] })),
+  future: role.builtIn ? [{ path: [role.id], defaultRole: role.id }] : roleFuture(role, all), futureActions: role.builtIn ? [] : roleSelected(role),
+  ...(roleContent(role, all) ? { content: roleContent(role, all) } : {}),
 });
 const assignmentOf = (personId, roleId) => ({ id: `assignment.${personId}.${roleId}`, roleId, subject: { kind: 'person', id: personId }, resource: null });
 const assignable = person => person.ageClass === 'adult' && person.signIn;
@@ -244,7 +275,8 @@ export function policyNow(changes = {}) {
   return {
     householdId: HOUSEHOLD, revision, canChange: true, catalogAvailable: true, mode: 'warn', policySaved: true,
     roles: roles.map(role => ({ ...summaryOf(role), canChange: custom(role),
-      ...(custom(role) ? { definition: { id: role.id, name: role.name, direct: roleDirect(role), parents: role.parents, selectors: [] } } : {}) })),
+      ...(custom(role) ? { definition: { id: role.id, name: role.name, direct: roleDirect(role), parents: role.parents, selectors: role.selectors ?? [],
+        ...(role.content ? { content: role.content } : {}) } } : {}) })),
     roleActions: permissions.filter(row => !row.sensitive).map(row => row.id),
     assignments: assignments.map(row => ({ ...row, available: true })),
     directAssignments: assignments.map(row => ({ ...row, personId: row.subject.id })), derivedAssignments: [], unavailableAssignments: [],
@@ -297,10 +329,25 @@ export function previewFixture(candidate) {
   if (candidate.kind === 'saveRole') {
     const before = byId(roles, candidate.role.id) ?? null;
     const after = { ...candidate.role, builtIn: false };
+    // What the server refuses: limits that say nothing, a selection of nothing, and parents that disagree.
+    if ((after.content && !Object.keys(after.content).length) || (after.selectors ?? []).some(row => row.effects !== '*' && !row.effects.length)) return null;
+    const next = [...roles.filter(role => role.id !== after.id), after];
+    if (next.some(role => roleContent(role, next) === null)) return null;
+    const own = role => [...new Set([...roleDirect(role), ...roleSelected(role)])];
     const was = before ? leaves(before) : [];
-    const added = roleDirect(after).filter(id => !was.includes(id)), removed = before ? roleDirect(before).filter(id => !roleDirect(after).includes(id)) : [];
-    return { digest, diff: { kind: 'saveRole', roleChanges: [{ roleId: after.id, before: before && summaryOf(before), after: summaryOf(after), added, removed,
-      addedSources: [], removedSources: [], addedFuture: [], removedFuture: [] }] },
+    const added = own(after).filter(id => !was.includes(id)), removed = before ? own(before).filter(id => !own(after).includes(id)) : [];
+    const key = row => JSON.stringify([row.serviceId, row.effects]);
+    const futures = (from, to) => (from?.selectors ?? []).filter(row => row.includeFuture && !(to?.selectors ?? []).some(other => other.includeFuture && key(other) === key(row)))
+      .map(row => ({ path: [after.id], ...row, actions: selectedBy(row) }));
+    // A role that inherits from this one is listed too when its limits move with it.
+    const children = roles.filter(role => role.id !== after.id && role.parents.includes(after.id)
+      && JSON.stringify(roleContent(role)) !== JSON.stringify(roleContent(role, next)));
+    return { digest, diff: { kind: 'saveRole', roleChanges: [
+      { roleId: after.id, before: before && summaryOf(before), after: summaryOf(after, next), added, removed,
+        addedSources: [], removedSources: [], addedFuture: futures(after, before), removedFuture: futures(before, after) },
+      ...children.map(role => ({ roleId: role.id, before: summaryOf(role), after: summaryOf(role, next), added: [], removed: [],
+        addedSources: [], removedSources: [], addedFuture: [], removedFuture: [] })),
+    ] },
     changes: before ? holding(before.id).flatMap(person => [...gained(person, added, true), ...gained(person, removed, false)]) : [] };
   }
   if (candidate.kind === 'retireRole') {
@@ -333,7 +380,9 @@ export function publishFixture(candidate) {
     person.roles = person.roles.filter(id => id !== roleId);
   } else if (candidate.kind === 'saveRole') {
     const index = roles.findIndex(role => role.id === candidate.role.id);
-    const saved = { ...(index >= 0 ? roles[index] : { builtIn: false }), ...candidate.role };
+    // The stored role is replaced whole: limits or selections the candidate leaves out are gone.
+    const { builtIn = false, denied, deviceBound } = index >= 0 ? roles[index] : {};
+    const saved = { builtIn, ...(denied ? { denied } : {}), ...(deviceBound ? { deviceBound } : {}), ...candidate.role };
     if (index >= 0) roles[index] = saved; else roles.push(saved);
   } else if (candidate.kind === 'retireRole') roles = roles.filter(role => role.id !== candidate.roleId);
   else if (candidate.kind === 'restore') exceptions = exceptions.filter(row => row.id !== 'grant-11');
@@ -346,6 +395,22 @@ export function publishFixture(candidate) {
     ...(candidate.kind === 'restore' ? { sourceRevision: candidate.sourceRevision } : {}) });
   revision += 1;
   return { revision };
+}
+
+// ---- A shared screen's areas, as the pairing routes answer them ----------------
+export const SCREEN_AREAS = ['media', 'home', 'fitness', 'piano', 'school', 'emulator', 'party-games'];
+const screenRow = row => ({ id: row.id, name: row.label, paired: row.paired, credentialId: row.paired ? `screen.${row.id}` : null, version: row.version, areas: row.areas });
+/** What `POST workloads/screens` answers for the household as it is now. */
+export const screensNow = () => ({ ahead: true, areas: SCREEN_AREAS, screens: screens.map(screenRow) });
+/** Plays `POST workloads/areas`. Answers `[status, body]` and changes the invented screen when it is accepted. */
+export function changeAreasFixture({ screenId, areas, expectedVersion } = {}) {
+  const row = byId(screens, screenId);
+  if (!row || !Array.isArray(areas) || !areas.length || areas.some(area => !SCREEN_AREAS.includes(area?.id) || typeof area.act !== 'boolean')) return [400, null];
+  if (!row.paired) return [403, null];
+  if (row.version !== expectedVersion) return [409, null];
+  row.areas = areas.map(({ id, act }) => ({ id, act }));
+  row.version += 1;
+  return [200, screenRow(row)];
 }
 
 // ---- What enforcement would refuse, as `refusals` answers it ------------------

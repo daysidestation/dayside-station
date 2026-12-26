@@ -4,6 +4,8 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 
 const resource = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
+// The screen page asks the pairing routes for the record it would change. These specs leave it unanswered.
+vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: async () => new Response('', { status: 503 }) }));
 import OperationPage from './OperationPage.jsx';
 import PermissionPage from './PermissionPage.jsx';
 import RolePage from './RolePage.jsx';

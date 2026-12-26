@@ -34,6 +34,10 @@ If the policy, a tag or a film record cannot be read, the item is hidden. Schedu
 
 Content limits apply only where the household uses scoped access. They change nothing in a household that has not turned it on.
 
+## Where they are set
+
+An administrator sets a custom role's limits on the role's page in [Admin → Access](administration.md#the-access-view), in `warn` and in `enforce`. The page lists the limits in force and whether each is set on the role or comes from a parent role. In `warn` they are saved with the role and hide nothing until enforcement is on, and [warnings](warning-mode.md) do not judge them.
+
 ## Known limits
 
 - A file link works for a limited caller only after they have been shown the item. After a server restart, a player that resumes an old file link must reopen the item.

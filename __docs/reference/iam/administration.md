@@ -8,12 +8,13 @@ An administrator manages access at **Admin → Access** (`/admin/access`), under
 | --- | --- |
 | Overview, `/admin/access` | Reads the mode and switches it between Off and Warn, each behind a confirmation. Enforce is shown with what its activation still needs and is not a button. Searches every API, UI view, permission, role, person, screen and service, browses each kind by its count, and reads [what Enforce would refuse](access-model.md#what-enforce-would-refuse-in-admin) and what is not checked. |
 | A person | Gives a custom role, takes an assigned one away, leaves a policy group, and sets a personal allow or deny where the server marks the permission editable. |
-| A role | Edits a custom role's name, parent roles and named permissions, or retires it. Built-in roles are read-only. |
+| A role | Edits a custom role's name, parent roles, named permissions, whole-service selections and [content limits](content-limits.md), or retires it. Built-in roles are read-only. |
 | New role, `/admin/access/new-role` | Creates a custom role. |
 | History, `/admin/access/history` | Lists every saved revision, newest first, and goes back to any but the current one. |
-| An API, UI view, permission, screen or service | Read-only. A shared screen's areas are chosen where it is paired, and a background service's call list is in code. |
+| A shared screen | Changes the areas of a paired screen, after a review of what it gains and loses. Pairing, replacing and unpairing it stay on the Screens page. |
+| An API, UI view, permission or service | Read-only. A background service's call list is in code. |
 
-Every change goes the same way: preview, a summary in plain words of what changes and who gains or loses which permission, then **Publish**. Publishing saves a new revision. In `warn` the judge reads it within five seconds, so a warning for a person who was given the missing role stops within a minute. [The access model](access-model.md#the-access-view-in-admin) lists the pages, their addresses and each editor's states.
+Every change to the policy goes the same way: preview, a summary in plain words of what changes and who gains or loses which permission, then **Publish**. Publishing saves a new revision. In `warn` the judge reads it within five seconds, so a warning for a person who was given the missing role stops within a minute. [The access model](access-model.md#the-access-view-in-admin) lists the pages, their addresses and each editor's states.
 
 Editing follows the mode:
 
@@ -23,7 +24,7 @@ Editing follows the mode:
 | `warn` | Change the saved policy that [warning mode](warning-mode.md#what-it-judges-against) judges by. Entering `warn` saves that policy if the household has none. |
 | `enforce` | Change the policy that decides requests, and ask for a recent proof of sign-in. |
 
-With scoped sign-in, the older role editors at `/admin/household/access` and the API Explorer at `/admin/developer/api-explorer` also open, and an API's page links to the Explorer. They are where a role's [content limits](content-limits.md) and whole-service selections are edited; the Access view keeps both untouched when it saves a role. Without scoped sign-in those two addresses lead to the Access view.
+With scoped sign-in, the older role editors at `/admin/household/access` and the API Explorer at `/admin/developer/api-explorer` also open, and an API's page links to the Explorer. They edit the same roles through the same operations. Without scoped sign-in those two addresses lead to the Access view.
 
 ## Access mode
 
@@ -46,7 +47,7 @@ A `candidate` always carries `householdId` and is one of:
 
 | Change | Candidate |
 | --- | --- |
-| Create or change a role | `{ kind: 'saveRole', role: { id, name, direct: [permission], parents: [role] } }` |
+| Create or change a role | `{ kind: 'saveRole', role: { id, name, direct: [permission], parents: [role], selectors?: [{ serviceId, effects, includeFuture }], content?: limits } }`. The role is stored as sent: a field left out is removed. `effects` is `'*'` or a list of `read`, `write`, `execute`. A role the policy does not accept (an unknown service, limits that say nothing, parents that disagree about a limit) is refused with `403`. |
 | Remove a role nobody holds | `{ kind: 'retireRole', roleId }` |
 | Give a role to a person | `{ kind: 'assign', assignment: { id, roleId, subject: { kind: 'person', id }, resource: null } }` |
 | Take a role away | `{ kind: 'revoke', assignmentId }` |
@@ -71,6 +72,7 @@ Without scoped sign-in (`unscopedPolicyAdministration.mjs`):
 - The policy read is the saved one, or the proposed one until `warn` saves it. `GET` adds `mode` (`off` or `warn`) and `policySaved`. Before a policy is saved nothing can be published: activation answers `409`.
 - The editors work from the declared contracts, read without installing them. A role of permissions whose handler checks its own records is given across the household. A permission bound to one device (phone tags, meetings) is assigned once its contract is installed.
 - A personal allow or deny exists for the money permissions that are plain reads, as it does under scoped sign-in.
+- A role's content limits are saved with it and hide nothing: [content limits](content-limits.md#where-the-decision-runs) apply only under scoped sign-in, and warnings do not judge them.
 - Nobody changes their own access: an administrator cannot give themselves a role or a personal exception, and the built-in `owner`, `admin` and `member` roles are not edited here. Who is owner or administrator comes from the member list, which only the owner changes ([Owner, administrator and member](#owner-administrator-and-member)).
 - A request that cannot be checked or answered gets `503 { code: 'policy_unavailable' }` or `503 { status: 503 }`. The rest of Admin is not affected.
 - While an installed contract cannot be read, preview and publish answer `503 { code: 'contracts_invalid' }`: its grants would look retired, and publishing would drop them. Reading still works.

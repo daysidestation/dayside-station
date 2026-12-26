@@ -56,6 +56,11 @@ a screen that moves to another one is paired again.
 2. In **Admin > Household > Screens**, choose the screen, enter the code and pick what it
    may show. Leave out **People can use** for a screen that only displays.
 
+The areas of a paired screen are changed there, or on the screen's page in
+[Admin → Access](administration.md#the-access-view), which first says what the screen gains
+and loses. Both use `POST /api/v1/admin/access/workloads/areas`, and the screen does not
+need to be paired again.
+
 With enforcement on, only the installation owner can pair, change or remove a screen, with
 a passkey or authenticator sign-in from the last five minutes. Before that, anyone signed
 in as an administrator can. Being on the house network is not enough. Read the list of

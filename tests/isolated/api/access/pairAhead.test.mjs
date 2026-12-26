@@ -128,6 +128,15 @@ it('takes only a signed-in administrator, and never the house network alone', as
   }
   user = owner;
   await pair().expect(200);
+  // The areas of a paired screen are changed by an administrator's sign-in too, and by nothing less.
+  const change = () => manage('areas', { screenId: 'den', expectedVersion: 1, areas: [{ id: 'media', act: true }] });
+  for (const caller of [undefined, { ...owner, roles: ['family'] }, { ...owner, roles: [] }, { ...owner, sid: null }]) {
+    user = caller;
+    await change().expect(403);
+  }
+  user = owner;
+  expect((await manage('screens').expect(200)).body.screens[0]).toMatchObject({ version: 1, areas: [{ id: 'home', act: true }] });
+  await change().expect(200);
 });
 
 it('logs the first sign-in, each refusal once, and a change that failed, with no code or key', async () => {

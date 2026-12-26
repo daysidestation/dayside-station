@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, LoadingState, SectionCard, StateMessage, create
 
 const path = 'api/v1/admin/access/workloads/';
 const logger = createAppLogger('admin').child('screens');
-const AREAS = {
+export const AREAS = {
   home: { label: 'Home', look: 'Weather, events, chores and the family list', act: 'Run scripts and the keypad' },
   media: { label: 'Media', look: 'Videos, music, artwork and lyrics', act: 'Save what was played' },
   piano: { label: 'Piano', look: 'Lessons, songs, games and each player\'s progress', act: 'Pick a name, practise and save progress' },
@@ -63,7 +63,7 @@ function PairingDetails({ screen, onClose, onRemove }) {
   </Modal>;
 }
 
-function AreaChoice({ areas, value, onChange, disabled }) {
+export function AreaChoice({ areas, value, onChange, disabled }) {
   return <Stack gap="md" component="fieldset" style={{ border: 0, padding: 0, margin: 0 }}>
     <Text component="legend" fw={600} size="sm">What it may show with nobody signed in</Text>
     {areas.map(id => {
