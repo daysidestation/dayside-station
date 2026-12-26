@@ -14,15 +14,14 @@ let root;
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'people-contract-')); });
 afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 
-/** The router also needs a host role, so `host` adds one to the membership roles the sign-in resolves. */
-const mounted = async ({ host = true, directory } = {}) => {
+const mounted = async ({ directory } = {}) => {
   const store = new YamlNamedGuestStore({ pathForHousehold: () => join(root, 'guests.yml') });
   const write = vi.spyOn(store, 'write'), userIds = vi.fn(() => ['member-1']);
   const service = directory === undefined ? new PeopleDirectory({ guestStore: store, householdDirectory: { userIds, userProfile: () => ({ display_name: 'Member One' }) } }) : directory;
   const references = vi.fn(async () => []);
   const fixture = await routerFixture({ owner: '__capabilities/household-identity', count: 6, owned: row => row.surfaceId === 'http.people',
     mount: app => {
-      app.use((req, _res, next) => { const held = req.authIdentity?.membership.roles; if (held) req.roles = host ? [...held, 'parent'] : held; next(); });
+      app.use((req, _res, next) => { const held = req.authIdentity?.membership.roles; if (held) req.roles = held; next(); });
       app.use(path, createPeopleRouter({ householdId: 'home', directory: service, logger, references }));
     } });
   return { ...fixture, write, userIds, references };
@@ -74,11 +73,7 @@ it('changes the guest list only for an administrator holding the write grant', a
   expect(write).not.toHaveBeenCalled();
 });
 
-it('also refuses an administrator without a host role, and reports a missing directory', async () => {
-  const plain = await mounted({ host: false });
-  plain.grant('admin.people.read', 'admin');
-  expect((await plain.as('admin').get(path).expect(403)).body.code).toBe('authorization_denied');
-  expect(plain.userIds).not.toHaveBeenCalled();
+it('reports a missing directory to an administrator with the read grant', async () => {
   const absent = await mounted({ directory: null });
   absent.grant('admin.people.read', 'admin');
   absent.valid('get', path, await absent.as('admin').get(path).expect(503));

@@ -15,9 +15,8 @@ it('reconciles native Chess shared actions and protects live games and participa
   const host = { host: { id: 'player', name: 'Player' }, deviceId: 'piano' };
   await call.post(root + '/live').send(host).expect(401);
   expect(liveChess.list()).toEqual([]);
-  // A device proof in the catalog cannot bypass the dedicated station host's
-  // route-specific admission. Even a room grant cannot open this mutation.
-  station.grants.push({ action: 'room.view', scope: 'resource', resource: { type: 'app', id: 'piano-games' } });
+  // A screen with only room.view may watch games but may not start one.
+  station.grants = station.grants.filter(grant => grant.action === 'room.view');
   await call.post(root + '/live').set({ Host: 'station.example', Origin: origin,
     'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' }).send(host).expect(403);
   expect(liveChess.list()).toEqual([]);
@@ -105,4 +104,15 @@ it('documents replayed dialogue and guest history/progress through native Chess'
     'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' }).send({ default_rung: 'easy' }).expect(403);
   await call.get(root + '/config').set({ Host: 'station.example', Origin: origin,
     'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' }).expect(200);
+}, 90000);
+
+it('lets a piano screen start a live game only from its own origin with activity.record', async () => {
+  const { call, origin, liveChess } = await pianoChessFixture();
+  const headers = { Host: 'station.example', 'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' };
+  const start = origin => call.post(gamesPrefix + '/chess/live').set({ ...headers, Origin: origin })
+    .send({ host: { id: 'player', name: 'Player' }, deviceId: 'piano' });
+  await start('https://other.example').expect(403);
+  expect(liveChess.list()).toEqual([]);
+  await start(origin).expect(200);
+  expect(liveChess.list()).toHaveLength(1);
 }, 90000);
