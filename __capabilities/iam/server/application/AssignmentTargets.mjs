@@ -1,4 +1,4 @@
-import { describeRoles, isDelegableRolePermission, validateRolePolicy } from '../domain/roleGrants.mjs';
+import { describeRoles, isDelegableRolePermission, isPatternReachable, validateRolePolicy } from '../domain/roleGrants.mjs';
 
 const denied = { status: 403 };
 const only = (row, fields) => row && Object.keys(row).every(key => fields.includes(key));
@@ -9,7 +9,10 @@ export function assignmentRole(policy, catalog, roleId) {
   const role = describeRoles(policy, catalog, { validatePermissions: false }).find(row => row.id === roleId);
   if (!role) return null;
   const actions = new Set([...role.direct, ...role.inherited.map(row => row.action)]);
-  const permissions = catalog.filter(entry => actions.has(entry.id) && isDelegableRolePermission(entry));
+  // Everything the role gives its holder: what it names, and what its patterns hand over, administrator-level included.
+  const handed = new Set((role.covered ?? []).filter(entry => entry.wide).map(entry => entry.action));
+  const permissions = catalog.filter(entry => actions.has(entry.id)
+    && (isDelegableRolePermission(entry) || (handed.has(entry.id) && isPatternReachable(entry))));
   return permissions.length ? { ...role, permissions } : null;
 }
 

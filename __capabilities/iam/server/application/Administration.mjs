@@ -1,5 +1,5 @@
 import { applyRoleChange, describeRoleChanges } from '../domain/roleChanges.mjs';
-import { describeRoles, expandRoleGrants, isDelegableRolePermission, validateRolePolicy } from '../domain/roleGrants.mjs';
+import { describeRoles, expandRoleGrants, isDelegableRolePermission, isPatternReachable, validateRolePolicy } from '../domain/roleGrants.mjs';
 import { permissionPath } from '../domain/permissionPatterns.mjs';
 import { assignmentRole, createAssignmentTargets, workloadSubject } from './AssignmentTargets.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
@@ -109,7 +109,7 @@ export function createAdministration({ hash, policies, directory, accessService,
   // authorize them. Use the policy grant projection, with invocation-specific
   // proof, relationship and eligibility checks still independently required.
   async function canDelegate(identity, policy, entry) {
-    if (!isDelegableRolePermission(entry)) return false;
+    if (!isDelegableRolePermission(entry) && !isPatternReachable(entry)) return false;
     const { householdId } = identity;
     const ctx = { ...identity, surface: 'browser' };
     const resources = [
@@ -281,7 +281,8 @@ export function createAdministration({ hash, policies, directory, accessService,
             const definition = policy.roles?.find(row => row.id === role.id);
             return { ...role, canChange: canChange && Boolean(definition), ...(definition ? { definition } : {}) };
           }),
-          roleActions: canChange ? (await Promise.all(permissions(householdId).map(async entry =>
+          // What may be named one by one in a role. A pattern reaches further, and the review of it says how far.
+          roleActions: canChange ? (await Promise.all(permissions(householdId).filter(isDelegableRolePermission).map(async entry =>
             await canDelegate(identity, policy, entry) ? entry.id : null))).filter(Boolean) : [],
           ...assignmentProjections(policy, members, permissions(householdId), workloads),
           subjects: [...members.map(rosterSubject), ...(policy.groups ?? []).map(group => ({ kind: 'group', id: group.id, label: group.id })), ...externalSubjects(identity), ...workloadSubjects],

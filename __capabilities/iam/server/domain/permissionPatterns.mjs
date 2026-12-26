@@ -111,11 +111,15 @@ export function withPatterns(role) {
 }
 
 /** How many permissions a list covers, by the service that declares them. */
+/** What only an administrator could do until a role was given a pattern over it. */
+export const administratorLevel = permission => permission.authority === 'admin' || permission.id.startsWith('admin.');
+
 export function coverage(permissions) {
   const services = new Map();
   for (const { serviceId } of permissions) services.set(serviceId, (services.get(serviceId) ?? 0) + 1);
   return {
     total: permissions.length, sensitive: permissions.filter(permission => permission.sensitive).length,
+    administratorLevel: permissions.filter(administratorLevel).length,
     services: [...services].sort(([a], [b]) => a.localeCompare(b)).map(([serviceId, count]) => ({ serviceId, count })),
   };
 }

@@ -13,6 +13,8 @@
       {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access/membership","variant":"","operationId":"iam.membership.check"},
       {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/access/model","variant":"","operationId":"iam.model.model"},
       {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access/model","variant":"","operationId":"iam.model.model.head"},
+      {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/access/system","variant":"","operationId":"iam.model.system"},
+      {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access/system","variant":"","operationId":"iam.model.system.head"},
       {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/access/refusals","variant":"","operationId":"iam.model.refusals"},
       {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access/refusals","variant":"","operationId":"iam.model.refusals.head"},
       {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/access/operations","variant":"","operationId":"iam.model.operations"},

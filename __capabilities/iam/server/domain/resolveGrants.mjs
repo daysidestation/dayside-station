@@ -19,6 +19,7 @@ function matches(grant, ctx, action, resource) {
 // The caller verifies proof, membership and action authority before consulting grants.
 export function resolveGrants(ctx, action, resource, policy, evaluator = 'candidate', roleGrants = [], simulatedRole = null) {
   const revision = policy?.revision;
+  let handedOver = false;
   const result = (effect, reason, rows = []) => {
     const roleSources = rows.filter(row => row.paths).map(({ id, roleId, paths, source }) => ({ id, roleId, paths, source }));
     const mandatoryLimits = rows.filter(row => row.effect === 'deny' && row.mandatory !== false)
@@ -26,6 +27,8 @@ export function resolveGrants(ctx, action, resource, policy, evaluator = 'candid
     const exceptions = rows.filter(row => !row.source && row.mandatory === false
       && ['person', 'account', 'device', 'service'].includes(row.grantee.kind)).map(({ id, effect }) => ({ id, effect }));
     return { effect, reason, revision, sources: [...new Set(rows.map(row => row.id))].sort(),
+      // A household role's pattern hands this administrator-level permission to the caller.
+      ...(effect === 'allow' && handedOver ? { delegated: true } : {}),
       ...(roleSources.length ? { roleSources } : {}),
       ...(exceptions.length ? { exceptions } : {}),
       ...(mandatoryLimits.length ? { mandatoryLimits } : {}) };
@@ -67,6 +70,7 @@ export function resolveGrants(ctx, action, resource, policy, evaluator = 'candid
   const restrictions = rows.filter(mandatory);
   if (restrictions.length) return result('deny', 'explicit_denial', restrictions);
   const inherited = system ? [] : roleGrants.filter(applicable);
+  handedOver = inherited.some(row => row.delegated === true);
   // Both evaluators receive only current matching grants after mandatory limits.
   // The baseline selects the highest priority rows in a single pass.
   if (evaluator === 'baseline') {

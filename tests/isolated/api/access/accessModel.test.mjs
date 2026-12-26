@@ -168,16 +168,18 @@ describe('what a role holds, as patterns', () => {
     const view = withRoles([teacher, lead]);
     expect(view.role('teacher')).toMatchObject({
       patterns: [{ pattern: 'school.*', label: 'school.*', from: 'teacher', inherited: false }],
-      direct: [], selected: ['school.read', 'school.reports.send'],
-      covers: { total: 2, sensitive: 2, apps: [{ app: '__app_modules/learning/school', serviceId: 'school', count: 2, of: 5 }],
-        // Under `school.*` by name and kept by a mandatory check: these need more than a role.
-        withheld: { administratorOnly: 2, ownerOnly: 0, personal: 1, installation: 0, other: 0 } },
+      direct: [], selected: ['school.read', 'school.reports.send', 'school.teacher.write'],
+      // A blanket is a blanket: one of the three was an administrator's alone before the role held it.
+      covers: { total: 3, sensitive: 3, administratorLevel: 1, apps: [{ app: '__app_modules/learning/school', serviceId: 'school', count: 3, of: 5 }],
+        // Under `school.*` by name and kept by a mandatory check: the Admin console's own, and one person's own records.
+        withheld: { administratorOnly: 1, ownerOnly: 0, personal: 1, installation: 0, other: 0 } },
     });
     expect(view.role('lead')).toMatchObject({
       patterns: [{ pattern: 'media.*', effects: ['write'], label: 'media.* (write)', from: 'lead', inherited: false },
         { pattern: 'school.*', label: 'school.*', from: 'teacher', inherited: true }],
-      direct: ['media.read'], selected: ['media.queue.write'], inherited: [{ id: 'school.read', from: 'teacher' }, { id: 'school.reports.send', from: 'teacher' }],
-      covers: { total: 4, apps: [{ serviceId: 'school', count: 2, of: 5 }, { serviceId: 'media', count: 2, of: 2 }] },
+      direct: ['media.read'], selected: ['media.queue.write'], inherited: [{ id: 'school.read', from: 'teacher' }, { id: 'school.reports.send', from: 'teacher' },
+        { id: 'school.teacher.write', from: 'teacher' }],
+      covers: { total: 5, administratorLevel: 1, apps: [{ serviceId: 'school', count: 3, of: 5 }, { serviceId: 'media', count: 2, of: 2 }] },
     });
   });
 
@@ -208,8 +210,14 @@ describe('what a role holds, as patterns', () => {
       { id: 'adult-b', via: { kind: 'role', id: 'lead', pattern: 'school.*', from: 'teacher' } },
       { id: 'adult-o', via: { kind: 'role', id: 'owner', pattern: '*' } },
     ]);
-    // The teacher's pattern does not reach what an administrator alone may do.
-    expect(view.permission('school.teacher.write').holders.people.map(row => row.id)).toEqual(['adult-a', 'adult-o']);
+    // The teacher's pattern hands over what an administrator alone could do in school, and nothing of the kind elsewhere.
+    expect(view.permission('school.teacher.write').holders.people).toContainEqual({ id: 'adult-b', via: { kind: 'role', id: 'lead', pattern: 'school.*', from: 'teacher' } });
+    expect(view.permission('admin.roster.write').holders.people.map(row => row.id)).toEqual(['adult-o']);
+    // "The whole app" is the few prefixes listed for it.
+    expect(view.permission('admin.school.read').holders.people.map(row => row.id)).toEqual(['adult-a', 'adult-o']);
+    expect(view.summary().apps).toContainEqual({ app: '__app_modules/learning/school', grantable: 3,
+      prefixes: [{ pattern: 'household.*', serviceId: 'household', declared: 1, grantable: 0, administratorLevel: 0 },
+        { pattern: 'school.*', serviceId: 'school', declared: 5, grantable: 3, administratorLevel: 1 }] });
   });
 
   it('reads a whole-service selection of the older kind as an ordinary-only pattern', () => {

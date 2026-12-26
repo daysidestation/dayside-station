@@ -1,7 +1,7 @@
 import { decideAccess } from '#domains/access/services/AccessPolicy.mjs';
 import { resolveGrants } from '../domain/resolveGrants.mjs';
-import { builtInPatterns, describeRoles, expandRoleGrants, isDelegableRolePermission } from '../domain/roleGrants.mjs';
-import { parsePattern, patternLabel, permissionPath, rolePatterns } from '../domain/permissionPatterns.mjs';
+import { builtInPatterns, describeRoles, expandRoleGrants, isPatternReachable } from '../domain/roleGrants.mjs';
+import { administratorLevel, parsePattern, patternLabel, permissionPath, rolePatterns } from '../domain/permissionPatterns.mjs';
 import { harnessRoleList } from '../domain/harnessRoles.mjs';
 import { createGrouping } from './accessGroups.mjs';
 
@@ -230,11 +230,13 @@ export function createAccessModel({
       if (held.has(permission.id) || !under(permission)) continue;
       const reason = permission.scope === 'system' ? 'installation' : permission.scope === 'person' ? 'personal'
         : permission.authority === 'owner' ? 'ownerOnly'
-          : !isDelegableRolePermission(permission) && (permission.authority || permission.id.startsWith('admin.')) ? 'administratorOnly' : 'other';
+          : administratorLevel(permission) ? 'administratorOnly' : 'other';
       withheld[reason] += 1;
     }
     return {
       total: ids.length, sensitive: ids.filter(id => permissions.get(id).sensitive).length,
+      // Held through the role, and an administrator's alone before a role was given a pattern over it.
+      administratorLevel: ids.filter(id => administratorLevel(permissions.get(id))).length,
       apps: [...groups.values()].filter(group => group.count).sort((a, b) => a.app.localeCompare(b.app) || a.serviceId.localeCompare(b.serviceId)),
       withheld,
     };
@@ -329,6 +331,30 @@ export function createAccessModel({
 
   const counted = (value, name, missing) => value === null
     ? [null, { [name]: reasons[name] ?? missing }] : [value, {}];
+  /**
+   * Each app with the path prefixes that make it up, so "the whole app" is the few
+   * patterns listed. `alsoIn` names another owner that declares under the same prefix.
+   */
+  function apps() {
+    const byApp = new Map();
+    for (const permission of permissions.values()) {
+      if (!permission.owner || !permission.serviceId) continue;
+      const services = byApp.get(permission.owner) ?? byApp.set(permission.owner, new Map()).get(permission.owner);
+      const row = services.get(permission.serviceId) ?? services.set(permission.serviceId, { declared: 0, grantable: 0, administratorLevel: 0 }).get(permission.serviceId);
+      row.declared += 1;
+      if (isPatternReachable(permission)) {
+        row.grantable += 1;
+        if (administratorLevel(permission)) row.administratorLevel += 1;
+      }
+    }
+    return [...byApp].sort(([a], [b]) => a.localeCompare(b)).map(([app, services]) => ({
+      app,
+      prefixes: [...services].sort(([a], [b]) => a.localeCompare(b)).map(([serviceId, counts]) => {
+        const alsoIn = [...byApp].filter(([other, rows]) => other !== app && rows.has(serviceId)).map(([other]) => other).sort();
+        return { pattern: serviceId + '.*', serviceId, ...counts, ...(alsoIn.length ? { alsoIn } : {}) };
+      }),
+    })).map(row => ({ ...row, grantable: row.prefixes.reduce((sum, prefix) => sum + prefix.grantable, 0) }));
+  }
   function summary() {
     const [people, peopleWhy] = counted(roster ? members.length : null, 'people', 'member_list_unavailable');
     const [screenCount, screensWhy] = counted(screens?.paired ? paired.length : null, 'screens', 'pairings_unavailable');
@@ -349,6 +375,7 @@ export function createAccessModel({
       },
       invalid: rows.filter(row => row.invalid).length,
       invalidContracts,
+      apps: apps(),
       index: {
         people: members.map(member => ({ id: member.personId, signIn: Boolean(member.accountId) })).sort(byId),
         screens: (screens?.paired ?? []).map(row => ({ id: row.id, label: screenLabel(row), paired: row.paired !== false })).sort(byId),

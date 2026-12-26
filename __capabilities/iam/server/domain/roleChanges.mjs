@@ -35,11 +35,12 @@ const futureKey = source => JSON.stringify([source.path, source.defaultRole, sou
 /** What a pattern does, in words, for the review before a change is published. */
 export function describePattern(source, permissions, gained = true) {
   const label = patternLabel(source);
-  const { total, sensitive, services } = coverage(futureRolePermissions(source, permissions));
+  const { total, sensitive, administratorLevel, services } = coverage(futureRolePermissions(source, permissions));
   const where = services.map(({ serviceId, count }) => `${serviceId} ${count}`).join(', ');
   const counted = total === 1 ? '1 permission' : `${total} permissions`;
   if (!gained) return `Removes ${label}: the role no longer covers ${counted}${where ? ` (${where})` : ''} through it, or anything added under it later.`;
-  const now = total ? `covers ${counted} today (${where})${sensitive ? `, ${sensitive} of them sensitive` : ''}` : 'covers nothing today';
+  const handed = administratorLevel ? `, including ${administratorLevel === 1 ? '1 thing' : `${administratorLevel} things`} only administrators can do today` : '';
+  const now = total ? `covers ${counted} today (${where})${handed}${sensitive ? `; ${sensitive} of them sensitive` : ''}` : 'covers nothing today';
   const later = source.pattern === '*' ? 'It will also cover every permission a role can hold that is added later.'
     : source.pattern.endsWith('.*') ? `It will also cover every permission added under ${source.pattern.slice(0, -2)} later.` : '';
   const narrowed = source.ordinary ? ' Ordinary permissions only, as this selection always was: it does not cover sensitive ones.' : '';

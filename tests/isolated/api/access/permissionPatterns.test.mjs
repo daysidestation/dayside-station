@@ -11,8 +11,13 @@ import { harnessRoles } from '../../../../__capabilities/iam/server/domain/harne
 // Every permission the contracts in this repository declare, as the access model reads them.
 const declared = readContractManifests().flatMap(row => (row.permissions ?? []).map(permission => ({ ...permission, owner: row.owner })));
 const services = [...new Set(declared.map(row => row.serviceId))].sort();
-// What a role a household makes can hold at all: a household permission with no authority of its own, that a person can call.
-const canHold = row => isDelegableRolePermission(row) && (row.callerKinds === undefined || row.callerKinds.includes('account'));
+// What a pattern on a role a household makes can hand over: a household permission a person can call, administrator-level
+// ones included. Not the owner's own actions, not the administration of access itself, not the Admin console's, not the harness.
+const administratorLevel = row => row.authority === 'admin' || row.id.startsWith('admin.');
+const canHold = row => row.scope === 'household' && row.effects?.length > 0 && row.effects.every(effect => ['read', 'write', 'execute'].includes(effect))
+  && (row.callerKinds === undefined || row.callerKinds.includes('account')) && row.authority !== 'owner'
+  && !row.id.startsWith('harness.') && !row.id.startsWith('admin.') && !(row.serviceId === 'iam' && administratorLevel(row))
+  && !['grants.change', 'household.assign', 'installation.assign', 'access.invite.manage', 'access.sessions.manage', 'explorer.assume'].includes(row.id);
 
 const permission = (id, serviceId, overrides = {}) => ({
   id, serviceId, resourceType: 'router', effects: ['read'], scope: 'household', defaultRoles: [], sensitive: true, authority: null, ...overrides,
@@ -109,18 +114,27 @@ describe('what a pattern covers on a role a household makes', () => {
     const all = patternPermissions('*', declared);
     expect(all).toEqual(declared.filter(canHold));
     expect(all.some(row => row.sensitive)).toBe(true);
+    expect(all.some(administratorLevel)).toBe(true);
     for (const row of all) {
-      expect([row.id, row.scope, row.authority ?? null]).toEqual([row.id, 'household', null]);
-      expect(row.id.startsWith('admin.') || row.id.startsWith('harness.') || row.id === 'explorer.assume').toBe(false);
+      expect([row.id, row.scope, row.authority === 'owner']).toEqual([row.id, 'household', false]);
+      expect(row.id.startsWith('harness.') || row.id === 'explorer.assume' || row.id.startsWith('admin.') || row.id.startsWith('access.policy.')).toBe(false);
       expect(row.effects.every(effect => ['read', 'write', 'execute'].includes(effect))).toBe(true);
       expect(row.callerKinds ?? ['account']).toContain('account');
     }
     expect(held(given([role('everything', ['*'])]))).toEqual(
-      ['fitness.sessions.read', 'nfc.taps.submit', 'school.read', 'school.reports.read', 'school.reports.send', 'school.write', 'schoolhouse.read']);
+      ['fitness.sessions.read', 'nfc.taps.submit', 'school.read', 'school.reports.read', 'school.reports.send', 'school.teacher.write',
+        'school.write', 'schoolhouse.read']);
   });
 
-  it('school.* gives the person every school permission a role can hold, and a deeper prefix gives its own', () => {
-    expect(added(given([role('teacher', ['school.*'])]))).toEqual(['school.read', 'school.reports.read', 'school.reports.send', 'school.write']);
+  it('school.* gives the person everything in school, what only administrators could do included, and a deeper prefix gives its own', () => {
+    expect(added(given([role('teacher', ['school.*'])]))).toEqual(
+      ['school.read', 'school.reports.read', 'school.reports.send', 'school.teacher.write', 'school.write']);
+    // The administrator-level ones are marked as handed over by the role, which is what lets a person who is no administrator use them.
+    const rows = expandRoleGrants(given([role('teacher', ['school.*'])]), fixture, ctx('pat'));
+    expect(rows.filter(row => row.delegated).map(row => row.action).sort()).toEqual(['school.teacher.write']);
+    // Named as a parent, a built-in role still gives its reviewed defaults and nothing administrator-level.
+    expect(expandRoleGrants(given([role('deputy', [], { parents: ['admin'] })]), fixture, ctx('pat')).some(row => row.delegated)).toBe(false);
+    expect(added(given([role('deputy', [], { parents: ['admin'] })]))).toEqual(['school.read']);
     expect(added(given([role('reporter', ['school.reports.*'])]))).toEqual(['school.reports.read', 'school.reports.send']);
     expect(added(given([role('viewer', [{ pattern: 'school.*', effects: ['read'] }])]))).toEqual(['school.read', 'school.reports.read']);
     expect(added(given([role('one', ['school.write'])]))).toEqual(['school.write']);
@@ -135,7 +149,7 @@ describe('what a pattern covers on a role a household makes', () => {
     expect(held(given([role('teacher', ['school.*'])]), later)).not.toContain('printer.print');
     expect(held(policy, later)).toEqual(expect.arrayContaining(['school.grades.write', 'printer.print']));
     expect(describeRoles(policy, later).find(row => row.id === 'teacher').covered)
-      .toContainEqual({ action: 'school.grades.write', path: ['teacher'], pattern: 'school.*' });
+      .toContainEqual({ action: 'school.grades.write', path: ['teacher'], pattern: 'school.*', wide: true });
   });
 
   it('stacks through parent roles, and names the pattern and the role it comes from', () => {
@@ -143,7 +157,7 @@ describe('what a pattern covers on a role a household makes', () => {
     policy.assignments = policy.assignments.filter(row => row.roleId === 'teacher');
     expect(added(policy)).toEqual(['fitness.sessions.read', 'school.reports.read', 'school.reports.send']);
     const teacher = describeRoles(policy, fixture).find(row => row.id === 'teacher');
-    expect(teacher.covered).toContainEqual({ action: 'fitness.sessions.read', path: ['teacher', 'coach'], pattern: 'fitness.*' });
+    expect(teacher.covered).toContainEqual({ action: 'fitness.sessions.read', path: ['teacher', 'coach'], pattern: 'fitness.*', wide: true });
     expect(teacher.future).toEqual([{ path: ['teacher'], pattern: 'school.reports.*' }, { path: ['teacher', 'coach'], pattern: 'fitness.*' }]);
   });
 
@@ -159,8 +173,8 @@ describe('what a pattern covers on a role a household makes', () => {
 
   it('refuses a pattern for a service nobody declares, a restricted permission by name, and one written twice', () => {
     const check = patterns => () => validateRolePolicy(given([role('made', patterns)]), fixture);
-    expect(check(['school.*', 'fitness.sessions.*', '*', 'school.read'])).not.toThrow();
-    for (const patterns of [['admin.*'], ['nothing.*'], ['school.teacher.write'], ['admin.roster.write'], ['harness.read'],
+    expect(check(['school.*', 'fitness.sessions.*', '*', 'school.read', 'school.teacher.write'])).not.toThrow();
+    for (const patterns of [['admin.*'], ['nothing.*'], ['admin.roster.write'], ['harness.read'],
       ['explorer.assume'], ['installation.config.read'], ['school.*', 'school.*'], ['*.read']]) expect(check(patterns), patterns.join()).toThrow();
   });
 });
@@ -179,9 +193,17 @@ describe('what no pattern reaches', () => {
     }
   });
 
-  it('owner-only and administrator-only actions, the installation, and other people\'s own records', () => {
-    const got = held(everything);
-    for (const id of ['admin.roster.write', 'school.teacher.write', 'admin.school.read', 'installation.config.read', 'school.participant.read']) expect(got).not.toContain(id);
+  it('the owner\'s own actions, the administration of access, the installation, and other people\'s own records', () => {
+    const access = [permission('admin.enter', 'iam', { resourceType: 'app' }), permission('access.policy.read', 'iam', { authority: 'admin' }),
+      permission('access.policy.write', 'iam', { effects: ['write'], authority: 'admin' }), permission('grants.change', 'iam', { effects: ['write'] })];
+    const got = held(everything, [...fixture, ...access]);
+    for (const id of ['admin.roster.write', 'admin.school.read', 'installation.config.read', 'school.participant.read', ...access.map(row => row.id)]) expect(got, id).not.toContain(id);
+    // Nor do the real contracts' own: a role with every pattern cannot enter Admin or change the policy.
+    const real = held(everything, declared);
+    for (const id of ['admin.enter', 'access.policy.read', 'access.policy.write', 'admin.roster.write', 'admin.profile.write', 'explorer.assume', 'otp.cards.enroll']) {
+      expect(declared.some(row => row.id === id), id).toBe(true);
+      expect(real, id).not.toContain(id);
+    }
   });
 
   it('another household: a policy gives nothing to a caller of a different one', () => {

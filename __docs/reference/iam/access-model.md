@@ -107,7 +107,7 @@ Callers       { people:   [{ id, via: { kind: 'role' | 'exception' | 'group', id
                 screens:  [{ id, via: { area, kind } }],
                 services: [{ id, via: { entry, conditional? } }] }
 Pattern       { pattern, label, effects?, ordinary?, without?, from, inherited }
-Covers        { total, sensitive, apps: [{ app, serviceId, count, of }],
+Covers        { total, sensitive, administratorLevel, apps: [{ app, serviceId, count, of }],
                 withheld: { administratorOnly, ownerOnly, personal, installation, other } }
 ```
 
@@ -132,6 +132,9 @@ cover today, and `inherited` what its parents give. `covers` counts all of it:
 `apps` by the owner and service that declare the permissions, with `of` the
 number that service declares, and `withheld` the permissions that sit under
 the role's blankets by name and that a mandatory check keeps back.
+`administratorLevel` counts what the role holds that only an administrator
+could use before it. `withheld.administratorOnly` is the Admin console's own
+operations and the administration of access, which no pattern gives.
 
 ### Summary
 
@@ -141,9 +144,15 @@ the role's blankets by name and that a mandatory check keeps back.
   reasons: { people?, screens?, roles? },
   unchecked: { routes, withoutRule, undeclared, live, reasons },
   invalid, invalidContracts: [{ owner, operations, errors }],
+  apps: [{ app, grantable, prefixes: [{ pattern, serviceId, declared, grantable, administratorLevel, alsoIn? }] }],
   index: { people: [{ id, signIn }], screens: [{ id, label, paired }],
            services: [{ id, label }], roles: [{ id, builtIn }] } }
 ```
+
+`apps` lists each app with the path prefixes that make it up: giving a role
+every `pattern` listed gives it the whole app. `declared` is what the app
+declares under the prefix, `grantable` what a pattern over it hands to a role,
+and `alsoIn` names another owner that declares under the same prefix.
 
 Every count is computed. One that cannot be computed is `null`, and `reasons`
 holds a word for why, such as `member_list_unreadable`, `pairing_unavailable`,
