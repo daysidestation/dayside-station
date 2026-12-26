@@ -1,157 +1,253 @@
-import {it,expect,vi} from 'vitest';
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+/**
+ * The Agenda live tests' fixture: what it records as it creates things on a
+ * shadow tree, and what its cleanup puts back. A series is a program; guests
+ * and one caller menu are made only when a test asks. (The weekly plans this
+ * file used to cover were retired with the plan endpoints.)
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import {ListManagementService} from '../../../../__capabilities/content-catalog/server/application/services/ListManagementService.mjs';
-import {normalizeListConfig,serializeListConfig} from '../../../../__capabilities/content-catalog/server/domain/utils/listConfigCodec.mjs';
-import {createAgendaFixture,currentListId} from '../../../live/flow/agenda/fixture.mjs';
-const response=(url,body,status=200)=>({ok:()=>status<400,url:()=>url,status:()=>status,text:async()=>JSON.stringify(body),json:async()=>body,headers:()=>({etag:'"one"'})});
-it('cleans other owned records when initialization and an individual plan cleanup fail',async()=>{
- const dir=mkdtempSync(path.join(tmpdir(),'agenda-fixture-'));vi.stubEnv('BASE_URL','http://managed');vi.stubEnv('AGENDA_TEST_TOKEN','fixture-token');vi.stubEnv('AGENDA_TEST_HOUSEHOLD','home');
- let seriesId;const actions=[];const error=Error('initialization failed');
- const request={post:async(url,{data})=>{actions.push(['post',url]);if(url==='/api/v1/admin/content/agendas') {seriesId=data.series.series_id;return response(url,{},201);}if(url.endsWith('/plans/p1/archive'))return response(url,{},500);return response(url,{});},get:async url=>{actions.push(['get',url]);if(url.endsWith('/plans')) return response(url,{plans:[{document:{plan_id:'p1'}},{document:{plan_id:'p2'}}]});if(url.endsWith('/plans/p1') || url.endsWith('/plans/p2')) return response(url,{state:'draft'});if(url.includes('/people?')){const manifest=JSON.parse(readFileSync(path.join(dir,'agenda-fixture-private.json')));return response(url,{people:[{person:{kind:'guest',id:'own-guest'},display:{name:manifest.guestName},active:true},{person:{kind:'guest',id:'unrelated'},display:{name:'Other'},active:true}]});}return response(url,{status:'active'});}};
- try {
-  let caught;try {await createAgendaFixture({page:{addInitScript:async()=>{throw error;}},request,createCleanupContext:async()=>({...request,dispose:async()=>{}})},{outputPath:name=>path.join(dir,name)});} catch(e){caught=e;}
-  expect(caught).toBe(error);expect(caught.cleanupError).toBeInstanceOf(Error);expect(actions.some(([method,url])=>method==='post' && url.endsWith('/plans/p2/archive'))).toBe(true);expect(actions.some(([method,url])=>method==='post' && url.endsWith('/people/guests/own-guest/archive'))).toBe(true);expect(actions.some(([,url])=>url.includes('unrelated'))).toBe(false);expect(actions.some(([method,url])=>method==='post' && url.endsWith('/archive') && !url.includes('/plans/') && !url.includes('/people/'))).toBe(true);
-  const manifest=JSON.parse(readFileSync(path.join(dir,'agenda-fixture-private.json')));expect(manifest.seriesCreated).toBe(true);expect(manifest.planIds).toEqual(['p1','p2']);expect(manifest.cleanupFailures.some(f=>f.operation==='plan:p1')).toBe(true);expect(seriesId).toBe(manifest.seriesId);
- } finally {vi.unstubAllEnvs();rmSync(dir,{recursive:true,force:true});}
-});
+import { createAgendaFixture, currentListId, AGENDAS } from '../../../live/flow/agenda/fixture.mjs';
+import { createFixtureCleanup } from '../../../live/flow/agenda/cleanup.mjs';
+import { addDays, localDate } from '../../../../__app_modules/household/agenda/portable/occurrences.mjs';
 
-it('does not clean a successfully initialized fixture before the journey runs',async()=>{
- const dir=mkdtempSync(path.join(tmpdir(),'agenda-fixture-'));vi.stubEnv('BASE_URL','http://managed');vi.stubEnv('AGENDA_TEST_TOKEN','fixture-token');vi.stubEnv('AGENDA_TEST_HOUSEHOLD','home');
- const post=vi.fn(async url=>response(url,{},201));const get=vi.fn();
- try {const fixture=await createAgendaFixture({page:{addInitScript:async()=>{}},request:{post,get}},{outputPath:name=>path.join(dir,name)});expect(fixture.manifest.seriesCreated).toBe(true);expect(post).toHaveBeenCalledOnce();expect(get).not.toHaveBeenCalled();} finally {vi.unstubAllEnvs();rmSync(dir,{recursive:true,force:true});}
+const response = (url, body = {}, status = 200, etag = '"one"') => ({
+  ok: () => status < 400, url: () => url, status: () => status,
+  text: async () => JSON.stringify(body), json: async () => body, headers: () => ({ etag }),
 });
-it('continues archiving discovered plans when their manifest update fails',async()=>{
- const dir=mkdtempSync(path.join(tmpdir(),'agenda-fixture-'));vi.stubEnv('BASE_URL','http://managed');vi.stubEnv('AGENDA_TEST_TOKEN','fixture-token');vi.stubEnv('AGENDA_TEST_HOUSEHOLD','home');
- const actions=[];let writes=0;const original=Error('initialization failed');
- const request={post:async url=>{actions.push(url);return response(url,{},url==='/api/v1/admin/content/agendas'?201:200);},get:async url=>{if(url.endsWith('/plans'))return response(url,{plans:[{document:{plan_id:'p1'}}]});if(url.endsWith('/plans/p1'))return response(url,{state:'draft'});if(url.includes('/people?'))return response(url,{people:[]});return response(url,{status:'active'});}};
- try {let caught;try {await createAgendaFixture({page:{addInitScript:async()=>{throw original;}},request,createCleanupContext:async()=>({...request,dispose:async()=>{}})},{outputPath:name=>++writes===4?path.join(dir,'missing',name):path.join(dir,name)});}catch(error){caught=error;}
-  expect(caught).toBe(original);expect(actions.some(url=>url.endsWith('/plans/p1/archive'))).toBe(true);
- } finally {vi.unstubAllEnvs();rmSync(dir,{recursive:true,force:true});}
-});
-it('continues archiving a discovered guest when its manifest update fails',async()=>{
- const dir=mkdtempSync(path.join(tmpdir(),'agenda-fixture-'));vi.stubEnv('BASE_URL','http://managed');vi.stubEnv('AGENDA_TEST_TOKEN','fixture-token');vi.stubEnv('AGENDA_TEST_HOUSEHOLD','home');
- const actions=[];let writes=0;const original=Error('initialization failed');
- const request={post:async url=>{actions.push(url);return response(url,{},url==='/api/v1/admin/content/agendas'?201:200);},get:async url=>{if(url.endsWith('/plans'))return response(url,{plans:[]});if(url.includes('/people?')){const manifest=JSON.parse(readFileSync(path.join(dir,'agenda-fixture-private.json')));return response(url,{people:[{person:{kind:'guest',id:'own'},display:{name:manifest.guestName},active:true}]});}return response(url,{status:'active'});}};
- try {let caught;try {await createAgendaFixture({page:{addInitScript:async()=>{throw original;}},request,createCleanupContext:async()=>({...request,dispose:async()=>{}})},{outputPath:name=>++writes===5?path.join(dir,'missing',name):path.join(dir,name)});}catch(error){caught=error;}
-  expect(caught).toBe(original);expect(actions.some(url=>url.endsWith('/people/guests/own/archive'))).toBe(true);
- } finally {vi.unstubAllEnvs();rmSync(dir,{recursive:true,force:true});}
-});
-// Keep the real API normalization/serialization path; only HTTP and persistence
-// are in memory, so cleanup must compare the same complete documents as live GET.
-async function callerFixture(run,{update='success',readback='success',collision=false}={}) {
- const dir=mkdtempSync(path.join(tmpdir(),'agenda-caller-'));
- vi.stubEnv('BASE_URL','http://managed');vi.stubEnv('AGENDA_TEST_TOKEN','fixture-token');vi.stubEnv('AGENDA_TEST_HOUSEHOLD','home');
- const records=new Map(),actions=[];let menuName,updated=false,manifestAtPut;
- const service=new ListManagementService({logger:{},listStore:{
-  createList:(_type,name)=>{records.set(name,{items:[]});return true;},
-  getList:(_type,name)=>records.has(name)?normalizeListConfig(records.get(name),name):null,
-  saveList:(_type,name,_household,document)=>records.set(name,JSON.parse(JSON.stringify(serializeListConfig(document)))),
-  deleteList:(_type,name)=>records.delete(name)
- }});
- const manifest=()=>JSON.parse(readFileSync(path.join(dir,'agenda-fixture-private.json')));
- const request={
-  post:async(url,{data})=>{
-   actions.push(['post',url]);
-   if(url==='/api/v1/admin/content/lists/menus') {
-    menuName=data.name;return response(url,service.createList('menus',menuName,'home'),201);
-   }
-   return response(url,{},url==='/api/v1/admin/content/agendas'?201:200);
-  },
-  get:async url=>{
-   actions.push(['get',url]);
-   if(url.includes('/lists/menus/')) {
-    if(collision && !menuName)return response(url,{});
-    if(!records.has(menuName))return response(url,{},404);
-    if(updated && readback==='failure')throw Error('readback unavailable');
-    return response(url,JSON.parse(JSON.stringify(service.getList('menus',menuName,'home'))));
-   }
-   if(url.endsWith('/plans'))return response(url,{plans:[]});
-   if(url.includes('/people?'))return response(url,{people:[]});
-   return response(url,{status:'archived'});
-  },
-  put:async(url,{data})=>{
-   const saved=manifest();manifestAtPut=saved;expect(saved.callerMenu.created).toBe(true);expect(saved.callerMenu.name).toBe(menuName);
-   actions.push(['put',url]);
-   if(update==='rejected')return response(url,{},500);
-   const result=service.replaceContents('menus',menuName,'home',data.items);updated=true;
-   if(update==='ambiguous')throw Error('response lost');
-   if(update==='malformed')return response(url,{});
-   return response(url,result);
-  },
-  delete:async url=>{actions.push(['delete',url]);return response(url,service.deleteList('menus',menuName,'home'));}
- };
- try {
-  const fixture=await createAgendaFixture({page:{addInitScript:async()=>{}},request,createCleanupContext:async()=>({...request,dispose:async()=>{}})},{outputPath:name=>path.join(dir,name)});
-  await run({fixture,actions,manifest,records,service,get menuName(){return menuName;},get manifestAtPut(){return manifestAtPut;},allowReadback:()=>{readback='success';}});
- } finally {vi.unstubAllEnvs();rmSync(dir,{recursive:true,force:true});}
+const MENUS = '/api/v1/admin/content/lists/menus';
+const PEOPLE = '/api/v1/admin/people?includeArchived=true';
+const headers = { Authorization: 'Bearer fixture-token' };
+
+/** A server that answers from `routes` ("METHOD url" → response or function) and records every call. */
+function server(routes = {}) {
+  const calls = [];
+  const answer = method => async (url, options = {}) => {
+    calls.push({ method, url, options });
+    const route = routes[`${method} ${url}`];
+    if (route === undefined) return response(url, {}, method === 'GET' ? 404 : 200);
+    return typeof route === 'function' ? route(url, options) : route;
+  };
+  return { calls, get: answer('GET'), post: answer('POST'), put: answer('PUT'), delete: answer('DELETE'), dispose: vi.fn(async () => {}) };
 }
+const sent = (api, method) => api.calls.filter(call => call.method === method).map(call => call.url);
 
-it('records complete caller-menu states before editing and deletes the unchanged owned menu',async()=>{
- await callerFixture(async context=>{
-  const {fixture,manifest,actions,records}=context;
-  await fixture.createCallerMenu(currentListId(fixture));
-  const saved=manifest().callerMenu;
-  expect(saved.preUpdateState).toEqual({type:'menus',name:context.menuName,title:context.menuName,metadata:{},sections:[{items:[],index:0}],household:'home'});
-  expect(context.manifestAtPut.callerMenu.preUpdateState).toEqual(saved.preUpdateState);
-  expect(context.manifestAtPut.callerMenu.updateAttempted).toBe(true);
-  expect(saved.postUpdateState.sections[0].items).toEqual([{title:'Open week',list:{contentId:currentListId(fixture)},label:'Open week',input:currentListId(fixture),action:'List',sectionIndex:0,itemIndex:0}]);
-  await fixture.cleanup();
-  const menuPath=`/api/v1/admin/content/lists/menus/${context.menuName}`;
-  expect(actions.filter(([method])=>method==='delete')).toEqual([['delete',menuPath]]);
-  expect(actions.slice(actions.findIndex(([method])=>method==='delete')+1)).toContainEqual(['get',menuPath]);
-  expect(records.size).toBe(0);expect(manifest().callerMenu.cleanupVerified).toBe(true);
- });
+describe('cleanup of what one fixture made', () => {
+  const seriesPath = '/api/v1/admin/content/agendas/live-1';
+  const menuPath = `${MENUS}/agenda-caller-1`;
+  const setup = (manifest, routes) => {
+    const api = server(routes);
+    const saveManifest = vi.fn(async () => {});
+    const cleanup = createFixtureCleanup({ manifest, headers, seriesPath, saveManifest, createContext: async () => api });
+    return { api, saveManifest, cleanup };
+  };
+  const full = () => ({
+    seriesId: 'live-1', seriesCreated: true, guestIds: ['guest-1'], callerMenu: { name: 'agenda-caller-1', created: true }, cleanupFailures: [],
+  });
+  const people = active => response(PEOPLE, { people: [{ person: { kind: 'guest', id: 'guest-1' }, active }] }, 200, '"people-7"');
+
+  it('deletes the caller menu, archives the guest and the series, then saves and lets go of its connection', async () => {
+    let menuGone = false;
+    const manifest = full();
+    const { api, saveManifest, cleanup } = setup(manifest, {
+      [`GET ${menuPath}`]: url => response(url, {}, menuGone ? 404 : 200),
+      [`DELETE ${menuPath}`]: url => { menuGone = true; return response(url); },
+      [`GET ${PEOPLE}`]: people(true),
+      [`GET ${seriesPath}`]: response(seriesPath, { status: 'active' }, 200, '"series-3"'),
+    });
+    await cleanup();
+    expect(sent(api, 'DELETE')).toEqual([menuPath]);
+    expect(manifest.callerMenu.cleanupVerified).toBe(true);
+    const archives = api.calls.filter(call => call.method === 'POST');
+    expect(archives.map(call => call.url)).toEqual(['/api/v1/admin/people/guests/guest-1/archive', `${seriesPath}/archive`]);
+    // Each archive names the version it read, so it cannot overwrite a newer one.
+    expect(archives.map(call => call.options.headers['If-Match'])).toEqual(['"people-7"', '"series-3"']);
+    expect(manifest.cleanupFailures).toEqual([]);
+    expect(saveManifest).toHaveBeenCalledTimes(1);
+    expect(api.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves alone what is already gone: a deleted menu, an archived guest, an archived series', async () => {
+    const manifest = full();
+    const { api, cleanup } = setup(manifest, {
+      [`GET ${PEOPLE}`]: people(false),
+      [`GET ${seriesPath}`]: response(seriesPath, { status: 'archived' }),
+    });
+    await cleanup();
+    expect(sent(api, 'DELETE')).toEqual([]);
+    expect(sent(api, 'POST')).toEqual([]);
+    expect(manifest.callerMenu.cleanupVerified).toBe(true);
+  });
+
+  it('touches nothing when the fixture made nothing', async () => {
+    const manifest = { seriesId: 'live-1', seriesCreated: false, guestIds: [], callerMenu: null, cleanupFailures: [] };
+    const { api, saveManifest, cleanup } = setup(manifest);
+    await cleanup();
+    expect(api.calls).toEqual([]);
+    expect(saveManifest).toHaveBeenCalledTimes(1);
+    expect(api.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not delete a menu the fixture only meant to make', async () => {
+    const manifest = { ...full(), callerMenu: { name: 'agenda-caller-1', created: false }, guestIds: [], seriesCreated: false };
+    const { api, cleanup } = setup(manifest, { [`GET ${menuPath}`]: response(menuPath) });
+    await cleanup();
+    expect(api.calls).toEqual([]);
+  });
+
+  it('goes on after a step fails, names the failure in the manifest, and still saves and lets go', async () => {
+    const manifest = full();
+    const { api, saveManifest, cleanup } = setup(manifest, {
+      [`GET ${menuPath}`]: response(menuPath),
+      [`DELETE ${menuPath}`]: response(menuPath, { error: 'locked' }, 423),
+      [`GET ${PEOPLE}`]: people(true),
+      [`GET ${seriesPath}`]: response(seriesPath, { status: 'active' }),
+    });
+    const failure = await cleanup().catch(error => error);
+    expect(failure).toBeInstanceOf(AggregateError);
+    expect(failure.errors).toHaveLength(1);
+    expect(manifest.cleanupFailures).toEqual([{ operation: 'caller-menu', message: expect.stringContaining('423') }]);
+    // The guest and the series were still archived.
+    expect(sent(api, 'POST')).toEqual(['/api/v1/admin/people/guests/guest-1/archive', `${seriesPath}/archive`]);
+    expect(saveManifest).toHaveBeenCalledTimes(1);
+    expect(api.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets go of its connection even when the manifest cannot be saved', async () => {
+    const manifest = { seriesId: 'live-1', seriesCreated: false, guestIds: [], callerMenu: null, cleanupFailures: [] };
+    const api = server();
+    const cleanup = createFixtureCleanup({
+      manifest, headers, seriesPath, saveManifest: async () => { throw Error('disk full'); }, createContext: async () => api,
+    });
+    await expect(cleanup()).rejects.toThrow('disk full');
+    expect(api.dispose).toHaveBeenCalledTimes(1);
+  });
 });
-it('refuses an existing caller menu without creating, editing or deleting it',async()=>{
- await callerFixture(async({fixture,actions})=>{
-  await expect(fixture.createCallerMenu(currentListId(fixture))).rejects.toThrow();
-  expect(actions.filter(([method])=>method!=='get')).toEqual([['post','/api/v1/admin/content/agendas']]);
-  expect(fixture.manifest.callerMenu).toBeNull();
- },{collision:true});
-});
-it.each([
- ['target',document=>{document.sections[0].items[0].list.contentId='agenda:other/current';}],
- ['item title',document=>{document.sections[0].items[0].title='Changed';}],
- ['item flags',document=>{document.sections[0].items[0].shuffle=true;}],
- ['section metadata',document=>{document.sections[0].title='Changed section';}],
- ['list metadata',document=>{document.metadata.active=false;}],
- ['list title',document=>{document.title='Changed menu';}],
- ['removed item',document=>{document.sections[0].items=[];}],
- ['added empty section',document=>{document.sections.push({items:[]});}]
-])('refuses caller-menu deletion after changed %s',async(_label,change)=>{
- await callerFixture(async context=>{
-  const {fixture,service,actions}=context;
-  await fixture.createCallerMenu(currentListId(fixture));
-  const document=normalizeListConfig(context.records.get(context.menuName),context.menuName);
-  change(document);
-  context.records.set(context.menuName,JSON.parse(JSON.stringify(serializeListConfig(document))));
-  await expect(fixture.cleanup()).rejects.toThrow('Fixture cleanup failed');
-  expect(actions.filter(([method])=>method==='delete')).toEqual([]);
-  expect(fixture.manifest.cleanupFailures.some(item=>item.operation==='caller-menu')).toBe(true);
-  expect(service.getList('menus',context.menuName,'home')).toBeTruthy();
- });
-});
-it('cleans the proven initial caller menu after a rejected update leaves it unchanged',async()=>{
- await callerFixture(async({fixture,actions,records,manifest})=>{
-  await expect(fixture.createCallerMenu(currentListId(fixture))).rejects.toThrow();
-  expect(manifest().callerMenu.preUpdateState.sections[0].items).toEqual([]);
-  await fixture.cleanup();expect(actions.filter(([method])=>method==='delete')).toHaveLength(1);expect(records.size).toBe(0);
- },{update:'rejected'});
-});
-it.each(['ambiguous','malformed'])('refuses altered caller-menu cleanup after an %s update response',async update=>{
- await callerFixture(async({fixture,actions,records})=>{
-  await expect(fixture.createCallerMenu(currentListId(fixture))).rejects.toThrow();
-  await expect(fixture.cleanup()).rejects.toThrow('Fixture cleanup failed');
-  expect(actions.filter(([method])=>method==='delete')).toEqual([]);expect(records.size).toBe(1);
- },{update});
-});
-it('refuses cleanup when successful update readback failed, even if the item is later removed',async()=>{
- await callerFixture(async context=>{
-  await expect(context.fixture.createCallerMenu(currentListId(context.fixture))).rejects.toThrow('readback unavailable');
-  context.allowReadback();context.records.set(context.menuName,{items:[]});
-  await expect(context.fixture.cleanup()).rejects.toThrow('Fixture cleanup failed');
-  expect(context.actions.filter(([method])=>method==='delete')).toEqual([]);
- },{readback:'failure'});
+
+describe('what the fixture records as it creates', () => {
+  let dir;
+  const shadow = async () => ({ ok: true, status: 200, json: async () => ({ dataRoot: 'shadow' }) });
+  const manifestOnDisk = () => JSON.parse(readFileSync(path.join(dir, 'agenda-fixture-private.json'), 'utf8'));
+  const make = async (routes) => {
+    const request = server(routes);
+    const page = { addInitScript: vi.fn(async () => {}) };
+    const fixture = await createAgendaFixture(
+      { page, request, fetch: shadow, createCleanupContext: async () => request },
+      { outputPath: name => path.join(dir, name) },
+    );
+    return { fixture, request, page };
+  };
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'agenda-fixture-'));
+    vi.stubEnv('BASE_URL', 'http://managed');
+    vi.stubEnv('AGENDA_TEST_TOKEN', 'fixture-token');
+    vi.stubEnv('AGENDA_TEST_HOUSEHOLD', 'home');
+    vi.stubEnv('AGENDA_TEST_TIMEZONE', 'UTC');
+  });
+  afterEach(() => { vi.unstubAllEnvs(); rmSync(dir, { recursive: true, force: true }); });
+
+  it('starts with nothing made, signed in, and an empty manifest on disk', async () => {
+    const { fixture, request, page } = await make();
+    expect(request.calls).toEqual([]);
+    expect(page.addInitScript).toHaveBeenCalledTimes(1);
+    expect(manifestOnDisk()).toMatchObject({
+      seriesId: fixture.id, seriesCreateAttempted: false, seriesCreated: false, guestIds: [], callerMenu: null, cleanupFailures: [],
+    });
+  });
+
+  it('needs a household to work in', async () => {
+    vi.stubEnv('AGENDA_TEST_HOUSEHOLD', '');
+    await expect(make()).rejects.toThrow('AGENDA_TEST_HOUSEHOLD');
+  });
+
+  it('marks the series as made only when the server created it, and as attempted either way', async () => {
+    const meeting = addDays(localDate({ now: new Date(), timezone: 'UTC' }), 3);
+    const made = await make({
+      [`POST ${AGENDAS}`]: response(AGENDAS, {}, 201),
+    });
+    const tablePath = `${made.fixture.seriesPath}/table`;
+    made.request.get = async url => (url === tablePath ? response(url, { current: { date: meeting }, columns: [{ date: meeting }] }) : response(url, {}, 404));
+    const series = await made.fixture.createSeries();
+    expect(series.current).toBe(meeting);
+    expect(manifestOnDisk()).toMatchObject({ seriesCreateAttempted: true, seriesCreated: true });
+
+    const refused = await make({ [`POST ${AGENDAS}`]: response(AGENDAS, { error: 'taken' }, 409) });
+    await expect(refused.fixture.createSeries()).rejects.toThrow('409');
+    expect(manifestOnDisk()).toMatchObject({ seriesId: refused.fixture.id, seriesCreateAttempted: true, seriesCreated: false });
+  });
+
+  it('writes a guest into the manifest before asking the server to make them', async () => {
+    const { fixture } = await make({
+      [`GET ${PEOPLE}`]: response(PEOPLE, { people: [] }, 200, '"people-1"'),
+      ['POST /api/v1/admin/people/guests']: response('/api/v1/admin/people/guests', { error: 'no' }, 500),
+    });
+    await expect(fixture.createGuest('Visitor')).rejects.toThrow('500');
+    // The create failed, but cleanup still knows to look for this guest.
+    expect(manifestOnDisk().guestIds).toEqual(fixture.manifest.guestIds);
+    expect(fixture.manifest.guestIds).toHaveLength(1);
+  });
+
+  it('makes a guest against the directory version it read', async () => {
+    const { fixture, request } = await make({
+      [`GET ${PEOPLE}`]: response(PEOPLE, { people: [] }, 200, '"people-1"'),
+      ['POST /api/v1/admin/people/guests']: (url, { data }) => response(url, { person: { kind: 'guest', id: data.id } }, 201),
+    });
+    const person = await fixture.createGuest('Visitor');
+    expect(person).toEqual({ kind: 'guest', id: fixture.manifest.guestIds[0] });
+    const create = request.calls.find(call => call.method === 'POST');
+    expect(create.options.headers['If-Match']).toBe('"people-1"');
+    expect(create.options.data).toMatchObject({ name: 'Visitor', avatar: null });
+  });
+
+  it('refuses a caller menu for any list but its own series, before asking the server', async () => {
+    const { fixture, request } = await make();
+    await expect(fixture.createCallerMenu('agenda:someone-else/current')).rejects.toThrow('its own current series');
+    expect(request.calls).toEqual([]);
+    expect(fixture.manifest.callerMenu).toBeNull();
+  });
+
+  it('refuses a menu name that already exists, without creating, editing or deleting it', async () => {
+    const { fixture, request } = await make();
+    request.get = async url => { request.calls.push({ method: 'GET', url }); return response(url, { items: [] }); };
+    await expect(fixture.createCallerMenu(currentListId(fixture))).rejects.toThrow('already exists');
+    expect(sent(request, 'POST').concat(sent(request, 'PUT'), sent(request, 'DELETE'))).toEqual([]);
+    // Not the fixture's menu, so cleanup must never look for it.
+    expect(fixture.manifest.callerMenu).toBeNull();
+  });
+
+  it('owns the menu from the moment the server creates it, so a failed edit is still cleaned up', async () => {
+    let exists = false;
+    const { fixture, request } = await make({
+      [`POST ${MENUS}`]: url => { exists = true; return response(url, {}, 201); },
+    });
+    const menuPath = () => `${MENUS}/${fixture.manifest.callerMenu.name}`;
+    request.get = async url => { request.calls.push({ method: 'GET', url }); return response(url, {}, exists ? 200 : 404); };
+    request.put = async url => { request.calls.push({ method: 'PUT', url }); return response(url, { error: 'bad item' }, 422); };
+    request.delete = async url => { request.calls.push({ method: 'DELETE', url }); exists = false; return response(url); };
+
+    await expect(fixture.createCallerMenu(currentListId(fixture))).rejects.toThrow('422');
+    expect(manifestOnDisk().callerMenu).toMatchObject({ name: fixture.manifest.callerMenu.name, created: true });
+
+    await fixture.cleanup();
+    expect(sent(request, 'DELETE')).toEqual([menuPath()]);
+    expect(manifestOnDisk().callerMenu.cleanupVerified).toBe(true);
+  });
+
+  it('does not own a menu the server refused to create', async () => {
+    const { fixture, request } = await make({ [`POST ${MENUS}`]: response(MENUS, { error: 'no' }, 403) });
+    await expect(fixture.createCallerMenu(currentListId(fixture))).rejects.toThrow('403');
+    expect(manifestOnDisk().callerMenu).toMatchObject({ created: false });
+    await fixture.cleanup();
+    expect(sent(request, 'DELETE')).toEqual([]);
+  });
+
+  it('gives a new menu one item that opens the series\' current list', async () => {
+    const { fixture, request } = await make({ [`POST ${MENUS}`]: response(MENUS, {}, 201) });
+    const name = await fixture.createCallerMenu(currentListId(fixture));
+    const edit = request.calls.find(call => call.method === 'PUT');
+    expect(edit.url).toBe(`${MENUS}/${name}`);
+    expect(edit.options.data).toEqual({ items: [{ title: 'Open week', list: { contentId: currentListId(fixture) } }] });
+  });
 });
