@@ -663,6 +663,9 @@ describe('HomeView: a section opened whole', () => {
     expect(empty).toHaveTextContent('No favourites yet.');
     expect(within(empty).getByTestId('home-tile-carry-on-plex:1')).toBeInTheDocument();
     expect(within(empty).getByTestId('home-tile-picks-plex:700')).toBeInTheDocument();
+    // Two short lists, by where each offer came from.
+    expect(within(screen.getByTestId('home-favourites-offer-carry-on')).getByTestId('home-tile-carry-on-plex:1')).toBeInTheDocument();
+    expect(within(screen.getByTestId('home-favourites-offer-picks')).getByTestId('home-tile-picks-plex:700')).toBeInTheDocument();
     expect(within(empty).queryByTestId('home-tile-carry-on-plex:1-play')).toBeNull();
     fireEvent.click(within(empty).getByRole('button', { name: 'Add Arrival to favourites' }));
     await waitFor(() => expect(apiMock.mock.calls.some(([path, , method]) => path === 'api/v1/media/household/favourites' && method === 'POST')).toBe(true));

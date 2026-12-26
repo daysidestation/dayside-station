@@ -79,9 +79,19 @@ export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, acti
  * @param {() => void} [props.onBack] - back to the start page
  * @param {React.ReactNode} [props.action] - a control at the heading's right
  * @param {React.ReactNode} [props.empty] - what the page says when it holds nothing
+ * @param {(string|null)[]|null} [props.labels] - a group name per tile (the lead's is unused): the rows are headed by
+ *   each new name ("Today", "Yesterday")
  */
-export function TileGrid({ id, title, tiles, onBack = null, action = null, empty = null }) {
+export function TileGrid({ id, title, tiles, onBack = null, action = null, empty = null, labels = null }) {
   const [lead, ...rest] = tiles;
+  const rows = [];
+  rest.forEach((tile, i) => {
+    const label = labels?.[i + 1] ?? null;
+    if (label && (i === 0 || label !== labels[i])) {
+      rows.push(<h2 key={`label-${label}`} className="home-group-label" data-testid={`home-grid-${id}-label`}>{label}</h2>);
+    }
+    rows.push(tile);
+  });
   return (
     <section className={`home-row home-row--${id} home-row--grid`} data-testid={`home-grid-${id}`} aria-label={typeof title === 'string' ? title : undefined}>
       {onBack && (
@@ -100,7 +110,7 @@ export function TileGrid({ id, title, tiles, onBack = null, action = null, empty
       {tiles.length === 0 ? empty : (
         <div className={`home-grid${rest.length ? '' : ' home-grid--single'}`}>
           <div className="home-grid-lead">{lead}</div>
-          {rest.length > 0 && <div className="home-grid-rows">{rest}</div>}
+          {rest.length > 0 && <div className="home-grid-rows">{rows}</div>}
         </div>
       )}
     </section>

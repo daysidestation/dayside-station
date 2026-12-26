@@ -910,7 +910,9 @@ beside its words like every other row, never page-wide.
 The page has **one filled button**: the lead of Carry on, which says where it
 plays ("Play here", "Play on Living Room TV", "Play on…"). Every other play is
 a plain ▶ at the end of its row, and Surprise me, See all, an occasion's Start
-or Pick, and the Find areas are words. An episode or a track says what it
+and the Find areas are words (an occasion to pick from ends in the sign for a
+list that opens). A row's name is in the text tone and its support line in the
+quiet one. An episode or a track says what it
 belongs to in a small line over its title ("Mega Man · Season 1"). An item
 with no picture shows the sign for its kind, never a letter. From the top:
 
@@ -950,8 +952,9 @@ with no picture shows the sign for its kind, never a letter. From the top:
 3. **Occasions** (job 3; `browse/OccasionTiles.jsx`), between Carry on and
    Something for now in job order (`SECTION_ORDER` in `HomeView.jsx`): a list,
    one line per occasion with no boxes. The name with its screen beside it,
-   what starting it would do under that, and **Start** or **Pick** as words at
-   the line's end. The likeliest is first and its name a size larger. A length
+   what starting it would do under that, and at the line's end **Start** as a
+   word, or, on a line that already says "Pick from 17", the sign for a list
+   that opens (its name is "Pick from <occasion>"). The likeliest is first and its name a size larger. A length
    over three hours reads in hours.
 4. **Something for now** (job 5): today's picks from the household's own
    library (`GET /picks`, technical §2.9a), at most five, chosen once for the
@@ -970,15 +973,25 @@ with no picture shows the sign for its kind, never a letter. From the top:
    picture opens it; its ⋯ **Continue <part>** plays the next part).
 6. **History** (job 6): a link to the History page, the last line under Find.
 
-**A section opened whole** (`home-section`) has a **Home** link back, the
-section's name with its count, its lead at the start and every other item as a
-larger row beside it (under it on a phone); a Carry on row also says when it was
-last on ("Today 5:31 PM"; a next episode, when the one before ended). Something
-for now keeps Surprise me. A section with nothing in it says so: Carry on and
-Something for now with one line and **Browse the library**; **Favourites** with a
-note on how a favourite is made (⋯, Add to favourites) and, under it, what the
-household has been playing and today's picks, each with **Add** in ▶'s place, so
-the page is one step from holding something.
+**A section opened whole** (`home-section`) has a **Home** link back and the
+section's name with its count. When its lead is a still, the lead runs across
+the top (picture beside its words, the filled button under them) and every
+other item is a larger row under it; when it is a cover or a poster, the lead
+stands at the start and the rows sit beside it. On a phone the rows always
+follow the lead. **Carry on** heads its rows by the day each was last on
+(**Today**, **Yesterday**, **This week**, **Earlier**; newest day first, the
+server's order within a day), and each row says when: the time alone under
+Today and Yesterday ("5:31 PM"), else the day or date with it; a next episode
+says when the one before ended. The lead keeps the whole line ("Last one Today
+5:00 PM"). Opened picks are as wide as one column and as tall as their own
+shape. Something for now keeps Surprise me. A section with nothing in it says
+so: Carry on and Something for now with one line and **Browse the library**;
+**Favourites** with a note on how a favourite is made (⋯, Add to favourites)
+whose **Browse the library** is the page's filled button, and under it two
+short lists, **You have been playing** and **Today's picks** (side by side on a
+wide screen, the first the wider), each row with **Add** in ▶'s place, so the
+page is one step from holding something. On a phone those rows leave out when
+they were last on.
 
 With nothing playing, nothing to carry on and no picks, the page leads with
 Find. New and "Usually at this time" are gone (no job asks either question),

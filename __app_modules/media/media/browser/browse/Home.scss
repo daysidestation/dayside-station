@@ -154,21 +154,49 @@
 // A section opened whole (See all): the lead at the start, the rest as rows
 // beside it; one column on a phone.
 .home-view--section { max-width: 1280px; }
-.home-row--grid { width: fit-content; max-width: 100%; }
+.home-row--grid { width: 100%; max-width: 1040px; }
+.home-row--favourites.home-row--grid { max-width: 1120px; }
+// Beside a cover or a poster the page is as wide as its two columns.
+.home-row--grid:has(.home-grid-lead > .home-tile--square) { max-width: 888px; }
+.home-row--grid:has(.home-grid-lead > .home-tile--poster) { max-width: 808px; }
 
-// In an opened section a row has the room for when it was last on, as a
-// column of its own before ▶.
+// In an opened section a row says when it was last on: a last short line on a
+// phone, a column of its own before ▶ with more room.
+.home-grid-rows .home-tile-when { font-variant-numeric: tabular-nums; }
 @media (min-width: 900px) {
-  .home-grid-rows .home-tile .home-tile-body:has(> .home-tile-when) {
+  .home-grid .home-grid-rows .home-tile .home-tile-body:has(> .home-tile-when) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 176px;
+    grid-template-columns: minmax(0, 1fr) 88px;
     column-gap: var(--mantine-spacing-md);
     align-items: center;
     > * { grid-column: 1; }
-    > .home-tile-when { grid-column: 2; grid-row: 1 / span 4; }
+    > .home-tile-when { grid-column: 2; grid-row: 1 / span 4; text-align: right; white-space: nowrap; }
   }
 }
 
+// The empty Favourites page's offers are short rows: a smaller picture leaves
+// the name its room beside Add on a phone.
+@media (max-width: 599px) {
+  .home-empty-offer .home-tile { --home-art-h: 44px; }
+  // When it was last on is left to Carry on: the name keeps the room.
+  .home-empty-offer .home-tile-when { display: none; }
+  .home-empty-offer--picks .home-grid-rows > .home-tile--as-row { --home-art-col: 56px; }
+}
+
+// A group's name over its rows (a day in Carry on, where an offer came from).
+.home-group-label {
+  margin: 0;
+  padding: 14px 0 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--media-muted);
+  &:first-child { padding-top: 0; }
+}
+
+// A still leads across the top with its picture beside its words (the page's
+// one filled button under them) and every other item is a row under it. A
+// cover or a poster, which is taller, stands at the start with the rows beside it.
 .home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -176,28 +204,52 @@
   align-items: start;
 
   @media (min-width: 900px) {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    column-gap: 40px;
+    grid-template-columns: minmax(0, 1040px);
+    row-gap: 28px;
   }
 }
 
 .home-grid--single { grid-template-columns: minmax(0, 560px); }
 
-// A cover or a poster as the lead is as wide as its picture; the rows take the
-// rest. With a page to itself a section's rows are a size larger.
+// With a page to itself a section's lead and rows are a size larger. The
+// lead's picture is as wide as its shape asks: a still, a cover, a poster.
 @media (min-width: 900px) {
-  .home-grid:has(> .home-grid-lead > .home-tile--square) { grid-template-columns: 400px minmax(0, 720px); }
-  .home-grid:has(> .home-grid-lead > .home-tile--poster) { grid-template-columns: 280px minmax(0, 720px); }
-  .home-grid-lead .home-tile--as-lead.home-tile--square { max-width: 400px; }
-  .home-grid-lead .home-tile--as-lead.home-tile--poster { max-width: 280px; }
-  .home-grid-lead .home-tile .home-tile-title { font-size: 1.375rem; }
-  .home-grid .home-grid-rows > .home-tile { --home-art-h: 104px; column-gap: 20px; padding: 14px 0; }
-  .home-row--picks .home-grid .home-grid-rows > .home-tile { --home-art-h: 120px; }
-  .home-grid .home-grid-rows > .home-tile:first-child { padding-top: 0; }
-  .home-grid .home-grid-rows .home-tile-title { font-size: 1.0625rem; }
-  .home-grid .home-grid-rows .home-tile-line,
-  .home-grid .home-grid-rows .home-tile-context,
-  .home-grid .home-grid-rows .home-tile-when { font-size: 0.875rem; }
+  .home-grid-lead .home-tile--as-lead {
+    grid-template-columns: 340px minmax(0, 1fr);
+    column-gap: 28px;
+    max-width: none;
+    .home-tile-head { flex-wrap: wrap; row-gap: 14px; }
+    .home-tile-head .home-tile-body { flex: 1 0 100%; margin-right: 0; gap: 4px; }
+    .home-tile-title { font-size: 1.75rem; line-height: 1.2; }
+    .home-tile-line, .home-tile-context, .home-tile-when { font-size: 0.875rem; }
+    &.home-tile--square, &.home-tile--poster {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 12px;
+      max-width: none;
+      .home-tile-title { font-size: 1.375rem; }
+    }
+  }
+  .home-grid:has(> .home-grid-lead > .home-tile--square) { grid-template-columns: 320px minmax(0, 520px); column-gap: 48px; }
+  .home-grid:has(> .home-grid-lead > .home-tile--poster) { grid-template-columns: 240px minmax(0, 520px); column-gap: 48px; }
+  .home-grid-rows > .home-tile { --home-art-h: 104px; column-gap: 20px; padding: 14px 0; }
+  .home-grid-rows > .home-tile:first-child, .home-grid-rows > .home-group-label + .home-tile { padding-top: 0; }
+  // The empty Favourites page: today's picks are the smaller offer.
+  .home-empty-offer--picks .home-grid-rows > .home-tile { --home-art-col: 56px; padding: 10px 0; }
+  .home-empty-offer--picks .home-grid-rows > .home-group-label + .home-tile { padding-top: 0; }
+  .home-empty-offer--picks .home-grid-rows .home-tile-title { font-size: 0.9375rem; }
+  .home-grid-rows .home-tile-title { font-size: 1.0625rem; }
+  .home-grid-rows .home-tile-line,
+  .home-grid-rows .home-tile-context,
+  .home-grid-rows .home-tile-when { font-size: 0.875rem; }
+}
+
+// The opened picks are covers and posters: each as wide as the column and as
+// tall as its own shape, so the pictures and the titles keep two shared edges.
+.home-row--picks .home-grid-rows > .home-tile--as-row,
+.home-empty-offer--picks .home-grid-rows > .home-tile--as-row {
+  --home-art-col: 64px;
+  .home-tile-art { width: 100%; height: auto; }
+  @media (min-width: 900px) { --home-art-col: 80px; }
 }
 
 .home-grid-lead { min-width: 0; }
@@ -207,7 +259,7 @@
   flex-direction: column;
   min-width: 0;
   > .home-tile { padding: 10px 0; border-top: 1px solid var(--media-line); }
-  > .home-tile:first-child { border-top: 0; padding-top: 0; }
+  > .home-tile:first-child, > .home-group-label + .home-tile { border-top: 0; padding-top: 0; }
 }
 
 // A section page with nothing in it.
@@ -218,6 +270,18 @@
   max-width: 720px;
   min-width: 0;
   align-items: start;
+
+  // With the room the two offers sit side by side under the note: what has
+  // been playing is the wider one.
+  @media (min-width: 1100px) {
+    &[data-offers="2"] {
+      max-width: 1120px;
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      column-gap: 64px;
+      row-gap: 28px;
+      > .home-empty-note { grid-column: 1 / -1; max-width: 720px; }
+    }
+  }
 }
 
 .home-empty-note {
@@ -230,9 +294,7 @@
 .home-empty-offer {
   display: flex;
   flex-direction: column;
-  gap: var(--mantine-spacing-sm);
   min-width: 0;
-  .home-row-title--sub { font-size: 0.875rem; font-weight: 400; color: var(--media-muted); margin: 0; }
 }
 .home-empty-state { max-width: 420px; align-items: flex-start; }
 
@@ -551,6 +613,7 @@
     font-weight: 500;
     line-height: 1.3;
     color: var(--media-text);
+    text-wrap: balance;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -581,6 +644,9 @@
     overflow-wrap: anywhere;
   }
 }
+
+// A row's support line is a detail: the quiet tone, so its name stands out.
+.home-tile--as-row .home-tile-line:not(.home-tile-line--on) { color: var(--home-quiet); }
 
 // Today's picks are covers and posters: a taller picture in a column as wide
 // as a cover, so the titles still share one edge.
@@ -668,7 +734,7 @@
   .occasion-tile-name { margin: 0; font-size: 0.9375rem; font-weight: 600; line-height: 1.3; color: var(--media-text); }
   .occasion-tile-screen { font-size: 0.8125rem; color: var(--home-quiet); }
   .occasion-tile-fact { display: inline-block; max-width: 100%; white-space: pre-wrap; }
-  .occasion-tile-line { font-size: 0.8125rem; line-height: 1.35; color: var(--media-muted); overflow-wrap: anywhere; }
+  .occasion-tile-line { font-size: 0.8125rem; line-height: 1.35; color: var(--home-quiet); overflow-wrap: anywhere; }
 }
 
 .occasion-tile--large .occasion-tile-name { font-size: 1.0625rem; }
@@ -685,4 +751,5 @@
   &:hover, &:focus-visible { text-decoration: underline; }
 }
 .occasion-tile-action--start { color: var(--media-accent); font-weight: 600; }
-.occasion-tile-action--pick { color: var(--media-muted); font-weight: 400; svg { color: var(--home-dim); } &:hover { color: var(--media-text); } }
+// A Pick line's end is the sign for a list that opens, in a 44px target.
+.occasion-tile-action--pick { min-width: 44px; color: var(--home-dim); &:hover, &:focus-visible { color: var(--media-text); } }
