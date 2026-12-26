@@ -156,6 +156,30 @@ describe('a clip queue through the Player', () => {
     expect(ref.current.getNowPlaying().queuePosition).toBe(1);
   });
 
+  // Living-room TV, 2026-12-25: a story skipped back to and replayed ran on
+  // past its window into the rest of the programme.
+  it('ends a clip at its window again after the viewer skips back to it', async () => {
+    const items = [plexClip(1, 4000, 4300), plexClip(2, 100, 300), plexClip(3, 900, 950)];
+    const { ref, node, completed } = await mountQueue(items);
+    prime(node, 4000);
+    tick(node, 4300);
+    expect(completed).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+    expect(ref.current.getNowPlaying().item.contentId).toBe('plex:1001#2');
+
+    await act(async () => { ref.current.advance(-1); });
+    for (let i = 0; i < 5; i += 1) await act(async () => { vi.advanceTimersByTime(50); });
+    expect(ref.current.getNowPlaying().item.contentId).toBe('plex:1001#1');
+    const replay = ref.current.getMediaElement();
+    prime(replay, 4000);
+    tick(replay, 4150);
+    expect(completed).toHaveBeenCalledTimes(1);
+    tick(replay, 4300);
+    expect(completed).toHaveBeenCalledTimes(2);
+    await act(async () => {});
+    expect(ref.current.getNowPlaying().item.contentId).toBe('plex:1001#2');
+  });
+
   it('plays the first clip\'s window when the query arrives as a session item', async () => {
     const items = [plexClip(1, 4000, 4300), plexClip(2, 100, 300)];
     const { ref, node, completed } = await mountQueue(items, { via: 'play' });

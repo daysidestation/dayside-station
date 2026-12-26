@@ -665,6 +665,12 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   // from an automatic recovery attempt.
   const pendingRemountRef = useRef(null);
   const completedMediaKeyRef = useRef(null);
+  // The duplicate guard collapses the terminal signals of ONE visit. Moving to
+  // another queue entry ends that visit, so coming back to the entry (a skip
+  // back restores the same guid, position and remaining count, hence the same
+  // key) is a new visit whose end must count: without this a replayed clip ran
+  // past its window into the rest of the recording (living-room TV, 2026-12-25).
+  useEffect(() => { completedMediaKeyRef.current = null; }, [currentMediaGuid]);
   const completionEvidenceRef = useRef(null);
   const repeatRestartGateRef = useRef(null);
   const ownedNativeNodeRef = useRef(null);
