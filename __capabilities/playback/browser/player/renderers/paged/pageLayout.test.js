@@ -1,0 +1,38 @@
+import { columnsFor, groupPages, groupOf } from './pageLayout.js';
+
+const pages = (n, wide = []) => Array.from({ length: n }, (_, i) =>
+  ({ index: i + 1, width: wide.includes(i + 1) ? 4269 : 3200, height: wide.includes(i + 1) ? 3200 : 4810 }));
+
+describe('pageLayout', () => {
+  test('a wide screen takes two pages, a tall one takes one', () => {
+    expect(columnsFor({ width: 1920, height: 1080 })).toBe(2);
+    expect(columnsFor({ width: 1080, height: 1920 })).toBe(1);
+    expect(columnsFor({ width: 390, height: 844 })).toBe(1);
+    expect(columnsFor({ width: 0, height: 0 })).toBe(1);
+  });
+
+  test('one column: every page stands alone', () => {
+    expect(groupPages(pages(3), 1)).toEqual([[1], [2], [3]]);
+  });
+
+  test('two columns: the cover stands alone, then pairs', () => {
+    expect(groupPages(pages(6), 2)).toEqual([[1], [2, 3], [4, 5], [6]]);
+  });
+
+  test('a page that is already a spread stands alone and pairing starts again after it', () => {
+    expect(groupPages(pages(6, [4]), 2)).toEqual([[1], [2, 3], [4], [5, 6]]);
+  });
+
+  test('a range that does not start at the cover pairs from its first page', () => {
+    expect(groupPages(pages(8).slice(4), 2)).toEqual([[5, 6], [7, 8]]);
+  });
+
+  test('pages with no known size are treated as upright', () => {
+    expect(groupPages([{ index: 2 }, { index: 3 }], 2)).toEqual([[2, 3]]);
+  });
+
+  test('groupOf finds the group that holds a page', () => {
+    expect(groupOf([[1], [2, 3]], 3)).toBe(1);
+    expect(groupOf([[1], [2, 3]], 9)).toBe(-1);
+  });
+});
