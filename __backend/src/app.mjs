@@ -287,7 +287,7 @@ import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.m
 import { createScopedSocketAccess } from '#composition/access/scopedSocketAccess.mjs';
 import { createLiveSwitch } from '#composition/access/liveSwitch.mjs';
 import { createAccessModeRuntime } from '#composition/access/accessModeRuntime.mjs';
-import { accessModelAuthority, adminRouteAuthorities, createAccessModelSources } from '#composition/access/accessModelSources.mjs';
+import { accessModelAuthority, adminRouteAuthorities, createAccessActivity, createAccessModelSources } from '#composition/access/accessModelSources.mjs';
 import { createUnscopedPolicyAdministration } from '#composition/access/unscopedPolicyAdministration.mjs';
 import { createHouseholdMembershipRoutes } from '#composition/access/householdMembership.mjs';
 import { createPolicySeeder } from '#composition/access/seedPolicy.mjs';
@@ -979,6 +979,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     observe: accessObservation?.recordStation,
   });
 
+  const activity = createAccessActivity({ householdId: configService.getDefaultHouseholdId(), clock: installationClock.epoch });
   if (scopedAuthRuntime) {
     const { catalog, accessService, delegation, routes } = scopedAuthRuntime;
     for (const id of ['media.play', 'media.queue', 'media.history', 'media.progress']) {
@@ -1024,7 +1025,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       };
       next();
     }));
-    app.use('/api/v1', serviceAccess({ backgroundService: backgroundServicePolicy,
+    app.use('/api/v1', serviceAccess({ backgroundService: backgroundServicePolicy, activity,
       registry: workloads, scopedAuth: scopedAuthRuntime, installationHousehold: configService.getDefaultHouseholdId(),
       facts: serviceFacts({ configService }), appRoutes: authConfig?.app_routes,
     }));
@@ -6050,6 +6051,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: rootLogger.child({ module: 'access-mode' }),
   });
   const accessModelSources = createAccessModelSources({
+    activity,
     configService, dataService, clock: installationClock.epoch, appRoutes: authConfig?.app_routes,
     readMode: accessModeRuntime.read, liveEnforced,
     stations: (pairAhead ?? workloads) && { registry: pairAhead?.registry ?? workloads },
@@ -6078,7 +6080,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }));
   }
   if (scopedAuthRuntime) {
-    const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, browserCutover });
+    const administration = createPolicyAdministration({ runtime: scopedAuthRuntime, dataService, configService, browserCutover });
     const includeCatalog = selectedContracts?.owners.includes('__capabilities/iam') === true;
     mountAdministration(v1Routers.admin, administration, { path: '/access', includeCatalog });
     if (includeCatalog) mountInspectableRouter(v1Routers.admin, '/api-explorer', createApiExplorerRouter(administration.explorer));
@@ -6518,6 +6520,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
 
   registerWarningMode?.({
+    activity,
     configService, dataService, eventBus, clock: installationClock.epoch, appRoutes: authConfig?.app_routes,
     releasePinned: rollout.required,
     liveEnforced,

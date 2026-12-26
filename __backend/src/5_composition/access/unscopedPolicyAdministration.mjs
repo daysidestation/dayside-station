@@ -82,8 +82,14 @@ export function createUnscopedPolicyAdministration({ configService, dataService,
       telemetry: new AccessTelemetry({ logger: null, catalog: runtime.catalog }),
       installationAuthority: runtime.accessService.installationAuthority,
     });
-    const api = createPolicyAdministration({ dataService, browserCutover: judgedSurfaces, runtime: {
+    const api = createPolicyAdministration({ dataService, configService, browserCutover: judgedSurfaces, runtime: {
       ...runtime, policies, accessService, catalog: declaredCatalog(runtime.catalog, manifests),
+      profileForHousehold(id, personId) {
+        if (runtime.memberships.read(id) || runtime.registry.enrolled()) return runtime.profileForHousehold(id, personId);
+        // Before import only the legacy directory belonging to this proposed member can supply a name.
+        const member = runtime.directory.member(id, personId);
+        return member?.storageKey === personId ? runtime.accounts.readLegacyIdentity(personId).profile : null;
+      },
       sessionStore: { resolve: ({ sid, accountId }) => {
         const person = runtime.directory.forAccount(runtime.primary, accountId)?.personId;
         const held = person + ' ' + sid;
@@ -116,7 +122,7 @@ export function createUnscopedPolicyAdministration({ configService, dataService,
     setAdvise(survey) { advise = survey; built = null; },
     mount(router, { path = '/access' } = {}) {
       const changing = method => method === 'preview' || method === 'activate';
-      return mountAdministration(router, { ...Object.fromEntries(['inspect', 'catalog', 'targets', 'effective', 'preview', 'activate']
+      return mountAdministration(router, { ...Object.fromEntries(['inspect', 'history', 'catalog', 'targets', 'effective', 'preview', 'activate']
         .map(method => [method, (...args) => administration().api[method](...args)])) }, {
         path, includeCatalog: true, identityOf,
         async before(req, method) {

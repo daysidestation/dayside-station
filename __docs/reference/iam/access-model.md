@@ -1,10 +1,9 @@
 # The access model, read-only
 
-Eight routes under `/api/v1/admin/access/` describe who can use what: every API
-operation and UI view, the permission it needs, the roles that grant the
-permission, the people, shared screens and background services that can
-call it, and what full enforcement would refuse of what they ask for today.
-They change nothing. Admin's Access view reads them.
+The read-only routes under `/api/v1/admin/access/` show who can use each API
+operation and UI view. Admin's Access view reads the permission each needs,
+the roles that grant it, the people, shared screens and background services
+that can call it, and what full enforcement would refuse today.
 
 They answer in every mode (`off`, `warn`, `enforce`), with or without scoped
 sign-in, and whether or not the API contracts are installed.
@@ -93,7 +92,7 @@ permission `access.policy.read`.
 | `permissions/:id` | `{ id, path, serviceId, effects, scope, sensitive, defaultRoles, operations: [OperationRow], roles: [{ id, how, pattern?, from? }], holders: Callers }` |
 | `roles/:id` | `{ id, name, builtIn, parents, patterns: [Pattern], covers: Covers, direct, inherited: [{ id, from }], selected, denied, holders: [{ kind: 'person', id, through }] }` |
 | `system` | `{ readOnly: true, services: [{ id, label, source, calls: [{ entry, conditional }] }], jobs: [{ id, name, serviceId, permission }], harnessRoles: [{ id, capability, meaning, testInstallationOnly: true, grantable: false }] }`: what runs without a person and is never given by a role |
-| `principals/:kind/:id` | One person, screen or service, below. `kind` is `person`, `screen` or `service` |
+| `principals/:kind/:id` | One person, screen or service, below. For a person, add `?sources=branch` to group permissions by source. |
 | `search?query=&kind=&limit=&offset=` | `{ results: [{ kind, id, label }], total }`: one page of the matches, at most fifty, and how many match in all |
 | `refusals?since=&callerKind=&callerId=&operation=&permission=&limit=` | [What enforcement would refuse](#what-enforcement-would-refuse), below |
 
@@ -145,8 +144,10 @@ operations and the administration of access, which no pattern gives.
   unchecked: { routes, withoutRule, undeclared, live, reasons },
   invalid, invalidContracts: [{ owner, operations, errors }],
   apps: [{ app, grantable, prefixes: [{ pattern, serviceId, declared, grantable, administratorLevel, alsoIn? }] }],
-  index: { people: [{ id, signIn }], screens: [{ id, label, paired }],
-           services: [{ id, label }], roles: [{ id, builtIn }] } }
+  index: { people: [{ id, signIn, place, roleCount, personalSettingCount }],
+           screens: [{ id, label, paired, areas: [{ id, act }], lastSeenAt }],
+           services: [{ id, label, apiCount, lastCalledAt }],
+           roles: [{ id, builtIn, peopleCount, screenCount, patternCount }] } }
 ```
 
 `apps` lists each app with the path prefixes that make it up: giving a role
@@ -159,6 +160,21 @@ holds a word for why, such as `member_list_unreadable`, `pairing_unavailable`,
 `pairing_records_unreadable` or `policy_unreadable`. `screens` counts paired
 screens; `index.screens` also lists the ones that could be paired. `apis` is
 every valid operation that is not a view.
+
+The index supplies enough detail to draw each list in one read. No per-row
+lookup is needed.
+
+| List | How to read a row |
+| --- | --- |
+| People | `place` is the highest of `owner`, `admin` and `member` on the member list, or null. `roleCount` counts distinct assigned roles apart from that place, including those given through groups. Each permission with a personal setting counts once. |
+| Screens | Each area allows looking. `act: true` also allows using it. `lastSeenAt` is the paired screen's most recent sign-in or renewal. A renewal gives no evidence of a person standing at the screen. |
+| Services | `apiCount` counts distinct declared HTTP operations matched by the service's call list, including conditional entries. `lastCalledAt` records a completed HTTP request with a verified service key and a matching call in Warn or enforcement. |
+| Roles | People and paired screens count once per role. Screen holders require an explicit device assignment matching a paired screen. Selecting areas alone adds no role. `patternCount` includes inherited patterns shown on the role page. |
+
+Both times are epoch milliseconds observed since this server process started.
+Null means no observation is available. The five-second model cache also applies
+to activity updates. The activity record stores one time per listed service in
+memory. It excludes failed HTTP responses, preview checks and live sockets.
 
 `unchecked.routes` is the number of routes the judge cannot speak for,
 `unchecked.withoutRule` the number with no reviewed rule, and `unchecked.live`
@@ -190,6 +206,29 @@ the access rules and is never listed as a role there.
 A person's `operations` is the number of operations they can call in that
 service. A screen's `undeclared` lists what its areas open that no contract
 declares. A service call's `operation` is the declared operation's id, or null.
+
+For a compact tree, request
+`GET /api/v1/admin/access/principals/person/:id?sources=branch`.
+Each service groups permissions under the source that supplied them.
+
+```json
+{
+  "serviceId": "books",
+  "operations": 2,
+  "branches": [{
+    "via": { "kind": "role", "id": "reader", "pattern": "books.*" },
+    "permissions": [{ "id": "books.read" }, { "id": "books.search" }]
+  }]
+}
+```
+
+`via` identifies one winning source. Roles with different patterns or different
+inherited origins (`from`) have separate branches. The branch names the parent
+even when that parent listed the permission directly. A group or a personal
+exception has its own branch. `own: true` stays on the individual permission.
+Omit the query to keep the flat response with `via` on each permission.
+For the changes that affected a person, role, screen or permission, see
+[change history](administration.md#change-history).
 
 ### What enforcement would refuse
 

@@ -701,6 +701,22 @@ export function createAdministration({ hash, policies, directory, accessService,
 
   return {
     inspect,
+    history: (identity, query = {}) => authorized(identity, 'admin.enter', () => {
+      const { kind, id } = query;
+      const fields = Object.keys(query);
+      const filtered = fields.length > 0;
+      if (filtered && (fields.length !== 2 || !['person', 'role', 'screen', 'permission'].includes(kind) || !isAccessIdentifier(id))) {
+        return { status: 400, code: 'invalid_history_filter' };
+      }
+      const { householdId } = identity;
+      const policy = policies.read(householdId);
+      const rows = history(householdId, policy);
+      return {
+        revision: policy.revision,
+        history: !filtered ? rows : rows.filter(row => kind === 'permission' ? row.actions?.includes(id)
+          : row.entities.some(entity => entity.kind === kind && entity.id === id)),
+      };
+    }),
     effective,
     targets: (identity, roleId, dispatch) => authorized(identity, 'admin.enter', async () => {
       const policy = policies.readForDecision(identity.householdId);

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 import { AccessTelemetry } from '#apps/auth/AccessTelemetry.mjs';
@@ -9,7 +10,7 @@ import { runWithRequestContext } from '#system/runtime/requestContext.mjs';
 import { personalAccess } from '#api/middleware/personalAccess.mjs';
 import { isSignInPath, roomAccess, roomOperation, roomResource } from '#api/middleware/screenIdentityResolver.mjs';
 import { isAdminPath } from '#api/middleware/sensitiveBrowserAccess.mjs';
-import { readService } from '#api/middleware/serviceAccess.mjs';
+import { bearer, readService, serviceHouseholdMatches } from '#api/middleware/serviceAccess.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { serviceFacts } from './workloads.mjs';
@@ -227,7 +228,7 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     return passes((res, next) => rules.authorize(rule, req, res, next, () => next(), true));
   }
 
-  return async function judge({ layer, row, req, params }) {
+  return async function judge({ layer, row, req, params, observeService }) {
     const rule = rules.ruleFor(layer, req.method);
     const copy = copyOf(req, params);
     const about = {
@@ -253,8 +254,16 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     if (service) {
       const operation = row.mountedOperation ?? row.operation;
       const known = { ...about, caller: 'service', device: service.id };
-      return service.calls.some(call => call.operation === operation) ? { ...known, effect: 'allow' }
-        : { ...known, effect: 'refuse', reason: 'not_on_the_service_list' };
+      if (!service.calls.some(call => call.operation === operation)) {
+        return { ...known, effect: 'refuse', reason: 'not_on_the_service_list' };
+      }
+      if (observeService && req.householdId === primary && !req.user && !req.authIdentity && !req.screen) {
+        // Match the service door's household checks, including names in the request.
+        try {
+          if (serviceHouseholdMatches(req, primary)) observeService(primary, service.id);
+        } catch { /* A failed observation cannot change the verdict. */ }
+      }
+      return { ...known, effect: 'allow' };
     }
     // A paired screen opens its areas and nothing else.
     // Someone signed in on a screen is judged as themselves.
@@ -325,18 +334,40 @@ function judgeFailure(logger, route, error) {
   logger?.error?.('iam.warning.judge_failed', { route, error: error.message, ...(code && { code }) });
 }
 
+const listedCalls = Object.values(BACKGROUND_SERVICES).flatMap(service => service.calls);
+const serviceOperations = new Set(listedCalls.map(call => call.operation));
+const conditionalCalls = new Set(listedCalls.filter(call => call.when).map(call => call.operation));
+
+// Compare the service inputs before dispatch and after verification. Keep no
+// additional copy of a credential or a payload while the handler is running.
+function serviceEvidence(req, row) {
+  try {
+    const operation = row.mountedOperation ?? row.operation;
+    if (!serviceOperations.has(operation)) return null;
+    const key = bearer(req);
+    const { householdId, method, originalUrl } = req;
+    if (!key || !householdId || req.user || req.authIdentity || req.screen || !serviceHouseholdMatches(req, householdId)) return null;
+    const body = conditionalCalls.has(operation) ? req.body : null;
+    return createHash('sha256').update(JSON.stringify([operation, key, householdId, method, originalUrl, body])).digest('hex');
+  } catch { return null; }
+}
+
 /** Watches the installed routes. Returns a function that takes the watch off again. */
-export function watchRoutes({ routes, judge, warnings, logger }) {
+export function watchRoutes({ routes, judge, warnings, logger, activity = null }) {
   const latest = new WeakMap();
   const restore = [];
   let complained = false;
   // After the answer has gone out, so judging can neither delay nor change it.
   async function judged(req, res) {
+    const { layer, row, params, evidence } = latest.get(req);
+    latest.delete(req);
     // Already refused today: enforcement changes nothing for this caller.
     if (res.statusCode >= 400) return void warnings.skipped?.();
-    const { layer, row, params } = latest.get(req);
     try {
-      const outcome = await runWithRequestContext({}, () => judge({ layer, row, req, params }));
+      const observeService = evidence && res.writableFinished ? (home, id) => {
+        if (serviceEvidence(req, row) === evidence) activity.record(home, id);
+      } : undefined;
+      const outcome = await runWithRequestContext({}, () => judge({ layer, row, req, params, observeService }));
       if (outcome) warnings.record({ ...outcome, app: appOf(req) });
     } catch (error) {
       if (!complained) judgeFailure(logger, row.operation, error);
@@ -351,7 +382,8 @@ export function watchRoutes({ routes, judge, warnings, logger }) {
       if (row) {
         // Only the last route to take a request matters, and its values are gone once it answers.
         const first = !latest.has(req);
-        latest.set(req, { layer, row, params: { ...req.params } });
+        const evidence = first && activity ? serviceEvidence(req, row) : latest.get(req)?.evidence;
+        latest.set(req, { layer, row, params: { ...req.params }, evidence });
         if (first) res.once('close', () => void judged(req, res));
       }
       return original.call(this, req, res, next);
@@ -430,7 +462,7 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null, serv
  * A judge that cannot be built is reported, and the house runs as before.
  */
 export function createWarningMode({ configService, dataService, clock, logger, appRoutes, advise, eventBus, signedIn, stations = null, releasePinned = false, liveEnforced = () => releasePinned, seed = null,
-  setTimer = setInterval, clearTimer = clearInterval, checkEveryMs = 15_000, summaryEveryMs = 10 * minute }) {
+  activity = null, setTimer = setInterval, clearTimer = clearInterval, checkEveryMs = 15_000, summaryEveryMs = 10 * minute }) {
   let active = null;
   let lastError = null;
   /** What to watch: `all`, `live` updates only, or nothing (null). */
@@ -467,7 +499,7 @@ export function createWarningMode({ configService, dataService, clock, logger, a
     const trySeed = () => { try { if (seedDue && seed(runtime) === true) seedDue = false; } catch { /* Still due. The judge starts without it. */ } };
     trySeed();
     const warnings = warningsFor(runtime);
-    const stop = watchRoutes({ routes, warnings, logger, judge: createJudge({ runtime, rules, appRoutes, stations, serviceFor }) });
+    const stop = watchRoutes({ routes, warnings, logger, activity, judge: createJudge({ runtime, rules, appRoutes, stations, serviceFor }) });
     const timer = setTimer(() => warnings.summarize(), summaryEveryMs);
     timer?.unref?.();
     active = { scope, warnings, trySeed, sockets: socketJudge({ runtime, warnings, signedIn, stations, serviceFor, logger }), stop() { stop(); clearTimer(timer); warnings.summarize(); } };

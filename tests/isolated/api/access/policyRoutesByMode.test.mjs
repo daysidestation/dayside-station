@@ -68,7 +68,7 @@ const teacher = { householdId: 'home', kind: 'saveRole', role: { id: 'teacher', 
 const everything = { householdId: 'home', kind: 'saveRole', role: { id: 'everything', name: 'Everything', direct: [], parents: [], patterns: ['*'] } };
 const writes = [['post', '/preview', { revision: 1, candidate: helper }], ['post', '/preview', { revision: 1, candidate: teacher }],
   ['post', '/preview', { revision: 1, candidate: everything }], ['post', '/activate', { revision: 1, digest: 'none' }]];
-const reads = [['get', ''], ['get', '/catalog'], ['get', '/targets?roleId=helper'],
+const reads = [['get', ''], ['get', '/catalog'], ['get', '/history'], ['get', '/history?kind=person&id=adult-b'], ['get', '/targets?roleId=helper'],
   ['post', '/effective', { revision: 1, subject: { kind: 'person', id: 'adult-b' }, action: 'calendar.read', resource: { type: 'router', id: 'calendar' } }]];
 
 async function publish(who, candidate, revision) {
@@ -131,6 +131,68 @@ describe.each([
 
 describe('the policy routes in warn', () => {
   const on = { enabled: true, warn: true };
+
+  it('reports an unassigned role, then who received it, using names in both history reads', async () => {
+    const { administrator, state } = fixture(on);
+    house.dataService.user.writeAtomic('profile', { ...profiles['adult-b'], display_name: 'Bryn', email: 'not-for-history' }, 'adult-b');
+    const before = house.policyFile();
+    expect((await administrator.get('/history')).body).toMatchObject({ revision: 1, history: [{ note: SEED_NOTE }] });
+    expect(house.policyFile()).toBe(before);
+    await publish(administrator, helper, 1);
+    state.now += 1;
+    await publish(administrator, giveHelper, 2);
+    const saved = house.policyFile();
+    const response = await administrator.get('/history');
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body.revision).toBe(3);
+    const rows = response.body.history;
+    expect(rows).toEqual((await administrator.get('')).body.history);
+    expect(rows.map(row => row.newRevision)).toEqual([3, 2, 1]);
+    const role = { kind: 'role', id: 'helper', label: 'Helper' };
+    const person = { kind: 'person', id: 'adult-b', label: 'Bryn' };
+    expect(rows[1].entities).toEqual([role]);
+    expect(rows[1].sentence).toContain('Helper (helper)');
+    expect(rows[0].entities).toEqual(expect.arrayContaining([role, person]));
+    expect(rows[0].sentence).toContain('Bryn (adult-b)');
+    expect(rows[0].sentence).toContain('Helper (helper)');
+    expect((await administrator.get('/history?kind=role&id=helper')).body.history).toEqual(rows.slice(0, 2));
+    expect((await administrator.get('/history?kind=person&id=adult-b')).body.history).toEqual([rows[0]]);
+    expect((await administrator.get('/history?kind=permission&id=calendar.read')).body.history)
+      .toEqual(rows.filter(row => row.actions.includes('calendar.read')));
+    expect((await administrator.get('/history?kind=role&id=help')).body.history).toEqual([]);
+    expect(JSON.stringify(rows)).not.toMatch(/not-for-history|adult-b\.helper|digest-|session-|credentialId|recovery|storageKey/);
+    expect(house.policyFile()).toBe(saved);
+  });
+
+  it('rejects partial, repeated or unsupported history filters instead of returning all changes', async () => {
+    const { administrator } = fixture(on);
+    for (const bad of ['kind=role', 'id=helper', 'kind=account&id=adult-b', 'kind=role&id=', 'kind=role&id=a&id=b',
+      'kind=person&kind=role&id=helper', 'kind=role&id=bad%2Fid', 'kind=role&id=' + 'a'.repeat(123),
+      'kind[]=person&id[]=adult-b', 'type=role&entity=helper']) {
+      const answer = await administrator.get('/history?' + bad);
+      expect([answer.status, answer.body], bad).toEqual([400, { code: 'invalid_history_filter' }]);
+    }
+  });
+
+  it('matches a screen by its public device id without exposing unrelated devices or credential data', async () => {
+    const { administrator } = fixture(on);
+    house.configService.getHouseholdDevices = id => id === 'home' ? { devices: {
+      'screen-a': { fleet: true, label: 'Screen A', secret: 'private-value' },
+      handset: { type: 'phone', fleet: true, label: 'Private handset' },
+    } } : {};
+    const store = house.dataService.household;
+    const policy = store.readStrict('auth/access', 'home');
+    policy.changes[0].subjects = [{ kind: 'device', id: 'screen-a', credentialId: 'private-key' },
+      { kind: 'device', id: 'handset' }, { kind: 'account', id: 'outside-account' }];
+    store.writeAtomic('auth/access', policy, 'home');
+    const { body } = await administrator.get('/history?kind=screen&id=screen-a');
+    expect(body.history).toHaveLength(1);
+    expect(body.history[0].entities).toContainEqual({ kind: 'screen', id: 'screen-a', label: 'Screen A' });
+    expect(body.history[0].sentence).toContain('Screen A (screen-a)');
+    expect(JSON.stringify(body)).not.toMatch(/handset|private-|outside-account|credentialId/);
+    expect((await administrator.get('/history?kind=screen&id=handset')).body.history).toEqual([]);
+  });
 
   it('a role given to a person changes what the judge decides for them, without a restart', async () => {
     const { administrator, judge, state } = fixture(on);
@@ -383,7 +445,7 @@ describe.each([
       const refused = await administrator[verb](path, body);
       expect([path, refused.status, refused.body]).toEqual([path, 409, { code: 'read_only_in_off' }]);
     }
-    for (const [verb, path, body] of reads.slice(1, 2)) expect([path, (await administrator[verb](path, body)).status]).toEqual([path, 200]);
+    for (const [verb, path, body] of reads.slice(1, 4)) expect([path, (await administrator[verb](path, body)).status]).toEqual([path, 200]);
     expect(house.policyFile()).toBeNull();
     expect(house.rosterFile()).toBeNull();
   });

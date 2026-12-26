@@ -6,7 +6,12 @@ import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 
 const requests = new WeakMap();
 // Read from the headers, because a live connection's request has no Express helpers.
-const bearer = req => /^Bearer (dlsc1~\S+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? null;
+export const bearer = req => /^Bearer (dlsc1~\S+)$/i.exec(req.headers.authorization ?? '')?.[1] ?? null;
+
+export function serviceHouseholdMatches(req, householdId) {
+  const named = [req.query, req.body].flatMap(data => [data?.hid, data?.household, data?.householdId, data?.homeId]);
+  return named.every(id => id === undefined || id === householdId);
+}
 
 /** The verified background service behind a request, with the listed calls it may be. */
 export async function readService({ backgroundService, registry, householdId, facts, path = req => req.path }, req) {
@@ -23,7 +28,7 @@ export async function readService({ backgroundService, registry, householdId, fa
  * Lets an enrolled background service through to the calls on its list. A key of
  * another kind, such as a phone's, goes on to the check that owns it.
  */
-export function serviceAccess({ backgroundService, registry, scopedAuth, installationHousehold, facts, appRoutes = {} }) {
+export function serviceAccess({ backgroundService, registry, scopedAuth, installationHousehold, facts, appRoutes = {}, activity = null }) {
   return markHttpMiddleware(async (req, res, next) => {
     if (!scopedAuth.routes.enabledFor(req) || !bearer(req)) return next();
     const { householdId, path } = req;
@@ -33,15 +38,25 @@ export function serviceAccess({ backgroundService, registry, scopedAuth, install
     try { service = await read(); } catch { return res.sendStatus(503); }
     if (!service) return next();
     res.set('Cache-Control', 'private, no-store');
-    const named = [req.query, req.body].flatMap(data => [data?.hid, data?.household, data?.householdId, data?.homeId]);
+    const matches = serviceHouseholdMatches(req, householdId);
     if (householdId !== installationHousehold || req.user || req.authIdentity || req.screen || !service.calls.length
-        || named.some(id => id !== undefined && id !== householdId)) return res.sendStatus(403);
-    requests.set(req, { id: service.id, method: req.method, url: req.originalUrl, target: req.baseUrl + req.url, householdId,
+        || !matches) return res.sendStatus(403);
+    const row = { listed: false, id: service.id, method: req.method, url: req.originalUrl, target: req.baseUrl + req.url, householdId,
       async calls() {
         const latest = await read();
         return latest?.id === service.id && latest.credentialId === service.credentialId && latest.version === service.version
           && scopedAuth.routes.enabledFor(req) ? latest.calls : [];
-      } });
+      } };
+    requests.set(req, row);
+    // Only a handler that checked its own operation can count a completed call.
+    if (activity) {
+      try {
+        res.once('finish', () => {
+          if (!row.listed || res.statusCode >= 400) return;
+          try { activity.record(householdId, row.id); } catch { /* Activity is optional. */ }
+        });
+      } catch { /* Observation must never prevent admission. */ }
+    }
     // Its list is what it may do. A handler that finds this would look for grants, and it has none.
     req.verifyWorkload = undefined;
     admitScopedApplication(req, resolveRouteApp(req.path, appRoutes));
@@ -63,10 +78,20 @@ export const serviceOf = req => admission(req)?.id ?? null;
  * stops here. `operations` are the mounted routes the handler serves.
  */
 export async function currentService(req, operations = null) {
-  const row = admission(req);
+  const row = requests.get(req);
   if (!row) return false;
+  if (admission(req) !== row) {
+    row.listed = false;
+    return false;
+  }
+  if (operations) row.listed = false;
   try {
     const calls = await row.calls();
-    return admission(req) === row && calls.some(call => !operations || operations.includes(call.operation));
-  } catch { return false; }
+    const allowed = admission(req) === row && calls.some(call => !operations || operations.includes(call.operation));
+    if (operations || !allowed) row.listed = allowed;
+    return allowed;
+  } catch {
+    row.listed = false;
+    return false;
+  }
 }

@@ -1,7 +1,8 @@
 import { currentRequestContext } from '#system/runtime/requestContext.mjs';
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
 import { contractParentKey, supportsExplorerAssumption } from './contractDispatch.mjs';
-import { createAdministration, bindCatalogDispatch, takeCatalogDispatch, describeRoles, rolePermissions, isDelegableRolePermission, ExplorerAssumption } from '../../../../__capabilities/iam/server/public.mjs';
+import { createAdministration, bindCatalogDispatch, takeCatalogDispatch, describeRoles, rolePermissions, isDelegableRolePermission, ExplorerAssumption, projectAccessHistory } from '../../../../__capabilities/iam/server/public.mjs';
+import { pairableScreens } from '#apps/auth/sharedScreen.mjs';
 import { YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { workloadEnrollmentGrants } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { nfcDeviceBinding } from './deviceDispatch.mjs';
@@ -112,7 +113,7 @@ function householdActions(catalog, browserCutover, householdId, services) {
   return rows;
 }
 
-export function createPolicyAdministration({ runtime, dataService, browserCutover }) {
+export function createPolicyAdministration({ runtime, dataService, browserCutover, configService }) {
   function enrolledWorkloads(householdId) {
     const permissions = new Map(rolePermissions(runtime.catalog).filter(isDelegableRolePermission).map(entry => [entry.id, entry]));
     if (!permissions.size) return [];
@@ -240,18 +241,18 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
     return verified;
   }
 
-  const history = id => {
-    const committed = (runtime.policies.read(id).changes ?? []).map(row => ({
-      kind: 'published', receipt: row.receipt, at: row.at, oldRevision: row.oldRevision, newRevision: row.newRevision,
-      actions: row.actions, affectedCount: row.subjects.length,
-      ...(row.sourceRevision !== undefined ? { sourceRevision: row.sourceRevision } : {}),
-      ...(row.note ? { note: row.note } : {}),
-    }));
-    const legacy = dataService.household.readStrictEntry('auth/policy-audit', id).value?.entries ?? [];
-    return [...committed, ...legacy.map(row => ({
-      kind: 'authorization', receipt: row.receipt, at: row.at, revision: row.revision,
-    })), ...membershipHistory(dataService, id)];
-  };
+  const history = (id, policy = runtime.policies.read(id)) => projectAccessHistory({
+    policy, members: runtime.directory.snapshot(id).members,
+    screens: pairableScreens(configService?.getHouseholdDevices?.(id)),
+    personName(personId) {
+      try {
+        const profile = runtime.profileForHousehold(id, personId);
+        return profile?.household_id && profile.household_id !== id ? null : profile?.display_name;
+      } catch { return null; }
+    },
+    authorizations: dataService.household.readStrictEntry('auth/policy-audit', id).value?.entries ?? [],
+    membership: membershipHistory(dataService, id),
+  });
   const current = identity => {
     const { householdId, actor, session } = identity;
     if (!runtime.routes.isCurrent(identity) || runtime.eligibilityConflicts(householdId, identity.membership)) return false;

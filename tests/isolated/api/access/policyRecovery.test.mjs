@@ -45,6 +45,20 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+it('resolves history labels through the scoped profile reader and never falls back to an unverified storage key', async () => {
+  const prepared = await preview(candidate).expect(200);
+  await activate(prepared).expect(200);
+  dataService.user.writeAtomic('profile', { display_name: 'Unverified' }, 'pat');
+  runtime.profileForHousehold = vi.fn(() => ({ display_name: 'Checked' }));
+  const read = () => request(app).get('/history?kind=person&id=pat').expect(200);
+  expect((await read()).body.history[0].sentence).toContain('Checked (pat)');
+  expect(runtime.profileForHousehold).toHaveBeenCalledWith(householdId, 'pat');
+  runtime.profileForHousehold.mockImplementation(() => { throw new Error('unverified storage owner'); });
+  const response = await read();
+  expect(response.body.history[0].sentence).toContain('Household member (pat)');
+  expect(JSON.stringify(response.body)).not.toContain('Unverified');
+});
+
 it('failed write leaves no committed history', async () => {
   const prepared = await preview(candidate).expect(200);
   const write = dataService.household.writeAtomic.bind(dataService.household);
@@ -104,7 +118,17 @@ it('reopens stored history and recovers a prior revision through a fresh preview
     subjects: [{ kind: 'person', id: 'pat' }], actions: [candidate.action], scopes: [{ action: candidate.action, resource: { type: 'app', id: 'finance' } }] });
   expect(raw.recovery.map(row => row.revision)).toEqual([before.revision + 1, before.revision]);
   for (const snapshot of raw.recovery) expect(snapshot).not.toHaveProperty('recovery');
-  expect(JSON.stringify(rows)).not.toMatch(/"ada"|"pat"/);
+  // The changed person is public to this administrator. The account that published it is private.
+  expect(JSON.stringify(rows)).not.toMatch(/"ada"|realActor|effectiveActor|storageKey/);
+  for (const row of rows) {
+    expect(row.entities).toContainEqual({ kind: 'person', id: 'pat', label: 'Household member' });
+    expect(row.sentence).toContain('Household member (pat)');
+  }
+  expect(rows[0].sentence).toContain('Restored revision ' + before.revision);
+  const filtered = await request(app).get('/history?kind=person&id=pat').expect(200);
+  expect(filtered.body).toEqual({ revision: restored.revision, history: rows });
+  await request(app).head('/history?kind=person&id=pat').expect(200);
+  expect((await request(app).get('/history?kind=person&id=ada').expect(200)).body.history).toEqual([]);
   for (const response of [prepared, published, recovery]) {
     expect(events).toContainEqual(expect.objectContaining({ value: expect.objectContaining({ requestId: response.headers['x-request-id'] }) }));
   }
@@ -135,11 +159,14 @@ it('checks live directory and installation revisions and refuses to restore mand
 
 it('keeps legacy authorization records distinct from committed revisions', async () => {
   dataService.household.writeAtomic('auth/policy-audit', { entries: [{ receipt: 'legacy-receipt', at: 1, revision: 0, actor: 'ada' }] }, householdId);
-  expect(await history()).toEqual([{ kind: 'authorization', receipt: 'legacy-receipt', at: 1, revision: 0 }]);
+  const legacy = { kind: 'authorization', receipt: 'legacy-receipt', at: 1, revision: 0, entities: [],
+    sentence: 'A change was authorized. No revision was recorded with it.' };
+  expect(await history()).toEqual([legacy]);
+  expect((await request(app).get('/history?kind=person&id=ada').expect(200)).body.history).toEqual([]);
   const prepared = await preview(candidate).expect(200);
   await activate(prepared).expect(200);
   expect(await history()).toEqual([
     expect.objectContaining({ kind: 'published', oldRevision: before.revision, newRevision: before.revision + 1 }),
-    { kind: 'authorization', receipt: 'legacy-receipt', at: 1, revision: 0 },
+    legacy,
   ]);
 });
