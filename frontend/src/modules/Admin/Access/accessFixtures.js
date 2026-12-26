@@ -40,21 +40,43 @@ operations.push({ id: 'browser.admin.access', channel: 'spa', operation: '/admin
 operations.push({ id: 'broken.widgets.list', channel: 'http', operation: 'GET /api/v1/widgets', serviceId: 'widgets', action: null, access: 'invalid', invalid: true });
 operations.push({ id: 'broken.widgets.save', channel: 'http', operation: 'POST /api/v1/widgets', serviceId: 'widgets', action: null, access: 'invalid', invalid: true });
 
-const roles = [
+const ROLES = [
   { id: 'owner', name: 'Owner', builtIn: true, parents: [] },
   { id: 'admin', name: 'Administrator', builtIn: true, parents: [] },
   { id: 'member', name: 'Member', builtIn: true, parents: [] },
   { id: 'helper', name: 'Helper', builtIn: false, parents: ['member'], direct: ['school.reports.write', 'school.drafts.write'], denied: ['media.exports.read'] },
+  { id: 'tutor', name: 'Tutor', builtIn: false, parents: [], direct: ['school.items.write', 'school.notes.write'] },
+  // Holds a permission bound to one device, so it cannot be given across the household.
+  { id: 'tag-keeper', name: 'Tag keeper', builtIn: false, parents: [], direct: ['devices.labels.write'], deviceBound: true },
 ];
-const people = [
-  { id: 'adult-one', signIn: true, ageClass: 'adult', roles: ['owner'], through: 'membership' },
-  { id: 'adult-two', signIn: true, ageClass: 'adult', roles: ['admin'], through: 'membership' },
-  { id: 'teen-one', signIn: true, ageClass: 'minor', roles: ['member', 'helper'], through: 'assignment' },
-  { id: 'child-one', signIn: true, ageClass: 'minor', roles: ['member'], through: 'membership' },
-  { id: 'child-two', signIn: false, ageClass: 'minor', roles: [], through: 'membership' },
+const PEOPLE = [
+  { id: 'adult-one', signIn: true, ageClass: 'adult', roles: ['owner'], profileRoles: ['admin'] },
+  { id: 'adult-two', signIn: true, ageClass: 'adult', roles: ['admin'], profileRoles: ['admin'] },
+  { id: 'adult-three', signIn: true, ageClass: 'adult', roles: ['member', 'helper'], profileRoles: ['member'] },
+  { id: 'teen-one', signIn: true, ageClass: 'minor', roles: ['member', 'helper'], profileRoles: ['member'] },
+  { id: 'child-one', signIn: true, ageClass: 'minor', roles: ['member'], profileRoles: [] },
+  { id: 'child-two', signIn: false, ageClass: 'minor', roles: [], profileRoles: null },
 ];
-const exceptions = [{ id: 'grant-7', person: 'teen-one', permission: 'finance.reports.read', effect: 'allow' },
-  { id: 'grant-9', person: 'child-one', permission: 'media.queue.write', effect: 'deny' }];
+const EXCEPTIONS = [{ id: 'grant-7', person: 'teen-one', permission: 'finance.reports.read', effect: 'allow' },
+  { id: 'grant-9', person: 'child-one', permission: 'media.queue.write', effect: 'deny' },
+  { id: 'grant-11', person: 'adult-three', permission: 'finance.reports.read', effect: 'allow' }];
+const HISTORY = [
+  { kind: 'published', receipt: 'receipt-1', at: Date.UTC(2031, 2, 3, 9, 12), oldRevision: 0, newRevision: 1, actions: [], affectedCount: 0, note: 'seeded from profiles and declared defaults' },
+  { kind: 'published', receipt: 'receipt-2', at: Date.UTC(2031, 2, 3, 9, 40), oldRevision: 1, newRevision: 2, actions: ['school.reports.write', 'school.drafts.write'], affectedCount: 0 },
+  { kind: 'published', receipt: 'receipt-3', at: Date.UTC(2031, 2, 4, 18, 5), oldRevision: 2, newRevision: 3, actions: ['school.reports.write', 'school.drafts.write'], affectedCount: 2 },
+  { kind: 'published', receipt: 'receipt-4', at: Date.UTC(2031, 2, 9, 7, 30), oldRevision: 3, newRevision: 4, actions: ['finance.reports.read'], affectedCount: 1 },
+];
+/** The administrator the invented household's pages are opened by. */
+export const FIXTURE_SELF = 'adult-one';
+const copy = value => JSON.parse(JSON.stringify(value));
+let roles, people, exceptions, history, revision;
+/** Puts the invented household back as it starts. Specs that publish call it afterwards. */
+export function resetFixtures() {
+  roles = copy(ROLES); people = copy(PEOPLE); exceptions = copy(EXCEPTIONS); history = copy(HISTORY); revision = 4;
+}
+resetFixtures();
+const builtInRole = id => Boolean(byId(roles, id)?.builtIn);
+const throughOf = roleId => (builtInRole(roleId) ? 'membership' : 'assignment');
 const screens = [
   { id: 'screen-a', label: 'Shared screen A', paired: true, areas: [{ id: 'media', act: true }, { id: 'school', act: false }] },
   { id: 'tablet-b', label: 'Shared tablet B', paired: true, areas: [{ id: 'school', act: true }] },
@@ -103,7 +125,8 @@ const callers = row => row.access !== 'protected' ? { people: [], screens: [], s
 const unique = list => [...new Map(list.map(row => [row.id + JSON.stringify(row.via), row])).values()];
 const grouped = list => [...new Set(list.map(row => row.serviceId))].sort().map(serviceId => ({ serviceId, list: list.filter(row => row.serviceId === serviceId) }));
 
-export const fixtureModel = {
+function modelNow() {
+  return {
   mode: 'warn', live: 'on', liveState: 'judged', policyRevision: 0, policySaved: false, rosterSaved: false,
   counts: {
     people: people.length, screens: screens.filter(row => row.paired).length, services: services.length, roles: roles.length,
@@ -120,6 +143,11 @@ export const fixtureModel = {
     services: services.map(({ id, label }) => ({ id, label })), roles: roles.map(({ id, builtIn }) => ({ id, builtIn })),
   },
 };
+}
+/** The summary of the household as it starts. */
+export const fixtureModel = modelNow();
+/** The summary of the household as it is now, after anything published in this run. */
+export const currentModel = () => ({ ...modelNow(), policyRevision: revision, policySaved: true });
 export const fixtureMode = {
   mode: 'warn', live: 'on',
   enforce: { ready: false, missing: ['No release is pinned (auth.iam.release_revision).', 'Household home does not use scoped sessions (auth.iam.households.home.sessions).'],
@@ -142,7 +170,7 @@ function entity(kind, id) {
   if (kind === 'roles') {
     const row = byId(roles, id);
     return row && { id, name: row.name, builtIn: row.builtIn, parents: row.parents, direct: roleDirect(row), inherited: roleInherited(row), selected: roleSelected(row),
-      denied: row.denied ?? [], holders: people.filter(person => person.roles.includes(id)).map(person => ({ kind: 'person', id: person.id, through: person.through })) };
+      denied: row.denied ?? [], holders: people.filter(person => person.roles.includes(id)).map(person => ({ kind: 'person', id: person.id, through: throughOf(id) })) };
   }
   return null;
 }
@@ -152,7 +180,8 @@ function principal(kind, id) {
     if (!row) return null;
     const held = permissions.flatMap(entry => peopleHolding(entry.id).filter(holder => holder.id === id).map(holder => ({ id: entry.id, serviceId: entry.serviceId, via: holder.via, ...(holder.own ? { own: true } : {}) })));
     return { kind, id, signIn: row.signIn, ...(row.signIn ? {} : { reason: 'no_account' }), ageClass: row.ageClass,
-      roles: row.roles.map(role => ({ id: role, through: row.through })),
+      roles: row.roles.map(role => ({ id: role, through: throughOf(role) })),
+      profileRoles: row.profileRoles, decidedBy: 'profile',
       exceptions: exceptions.filter(grant => grant.person === id).map(({ id: grantId, permission: action, effect }) => ({ id: grantId, permission: action, effect })),
       services: grouped(held).map(({ serviceId, list }) => ({ serviceId, permissions: list.map(({ serviceId: _drop, ...rest }) => rest),
         operations: list.reduce((sum, entry) => sum + operations.filter(op => op.action === entry.id).length, 0) })) };
@@ -184,7 +213,139 @@ function search(query, kind) {
     ...operations.map(row => ({ kind: row.channel === 'spa' ? 'view' : 'operation', id: row.id, label: row.operation, also: row.action })),
   ];
   return candidates.filter(row => (!kind || row.kind === kind) && words.every(word => `${row.id} ${row.label} ${row.also ?? ''}`.toLowerCase().includes(word)))
-    .slice(0, 50).map(({ kind: found, id, label }) => ({ kind: found, id, label }));
+    .map(({ kind: found, id, label }) => ({ kind: found, id, label }));
+}
+
+// ---- The policy routes: what the editors read, preview and publish ------------
+const HOUSEHOLD = 'home';
+const custom = role => !role.builtIn;
+const leaves = role => [...new Set([...roleDirect(role), ...roleSelected(role), ...roleInherited(role).map(row => row.id)])];
+const summaryOf = role => ({
+  id: role.id, name: role.name, direct: role.builtIn ? roleSelected(role) : roleDirect(role), parents: role.parents,
+  inherited: roleInherited(role).map(row => ({ action: row.id, path: [role.id, row.from] })), future: [], futureActions: [],
+});
+const assignmentOf = (personId, roleId) => ({ id: `assignment.${personId}.${roleId}`, roleId, subject: { kind: 'person', id: personId }, resource: null });
+const assignable = person => person.ageClass === 'adult' && person.signIn;
+const moneyReads = () => permissions.filter(row => row.serviceId === 'finance' && row.id.endsWith('.read'));
+function decision(person, id) {
+  const setting = exceptions.find(row => row.person === person.id && row.permission === id);
+  const role = person.roles.find(roleId => roleHolds(byId(roles, roleId), id));
+  const allowed = setting ? setting.effect === 'allow' : Boolean(role);
+  const usable = assignable(person);
+  return {
+    effect: allowed ? 'allow' : 'deny', access: !usable ? 'unavailable' : allowed ? 'allowed' : 'denied',
+    sources: setting ? [setting.id] : role ? [`role.${role}`] : [],
+    roleSources: !setting && role ? [{ id: `role.${role}`, paths: [[role]], source: { kind: throughOf(role) } }] : [],
+  };
+}
+/** What `GET api/v1/admin/access` answers for the household as it is now. */
+export function policyNow(changes = {}) {
+  const assignments = people.flatMap(person => person.roles.filter(id => custom(byId(roles, id))).map(id => assignmentOf(person.id, id)));
+  return {
+    householdId: HOUSEHOLD, revision, canChange: true, catalogAvailable: true, mode: 'warn', policySaved: true,
+    roles: roles.map(role => ({ ...summaryOf(role), canChange: custom(role),
+      ...(custom(role) ? { definition: { id: role.id, name: role.name, direct: roleDirect(role), parents: role.parents, selectors: [] } } : {}) })),
+    roleActions: permissions.filter(row => !row.sensitive).map(row => row.id),
+    assignments: assignments.map(row => ({ ...row, available: true })),
+    directAssignments: assignments.map(row => ({ ...row, personId: row.subject.id })), derivedAssignments: [], unavailableAssignments: [],
+    subjects: people.map(person => ({ kind: 'person', id: person.id, label: person.id })),
+    assignmentSubjects: people.filter(person => assignable(person) && person.id !== FIXTURE_SELF).map(person => ({ kind: 'person', id: person.id, label: person.id })),
+    householdRoles: roles.filter(role => !role.deviceBound).map(role => role.id),
+    groups: [], membershipSources: people.map(person => ({ personId: person.id, roles: person.roles.filter(builtInRole) })),
+    services: [], history: copy(history),
+    // The real answer lists every person against every permission; the invented one keeps the money reads.
+    permissions: people.flatMap(person => moneyReads().map(row => ({
+      personId: person.id, editable: assignable(person) && person.id !== FIXTURE_SELF, action: row.id, service: null,
+      serviceId: row.serviceId, effects: row.effects, ...decision(person, row.id),
+      exceptions: exceptions.filter(grant => grant.person === person.id && grant.permission === row.id).map(grant => ({ id: grant.id, effect: grant.effect })),
+    }))),
+    ...changes,
+  };
+}
+/** The same policy as the server shows it in Off: read, and nothing to change. */
+export const policyInOff = () => {
+  const policy = policyNow();
+  return { ...policy, mode: 'off', canChange: false, roleActions: [], assignmentSubjects: [],
+    roles: policy.roles.map(role => ({ ...role, canChange: false })), permissions: policy.permissions.map(row => ({ ...row, editable: false })) };
+};
+export const fixtureCatalog = () => ({ permissions: permissions.map(row => ({ ...row, resourceType: row.id.split('.')[1], authority: null,
+  operations: operations.filter(entry => entry.action === row.id).map(entry => ({ operation: entry.operation, operationId: entry.id, variant: '' })) })) });
+
+const gained = (person, ids, after) => ids.map(id => {
+  const now = decision(person, id);
+  const other = { ...now, effect: after ? 'allow' : 'deny', access: !assignable(person) ? 'unavailable' : after ? 'allowed' : 'denied' };
+  return { subject: { kind: 'person', id: person.id }, action: id, resource: { type: 'household', id: HOUSEHOLD }, before: now, after: other };
+}).filter(row => row.before.effect !== row.after.effect);
+const holding = roleId => people.filter(person => person.roles.includes(roleId));
+/** What `preview` answers for a candidate, against the household as it is now. Null when the server would refuse it. */
+export function previewFixture(candidate) {
+  const digest = `digest-${revision}-${JSON.stringify(candidate).length}`;
+  if (candidate.kind === 'assign') {
+    const { roleId, subject } = candidate.assignment;
+    const person = byId(people, subject.id), role = byId(roles, roleId);
+    if (!person || !role || person.id === FIXTURE_SELF || role.deviceBound) return null;
+    return { digest, diff: { kind: 'assign', assignmentChanges: [{ before: null, after: candidate.assignment }] }, changes: gained(person, leaves(role), true) };
+  }
+  if (candidate.kind === 'revoke') {
+    const [, personId, roleId] = candidate.assignmentId.match(/^assignment\.([^.]+)\.(.+)$/) ?? [];
+    const person = byId(people, personId), role = byId(roles, roleId);
+    if (!person || !role) return null;
+    const kept = new Set(person.roles.filter(id => id !== roleId).flatMap(id => leaves(byId(roles, id))));
+    return { digest, diff: { kind: 'revoke', assignmentChanges: [{ before: assignmentOf(personId, roleId), after: null }] },
+      changes: gained(person, leaves(role).filter(id => !kept.has(id)), false) };
+  }
+  if (candidate.kind === 'saveRole') {
+    const before = byId(roles, candidate.role.id) ?? null;
+    const after = { ...candidate.role, builtIn: false };
+    const was = before ? leaves(before) : [];
+    const added = roleDirect(after).filter(id => !was.includes(id)), removed = before ? roleDirect(before).filter(id => !roleDirect(after).includes(id)) : [];
+    return { digest, diff: { kind: 'saveRole', roleChanges: [{ roleId: after.id, before: before && summaryOf(before), after: summaryOf(after), added, removed,
+      addedSources: [], removedSources: [], addedFuture: [], removedFuture: [] }] },
+    changes: before ? holding(before.id).flatMap(person => [...gained(person, added, true), ...gained(person, removed, false)]) : [] };
+  }
+  if (candidate.kind === 'retireRole') {
+    const before = byId(roles, candidate.roleId);
+    if (!before || holding(before.id).length) return null;
+    return { digest, diff: { kind: 'retireRole', roleChanges: [{ roleId: before.id, before: summaryOf(before), after: null, added: [], removed: roleDirect(before),
+      addedSources: [], removedSources: [], addedFuture: [], removedFuture: [] }] }, changes: [] };
+  }
+  if (candidate.kind === 'restore') {
+    if (!history.some(row => row.newRevision === candidate.sourceRevision && row.newRevision < revision)) return null;
+    const person = byId(people, 'adult-three');
+    return { digest, diff: { kind: 'restore', sourceRevision: candidate.sourceRevision }, changes: gained(person, ['finance.reports.read'], false) };
+  }
+  const person = byId(people, candidate.personId);
+  if (!person || !moneyReads().some(row => row.id === candidate.action) || person.id === FIXTURE_SELF) return null;
+  const before = decision(person, candidate.action);
+  const allowed = candidate.effect === 'allow' || (candidate.effect === 'inherit' && person.roles.some(id => roleHolds(byId(roles, id), candidate.action)));
+  const after = { ...before, effect: allowed ? 'allow' : 'deny', access: allowed ? 'allowed' : 'denied' };
+  return { digest, diff: { personId: person.id, action: candidate.action, effect: candidate.effect, before, after },
+    changes: [{ subject: { kind: 'person', id: person.id }, action: candidate.action, resource: { type: 'household', id: HOUSEHOLD }, before, after }] };
+}
+/** Publishes a candidate into the invented household, as `activate` would. Answers `{ revision }`. */
+export function publishFixture(candidate) {
+  const preview = previewFixture(candidate);
+  if (!preview) return null;
+  if (candidate.kind === 'assign') byId(people, candidate.assignment.subject.id).roles.push(candidate.assignment.roleId);
+  else if (candidate.kind === 'revoke') {
+    const [, personId, roleId] = candidate.assignmentId.match(/^assignment\.([^.]+)\.(.+)$/);
+    const person = byId(people, personId);
+    person.roles = person.roles.filter(id => id !== roleId);
+  } else if (candidate.kind === 'saveRole') {
+    const index = roles.findIndex(role => role.id === candidate.role.id);
+    const saved = { ...(index >= 0 ? roles[index] : { builtIn: false }), ...candidate.role };
+    if (index >= 0) roles[index] = saved; else roles.push(saved);
+  } else if (candidate.kind === 'retireRole') roles = roles.filter(role => role.id !== candidate.roleId);
+  else if (candidate.kind === 'restore') exceptions = exceptions.filter(row => row.id !== 'grant-11');
+  else {
+    exceptions = exceptions.filter(row => !(row.person === candidate.personId && row.permission === candidate.action));
+    if (candidate.effect !== 'inherit') exceptions.push({ id: `personal-${candidate.personId}-${candidate.action}`, person: candidate.personId, permission: candidate.action, effect: candidate.effect });
+  }
+  history.push({ kind: 'published', receipt: `receipt-${revision + 1}`, at: Date.UTC(2031, 2, 12, 16, 45), oldRevision: revision, newRevision: revision + 1,
+    actions: [...new Set(preview.changes.map(row => row.action))], affectedCount: new Set(preview.changes.map(row => row.subject.id)).size,
+    ...(candidate.kind === 'restore' ? { sourceRevision: candidate.sourceRevision } : {}) });
+  revision += 1;
+  return { revision };
 }
 
 /** Plays a projection route. `path` is what the page asks for, with or without a leading slash. */
@@ -194,7 +355,13 @@ export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) 
   const found = body => body ? { status: 200, body } : { status: 404, body: { code: 'not_found' } };
   if (parts[0] === 'model') return found(model);
   if (parts[0] === 'mode') return found(mode);
-  if (parts[0] === 'search') return found({ results: search(url.searchParams.get('query') ?? '', url.searchParams.get('kind')) });
+  if (parts[0] === '') return found(policyNow());
+  if (parts[0] === 'catalog') return found(fixtureCatalog());
+  if (parts[0] === 'search') {
+    const all = search(url.searchParams.get('query') ?? '', url.searchParams.get('kind'));
+    const offset = Number(url.searchParams.get('offset') ?? 0), limit = Math.min(50, Number(url.searchParams.get('limit') ?? 50));
+    return found({ results: all.slice(offset, offset + limit), total: all.length });
+  }
   if (parts[0] === 'operations' && parts.length === 1) {
     const words = (url.searchParams.get('query') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
     const channel = url.searchParams.get('channel');

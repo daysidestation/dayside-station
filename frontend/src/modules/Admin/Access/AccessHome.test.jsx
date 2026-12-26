@@ -34,11 +34,51 @@ it('does not list a kind whose count could not be computed as if there were none
   expect(results.queryByText('none')).toBeNull();
 });
 
-it('says how many permissions there are when it can show only the first fifty', () => {
+it('browses permissions past the first fifty, a page at a time, with the total the server counted', () => {
   open(undefined, '/admin/access?kind=permission');
-  const results = screen.getByRole('region', { name: 'Results' });
+  let results = screen.getByRole('region', { name: 'Results' });
   expect(results.querySelectorAll('.access__rows > li').length).toBe(50);
-  expect(within(results).getByText(`The first 50 of ${fixtureModel.counts.permissions}. Type part of an id in the search box to reach the rest.`)).toBeTruthy();
+  expect(within(results).getByText(`1 to 50 of ${fixtureModel.counts.permissions} permissions`)).toBeTruthy();
+  fireEvent.click(within(results).getByRole('button', { name: 'Next' }));
+  results = screen.getByRole('region', { name: 'Results' });
+  expect(within(results).getByText(`51 to 100 of ${fixtureModel.counts.permissions} permissions`)).toBeTruthy();
+  expect(resource.mock.calls.some(([path]) => path === 'api/v1/admin/access/search?kind=permission&limit=50&offset=50')).toBe(true);
+  cleanup();
+  open(undefined, '/admin/access?kind=permission&page=2');
+  expect(screen.getByRole('region', { name: 'Results' }).querySelectorAll('.access__rows > li').length).toBe(fixtureModel.counts.permissions - 100);
+});
+
+it('names the saved revision once the policy is saved, and links to its history', () => {
+  const { container } = open(model({ policySaved: true, policyRevision: 4 }));
+  expect(screen.getByRole('note').textContent).toBe('Warnings judge requests by the saved policy, revision 4, and log what it would refuse. Nothing is blocked.');
+  expect(screen.queryByText(/proposed/i)).toBeNull();
+  expect(screen.getByText(/Saved, revision 4/)).toBeTruthy();
+  expect(hrefs(container)).toContain('/admin/access/history');
+  expect(hrefs(container)).toContain('/admin/access/new-role');
+});
+
+it('shows a signed-in person who is not an administrator a refused page, and nothing of the model', () => {
+  const { container } = open({ 'api/v1/admin/access': 403 });
+  expect(screen.getByRole('alert').textContent).toMatch(/Only an administrator can read the access model.*Nothing here is shown to anyone else/);
+  expect(screen.queryByRole('group', { name: 'Access mode' })).toBeNull();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.queryByRole('group', { name: 'Browse by kind' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(hrefs(container)).toEqual([]);
+});
+
+it('confirms Warn plainly and Off as a caution, never as a destructive action', async () => {
+  open({ 'api/v1/admin/access/mode': { ...fixtureMode, mode: 'off' }, ...model({ mode: 'off' }) });
+  fireEvent.click(screen.getByRole('button', { name: 'Warn' }));
+  const toWarn = await screen.findByRole('button', { name: 'Switch to Warn' });
+  expect(toWarn.getAttribute('style') ?? '').not.toMatch(/red|yellow/);
+  cleanup();
+  open();
+  fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+  const toOff = await screen.findByRole('button', { name: 'Switch to Off' });
+  expect(toOff.getAttribute('style')).toMatch(/yellow/);
+  expect(toOff.getAttribute('style')).not.toMatch(/red/);
+  expect(screen.getByText(/nothing records what the access rules would refuse/)).toBeTruthy();
 });
 
 it('says what the mode is, that the policy is proposed, and what is not checked', () => {

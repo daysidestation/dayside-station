@@ -152,7 +152,8 @@ describe('the access model routes', () => {
     expect(Object.keys(await get('/permissions/thing.read')).sort())
       .toEqual(['defaultRoles', 'effects', 'holders', 'id', 'operations', 'roles', 'scope', 'sensitive', 'serviceId']);
     expect(await get('/roles/admin')).toMatchObject({ id: 'admin', builtIn: true, direct: ['thing.read'], holders: [{ kind: 'person', id: 'adult-a' }] });
-    expect(await get('/search?query=thing&kind=permission')).toEqual({ results: [{ kind: 'permission', id: 'thing.read', label: 'thing.read' }] });
+    expect(await get('/search?query=thing&kind=permission')).toEqual({ results: [{ kind: 'permission', id: 'thing.read', label: 'thing.read' }], total: 1 });
+    expect(await get('/search?query=thing&kind=permission&offset=1')).toEqual({ results: [], total: 1 });
   });
 
   it('say what enforcement would refuse, for the whole house and for one caller, operation or permission', async () => {

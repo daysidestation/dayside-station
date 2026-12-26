@@ -12,9 +12,11 @@ const MEANS = {
   warn: 'Requests are answered by today\u2019s checks. What the access rules would refuse is logged as a warning.',
   enforce: 'The access rules decide. A request the policy does not allow is refused.',
 };
+// Switching to Warn takes nothing away, so its confirmation is plain. Switching to Off stops the log, so it is a caution.
 const CONFIRM = {
-  off: { title: 'Switch to Off', message: 'Warnings will stop being logged.' },
-  warn: { title: 'Switch to Warn', message: 'Requests will be judged and would-be refusals logged; nothing is blocked.' },
+  off: { title: 'Switch to Off', message: 'Warnings will stop being logged.', color: 'yellow',
+    impact: 'While the station is in Off nothing records what the access rules would refuse, and the policy cannot be edited.' },
+  warn: { title: 'Switch to Warn', message: 'Requests will be judged and would-be refusals logged; nothing is blocked.', color: null },
 };
 const REFUSALS = {
   administrator_required: 'This station lets the house network into Admin, and that is not enough to change the mode. Sign in as an administrator.',
@@ -91,6 +93,7 @@ export default function ModeControl({ fallbackMode, onChanged }) {
     </div>}
     <ConfirmModal opened={Boolean(asking)} onClose={() => setAsking(null)} onConfirm={change} loading={busy}
       title={CONFIRM[asking]?.title ?? 'Switch mode'} message={CONFIRM[asking]?.message}
+      impact={CONFIRM[asking]?.impact} confirmColor={CONFIRM[asking]?.color ?? null}
       confirmLabel={CONFIRM[asking]?.title ?? 'Switch'} />
   </div>;
 }

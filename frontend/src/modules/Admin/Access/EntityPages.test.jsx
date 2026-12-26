@@ -90,16 +90,19 @@ it('shows a person by roles and personal grants, and says which rules decide in 
   const { container } = open(<PrincipalPage kind="person" />, 'person', 'teen-one');
   expect(hrefs(container)).toContain(linkTo({ kind: 'role', id: 'helper' }));
   expect(hrefs(container)).toContain(linkTo({ kind: 'permission', id: 'finance.reports.read' }));
-  expect(screen.getByText(/Today’s checks still decide, using the Assigned Roles/)).toBeTruthy();
+  expect(screen.getByText(/Today’s checks decide for this person, from the Assigned Roles on their profile\. The access policy below is what warnings judge by/)).toBeTruthy();
   expect(hrefs(container)).toContain('/admin/household/members');
   // What they can do is grouped by service and closed until asked for.
   expect(container.querySelectorAll('details.access__group').length).toBeGreaterThan(1);
   expect(container.querySelector('details.access__group[open]')).toBeNull();
 });
 
-it('does not claim which rules decide for a person when the mode cannot be read', () => {
-  open(<PrincipalPage kind="person" />, 'person', 'teen-one', { 'api/v1/admin/access/model': 503 });
-  expect(screen.getByText(/it is not known which rules decide today/)).toBeTruthy();
+it('does not claim which rules decide for a person when the server does not say', () => {
+  const person = answer('api/v1/admin/access/principals/person/teen-one').body;
+  open(<PrincipalPage kind="person" />, 'person', 'teen-one', { 'api/v1/admin/access/model': 503,
+    'api/v1/admin/access/principals/person/teen-one': { ...person, decidedBy: undefined, profileRoles: null } });
+  expect(screen.getByText('It could not be read which rules decide for this person today.')).toBeTruthy();
+  expect(screen.getByText('the profile could not be read')).toBeTruthy();
   expect(screen.queryByText(/not used until warnings are on/)).toBeNull();
 });
 
@@ -109,6 +112,12 @@ it('says the policy shown is proposed, and that nothing is enforced, while it is
   cleanup();
   open(<RolePage />, 'role', 'owner', { 'api/v1/admin/access/model': { ...fixtureModel, mode: 'off' } });
   expect(screen.getByRole('note').textContent).toBe('This is the policy WARN would save. Nothing is enforced.');
+  cleanup();
+  open(<RolePage />, 'role', 'owner', { 'api/v1/admin/access/model': { ...fixtureModel, mode: 'warn', policySaved: true, policyRevision: 4 } });
+  expect(screen.getByRole('note').textContent).toBe('Warnings judge requests by the saved policy, revision 4, and log what it would refuse. Nothing is blocked.');
+  cleanup();
+  open(<RolePage />, 'role', 'owner', { 'api/v1/admin/access/model': { ...fixtureModel, mode: 'off', policySaved: true, policyRevision: 4 } });
+  expect(screen.getByRole('note').textContent).toMatch(/the saved policy, revision 4\. It is not used while the station is in Off/);
   cleanup();
   open(<RolePage />, 'role', 'owner', { 'api/v1/admin/access/model': { ...fixtureModel, mode: 'enforce', policySaved: true } });
   expect(screen.queryByRole('note')).toBeNull();

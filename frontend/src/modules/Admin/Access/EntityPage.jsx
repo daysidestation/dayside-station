@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, TextInput } from '@mantine/core';
 import { LoadingState, StateMessage } from '@/lib/ui';
@@ -12,9 +12,11 @@ export const PAGE_SIZE = 25;
 /** What the policy shown is, in the current mode. Null when the access rules decide. */
 export function policyNote(model) {
   if (!model || model.mode === 'enforce') return null;
-  if (model.mode === 'off') return 'This is the policy WARN would save. Nothing is enforced.';
-  if (!model.policySaved) return 'This is a proposed policy: the one warnings judge by until a policy is saved. Nothing is enforced.';
-  return 'Warnings judge requests by this policy and log what would be refused. Nothing is blocked.';
+  const saved = model.policySaved && model.policyRevision != null ? `the saved policy, revision ${model.policyRevision}` : null;
+  if (model.mode === 'off') return saved ? `This is ${saved}. It is not used while the station is in Off, and nothing is enforced.`
+    : 'This is the policy WARN would save. Nothing is enforced.';
+  if (!saved) return 'This is a proposed policy: the one warnings judge by until a policy is saved. Nothing is enforced.';
+  return `Warnings judge requests by ${saved}, and log what it would refuse. Nothing is blocked.`;
 }
 
 /** A failed read, said plainly, with the next step. */
@@ -118,9 +120,17 @@ export function OperationRow({ row, reason = null, showPermission = false }) {
  * The frame every entity page shares: what kind of thing this is, its name,
  * what the policy shown means in the current mode, and honest states.
  */
-export default function EntityPage({ kind, id, resource, title, children }) {
+const MODEL_KEPT_MS = 5500;
+export default function EntityPage({ kind, id, resource, title, published = null, children }) {
   const { data, loading, error, reload } = resource;
   const model = useAccessModel();
+  // `published` is the revision an editor on the page just saved: the summary is read again, and once more when the server's copy has caught up.
+  useEffect(() => {
+    if (published == null) return undefined;
+    model.reload();
+    const later = setTimeout(() => model.reload(), MODEL_KEPT_MS);
+    return () => clearTimeout(later);
+  }, [published]); // eslint-disable-line react-hooks/exhaustive-deps
   const word = typeof kind === 'function' ? (data ? kind(data) : null) : KIND_WORD[kind];
   // The crumb for the kind has no page of its own; the entity's crumb reads as its id.
   const base = `${ACCESS_HOME}/${typeof kind === 'function' ? 'operation' : kind}`;

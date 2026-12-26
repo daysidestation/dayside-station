@@ -236,6 +236,22 @@ describe('finding things', () => {
     expect(view.search('')).toEqual([]);
     expect(view.search('', { kind: 'service' }).map(row => row.id)).toEqual(['queue-worker', 'other-worker']);
   });
+
+  it('pages the matches past the first fifty and says how many there are in all', () => {
+    const many = { owner: '__app_modules/media/feed', permissions: [], operations: Array.from({ length: 80 }, (_, index) =>
+      operation('feed.queue.' + index, 'GET /api/v1/feed/queue/' + index, null, { access: 'public' })) };
+    const view = model({ manifests: [...manifests, many] });
+    const all = view.searchPage('feed.queue', { kind: 'operation' });
+    expect(all.total).toBe(80);
+    expect(all.results).toEqual(view.search('feed.queue', { kind: 'operation' }));
+    const second = view.searchPage('feed.queue', { kind: 'operation', offset: 50 });
+    expect(second.total).toBe(80);
+    expect(second.results).toHaveLength(30);
+    expect(new Set([...all.results, ...second.results].map(row => row.id)).size).toBe(80);
+    expect(view.searchPage('feed.queue', { kind: 'operation', offset: 75, limit: 500 }).results).toHaveLength(5);
+    expect(view.searchPage('feed.queue', { kind: 'operation', offset: 'x', limit: -3 }).results).toHaveLength(1);
+    expect(view.searchPage('', {})).toEqual({ results: [], total: 0 });
+  });
 });
 
 describe('reading the contracts', () => {

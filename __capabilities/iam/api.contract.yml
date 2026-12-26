@@ -729,15 +729,15 @@ operations:
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
     http:
       summary: Search the access model
-      description: "People, screens, services, roles, permissions, operations and views that match the words in `query`, at most fifty. `kind` keeps one kind. Read-only, and answered in every mode."
+      description: "People, screens, services, roles, permissions, operations and views that match the words in `query`, a page of at most fifty at a time, with `total` for how many match in all. `kind` keeps one kind; `offset` and `limit` choose the page. Read-only, and answered in every mode."
       security: [{session: []}, {sessionCookie: []}]
-      parameters: [{name: query, in: query, required: false, schema: {type: string}}, {name: kind, in: query, required: false, schema: {type: string}}]
+      parameters: [{name: query, in: query, required: false, schema: {type: string}}, {name: kind, in: query, required: false, schema: {type: string}}, {name: limit, in: query, required: false, schema: {type: string}}, {name: offset, in: query, required: false, schema: {type: string}}]
       responses:
         '200':
           description: Search the access model
           content:
             application/json:
-              schema: {type: object, required: [results], properties: {results: {type: array, items: {type: object, required: [kind, id, label], properties: {kind: {type: string}, id: {type: string}, label: {type: string}}}}}}
+              schema: {type: object, required: [results, total], properties: {results: {type: array, items: {type: object, required: [kind, id, label], properties: {kind: {type: string}, id: {type: string}, label: {type: string}}}}, total: {type: integer}}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '503': {description: The access model could not be read}
@@ -751,9 +751,9 @@ operations:
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
     http:
       summary: Search the access model
-      description: "People, screens, services, roles, permissions, operations and views that match the words in `query`, at most fifty. `kind` keeps one kind. Read-only, and answered in every mode."
+      description: "People, screens, services, roles, permissions, operations and views that match the words in `query`, a page of at most fifty at a time, with `total` for how many match in all. `kind` keeps one kind; `offset` and `limit` choose the page. Read-only, and answered in every mode."
       security: [{session: []}, {sessionCookie: []}]
-      parameters: [{name: query, in: query, required: false, schema: {type: string}}, {name: kind, in: query, required: false, schema: {type: string}}]
+      parameters: [{name: query, in: query, required: false, schema: {type: string}}, {name: kind, in: query, required: false, schema: {type: string}}, {name: limit, in: query, required: false, schema: {type: string}}, {name: offset, in: query, required: false, schema: {type: string}}]
       responses:
         '200':
           description: Search the access model

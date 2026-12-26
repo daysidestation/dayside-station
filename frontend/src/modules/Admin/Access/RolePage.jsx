@@ -1,7 +1,9 @@
 import React from 'react';
 import { useParams } from 'react-router-dom';
 import EntityPage, { EntityLink, Facts, LinkRun, PagedRows, Section } from './EntityPage.jsx';
+import RoleEditing from './RoleEditing.jsx';
 import { useAccessEntity } from './useAccessModel.js';
+import { usePolicyEditing } from './usePolicyEditing.js';
 
 const THROUGH = {
   membership: 'as a household member with this role',
@@ -19,13 +21,14 @@ function PermissionRows({ rows, none, why }) {
 
 const asRows = ids => (ids ?? []).map(id => ({ id }));
 
-export function RoleView({ data }) {
+export function RoleView({ data, editing = null }) {
   return <>
     <Facts rows={[
       ['Name', data.name && data.name !== data.id ? data.name : null],
       ['Kind', data.builtIn ? 'Built in. Its permissions follow each permission\u2019s default roles.' : 'Custom, defined in the access policy.'],
       ['Parent roles', <LinkRun kind="role" ids={data.parents} none="none" />],
     ]} />
+    {editing && <RoleEditing data={data} editing={editing} />}
     <Section title="Named in the role" count={data.direct.length} job="Permissions the role lists by id.">
       <PermissionRows rows={asRows(data.direct)} none="none" />
     </Section>
@@ -53,7 +56,8 @@ export function RoleView({ data }) {
 export default function RolePage() {
   const { id } = useParams();
   const resource = useAccessEntity('role', id);
-  return <EntityPage kind="role" id={id} resource={resource}>
-    {data => <RoleView data={data} />}
+  const editing = usePolicyEditing({ onPublished: resource.reload });
+  return <EntityPage kind="role" id={id} resource={resource} published={editing.published?.revision ?? null}>
+    {data => <RoleView data={data} editing={editing} />}
   </EntityPage>;
 }

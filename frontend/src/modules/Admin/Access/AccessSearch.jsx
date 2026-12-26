@@ -66,23 +66,23 @@ function OperationRows({ channel, query, page, onPage, label }) {
   </div>;
 }
 
-/** Mixed results, and permissions, come from the search route: at most fifty, ranked by the server. */
-function SearchRows({ query, kind, total = null }) {
-  const { data, error, reload } = useAccessRead(`${ACCESS_API}/search?${queryString({ query, kind })}`, 'access search');
+/** Mixed results, and permissions, come from the search route a page of fifty at a time, ranked and counted by the server. */
+function SearchRows({ query, kind, page = 0, onPage }) {
+  const { data, loading, error, reload } = useAccessRead(`${ACCESS_API}/search?${queryString({ query, kind, limit: SEARCH_LIMIT, offset: page * SEARCH_LIMIT || null })}`, 'access search');
   if (error) return <AccessProblem error={error} what="The search" onRetry={reload} />;
   if (!data) return <LoadingState label="results" rows={4} />;
   const results = data.results ?? [];
-  if (!results.length) return <p className="access__none">{query ? `Nothing matches “${query}”. Try part of an id, a path, or a permission.` : 'none'}</p>;
-  return <>
+  const total = data.total ?? results.length;
+  if (!total) return <p className="access__none">{query ? `Nothing matches “${query}”. Try part of an id, a path, or a permission.` : 'none'}</p>;
+  return <div aria-busy={loading || undefined}>
     <ul className="access__rows">{results.map(row => <li key={`${row.kind}:${row.id}`}>
       <span className="access__row-main"><EntityLink kind={row.kind} id={row.id}>{row.label ?? row.id}</EntityLink>
         {row.label && row.label !== row.id && <span className="access__row-note access__id">{row.id}</span>}</span>
       <span className="access__row-why">{KIND_WORD[row.kind] ?? row.kind}</span>
     </li>)}</ul>
-    {results.length >= SEARCH_LIMIT && <p className="access__pager"><span>{!query && total != null
-      ? `The first ${SEARCH_LIMIT} of ${total.toLocaleString()}. Type part of an id in the search box to reach the rest.`
-      : `The first ${SEARCH_LIMIT} matches. Add a word to narrow them.`}</span></p>}
-  </>;
+    <Pager page={page} pages={Math.ceil(total / SEARCH_LIMIT)} total={total} pageSize={SEARCH_LIMIT} onPage={onPage}
+      label={kind === 'permission' ? 'permissions' : 'matches'} />
+  </div>;
 }
 
 /**
@@ -135,11 +135,11 @@ export default function AccessSearch({ model }) {
         {kind === 'operation' && <NativeSelect size="xs" aria-label="Kind of API" data={API_CHANNELS} value={channel}
           onChange={event => set({ channel: event.currentTarget.value === 'http' ? null : event.currentTarget.value, page: null })} />}
       </div>
-      {!entry ? <SearchRows query={query} kind={null} />
+      {!entry ? <SearchRows key={query} query={query} kind={null} page={page} onPage={next => set({ page: next })} />
         : entry.index && model.counts?.[entry.count] == null
           ? <p className="access__none" role="status">{entry.label} cannot be listed: {reasonText(model.reasons?.[entry.count])}.</p>
           : entry.index ? <IndexRows entry={entry} rows={model.index?.[entry.index] ?? []} words={words} page={page} onPage={next => set({ page: next })} />
-          : kind === 'permission' ? <SearchRows query={query} kind="permission" total={model.counts?.permissions ?? null} />
+          : kind === 'permission' ? <SearchRows key={`permission:${query}`} query={query} kind="permission" page={page} onPage={next => set({ page: next })} />
             : <OperationRows key={`${kind}:${channel}:${query}`} channel={kind === 'view' ? 'spa' : channel} query={query} page={page}
               onPage={next => set({ page: next })} label={kind === 'view' ? 'UI views' : API_CHANNELS.find(item => item.value === channel).label.replace(/^(?!HTTP)./, letter => letter.toLowerCase())} />}
     </div>}

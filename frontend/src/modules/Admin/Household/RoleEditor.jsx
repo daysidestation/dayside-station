@@ -4,14 +4,26 @@ import PermissionBrowser from './PermissionBrowser.jsx';
 import ContentLimits, { describeContent } from './ContentLimits.jsx';
 import RoleTree from './RoleTree.jsx';
 
-const blank = (id, name = '') => ({ id, name, direct: [], parents: [], selectors: [] });
+export const blank = (id, name = '') => ({ id, name, direct: [], parents: [], selectors: [] });
 export const futureLabel = entry => `${entry.defaultRole ?? `${entry.serviceId} · ${entry.effects === '*' ? 'All ordinary effects' : entry.effects.join(', ')}`} (${entry.path.join(' → ')})`;
 
-function nextId(roles, base) {
+export function nextId(roles, base) {
   const prefix = base.slice(0, 100);
   let id = prefix, suffix = 1;
   while (roles.some(role => role.id === id)) id = `${prefix}-${++suffix}`;
   return id;
+}
+
+/**
+ * The roles a role may inherit from: every other role that does not itself
+ * inherit from it. Uses the stored graph, including empty roles with no leaves.
+ */
+export function parentChoices(roles, id) {
+  const inherits = (role, target) => role.parents.includes(target) || role.parents.some(parent => {
+    const definition = roles.find(item => item.id === parent);
+    return definition && inherits(definition, target);
+  });
+  return roles.filter(role => role.id !== id && !inherits(role, id));
 }
 
 export function RoleSummary({ role }) {
@@ -63,12 +75,7 @@ export default function RoleEditor({ roles, permissions, roleActions, canChange,
     setStep('details');
     update(value);
   };
-  // Parent options use the stored graph, including empty roles with no leaves.
-  const inherits = (role, id) => role.parents.includes(id) || role.parents.some(parent => {
-    const definition = roles.find(item => item.id === parent);
-    return definition && inherits(definition, id);
-  });
-  const parents = draft ? roles.filter(role => role.id !== draft.id && !inherits(role, draft.id)) : [];
+  const parents = draft ? parentChoices(roles, draft.id) : [];
   return <Stack>
     <Group justify="space-between">
       <Title order={3}>Household roles</Title>

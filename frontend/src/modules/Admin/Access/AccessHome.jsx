@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { LoadingState } from '@/lib/ui';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import AccessSearch from './AccessSearch.jsx';
+import { ACCESS_HOME } from './accessLinks.js';
 import ModeControl from './ModeControl.jsx';
 import { AccessProblem, Facts, Section, policyNote } from './EntityPage.jsx';
 import { reasonText, useAccessModel } from './useAccessModel.js';
@@ -59,8 +60,9 @@ export default function AccessHome() {
             <ModeControl fallbackMode={model.mode} onChanged={reload} />
             <Facts rows={[
               ['Policy', model.policyRevision == null ? <><span className="access__unknown-figure">?</span> <span className="access__row-extra">{reasonText(model.reasons?.roles ?? 'policy_unavailable')}</span></>
-                : model.policySaved ? `Saved, revision ${model.policyRevision}` : 'Proposed. No policy has been saved yet.'],
-              ['Member list', model.counts?.people == null ? null : model.rosterSaved ? 'Saved' : 'Proposed from the current profiles'],
+                : model.policySaved ? <>Saved, revision {model.policyRevision} <Link className="access__row-extra" to={`${ACCESS_HOME}/history`}>History</Link></>
+                  : 'Proposed. No policy has been saved yet.'],
+              ['Member list', model.counts?.people == null ? null : model.rosterSaved ? 'Saved' : 'Read from the member profiles. It is not saved with the policy.'],
               ['Live connections', LIVE[model.liveState] ?? model.liveState],
             ]} />
           </section>
@@ -68,6 +70,8 @@ export default function AccessHome() {
           <AccessSearch model={model} />
           <NotChecked model={model} />
           <p className="access__related">
+            <Link to={`${ACCESS_HOME}/new-role`}>Create a role</Link>{' '}
+            <Link to={`${ACCESS_HOME}/history`}>Policy history</Link>{' '}
             {scoped && <><Link to="/admin/household/access">Change roles and assignments</Link>{' '}
               <Link to="/admin/developer/api-explorer">API Explorer</Link>{' '}</>}
             <Link to="/admin/household/members">Members</Link>{' '}

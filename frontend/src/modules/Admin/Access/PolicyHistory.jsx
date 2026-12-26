@@ -1,0 +1,82 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { Button } from '@mantine/core';
+import { LoadingState } from '@/lib/ui';
+import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
+import { ACCESS_HOME } from './accessLinks.js';
+import { AccessProblem, EntityLink, PagedRows, policyNote } from './EntityPage.jsx';
+import ChangeReview, { EditingLock } from './ChangeReview.jsx';
+import { useAccessModel } from './useAccessModel.js';
+import { usePolicyEditing } from './usePolicyEditing.js';
+import './Access.scss';
+
+const SHOWN = 4;
+const NOTES = {
+  'seeded from profiles and declared defaults': 'Saved when Warn was switched on, from the member profiles and each permission’s default roles.',
+};
+const when = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const people = count => `${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}`;
+
+/** What one saved revision was, from what the history records about it. */
+export function describeRevision(row) {
+  if (row.kind !== 'published') return 'A change was authorized here. No revision was recorded with it.';
+  if (row.sourceRevision !== undefined) return `Went back to revision ${row.sourceRevision}.`;
+  if (row.note) return NOTES[row.note] ?? row.note;
+  return row.affectedCount ? `Changed access for ${people(row.affectedCount)}.` : 'Changed the policy. Nobody’s access changed.';
+}
+
+/** Newest first. A revision that is not the current one can be gone back to. */
+export function HistoryRows({ editing }) {
+  const { policy } = editing;
+  const rows = [...(policy.history ?? [])].sort((a, b) => (b.newRevision ?? b.revision ?? 0) - (a.newRevision ?? a.revision ?? 0) || b.at - a.at);
+  return <PagedRows rows={rows} label="revisions" none="No revision has been saved yet."
+    textOf={row => `${row.newRevision ?? row.revision} ${describeRevision(row)} ${(row.actions ?? []).join(' ')}`}
+    renderRow={row => {
+      const number = row.kind === 'published' ? row.newRevision : row.revision;
+      const current = row.kind === 'published' && number === policy.revision;
+      const actions = row.actions ?? [];
+      return <li key={row.receipt}>
+        <span className="access__row-main">
+          <span className="access__revision">Revision {number}</span>
+          {current && <em className="access__flag">current</em>}
+          <span className="access__row-note">{when(row.at)}</span>
+        </span>
+        <span className="access__row-why">{describeRevision(row)}
+          {actions.length > 0 && <span className="access__history-actions">
+            {actions.slice(0, SHOWN).map(id => <EntityLink key={id} kind="permission" id={id} />)}
+            {actions.length > SHOWN && <span className="access__row-note">and {(actions.length - SHOWN).toLocaleString()} more</span>}
+          </span>}
+        </span>
+        {row.kind === 'published' && !current
+          ? <Button size="compact-xs" variant="subtle" disabled={Boolean(editing.lock) || editing.held}
+            onClick={() => editing.review({ kind: 'restore', sourceRevision: number })}>Go back to this</Button>
+          : <span />}
+      </li>;
+    }} />;
+}
+
+/** `/admin/access/history`: every saved revision of the policy, and the way back to one. */
+export default function PolicyHistory() {
+  const model = useAccessModel();
+  const editing = usePolicyEditing({ onPublished: model.reload });
+  useBreadcrumbLabel(`${ACCESS_HOME}/history`, 'History');
+  const { policy } = editing;
+  const note = policyNote(model.data);
+  return <div className="access access--entity">
+    <header className="access__head">
+      <p className="access__kind">Access policy</p>
+      <h1 className="access__title">History</h1>
+      <p className="access__lede">The saved revisions of the access policy, newest first. Going back to one is itself previewed and published as a new revision.</p>
+    </header>
+    {note && <p className="access__note" role="note">{note}</p>}
+    {editing.loading ? <LoadingState label="the policy history" rows={4} />
+      : !policy ? (editing.lock?.reason === 'refused'
+        ? <AccessProblem error={{ status: 403 }} what="The policy history" />
+        : <><EditingLock editing={editing} /><p className="access__related"><Link to={ACCESS_HOME}>Back to Access</Link></p></>)
+        : <>
+          <EditingLock editing={editing} />
+          <ChangeReview editing={editing} roles={policy.roles} />
+          <div className="access__history"><HistoryRows editing={editing} /></div>
+        </>}
+  </div>;
+}

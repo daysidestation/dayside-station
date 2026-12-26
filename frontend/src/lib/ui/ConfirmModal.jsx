@@ -13,6 +13,7 @@ export function ConfirmModal({
   children,
   impact,
   confirmLabel = 'Delete',
+  confirmColor = 'red',
   cancelLabel = 'Cancel',
   confirmDisabled = false,
   loading = false,
@@ -54,7 +55,7 @@ export function ConfirmModal({
           <SubmitButton
             as={Button}
             type="button"
-            color="red"
+            color={confirmColor ?? undefined}
             onClick={onConfirm}
             pending={loading}
             blocked={confirmDisabled}

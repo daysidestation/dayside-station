@@ -23,6 +23,9 @@ import AccessHome from '../modules/Admin/Access/AccessHome.jsx';
 import OperationPage from '../modules/Admin/Access/OperationPage.jsx';
 import PermissionPage from '../modules/Admin/Access/PermissionPage.jsx';
 import RolePage from '../modules/Admin/Access/RolePage.jsx';
+import { NewRolePage } from '../modules/Admin/Access/RoleEditing.jsx';
+import PolicyHistory from '../modules/Admin/Access/PolicyHistory.jsx';
+import AccessNotFound from '../modules/Admin/Access/AccessNotFound.jsx';
 import PrincipalPage from '../modules/Admin/Access/PrincipalPage.jsx';
 import LegacyAccessRoute from '../modules/Admin/Access/LegacyAccessRoute.jsx';
 import FeaturesIndex from '../modules/Admin/Household/FeaturesIndex.jsx';
@@ -136,6 +139,9 @@ function AdminApp() {
               <Route path="access/person/:id" element={<PrincipalPage key="person" kind="person" />} />
               <Route path="access/screen/:id" element={<PrincipalPage key="screen" kind="screen" />} />
               <Route path="access/service/:id" element={<PrincipalPage key="service" kind="service" />} />
+              <Route path="access/new-role" element={<NewRolePage />} />
+              <Route path="access/history" element={<PolicyHistory />} />
+              <Route path="access/*" element={<AccessNotFound />} />
               <Route path="household/access" element={<LegacyAccessRoute><AccessSettings /></LegacyAccessRoute>} />
               <Route path="household/access/:section" element={<LegacyAccessRoute><AccessSettings /></LegacyAccessRoute>} />
               <Route path="household/features" element={<FeaturesIndex />} />

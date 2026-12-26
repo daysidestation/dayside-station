@@ -91,7 +91,7 @@ permission `access.policy.read`.
 | `permissions/:id` | `{ id, serviceId, effects, scope, sensitive, defaultRoles, operations: [OperationRow], roles: [{ id, how }], holders: Callers }` |
 | `roles/:id` | `{ id, name, builtIn, parents, direct, inherited: [{ id, from }], selected, denied, holders: [{ kind: 'person', id, through }] }` |
 | `principals/:kind/:id` | One person, screen or service, below. `kind` is `person`, `screen` or `service` |
-| `search?query=&kind=` | `{ results: [{ kind, id, label }] }`, at most fifty |
+| `search?query=&kind=&limit=&offset=` | `{ results: [{ kind, id, label }], total }`: one page of the matches, at most fifty, and how many match in all |
 | `refusals?since=&callerKind=&callerId=&operation=&permission=&limit=` | [What enforcement would refuse](#what-enforcement-would-refuse), below |
 
 An id nobody has answers 404 `{ code: 'not_found' }`. A model that cannot be
@@ -222,8 +222,8 @@ thirty seconds, so the views of one page share it.
 Words must all appear in the id, the label, or (for an operation) its
 permission. An exact id comes first, then what starts with the words, then
 what contains them. `kind` is `person`, `screen`, `service`, `role`,
-`permission`, `operation` or `view`; with a `kind` and no words it lists the
-first fifty of that kind.
+`permission`, `operation` or `view`; with a `kind` and no words it lists that
+kind. `offset` and `limit` choose the page; `total` counts every match.
 
 ## Code
 
@@ -243,7 +243,8 @@ own eight paths and passes every other request on to them.
 ## The Access view in Admin
 
 `/admin/access` is under HOUSEHOLD in the Admin menu, for every administrator
-in every mode. It is read-only.
+in every mode. It reads the routes above, and edits the household policy
+through the [policy operations](administration.md#policy-operations).
 
 | Address | Shows |
 |---|---|
@@ -252,11 +253,38 @@ in every mode. It is read-only.
 | `/admin/access/permission/<id>` | One permission: what needs it, the roles granting it, who holds it |
 | `/admin/access/role/<id>` | One role: its permissions by how it has them, and its holders |
 | `/admin/access/person/<id>`, `/screen/<id>`, `/service/<id>` | How that caller gets access in its own terms, and what it can do by service |
+| `/admin/access/new-role` | A new custom role: name, parent roles and the permissions it names |
+| `/admin/access/history` | Every saved revision of the policy, and the way back to one |
+| Any other address under `/admin/access/` | A not-found state inside the view, with a link to the search |
 
 Ids are URL-encoded whole. Every neighbour is a link built by `linkTo` in
 `frontend/src/modules/Admin/Access/accessLinks.js`. No list renders more than
 fifty rows: APIs and UI views are read a page of 25 at a time from
-`operations`, and longer lists on a page are filtered and paged in place.
+`operations`, permissions and mixed results a page of 50 at a time from
+`search`, and longer lists on a page are filtered and paged in place.
+
+### Editing
+
+The policy is read once per page from `GET /api/v1/admin/access`. Every change
+is one candidate: preview, a summary in plain words built from the preview's
+own `diff` and `changes` (what is changed, then who gains or loses which
+permission), then publish. The page and the summary are read again after a
+publish, and once more when the five-second copy of the model has expired.
+
+| Page | What is edited |
+|---|---|
+| Person | Give a custom role, take an assigned one away, and a personal allow or deny where the policy read marks the permission `editable`. The profile's Assigned Roles are shown beside the policy's roles with which of the two decides (`decidedBy`). |
+| Role | A custom role's name, parent roles and named permissions; retire one that nobody holds and nothing inherits from. Built-in roles have no editor. |
+| New role | The id is made from the name and never collides with an existing role. |
+| History | Go back to any revision but the current one, through the same preview and publish. |
+
+The editors stay on the page, switched off, with the reason, when the policy
+cannot be changed: the mode is `off`, `warn` has not saved the policy yet, the
+sign-in cannot change it, or the policy could not be read. What the server will
+not do is said where the control is: an administrator's own page, a person who
+is not an adult with an account, a role with a permission bound to one device.
+A `409` reads the policy again and says so; `403` and `503` say what was not
+saved. Shared screens and background services have nothing to edit here.
 
 On a station without scoped sign-in, `/admin/household/access` and
 `/admin/developer/api-explorer` lead here. With it, the role editors and the

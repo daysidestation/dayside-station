@@ -2,12 +2,10 @@ import React from 'react';
 import { Link, useParams } from 'react-router-dom';
 import EntityPage, { EntityLink, Facts, OperationRow, PagedRows, Section } from './EntityPage.jsx';
 import { personReason, screenReason, serviceReason } from './CallersList.jsx';
+import PersonAccess from './PersonAccess.jsx';
 import { useAccessEntity } from './useAccessModel.js';
+import { usePolicyEditing } from './usePolicyEditing.js';
 
-const THROUGH = {
-  membership: 'as a household member with this role',
-  assignment: 'by an assignment in the access policy',
-};
 const plural = (count, one, many = one + 's') => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 
 /** One service's worth of what a principal can do. Closed until asked for. */
@@ -18,35 +16,13 @@ function ServiceGroup({ serviceId, summary, children }) {
   </details>;
 }
 
-/** Which rules decide for a person today, in the mode the station is in. */
-export function decidesLine(mode) {
-  if (mode === 'enforce') return 'The roles and personal grants below decide what this person can do.';
-  if (mode === 'warn') return 'Today\u2019s checks still decide, using the Assigned Roles on this person\u2019s profile. The roles and grants below are what warnings judge by.';
-  if (mode === 'off') return 'Today\u2019s checks decide, using the Assigned Roles on this person\u2019s profile. The roles and grants below are not used until warnings are on.';
-  return null;
-}
-
-export function PersonView({ data, model }) {
+export function PersonView({ data, model, editing = null }) {
   return <>
     <Facts rows={[
       ['Sign-in', data.signIn ? 'Has an account and can sign in.' : 'No account. This person can sign in nowhere, so they hold nothing.'],
       ['Age class', data.ageClass],
     ]} />
-    <Section title="How this person gets access" job="A person gets access through roles and personal grants in the access policy.">
-      <p className="access__decides">{decidesLine(model?.mode) ?? 'The mode could not be read, so it is not known which rules decide today.'} <Link to="/admin/household/members">Profiles are on the Members page.</Link></p>
-      <h3>Roles<span className="access__count">{data.roles.length}</span></h3>
-      <PagedRows rows={data.roles} label="roles" none="none" textOf={row => row.id}
-        renderRow={row => <li key={`${row.id}:${row.through}`}>
-          <span className="access__row-main"><EntityLink kind="role" id={row.id} /></span>
-          <span className="access__row-why">{THROUGH[row.through] ?? row.through}</span>
-        </li>} />
-      <h3>Personal grants<span className="access__count">{data.exceptions.length}</span></h3>
-      <PagedRows rows={data.exceptions} label="grants" none="none" textOf={row => `${row.permission} ${row.effect} ${row.id}`}
-        renderRow={row => <li key={row.id}>
-          <span className="access__row-main"><EntityLink kind="permission" id={row.permission} /></span>
-          <span className="access__row-why">{row.effect === 'deny' ? 'denied' : 'allowed'} by grant <span className="access__id">{row.id}</span></span>
-        </li>} />
-    </Section>
+    <PersonAccess data={data} model={model} editing={editing} />
     <Section title="What this person can do" count={data.services.length ? plural(data.services.length, 'service') : null}
       job="Permissions held, by service. Open a service to see each permission and why it is held.">
       {!data.services.length && <p className="access__none">Nothing.</p>}
@@ -133,12 +109,13 @@ export function ServiceView({ data }) {
 
 const VIEWS = { person: PersonView, screen: ScreenView, service: ServiceView };
 
-/** One person, shared screen or background service, each in its own terms. */
+/** One person, shared screen or background service, each in its own terms. A person's policy is edited on their page. */
 export default function PrincipalPage({ kind }) {
   const { id } = useParams();
   const resource = useAccessEntity(kind, id);
+  const editing = usePolicyEditing({ enabled: kind === 'person', onPublished: resource.reload });
   const View = VIEWS[kind];
-  return <EntityPage kind={kind} id={id} resource={resource}>
-    {(data, model) => <View data={data} model={model} />}
+  return <EntityPage kind={kind} id={id} resource={resource} published={editing.published?.revision ?? null}>
+    {(data, model) => <View data={data} model={model} {...(kind === 'person' ? { editing } : {})} />}
   </EntityPage>;
 }

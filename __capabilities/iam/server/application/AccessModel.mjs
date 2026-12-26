@@ -274,7 +274,8 @@ export function createAccessModel({
     const haystack = fields.map(text).join(' ').toLowerCase();
     return words.every(word => haystack.includes(word));
   };
-  function search(query, { kind = null } = {}) {
+  /** Every match, best first: an exact id, then a name that starts with the words, then anything containing them. */
+  function found(query, kind) {
     const words = tokens(query);
     if (!words.length && !kind) return [];
     const whole = words.join(' ');
@@ -286,15 +287,22 @@ export function createAccessModel({
       ...[...permissions.values()].map(row => ({ kind: 'permission', id: row.id, label: row.id, also: row.serviceId })),
       ...rows.map(row => ({ kind: row.channel === 'spa' ? 'view' : 'operation', id: row.id, label: row.operation, also: row.action })),
     ];
-    // An exact id first, then a name that starts with the words, then anything containing them.
     const rank = entry => {
       const id = entry.id.toLowerCase(), label = entry.label.toLowerCase();
       return id === whole || label === whole ? 0 : id.startsWith(whole) || label.startsWith(whole) ? 1 : 2;
     };
     return candidates.filter(entry => (!kind || entry.kind === kind) && matches(words, entry.id, entry.label, entry.also))
       .map((entry, order) => ({ entry, order, rank: rank(entry) }))
-      .sort((a, b) => a.rank - b.rank || a.order - b.order).slice(0, 50)
-      .map(({ entry: { kind: found, id, label } }) => ({ kind: found, id, label }));
+      .sort((a, b) => a.rank - b.rank || a.order - b.order)
+      .map(({ entry: { kind: kindFound, id, label } }) => ({ kind: kindFound, id, label }));
+  }
+  const search = (query, { kind = null } = {}) => found(query, kind).slice(0, 50);
+  /** One page of the matches, with how many there are in all. A page is at most fifty. */
+  function searchPage(query, { kind = null, limit = 50, offset = 0 } = {}) {
+    const all = found(query, kind);
+    const from = Math.max(0, Math.trunc(Number(offset)) || 0);
+    const size = Math.min(50, Math.max(1, Math.trunc(Number(limit)) || 50));
+    return { results: all.slice(from, from + size), total: all.length };
   }
 
   return {
@@ -337,5 +345,6 @@ export function createAccessModel({
       return kind === 'person' ? person(id) : kind === 'screen' ? screen(id) : kind === 'service' ? service(id) : null;
     },
     search,
+    searchPage,
   };
 }
