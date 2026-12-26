@@ -77,8 +77,8 @@ $support: 0.82;
       min-width: 0;
       display: flex;
       flex-wrap: wrap;
-      height: 1.45em;
-      line-height: 1.45;
+      height: 1.55em;
+      line-height: 1.55;
       overflow: hidden;
       white-space: pre;
       color: var(--media-muted);
@@ -233,7 +233,7 @@ $support: 0.82;
         align-items: center;
         &:not(:has(.browse-lead-art)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "count"; }
       }
-      .browse-lead-art { grid-area: art; }
+      .browse-lead-art { grid-area: art; img { width: 60px; height: 90px; } &--square img { height: 60px; } }
       .media-result-title { grid-area: name; align-self: end; font-size: 1.5rem; }
       .browse-row-count { grid-area: count; align-self: start; text-align: left; }
     }
@@ -287,8 +287,9 @@ $support: 0.82;
       // The lead's first titles are a third line beside its pictures.
       .browse-row--lead.browse-row--lead {
         .media-result-text { grid-template-areas: "art name" "art count" "art samples"; row-gap: 0; &:not(:has(.browse-lead-art)) { grid-template-areas: "name" "count" "samples"; } }
-        .browse-row-samples { grid-area: samples; align-self: start; }
+        .browse-row-samples { grid-area: samples; align-self: start; height: 1.45em; line-height: 1.45; }
       }
+      .browse-row--lead.browse-row--lead .browse-lead-art { img { width: 56px; height: 84px; } &--square img { height: 56px; } }
     }
   }
 
@@ -327,6 +328,7 @@ $support: 0.82;
     .browse-featured > .browse-row.browse-row { min-height: 44px; margin-bottom: 4px; }
     .browse-featured .browse-group { padding-block: 4px; }
     .browse-featured .browse-row--lead.browse-row--lead .result-row-main { padding-block: 2px; }
+    .browse-featured .browse-lead-art.browse-lead-art { img { width: 56px; height: 84px; } &--square img { height: 56px; } }
     .browse-featured .browse-group-title.browse-group-title { padding-top: 2px; padding-bottom: 4px; }
   }
 
