@@ -1,4 +1,4 @@
-import { API_LIST_LIMIT, SUMMARY_DETAIL_LIMIT, callerOf, httpApi } from './AccessWarnings.mjs';
+import { API_LIST_LIMIT, SUMMARY_DETAIL_LIMIT, callerOf, httpApi, uncheckedHttpRoute, uncheckedReason } from './AccessWarnings.mjs';
 
 /**
  * What enforcement would refuse, and what nobody judged, from the warning
@@ -179,9 +179,13 @@ export function buildReport({ rows = [], summaries = [], unchecked = [], truncat
   }
   const uncheckedRoutes = new Map();
   for (const row of unchecked) {
-    const route = text(row.route);
-    const entry = uncheckedRoutes.get(route) ?? uncheckedRoutes.set(route, { route, operationId: text(row.operationId) ?? operationIdOf(route) ?? null, count: 0 }).get(route);
-    entry.count += Math.max(1, number(row.count));
+    const reason = row.reason == null || row.reason === '' ? null : uncheckedReason(row.reason);
+    const route = uncheckedHttpRoute(row.route, reason);
+    const key = JSON.stringify([route, reason]);
+    if (!uncheckedRoutes.has(key)) uncheckedRoutes.set(key, {
+      route, operationId: route ? text(row.operationId) ?? operationIdOf(route) ?? null : null, reason, count: 0,
+    });
+    uncheckedRoutes.get(key).count += Math.max(1, number(row.count));
   }
   return {
     total: listed.length,
@@ -234,18 +238,20 @@ export function reportLines(report, { since }) {
   for (const route of report.routes) lines.push(`  ${String(route.count).padStart(6)}  ${route.route}  (${plural(route.kinds, 'kind')})`);
   const { notJudged } = report;
   lines.push('', 'Not judged',
-    `  ${plural(notJudged.checked, 'request')} judged in ${plural(notJudged.summaries, 'summary').replace('summarys', 'summaries')}` + (notJudged.summaries
+    `  ${notJudged.checked} ${notJudged.checked === 1 ? 'request or live message' : 'requests and live messages'} observed in ${plural(notJudged.summaries, 'summary').replace('summarys', 'summaries')}` + (notJudged.summaries
       ? `, ${notJudged.firstSummary} to ${notJudged.lastSummary}` : ': warning mode logged no summary in this period, so nothing was looked at'),
-    `  unchecked (the handler checks a proof of its own): ${notJudged.unchecked}`,
+    `  unchecked (no separate Warn decision): ${notJudged.unchecked}`,
     `  already refused today (a route answered 400 or above): ${notJudged.alreadyRefused ?? 'not counted in this period'}`,
     `  could not be judged (judge failed): ${notJudged.failed}`,
     `  live switch: ${notJudged.live ?? 'not reported in this period'}` + (notJudged.live === 'off' ? ' (live connections are open and outside the rules)' : ''));
   if (notJudged.listWasFull) lines.push('  the list of kinds was full: some kinds were counted and not listed');
   if (!notJudged.complete) lines.push('  the log store returned fewer rows than it holds: these counts are low');
   for (const gap of notJudged.gaps) lines.push(`  no summary between ${gap.from} and ${gap.to}`);
-  lines.push('', '  Unchecked routes' + (notJudged.uncheckedRoutes.length ? '' : ': none named in this period'));
+  lines.push('', '  Unchecked routes and live messages' + (notJudged.uncheckedRoutes.length ? '' : ': none named in this period'));
+  const reasons = { route_check: 'checked by the route', connection_check: 'checked by the live connection',
+    missed_start: 'Warn missed the start of the connection', unknown: 'unknown reason' };
   for (const row of notJudged.uncheckedRoutes) {
-    lines.push(`  ${String(row.count).padStart(6)}  ${row.route ?? 'live connections and messages (not named)'}${row.operationId ? '  ' + row.operationId : ''}`);
+    lines.push(`  ${String(row.count).padStart(6)}  ${row.route ?? 'live message or unnamed route'}${row.operationId ? '  ' + row.operationId : ''} · ${reasons[row.reason] ?? 'reason not recorded'}`);
   }
   lines.push('', '  Never looked at');
   for (const id of notJudged.notCovered) lines.push('    ' + (NOT_COVERED_WORDS[id] ?? id));

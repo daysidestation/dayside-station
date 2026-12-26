@@ -697,8 +697,20 @@ operations:
                   notJudged:
                     type: [object, 'null']
                     description: Totals for the whole period. Each unlisted count includes requests without an attributable HTTP pattern and rows beyond the limit.
-                    required: [alreadyRefused, failed, alreadyRefusedRoutes, failedRoutes, alreadyRefusedUnlisted, failedUnlisted]
+                    required: [unchecked, uncheckedRoutes, alreadyRefused, failed, alreadyRefusedRoutes, failedRoutes, alreadyRefusedUnlisted, failedUnlisted]
                     properties:
+                      unchecked: {type: integer, minimum: 0}
+                      uncheckedRoutes:
+                        type: array
+                        description: One count per route and reason. Totals come from summaries. Older events have no recorded reason.
+                        items:
+                          type: object
+                          required: [route, operationId, reason, count]
+                          properties:
+                            route: {type: [string, 'null']}
+                            operationId: {type: [string, 'null']}
+                            reason: {type: [string, 'null'], enum: [route_check, connection_check, missed_start, unknown, null]}
+                            count: {type: integer, minimum: 1}
                       alreadyRefused: {type: [integer, 'null'], minimum: 0}
                       failed: {type: integer, minimum: 0}
                       alreadyRefusedRoutes: {$ref: '#/components/schemas/IamCountedApis'}

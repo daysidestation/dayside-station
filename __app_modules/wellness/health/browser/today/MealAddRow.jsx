@@ -24,12 +24,12 @@ const MealsIcon = () => (
  * ("two eggs, toast and coffee" splits into its own rows); with foods selected
  * (`selectedCount`), the section hands in a capture that carries the selection,
  * so what is said edits those foods. The label says which. */
-export function MealAddRow({ bucket, label, date, focusRequest = 0, busy = false, active = true, selectedCount = 0,
+export function MealAddRow({ drafts, bucket, label, date, focusRequest = 0, busy = false, active = true, selectedCount = 0,
   onOrphanedRetry, onAdded, onFoodAdded, onSentencePending, onVoiceCapture, onPhotoCapture, onOpenBarcode, onOpenTemplates, onManageFoods }) {
   const openBarcode = () => { logger.debug('barcode.open', { bucket }); onOpenBarcode(bucket); };
   const openTemplates = (templateId) => { logger.debug('templates.open', { bucket, templateId }); onOpenTemplates(bucket, templateId); };
   return <div className="health-meal__add-row" data-selecting={selectedCount ? 'true' : undefined}>
-    <AddCombobox inline bucketId={bucket} label={label} date={date} focusRequest={focusRequest}
+    <AddCombobox drafts={drafts} inline bucketId={bucket} label={label} date={date} focusRequest={focusRequest}
       onDone={onAdded} onFoodAdded={onFoodAdded} onManageFoods={onManageFoods} onSentencePending={onSentencePending}
       onTemplate={entry => openTemplates(entry.id)}
       actions={<span className="health-meal__add-actions">

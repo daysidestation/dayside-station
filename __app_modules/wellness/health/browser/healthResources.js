@@ -23,7 +23,8 @@ export const unavailableError = resource => (resource?.data == null ? resource?.
 
 const isHealthRefreshResource = path => isHealthResource(path) && path !== HEALTH_DASHBOARD_PATH;
 export const refreshHealthResources = () => invalidateApiResources(isHealthRefreshResource);
-export const pollHealthResources = () => pollApiResources(isHealthRefreshResource);
+export const budgetTimelinePath = 'api/v1/health/budget/range?view=timeline';
+export const pollHealthResources = () => pollApiResources(path => path !== budgetTimelinePath && isHealthRefreshResource(path));
 
 /** After a coach turn, which may have written the day's coaching. */
 export const refreshHealthResourcesWithDashboard = () => invalidateApiResources(isHealthResource);

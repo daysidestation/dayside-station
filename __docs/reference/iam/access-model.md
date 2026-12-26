@@ -281,7 +281,7 @@ It is the report the `iam-rollout.mjs report` command prints.
   callers: [{ callerKind, callerId, count, kinds }],
   routes:  [{ route, operationId, permission, count, kinds }],
   notJudged: { checked, unchecked, failed, alreadyRefused, live, policyRevision, listWasFull,
-               uncheckedRoutes: [{ route, operationId, count }],
+               uncheckedRoutes: [{ route, operationId, reason, count }],
                alreadyRefusedRoutes: [{ id, method, path, count }], alreadyRefusedUnlisted,
                failedRoutes: [{ id, method, path, count }], failedUnlisted,
                summaries, firstSummary, lastSummary, gaps: [{ from, to }],
@@ -300,6 +300,11 @@ in `nextStep`. The four `classTotals` rows always appear in the order `identity_
 `wrong_declaration`, `real_refusal`, `noise`, including zeroes. They cover all matching
 kinds before the list limit. Their `kinds` add up to `total` and their `count` to `refusals`.
 For example, a single listed kind with seven repeats counts as one kind and eight requests.
+
+`uncheckedRoutes` separates requests and messages by route and [reason](warning-mode.md#what-the-summary-counts).
+A live message has no route or operation ID. A null reason means the event predates
+reason logging. Use both route and reason to identify a row. The count for
+`missed_start` is separate from messages checked by their connection.
 
 `alreadyRefusedRoutes` reports requests a matched route answered with HTTP
 400 or higher. `failedRoutes` reports errors in the access judge. Both list

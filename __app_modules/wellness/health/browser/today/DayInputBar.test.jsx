@@ -775,3 +775,35 @@ describe("Move this day's food", () => {
     expect(screen.queryByRole('button', { name: MOVE })).toBeNull();
   });
 });
+
+it('clears only the submitting date when identical drafts exist and a reply arrives late', async () => {
+  const reply = deferred();
+  apiMock.mockReturnValueOnce(reply.promise);
+  const { rerender } = setup();
+  fireEvent.change(field(), { target: { value: 'two eggs' } });
+  rerender({ date: yesterday });
+  expect(field()).toHaveValue('');
+  type('two eggs');
+  expect(body(0).date).toBe(yesterday);
+  rerender({ date });
+  await act(async () => reply.resolve(done));
+  expect(field()).toHaveValue('two eggs');
+  rerender({ date: yesterday });
+  expect(field()).toHaveValue('');
+});
+
+it('keeps the retry ID when another day is submitted between attempts', async () => {
+  apiMock.mockRejectedValueOnce(new Error('Network error: down')).mockResolvedValue(done);
+  const { rerender } = setup();
+  type('two eggs');
+  fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+  rerender({ date: yesterday });
+  type('two eggs');
+  await waitFor(() => expect(field()).toHaveValue(''));
+  rerender({ date });
+  expect(field()).toHaveValue('two eggs');
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(field()).toHaveValue(''));
+  expect(body(1).operationId).not.toBe(body(0).operationId);
+  expect(body(2)).toEqual(body(0));
+});

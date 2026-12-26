@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { ActionIcon } from '@mantine/core';
 import { localDateISO } from "../portable/contracts/health/isoDate.mjs";
 import { useApiResource } from "../../../../frontend/src/lib/hooks/useApiResource.js";
@@ -8,7 +8,7 @@ import { refreshHealthResourcesWithDashboard } from "./healthResources.js";
 import { claimHealthCacheOwner, healthCacheHeldByOther, HEALTH_CONTEXT_PATH, hydrateHealthCache, useHealthCacheHydrated } from "./healthCache.js";
 import '@mantine/core/styles.css';
 import {
-  AppThemeProvider, AppChrome, AppView, DismissStackProvider, LoadingState, ErrorState, useRetryRegion,
+  AppThemeProvider, ColorSchemeMenu, AppChrome, AppView, DismissStackProvider, LoadingState, ErrorState, useRetryRegion,
   UiIcon,
 } from '@/lib/ui';
 import { useViewScroll } from '@/lib/ui/useViewScroll.js';
@@ -17,6 +17,7 @@ import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js
 import CoachChat from "./CoachChat/index.jsx";
 import { ChatOverlay } from "./ChatOverlay/index.jsx";
 import { weekEnd } from "./today/WeekStrip.jsx";
+import { historyReducer, initialHistory } from './history/historyState.js';
 import { TodayView } from "./today/TodayView.jsx";
 import { useLayoutShiftLog } from "./useLayoutShiftLog.js";
 import { HealthDisplayPreferencesProvider } from "./display/HealthDisplayPreferences.jsx";
@@ -101,7 +102,11 @@ const HealthShell = ({ userId }) => {
     persistSession: true, onComplete: refreshHealthResourcesWithDashboard });
   useHotkey('mod+k', () => openCoach(null));
 
+  const [historyState, dispatchHistory] = useReducer(historyReducer, initialHistory);
+  const progressReturn = useRef(null);
   const openLog = iso => {
+    progressReturn.current = { scroll: mainRef.current?.scrollTop ?? 0 };
+    dispatchHistory({ type: 'expand', expanded: false });
     const params = new URLSearchParams(location.search);
     const currentDate = params.get('date') || localDateISO(new Date());
     if (iso !== currentDate) forgetScroll('/health');
@@ -123,13 +128,14 @@ const HealthShell = ({ userId }) => {
   const visitedToday = useRef(false);
   if (todayActive) visitedToday.current = true;
   return (
-    <AppThemeProvider pack="health">
+    <AppThemeProvider pack="health" className="health-theme">
       <AgentConversationProvider conversation={conversation}>
         <DismissStackProvider>
           <AppChrome title={<span className="health-wordmark">Dayside <strong>Health</strong></span>} mainRef={mainRef}
             tabs={TABS.map(tab => ({ ...tab, href: tab.href + location.search }))} activeTab={activeTab}
             headerActions={[
               <span key="follow-ups" ref={setFollowUpTarget} className="health-followups-slot" />,
+              <ColorSchemeMenu key="appearance" />,
               <ActionIcon key="settings" className="ds-touch-target" aria-label="Health settings"
                 variant="subtle" onClick={() => navigate('/health/settings')}>
                 <UiIcon name="settings" size={20} />
@@ -138,11 +144,13 @@ const HealthShell = ({ userId }) => {
             {/* Keep the logging session (drafts, pending requests, retry bytes)
                 alive between tabs; hidden views do not poll or acquire media. */}
             {visitedToday.current ? <AppView active={todayActive} suspendOverlays={overlayOpen}>
-              <TodayView active={todayActive} followUpTarget={followUpTarget} onSetupGoals={() => navigate(`/health/progress${location.search}`)} onCoachTap={openCoach} />
+              <TodayView historyState={historyState} dispatchHistory={dispatchHistory}
+                active={todayActive} followUpTarget={followUpTarget} onSetupGoals={() => navigate(`/health/progress${location.search}`)} onCoachTap={openCoach} />
             </AppView> : null}
             <Suspense fallback={<LoadingState label="Health" />}><Routes>
               <Route index element={null} />
-              <Route path="progress" element={<ProgressView onSelectDay={openLog} />} />
+              <Route path="progress" element={<ProgressView historyState={historyState} dispatchHistory={dispatchHistory}
+                progressReturn={progressReturn} onSelectDay={openLog} />} />
               <Route path="medical" element={<MedicalView />} />
               <Route path="settings" element={<HealthSettings />} />
               <Route path="auditor" element={<AuditorPage routeReady={routeReady} />} />

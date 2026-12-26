@@ -1,4 +1,63 @@
 @use "../../../../frontend/src/styles/breakpoints" as bp;
+@use "../../../../frontend/src/lib/ui/controls";
+
+.health-day-input__row, .health-suggest__field, .health-number-form,
+.health-revise, .health-row-revise__body, .health-move-date, .health-meal-command-panel,
+.health-theme .ds-sheet__body, .health-theme .mantine-Group-root:has(.mantine-Input-input) {
+  @include controls.row;
+}
+
+.health-theme {
+  color: var(--ds-text-high);
+  background: var(--ds-background);
+  --mantine-color-dimmed: var(--ds-text-low);
+  --mantine-color-placeholder: var(--ds-text-mid);
+  --mantine-color-error: var(--ds-danger);
+  --mantine-color-default: var(--ds-surface);
+  --mantine-color-default-color: var(--ds-text-high);
+  --mantine-color-default-border: var(--ds-border);
+  --mantine-color-default-hover: var(--ds-surface-alt);
+  --mantine-color-red-filled: var(--ds-danger-fill);
+  --mantine-color-green-filled: var(--ds-success-fill);
+  --mantine-color-red-filled-hover: color-mix(in srgb, var(--ds-danger-fill) 85%, var(--mantine-color-black));
+  --mantine-color-green-filled-hover: color-mix(in srgb, var(--ds-success-fill) 85%, var(--mantine-color-black));
+  --mantine-color-blue-light-color: var(--ds-accent);
+  --mantine-color-gray-light-color: var(--ds-text-mid);
+  --mantine-color-red-light-color: var(--ds-danger);
+  --mantine-color-green-light-color: var(--ds-success);
+  --mantine-color-red-text: var(--ds-danger);
+  --mantine-color-blue-text: var(--ds-accent);
+  --mantine-color-green-text: var(--ds-success);
+  --mantine-color-gray-text: var(--ds-text-mid);
+  --mantine-color-text: var(--ds-text-high);
+  --mantine-color-body: var(--ds-surface);
+
+  :focus-visible { outline: var(--ds-focus-width) solid var(--ds-accent); outline-offset: 1px; }
+  :is(.mantine-Button-root, .mantine-ActionIcon-root):disabled {
+    background: var(--ds-surface-alt);
+    color: var(--ds-text-low);
+    border: 1px dashed var(--ds-border);
+  }
+  .mantine-Tooltip-tooltip { color: var(--ds-background); background: var(--ds-text-high); }
+  .coach-chat__input, .coach-chat__send {
+    box-sizing: border-box;
+    min-height: var(--ds-control-height);
+    padding-block: .35rem;
+  }
+  textarea.coach-chat__input, .coach-chat__send { height: var(--ds-control-height); }
+  @supports (field-sizing: content) {
+    textarea.coach-chat__input { field-sizing: content; height: auto; min-width: 0; }
+  }
+  .coach-chat__composer { border-color: var(--ds-border); }
+  .coach-chat__message-error { color: var(--ds-danger); }
+  .coach-chat__send:disabled { opacity: 1; color: var(--ds-text-low); background: var(--ds-surface-alt); }
+  .coach-chat__input, .coach-chat__message--assistant {
+    color: var(--ds-text-high); background: var(--ds-surface); border-color: var(--ds-border);
+  }
+  .coach-chat__input:focus { border-color: var(--ds-accent); box-shadow: none; }
+  .coach-chat__input[data-empty]::before { color: var(--ds-text-mid); }
+}
+
 // frontend/src/modules/Health/health.scss
 // Health app styling — DS pack shell (Task F1). var(--ds-*) tokens only
 // (audit:ui gate rejects raw colors). Styles accrete as later Part F tasks
@@ -116,6 +175,7 @@
       transparent 3px 6px);
   }
   &__post { position: absolute; top: -2px; bottom: -2px; z-index: 6; width: 0; pointer-events: none;
+    box-shadow: 0 0 0 1px var(--ds-surface-alt);
     &--floor { border-left: 2px solid var(--ds-success); z-index: 7; }
     &--base { border-left: 2px dashed var(--ds-text-high); }
     &--plan { border-left: 2px solid var(--ds-success); z-index: 7; }
@@ -179,27 +239,47 @@
 .health-date-row {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem;
   padding-top: 0.25rem;
-  button { min-width: 44px; min-height: 44px; }
+  button { min-width: var(--ds-control-touch-target); min-height: var(--ds-control-height); }
+}
+
+.health-diary-overview {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 0.5rem; border-bottom: 1px solid var(--ds-border);
+  .health-weekstrip { grid-column: 1 / -1; width: min(100%, 36rem); justify-self: center; min-width: 0; }
+  &__trend {
+    min-width: 0; padding: 0.35rem; font-size: 0.8rem; line-height: 1.25;
+    color: var(--ds-text-mid); font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+    > span { display: grid; gap: 0.15rem; }
+    strong { color: var(--ds-text-high); font-size: 1rem; }
+    svg { width: 100%; height: 2.5rem; }
+    &:enabled:hover { background: var(--ds-surface-alt); }
+    &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
+  }
+  @media (min-width: 48rem) {
+    grid-template-columns: minmax(0, 36rem) repeat(2, minmax(10rem, 1fr));
+    .health-weekstrip { grid-column: auto; }
+    &__trend { border-inline-start: 1px solid var(--ds-border); padding-inline: 0.8rem; }
+  }
 }
 
 .health-weekstrip {
   container-type: inline-size;
   display: flex; flex-direction: column; gap: 0.25rem;
-  padding-block: 0.25rem; border-bottom: 1px solid var(--ds-border);
+  padding-block: 0.25rem;
 
   &__nav, &__summary, &__jump {
     display: flex; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; flex-wrap: wrap;
   }
   &__summary, &__range { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
   &__summary { color: var(--ds-text-mid); }
-  &__paging { display: grid; align-items: center; grid-template-columns: 44px 1fr 44px; }
+  &__paging { display: grid; align-items: center; grid-template-columns: var(--ds-control-touch-target) 1fr var(--ds-control-touch-target); }
   &__range { text-align: center; font-weight: 700; color: var(--ds-text-high); }
   &__jump input {
-    min-height: 44px; color: var(--ds-text-high); background: var(--ds-surface);
+    min-height: var(--ds-control-height); color: var(--ds-text-high); background: var(--ds-surface);
     border: 1px solid var(--ds-border); border-radius: 8px; padding-inline: 0.5rem;
   }
   &__jump button, &__week-btn {
-    min-height: 44px; min-width: 44px; text-align: center; border-radius: 8px;
+    min-height: var(--ds-control-height); min-width: var(--ds-control-touch-target); text-align: center; border-radius: 8px;
     color: var(--ds-accent);
     &:hover { background: var(--ds-surface-alt); }
     &:disabled { color: var(--ds-text-low); }
@@ -208,7 +288,7 @@
   &__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
   &__cell {
     display: flex; flex-direction: column; align-items: center; gap: 0.1rem;
-    min-height: 48px; min-width: 44px; padding: 0.2rem 0; border: 2px solid transparent;
+    min-height: 48px; min-width: 0; padding: 0.2rem 0; border: 2px solid transparent;
     border-radius: 8px; color: var(--ds-text-mid); line-height: 1.25; text-align: center;
     &:hover { background: var(--ds-surface-alt); }
     &:disabled { color: var(--ds-text-low); }
@@ -218,6 +298,7 @@
   }
   button:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -4px; }
   &__dow { font-size: 0.8rem; font-weight: 600; }
+  &__short { display: none; }
   &__status { font-size: 0.72rem; overflow-wrap: anywhere; }
   &__kcal {
     font-size: 0.95rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
@@ -227,9 +308,27 @@
     &--red { color: var(--ds-danger); }
   }
   @container (max-width: 34rem) {
-    &__paging, &__jump { width: 100%; }
-    &__jump { justify-content: center; }
-    &__days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    &__nav { gap: 0.25rem; }
+    &__paging { flex: 1; }
+    &__jump { gap: 0.25rem; }
+    &__summary { justify-content: center; gap: 0.1rem 0.5rem; }
+    &__key { display: none; }
+    &__kcal { font-size: clamp(0.66rem, 2.9cqi, 0.9rem); }
+  }
+  @container (max-width: 28rem) {
+    &__range { font-size: 0.72rem; }
+    &__jump input { width: 8rem; padding-inline: 0.1rem; font-size: 0.75rem; }
+    &__num { display: block; }
+    &__status { display: none; }
+    &__short { display: block; font-size: 0.65rem; }
+    &__cell { justify-content: flex-start; }
+    &__summary { font-size: 0.72rem; }
+  }
+  @container (max-width: 22rem) {
+    &__paging { flex-basis: 100%; }
+    &__jump { margin-inline: auto; }
+    &__jump input { width: 7.5rem; }
+    &__kcal { margin-inline: -2px; white-space: normal; overflow-wrap: anywhere; }
   }
 }
 
@@ -370,7 +469,7 @@
     border-right: 0; border-top: 1px solid var(--ds-border);
   }
   .ds-chrome__tab { min-height: 44px; justify-content: center; }
-  .ds-chrome__actions button { min-width: 44px; min-height: 44px; }
+  .ds-chrome__actions button { min-width: var(--ds-control-touch-target); min-height: var(--ds-control-touch-target); }
 
   @media (min-width: 900px) {
     .ds-chrome {
@@ -398,7 +497,7 @@
   [data-mention-popover], .coach-chat__composer { flex-shrink: 0; }
   .coach-chat__input {
     &::placeholder { color: var(--ds-text-mid); opacity: 1; }
-    min-width: 0; min-height: 44px;
+    min-width: 0; min-height: var(--ds-control-height);
     &:focus { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
   }
 }
@@ -407,9 +506,9 @@
 // Room to scroll the last foods out from under the toasts (TodayToasts.jsx).
 .health-today::after { content: ''; display: block; height: var(--health-toast-clearance, 0px); }
 .health-macro-intake { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; padding-block: 0.4rem; color: var(--ds-text-mid); font-variant-numeric: tabular-nums; font-size: 0.85rem; }
-.health-macro-tone--protein { --health-macro-color: #f2a0b5; } /* data-color: protein rose */
-.health-macro-tone--carbs { --health-macro-color: #8dd6af; } /* data-color: carbohydrate sage */
-.health-macro-tone--fat { --health-macro-color: #e8ca79; } /* data-color: fat gold */
+.health-macro-tone--protein { --health-macro-color: var(--ds-rose); }
+.health-macro-tone--carbs { --health-macro-color: var(--ds-success); }
+.health-macro-tone--fat { --health-macro-color: var(--ds-warning); }
 .health-macro-legend { display: inline-flex; align-items: center; gap: 0.35rem;
   &::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--health-macro-color); }
 }
@@ -434,11 +533,10 @@
 .health-meal__add-action { color: inherit; }
 // Compact under a fine pointer; coarse pointers use the shared touch target.
 @media (pointer: fine) {
-  .health-meal__add-row .health-meal__capture-btn, .health-meal__add-row .health-meal__add-action { min-width: 26px; min-height: 26px; width: 26px; height: 26px; }
   .health-meal__add-row svg { width: 15px; height: 15px; }
 }
 @media (hover: hover) {
-  .health-meal__add-actions { opacity: 0.45; transition: opacity var(--ds-motion-reveal) var(--ds-motion-easing); }
+  .health-meal__add-actions { opacity: 0.85; transition: opacity var(--ds-motion-reveal) var(--ds-motion-easing); }
   .health-meal:hover .health-meal__add-actions,
   .health-meal__add-row:focus-within .health-meal__add-actions,
   .health-meal__add-row[data-selecting] .health-meal__add-actions { opacity: 1; color: var(--ds-text-mid); }
@@ -667,7 +765,7 @@
 .health-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; min-height: 44px; gap: 0.5rem;
   &__identity { min-width: 0; }
-  &__description { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  &__description { display: block; min-width: 0; white-space: normal; }
   &__name { overflow-wrap: anywhere; color: var(--ds-text-high); font-size: 0.86rem; }
   &__portion { color: var(--ds-text-mid); font-size: 0.8rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
   &__kcal { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.86rem; small { font-size: 0.65rem; color: var(--ds-text-mid); } }
@@ -856,19 +954,13 @@
   }
   .health-meal__header { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .health-meal__header-right { margin-left: auto; }
-  .health-row-name .health-row__description { display: block; white-space: normal; }
   .health-meal__add-row .health-suggest__field { gap: 8px; }
   // The saved check shares the menu's footprint without moving its hit area.
   .health-row__action { position: relative; }
   .health-row__verified { position: absolute; left: 0; pointer-events: none; }
-  // Indented ingredients need the second line sooner than plain food rows.
-  @media (max-width: 430px) {
-    .health-row-line--child:not(.health-meal-selection-row *) {
-      .health-row-identity { grid-column: 2 / -1; }
-      .health-row__branch { grid-row: 1 / 3; }
-    }
-  }
-  @media (max-width: 389px) {
+  // On phones reserve the first line for the name. A classic scrollbar
+  // leaves as little as 45px for it alongside all the controls at 390px.
+  @media (max-width: 450px) {
     .health-meal__add-row { --health-name-inset: 0px; }
     .health-row-line:not(.health-meal-selection-row *) .health-row-identity { grid-column: 2 / -1; }
     .health-row-line:not(.health-meal-selection-row *) .health-row__branch { grid-row: 1 / 3; }
@@ -1186,8 +1278,7 @@
   // The list keeps the meal's full width: reach back over the indent.
   > .health-suggest__popup { left: calc(-1px - max(0px, calc(var(--health-name-inset, 0px) - var(--health-add-pad)))); box-shadow: 0 8px 24px color-mix(in srgb, var(--ds-text-high) 12%, transparent); }
   .mantine-TextInput-input {
-    height: 30px; min-height: 30px; font-size: 0.8rem; padding-inline-start: var(--health-add-pad);
-    @include bp.mobile-only { min-height: 44px; }
+    font-size: 0.8rem; padding-inline-start: var(--health-add-pad);
     background: transparent; border-color: transparent;
     &::placeholder { color: var(--ds-text-low); }
     &:hover { background: var(--ds-surface-alt); }
@@ -1303,7 +1394,7 @@
   &--empty &__button { color: var(--ds-text-low); }
   &__badge {
     position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px;
-    border-radius: 8px; background: var(--ds-danger); color: var(--ds-text-high);
+    border-radius: 8px; background: var(--ds-danger); color: var(--ds-background);
     font-size: 0.65rem; font-weight: 700; line-height: 16px; text-align: center;
     font-variant-numeric: tabular-nums; pointer-events: none;
   }
@@ -1359,7 +1450,6 @@
 }
 
 .health-number-form {
-  .mantine-Input-input { min-height: 44px; }
   input::placeholder { color: var(--ds-text-mid); opacity: 1; }
 }
 .health-medical__values {
@@ -1502,56 +1592,27 @@
   .ds-stat__unit { font-size: 0.8125rem; color: var(--ds-text-mid); }
 }
 
+.health-progress__support {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 1rem;
+}
 .health-balance {
   display: grid;
-  gap: 0.75rem;
-  font-size: 0.8125rem;
+  gap: .25rem;
+  margin-block: .75rem;
   font-variant-numeric: tabular-nums;
-  color: var(--ds-text-mid);
-
-  &__summary, &__dates {
-    display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 1rem;
-    strong { font-size: 1.5rem; color: var(--ds-text-high); }
-  }
-  &__dates { justify-content: space-between; }
-  &__scale {
-    display: grid; grid-template-columns: max-content 1fr; gap: 0 0.5rem;
-    height: 8rem; text-align: right; font-size: 0.75rem;
-    > span:nth-child(2) { align-self: center; }
-    > span:nth-child(3) { align-self: end; }
-  }
-  &__plot {
-    grid-column: 2; grid-row: 1 / 4; position: relative;
-    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: 100%; gap: 2px;
-    &::before {
-      content: ''; position: absolute; inset: 50% 0 auto; border-top: 1px solid var(--ds-text-mid);
-    }
-  }
   [data-tone='green'] { --balance-color: var(--ds-success); }
   [data-tone='yellow'] { --balance-color: var(--ds-warning); }
   [data-tone='red'] { --balance-color: var(--ds-danger); }
   [data-tone='blue'] { --balance-color: var(--ds-info); }
-  &__bar {
-    position: relative; background: var(--balance-color, var(--ds-text-mid)); border-radius: 2px;
-    &[data-kind='surplus'] { align-self: end; }
-    &[data-kind='zero'], &[data-kind='gap'] {
-      align-self: center; height: 5px; width: min(6px, 100%); margin-inline: auto; background: var(--ds-text-mid);
-    }
-    &[data-kind='gap'] { background: var(--ds-surface); border: 1px solid var(--balance-color, var(--ds-text-mid)); }
-  }
-  &__days {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.75rem), 1fr));
-    row-gap: 0.5rem;
-    button {
-      display: flex; align-items: center; flex-direction: column; min-height: 44px;
-      padding: 0.2rem 0; border: 0; border-radius: 4px; cursor: pointer;
-      background: transparent; color: inherit; font: inherit; line-height: 1.4;
-      &:hover, &:focus-visible { background: var(--ds-surface-alt); }
-      &:focus-visible { outline: 2px solid var(--ds-accent); }
-    }
-    time, small { font-size: 0.75rem; }
-    small { text-align: center; overflow-wrap: anywhere; }
-    b, small { color: color-mix(in srgb, var(--balance-color, var(--ds-text-high)) 70%, var(--ds-text-high)); }
-    b { font-size: 0.9375rem; font-weight: 600; }
+  > button {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    column-gap: .75rem;
+    text-align: left;
+    b { min-width: 4rem; color: var(--balance-color, var(--ds-text-high)); }
+    &:hover { background: var(--ds-surface-alt); }
   }
 }

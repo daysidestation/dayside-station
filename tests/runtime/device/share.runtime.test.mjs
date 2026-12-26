@@ -14,6 +14,8 @@ const video = 'https://youtu.be/amlOe66kYTw?t=62&x=a%2Bb#part'
 // Each step opens a real extension tab, which can pass 5 s on a busy machine.
 const expect = assert.configure({ timeout: 15000 })
 let server, origin, sent = []
+// Set while the station is made to answer nothing.
+let hold = null, release
 const answers = {
   '/api/v1/device/config': { devices: { tv: { name: 'Library', fleet: true } } },
   '/api/v1/share/preview': { kind: 'video', title: 'Overture', contentId: 'youtube:amlOe66kYTw' },
@@ -35,11 +37,13 @@ test.beforeAll(async () => {
       localStorage.setItem('auth_token', 'synthetic')
       if (location.pathname.startsWith('/share')) createRoot(document.getElementById('app')).render(<BrowserRouter><Share takeEntry={takeShareEntry} /></BrowserRouter>)
     ` },
-    alias: { '@shared-contracts': absolute('shared/contracts'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
+    alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
       'react-dom': absolute('frontend/node_modules/react-dom'), '@mantine': absolute('frontend/node_modules/@mantine') },
     nodePaths: [absolute('frontend/node_modules')],
     define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
     loader: { '.scss': 'empty', '.css': 'empty', '.js': 'jsx', '.svg': 'dataurl' },
+    // Vite's `?raw`: the file as text.
+    plugins: [{ name: 'raw', setup: b => b.onLoad({ filter: /./, namespace: 'file' }, args => args.suffix === '?raw' ? { contents: readFileSync(args.path, 'utf8'), loader: 'text' } : null) }],
     jsx: 'automatic', write: false, bundle: true, minify: true,
   })
   const script = result.outputFiles[0].contents
@@ -47,7 +51,8 @@ test.beforeAll(async () => {
   // intercept the navigation. Serve the entry document on loopback.
   const pem = execFileSync('openssl', ['req', '-newkey', 'rsa:2048', '-x509', '-nodes',
     '-subj', '/CN=127.0.0.1', '-days', '1', '-keyout', '-', '-out', '-'], { stdio: ['ignore','pipe','pipe'] })
-  server = createServer({ key: pem, cert: pem }, (req, res) => {
+  server = createServer({ key: pem, cert: pem }, async (req, res) => {
+    if (hold) await hold
     if (req.url === '/app.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' })
       return res.end(script)
@@ -276,6 +281,16 @@ test('the popout frames the station, signed in, and no other page can', async ({
     await site.goto(origin + '/share')
     await site.evaluate(async () => { localStorage.setItem('signed-in-here', 'yes'); await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready })
 
+    // What is being shared is there at once, before the station has answered anything.
+    hold = new Promise(done => { release = done })
+    const early = await open('#url=https%3A%2F%2Fexample.org%2Fa&title=A+page')
+    await expect(early.locator('#about')).toHaveText('A page')
+    await expect(early.locator('#from')).toHaveText('example.org')
+    await early.screenshot({ path: info.outputPath('popout-early.png') })
+    release(); hold = null
+    await expect(early.locator('#about')).toBeHidden()
+    await expect(early.locator('iframe')).toBeVisible()
+    await early.close()
     const popout = await open('#text=Hello')
     const inside = popout.frameLocator('iframe')
     await expect(inside.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('Hello')

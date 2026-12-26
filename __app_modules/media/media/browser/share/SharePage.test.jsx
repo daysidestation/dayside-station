@@ -20,6 +20,7 @@ vi.mock('./shareSortApi.js', () => ({ sortShare: vi.fn() }));
 vi.mock('@/modules/Auth/LoginScreen.jsx', () => ({ default: ({ onLogin }) => <button onClick={onLogin}>Sign in</button> }));
 
 const devices = [{ id: 'tv', name: 'Living Room TV' }];
+const twoDevices = [...devices, { id: 'pc', name: 'Office Screen' }];
 const url = 'https://youtu.be/amlOe66kYTw?t=62';
 const queue = { playNext: vi.fn(), add: vi.fn() };
 const getController = vi.fn(() => ({ queue }));
@@ -90,6 +91,46 @@ it('says so when the screen it was sent to gives up on it, and takes it back whe
   await screen.findByText('Sent to Living Room TV');
   page.unmount();
   expect(listeners.size).toBe(0);
+});
+
+it('gives a remote to the screen that plays this, now or when opened again, and none for anything else', async () => {
+  const listeners = new Set();
+  let entries = new Map();
+  const report = (item, state = 'playing') => act(() => { entries = new Map([['tv', { snapshot: { state, currentItem: item, queue: { items: [], currentIndex: -1 }, meta: {} } }]]); listeners.forEach(fn => fn()); });
+  const store = { getAll: () => entries, getEntry: id => entries.get(id) ?? null, subscribeAll: fn => { listeners.add(fn); return () => listeners.delete(fn); } };
+  const pause = vi.fn(async () => {});
+  const controller = { queue, subscribe: store.subscribeAll, getSnapshot: () => entries.get('tv')?.snapshot ?? null, transport: { pause }, config: {}, capabilities: { seekable: true } };
+  const show = () => render(<PublicAuthContext.Provider value={null}><MantineProvider><FleetContext.Provider value={{ devices: twoDevices, store }}>
+    <PeekContext.Provider value={{ getController: () => controller }}><ShareTabs proposal={shareProposal({ url })} destinations={destinations} /></PeekContext.Provider>
+  </FleetContext.Provider></MantineProvider></PublicAuthContext.Provider>);
+  fetchShareTargets.mockResolvedValue({ targets: [{ id: 'living', device: 'tv' }, { id: 'office', device: 'pc' }] });
+  const remote = () => screen.queryByRole('region', { name: 'Remote for Living Room TV' });
+  report({ contentId: 'plex:1', title: 'Something else' });
+  const first = show();
+  fireEvent.click(await screen.findByText('Living Room TV'));
+  await screen.findByText('Sent to Living Room TV');
+  expect(remote()).toBeNull();
+  // It plays as the station's own file, under another id.
+  report({ contentId: 'files:overture.mp4', title: 'Overture (Live)' });
+  await waitFor(() => expect(remote()).toBeTruthy());
+  expect(screen.queryByText('Sent to Living Room TV')).toBeNull();
+  // The controls come first; sending it again is one line that opens the screens.
+  expect(screen.queryByLabelText('Add to queue')).toBeNull();
+  fireEvent.click(screen.getByText('Send to another screen'));
+  expect(screen.getByLabelText('Add to queue')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Living Room TV' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Office Screen' })).toBeTruthy();
+  fireEvent.click(screen.getByText('Close'));
+  expect(screen.queryByLabelText('Add to queue')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+  expect(pause).toHaveBeenCalledTimes(1);
+  report(null, 'idle');
+  expect(remote()).toBeNull();
+  expect(screen.queryByText('Sent to Living Room TV')).toBeNull();
+  first.unmount();
+  report({ contentId: 'youtube:amlOe66kYTw', title: 'Overture' }, 'paused');
+  show();
+  await waitFor(() => expect(remote()).toBeTruthy());
 });
 
 it('treats a meeting as one more link: same tabs, no preview, no sorting, no history, no launch unasked', async () => {

@@ -79,7 +79,7 @@ function useFittedFrame() {
 }
 
 export default function SharePage({ takeEntry, destinations }) {
-  useDocumentTitle('Dispatch');
+  useDocumentTitle('Dayside Dispatch');
   const page = useFittedFrame();
   const [proposal, setProposal] = useState(() => readShare(takeEntry()));
   const [recent, setRecent] = useState(readHistory);
@@ -98,7 +98,7 @@ export default function SharePage({ takeEntry, destinations }) {
     <div className="share-page__fit" ref={page}>
         <Stack gap="md">
           <Group justify="space-between" className="share-page__head">
-            <Group gap="xs"><img src="/icon.svg" width="28" height="28" alt="" /><Title order={1} size="h3">Dispatch</Title></Group>
+            <Group gap="xs"><img src="/icon.svg" width="28" height="28" alt="" /><Title order={1} size="h3">Dayside Dispatch</Title></Group>
             {proposal.kind !== 'empty' && <Button variant="subtle" size="xs" onClick={() => go({ kind: 'empty' })}>Clear</Button>}
           </Group>
           {proposal.kind === 'empty' ? <ManualEntry onSubmit={go} />

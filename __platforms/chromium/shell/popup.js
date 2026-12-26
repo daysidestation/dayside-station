@@ -5,13 +5,14 @@ import { openWindow, stationAccess, stationOrigin } from './station.js';
 
 const RULE = 1;
 const RETRY_MS = 2000;
+const SLOW_MS = 4000;
 /** Chromium lets a popout be 600 px tall. */
 const TALLEST = 600;
 const SHORTEST = 120;
 
 /** One thing at a time in the popout, and never nothing: an empty one is a speck under the button. */
 const only = id => { for (const section of document.querySelectorAll('section')) section.hidden = !id || !section.matches(id); };
-const say = text => { only('#waiting'); document.querySelector('#waiting p').textContent = text; };
+const say = text => { only('#waiting'); document.querySelector('#waiting [role=status]').textContent = text; };
 
 /**
  * An unpacked extension runs its old manifest until it is reloaded, while its pages already come from the new files.
@@ -65,14 +66,58 @@ async function ask(station, url) {
   } catch { return { up: false, next: null }; } finally { chrome.webRequest.onHeadersReceived.removeListener(heard); }
 }
 
+/** What is being shared, drawn from the address alone: it is here before the station's page is. */
+function sketch(url) {
+  const shared = new URLSearchParams(new URL(url).hash.slice(1));
+  const link = shared.get('url');
+  document.querySelector('#about').textContent = shared.get('title') || shared.get('text') || link || '';
+  document.querySelector('#from').textContent = link && URL.canParse(link) ? new URL(link).hostname : '';
+}
+
+/** The station's page in its frame, at no height until it has something to show. */
+function frameOf(station, url, answers) {
+  const frame = document.createElement('iframe');
+  frame.title = 'Dayside Station';
+  frame.allow = 'publickey-credentials-get';
+  frame.src = url;
+  frame.style.height = '0';
+  // As tall as the page says it is; a station too old to say gets the full height once it has loaded.
+  const fit = height => {
+    if (!frame.isConnected) return;
+    only(null);
+    frame.style.height = document.body.style.minHeight = Math.min(TALLEST, Math.max(SHORTEST, height)) + 'px';
+    localStorage.setItem('height', frame.style.height);
+  };
+  frame.addEventListener('load', async () => { if ((await answers).up && frame.style.height === '0px') fit(TALLEST); });
+  const hear = async ({ source, origin, data }) => {
+    if (source !== frame.contentWindow || origin !== station) return;
+    if (data?.dayside === 'size' && Number.isFinite(data.height)) fit(data.height);
+    // The station's page can lead to Settings, saying which address it is about.
+    if (data?.dayside !== 'settings') return;
+    await chrome.tabs.create({ url: chrome.runtime.getURL('options.html') + '#' + encodeURIComponent(String(data.about ?? '').slice(0, 2048)) });
+    window.close();
+  };
+  window.addEventListener('message', hear);
+  document.body.append(frame);
+  return () => { frame.remove(); window.removeEventListener('message', hear); };
+}
+
 async function show(station, url) {
   only('#waiting');
-  let { up, next } = await ask(station, url);
+  await allowFrame(station);
+  // The page loads while the station is asked, so that asking costs no time when all is well.
+  let answers = ask(station, url);
+  let drop = frameOf(station, url, answers);
+  let { up, next } = await answers;
   while (!up) {
+    drop();
     say('Your station is not answering. It may be restarting. This opens as soon as it is back.');
     await new Promise(done => { setTimeout(done, RETRY_MS); });
-    ({ up, next } = await ask(station, url));
+    answers = ask(station, url);
+    ({ up, next } = await answers);
+    if (up) drop = frameOf(station, url, answers);
   }
+  if (next) drop();
   // A station that has moved keeps the page. Anything else, such as a sign-in service, needs a window of its own.
   if (next && new URL(next).pathname !== new URL(url).pathname) {
     only('#elsewhere');
@@ -97,25 +142,6 @@ async function show(station, url) {
     };
     return;
   }
-  await allowFrame(station);
-  const frame = document.createElement('iframe');
-  frame.title = 'Dayside Station';
-  frame.allow = 'publickey-credentials-get';
-  frame.src = url;
-  // As tall as the page says it is. Until then the wait is shown; a page that never says gets the full height.
-  frame.style.height = '0';
-  const fit = height => { only(null); clearTimeout(unsaid); frame.style.height = Math.min(TALLEST, Math.max(SHORTEST, height)) + 'px'; };
-  let unsaid = setTimeout(fit, 10_000, TALLEST);
-  frame.addEventListener('load', () => { clearTimeout(unsaid); if (frame.style.height === '0px') unsaid = setTimeout(fit, 1500, TALLEST); });
-  // The station's page can lead to Settings, saying which address it is about.
-  window.addEventListener('message', async ({ source, origin, data }) => {
-    if (source !== frame.contentWindow || origin !== station) return;
-    if (data?.dayside === 'size' && Number.isFinite(data.height)) fit(data.height);
-    if (data?.dayside !== 'settings') return;
-    await chrome.tabs.create({ url: chrome.runtime.getURL('options.html') + '#' + encodeURIComponent(String(data.about ?? '').slice(0, 2048)) });
-    window.close();
-  });
-  document.body.append(frame);
 }
 
 /** What the page's feature would open for the current tab. */
@@ -127,6 +153,9 @@ async function fromTab(station) {
 }
 
 async function start() {
+  // The height it had last time, so that it does not jump when the page arrives.
+  document.body.style.minHeight = localStorage.getItem('height') ?? '';
+  setTimeout(() => { const line = document.querySelector('#waiting [role=status]'); line.textContent ||= 'Opening your station…'; }, SLOW_MS);
   if (await reloading()) return;
   const { station: saved, surface } = await chrome.storage.local.get(['station', 'surface']);
   const { popout } = await chrome.storage.session.get('popout');
@@ -137,6 +166,7 @@ async function start() {
     await chrome.runtime.openOptionsPage();
     return window.close();
   }
+  sketch(url);
   const inWindow = async () => { await openWindow(chrome, url); window.close(); };
   if (surface === 'window') return inWindow();
   if (await chrome.permissions.contains(stationAccess(station))) return show(station, url);

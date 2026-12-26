@@ -1,0 +1,15 @@
+// Apply to a form or row. Multiline fields can grow and number steppers
+// keep their half-height hit areas inside the field.
+@mixin row {
+  :is(.mantine-Button-root, .mantine-ActionIcon-root, .mantine-SegmentedControl-root,
+      input.mantine-Input-input, select.mantine-Input-input, input[type=date], input[type=text]) {
+    box-sizing: border-box;
+    height: var(--ds-control-height);
+    min-height: var(--ds-control-height, 44px);
+  }
+  .mantine-ActionIcon-root {
+    width: var(--ds-control-height);
+    min-width: var(--ds-control-height);
+  }
+  textarea { min-height: var(--ds-control-height, 44px); }
+}

@@ -152,9 +152,14 @@ it('judges each connection as the screen or person that opened it', async () => 
     ['WS send device-state', 'not_open_to_this_screen'], ['WS send other', 'no_permission_for_topic']]);
   expect(JSON.stringify(record.mock.calls)).not.toContain('secret');
   record.mockClear();
+  await judge.subscribed('a', ['homeline-call:private-call']);
+  await judge.sent('a', { topic: 'homeline-call:private-call', body: 'secret' });
+  expect(record.mock.calls).toEqual(Array(2).fill([{ effect: 'unchecked', reason: 'connection_check' }]));
+  record.mockClear();
   judge.closed('a');
-  await judge.subscribed('a', ['midi']);
-  expect(record.mock.calls).toEqual([[{ effect: 'unchecked' }]]);
+  await judge.subscribed('a', ['midi', 'homeline-call:private-call']);
+  await judge.sent('a', { topic: 'client-ack', body: 'secret' });
+  expect(record.mock.calls).toEqual(Array(3).fill([{ effect: 'unchecked', reason: 'missed_start' }]));
   stations.registry.verifyStation.mockRejectedValueOnce(new Error('store down'));
   expect((await refusals('d', { cookie: '__Host-dayside_station=good' }, [])).length).toBe(1);
 });

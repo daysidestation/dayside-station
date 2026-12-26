@@ -136,8 +136,8 @@ describe('a meeting needs the declared permission and the exact destination', ()
       .toMatchObject({ effect: 'refuse' });
     const headers = { authorization: 'Bearer example' };
     expect(await subject(zoom('GET'), { headers }).ask()).toMatchObject({ effect: 'refuse' });
-    expect(await subject(zoom('GET'), { headers, identity: null }).ask()).toMatchObject({ effect: 'unchecked' });
-    expect(await subject(phone).ask()).toMatchObject({ effect: 'unchecked' });
+    expect(await subject(zoom('GET'), { headers, identity: null }).ask()).toMatchObject({ effect: 'unchecked', reason: 'route_check' });
+    expect(await subject(phone).ask()).toMatchObject({ effect: 'unchecked', reason: 'route_check' });
   });
   it('never substitutes a read permission for join, or another resource for the target device', async () => {
     for (const change of ['method', 'resourceType']) {

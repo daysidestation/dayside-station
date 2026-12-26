@@ -146,7 +146,8 @@ describe('the report of what enforcement would refuse', () => {
     expect(notJudged).toEqual({
       checked: 40, unchecked: 6, failed: 1, alreadyRefused: 9, live: null, policyRevision: null, listWasFull: true,
       alreadyRefusedRoutes: [], alreadyRefusedUnlisted: 9, failedRoutes: [], failedUnlisted: 1,
-      uncheckedRoutes: [{ route: 'POST /api/v1/things/pair', operationId: 'things.pair', count: 5 }, { route: null, operationId: null, count: 1 }],
+      uncheckedRoutes: [{ route: 'POST /api/v1/things/pair', operationId: 'things.pair', reason: null, count: 5 },
+        { route: null, operationId: null, reason: null, count: 1 }],
       summaries: 4, firstSummary: '2030-01-01T10:00:00.000Z', lastSummary: '2030-01-01T11:30:00.000Z',
       gaps: [{ from: '2030-01-01T10:20:00.000Z', to: '2030-01-01T11:30:00.000Z' }], notCovered: [...NOT_COVERED], complete: false,
     });
@@ -156,6 +157,25 @@ describe('the report of what enforcement would refuse', () => {
     // Summaries from before requests already refused were counted cannot say how many there were.
     expect(buildReport({ summaries: [summary('10:00:00', {})] }).notJudged.alreadyRefused).toBeNull();
     expect(buildReport({}).notJudged).toMatchObject({ summaries: 0, checked: 0, firstSummary: null, lastSummary: null });
+  });
+
+  it('separates missed starts, bus checks, unknown reasons and old lines without inventing a reason', () => {
+    const route = 'POST /api/v1/things/pair';
+    const report = buildReport({ summaries: [summary('10:00:00', { checked: 20, unchecked: 17 })], unchecked: [
+      { route, count: 5, reason: 'route_check' }, { route, count: 1 },
+      { reason: 'missed_start', route: 'WS send private-value', operationId: 'private-value', count: 2 }, { reason: 'missed_start', count: '1', total: '3' },
+      { reason: 'connection_check', count: 4 }, { reason: 'unknown', count: 1 }, { reason: 'private-value', count: 1 },
+    ] });
+    expect(report.notJudged.unchecked).toBe(17);
+    expect(report.notJudged.uncheckedRoutes.map(({ route, reason, count }) => [route, reason, count])).toEqual([
+      [route, 'route_check', 5], [null, 'connection_check', 4], [null, 'missed_start', 3],
+      [null, 'unknown', 2], [route, null, 1],
+    ]);
+    const printed = reportLines(report, { since: '1h' }).join(' ');
+    expect(printed).toContain('20 requests and live messages observed');
+    expect(printed).toContain('missed the start');
+    expect(printed).toContain('reason not recorded');
+    expect(printed).not.toContain('private-value');
   });
 
   it('prints every kind under its caller, then the routes, then what was not judged', () => {
@@ -168,9 +188,9 @@ describe('the report of what enforcement would refuse', () => {
     expect(printed).toMatch(/anonymous: 1 request,[\s\S]*claims fleet:unpaired/);
     expect(printed).toContain(report.kinds[0].nextStep);
     expect(printed).toMatch(/By route\n\s+3 {2}GET \/api\/v1\/things {2}\(2 kinds\)/);
-    expect(printed).toMatch(/Not judged[\s\S]*unchecked \(the handler checks a proof of its own\): 4[\s\S]*already refused today \(a route answered 400 or above\): 7/);
+    expect(printed).toMatch(/Not judged[\s\S]*unchecked \(no separate Warn decision\): 4[\s\S]*already refused today \(a route answered 400 or above\): 7/);
     expect(printed).toMatch(/live switch: off \(live connections are open and outside the rules\)/);
-    expect(printed).toMatch(/Unchecked routes\n\s+4 {2}POST \/api\/v1\/things\/pair/);
+    expect(printed).toMatch(/Unchecked routes and live messages\n\s+4 {2}POST \/api\/v1\/things\/pair/);
     expect(printed).toMatch(/Never looked at\n\s+Scheduled jobs/);
     expect(reportLines(buildReport({}), { since: '1d' }).join('\n')).toMatch(/none[\s\S]*logged no summary in this period[\s\S]*not counted in this period/);
   });

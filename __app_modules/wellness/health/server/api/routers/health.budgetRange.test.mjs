@@ -17,12 +17,13 @@ function typedError(message, code) {
   return err;
 }
 
-function makeApp(getBudgetRange) {
+function makeApp(getBudgetRange, personal) {
   const budgetService = {
     getGoals: vi.fn(async () => ({})),
     setGoals: vi.fn(async (_u, g) => g),
     getBudget: vi.fn(async () => ({})),
     getBudgetRange: vi.fn(getBudgetRange),
+    getBudgetTimeline: vi.fn(),
   };
   const router = createHealthRouter({
     healthOperations: { defaultUsername: () => 'testuser', currentDate: () => '2026-09-02' },
@@ -31,6 +32,7 @@ function makeApp(getBudgetRange) {
   });
   const app = express();
   app.use(express.json());
+  app.use((req, res, next) => { req.personal = personal; next(); });
   app.use('/api/v1/health', router);
   return { app, budgetService };
 }
@@ -82,4 +84,44 @@ describe('GET /budget/range', () => {
     expect(res.status).toBe(400);
     expect(budgetService.getBudgetRange).toHaveBeenCalledWith('testuser', undefined, undefined);
   });
+});
+
+describe('GET /budget/range?view=timeline', () => {
+  const url = '/api/v1/health/budget/range?view=timeline';
+  it('uses the personal storage key and server date regardless of userId', async () => {
+    const { app, budgetService } = makeApp(undefined, { storageKey: 'member' });
+    const timeline = { through: '2026-09-02', days: [] };
+    budgetService.getBudgetTimeline.mockResolvedValue(timeline);
+    const res = await request(app).get(url + '&userId=other').expect(200);
+    expect(res.body).toEqual(timeline);
+    expect(res.headers['cache-control']).toBe('private, no-store');
+    expect(budgetService.getBudgetTimeline).toHaveBeenCalledWith('member', timeline.through);
+    expect(budgetService.getBudgetRange).not.toHaveBeenCalled();
+  });
+
+  it.each(['from', 'to', 'through'])('rejects a client %s bound', async key => {
+    const { app, budgetService } = makeApp();
+    const res = await request(app).get(url + '&' + key + '=2026-09-02').expect(400);
+    expect(res.body.code).toBe('RANGE_INVALID');
+    expect(budgetService.getBudgetTimeline).not.toHaveBeenCalled();
+  });
+
+  it('preserves the unset goals conflict', async () => {
+    const { app, budgetService } = makeApp();
+    budgetService.getBudgetTimeline.mockRejectedValue(typedError('set goals first', 'GOALS_NOT_CONFIGURED'));
+    const res = await request(app).get(url).expect(409);
+    expect(res.body.code).toBe('GOALS_NOT_CONFIGURED');
+  });
+});
+
+it('keeps dated weight and longitudinal data on their original endpoints', async () => {
+  const weight = { '2011-09-02': { lbs_adjusted_average: 200 } };
+  const longitudinal = { daily: [{ date: '2011-09-02' }], weekly: [] };
+  const app = express();
+  app.use('/api/v1/health', createHealthRouter({
+    healthOperations: { defaultUsername: () => 'member', readWeight: async () => weight },
+    longitudinalService: { aggregate: async () => longitudinal },
+  }));
+  await request(app).get('/api/v1/health/weight').expect(200, weight);
+  await request(app).get('/api/v1/health/longitudinal').expect(200, longitudinal);
 });

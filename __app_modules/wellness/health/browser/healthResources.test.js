@@ -8,6 +8,12 @@ import { refreshHealthResources, showCommittedFoodRows, healthDayPath, unavailab
 describe('refreshHealthResources', () => {
   beforeEach(() => resetApiResourceCache());
 
+  it('invalidates the archive on explicit refresh', () => {
+    const archive = 'api/v1/health/budget/range?view=timeline';
+    primeApiResource(archive, { days: [] });
+    refreshHealthResources();
+    expect(isApiResourceFresh(archive)).toBe(false);
+  });
   it('marks day resources stale but leaves the dashboard alone', () => {
     // /dashboard re-aggregates two years of history (~2 s of server work that
     // stalls every other request). A food write does not change what Today
