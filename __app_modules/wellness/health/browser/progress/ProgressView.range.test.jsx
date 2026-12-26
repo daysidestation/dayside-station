@@ -219,3 +219,20 @@ it('retries the shared 30-day range once and restores both charts', async () => 
   expect(history).toHaveFocus();
   expect(apiMock.mock.calls.filter(([path]) => path.includes('budget/range'))).toHaveLength(3);
 });
+
+it('keeps focus on a visible balance region when retry discovers missing goals', async () => {
+  const fallback = apiMock.getMockImplementation();
+  let attempts = 0;
+  apiMock.mockImplementation(async path => {
+    const result = await fallback(path);
+    if (result.days?.length !== 30) return result;
+    if (++attempts === 1) throw new Error('Range unavailable');
+    throw Object.assign(new Error('GOALS_NOT_CONFIGURED'), { status: 409 });
+  });
+  render(<MantineProvider><ProgressView /></MantineProvider>);
+  const history = screen.getByRole('region', { name: 'Daily calorie balance' });
+  fireEvent.click(await within(history).findByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('No daily budget yet')).toBeVisible();
+  expect(history).toHaveFocus();
+  expect(history).toBeVisible();
+});

@@ -134,15 +134,14 @@ export function ProgressView({ onSelectDay }) {
   return (
     <div className="health-progress" ref={containerRef}>
       {setupFirst && goalsCard}
-      {!needsGoals(intakeBurn) && (
-        <section aria-label="Daily calorie balance" {...intakeBurnRegion}>
-          <SectionCard title="Daily calorie balance">
-            {unavailableError(intakeBurn) ? <ErrorState error={intakeBurn.error} onRetry={retryIntakeBurn} label="Daily calorie balance" />
+      <section aria-label="Daily calorie balance" {...intakeBurnRegion}>
+        <SectionCard title="Daily calorie balance">
+          {needsGoals(intakeBurn) ? <EmptyState title="No daily budget yet" hint="Set your goals above to see this chart." />
+            : unavailableError(intakeBurn) ? <ErrorState error={intakeBurn.error} onRetry={retryIntakeBurn} label="Daily calorie balance" />
               : intakeBurn.loading ? <LoadingState label="daily calorie balance" rows={3} />
                 : <DailyBalanceChart days={intakeBurn.days} today={today} onSelect={onSelectDay} />}
-          </SectionCard>
-        </section>
-      )}
+        </SectionCard>
+      </section>
       <section {...weightRegion} aria-label="Weight history">
         {weightError ? <ErrorState error={weightError} onRetry={retryWeight} label="Weight history" />
           : weightRes.loading && weightRes.data == null ? <LoadingState label="weight history" rows={5} /> : (
@@ -189,10 +188,9 @@ export function ProgressView({ onSelectDay }) {
         </section>
       </SectionCard>
 
-      {(needsGoals(intakeBurn) || (!unavailableError(intakeBurn) && !intakeBurn.loading)) && (
+      {!unavailableError(intakeBurn) && !intakeBurn.loading && (
         <SectionCard title="Food vs exercise — last 30 days" aria-label="Intake vs burn">
-          {needsGoals(intakeBurn) ? <EmptyState title="No daily budget yet" hint="Set your goals above to see this chart." />
-            : <IntakeBurnChart days={intakeBurn.days} title={null} />}
+          <IntakeBurnChart days={intakeBurn.days} title={null} />
         </SectionCard>
       )}
 
