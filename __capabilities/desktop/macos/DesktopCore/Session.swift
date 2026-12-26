@@ -174,7 +174,8 @@ public final class SessionClient {
             guard outcome else {
                 throw APIError(status: response.statusCode, code: (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error)
             }
-            let decoded = try JSONDecoder().decode(T.self, from: data)
+            // 204 has no body. It decodes as nil for a caller that asked for an optional.
+            let decoded = try JSONDecoder().decode(T.self, from: response.statusCode == 204 ? Data("null".utf8) : data)
             Diagnostics.network.notice("request.completed", ["id": String(describing: requestID), "server_trace": String(describing: serverTrace), "method": String(describing: method), "route": String(describing: url.path), "status": String(describing: response.statusCode), "ms": String(describing: latency())])
             return decoded
         } catch {

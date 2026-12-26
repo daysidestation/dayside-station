@@ -67,7 +67,9 @@ import UserNotifications
     }
     @Published var household: HouseholdContext?
     @Published private(set) var connectedServer: URL?
-    @Published private(set) var session: Session?
+    @Published private(set) var session: Session? {
+        didSet { SessionWatch.update(session) }
+    }
     @Published private(set) var busy = false
     @Published private(set) var canRetrySessionRestore = false
     var sending: Bool { captureAttempt != nil }

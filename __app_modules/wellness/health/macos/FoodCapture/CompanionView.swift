@@ -114,6 +114,7 @@ struct CompanionView: View {
             }
             if model.profile.requiresAccount { BrowserLinks(model: model) }
         case .home:
+            if model.session != nil { ForEach(HomeSection.items) { $0.view() } }
             CompanionHome(model: model, openCapture: openCapture)
         case .capture(let kind):
             capture(kind)
@@ -265,6 +266,9 @@ struct CompanionView: View {
                             evening = model.times.evening
                             route = .reminders
                         }
+                    }
+                    ForEach(HeaderMenu.items) { item in
+                        Button(item.title) { close(); item.action() }
                     }
                     Divider()
                     Button("Sign Out") {

@@ -16,11 +16,11 @@ Luminare provides styled macOS controls and settings surfaces. SwiftUI Introspec
 
 Treat the menu bar popover as the primary app surface. Use mobile patterns that work at a glance: a clear title, a short stack of sections, large labeled capture targets, and a focused task view when someone starts writing or recording. Keep keyboard focus visible and make the same actions available by hotkey. Use native macOS controls and hover feedback.
 
-- **Home** puts meal and journal capture first, followed by Today's food and tracker status. Show Now Playing while a local or remote target is active. Keep the full modules in the browser links.
+- **Home** puts meal and journal capture first, followed by Today's food and tracker status. Show Now Playing while a local or remote target is active. A document open on a household screen has a row above them for as long as it is open, with only the controls that screen takes. Keep the full modules in the browser links.
 - **Capture** gives the editor or recorder the main surface. Keep the entry type and Send visible. Preserve the draft when the popover is dismissed and restore focus when capture reopens. Show the receipt at the entry point’s return destination.
 - **Today** uses a short status list. An active reminder offers Log Meal and Snooze near its status. Use a bounded scroll region when the list grows.
 - **Width** stays compact for Home and first launch. A composer, playback queue, or shortcut editor can use a wider version of the same surface when it needs room. Keep small-screen behavior usable and let longer content scroll.
-- **Pop-outs** are optional, task-specific windows. A future video player could open in its own window and offer full screen. The menu bar popover remains the place to launch and control it.
+- **Pop-outs** are optional, task-specific windows. A future video player could open in its own window and offer full screen. The menu bar popover remains the place to launch and control it. The document reader is the first: a borderless window that covers the reading monitor and hosts the station's own reader page, so the Mac draws no reader of its own. Its one setting, the reading monitor, opens from the header menu.
 
 The journal references inform the hierarchy: capture gets the most visual weight, recent status follows below, and opening a task reveals a focused view with its own controls.
 
