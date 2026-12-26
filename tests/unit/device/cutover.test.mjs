@@ -46,7 +46,7 @@ it('rejects live references to retired roots and source aliases', () => {
       expect(name).not.toMatch(/(?:^|\/)(?:_extensions|__platforms|satellites)(?:\/|$)|(?:__app_modules\/[^/]+\/[^/]+|__capabilities\/[^/]+)\/(?:services|integrations|esp32|android|chromium|macos)(?:\/|$)/)
     }
   }
-})
+}, 60_000) // Searches every tracked file: seconds on a busy computer.
 
 it('packages only the fitness simulation process and the shared receiver protocol from independent services', () => {
   // The service rules use a subset of globs shared by Docker and git.
