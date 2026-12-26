@@ -45,11 +45,11 @@ function SelfChecked() {
 export function NotCovered({ model, refusals = null, since = '24h' }) {
   const { unchecked, invalid, invalidContracts = [] } = model;
   const [open, setOpen] = useState(null);
-  const listed = open === 'self-checked';
+  const listed = open === 'self-checked' && unchecked?.routes > 0;
   // The figure is the way to its list where there is one to open.
   let selfChecked = figure(unchecked?.routes, unchecked?.reasons?.routes);
   if (unchecked?.routes) {
-    selfChecked = <UnstyledButton className="access__figure access__figure--opens" aria-expanded={listed} aria-controls="self-checked"
+    selfChecked = <UnstyledButton className="access__figure access__figure--opens" aria-expanded={listed} aria-controls="self-checked" aria-label={WARN.figureOf(WARN.selfChecked, unchecked.routes)}
       onClick={() => setOpen(was => (was === 'self-checked' ? null : 'self-checked'))}>{unchecked.routes.toLocaleString()}</UnstyledButton>;
   }
   const broken = invalid && invalidContracts.length ? <a className="access__figure access__figure--opens" href="#contract-errors">{invalid.toLocaleString()}</a> : null;
@@ -61,15 +61,15 @@ export function NotCovered({ model, refusals = null, since = '24h' }) {
   const noRuleRows = listOf(unchecked?.withoutRuleRoutes, unchecked?.withoutRule);
   const undeclaredRows = listOf(unchecked?.undeclaredRoutes, unchecked?.undeclared);
   const undeclared = unchecked?.undeclared === 0 ? WARN.undeclaredNone : unchecked?.undeclared == null ? WARN.gap.undeclaredUnknown(reasonText(unchecked?.reasons?.undeclared)) : null;
-  const opens = (id, count) => <Opens id={id} count={count} open={open} onToggle={setOpen} />;
+  const opens = (id, count, label) => <Opens id={id} count={count} label={label} open={open} onToggle={setOpen} />;
   return <Section title={WORD.notCovered} id="not-covered" job={WARN.job}>
     <div className="access__split">
       <div>
         <h3>{WARN.inCode}</h3>
         <Figures rows={[
           [WARN.selfChecked, selfChecked],
-          noRuleRows && [WARN.noRule, opens('no-rule', unchecked.withoutRule)],
-          undeclaredRows && [WARN.undeclared, opens('undeclared', unchecked.undeclared)],
+          noRuleRows && [WARN.noRule, opens('no-rule', unchecked.withoutRule, WARN.noRule)],
+          undeclaredRows && [WARN.undeclared, opens('undeclared', unchecked.undeclared, WARN.undeclared)],
           broken ? [WARN.contractApis, broken] : null,
         ]} />
         <ul className="access-gaps">

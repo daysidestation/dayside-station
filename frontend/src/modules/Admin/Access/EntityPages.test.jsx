@@ -76,7 +76,10 @@ it('shows a role by what it is made of, what it holds and what that covers today
   expect([...gives.querySelectorAll('h3')].map(heading => heading.firstChild.textContent)).toEqual(['Holds', 'Covers today', 'Denied']);
   expect(within(within(gives).getByRole('group', { name: 'Holds' })).getByText('2 permissions by name')).toBeTruthy();
   const covers = within(within(gives).getByRole('group', { name: 'Covers today' }));
-  expect(covers.getByText(/^\d+ permissions in \d+ apps$/)).toBeTruthy();
+  expect(covers.getByText(/^\d+ permissions in \d+ groups$/)).toBeTruthy();
+  // The count of where they are is said once, over the tree; the header gives the total and who has it.
+  expect(container.querySelector('.access-head__summary, .access-head p')?.textContent ?? '').not.toMatch(/ in \d+ (apps|groups)/);
+  expect(container.textContent.match(/ in \d+ (apps|groups)/g)).toHaveLength(1);
   expect(covers.getAllByText(/^through (named, member|member, named|member)$/).length).toBeGreaterThan(0);
   expect(hrefs(container)).toContain(linkTo({ kind: 'person', id: 'teen-one' }));
 });

@@ -367,8 +367,10 @@ function TreeSummary({ kind, channel }) {
     </table>}
     {/* A state that only a few stand in is listed here, so the question is answered without another page. */}
     {kind !== 'permission' && <div className="access__split access-tree-about__few">{SHOWS.filter(show => all(show) > 0 && all(show) <= FEW_SHOWN).map(show => <Section key={show} title={TREE.shown[show]} count={all(show)} job={TREE.shownMeans[show]}>
-      <ul className="access-tree-about__list">{groups.flatMap(group => rows[group.id].items.filter(row => isShown(row, show))).map(row => <li key={row.id}>
-        <Link className="access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })}>{row.operation}</Link></li>)}</ul>
+      <ul className="access-tree-about__list">{groups.flatMap(group => rows[group.id].items.filter(row => isShown(row, show))).map((row, index, list) => <li key={row.id}>
+        <Link className="access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })}>{row.operation}</Link>
+        {/* Two declarations of one request read the same: the id tells them apart. */}
+        {list.some((other, at) => at !== index && other.operation === row.operation) && <span className="access__id access__row-extra"> {row.id}</span>}</li>)}</ul>
     </Section>)}</div>}
   </div>;
 }

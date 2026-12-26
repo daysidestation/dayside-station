@@ -8,7 +8,7 @@ import { AccessProblem, PAGE_SIZE, Pager } from './EntityPage.jsx';
 import { useAccessShell, useNameOf, useWide } from './accessShell.js';
 import { BranchPage, TreePane } from './TreePage.jsx';
 import { reasonText, useAccessModel, useAccessRead } from './useAccessModel.js';
-import { CHANNEL_MANY, COMMON, INDEX, LOG_NAME, capital, KIND, PART, PLACE, ROLE_EDIT, SYSTEM, TREE, VERB, areaLevel, counted, sinceWords, momentWords } from './words.js';
+import { COMMON, INDEX, LOG_NAME, capital, KIND, PART, PLACE, ROLE_EDIT, SYSTEM, VERB, areaLevel, counted, sinceWords, momentWords } from './words.js';
 import { AREAS } from '../Household/ScreensIndex.jsx';
 
 const COUNT = { person: 'people', screen: 'screens', service: 'services', role: 'roles' };
@@ -256,8 +256,8 @@ function AreasOf({ rows }) {
       <thead><tr><th scope="col">{INDEX.areas.area}</th><th scope="col">{INDEX.areas.use}</th><th scope="col">{INDEX.areas.look}</th></tr></thead>
       <tbody>{[...areas].sort(([a], [b]) => (AREAS[a]?.label ?? a).localeCompare(AREAS[b]?.label ?? b)).map(([id, entry]) => <tr key={id}>
         <th scope="row"><span className="access-index__name">{AREAS[id]?.label ?? id}</span>{AREAS[id] && AREAS[id].label !== id && <span className="access__id access-index__id">{id}</span>}</th>
-        <td className={entry.use.length ? undefined : 'access-index__blank'}>{links(entry.use)}</td>
-        <td className={entry.look.length ? undefined : 'access-index__blank'}>{links(entry.look)}</td>
+        <td className={entry.use.length ? undefined : 'access-index__blank'}>{entry.use.length > 0 && <span className="access-index__said">{INDEX.areas.use} </span>}{links(entry.use)}</td>
+        <td className={entry.look.length ? undefined : 'access-index__blank'}>{entry.look.length > 0 && <span className="access-index__said">{INDEX.areas.look} </span>}{links(entry.look)}</td>
       </tr>)}</tbody>
     </table>
   </section>;
