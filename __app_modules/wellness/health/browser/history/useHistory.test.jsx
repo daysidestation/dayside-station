@@ -89,3 +89,17 @@ it('hides previous dates immediately and ignores out-of-order paging', async () 
   expect(result.current.recent.data.path).toContain('to=2024-02-28');
   expect(calls(archive)).toBe(1);
 });
+
+it('starts a new archive read at midnight even when yesterday is still pending', async () => {
+  const pending = [];
+  api.mockImplementation(path => path === archive
+    ? new Promise(resolve => pending.push(resolve)) : Promise.resolve({ path }));
+  const { result, rerender } = renderHook(useHistory, { initialProps: props });
+  expect(pending).toHaveLength(1);
+  rerender({ ...props, today: '2024-03-02' });
+  expect(pending).toHaveLength(2);
+  await act(async () => pending[1]({ through: '2024-03-02' }));
+  expect(result.current.timeline.data.through).toBe('2024-03-02');
+  await act(async () => pending[0]({ through: props.today }));
+  expect(result.current.timeline.data.through).toBe('2024-03-02');
+});

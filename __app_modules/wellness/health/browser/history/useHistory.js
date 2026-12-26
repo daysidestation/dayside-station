@@ -9,7 +9,8 @@ export function useHistory({ active, expanded, asOf, today }) {
   // The server supplies the end date. Re-read at rollover, independently of
   // diary paging. Leave SWR off so this archive never enters the disk cache.
   const timeline = useApiResource(budgetTimelinePath, {
-    enabled: active && expanded, deps: [today], label: 'budget-timeline',
+    // The URL never changes. Don't join a pending request from yesterday.
+    enabled: active && expanded, dedupe: false, deps: [today], label: 'budget-timeline',
   });
 
   function retry() {
