@@ -1,5 +1,6 @@
 // @vitest-environment node
 import express from 'express';
+import { spawnSync } from 'node:child_process';
 import request from 'supertest';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -211,6 +212,18 @@ it('refuses to run as root when the data belongs to the server\'s own user', () 
   expect(ask(0, 0)).toBeNull();
   expect(ask(1000, 1000)).toBeNull();
 });
+
+// Exercise the command entry points with an ordinary user's empty data folder.
+// Report uid 0 only to the child process. No system privilege or real keys are used.
+it.runIf(process.getuid?.() > 0).each(['service-key', 'screen-key'])('blocks root-owned credential records in %s before opening the store', name => {
+  const command = 'tools/cli/' + name + '.cli.mjs';
+  const action = name === 'service-key' ? 'revoke' : 'remove';
+  const child = spawnSync(process.execPath, ['--import', 'data:text/javascript,process.getuid=()=>0', command, action, 'sample'], {
+    env: { DAYSIDE_DATA_PATH: root, NODE_ENV: 'test', HOME: root }, encoding: 'utf8', timeout: 15_000,
+  });
+  expect(child.status).toBe(1);
+  expect(child.stderr).toContain('docker exec -u node dayside-station node ' + command);
+}, 20_000);
 
 it('lets the playback hub report events at a mounted router root', async () => {
   const call = await issued('playback-hub');

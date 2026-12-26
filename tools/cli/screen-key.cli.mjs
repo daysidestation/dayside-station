@@ -7,6 +7,7 @@
  */
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { rootRefusal } from './_dataOwner.mjs';
 import { SHARED_SCREEN_AREAS, sharedScreenAreas, sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
 import { ServiceCredentialRegistry } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { NodeServiceCredentialSecrets, YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
@@ -80,7 +81,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const { createSecretsProvider } = await import('#adapters/secrets/createSecretsProvider.mjs');
     const { DataService } = await import('#adapters/persistence/files/DataService.mjs');
     const { pairableScreens } = await import('#apps/auth/sharedScreen.mjs');
-    const configService = await createConfigService(process.env.DAYSIDE_DATA_PATH || resolveDataDir(), { secretsProviderFactory: createSecretsProvider });
+    const dataDir = process.env.DAYSIDE_DATA_PATH || resolveDataDir();
+    const refusal = rootRefusal(dataDir, 'tools/cli/screen-key.cli.mjs');
+    if (refusal) throw new Error(refusal);
+    const configService = await createConfigService(dataDir, { secretsProviderFactory: createSecretsProvider });
     const householdId = configService.getDefaultHouseholdId();
     const keys = createScreenKeys({ dataService: new DataService({ configService }), householdId,
       screens: () => pairableScreens(configService.getHouseholdDevices(householdId)).map(row => row.id) });

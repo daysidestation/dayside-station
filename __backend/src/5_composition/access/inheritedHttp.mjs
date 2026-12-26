@@ -18,6 +18,8 @@ const personal = /^\/api\/v1\/(?:health|health-dashboard|life|lifelog|journalist
 const machineIntake = /^\/api\/v1\/journalist\/(?:webhook|voice|memo|text)(?:\/|$)/;
 const shared = /^\/api\/v1\/(?:home|home-dashboard|home-automation|screens|camera|piano)(?:\/|$)/;
 
+export const publicPlatform = policy => policy?.owner === 'platform' && policy.proof.includes('open');
+
 // Each layer can be mounted at several paths. Never let the first mount
 // determine the authority of a second mount with a different policy.
 export function inheritHttp({ runtime, primary, enforce }, opaque) {
@@ -111,7 +113,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       // The read-only access model asks again, in every mode, whether the caller is an administrator.
       || /^\/api\/v1\/admin\/access\/(?:model|system|search|refusals|permission-tree|operation-tree|operations(?:\/:id)?|permissions\/:id|roles\/:id|principals\/:kind\/:id)$/.test(path)
       || /^\/api\/v1\/admin\/access\/workloads\/(?:issue|rotate|revoke|metadata|bindOwner|screens|pair|areas)$/.test(path));
-    const isPublic = owner === 'platform' && policy.proof.includes('open');
+    const isPublic = publicPlatform(policy);
     // Special-purpose callers must keep their own identity and resource checks.
     // A family declaration alone is insufficient evidence for release.
     const hasDelegate = isPersonal || boundPerson || boundDevice || boundIntake || satellite

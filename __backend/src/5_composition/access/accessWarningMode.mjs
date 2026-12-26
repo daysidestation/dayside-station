@@ -21,6 +21,7 @@ import { liveSetting } from '#apps/auth/accessMode.mjs';
 import { createAccessFoundation, installedContracts } from './foundation.mjs';
 import { nfcContracts } from './deviceDispatch.mjs';
 import { matchingAction } from './contractCatalog.mjs';
+import { publicPlatform } from './inheritedHttp.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
 import { installedOperationIds } from './warningOperations.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
@@ -238,6 +239,15 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     if (row.unavailable) return null;
     // No contract will cover this route, so enforcement refuses it whoever asks.
     if (runtime.withoutContract?.(row.mountedOperation ?? row.operation)) return { ...about, effect: 'refuse', reason: 'no_rule_for_route' };
+    // Public platform handlers outside the API (such as build metadata) run before
+    // the service and screen middleware mounted at /api/v1.
+    if (!rule && publicPlatform(row.inheritedPolicy) && !/^\/api\/v1(?:[/?]|$)/i.test(req.originalUrl)) {
+      return { ...about, effect: 'allow' };
+    }
+    // Finance uses the registered surface directly. Its action also explains a
+    // refusal by the service or screen check, before the account check runs.
+    const finance = !rule && row.surfaceId === 'finance-household';
+    if (finance) Object.assign(about, { permission: runtime.catalog.surface(row).action, needs: ['account'] });
     // A key issued ahead of time is judged by the same list that enforcement uses.
     const service = await serviceFor(copy);
     if (service) {
@@ -259,11 +269,9 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
       return await passes((res, next) => rules.authorize(rule, copy, res, next, () => next(), true)) ? refuse('not_open_to_this_screen')
         : { ...known, effect: 'allow' };
     }
-    if (!rule && row.surfaceId === 'finance-household') {
-      const entry = runtime.catalog.surface(row);
-      Object.assign(about, { permission: entry.action, needs: ['account'] });
+    if (finance) {
       if (!copy.authIdentity) return { ...about, effect: 'refuse', reason: 'sign_in_required' };
-      const decision = await runtime.accessService.authorize({ ...copy.authIdentity, surface: 'browser' }, entry.action,
+      const decision = await runtime.accessService.authorize({ ...copy.authIdentity, surface: 'browser' }, about.permission,
         { type: 'app', id: 'finance', householdId: primary });
       return decision.effect === 'allow' ? { ...about, effect: 'allow' } : { ...about, effect: 'refuse', reason: decision.reason };
     }
@@ -310,6 +318,13 @@ function serviceReader({ configService, dataService, clock, householdId }) {
   return req => readService({ backgroundService: backgroundServicePolicy, registry, householdId, facts }, req);
 }
 
+function judgeFailure(logger, route, error) {
+  // Both storage errors have the same public message. Keep their distinction
+  // without copying the storage context, which may identify a household.
+  const code = ['store_unavailable', 'store_unreadable'].includes(error.code) ? error.code : undefined;
+  logger?.error?.('iam.warning.judge_failed', { route, error: error.message, ...(code && { code }) });
+}
+
 /** Watches the installed routes. Returns a function that takes the watch off again. */
 export function watchRoutes({ routes, judge, warnings, logger }) {
   const latest = new WeakMap();
@@ -324,7 +339,7 @@ export function watchRoutes({ routes, judge, warnings, logger }) {
       const outcome = await runWithRequestContext({}, () => judge({ layer, row, req, params }));
       if (outcome) warnings.record({ ...outcome, app: appOf(req) });
     } catch (error) {
-      if (!complained) logger?.error?.('iam.warning.judge_failed', { route: row.operation, error: error.message });
+      if (!complained) judgeFailure(logger, row.operation, error);
       complained = true;
       warnings.record({ effect: 'failed' });
     }
@@ -379,7 +394,7 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null, serv
     async connected(id, { headers }) {
       // Kept as a promise, so a subscription sent at once waits for the answer.
       const caller = callerOf(headers).catch(error => {
-        if (!complained) logger?.error?.('iam.warning.judge_failed', { route: 'WS connect', error: error.message });
+        if (!complained) judgeFailure(logger, 'WS connect', error);
         complained = true;
         warnings.record({ effect: 'failed' });
         return nobody;
@@ -476,7 +491,7 @@ export function createWarningMode({ configService, dataService, clock, logger, a
     }
   }
   // Watching a connection must never break it, or the server.
-  const watching = work => work?.catch(error => logger?.error?.('iam.warning.judge_failed', { route: 'WS', error: error.message }));
+  const watching = work => work?.catch(error => judgeFailure(logger, 'WS', error));
   eventBus?.onClientConnection?.((id, _meta, req) => watching(active?.sockets.connected(id, req)));
   eventBus?.onClientSubscription?.((id, names) => watching(active?.sockets.subscribed(id, [].concat(names))));
   eventBus?.onClientMessage?.((id, message) => watching(active?.sockets.sent(id, message)));

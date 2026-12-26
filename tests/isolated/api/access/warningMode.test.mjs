@@ -141,7 +141,7 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     const weather = (await read('/operations?query=' + encodeURIComponent('GET /api/v1/home/weather'))).items[0];
     const { callers } = await read('/operations/' + encodeURIComponent(weather.id));
     expect(callers.screens).toEqual([{ id: 'den', via: { area: 'home', kind: 'view' } }]);
-    expect(callers.people).toEqual([{ id: 'admin', via: { kind: 'role', id: expect.stringMatching(/^(owner|admin)$/) } }]);
+    expect(callers.people).toEqual([{ id: 'admin', via: { kind: 'role', id: 'owner', pattern: '*' } }]);
     const claim = (await read('/operations?query=' + encodeURIComponent('POST /api/v1/content-filter/jobs/claim'))).items[0];
     expect((await read('/operations/' + encodeURIComponent(claim.id))).callers.services)
       .toEqual([{ id: 'content-filter-worker', via: { entry: 'POST /content-filter/jobs/claim' } }]);

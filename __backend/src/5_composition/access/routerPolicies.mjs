@@ -415,7 +415,7 @@ export function policyForHttp(method, path) {
     if (['reboot', 'recover'].includes(route) || (route === 'nfc' && detail === 'admin')) {
       return policy(family, kind, { action: 'device.manage', authority: 'admin', credential: room, delegated: true });
     }
-    if (['commands', 'ack'].includes(route)) {
+    if (['commands', 'ack'].includes(route) || (method === 'POST' && path === '/api/v1/device/:deviceId/keeps')) {
       return policy(family, 'command', { action: 'device.inbox', credential: device, delegated: true });
     }
     if (deviceControl.has(route)) {
