@@ -27,6 +27,7 @@ import { useNav } from "./NavProvider.jsx";
 import { QueuePanel } from "./QueuePanel.jsx";
 import { SeekBar } from "./SeekBar.jsx";
 import { TransportBar } from "./TransportBar.jsx";
+import { ReadingControls } from "./ReadingControls.jsx";
 import { remoteStatusLine, playbackStateLabel } from "./stateCopy.js";
 import { heroSubtitle } from "./nowPlayingModel.js";
 import { useRemoteStopFeedback } from "./useRemoteStopFeedback.js";
@@ -152,6 +153,9 @@ export function PeekPanel({ deviceId }) {
   const [artFailed, setArtFailed] = useState(null);
   const statusLine = remoteStatusLine(snap?.state, itemTitle);
   const location = deviceLocation(device);
+  // An open document has pages in place of a clock: its controls take the
+  // place of the seek bar and the transport row until it closes.
+  const reading = !!realSnap?.reading && !!ctl.controller?.reading;
   const statePending = playIntent?.showIntent === true;
   const itemPending = itemIntent?.showIntent === true;
   const availability = useMemo(() => {
@@ -262,7 +266,7 @@ export function PeekPanel({ deviceId }) {
               data-pending={statePending || itemPending ? 'true' : undefined}
             >
               {/* The screen is named once, in the header; the state is a word. */}
-              {itemWords ?? (askedUnknown ? itemCue : null) ?? (shownItem ? (playbackStateLabel(snap?.state) || 'Waiting') : statusLine)}
+              {itemWords ?? (askedUnknown ? itemCue : null) ?? (reading ? 'Reading' : shownItem ? (playbackStateLabel(snap?.state) || 'Waiting') : statusLine)}
             </Text>
             <PeekLastOnLine row={lastOn} />
             {itemAnnounced && <span className="media-sr-only" role="status" data-testid="peek-item-cue">{itemAnnounced}</span>}
@@ -272,6 +276,7 @@ export function PeekPanel({ deviceId }) {
           </div>
         </div>
 
+        {reading ? <ReadingControls deviceId={deviceId} hotkeys /> : <>
         {snap?.currentItem && <SeekBar
           target={{ deviceId }}
           availability={availability}
@@ -294,6 +299,7 @@ export function PeekPanel({ deviceId }) {
             : null}
           moreItems={<SessionControlMenuItems target={{ deviceId }} targetName={name} />}
         />
+        </>}
 
         {/* A screen that has reported nothing has no session status to show:
             the bar already says its controls are unavailable. */}

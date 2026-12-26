@@ -11,7 +11,8 @@ const transport = {
 };
 const config = { setShuffle: vi.fn(), setRepeat: vi.fn(), setVolume: vi.fn() };
 const queue = { jump: vi.fn(), reorder: vi.fn(), remove: vi.fn(), clear: vi.fn() };
-const controller = { position: { get: () => state.position, subscribe: () => () => {} } };
+const reading = { turn: vi.fn(async () => ({ ok: true })) };
+const controller = { position: { get: () => state.position, subscribe: () => () => {} }, reading };
 const state = {
   entry: {},
   position: { seconds: 60, ts: 0 },
@@ -87,6 +88,32 @@ beforeEach(() => {
     queue: { items: [{ queueItemId: 'q1', contentId: 'plex:arrival', title: 'Arrival' }], currentIndex: 0, upNextCount: 0 },
     config: { shuffle: false, repeat: 'off', volume: 70 },
   };
+});
+
+describe('PeekPanel with a document open on the screen', () => {
+  const place = { page: 126, pages: [126], pageCount: 128, range: null, zoom: 1, fit: 'page', layout: 'single' };
+  const document = () => ({ ...state.snapshot, state: 'paused', currentItem: { contentId: 'komga:1', title: 'Magazine' }, reading: place });
+
+  it('shows the reading controls in place of the transport row, and the transport row again once it closes', () => {
+    const playing = state.snapshot;
+    state.snapshot = document();
+    const view = renderPeekPanel();
+    expect(screen.getByTestId('reading-controls')).toBeInTheDocument();
+    expect(screen.queryByTestId('np-transport')).toBeNull();
+    expect(screen.queryByTestId('np-seek')).toBeNull();
+    expect(screen.getByTestId('peek-status')).toHaveTextContent(/^Reading$/);
+    state.snapshot = playing;
+    view.rerender(<PeekTestProviders />);
+    expect(screen.queryByTestId('reading-controls')).toBeNull();
+    expect(screen.getByTestId('np-transport')).toBeInTheDocument();
+  });
+
+  it('turns pages with the arrow keys', () => {
+    state.snapshot = document();
+    renderPeekPanel();
+    fireEvent.keyDown(window.document.body, { key: 'ArrowRight' });
+    expect(reading.turn).toHaveBeenCalledExactlyOnceWith('next');
+  });
 });
 
 describe('PeekPanel shared target controls', () => {

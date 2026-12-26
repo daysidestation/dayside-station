@@ -1,3 +1,5 @@
+import { READING_ZOOMS } from '@shared-contracts/media/reading.mjs';
+
 /**
  * Zoom and pan of the pages on screen.
  *
@@ -8,7 +10,6 @@
  */
 
 export const initialView = Object.freeze({ fit: 'page', zoom: 1, x: 0, y: 0 });
-export const ZOOMS = Object.freeze([1, 1.5, 2, 3, 4]);
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const within = (value, limit) => clamp(value, 0 - (limit || 0), limit || 0);
@@ -16,8 +17,8 @@ const within = (value, limit) => clamp(value, 0 - (limit || 0), limit || 0);
 export function pageView(state, action) {
   switch (action?.type) {
     case 'zoom': {
-      const at = Math.max(0, ZOOMS.indexOf(state.zoom));
-      const zoom = action.to === 'reset' ? 1 : ZOOMS[clamp(at + (action.to === 'in' ? 1 : -1), 0, ZOOMS.length - 1)];
+      const at = Math.max(0, READING_ZOOMS.indexOf(state.zoom));
+      const zoom = action.to === 'reset' ? 1 : READING_ZOOMS[clamp(at + (action.to === 'in' ? 1 : -1), 0, READING_ZOOMS.length - 1)];
       return zoom === 1 ? { ...state, zoom, x: 0, y: 0 } : { ...state, zoom };
     }
     case 'fit':

@@ -9,6 +9,8 @@ export const READING_CHOICES = Object.freeze({
   fit: Object.freeze(['page', 'width']),
   layout: Object.freeze(['auto', 'single', 'double']),
 });
+/** The zooms a document steps through; 1 is the page at its fit. */
+export const READING_ZOOMS = Object.freeze([1, 1.5, 2, 3, 4]);
 export const isReadingAction = (v) => READING_ACTIONS.includes(v);
 
 /**
