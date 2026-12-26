@@ -155,12 +155,18 @@ export function useShareJob(jobId, { pollMs = SHARE_POLL_MS } = {}) {
       if (cancelled) return;
       if (job) {
         const p = job.provenance;
+        // A website may have no icon: its name is then the whole of it.
+        const nameOnly = () => { if (!cancelled) setState((s) => ({ ...s, logo: { ...p, logoUrl: null, plate: false } })); };
+        if (p?.siteName && !p.logo && logoFor !== p.siteName) { logoFor = p.siteName; nameOnly(); }
         if (p?.logo && logoFor !== p.logo) {
           logoFor = p.logo;
           const url = logoUrlFor(p);
           preload(url).then((img) => {
             if (!cancelled) setState((s) => ({ ...s, logo: { ...p, logoUrl: url, plate: img ? imageNeedsPlate(img) : false } }));
-          }).catch(() => logger().warn('share-intro.logo-failed', { jobId, provider: p.provider }));
+          }).catch(() => {
+            logger().warn('share-intro.logo-failed', { jobId, provider: p.provider });
+            if (p.siteName) nameOnly();
+          });
         }
         setState((s) => ({ ...s, key: jobId, job }));
         // A quickstart share plays from the stream: the intro is done, only the file is awaited, slowly, until

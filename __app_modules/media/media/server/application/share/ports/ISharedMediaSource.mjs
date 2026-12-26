@@ -62,6 +62,14 @@ export class ISharedMediaSource {
    * @returns {Promise<{ title: string|null, choices: Array<{ url: string, title: string, cover: string|null }> }|null>}
    */
   /**
+   * Optional, for a source of links from any site: the website a page is on, which the scene before the video then
+   * names. Without it the scene shows the provider's own logo.
+   * @name ISharedMediaSource#site
+   * @function
+   * @param {string} page - the address of the page that was shared
+   * @returns {Promise<{ name: string|null, icon: string|null }>} icon: a data address
+   */
+  /**
    * Optional: keep the details sent with a share, for the item its content id gives a screen.
    * @name ISharedMediaSource#remember
    * @function

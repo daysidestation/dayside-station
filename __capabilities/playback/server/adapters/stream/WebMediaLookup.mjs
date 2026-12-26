@@ -17,6 +17,7 @@ const PAGE_TIMEOUT_MS = 7000;
 const PAGE_MAX_BYTES = 2 * 1024 * 1024;
 const ANSWER_TIMEOUT_MS = 5000;
 const COVER_TIMEOUT_MS = 2500;
+const ICON_MAX_BYTES = 100 * 1024;
 const PROBE_TIMEOUT_MS = 12_000;
 /** A page that was read and shows no sign of a player waits this long, from the start, for yt-dlp to know its site. */
 const PLAIN_PAGE_MS = 6000;
@@ -43,12 +44,12 @@ function within(promise, ms) {
   return Promise.race([promise, new Promise((done) => { timer = setTimeout(done, Math.max(0, ms), null); })]).finally(() => clearTimeout(timer));
 }
 
-async function readText(response, maxBytes) {
+async function readBytes(response, maxBytes) {
   const reader = response.body?.getReader();
-  if (!reader) return '';
+  if (!reader) return Buffer.alloc(0);
   const chunks = [];
   let total = 0;
-  // The head and the players come early: a page longer than the cap is read as far as the cap.
+  // A page longer than the cap is read as far as the cap: its head and its players come early.
   while (total < maxBytes) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -56,8 +57,10 @@ async function readText(response, maxBytes) {
     total += value.length;
   }
   if (total >= maxBytes) await reader.cancel().catch(() => {});
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
 }
+
+const readText = async (response, maxBytes) => (await readBytes(response, maxBytes)).toString('utf8');
 
 export class WebMediaLookup {
   #open; #probe; #frame; #logger; #clock;
@@ -65,6 +68,8 @@ export class WebMediaLookup {
   #found = new Map();
   /** address -> { at, urls: Set }: media that answered and would not play on a screen. */
   #refused = new Map();
+  /** web origin -> { at, value: Promise } */
+  #sites = new Map();
 
   /**
    * @param {object} deps
@@ -144,6 +149,48 @@ export class WebMediaLookup {
     let timer;
     const late = new Promise((done) => { timer = setTimeout(done, waitMs, { cover: null, settled: false }); });
     try { return await Promise.race([found.cover().then((cover) => ({ cover, settled: true })), late]); } finally { clearTimeout(timer); }
+  }
+
+  /**
+   * The website a page belongs to, for the scene before a video from it: its name (else its host) and its icon as a
+   * data address, or null. Never throws. The icon travels inside the answer, so a screen asks no other site for it.
+   * @returns {Promise<{ name: string|null, icon: string|null }>}
+   */
+  site(url) {
+    let origin;
+    try { origin = new URL(url).origin; } catch { return Promise.resolve({ name: null, icon: null }); }
+    const known = this.#sites.get(origin);
+    if (known && this.#clock() - known.at < KEEP_MS) return known.value;
+    const value = this.#readSite(url, origin);
+    this.#sites.delete(origin);
+    this.#sites.set(origin, { at: this.#clock(), value });
+    while (this.#sites.size > KEEP_MAX) this.#sites.delete(this.#sites.keys().next().value);
+    return value;
+  }
+
+  async #readSite(url, origin) {
+    let page = null;
+    let opened = null;
+    try {
+      opened = await this.#ask(url, { timeoutMs: PAGE_TIMEOUT_MS });
+      if (opened.response.ok && /html/i.test(opened.response.headers.get('content-type') ?? '')) page = readPage(await readText(opened.response, PAGE_MAX_BYTES), opened.url);
+      else drop(opened.response);
+    } catch { drop(opened?.response); } finally { opened?.done(); }
+    let icon = null;
+    for (const address of new Set([...(page?.icons ?? []).slice(0, 3), `${origin}/favicon.ico`])) if ((icon = await this.#icon(address))) break;
+    this.#logger.info?.('web-media.site', { site: site(url), named: Boolean(page?.siteName), icon: Boolean(icon) });
+    return { name: page?.siteName?.slice(0, 60) || site(url).replace(/^www\./, ''), icon };
+  }
+
+  async #icon(address) {
+    let opened = null;
+    try {
+      opened = await this.#ask(address, { timeoutMs: COVER_TIMEOUT_MS });
+      const type = (opened.response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+      if (!opened.response.ok || !/^image\/[a-z0-9.+-]+$/.test(type)) { drop(opened.response); return null; }
+      const bytes = await readBytes(opened.response, ICON_MAX_BYTES + 1);
+      return bytes.length && bytes.length <= ICON_MAX_BYTES ? `data:${type};base64,${bytes.toString('base64')}` : null;
+    } catch { return null; } finally { opened?.done(); }
   }
 
   async #ask(url, { timeoutMs, headers = {} }) {

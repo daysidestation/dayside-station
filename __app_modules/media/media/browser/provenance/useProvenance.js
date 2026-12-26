@@ -26,7 +26,7 @@ let _logger;
 const logger = () => (_logger ||= getChildLogger({ component: 'provenance' }));
 
 /** Logo URL for the dark scene: the white variant when the provider has one (the server falls back). */
-export const logoUrlFor = (data) => (data?.logo ? `${data.logo}?variant=white` : null);
+export const logoUrlFor = (data) => (data?.logo ? (data.logo.startsWith('data:') ? data.logo : `${data.logo}?variant=white`) : null);
 
 function preload(src) {
   return new Promise((resolve, reject) => {

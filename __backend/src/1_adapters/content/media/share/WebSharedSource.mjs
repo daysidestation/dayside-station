@@ -20,7 +20,7 @@ export class WebSharedSource extends ISharedMediaSource {
 
   /**
    * @param {object} deps
-   * @param {{ find(url: string): Promise<object|null>, cover(url: string): Promise<object> }} deps.lookup
+   * @param {{ find(url: string): Promise<object|null>, cover(url: string): Promise<object>, site(url: string): Promise<object> }} deps.lookup
    * @param {{ remember(address: string, details: object): void }} deps.content - the `url:` content source
    */
   constructor({ lookup, content }) {
@@ -43,6 +43,8 @@ export class WebSharedSource extends ISharedMediaSource {
     const found = await this.#lookup.find(webMediaAddress(sourceId));
     return found?.kind === 'several' ? { title: found.title, choices: found.choices } : null;
   }
+
+  site(page) { return this.#lookup.site(page); }
 
   async preview(sourceId) {
     const address = webMediaAddress(sourceId);

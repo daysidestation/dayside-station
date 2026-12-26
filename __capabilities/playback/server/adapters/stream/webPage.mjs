@@ -117,7 +117,7 @@ function described(json, found = [], depth = 0) {
  * @param {string} html
  * @param {string} pageUrl - where the page was found, for its relative addresses
  * @returns {{ title: string|null, covers: string[], author: string|null, durationSec: number|null,
- *   icons: string[], declared: string[], recordings: Array<{ title: string|null, covers: string[], urls: string[] }>, hasPlayer: boolean }}
+ *   icons: string[], siteName: string|null, declared: string[], recordings: Array<{ title: string|null, covers: string[], urls: string[] }>, hasPlayer: boolean }}
  *   declared: the one recording the page names as its own; recordings: each player in the page, or
  *   each it describes; hasPlayer: it seems to play something this could not read
  */
@@ -147,7 +147,11 @@ export function readPage(html, pageUrl) {
     } else if (name === 'base' && a.href) base = absolute(a.href) ?? base;
     else if (name === 'title') title ??= text;
     else if (name === 'h1') heading ??= text?.replace(/<[^>]{0,200}>/g, ' ');
-    else if (name === 'link' && /\bicon\b/i.test(a.rel ?? '') && a.href) icons.push(a.href);
+    else if (name === 'link' && /\bicon\b/i.test(a.rel ?? '') && a.href) {
+      // The largest first. The icon for a phone's home screen is large, and seldom says so.
+      const size = /\bany\b/i.test(a.sizes ?? '') ? 512 : Number(/(\d+)x/i.exec(a.sizes ?? '')?.[1]) || (/apple-touch/i.test(a.rel) ? 180 : 0);
+      icons.push({ href: a.href, size });
+    }
     else if (name === 'script' && /ld\+json/i.test(a.type ?? '')) {
       try { described(JSON.parse(text), schema); } catch { /* a broken block: the rest of the page still counts */ }
     } else if (name === 'video' || name === 'audio') {
@@ -184,7 +188,8 @@ export function readPage(html, pageUrl) {
     title: first([...said('og:title', 'twitter:title'), only?.title, schema.length === 1 ? schema[0].title : null, title, heading]),
     covers: absolutes([...said('og:image:secure_url', 'og:image', 'og:image:url', 'twitter:image', 'twitter:image:src'),
       ...(only?.covers ?? []), ...(schema.length === 1 ? schema[0].covers : [])].filter(Boolean)),
-    icons: absolutes(icons),
+    icons: absolutes(icons.sort((a, b) => b.size - a.size).map(({ href }) => href)),
+    siteName: first(said('og:site_name')),
     author: first([only?.author, schema.length === 1 ? schema[0].author : null, ...said('author', 'og:article:author', 'article:author').filter((v) => !/^https?:/i.test(v)), ...said('og:site_name')]),
     durationSec: only?.length ?? (schema.length === 1 ? schema[0].length : null) ?? readLength(said('og:video:duration', 'video:duration')[0]),
     declared, recordings: recordings.map(({ title: name, covers, urls }) => ({ title: name, covers, urls })), hasPlayer,

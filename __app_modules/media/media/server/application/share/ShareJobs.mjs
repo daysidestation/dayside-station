@@ -36,12 +36,12 @@ export class ShareJobs {
   setProtector(fn) { if (typeof fn === 'function') this.#protected = fn; }
 
   /** @returns {object} the new job (a copy) */
-  create({ provider, sourceId, target, startSeconds = null, username = null, sourceUrl = null, inputId = null, origin = null, details = null }) {
+  create({ provider, sourceId, target, startSeconds = null, username = null, sourceUrl = null, inputId = null, origin = null, details = null, page = null }) {
     const id = this.#newId();
     if (!SHARE_JOB_ID.test(id)) throw new Error('bad share job id');
     const now = this.#clock();
     const job = {
-      id, provider, sourceId, sourceUrl, target, username, inputId, origin, ...(startSeconds && { startSeconds }),
+      id, provider, sourceId, sourceUrl, page, target, username, inputId, origin, ...(startSeconds && { startSeconds }),
       retries: 0, retriedAs: null, generation: 0, supersededBy: null, held: null, quickstart: false, fileReady: false, fileHeight: null, streamHeight: null, backgroundFetch: null, seenOnScreen: false, playlist: null,
       state: 'downloading', progress: 0, progressAt: now,
       // What was sent with the share is there from the start, and nothing found later replaces it.
