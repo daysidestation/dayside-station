@@ -6,6 +6,8 @@
   container-type: inline-size;
   --access-bar-height: 44px;
 }
+// The bar and the side lists stand outside .access, so its link colour does not reach them. Any class overrides this.
+:where(.access-shell) a { color: var(--ds-accent); }
 
 .access-bar {
   position: sticky; top: 0; z-index: 20;

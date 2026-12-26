@@ -66,19 +66,20 @@ export function Figures({ rows }) {
   </dl>;
 }
 
-/** A path with a place to break after each slash, so a long one wraps between its parts and not inside a word. */
+/** A path with a place to break after each slash, so a long one wraps between its parts and not inside a word. The first slash stays with the first part. A link that uses it is labelled with the plain path. */
 export const soft = text => (typeof text === 'string'
-  ? text.split('/').flatMap((part, index, parts) => [index ? <wbr key={index} /> : null, parts.length - 1 > index ? `${part}/` : part])
+  ? text.split('/').flatMap((part, index, parts) => [/\S$/.test(parts[index - 1] ?? '') ? <wbr key={index} /> : null, parts.length - 1 > index ? `${part}/` : part])
   : text);
 
 /**
  * A neighbour, always through linkTo. A person, a screen, a service or a role
  * is shown by its name with the id muted beside it; anything without a name is
- * its id. `bare` leaves the id out where the row already says it.
+ * its id. `bare` leaves the id out where the row already says it. `label` is the
+ * spoken name where `children` carry places to break.
  */
-export function EntityLink({ kind, id, children, mono = true, bare = false }) {
+export function EntityLink({ kind, id, children, label, mono = true, bare = false }) {
   const name = useNameOf()(kind, id);
-  if (children != null || !name) return <Link className={mono ? 'access__id' : undefined} to={linkTo({ kind, id })}>{children ?? id}</Link>;
+  if (children != null || !name) return <Link className={mono ? 'access__id' : undefined} to={linkTo({ kind, id })} aria-label={label}>{children ?? id}</Link>;
   return <span className="access__named"><Link to={linkTo({ kind, id })}>{name}</Link>{!bare && <span className="access__id access__named-id">{id}</span>}</span>;
 }
 
@@ -132,7 +133,7 @@ export function OperationRow({ row, reason = null, showPermission = false }) {
   const flag = ACCESS_WORD[row.access];
   return <li>
     <span className="access__row-main">
-      <EntityLink kind={kindOfOperation(row)} id={row.id}>{soft(row.operation)}</EntityLink>
+      <EntityLink kind={kindOfOperation(row)} id={row.id} label={row.operation}>{soft(row.operation)}</EntityLink>
       <span className="access__row-note">{channelWord(row.channel)}
         {flag && <em className={`access__flag access__flag--${row.access}`}>{flag}</em>}
         {row.unchecked && <em className="access__flag access__flag--unchecked">{WORD.notCovered.toLowerCase()}</em>}

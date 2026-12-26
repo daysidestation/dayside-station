@@ -74,7 +74,7 @@ export function Caller({ row }) {
 }
 
 function Route({ kind }) {
-  if (kind.operationId) return <EntityLink kind="operation" id={kind.operationId}>{soft(kind.route ?? kind.operationId)}</EntityLink>;
+  if (kind.operationId) return <EntityLink kind="operation" id={kind.operationId} label={kind.route ?? kind.operationId}>{soft(kind.route ?? kind.operationId)}</EntityLink>;
   // The log names no route for live connections and messages it could not place.
   if (!kind.route) return <span className="access__refusals-who">{REFUSAL.liveUnnamed}</span>;
   return <><span className="access__id">{soft(kind.route)}</span><span className="access__row-note">{REFUSAL.noContract}</span></>;
@@ -374,8 +374,8 @@ export function Opens({ id, count, open, onToggle, one = null, label = null }) {
 export function ApiList({ id, label, rows, more = 0, unlisted = 0 }) {
   return <div className="access-apilist" id={id}>
     <ul className="access__rows access__rows--tally" aria-label={label}>{rows.map(row => <li key={`${row.id ?? ''} ${row.method} ${row.path}`}>
-      <span className="access__row-main">{row.id ? <Link className="access__id" to={linkTo({ kind: 'operation', id: row.id })}>{row.method} {row.path}</Link>
-        : <span className="access__id" title={WARN.noPage}>{row.method} {row.path}</span>}</span>
+      <span className="access__row-main">{row.id ? <Link className="access__id" to={linkTo({ kind: 'operation', id: row.id })} aria-label={`${row.method} ${row.path}`}>{soft(`${row.method} ${row.path}`)}</Link>
+        : <span className="access__id" title={WARN.noPage}>{soft(`${row.method} ${row.path}`)}</span>}</span>
       {row.count != null && <span className="access__row-why"><Figure count={row.count} one={REFUSAL.request} /></span>}
     </li>)}</ul>
     {more > 0 && <p className="access__row-note">{WARN.moreApis(more)}</p>}
