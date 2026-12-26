@@ -923,7 +923,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     },
   });
   if (workloads) {
-    app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(workloads));
+    app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(workloads, {
+      leaseDays: deviceId => configService.getDeviceConfig?.(deviceId)?.offline_lease_days,
+    }));
     scopedAuthRuntime.catalog.registerAction({ id: 'media.offline-progress', scope: 'household',
       surfaces: ['service'], callerKinds: ['device'], proof: ['device'] });
     app.post('/api/v1/device/:deviceId/offline-progress', phoneProgress({

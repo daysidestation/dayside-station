@@ -64,7 +64,7 @@ reports it as `needs_enrolled_device_or_service`, and stops once the phone shows
 
 Before scoped phone UAT, replace older builds with a phone APK built with `phone.bindingRequired: true` under device `defaults`. An unpaired scoped phone blocks shared media, progress and screen commands on every cold start. Forgetting the credential closes the owner partition and leaves the phone blocked across restarts. A legacy build (setting absent or false) uses the shared store before pairing and returns to it after forgetting, including for progress and screen commands.
 
-In either build, a credential at the configured origin requires a valid owner partition and an unexpired server-issued lease on cold start. Pairing obtains the partition through `POST /api/v1/device/<id>/offline-binding`. The lease lasts 24 hours and the phone attempts refresh every six hours. Offline starts retain same-owner downloads within the lease. Expiry blocks protected access and dispatch until renewal. Server-side scope enforcement remains required.
+In either build, a credential at the configured origin requires a valid owner partition and an unexpired server-issued lease on cold start. Pairing obtains the partition through `POST /api/v1/device/<id>/offline-binding`. The lease lasts 30 days, or the `offline_lease_days` set on that phone's entry in `hardware/devices.yml` (one hour to a year; anything else means 30 days). The server reads the setting on each renewal, and the phone attempts refresh every six hours, so a changed setting reaches a phone that is home within six hours. Offline starts retain same-owner downloads within the lease. Expiry blocks protected access and dispatch until renewal. Server-side scope enforcement remains required.
 
 ## Tablet escape
 

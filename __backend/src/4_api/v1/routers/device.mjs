@@ -1389,15 +1389,33 @@ async function verifiedPhone(registry, req) {
   return phone?.kind === 'device' && phone.owner && phone.id === req.params.deviceId ? phone : null;
 }
 
-/** The phone receives an opaque storage partition for its verified owner. */
-export function phoneOfflineBinding(registry) {
+export const OFFLINE_LEASE_DEFAULT_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How long a phone may use what it holds without reaching home, from the
+ * household's setting for that phone. Anything that is not a number between
+ * one hour and a year falls back to the default, so a typo cannot lock a phone
+ * out or keep a lost one working for good.
+ */
+export function offlineLeaseMs(days) {
+  const value = typeof days === 'number' && Number.isFinite(days) && days >= 1 / 24 && days <= 365
+    ? days : OFFLINE_LEASE_DEFAULT_DAYS;
+  return Math.round(value * DAY_MS);
+}
+
+/**
+ * The phone receives an opaque storage partition for its verified owner, and a
+ * lease on it. `leaseDays(deviceId)` reads the household's setting on each request.
+ */
+export function phoneOfflineBinding(registry, { leaseDays = () => undefined } = {}) {
   return checkedHandler(':deviceId/offline-binding', asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!req.secure || !req.householdId) return res.sendStatus(403);
     const phone = await verifiedPhone(registry, req);
     if (!phone) return res.sendStatus(401);
     return res.json({ partition: phonePartition(phone), bindingRevision: phone.bindingRevision,
-      until: Date.now() + 24 * 60 * 60 * 1000 });
+      until: Date.now() + offlineLeaseMs(leaseDays(phone.id)) });
   }));
 }
 
