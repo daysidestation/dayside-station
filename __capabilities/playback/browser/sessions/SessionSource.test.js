@@ -261,3 +261,9 @@ describe('createSessionSource — RELY.5a/AC4 problem', () => {
     expect(createSessionSource({ queueController, ownerId: 'tv' }).getSnapshot().meta).not.toHaveProperty('problem');
   });
 });
+
+it('retains the active player’s recognized control locks for remote surfaces', () => {
+  const player = makePlayer({ config: { locked: ['rate', 'typo'] } });
+  const source = createSessionSource({ player, ownerId: 'piano' });
+  expect(source.getSnapshot().config.locked).toEqual(['rate']);
+});

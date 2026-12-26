@@ -3,6 +3,7 @@
 // onAutoAdvance must fire exactly once from the media `ended` event.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
+import { clip, requirements } from '../../../../../../../tests/_lib/playback-ux/contract.mjs';
 import PianoVideoPlayer from './PianoVideoPlayer.jsx';
 
 const midiState = { activeNotes: new Map(), pressNote: vi.fn(), releaseNote: vi.fn() };
@@ -21,10 +22,12 @@ vi.mock('../../PianoUserContext.jsx', () => ({ usePianoUser: () => ({ currentUse
 vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockResolvedValue({}) }));
 
 let fakeMedia = null;
+let ownerPolicy;
 vi.mock('../../../../../../../__capabilities/playback/browser/player/Player.jsx', async () => {
   const { forwardRef, useImperativeHandle } = await import('react');
   return {
     default: forwardRef((props, ref) => {
+      ownerPolicy = props.controlPolicy;
       useImperativeHandle(ref, () => ({
         getMediaElement: () => fakeMedia,
         getCurrentTime: () => fakeMedia?.currentTime || 0,
@@ -114,3 +117,18 @@ describe('PianoVideoPlayer — per-user policy', () => {
     expect(screen.getByTestId('player-stub')).toBeTruthy();
   });
 });
+
+it.each([[true, true, false], [false, false, false], [false, true, true]])(
+  'passes the course limits to the playback owner (sequential %s, permission %s)',
+  async (isSequential, speedEnabled, allowed) => {
+    render(<PianoVideoPlayer lecture={lecture} source="Course" onBack={vi.fn()}
+      isSequential={isSequential} speedEnabled={speedEnabled} engagementGateEnabled={false} />);
+    await screen.findByTestId('player-stub');
+    expect(ownerPolicy.allowSpeed).toBe(allowed);
+    const { playbackRate } = requirements('piano.video', 'local', clip(), { permissions: ownerPolicy });
+    expect(Boolean(playbackRate)).toBe(allowed);
+    expect(Boolean(screen.queryByLabelText('Playback speed'))).toBe(allowed);
+    if (isSequential) expect(ownerPolicy.seekCeiling()).toBe(0);
+    else expect(ownerPolicy.seekCeiling).toBeUndefined();
+  },
+);

@@ -10,7 +10,7 @@ export const surfaces = load('surfaces');
 
 export function requirements(id, target, snapshot, support = {}) {
   return playbackRequirements(contract, surfaces[id], target, snapshot, {
-    repeat: true, rate: true, queue: true, queueEdit: true, ...support,
+    seek: true, repeat: true, rate: true, queue: true, queueEdit: true, ...support,
   });
 }
 

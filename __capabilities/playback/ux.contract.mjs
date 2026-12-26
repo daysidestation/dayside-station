@@ -30,6 +30,7 @@ export function multipleItems(snapshot) {
 }
 
 const conditions = {
+  seekable: (snapshot, support) => support.seek && !!snapshot.currentItem && !snapshot.currentItem.isLive,
   singleRepeatableItem: (snapshot, support) => singleRepeatableItem(snapshot, support.repeat),
   adjustableNonMusic: (snapshot, support) => support.rate && adjustableNonMusic(snapshot),
   multipleItems: (snapshot, support) => support.queue && multipleItems(snapshot),
@@ -41,9 +42,11 @@ export function playbackRequirements(contract, surface, target, snapshot, suppor
   if (!surface.targets.includes(target) || !contract.targets.includes(target)) {
     throw new Error(`Unregistered playback target: ${target}`);
   }
-  for (const key of ['repeat', 'rate', 'queue', 'queueEdit']) {
+  for (const key of ['repeat', 'rate', 'queue', 'queueEdit', 'seek']) {
     if (typeof support?.[key] !== 'boolean') throw new Error(`Missing target ${key} support`);
   }
+  const policy = surface.policy && contract.policies[surface.policy];
+  if (surface.policy && !policy) throw new Error(`Unknown playback policy: ${surface.policy}`);
   const required = {};
   for (const [name, rule] of Object.entries(contract.controls)) {
     const direct = rule.directOrMenu.includes(surface.profile);
@@ -51,9 +54,13 @@ export function playbackRequirements(contract, surface, target, snapshot, suppor
     if (direct === delegated || !contract.profiles.includes(surface.profile)) {
       throw new Error(`Missing or conflicting ${name} policy for ${surface.profile}`);
     }
+    if (policy?.optional?.includes(name)) continue;
+    const permission = policy?.permission?.[name];
+    if (permission && support.permissions?.[permission] !== true) continue;
     if (conditions[rule.when](snapshot, support)) {
       const { when, directOrMenu, mayOpenSameSession, ...obligation } = rule;
       required[name] = { mayDelegate: delegated, ...obligation };
+      if (policy?.via?.[name]) required[name].via = policy.via[name];
     }
   }
   return required;
