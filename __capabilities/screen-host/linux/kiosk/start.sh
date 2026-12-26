@@ -17,7 +17,7 @@ network || echo "no network after 60s; starting anyway"
 
 # With no sound output at launch, a browser's audio fails and games freeze on a
 # white screen. Restart sound once if needed, then start anyway after 20s.
-sound() { pactl list short sinks 2>/dev/null | grep -q .; }
+sound() { pw-dump 2>/dev/null | grep -q '"Audio/Sink"'; }
 sound || systemctl --user restart pipewire pipewire-pulse wireplumber 2>/dev/null || true
 for _ in $(seq 1 20); do sound && break; sleep 1; done
 sound || echo "no sound output after 20s; starting anyway"

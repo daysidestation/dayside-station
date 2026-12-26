@@ -66,7 +66,7 @@ it('builds one kiosk for X11 or for Sway, never without a display or with both',
   const { host } = planned(office)
   expect(host.units).toEqual(['dayside-display-guard.service', 'dayside-kiosk.service', 'dayside-mirror.service',
     'dayside-playback-check.service', 'dayside-playback-check.timer'])
-  expect(host.packages).toEqual(['curl', 'grim', 'jq', 'pulseaudio-utils', 'sway', 'unzip', 'wl-mirror'])
+  expect(host.packages).toEqual(['curl', 'grim', 'jq', 'libjpeg-turbo-progs', 'pipewire-bin', 'sway', 'unzip', 'wl-mirror'])
   expect(registry.get('linux').adapter.validate(select(office))).toEqual([])
   expect(() => planned(['screen-host/kiosk'])).toThrow('Needs one display module')
   expect(() => planned([...office, 'screen-host/display-x11'])).toThrow('claim display')

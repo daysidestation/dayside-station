@@ -2,7 +2,7 @@
 # answers for the screen it is shown on.
 terminal: true
 uses: [display]
-packages: [curl, pulseaudio-utils, unzip]
+packages: [curl, pipewire-bin, unzip]
 units: [dayside-kiosk.service]
 needs: [kiosk.env]
 sources:

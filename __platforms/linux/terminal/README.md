@@ -11,6 +11,7 @@ One page, full screen, on a Linux display. It is our own window on a pinned Elec
 - **Sign-in:** a paired display signs itself in before the page opens. Its private key stays in `station.json` in the folder below.
 - **Finding the station:** with an HTTPS start page it needs no DNS and no internet, and follows the station to a new address or port. See [Finding the station](../../../__docs/reference/core/finding-the-station.md).
 - **Background programs** find it the same way when their unit starts Node with `--import @RELEASE@/station/lookup.mjs`. It covers HTTPS on port 443 and needs `DAYSIDE_HOST`, `DAYSIDE_PORT` and a `StateDirectory`.
+- **Settings from another browser:** put its `localStorage` entries, as `[[name, value], …]`, in `import.json` in the folder below before the first start. They are added once and replace nothing.
 - **Storage** is kept between starts in `~/.config/dayside-terminal`.
 
 It calls itself `DaysideTerminal/1` in its browser name. A Station that limits which browsers may save workouts needs that name in `session_write_whitelist`.
@@ -24,8 +25,8 @@ In `/etc/dayside/kiosk.env`:
 | `KIOSK_URL` | Start page | required |
 | `KIOSK_ADDRESS` | The station's address on the home network, for a first start with no DNS | none |
 | `KIOSK_PREVIOUS_URL` | The start page this display used before. What its pages saved there is copied to the new address once | none |
-| `KIOSK_SCALE` | Page scale, `1.4` for 140% | `1` |
-| `KIOSK_READY` | CSS selector that is on the page once it works | anything on the page |
+| `KIOSK_SCALE` | Page scale, `1.4` for 140%. Usually set by the build file | `1`, or the desktop's own on Wayland |
+| `KIOSK_READY` | CSS selector that is on the page once it works. Set one: an empty page passes the default | anything on the page |
 | `KIOSK_TIMEOUT` | Milliseconds without that selector before starting again | `30000` |
 
 Quote a selector: `KIOSK_READY='[data-fitness-ready="true"]'`.
@@ -38,6 +39,7 @@ Over the socket `/run/dayside-kiosk/control.sock`, which only root and the devic
 | --- | --- |
 | `GET /status` | Whether the page is healthy and shown, its address, and graphics support |
 | `POST /show` | Come to the front, or open again. The desktop and taskbar icon does this |
+| `POST /sound` | Plays a moment of nothing and answers `ok`, `stalled`, or `skipped` while the page is not ready |
 | `POST /reload` | Load the page again from Station |
 | `POST /desktop` | Step aside to show the desktop; again to come back |
 | `POST /station/check`, `/station/offer`, `/station/accept` | Pair this display with Station. An installer [does this over SSH](../../../__docs/reference/iam/shared-screens.md). HTTPS start pages only |

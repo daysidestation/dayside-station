@@ -21,4 +21,5 @@ display_wait() {
 }
 display_on() { swaymsg -t get_outputs -r | jq -e --arg o "$1" 'any(.[]; .name == $o and .active)' >/dev/null 2>&1; }
 display_prepare() { :; }
-display_capture() { grim -o "$KIOSK_OUTPUT" -t jpeg -q 85 "$1"; }
+# Ubuntu builds grim without JPEG.
+display_capture() ( set -o pipefail; grim -o "$KIOSK_OUTPUT" -t ppm - | cjpeg -quality 85 > "$1" )
