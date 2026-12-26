@@ -1,6 +1,6 @@
 // FIND.9a/AC2, FIND.11a/AC3, FIND.12a/AC1, FIND.13a/AC1 — one menu, every verb.
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { ItemMenu } from "./ItemMenu.jsx";
@@ -132,5 +132,58 @@ describe('ItemMenu reads from the one menu table', () => {
     fireEvent.click(await screen.findByTestId('t-verb-openScreen'));
     expect(onVerb).toHaveBeenCalledWith('openScreen');
     expect(screen.queryByText('Open Office Screen')).toBeDefined();
+  });
+});
+
+describe('ItemMenu on a phone: a bottom sheet named for the item', () => {
+  function openOnPhone(props) {
+    vi.stubGlobal('matchMedia', (query) => Object.assign(new EventTarget(), {
+      matches: /max-width: 600px/.test(query), media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+    }));
+    const onVerb = vi.fn();
+    const onRow = vi.fn();
+    render(<MantineProvider><div onClick={onRow}><ItemMenu testId="t" onVerb={onVerb} {...props} /></div></MantineProvider>);
+    fireEvent.click(screen.getByTestId('t-more'));
+    return { onVerb, onRow };
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('opens a dialog with the item as its title; the first verb is its one button, the rest follow, then More (k)', () => {
+    openOnPhone({ item: { id: 'plex:1', title: 'Arrival', itemType: 'leaf' }, removable: true, watched: null });
+    const sheet = screen.getByRole('dialog', { name: 'Arrival' });
+    const shown = [...sheet.querySelectorAll('[role="menuitem"]')].map((el) => el.dataset.testid);
+    expect(shown).toEqual(['t-verb-playNow', 't-verb-playOn', 't-verb-playNext', 't-verb-add', 't-verb-more-more']);
+    expect(screen.getByTestId('t-verb-playNow')).toHaveClass('ds-touch--primary');
+    expect(screen.getByTestId('t-verb-more-more')).toHaveTextContent('More (7)');
+  });
+
+  it('More shows every other verb in place; a pick runs the verb, closes the sheet and is not a tap on the row', () => {
+    const { onVerb, onRow } = openOnPhone({ item: { id: 'plex:1', title: 'Arrival', itemType: 'leaf' }, removable: true, watched: null });
+    fireEvent.click(screen.getByTestId('t-verb-more-more'));
+    for (const verb of ['playNow', 'playNext', 'playFirst', 'add', 'playOn', 'addOn', 'details', 'favourite', 'watched', 'unwatched', 'hide']) {
+      expect(screen.getByTestId(`t-verb-${verb}`)).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByTestId('t-verb-hide'));
+    expect(onVerb).toHaveBeenCalledWith('hide');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onRow).not.toHaveBeenCalled();
+  });
+
+  it('lists the editions a tile stands for under Open detail', () => {
+    const onEdition = vi.fn();
+    openOnPhone({ item: { id: 'plex:1', title: 'Arrival', itemType: 'leaf' }, editions: [{ id: 'plex:1' }, { id: 'plex:2' }], onEdition });
+    fireEvent.click(screen.getByTestId('t-verb-more-more'));
+    fireEvent.click(screen.getByTestId('t-edition-1'));
+    expect(onEdition).toHaveBeenCalledWith({ id: 'plex:2' });
+  });
+});
+
+describe('ItemMenu beside a pointer: the dropdown is headed by its item', () => {
+  it('names the item above the first verb, outside the menu items', async () => {
+    render(<MantineProvider><ItemMenu testId="t" onVerb={vi.fn()} item={{ id: 'plex:1', title: 'Arrival', itemType: 'leaf' }} /></MantineProvider>);
+    fireEvent.click(screen.getByTestId('t-more'));
+    const title = await screen.findByTestId('t-menu-title');
+    expect(title).toHaveTextContent('Arrival');
+    expect(title).not.toHaveAttribute('role', 'menuitem');
   });
 });

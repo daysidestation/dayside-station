@@ -1354,6 +1354,17 @@ a look reach outside this device):
    household verbs, and Move to…'s **This device**. A row or tile ⋯ shows four
    of them first, the rest behind its More (see [Long lists](#long-lists)); the
    info view's More ⋯ is its own surface and is not split again.
+   Each entry carries a mark beside its words (`household/ItemMenu.jsx`), on
+   two shared edges. Beside a pointer the ⋯ opens a dropdown at the control,
+   headed by the item's name; when More opens the rest the dropdown is placed
+   again, so it never runs past the window.
+   On a phone (600px and under) it opens the shared bottom `Sheet`, titled
+   with the item's name, over a page set well back: the first entry (Play Now,
+   or Continue) is the sheet's one filled button across its width, the others
+   are plain rows 44px tall, and **More (k)** opens the rest in the sheet,
+   below a hairline. A pick closes the sheet and returns focus to the ⋯. The
+   entries, their order, their test ids and what each does are the same in
+   both forms.
 
 **The info view's actions (owner ruling 2026-11-26).** Under the art, facts
 and description, and under the **On <screen> · Playing** status line with
@@ -1448,7 +1459,8 @@ from the intent), `shortcut.space-toggle` / `shortcut.space-toggle-failed`.
 
 One rule for every long list (spec addendum 2026-11-26 (b)): the top few,
 ranked by what this browser actually uses, then one **More (k)** that opens
-the rest in place (a menu opens them in the same dropdown, below a divider).
+the rest in place (a menu opens them in the same dropdown, or on a phone the
+same sheet, below a divider).
 What is active, selected or current is always in the top part; a row once
 shown stays while the surface is open; a More that would hide one row shows it
 instead; once opened it stays open until the surface closes. Enter or Space
