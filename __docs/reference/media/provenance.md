@@ -37,6 +37,13 @@ the scene covers the play request from the start.
 | `docked` (~4 s) | playing | field and lines dissolve; logo moves to the top-right corner at 80% opacity |
 | `leaving` (~0.9 s) | playing | corner logo fades |
 
+**Any other website.** A shared video from a site with no logo of its own here shows the site's icon and name where
+the logo goes, and docks the same way. The name is what the page calls its site (`og:site_name`), else its host. The icon
+is the largest the page names, else `/favicon.ico`, up to 100 KB; without one the name stands alone. Both belong to the
+page that was shared, not to where its file is kept. The station reads them when the link is shared (`web-media.site` in
+the log) and sends the icon inside the job's status, so a screen asks no other site for it. The scene waits at most 2.5 s
+after the share for the icon.
+
 **Real progress.** A video shared from the phone gets the same scene, but its lines
 follow the real fetch instead of the per-play motion (`progress` on
 `ProvenanceHandoff`), its dots slow when no bytes have come for 2.5 s, and a failed

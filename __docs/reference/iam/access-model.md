@@ -94,7 +94,7 @@ permission `access.policy.read`.
 | `system` | `{ readOnly: true, services: [{ id, label, source, calls: [{ entry, conditional }] }], jobs: [{ id, name, serviceId, permission }], harnessRoles: [{ id, capability, meaning, testInstallationOnly: true, grantable: false }] }`: what runs without a person and is never given by a role |
 | `principals/:kind/:id` | One person, screen or service, below. For a person, add `?sources=branch` to group permissions by source. |
 | `search?query=&kind=&limit=&offset=` | `{ results: [{ kind, id, label }], total }`: one page of the matches, at most fifty, and how many match in all |
-| `refusals?since=&callerKind=&callerId=&role=&operation=&permission=&limit=` | [What enforcement would refuse](#what-enforcement-would-refuse), below |
+| `refusals?since=&callerKind=&callerId=&role=&group=&operation=&permission=&limit=` | [What enforcement would refuse](#what-enforcement-would-refuse), below |
 
 An id nobody has answers 404 `{ code: 'not_found' }`. A model that cannot be
 built answers 503 `{ code: 'access_model_unavailable' }`.
@@ -334,8 +334,16 @@ membership or an assignment, including a group. A screen must be paired and
 explicitly assigned the role. A service with the same ID has its own identity.
 The recorded `roles` field describes the event and does not select the rows.
 
+Use `?group=policy.helpers` to see requests from the active people in that
+saved policy group today. A change in membership changes the next answer,
+even for older requests. A group can have members before it has a role.
+Screens and services with matching IDs are excluded. An empty group selects
+nobody. Unknown groups return 404 `not_found`. A malformed or repeated group
+ID, or combining `group` and `role`, returns 400 `invalid_group`.
+
 The server shares the raw events for a period for thirty seconds. Each request
-checks current holders and applies every filter before counting or limiting rows.
+with a role or group filter refreshes the membership model immediately.
+The server applies every filter before counting or limiting rows.
 An empty role returns zero matches. The `notJudged` summary still describes the
 household for that period. A blank, repeated or overlong `role` (more than 200
 characters) returns 400 `invalid_role`, an unknown role returns 404 `not_found`,

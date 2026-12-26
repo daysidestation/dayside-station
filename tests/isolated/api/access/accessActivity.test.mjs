@@ -19,6 +19,16 @@ const response = () => Object.assign(new EventEmitter(), {
 let house;
 afterEach(() => house?.remove());
 
+it('can refresh the model for a scoped warning read without waiting out the page cache', async () => {
+  house = unscopedHousehold();
+  const sources = createAccessModelSources({ ...house, clock: () => 1000 });
+  const before = await sources.model();
+  expect(await sources.model()).toBe(before);
+  const refreshed = await sources.model({ fresh: true });
+  expect(refreshed).not.toBe(before);
+  expect(await sources.model()).toBe(refreshed);
+});
+
 it('reads only the sign-in time and this installation’s last service call through the existing cache', async () => {
   house = unscopedHousehold();
   house.configService.getHouseholdDevices = () => ({ devices: { panel: { fleet: true }, spare: { fleet: true } } });

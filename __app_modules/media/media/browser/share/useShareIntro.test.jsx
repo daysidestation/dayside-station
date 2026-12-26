@@ -42,6 +42,19 @@ describe('useShareIntro', () => {
     await waitFor(() => expect(result.current.holdRequest).toBe(false), { timeout: 3000 });
   });
 
+  it('a website with no icon, or a broken one, is ready with its name', async () => {
+    for (const logo of [null, 'data:image/png;base64,AA==']) {
+      resetShareCeremoniesForTests();
+      answers.length = 0;
+      vi.stubGlobal('Image', class { set src(v) { setTimeout(() => this.onerror?.(), 0); } });
+      answers.push({ status: 200, body: { id: 's000000000001', state: 'streaming', progress: 1, provenance: { provider: 'web', siteName: 'films.example', logo, accent: null } } });
+      const { result, unmount } = renderHook(() => useShareIntro({ media: { assetId: 'share:s000000000001' } }));
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      expect(result.current.render('covering').props.provenance).toMatchObject({ siteName: 'films.example', logoUrl: null });
+      unmount();
+    }
+  });
+
   it('says what it is holding for: the job, its state and its progress (the screen publishes it)', async () => {
     answers.push(job('downloading', 0.4));
     const { result } = renderHook(() => useShareIntro({ media: { assetId: 'share:s000000000001' } }));

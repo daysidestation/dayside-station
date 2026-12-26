@@ -16,7 +16,9 @@
  * no bytes have come for a while — a real stall, not a drawn one. `failed`
  * pulls the lines back and dims the logo.
  *
- * No words: the logo and the joining lines say it. Phases come from
+ * A video from any other website (`siteName`) shows the site's icon and name in the logo's place, or the name alone.
+ *
+ * No other words: the logo and the joining lines say it. Phases come from
  * useSceneTimeline (driven by the Player's intro stage). Reference: __docs/reference/media/provenance.md
  */
 import React, { useEffect, useId, useMemo, useState } from 'react';
@@ -87,7 +89,8 @@ export function ProvenanceHandoff({ phase, provenance, linkMs = null, progress =
   const planMood = useLinkStalls(plan.stalls, linking && !real);
   const progressMood = useProgressStalls(progress, linking && real && !failed);
   const mood = failed ? null : (real ? progressMood : planMood);
-  if (!provenance?.logoUrl) return null;
+  const siteName = provenance?.siteName || null;
+  if (!provenance?.logoUrl && !siteName) return null;
   const accent = /^#[0-9a-f]{3,8}$/i.test(provenance.accent || '') ? provenance.accent : DEFAULT_ACCENT;
   // The per-play animation applies only while linking; from `linked` on the
   // SCSS drops the animation and the lines close the gap.
@@ -114,9 +117,16 @@ export function ProvenanceHandoff({ phase, provenance, linkMs = null, progress =
         <span className="provenance-handoff__line provenance-handoff__line--right" style={reach(names.right)} />
         <span className="provenance-handoff__spark" />
       </div>
-      <div className={`provenance-handoff__badge${provenance.plate ? ' provenance-handoff__badge--plate' : ''}`}>
-        <img className="provenance-handoff__logo" src={provenance.logoUrl} alt="" draggable={false} />
-      </div>
+      {siteName ? (
+        <div className="provenance-handoff__badge provenance-handoff__badge--site">
+          {provenance.logoUrl && <img className={`provenance-handoff__icon${provenance.plate ? ' provenance-handoff__icon--plate' : ''}`} src={provenance.logoUrl} alt="" draggable={false} />}
+          <span className="provenance-handoff__name">{siteName}</span>
+        </div>
+      ) : (
+        <div className={`provenance-handoff__badge${provenance.plate ? ' provenance-handoff__badge--plate' : ''}`}>
+          <img className="provenance-handoff__logo" src={provenance.logoUrl} alt="" draggable={false} />
+        </div>
+      )}
       {provenance.secondaryUrls?.length ? (
         <div className="provenance-handoff__secondary">
           {provenance.secondaryUrls.map((url) => (
@@ -131,7 +141,7 @@ export function ProvenanceHandoff({ phase, provenance, linkMs = null, progress =
 ProvenanceHandoff.propTypes = {
   phase: PropTypes.oneOf(['linking', 'linked', 'docked', 'leaving']).isRequired,
   provenance: PropTypes.shape({
-    provider: PropTypes.string, accent: PropTypes.string, logoUrl: PropTypes.string, plate: PropTypes.bool, secondaryUrls: PropTypes.arrayOf(PropTypes.string),
+    provider: PropTypes.string, siteName: PropTypes.string, accent: PropTypes.string, logoUrl: PropTypes.string, plate: PropTypes.bool, secondaryUrls: PropTypes.arrayOf(PropTypes.string),
   }),
   /** How long the video is held (5-10 s, random per play): the lines take that long to reach in. */
   linkMs: PropTypes.number,

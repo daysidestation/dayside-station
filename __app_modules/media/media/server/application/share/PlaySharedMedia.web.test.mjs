@@ -17,6 +17,7 @@ function build({ coverLoads = async () => true } = {}) {
     find: vi.fn(async (url) => url === FILM ? { kind: 'media', title: 'Found', guess: 'f', author: 'Films', durationSec: 60 }
       : url === MANY ? { kind: 'several', title: 'Clips', choices: [{ url: FILM, title: 'One', cover: null }, { url: FILM + '8', title: 'Two', cover: null }] } : null),
     cover: vi.fn(async () => ({ cover: 'https://films.example/c.jpg', settled: true })),
+    site: vi.fn(async () => ({ name: 'Film Co', icon: 'data:image/png;base64,aQ==' })),
   };
   const site = { label: 'Known', recognize: (u) => (u.includes('known.example') ? { provider: 'known', sourceId: 'k' } : null), preview: async () => ({ title: 'Known one' }), fetch: async () => ({ kind: 'failed', error: 'x' }), contentIdFor: () => 'known:k', streamContentId: () => 'known:k' };
   const content = { remember: vi.fn() };
@@ -27,7 +28,7 @@ function build({ coverLoads = async () => true } = {}) {
     streamPlayable: async () => true,
     sources: [site, new ContentIdSharedSource({ resolveItem: async (id) => (id === 'immich:mine' ? { title: 'Photo', mediaUrl: '/p' } : null), logger }), new WebSharedSource({ lookup, content })],
   });
-  return { router: new ShareRouter({ handlers: [handler], logger }), load, content, lookup, jobs };
+  return { handler, router: new ShareRouter({ handlers: [handler], logger }), load, content, lookup, jobs };
 }
 
 describe('any web address', () => {
@@ -37,6 +38,16 @@ describe('any web address', () => {
     expect(await router.route({ text: FILM, target: 'tv' })).toMatchObject({ routed: true, summary: { provider: 'web' } });
     await settle();
     expect(load).toHaveBeenCalledWith('tv', expect.objectContaining({ play: webMediaId(FILM) }), expect.anything());
+  });
+
+  it('the scene names the website of the shared page, not where its file is kept', async () => {
+    const { router, handler, lookup } = build();
+    const page = 'https://www.music.example/play/7';
+    const { summary } = await router.route({ text: page, target: 'tv', play: ['url:' + FILM] });
+    expect((await handler.status(summary.jobId)).provenance).toEqual({ provider: 'web', siteName: 'Film Co', logo: 'data:image/png;base64,aQ==', accent: null });
+    expect(lookup.site).toHaveBeenCalledWith(page);
+    lookup.site.mockRejectedValue(new Error('down'));
+    expect((await handler.status(summary.jobId)).provenance).toMatchObject({ siteName: 'music.example', logo: null });
   });
 
   it('a page with nothing to play is a note, for a preview and for a send', async () => {

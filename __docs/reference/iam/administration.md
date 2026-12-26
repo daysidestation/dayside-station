@@ -134,10 +134,16 @@ GET and HEAD require `access.policy.read` under the same household and session
 checks as the policy read. Both use `Cache-Control: no-store`.
 
 Omit the query for the full list. Supply only `kind` and `id` together
-for one person, role, screen or permission. Partial, unknown, invalid or repeated filters
+for one person, role, policy group, screen or permission. Partial, unsupported, invalid or repeated filters
 return HTTP 400 with `invalid_history_filter`. An exact id with no matching
 change gives an empty list. An operation page can pass `kind=permission` and
 the permission id to find rows that name it in `actions`.
+
+Use `?kind=group&id=policy.helpers` for changes to that saved group, including
+its creation, changes of members, assignments, removals and restores. A person’s
+own separate changes stay on that person’s history. A group absent from the
+current policy returns 404 `not_found`. Its older changes remain in the full
+history.
 
 Each row has a `sentence` and an `entities` list of `{ kind, id, label }`.
 The sentence puts names beside ids. A missing name gets a descriptive label.

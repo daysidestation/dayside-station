@@ -706,11 +706,12 @@ export function createAdministration({ hash, policies, directory, accessService,
       const { kind, id } = query;
       const fields = Object.keys(query);
       const filtered = fields.length > 0;
-      if (filtered && (fields.length !== 2 || !['person', 'role', 'screen', 'permission'].includes(kind) || !isAccessIdentifier(id))) {
+      if (filtered && (fields.length !== 2 || !['person', 'role', 'group', 'screen', 'permission'].includes(kind) || !isAccessIdentifier(id))) {
         return { status: 400, code: 'invalid_history_filter' };
       }
       const { householdId } = identity;
       const policy = policies.read(householdId);
+      if (kind === 'group' && !policy.groups?.some(group => group.id === id)) return { status: 404, code: 'not_found' };
       const rows = history(householdId, policy);
       return {
         revision: policy.revision,

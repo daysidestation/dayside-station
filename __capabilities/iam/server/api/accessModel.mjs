@@ -34,11 +34,20 @@ export function createAccessModelRouter({ model, authorize, refusals = null, log
     try {
       const { allowed, status = 403, code = 'forbidden' } = await authorize(req) ?? {};
       if (allowed !== true) return res.status(status).json({ code });
-      if (Object.hasOwn(req.query, 'role')) {
-        const { role } = req.query;
-        if (typeof role !== 'string' || !role.trim() || role.length > 200) return res.status(400).json({ code: 'invalid_role' });
-        matchesCaller = (await model()).roleScope(role);
-        if (!matchesCaller) return res.status(404).json({ code: 'not_found' });
+      const { query } = req;
+      // Express's simple parser keeps bracketed arrays as literal keys.
+      // Ignoring one here would answer with the whole household.
+      const keys = Object.keys(query);
+      if (keys.some(key => key.startsWith('group['))) return res.status(400).json({ code: 'invalid_group' });
+      if (keys.some(key => key.startsWith('role['))) return res.status(400).json({ code: 'invalid_role' });
+      const byRole = Object.hasOwn(query, 'role');
+      const byGroup = Object.hasOwn(query, 'group');
+      if (byGroup && byRole) return res.status(400).json({ code: 'invalid_group' });
+      if (byGroup || byRole) {
+        const scope = (await model({ fresh: true })).refusalScope(byGroup ? { group: query.group } : { role: query.role });
+        if (scope?.invalid) return res.status(400).json({ code: scope.invalid });
+        if (!scope?.matchesCaller) return res.status(404).json({ code: 'not_found' });
+        matchesCaller = scope.matchesCaller;
       }
     } catch (error) {
       logger?.error?.('access.model.unavailable', { error: error.message });

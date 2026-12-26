@@ -405,10 +405,11 @@ function useFetchMenuData(listInput, refreshToken = 0) {
         const config = [];
         if (shuffle) config.push("shuffle");
         if (playable) config.push("playable");
-        const param = menu || list || plex || watchlist;
-        // contentId uses api/v1/list/ directly (already includes source type)
-        const resolvedParam = param || (contentId ? contentId.replace(':', '/') : null);
-        const useWatchlistPrefix = !!param; // Only use watchlist/ prefix for legacy keys
+        const param = menu || list || watchlist;
+        // A Plex id or a content id names its own source; only a saved list is under watchlist/.
+        const sourced = plex ? `plex:${String(plex).replace(/^plex:/, '')}` : contentId;
+        const resolvedParam = param || (sourced ? sourced.replace(':', '/') : null);
+        const useWatchlistPrefix = !!param;
         if (resolvedParam) {
           const data = useWatchlistPrefix
             ? await fetchData(resolvedParam, config.join("+"))

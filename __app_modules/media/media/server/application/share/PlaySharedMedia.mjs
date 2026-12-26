@@ -42,6 +42,8 @@ import { isSharedMediaSource } from './ports/ISharedMediaSource.mjs';
 import { isShareFileIndex } from './ports/IShareFileIndex.mjs';
 
 export const SHARE_FAILURE_HOLD_MS = 8000;
+/** How long after a share the scene may wait for the website's icon. */
+const SITE_WAIT_MS = 2500;
 /** No new bytes for this long and the fetch is given up (the fetchers have their own, shorter, deadlines). */
 export const SHARE_STALL_MS = 150_000;
 /** A job older than this is not retried: the share is too old to be what the person means. */
@@ -657,7 +659,7 @@ export class PlaySharedMedia {
    * site names its own device); without it the load is a share from a phone.
    * @returns {{ kind: 'video'|'playlist', provider: string, jobId?: string, target: string }}
    */
-  accept({ url, target, username = null, inputId = null, origin = null, features = [], details = null }) {
+  accept({ url, target, username = null, inputId = null, origin = null, features = [], details = null, page = null }) {
     let found = this.#recognize(url);
     if (!found) throw new Error('not a video link any source recognises');
     // A phone build that does not advertise playlist support takes a video in a playlist as the video.
@@ -669,10 +671,10 @@ export class PlaySharedMedia {
     if (found.playlistId && typeof found.source.playlist === 'function') {
       return this.#acceptPlaylist({ url, found, target, username, inputId, origin });
     }
-    return this.#acceptOne({ url, found, target, username, inputId, origin, load: true, details });
+    return this.#acceptOne({ url, found, target, username, inputId, origin, load: true, details, page });
   }
 
-  #acceptOne({ url, found, target, username, inputId, origin, load, playlist = null, details = null }) {
+  #acceptOne({ url, found, target, username, inputId, origin, load, playlist = null, details = null, page = null }) {
     // The same video already loading or playing on that screen: no second fetch, no restart.
     if (target !== PHONE_TARGET && !playlist) {
       const running = this.#attachable({ target, provider: found.provider, sourceId: found.sourceId });
@@ -682,7 +684,9 @@ export class PlaySharedMedia {
         return { kind: 'video', provider: found.provider, jobId: running.id, target, ...(id ? { canonicalContentId: id } : {}), attached: true };
       }
     }
-    const job = this.#jobs.create({ provider: found.provider, sourceId: found.sourceId, target, username, sourceUrl: url, inputId, origin, startSeconds: found.startSeconds, details });
+    const job = this.#jobs.create({ provider: found.provider, sourceId: found.sourceId, target, username, sourceUrl: url, inputId, origin, startSeconds: found.startSeconds, details, page: page ?? url });
+    // Asked now, so that the scene has it by the time a screen opens.
+    void this.#siteOf(job, found.source);
     if (details) found.source.remember?.(found.sourceId, details);
     if (playlist) this.#jobs.inPlaylist(job.id, playlist);
     this.#pruneSources();
@@ -765,7 +769,7 @@ export class PlaySharedMedia {
       // The one video, with a job of its own: a stored link that carried `list=PL…` must not become a playlist here.
       const again = this.#recognize(job.sourceUrl);
       const summary = again
-        ? this.#acceptOne({ url: job.sourceUrl, found: { ...again, playlistId: undefined }, target: next, username: job.username, inputId: job.inputId, origin: job.origin ?? null, load: true, details: job.details })
+        ? this.#acceptOne({ url: job.sourceUrl, found: { ...again, playlistId: undefined }, target: next, username: job.username, inputId: job.inputId, origin: job.origin ?? null, load: true, details: job.details, page: job.page })
         : this.accept({ url: job.sourceUrl, target: next, username: job.username, inputId: job.inputId, origin: job.origin ?? null });
       this.#jobs.retriedAs(job.id, summary.jobId);
       this.#logger.info?.('share.video.retried', { jobId: job.id, newJobId: summary.jobId, target: next, reused: false });
@@ -996,6 +1000,25 @@ export class PlaySharedMedia {
     return null;
   }
 
+  async #siteOf(job, source) {
+    if (typeof source?.site !== 'function' || !job.page) return null;
+    try { return await source.site(String(job.page).replace(/^url:(?=https?:)/i, '')); } catch { return null; }
+  }
+
+  /** Where the video comes from: a known service's logo, or the website's own name and icon. */
+  async #sceneOf(job) {
+    const source = this.#sourceOf.get(job.id);
+    if (typeof source?.site !== 'function' || !job.page) return this.#presentation(job.provider);
+    let timer;
+    // The name alone after a moment: a slow site never holds the video up.
+    const late = new Promise((done) => { timer = setTimeout(done, Math.max(0, SITE_WAIT_MS - (this.#clock() - job.createdAt)), null); });
+    const site = await Promise.race([this.#siteOf(job, source), late]).finally(() => clearTimeout(timer));
+    let host = null;
+    try { host = new URL(String(job.page).replace(/^url:(?=https?:)/i, '')).hostname.replace(/^www\./, ''); } catch { /* no name to show */ }
+    const siteName = site?.name ?? host;
+    return siteName ? { provider: job.provider, siteName, logo: site?.icon ?? null, accent: null } : null;
+  }
+
   /** What the screen's intro polls. null for an unknown or expired job. */
   async status(jobId) {
     const job = await this.#job(jobId);
@@ -1024,7 +1047,7 @@ export class PlaySharedMedia {
       sharedBy: this.#sharerName(job),
       queued: this.#queued.has(job.id),
       stage: job.state === 'failed' ? (job.failedStage || 'fetch') : (job.state === 'downloading' ? 'fetch' : 'play'),
-      provenance: this.#presentation(job.provider),
+      provenance: await this.#sceneOf(job),
     };
   }
 

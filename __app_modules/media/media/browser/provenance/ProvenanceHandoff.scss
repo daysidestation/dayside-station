@@ -137,6 +137,46 @@ $ph-ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
   }
 
+  // A website's icon and name, side by side. Sized in the type's own unit, so that it docks as one piece.
+  &__badge--site {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4em;
+    width: 80cqw;
+    height: 20cqh;
+    font: 500 min(9cqh, 5cqw) / 1.1 'Roboto Condensed', sans-serif;
+    color: #fff; // data-color: site name on the scene's dark field
+    transition:
+      left 900ms $ph-ease,
+      top 900ms $ph-ease,
+      width 900ms $ph-ease,
+      height 900ms $ph-ease,
+      font-size 900ms $ph-ease,
+      opacity 800ms ease;
+  }
+
+  &__icon {
+    flex: none;
+    width: 1.5em;
+    height: 1.5em;
+    object-fit: contain;
+
+    &--plate {
+      box-sizing: border-box;
+      padding: 0.2em;
+      border-radius: 0.25em; // data-radius: plate behind a dark icon
+      background: #fff; // data-color: white logo plate
+    }
+  }
+
+  &__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   // Smaller logos in a row in the bottom third (config `secondary_logos`): they
   // arrive after the main logo and fade out when the field clears.
   &__secondary {
@@ -202,6 +242,15 @@ $ph-ease: cubic-bezier(0.22, 1, 0.36, 1);
       padding: 1cqh 1cqw;
       border-radius: 0.7cqw;
       opacity: 0.9;
+    }
+  }
+
+  &--docked,
+  &--leaving {
+    .provenance-handoff__badge--site {
+      left: 86%;
+      width: 24cqw;
+      font-size: min(3.4cqh, 1.9cqw);
     }
   }
 

@@ -40,6 +40,17 @@ describe('ProvenanceHandoff link motion', () => {
   });
 });
 
+describe('a video from any other website', () => {
+  it('shows the icon and the name, or the name alone', () => {
+    const { container, rerender } = render(<ProvenanceHandoff phase="linking" provenance={{ provider: 'web', siteName: 'films.example', logoUrl: 'data:image/png;base64,aQ==', plate: true }} />);
+    expect(container.querySelector('.provenance-handoff__badge--site')).toHaveTextContent('films.example');
+    expect(container.querySelector('.provenance-handoff__icon--plate')).toHaveAttribute('src', 'data:image/png;base64,aQ==');
+    rerender(<ProvenanceHandoff phase="linking" provenance={{ provider: 'web', siteName: 'films.example', logoUrl: null }} />);
+    expect(container.querySelector('.provenance-handoff__badge')).toHaveTextContent('films.example');
+    expect(container.querySelector('img')).toBeNull();
+  });
+});
+
 describe('ProvenanceHandoff secondary logo', () => {
   it('draws the secondary logos in order, and nothing when there are none', () => {
     const { container, rerender } = render(<ProvenanceHandoff phase="linking" provenance={P} linkMs={6000} random={seeded(1)} />);

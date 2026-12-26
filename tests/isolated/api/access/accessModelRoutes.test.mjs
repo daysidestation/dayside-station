@@ -279,6 +279,70 @@ describe('the access model routes', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it('counts only current active people in this household group before limit, even with cached log rows', async () => {
+    const group = { id: 'policy.helpers', personIds: ['adult-b', 'removed', 'foreign', 'unverified'] };
+    const roster = { ...inputs.roster, members: [...inputs.roster.members,
+      { householdId: 'home', personId: 'removed', active: false }, { householdId: 'home', personId: 'unverified' },
+      { householdId: 'other', personId: 'foreign', active: true }] };
+    const policy = { ...inputs.policy, groups: [group] };
+    const row = (callerKind, callerId, count, route = 'GET /api/v1/thing') => ({ at: 1000, callerKind, callerId, count, route,
+      permission: 'thing.read', reason: 'not_permitted' });
+    const read = vi.fn(async () => ({ rows: [
+      row('person', 'adult-a', 9), row('service', 'adult-b', 8), row('screen', 'adult-b', 7), row('person', 'removed', 6),
+      row('person', 'foreign', 5), row('person', 'unverified', 4), row('person', 'adult-b', 3), row('person', 'adult-b', 2, 'GET /api/v1/other'),
+    ], summaries: [{ at: 1000, checked: 50 }] }));
+    const app = express();
+    let cached;
+    const model = ({ fresh } = {}) => {
+      if (fresh || !cached) cached = createAccessModel({ ...inputs, policy: structuredClone(policy), roster, screens: null });
+      return cached;
+    };
+    app.use(createAccessModelRouter({ model,
+      authorize: () => ({ allowed: true }), refusals: createRefusalsReader({ source: { read } }) }));
+    const get = async query => {
+      const { body } = await request(app).get('/refusals?group=policy.helpers' + query).expect(200);
+      expect(validReport(body), JSON.stringify(validReport.errors)).toBe(true);
+      return body;
+    };
+    const answer = await get('&limit=1');
+    expect(answer).toMatchObject({ total: 2, refusals: 5, kinds: [{ callerId: 'adult-b' }],
+      callers: [{ callerKind: 'person', callerId: 'adult-b', count: 5, kinds: 2 }], notJudged: { checked: 50 } });
+    expect(answer.classTotals.reduce((sum, item) => sum + item.count, 0)).toBe(5);
+    expect((await get('&callerKind=screen')).total).toBe(0);
+    expect((await get('&permission=other')).total).toBe(0);
+    group.personIds = [];
+    expect(await get('')).toMatchObject({ total: 0, refusals: 0, kinds: [], callers: [], routes: [], notJudged: answer.notJudged });
+    group.personIds = ['adult-a'];
+    expect((await get('')).refusals).toBe(9);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects an unusable group filter without reading the log or falling back to the household', async () => {
+    const refusals = vi.fn();
+    let source = inputs;
+    const app = express();
+    let allowed = false;
+    app.use(createAccessModelRouter({ model: () => createAccessModel(source), authorize: () => ({ allowed }), refusals }));
+    await request(app).get('/refusals?group=unknown').expect(403);
+    allowed = true;
+    for (const value of ['', '%20', 'a&group=b', 'a&role=member', 'bad%2Fid', 'a'.repeat(123)]) {
+      await request(app).get('/refusals?group=' + value).expect(400, { code: 'invalid_group' });
+    }
+    await request(app).get('/refusals?group[]=helpers').expect(400, { code: 'invalid_group' });
+    await request(app).get('/refusals?group[id]=helpers').expect(400, { code: 'invalid_group' });
+    await request(app).get('/refusals?role[]=admin').expect(400, { code: 'invalid_role' });
+    for (const [method, id] of [['get', 'iam.model.refusals'], ['head', 'iam.model.refusals.head']]) {
+      await request(app)[method]('/refusals?group=unknown').expect(404);
+      const { parameters } = operations.find(row => row.operationId === id).http;
+      expect(parameters).toContainEqual(expect.objectContaining({ name: 'group', in: 'query', required: false }));
+    }
+    for (const missing of ['roster', 'policy']) {
+      source = { ...inputs, [missing]: null };
+      await request(app).get('/refusals?group=helpers').expect(503, { code: 'access_model_unavailable' });
+    }
+    expect(refusals).not.toHaveBeenCalled();
+  });
+
   it('never widens an invalid, unknown or unavailable role scope to the whole house', async () => {
     const refusals = vi.fn();
     const app = express();

@@ -73,7 +73,7 @@ describe('household access history', () => {
     const before = revision(1, held(['pat']));
     const rows = project(revision(2, { ...held(['pat', 'lee']), recovery: [before],
       changes: [change(2, { subjects: [{ kind: 'person', id: 'lee' }] })] }));
-    expect(rows[0].entities).toEqual([lee, roleRef]);
+    expect(rows[0].entities).toEqual([lee, ref('group', 'helpers', 'Household group'), roleRef]);
   });
 
   it('keeps the recorded person if an account changed hands and hides external assignments', () => {

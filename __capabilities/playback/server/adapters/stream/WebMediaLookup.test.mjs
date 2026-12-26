@@ -119,6 +119,31 @@ describe('the cover', () => {
   });
 });
 
+describe('the website a page is on', () => {
+  const png = (body = 'icon') => ({ type: 'image/png', body });
+  it('its own name and its largest icon, asked for once', async () => {
+    web[PAGE] = html('<meta property="og:site_name" content="Film &amp; Co"><link rel="icon" sizes="16x16" href="/16.png"><link rel="apple-touch-icon" href="/big.png">');
+    web['https://films.example/big.png'] = png(); web['https://films.example/16.png'] = png('small');
+    const site = { name: 'Film & Co', icon: 'data:image/png;base64,' + Buffer.from('icon').toString('base64') };
+    expect(await lookup.site(PAGE)).toEqual(site);
+    expect(await lookup.site('https://films.example/other')).toEqual(site);
+    expect(asked).toEqual([PAGE, 'https://films.example/big.png']);
+  });
+  it('else its host, and the usual icon address', async () => {
+    web['https://www.films.example/7'] = html('<title>Tour</title><link rel="icon" href="/gone.png">');
+    web['https://www.films.example/favicon.ico'] = { type: 'image/x-icon', body: 'i' };
+    expect(await lookup.site('https://www.films.example/7')).toEqual({ name: 'films.example', icon: 'data:image/x-icon;base64,aQ==' });
+  });
+  it('a page for an icon, one too large, or no answer: the name alone', async () => {
+    web['https://a.example/favicon.ico'] = html('<p>Not found</p>');
+    web['https://b.example/favicon.ico'] = png('x'.repeat(100 * 1024 + 1));
+    expect(await lookup.site('https://a.example/1')).toEqual({ name: 'a.example', icon: null });
+    expect(await lookup.site('https://b.example/1')).toEqual({ name: 'b.example', icon: null });
+    expect(await lookup.site('https://10.0.0.9/1')).toEqual({ name: '10.0.0.9', icon: null });
+    expect(await lookup.site('nonsense')).toEqual({ name: null, icon: null });
+  });
+});
+
 describe('url: ids', () => {
   it('are safe in a path, and read back however they were written', () => {
     expect(webMediaId(PAGE)).toMatch(/^url:[\w-]+$/);

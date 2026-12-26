@@ -7,8 +7,8 @@
  *   matches(url) -> boolean
  *   holds(url, { features }) -> Promise<boolean>    (optional) whether a link it takes has something to play;
  *                                a handler without it answers for every link it matches
- *   accept({ url, target, username, inputId, origin? }) -> summary | Promise<summary>   (returns at once;
- *                                work runs on; origin: who asked, for a link played from the household site)
+ *   accept({ url, page, target, username, inputId, origin? }) -> summary | Promise<summary>   (returns at once;
+ *                                work runs on; page: the link that was shared, when url is an id sent with it; origin: who asked, for a link played from the household site)
  *   status(jobId) -> object|null (or a Promise)     (optional)
  *   media(jobId) -> opaque media resource|null      (optional)
  *   thumbnail(jobId) -> { contentType, body }|null  (optional)
@@ -86,7 +86,7 @@ export class ShareRouter {
       this.#logger.info?.('share.unrouted', { host });
       return { routed: false, reason: 'not_castable' };
     }
-    const summary = await found.handler.accept({ url: found.address, target, username, inputId, features, ...(origin ? { origin } : {}), ...withOthers(details, found) });
+    const summary = await found.handler.accept({ url: found.address, ...(found.address !== url && { page: url }), target, username, inputId, features, ...(origin ? { origin } : {}), ...withOthers(details, found) });
     this.#logger.info?.('share.routed', { kind: found.handler.kind, target });
     return { routed: true, summary };
   }

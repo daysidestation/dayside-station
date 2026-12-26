@@ -1,3 +1,4 @@
+import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { decideAccess } from '#domains/access/services/AccessPolicy.mjs';
 import { resolveGrants } from '../domain/resolveGrants.mjs';
 import { builtInPatterns, describeRoles, expandRoleGrants, isPatternReachable, roleAssignmentMatches } from '../domain/roleGrants.mjs';
@@ -587,14 +588,25 @@ export function createAccessModel({
       };
     },
     role,
-    // Warnings use today's role index. Event-time profile roles can be stale or absent.
-    roleScope(id) {
+    // Events can outlive a membership change. Match today's people and paired screens.
+    refusalScope({ group, role }) {
+      if (group !== undefined) {
+        if (!isAccessIdentifier(group)) return { invalid: 'invalid_group' };
+        if (!policy || !roster?.members) throw new Error('Group members unavailable');
+        const saved = groups.get(group);
+        if (!saved) return null;
+        const listed = new Set(saved.personIds);
+        const people = new Set(members.filter(member => member.active && member.householdId === householdId && listed.has(member.personId))
+          .map(member => member.personId));
+        return { matchesCaller: (kind, who) => kind === 'person' && people.has(who) };
+      }
+      if (typeof role !== 'string' || !role.trim() || role.length > 200) return { invalid: 'invalid_role' };
       if (!policy || !roster?.members) throw new Error('Role holders unavailable');
-      if (!roleIds.includes(id)) return null;
-      if (!screens?.paired && devicesInRole(id).length) throw new Error('Screen pairings unavailable');
-      const people = peopleInRole(id);
-      const paired = screensInRole(id);
-      return (kind, who) => (kind === 'person' && people.has(who)) || (kind === 'screen' && paired.has(who));
+      if (!roleIds.includes(role)) return null;
+      if (!screens?.paired && devicesInRole(role).length) throw new Error('Screen pairings unavailable');
+      const people = peopleInRole(role);
+      const paired = screensInRole(role);
+      return { matchesCaller: (kind, who) => (kind === 'person' && people.has(who)) || (kind === 'screen' && paired.has(who)) };
     },
     /**
      * What runs without a person, and is never given by a role: the background

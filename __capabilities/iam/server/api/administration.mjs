@@ -40,7 +40,7 @@ export function mountAdministration(router, api, { path = '/', includeCatalog = 
         : method === 'history' ? await api.history(identity, req.query)
         : method === 'inspect' ? await api.inspect(identity, { catalogAvailable: includeCatalog })
         : await api[method](identity, method === 'preview' ? candidate : digest, revision, { catalogAvailable: includeCatalog }), method);
-      const body = method === 'history' && result.status === 400 ? { code: result.code } : result;
+      const body = method === 'history' && result.code ? { code: result.code } : result;
       res.set('Cache-Control', 'no-store').status(result.status ?? 200).json(body);
     };
     if (!before) return answer;
