@@ -2,7 +2,7 @@
 import { checkOutput, runToolSync, UnsafeOutput } from '../../../../tools/device/publicOutput.mjs'
 import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { affected } from '../../../../tools/device/impact.mjs'
+import { affected, matches } from '../../../../tools/device/impact.mjs'
 import { build } from '../../../../tools/device/build.mjs'
 import { discover } from '../../../../tools/device/discover.mjs'
 import { projectFor } from '../../../../tools/device/inventory.mjs'
@@ -57,16 +57,33 @@ function fixtures(mac) {
   return selections.sort((a, b) => a.target.id.localeCompare(b.target.id))
 }
 
+// Files outside every selection that still shape a Mac build: the build tooling itself.
+const sharedBuildInput = /^(tools\/device\/|tests\/_fixtures\/device\/|\.github\/workflows\/device-builds\.yml$|package(-lock)?\.json$|\.nvmrc$)/
+
 function matrix(graph, file) {
   let selected = graph
+  let needsMac = true
   try {
     const before = JSON.parse(readFileSync(file, 'utf8'))
     const paths = readFileSync(0, 'utf8').split('\0').filter(Boolean)
     const ids = affected(paths, before, graph)
     const current = graph.filter(m => ids.includes(m.target.id))
     if (before.length && current.length && current.length === ids.length) selected = current
+    // A change that touches no selection builds everything, to be safe. That used to
+    // put a Mac job in every push, and GitHub drops a Mac job it cannot place, which
+    // fails the run with nothing built (seven times on 2026-12-25). A Mac is asked
+    // for only when the change can reach a Mac build: a file of a Mac selection, or
+    // the build tooling. A manual run has no history and still builds every Mac.
+    const macs = [...before, ...graph].filter(m => m.target.platform === 'macos')
+    if (before.length && paths.length) {
+      needsMac = paths.some(path => sharedBuildInput.test(path) || macs.some(m => matches(path, m)))
+    }
   } catch {
     // First run, missing history or incompatible snapshot. Build everything.
+  }
+  if (!needsMac) {
+    selected = selected.filter(m => m.target.platform !== 'macos')
+    console.error('No Mac build: this change touches no Mac selection and no build tooling.')
   }
   // GitHub is short of Mac runners and drops jobs that wait too long, so one Mac builds them all.
   const macs = selected.filter(m => m.target.platform === 'macos').map(m => m.target.id)

@@ -46,6 +46,7 @@ ZERO=0000000000000000000000000000000000000000
 # ---------------------------------------------------------------- collect ----
 # stdin gives one line per ref being pushed:  <local ref> <local sha> <remote ref> <remote sha>
 SCAN=""
+CHANGED=""
 while read -r _local_ref local_sha _remote_ref remote_sha; do
   [ -z "${local_sha:-}" ] && continue
 
@@ -69,13 +70,24 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
     [ -z "$range" ] && continue
     range="${range}^!..${local_sha}"
     added=$(git log -p "$local_sha" --not --remotes 2>/dev/null | head -c 4000000)
+    CHANGED="$CHANGED
+$(git log --name-only --format= "$local_sha" --not --remotes 2>/dev/null)"
   else
     added=$(git log -p "${remote_sha}..${local_sha}" 2>/dev/null | head -c 4000000)
+    CHANGED="$CHANGED
+$(git diff --name-only "$remote_sha" "$local_sha" 2>/dev/null)"
   fi
 
   SCAN="$SCAN
 $(printf '%s' "$added" | grep '^+' | grep -v '^+++')"
 done
+
+# Cheap checks that otherwise fail minutes later in CI (see lib/ci-preflight.sh).
+# stdin is closed above; hand the changed paths over on a pipe.
+preflight="$HOOK_ROOT/tools/scripts/git-hooks/lib/ci-preflight.sh"
+if [ -x "$preflight" ]; then
+  printf '%s\n' "$CHANGED" | grep -v '^$' | sort -u | "$preflight" || exit 1
+fi
 
 [ -z "$(printf '%s' "$SCAN" | tr -d '[:space:]')" ] && exit 0
 

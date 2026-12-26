@@ -3,7 +3,7 @@ import { registry } from './registry.mjs'
 // Module entries are repository-relative and include transitive selections.
 // Treat shared owner files (including deleted profiles) as inputs to every
 // selection belonging to that owner, even across platforms.
-function matches(path, { target, modules }) {
+export function matches(path, { target, modules }) {
   if (path.startsWith('__platforms/' + target.platform + '/')) return true
   return modules.some(({ entry }) => {
     const owner = entry?.match(/^(?:__capabilities\/[^/]+|__app_modules\/[^/]+\/[^/]+)\//)

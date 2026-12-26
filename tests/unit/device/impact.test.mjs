@@ -58,6 +58,11 @@ it('runs the public matrix with both graphs and falls back when the base is unav
     .toEqual(['capture', 'combined', 'notifications'])
   expect(matrix('__platforms/chromium/shell/package.mjs\0')).toHaveLength(2)
   expect(matrix('tools/device/discover.mjs\0')).toEqual(full)
+  // A file outside every selection builds everything except the Macs, which GitHub
+  // often cannot supply; a Mac selection's own file still asks for one.
+  expect(matrix('__backend/index.mjs\0')).toEqual(full.filter(row => row.platform !== 'macos'))
+  expect(matrix('__platforms/macos/Package.swift\0').filter(row => row.platform === 'macos')).toHaveLength(1)
+  expect(matrix('__capabilities/screen-host/macos/Links/changed.swift\0').filter(row => row.platform === 'macos')).toHaveLength(1)
   expect(run(['build', 'share']).digest).toMatch(/^[a-f0-9]{64}$/)
 }, 60000)
 

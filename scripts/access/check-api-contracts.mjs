@@ -313,7 +313,19 @@ function runIntegrationTests(operations) {
       if (!files.length) return [owner, { files, passed: 0, failed: 1 }];
       const run = spawnSync('npm', ['run', 'test:file', '--', ...files, '--reporter=json', `--outputFile=${out}`], { encoding: 'utf8', timeout: 180000 });
       const result = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : {};
-      return [owner, { files, passed: result.numPassedTests ?? 0, failed: Math.max(result.numFailedTests ?? 0, run.status === 0 ? 0 : 1), pending: result.numPendingTests ?? 0 }];
+      const failed = Math.max(result.numFailedTests ?? 0, run.status === 0 ? 0 : 1);
+      // Name what failed: "review the file" is no help when it passes on the author's machine.
+      const failures = failed ? [
+        ...(result.testResults ?? []).flatMap(file => [
+          ...(file.assertionResults ?? []).filter(test => test.status === 'failed')
+            .map(test => `${test.fullName ?? test.title}: ${String(test.failureMessages?.[0] ?? '').split('\n').slice(0, 6).join(' | ')}`),
+          ...(file.status === 'failed' && file.message ? [`${file.name}: ${String(file.message).split('\n').slice(0, 6).join(' | ')}`] : []),
+        ]),
+        ...(run.error ? [`runner: ${run.error.message}`] : []),
+        ...(run.signal ? [`runner: stopped by ${run.signal} (180 s limit)`] : []),
+      ] : [];
+      if (failed && !failures.length) failures.push(`runner exit ${run.status}: ${String(run.stderr ?? '').trim().split('\n').slice(-12).join(' | ')}`);
+      return [owner, { files, passed: result.numPassedTests ?? 0, failed, pending: result.numPendingTests ?? 0, ...(failures.length ? { failures } : {}) }];
     }));
   } finally { rmSync(directory, { recursive: true, force: true }); }
 }
@@ -335,7 +347,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const compiled = compileInventory(inventory);
     const result = checkApiContracts({ inventory, compiled, baseline, previousBaseline, mode: values.mode, inventoryPath: values.inventory === '/tmp/api-inventory.json' ? null : values.inventory, tests: runIntegrationTests(compiled.operations ?? []) });
     if (values.out) writeFileSync(values.out, JSON.stringify(result, null, 2) + '\n');
-    for (const issue of result.issues) process.stderr.write(`${issue.severity} ${issue.code} ${issue.owner ?? '(unknown)'} ${issue.operation ?? ''} ${issue.variant}${issue.action ? ` [${issue.action}]` : ''} ${issue.location} — ${issue.remediation}\n`);
+    for (const issue of result.issues) process.stderr.write(`${issue.severity} ${issue.code} ${issue.owner ?? '(unknown)'} ${issue.operation ?? ''} ${issue.variant}${issue.action ? ` [${issue.action}]` : ''} ${issue.location} — ${issue.remediation}\n${(issue.detail?.failures ?? []).map(line => `  failed: ${line}\n`).join('')}`);
     process.stdout.write(JSON.stringify({ exitCode: result.exitCode, reviewRequired: result.reviewRequired, pureReadChanges: result.pureReadChanges, roleDeltas: result.roleDeltas, permissionDeltas: result.permissionDeltas, services: result.services }, null, 2) + '\n');
     process.exitCode = result.exitCode;
   } catch (error) {

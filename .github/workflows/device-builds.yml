@@ -70,16 +70,12 @@ jobs:
 
   build:
     needs: select
+    # A Mac job that GitHub cannot place is dropped and fails the run, so the plan
+    # asks for a Mac only when a change can reach a Mac build (see ci.mjs matrix).
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
     runs-on: ${{ matrix.platform == 'macos' && 'macos-15' || 'ubuntu-24.04' }}
-    # GitHub is short of hosted Mac runners and drops the job unstarted ("not
-    # acquired by Runner of type hosted"), which failed seven runs on 2026-12-25
-    # with nothing built. Until Macs are available again (ticket 14ymvzxgavd) the
-    # Mac job reports its own result without failing the run; every other platform
-    # still fails it.
-    continue-on-error: ${{ matrix.platform == 'macos' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

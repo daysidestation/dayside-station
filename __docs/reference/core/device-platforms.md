@@ -234,7 +234,7 @@ To add a whole platform, follow the [platform template](../../../__platforms/REA
 
 Android tests need `JAVA_HOME` set to a JDK 17 and `ANDROID_HOME` set to the SDK. Without a JDK, the recovery tests fail.
 
-On GitHub, the [device build workflow](../../../.github/workflows/device-builds.yml) uses `tools/device/impact.mjs` to pick which sample devices to rebuild for a change. The [architecture workflow](../../../.github/workflows/architecture.yml) runs the audits.
+On GitHub, the [device build workflow](../../../.github/workflows/device-builds.yml) uses `tools/device/impact.mjs` to pick which sample devices to rebuild for a change. A change outside every sample rebuilds them all except the Mac ones: GitHub drops a Mac job it cannot place, which fails the run, so a Mac is requested only for a change to a Mac sample's files or to the build tooling, and by a manual run. Neither workflow runs for `test/**` branches. The [architecture workflow](../../../.github/workflows/architecture.yml) runs the audits.
 
 ### When a check fails
 
@@ -253,7 +253,7 @@ If the operation itself changed, review it as new. Don't just replace the hash.
 
 **An old path** (`cutover.test.mjs`). Something still points at a folder that was retired when device code moved into this tree. The failure lists the file and line. Use the current path under `__platforms/` or the owner.
 
-**Parity drift** (`parity.test.mjs`). A fixed input in [device-targets.yml](device-targets.yml) changed. That file records the original builds from the move into this tree. Review the difference and update only the affected field.
+**Parity drift** (`parity.test.mjs`). A fixed input in [device-targets.yml](device-targets.yml) changed. That file records the original builds from the move into this tree. Review the difference and update only the affected field. The `pre-push` hook runs this test and `cutover.test.mjs` before every push that changes code (`tools/scripts/git-hooks/lib/ci-preflight.sh`, about 3 s), so a stale fingerprint stops the push instead of failing the Architecture run afterwards.
 
 To see every import, file read and program start the checks found, save the boundary report and search it for your file:
 
