@@ -19,9 +19,13 @@ export class IMediaProgressMemory {
    * Set media progress for an item
    * @param {import('#domains/content/entities/MediaProgress.mjs').MediaProgress} mediaProgress - Media progress to save
    * @param {string} namespaceId - Opaque progress partition identifier
+   * @param {string|null} [reportedDevice] - A playback report names the one
+   *   screen it speaks for: the store writes that screen's spot and keeps every
+   *   other spot as stored at the moment of the write. `null` is a late report
+   *   that changes no spot. Omitted, the progress's own spots are written.
    * @returns {Promise<void>}
    */
-  async saveProgress(mediaProgress, namespaceId) {
+  async saveProgress(mediaProgress, namespaceId, reportedDevice = undefined) {
     throw new Error('IMediaProgressMemory.saveProgress must be implemented');
   }
 

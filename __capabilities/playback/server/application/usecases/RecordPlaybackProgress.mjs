@@ -299,7 +299,9 @@ export class RecordPlaybackProgress {
     }
 
     if (this.mediaProgressMemory && !noPlayhead && !(stale && !(sessionWatchTime > 0))) {
-      await this.mediaProgressMemory.saveProgress(newState, progressNamespace);
+      // A screen's report writes only that screen's spot; a late one writes none.
+      if (spotDevice) await this.mediaProgressMemory.saveProgress(newState, progressNamespace, stale ? null : spotDevice);
+      else await this.mediaProgressMemory.saveProgress(newState, progressNamespace);
       // Writing a fresh state drops a stored skip: the viewer came back to it.
       if (existingState?.skipped && !stale) {
         this.logger.info?.('play.skip.cleared', { assetId: compoundId, deviceId: spotDevice });

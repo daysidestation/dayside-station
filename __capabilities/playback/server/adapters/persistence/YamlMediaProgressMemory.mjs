@@ -11,6 +11,7 @@ import {
   getStats
 } from '#system/utils/FileIO.mjs';
 import { IMediaProgressMemory } from "../../application/ports/IMediaProgressMemory.mjs";
+import { retireLegacySpot, seedLegacySpot } from "../../domain/services/mediaSpots.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { validateCanonicalSchema, LEGACY_TO_CANONICAL } from "./mediaProgressSchema.mjs";
 
@@ -174,9 +175,12 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
    * Set media progress for an item
    * @param {MediaProgress} state
    * @param {string} storagePath
+   * @param {string|null} [reportedDevice] - the one screen this report speaks
+   *   for (only its spot is written), or null for a report that speaks for no
+   *   spot at all. Omitted: the state's own spots are written as given.
    * @returns {Promise<void>}
    */
-  async saveProgress(state, storagePath) {
+  async saveProgress(state, storagePath, reportedDevice = undefined) {
     const data = this._readFile(storagePath);
     // Keep YAML's canonical record mapping at its persistence boundary.
     const { contentId, ...rest } = dehydrateMediaProgress(state);
@@ -201,6 +205,19 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
     // them; carry the stored map over so those writes never erase a screen's
     // spot.
     const previous = data[contentId];
+    // A report from one screen owns that screen's spot and no other. Its state
+    // was assembled from an earlier read; another screen may have reported
+    // since, so the other spots come from the record as stored NOW (read and
+    // written here with no await in between), never from the report.
+    if (typeof reportedDevice === 'string' && rest.spots?.[reportedDevice]) {
+      const latest = seedLegacySpot(previous);
+      latest[reportedDevice] = rest.spots[reportedDevice];
+      rest.spots = retireLegacySpot(latest, rest.playhead);
+    } else if (reportedDevice === null && previous) {
+      // A late report adds history only: every stored spot stands.
+      if (previous.spots !== undefined) rest.spots = previous.spots; else delete rest.spots;
+      if (previous.lastDevice) rest.lastDevice = previous.lastDevice; else delete rest.lastDevice;
+    }
     if (rest.spots === undefined && previous?.spots !== undefined) rest.spots = previous.spots;
     if (state.lastDevice === undefined && previous?.lastDevice) rest.lastDevice = previous.lastDevice;
     // Listened time is owned by play/log; any other writer (a mark, a skip) keeps it.

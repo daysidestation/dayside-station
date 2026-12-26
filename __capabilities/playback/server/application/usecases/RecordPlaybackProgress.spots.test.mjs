@@ -64,6 +64,30 @@ describe('RecordPlaybackProgress per-screen spots', () => {
     expect(state.playhead).toBe(720);
   });
 
+  it('names the reporting screen to the store, so the save touches only its spot', async () => {
+    const memory = memoryWith();
+    await build(memory).execute(heartbeat({ spotDeviceId: 'browser:screen-one' }));
+    expect(memory.saveProgress).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'browser:screen-one');
+  });
+
+  it('names no screen when the report has none', async () => {
+    const memory = memoryWith();
+    await build(memory).execute(heartbeat());
+    expect(memory.saveProgress.mock.calls[0]).toHaveLength(2);
+  });
+
+  it('a late report from a screen tells the store to leave every spot alone', async () => {
+    const memory = memoryWith(new MediaProgress({
+      contentId: 'plex:1', playhead: 4800, duration: 7200, lastPlayed: '2026-10-02 08:00:00',
+      spots: { 'browser:screen-two': { playhead: 4800, duration: 7200 } }, lastDevice: 'browser:screen-two',
+    }));
+    const { response } = await build(memory).execute(heartbeat({
+      spotDeviceId: 'browser:screen-one', observedAt: Date.parse('2026-10-01T08:00:00Z'), watched_duration: 60,
+    }));
+    expect(response.stale).toBe(true);
+    expect(memory.saveProgress).toHaveBeenCalledWith(expect.anything(), expect.anything(), null);
+  });
+
   it('ignores a spot device that cannot key a spot (ephemeral / user-agent)', async () => {
     const memory = memoryWith();
     await build(memory).execute(heartbeat({ spotDeviceId: 'ephemeral:abc' }));

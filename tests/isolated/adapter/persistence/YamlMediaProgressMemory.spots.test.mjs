@@ -38,6 +38,74 @@ describe('YamlMediaProgressMemory per-screen spots', () => {
     expect(loaded.playhead).toBe(720);
   });
 
+  // Two screens report the same item. Each report was assembled from the
+  // record as it stood before the other was saved, so each carries a spots map
+  // that lacks the other screen's newest spot.
+  const reportFrom = (device, playhead, seen = {}) => new MediaProgress({
+    contentId: 'plex:1', playhead, duration: 100,
+    spots: { ...seen, [device]: { playhead, duration: 100, percent: playhead, lastPlayed: '2026-10-02 08:00:00' } },
+    lastDevice: device,
+  });
+
+  test('a report naming its screen writes only that screen\'s spot', async () => {
+    const first = reportFrom('browser:screen-one', 25);
+    const second = reportFrom('browser:screen-two', 40);
+    await Promise.all([
+      memory.saveProgress(first, 'plex/6_movies', 'browser:screen-one'),
+      memory.saveProgress(second, 'plex/6_movies', 'browser:screen-two'),
+    ]);
+    const loaded = await memory.findProgress('plex:1', 'plex/6_movies');
+    expect(loaded.spots).toMatchObject({ 'browser:screen-one': { playhead: 25 }, 'browser:screen-two': { playhead: 40 } });
+    expect(loaded.lastDevice).toBe('browser:screen-two');
+  });
+
+  test('a report naming its screen never puts back another screen\'s older spot', async () => {
+    const older = { playhead: 10, duration: 100, percent: 10, lastPlayed: '2026-10-01 08:00:00' };
+    await memory.saveProgress(reportFrom('browser:screen-two', 10), 'plex/6_movies', 'browser:screen-two');
+    // Screen one read the record here (screen two at 10), then screen two moved on.
+    const stale = reportFrom('browser:screen-one', 25, { 'browser:screen-two': older });
+    await memory.saveProgress(reportFrom('browser:screen-two', 60), 'plex/6_movies', 'browser:screen-two');
+    await memory.saveProgress(stale, 'plex/6_movies', 'browser:screen-one');
+    const loaded = await memory.findProgress('plex:1', 'plex/6_movies');
+    expect(loaded.spots['browser:screen-two'].playhead).toBe(60);
+    expect(loaded.spots['browser:screen-one'].playhead).toBe(25);
+  });
+
+  test('a report naming its screen leaves a spot removed meanwhile removed', async () => {
+    await memory.saveProgress(reportFrom('browser:screen-two', 10), 'plex/6_movies', 'browser:screen-two');
+    const assembled = reportFrom('browser:screen-one', 25, { 'browser:screen-two': { playhead: 10, duration: 100 } });
+    await memory.updateSpots('plex:1', 'plex/6_movies', () => ({ spots: {}, lastDevice: null }));
+    await memory.saveProgress(assembled, 'plex/6_movies', 'browser:screen-one');
+    const loaded = await memory.findProgress('plex:1', 'plex/6_movies');
+    expect(Object.keys(loaded.spots)).toEqual(['browser:screen-one']);
+  });
+
+  test('the first report naming its screen still keeps an open single playhead as the legacy spot', async () => {
+    await memory.saveProgress(new MediaProgress({ contentId: 'plex:1', playhead: 4800, duration: 7200, lastPlayed: '2026-10-01 21:00:00' }), 'plex/6_movies');
+    await memory.saveProgress(new MediaProgress({
+      contentId: 'plex:1', playhead: 720, duration: 7200,
+      spots: { 'browser:screen-one': { playhead: 720, duration: 7200, percent: 10, lastPlayed: '2026-10-02 08:00:00' } },
+      lastDevice: 'browser:screen-one',
+    }), 'plex/6_movies', 'browser:screen-one');
+    const loaded = await memory.findProgress('plex:1', 'plex/6_movies');
+    expect(loaded.spots.legacy).toMatchObject({ playhead: 4800 });
+    expect(loaded.spots['browser:screen-one'].playhead).toBe(720);
+  });
+
+  test('a late report (null screen) changes no spot and not the last screen', async () => {
+    await memory.saveProgress(reportFrom('browser:screen-two', 60), 'plex/6_movies', 'browser:screen-two');
+    // History only: assembled from an older read of the record.
+    const late = new MediaProgress({
+      contentId: 'plex:1', playhead: 60, duration: 100, watchTime: 30,
+      spots: { 'browser:screen-one': { playhead: 5, duration: 100 } }, lastDevice: 'browser:screen-one',
+    });
+    await memory.saveProgress(late, 'plex/6_movies', null);
+    const loaded = await memory.findProgress('plex:1', 'plex/6_movies');
+    expect(Object.keys(loaded.spots)).toEqual(['browser:screen-two']);
+    expect(loaded.lastDevice).toBe('browser:screen-two');
+    expect(loaded.watchTime).toBe(30);
+  });
+
   test('a spot-unaware write keeps the stored spots', async () => {
     await memory.saveProgress(new MediaProgress({
       contentId: 'plex:1', playhead: 720, duration: 7200, spots, lastDevice: 'browser:kid',
