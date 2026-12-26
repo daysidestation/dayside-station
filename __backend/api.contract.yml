@@ -1781,6 +1781,22 @@ operations:
       "404": {"description": "Unknown device", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "ok": {"type": "boolean"}, "code": {"type": "string"}, "details": {"type": "array", "items": {"type": "string"}}, "hint": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"ok": false, "error": "Device not found", "code": "DEVICE_NOT_FOUND"}}}}}}
 - surfaceId: "http.device"
   channel: "http"
+  operation: "GET /api/v1/device/:deviceId/pair"
+  variant: ""
+  operationId: "device.deviceId.pair.get"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Whether a screen shares a room with another, and whether it is the one in charge; lead is null while that is not known. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"session": []}, {"device": []}]
+    responses:
+      "200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"paired": {"type": "boolean"}, "lead": {"anyOf": [{"type": "boolean"}, {"type": "null"}]}, "other": {"type": "string"}}, "required": ["paired"]}, "examples": {"sample": {"value": {"paired": true, "lead": true, "other": "screen-b"}}}}}}
+      "401": {"description": "Current transport proof required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}
+      "403": {"description": "Access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "503": {"description": "Service unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}}
+- surfaceId: "http.device"
+  channel: "http"
   operation: "GET /api/v1/device/:deviceId/session"
   variant: ""
   operationId: "device.deviceId.session.get"
@@ -2164,6 +2180,22 @@ operations:
       "403": {"description": "Access refused"}
       "503": {"description": "Service unavailable"}
       "404": {"description": "Unknown device"}
+- surfaceId: "http.device"
+  channel: "http"
+  operation: "HEAD /api/v1/device/:deviceId/pair"
+  variant: ""
+  operationId: "device.deviceId.pair.head"
+  action: "device.read"
+  access: "protected"
+  registeredDispatch: {"owner": "device", "kind": "data", "projectionId": "device.read.response"}
+  http:
+    description: "Whether a screen shares a room with another, and whether it is the one in charge; lead is null while that is not known. A signed-in person whose role holds this permission, or a device. For a device: signed workload proof and an exact resource-scoped credential and household grant are required. Its caller header, when present, must match the signed device; household, target and display overrides are refused."
+    security: [{"session": []}, {"device": []}]
+    responses:
+      "200": {"description": "Successful response"}
+      "401": {"description": "Current transport proof required"}
+      "403": {"description": "Access refused"}
+      "503": {"description": "Service unavailable"}
 - surfaceId: "http.device"
   channel: "http"
   operation: "HEAD /api/v1/device/:deviceId/session"

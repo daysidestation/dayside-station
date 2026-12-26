@@ -1,0 +1,130 @@
+/**
+ * Says which of two screens in a room is in charge, and takes what is playing along when that changes.
+ *
+ * The TV is in charge while it is on, otherwise the monitor (2_domains/devices/screenPair). Whether it is on comes
+ * from the house and from the report of the machine that feeds it. Nothing here is on by itself: without a pair in
+ * the household's files no state is read.
+ */
+import { uuid } from '#system/utils/id.mjs';
+import { cannotMove, displayState, leadOf } from '#domains/devices/screenPair.mjs';
+
+const READ_MS = 3000;
+/** This many failed reads in a row before the TV's state counts as not known. */
+const MISSES = 3;
+const OPEN = ['playing', 'buffering', 'paused'];
+
+export class ScreenPairService {
+  #pairs = new Map();
+  #deps;
+  #listed;
+  #turn = null;
+
+  /**
+   * @param {object} deps
+   * @param {() => Array<{ tv: string, monitor: string, display: string }>} deps.pairs from the household's files
+   * @param {(deviceId: string) => Promise<Record<string, string>>} deps.readPower each display's power, by its id
+   * @param {(deviceId: string) => { report: object, online: boolean } | null} deps.readReport
+   * @param {(deviceId: string) => object[]} deps.activitiesOf what a screen has open
+   * @param {{ getSnapshot, transport, adoptSnapshot }} deps.sessions
+   * @param {(deviceId: string, pair: object) => void} deps.onLead tells a screen that the charge changed
+   */
+  constructor({ pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, nameOf = id => id, scheduler, clock = Date, logger = null }) {
+    this.#listed = pairs;
+    this.#deps = { readPower, readReport, activitiesOf, sessions, onLead, nameOf, scheduler, clock, logger };
+  }
+
+  /** @returns {() => void} stops it */
+  start() { return this.#deps.scheduler.every(READ_MS, () => this.tick()); }
+
+  /** One look at every pair. A look that is still going is not started again. */
+  tick() {
+    this.#turn ??= Promise.all(this.#listed().map(pair => this.#look(this.#kept(pair)))).finally(() => { this.#turn = null; });
+    return this.#turn;
+  }
+
+  #kept(pair) {
+    const kept = this.#pairs.get(pair.tv);
+    if (kept?.monitor === pair.monitor && kept.display === pair.display) return kept;
+    const fresh = { ...pair, state: 'unknown', since: this.#deps.clock.now(), lead: null, power: null, misses: 0, refused: null };
+    this.#pairs.set(pair.tv, fresh);
+    return fresh;
+  }
+
+  async #look(pair) {
+    const { readPower, readReport, activitiesOf, clock, logger } = this.#deps;
+    const machine = readReport(pair.tv);
+    // Nobody to tell, so the house is not asked.
+    if (!machine?.online && !readReport(pair.monitor)?.online) return;
+    try {
+      pair.power = (await readPower(pair.tv))?.[pair.display] ?? null;
+      pair.misses = 0;
+    } catch (error) {
+      if (++pair.misses === MISSES) { pair.power = null; logger?.warn?.('screen-pair.power_unreadable', { deviceId: pair.tv, error: error.message }); }
+    }
+    const connected = machine?.online ? machine.report.displays?.find(({ id }) => id === pair.display)?.connected ?? null : null;
+    const state = displayState({ power: pair.power, connected });
+    const now = clock.now();
+    if (state !== pair.state) {
+      logger?.info?.('screen-pair.display', { deviceId: pair.tv, display: pair.display, state, before: pair.state });
+      Object.assign(pair, { state, since: now, refused: null });
+      this.#tell(pair);
+    }
+    const lead = leadOf({ state, since: pair.since, now, was: pair.lead, held: cannotMove(activitiesOf(pair.monitor)) });
+    if (lead !== pair.lead && lead !== pair.refused) await this.#hand(pair, lead);
+  }
+
+  /** The old screen pauses first and lets go last, so what was playing is never in neither place. */
+  async #hand(pair, lead) {
+    const { sessions, logger, nameOf } = this.#deps;
+    const was = pair.lead;
+    const from = was && pair[was];
+    const to = pair[lead];
+    const open = from ? this.#open(from) : null;
+    const moveId = open ? uuid() : null;
+    const move = { moveId, moveFrom: from, moveFromName: nameOf(from), moveTo: to, moveToName: nameOf(to) };
+    const tell = action => sessions.transport(from, { action, commandId: uuid(), move });
+    logger?.info?.('screen-pair.lead', { lead: to, before: from || null, ...(moveId && { moveId }) });
+    if (open && open.state !== 'paused') await tell('pause').catch(() => {});
+    pair.lead = lead;
+    this.#tell(pair);
+    if (!open) return;
+    // Asked again: a pause says exactly where it stopped.
+    const snapshot = { ...(this.#open(from) ?? open), state: open.state === 'paused' ? 'paused' : 'playing' };
+    const taken = await sessions.adoptSnapshot(to, moveId, snapshot, { autoplay: open.state !== 'paused' }).catch(error => ({ ok: false, error: error.message }));
+    if (taken?.ok) { await tell('stop').catch(() => {}); return; }
+    logger?.warn?.('screen-pair.move_failed', { moveId, from, to, error: taken?.error ?? null });
+    // A lit monitor keeps it, paused and in sight. A TV that is off cannot, so the monitor stays in charge.
+    if (lead === 'tv') { pair.lead = was; pair.refused = lead; this.#tell(pair); }
+  }
+
+  #open(deviceId) {
+    const last = this.#deps.sessions.getSnapshot(deviceId);
+    return last?.online !== false && last?.snapshot?.currentItem && OPEN.includes(last.snapshot.state) ? last.snapshot : null;
+  }
+
+  #tell(pair) {
+    for (const id of [pair.tv, pair.monitor]) this.#deps.onLead(id, this.answer(id));
+  }
+
+  #of(deviceId) {
+    for (const { tv, monitor } of this.#listed()) if (deviceId === tv || deviceId === monitor) return this.#pairs.get(tv) ?? { tv, monitor, lead: null };
+    return null;
+  }
+
+  /**
+   * What a screen of a pair may know. `lead` is whether this one is in charge, null while the station does not know
+   * yet: the screen then stays as it was. Null for a screen that is not in a pair.
+   */
+  answer(deviceId) {
+    const pair = this.#of(deviceId);
+    if (!pair) return null;
+    return { lead: pair.lead === null ? null : pair[pair.lead] === deviceId, other: deviceId === pair.tv ? pair.monitor : pair.tv,
+      displays: this.displays(pair.tv) };
+  }
+
+  /** The displays of a device that is the TV of a pair, with their state. */
+  displays(deviceId) {
+    const pair = this.#pairs.get(deviceId);
+    return pair ? [{ id: pair.display, state: pair.state }] : [];
+  }
+}

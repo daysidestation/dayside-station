@@ -75,5 +75,8 @@ export function parseDeviceReport(raw) {
     endpoints: listed(raw.endpoints, item => (id(item?.id)
       ? { id: item.id, screen: item.screen === true, player: item.player === true } : null)),
     commands: listed(raw.commands, id),
+    // A display this machine feeds. Whether it is connected is left out, not guessed, when it is not known.
+    displays: listed(raw.displays, item => (id(item?.id)
+      ? compact({ id: item.id, connected: typeof item.connected === 'boolean' ? item.connected : undefined }) : null)),
   }) };
 }

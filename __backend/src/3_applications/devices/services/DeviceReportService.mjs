@@ -83,6 +83,9 @@ export class DeviceReportService {
     return take();
   }
 
+  /** Ends a call that is being held, with nothing to do: the answer around the commands has changed. */
+  nudge(deviceId) { this.#devices.get(deviceId)?.wake?.(true); }
+
   /** The last report, whether the device still keeps in touch, and when it was heard. Null when it never was. */
   latest(deviceId) {
     const device = this.#devices.get(deviceId);

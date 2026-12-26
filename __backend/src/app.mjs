@@ -474,6 +474,7 @@ import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { createDeviceRegistry } from '#composition/modules/deviceRegistry.mjs';
 import { createDeviceCommands, createOperatorCheck } from '#composition/modules/deviceCommands.mjs';
+import { createScreenPairs } from '#composition/modules/screenPair.mjs';
 import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
 import { createHardwareChecks } from '#composition/modules/hardwareChecks.mjs';
 
@@ -923,6 +924,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   // What paired screens say about themselves, and what they are told to do.
   const deviceReports = new DeviceReportService({ scheduler: new NodeApplicationScheduler(), logger: rootLogger.child({ module: 'device-reports' }) });
+  // Which of two screens in a room is in charge. Built once the devices are; asked for only when a screen calls.
+  let pairService = null;
+  const screenPairs = { answer: id => pairService?.answer(id) ?? null, displays: id => pairService?.displays(id) ?? [] };
   const jobDispatch = createJobDispatch({
     registry: workloads, householdId: configService.getDefaultHouseholdId(), runtime: scopedAuthRuntime,
     bindings: configService.getSystemAuth('dayside', 'jobs'), legacyHousehold,
@@ -945,12 +949,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       runAuthorized: scopedAuthRuntime.accessService.runAuthorized.bind(scopedAuthRuntime.accessService),
       record: body => contentServices.recordPlaybackProgress.execute(body),
     }));
-    app.use('/api/v1/device/station', stationIngress(), stationRouter(workloads, { reports: deviceReports }));
+    app.use('/api/v1/device/station', stationIngress(), stationRouter(workloads, { reports: deviceReports, pairs: screenPairs }));
     app.use('/api/v1', markHttpMiddleware(workloadResolver(workloads, workloadScope)), markHttpMiddleware(installedDispatch({
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
     })));
   } else if (pairAhead) {
-    app.use('/api/v1/device/station', stationIngress(), stationRouter(pairAhead.registry, { reports: deviceReports }));
+    app.use('/api/v1/device/station', stationIngress(), stationRouter(pairAhead.registry, { reports: deviceReports, pairs: screenPairs }));
     app.use('/api/v1/device', pairAhead.activities());
   }
 
@@ -3923,7 +3927,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     livenessService: deviceLivenessService,
     logger: rootLogger.child({ module: 'playback-hub-session' }),
   }) ?? null;
+  pairService ??= createScreenPairs({ configService, deviceService: deviceServices.deviceService, activityService: deviceLivenessService.activityService,
+    sessions: sessionControlService, reports: deviceReports, eventBus, logger: rootLogger.child({ module: 'screen-pair' }) });
   v1Routers.device = withRequestContext(createDeviceApiRouter({
+    screenPairs,
     activityService: deviceLivenessService.activityService,
     householdId, shareTargets,
     otpRegistry: workloads,
@@ -5284,7 +5291,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const deviceRegistry = createDeviceRegistry({
     eventBus, playbackHubContainer, dataService, configService, checkoutDirectory: __dirname, logger: rootLogger,
     haGateway: householdAdapters?.has?.('home_automation') ? householdAdapters.get('home_automation') : null,
-    readScreen, readReport: (deviceId) => deviceReports.latest(deviceId), readCommands: (deviceId) => deviceCommands.commands(deviceId),
+    readScreen, readReport: (deviceId) => deviceReports.latest(deviceId), readDisplays: screenPairs.displays, readCommands: (deviceId) => deviceCommands.commands(deviceId),
     isPhonePresent: (deviceId) => getPhoneInboxService().isPresent(deviceId),
     // Built further down with the admin services; only asked once the server is up.
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),

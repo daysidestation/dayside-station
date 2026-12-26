@@ -274,7 +274,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
   phoneOtpEnrollment = null, otpRegistry = null, otpTlsProxyIp = null, ambienceRuntime = null,
   // The audio mix capability (createAudioMixModule): its /:deviceId/mix routes,
   // and the direct write a phone's mix command falls back to when the screen is offline.
-  audioMix = null } = {}) {
+  audioMix = null, screenPairs = null } = {}) {
   const router = express.Router();
   router.get('/:deviceId/meetings/zoom', meetingHandler(meetings));
   router.post('/:deviceId/meetings/zoom', meetingHandler(meetings));
@@ -879,6 +879,13 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     if (result.kind === 'not_found') return notFound(res);
     return res.json({ ok: true, ...result.state });
   }));
+
+  // Whether this screen shares a room with another, and which of the two is in charge.
+  // Changes ride `screen-pair:<deviceId>`.
+  router.get('/:deviceId/pair', (req, res) => {
+    const pair = screenPairs?.answer(req.params.deviceId);
+    return res.json(pair ? { paired: true, lead: pair.lead, other: pair.other } : { paired: false });
+  });
 
   router.get('/:deviceId/session', asyncHandler(async (req, res) => {
     if (!requireSessions(sessionService, res)) return;
@@ -1510,7 +1517,19 @@ const stationKeeper = req => {
 
 /** Public bootstrap endpoints authenticate with the one-use claim or Keystore proof. */
 /** `reports` keeps what paired screens say about themselves (DeviceReportService). */
-export function stationRouter(registry, { reports = null } = {}) {
+/** `pairs` says which of two screens is in charge (ScreenPairService). */
+export function stationRouter(registry, { reports = null, pairs = null } = {}) {
+  const corrected = new Map();
+  /** Whether a screen was last told something else. Answered at once, and once only, so no screen can ask in a loop. */
+  const outdated = (id, seen) => {
+    const now = pairs?.answer(id);
+    if (!now || !isRecord(seen)) return false;
+    const same = (now.lead === null || now.lead === seen.lead) && JSON.stringify(now.displays) === JSON.stringify(seen.displays ?? []);
+    const told = JSON.stringify([now.lead, now.displays]);
+    if (same || corrected.get(id) === told) { if (same) corrected.delete(id); return false; }
+    corrected.set(id, told);
+    return true;
+  };
   const router = express.Router();
   for (const [path, method] of [
     ['pair', 'requestPairing'], ['redeem', 'redeemStation'], ['challenge', 'stationChallenge'], ['session', 'stationSession'],
@@ -1536,12 +1555,13 @@ export function stationRouter(registry, { reports = null } = {}) {
     const station = credential ? await registry.verifyStation(credential, req.householdId) : null;
     if (station?.kind !== 'device' || station.householdId !== req.householdId) return res.sendStatus(401);
     if (!reports) return res.sendStatus(503);
-    const { report, results, wait } = isRecord(req.body) ? req.body : {};
+    const { report, results, wait, seen } = isRecord(req.body) ? req.body : {};
     const kept = reports.receive(station.id, { report, results });
     if (!kept.ok) return res.status(400).json({ ok: false, error: kept.error });
     let gone = false;
-    const commands = await reports.collect(station.id, wait, stop => res.once('close', () => { gone = !res.writableEnded; stop(); }));
-    return gone ? undefined : res.json({ commands });
+    const commands = await reports.collect(station.id, outdated(station.id, seen) ? 0 : wait, stop => res.once('close', () => { gone = !res.writableEnded; stop(); }));
+    const pair = pairs?.answer(station.id);
+    return gone ? undefined : res.json({ commands, ...(pair && { lead: pair.lead, displays: pair.displays }) });
   })));
   return router;
 }
