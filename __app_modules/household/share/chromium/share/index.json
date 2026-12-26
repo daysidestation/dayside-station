@@ -1,1 +1,1 @@
-{ "entry": "share.js" }
+{ "entry": "share.js", "files": ["bookmarklet.js"] }

@@ -24,7 +24,7 @@
 // leaf ⋯ respectively, wired to the exact same playContainerAsQueue /
 // dispatch plumbing SearchMode uses (Details opens the info view from search).
 import { classifyZoom } from '../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
-import { useZoomSearch } from './link/ZoomLinkResult.jsx';
+import { usePastedInvite } from './link/usePastedInvite.jsx';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ContentCombobox } from "../../../../../__capabilities/content-catalog/browser/picker.mjs";
 import { useSearchContext } from "./useSearchContext.js";
@@ -119,7 +119,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
   // A pasted YouTube link or video id (link/useLinkResult.js): the box's words as
   // typed or pasted, and one result for that video above the rest.
   const [boxText, setBoxText] = useState('');
-  const zoom = useZoomSearch(() => setBoxText(''));
+  const invite = usePastedInvite(() => setBoxText(''));
   const link = useLinkResult(boxText);
   const linkItem = link.item;
   const transformResults = useCallback((results, { query = '', searching = false, crossScope = false, top = null, awaitingTop = false } = {}) => {
@@ -270,7 +270,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
         <ScopeChips />
         <div
           className="media-search-input-wrap"
-          {...zoom.handlers}
+          {...invite.handlers}
           onKeyDownCapture={(e) => {
             // Alt+↓ in the box opens the destination list (before the
             // combobox reads ↓ as a move through the results).
@@ -291,7 +291,7 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           // lost — "silly" typed left "l" in the box (2026-11-28).
           onInput={(e) => { if (e.target?.tagName === 'INPUT' && classifyZoom(e.target.value).kind === 'other') setBoxText(e.target.value ?? ''); }}
         >
-          {zoom.result || <ContentCombobox
+          {invite.result || <ContentCombobox
             inputRef={inputRef}
             value=""
             onChange={handleChange}

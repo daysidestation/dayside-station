@@ -34,6 +34,7 @@
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"http.share","channel":"http","operation":"POST /api/v1/share/preview","variant":"","operationId":"share.preview.post"},
+      {"surfaceId":"http.share","channel":"http","operation":"POST /api/v1/share/sort","variant":"","operationId":"share.sort.post"},
       {"surfaceId":"http.share","channel":"http","operation":"POST /api/v1/share/link","variant":"","operationId":"share.link.post"},
       {"surfaceId":"http.share","channel":"http","operation":"POST /api/v1/share/text","variant":"","operationId":"share.text.post"},
       {"surfaceId":"http.share","channel":"http","operation":"OPTIONS /api/v1/share/text","variant":"","operationId":"share.text.options"},

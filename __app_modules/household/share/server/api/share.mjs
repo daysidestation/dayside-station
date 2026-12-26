@@ -9,6 +9,8 @@
  *                              (Media's search): the same handler as a share, no quick input
  *   GET  /preview?url=|text=1  what a URL is (title, channel, thumbnail, length), fetching nothing; for
  *                              what nothing can cast: { kind:'text', castable:false, destination, destinations }
+ *   POST /sort                 (JSON only) { text } where typed words belong: { destination: 'note'|'journal'|'food'|null }.
+ *                              A suggestion for the share page; nothing is saved
  *   POST /jobs/:id/retry       (JSON only) {target?} try again, for the same or another target (or `phone`)
  *   GET  /playlists/:pl        a shared playlist: its items and their jobs
  *   POST /playlists/:pl/items/:i/job   the queue reached an item: its job (and the next item's) now
@@ -47,7 +49,7 @@ function siteOrigin(req) {
  * @param {Array<{ id, label, device }>} [deps.targets] - the targets as `/targets` lists them, each with
  *   its household device (the composition builds it: sharePolicy's shareTargetsView); default: no device
  */
-export function createShareRouter({ endpoints, policy, router: shareRouter, targets = null, logger = console }) {
+export function createShareRouter({ endpoints, policy, router: shareRouter, targets = null, sorter = null, logger = console }) {
   const listed = targets ?? policy.targets.map((t) => ({ id: t.id, label: t.label, device: null }));
   if (!endpoints?.byTarget || !shareRouter) throw new Error('createShareRouter requires endpoints and the share router');
   const router = express.Router();
@@ -134,6 +136,14 @@ export function createShareRouter({ endpoints, policy, router: shareRouter, targ
   });
   router.get('/preview', describe);
   router.post('/preview', jsonOnly, express.json({ limit: '4kb' }), describe);
+
+  // The text travels in the body only, and is not logged here or in the sorter.
+  router.post('/sort', jsonOnly, express.json({ limit: '64kb' }), asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    if (!text || text.length > 16384) return res.status(400).json({ error: 'bad text' });
+    return res.json({ destination: await sorter?.sort(text) ?? null });
+  }));
 
   const jobId = (req) => {
     const id = String(req.params.id);

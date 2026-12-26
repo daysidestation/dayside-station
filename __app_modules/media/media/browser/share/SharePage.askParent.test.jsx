@@ -37,7 +37,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 it('an unsigned visitor asks a parent with one tap and follows the ask to Zoom opened', async () => {
   render(<MantineProvider><MemoryRouter>
-    <SharePage takeEntry={() => 'http://localhost/share#text=' + encodeURIComponent(invitation)} Notes={() => null} />
+    <SharePage takeEntry={() => 'http://localhost/share#text=' + encodeURIComponent(invitation)} destinations={{}} />
   </MemoryRouter></MantineProvider>);
 
   const button = await screen.findByText('Ask Pat to open Zoom on Living Room TV');
@@ -64,7 +64,7 @@ it.each([
 ])('shows %j as "%s"', async (final, text) => {
   states = [final];
   render(<MantineProvider><MemoryRouter>
-    <SharePage takeEntry={() => 'http://localhost/share#text=' + encodeURIComponent(invitation)} Notes={() => null} />
+    <SharePage takeEntry={() => 'http://localhost/share#text=' + encodeURIComponent(invitation)} destinations={{}} />
   </MemoryRouter></MantineProvider>);
   fireEvent.click(await screen.findByText('Ask Pat to open Zoom on Living Room TV'));
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe(text), { timeout: 10000 });
@@ -74,7 +74,7 @@ it('says so when no screen has a parent who can approve', async () => {
   fetch.mockImplementation(async url => new Response(JSON.stringify(new URL(String(url), 'http://localhost').pathname === '/api/v1/meeting-approvals/screens'
     ? { screens: [] } : {}), { status: 200, headers: { 'content-type': 'application/json' } }));
   render(<MantineProvider><MemoryRouter>
-    <SharePage takeEntry={() => 'http://localhost/share#text=' + encodeURIComponent(invitation)} Notes={() => null} />
+    <SharePage takeEntry={() => 'http://localhost/share#text=' + encodeURIComponent(invitation)} destinations={{}} />
   </MemoryRouter></MantineProvider>);
   expect(await screen.findByText('No screens available for Zoom.')).toBeTruthy();
 });

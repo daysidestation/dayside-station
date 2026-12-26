@@ -148,7 +148,7 @@ it('shows fleet and shutdown state only to an installation owner', async () => {
   await guard('installation.fleet.write', client => client.post(fleet + '/den-tv/commands').send({ action: 'reload' }), { account: 'owner', spies: [deviceCommands.run], without: ['installation.fleet.read'] });
   await command();
   for (const [status, answer] of [[409, { state: 'in_use', reason: 'It is making sound' }], [422, { state: 'unsupported', commands: [] }],
-    [502, { state: 'failed', error: 'no window' }], [504, { state: 'no_answer', fetched: true }], [409, { state: 'offline', lastSeenAt: '2026-01-01T08:00:00.000Z' }]]) {
+    [424, { state: 'failed', error: 'no window' }], [424, { state: 'no_answer', fetched: true }], [409, { state: 'offline', lastSeenAt: '2026-01-01T08:00:00.000Z' }]]) {
     deviceCommands.run.mockResolvedValueOnce(answer);
     await command({ status });
   }

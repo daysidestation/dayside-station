@@ -2,6 +2,7 @@ import { daysideApiResponse } from '@/lib/api.mjs';
 
 /** A meal in words, logged to the signed-in person's day. The same id is one meal. */
 export default {
+  label: 'Food',
   title: 'Food log',
   placeholder: 'What did you eat or drink?',
   saved: 'Added to today’s food log.',

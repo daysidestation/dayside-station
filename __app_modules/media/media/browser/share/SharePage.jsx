@@ -1,109 +1,18 @@
-import React, { useContext, useEffect, useRef, useState } from 'react';
-import { Button, Group, SegmentedControl, Stack, Text, Textarea, Title } from '@mantine/core';
+import React, { useEffect, useState } from 'react';
+import { Button, Group, Stack, Text, Textarea } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
-import { IconDeviceTv, IconPlaylistAdd, IconPlayerTrackNext, IconNotes, IconBookmark, IconBook } from '@tabler/icons-react';
 import { AppChrome, AppThemeProvider, SectionCard } from '@/lib/ui';
 import { MEDIA_PACK } from '../theme/mediaTheme.js';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { ClientIdentityProvider } from '../identity/ClientIdentityProvider.jsx';
 import { FleetProvider } from '../fleet/FleetProvider.jsx';
 import { PeekProvider } from '../peek/PeekProvider.jsx';
-import { PeekContext } from '../peek/PeekContext.js';
-import { ZoomLinkResult } from '../search/link/ZoomLinkResult.jsx';
-import { formatLength } from '../search/link/linkCandidate.js';
-import { describeShare, fetchShareTargets, playLinkOn } from '../search/link/shareLinkApi.js';
-import { useSharePreview } from '../search/link/useLinkResult.js';
+import { bookmarklet } from '../../../../household/share/chromium/share/bookmarklet.js';
+import { ShareTabs } from './ShareTabs.jsx';
 import { readShare, shareProposal } from './shareInput.js';
 import { clearHistory, forgetShare, readHistory, recordShare } from './shareHistory.js';
 import { syncShareLocation } from './shareLocation.js';
 import './SharePage.scss';
-
-const previewApi = { fetchLinkPreview: describeShare, fetchShareTargets };
-
-function NoteActions({ proposal, onDraft }) {
-  const article = proposal.kind === 'link';
-  const draft = collection => onDraft({ collection, text: proposal.text });
-  return (
-    <Group gap="xs" className="share-page__notes">
-      <Button variant="light" leftSection={<IconNotes size={18} />} onClick={() => draft('Inbox')}>New note</Button>
-      <Button variant="subtle" leftSection={article ? <IconBookmark size={18} /> : <IconBook size={18} />}
-        onClick={() => draft(article ? 'Read Later' : 'Journal')}>
-        {article ? 'Read later' : 'Journal note'}
-      </Button>
-    </Group>
-  );
-}
-
-const ACTIONS = [
-  { value: 'play', label: 'Play now' },
-  { value: 'playNext', label: 'Play next' },
-  { value: 'add', label: 'Add to queue' },
-];
-const DONE = { play: 'Sent to', playNext: 'Queued next on', add: 'Queued on' };
-
-function MediaActions({ proposal, onDraft, onSent }) {
-  const { url } = proposal;
-  const { card, answer, destinations, playable, loading, failed } = useSharePreview(url, previewApi);
-  const peek = useContext(PeekContext);
-  const sending = useRef(false);
-  const [status, setStatus] = useState('');
-  const [action, setAction] = useState('play');
-  // A screen tap is the whole gesture: it sends with the action chosen above.
-  const dispatch = async destination => {
-    if (sending.current) return;
-    sending.current = true;
-    setStatus('Sending…');
-    try {
-      if (action === 'play') {
-        const result = await playLinkOn(url, destination.target);
-        if (!result?.ok) {
-          setStatus('This link could not be played. Check the screen and try again.');
-          return;
-        }
-      } else {
-        const controller = peek.getController(destination.deviceId);
-        await controller.queue[action]({ contentId: answer.contentId });
-      }
-      onSent?.({ url, title: card?.title || answer?.title || '', thumbnail: card?.thumbnail || '', screen: destination.name, action });
-      setStatus(`${DONE[action]} ${destination.name}`);
-    } catch {
-      setStatus(`Couldn’t confirm delivery. Check ${destination.name} before trying again.`);
-    } finally {
-      sending.current = false;
-    }
-  };
-  const canQueue = Boolean(answer?.contentId);
-  const subtitle = [new URL(url).hostname, card?.channel, formatLength(card?.durationSec),
-    !answer?.playlist && answer?.startSeconds && 'Starts at ' + formatLength(answer.startSeconds)].filter(Boolean).join(' · ');
-  return (
-    <Stack>
-      <Group wrap="nowrap">
-        {card?.thumbnail && <img className="share-page__cover" src={card.thumbnail} referrerPolicy="no-referrer" alt="" />}
-        <div style={{ minWidth: 0 }}>
-          <Title order={2} size="h3">{card?.title || answer?.title || new URL(url).hostname}</Title>
-          <Text c="dimmed" size="sm">{card?.title || answer?.title ? subtitle : new URL(url).pathname}</Text>
-        </div>
-      </Group>
-      {loading && !status ? <Text role="status">Checking link and screens…</Text> : <>
-        {failed && <Text role="alert">Couldn’t check this link for playback.</Text>}
-        {playable && !destinations.length && <Text role="status">No screens available.</Text>}
-        {playable && destinations.length > 0 && <>
-          {canQueue && <SegmentedControl fullWidth aria-label="What to do" value={action} onChange={setAction} data={ACTIONS} />}
-          <Text fw={600}>{status ? 'Send to another screen' : 'Tap a screen to send'}</Text>
-          <Group gap="xs" className="share-page__screens">
-            {destinations.map(d => <Button key={d.target} variant="light" size="md"
-              leftSection={<IconDeviceTv size={18} />} onClick={() => dispatch(d)}>{d.name}</Button>)}
-          </Group>
-          {status && <Text role="status">{status}</Text>}
-          {answer.playlist && action === 'play' && <Text size="xs" c="dimmed">Play now opens the playlist. Queue actions add this video only.</Text>}
-          {!answer.playlist && answer.startSeconds > 0 && action !== 'play' && <Text size="xs" c="dimmed">Queued videos start from the beginning.</Text>}
-        </>}
-        {!playable && status && <Text role="status">{status}</Text>}
-        <NoteActions proposal={proposal} onDraft={onDraft} />
-      </>}
-    </Stack>
-  );
-}
 
 const ago = at => {
   const m = Math.max(0, Math.round((Date.now() - at) / 60000));
@@ -143,28 +52,23 @@ function ManualEntry({ onSubmit }) {
       <summary>Share from your bookmarks bar</summary>
       <Text size="sm" mt="xs">Create a bookmark named Share to Dayside and paste this code into its URL field. Open it on a page to review the link here.</Text>
       <Textarea mt="xs" label="Bookmark URL" readOnly autosize onFocus={event => event.target.select()}
-        value={`javascript:void(window.open('${location.origin}/share#url='+encodeURIComponent(location.href),'_blank','noopener,noreferrer'))`} />
+        value={bookmarklet(location.origin)} />
     </details>
   </Stack>;
 }
 
-export function ShareContent({ proposal, onDraft, onSent }) {
-  switch (proposal.kind) {
-    case 'join': return <ZoomLinkResult url={proposal.url} />;
-    case 'link': return <MediaActions proposal={proposal} onDraft={onDraft} onSent={onSent} />;
-    case 'text': return <Stack>
-      <Text lineClamp={6} style={{ whiteSpace: 'pre-line' }}>{proposal.text}</Text>
-      <NoteActions proposal={proposal} onDraft={onDraft} />
-    </Stack>;
-    case 'unsupported': return <Text role="alert">Share one direct Zoom meeting or webinar link.</Text>;
-    default: return <Text role="alert">This share is invalid or too long. Try a shorter link or note.</Text>;
-  }
+const PROBLEM = 'This share is invalid or too long. Try a shorter link or note.';
+
+function ShareContent({ proposal, destinations, onSent }) {
+  if (!proposal.text) return <Text role="alert">{proposal.problem ?? PROBLEM}</Text>;
+  const tabs = <ShareTabs key={proposal.url ?? proposal.text} proposal={proposal} destinations={destinations} onSent={onSent} />;
+  return proposal.kind === 'link'
+    ? <ClientIdentityProvider><FleetProvider><PeekProvider>{tabs}</PeekProvider></FleetProvider></ClientIdentityProvider> : tabs;
 }
 
-export default function SharePage({ takeEntry, Notes }) {
+export default function SharePage({ takeEntry, destinations }) {
   useDocumentTitle('Share');
   const [proposal, setProposal] = useState(() => readShare(takeEntry()));
-  const [draft, setDraft] = useState(null);
   const [recent, setRecent] = useState(readHistory);
   // The entry module strips the payload from the address for telemetry; put a
   // plain link back once mounted so reload and back return to this share.
@@ -175,9 +79,7 @@ export default function SharePage({ takeEntry, Notes }) {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   const go = next => { setProposal(next); syncShareLocation(next, 'push'); };
-  if (draft) return <Notes capture={draft} />;
   const open = entry => go(shareProposal({ url: entry.url }));
-  const content = <ShareContent proposal={proposal} onDraft={setDraft} onSent={entry => setRecent(recordShare(entry))} />;
   return <AppThemeProvider pack={MEDIA_PACK} forceColorScheme="dark"><AppChrome title="Share">
     <div className="share-page">
       <SectionCard>
@@ -187,9 +89,7 @@ export default function SharePage({ takeEntry, Notes }) {
             {proposal.kind !== 'empty' && <Button variant="subtle" size="xs" onClick={() => go({ kind: 'empty' })}>Clear</Button>}
           </Group>
           {proposal.kind === 'empty' ? <ManualEntry onSubmit={go} />
-            : ['link', 'join'].includes(proposal.kind)
-              ? <ClientIdentityProvider><FleetProvider><PeekProvider>{content}</PeekProvider></FleetProvider></ClientIdentityProvider>
-              : content}
+            : <ShareContent proposal={proposal} destinations={destinations} onSent={entry => setRecent(recordShare(entry))} />}
           <RecentShares items={recent.filter(e => proposal.kind !== 'link' || e.url !== proposal.url)} onOpen={open}
             onForget={url => setRecent(forgetShare(url))} onClear={() => setRecent(clearHistory())} />
         </Stack>

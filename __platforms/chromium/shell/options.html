@@ -1,20 +1,32 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
 <title>Dayside Dispatch settings</title>
+<link rel="icon" href="icon-32.png">
 <link rel="stylesheet" href="shell.css">
 <body class="page">
-<h1>Dayside Dispatch</h1>
-<form>
-  <label>Station address<input type="url" placeholder="https://dayside.example.org" required autocomplete="off"></label>
-  <button>Save station</button>
+<h1><img src="icon-128.png" alt="">Dayside Dispatch</h1>
+<form class="row" novalidate>
+  <label for="station">Station address</label>
+  <div>
+    <div class="line"><input id="station" aria-describedby="help" type="text" inputmode="url" placeholder="https://dayside.example.org" autocomplete="off" spellcheck="false"><button>Save station</button></div>
+    <p id="help">Start here: the address you open Dayside Station at.</p>
+    <p role="status"></p>
+  </div>
 </form>
-<p role="status"></p>
-<section id="commands" hidden>
+<section id="popout" hidden>
+  <h2>Toolbar button</h2>
+  <label class="option"><input type="checkbox">Open the share view under the button, not in a separate window</label>
+</section>
+<section id="menus" hidden>
+  <h2>Right-click menu</h2>
+  <p>Tick one and it sits straight on the menu. Chrome puts two or more in a submenu.</p>
+  <p role="alert"></p>
+</section>
+<section id="typed" hidden>
   <h2>Address bar</h2>
-  <p>Type <kbd>ds</kbd>, a space, then one of these and your text.</p>
-  <ul></ul>
-  <label>Without a code, text goes to<select></select></label>
+  <p>Type <kbd>ds</kbd>, a space, then anything. Dayside opens it as a note, a journal entry or food, and you can change that before you save.</p>
 </section>
 <div id="features"></div>
 <script type="module" src="options.js"></script>

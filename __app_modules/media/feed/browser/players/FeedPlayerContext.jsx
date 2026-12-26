@@ -1,11 +1,8 @@
+import { LocalSessionContext, useControllerSnapshot } from '../../../media/browser/embedded.mjs';
+import { feedMedia } from './feedMedia.js';
 /* eslint-disable react-refresh/only-export-components -- provider and its required consumer hook form one context module */
-import { createContext, useContext, useReducer, useRef, useCallback, useMemo } from 'react';
+import { createContext, useEffect, useState, useContext, useReducer, useCallback, useMemo } from 'react';
 import { browserPreference } from '@/lib/browserPreference.js';
-import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
-
-// Recreate child each call to pick up sessionLog context set by FeedApp
-function log() { return getLogger().child({ module: 'feed-player' }); }
-
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -51,22 +48,18 @@ function buildInitialState() {
 // Reducer
 // ---------------------------------------------------------------------------
 
-// The renderer boundary seeks within one mounted on-demand item. A collection,
-// live stream, or unmapped source must reopen through its normal playback entry.
-function capturePosition(handle) {
-  const contentId = handle?.getMountedContentId();
-  if (!contentId) return null;
-  const item = handle.getNowPlaying()?.item;
+// Only park a seekable position observed for the current renderer. The
+// shared session checks ownership and maps native to content seconds.
+function capturePosition(controller) {
+  const observation = controller?.portability.getNativeObservation();
+  const item = controller?.getSnapshot().currentItem;
   const timeline = item?.contentTimeline;
-  // The mounted operation seeks in renderer seconds; a remapped transport may
-  // reopen at a different origin and cannot safely use this absolute target.
-  if (item?.isLive || timeline?.rendererStartSeconds !== timeline?.contentStartSeconds) return null;
-  const position = handle.getContentTime();
-  const native = handle.getCurrentTime();
-  const duration = handle.getDuration();
-  return Number.isFinite(position) && position >= 0 && Number.isFinite(native) && native >= 0
-    && Number.isFinite(duration) && native < duration
-    ? { contentId, position } : null;
+  if (!item || item.isLive || observation?.identity?.contentId !== item.contentId
+    || timeline?.rendererStartSeconds !== timeline?.contentStartSeconds) return null;
+  const { contentSeconds, currentTime, duration, ended } = observation;
+  return !ended && Number.isFinite(contentSeconds) && contentSeconds >= 0
+    && Number.isFinite(duration) && currentTime >= 0 && currentTime < duration
+    ? { contentId: item.contentId, position: contentSeconds } : null;
 }
 
 function parkMedia(active, captured) {
@@ -75,50 +68,8 @@ function parkMedia(active, captured) {
 
 function feedPlayerReducer(state, action) {
   switch (action.type) {
-    case 'PLAY': {
-      const { item, contentId, currentPosition } = action.payload;
-      log().info('player.play', { title: item?.title, contentId, hadActive: !!state.activeMedia });
-      const resumesParkedMedia = !state.activeMedia && Boolean(contentId) && state.pausedMedia?.contentId === contentId;
-      // Pause current active → pausedMedia (capture position from caller)
-      let activeMedia = null;
-      let pausedMedia = state.pausedMedia;
-      if (state.activeMedia) pausedMedia = parkMedia(state.activeMedia, currentPosition);
-      if (contentId) {
-        if (resumesParkedMedia) {
-          activeMedia = state.pausedMedia;
-          pausedMedia = null;
-        } else {
-          activeMedia = { item, contentId };
-        }
-      }
-      return {
-        ...state,
-        // Reader inline playback parks the previous source without claiming the persistent renderer.
-        activeMedia,
-        pausedMedia,
-        inlineOwnerId: null,
-      };
-    }
-
-    case 'STOP':
-      log().info('player.stop', { had: !!state.activeMedia });
-      return { ...state, activeMedia: null, inlineOwnerId: null };
-
-    case 'RESUME_PAUSED': {
-      if (!state.pausedMedia) return state;
-      log().info('player.resumePaused', { title: state.pausedMedia.item?.title });
-      // Swap paused ↔ active; capture current active position from caller
-      const { currentPosition } = action.payload || {};
-      const newPaused = state.activeMedia
-        ? parkMedia(state.activeMedia, currentPosition)
-        : null;
-      return {
-        ...state,
-        activeMedia: state.pausedMedia,
-        pausedMedia: newPaused,
-        inlineOwnerId: null,
-      };
-    }
+    case 'SELECT':
+      return { ...state, ...action.payload, inlineOwnerId: null };
 
     case 'CLAIM_INLINE':
       return { ...state, inlineOwnerId: action.payload.ownerId };
@@ -178,23 +129,45 @@ const FeedPlayerContext = createContext(null);
 
 export function FeedPlayerProvider({ children }) {
   const [state, dispatch] = useReducer(feedPlayerReducer, undefined, buildInitialState);
-  const playerRef = useRef(null);
 
-  // ---- actions ----
+  const controller = useContext(LocalSessionContext)?.controller;
+  const snapshot = useControllerSnapshot(controller);
+  const [target, setTarget] = useState(null);
+  const current = snapshot?.currentItem;
+
+  // The session owns playback. Retain the original article for display and
+  // Resume previous, but follow changes made by the picker, retry or handoff.
+  const activeMedia = useMemo(() => {
+    if (!current) return null;
+    if (current.contentId === state.activeMedia?.contentId) return state.activeMedia;
+    const item = { id: current.contentId, title: current.title, image: current.thumbnail };
+    return { item, contentId: current.contentId };
+  }, [current, state.activeMedia]);
+
+  useEffect(() => { controller?.config.setVolume(state.volume * 100); }, [controller, state.volume]);
+  useEffect(() => { controller?.config.setPlaybackRate(state.speed); }, [controller, state.speed]);
+
+  const stop = useCallback(() => controller?.transport.stop(), [controller]);
 
   const play = useCallback((item, contentId) => {
-    const currentPosition = capturePosition(playerRef.current);
-    dispatch({ type: 'PLAY', payload: { item, contentId, currentPosition } });
-  }, []);
-
-  const stop = useCallback(() => {
-    dispatch({ type: 'STOP' });
-  }, []);
+    if (!controller || !contentId) return;
+    const previous = state.pausedMedia;
+    const resume = previous?.contentId === contentId;
+    const next = resume ? previous : { item, contentId };
+    const input = feedMedia(next.item, contentId);
+    if (Number.isFinite(next.position)) Object.assign(input, { seconds: next.position, resume: false });
+    const pausedMedia = activeMedia && activeMedia.contentId !== contentId
+      ? parkMedia(activeMedia, capturePosition(controller))
+      : resume ? null : previous;
+    setTarget(null);
+    dispatch({ type: 'SELECT', payload: { activeMedia: next, pausedMedia } });
+    controller.queue.playNow(input, { clearRest: true });
+  }, [controller, activeMedia, state.pausedMedia]);
 
   const resumePaused = useCallback(() => {
-    const currentPosition = capturePosition(playerRef.current);
-    dispatch({ type: 'RESUME_PAUSED', payload: { currentPosition } });
-  }, []);
+    const media = state.pausedMedia;
+    if (media) play(media.item, media.contentId);
+  }, [play, state.pausedMedia]);
 
   const claimInlinePlayback = useCallback(ownerId => {
     if (ownerId) dispatch({ type: 'CLAIM_INLINE', payload: { ownerId } });
@@ -224,8 +197,8 @@ export function FeedPlayerProvider({ children }) {
   // Without this, every provider render creates a new object reference,
   // triggering all consumers (Scroll, FeedLayout, etc.) to re-render.
   const value = useMemo(() => ({
-    ...state,
-    playerRef,
+    ...state, activeMedia,
+    controller, target, setTarget,
     play,
     stop,
     resumePaused,
@@ -237,7 +210,7 @@ export function FeedPlayerProvider({ children }) {
     cycleSpeed,
     dispatch,
   }), [
-    state,
+    state, activeMedia, controller, target,
     play, stop, resumePaused, claimInlinePlayback, releaseInlinePlayback, setVolume, toggleMute,
     setSpeed, cycleSpeed,
   ]);

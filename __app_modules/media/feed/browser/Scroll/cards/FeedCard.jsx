@@ -6,9 +6,8 @@ import { feedLog } from "../feedLog.js";
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { Skeleton } from '@/lib/ui';
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
-import FeedPlayer from "../../players/FeedPlayer.jsx";
-import FeedLoadingIndicator from "../../FeedLoadingIndicator.jsx";
-import { INLINE_YOUTUBE_QUALITY, inlineYouTubeDetailPath, useInlineYouTubeDetail } from "../../players/useInlineYouTubeDetail.js";
+import { CastButton, usePlayerHost } from '../../../../media/browser/embedded.mjs';
+import { feedMedia } from '../../players/feedMedia.js';
 import { useFeedPlayer } from "../../players/FeedPlayerContext.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
 import './FeedCard.scss';
@@ -305,27 +304,24 @@ export default function FeedCard({ item, onPlay }) {
   const age = formatAge(item.timestamp);
   const iconUrl = proxyIcon(item.meta?.sourceIcon);
   const ownerId = `card:${useId()}:${item.id}`;
-  const { inlineOwnerId, claimInlinePlayback, releaseInlinePlayback } = useFeedPlayer();
+  const { activeMedia, play, setTarget, inlineOwnerId, claimInlinePlayback, releaseInlinePlayback } = useFeedPlayer();
 
   useEffect(() => () => releaseInlinePlayback(ownerId), [ownerId, releaseInlinePlayback]);
 
   const contentPlugin = getContentPlugin(item);
   const BodyModule = contentPlugin?.ScrollBody || getBodyModule(item.source);
 
-  const canPlayInline = item.contentType === 'youtube' && item.meta?.videoId;
-  const detailPath = inlineOwnerId === ownerId && canPlayInline && inlineYouTubeDetailPath(item.id, item.meta.videoId);
-  const hasMediaArea = hasArtwork || Boolean(detailPath);
-
-  const handlePlay = (e) => {
-    e.stopPropagation();
-    if (canPlayInline) {
-      feedLog.interaction('inline-play', { id: item.id, title: item.title, contentType: item.contentType, videoId: item.meta?.videoId });
-      onPlay?.(item);
-      claimInlinePlayback(ownerId);
-    } else {
-      feedLog.interaction('remote-play', { id: item.id, title: item.title, contentType: item.contentType });
-      onPlay?.(item, item.id);
-    }
+  const media = feedMedia(item);
+  const host = useRef(null);
+  const inline = activeMedia?.contentId === media.contentId && media.format === 'video'
+    && (!inlineOwnerId || inlineOwnerId === ownerId);
+  usePlayerHost(host, 1, inline);
+  const hasMediaArea = hasArtwork || inline;
+  const handlePlay = event => {
+    event.stopPropagation();
+    feedLog.interaction('play', { id: item.id, contentId: media.contentId });
+    (onPlay ?? play)(item, media.contentId);
+    claimInlinePlayback(ownerId);
   };
 
   return (
@@ -335,8 +331,8 @@ export default function FeedCard({ item, onPlay }) {
       {/* Hero image / inline player */}
       {hasMediaArea && (
         <div className="feed-card__media" style={{ aspectRatio: heroAspectRatio(item) }}>
-          {detailPath ? (
-            <CardYouTubePlayer key={detailPath} item={item} detailPath={detailPath} />
+          {inline ? (
+            <div className="feed-video-host" ref={host} onClick={event => event.stopPropagation()} />
           ) : item.meta?.galleryImages?.length > 1 ? (
             <GalleryHero images={item.meta.galleryImages} feedItemId={item.id} title={item.title} />
           ) : (
@@ -383,6 +379,10 @@ export default function FeedCard({ item, onPlay }) {
           <span className="feed-card-tag feed-card-tag--overdue">Overdue</span>
         )}
         {/* Playback for text-only cards; Archive lives in the Scroll card footer. */}
+        {item.meta?.playable && (
+          <CastButton item={media} contentId={media.contentId} title={item.title}
+            onAction={({ targetIds }) => setTarget(targetIds[0] ?? null)} />
+        )}
         {!hasMediaArea && item.meta?.playable && (
           <Button variant="plain" density="inline" tone="muted"
             className="feed-card-play ds-touch-target"
@@ -394,74 +394,5 @@ export default function FeedCard({ item, onPlay }) {
         )}
       </div>
     </div>
-  );
-}
-
-function CardYouTubePlayer({ item, detailPath }) {
-  const { playerData, loading, error, sectionCount } = useInlineYouTubeDetail(detailPath);
-  const [useEmbed, setUseEmbed] = useState(false);
-  const fetchStartRef = useRef(null);
-  const itemRef = useRef(item);
-  itemRef.current = item;
-
-  useEffect(() => {
-    const { title, meta: { videoId } } = itemRef.current;
-    if (loading) {
-      fetchStartRef.current = performance.now();
-      feedLog.resolution('native-attempt', { videoId, title, quality: INLINE_YOUTUBE_QUALITY });
-      return;
-    }
-    const durationMs = Math.round(performance.now() - fetchStartRef.current);
-    if (error) {
-      feedLog.resolution('native-fetch-error', { videoId, title, error: error.message });
-    } else if (playerData) {
-      feedLog.resolution('native-resolved', {
-        videoId,
-        title,
-        hasVideoUrl: !!playerData.videoUrl,
-        hasAudioUrl: !!playerData.audioUrl,
-        hasUrl: !!playerData.url,
-        mode: playerData.videoUrl && playerData.audioUrl ? 'split' : 'combined',
-        durationMs,
-      });
-    } else {
-      feedLog.resolution('native-no-player-section', { videoId, title, durationMs, sectionCount });
-    }
-  }, [loading, error, playerData, sectionCount]);
-
-  const handleStreamError = useCallback(() => {
-    feedLog.resolution('embed-fallback', { videoId: item.meta?.videoId, title: item.title, reason: 'stream-error' });
-    setUseEmbed(true);
-  }, [item.meta?.videoId, item.title]);
-
-  const ar = (item.meta?.imageWidth && item.meta?.imageHeight)
-    ? `${item.meta.imageWidth} / ${item.meta.imageHeight}`
-    : '16 / 9';
-
-  if (loading) {
-    return (
-      <div className="feed-card__cover">
-        <FeedLoadingIndicator label="Loading video…" />
-      </div>
-    );
-  }
-
-  if (playerData && !useEmbed && (playerData.videoUrl || playerData.url)) {
-    return (
-      <FeedPlayer playerData={playerData} onError={handleStreamError} aspectRatio={ar} />
-    );
-  }
-
-  return (
-    <iframe
-      src={`https://www.youtube.com/embed/${item.meta.videoId}?autoplay=1&rel=0`}
-      title={item.title}
-      allow="autoplay; encrypted-media"
-      allowFullScreen
-      loading="lazy"
-      referrerPolicy="strict-origin-when-cross-origin"
-      sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
-      className="feed-card__embed"
-    />
   );
 }

@@ -410,3 +410,41 @@
 
 .feed-toast__title { display: block; font-weight: 600; }
 .feed-toast__body { color: var(--ds-text-mid); }
+
+.feed-video-host {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--feed-ink);
+  .media-player-host, video { width: 100%; height: 100%; object-fit: contain; }
+}
+
+.feed-card__media .feed-video-host { position: absolute; inset: 0; height: 100%; }
+.feed-card .cast-button {
+  color: var(--feed-text-1);
+  background: var(--feed-surface-2);
+  border: 1px solid var(--feed-border);
+  border-radius: 1rem;
+  padding: .35rem .8rem;
+}
+
+.embedded-playback-status {
+  position: fixed;
+  z-index: 101;
+  bottom: var(--browser-safe-area-bottom, 0px);
+  inset-inline: 0;
+  margin-inline: auto;
+  width: min(100%, 40rem);
+  max-height: 42dvh;
+  overflow: auto;
+  color: var(--feed-text-1);
+  background: var(--feed-surface-2);
+  .cast-tray { color: var(--mantine-color-dark-0); }
+}
+.feed-app:has(.feed-mini-bar) .embedded-playback-status { bottom: calc(5rem + var(--browser-safe-area-bottom, 0px)); }
+.embedded-remote { padding: .5rem; }
+.embedded-remote-title {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}

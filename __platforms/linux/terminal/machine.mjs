@@ -60,7 +60,8 @@ export function machine({ release, healthFiles = [], run }) {
         .catch(() => [[{ id: 'services', state: 'warn', detail: 'could not be read' }]])
       return [...parts.flat(), ...findings(healthFiles)]
     },
-    logs: async lines => (await run('journalctl', ['-u', 'dayside-*', '-n', String(lines), '--no-pager', '-o', 'short-iso'])).trimEnd().split('\n'),
+    /** By exact names: a pattern makes journalctl read the whole journal first. */
+    logs: async lines => (await run('journalctl', [...units.flatMap(name => ['-u', name]), ...userUnits.flatMap(name => ['--user-unit', name]), '-n', String(lines), '--no-pager', '-o', 'short-iso'])).trimEnd().split('\n'),
     /** The real screen, whatever is in front, by the display part of this package. */
     async screenshot() {
       if (!existsSync(display)) throw new Error('this package has no display part')

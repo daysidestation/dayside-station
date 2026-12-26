@@ -81,9 +81,9 @@ The feed system aggregates content from external services (RSS, Reddit, YouTube,
 │                          │ EmbedSection           │                   │
 │  ┌────────────────────┐  │ StatsSection           │                   │
 │  │ Playback           │  │ MetadataSection        │                   │
-│  │ PersistentPlayer   │  │ MediaSection           │                   │
+│  │ PlayerBridge       │  │ MediaSection           │                   │
 │  │ FeedPlayerMiniBar  │  │ BodySection            │                   │
-│  │ usePlaybackObserver│  │ ActionsSection         │                   │
+│  │ useFeedPlayback    │  │ ActionsSection         │                   │
 │  └────────────────────┘  └──────────────────────┘                   │
 └──────────────────────────────────────────────────────────────────────┘
 ```
@@ -128,7 +128,7 @@ Each adapter extends `IFeedSourceAdapter` and implements `fetchPage(query, usern
 | `ImmichFeedAdapter` | `photo` | grounding | EXIF metadata + full image / video player | Immich API |
 | `PlexFeedAdapter` | `plex` | media | Inline player | Plex API via content registry |
 | `JournalFeedAdapter` | `journal` | grounding | - | Local journalist/messages.yml |
-| `YouTubeFeedAdapter` | `youtube` | external | YouTube embed player | YouTube Data API v3 |
+| `YouTubeFeedAdapter` | `youtube` | external | Server-proxied playback | YouTube Data API v3 |
 | `GoogleNewsFeedAdapter` | `googlenews` | external | - | Google News public RSS |
 | `KomgaFeedAdapter` | `komga` | grounding | Page image + metadata | Komga REST API + PDF TOC extraction |
 
@@ -235,9 +235,9 @@ Adapters return sections with these types, rendered by matching React components
 | `comments` | `CommentsSection` | Threaded comments with author/score/depth |
 | `stats` | `StatsSection` | Key-value stat grid (health, fitness, weather) |
 | `metadata` | `MetadataSection` | Key-value metadata list (EXIF, task info) |
-| `embed` | `EmbedSection` | Embedded iframe (YouTube videos) |
+| `embed` | `EmbedSection` | Third-party embeds. YouTube uses the shared player. |
 | `media` | `MediaSection` | Image gallery with captions |
-| `player` | `PlayerSection` | Playback controller — play button (idle) or scrubber/controls (active). Actual Player lives in PersistentPlayer at Scroll level |
+| `player` | `PlayerSection` | Playback controller — play button (idle) or scrubber/controls (active). The session lives above the feed routes |
 | `actions` | `ActionsSection` | Shared pending buttons for supplied action descriptors. Scroll owns each in-flight action across phone and desktop layouts and presents refusals in the submitting article visit. |
 | `gallery` | `GallerySection` | Photo gallery with navigation |
 | `scripture` | `ScriptureSection` | Scripture verse display |
@@ -425,12 +425,12 @@ Offline editions are a separate device concern. `feedOfflineStore.js` stores up 
 | `frontend/src/modules/Feed/Headlines/Headlines.jsx` | Briefing/timeline and configured outlet matrix |
 | `frontend/src/modules/Feed/Headlines/SourcePanel.jsx` | Single source column — favicon, headline list, tooltips with images |
 | `frontend/src/modules/Feed/Headlines/Headlines.scss` | Headline styles — grid layout, tooltips, dark theme |
-| `frontend/src/modules/Feed/Scroll/Scroll.jsx` | Finite-session scroll feed — bounded rendering, caught-up state, route-driven detail, swipe navigation, persistent player owner |
+| `frontend/src/modules/Feed/Scroll/Scroll.jsx` | Finite-session scroll feed — bounded rendering, caught-up state, route-driven detail, swipe navigation |
 | `frontend/src/modules/Feed/Scroll/Scroll.scss` | Scroll styles — masonry layout on desktop (>900px), mini player bar |
 | `frontend/src/modules/Feed/Scroll/hooks/useMasonryLayout.js` | JS-driven absolute-positioned masonry layout — greedy shortest-column placement, ResizeObserver measurement |
-| `frontend/src/modules/Feed/Scroll/PersistentPlayer.jsx` | Persistent Player wrapper — keeps `<Player>` alive at Scroll level across navigation |
-| `frontend/src/modules/Feed/Scroll/FeedPlayerMiniBar.jsx` | Mini player bar — thumbnail, play/pause, progress bar, source/title |
-| `frontend/src/modules/Feed/Scroll/hooks/usePlaybackObserver.js` | Polls playerRef for playback state (playing, currentTime, duration), drives progress bar via rAF |
+| `__app_modules/media/media/browser/embedded.mjs` | Public playback, device selection and remote controls for embedded surfaces |
+| `__app_modules/media/feed/browser/players/FeedPlayerContext.jsx` | Feed metadata, previous item, settings and selected screen |
+| `__app_modules/media/feed/browser/players/useFeedPlayback.js` | Session clock and transport bindings |
 | `frontend/src/modules/Feed/Scroll/cards/FeedCard.jsx` | Feed card — hero image, source bar, body module, direct-play button for media items |
 | `frontend/src/modules/Feed/Scroll/cards/index.jsx` | Card factory — `renderFeedCard(item, colors, { onDismiss, onPlay })` |
 | `frontend/src/modules/Feed/Scroll/cards/bodies/index.js` | Body module registry — maps source types to body components |
@@ -467,28 +467,14 @@ Open Search pages apply the current account’s queued state to loaded items. Wh
 
 ### Persistent Media Player
 
-Feed mounts the persistent `<Player>` in `FeedLayout` above the routed content. The same player continues during navigation while a track is active.
+Feed mounts `MediaPlaybackProvider` above the routes in embedded mode. It owns a temporary local queue and leaves the saved Media queue alone. The shared `PlayerBridge` moves one player between the card, Reader or detail view, and the expanded player sheet. When a card scrolls out of the rendered list, the bridge keeps the player mounted off screen. Opening the sheet brings the same video into view.
 
-```
-FeedLayout / PlaybackFrame
-├── Outlet (Search, Reader, Headlines, Scroll and detail)
-├── PersistentPlayer (owns <Player ref={playerRef}>)
-├── FeedPlayerMiniBar (thumbnail, playback controls, progress bar)
-└── FeedPlayerSheet (expanded controls)
-```
+- **Play** starts the item locally without opening detail. Feed uses the shared playback endpoint for `youtube:<videoId>`, including syndicated posts whose article IDs differ from their video IDs. Plex items use `plex:<ratingKey>`. A failed lookup offers Retry in the shared outcome tray.
+- **Cast** on a card opens the device picker before local playback starts. Video excludes audio-only targets. The remote uses the selected screen’s session to display the title and control playback.
+- **Play on a screen** in the mini bar flings the current item. At 10% progress the picker also offers the current position for finite media. The expanded sheet offers **Play on…** to move or copy the current session. A move stops the local item only after the destination confirms and the original session still owns that item.
+- **Resume previous** uses the last verified position for a matching, seekable item. Live and unmapped media reopen through normal playback. Speed and volume use the existing `feedPlayer:speed` and `feedPlayer:volume` preferences.
 
-**State flow:**
-- `FeedPlayerProvider` owns `activeMedia` and the playback settings shared by the inline and expanded controls. Speed must match a supported preset and volume must be between 0 and 1. The existing `feedPlayer:speed` and `feedPlayer:volume` keys store raw numbers and invalid values use `1`. Mute applies zero volume to the running player and Unmute restores the prior setting.
-- `playerRef` (useRef) points to Player's imperative handle: `seek()`, `play()`, `pause()`, `toggle()`, `getCurrentTime()`, `getDuration()`, `getMediaElement()`
-- `usePlaybackObserver` hook polls playerRef at 500ms intervals for React state (`playing`, `currentTime`, `duration`) and uses `requestAnimationFrame` for smooth progress bar updates via direct DOM manipulation (`progressElRef`)
-
-**Card-level play:** Clicking the play triangle overlay on a card's hero image starts playback directly without opening the detail view. The mini bar appears at the bottom. `e.stopPropagation()` prevents the card click from navigating to detail.
-
-**Mini bar:** Shows when media is active and detail view is closed (`activeMedia && !urlSlug`). Displays: thumbnail (40x40), source name, title, play/pause toggle, close button, and a full-width progress bar.
-
-**Detail controller:** When detail view is open for the playing item, `PlayerSection` renders a controller UI (seekable scrubber, play/pause, time labels, stop button) that talks to the persistent player via the shared `playback` prop.
-
-**`contentId` derivation:** For Plex items, `contentId` equals `item.id` (both use `plex:{ratingKey}` format), so no extra API call is needed for card-level play.
+The feed owns article metadata, presentation and the selected remote. `useFeedPlayback` reads the shared session and position subscriptions for the mini bar, sheet and detail controls.
 
 ---
 

@@ -36,7 +36,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('a pasted meeting invitation offers the screen and one tap launches it there', async () => {
   render(<MantineProvider><MemoryRouter>
-    <SharePage takeEntry={() => 'http://localhost/share#text=' + encodeURIComponent(invitation)} Notes={() => null} />
+    <SharePage takeEntry={() => 'http://localhost/share#text=' + encodeURIComponent(invitation)} destinations={{}} />
   </MemoryRouter></MantineProvider>);
 
   const join = await screen.findByText('Join on Living Room TV');

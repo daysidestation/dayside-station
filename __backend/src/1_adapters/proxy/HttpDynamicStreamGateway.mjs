@@ -27,9 +27,11 @@ export function rewriteHlsPlaylist(text, baseUrl, profile) {
 export class HttpDynamicStreamGateway extends IDynamicStreamGateway {
   #fetch;
   #getProfiles;
+  #connectMs;
 
-  constructor({ fetchFn = globalThis.fetch, getProfiles = () => [] } = {}) {
+  constructor({ fetchFn = globalThis.fetch, getProfiles = () => [], connectMs = 30000 } = {}) {
     super();
+    this.#connectMs = connectMs;
     if (typeof fetchFn !== 'function') throw new Error('HttpDynamicStreamGateway requires fetch');
     if (typeof getProfiles !== 'function') throw new Error('HttpDynamicStreamGateway requires getProfiles');
     this.#fetch = fetchFn;
@@ -45,16 +47,21 @@ export class HttpDynamicStreamGateway extends IDynamicStreamGateway {
     }
     if (range) headers.Range = range;
 
+    // The limit is for an answer, not for the body: a film plays for as long as it lasts.
+    const connecting = new AbortController();
+    const timer = setTimeout(() => connecting.abort(new DOMException('The stream did not answer in time', 'TimeoutError')), this.#connectMs);
     let upstream;
     try {
       upstream = await safeStreamFetch(target.toString(), {
         headers,
-        signal: AbortSignal.timeout(30000),
+        signal: connecting.signal,
         fetchFn: this.#fetch,
       });
     } catch (error) {
       if (!error.host) error.host = target.hostname;
       throw error;
+    } finally {
+      clearTimeout(timer);
     }
     if (!upstream.ok && upstream.status !== 206) {
       return { kind: 'upstream_error', host: target.hostname, status: upstream.status };

@@ -18,7 +18,7 @@ export const FEATURED_SOURCE = 'plex';
 const ROOT_ORDER = [
   'plex', 'plex-live', 'abs', 'singalong', 'readalong', 'immich', 'familyphotos',
   'canvas-filesystem', 'art', 'retroarch', 'app',
-  'youtube', 'stream', 'freshvideo', 'list', 'query', 'files', 'local-content', 'text', 'agenda', 'intake', 'share',
+  'youtube', 'archive', 'stream', 'freshvideo', 'list', 'query', 'files', 'local-content', 'text', 'agenda', 'intake', 'share',
 ];
 
 // What a source's rows are called. Without an entry: folders or items.

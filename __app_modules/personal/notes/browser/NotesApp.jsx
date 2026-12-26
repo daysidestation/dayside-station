@@ -30,10 +30,10 @@ const missingWords = names => {
   return words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0];
 };
 
-function captureDraft(body, notebooks, filed, collection = 'Inbox') {
+function captureDraft(body, notebooks, filed) {
   if (!body?.trim()) return null;
   const firstLine = body.split(/\r\n|[\r\n]/).map(line => line.trim()).find(Boolean);
-  const matches = notebooks.filter(item => !item.parentId && item.title === collection);
+  const matches = notebooks.filter(item => !item.parentId && item.title === INBOX);
   return {
     title: Array.from(firstLine).slice(0, 120).join(''),
     body,
@@ -41,7 +41,7 @@ function captureDraft(body, notebooks, filed, collection = 'Inbox') {
   };
 }
 
-export default function NotesApp({ capture: sharedDraft } = {}) {
+export default function NotesApp() {
   useDocumentTitle('Notes');
   const [notebooks, setNotebooks] = useState(null);
   // False when the notes service files nothing in notebooks: the rail, the picker and the notebook field go away.
@@ -166,8 +166,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
 
   useEffect(() => {
     if (!notebooks || busy || handledCapture.current === locationKey) return;
-    if (sharedDraft && handledCapture.current != null) return;
-    const capture = captureDraft(sharedDraft?.text ?? searchParams.get('new'), notebooks, filed, sharedDraft?.collection);
+    const capture = captureDraft(searchParams.get('new'), notebooks, filed);
     if (!capture) return;
     handledCapture.current = locationKey;
     if (!leaveEditor()) return;
@@ -175,11 +174,10 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     setNote(null);
     originalDraft.current = null;
     setDraft(capture);
-    if (sharedDraft) return;
     const cleaned = new URLSearchParams(searchParams);
     cleaned.delete('new');
     setSearchParams(cleaned, { replace: true });
-  }, [notebooks, filed, busy, dirty, locationKey, searchParams, setSearchParams, sharedDraft]);
+  }, [notebooks, filed, busy, dirty, locationKey, searchParams, setSearchParams]);
 
   async function openNote(id) {
     if (!leaveEditor()) return;

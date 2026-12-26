@@ -97,6 +97,7 @@ it('names the package it was started from, reads its units, and takes the real s
   expect(here.build).toEqual({ form: 'linux', target: 'den', id: '0123456789abcdef' })
   expect(await here.health()).toEqual([{ id: 'a', state: 'ok' }, { id: 'b', state: 'ok' }])
   expect(await here.logs(2)).toEqual(['one', 'two'])
+  expect(run.mock.lastCall[1].slice(0, 6)).toEqual(['-u', 'a.service', '--user-unit', 'b.service', '-n', '2'])
   expect(here.vitals()).toMatchObject({ memoryPercent: expect.any(Number), diskPercent: expect.any(Number) })
   run.mockRejectedValue(new Error('no bus'))
   expect(await here.health()).toEqual([{ id: 'services', state: 'warn', detail: 'could not be read' }])

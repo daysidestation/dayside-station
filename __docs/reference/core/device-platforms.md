@@ -53,7 +53,7 @@ profiles: [share/youtube]
 
 ```yaml
 id: writing
-profiles: [notes/capture, journalist/entry]
+profiles: [notes/capture, computer-activity/browser]
 include: []
 ```
 
@@ -67,8 +67,8 @@ node tools/cli/device.cli.mjs inspect laptop --devices "$WORK/devices" --bundles
 laptop (chromium)
 device:laptop -> app/household/share/youtube -> app/household/share/share
 device:laptop -> app/household/share/youtube
-device:laptop -> bundle:writing -> app/personal/journalist/entry
 device:laptop -> bundle:writing -> app/personal/notes/capture
+device:laptop -> bundle:writing -> capability/computer-activity/browser
 ```
 
 Each line explains why a profile is included. `share/share` was never listed; `share/youtube` depends on it. Add `--json` for the whole manifest.

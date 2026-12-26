@@ -108,8 +108,10 @@ it('packages the registered MV3 contributions and checks the load-unpacked snaps
   const packaged = build(share)
   expect(packaged.get('features.js')).toEqual(files.get(share.fixed.moves['features.js']))
   expect(JSON.parse(packaged.get('manifest.json'))).toEqual(JSON.parse(files.get(share.fixed.moves['manifest.json'])))
-  expect([...packaged.keys()].sort()).toEqual(['commands.js', 'features.js', 'manifest.json', 'options.html',
-    'options.js', 'popup.html', 'popup.js', 'share.js', 'shell-worker.js', 'shell.css', 'station.js', 'youtube-worker.js', 'youtube.js'])
+  expect([...packaged.keys()].sort()).toEqual(['bookmarklet.js', 'features.js', 'gabarito.woff2', 'icon-128.png', 'icon-16.png',
+    'icon-32.png', 'icon-48.png', 'manifest.json', 'menus.js', 'options.html', 'options.js', 'popup.html', 'popup.js',
+    'roboto-condensed.woff2', 'share.js', 'shell-worker.js', 'shell.css', 'station.js', 'unsent.html', 'unsent.js',
+    'youtube-worker.js', 'youtube.js'])
   const reduced = structuredClone(share)
   delete reduced.fixed.common['app/household/share/youtube']
   for (const [path, bytes] of build(reduced)) {

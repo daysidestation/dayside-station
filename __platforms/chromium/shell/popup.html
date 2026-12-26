@@ -3,10 +3,11 @@
 <meta charset="utf-8">
 <title>Dayside Dispatch</title>
 <link rel="stylesheet" href="shell.css">
-<body class="popup">
-<h1>Dayside Dispatch</h1>
-<form hidden><input aria-label="Capture" autocomplete="off" autofocus></form>
-<p role="status"></p>
-<nav></nav>
+<body class="popout">
+<section hidden>
+  <h1><img src="icon-128.png" alt="">Dayside Dispatch</h1>
+  <p>To open your station right here, Chrome needs your OK for that one address.</p>
+  <div class="line"><button id="allow">Allow</button><button id="window" class="plain">Use a separate window</button></div>
+</section>
 <script type="module" src="popup.js"></script>
 </html>

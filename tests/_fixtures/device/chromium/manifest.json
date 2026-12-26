@@ -1,15 +1,31 @@
 {
   "manifest_version": 3,
   "name": "Dayside Dispatch",
-  "version": "2.0.0",
+  "version": "0.0.2",
   "description": "Capture and send to your Dayside Station from any page.",
   "permissions": [
     "activeTab",
     "contextMenus",
+    "declarativeNetRequestWithHostAccess",
     "storage"
   ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
   "incognito": "not_allowed",
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  },
   "action": {
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "icon-32.png",
+      "48": "icon-48.png",
+      "128": "icon-128.png"
+    },
     "default_title": "Dayside Dispatch",
     "default_popup": "popup.html"
   },
