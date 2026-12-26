@@ -61,15 +61,27 @@ if [ -d "/usr/src/app/data" ]; then
     fi
 fi
 
-# Fix media volume ownership
-if [ -d "/usr/src/app/media" ]; then
-    BAD_FILES=$(find /usr/src/app/media -not -user node 2>/dev/null | head -1)
-    if [ -n "$BAD_FILES" ]; then
-        echo "[Entrypoint] Fixing media directory ownership..."
-        find /usr/src/app/media -not -user node -exec chown node:node {} +
-        echo "[Entrypoint] Media ownership fix complete"
+# Fix media volume ownership. Keep first-use repairs synchronous when the app
+# cannot access the mount. A healthy library can take minutes to walk, so wait
+# for the same local endpoint as the health check before scanning its children.
+repair_media() {
+    nice -n 19 find /usr/src/app/media ! -user node -exec chown -h node:node {} + ||
+        echo "[Entrypoint] Media ownership check failed" >&2
+}
+
+if [ -d /usr/src/app/media ]; then
+    if su-exec node sh -c 'test -r /usr/src/app/media && test -x /usr/src/app/media && test -w /usr/src/app/media'; then
+        (
+            attempts=0
+            until curl --noproxy '*' -fsS --max-time 2 http://localhost:3111/ >/dev/null 2>&1; do
+                attempts=$((attempts + 1))
+                [ "$attempts" -ge 60 ] && break
+                sleep 3
+            done
+            repair_media
+        ) &
     else
-        echo "[Entrypoint] Media directory ownership OK"
+        repair_media
     fi
 fi
 
