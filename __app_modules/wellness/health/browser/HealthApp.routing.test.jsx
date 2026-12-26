@@ -1,13 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 
 // Route-level test only — each tab's own module (TodayView, ProgressView,
 // MedicalView, CoachChat) has its own test suite already. Stubbing them here
 // keeps this suite focused on HealthApp's own job: mapping /health/* paths
 // to tabs and back, per the LifeApp `/life/*` precedent.
 vi.mock("./today/TodayView.jsx", () => ({ TodayView: ({ active }) => <div>TodayStub<input aria-label="Today draft" disabled={!active} /></div> }));
-vi.mock("./progress/ProgressView.jsx", () => ({ ProgressView: () => <div>ProgressStub</div> }));
+vi.mock("./progress/ProgressView.jsx", () => ({ ProgressView: ({ onSelectDay }) => (
+  <div>ProgressStub<button onClick={() => onSelectDay('2026-12-21')}>Open day</button></div>
+) }));
 vi.mock("./medical/MedicalView.jsx", () => ({ MedicalView: () => <div>MedicalStub</div> }));
 vi.mock("./auditor/AuditorPage.jsx", () => ({ AuditorPage: () => <div>AuditorStub</div> }));
 vi.mock("./CoachChat/index.jsx", () => ({ default: () => <div>CoachStub</div> }));
@@ -19,7 +21,8 @@ import HealthApp from "./HealthApp.jsx";
 let lastPath = null;
 function LocationProbe() {
   lastPath = useLocation().pathname;
-  return null;
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)}>Back</button>;
 }
 
 function renderApp(path) {
@@ -56,7 +59,7 @@ describe('HealthApp routed tabs', () => {
 
   it('/health/coach renders Coach directly (deep link)', async () => {
     renderApp('/health/coach');
-    expect(await screen.findByText('CoachStub')).toBeTruthy();
+    expect((await screen.findByText('CoachStub')).closest('.health-coach')).toBeTruthy();
     expect(document.querySelector('.ds-chrome__tab--active')?.textContent).toContain('Coach');
   });
 
@@ -72,8 +75,8 @@ describe('HealthApp routed tabs', () => {
     expect(await screen.findByText('TodayStub')).toBeTruthy();
   });
 
-  it('restores the Today draft and scroll position after visiting another tab', async () => {
-    renderApp('/health');
+  it('keeps a single draft, date and scroll position through Progress', async () => {
+    renderApp('/health?date=2026-12-21&week=2026-12-27&unit=lb');
     const draft = await screen.findByRole('textbox', { name: 'Today draft' });
     fireEvent.change(draft, { target: { value: 'Lunch note' } });
     const main = screen.getByRole('main');
@@ -82,10 +85,30 @@ describe('HealthApp routed tabs', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Progress' }));
     await screen.findByText('ProgressStub');
     expect(draft.disabled).toBe(true);
-    fireEvent.click(screen.getByRole('link', { name: 'Today' }));
+    const back = screen.getByRole('link', { name: 'Today' });
+    expect(back.getAttribute('href')).toContain('date=2026-12-21&week=2026-12-27&unit=lb');
+    fireEvent.click(back);
     expect(await screen.findByRole('textbox', { name: 'Today draft' })).toBe(draft);
     expect(draft.value).toBe('Lunch note');
     expect(main.scrollTop).toBe(180);
+    expect(screen.getByRole('heading', { name: 'Dayside Health' })).toBeTruthy();
+    expect(document.querySelector('.ds-chrome__context')).toBeNull();
+  });
+
+  it('opens a different log at the top and restores Progress on Back', async () => {
+    renderApp('/health?date=2026-12-01');
+    const main = await screen.findByRole('main');
+    main.scrollTop = 500;
+    fireEvent.scroll(main);
+    fireEvent.click(screen.getByRole('link', { name: 'Progress' }));
+    const select = await screen.findByRole('button', { name: 'Open day' });
+    main.scrollTop = 120;
+    fireEvent.scroll(main);
+    fireEvent.click(select);
+    expect(main.scrollTop).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await screen.findByText('ProgressStub');
+    expect(main.scrollTop).toBe(120);
   });
 
   it('tapping the Progress tab navigates to /health/progress', async () => {
@@ -118,4 +141,15 @@ it('keeps prior Health snapshots hidden while confirming a new browser account',
   confirm({ userId: 'another-fixture' });
   await screen.findByText('TodayStub');
   expect(stale).toBeNull();
+});
+
+it('pushes the selected log and its week while preserving other parameters and Back', async () => {
+  renderApp('/health/progress?date=2026-12-01&week=2026-12-06&unit=lb');
+  fireEvent.click(await screen.findByRole('button', { name: 'Open day' }));
+  await screen.findByText('TodayStub');
+  expect(lastPath).toBe('/health');
+  expect(screen.getByRole('link', { name: 'Today' })).toHaveAttribute('href', '/health?date=2026-12-21&week=2026-12-27&unit=lb');
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  await screen.findByText('ProgressStub');
+  expect(lastPath).toBe('/health/progress');
 });

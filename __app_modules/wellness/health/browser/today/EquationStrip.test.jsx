@@ -10,7 +10,7 @@ const coverage = (protein, carbs, fat) => ({
   carbs: { value: carbs, covered: 3, total: 3 },
   fat: { value: fat, covered: 3, total: 3 },
 });
-const strip = props => render(<EquationStrip date="2026-09-22" today="2026-09-23" onDateChange={() => {}} {...props} />, { wrapper });
+const strip = props => render(<EquationStrip date="2026-09-22" today="2026-09-23" {...props} />, { wrapper });
 
 describe('EquationStrip — budget bar', () => {
   const width = el => parseFloat(el.style.width);
@@ -100,21 +100,55 @@ describe('EquationStrip — macros', () => {
     expect(fill(fat)).toBe(100);
   });
 
-  it('unknown macros read as a dash', () => {
-    strip({ budget });
-    expect(screen.getByLabelText(/^Protein/)).toHaveTextContent('— g');
+  it('uses a compact line without target tracks', () => {
+    strip({ budget, macroCoverage: coverage(82, 127, 41), goals: {} });
+    expect(document.querySelector('.health-nutrition-line')).toBeTruthy();
+    expect(document.querySelectorAll('.health-macro-meter__track')).toHaveLength(0);
+  });
+
+  it('collapses the line when no grams or targets are available', () => {
+    strip({ budget, macroCoverage: coverage(null, null, null) });
+    expect(document.querySelector('.health-nutrition-line')).toBeNull();
+    expect(screen.queryByLabelText(/^Protein/)).toBeNull();
+  });
+
+  it('keeps known zero grams and shows unknown grams only for a positive target', () => {
+    strip({ budget, macroCoverage: coverage(null, 0, null), goals: { macroGoals: { proteinG: 140, carbsG: 0, fatG: -1 } } });
+    expect(screen.getByLabelText(/^Protein/)).toHaveTextContent('— / 140 g');
+    expect(screen.getByLabelText(/^Carbs/)).toHaveTextContent('0 g');
+    expect(screen.queryByLabelText(/^Fat/)).toBeNull();
+    expect(document.querySelectorAll('.health-macro-meter__track')).toHaveLength(1);
   });
 });
 
 describe('EquationStrip — goal position and energy balance', () => {
   const ranged = { budget: 1791, maintenance: 2291, range: { floor: 1200, top: 1791 }, declared: null, status: 'under' };
   const live = { date: '2026-09-25', today: '2026-09-25' };
-  const sept25 = { ...ranged, food: 1470, exercise: 311, net: 1159, zone: 'in-range', remaining: 632 };
+  const sept25 = { ...ranged, complete: true, food: 1470, exercise: 311, net: 1159, zone: 'in-range', remaining: 632 };
 
-  it('shows goal membership separately from the estimated deficit', () => {
+  const allowances = () => screen.getByRole('group', { name: 'Daily allowances' });
+
+  it('discloses the adjusted limits and their inputs', () => {
     strip({ ...live, budget: sept25 });
-    expect(screen.getByTestId('budget-headline')).toHaveTextContent('Within goal range');
-    expect(screen.getByTestId('budget-sub').textContent).toBe('1,132 kcal estimated deficit');
+    const details = screen.getByText('Accounting').closest('details');
+    expect(details).toHaveTextContent(/Floor 1,200.*Adjusted ceiling 2,102.*Exercise 311.*Intake 1,470.*Estimated expenditure 2,602/);
+  });
+
+  it('does not announce a deficit for an incomplete past log', () => {
+    strip({ budget: { ...ranged, zone: 'incomplete', complete: false, food: 300 } });
+    expect(document.body).not.toHaveTextContent(/deficit/i);
+    expect(screen.getByTestId('budget-ruler').getAttribute('aria-label')).not.toMatch(/deficit/i);
+  });
+
+  it('shows a surplus on a closed day', () => {
+    strip({ ...live, budget: { ...sept25, declared: 'done', zone: 'past-even', food: 2702 } });
+    expect(screen.getByTestId('budget-headline')).toHaveTextContent('100 kcal Estimated surplus');
+    expect(screen.getByTestId('budget-sub')).toHaveTextContent('600 kcal over goal range');
+  });
+
+  it('shows both allowances inside the goal range', () => {
+    strip({ ...live, budget: sept25 });
+    expect(allowances()).toHaveTextContent(/632 kcal.*Left in goal.*1,132 kcal.*To estimated break-even/);
     expect(screen.getByTestId('budget-ruler').querySelector('[data-budget-available]')).toBeNull();
     expect(screen.getByTestId('budget-ruler').getAttribute('aria-label'))
       .toContain('goal start 1,200, base goal end 1,791, goal end 2,102, break even 2,602');
@@ -136,30 +170,29 @@ describe('EquationStrip — goal position and energy balance', () => {
     expect(screen.getByTestId('budget-key')).toHaveTextContent('Break even 2,602');
   });
 
-  it('shows distance below the floor while the day is in progress', () => {
+  it('keeps allowances visible under the floor', () => {
     const { container } = strip({ ...live, budget: { ...ranged, food: 800, exercise: 0, net: 800, zone: 'incomplete', remaining: 991 } });
-    expect(screen.getByTestId('budget-headline').textContent).toMatch(/400\s*kcal under goal range/);
-    expect(screen.getByTestId('budget-sub').textContent).toBe('1,491 kcal estimated deficit');
+    expect(allowances()).toHaveTextContent(/991 kcal.*Left in goal.*1,491 kcal.*To estimated break-even/);
     expect(container.querySelector('.health-budget__ruler--tentative')).toBeTruthy();
   });
 
   it('shows over-goal distance and the remaining deficit independently', () => {
     const { container } = strip({ ...live, budget: { ...sept25, food: 2300, net: 1989, zone: 'over', remaining: 198, status: 'over' } });
-    expect(screen.getByTestId('budget-headline').textContent).toMatch(/198\s*kcal over goal range/);
-    expect(screen.getByTestId('budget-sub').textContent).toBe('302 kcal estimated deficit');
+    expect(allowances()).toHaveTextContent(/198 kcal.*Over goal.*302 kcal.*To estimated break-even/);
     expect(container.querySelector('.health-budget__post--base')).toBeTruthy();
   });
 
   it('keeps both comparisons on a finished day', () => {
     const { container } = strip({ budget: sept25 }); // strip() defaults to a past date
-    expect(screen.getByTestId('budget-headline').textContent).toBe('Within goal range');
+    expect(screen.getByTestId('budget-headline')).toHaveTextContent('1,132 kcal Estimated deficit');
+    expect(screen.getByTestId('budget-sub')).toHaveTextContent('Within goal range');
     expect(screen.getByTestId('budget-ruler').getAttribute('aria-label')).toContain('Within goal range; 1,132 kcal estimated deficit');
     expect(container.querySelector('.health-budget__ruler--finished')).toBeTruthy();
   });
 
   it('while a portion is dragged, the separate balance follows the preview', () => {
     strip({ ...live, baseline: sept25, budget: { ...sept25, food: 1900, net: 1589, remaining: 202 } });
-    expect(screen.getByTestId('budget-sub').textContent).toBe('702 kcal estimated deficit');
+    expect(allowances()).toHaveTextContent(/202 kcal.*Left in goal.*702 kcal.*To estimated break-even/);
   });
 
   it('the eaten cursor sits at the true eaten value', () => {
@@ -186,14 +219,14 @@ describe('EquationStrip — goal position and energy balance', () => {
   it('missing maintenance explicitly leaves energy balance unknown', () => {
     // No maintenance, so no break even: over plan is the whole story.
     strip({ ...live, budget: { ...sept25, maintenance: 0, food: 2300, net: 1989, zone: 'over', remaining: 0, status: 'over' } });
-    expect(screen.getByTestId('budget-headline').textContent).toMatch(/198\s*kcal over goal range/);
-    expect(screen.getByTestId('budget-balance')).toHaveTextContent('Estimated calorie balance unavailable');
+    expect(allowances()).toHaveTextContent(/198 kcal.*Over goal.*unavailable/);
   });
 
   it('a missed-plan verdict carries the judge and over classes', () => {
     strip({ budget: { ...sept25, food: 2300, net: 1989, zone: 'over', remaining: 198, status: 'over' } });
     const headline = screen.getByTestId('budget-headline');
-    expect(headline.textContent).toBe('198 kcal over goal range');
+    expect(headline).toHaveTextContent('302 kcal Estimated deficit');
+    expect(screen.getByTestId('budget-sub')).toHaveTextContent('198 kcal over goal range');
     expect(headline.classList.contains('health-budget__headline--job-judge')).toBe(true);
     expect(headline.classList.contains('health-budget__headline--over')).toBe(true);
   });

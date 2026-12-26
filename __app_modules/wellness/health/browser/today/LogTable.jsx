@@ -474,14 +474,17 @@ export function LogTable({
       {[EARLY_COLUMN, LATE_COLUMN].map((ids, index) => (
         <div key={index} className="health-log__column">
           {ids.map(id => BUCKETS.find(b => b.id === id)).map(renderBucket)}
-          {/* Workouts sit under Snacks, a meal-width column like any food. */}
-          {index === 1 && showExercise ? <ExerciseSection date={date} sessions={sessions} active={active} /> : null}
         </div>
       ))}
       {orphans.length ? (
         <div className="health-log__wide">
           <Section label={UNGROUPED.label} rows={orphans} active={active} onRowTap={onRowTap} onConfirm={onConfirm} onRequestDelete={onRequestDelete}
             measuredByUuid={measuredByUuid} kcalScale={kcalScale} />
+        </div>
+      ) : null}
+      {showExercise ? (
+        <div className="health-log__wide">
+          <ExerciseSection date={date} sessions={sessions} active={active} />
         </div>
       ) : null}
     </div>

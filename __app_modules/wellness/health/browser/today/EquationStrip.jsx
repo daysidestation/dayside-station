@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@mantine/core';
-import { DateStepper } from '@/lib/ui';
 import { budgetGeometry } from "./budgetGeometry.js";
 import { budgetStory } from "./budgetStory.js";
+import { dailyBalance } from '../dailyBalance.js';
 import { budgetPresentation } from './budgetPresentation.js';
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 
@@ -18,6 +18,43 @@ const MACROS = [
   { key: 'fat', goalKey: 'fatG', label: 'Fat' },
 ];
 
+function Allowance({ value, label }) {
+  return (
+    <div>
+      <span>{value == null ? '—' : <><strong>{n(Math.abs(value))}</strong> kcal</>}</span>
+      <span>{label}</span>
+    </div>
+  );
+}
+
+function DailyAllowances({ goalLeft, toEven }) {
+  const goal = goalLeft == null ? 'Goal unavailable' : goalLeft === 0 ? 'At goal limit'
+    : goalLeft < 0 ? 'Over goal' : 'Left in goal';
+  const even = toEven == null ? 'Estimated break-even unavailable' : toEven === 0 ? 'At estimated break-even'
+    : toEven < 0 ? 'Estimated surplus' : 'To estimated break-even';
+  return (
+    <div className="health-budget__allowances" role="group" aria-label="Daily allowances">
+      <Allowance value={goalLeft} label={goal} />
+      <Allowance value={toEven} label={even} />
+    </div>
+  );
+}
+
+function Accounting({ lines }) {
+  return (
+    <details className="health-budget__accounting">
+      <summary>Accounting</summary>
+      <div>
+        <span>Floor {n(lines.floor)} kcal</span>
+        <span>Adjusted ceiling {n(lines.ceiling)} kcal</span>
+        <span>Exercise {n(lines.exercise)} kcal</span>
+        <span>Intake {n(lines.food)} kcal</span>
+        <span>Estimated expenditure {lines.even == null ? 'unavailable' : `${n(lines.even)} kcal`}</span>
+      </div>
+    </details>
+  );
+}
+
 /**
  * A ranged budget shows goal position and estimated energy balance separately,
  * above a food-scale ruler with a single endpoint-colored consumed fill.
@@ -28,7 +65,7 @@ const MACROS = [
  */
 // Room past the furthest mark, so the break-even label and a small surplus fit.
 const HEADROOM = 1.12;
-function BudgetBar({ budget, baseline = null, date = null, today = null, dayClose = null }) {
+function BudgetBar({ budget, baseline = null, date = null, today = null }) {
   const goal = Number(budget.budget) || 0;
   const breakEven = Number(budget.maintenance) || 0;
   const exercise = Math.max(0, Number(budget.exercise) || 0);
@@ -41,6 +78,7 @@ function BudgetBar({ budget, baseline = null, date = null, today = null, dayClos
   const over = budget.status === 'over';
   const story = budget.range && budget.zone ? budgetStory(budget, { date, today, baseline }) : null;
   const presentation = story ? budgetPresentation(budget, { finished: story.finished }) : null;
+  const day = story ? dailyBalance({ ...budget, date: date ?? budget.date }, today) : null;
   const job = story?.job ?? null;
   useEffect(() => {
     if (job) logger.debug('budget-card.job', { job, date, spend: story.ladder.spend, finished: story.finished });
@@ -48,6 +86,10 @@ function BudgetBar({ budget, baseline = null, date = null, today = null, dayClos
   }, [job, date]); // eslint-disable-line react-hooks/exhaustive-deps
   const headline = presentation?.position || { value: Math.abs(budget.remaining), text: over ? 'over goal' : 'left', sub: null };
   const spoken = headline.value == null ? headline.text : `${n(headline.value)} kcal ${headline.text}`;
+  const incomplete = story?.finished && !budget.complete;
+  const outcome = day?.signed == null ? 'Estimated balance unavailable'
+    : day.signed === 0 ? 'At estimated break-even'
+    : day.signed < 0 ? 'Estimated deficit' : 'Estimated surplus';
   const scale = Math.max(goal, breakEven, food) * HEADROOM;
   const band = (from, to) => ({ left: pct(from, scale), width: pct(Math.max(0, to - from), scale) });
   // A mark's label hangs off the side of its line with more room.
@@ -60,13 +102,20 @@ function BudgetBar({ budget, baseline = null, date = null, today = null, dayClos
     job && `health-budget__headline--job-${job}`].filter(Boolean).join(' ');
   return (
     <div className="health-budget">
+      {story && !story.finished ? <DailyAllowances goalLeft={day.goalLeft} toEven={day.toEven} /> : null}
       <div className="health-budget__head">
-        <span className="health-budget__lead">
+        {!story ? (
           <span className={headlineClass} data-testid="budget-headline">
-            {headline.value == null ? headline.text : <><strong>{n(headline.value)}</strong> kcal {headline.text}</>}
+            <strong>{n(headline.value)}</strong> kcal {headline.text}
           </span>
-          {presentation ? <span className="health-budget__sub" data-testid="budget-sub"><span data-testid="budget-balance">{presentation.balance}</span></span> : null}
-        </span>
+        ) : story.finished && !incomplete ? (
+          <span className="health-budget__lead">
+            <span className={headlineClass} data-testid="budget-headline">
+              {day.signed != null && <><strong>{n(Math.abs(day.signed))}</strong> kcal </>}{outcome}
+            </span>
+            <span className="health-budget__sub" data-testid="budget-sub">{spoken}</span>
+          </span>
+        ) : null}
         <span className="health-budget__terms" data-testid="budget-terms">
           <span>{n(food)} eaten</span>
           {exercise > 0 ? <><span className="health-budget__sep" aria-hidden="true">·</span>
@@ -78,9 +127,8 @@ function BudgetBar({ budget, baseline = null, date = null, today = null, dayClos
             <span className={balance >= 0 ? 'health-budget__deficit' : 'health-budget__surplus'}>{balance >= 0 ? `${n(balance)} deficit` : `${n(-balance)} surplus`}</span></> : null}
           {budget.stale ? <span className="health-equation__stale" title="Latest weigh-in is over a week old">stale wt</span> : null}
         </span>
-        {dayClose}
       </div>
-      {story ? <RulerScale budget={budget} baseline={baseline} spoken={`${spoken}; ${presentation.balance}`} tone={presentation.tone} finished={story.finished} tentative={story.tentative} /> : (
+      {story ? <RulerScale budget={budget} baseline={baseline} spoken={incomplete ? spoken : `${spoken}; ${presentation.balance}`} tone={presentation.tone} finished={story.finished} tentative={story.tentative} /> : (
       <div className="health-budget__scale">
         <div className="health-budget__track" role="img"
           aria-label={`${netLabel} net kcal of ${n(goal)} goal${breakEven ? `, break even ${n(breakEven)}` : ''}, ${spoken}`}>
@@ -93,6 +141,7 @@ function BudgetBar({ budget, baseline = null, date = null, today = null, dayClos
         {breakEven > 0 && !sameMark ? mark(breakEven, 'even', 'Break even') : null}
       </div>
       )}
+      {story ? <Accounting lines={story.ladder.lines} /> : null}
     </div>
   );
 }
@@ -182,25 +231,28 @@ function MacroMeter({ label, tone, value, partial, target }) {
   );
 }
 
-/** Today's summary: the calorie budget as a bar, macros beside it. */
-export function EquationStrip({ budget, baseline = null, budgetError, macroCoverage, goals, date, today, onDateChange, onSetupGoals, dayClose = null }) {
+function NutritionLine({ macroCoverage, macroGoals }) {
+  const meters = MACROS.map(m => {
+    const coverage = macroCoverage?.[m.key];
+    const target = Number(macroGoals[m.goalKey]) || 0;
+    if (coverage?.value == null && target <= 0) return null;
+    return <MacroMeter key={m.key} label={m.label} tone={m.key} value={coverage?.value ?? null}
+      partial={coverage?.value != null && coverage.covered < coverage.total}
+      target={target} />;
+  }).filter(Boolean);
+  return meters.length ? <div className="health-nutrition-line">{meters}</div> : null;
+}
+
+export function EquationStrip({ budget, baseline = null, budgetError, macroCoverage, goals, date, today, onSetupGoals }) {
   const macroGoals = goals?.macroGoals || budget?.goals?.macroGoals || {};
   return (
     // A zoned budget colours its own headline; the legacy "over" tint is only
     // for a budget without a zone.
     <div className={`health-equation${budget?.status === 'over' && !budget?.zone ? ' health-equation--over' : ''}`}>
-      <DateStepper date={date} onChange={onDateChange} max={today} />
       {budget ? (
         <div className="health-equation__math" aria-label="Daily nutrition summary">
-          <BudgetBar budget={budget} baseline={baseline} date={date} today={today} dayClose={dayClose} />
-          <div className="health-equation__macros">
-            {MACROS.map(m => {
-              const coverage = macroCoverage?.[m.key];
-              return <MacroMeter key={m.key} label={m.label} tone={m.key} value={coverage?.value ?? null}
-                partial={coverage?.value != null && coverage.covered < coverage.total}
-                target={Number(macroGoals[m.goalKey]) || 0} />;
-            })}
-          </div>
+          <BudgetBar budget={budget} baseline={baseline} date={date} today={today} />
+          <NutritionLine macroCoverage={macroCoverage} macroGoals={macroGoals} />
         </div>
       ) : budgetError?.status === 409 ? (
         <Button size="xs" variant="light" onClick={onSetupGoals}>Set up goals</Button>

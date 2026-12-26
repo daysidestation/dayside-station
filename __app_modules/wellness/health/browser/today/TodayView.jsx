@@ -1,13 +1,12 @@
 import { useFoodMutation } from "../operations/useFoodMutation.js";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PortionContext, usePortionDraft } from "./usePortionDraft.js";
 import { nutrientSummary } from "../../portable/contracts/nutrition/countedRows.mjs";
 import { SHARED_LOG_IDS } from "../../portable/contracts/nutrition/sharedLogIds.mjs";
 import { useSearchParams } from 'react-router-dom';
 import { isISODate } from "../../portable/contracts/health/isoDate.mjs";
 import { ActionIcon, Button, Menu } from '@mantine/core';
-import { ErrorState, LoadingState, useDismissLayer, useFocusAfterRemoval, useRetryRegion } from '@/lib/ui';
+import { DateStepper, ErrorState, LoadingState, useDismissLayer, useFocusAfterRemoval, useRetryRegion } from '@/lib/ui';
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
@@ -17,13 +16,9 @@ import { HEALTH_DASHBOARD_PATH, pendingReviewPath, observationsPath, healthDayPa
 import { useHealthDayPrefetch } from "./useHealthDayPrefetch.js";
 import { useAddedRowHighlight } from "./addFlow.js";
 import { EquationStrip } from "./EquationStrip.jsx";
-import { WeekStrip, addDays, weekEnd } from "./WeekStrip.jsx";
+import { WeekStrip, weekEnd } from "./WeekStrip.jsx";
 import { MacroBarRow } from "./MacroBarRow.jsx";
-import { WeightChip } from "./WeightChip.jsx";
-import { MonthBlock } from "./MonthBlock.jsx";
-import { useBudgetRange } from "./useBudgetRange.js";
 import { useAfterFirstPaint } from "./useAfterFirstPaint.js";
-import { useIsWideViewport } from "./layout.js";
 import { LogTable } from "./LogTable.jsx";
 import { MealAddRow } from "./MealAddRow.jsx";
 import { DayInputBar } from "./DayInputBar.jsx";
@@ -49,7 +44,6 @@ import { CustomFoodSheet } from "../capture/CustomFoodSheet.jsx";
 
 const logger = createAppLogger('health').child('today');
 const dayCloseLogger = createAppLogger('health').child('day-close');
-const IntakeBurnChart = lazy(() => import("../progress/IntakeBurnChart.jsx").then(module => ({ default: module.IntakeBurnChart })));
 
 function dayCloseErrorSentence(err) {
   if (err?.status >= 400 && err.status < 500) {
@@ -160,7 +154,7 @@ function FoodReviewRecovery({ resource, suppressError }) {
   );
 }
 
-export function TodayView({ active = true, sidebarTarget, followUpTarget = null, onSetupGoals, onCoachTap }) {
+export function TodayView({ active = true, followUpTarget = null, onSetupGoals, onCoachTap }) {
   const pageRef = useRef(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const dateParam = searchParams.get('date');
@@ -204,7 +198,7 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
   const justAdded = useAddedRowHighlight(day.items);
   const addedIds = useMemo(() => (moves.recentIds.size ? new Set([...justAdded, ...moves.recentIds]) : justAdded), [justAdded, moves.recentIds]);
   // The day on screen goes first. Everything it does not need — neighbouring
-  // days, the coach line, the sidebar's month — waits until the server has
+  // days and the coach line — waits until the server has
   // answered for the day and the browser has had an idle moment, so a slow
   // request never holds the page or a connection the day is waiting on.
   const settled = useAfterFirstPaint(!day.loading && !day.revalidating);
@@ -345,17 +339,6 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
   const [capturePending, setCapturePending] = useState(new Map());
   const copyOperations = useRef(new Map());
   const nutrition = useNutritionInput();
-  // The desktop sidebar's widgets are 30-day surfaces. Gating the MOUNT on the
-  // breakpoint (not just hiding them in CSS) is what stops a phone fetching a
-  // month of budgets for a column it will never show.
-  const wideViewport = useIsWideViewport();
-  // ONE 30-day request, fetched here and handed to every sidebar widget that
-  // needs it. The hook would share one in-flight request between two widgets
-  // anyway; owning it here keeps one `enabled` gate and one loading state.
-  const monthEnd = date < todayISO() ? date : todayISO();
-  const monthRange = useBudgetRange(addDays(monthEnd, -29), monthEnd, { enabled: active && wideViewport && settled });
-  // Waiting its turn with nothing cached reads as loading, not as an empty month.
-  const monthLoading = monthRange.loading || (!settled && !monthRange.days.length);
   // Only the coach line reads this, and it is the slowest call Health makes.
   const dash = useApiResource(HEALTH_DASHBOARD_PATH, { enabled: active && settled, label: 'dashboard', logger, swr: true });
   // Review belongs to the shared food log, regardless of capture surface.
@@ -830,22 +813,20 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
   const portionControl = { ...preview.control, reloadDay: day.reload };
   const strandedPortion = !coldLoading && draftHasAlert(preview.control.draft) && !dayHasEntry(movedDay.items, entryId(preview.control.draft.row));
 
-  const history = <>
-    <WeekStrip enabled={active} date={date} today={todayISO()} onDateChange={setDate} viewportEnd={viewportEnd}
-      onViewportChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('week', value); return next; })} />
-    {active ? <WeightChip asOf={date} /> : null}
-    {wideViewport ? <MonthBlock days={monthRange.days} loading={monthLoading} /> : null}
-    {wideViewport ? <Suspense fallback={null}><IntakeBurnChart days={monthRange.days} loading={monthLoading} /></Suspense> : null}
-  </>;
-
   return (
     <PortionContext.Provider value={portionControl}><div ref={pageRef} className="health-today">
+      <WeekStrip enabled={active} date={date} today={todayISO()} onDateChange={setDate} viewportEnd={viewportEnd}
+        onViewportChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('week', value); return next; })} />
+      <div className="health-date-row">
+        <DateStepper date={date} onChange={setDate} max={todayISO()}
+          label={viewportEnd !== weekEnd(date) ? date : null} />
+        {!coldLoading ? <DayClosePill date={date} dayStatus={day.dayStatus} items={day.items}
+          busy={dayStatusSubmission.pending.has(date)} error={dayStatusErrors.get(date) ?? null}
+          onSet={status => setDayStatus(date, status, day.reload)} /> : null}
+      </div>
       <EquationStrip budget={preview.budget} baseline={day.budget} budgetError={day.budgetError} goals={preview.budget?.goals}
         macroCoverage={nutrientSummary(preview.items)} date={date} today={todayISO()}
-        onDateChange={setDate} onSetupGoals={onSetupGoals}
-        dayClose={!coldLoading ? <DayClosePill date={date} dayStatus={day.dayStatus} items={day.items}
-          busy={dayStatusSubmission.pending.has(date)} error={dayStatusErrors.get(date) ?? null}
-          onSet={status => setDayStatus(date, status, day.reload)} /> : null} />
+        onSetupGoals={onSetupGoals} />
       {/* Watch-micro bars sit directly under the summary (F4.1); the macros
           moved into the summary itself. They read the SAME day sums the budget
           does — BudgetService computes both over one fold — so the bars and the
@@ -858,7 +839,6 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
       <FollowUpTray active={active} target={followUpTarget} observations={unmatched}
         bellRegionProps={{ ...measurementsRegion, role: 'group', 'aria-label': 'Measurements' }}
         onObservationsChanged={() => observations.reload()} onChanged={day.reload} />
-      {wideViewport && sidebarTarget ? createPortal(history, sidebarTarget) : null}
       <TodayToasts pageRef={pageRef} captureNotice={captureNotice} captureRetry={captureRetry} retryBusy={nutrition.busy}
         onRetryCapture={retryVoiceCapture} onDismissCapture={() => { setCaptureNotice(null); setCaptureRetry(null); }}
         orphanRetry={orphanRetry} onRetryOrphan={retryOrphanedRecording} onDismissOrphan={() => setOrphanRetry(null)}
@@ -908,7 +888,6 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
       </section>
       <NeedsReviewSection pending={pendingLogs} onChanged={day.reload} onConfirmed={(entry, placed) => offerAddedFood(
         { committed: true, logId: entry.id, items: entry.items, date: placed.date || entry.date, mealTime: placed.mealTime }, date)} />
-      {!wideViewport || !sidebarTarget ? <details className="health-history"><summary>Week &amp; weight history</summary>{history}</details> : null}
       {coachLine ? <Button variant="subtle" onClick={() => onCoachTap()}>{coachLine}</Button> : null}
       <BarcodeOperationStatus open={active && captureStatusOpen} onClose={closeHealthCaptureStatus}
         undoBusy={undoBusy} onUndo={undoMealChange} onView={receipt => {

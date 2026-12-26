@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Autocomplete, Button, Group, NumberInput, Stack, TextInput } from '@mantine/core';
-import { SubmitButton, SectionCard, StatCard, Sheet, LoadingState, ErrorState, EmptyState, StateMessage, useRetryRegion, useSheetSubmission } from '@/lib/ui';
+import { SubmitButton, Sheet, LoadingState, ErrorState, EmptyState, StateMessage, useRetryRegion, useSheetSubmission } from '@/lib/ui';
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
 import { invalidateApiResources, useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { unavailableError } from "../healthResources.js";
@@ -60,8 +60,9 @@ export function MedicalView() {
 
   return (
     <section className="health-medical" aria-label="Medical readings" {...regionProps}>
-      {metrics.length ? <Group justify="flex-end" mb="sm">
-        <Button size="xs" onClick={openAdd}>Add reading</Button>
+      {metrics.length ? <Group justify="space-between">
+        <h2>Medical readings</h2>
+        <Button onClick={openAdd}>Add reading</Button>
       </Group> : null}
 
       {med.loading ? <LoadingState label="medical readings" rows={4} /> : null}
@@ -77,18 +78,22 @@ export function MedicalView() {
           action={{ label: 'Add reading', onClick: openAdd }} />
       ) : null}
       {!med.loading && !unavailableError(med) ? metrics.map((group) => (
-        <SectionCard key={group.metric} title={labelFor(group.metric)} className="health-medical__group">
-          <StatCard label="Latest" value={formatValue(group.latest)} unit={group.unit} />
+        <section key={group.metric} className="health-medical__group">
+          <h3>{labelFor(group.metric)}</h3>
           <Stack gap={4} mt="sm">
             {group.readings.map((r) => {
               const description = readingDescription(group.metric, r);
+              const latest = r.id === group.latest?.id;
               return (
                 <div key={r.id} className="health-medical__row">
-                  <span className="health-medical__date">{r.date}</span>
-                  <span className="health-medical__value">{formatValue(r)}{r.unit ? ` ${r.unit}` : ''}</span>
-                  {r.note ? <span className="health-medical__note">{r.note}</span> : null}
+                  <div>
+                    <div className="health-medical__date">
+                      {latest && <strong>Latest</strong>} <time dateTime={r.date}>{r.date}</time>
+                    </div>
+                    <div className="health-medical__value">{formatValue(r)} {r.unit ?? group.unit}</div>
+                    {r.note && <div className="health-medical__note">{r.note}</div>}
+                  </div>
                   <Button
-                    size="compact-xs"
                     variant="subtle"
                     color="red"
                     aria-label={`Delete ${description}`}
@@ -99,7 +104,7 @@ export function MedicalView() {
               );
             })}
           </Stack>
-        </SectionCard>
+        </section>
       )) : null}
 
       {open && <MedicalReadingSheet onClose={() => setOpen(false)} />}
@@ -134,9 +139,9 @@ function MedicalReadingSheet({ onClose }) {
 
   return (
     <Sheet open onClose={onClose} title="Add reading">
-      <Stack component="form" gap="sm" onSubmit={event => submit(event, save, valid)} aria-label="Add reading">
+      <Stack component="form" className="health-number-form" gap="sm" onSubmit={event => submit(event, save, valid)} aria-label="Add reading">
         {failure && <StateMessage state="error" role="alert" title="Could not save reading" detail={failure.message} />}
-        <Autocomplete label="Metric" placeholder="e.g. bp, glucose, resting_hr"
+        <Autocomplete label="Metric" placeholder="e.g. Blood Pressure or Glucose"
           data={METRIC_SUGGESTIONS} value={form.metric} disabled={saving}
           onChange={(v) => setForm(previous => ({
             ...previous,
@@ -144,14 +149,16 @@ function MedicalReadingSheet({ onClose }) {
             unit: MEDICAL_METRICS[canonicalMetric(v)]?.units[0]
               || (MEDICAL_METRICS[canonicalMetric(previous.metric)] ? '' : previous.unit),
           }))} />
-        <NumberInput label={isBp ? 'Systolic' : 'Value'} value={form.value} disabled={saving}
-          onChange={(v) => setForm({ ...form, value: v })} />
-        {paired ? (
-          <NumberInput label={isBp ? 'Diastolic' : 'Second value'} withAsterisk value={form.value2} disabled={saving}
-            onChange={(v) => setForm({ ...form, value2: v })} />
-        ) : null}
-        <TextInput label="Unit" placeholder="e.g. mmHg, mg/dL, bpm" value={form.unit} disabled={saving}
-          onChange={(e) => setForm({ ...form, unit: e.currentTarget.value })} />
+        <div className="health-medical__values">
+          <NumberInput hideControls label={isBp ? 'Systolic' : 'Value'} value={form.value} disabled={saving}
+            onChange={(v) => setForm({ ...form, value: v })} />
+          {paired ? (
+            <NumberInput hideControls label={isBp ? 'Diastolic' : 'Second value'} withAsterisk value={form.value2} disabled={saving}
+              onChange={(v) => setForm({ ...form, value2: v })} />
+          ) : null}
+          <TextInput label="Unit" placeholder="e.g. mg/dL" value={form.unit} disabled={saving}
+            onChange={(e) => setForm({ ...form, unit: e.currentTarget.value })} />
+        </div>
         <TextInput type="date" label="Date" withAsterisk required value={form.date} disabled={saving}
           onChange={(e) => setForm({ ...form, date: e.currentTarget.value })} />
         <TextInput label="Note" placeholder="optional" value={form.note} disabled={saving}
