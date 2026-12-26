@@ -142,6 +142,8 @@ If you implement or change an owner-local test, run `npm run test:file -- <path>
 npm run test:file -- __backend/api.contract.test.mjs
 ```
 
+For a fast check of committed declarations, run `npm run api:contracts:baseline -- --ref HEAD --base origin/main`. The pre-push hook checks each branch tip against its own reviewed permissions and compares gap allowances with the destination branch. It needs neither a capture nor a frontend build. Run it from a checkout with the pushed revision’s schema and authority rules. If it reports `unreviewed-permission-change`, review the named permission, regenerate the baseline from a fresh inventory as shown below and commit the reviewed diff. CI still verifies actual mounts, dispatch, retired gaps and integration tests.
+
 Recapture after changing the mounted selector, action registry or manifest, then run both check modes.
 
 ```sh

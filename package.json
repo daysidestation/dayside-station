@@ -108,6 +108,7 @@
     "api:scaffold": "node scripts/access/scaffold-api-contract.mjs",
     "api:contracts:check": "node scripts/access/check-api-contracts.mjs --mode local",
     "api:contracts:ci": "node scripts/access/check-api-contracts.mjs --mode ci --out /tmp/api-contract-coverage.json",
+    "api:contracts:baseline": "node scripts/access/check-contract-baseline.mjs",
     "access:differential": "node scripts/access/differential/run.mjs",
     "access:e2e:serve": "node scripts/access/e2e/serve.mjs --state /tmp/access-e2e/state.json",
     "access:e2e:walk": "node scripts/access/e2e/walk.mjs --state /tmp/access-e2e/state.json --shots /tmp/access-e2e",

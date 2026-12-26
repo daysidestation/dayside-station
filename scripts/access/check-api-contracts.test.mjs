@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkApiContracts, gapKey } from './check-api-contracts.mjs';
+import { changedPermissionFields, checkApiContracts, checkReviewedBaseline, gapKey } from './check-api-contracts.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { validateApiDocument, validateApiPayload } from '#composition/access/openApiValidation.mjs';
@@ -13,6 +13,26 @@ const permission = { id: row.action, serviceId: 'fixture', resourceType: 'fixtur
   operations: [{ surfaceId: row.surfaceId, channel: row.channel, operation: row.operation, variant: '', operationId: declaration.operationId }] };
 const fixture = () => ({ inventory: { rows: [{ ...row }], issues: [], bindings: [{ ...declaration }] },
   compiled: { operations: [{ ...declaration }], permissions: [structuredClone(permission)], issues: [] }, baseline: { gaps: [], permissions: [structuredClone(permission)] }, mode: 'ci' });
+
+describe('reviewed permission fields used by the checker and baseline writer', () => {
+  it.each([
+    [{ serviceId: 'new' }, ['serviceId']],
+    [{ owner, sharedWith: ['frontend'] }, ['owner', 'sharedWith']],
+    [{ owner, browserEntryOwners: ['frontend'] }, ['browserEntryOwners', 'owner']],
+    [{ defaultRoles: ['member'] }, ['defaultRoles']],
+    [{ operations: [{ ...permission.operations[0], variant: 'another' }] }, ['operations']],
+  ])('finds the changed fields for %j in either direction', (changes, fields) => {
+    const next = { ...permission, ...changes };
+    expect(changedPermissionFields(permission, next).sort()).toEqual(fields);
+    expect(changedPermissionFields(next, permission).sort()).toEqual(fields);
+    expect(checkReviewedBaseline({ baseline: fixture().baseline, permissions: [next] }).issues)
+      .toContainEqual(expect.objectContaining({ code: 'unreviewed-permission-change' }));
+  });
+  it('normalizes grant lists and ignores the declaration source', () => {
+    expect(changedPermissionFields({ ...permission, defaultRoles: ['owner', 'admin'] },
+      { ...permission, defaultRoles: ['admin', 'owner'], source: 'file.yml' })).toEqual([]);
+  });
+});
 
 function validManifest() {
   const { owner: _owner, source: _source, observed: _observed, resolver: _resolver, ...operation } = declaration;
@@ -30,6 +50,41 @@ function compiledFixture(manifest) {
   return input;
 }
 
+
+describe('reviewed baseline without inventory', () => {
+  it.each([
+    ['a new action', { id: 'admin.enter' }],
+    ['a browser reference', { operations: [...permission.operations, { channel: 'browser', operation: '/admin', owner }] }],
+    ['a browser entry owner', { browserEntryOwners: [owner] }],
+    ['a widened default grant', { defaultRoles: ['admin', 'member'] }],
+  ])('requires review for %s', (_, change) => {
+    const current = { ...permission, ...change };
+    const { issues } = checkReviewedBaseline({ permissions: [current], baseline: fixture().baseline });
+    expect(issues).toEqual([expect.objectContaining({ code: 'unreviewed-permission-change', action: current.id })]);
+  });
+
+  it('accepts reviewed changes, narrowed defaults and removed actions', () => {
+    const current = { ...permission, defaultRoles: [], scope: 'person' };
+    const baseline = { permissions: [current, { ...permission, id: 'removed' }] };
+    expect(checkReviewedBaseline({ permissions: [current], baseline, previousBaseline: fixture().baseline }).issues).toEqual([]);
+  });
+
+  it('rejects increased and new allowances without inferring retirement', () => {
+    const first = { key: ['opaque'], count: 1 };
+    const second = { key: ['unmapped'], count: 1 };
+    const baseline = { gaps: [{ ...first, count: 2 }, second] };
+    const { issues } = checkReviewedBaseline({ permissions: [], baseline, previousBaseline: { gaps: [first] } });
+    expect(issues.map(issue => issue.code)).toEqual(['baseline-expanded', 'baseline-expanded']);
+    expect(checkReviewedBaseline({ permissions: [], baseline }).issues).toEqual([]);
+  });
+
+  it('rejects invalid synthetic role inheritance', () => {
+    const { baseline, compiled } = fixture();
+    const syntheticRoles = [{ id: 'fixture', name: 'Fixture', direct: [], parents: ['dangling'] }];
+    const { issues } = checkReviewedBaseline({ permissions: compiled.permissions, baseline, syntheticRoles });
+    expect(issues).toEqual([expect.objectContaining({ code: 'invalid-role' })]);
+  });
+});
 
 describe('contract drift', () => {
   it('accepts a clean fixture and identifies a new operation and selector separately', () => {

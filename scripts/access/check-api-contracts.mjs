@@ -31,6 +31,16 @@ const identity = permission => ({ id: permission.id, serviceId: permission.servi
   scope: permission.scope, effects: sort(permission.effects ?? []), sensitive: permission.sensitive, authority: authorityOf(permission), operations: sort(permission.operations ?? []),
   ...(permission.sharedWith ? { owner: permission.owner, sharedWith: sort(permission.sharedWith) } : {}),
   ...(permission.browserEntryOwners ? { owner: permission.owner, browserEntryOwners: sort(permission.browserEntryOwners) } : {}) });
+
+// The writer must update every field the reviewer compares, including a change
+// to the owner of a permission shared with a browser entry or another service.
+export function changedPermissionFields(previous, current) {
+  const record = p => p ? { ...identity(p), defaultRoles: sort(p.defaultRoles ?? []) } : {};
+  const before = record(previous), after = record(current);
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+}
+
 const pureReads = permissions => sort(permissions.filter(p => p.effects?.length === 1 && p.effects[0] === 'read')
   .flatMap(p => p.operations.map(operation => ({ serviceId: p.serviceId, id: p.id, ...operation }))));
 
@@ -52,6 +62,42 @@ function roleChanges(before, after, syntheticRoles) {
   });
 }
 
+const gapAllowances = baseline => new Map((baseline.gaps ?? []).map(entry => [JSON.stringify(entry.key), entry.count]));
+
+/** Only an installed inventory can establish whether an allowance has been retired. */
+export function checkReviewedBaseline({ permissions, baseline = {}, previousBaseline = baseline, syntheticRoles = [], counts }) {
+  const issues = [];
+  const legacy = gapAllowances(baseline);
+  const report = (code, row, detail) => issues.push({ code, ...row, detail });
+  const previousGaps = gapAllowances(previousBaseline);
+  for (const [key, count] of legacy) {
+    if (count > (previousGaps.get(key) ?? 0)) report('baseline-expanded', { source: BASELINE_DIR }, { key, count });
+  }
+  const retiredGaps = !counts ? [] : [...legacy].filter(([key, count]) => (counts.get(key) ?? 0) < count)
+    .map(([key, count]) => ({ key: JSON.parse(key), before: count, after: counts.get(key) ?? 0 }));
+  for (const gap of retiredGaps) {
+    report('baseline-retired', { source: BASELINE_DIR }, gap);
+  }
+  let roleDeltas = [];
+  try {
+    const withAuthority = rows => rows.map(p => ({ ...p, authority: authorityOf(p) }));
+    roleDeltas = roleChanges(withAuthority(previousBaseline.permissions ?? []), withAuthority(permissions), syntheticRoles);
+  } catch (error) {
+    report('invalid-role', { source: 'synthetic role definitions' }, error.message);
+  }
+  const reviewed = new Map((baseline.permissions ?? []).map(permission => [permission.id, permission]));
+  const current = new Map(permissions.map(permission => [permission.id, permission]));
+  for (const permission of current.values()) {
+    const previous = reviewed.get(permission.id);
+    if (!previous || changedPermissionFields(previous, permission).some(field => field !== 'defaultRoles')
+        || (permission.defaultRoles ?? []).some(role => !previous.defaultRoles?.includes(role))) {
+      report('unreviewed-permission-change', { source: BASELINE_DIR, action: permission.id },
+        { before: previous ?? null, after: permission, reviewRequired: true });
+    }
+  }
+  return { issues, retiredGaps, roleDeltas };
+}
+
 export function checkApiContracts({ inventory, compiled, baseline = {}, previousBaseline = baseline, mode = 'local', tests = {}, syntheticRoles = [], inventoryPath = null }) {
   if (!Array.isArray(inventory?.rows) || !inventory.rows.length) throw new Error('Empty API inventory');
   if (!['local', 'ci'].includes(mode)) throw new Error('Mode must be local or ci');
@@ -69,7 +115,7 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   }
   if (!compiled.issues?.length) bindingFields.push('resourceType', 'scope', 'resolver', 'effects', 'serviceId', 'additionalPermissions');
   const permissions = new Map((compiled.permissions ?? []).map(row => [row.id, row]));
-  const legacy = new Map((baseline.gaps ?? []).map(entry => [JSON.stringify(entry.key), entry.count]));
+  const legacy = gapAllowances(baseline);
   const counts = new Map();
   // A new selector on a URL belongs with that URL's other selectors, not with the router that mounts it.
   const declaringOwner = row => {
@@ -203,21 +249,15 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
   for (const [owner, result] of Object.entries(tests)) {
     if (result.failed || !result.passed) report('integration-tests', { owner, source: result.files.join(', ') }, false, result);
   }
-  const previousGaps = new Map((previousBaseline.gaps ?? []).map(entry => [JSON.stringify(entry.key), entry.count]));
-  for (const [key, count] of legacy) {
-    if (count > (previousGaps.get(key) ?? 0)) report('baseline-expanded', { source: BASELINE_DIR }, false, { key, count });
-  }
-  const retiredGaps = [...legacy].filter(([key, count]) => (counts.get(key) ?? 0) < count)
-    .map(([key, count]) => ({ key: JSON.parse(key), before: count, after: counts.get(key) ?? 0 }));
-  for (const gap of retiredGaps) {
-    report('baseline-retired', { source: BASELINE_DIR }, false, gap);
-  }
-  let roleDeltas = [];
-  try {
-    const withAuthority = rows => rows.map(p => ({ ...p, authority: authorityOf(p) }));
-    roleDeltas = roleChanges(withAuthority(previousBaseline.permissions ?? []), withAuthority(compiled.permissions ?? []), syntheticRoles);
-  } catch (error) {
-    report('invalid-role', { source: 'synthetic role definitions' }, false, error.message);
+  const review = checkReviewedBaseline({ permissions: compiled.permissions ?? [], baseline, previousBaseline, syntheticRoles, counts });
+  const { retiredGaps, roleDeltas } = review;
+  for (const issue of review.issues) {
+    if (issue.code === 'unreviewed-permission-change') {
+      const permission = issue.detail.after;
+      const owner = permission.owner ?? declarations.get(operationKey(permission.operations?.[0] ?? {}))?.owner;
+      issue.declaredIn = owner && `${owner}/api.contract.yml`;
+    }
+    report(issue.code, issue, false, issue.detail);
   }
   const previousPermissions = new Map((previousBaseline.permissions ?? []).map(p => [p.id, p]));
   const permissionDeltas = sort([...new Set([...previousPermissions.keys(), ...permissions.keys()])]).flatMap(id => {
@@ -270,16 +310,6 @@ export function checkApiContracts({ inventory, compiled, baseline = {}, previous
     }
   }
   const reviewRequired = roleDeltas.some(row => row.reviewRequired) || permissionDeltas.some(row => row.reviewRequired);
-  const reviewed = new Map((baseline.permissions ?? []).map(permission => [permission.id, permission]));
-  for (const permission of permissions.values()) {
-    const previous = reviewed.get(permission.id);
-    if (!previous || JSON.stringify(identity(previous)) !== JSON.stringify(identity(permission))
-        || (permission.defaultRoles ?? []).some(role => !previous.defaultRoles?.includes(role))) {
-      const owner = permission.owner ?? declarations.get(operationKey(permission.operations?.[0] ?? {}))?.owner;
-      report('unreviewed-permission-change', { source: BASELINE_DIR, action: permission.id, declaredIn: owner && `${owner}/api.contract.yml` }, false,
-        { before: previous ?? null, after: permission, reviewRequired: true });
-    }
-  }
   return { exitCode: issues.some(issue => issue.severity === 'error') ? 1 : 0, reviewRequired, roleDeltas, permissionDeltas, pureReadChanges, retiredGaps,
     services: Object.fromEntries(Object.entries(services).sort(([a], [b]) => a.localeCompare(b))), issues: sort(issues) };
 }
