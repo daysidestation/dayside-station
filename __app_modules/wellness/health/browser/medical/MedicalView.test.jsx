@@ -64,3 +64,15 @@ it('admits one delete per reading, then exposes an explicit retry after refusal'
     expect(apiMock.mock.calls.filter(([, , method]) => method === 'DELETE')).toHaveLength(2);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('identifies the latest reading once with its date and units and offers familiar metric examples', async () => {
+  const reading = { id: 'paired', value: 120, value2: 80, date: '2026-11-01', unit: 'mmHg' };
+  apiMock.mockReset().mockResolvedValue({ metrics: [{ metric: 'bp', latest: reading, readings: [reading], unit: 'mmHg' }] });
+  render(<MantineProvider><MedicalView /></MantineProvider>);
+  const latest = await screen.findByText('Latest');
+  expect(latest.parentElement).toHaveTextContent('2026-11-01');
+  expect(screen.getAllByText('120/80 mmHg')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Add reading' }));
+  expect(await screen.findByPlaceholderText(/blood pressure/i)).toBeVisible();
+  expect(document.querySelector('.mantine-NumberInput-control')).toBeNull();
+});

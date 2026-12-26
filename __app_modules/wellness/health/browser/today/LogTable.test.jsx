@@ -39,6 +39,20 @@ describe('LogTable', () => {
     expect(screen.getByText('Ungrouped')).toBeTruthy();
   });
 
+  it('places exercise after both meal columns', () => {
+    const { container } = render(<LogTable byBucket={byBucket} sessions={[]} exerciseAvailable renderAddRow={addRow} onRowTap={() => {}} />, { wrapper });
+    expect(container.querySelectorAll('.health-log__column')).toHaveLength(2);
+    expect(container.querySelector('.health-log > .health-log__wide:last-child')?.textContent).toMatch(/exercise/i);
+  });
+
+  it('places exercise below ungrouped entries', () => {
+    const orphan = new Map([[null, [{ uuid: '9', name: 'Mystery', calories: 100 }]]]);
+    const { container } = render(<LogTable byBucket={orphan} sessions={[]} exerciseAvailable onRowTap={() => {}} />, { wrapper });
+    const wide = container.querySelectorAll('.health-log > .health-log__wide');
+    expect(wide[0]).toHaveTextContent('Mystery');
+    expect(wide[1]).toHaveTextContent(/exercise/i);
+  });
+
   it('renders exercise sessions read-only with credit', () => {
     render(<LogTable byBucket={byBucket}
       sessions={[{ type: 'cycling', duration_min: 42, calories: 320 }]}
@@ -256,13 +270,13 @@ describe('LogTable', () => {
       expect(document.querySelector('.health-log__empty-meals')).toBeNull();
     });
 
-    it('Breakfast joins the early column above Lunch; Snacks and then Exercise close the late column', () => {
+    it('keeps Breakfast above Lunch and Dinner above Snacks in the meal columns', () => {
       const day = new Map([['morning', [{ uuid: 'b', name: 'Oats', mealTime: 'morning', calories: 150 }]],
         ['night', [{ uuid: 's', name: 'Tea', mealTime: 'night', calories: 0 }]]]);
       render(<LogTable byBucket={day} sessions={[]} exerciseAvailable renderAddRow={addRow} onRowTap={() => {}} />, { wrapper });
       const [early, late] = document.querySelectorAll('.health-log__column');
       expect([...early.querySelectorAll('h4')].map(h => h.textContent)).toEqual(['Breakfast', 'Lunch']);
-      expect([...late.querySelectorAll('h4')].map(h => h.textContent)).toEqual(['Dinner', 'Snacks', 'Exercise']);
+      expect([...late.querySelectorAll('h4')].map(h => h.textContent)).toEqual(['Dinner', 'Snacks']);
     });
 
 

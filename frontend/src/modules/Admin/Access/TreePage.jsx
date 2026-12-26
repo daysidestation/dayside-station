@@ -5,7 +5,7 @@ import { IconSearch } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, API_TYPES, LIST_PATH, NEW_ROLE_PATH, kindOfOperation, linkTo } from './accessLinks.js';
 import PermissionTree, { OperationTree, holdersText } from './AccessTree.jsx';
-import { AccessProblem, EntityLink, Section } from './EntityPage.jsx';
+import { AccessProblem, EntityLink, Section, soft } from './EntityPage.jsx';
 import { buildPermissionTree } from './treeShapes.js';
 import { useBuiltInGives } from './builtInGives.js';
 import { draftOf, heldBy, parsePattern, pathOf, reachable } from './rolePatterns.js';
@@ -241,7 +241,7 @@ function OperationBranch({ at, channel, kind }) {
       <table className="access-index access-branch__table">
         <thead><tr><th scope="col">{one}</th><th scope="col">{TREE.column.needs}</th></tr></thead>
         <tbody>{items.map(row => <tr key={row.id}>
-          <th scope="row"><Link className="access-index__name access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })}>{row.operation}</Link></th>
+          <th scope="row"><Link className="access-index__name access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })} aria-label={row.operation}>{soft(row.operation)}</Link></th>
           <td className={row.action ? undefined : 'access-index__quiet'}>{row.action ? <EntityLink kind="permission" id={row.action} /> : TREE.noPermission}</td>
         </tr>)}</tbody>
       </table>
@@ -310,7 +310,7 @@ function ShownPage({ kind, channel, show, at }) {
             <Link to={shownTo(kind, show, { type, at: group.id })}>{group.label}</Link><span className="access__count">{list.length.toLocaleString()}</span></th></tr>}
           {read?.error && <tr><td colSpan={3} className="access__none">{WARN.groupUnread(group.label)}</td></tr>}
           {list.map(row => <tr key={row.id}>
-            <th scope="row"><Link className="access-index__name access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })}>{row.operation}</Link></th>
+            <th scope="row"><Link className="access-index__name access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })} aria-label={row.operation}>{soft(row.operation)}</Link></th>
             <td><Link className="access__id" to={branchTo(kind, `${group.id}/${row.area}`, type)}>{row.area}</Link></td>
             {show !== 'open' && <td className={row.action ? undefined : 'access-index__quiet'}>{row.action ? <EntityLink kind="permission" id={row.action} /> : TREE.noPermission}</td>}
           </tr>)}
@@ -371,7 +371,7 @@ function TreeSummary({ kind, channel }) {
     {/* A state that only a few stand in is listed here, so the question is answered without another page. */}
     {kind !== 'permission' && <div className="access__split access-tree-about__few">{SHOWS.filter(show => all(show) > 0 && all(show) <= FEW_SHOWN).map(show => <Section key={show} title={TREE.shown[show]} count={all(show)} job={TREE.shownMeans[show]}>
       <ul className="access-tree-about__list">{groups.flatMap(group => rows[group.id].items.filter(row => isShown(row, show))).map((row, index, list) => <li key={row.id}>
-        <Link className="access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })}>{row.operation}</Link>
+        <Link className="access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })} aria-label={row.operation}>{soft(row.operation)}</Link>
         {/* Two declarations of one request read the same: the id tells them apart. */}
         {list.some((other, at) => at !== index && other.operation === row.operation) && <span className="access__id access__row-extra"> {row.id}</span>}</li>)}</ul>
     </Section>)}</div>}

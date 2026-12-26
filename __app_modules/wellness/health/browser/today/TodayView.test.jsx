@@ -55,7 +55,7 @@ vi.mock("./mealBuckets.js", async (importOriginal) => {
   return { ...actual, currentMealBucketId: () => 'afternoon' };
 });
 
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { TodayView } from "./TodayView.jsx";
 import { HealthOperationsProvider } from '../operations/HealthOperationsProvider.jsx';
 import { localTodayISO } from "./mealBuckets.js";
@@ -78,6 +78,45 @@ const baseApi = (overrides = {}) => async (path) => {
   if (path.includes('nutrition/input')) return overrides.nutritionInput ?? {};
   return {};
 };
+
+it('requests only the week range on a wide screen after the day settles', async () => {
+  resetApiResourceCache();
+  apiMock.mockReset().mockImplementation(baseApi());
+  const media = window.matchMedia;
+  window.matchMedia = query => ({
+    matches: query.includes('min-width'), media: query,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  });
+  try {
+    r(<TodayView />);
+    await waitFor(() => expect(apiMock.mock.calls.some(([path]) => path.endsWith('/health/dashboard'))).toBe(true));
+    expect(screen.getAllByRole('group', { name: 'Week navigator' })).toHaveLength(1);
+    expect(apiMock.mock.calls.filter(([path]) => path.includes('budget/range'))).toHaveLength(1);
+    expect(screen.queryByText('Weight history')).toBeNull();
+  } finally { window.matchMedia = media; }
+});
+
+it('pages across New Year without moving the log and preserves other URL parameters', () => {
+  function Query() { return <output data-testid="query">{useLocation().search}</output>; }
+  resetApiResourceCache();
+  apiMock.mockImplementation(baseApi());
+  render(<MemoryRouter initialEntries={['/?date=2021-01-04&other=keep']}>
+    <MantineProvider><TodayView /><Query /></MantineProvider>
+  </MemoryRouter>);
+  const query = () => Object.fromEntries(new URLSearchParams(screen.getByTestId('query').textContent));
+  fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
+  expect(query()).toEqual({ date: '2021-01-04', week: '2021-01-03', other: 'keep' });
+  fireEvent.change(screen.getByLabelText('Jump to date'), { target: { value: '2020-12-20' } });
+  expect(query()).toEqual({ date: '2020-12-20', week: '2020-12-20', other: 'keep' });
+  fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+  expect(query()).toMatchObject({ date: localTodayISO(), other: 'keep' });
+  expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled();
+  const current = query();
+  fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
+  expect(query().week).not.toBe(current.week);
+  fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+  expect(query()).toEqual(current);
+});
 
 it('keeps a date submission locked while its pill unmounts for another cold day', async () => {
   const a = '2026-09-14';
@@ -113,6 +152,7 @@ it('keeps a date submission locked while its pill unmounts for another cold day'
   };
 
   await screen.findByText(`Food on ${a}`);
+  expect(screen.getByRole('button', { name: /Only 100 cal logged/ })).toBeVisible();
   await chooseDone();
   expect(posts).toEqual([{ date: a, status: 'done' }]);
 
@@ -365,7 +405,7 @@ describe('TodayView — Task 3.2: permanent chrome, SWR day data, in-place captu
     expect(screen.getAllByRole('combobox', { name: /^Add to / }).length).toBe(4);
     // The shimmer lives INSIDE a section body, not as a page-level spinner. The follow-up
     // menu button (370361ee4e) is a header control whose label also starts with "Loading".
-    const shimmers = screen.getAllByLabelText(/^Loading /).filter(node => node.dataset.testid !== 'weight-chip-loading' && !node.matches('.health-followups__button'));
+    const shimmers = screen.getAllByLabelText(/^Loading /).filter(node => !node.matches('.health-followups__button'));
     expect(shimmers.length).toBeGreaterThan(0);
     for (const shimmer of shimmers) expect(shimmer.closest('section')).toBeTruthy();
   });
@@ -386,7 +426,7 @@ describe('TodayView — Task 3.2: permanent chrome, SWR day data, in-place captu
     r(<TodayView onSetupGoals={() => {}} onCoachTap={() => {}} />);
     // No waitFor: this must already be true on first paint of the remount.
     expect(screen.getByText('Bagel')).toBeTruthy();
-    const dayShimmers = screen.queryAllByLabelText(/^Loading /).filter(node => node.dataset.testid !== 'weight-chip-loading' && !node.matches('.health-followups__button'));
+    const dayShimmers = screen.queryAllByLabelText(/^Loading /).filter(node => !node.matches('.health-followups__button'));
     expect(dayShimmers).toHaveLength(0);
   });
 

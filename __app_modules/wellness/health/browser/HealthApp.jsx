@@ -16,6 +16,7 @@ import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import CoachChat from "./CoachChat/index.jsx";
 import { ChatOverlay } from "./ChatOverlay/index.jsx";
+import { weekEnd } from "./today/WeekStrip.jsx";
 import { TodayView } from "./today/TodayView.jsx";
 import { useLayoutShiftLog } from "./useLayoutShiftLog.js";
 import { HealthDisplayPreferencesProvider } from "./display/HealthDisplayPreferences.jsx";
@@ -67,7 +68,9 @@ const HealthGate = () => {
         <HealthDisplayPreferencesProvider key={context.data.userId} userId={context.data.userId}
           densityLevels={context.data.densityLevels} densityRevision={context.data.densityRevision}
           massUnit={context.data.units?.mass}>
-          <HealthOperationsProvider userId={context.data.userId}><HealthShell userId={context.data.userId} /></HealthOperationsProvider>
+          <HealthOperationsProvider userId={context.data.userId}>
+            <div className="health-shell"><HealthShell userId={context.data.userId} /></div>
+          </HealthOperationsProvider>
         </HealthDisplayPreferencesProvider>
       ) : (
         <AppThemeProvider pack="health">
@@ -89,7 +92,6 @@ const HealthShell = ({ userId }) => {
   const location = useLocation();
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [coachEntry, setCoachEntry] = useState(null);
-  const [sidebarTarget, setSidebarTarget] = useState(null);
   // The follow-ups bell's slot in the header (FollowUpTray portals into it).
   const [followUpTarget, setFollowUpTarget] = useState(null);
   const openCoach = entry => { setCoachEntry(entry || null); setOverlayOpen(true); };
@@ -98,6 +100,15 @@ const HealthShell = ({ userId }) => {
       ...(coachEntry ? { selectedEntry: { id: coachEntry.uuid || coachEntry.id, date: coachEntry.date, name: coachEntry.name || coachEntry.item } } : {}) },
     persistSession: true, onComplete: refreshHealthResourcesWithDashboard });
   useHotkey('mod+k', () => openCoach(null));
+
+  const openLog = iso => {
+    const params = new URLSearchParams(location.search);
+    const currentDate = params.get('date') || localDateISO(new Date());
+    if (iso !== currentDate) forgetScroll('/health');
+    params.set('date', iso);
+    params.set('week', weekEnd(iso));
+    navigate({ pathname: '/health', search: params.toString() });
+  };
 
   const activeTab = tabForPath(location.pathname);
   const todayActive = activeTab === 'today';
@@ -108,15 +119,15 @@ const HealthShell = ({ userId }) => {
   // Settings and Auditor share a navigation area but scroll independently.
   const viewPath = location.pathname.replace(/\/+$/, '');
   const routeReady = readyPath === viewPath;
-  useViewScroll({ mainRef, viewKey: viewPath, owner: userId, ready: routeReady });
+  const forgetScroll = useViewScroll({ mainRef, viewKey: viewPath, owner: userId, ready: routeReady });
   const visitedToday = useRef(false);
   if (todayActive) visitedToday.current = true;
   return (
     <AppThemeProvider pack="health">
       <AgentConversationProvider conversation={conversation}>
         <DismissStackProvider>
-          <AppChrome title="Health" mainRef={mainRef} tabs={TABS.map(tab => ({ ...tab, href: tab.href + location.search }))} activeTab={activeTab}
-            sidebarRef={setSidebarTarget} sidebarActive={todayActive}
+          <AppChrome title={<span className="health-wordmark">Dayside <strong>Health</strong></span>} mainRef={mainRef}
+            tabs={TABS.map(tab => ({ ...tab, href: tab.href + location.search }))} activeTab={activeTab}
             headerActions={[
               <span key="follow-ups" ref={setFollowUpTarget} className="health-followups-slot" />,
               <ActionIcon key="settings" className="ds-touch-target" aria-label="Health settings"
@@ -127,19 +138,17 @@ const HealthShell = ({ userId }) => {
             {/* Keep the logging session (drafts, pending requests, retry bytes)
                 alive between tabs; hidden views do not poll or acquire media. */}
             {visitedToday.current ? <AppView active={todayActive} suspendOverlays={overlayOpen}>
-              <TodayView active={todayActive} sidebarTarget={sidebarTarget} followUpTarget={followUpTarget} onSetupGoals={() => navigate(`/health/progress${location.search}`)} onCoachTap={openCoach} />
+              <TodayView active={todayActive} followUpTarget={followUpTarget} onSetupGoals={() => navigate(`/health/progress${location.search}`)} onCoachTap={openCoach} />
             </AppView> : null}
             <Suspense fallback={<LoadingState label="Health" />}><Routes>
               <Route index element={null} />
-              <Route path="progress" element={<ProgressView />} />
+              <Route path="progress" element={<ProgressView onSelectDay={openLog} />} />
               <Route path="medical" element={<MedicalView />} />
               <Route path="settings" element={<HealthSettings />} />
               <Route path="auditor" element={<AuditorPage routeReady={routeReady} />} />
-              {/* CoachChat only supports variant 'light'|'overlay' (see AgentChatSurface) —
-                  'full' isn't a real variant. The default 'light' variant is already the
-                  full-height flex-column layout (`.coach-chat { height: 100% }`), which is
-                  exactly what a tab-body mount needs, so we use it here unchanged. */}
-              <Route path="coach" element={<CoachChat userId={userId} conversation={conversation} style={{ height: '100%' }} />} />
+              <Route path="coach" element={<div className="health-coach">
+                <CoachChat userId={userId} conversation={conversation} />
+              </div>} />
               {/* Unknown subpath — render Today rather than 404ing the tab shell. */}
               <Route path="*" element={<Navigate to="/health" replace />} />
             </Routes><RouteReady route={viewPath} onReady={setReadyPath} /></Suspense>

@@ -4,9 +4,8 @@ import { peekApiResource, prefetchApiResources } from "../../../../../frontend/s
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { healthDayPaths, healthDayTimeoutMs, shortlistPath } from "../healthResources.js";
 import { BUCKETS, localTodayISO } from "./mealBuckets.js";
-import { addDays, weekEnd } from "./WeekStrip.jsx";
+import { addCalendarDays as addDays } from "../../../../../frontend/src/lib/calendarDay.js";
 import { preloadFoodIcon } from "./FoodIcon.jsx";
-import { budgetRangePath } from "./useBudgetRange.js";
 
 const logger = createAppLogger('health').child('day-prefetch');
 
@@ -34,11 +33,6 @@ export function prefetchOrder(date, today, direction = -1, radius = PREFETCH_RAD
 const itemsOf = payload => (Array.isArray(payload) ? payload : payload?.data || payload?.items || []);
 const preloadIcons = payload => { for (const item of itemsOf(payload)) preloadFoodIcon(item?.icon); };
 
-// The sidebar's 30-day window ends on the viewed day (capped at today) and
-// the week strip shows one week; both move as the user flips.
-const monthRangePath = (day, today) => { const end = day < today ? day : today; return budgetRangePath(addDays(end, -29), end); };
-const weekRangePath = end => budgetRangePath(addDays(end, -6), end);
-
 /**
  * Keep a ±7-day buffer of Today's per-day resources warm around the viewed
  * day, plus every meal's add-row shortlist, so flipping days and opening an
@@ -63,13 +57,9 @@ export function useHealthDayPrefetch(date, { enabled = true, ready = true } = {}
       const order = prefetchOrder(date, today, direction.current);
       const nearest = order.slice(0, 2);
       const farther = order.slice(2);
-      const week = weekEnd(date);
       const paths = [
         ...nearest.flatMap(healthDayPaths),
         ...BUCKETS.map(bucket => shortlistPath(bucket.id)),
-        ...nearest.map(day => monthRangePath(day, today)),
-        weekRangePath(addDays(week, -7)),
-        ...(addDays(week, 7) <= weekEnd(today) ? [weekRangePath(addDays(week, 7))] : []),
         ...farther.flatMap(healthDayPaths),
       ];
       const queued = prefetchApiResources(paths, {

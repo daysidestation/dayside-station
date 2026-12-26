@@ -5,7 +5,7 @@ import { UnstyledButton } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, kindOfOperation, linkTo } from './accessLinks.js';
-import { ACCESS_WORD, AccessProblem, EntityLink } from './EntityPage.jsx';
+import { ACCESS_WORD, AccessProblem, EntityLink, soft } from './EntityPage.jsx';
 import { useBuiltInGives } from './builtInGives.js';
 import { buildOperationTree, buildPermissionTree, effectsIn, openableKeys, wordsOf } from './treeShapes.js';
 import { reasonText, useAccessRead } from './useAccessModel.js';
@@ -194,9 +194,9 @@ function trailTo(nodes, is, above = []) {
 }
 
 /** A leaf of a tree that stands beside a page: its name, the part the row above already says muted. */
-function PaneLeaf({ to, id, under = '', current = false, children = null }) {
+function PaneLeaf({ to, id, under = '', current = false, label, children = null }) {
   const prefix = under && id.startsWith(under + '.') ? under + '.' : '';
-  return <Link className="access-tree__leaf-name access__id" to={to} aria-current={current ? 'page' : undefined}>
+  return <Link className="access-tree__leaf-name access__id" to={to} aria-label={label} aria-current={current ? 'page' : undefined}>
     {children ?? <>{prefix && <span className="access-tree__prefix">{dotted(prefix)}</span>}{dotted(id.slice(prefix.length))}</>}
   </Link>;
 }
@@ -270,7 +270,7 @@ function OperationLeaf({ node }) {
   const flag = ACCESS_WORD[row.access];
   return <>
     <span className="access-tree__leaf-name">
-      <Link className="access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })}>{row.operation}</Link>
+      <Link className="access__id" to={linkTo({ kind: kindOfOperation(row), id: row.id })} aria-label={row.operation}>{soft(row.operation)}</Link>
       {flag && <em className={`access__flag access__flag--${row.access}`}>{flag}</em>}
       {row.unchecked && <em className="access__flag access__flag--unchecked">{WORD.notCovered.toLowerCase()}</em>}
     </span>
@@ -343,7 +343,7 @@ export function OperationTree({ channel = 'http', query = '', pane = null }) {
     isOpen: key => trail.has(key) || (waits && isService(key) ? picked.has(key) : openRows.isOpen(key)), held: key => trail.has(key),
     toggle: key => (waits && isService(key) ? setPicked(before => { const next = new Set(before); if (next.has(key)) next.delete(key); else next.add(key); return next; }) : openRows.toggle(key)),
     branchCells: node => <><TreeFigure value={node.stats.permissions} label={node.stats.permissions === 1 ? one : many} /><span className="access-tree__needs" /></>,
-    leafRow: node => (pane ? <PaneLeaf to={linkTo({ kind: kindOfOperation(node.leaf), id: node.leaf.id })} id={node.leaf.id} current={node.leaf.id === pane.leaf}>{node.leaf.operation}</PaneLeaf>
+    leafRow: node => (pane ? <PaneLeaf to={linkTo({ kind: kindOfOperation(node.leaf), id: node.leaf.id })} id={node.leaf.id} current={node.leaf.id === pane.leaf} label={node.leaf.operation}>{soft(node.leaf.operation)}</PaneLeaf>
       : <OperationLeaf node={node} />),
     ...(pane ? { current: pane.at, isCurrentLeaf: node => node.leaf.id === pane.leaf,
       // A group and a service have a page; a path prefix inside a service only opens.

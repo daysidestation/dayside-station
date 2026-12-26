@@ -24,6 +24,8 @@ The [dispatcher](../../../__backend/src/5_composition/access/deviceDispatch.mjs)
 | Read one | Enabled reader with `device.read` on the enabled publisher. |
 | Discover | Also require `device.read` on the fleet. Each target still needs its own grant. |
 
+**Before access rules are enforced** ([access mode](../iam/access-mode.md) `off` or `warn`) the lists still work, for paired screens only. The page's own station cookie proves which screen it is. A listed publisher may write to itself, and a listed reader may read any listed publisher, one at a time. Discovery, signed-in people and unpaired browsers are refused. See [pairAhead](../../../__backend/src/5_composition/access/pairAhead.mjs).
+
 **Current HTTP visibility** covers household schemas and their queue items. The dispatcher supplies no personal activity, person, measurement or control permissions. The [projection](../../../__backend/src/3_applications/devices/services/DeviceActivityProjection.mjs) supports narrower item policies and additional grants for other callers. Never infer omitted values from older reports, counts or related activities.
 
 ## Publish

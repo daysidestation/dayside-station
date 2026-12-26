@@ -44,6 +44,7 @@ describe('useHealthDayPrefetch', () => {
       'api/v1/health/nutrition/observations?date=2026-09-19',
     ]);
     expect(paths[3]).toBe('api/v1/health/day?date=2026-09-21');
+    expect(paths.some(path => path.includes('budget/range'))).toBe(false);
     expect(paths.slice(0, 4).map(timeoutMsForPath)).toEqual([25_000, undefined, undefined, 25_000]);
     expect(paths.findIndex(p => p.includes('catalog/suggest'))).toBe(6);
     expect(paths).toContain('api/v1/health/day?date=2026-09-13');

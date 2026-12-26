@@ -138,6 +138,8 @@ it('answers which APIs are open to anyone: a choice beside the tree lists them u
   const listed = [...document.querySelectorAll('.access-shown tbody tr:not(.access-shown__group) th a')];
   expect(listed.map(link => link.textContent)).toContain('GET /api/v1/ping');
   expect(listed.find(link => link.textContent === 'GET /api/v1/ping').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'status.ping' }));
+  // A long path may break after a slash; the first slash stays with the part it opens.
+  expect(listed.find(link => link.textContent === 'GET /api/v1/ping').innerHTML).toBe('GET /api/<wbr>v1/<wbr>ping');
 });
 
 it('lists every permission of a short pattern on its page, with who can use each', () => {
