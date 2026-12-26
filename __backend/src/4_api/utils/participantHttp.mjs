@@ -24,7 +24,7 @@ export function screenOrUserViewerFor(req, householdId) {
   if (typeof householdId !== 'string' || !householdId) throw httpError('feature_unavailable', 'Household scope unavailable');
   if (req.householdId && req.householdId !== householdId) throw httpError('authorization_denied', 'Household scope mismatch');
   const roles = (req.roles || []).map(String);
-  return {role: rolesAllow(roles, 'games.host') ? 'host' : 'participant', participant_id: `screen:${req.screen.id}`, householdId};
+  return {role: rolesAllow(roles, 'participants.host-screen') ? 'host' : 'participant', participant_id: `screen:${req.screen.id}`, householdId};
 }
 export function bodyFields(body, allowed) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw httpError('invalid_request', 'Object required', [{field:'body',message:'Object required'}]);

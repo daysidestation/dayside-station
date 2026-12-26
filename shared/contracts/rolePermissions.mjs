@@ -14,6 +14,8 @@ const row = (...roles) => Object.freeze(roles);
 export const ROLE_PERMISSIONS = Object.freeze({
   'arcade.play-unlimited': row('owner', 'sysadmin', 'parent', 'gaming-host'),
   'content-filter.review': row('owner', 'admin', 'sysadmin', 'parent', 'guardian'),
+  // A declared screen inherits network roles and has no signed-in household administrator.
+  'participants.host-screen': row('sysadmin', 'parent', 'gaming-host'),
   'participants.manage': row('owner', 'admin', 'sysadmin', 'parent', 'gaming-host'),
   'games.host': row('sysadmin', 'parent', 'gaming-host', 'admin', 'owner'),
   'lessons.publish': row('owner', 'admin', 'sysadmin', 'parent', 'lesson-publisher'),

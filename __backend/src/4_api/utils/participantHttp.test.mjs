@@ -15,7 +15,15 @@ describe('screens never sign in; only declared screens and signed-in people are 
     const user = { sub: 'person', hid: 'home', roles: [role] };
     expect(viewerFor({ user }, 'home', true).role).toBe('host');
     expect(() => viewerFor({ user }, 'other', true)).toThrow('Household scope mismatch');
-    expect(screenOrUserViewerFor({ screen: { id: 'display' }, roles: [role] }, 'home').role).toBe('participant');
+    expect(screenOrUserViewerFor({ user, screen: { id: 'display' } }, 'home'))
+      .toEqual({ role: 'host', participant_id: 'person', householdId: 'home' });
+  });
+  it.each(['owner', 'admin'])('does not give a screen host privileges from a network %s role', role => {
+    expect(screenOrUserViewerFor({ screen: { id: 'display' }, roles: [role] }, 'home'))
+      .toEqual({ role: 'participant', participant_id: 'screen:display', householdId: 'home' });
+  });
+  it.each(['parent', 'gaming-host'])('keeps a screen host with the %s role', role => {
+    expect(screenOrUserViewerFor({ screen: { id: 'display' }, roles: [role] }, 'home').role).toBe('host');
   });
   it('keeps a signed-in person as themselves', () => {
     expect(screenOrUserViewerFor({ user: { sub: 'kckern' }, roles: ['sysadmin'] }, 'default').participant_id).toBe('kckern');
