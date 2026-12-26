@@ -1354,17 +1354,33 @@ a look reach outside this device):
    household verbs, and Move to…'s **This device**. A row or tile ⋯ shows four
    of them first, the rest behind its More (see [Long lists](#long-lists)); the
    info view's More ⋯ is its own surface and is not split again.
-   Each entry carries a mark beside its words (`household/ItemMenu.jsx`), on
-   two shared edges. Beside a pointer the ⋯ opens a dropdown at the control,
-   headed by the item's name; when More opens the rest the dropdown is placed
-   again, so it never runs past the window.
+   Each of the four first entries carries a mark beside its words
+   (`household/ItemMenu.jsx`), on two shared edges. Beside a pointer the ⋯
+   opens a dropdown at the control, headed by the item's name; its first entry
+   (what the row's ▶ does) is the one strong line and the other three step
+   back to grey. When More opens the rest the dropdown is placed again, so it
+   never runs past the window.
    On a phone (600px and under) it opens the shared bottom `Sheet`, titled
    with the item's name, over a page set well back: the first entry (Play Now,
-   or Continue) is the sheet's one filled button across its width, the others
-   are plain rows 44px tall, and **More (k)** opens the rest in the sheet,
-   below a hairline. A pick closes the sheet and returns focus to the ⋯. The
-   entries, their order, their test ids and what each does are the same in
-   both forms.
+   or Continue) is the sheet's one filled button across its width, the other
+   three are plain rows 44px tall, and **More (k)** opens the rest in the
+   sheet, below a hairline. A pick closes the sheet and returns focus to the ⋯.
+   **Behind More the entries stand in groups, not in one more run of equal
+   rows** (`ItemMenu.groupMoreEntries`): **Play** (Play here, Shuffle, Open
+   <screen>), **Queue** (Play First, Add on…), **This item** (Quality…, Open
+   detail, Keep on Phone) and **Household** (favourites, watched marks, Remove
+   from household list), each under its small label, a group with nothing in
+   it left out. In the phone's sheet each entry of a group is a row like
+   those above it, its mark and its words, one to a line and 44px tall (plain
+   words two to a line read as careless there: 0.24 to 0.26 against a limit
+   of 0.15). In the dropdown the entries of a group are plain words with no
+   mark, two to a line, words longer than twenty letters taking the whole
+   line (rows with marks read there as a grid of cards). The editions a tile stands for are a group
+   of their own after This item ("3 editions": Open edition 1, …). The
+   table's dividers are not drawn there: the labels part the groups. The
+   entries, their test ids (`<id>-verb-<kind>`, `<id>-edition-<n>`; the groups
+   are `<id>-group-<key>`) and what each does are the same in both forms, and
+   the same as before the groups.
 
 **The info view's actions (owner ruling 2026-11-26).** Under the art, facts
 and description, and under the **On <screen> · Playing** status line with
