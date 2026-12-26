@@ -228,7 +228,9 @@ export class KomgaFeedAdapter extends IFeedSourceAdapter {
 
     sections.push({
       type: 'media',
-      data: { images },
+      // `reading` is what the document reader opens: the whole issue, at this
+      // article, with the article's pages marked.
+      data: { images, reading: { contentId: `komga:${bookId}`, page: vendorStartPage, range: [vendorStartPage, vendorEndPage] } },
     });
 
     return { sections };

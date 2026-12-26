@@ -5,6 +5,15 @@ import DetailView from "./DetailView.jsx";
 vi.mock("../../Annotations/AnnotationPanel.jsx", () => ({ default: () => <div>Annotations</div> }));
 vi.mock("../../offline/OfflineEditionButton.jsx", () => ({ default: () => <button>Download</button> }));
 vi.mock("./sections/index.jsx", () => ({ renderSection: () => null }));
+vi.mock("./DocumentOverlay.jsx", () => ({
+  default: ({ reading, title, onClose }) => <div role="dialog" aria-label={title}>
+    <output>{JSON.stringify(reading)}</output><button onClick={onClose}>Close reader</button>
+  </div>,
+}));
+vi.mock("../feedLog.js", async (original) => {
+  const actual = await original();
+  return { ...actual, feedLog: { ...actual.feedLog, interaction: vi.fn() } };
+});
 
 const article = {
   id: 'story',
@@ -24,6 +33,46 @@ function dispatchTouch(target, type, touches, changedTouches) {
   Object.defineProperty(event, 'changedTouches', { value: changedTouches });
   act(() => target.dispatchEvent(event));
 }
+
+describe('DetailView: reading a page-based document', () => {
+  const magazine = {
+    id: 'komga:book-abc:119', title: 'Kaziranga', source: 'komga', state: {},
+    link: 'https://komga.example/book/book-abc/read?page=119', meta: { bookId: 'book-abc', page: 119 },
+  };
+  const reading = { contentId: 'komga:book-abc', page: 119, range: [119, 124] };
+  const pages = [{ type: 'media', data: { images: [], reading } }];
+
+  test('offers Read first and keeps Open in browser', () => {
+    render(<DetailView item={magazine} sections={pages} loading={false} onBack={vi.fn()} />);
+    const actions = screen.getByRole('button', { name: 'Read' }).parentElement;
+    expect(actions.firstElementChild).toBe(screen.getByRole('button', { name: 'Read' }));
+    expect(screen.getByRole('link', { name: 'Open in browser' })).toHaveAttribute('href', magazine.link);
+  });
+
+  test('Read opens the document at the article, and closing returns to the article', async () => {
+    const { feedLog } = await import('../feedLog.js');
+    render(<DetailView item={magazine} sections={pages} loading={false} onBack={vi.fn()} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Read' }));
+    expect(screen.getByRole('dialog', { name: 'Kaziranga' }).querySelector('output').textContent).toBe(JSON.stringify(reading));
+    expect(feedLog.interaction).toHaveBeenCalledWith('read', { id: magazine.id, source: 'komga', page: 119 });
+    fireEvent.click(screen.getByRole('button', { name: 'Close reader' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test('an item with nothing to read in the reader gets no Read button', () => {
+    render(<DetailView item={article} sections={[{ type: 'media', data: { images: [] } }]} loading={false} onBack={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Read' })).toBeNull();
+  });
+
+  test('ignores a reading target that is not a content id with a page', () => {
+    for (const bad of [{ contentId: 'https://x.example', page: 1 }, { contentId: 'komga:book', page: 0 }, { contentId: 'komga:book' }, 'komga:book']) {
+      const { unmount } = render(<DetailView item={magazine} sections={[{ type: 'media', data: { reading: bad } }]} loading={false} onBack={vi.fn()} />);
+      expect(screen.queryByRole('button', { name: 'Read' }), JSON.stringify(bad)).toBeNull();
+      unmount();
+    }
+  });
+});
 
 describe('DetailView recovery and navigation', () => {
   beforeAll(() => {

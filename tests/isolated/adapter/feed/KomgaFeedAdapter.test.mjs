@@ -323,6 +323,12 @@ describe('KomgaFeedAdapter', () => {
       expect(sections[0].data.images.map((i) => i.url)).toEqual(urls(125, 128));
     });
 
+    test('says what to open in the reader: the book, the page and the article range', async () => {
+      mockDataService.content.read.mockReturnValue(toc);
+      const { sections } = await make().getDetail('book-abc:119', { pageCount: 128 });
+      expect(sections[0].data.reading).toEqual({ contentId: 'komga:book-abc', page: 119, range: [119, 124] });
+    });
+
     test('a middle article ends before the next one', async () => {
       mockDataService.content.read.mockReturnValue(toc);
       const { sections } = await make().getDetail('book-abc:119', { pageCount: 128 });
