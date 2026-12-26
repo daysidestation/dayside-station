@@ -1,24 +1,32 @@
 import { ChapterContext } from '../../../../../__capabilities/playback/browser/chapters.mjs';
-// frontend/src/modules/Media/browse/HomeView.jsx
+// browse/HomeView.jsx
 // The start page, laid out by job (__docs/reference/media/media-app.md, "Jobs
 // to be done" and "The start page and the household's memory"), most urgent
-// first: Playing now (dense rows, only when something is on), Carry on (the
-// first card larger; absent when empty), Occasions (OccasionTiles.jsx: the
-// household's occasions for now, the likeliest first and larger; absent when
-// there are none or the read fails), Something for now (today's picks, Surprise me), Find (library areas, then the
-// favourites), and the link to History. With nothing in the first sections
-// the page leads with Find.
+// first: Playing now (dense rows, only when something is on), Carry on (its
+// first item large with the page's one filled button, the rest as rows; absent
+// when empty), Occasions (OccasionTiles.jsx: the household's occasions for
+// now as a list, the likeliest first; absent when there are none or the read
+// fails), Something for now (today's picks as rows, Surprise me), Find (the
+// library's areas as words by kind, then the favourites), and the link to
+// History. With nothing in the first sections the page leads with Find.
 //
-// No sideways scrolling: each section is ONE line of whole tiles
-// (TileLine.jsx), then "See all (k)", which opens the section as a grid (this
+// On a wide screen the jobs sit side by side (Carry on, Something for now,
+// then Occasions over Find), so the whole page is in sight without scrolling;
+// on a phone they follow each other in job order (Home.scss).
+//
+// No sideways scrolling: a section is a short list (TileLine.jsx) of at most
+// SECTION_LIMIT items, then "See all (k)", which opens the section whole (this
 // view with `section`, the `home-section` nav view).
 //
 // Every item has the whole verb set (⋯) and follows the one tap rule: a
-// picture (or title) opens the item — a collection's list, an item's detail
-// page — and the small ▶ disc on the art plays it where the disc says.
+// picture (or title) opens the item (a collection's list, an item's detail
+// page) and ▶ plays it where its name says.
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Button, Group, Stack } from '@mantine/core';
-import { IconHistory } from '@tabler/icons-react';
+import { IconHeart, IconHeartPlus, IconHistory } from '@tabler/icons-react';
+import { Button } from '@/lib/ui/Button.jsx';
+import { Callout } from '@/lib/ui/Callout.jsx';
+import { StateMessage } from '@/lib/ui/states.jsx';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
@@ -35,7 +43,7 @@ import { PlayingNow } from "./PlayingNow.jsx";
 import { FindSection } from "./FindSection.jsx";
 import { findAreas } from "./findAreas.js";
 import { HOUSEHOLD_PATHS, suggestionsPath } from "../household/householdApi.js";
-import { toItem, formatLeft, spotLine, differingSpots, whereLine } from "../household/householdModel.js";
+import { toItem, formatLeft, spotLine, differingSpots, whereLine, playedAtLabel } from "../household/householdModel.js";
 import { useFavourites, householdResourceLogger } from "../household/useHousehold.js";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { useStartingOn } from "../cast/useStartingOn.js";
@@ -47,18 +55,23 @@ function tileTestId(rowId, id) {
   return `home-tile-${rowId}-${id}`;
 }
 
-// A placeholder line in the shape of Carry on's first card, so nothing jumps
-// when the real section arrives.
+// A placeholder in the shape of Carry on (its lead, then rows), so nothing
+// jumps when the real section arrives.
 function LineSkeleton() {
   return (
-    <div className="home-row" data-testid="home-loading">
-      <Skeleton height={22} width="30%" radius="sm" />
+    <div className="home-row home-row--loading" data-testid="home-loading">
+      <Skeleton height={26} width={140} radius="sm" />
       <div className="home-line">
-        {[0, 1, 2].map(i => <Skeleton key={i} height={204} width={136} radius="md" />)}
+        <Skeleton className="home-skeleton-lead" radius="md" />
+        {[0, 1, 2].map(i => <Skeleton key={i} height={64} radius="md" />)}
       </div>
     </div>
   );
 }
+
+// The most items a section shows on the start page: its lead and four rows
+// (Favourites, which has no lead, three rows). The rest is under See all.
+export const SECTION_LIMIT = Object.freeze({ 'carry-on': 5, picks: 5, favourites: 3 });
 
 // The page, by job (media-app.md "The start page, section by section"):
 // what is on, what to carry on, the occasions we are about to start (job 3),
@@ -103,6 +116,27 @@ export function tileMeta(rowId, item, entry, nameFor, { editionCount = 1 } = {})
   return null;
 }
 
+/**
+ * What an episode or a track belongs to ("Mega Man · Season 1"), shown small
+ * over its title: a part's own name rarely says what it is a part of.
+ */
+export function tileContext(item) {
+  const line = [item?.grandparentTitle, item?.parentTitle]
+    .filter((part) => typeof part === 'string' && part.trim())
+    .filter((part, i, all) => all.indexOf(part) === i)
+    .join(' · ');
+  return line || null;
+}
+
+/** When the household last had it on ("Today 5:31 PM"); a next episode says when the one before ended. */
+export function tileWhen(entry) {
+  if (!entry) return null;
+  const played = playedAtLabel(entry.lastPlayed);
+  if (played) return played;
+  const before = entry.reason === 'next-episode' ? playedAtLabel(entry.afterPlayedAt) : null;
+  return before ? `Last one ${before}` : null;
+}
+
 const PICKS_PATH = 'api/v1/media/picks';
 const CONFIG_PATH = 'api/v1/media/config';
 
@@ -132,7 +166,7 @@ export function HomeView({ section = null }) {
   // The tile's ▶ names its screen, the same words the detail page's Play uses.
   const playLabelFor = (item, title) => labelsFor(item, { verb: `Play ${title}` }).sentence;
   const { startingOnFor } = useStartingOn();
-  const { push } = useNav();
+  const { push, pop, goToArea } = useNav();
 
   const carryById = useMemo(() => new Map((carryOn.data?.items ?? []).map(entry => [entry.contentId, entry])), [carryOn.data]);
   const nowOn = useMemo(() => (carryOn.data?.nowOn ?? []).filter(entry => entry?.deviceId && entry.deviceId !== deviceId), [carryOn.data, deviceId]);
@@ -170,7 +204,8 @@ export function HomeView({ section = null }) {
     if (picks.error) mediaLog.homePicksFailed({ status: picks.error.status ?? null, error: picks.error.message });
   }, [picks.error]);
 
-  const tileFor = (rowId, raw, group = null, position = null, { large = false } = {}) => {
+  const playWordsFor = (item) => labelsFor(item, { verb: 'Play' }).sentence;
+  const tileFor = (rowId, raw, group = null, position = null, { large = false, quick = null } = {}) => {
     const item = toItem(raw);
     if (!item) return null;
     // Where the tap was, for the play's context (media tech doc, "The item channel").
@@ -189,6 +224,11 @@ export function HomeView({ section = null }) {
         title={title}
         kind={null}
         size={large ? 'large' : 'normal'}
+        layout={large ? 'lead' : 'row'}
+        context={tileContext(raw) ?? tileContext(entry)}
+        when={section ? tileWhen(entry) : null}
+        playWords={playWordsFor(item)}
+        quick={quick ? quick(item) : null}
         testId={testId}
         chapter={rowId === 'carry-on' && <ChapterContext item={entry ?? raw} seconds={entry?.playhead ?? raw.playhead} />}
         meta={startingOnFor(item.id) ?? tileMeta(rowId, raw, entry, nameFor, { editionCount: group?.editions.length ?? 1 })}
@@ -225,20 +265,58 @@ export function HomeView({ section = null }) {
 
   // ── One section opened whole (See all) ────────────────────────────────────
   if (section && EXPANDABLE.has(section)) {
+    const back = () => (typeof pop === 'function' ? pop() : goToArea('home'));
     let body;
-    if (section === 'picks') {
-      body = <PicksLine items={pickItems} expanded onSurprise={surprise} tileFor={(item, position) => tileFor('picks', item, null, position)} />;
+    if (section === 'picks' && pickItems.length) {
+      body = <PicksLine items={pickItems} expanded onSurprise={surprise} onBack={back}
+        tileFor={(item, position) => tileFor('picks', item, null, position, { large: position === 0 })} />;
+    } else if (section === 'favourites' && !favouriteItems.length) {
+      // Nothing saved yet: say how a favourite is made, and offer what the
+      // household has been playing, each one step from being a favourite.
+      const seen = new Set();
+      const offered = [...carryItems.map(raw => ['carry-on', raw]), ...pickItems.map(raw => ['picks', raw])]
+        .filter(([, raw]) => { const id = raw?.contentId ?? raw?.id; if (!id || seen.has(id)) return false; seen.add(id); return true; })
+        .slice(0, 8);
+      const add = (item) => ({
+        words: 'Add', label: `Add ${item.title ?? 'this'} to favourites`, icon: IconHeartPlus,
+        onClick: () => run('favourite', item, { entryPoint: { point: 'home', section: 'favourites-empty' } }),
+      });
+      body = (
+        <TileGrid id="favourites" title="Favourites" tiles={[]} onBack={back} empty={(
+          <div className="home-empty" data-testid="home-favourites-empty">
+            <Callout icon={IconHeart} className="home-empty-note"
+              action={<Button density="compact" variant="secondary" data-testid="home-favourites-browse" onClick={() => goToArea('browse')}>Browse the library</Button>}>
+              <strong>No favourites yet.</strong> Open ⋯ on anything and choose Add to favourites. A favourite is kept here for the whole household.
+            </Callout>
+            {offered.length > 0 && (
+              <section className="home-empty-offer" aria-labelledby="home-empty-offer-title">
+                <h2 className="home-row-title home-row-title--sub" id="home-empty-offer-title">Add from what you have been playing and today’s picks</h2>
+                <div className="home-grid-rows">
+                  {offered.map(([rowId, raw], position) => tileFor(rowId, raw, null, position, { quick: add }))}
+                </div>
+              </section>
+            )}
+          </div>
+        )} />
+      );
     } else {
-      const items = section === 'carry-on' ? carryItems : favouriteItems;
-      body = items.length
-        ? <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tilesFor(section, items)} />
-        : null;
+      const items = section === 'carry-on' ? carryItems : section === 'picks' ? pickItems : favouriteItems;
+      body = (
+        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tilesFor(section, items, { firstLarge: true })} onBack={back}
+          empty={(
+            <StateMessage state="empty" className="home-empty-state" data-testid="home-section-empty"
+              title={section === 'carry-on' ? 'Nothing to carry on' : 'No picks today'}
+              detail={section === 'carry-on' ? 'Something stopped partway will be kept here.' : 'Today’s picks come from what the library holds.'}>
+              <Button density="compact" variant="secondary" onClick={() => goToArea('browse')}>Browse the library</Button>
+            </StateMessage>
+          )} />
+      );
     }
     return (
-      <Stack data-testid="home-section-view" className="home-view home-view--section" gap="lg">
+      <div data-testid="home-section-view" className="home-view home-view--section">
         {suggestions.loading && !suggestions.data ? <LineSkeleton /> : body}
         {overlays}
-      </Stack>
+      </div>
     );
   }
 
@@ -251,7 +329,8 @@ export function HomeView({ section = null }) {
     carryOnSection = (
       <>
         {suggestions.error ? <LoadErrorLine kind="suggestions" testId="home-suggestions-error" onRetry={retrySuggestions} /> : null}
-        <TileLine id="carry-on" title="Carry on" tiles={tilesFor('carry-on', carryItems, { firstLarge: true })} onSeeAll={seeAll('carry-on')} />
+        <TileLine id="carry-on" title="Carry on" limit={SECTION_LIMIT['carry-on']}
+          tiles={tilesFor('carry-on', carryItems, { firstLarge: true })} onSeeAll={seeAll('carry-on')} />
       </>
     );
   }
@@ -265,11 +344,11 @@ export function HomeView({ section = null }) {
 
   // A failed read says so in one line with Try again, in the section's place.
   const picksSection = (
-    <div className="home-section-slot" data-testid="home-picks-region" {...picksRegion}>
+    <div className="home-section-slot home-area--picks" data-testid="home-picks-region" {...picksRegion}>
       {picks.error && !picks.data
         ? <LoadErrorLine kind="picks" testId="home-picks-error" onRetry={retryPicks} />
         : (
-          <PicksLine items={pickItems} onSurprise={surprise} onSeeAll={seeAll('picks')}
+          <PicksLine items={pickItems} limit={SECTION_LIMIT.picks} onSurprise={surprise} onSeeAll={seeAll('picks')}
             tileFor={(item, position) => tileFor('picks', item, null, position)} />
         )}
     </div>
@@ -278,32 +357,33 @@ export function HomeView({ section = null }) {
   const findSection = (
     <FindSection areas={areas}>
       {favouriteItems.length > 0 && (
-        <TileLine id="favourites" title="Favourites" level={3} tiles={tilesFor('favourites', favouriteItems)} onSeeAll={seeAll('favourites')} />
+        <TileLine id="favourites" title="Favourites" level={3} limit={SECTION_LIMIT.favourites} tiles={tilesFor('favourites', favouriteItems)} onSeeAll={seeAll('favourites')} />
       )}
     </FindSection>
   );
 
   // History (job 6) is its own page; the start page carries the way there.
   const historyLink = (
-    <Group justify="flex-start">
-      <Button variant="subtle" color="gray" leftSection={<IconHistory size={16} aria-hidden />}
-        data-testid="home-history" onClick={() => { mediaLog.homeHistoryOpened({}); push('history', {}); }}>
-        History
-      </Button>
-    </Group>
+    <PlainButton className="home-find-line home-history" data-testid="home-history"
+      onClick={() => { mediaLog.homeHistoryOpened({}); push('history', {}); }}>
+      <span className="home-find-kind" aria-hidden><IconHistory size={20} stroke={1.6} /></span>
+      <span className="home-find-area home-find-area--all">History</span>
+    </PlainButton>
   );
 
+  // How many of the two picture lists the page holds: it decides the columns.
+  const lists = (carryOnSection ? 1 : 0) + (picks.error && !picks.data ? 1 : pickItems.length ? 1 : 0);
   return (
-    <Stack data-testid="home-view" className="home-view" gap="lg">
+    <div data-testid="home-view" className="home-view home-view--start" data-lists={lists}>
       <PlayingNow entries={nowOn} nameFor={nameFor} run={run} favourites={favourites} localId={deviceId} />
       {/* Always mounted: a Retry that finds Carry on empty keeps focus here. */}
-      <div className="home-section-slot" data-testid="home-carry-on-region" {...suggestionsRegion}>{carryOnSection}</div>
+      <div className="home-section-slot home-area--carry" data-testid="home-carry-on-region" {...suggestionsRegion}>{carryOnSection}</div>
       {occasionsSection}
       {picksSection}
       {findSection}
       {historyLink}
       {overlays}
-    </Stack>
+    </div>
   );
 }
 

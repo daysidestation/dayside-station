@@ -1,14 +1,18 @@
-// frontend/src/modules/Media/browse/HomeTile.jsx
-// One item on the start page and in every card grid: the art first (shaped by
-// the item's kind — stills 16:9, posters 2:3, music 1:1), a title that wraps to
-// two lines, ONE muted meta line with the most useful fact, a thin progress
-// bar on the art's bottom edge for unfinished items, and the ⋯ menu with every
-// verb (in the title row, never over the art). The art and the title OPEN the
-// item (a look); the small ▶ disc on the art's corner is the one deliberate
-// play, and its accessible name says where it plays ("Play Sonic on Office
-// Screen"). No Play bar, no slab: a disc on the thumbnail. A right-click or a
-// long press on the disc opens the destination list for that one play
-// (search/PlayChoice.jsx).
+// browse/HomeTile.jsx
+// One item on the start page and in a section opened whole. Two layouts of
+// the same parts (`layout`):
+//   - `lead`: the section's likeliest item. A large picture, what it belongs
+//     to (`context`, small, over the title), the title, ONE muted meta line, then the page's one filled button, which says where it
+//     plays ("Play here", "Play on Office Screen"), and ⋯.
+//   - `row`: every other item. A small picture at the start (shaped by the
+//     item's kind: stills 16:9, posters 2:3, music 1:1), the title and meta
+//     beside it, then a plain ▶ and ⋯ at the row's end. `quick` puts one
+//     named action in ▶'s place (the empty Favourites page's Add).
+// The art and the title OPEN the item (a look); ▶ is the one deliberate play,
+// and its accessible name says where it plays ("Play Sonic on Office Screen").
+// A right-click or a long press on ▶ opens the destination list for that one
+// play (search/PlayChoice.jsx). An item with no picture shows the sign for its
+// kind, never a letter.
 import React, { useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { Loader } from '@mantine/core';
@@ -17,6 +21,7 @@ import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconCast, IconCheck } from
 import { useUnwatchedCount } from "./unwatchedCounts.js";
 import { ItemMenu } from "../household/ItemMenu.jsx";
 import { tileKind } from "./tilePresentation.js";
+import { sourceIconComponent } from "./sourceIcons.jsx";
 import { usePlayingOn } from "../fleet/usePlayingOn.js";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { PlayChoice, DISC_HOLD_MS } from "../search/PlayChoice.jsx";
@@ -28,11 +33,22 @@ const PORTRAIT_RATIO = 1.3;
 // How long the disc is held before it asks where to play instead of playing.
 export { DISC_HOLD_MS };
 
+// A meta line's facts ("19 min left · Living Room TV") break only between
+// facts, never inside one.
+function facts(line) {
+  if (typeof line !== 'string' || !line.includes(' · ')) return line;
+  const parts = line.split(' · ');
+  return parts.map((part, i) => (
+    <span key={i} className="home-tile-fact">{part}{i < parts.length - 1 ? ' · ' : ''}</span>
+  ));
+}
+
 export function HomeTile({
   item, title: titleOverride = null, meta = null, chapter = null, size = 'normal', onPicture, pictureLabel,
   onVerb, favourite, watched = null, removable = false, testId, progress = null,
   editions = null, onEdition = null, continueLabel = null, kind: kindOverride = null,
-  onPlay = null, playLabel = null, playElsewhere = false, onPlayOn = null, playAsks = false,
+  onPlay = null, playLabel = null, playWords = 'Play', playElsewhere = false, onPlayOn = null, playAsks = false,
+  layout = 'row', quick = null, context = null, when = null,
 }) {
   const title = titleOverride ?? item?.title ?? 'Untitled';
   const pictureName = pictureLabel ?? title;
@@ -77,8 +93,39 @@ export function HomeTile({
     event.stopPropagation();
     if (on) toggle(on, item.id); else onPlay();
   };
+  const lead = layout === 'lead';
+  const KindIcon = sourceIconComponent(item);
+  const glyph = lead ? 18 : 16;
+  const play = onPlay && (
+    <PlayChoice
+      item={item}
+      enabled={canChoose}
+      asks={playAsks}
+      via="tile"
+      onPlayOn={(ids) => onPlayOn(ids)}
+      onChooseSeveral={typeof onVerb === 'function' ? () => onVerb('playOn') : null}
+    >
+      <PlainButton
+        className={`home-tile-play${on ? ' home-tile-play--on' : ''}`}
+        data-testid={`${testId}-play`}
+        data-busy={starting || undefined}
+        aria-busy={starting || undefined}
+        disabled={starting}
+        aria-label={discLabel}
+        title={discLabel}
+        onClick={onDiscClick}
+      >
+        {starting
+          ? <Loader size={18} color={lead ? 'dark.9' : 'gray'} aria-hidden />
+          : on
+            ? (on.paused ? <IconPlayerPlayFilled size={glyph} aria-hidden /> : <IconPlayerPauseFilled size={glyph} aria-hidden />)
+            : playElsewhere ? <IconCast size={glyph + 2} aria-hidden /> : <IconPlayerPlayFilled size={glyph} aria-hidden />}
+        {lead && <span className="home-tile-play-words">{on ? (on.paused ? 'Resume' : 'Pause') : playWords}</span>}
+      </PlainButton>
+    </PlayChoice>
+  );
   return (
-    <div className={`home-tile home-tile--${size} home-tile--${kind}`} data-testid={testId} data-kind={kind}>
+    <div className={`home-tile home-tile--${size} home-tile--${kind} home-tile--as-${layout}`} data-testid={testId} data-kind={kind} data-layout={layout}>
       <div className="home-tile-art">
         <PlainButton
           className="home-tile-picture"
@@ -102,7 +149,7 @@ export function HomeTile({
                 }}
               />
             )
-            : <span className="home-tile-placeholder" aria-hidden>{title.slice(0, 1).toUpperCase()}</span>}
+            : <span className="home-tile-placeholder" aria-hidden><KindIcon size={lead ? 48 : 24} stroke={1.5} /></span>}
           {Number.isFinite(progress) && progress > 0 && (
             <span className="home-tile-progress" aria-hidden>
               <span className="home-tile-progress-fill" style={{ width: `${Math.min(100, Math.max(2, progress))}%` }} />
@@ -114,44 +161,25 @@ export function HomeTile({
             </span>
           )}
         </PlainButton>
-        {onPlay && (
-          <PlayChoice
-            item={item}
-            enabled={canChoose}
-            asks={playAsks}
-            via="tile"
-            onPlayOn={(ids) => onPlayOn(ids)}
-            onChooseSeveral={typeof onVerb === 'function' ? () => onVerb('playOn') : null}
-          >
-            <PlainButton
-              className={`home-tile-play${on ? ' home-tile-play--on' : ''}`}
-              data-testid={`${testId}-play`}
-              data-busy={starting || undefined}
-              aria-busy={starting || undefined}
-              disabled={starting}
-              aria-label={discLabel}
-              title={discLabel}
-              onClick={onDiscClick}
-            >
-              {starting
-                ? <Loader size={18} color="dark.9" aria-hidden />
-                : on
-                  ? (on.paused ? <IconPlayerPlayFilled size={16} aria-hidden /> : <IconPlayerPauseFilled size={16} aria-hidden />)
-                  : playElsewhere ? <IconCast size={18} aria-hidden /> : <IconPlayerPlayFilled size={16} aria-hidden />}
-            </PlainButton>
-          </PlayChoice>
-        )}
       </div>
       <div className="home-tile-head">
         <div className="home-tile-body">
           {/* The title is a second way to the same action; the picture button is
               the keyboard/AT path, so this one stays out of the tab order. */}
+          {context && <span className="home-tile-context" data-testid={`${testId}-context`}>{context}</span>}
           <span className="home-tile-title" title={title} onClick={onPicture} role="presentation">{title}</span>
           {onLine && <span className="home-tile-line home-tile-line--on" data-testid={`${testId}-on`}>{onLine}</span>}
           {metaLines.map((line, i) => (
-            <span key={i} className="home-tile-line" data-testid={`${testId}-line-${i}`}>{line}{i === 0 && chapter}</span>
+            <span key={i} className="home-tile-line" data-testid={`${testId}-line-${i}`}>{facts(line)}{i === 0 && chapter}</span>
           ))}
+          {when && <span className="home-tile-when" data-testid={`${testId}-when`}>{when}</span>}
         </div>
+        {quick ? (
+          <PlainButton className="home-tile-quick" data-testid={`${testId}-quick`} aria-label={quick.label} onClick={quick.onClick}>
+            {quick.icon ? <quick.icon size={18} stroke={1.6} aria-hidden /> : null}
+            {quick.words}
+          </PlainButton>
+        ) : play}
         <div className="home-tile-more">
           <ItemMenu
             item={item}

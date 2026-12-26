@@ -891,16 +891,33 @@ an empty state with **Check again**; the first read shows placeholder rows.
 The start page (Home) is laid out by job, most urgent first. What each section
 is for, and the standard it is held to, is in
 [Jobs to be done](#jobs-to-be-done); this section describes the page as built
-(2026-12-01, `browse/HomeView.jsx`). Nothing on it scrolls sideways: a section
-is **one line of whole tiles**, as many as fit the width
-(`browse/TileLine.jsx` measures the line and its tiles and hides the rest;
-never a partial tile), then **See all (k)** at the heading's right, k being the
-tiles left out, which opens that section as a wrapping grid (the
-`home-section` view). A section with nothing to say is absent. From the top:
+(2026-12-01, `browse/HomeView.jsx`; laid out as lists 2026-12-25). Nothing on
+it scrolls sideways: a picture section is a **short list**, its first item
+large (the lead) and the rest as rows with the picture at the start and the
+words beside it (`browse/HomeTile.jsx`, layouts `lead` and `row`). A section
+shows at most five items (Favourites three; `SECTION_LIMIT`), then **See all
+(k)** at the heading's right, k being the items left out, which opens that
+section whole on a page of its own (the `home-section` view). Nothing is ever
+cut at an edge. A section with nothing to say is absent.
+
+On a wide screen (1280 px and up) the jobs sit side by side, so the whole page
+is in sight without scrolling: Carry on, Something for now, then a side column
+with Occasions over Find over History; Playing now runs across the top. From
+1100 px there are two columns (the picture lists, then the side column). On a
+phone the sections follow each other in job order, and the lead's picture sits
+beside its words like every other row, never page-wide.
+
+The page has **one filled button**: the lead of Carry on, which says where it
+plays ("Play here", "Play on Living Room TV", "Play on…"). Every other play is
+a plain ▶ at the end of its row, and Surprise me, See all, an occasion's Start
+or Pick, and the Find areas are words. An episode or a track says what it
+belongs to in a small line over its title ("Mega Man · Season 1"). An item
+with no picture shows the sign for its kind, never a letter. From the top:
 
 1. **Playing now** (job 1), only when something is on another screen
-   (`browse/PlayingNow.jsx`). One dense row per screen: a small picture, the
-   title, "<screen> · started by <name or routine>, <time>" (`GET
+   (`browse/PlayingNow.jsx`). One dense row per screen, no box, as wide as its
+   words need (two side by side when there is room): a small picture, the
+   title (two lines at most), "<screen> · started by <name or routine>, <time>" (`GET
    /started-by`), who is in the room as faces from
    `/static/img/users/<id>` with their names (the screen's own audience, else
    the play's recorded `audience`, named only for members of this household),
@@ -922,31 +939,46 @@ tiles left out, which opens that section as a wrapping grid (the
 2. **Carry on** (job 2), absent when empty (`GET
    /suggestions?deviceId=<this device>`, its `carry-on` row, already
    qualified and ranked by the server; see Carry on below). A favourite the
-   household is partway through is here, not under Favourites. The first card
-   is larger; each says how much is left and on which screen, a series' next
+   household is partway through is here, not under Favourites. The first item
+   is the lead (large, with the filled button); each says how much is left and on which screen, a series' next
    episode, or, when screens hold different spots, both ("12 m on Kid's
    tablet · 1 h 20 m on Living Room TV"). Playing a TV episode from here (its
    ▶, a chosen spot, Start over) plays it in its show: the episode first, from
    that spot, then the show's later episodes in order, rolling into the next
    season, here or on a screen (`useContentDispatch`, `showId`). Any item
    verb's Play of an episode the household list holds does the same.
-3. *(Occasions, job 3: not built yet. Their section goes here, between Carry
-   on and Something for now: `SECTION_ORDER` in `HomeView.jsx`.)*
+3. **Occasions** (job 3; `browse/OccasionTiles.jsx`), between Carry on and
+   Something for now in job order (`SECTION_ORDER` in `HomeView.jsx`): a list,
+   one line per occasion with no boxes. The name with its screen beside it,
+   what starting it would do under that, and **Start** or **Pick** as words at
+   the line's end. The likeliest is first and its name a size larger. A length
+   over three hours reads in hours.
 4. **Something for now** (job 5): today's picks from the household's own
    library (`GET /picks`, technical §2.9a), at most five, chosen once for the
    day (kept across a restart; only what is playing, removed or marked watched
-   drops out), each with its reason as the tile's line ("Not watched yet", "A favourite,
+   drops out), each with its reason as its line ("Not watched yet", "A favourite,
    last played 64 days ago", "Added this week", "Next in Bluey"). **Surprise
-   me** plays one of them where ▶ plays, and pressed again plays another. A
+   me** (a link in words at the heading's right) plays one of them where ▶
+   plays, and pressed again plays another. A
    failed read shows one line with **Try again** in the section's place.
-5. **Find** (job 4): the library's main areas as tiles, one per search scope
-   in the media config (Movies, TV Shows, Music, Audiobooks, …), and **Browse
+5. **Find** (job 4): the library's main areas as words, one line per kind
+   (video, music, books) led by the kind's sign, one area per search scope in
+   the media config (Movies, TV Shows, Music, Audiobooks, …), then **Browse
    everything**. An area that is one Plex library opens Browse at that
    library; any other opens the search narrowed to that scope (search itself
-   stays in the header). The areas are a short fixed set and wrap. The
-   household's **Favourites** follow as one line of tiles (the picture opens
-   it; its ⋯ **Continue <part>** plays the next part).
-6. **History** (job 6): a link to the History page.
+   stays in the header). The household's **Favourites** follow as rows (the
+   picture opens it; its ⋯ **Continue <part>** plays the next part).
+6. **History** (job 6): a link to the History page, the last line under Find.
+
+**A section opened whole** (`home-section`) has a **Home** link back, the
+section's name with its count, its lead at the start and every other item as a
+larger row beside it (under it on a phone); a Carry on row also says when it was
+last on ("Today 5:31 PM"; a next episode, when the one before ended). Something
+for now keeps Surprise me. A section with nothing in it says so: Carry on and
+Something for now with one line and **Browse the library**; **Favourites** with a
+note on how a favourite is made (⋯, Add to favourites) and, under it, what the
+household has been playing and today's picks, each with **Add** in ▶'s place, so
+the page is one step from holding something.
 
 With nothing playing, nothing to carry on and no picks, the page leads with
 Find. New and "Usually at this time" are gone (no job asks either question),
@@ -1356,7 +1388,7 @@ on More opens it and moves focus to the first new row. One shared component
 | Played earlier | the 10 most recent | **Show more**, 20 at a time |
 | Routine runs | the 10 most recent | older runs |
 | Devices page (phone width) | screens that are on; every screen when none is on | **Off or not heard from (k)**, with their names on the line below; a wide window lists them under that heading instead |
-| Start page sections (Carry on, Something for now, Favourites) | the whole tiles that fit on one line at this width, never a partial tile | **See all (k)**, which opens the section as a wrapping grid of its own (`home-section` view); nothing scrolls sideways |
+| Start page sections (Carry on, Something for now, Favourites) | the lead and four rows (Favourites: three rows), never a cut item | **See all (k)**, which opens the section whole on a page of its own (`home-section` view); nothing scrolls sideways |
 
 Screens rank (`fleet/screenRanking.js`): the screen ▶ would use (aim or
 learned), then habit weight (`habits/mediaHabits.js` `screensFor(kind)`, every
@@ -2063,7 +2095,7 @@ contexts plays come from are the things the start page offers to start.
   usual screen. **Pick**, for one that needs a choice: it opens a short list
   made for that occasion (for movie night, family films not yet watched, a
   few suggested first, and **Surprise us**).
-- *Interface.* A small set of named tiles, the likeliest first and larger.
+- *Interface.* A short list of named occasions, the likeliest first and its name larger.
 - *Built* (2026-12-01): `browse/OccasionTiles.jsx` on the start page,
   between Carry on and Something for now; the rules in
   `server/domain/occasions.mjs`, the nightly work in
@@ -2133,7 +2165,7 @@ contexts plays come from are the things the start page offers to start.
 **Find** (job 4)
 
 - *Stories.* "I want a film but do not know which." "Take me to Music."
-- *Interface.* Search stays in the header. The library's main areas are tiles
+- *Interface.* Search stays in the header. The library's main areas are words
   on the page, in sight without scrolling to the end.
 
 **History** (job 6)
@@ -2301,8 +2333,8 @@ so it is a setting of the whole app and not a part of a search.
 ### Layout rules that follow
 
 - **No endless sideways rows.** A sideways list with no order and no end
-  serves no job. A section shows whole tiles on one line for the width it has,
-  then **See all (k)**, which opens a page of its own. This is the
+  serves no job. A section shows a short list (its lead and a few rows), then
+  **See all (k)**, which opens a page of its own. This is the
   [Long lists](#long-lists) rule applied to the start page.
 - **Size follows importance.** The most likely next thing is the largest thing
   on the page. Equal tiles claim equal importance.
@@ -2792,7 +2824,7 @@ informational and need no input. Journeys: `screen-tv-input.runtime.test.mjs`.
 
 | View | Purpose | Reached from |
 |---|---|---|
-| **Home** | The start page by job: Playing now on other screens, Carry on, Something for now (picks with Surprise me), Find (library areas and Favourites), and the link to History; one line of whole tiles per section, See all for the rest — see [The start page](#the-start-page-and-the-households-memory). A section's See all opens it whole (`home-section`). | Default; nav; breadcrumb. |
+| **Home** | The start page by job: Playing now on other screens, Carry on, Something for now (picks with Surprise me), Find (library areas and Favourites), and the link to History; a short list per section (its lead, then rows), See all for the rest — see [The start page](#the-start-page-and-the-households-memory). A section's See all opens it whole (`home-section`). | Default; nav; breadcrumb. |
 | **History** | The household's plays on every screen over two weeks, as named sittings grouped by day; a row opens to its items with the full verbs (see "History (job 6)"). | The start page's History link. |
 | **Browse** | Hierarchical catalog listing with artwork or a recognisable placeholder, kind labels, natural part ordering, and a breadcrumb containing every parent. Long collections page automatically as the end approaches; there is no separate load-more hunt. Pages are 50 titles: `GET /api/v1/list/...?take=50&skip=N` returns `{ items, total }`, and for Plex path containers (e.g. `library/sections/6/all`) the page is fetched from Plex itself (`X-Plex-Container-Start/Size`), so a 2,800-title library opens in ~0.3 s instead of sending every title. Each history entry owns `{ path, scrollTop, focusedId, loadedCount }`, captured before drilling into a container or opening Detail through either Details or More → Open detail. Back re-fetches `loadedCount` rows in one request (capped at 1,000) so a row the person had scrolled to exists again, then restores the exact prior collection viewport and triggering row focus. `loadedCount` is a viewport snapshot like `scrollTop`: re-selecting the Browse area ignores it when matching the original root entry. A specific container adds Play / Shuffle / Add at the top and names the current destination. | Nav; container rows; container taps in search. |
 | **Detail** | One item: artwork, what it is and how long ("Movie · 1 hr 56 min", "TV Show · 12 episodes"), description (the source's summary when it has no description), how far each screen has got, one primary Play that names where it plays ("Play on Office Screen" / "Play here"), Play here (when it goes elsewhere) and Play on…, then **More ⋯** with the queue verbs named for their screen, Add on…, Show briefly on…, Quality…, favourite and watched marks. Opening it never plays. | A tap on any row or tile; ⋯ Open detail. |

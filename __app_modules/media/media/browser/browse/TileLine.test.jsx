@@ -1,8 +1,9 @@
-// The start page's one line of whole tiles: never a partial tile, never a
-// sideways scroll; what does not fit is counted under "See all (k)".
+// A start-page section is a short list: at most `limit` items, the rest
+// counted under "See all (k)"; nothing is clipped and nothing scrolls sideways.
+// Opened whole (TileGrid) it shows every item, its lead apart from its rows.
 import React from 'react';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 vi.mock("../logging/mediaLog.js", () => {
@@ -10,93 +11,82 @@ vi.mock("../logging/mediaLog.js", () => {
   return { default: stub, mediaLog: stub };
 });
 
-import { TileLine, fitCount } from "./TileLine.jsx";
+import mediaLog from "../logging/mediaLog.js";
+import { TileLine, TileGrid, shownCount } from "./TileLine.jsx";
 
-describe('fitCount', () => {
-  it('counts whole tiles only, gaps included', () => {
-    // 4 × 200 + 3 × 16 = 848 fits in 900; a fifth would need 1064.
-    expect(fitCount(Array(9).fill(200), 900, 16)).toBe(4);
-    expect(fitCount(Array(9).fill(200), 847, 16)).toBe(3);
-    expect(fitCount([300, 150, 150], 620, 10)).toBe(3);
-    expect(fitCount([300, 150, 150], 609, 10)).toBe(2);
+describe('shownCount', () => {
+  it('shows up to the limit, and everything when there is none', () => {
+    expect(shownCount(9, 5)).toBe(5);
+    expect(shownCount(3, 5)).toBe(3);
+    expect(shownCount(9, null)).toBe(9);
+    expect(shownCount(9)).toBe(9);
   });
 
-  it('shows at least one tile, and none when there are none', () => {
-    expect(fitCount([500], 300, 16)).toBe(1);
-    expect(fitCount([], 300, 16)).toBe(0);
+  it('shows at least one item, and none when there are none', () => {
+    expect(shownCount(4, 0)).toBe(1);
+    expect(shownCount(0, 5)).toBe(0);
   });
 });
 
-describe('TileLine', () => {
-  let lineWidth = 900;
-  const proto = HTMLElement.prototype;
-  const original = { rect: proto.getBoundingClientRect, client: Object.getOwnPropertyDescriptor(proto, 'clientWidth') };
-  beforeEach(() => {
-    proto.getBoundingClientRect = function rect() {
-      // A hidden cell has no box, as in a browser.
-      const width = this.classList?.contains('home-line-cell') && !this.hidden ? 200 : 0;
-      return { width, height: 100, top: 0, left: 0, right: width, bottom: 100, x: 0, y: 0 };
-    };
-    Object.defineProperty(proto, 'clientWidth', { configurable: true, get() { return this.classList?.contains('home-line') ? lineWidth : 0; } });
-  });
-  afterEach(() => {
-    proto.getBoundingClientRect = original.rect;
-    if (original.client) Object.defineProperty(proto, 'clientWidth', original.client);
-    else delete proto.clientWidth;
-  });
+const tiles = (n) => Array.from({ length: n }, (_, i) => <div key={i} data-testid={`t-${i}`}>Tile {i}</div>);
 
-  const tiles = (n) => Array.from({ length: n }, (_, i) => <div key={i} data-testid={`t-${i}`}>Tile {i}</div>);
-  const renderLine = (n, onSeeAll = vi.fn()) => render(
-    <MantineProvider><TileLine id="carry-on" title="Carry on" tiles={tiles(n)} onSeeAll={onSeeAll} /></MantineProvider>,
+describe('TileLine', () => {
+  const renderLine = (n, { limit = 5, onSeeAll = vi.fn() } = {}) => render(
+    <MantineProvider><TileLine id="carry-on" title="Carry on" tiles={tiles(n)} limit={limit} onSeeAll={onSeeAll} /></MantineProvider>,
   );
 
-  it('with room for four of nine: four tiles, then "See all (5)"', () => {
-    lineWidth = 900;
+  it('nine items under a limit of five: five shown, then "See all (4)"', () => {
     const onSeeAll = vi.fn();
-    renderLine(9, onSeeAll);
+    renderLine(9, { onSeeAll });
     const cells = [...document.querySelectorAll('.home-line-cell')];
-    expect(cells.filter((c) => !c.hidden)).toHaveLength(4);
-    expect(cells.slice(4).every((c) => c.hidden)).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'See all (5)' }));
-    expect(onSeeAll).toHaveBeenCalledWith(5);
+    expect(cells).toHaveLength(9);
+    expect(cells.filter((c) => !c.hidden)).toHaveLength(5);
+    expect(cells.slice(5).every((c) => c.hidden)).toBe(true);
+    expect(screen.getByTestId('home-line-carry-on')).toHaveAttribute('data-shown', '5');
+    fireEvent.click(screen.getByRole('button', { name: 'See all (4)' }));
+    expect(onSeeAll).toHaveBeenCalledWith(4);
+    expect(mediaLog.homeSeeAll).toHaveBeenCalledWith({ section: 'carry-on', shown: 5, hidden: 4 });
   });
 
-  it('with room for all: every tile and no See all', () => {
-    lineWidth = 2000;
+  it('within the limit: every item and no See all', () => {
     renderLine(3);
     expect([...document.querySelectorAll('.home-line-cell')].every((c) => !c.hidden)).toBe(true);
     expect(screen.queryByRole('button', { name: /See all/ })).toBeNull();
   });
 
-  it('never a partial tile: the shown tiles always fit the line', () => {
-    for (const width of [199, 216, 431, 432, 650, 1279]) {
-      lineWidth = width;
-      const { unmount } = renderLine(9);
-      const shown = [...document.querySelectorAll('.home-line-cell')].filter((c) => !c.hidden).length;
-      expect(shown * 200 + (shown - 1) * 16 <= width || shown === 1).toBe(true);
-      expect((shown + 1) * 200 + shown * 16 > width).toBe(true);
-      unmount();
-    }
+  it('no limit: every item', () => {
+    renderLine(9, { limit: null });
+    expect([...document.querySelectorAll('.home-line-cell')].every((c) => !c.hidden)).toBe(true);
+    expect(screen.queryByRole('button', { name: /See all/ })).toBeNull();
   });
 
-  it('a width change re-measures in the observer callback itself, hidden tiles included', () => {
-    const observers = [];
-    const original = globalThis.ResizeObserver;
-    globalThis.ResizeObserver = class { constructor(cb) { this.cb = cb; observers.push(this); } observe() {} disconnect() {} };
-    try {
-      lineWidth = 432; // two tiles
-      renderLine(9);
-      const shown = () => [...document.querySelectorAll('.home-line-cell')].filter((c) => !c.hidden).length;
-      expect(shown()).toBe(2);
-      lineWidth = 900; // room for four: the hidden tiles must be measured, not read as 0 px
-      act(() => { observers.forEach((o) => o.cb([])); });
-      expect(shown()).toBe(4);
-      expect(screen.getByRole('button', { name: 'See all (5)' })).toBeInTheDocument();
-      lineWidth = 216;
-      act(() => { observers.forEach((o) => o.cb([])); });
-      expect(shown()).toBe(1);
-    } finally {
-      globalThis.ResizeObserver = original;
-    }
+  it('carries the heading action beside See all', () => {
+    render(
+      <MantineProvider>
+        <TileLine id="picks" title="Something for now" tiles={tiles(7)} limit={5} onSeeAll={vi.fn()} action={<span data-testid="act">Surprise me</span>} />
+      </MantineProvider>,
+    );
+    const head = screen.getByTestId('home-row-picks').querySelector('.home-row-head-actions');
+    expect(within(head).getByTestId('act')).toBeInTheDocument();
+    expect(within(head).getByTestId('home-see-all-picks')).toHaveTextContent('See all (2)');
+  });
+});
+
+describe('TileGrid', () => {
+  it('shows every item: the lead apart, the rest as rows, with the count and the way back', () => {
+    const onBack = vi.fn();
+    render(<MantineProvider><TileGrid id="carry-on" title="Carry on" tiles={tiles(4)} onBack={onBack} /></MantineProvider>);
+    const grid = screen.getByTestId('home-grid-carry-on');
+    expect(grid.querySelector('.home-grid-lead')).toContainElement(screen.getByTestId('t-0'));
+    expect(grid.querySelector('.home-grid-rows').children).toHaveLength(3);
+    expect(within(grid).getByLabelText('4 items')).toHaveTextContent('4');
+    fireEvent.click(screen.getByTestId('home-section-back'));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('with nothing in it: its empty state in place of the list', () => {
+    render(<MantineProvider><TileGrid id="favourites" title="Favourites" tiles={[]} empty={<p data-testid="nothing">Nothing yet</p>} /></MantineProvider>);
+    expect(screen.getByTestId('nothing')).toBeInTheDocument();
+    expect(document.querySelector('.home-grid')).toBeNull();
   });
 });

@@ -133,4 +133,11 @@ describe('HomeTile', () => {
       expect(onVerb).not.toHaveBeenCalled();
     } finally { vi.useRealTimers(); }
   });
+
+  it('no picture: the sign for its kind, never a letter', () => {
+    mount();
+    const picture = screen.getByTestId('tile-picture');
+    expect(picture.querySelector('.home-tile-placeholder svg')).not.toBeNull();
+    expect(picture).toHaveTextContent('');
+  });
 });

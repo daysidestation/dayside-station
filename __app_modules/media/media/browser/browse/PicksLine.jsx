@@ -1,10 +1,11 @@
 // browse/PicksLine.jsx
 // Something for now (job 5): today's picks from the household's own library
 // (GET api/v1/media/picks: at most five, the same all day, each with its one
-// reason as the tile's line) and Surprise me, which plays one of them and can
-// be pressed again for another.
+// reason as its line) and Surprise me, which plays one of them and can be
+// pressed again for another. Surprise me is a plain link at the heading's
+// right: the page's one filled button belongs to Carry on's lead.
 import React, { useRef } from 'react';
-import { Button } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconArrowsShuffle } from '@tabler/icons-react';
 import { TileLine, TileGrid } from "./TileLine.jsx";
 import mediaLog from "../logging/mediaLog.js";
@@ -29,15 +30,16 @@ export function surpriseIndex(count, last = null, random = Math.random) {
  * @param {(item: Object, position: number) => React.ReactNode} props.tileFor
  * @param {(item: Object, position: number) => void} props.onSurprise - plays that pick
  * @param {() => void} [props.onSeeAll]
- * @param {boolean} [props.expanded] - the whole section as a grid (See all)
+ * @param {boolean} [props.expanded] - the whole section on its own page (See all)
+ * @param {number|null} [props.limit] - the most picks shown on the start page
+ * @param {() => void} [props.onBack] - the opened section's way back
  */
-export function PicksLine({ items, tileFor, onSurprise, onSeeAll = null, expanded = false }) {
+export function PicksLine({ items, tileFor, onSurprise, onSeeAll = null, expanded = false, limit = null, onBack = null }) {
   const lastRef = useRef(null);
   if (!items.length) return null;
   const tiles = items.map((item, position) => tileFor(item, position));
   const surprise = (
-    <Button size="sm" variant="light" color="gray" data-testid="home-surprise"
-      leftSection={<IconArrowsShuffle size={16} aria-hidden />}
+    <PlainButton className="home-link home-surprise" data-testid="home-surprise"
       onClick={() => {
         const index = surpriseIndex(items.length, lastRef.current);
         lastRef.current = index;
@@ -45,11 +47,12 @@ export function PicksLine({ items, tileFor, onSurprise, onSeeAll = null, expande
         mediaLog.homeSurprise({ contentId: item?.id ?? null, position: index, reason: item?.reason?.code ?? null });
         onSurprise(item, index);
       }}>
+      <IconArrowsShuffle size={16} aria-hidden />
       Surprise me
-    </Button>
+    </PlainButton>
   );
-  if (expanded) return <TileGrid id="picks" title="Something for now" tiles={tiles} />;
-  return <TileLine id="picks" title="Something for now" tiles={tiles} onSeeAll={onSeeAll} action={surprise} />;
+  if (expanded) return <TileGrid id="picks" title="Something for now" tiles={tiles} action={surprise} onBack={onBack} />;
+  return <TileLine id="picks" title="Something for now" tiles={tiles} limit={limit} onSeeAll={onSeeAll} action={surprise} />;
 }
 
 export default PicksLine;
