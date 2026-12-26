@@ -42,7 +42,7 @@ jobs:
       - run: npm ci --ignore-scripts --legacy-peer-deps || { sleep 15; npm ci --ignore-scripts --legacy-peer-deps; }
       - name: Exercise invalid selections, role isolation and canary rejection
         run: |
-          npm exec --offline -- vitest run --environment node \
+          npm exec --offline -- vitest run --environment node --dir tests/unit/device \
             tests/unit/device/{impact,resolve,android,macos,esp32,chromium,linux,terminal,terminalControl,keypad}.test.mjs
       - id: plan
         env:
@@ -110,6 +110,17 @@ jobs:
           distribution: jdkfile
           jdkFile: ${{ runner.temp }}/jdk.tar.gz
           java-version: '17.0.18+8'
+      - name: Reuse public Gradle dependencies and wrapper
+        if: matrix.platform == 'android'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/caches/modules-2/metadata-*
+            ~/.gradle/wrapper/dists
+          key: public-android-v1-${{ runner.os }}-${{ hashFiles('__platforms/android/**/*.gradle*', '__platforms/android/**/gradle-wrapper.properties', '__platforms/android/**/libs.versions.toml', '__capabilities/*/android/**/*.gradle*') }}
+          restore-keys: |
+            public-android-v1-${{ runner.os }}-
       - if: matrix.platform == 'android'
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
       - if: matrix.platform == 'esp32'
@@ -130,10 +141,24 @@ jobs:
         env:
           TARGETS: ${{ matrix.id }}
         run: |
+          build_target() {
+            local target=$1 status attempt
+            for attempt in 1 2 3; do
+              node "$FIXTURES" build "$target" && return 0
+              status=$?
+              # Only rate-limited Gradle preparation returns EX_TEMPFAIL (75).
+              if [[ $status == 75 && $attempt -lt 3 ]]; then
+                echo "Gradle rate limited for $target. Retrying in $((60 * attempt)) seconds."
+                sleep "$((60 * attempt))"
+              elif [[ $attempt == 1 ]]; then
+                sleep 20
+              else
+                return 1
+              fi
+            done
+          }
           failed=0
-          # Dependency downloads fail at times (Gradle preparation, three runs on
-          # 2026-12-25); a real build failure fails the second attempt too.
           for target in $TARGETS; do
-            node "$FIXTURES" build "$target" || { sleep 20; node "$FIXTURES" build "$target"; } || failed=1
+            build_target "$target" || failed=1
           done
           exit $failed
