@@ -1,7 +1,7 @@
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 
 const names = new Map([['owner', 'Owner'], ['admin', 'Administrator'], ['member', 'Member']]);
-const fallback = { person: 'Household member', role: 'Household role', screen: 'Screen' };
+const fallback = { person: 'Household member', role: 'Household role', group: 'Household group', screen: 'Screen' };
 // The old policy-audit writer kept its newest 50 entries, newest first.
 const LEGACY_AUTHORIZATION_LIMIT = 50;
 const display = ({ label, id }) => `${label} (${id})`;
@@ -130,7 +130,9 @@ export function projectAccessHistory({ policy, members, personName, screens, mem
       }
       if (who.kind === 'role') role(who.id);
       if (who.kind === 'device' || who.kind === 'screen') screen(who.id);
-      if (who.kind === 'group' && state) {
+      if (who.kind === 'group') {
+        add(entity('group', who.id));
+        if (!state) return;
         for (const id of state.groups?.find(group => group.id === who.id)?.personIds ?? []) add(person(id));
       }
     }
@@ -143,6 +145,7 @@ export function projectAccessHistory({ policy, members, personName, screens, mem
     if (before && after) {
       for (const [old, next] of roleEdits) role((next ?? old).id);
       for (const [old, next] of changes(before.groups, after.groups)) {
+        add(entity('group', (next ?? old).id));
         const left = new Set(old?.personIds), right = new Set(next?.personIds);
         for (const id of new Set([...left, ...right])) if (left.has(id) !== right.has(id)) add(person(id));
         for (const state of [before, after]) for (const { roleId, subject } of state.assignments ?? []) {
@@ -153,6 +156,7 @@ export function projectAccessHistory({ policy, members, personName, screens, mem
         if (changedOnlyMembers(old, next)) {
           // Updating a group's roster rewrites the member pins on its existing
           // assignments. The retained members' access was untouched.
+          add(entity('group', next.subject.id));
           role(next.roleId);
           target(next.resource);
           for (const [a, b] of changes(old.subjectMembers, next.subjectMembers, 'personId')) {

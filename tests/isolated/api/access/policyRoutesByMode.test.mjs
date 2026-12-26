@@ -165,9 +165,36 @@ describe('the policy routes in warn', () => {
     expect(house.policyFile()).toBe(saved);
   });
 
+  it('finds only a group’s changes, including creation without a role, assignment and restore', async () => {
+    const { administrator, member, state } = fixture(on);
+    const group = { kind: 'group', id: 'policy.helpers' };
+    const save = personIds => ({ householdId: 'home', kind: 'saveGroup', group: { id: group.id, personIds } });
+    const path = '/history?kind=group&id=' + group.id;
+    await member.get(path).expect(403);
+    await administrator.get(path).expect(404, { code: 'not_found' });
+    await publish(administrator, save([]), 1);
+    state.now++;
+    await publish(administrator, helper, 2);
+    state.now++;
+    await publish(administrator, save(['adult-b']), 3);
+    state.now++;
+    await publish(administrator, { ...giveHelper, assignment: { ...giveHelper.assignment, subject: group } }, 4);
+    state.now++;
+    await publish(administrator, { householdId: 'home', kind: 'restore', sourceRevision: 3 }, 5);
+    const before = house.policyFile();
+    const { body } = await administrator.get(path).expect(200);
+    expect(body.revision).toBe(6);
+    expect(body.history.map(row => row.newRevision)).toEqual([6, 5, 4, 2]);
+    expect(body.history[0].sourceRevision).toBe(3);
+    expect(body.history[3].entities).toEqual([{ ...group, label: 'Household group' }]);
+    expect(body.history).toEqual((await administrator.get('/history')).body.history
+      .filter(row => row.entities.some(entry => entry.kind === 'group' && entry.id === group.id)));
+    expect(house.policyFile()).toBe(before);
+  });
+
   it('rejects partial, repeated or unsupported history filters instead of returning all changes', async () => {
     const { administrator } = fixture(on);
-    for (const bad of ['kind=role', 'id=helper', 'kind=account&id=adult-b', 'kind=role&id=', 'kind=role&id=a&id=b',
+    for (const bad of ['kind=group', 'kind=group&id=bad%2Fid', 'kind=group&id=a&id=b', 'kind=role', 'id=helper', 'kind=account&id=adult-b', 'kind=role&id=', 'kind=role&id=a&id=b',
       'kind=person&kind=role&id=helper', 'kind=role&id=bad%2Fid', 'kind=role&id=' + 'a'.repeat(123),
       'kind[]=person&id[]=adult-b', 'type=role&entity=helper']) {
       const answer = await administrator.get('/history?' + bad);

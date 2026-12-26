@@ -280,8 +280,9 @@ export function createAccessModelSources({
     /** The household this installation's model describes. */
     householdId: () => configService.getDefaultHouseholdId(),
     /** The model as it stands. Kept for a few seconds: one page asks several questions. */
-    async model() {
-      if (kept && clock() - kept.at < keepMs) return kept.model;
+    async model({ fresh = false } = {}) {
+      // Scoped warnings must reflect a membership edit on the very next read.
+      if (!fresh && kept && clock() - kept.at < keepMs) return kept.model;
       const model = createAccessModel(await read());
       kept = { at: clock(), model };
       return model;
