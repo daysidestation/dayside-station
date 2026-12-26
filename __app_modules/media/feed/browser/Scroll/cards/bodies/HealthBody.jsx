@@ -11,21 +11,11 @@ function StatGrid({ meta }) {
   if (stats.length === 0) return null;
 
   return (
-    <div style={{
-      display: 'grid',
-      gridTemplateColumns: 'repeat(auto-fill, minmax(70px, 1fr))',
-      gap: '0.4rem',
-      marginTop: '0.4rem',
-    }}>
+    <div className="feed-card-stats">
       {stats.map(s => (
-        <div key={s.label} style={{
-          background: 'var(--ds-background)',
-          borderRadius: '6px',
-          padding: '0.35rem 0.5rem',
-          textAlign: 'center',
-        }}>
-          <div style={{ fontSize: '0.6rem', color: 'var(--feed-text-4)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{s.label}</div>
-          <div style={{ fontSize: '0.85rem', color: 'var(--feed-pure-white)', fontWeight: 600, marginTop: '0.1rem' }}>{s.value}</div>
+        <div key={s.label} className="feed-card-stat">
+          <small>{s.label}</small>
+          <b>{s.value}</b>
         </div>
       ))}
     </div>
@@ -37,34 +27,11 @@ export default function HealthBody({ item }) {
     || item.meta?.avgHeartrate || item.meta?.nutrition;
   return (
     <>
-      <h3 style={{
-        margin: 0,
-        fontSize: '0.95rem',
-        fontWeight: 600,
-        color: 'var(--feed-pure-white)',
-        lineHeight: 1.3,
-        display: '-webkit-box',
-        WebkitLineClamp: 2,
-        WebkitBoxOrient: 'vertical',
-        overflow: 'hidden',
-      }}>
-        {item.title}
-      </h3>
+      <h3 className="feed-card-title feed-clamp-2">{item.title}</h3>
       {hasStats ? (
         <StatGrid meta={item.meta} />
       ) : item.body ? (
-        <p style={{
-          margin: '0.25rem 0 0',
-          fontSize: '0.8rem',
-          color: 'var(--feed-text-3)',
-          lineHeight: 1.3,
-          display: '-webkit-box',
-          WebkitLineClamp: 3,
-          WebkitBoxOrient: 'vertical',
-          overflow: 'hidden',
-        }}>
-          {item.body}
-        </p>
+        <p className="feed-card-text feed-clamp-3">{item.body}</p>
       ) : null}
     </>
   );

@@ -12,48 +12,16 @@ export default function FitnessBody({ item }) {
 
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
-        <span style={{
-          display: 'inline-block',
-          background: 'var(--feed-surface-3)',
-          color: 'var(--ds-success)',
-          fontSize: '0.6rem',
-          fontWeight: 700,
-          padding: '0.15rem 0.5rem',
-          borderRadius: '999px',
-          textTransform: 'uppercase',
-          letterSpacing: '0.04em',
-        }}>
-          {activityType}
-        </span>
+      <div className="feed-card-row feed-card-row--top">
+        <span className="feed-card-tag feed-card-tag--activity">{activityType}</span>
       </div>
-      <h3 style={{
-        margin: '0 0 0.5rem',
-        fontSize: '0.95rem',
-        fontWeight: 600,
-        color: 'var(--feed-pure-white)',
-        lineHeight: 1.3,
-      }}>
-        {item.title}
-      </h3>
+      <h3 className="feed-card-title feed-card-title--spaced">{item.title}</h3>
       {stats.length > 0 && (
-        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <div className="feed-card-stats feed-card-stats--loose">
           {stats.map(stat => (
-            <div key={stat.key} style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              minWidth: '50px',
-              padding: '0.4rem 0.5rem',
-              background: 'var(--feed-surface-3)',
-              borderRadius: '8px',
-            }}>
-              <span style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--feed-pure-white)', lineHeight: 1.2 }}>
-                {stat.value}
-              </span>
-              <span style={{ fontSize: '0.6rem', color: 'var(--feed-text-3)', textTransform: 'uppercase', letterSpacing: '0.03em', marginTop: '0.15rem' }}>
-                {stat.label}
-              </span>
+            <div key={stat.key} className="feed-card-stat feed-card-stat--big">
+              <b>{stat.value}</b>
+              <small>{stat.label}</small>
             </div>
           ))}
         </div>

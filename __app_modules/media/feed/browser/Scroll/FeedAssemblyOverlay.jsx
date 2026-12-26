@@ -3,6 +3,7 @@ import { Sheet } from '@/lib/ui/Sheet.jsx';
 import { useTemporaryIndicator } from '../../../../../frontend/src/lib/hooks/useTemporaryIndicator.js';
 import "./FeedAssemblyOverlay.scss";
 import { Button } from '@/lib/ui/Button.jsx';
+import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 
 const TIER_COLORS = {
   wire: '#228be6', // data-color: tier identity
@@ -95,7 +96,7 @@ function CopyAssemblyButton({ batches }) {
   const [copied, showCopied] = useTemporaryIndicator(1500);
   const copy = () => navigator.clipboard.writeText(JSON.stringify(batches, null, 2)).then(showCopied);
   return (
-    <Button bare type="button" className="assembly-copy-btn ds-touch-target" onClick={copy}>
+    <Button variant="secondary" density="compact" onClick={copy}>
       {copied ? 'Copied!' : 'Copy JSON'}
     </Button>
   );
@@ -151,23 +152,15 @@ export default function FeedAssemblyOverlay({ batches, onFilterChange }) {
         title="Feed Assembly Debug"
         aria-label="Open Feed Assembly Debug"
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <rect x="3" y="3" width="7" height="7" rx="1" />
-          <rect x="14" y="3" width="7" height="7" rx="1" />
-          <rect x="3" y="14" width="7" height="7" rx="1" />
-          <rect x="14" y="14" width="7" height="7" rx="1" />
-        </svg>
+        <UiIcon name="mosaic" size={18} stroke={2} />
       </Button>
 
       <Sheet open={open} onClose={() => setOpen(false)} title="Feed Assembly" returnFocusRef={openerRef}>
         <div className="assembly-sheet-content">
           <div className="assembly-sheet-actions">
-            <Button bare
-              type="button"
-              className="assembly-clear-btn ds-touch-target"
-              aria-disabled={!hasAnyFilter}
-              onClick={handleClearAll}
-            >
+            {/* aria-disabled, not disabled: the button keeps focus after it clears the filters. */}
+            <Button variant="secondary" density="compact" tone="danger" className="assembly-clear-btn"
+              aria-disabled={!hasAnyFilter} onClick={handleClearAll}>
               Clear All
             </Button>
             <CopyAssemblyButton batches={batches} />

@@ -20,6 +20,12 @@ import {
   upsertAnnotation,
 } from "../offline/annotationOfflineStore.js";
 import { Button } from '@/lib/ui/Button.jsx';
+import { SubmitButton } from '@/lib/ui/SubmitButton.jsx';
+import { SectionCard } from '@/lib/ui/cards.jsx';
+import { Callout } from '@/lib/ui/Callout.jsx';
+import { ErrorState, LoadingState } from '@/lib/ui/states.jsx';
+import { UiIcon } from '@/lib/ui/UiIcon.jsx';
+import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
 import "./AnnotationPanel.scss";
 
 const log = getLogger().child({ app: 'feed', module: 'annotations' });
@@ -182,13 +188,13 @@ function ItemNotes({ item, owner }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [offline, setOffline] = useState(false);
   const [queued, setQueued] = useState(() => queuedAnnotationMutations(owner));
   const pending = queued.length;
   const visible = useMemo(() => annotationsWithPending(itemId, annotations, queued), [itemId, annotations, queued]);
   const draftRef = useRef({ note, quote, locator });
   const noteRef = useRef(null);
-  const panelRef = useRef(null);
 
   const updateDraft = changes => {
     const next = { ...draftRef.current, ...changes };
@@ -201,6 +207,7 @@ function ItemNotes({ item, owner }) {
   const read = useCallback(async (isCurrent, signal) => {
     if (!itemId || annotationOwner() !== owner) return;
     setError(null);
+    setLoadFailed(false);
     try {
       const result = await DaysideAPI(`${annotationPath()}?itemId=${encodeURIComponent(itemId)}`, {}, 'GET', { signal });
       if (!isCurrent() || annotationOwner() !== owner) return;
@@ -215,12 +222,15 @@ function ItemNotes({ item, owner }) {
       if (cached.length || isNetworkFailure(loadError)) {
         setAnnotations(cached);
         setOffline(true);
-      } else setError('Notes could not be loaded.');
+      } else setLoadFailed(true);
     } finally {
       if (isCurrent() && annotationOwner() === owner) setLoading(false);
     }
   }, [itemId, owner]);
   const { reload: load } = useRefreshableRead(read);
+  // Retry hands focus to the panel before its own button goes away.
+  const { regionProps, retry } = useRetryRegion(load, loading);
+  const panelRef = regionProps.ref;
 
   useEffect(() => {
     const reader = {
@@ -345,30 +355,38 @@ function ItemNotes({ item, owner }) {
     else setError(null);
   };
 
+  const panelId = `annotations-${encodeURIComponent(item.id)}`;
   return (
-    <section ref={panelRef} className="feed-annotations" aria-labelledby={`annotations-${encodeURIComponent(item.id)}`}>
-      <div className="feed-annotations__heading">
-        <h3 id={`annotations-${encodeURIComponent(item.id)}`}>Notes &amp; highlights</h3>
-        <Button bare type="button" onClick={captureSelection}>Use selected text</Button>
-      </div>
-      {(offline || pending > 0) && <p className="feed-annotations__status" role="status">{pending > 0 ? `${pending} note change${pending === 1 ? '' : 's'} waiting to sync.` : 'Showing notes saved on this device.'}</p>}
-      {loading ? <p className="feed-annotations__status" role="status">Loading notes…</p> : (
-        <>
-          {visible.map(annotation => <AnnotationRow key={annotation.id} annotation={annotation} onUpdate={update} onDelete={remove} onReveal={reveal} />)}
-          <form onSubmit={create} className="feed-annotations__form">
-            {quote && <blockquote className={`feed-annotation-quote feed-annotation-quote--${color}`}>{quote}<Button bare type="button" aria-label="Remove selected quote" onClick={() => updateDraft({ quote: '', locator: null })}>×</Button></blockquote>}
-            <label>
-              <span>Add a note</span>
-              <textarea ref={noteRef} value={note} maxLength={10000} rows={3} onChange={event => updateDraft({ note: event.target.value })} placeholder="What do you want to remember?" />
-            </label>
-            <div className="feed-annotations__form-actions">
-              <label>Highlight <Select density="compact" value={color} onChange={event => setColor(event.target.value)}><option value="yellow">Yellow</option><option value="blue">Blue</option><option value="green">Green</option><option value="pink">Pink</option><option value="none">None</option></Select></label>
-              <Button bare type="submit" disabled={saving || (!note.trim() && !quote.trim())}>{saving ? 'Saving…' : 'Save note'}</Button>
-            </div>
-          </form>
-        </>
-      )}
-      {error && <p className="feed-annotations__error" role="alert">{error} <Button bare type="button" onClick={load}>Retry</Button></p>}
+    <section {...regionProps} className="feed-annotations" aria-label="Notes & highlights">
+      <SectionCard
+        title="Notes & highlights"
+        actions={<Button variant="secondary" density="compact" onClick={captureSelection}>Use selected text</Button>}
+      >
+        {(offline || pending > 0) && <p className="feed-annotations__status" role="status">{pending > 0 ? `${pending} note change${pending === 1 ? '' : 's'} waiting to sync.` : 'Showing notes saved on this device.'}</p>}
+        {loading ? <LoadingState role="status" label="notes" rows={2} /> : (
+          <>
+            {loadFailed && <ErrorState title="Notes could not be loaded" onRetry={retry} />}
+            {visible.map(annotation => <AnnotationRow key={annotation.id} annotation={annotation} onUpdate={update} onDelete={remove} onReveal={reveal} />)}
+            <form onSubmit={create} className="feed-annotations__form">
+              {quote && (
+                <blockquote className={`feed-annotation-quote feed-annotation-quote--draft feed-annotation-quote--${color}`}>
+                  {quote}
+                  <Button variant="plain" density="compact" className="feed-annotation-quote__remove" aria-label="Remove selected quote" onClick={() => updateDraft({ quote: '', locator: null })}>
+                    <UiIcon name="close" />
+                  </Button>
+                </blockquote>
+              )}
+              <label className="feed-annotations__field" htmlFor={`${panelId}-note`}>Add a note</label>
+              <textarea id={`${panelId}-note`} className="ds-input feed-annotations__text" ref={noteRef} value={note} maxLength={10000} rows={3} onChange={event => updateDraft({ note: event.target.value })} placeholder="What do you want to remember?" />
+              <div className="feed-annotations__form-actions">
+                <label>Highlight <Select density="compact" value={color} onChange={event => setColor(event.target.value)}><option value="yellow">Yellow</option><option value="blue">Blue</option><option value="green">Green</option><option value="pink">Pink</option><option value="none">None</option></Select></label>
+                <SubmitButton density="compact" pending={saving} disabled={!note.trim() && !quote.trim()}>{saving ? 'Saving…' : 'Save note'}</SubmitButton>
+              </div>
+            </form>
+          </>
+        )}
+        {error && <Callout tone="danger" className="feed-annotations__error">{error}</Callout>}
+      </SectionCard>
     </section>
   );
 }
@@ -396,12 +414,17 @@ function AnnotationRow({ annotation, onUpdate, onDelete, onReveal }) {
   return (
     <article className="feed-annotation">
       {annotation.quote && <blockquote className={`feed-annotation-quote feed-annotation-quote--${annotation.color}`}>{annotation.quote}</blockquote>}
-      {editing ? <textarea aria-label="Edit note" value={note} maxLength={10000} rows={3} onChange={event => updateNote(event.target.value)} /> : annotation.note && <p>{annotation.note}</p>}
+      {editing ? <textarea className="ds-input feed-annotations__text" aria-label="Edit note" value={note} maxLength={10000} rows={3} onChange={event => updateNote(event.target.value)} /> : annotation.note && <p>{annotation.note}</p>}
       <div className="feed-annotation__meta">
-        <time dateTime={annotation.updatedAt}>{new Date(annotation.updatedAt).toLocaleString()}</time>
-        {annotation.locator && <Button bare type="button" onClick={() => onReveal(annotation)}>Find highlight</Button>}
-        {editing ? <><Button bare type="button" onClick={save} disabled={saving || (!note.trim() && !annotation.quote)}>{saving ? 'Saving…' : 'Save'}</Button><Button bare type="button" onClick={() => { updateNote(annotation.note || ''); setEditing(false); }}>Cancel</Button></> : <Button bare type="button" onClick={() => { updateNote(annotation.note || ''); setEditing(true); }}>Edit</Button>}
-        <Button bare type="button" onClick={() => onDelete(annotation)}>Delete</Button>
+        <time dateTime={annotation.updatedAt}>{new Date(annotation.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
+        {annotation.locator && <Button variant="plain" density="compact" tone="muted" onClick={() => onReveal(annotation)}>Find highlight</Button>}
+        {editing ? (
+          <>
+            <SubmitButton type="button" density="compact" pending={saving} disabled={!note.trim() && !annotation.quote} onClick={save}>{saving ? 'Saving…' : 'Save'}</SubmitButton>
+            <Button variant="plain" density="compact" tone="muted" onClick={() => { updateNote(annotation.note || ''); setEditing(false); }}>Cancel</Button>
+          </>
+        ) : <Button variant="plain" density="compact" tone="muted" onClick={() => { updateNote(annotation.note || ''); setEditing(true); }}>Edit</Button>}
+        <Button variant="plain" density="compact" tone="danger" onClick={() => onDelete(annotation)}>Delete</Button>
       </div>
     </article>
   );

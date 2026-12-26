@@ -153,8 +153,8 @@ test.describe('Feed Scroll – infinite loading', () => {
 
     // Feed should end with either no sentinel or a "Load More" button
     const sentinel = page.locator('.scroll-sentinel');
-    const loadMore = page.locator('.scroll-load-more');
-    const endState = page.locator('.scroll-empty');
+    const loadMore = page.locator('.scroll-end button');
+    const endState = page.locator('.scroll-state');
     const hasFinalState = (await sentinel.count() === 0) &&
       ((await loadMore.count() > 0) || (await endState.count() > 0) || totalCards > 0);
     expect(hasFinalState, 'Feed should reach a stable end state').toBe(true);

@@ -29,6 +29,39 @@
   &--plain { background: transparent; border-color: transparent; min-width: 0; }
   &[data-density='compact'] { min-height: var(--ds-control-compact-height); min-width: 0; padding: 0.4rem 0.75rem; font-size: 0.9rem; border-radius: var(--ds-control-compact-radius); }
   &[aria-busy='true'] { cursor: progress; }
+
+  // A word or icon inside a dense row: the row's own type, no added height.
+  &[data-density='inline'] {
+    min-height: 0; min-width: 0; padding: 0.15rem 0.35rem; gap: 0.3rem;
+    font: inherit; line-height: inherit; border-width: 1px;
+    border-radius: var(--ds-control-compact-radius);
+  }
+
+  // The inline density drops the minimum size; the touch-target class restores it on touch screens.
+  @media (pointer: coarse) {
+    &[data-density='inline'].ds-touch-target {
+      min-inline-size: var(--ds-control-touch-target);
+      min-block-size: var(--ds-control-touch-target);
+    }
+  }
+
+  // Tone changes the ink only.
+  &[data-tone='muted'] { color: var(--ds-text-mid); font-weight: 500; }
+  &[data-tone='inherit'] { color: inherit; }
+  &[data-tone='inherit']:not(.ds-touch--plain, .ds-touch--primary) { border-color: color-mix(in srgb, currentColor 35%, transparent); }
+  &[data-tone='danger']:not(.ds-touch--primary) { color: var(--ds-danger); }
+  &[data-tone='danger'].ds-touch--secondary { border-color: var(--ds-danger); }
+  &[data-tone='danger'].ds-touch--primary { background: var(--ds-danger); border-color: var(--ds-danger); }
+  &[data-tone='warning']:not(.ds-touch--primary) {
+    color: color-mix(in srgb, var(--ds-warning) 35%, var(--ds-text-high));
+    border-color: color-mix(in srgb, var(--ds-warning) 60%, var(--ds-surface));
+    background: color-mix(in srgb, var(--ds-warning) 18%, var(--ds-surface));
+  }
+
+  @media (hover: hover) {
+    &--plain:hover:not(:disabled) { background: color-mix(in srgb, currentColor 9%, transparent); }
+    &[data-tone='muted']:hover:not(:disabled) { color: var(--ds-text-high); }
+  }
 }
 .ds-select {
   box-sizing: border-box; max-width: 100%; min-height: 64px;

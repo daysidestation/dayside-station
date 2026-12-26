@@ -2,7 +2,8 @@ import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react
 import { getReducedMotionQuery } from '@/lib/ui/browserMotion.js';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
-import { StateMessage } from '@/lib/ui/states.jsx';
+import { LoadingState } from '@/lib/ui/states.jsx';
+import { Callout } from '@/lib/ui/Callout.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { formatAge, proxyIcon, proxyImage, colorFromLabel, safeImage, cardExcerpt } from "../cards/utils.js";
 import { renderSection } from "./sections/index.jsx";
@@ -339,24 +340,25 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
                 {item.meta?.paywall ? 'Open via archive' : 'Open in browser'}
               </a>
             )}
-            <Button bare type="button" aria-pressed={!!item.state?.isSaved} onClick={() => onStateAction?.(item.state?.isSaved ? 'unsave' : 'save')}>{item.state?.isSaved ? 'Saved' : 'Save'}</Button>
-            <Button bare type="button" onClick={() => onStateAction?.(item.state?.isArchived ? 'unarchive' : 'archive')}>{item.state?.isArchived ? 'Restore' : 'Archive'}</Button>
-            <Button bare type="button" onClick={() => onStateAction?.((item.state?.isRead ?? item.isRead) ? 'unread' : 'read')}>{(item.state?.isRead ?? item.isRead) ? 'Mark unread' : 'Mark read'}</Button>
-            <OfflineEditionButton item={item} detail={{ sections, ogImage, ogDescription }} announce={inModal} />
+            <Button variant="plain" density="compact" tone="muted" aria-pressed={!!item.state?.isSaved} onClick={() => onStateAction?.(item.state?.isSaved ? 'unsave' : 'save')}>{item.state?.isSaved ? 'Saved' : 'Save'}</Button>
+            <Button variant="plain" density="compact" tone="muted" onClick={() => onStateAction?.(item.state?.isArchived ? 'unarchive' : 'archive')}>{item.state?.isArchived ? 'Restore' : 'Archive'}</Button>
+            <Button variant="plain" density="compact" tone="muted" onClick={() => onStateAction?.((item.state?.isRead ?? item.isRead) ? 'unread' : 'read')}>{(item.state?.isRead ?? item.isRead) ? 'Mark unread' : 'Mark read'}</Button>
+            <OfflineEditionButton variant="plain" density="compact" tone="muted" item={item} detail={{ sections, ogImage, ogDescription }} announce={inModal} />
           </div>
           {item.link && !openUrl && <span className="detail-link-text">{item.link}</span>}
         </div>
 
         {loading && (
-          <div className="detail-loading">
-            <StateMessage state="loading" role="status" title="Loading article details…" />
+          <div className="detail-section">
+            <LoadingState role="status" label="the article" rows={4} />
           </div>
         )}
 
         {!loading && error && (
-          <div className="detail-error" role="alert">
-            <p>{error}</p>
-            {onRetry && <Button bare type="button" onClick={onRetry}>Try reader view again</Button>}
+          <div className="detail-section">
+            <Callout tone="danger" action={onRetry && <Button variant="secondary" density="compact" onClick={onRetry}>Try reader view again</Button>}>
+              {error}
+            </Callout>
           </div>
         )}
 
@@ -381,11 +383,13 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
           </div>
         )}
 
-        <AnnotationPanel item={item} />
+        <div className="detail-section">
+          <AnnotationPanel item={item} />
+        </div>
 
         {!inModal && (onPrev || onNext) && <nav className="detail-mobile-nav" aria-label="Article navigation">
-          <Button bare type="button" onClick={() => navigateWithAnimation(-1, onPrev)} disabled={!onPrev}>Previous</Button>
-          <Button bare type="button" onClick={() => navigateWithAnimation(1, onNext)} disabled={!onNext}>Next</Button>
+          <Button variant="secondary" density="compact" onClick={() => navigateWithAnimation(-1, onPrev)} disabled={!onPrev}>Previous</Button>
+          <Button variant="secondary" density="compact" onClick={() => navigateWithAnimation(1, onNext)} disabled={!onNext}>Next</Button>
         </nav>}
 
       </div>

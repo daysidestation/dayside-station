@@ -1,5 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Button } from '@/lib/ui/Button.jsx';
+import { EmptyState } from '@/lib/ui/states.jsx';
+import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { safeImage } from "../Scroll/cards/utils.js";
 
 /**
@@ -90,7 +92,7 @@ export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed
                 onClick={() => toggleCollapse(category)}
                 aria-expanded={!collapsed[category]}
                 aria-label={`${collapsed[category] ? 'Expand' : 'Collapse'} ${category}`}
-              ><span className="reader-chevron" aria-hidden="true" /></Button>
+              ><UiIcon name="chevronDown" className="reader-chevron" size={14} stroke={2} /></Button>
               <Button bare
                 type="button"
                 className="reader-category-label"
@@ -115,7 +117,7 @@ export default function ReaderSidebar({ feeds, loaded, activeFeeds, onToggleFeed
         );
       })}
       {loaded && feeds.length === 0 && (
-        <div className="reader-empty">No feeds found</div>
+        <EmptyState title="No feeds found" />
       )}
     </div>
   );

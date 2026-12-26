@@ -24,6 +24,9 @@ import getLogger, { configure as configureLogger } from "../../../../frontend/sr
 import { wsService } from "../../../../frontend/src/services/WebSocketService.js";
 import "./FeedApp.scss";
 import { Button } from '@/lib/ui/Button.jsx';
+import { FieldRow } from '@/lib/ui/FieldRow.jsx';
+import { LoadingState } from '@/lib/ui/states.jsx';
+import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { FeedToastHost } from './feedToasts.jsx';
 
 const Headlines = lazy(() => import("./Headlines/Headlines.jsx"));
@@ -90,13 +93,18 @@ function ReadingAppearance({ pathname }) {
         setOpen(current => !current);
       }}>Aa</summary>
       <div className="feed-reading-settings__panel">
-        <label>Theme<Select density="compact" value={readingPreferences.theme} onChange={event => setReadingPreference('theme', event.target.value)}><option value="dark">Dark</option><option value="sepia">Sepia</option><option value="light">Light</option></Select></label>
-        <label>Text size<Select density="compact" value={readingPreferences.fontScale} onChange={event => setReadingPreference('fontScale', Number(event.target.value))}><option value="0.9">Small</option><option value="1">Standard</option><option value="1.15">Large</option><option value="1.3">Extra large</option></Select></label>
-        <label>Line spacing<Select density="compact" value={readingPreferences.lineHeight} onChange={event => setReadingPreference('lineHeight', Number(event.target.value))}><option value="1.5">Tight</option><option value="1.65">Standard</option><option value="1.85">Relaxed</option></Select></label>
-        <label>Reading width<Select density="compact" value={readingPreferences.measure} onChange={event => setReadingPreference('measure', Number(event.target.value))}><option value="56">Narrow</option><option value="72">Standard</option><option value="88">Wide</option></Select></label>
+        {/* Short choices share a line; the long session label keeps its own. */}
+        <FieldRow min="7rem" className="feed-reading-settings__fields">
+          <label>Theme<Select density="compact" value={readingPreferences.theme} onChange={event => setReadingPreference('theme', event.target.value)}><option value="dark">Dark</option><option value="sepia">Sepia</option><option value="light">Light</option></Select></label>
+          <label>Text size<Select density="compact" value={readingPreferences.fontScale} onChange={event => setReadingPreference('fontScale', Number(event.target.value))}><option value="0.9">Small</option><option value="1">Standard</option><option value="1.15">Large</option><option value="1.3">Extra large</option></Select></label>
+        </FieldRow>
+        <FieldRow min="7rem" className="feed-reading-settings__fields">
+          <label>Line spacing<Select density="compact" value={readingPreferences.lineHeight} onChange={event => setReadingPreference('lineHeight', Number(event.target.value))}><option value="1.5">Tight</option><option value="1.65">Standard</option><option value="1.85">Relaxed</option></Select></label>
+          <label>Reading width<Select density="compact" value={readingPreferences.measure} onChange={event => setReadingPreference('measure', Number(event.target.value))}><option value="56">Narrow</option><option value="72">Standard</option><option value="88">Wide</option></Select></label>
+        </FieldRow>
         <label>Scroll session<Select density="compact" value={readingPreferences.sessionBudget} onChange={event => setReadingPreference('sessionBudget', Number(event.target.value))}><option value="0">Until caught up</option><option value="30">30 items</option><option value="60">60 items</option><option value="100">100 items</option></Select></label>
         <FeedDataControls onImported={() => Promise.all([refreshWorkspace(), refreshSummary()])} />
-        {!!Object.keys(sourcePreferences).length && <div className="feed-source-preferences"><span>Adjusted sources</span>{Object.entries(sourcePreferences).map(([source, level]) => <div key={source}><span>{source} · {level}</span><Button bare type="button" aria-label={`Reset ${source} to normal`} onClick={() => setSourcePreference(source, 'normal').catch(() => {})}>Reset</Button></div>)}</div>}
+        {!!Object.keys(sourcePreferences).length && <div className="feed-source-preferences"><span>Adjusted sources</span>{Object.entries(sourcePreferences).map(([source, level]) => <div key={source}><span>{source} · {level}</span><Button variant="secondary" density="compact" aria-label={`Reset ${source} to normal`} onClick={() => setSourcePreference(source, 'normal').catch(() => {})}>Reset</Button></div>)}</div>}
       </div>
     </details>
   );
@@ -268,19 +276,19 @@ function FeedLayout() {
         <NavLink to={SEARCH_PATH} aria-label="Search feed history" className={({ isActive }) => `feed-tabs__icon ${isActive ? 'active' : ''}`}>Search</NavLink>
         {/* Density only changes Reader's row height, so only Reader offers it. */}
         {isReader && (
-          <Button bare className="feed-density-toggle" onClick={() => setDensity(density === 'compact' ? 'comfortable' : 'compact')} aria-label={`Use ${density === 'compact' ? 'comfortable' : 'compact'} density`}>
+          <Button variant="plain" density="compact" className="feed-density-toggle" onClick={() => setDensity(density === 'compact' ? 'comfortable' : 'compact')} aria-label={`Use ${density === 'compact' ? 'comfortable' : 'compact'} density`}>
             {density === 'compact' ? 'Comfort' : 'Compact'}
           </Button>
         )}
         <ReadingAppearance pathname={location.pathname} />
-        {(summary.pendingSync + pendingMutations) > 0 && <Button bare className="feed-sync-status" onClick={retrySync} title="Retry synchronization" aria-label={`Retry ${summary.pendingSync + pendingMutations} pending change${summary.pendingSync + pendingMutations === 1 ? '' : 's'}`}><span aria-hidden="true">↻</span><span className="feed-sync-status__label">{summary.pendingSync + pendingMutations} pending</span></Button>}
+        {(summary.pendingSync + pendingMutations) > 0 && <Button variant="secondary" density="inline" tone="warning" wrapLabel={false} className="feed-sync-status" onClick={retrySync} title="Retry synchronization" aria-label={`Retry ${summary.pendingSync + pendingMutations} pending change${summary.pendingSync + pendingMutations === 1 ? '' : 's'}`}><UiIcon name="refresh" size={14} /><span className="feed-sync-status__label">{summary.pendingSync + pendingMutations}<span className="feed-sync-status__word"> pending</span></span></Button>}
       </nav>
       <main className="feed-content" ref={scrollRef} tabIndex={-1} aria-label="Feed">
         {workspaceReady ? (
           <FeedErrorBoundary route={location.pathname}>
-            <Suspense fallback={<div className="feed-placeholder" role="status">Loading view…</div>}><Outlet context={{ scrollRef, playback: { ...playback, progressElRef: playback.detailProgressElRef } }} /></Suspense>
+            <Suspense fallback={<LoadingState className="feed-state" role="status" label="view" />}><Outlet context={{ scrollRef, playback: { ...playback, progressElRef: playback.detailProgressElRef } }} /></Suspense>
           </FeedErrorBoundary>
-        ) : <div className="feed-placeholder" role="status">Restoring your reading workspace…</div>}
+        ) : <LoadingState className="feed-state" role="status" label="your reading workspace" />}
       </main>
     </PlaybackFrame>
   );

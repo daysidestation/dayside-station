@@ -67,35 +67,35 @@ export default function FeedPlayerMiniBar({ item, playback, onOpen, onClose, ope
           {formatFeedPlaybackTime(currentTime)} / {formatFeedPlaybackTime(duration)}
         </span>
       )}
-      <Button bare
+      <Button variant="plain" density="compact"
         className="feed-mini-bar-toggle ds-touch-target"
         onClick={(e) => { e.stopPropagation(); toggle?.(); }}
         aria-label={playing ? 'Pause' : 'Play'}
       >
         <UiIcon name={playing ? 'pause' : 'play'} size={18} />
       </Button>
-      <Button bare
+      <Button variant="secondary" density="compact" tone="muted"
         className="feed-mini-bar-speed ds-touch-target"
         onClick={(e) => { e.stopPropagation(); cycleSpeed(); }}
         aria-label={`Playback speed ${speed ?? 1}x`}
       >
         {speed ?? 1}x
       </Button>
-      <Button bare
+      <Button variant="plain" density="compact" tone="muted"
         className="feed-mini-bar-close ds-touch-target"
         onClick={(e) => { e.stopPropagation(); onClose(); }}
         aria-label="Stop playback"
       >
-        &times;
+        <UiIcon name="close" size={18} />
       </Button>
       {pausedMedia && (
-        <Button bare
+        <Button variant="secondary" density="compact"
           className="feed-mini-bar-resume-paused ds-touch-target"
           onClick={(e) => { e.stopPropagation(); resumePaused(); }}
           aria-label={resumeLabel}
           title={resumeLabel}
         >
-          ↩ Prev
+          <UiIcon name="undo" size={18} />
         </Button>
       )}
       <div className="feed-mini-bar-progress">

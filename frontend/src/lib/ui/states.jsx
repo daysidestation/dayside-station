@@ -7,18 +7,20 @@ import Skeleton from './Skeleton.jsx';
 import './ds.scss';
 
 /** Shared root/typography for async states, including domain unavailable/partial notices. */
-export function StateMessage({ state = 'empty', title, detail, icon, children, className = '', ...props }) {
+export function StateMessage({ state = 'empty', title, titleAs: Title = 'p', detail, icon, children, className = '', ...props }) {
   return <div {...props} className={`ds-state ds-state--${state} ${className}`.trim()}>
     {icon}
-    {title != null && <p className="ds-state__title">{title}</p>}
+    {title != null && <Title className="ds-state__title">{title}</Title>}
     {detail != null && <p className="ds-state__detail">{detail}</p>}
     {children}
   </div>;
 }
 
-export function LoadingState({ label = 'content', rows = 3, children, className = '', ...props }) {
+/** `text` adds a visible line above the placeholder rows, for a status region that is read aloud. */
+export function LoadingState({ label = 'content', rows = 3, text, children, className = '', ...props }) {
   return (
     <StateMessage {...props} state="loading" className={className} aria-busy="true" aria-label={`Loading ${label}`}>
+      {text != null && <p className="ds-state__detail">{text}</p>}
       {children ?? Array.from({ length: rows }, (_, i) => (
         <Skeleton key={i} height={20} width={`${90 - i * 15}%`} />
       ))}
@@ -33,26 +35,27 @@ function plainReason(error) {
   return 'Check the connection, then try again.';
 }
 
-export function ErrorState({ error, onRetry, label = 'This section', title = `${label} failed to load` }) {
+/** `detail` replaces the reason derived from the error, for a failure that is not a connection problem. */
+export function ErrorState({ error, onRetry, label = 'This section', title = `${label} failed to load`, detail, retryLabel = 'Retry', className, titleAs }) {
   if (typeof onRetry !== 'function') {
     throw new Error('ErrorState requires onRetry — errors must offer a next step');
   }
   return (
-    <StateMessage state="error" role="alert" title={title} detail={plainReason(error)}>
+    <StateMessage state="error" role="alert" title={title} titleAs={titleAs} detail={detail ?? plainReason(error)} className={className}>
       {error?.message && (
         <details className="ds-state__technical">
           <summary>Details</summary>
           <p className="ds-state__detail">{error.message}</p>
         </details>
       )}
-      <Button density="compact" variant="secondary" onClick={onRetry}>Retry</Button>
+      <Button density="compact" variant="secondary" onClick={onRetry}>{retryLabel}</Button>
     </StateMessage>
   );
 }
 
-export function EmptyState({ title, hint, action }) {
+export function EmptyState({ title, hint, action, className, titleAs }) {
   return (
-    <StateMessage state="empty" title={title} detail={hint || undefined}>
+    <StateMessage state="empty" title={title} titleAs={titleAs} detail={hint || undefined} className={className}>
       {action ? (
         <Button density="compact" variant="secondary" onClick={action.onClick}>{action.label}</Button>
       ) : null}

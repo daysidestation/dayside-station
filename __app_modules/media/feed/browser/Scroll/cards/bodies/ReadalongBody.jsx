@@ -6,33 +6,8 @@ export default function ReadalongBody({ item }) {
 
   return (
     <>
-      <h3 style={{
-        margin: 0,
-        fontSize: '0.95rem',
-        fontWeight: 600,
-        color: 'var(--feed-pure-white)',
-        lineHeight: 1.3,
-        display: '-webkit-box',
-        WebkitLineClamp: 2,
-        WebkitBoxOrient: 'vertical',
-        overflow: 'hidden',
-      }}>
-        {heading}
-      </h3>
-      {preview && (
-        <p style={{
-          margin: '0.3rem 0 0',
-          fontSize: '0.8rem',
-          color: 'var(--feed-text-3)',
-          lineHeight: 1.35,
-          display: '-webkit-box',
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: 'vertical',
-          overflow: 'hidden',
-        }}>
-          {preview}
-        </p>
-      )}
+      <h3 className="feed-card-title feed-clamp-2">{heading}</h3>
+      {preview && <p className="feed-card-text feed-clamp-2">{preview}</p>}
     </>
   );
 }

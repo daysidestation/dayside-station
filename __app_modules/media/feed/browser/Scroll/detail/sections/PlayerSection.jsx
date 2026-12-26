@@ -13,28 +13,13 @@ export default function PlayerSection({ data, onPlay, activeMedia, item, playbac
 
   if (!isPlaying) {
     return (
-      <Button bare
+      <Button variant="secondary" density="compact" className="detail-player-start" wrapLabel={false}
         onClick={() => {
           log().info('section.play', { feedItemId: item?.id, title: item?.title, contentId: data.contentId, provider: data.provider });
           onPlay?.(item, data.contentId);
         }}
-        style={{
-          width: '100%',
-          padding: '1rem',
-          background: 'var(--feed-surface-1)',
-          border: '1px solid var(--feed-surface-2)',
-          borderRadius: '8px',
-          color: 'var(--feed-pure-white)',
-          fontSize: '0.85rem',
-          fontWeight: 600,
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '0.5rem',
-        }}
       >
-        <UiIcon name="play" size={20} style={{ color: 'var(--feed-pure-white)' }} />
+        <UiIcon name="play" size={18} />
         Play
       </Button>
     );
@@ -72,21 +57,11 @@ export default function PlayerSection({ data, onPlay, activeMedia, item, playbac
         <span style={{ fontSize: '0.75rem', color: 'var(--feed-text-3)', fontVariantNumeric: 'tabular-nums' }}>
           {formatFeedPlaybackTime(currentTime)} / {formatFeedPlaybackTime(duration)}
         </span>
-        <Button bare
+        <Button variant="plain" density="compact" className="detail-player-stop"
           onClick={() => {
             log().info('section.stop', { feedItemId: item?.id, title: item?.title });
             onPlay?.(null);
           }}
-          style={{
-            marginLeft: 'auto',
-            background: 'none',
-            border: 'none',
-            color: 'var(--feed-text-3)',
-            cursor: 'pointer',
-            padding: '0.25rem',
-            fontSize: '0.7rem',
-          }}
-          aria-label="Stop"
         >
           Stop
         </Button>

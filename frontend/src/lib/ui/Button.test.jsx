@@ -22,6 +22,16 @@ describe('Button', () => {
     expect(b.getAttribute('data-density')).toBe('touch');
   });
 
+  it('carries tone and the inline density as data attributes, and neither when bare', () => {
+    render(<><Button variant="plain" density="inline" tone="muted">Archive</Button><Button bare tone="muted" density="inline">Row</Button></>);
+    const b = screen.getByRole('button', { name: 'Archive' });
+    expect(b.getAttribute('data-density')).toBe('inline');
+    expect(b.getAttribute('data-tone')).toBe('muted');
+    const bare = screen.getByRole('button', { name: 'Row' });
+    expect(bare.hasAttribute('data-density')).toBe(false);
+    expect(bare.hasAttribute('data-tone')).toBe(false);
+  });
+
   it('wrapLabel={false} leaves the children bare; keyHint is hidden from assistive tech', () => {
     render(<Button wrapLabel={false} keyHint="3">Go</Button>);
     const b = screen.getByRole('button', { name: 'Go' });

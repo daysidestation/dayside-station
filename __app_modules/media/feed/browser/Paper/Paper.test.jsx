@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MantineProvider } from '@mantine/core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { showFeedToast } from '../feedToasts.jsx';
 import Paper from './Paper.jsx';
@@ -67,11 +68,13 @@ function Where() {
 
 function renderPaper(entry = '/feed/paper') {
   return render(
-    <MemoryRouter initialEntries={[entry]}>
-      <Routes>
-        <Route path="/feed/paper/:date?" element={<><Paper /><Where /></>} />
-      </Routes>
-    </MemoryRouter>,
+    <MantineProvider>
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes>
+          <Route path="/feed/paper/:date?" element={<><Paper /><Where /></>} />
+        </Routes>
+      </MemoryRouter>
+    </MantineProvider>,
   );
 }
 
@@ -131,6 +134,7 @@ describe('Paper newsstand', () => {
     renderPaper();
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('No edition yet'));
     expect(button('Compose')).toBeEnabled();
+    expect(await screen.findByText('Today’s paper has not been written yet')).toBeInTheDocument();
     expect(screen.queryByRole('img')).toBeNull();
     // Today's detail is never requested when the list has no row for it.
     expect(apiMock.mock.calls.some(([path]) => path.endsWith('/editions/2026-11-23'))).toBe(false);
@@ -275,6 +279,61 @@ describe('Paper newsstand', () => {
 
     fireEvent.click(screen.getByRole('link', { name: 'Newer edition, today' }));
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/feed\/paper$/);
+  });
+
+  test('on a phone the list opens at one week and one button unfolds the rest, focusing the first new edition', async () => {
+    const day = n => `2026-11-${String(n).padStart(2, '0')}`;
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...SUMMARIES[1], date: day(23 - i), number: 142 - i, leadHeadline: `Lead ${142 - i}` }));
+    fakeApi({ [`GET ${BASE}/editions?limit=30`]: () => many });
+    const matchMedia = window.matchMedia;
+    window.matchMedia = query => ({
+      matches: true, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+    });
+    try {
+      renderPaper();
+      const list = within(await screen.findByRole('navigation', { name: 'Editions' }));
+      await list.findByText('Lead 142');
+      expect(list.getAllByRole('link')).toHaveLength(7);
+      const more = list.getByRole('button', { name: '5 older editions' });
+      expect(more).toHaveAttribute('aria-expanded', 'false');
+
+      fireEvent.click(more);
+      expect(list.getAllByRole('link')).toHaveLength(12);
+      expect(list.queryByRole('button', { name: /older editions/ })).toBeNull();
+      await waitFor(() => expect(list.getByRole('link', { name: /Lead 135/ })).toHaveFocus());
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+
+  test('a wide screen lists every edition with no fold', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...SUMMARIES[1], date: `2026-11-${String(23 - i).padStart(2, '0')}`, number: 142 - i }));
+    fakeApi({ [`GET ${BASE}/editions?limit=30`]: () => many });
+    renderPaper();
+    const list = within(await screen.findByRole('navigation', { name: 'Editions' }));
+    await waitFor(() => expect(list.getAllByRole('link')).toHaveLength(12));
+    expect(list.queryByRole('button')).toBeNull();
+  });
+
+  test('a preview carries one note saying it is not saved', async () => {
+    fakeApi({ [`POST ${BASE}/compose`]: () => ({ layout: {}, png: 'iVBORw0KGgo=' }) });
+    renderPaper();
+    await screen.findByRole('img', { name: /No\. 142/ });
+    expect(screen.queryByRole('note')).toBeNull();
+    fireEvent.click(button('Preview'));
+    await screen.findByRole('img', { name: /^Preview of/ });
+    expect(screen.getByRole('note')).toHaveTextContent('Preview, not saved. Keep composes it for real; Discard throws it away.');
+  });
+
+  test('an edition whose image fails to load says so and offers another try', async () => {
+    fakeApi();
+    renderPaper();
+    // Let the edition's own read settle first: a new edition clears an earlier image failure.
+    await screen.findByText('214 headlines · 2 stories · missing: strava');
+    fireEvent.error(screen.getByRole('img', { name: /No\. 142/ }));
+    expect(await screen.findByText('The image for this edition could not be loaded')).toBeInTheDocument();
+    fireEvent.click(button('Try again'));
+    expect(screen.getByRole('img', { name: /No\. 142/ })).toBeInTheDocument();
   });
 
   test('offers a picker when several papers are configured', async () => {

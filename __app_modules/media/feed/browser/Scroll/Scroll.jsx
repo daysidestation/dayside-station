@@ -21,6 +21,9 @@ import FeedLoadingIndicator from "../FeedLoadingIndicator.jsx";
 import { getOfflineEdition } from "../offline/feedOfflineStore.js";
 import "./Scroll.scss";
 import { Button } from '@/lib/ui/Button.jsx';
+import { Callout } from '@/lib/ui/Callout.jsx';
+import Skeleton from '@/lib/ui/Skeleton.jsx';
+import { EmptyState, ErrorState, LoadingState, StateMessage } from '@/lib/ui/states.jsx';
 
 const reconcileTimeoutMs = 10_000;
 const scrollSessions = '/api/v1/feed/scroll/sessions';
@@ -161,13 +164,13 @@ function ScrollCard({ item, isNew, colors, onDismiss, onPlay, onClick, onFilter,
           Open stays a real button for the keyboard and shows on hover or focus. */}
       <div className="scroll-card-foot">
         {isNew && <span className="scroll-card-new">New</span>}
-        <Button bare type="button" className="scroll-card-why" aria-expanded={whyOpen} aria-controls={whyId}
+        <Button variant="plain" density="inline" tone="muted" className="scroll-card-why" aria-expanded={whyOpen} aria-controls={whyId}
           onClick={() => setWhyOpen(open => !open)}>Why shown</Button>
         {/* Swipe-left also archives; onDismiss is absent when a card cannot be archived. (F-08) */}
-        {onDismiss && <Button bare type="button" className="scroll-card-archive ds-touch-target"
+        {onDismiss && <Button variant="plain" density="inline" tone="muted" className="scroll-card-archive ds-touch-target"
           aria-label={title ? `Archive ${title}` : 'Archive item'}
           onClick={() => onDismiss(item, wrapperRef.current)}>Archive</Button>}
-        <Button bare type="button" className="scroll-card-open" onClick={onClick} aria-label={title ? `Open: ${item.title}` : 'Open item'}>Open</Button>
+        <Button variant="plain" density="inline" tone="muted" className="scroll-card-open" onClick={onClick} aria-label={title ? `Open: ${item.title}` : 'Open item'}>Open</Button>
         {whyOpen && <div className="scroll-card-reason" id={whyId}>
           <p>
             <strong>{sourceLabel}</strong> is in your {item.tier ? <strong>{TIER_LABELS[item.tier] || item.tier}</strong> : 'personalized'} mix.
@@ -178,7 +181,7 @@ function ScrollCard({ item, isNew, colors, onDismiss, onPlay, onClick, onFilter,
               <Button bare type="button" className={isLess ? 'active' : ''} aria-pressed={isLess} onClick={() => tune('less')}>Less</Button>
               <Button bare type="button" className={isMuted ? 'active' : ''} aria-pressed={isMuted} onClick={() => tune('mute')}>Mute</Button>
             </div>
-            <Button bare type="button" onClick={() => onFilter?.(item.source)}>Only this source</Button>
+            <Button variant="secondary" density="compact" tone="muted" onClick={() => onFilter?.(item.source)}>Only this source</Button>
           </div>}
         </div>}
       </div>
@@ -639,7 +642,9 @@ export default function Scroll() {
     if (!fullId) return;
     const item = itemsRef.current.find(i => i.id === fullId);
     if (item && !(item.state?.isRead ?? item.isRead)) {
+      // Not asked for by name, so no "Change saved / Undo" toast; a failure still raises one.
       mutateItems([item], 'read', {
+        toast: false,
         onApply: updated => setItems(current => current.map(value => updated.find(next => next.id === value.id) || value)),
       }).catch(() => {});
     }
@@ -905,11 +910,11 @@ export default function Scroll() {
     return (
       <div className="scroll-layout">
         <div className="scroll-view">
-          <div className="scroll-skeleton">
+          <LoadingState label="feed" className="scroll-skeleton">
             {[...Array(18)].map((_, i) => (
-              <div key={i} className="scroll-skeleton-card" />
+              <Skeleton key={i} className="scroll-skeleton-card" radius="var(--scroll-card-radius)" />
             ))}
-          </div>
+          </LoadingState>
         </div>
       </div>
     );
@@ -966,68 +971,67 @@ export default function Scroll() {
           </div>
         )}
         {!hasMore && items.length > 0 && caughtUp && (
-          <div className="scroll-end">
-            <h2>You’re caught up</h2>
-            <p>You’ve reached the end of the current source pool.</p>
+          <StateMessage className="scroll-end" title="You’re caught up" titleAs="h2"
+            detail="You’ve reached the end of the current source pool.">
             <div className="scroll-end__actions">
-              <Button bare className="scroll-load-more" onClick={() => {
+              <Button density="compact" onClick={() => {
                 storedSessionId.clear();
                 setSessionId(null);
                 fetchItems(false, null);
               }}>Refresh sources</Button>
-              <Button bare className="scroll-load-more" onClick={() => navigate('/feed/search')}>Browse history</Button>
+              <Button density="compact" variant="secondary" onClick={() => navigate('/feed/search')}>Browse history</Button>
             </div>
-          </div>
+          </StateMessage>
         )}
         {!hasMore && items.length > 0 && budgetReached && !caughtUp && (
-          <div className="scroll-end" role="status">
-            <h2>Session complete</h2>
-            <p>You reached your {effectiveBudget}-item reading boundary.</p>
+          <StateMessage className="scroll-end" role="status" title="Session complete" titleAs="h2"
+            detail={`You reached your ${effectiveBudget}-item reading boundary.`}>
             <div className="scroll-end__actions">
-              <Button bare className="scroll-load-more" disabled={!serverHasMore} onClick={() => {
+              <Button density="compact" disabled={!serverHasMore} onClick={() => {
                 setBudgetOverride({ scope: sessionStorageKey, limit: items.length + 30 });
                 setBudgetReached(false);
                 setHasMore(serverHasMore);
               }}>Continue 30 more</Button>
-              <Button bare className="scroll-load-more" onClick={() => navigate('/feed/search?state=saved')}>Review saved</Button>
+              <Button density="compact" variant="secondary" onClick={() => navigate('/feed/search?state=saved')}>Review saved</Button>
             </div>
-          </div>
+          </StateMessage>
         )}
         {error && (
-          <div className="scroll-error" role="alert">
-            <span>Couldn’t load the feed.</span>
-            <Button bare
-              className="scroll-load-more"
-              onClick={() => {
+          <div className="scroll-state">
+            <ErrorState
+              title={items.length ? 'Couldn’t load more of the feed' : 'Couldn’t load the feed'}
+              error={{ message: error }}
+              onRetry={() => {
                 setError(null);
                 setHasMore(true);
                 if (items.length) fetchItems(true);
                 else fetchItems(false, storedSessionId.read());
               }}
-            >
-              Retry
-            </Button>
+            />
           </div>
         )}
+        {/* The cards stay; only their saved and archived marks could not be refreshed. */}
         {syncError && (
-          <div className="scroll-error" role="alert">
-            <span>Couldn’t refresh feed changes.</span>
-            <Button bare type="button" className="scroll-load-more" onClick={syncSettledItems}>Retry refresh</Button>
+          <div className="scroll-state">
+            <Callout tone="danger" action={<Button density="compact" variant="secondary" onClick={syncSettledItems}>Retry refresh</Button>}>
+              Couldn’t refresh feed changes.
+            </Callout>
           </div>
         )}
         {!error && !hasMore && items.length === 0 && (
-          <div className="scroll-empty">Nothing in your feed yet</div>
+          <div className="scroll-state">
+            <EmptyState title="Nothing in your feed yet" />
+          </div>
         )}
       </div>
       {urlSlug && !selectedItem && !detailLoading && (
-        <section className="scroll-detail-error" role="alert">
-          <h1>Article unavailable</h1>
-          <p>{detailError || 'This article could not be opened.'}</p>
-          <div>
-            {fullId && <Button bare type="button" onClick={() => setDetailRetry(value => value + 1)}>Try again</Button>}
-            <Button bare type="button" onClick={handleBack}>Back to Scroll</Button>
+        <StateMessage state="error" role="alert" className="scroll-detail-error" title="Article unavailable" titleAs="h1"
+          detail={detailError || 'This article could not be opened.'}>
+          <div className="scroll-detail-error__actions">
+            {fullId && <Button density="compact" variant="secondary" onClick={() => setDetailRetry(value => value + 1)}>Try again</Button>}
+            <Button density="compact" variant="secondary" onClick={handleBack}>Back to Scroll</Button>
           </div>
-        </section>
+        </StateMessage>
       )}
       {selectedItem && isDesktop && (
         <DetailModal

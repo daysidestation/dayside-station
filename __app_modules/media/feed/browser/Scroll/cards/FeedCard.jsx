@@ -11,6 +11,7 @@ import FeedLoadingIndicator from "../../FeedLoadingIndicator.jsx";
 import { INLINE_YOUTUBE_QUALITY, inlineYouTubeDetailPath, useInlineYouTubeDetail } from "../../players/useInlineYouTubeDetail.js";
 import { useFeedPlayer } from "../../players/FeedPlayerContext.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
+import './FeedCard.scss';
 
 // Info-level logger for image lifecycle (visible in backend session logs)
 function imgLog() { return getLogger().child({ module: 'feed-card-image' }); }
@@ -24,11 +25,7 @@ function formatDuration(seconds) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-const STATUS_COLORS = {
-  red: 'var(--ds-danger)',
-  yellow: 'var(--ds-warning)',
-  green: 'var(--ds-success)',
-};
+const STATUSES = new Set(['red', 'yellow', 'green']);
 
 function HeroImage({ src: rawSrc, thumbnail: rawThumbnail, feedItemId, title }) {
   const src = safeImage(rawSrc);
@@ -113,28 +110,17 @@ function HeroImage({ src: rawSrc, thumbnail: rawThumbnail, feedItemId, title }) 
     <>
       {/* Shared loading placeholder — visible until real image loads */}
       {!loaded && (
-        <Skeleton
-          className="feed-card-image-placeholder"
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
-        />
+        <Skeleton className="feed-card-image-placeholder" />
       )}
       <img
         ref={imageRef}
         draggable={false}
         src={imgSrc}
         alt=""
-        className="feed-card-image"
+        className={`feed-card-image${loaded ? ' feed-card-image--loaded' : ''}`}
         loading="lazy"
         decoding="async"
         sizes="(min-width: 900px) 320px, 100vw"
-        style={{
-          width: '100%',
-          height: '100%',
-          display: 'block',
-          objectFit: 'cover',
-          opacity: loaded ? 1 : 0,
-          transition: 'opacity 0.3s ease-in-out',
-        }}
         onLoad={() => {
           const durationMs = Math.round(performance.now() - loadStartRef.current);
           imgLog().debug('loaded', { phase, durationMs, src: imgSrc, feedItemId, title });
@@ -243,19 +229,10 @@ function GalleryHero({ images, feedItemId, title }) {
     feedLog.interaction('gallery-slide', { index, total: count, feedItemId, title });
   }, [index, count, feedItemId, title]);
 
-  const arrowStyle = {
-    position: 'absolute', top: '50%', transform: 'translateY(-50%)',
-    width: '32px', height: '32px', borderRadius: '50%',
-    background: 'color-mix(in srgb, var(--feed-ink) 50%, transparent)', border: 'none', color: 'var(--feed-pure-white)',
-    fontSize: '16px', fontWeight: 700, cursor: 'pointer', display: 'flex',
-    alignItems: 'center', justifyContent: 'center', zIndex: 2,
-    backdropFilter: 'blur(4px)',
-  };
-
   return (
     <div
       ref={galleryRef}
-      style={{ position: 'relative', width: '100%', height: '100%', userSelect: 'none' }}
+      className="feed-gallery"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
@@ -271,40 +248,24 @@ function GalleryHero({ images, feedItemId, title }) {
 
       {/* Left arrow */}
       {index > 0 && (
-        <Button bare ref={previousArrowRef} className="ds-touch-target" onClick={goPrev} aria-label="Previous image"
-          style={{ ...arrowStyle, left: '6px' }}>‹</Button>
+        <Button bare ref={previousArrowRef} className="feed-gallery__arrow feed-gallery__arrow--prev ds-touch-target"
+          onClick={goPrev} aria-label="Previous image"><UiIcon name="back" size={18} stroke={2.5} /></Button>
       )}
       {/* Right arrow */}
       {index < count - 1 && (
-        <Button bare ref={nextArrowRef} className="ds-touch-target" onClick={goNext} aria-label="Next image"
-          style={{ ...arrowStyle, right: '6px' }}>›</Button>
+        <Button bare ref={nextArrowRef} className="feed-gallery__arrow feed-gallery__arrow--next ds-touch-target"
+          onClick={goNext} aria-label="Next image"><UiIcon name="forward" size={18} stroke={2.5} /></Button>
       )}
 
       {/* Dot indicators (cap at 10 to avoid clutter) */}
       {count <= 10 && (
-        <div style={{
-          position: 'absolute', bottom: '8px', left: '50%', transform: 'translateX(-50%)',
-          display: 'flex', gap: '4px', zIndex: 2,
-        }}>
-          {images.map((_, i) => (
-            <span key={i} style={{
-              width: i === index ? '8px' : '6px',
-              height: i === index ? '8px' : '6px',
-              borderRadius: '50%',
-              background: i === index ? 'var(--feed-pure-white)' : 'color-mix(in srgb, var(--feed-pure-white) 50%, transparent)',
-              transition: 'all 0.2s',
-            }} />
-          ))}
+        <div className="feed-gallery__dots" aria-hidden="true">
+          {images.map((_, i) => <span key={i} className={i === index ? 'is-current' : undefined} />)}
         </div>
       )}
 
       {/* Counter badge */}
-      <span style={{
-        position: 'absolute', top: '8px', left: '8px',
-        background: 'color-mix(in srgb, var(--feed-ink) 60%, transparent)', color: 'var(--feed-pure-white)',
-        fontSize: '0.6rem', fontWeight: 600,
-        padding: '2px 6px', borderRadius: '4px', zIndex: 2,
-      }}>
+      <span className="feed-card__badge feed-card__badge--count">
         {index + 1} / {count}
       </span>
     </div>
@@ -312,17 +273,7 @@ function GalleryHero({ images, feedItemId, title }) {
 }
 
 function StatusDot({ status }) {
-  const color = STATUS_COLORS[status] || 'var(--feed-text-4)';
-  return (
-    <span style={{
-      display: 'inline-block',
-      width: '8px',
-      height: '8px',
-      borderRadius: '50%',
-      backgroundColor: color,
-      flexShrink: 0,
-    }} />
-  );
+  return <span className={`feed-card__status${STATUSES.has(status) ? ` feed-card__status--${status}` : ''}`} />;
 }
 
 const MAX_PORTRAIT_RATIO = 4 / 5; // tallest allowed (like Instagram)
@@ -380,21 +331,10 @@ export default function FeedCard({ item, onPlay }) {
   return (
     <div
       className={`feed-card feed-card-${tier}`}
-      style={{
-        display: 'block',
-        background: 'var(--feed-surface-2)',
-        overflow: 'hidden',
-        position: 'relative',
-      }}
     >
       {/* Hero image / inline player */}
       {hasMediaArea && (
-        <div style={{
-            overflow: 'hidden',
-            position: 'relative',
-            aspectRatio: heroAspectRatio(item),
-            backgroundColor: 'var(--feed-surface-1)',
-          }}>
+        <div className="feed-card__media" style={{ aspectRatio: heroAspectRatio(item) }}>
           {detailPath ? (
             <CardYouTubePlayer key={detailPath} item={item} detailPath={detailPath} />
           ) : item.meta?.galleryImages?.length > 1 ? (
@@ -404,45 +344,14 @@ export default function FeedCard({ item, onPlay }) {
               <HeroImage src={item.image} thumbnail={item.thumbnail} feedItemId={item.id} title={item.title} />
               {/* Duration badge */}
               {item.meta?.duration > 0 && (
-                <span style={{
-                  position: 'absolute',
-                  bottom: '8px',
-                  right: '8px',
-                  background: 'color-mix(in srgb, var(--feed-ink) 75%, transparent)',
-                  color: 'var(--feed-pure-white)',
-                  fontSize: '0.65rem',
-                  fontWeight: 600,
-                  padding: '2px 6px',
-                  borderRadius: '4px',
-                  fontVariantNumeric: 'tabular-nums',
-                  zIndex: 1,
-                }}>
+                <span className="feed-card__badge feed-card__badge--duration">
                   {formatDuration(item.meta.duration)}
                 </span>
               )}
               {/* Play button overlay */}
               {item.meta?.playable && (
-                <Button bare
-                  onClick={handlePlay}
-                  style={{
-                    position: 'absolute',
-                    top: '50%',
-                    left: '50%',
-                    transform: 'translate(-50%, -50%)',
-                    width: '48px',
-                    height: '48px',
-                    borderRadius: '50%',
-                    background: 'color-mix(in srgb, var(--feed-ink) 55%, transparent)',
-                    border: 'none',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
-                  aria-label={playLabel}
-                >
-                  <UiIcon name="play" size={20} style={{ color: 'var(--feed-pure-white)' }} />
+                <Button bare className="feed-card__play" onClick={handlePlay} aria-label={playLabel}>
+                  <UiIcon name="play" size={20} />
                 </Button>
               )}
             </>
@@ -451,57 +360,31 @@ export default function FeedCard({ item, onPlay }) {
       )}
 
       {/* Body below image */}
-      <div style={{ padding: '0.75rem 1rem 0.35rem', lineHeight: 1.35 }}>
+      <div className="feed-card__body">
         {/* Source line: the same place on every card, never over the artwork. */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.4rem',
-          marginBottom: '0.35rem',
-        }}>
+        <div className="feed-card__source">
           {item.meta?.status && <StatusDot status={item.meta.status} />}
           {iconUrl && (
             <img
               src={iconUrl}
               alt=""
-              style={{ width: '16px', height: '16px', borderRadius: '50%', flexShrink: 0 }}
+              className="feed-card__source-icon"
               onError={(e) => { feedLog.image('source icon failed', { url: iconUrl }); e.target.style.display = 'none'; }}
             />
           )}
-          <span style={{
-            fontSize: '0.7rem', fontWeight: 600, color: 'var(--feed-text-3)',
-            textTransform: 'uppercase', letterSpacing: '0.03em',
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          }}>
-            {sourceName}
-          </span>
-          <span style={{ fontSize: '0.7rem', color: 'var(--feed-text-3)', marginLeft: 'auto', flexShrink: 0 }}>
-            {age}
-          </span>
+          <span className="feed-card__source-name">{sourceName}</span>
+          <span className="feed-card__age">{age}</span>
         </div>
         {/* Body */}
         <BodyModule item={item} />
 
         {/* Overdue badge (tasks) */}
         {item.source === 'tasks' && item.meta?.isOverdue && (
-          <span style={{
-            display: 'inline-block',
-            background: 'var(--ds-live)',
-            color: 'var(--feed-pure-white)',
-            fontSize: '0.6rem',
-            fontWeight: 700,
-            padding: '0.1rem 0.4rem',
-            borderRadius: '999px',
-            marginTop: '0.4rem',
-            textTransform: 'uppercase',
-          }}>
-            Overdue
-          </span>
+          <span className="feed-card-tag feed-card-tag--overdue">Overdue</span>
         )}
         {/* Playback for text-only cards; Archive lives in the Scroll card footer. */}
         {!hasMediaArea && item.meta?.playable && (
-          <Button bare
-            type="button"
+          <Button variant="plain" density="inline" tone="muted"
             className="feed-card-play ds-touch-target"
             onClick={handlePlay}
             aria-label={playLabel}
@@ -557,7 +440,7 @@ function CardYouTubePlayer({ item, detailPath }) {
 
   if (loading) {
     return (
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--feed-ink)' }}>
+      <div className="feed-card__cover">
         <FeedLoadingIndicator label="Loading video…" />
       </div>
     );
@@ -578,7 +461,7 @@ function CardYouTubePlayer({ item, detailPath }) {
       loading="lazy"
       referrerPolicy="strict-origin-when-cross-origin"
       sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
-      style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 'none' }}
+      className="feed-card__embed"
     />
   );
 }

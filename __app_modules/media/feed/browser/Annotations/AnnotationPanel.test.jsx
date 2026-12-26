@@ -485,4 +485,32 @@ describe('AnnotationPanel', () => {
     expect(screen.getByText('Offline thought')).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem('feed:annotation-queue:v2:["home","sam"]'))).toMatchObject([{ method: 'POST', data: { itemId: 'one', note: 'Offline thought' } }]);
   });
+
+  test('recovers a failed read from the panel and keeps the pending save focusable', async () => {
+    const original = apiMock.getMockImplementation();
+    apiMock.mockRejectedValueOnce(new Error('Server refused'));
+    render(<AnnotationPanel item={{ id: 'one', title: 'Story' }} />);
+
+    const panel = await screen.findByRole('region', { name: 'Notes & highlights' });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Notes could not be loaded');
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(panel).toHaveFocus();
+    expect(await screen.findByText('Remember')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    let finishSave;
+    apiMock.mockImplementationOnce(() => new Promise(resolve => { finishSave = resolve; }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Add a note' }), { target: { value: 'Held' } });
+    const save = screen.getByRole('button', { name: 'Save note' });
+    fireEvent.click(save);
+    const pending = await screen.findByRole('button', { name: 'Saving…' });
+    expect(pending).toBeEnabled();
+    expect(pending).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(pending);
+    expect(apiMock.mock.calls.filter(call => call[2] === 'POST')).toHaveLength(1);
+    await act(async () => finishSave(await original('/api/v1/feed/annotations', { itemId: 'one', note: 'Held' }, 'POST')));
+    expect(await screen.findByRole('button', { name: 'Save note' })).toBeDisabled();
+  });
 });

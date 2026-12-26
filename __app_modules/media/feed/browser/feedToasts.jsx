@@ -1,16 +1,21 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { Button } from '@/lib/ui/Button.jsx';
 import { Toast, ToastRegion } from '@/lib/ui/Toast.jsx';
+import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 
 // Feed's post-action feedback, on the shared Toast. A tiny module store so the
 // workspace provider, Paper, Headlines and the offline button can show a toast
 // without a Mantine notification root. A toast is {id, tone, title, message,
-// autoCloseMs}: every Feed toast is role="alert", as the Mantine notifications it
+// action, autoCloseMs}: every Feed toast is role="alert", as the Mantine notifications it
 // replaced were (an Undo or offline notice is announced assertively). `message` may
-// be an element (the Undo button), and showing an
+// be an element; `action` (the Undo button) sits beside Dismiss. Showing an
 // existing id updates that toast in place. Mantine defaults are kept: 4s
 // auto-close (paused while hovered or focused by Toast), newest on top, five at once.
+// A toast with an action stays 8s, long enough to reach Undo; every Feed toast
+// retires in the end, because the region covers the foot of a phone screen.
+// `autoCloseMs: null` keeps a toast until it is dismissed.
 export const FEED_TOAST_MS = 4000;
+export const FEED_TOAST_ACTION_MS = 8000;
 export const FEED_TOAST_LIMIT = 5;
 export const FEED_TOAST_REGION = 'Feed notifications';
 
@@ -20,9 +25,9 @@ const listeners = new Set();
 const emit = () => listeners.forEach(listener => listener());
 
 /** Show (or, with an existing `id`, update) a toast. Returns its id. */
-export function showFeedToast({ id, tone = 'info', title, message, autoCloseMs = FEED_TOAST_MS } = {}) {
+export function showFeedToast({ id, tone = 'info', title, message, action = null, autoCloseMs = action ? FEED_TOAST_ACTION_MS : FEED_TOAST_MS } = {}) {
   const key = id ?? `feed-toast-${++sequence}`;
-  const next = { id: key, tone, title, message, autoCloseMs };
+  const next = { id: key, tone, title, message, action, autoCloseMs };
   const index = toasts.findIndex(toast => toast.id === key);
   toasts = index >= 0
     ? toasts.map((toast, i) => (i === index ? next : toast))
@@ -58,8 +63,9 @@ function FeedToastItem({ toast }) {
   return (
     <Toast tone={toast.tone} role="alert" autoCloseMs={toast.autoCloseMs} message={message}
       onAutoClose={() => hideFeedToast(toast.id)}>
-      <Button bare className="feed-toast__close" aria-label="Dismiss notification"
-        onClick={() => hideFeedToast(toast.id)}>×</Button>
+      {toast.action}
+      <Button variant="plain" density="compact" aria-label="Dismiss notification"
+        onClick={() => hideFeedToast(toast.id)}><UiIcon name="close" /></Button>
     </Toast>
   );
 }

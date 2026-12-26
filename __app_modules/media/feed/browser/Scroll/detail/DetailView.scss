@@ -213,11 +213,9 @@
   line-height: 1.4;
 }
 
-.detail-loading {
-  display: flex;
-  justify-content: center;
-  padding: 2rem;
-}
+// Inline player section: Play fills the row; Stop sits at the end of the transport row.
+.detail-player-start { width: 100%; }
+.detail-player-stop { margin-left: auto; }
 
 .feed-detail-player-seek:focus-visible {
   outline: 2px solid var(--feed-accent);
@@ -236,12 +234,10 @@
   padding-top: 0.5rem;
 
   &__error { flex-basis: 100%; color: var(--ds-danger); }
-  &__danger { border-color: var(--ds-danger); color: var(--ds-danger); }
 }
 
 // ─── Inline iframe for items with no content sections ───
 .detail-iframe-wrap {
-  margin: 0 -1rem;  // bleed to edges
   flex: 1;
 }
 
@@ -280,28 +276,8 @@
   overflow-wrap: anywhere;
 }
 
-.detail-error,
-.scroll-detail-error {
-  margin: 1rem;
-  padding: 1rem;
-  border: 1px solid var(--feed-danger-border);
-  border-radius: var(--feed-radius-lg);
-  background: var(--feed-danger-bg);
-  color: var(--feed-danger-text);
-}
-
-.detail-error button,
-.scroll-detail-error button,
-.detail-mobile-nav button {
-  min-height: 44px;
-  border: 1px solid var(--feed-border-strong);
-  border-radius: var(--feed-radius-md);
-  background: var(--feed-surface-2);
-  color: var(--feed-text-1);
-  padding: 0.55rem 0.9rem;
-  cursor: pointer;
-}
-
+// The route-level "Article unavailable" notice is rendered by Scroll.jsx as a shared
+// error state; only its place on the screen is set here.
 .scroll-detail-error {
   position: fixed;
   z-index: 220;
@@ -314,8 +290,7 @@
   margin: 0;
   box-shadow: 0 1rem 4rem color-mix(in srgb, var(--feed-ink) 65%, transparent);
 
-  h1 { margin-top: 0; }
-  > div { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+  &__actions { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 }
 
 .detail-iframe-note {
@@ -341,8 +316,6 @@
     background: color-mix(in srgb, var(--ds-background) 96%, transparent);
     border-top: 1px solid var(--feed-border-strong);
   }
-
-  .detail-mobile-nav button:disabled { opacity: 0.35; cursor: default; }
 }
 
 // ─── Desktop Modal/Lightbox ────────────────────────────────
@@ -387,7 +360,6 @@
   background: color-mix(in srgb, var(--feed-pure-white) 8%, transparent);
   border: none;
   color: color-mix(in srgb, var(--feed-pure-white) 50%, transparent);
-  font-size: 2.5rem;
   width: 48px;
   height: 80px;
   border-radius: var(--feed-radius-md, 8px);
@@ -657,21 +629,16 @@
   margin: 0.85rem 0 0.5rem;
   font-size: 0.8rem;
 
-  // State toggles are secondary to opening the article: plain text, no boxes.
-  button {
-    @include feed.feed-quiet;
-    min-height: var(--feed-control, 36px);
-    padding: 0.3rem 0.6rem;
-    border-radius: 999px;
-    color: var(--feed-text-2);
-    font: inherit;
+  // State toggles are secondary to opening the article: shared plain buttons, no boxes.
+  // The first one's label lines up with the title above it.
+  .ds-touch--plain:first-of-type { margin-left: -0.75rem; }
 
-    &:first-of-type { margin-left: -0.6rem; }
-
-    @media (pointer: coarse) { min-height: 44px; }
+  // Phone: four words share one line, including the longest pair ("Mark unread", "Downloaded").
+  @media (max-width: 600px) {
+    .ds-touch--plain { padding-inline: 0.5rem; }
+    .ds-touch--plain:first-of-type { margin-left: -0.5rem; }
   }
-
-  button[aria-pressed="true"] { background: var(--feed-accent-bg); color: var(--feed-accent-strong); }
+  .ds-touch--plain[aria-pressed="true"] { background: var(--feed-accent-bg); color: var(--feed-accent-strong); }
 }
 
 // Phone: the reading surface runs edge to edge instead of sitting boxed inside

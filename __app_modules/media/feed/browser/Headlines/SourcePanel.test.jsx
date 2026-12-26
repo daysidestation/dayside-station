@@ -22,6 +22,7 @@ describe('SourcePanel', () => {
 
     expect(screen.getByRole('link', { name: 'Daily News' })).toHaveAttribute('href', 'https://daily.example');
     expect(screen.getByRole('button', { name: 'Refresh Daily News' }).closest('a')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh Daily News' })).toHaveClass('ds-touch-target');
   });
 
   test('preserves navigation parameters while stripping explicit tracking parameters', () => {
@@ -59,6 +60,7 @@ describe('SourcePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh Daily News' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Refresh failed for Daily News.');
 
+    expect(screen.getByRole('button', { name: 'Try again: refresh Daily News' })).toHaveClass('ds-touch--secondary');
     fireEvent.click(screen.getByRole('button', { name: 'Try again: refresh Daily News' }));
     expect(screen.getByRole('region', { name: 'Headlines from Daily News' })).toHaveFocus();
     await waitFor(() => expect(apiMock).toHaveBeenCalledTimes(2));

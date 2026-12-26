@@ -5,6 +5,7 @@ import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import DetailView from "./DetailView.jsx";
 import "./DetailView.scss";
 import { Button } from '@/lib/ui/Button.jsx';
+import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 
 export default function DetailModal({ item, sections, detailActions, ogImage, ogDescription, loading, error, onRetry, onBack, onNext, onPrev, onPlay, activeMedia, playback, onNavigateToItem, onStateAction }) {
   const dialogRef = useRef(null);
@@ -51,7 +52,7 @@ export default function DetailModal({ item, sections, detailActions, ogImage, og
           onClick={() => onPrev()}
           aria-label="Previous item"
         >
-          ‹
+          <UiIcon name="back" size={28} />
         </Button>
       )}
       {onNext && (
@@ -61,7 +62,7 @@ export default function DetailModal({ item, sections, detailActions, ogImage, og
           onClick={() => onNext()}
           aria-label="Next item"
         >
-          ›
+          <UiIcon name="forward" size={28} />
         </Button>
       )}
     </div>

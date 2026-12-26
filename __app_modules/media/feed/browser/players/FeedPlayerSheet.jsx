@@ -177,9 +177,7 @@ export default function FeedPlayerSheet({ open, onClose, item, playback, openerR
           />
         ) : (
           <div className="sheet-cover-fallback">
-            <svg width="64" height="64" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55C7.79 13 6 14.79 6 17s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" />
-            </svg>
+            <UiIcon name="music" size={64} stroke={1.5} />
           </div>
         )}
 
@@ -244,10 +242,7 @@ export default function FeedPlayerSheet({ open, onClose, item, playback, openerR
             }}
             aria-label="Skip back 15 seconds"
           >
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z" />
-              <text x="12" y="15.5" textAnchor="middle" fontSize="7" fontWeight="700" fill="currentColor">15</text>
-            </svg>
+            <UiIcon name="skipBack15" size={28} />
           </Button>
           <Button bare
             className="sheet-play-btn"
@@ -266,10 +261,7 @@ export default function FeedPlayerSheet({ open, onClose, item, playback, openerR
             }}
             aria-label="Skip forward 15 seconds"
           >
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 5V1l5 5-5 5V7c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6h2c0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8z" />
-              <text x="12" y="15.5" textAnchor="middle" fontSize="7" fontWeight="700" fill="currentColor">15</text>
-            </svg>
+            <UiIcon name="skipForward15" size={28} />
           </Button>
         </div>
 
@@ -289,7 +281,7 @@ export default function FeedPlayerSheet({ open, onClose, item, playback, openerR
 
         {/* Volume (desktop only) */}
         {showVolume && <div className="sheet-volume-row" ref={bindVolume}>
-          <Button bare type="button" className="sheet-volume-icon" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'}>
+          <Button variant="plain" density="compact" tone="muted" className="sheet-volume-icon" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'}>
             <SpeakerIcon volume={volume} muted={muted} size={20} />
           </Button>
           <input
@@ -307,11 +299,12 @@ export default function FeedPlayerSheet({ open, onClose, item, playback, openerR
 
         {/* Resume previous */}
         {pausedMedia && (
-          <Button bare
+          <Button variant="secondary" density="compact" wrapLabel={false}
             className="sheet-resume"
             onClick={() => { feedLog.player('sheet resume'); resumePaused(); }}
           >
-            ↩ Resume: {pausedMedia.item?.title || 'previous'}
+            <UiIcon name="undo" size={16} />
+            <span className="sheet-resume__label">Resume: {pausedMedia.item?.title || 'previous'}</span>
           </Button>
         )}
       </div>

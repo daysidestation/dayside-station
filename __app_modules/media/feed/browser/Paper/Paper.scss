@@ -80,8 +80,12 @@
     &:focus-visible { outline: var(--ds-focus-width) solid var(--feed-accent); outline-offset: 2px; }
   }
 
+  // The chevron rides the text line, so the link keeps the header's baseline.
+  svg { vertical-align: -0.15em; }
+
   @media (pointer: coarse) {
     a { display: inline-flex; align-items: center; min-height: 44px; }
+    svg { vertical-align: 0; }
   }
 }
 
@@ -119,15 +123,10 @@
   gap: var(--ds-space-sm);
 }
 
-.feed-paper__actions {
-  // Plain actions read as words: grey until pointed at, no box of their own.
-  .ds-touch--plain {
-    color: var(--feed-text-2);
-    font-weight: 500;
-
-    &:hover:not(:disabled) { color: var(--feed-text-1); background: var(--feed-surface-2); }
-    &[aria-expanded='true'] { color: var(--feed-text-1); background: var(--feed-surface-2); }
-  }
+// The plain actions take the shared muted tone; the open one is held lit.
+.feed-paper__actions .ds-touch--plain[aria-expanded='true'] {
+  color: var(--feed-text-1);
+  background: var(--feed-surface-2);
 }
 
 .feed-paper__actions-gap { flex: 1 1 0; }
@@ -137,8 +136,6 @@
   border: 1px solid var(--feed-border-strong);
   border-radius: var(--feed-radius-md);
   background: var(--feed-surface-1);
-
-  .ds-touch--plain { color: var(--feed-text-2); font-weight: 500; }
 }
 
 .feed-paper__stage {
@@ -178,23 +175,13 @@
 .feed-paper__sheet--preview {
   outline: 2px dashed var(--feed-accent);
   outline-offset: 4px;
-
-  figcaption {
-    margin: 0 0.75rem 0.75rem;
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--feed-paper-ink);
-    color: var(--feed-paper-ink);
-    font-size: 0.85rem;
-  }
 }
 
-.feed-paper__missing {
-  margin: 0;
-  padding: var(--ds-space-lg);
-  border: 1px dashed var(--feed-border-strong);
-  border-radius: var(--feed-radius-md);
-  color: var(--feed-text-2);
-  line-height: 1.45;
+// The note sits on the desk, as wide as the sheet it is about.
+.feed-paper__preview-note {
+  max-width: var(--feed-paper-width);
+  margin-bottom: var(--ds-space-lg);
+  font-size: 0.9rem;
 }
 
 .feed-paper__stories {
@@ -332,25 +319,6 @@
 
   // The exception is the news: an edition that never reached the printer.
   &--unprinted { color: var(--feed-text-2); }
-}
-
-// The fold is a phone matter: the sidebar on a wider screen scrolls by itself.
-.feed-paper__issues-more {
-  display: none;
-  justify-self: start;
-  min-height: 44px;
-  padding: 0 0.6rem;
-  border: 0;
-  background: transparent;
-  color: var(--feed-accent-strong);
-  font: inherit;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-@include bp.mobile-only {
-  .feed-paper__issue-older { display: none; }
-  .feed-paper__issues-more { display: block; }
 }
 
 .feed-paper__issue-lead {

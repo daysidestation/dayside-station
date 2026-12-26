@@ -13,7 +13,7 @@ test.describe('Feed Player Sheet', () => {
     await expect(page.locator('.scroll-item-wrapper').first()).toBeVisible({ timeout: 15000 });
 
     // Start playback via card play button
-    const playBtn = page.locator('.feed-card button[aria-label="Play"]').first();
+    const playBtn = page.locator('.feed-card button[aria-label^="Play"]').first();
     await expect(playBtn).toBeVisible({ timeout: 10000 });
     await playBtn.click();
 
@@ -53,7 +53,7 @@ test.describe('Feed Player Sheet', () => {
     await expect(page.locator('.scroll-item-wrapper').first()).toBeVisible({ timeout: 15000 });
 
     // Start playback
-    const playBtn = page.locator('.feed-card button[aria-label="Play"]').first();
+    const playBtn = page.locator('.feed-card button[aria-label^="Play"]').first();
     await expect(playBtn).toBeVisible({ timeout: 10000 });
     await playBtn.click();
 

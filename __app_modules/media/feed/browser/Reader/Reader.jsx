@@ -1,6 +1,8 @@
 import { useFeedListShortcuts } from '../useFeedListShortcuts.js';
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { COMPACT_VIEWPORT_QUERY, useCompactViewport } from '@/lib/ui/useCompactViewport.js';
+import { Callout } from '@/lib/ui/Callout.jsx';
+import { EmptyState, ErrorState, LoadingState } from '@/lib/ui/states.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useFocusAfterRemoval, useRetryRegion } from '@/lib/ui/useRetryRegion.js';
 import { keepTabInPanel } from '@/lib/ui/dismiss/useDialogFocus.js';
@@ -641,6 +643,10 @@ export default function Reader() {
   };
 
   const errorMessage = activeView === 'offline' ? offlineError : streamError?.message;
+  const listLoading = activeView === 'offline' ? offlineLoading : loading && !articles.length;
+  // With rows on screen a failed read is a note above them. With none, it is the state of the list.
+  const listFailed = Boolean(errorMessage) && !listLoading && visibleArticles.length === 0;
+  const retryButton = <Button density="compact" variant="secondary" onClick={retry}>Retry</Button>;
 
   return (
     <div className={`reader-view ${supportsSubscriptionFilters ? '' : 'reader-view--without-subscriptions'}`}>
@@ -657,11 +663,11 @@ export default function Reader() {
         className={`reader-sidebar-wrapper ${drawerActive ? 'open' : ''}`}
         {...sidebarFocusRecovery}
       >
-        <Button bare type="button" className="reader-drawer-close" onClick={closeDrawer} aria-label="Close subscriptions">
+        <Button variant="plain" density="compact" wrapLabel={false} className="reader-drawer-close" onClick={closeDrawer} aria-label="Close subscriptions">
           <UiIcon name="close" size={22} />
         </Button>
         <section className="reader-subscriptions-list" aria-label="Feed list" {...feedsRegion}>
-          {feedsError && <div className="reader-inline-error" role="status">{feedsError}<Button bare onClick={retryFeeds}>Retry</Button></div>}
+          {feedsError && <Callout tone="warning" role="status" className="reader-notice" action={<Button density="compact" variant="secondary" onClick={retryFeeds}>Retry</Button>}>{feedsError}</Callout>}
           <ReaderSidebar
             feeds={feeds}
             loaded={feedsLoaded}
@@ -677,8 +683,8 @@ export default function Reader() {
       </span>
       <section className="reader-inbox" aria-label="Reader articles" {...inboxRegion} inert={drawerActive ? '' : undefined}>
         <div className="reader-toolbar">
-          {supportsSubscriptionFilters && <Button bare ref={drawerOpenerRef} className="reader-hamburger" onClick={openDrawer} aria-label="Open subscriptions" aria-expanded={drawerActive} aria-controls="reader-subscriptions" {...openerFocusRecovery}>
-            <span /><span /><span />
+          {supportsSubscriptionFilters && <Button variant="plain" density="compact" wrapLabel={false} ref={drawerOpenerRef} className="reader-hamburger" onClick={openDrawer} aria-label="Open subscriptions" aria-expanded={drawerActive} aria-controls="reader-subscriptions" {...openerFocusRecovery}>
+            <UiIcon name="menu" size={22} />
             {activeFeeds.size > 0 && <span className="reader-filter-count" title={`${activeFeeds.size} feed${activeFeeds.size > 1 ? 's' : ''} selected`}>{activeFeeds.size}</span>}
           </Button>}
           <div className="reader-view-tabs" role="group" aria-label="Article state">
@@ -688,15 +694,18 @@ export default function Reader() {
               setSearchParams(params);
             }}>{view}</Button>)}
           </div>
-          {activeView !== 'offline' && <Button bare
+          {activeView !== 'offline' && <Button variant="plain" density="compact" tone="muted" wrapLabel={false}
             className="reader-refresh"
             onClick={() => reloadStream({ pages: Math.max(1, loadedPages.current) })}
             disabled={loading}
-          ><span className="reader-refresh-glyph" aria-hidden="true">↻</span><span className="reader-refresh-label">Refresh</span></Button>}
+          ><UiIcon name="refresh" className="reader-refresh-glyph" size={20} /><span className="reader-refresh-label">Refresh</span></Button>}
         </div>
-        {errorMessage && <div className="reader-inline-error" role="alert">{errorMessage}<Button bare onClick={retry}>Retry</Button></div>}
-        {(activeView === 'offline' ? offlineLoading : loading && !articles.length) ? (
-          <div className="reader-loading">Loading...</div>
+        {errorMessage && !listFailed && <Callout tone="warning" role="alert" className="reader-notice" action={retryButton}>{errorMessage}</Callout>}
+        {/* The offline shelf is this device's own storage, so the connection hint does not apply. */}
+        {listFailed && <ErrorState title={errorMessage} onRetry={retry}
+          detail={activeView === 'offline' ? 'They are stored in this browser. Try again, or reload Feed.' : undefined} />}
+        {listLoading ? (
+          <LoadingState label={activeView === 'offline' ? 'downloaded articles' : 'articles'} rows={5} />
         ) : (
           <>
             <div ref={listRef} className={`reader-virtual-list ${supportsSubscriptionFilters && activeFeeds.size === 1 ? 'reader-virtual-list--one-feed' : ''}`} style={{ paddingTop: virtualRows.paddingTop, paddingBottom: virtualRows.paddingBottom }}>
@@ -720,12 +729,12 @@ export default function Reader() {
                 return (
                   <div key={row.id} ref={virtualRows.measureRef(row.id)} className="reader-day-header">
                     <Button bare className="reader-group-label" onClick={() => toggleGroupCollapse(group.key)} aria-expanded={!isGroupCollapsed}>
-                      <span aria-hidden="true" className={`reader-group-arrow reader-chevron ${isGroupCollapsed ? 'collapsed' : ''}`} />
+                      <UiIcon name="chevronDown" className={`reader-group-arrow reader-chevron ${isGroupCollapsed ? 'collapsed' : ''}`} size={14} stroke={2} />
                       {group.label}
                       <span className="reader-group-count">{group.articles.length}</span>
                     </Button>
                     {unreadCount > 0 && (
-                      <Button bare
+                      <Button variant="plain" density="compact" tone="muted"
                         className="reader-mark-group-read"
                         aria-label={`Mark all read in ${group.label}`}
                         onClick={event => handleMarkGroupRead(group.articles, event.currentTarget)}
@@ -743,10 +752,10 @@ export default function Reader() {
               </div>
             )}
             {activeView === 'offline' && offlineItems.length === 0 && !errorMessage && (
-              <div className="reader-empty"><strong>No downloaded articles</strong><span>Open an article and choose Download to keep it on this device.</span></div>
+              <EmptyState title="No downloaded articles" hint="Open an article and choose Download to keep it on this device." />
             )}
             {activeView !== 'offline' && !continuation && visibleArticles.length === 0 && !errorMessage && (
-              <div className="reader-empty"><strong>{activeView === 'all' ? 'No articles' : `No ${activeView} articles`}</strong>{EMPTY_VIEW_HELP[activeView] && <span>{EMPTY_VIEW_HELP[activeView]}</span>}</div>
+              <EmptyState title={activeView === 'all' ? 'No articles' : `No ${activeView} articles`} hint={EMPTY_VIEW_HELP[activeView]} />
             )}
             {activeView !== 'offline' && !continuation && exhausted && articles.length > 0 && (
               <div className="reader-end">End of Available Articles</div>

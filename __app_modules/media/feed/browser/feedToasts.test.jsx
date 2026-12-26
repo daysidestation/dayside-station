@@ -31,6 +31,28 @@ describe('Feed toasts', () => {
     expect(screen.queryByText('Undo-able')).toBeNull();
   });
 
+  test('a toast with an action retires after 8s, and waits while the pointer or focus is on it', () => {
+    render(<div className="ds-root"><FeedToastHost /></div>);
+    act(() => { showFeedToast({ title: 'Updated', message: 'Change saved.', action: <button type="button">Undo</button> }); });
+    act(() => { vi.advanceTimersByTime(7999); });
+    expect(screen.queryByText('Updated')).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(screen.queryByText('Updated')).toBeNull();
+
+    act(() => { showFeedToast({ title: 'Archived', message: 'Change saved.', action: <button type="button">Undo</button> }); });
+    const alert = screen.getByRole('alert');
+    fireEvent.pointerEnter(alert);
+    act(() => { vi.advanceTimersByTime(20000); });
+    expect(screen.queryByText('Archived')).toBeTruthy();
+    fireEvent.pointerLeave(alert);
+    act(() => { screen.getByRole('button', { name: 'Undo' }).focus(); });
+    act(() => { vi.advanceTimersByTime(20000); });
+    expect(screen.queryByText('Archived')).toBeTruthy();
+    act(() => { screen.getByRole('button', { name: 'Undo' }).blur(); });
+    act(() => { vi.advanceTimersByTime(8000); });
+    expect(screen.queryByText('Archived')).toBeNull();
+  });
+
   test('a newer toast does not restart an older toast countdown', () => {
     render(<div className="ds-root"><FeedToastHost /></div>);
     act(() => { showFeedToast({ title: 'First' }); });
@@ -41,10 +63,13 @@ describe('Feed toasts', () => {
     expect(screen.queryByText('Second')).toBeTruthy();
   });
 
-  test('an element message keeps working (Undo) and the close button dismisses', () => {
+  test('an action (Undo) sits in the alert beside Dismiss, and the close button dismisses', () => {
     const undo = vi.fn();
     render(<div className="ds-root"><FeedToastHost /></div>);
-    act(() => { showFeedToast({ title: 'Archived', message: <span>Change saved. <button type="button" onClick={undo}>Undo</button></span> }); });
+    act(() => { showFeedToast({ title: 'Archived', message: 'Change saved.', action: <button type="button" onClick={undo}>Undo</button> }); });
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('Change saved.');
+    expect(alert.contains(screen.getByRole('button', { name: 'Undo' }))).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(undo).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));

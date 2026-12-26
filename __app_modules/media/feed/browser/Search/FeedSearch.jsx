@@ -1,4 +1,5 @@
 import { Button } from '@/lib/ui/Button.jsx';
+import { FieldRow } from '@/lib/ui/FieldRow.jsx';
 import { Select } from '@/lib/ui/Select.jsx';
 import { EmptyState, ErrorState, StateMessage } from '@/lib/ui/states.jsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -18,6 +19,8 @@ const searchTimeoutMs = 10_000;
 const SEARCH_FILTER_STATES = ['all', 'unread', 'read', 'saved', 'archived'];
 const STATE_LABELS = { all: 'All', unread: 'Unread', read: 'Read', saved: 'Saved', archived: 'Archived' };
 const SCOPE_KEYS = ['mode', 'source', 'from', 'to'];
+// A word in a result's source line: the shared plain button at the line's own size.
+const ROW_ACTION = { variant: 'plain', density: 'inline', tone: 'muted' };
 
 // "Dec 23" this year, "Dec 23, 2025" before it.
 function resultDate(value) {
@@ -370,8 +373,8 @@ export default function FeedSearch() {
     <section className="feed-search" aria-labelledby="feed-search-title" {...regionProps}>
       <h1 id="feed-search-title" className="feed-search__title">Search your feed</h1>
       <form className="feed-search__form" onSubmit={submit} role="search">
-        <input ref={inputRef} value={query} onChange={event => setQuery(event.target.value)} placeholder="Headlines, sources, summaries" aria-label="Search feed history" />
-        <Button bare type="submit" className="feed-search__submit">Search</Button>
+        <input ref={inputRef} className="ds-input" value={query} onChange={event => setQuery(event.target.value)} placeholder="Headlines, sources, summaries" aria-label="Search feed history" />
+        <Button type="submit" density="compact">Search</Button>
       </form>
       <div className="feed-search__bar">
         <div className="feed-search__states" role="radiogroup" aria-label="Read state">
@@ -383,18 +386,20 @@ export default function FeedSearch() {
             </label>
           ))}
         </div>
-        <Button bare className="feed-search__scope-toggle" aria-expanded={scopeOpen} aria-controls="feed-search-scope"
+        <Button variant="plain" density="compact" tone="muted" className="feed-search__scope-toggle" aria-expanded={scopeOpen} aria-controls="feed-search-scope"
           onClick={() => setScopeOpen(open => !open)}>
           {scopeCount ? `Filters (${scopeCount})` : 'Filters'}
         </Button>
       </div>
       <form id="feed-search-scope" className="feed-search__scope" aria-label="Search scope" hidden={!scopeOpen} onSubmit={submit}>
-        <label>Mode<Select density="compact" value={params.get('mode') || ''} onChange={event => setFilter('mode', event.target.value)}><option value="">Any</option><option value="reader">Reader</option><option value="headlines">Headlines</option><option value="scroll">Scroll</option></Select></label>
-        <label>Source<input type="text" value={source} onChange={event => setSource(event.target.value)} onBlur={commitSource}
-          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commitSource(); } }} placeholder="Name or type" /></label>
-        <label>From<input type="date" value={fromDay} onChange={event => setFilter('from', event.target.value)} /></label>
-        <label>To<input type="date" value={toDay} onChange={event => setFilter('to', event.target.value)} /></label>
-        {scopeCount > 0 && <Button bare className="feed-search__scope-clear" onClick={() => clearKeys(SCOPE_KEYS)}>Clear</Button>}
+        <FieldRow>
+          <label>Mode<Select density="compact" value={params.get('mode') || ''} onChange={event => setFilter('mode', event.target.value)}><option value="">Any</option><option value="reader">Reader</option><option value="headlines">Headlines</option><option value="scroll">Scroll</option></Select></label>
+          <label>Source<input className="ds-input" type="text" value={source} onChange={event => setSource(event.target.value)} onBlur={commitSource}
+            onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commitSource(); } }} placeholder="Name or type" /></label>
+          <label>From<input className="ds-input" type="date" value={fromDay} onChange={event => setFilter('from', event.target.value)} /></label>
+          <label>To<input className="ds-input" type="date" value={toDay} onChange={event => setFilter('to', event.target.value)} /></label>
+        </FieldRow>
+        {scopeCount > 0 && <Button variant="plain" density="compact" tone="muted" className="feed-search__scope-clear" onClick={() => clearKeys(SCOPE_KEYS)}>Clear</Button>}
         {dateRangeInvalid ? <span className="feed-search__range-error" role="alert">From must be on or before To</span> : null}
       </form>
       {coverage && <p className={visibleTotal ? 'feed-search__coverage' : 'feed-search__coverage feed-search__coverage--none'} role="status"><strong>{visibleTotal.toLocaleString()} result{visibleTotal === 1 ? '' : 's'}</strong> · {coverage.retentionMonths}-month history{coverage.status === 'running' ? ` · indexing (${coverage.indexed || 0})` : coverage.status === 'failed' ? ' · backfill paused' : ''}</p>}
@@ -421,7 +426,9 @@ export default function FeedSearch() {
               {item.state?.isSaved && <span>Saved</span>}
               {item.state?.syncStatus === 'pending' && <span>sync pending</span>}
             </div>
-            <Button bare className="feed-result__more" aria-expanded={actionsOpen} onClick={() => setOpenActions(actionsOpen ? null : key)}>More</Button>
+            <div className="feed-result__more">
+              <Button {...ROW_ACTION} className="ds-touch-target" aria-expanded={actionsOpen} onClick={() => setOpenActions(actionsOpen ? null : key)}>More</Button>
+            </div>
             <h2 ref={isFocusTarget ? appendedHeadingRef : null} tabIndex={isFocusTarget ? -1 : undefined}>
               {link ? <a href={link} target="_blank" rel="noreferrer">{item.title}</a> : item.title}
             </h2>
@@ -429,9 +436,9 @@ export default function FeedSearch() {
             {picture && <img className="feed-result__picture" src={picture} alt="" loading="lazy" decoding="async"
               onError={event => { event.currentTarget.hidden = true; }} />}
             <div className="feed-result__actions">
-              <Button bare aria-pressed={!!item.state?.isSaved} onClick={() => actOnItem(item, item.state?.isSaved ? 'unsave' : 'save')}>{item.state?.isSaved ? 'Saved' : 'Save'}</Button>
-              <Button bare onClick={() => actOnItem(item, item.state?.isArchived ? 'unarchive' : 'archive')}>{item.state?.isArchived ? 'Restore' : 'Archive'}</Button>
-              <Button bare onClick={() => actOnItem(item, item.state?.isRead ? 'unread' : 'read')}>{item.state?.isRead ? 'Mark unread' : 'Mark read'}</Button>
+              <Button {...ROW_ACTION} className="ds-touch-target" aria-pressed={!!item.state?.isSaved} onClick={() => actOnItem(item, item.state?.isSaved ? 'unsave' : 'save')}>{item.state?.isSaved ? 'Saved' : 'Save'}</Button>
+              <Button {...ROW_ACTION} className="ds-touch-target" onClick={() => actOnItem(item, item.state?.isArchived ? 'unarchive' : 'archive')}>{item.state?.isArchived ? 'Restore' : 'Archive'}</Button>
+              <Button {...ROW_ACTION} className="ds-touch-target" onClick={() => actOnItem(item, item.state?.isRead ? 'unread' : 'read')}>{item.state?.isRead ? 'Mark unread' : 'Mark read'}</Button>
             </div>
           </article>;
         })}

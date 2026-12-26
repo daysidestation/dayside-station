@@ -9,6 +9,7 @@ import OfflineEditionButton from "../offline/OfflineEditionButton.jsx";
 import FeedLoadingIndicator from "../FeedLoadingIndicator.jsx";
 import { webLink } from "../../shared/webLink.mjs";
 import { Button } from '@/lib/ui/Button.jsx';
+import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 
 /**
  * Single article row with collapsed/expanded accordion states.
@@ -126,10 +127,10 @@ export default function ArticleRow({ article, isNew = false, initiallyExpanded =
           <div className="article-byline">
             <div className="article-meta">{metaParts.join(' \u00b7 ')}</div>
             <div className="article-state-actions">
-              <Button bare type="button" aria-pressed={!!article.state?.isSaved} onClick={() => onStateAction?.(article, article.state?.isSaved ? 'unsave' : 'save')}>{article.state?.isSaved ? 'Saved' : 'Save'}</Button>
-              <Button bare type="button" onClick={() => onStateAction?.(article, article.state?.isArchived ? 'unarchive' : 'archive')}>{article.state?.isArchived ? 'Restore' : 'Archive'}</Button>
-              <Button bare type="button" onClick={() => onStateAction?.(article, isRead ? 'unread' : 'read')}>{isRead ? 'Mark unread' : 'Mark read'}</Button>
-              <OfflineEditionButton item={article} onRemoved={() => {
+              <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" aria-pressed={!!article.state?.isSaved} onClick={() => onStateAction?.(article, article.state?.isSaved ? 'unsave' : 'save')}>{article.state?.isSaved ? 'Saved' : 'Save'}</Button>
+              <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" onClick={() => onStateAction?.(article, article.state?.isArchived ? 'unarchive' : 'archive')}>{article.state?.isArchived ? 'Restore' : 'Archive'}</Button>
+              <Button variant="plain" density="inline" tone="inherit" className="ds-touch-target" onClick={() => onStateAction?.(article, isRead ? 'unread' : 'read')}>{isRead ? 'Mark unread' : 'Mark read'}</Button>
+              <OfflineEditionButton variant="plain" density="inline" tone="inherit" className="ds-touch-target" item={article} onRemoved={() => {
                 const row = rowRef.current;
                 const activeElement = row?.ownerDocument?.activeElement;
                 onOfflineRemoved?.(article.id, Boolean(row && activeElement && row.contains(activeElement)));
@@ -151,7 +152,7 @@ export default function ArticleRow({ article, isNew = false, initiallyExpanded =
                     rel="noopener noreferrer"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    Open on YouTube &rarr;
+                    Open on YouTube <UiIcon name="external" size={14} />
                   </a>
                 </div>
               )}
@@ -167,7 +168,7 @@ export default function ArticleRow({ article, isNew = false, initiallyExpanded =
               {((overflows && !fullHeight) || sourceLink) && (
                 <div className="article-footer">
                   {overflows && !fullHeight && (
-                    <Button bare className="article-readmore" onClick={(e) => {
+                    <Button variant="secondary" density="compact" tone="inherit" className="article-readmore" onClick={(e) => {
                       e.stopPropagation();
                       readMoreOwnsFocus.current = document.activeElement === e.currentTarget;
                       setFullHeight(true);
@@ -183,7 +184,7 @@ export default function ArticleRow({ article, isNew = false, initiallyExpanded =
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      Open original &rarr;
+                      Open original <UiIcon name="external" size={14} />
                     </a>
                   )}
                 </div>
