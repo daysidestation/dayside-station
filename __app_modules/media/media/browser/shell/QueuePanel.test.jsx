@@ -155,7 +155,7 @@ it('the whole play order: what played folds into "3 played", the current row rea
 
 it('a row opens its info view; its ⋯ holds Play Now and the edits from the one menu table', () => {
   const push = vi.fn();
-  const items = Array.from({ length: 3 }, (_, i) => ({ queueItemId: `q${i}`, contentId: `c${i}`, title: `Song ${i}` }));
+  const items = Array.from({ length: 3 }, (_, i) => ({ queueItemId: `q${i}`, contentId: `c${i}`, title: `Song ${i}`, duration: 65 + i }));
   const snapshot = { state: 'playing', currentItem: { contentId: 'c0' }, queue: { items, currentIndex: 0 }, config: {} };
   const jump = vi.fn();
   const controller = { getSnapshot: () => snapshot, subscribe: () => () => {}, queue: { jump }, config: {} };
@@ -170,6 +170,10 @@ it('a row opens its info view; its ⋯ holds Play Now and the edits from the one
       </NavContext.Provider>
     </MantineProvider>,
   );
+  // A waiting row shows its length; the current one says Now instead.
+  expect(screen.getByTestId('queue-length-q1')).toHaveTextContent('1:06');
+  expect(screen.queryByTestId('queue-length-q0')).toBeNull();
+  expect(screen.getByRole('heading', { name: 'Queue' })).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('queue-open-q1'));
   expect(push).toHaveBeenCalledWith('detail', { contentId: 'c1' });
   fireEvent.click(screen.getByTestId('queue-menu-q1'));

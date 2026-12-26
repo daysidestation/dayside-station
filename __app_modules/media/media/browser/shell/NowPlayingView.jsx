@@ -15,6 +15,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { ActionIcon, Tooltip } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { Button } from '@/lib/ui/Button.jsx';
+import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
+import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
+import { useLastPlayed, PeekLastOnLine } from "./PeekLastOn.jsx";
 import { IconArrowsMaximize, IconArrowsMinimize } from '@tabler/icons-react';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
@@ -112,7 +116,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
   const [expanded, setExpanded] = useState(false);
   usePlayerHost(hostRef, 2, true, { forceShader: expanded ? 'focused' : null });
   const hasActualVideoNode = useActualVideoNode(controller, hostRef, item?.contentId ?? null);
-  const { pop, backDestination } = useNav();
+  const { pop, backDestination, goToArea, push } = useNav();
   const isPhone = useCompactViewport();
   const sleepStatus = useSleepStatus();
 
@@ -128,6 +132,9 @@ export function NowPlayingView({ destinationControlRef = null }) {
   // Never surface a raw content id as the title.
   const title = typeof shown?.title === 'string' && shown.title !== shown.contentId ? shown.title : null;
   const subtitle = heroSubtitle(shown, item ? currentEntry : readyItem);
+  // Nothing here and nothing queued: the hero is what this device last played.
+  const lastPlayed = useLastPlayed(shown ? null : getDeviceId());
+  const lastHere = shown ? null : lastPlayed;
   const homeScreenTarget = pinTarget(item, currentEntry);
   const isVideo = item?.format === 'video'
     || item?.format === 'dash_video'
@@ -186,7 +193,8 @@ export function NowPlayingView({ destinationControlRef = null }) {
       <ActionIcon
         data-testid="np-expand"
         className="np-icon-btn"
-        variant="default"
+        variant="subtle"
+        color="gray"
         size={44}
         radius="xl"
         aria-label={expandLabel}
@@ -213,6 +221,13 @@ export function NowPlayingView({ destinationControlRef = null }) {
         {shown ? title : 'Nothing playing'}
       </h1>
       {subtitle && <div className="np-subtitle" data-testid="np-meta-context">{subtitle}</div>}
+      <PeekLastOnLine row={lastHere} label="Last here" />
+      {/* Nothing here and nothing queued: the queue's own line says so, under the heading. */}
+      {!shown && (
+        <SessionControlFrame targetKind="local">
+          <QueuePanel target="local" showPlayedEarlier={false} />
+        </SessionControlFrame>
+      )}
       {(stateWord || where) && (
         <div className="np-where">
           <span
@@ -249,6 +264,8 @@ export function NowPlayingView({ destinationControlRef = null }) {
         expanded ? 'now-playing-view--expanded' : '',
         isAudio ? 'now-playing-view--audio' : '',
         isVideo ? 'now-playing-view--video' : '',
+        item ? '' : 'now-playing-view--idle',
+        shown ? '' : 'now-playing-view--empty',
         idle ? 'np-idle' : '',
       ].filter(Boolean).join(' ')}
       onPointerMove={wake}
@@ -282,7 +299,24 @@ export function NowPlayingView({ destinationControlRef = null }) {
                 {shown?.thumbnail && !isVideo && (
                   <img className="np-art" data-testid="np-meta-art" src={normalizeImageUrl(shown.thumbnail)} alt="" loading="lazy" />
                 )}
+                {lastHere?.thumbnail && (
+                  <PlainButton
+                    className="np-last-art"
+                    data-testid="np-last-open"
+                    aria-label={`Open ${lastHere.title ?? 'what played last'}`}
+                    onClick={() => push?.('detail', { contentId: lastHere.contentId })}
+                  >
+                    <img className="np-art np-art--last" src={normalizeImageUrl(lastHere.thumbnail)} alt="" />
+                  </PlainButton>
+                )}
                 {!expanded && titleBlock}
+              </div>
+            )}
+            {!shown && (
+              <div className="np-empty-actions">
+                <Button variant="primary" density="compact" data-testid="np-empty-browse" onClick={() => goToArea?.('browse')}>
+                  Browse
+                </Button>
               </div>
             )}
             <SessionControlFrame targetKind="local">
@@ -310,10 +344,16 @@ export function NowPlayingView({ destinationControlRef = null }) {
         </section>
 
         {!expanded && (
-          <section className="np-queue" aria-label="Up next">
-            <SessionControlFrame targetKind="local">
-              <QueuePanel target="local" showPlayedEarlier={false} />
-            </SessionControlFrame>
+          <section className="np-queue" aria-label={shown ? 'Up next' : 'Played earlier'}>
+            {shown ? (
+              <SessionControlFrame targetKind="local">
+                <QueuePanel target="local" showPlayedEarlier={false} />
+              </SessionControlFrame>
+            ) : (
+              // With nothing playing and nothing queued, what this device played
+              // earlier is the nearest thing to start again.
+              <PlayedEarlier key={getDeviceId()} screenId={getDeviceId()} />
+            )}
             {/* The aim (where the next ▶ goes) at the thumb on a phone (RELY.12a);
                 after the queue, so it never sits in the hero. */}
             {isPhone && <DestinationLine surface="now-playing" focusReturnRef={destinationControlRef} />}

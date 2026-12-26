@@ -442,7 +442,7 @@ export function TransportBar({
   return (
     <div className="np-transport" data-testid="np-transport">
       {targetLabel && <span className="media-sr-only" data-testid="np-target-label">{targetLabel}</span>}
-      <div className={`np-bar${lead ? ' np-bar--lead' : ''}`}>
+      <div className={`np-bar${lead ? ' np-bar--lead' : ''}${hasPlayableItem ? '' : ' np-bar--idle'}`}>
         {lead && <div className="np-bar-lead">{lead}</div>}
         <div className="np-bar-centre" role="group" aria-label="Playback">
           <PlainButton
@@ -547,7 +547,8 @@ export function TransportBar({
               <ActionIcon
                 data-testid="np-settings"
                 className="np-icon-btn"
-                variant="default"
+                variant="subtle"
+                color="gray"
                 size={44}
                 radius="xl"
                 aria-label="Playback settings"
@@ -585,7 +586,8 @@ export function TransportBar({
                 ref={moreRef}
                 data-testid="np-more"
                 className="np-icon-btn"
-                variant="default"
+                variant="subtle"
+                color="gray"
                 size={44}
                 radius="xl"
                 aria-label="More"
@@ -616,7 +618,9 @@ export function TransportBar({
       {(seekReason || isLive) && !!currentItem && !canSeek && (
         <div className="np-control-unavailable" role="status">{seekUnavailableReason}</div>
       )}
-      {(!controlsAvailable || !hasPlayableItem) && (
+      {/* A reachable screen with nothing on needs no reason: its status says
+          nothing is playing, and the play button waits for an item. */}
+      {(!controlsAvailable || (!hasPlayableItem && !snapshot)) && (
         <div className="np-control-unavailable" role="status">{unavailableReason}</div>
       )}
       {commandFeedback && <div className="np-command-feedback" data-testid="np-command-feedback" role="status">{commandFeedback}</div>}

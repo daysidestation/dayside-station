@@ -17,6 +17,39 @@ $np-amber-ink: $on-accent;
   }
 }
 
+// Back, on Now Playing and on a screen's Remote: its name is where it goes.
+.np-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: -10px;
+  padding: 0 10px;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-dark-1);
+  font-size: 14px;
+
+  &:hover { background: var(--mantine-color-dark-5); color: var(--mantine-color-dark-0); }
+  @include np-focus-ring;
+}
+
+// The bar in a narrow column (a track's cover column, a Remote's controls
+// column, a phone): the transport centred on its own line, then the volume at
+// the left edge and the rest at the right.
+@mixin np-bar-stacked {
+  .np-bar,
+  .np-bar.np-bar--lead {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--mantine-spacing-xs);
+
+    .np-bar-centre { justify-content: center; gap: var(--mantine-spacing-sm); }
+    .np-bar-end { margin-left: 0; justify-content: flex-end; flex-wrap: nowrap; gap: 2px; }
+    .np-bar-end .np-volume-group { margin-right: auto; }
+  }
+}
+
 // ---- View scaffold (Now Playing ruling 2026-11-27) ------------------------
 // One hero (picture, title once, subtitle, where), one control bar, then the
 // queue. On a wide screen the queue sits beside the hero (849 px is too short
@@ -37,20 +70,6 @@ $np-amber-ink: $on-accent;
     justify-content: space-between;
   }
 
-  .np-back-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 44px;
-    padding: 0 10px;
-    border-radius: var(--mantine-radius-sm);
-    color: var(--mantine-color-dark-1);
-    font-size: 14px;
-
-    &:hover { background: var(--mantine-color-dark-5); color: var(--mantine-color-dark-0); }
-    @include np-focus-ring;
-  }
-
   .np-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -58,10 +77,72 @@ $np-amber-ink: $on-accent;
     align-items: start;
   }
 
+  // A wide screen: a video keeps its wide stage with the queue beside it; a
+  // track's cover is a column of its own and the queue takes the rest; with
+  // nothing playing the heading and what played here earlier sit side by side.
   @media (min-width: 1100px) {
     .np-layout {
       grid-template-columns: minmax(0, 760px) minmax(320px, 460px);
+      column-gap: calc(var(--mantine-spacing-xl) * 2);
     }
+
+    &.now-playing-view--audio:not(.now-playing-view--expanded) .np-layout,
+    &.now-playing-view--empty .np-layout {
+      grid-template-columns: minmax(0, 400px) minmax(320px, 640px);
+    }
+
+    &.now-playing-view--empty .np-head { gap: var(--mantine-spacing-md); }
+  }
+
+  // Nothing plays, so there is no picture to hold a place for.
+  &.now-playing-view--idle .now-playing-host { display: none; }
+
+  .np-empty-actions { display: flex; gap: var(--mantine-spacing-xs); }
+
+  // The picture of what played here last, at its own shape; it opens that item.
+  .np-last-art {
+    align-self: flex-start;
+    max-width: 100%;
+    border-radius: var(--mantine-radius-md);
+    @include np-focus-ring;
+  }
+
+  .np-last-art .np-art--last {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: min(420px, 44vh);
+    aspect-ratio: auto;
+  }
+
+  &.now-playing-view--empty {
+    .np-titles { gap: var(--mantine-spacing-xs); }
+    .queue-empty { padding: 0; }
+    .np-queue .played-earlier { margin-top: 0; }
+    .np-queue .played-earlier > .mantine-Button-root {
+      align-self: flex-start;
+      color: var(--mantine-color-dark-1);
+      font-weight: 500;
+    }
+    .np-queue .played-earlier-title {
+      font-size: var(--mantine-font-size-sm);
+      color: var(--mantine-color-dark-1);
+    }
+    .np-queue .played-earlier-row .mantine-ActionIcon-root { color: var(--mantine-color-dark-2); }
+    // A phone has no room for the large picture: there the last thing played
+    // leads the list instead.
+    @media (max-width: 600px) {
+      .np-last-art, .peek-last { display: none; }
+      .np-head .np-titles { display: flex; flex-direction: column; }
+      .now-playing-title { white-space: normal; }
+    }
+    @media (max-width: 600px) { .np-queue .played-earlier-row:first-child {
+      margin-bottom: var(--mantine-spacing-xs);
+      .played-earlier-thumb { flex-basis: 96px; width: 96px; height: 96px; }
+      .played-earlier-name { font-size: var(--mantine-font-size-lg); font-weight: 600; }
+      .played-earlier-meta { font-size: var(--mantine-font-size-sm); }
+    } }
   }
 
   .np-hero { min-width: 0; }
@@ -145,7 +226,7 @@ $np-amber-ink: $on-accent;
   min-width: 0;
 }
 
-@media (min-width: 700px) {
+@media (min-width: 700px) and (max-width: 1099.98px) {
   .now-playing-view--audio:not(.now-playing-view--expanded) .np-head {
     flex-direction: row;
     align-items: flex-end;
@@ -153,6 +234,16 @@ $np-amber-ink: $on-accent;
 
     .np-art { width: 200px; flex-shrink: 0; }
     .np-titles { padding-bottom: var(--mantine-spacing-xs); }
+  }
+}
+
+// A wide screen: the cover fills its column (never taller than the window
+// leaves room for the controls), the title under it, the bar stacked.
+@media (min-width: 1100px) {
+  .now-playing-view--audio:not(.now-playing-view--expanded) {
+    .np-art { width: min(100%, 48vh); }
+    .np-head { gap: var(--mantine-spacing-md); }
+    @include np-bar-stacked;
   }
 }
 
@@ -426,15 +517,10 @@ $np-amber-ink: $on-accent;
 
 // Phone: the same order, stacked — transport centred, then the settings row.
 @media (max-width: 600px) {
+  @include np-bar-stacked;
+
   .np-bar,
   .np-bar.np-bar--lead {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--mantine-spacing-xs);
-
-    .np-bar-centre { justify-content: center; }
-    .np-bar-end { margin-left: 0; justify-content: space-between; flex-wrap: nowrap; gap: 2px; }
     .np-volume-group--steps .np-volume-icon { display: none; }
     // Play on… keeps its icon and name in the accessible label; the word goes on a phone.
     .np-play-on {
@@ -504,11 +590,40 @@ $np-amber-ink: $on-accent;
   }
 }
 
-// The bar's secondary controls are quieter than the transport (still 44 px targets, NF-DEV-02).
+// One filled control in the bar: play/pause. The rest of the transport is a
+// bare icon and the settings at the end are dimmer still (44 px targets all,
+// NF-DEV-02); a hover or a focus ring shows the target.
+.np-bar .np-icon-btn:not(.np-icon-btn--primary) {
+  background: transparent;
+  border-color: transparent;
+
+  &:hover:not(:disabled) { background: var(--mantine-color-dark-5); }
+  &:disabled { background: transparent; border-color: transparent; }
+}
+
 .np-bar-end .np-icon-btn {
   width: 44px;
   height: 44px;
+  color: var(--mantine-color-dark-1);
+
+  &:hover:not(:disabled) { color: var(--mantine-color-dark-0); }
+}
+
+// Play on… / Move to…: words with an icon, no box of their own.
+.np-bar-end .np-play-on {
+  padding: 0 10px;
   background: transparent;
+  border-color: transparent;
+  color: var(--mantine-color-dark-1);
+  font-weight: 500;
+
+  &:hover:not(:disabled) { background: var(--mantine-color-dark-5); color: var(--mantine-color-dark-0); }
+}
+
+// Nothing to play: the transport steps back so the reason under it reads first.
+.np-bar--idle .np-icon-btn--primary:disabled {
+  background: var(--mantine-color-dark-5);
+  color: var(--mantine-color-dark-2);
 }
 
 // Speed shows in the bar only when it is not 1× (it is set in ⚙).
@@ -734,23 +849,151 @@ $np-amber-ink: $on-accent;
   }
 }
 
-// ---- A screen's Remote (Peek) uses the same hero head ----------------------
+// Nothing on (a Remote, or this device's Now Playing): what played last, under
+// the state.
+.peek-last {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  font-size: 14px;
+  color: var(--mantine-color-dark-1);
+}
+.peek-last-title { color: var(--mantine-color-dark-0); }
+.peek-last-when { color: var(--mantine-color-dark-2); font-size: 13px; }
+
+// ---- A screen's Remote (Peek) --------------------------------------------
+// The screen named once at the top; then, on a wide screen, two columns: what
+// it plays with its controls and, under them, what it played earlier; beside
+// them its queue. With no queue, the way to add to one sits under the controls
+// and what played earlier has the second column. Below 1100 px it is one
+// column: controls, queue, played earlier.
+.peek-panel[data-testid] {
+  max-width: 1320px;
+}
+
 .peek-panel {
-  max-width: 900px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+
+  .peek-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--mantine-spacing-sm);
+  }
+
+  .peek-top-end {
+    display: flex;
+    align-items: center;
+    gap: var(--mantine-spacing-xs);
+  }
+
+  .peek-switch { color: var(--mantine-color-dark-1); font-weight: 500; }
+
+  .peek-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px var(--mantine-spacing-sm);
+    margin-bottom: var(--mantine-spacing-sm);
+  }
+
+  .peek-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--mantine-spacing-xs);
+  }
+
+  .peek-title-icon { flex-shrink: 0; color: var(--mantine-color-dark-1); }
+
+  .peek-location {
+    padding-top: 3px; // sits on the name's baseline beside its larger letters
+    font-size: 15px;
+    color: var(--mantine-color-dark-1);
+  }
+
+  // Whether the screen can be reached: a plain word after its room.
+  .peek-reach {
+    padding: 1px 8px;
+    border: 1px solid var(--media-control-line);
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--mantine-color-dark-1);
+  }
+
+  .peek-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--mantine-spacing-lg);
+    align-items: start;
+  }
+
+  .peek-main,
+  .peek-queue,
+  .peek-history {
+    display: flex;
+    flex-direction: column;
+    gap: var(--mantine-spacing-sm);
+    min-width: 0;
+  }
+
+  .peek-queue:focus { outline: none; }
+  .peek-history .played-earlier { margin-top: 0; }
+  // Show more is as wide as its words, under the rows' text.
+  .peek-history .played-earlier > .mantine-Button-root {
+    align-self: flex-start;
+    color: var(--mantine-color-dark-1);
+    font-weight: 500;
+  }
+
+  @media (min-width: 1100px) {
+    .peek-layout {
+      grid-template-columns: minmax(0, 560px) minmax(0, 560px);
+      grid-template-rows: auto 1fr;
+      column-gap: calc(var(--mantine-spacing-xl) * 2);
+      row-gap: var(--mantine-spacing-xl);
+    }
+
+    .peek-main { grid-column: 1; grid-row: 1; }
+    .peek-history { grid-column: 1; grid-row: 2; }
+    .peek-queue { grid-column: 2; grid-row: 1 / span 2; }
+
+    &.peek-panel--noqueue {
+      .peek-layout {
+        grid-template-columns: minmax(0, 480px) minmax(0, 640px);
+        row-gap: var(--mantine-spacing-sm);
+      }
+      // With nothing on, what played earlier is what the page is for: its
+      // rows are a little larger, to read and to tap.
+      .peek-history .played-earlier-list { gap: var(--mantine-spacing-xs); }
+      .peek-history .played-earlier-thumb { flex-basis: 56px; width: 56px; height: 56px; }
+      .np-art--remote { height: 176px; max-width: 312px; }
+      .peek-queue { grid-column: 1; grid-row: 2; }
+      .peek-history { grid-column: 2; grid-row: 1 / span 2; }
+    }
+
+    // The controls column: a larger picture, the transport on its own line.
+    .np-art--remote { height: 144px; max-width: 256px; }
+    @include np-bar-stacked;
+  }
 
   .np-head--remote {
     display: flex;
     flex-direction: row;
-    align-items: flex-end;
+    align-items: center;
     gap: var(--mantine-spacing-md);
-    margin: var(--mantine-spacing-xs) 0;
   }
 
+  // The picture at its own shape (a poster stays a poster), one height.
   .np-art--remote {
-    width: 200px;
-    aspect-ratio: 16 / 9;
+    width: auto;
+    height: 112px;
+    max-width: 200px;
+    aspect-ratio: auto;
     object-fit: cover;
-    border-radius: var(--mantine-radius-md);
+    border-radius: var(--mantine-radius-sm);
     background: var(--mantine-color-dark-8);
     flex-shrink: 0;
   }
@@ -759,7 +1002,7 @@ $np-amber-ink: $on-accent;
 
   .peek-item-title {
     margin: 0;
-    font-size: 22px;
+    font-size: 20px;
     line-height: 1.25;
     font-weight: 700;
     color: var(--mantine-color-dark-0);
@@ -768,10 +1011,68 @@ $np-amber-ink: $on-accent;
 
   .np-subtitle { font-size: 14px; color: var(--media-muted, var(--mantine-color-dark-1)); }
 
+  // The state is a word under the title; alone (nothing playing) it is the
+  // column's heading.
+  .peek-status { color: var(--mantine-color-dark-1); font-weight: 400; }
+  .np-head--bare .peek-status {
+    font-size: 20px;
+    line-height: 1.25;
+    font-weight: 700;
+    color: var(--mantine-color-dark-0);
+  }
+
+  // Add to this queue, and where this device's own next Play goes, on one line
+  // under the queue.
+  .peek-add {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px var(--mantine-spacing-md);
+  }
+
+  .peek-add-btn {
+    margin-left: -10px;
+    padding: 0 10px;
+    color: var(--mantine-color-dark-0);
+    &:disabled { background: transparent; color: var(--mantine-color-dark-2); }
+  }
+
+  // An empty queue: adding to it is the one thing to do here.
+  .peek-add-btn--lead:not(:disabled) {
+    margin-left: 0;
+    padding: 0 var(--mantine-spacing-md);
+    color: $np-amber-ink;
+  }
+
+
+
+  // What played earlier is the supporting list here: a quiet label, quiet menus.
+  .peek-history .played-earlier-title {
+    font-size: var(--mantine-font-size-sm);
+    color: var(--mantine-color-dark-1);
+  }
+  .peek-history .played-earlier-row .mantine-ActionIcon-root { color: var(--mantine-color-dark-2); }
+  .peek-history .played-earlier-meta { color: var(--mantine-color-dark-2); }
+  .peek-add .cast-aim-label { font-size: 13px; color: var(--mantine-color-dark-1); }
+
+  .peek-queue-kept {
+    display: flex;
+    align-items: center;
+    gap: var(--mantine-spacing-xs);
+    color: var(--mantine-color-dark-1);
+  }
+
+  .queue-empty { padding: 0; }
+
   @media (max-width: 600px) {
-    .np-head--remote { align-items: center; }
-    .np-art--remote { width: 112px; }
+    .peek-layout { gap: var(--mantine-spacing-sm); }
+    .peek-queue { gap: 2px; }
+    &.peek-panel--noqueue .peek-layout { gap: var(--mantine-spacing-xs); }
+    &.peek-panel--noqueue .peek-item-title { font-size: 17px; }
+    .peek-heading { margin-bottom: 0; }
+    .np-art--remote { height: 72px; max-width: 128px; }
     .peek-item-title { font-size: 18px; }
+    .peek-switch .mantine-Button-label { font-size: 14px; }
   }
 }
 
