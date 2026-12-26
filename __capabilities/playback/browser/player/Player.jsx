@@ -1013,11 +1013,14 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   // Counts the rate changes someone made (a remote, the rate button, an adopted
   // session): a settings answer that lands after one is dropped.
   const rateChoiceEpochRef = useRef(0);
+  const rateLocked = props.controlPolicy?.allowSpeed === false;
+  const seekCeiling = props.controlPolicy?.seekCeiling;
   const setOwnerPlaybackRate = useCallback((value) => {
+    if (rateLocked) return;
     rateChoiceEpochRef.current += 1;
     issueOwnerRevision({ queue: true });
     setSessionPlaybackRate(value);
-  }, [issueOwnerRevision, setSessionPlaybackRate]);
+  }, [issueOwnerRevision, setSessionPlaybackRate, rateLocked]);
 
   // Adoption can change the queue/item session keys in the same render. Apply
   // its preferences after those authoritative keys resolve; writing through
@@ -2142,7 +2145,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   // Precedence: session (user override, queue-wide) > current item > queue defaults > 1.
   // External values seed the session on first encounter; once user overrides, they win.
   const currentItemPlaybackRate = effectiveMeta?.playbackRate || effectiveMeta?.playbackrate;
-  const effectivePlaybackRate = (
+  const effectivePlaybackRate = rateLocked ? 1 : (
     sessionPlaybackRate
     ?? currentItemPlaybackRate
     ?? queuePlaybackRate
@@ -2202,7 +2205,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     .find((v) => v != null) ?? null;
   const settingsContentId = activeSource?.contentId ?? effectiveMeta?.contentId ?? null;
   const explicitStartRate = loadPlaybackRate ?? currentItemPlaybackRate ?? ownerRateProp ?? null;
-  const settingsRatePath = auxiliary || isRemoteTimelineItem ? null : settingsRateRequest({
+  const settingsRatePath = rateLocked || auxiliary || isRemoteTimelineItem ? null : settingsRateRequest({
     contentId: settingsContentId,
     isLive: effectiveMeta?.isLive === true || activeSource?.isLive === true,
   });
@@ -3119,7 +3122,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     peekQueueSnapshot: () => queueSnapshot,
     getQueueSnapshot: () => JSON.parse(JSON.stringify(queueSnapshot)),
     applyQueueSnapshot,
-    getQueueConfig: () => ({ shuffle: shuffleOn, repeat: repeatMode }),
+    getQueueConfig: () => ({ shuffle: shuffleOn, repeat: repeatMode, ...(rateLocked ? { locked: ['rate'] } : {}) }),
     setShader: (value) => {
       setShaderUserCycled(true);
       setShader(value ?? 'default');
@@ -3261,6 +3264,25 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   // --- On-deck: handle the one queue op this Player owns ---
   const handleQueueOp = useCallback(async (payload = {}) => {
     const { op, contentId, shader: requestedShader } = payload;
+    // The surface that owns playback also governs commands from other devices.
+    if (rateLocked && (op === 'set-rate' || (op === 'set-config' && payload.setting === 'playbackRate'))) {
+      getActionBus().emit('command-handler-error', {
+        commandId: payload.commandId, code: 'RATE_UNSUPPORTED', error: 'This session requires normal speed',
+      });
+      return;
+    }
+    if (seekCeiling && (op === 'seek-abs' || op === 'seek-rel' || op === 'skip-next')) {
+      const limit = seekCeiling();
+      const current = _getMediaElFallback()?.currentTime;
+      const target = op === 'seek-rel' ? current + payload.value : payload.value;
+      const rewind = op === 'seek-rel' && payload.value <= 0;
+      if (op === 'skip-next' || (!rewind && (!Number.isFinite(target) || !Number.isFinite(limit) || target > limit))) {
+        getActionBus().emit('command-handler-error', {
+          commandId: payload.commandId, code: 'SEEK_RESTRICTED', error: 'Cannot skip beyond the watched portion',
+        });
+        return;
+      }
+    }
     if (op === 'stop') {
       stopOwner();
       return;
@@ -3499,7 +3521,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
 
     pushOnDeck(item, { displaceToQueue: !!onDeckCfg?.displace_to_queue });
     return { ok: true };
-  }, [queueSnapshot, applyQueueSnapshot, issueOwnerRevision, setRepeatMode, setIsContinuous, setOwnerVolume, setOwnerPlaybackRate, effectiveMeta?.format, effectiveMeta?.mediaType, effectiveMeta?.contentId, activeSource?.format, activeSource?.mediaType, activeSource?.contentId, playQueue, onDeck, onDeckCfg, pushOnDeck, flashOnDeck, playNow, replaceQueue, append, playerInstanceId, queueShader, classes, setShader, setShaderUserCycled, applyExternalLoadShader, stopOwner, playOwner, pauseOwner, toggleOwner, seekOwner, seekOwnerRelative, advance, isQueue, singleAdvance, effectiveMeta?.isLive, activeSource?.isLive, isRemoteTimelineItem, beginRecoveryVisit, retryHeldPlayback, retireQueueLookups]);
+  }, [rateLocked, seekCeiling, queueSnapshot, applyQueueSnapshot, issueOwnerRevision, setRepeatMode, setIsContinuous, setOwnerVolume, setOwnerPlaybackRate, effectiveMeta?.format, effectiveMeta?.mediaType, effectiveMeta?.contentId, activeSource?.format, activeSource?.mediaType, activeSource?.contentId, playQueue, onDeck, onDeckCfg, pushOnDeck, flashOnDeck, playNow, replaceQueue, append, playerInstanceId, queueShader, classes, setShader, setShaderUserCycled, applyExternalLoadShader, stopOwner, playOwner, pauseOwner, toggleOwner, seekOwner, seekOwnerRelative, advance, isQueue, singleAdvance, effectiveMeta?.isLive, activeSource?.isLive, isRemoteTimelineItem, beginRecoveryVisit, retryHeldPlayback, retireQueueLookups]);
 
   // Register once in mount order while the ref supplies the latest stateful
   // callback. Re-registering on every queue change would let a background

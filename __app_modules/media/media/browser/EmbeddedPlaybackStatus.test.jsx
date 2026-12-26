@@ -10,7 +10,7 @@ vi.mock('./cast/DispatchProgressTray.jsx', () => ({ DispatchProgressTray: () => 
 vi.mock('./shell/TransportBar.jsx', () => ({ TransportBar: () => <p>transport</p> }));
 vi.mock('./shell/SeekBar.jsx', () => ({ SeekBar: () => <p>seek</p> }));
 vi.mock('./shell/ReadingControls.jsx', () => ({ ReadingControls: ({ deviceId }) => <p>pages on {deviceId}</p> }));
-vi.mock('./shell/QueuePanel.jsx', () => ({ SoloRepeat: () => null }));
+vi.mock('./shell/QueuePanel.jsx', () => ({ EmbeddedQueue: () => null }));
 
 const { EmbeddedPlaybackStatus } = await import('./EmbeddedPlaybackStatus.jsx');
 

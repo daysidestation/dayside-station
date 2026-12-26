@@ -10,4 +10,4 @@ export { createRecoveryIdentity, recoverySessionKey, sameRecoveryTarget } from "
 export { getRecoveryLedger } from "./player/lib/recoveryLedger.js";
 export { toContentSeconds, readContentPosition } from "./player/lib/recovery/contentTimeline.js";
 export { onMediaInfoFetched } from "./player/lib/api.js";
-export { singleRepeatableItem } from "../ux.contract.mjs";
+export { singleRepeatableItem, adjustableNonMusic, isMusicPlayback, multipleItems } from "../ux.contract.mjs";

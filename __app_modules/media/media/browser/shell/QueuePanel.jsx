@@ -2,7 +2,7 @@
 // THE queue component — written once against the controller interface and
 // bound to the local session (Now Playing) or a remote session (Peek). Queue
 // semantics are identical either way by design (J2 ≡ J5).
-import { singleRepeatableItem } from "../../../../../__capabilities/playback/browser/contracts.mjs";
+import { multipleItems, singleRepeatableItem } from "../../../../../__capabilities/playback/browser/contracts.mjs";
 import React, { useContext, useEffect, useState } from 'react';
 import { ActionIcon, Button, Group, Menu, Text, Badge } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -96,7 +96,19 @@ export function SoloRepeat({ target, available = true }) {
   );
 }
 
-export function QueuePanel({ target = 'local', availability = null, showPlayedEarlier = true }) {
+// Feed has no Media detail route. Keep the queue controls, without dead links.
+export function EmbeddedQueue({ target, available = true }) {
+  const { snapshot } = useSessionController(target);
+  if (!multipleItems(snapshot)) return <SoloRepeat target={target} available={available} />;
+  return (
+    <details className="embedded-queue">
+      <summary>Manage queue</summary>
+      <QueuePanel target={target} availability={{ available }} showPlayedEarlier={false} embedded />
+    </details>
+  );
+}
+
+export function QueuePanel({ target = 'local', availability = null, showPlayedEarlier = true, embedded = false }) {
   const { controller, snapshot, queue, config } = useSessionController(target);
   const { push } = useContext(NavContext) ?? {};
   const [earlierOpen, setEarlierOpen] = useState(false);
@@ -279,6 +291,9 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
       surface: 'queue',
       household: false,
       queue: { current: isCurrent, first: idx === 0, last: idx === q.items.length - 1 },
+    }).filter(entry => {
+      if (embedded && (entry.kind === 'details' || entry.divider)) return false;
+      return !locked.has('queueEdit') || !QUEUE_EDIT_VERBS.has(entry.kind);
     });
     return (
       <li
@@ -289,14 +304,14 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
         data-intent={(isCurrent ? itemIntentAttr : undefined) ?? (it.queueItemId === editedId ? queueIntentAttr : undefined)}
       >
         <span className="queue-item-index" aria-hidden="true">{idx + 1}</span>
-        <PlainButton
+        {embedded ? <span className="queue-item-title"><span className="queue-item-text">{title}</span></span> : <PlainButton
           className="queue-item-title"
           data-testid={`queue-open-${it.queueItemId}`}
           aria-label={`Open ${title}${isCurrent ? ', playing now' : ''}`}
           onClick={() => openDetail(it)}
         >
           <span className="queue-item-text">{title}</span>
-        </PlainButton>
+        </PlainButton>}
         {isCurrent && <span className="queue-item-now" data-testid="queue-now">Now</span>}
         {!isCurrent && Number.isFinite(it.duration) && it.duration > 0 && (
           <span className="queue-item-length" data-testid={`queue-length-${it.queueItemId}`}>{formatClock(it.duration)}</span>
@@ -309,7 +324,7 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
             added automatically
           </Badge>
         )}
-        <ActionMenu
+        {entries.length > 0 && <ActionMenu
           position="bottom-end"
           withinPortal={false}
           shadow="md"
@@ -327,7 +342,7 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
             </ActionIcon>
           }
         >
-          {entries.filter((entry) => !(locked.has('queueEdit') && QUEUE_EDIT_VERBS.has(entry.kind))).map((entry, i) => (entry.divider
+          {entries.map((entry, i) => (entry.divider
             ? <Menu.Divider key={`d${i}`} />
             : (
               <Menu.Item
@@ -340,7 +355,7 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
                 {entry.label}
               </Menu.Item>
             )))}
-        </ActionMenu>
+        </ActionMenu>}
       </li>
     );
   };

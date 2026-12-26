@@ -157,3 +157,44 @@ describe('Player: remote playback rate', () => {
     expect(ref.current.getPlaybackRate()).toBe(1);
   });
 });
+
+it('keeps an owner speed lock and watched boundary on remote commands', async () => {
+  const item = fresh(21);
+  const ref = React.createRef();
+  let watched = 45;
+  const policy = { allowSpeed: false, seekCeiling: () => watched };
+  const view = render(<Player ref={ref} play={item} controlPolicy={policy} clear={() => {}} />);
+  await waitFor(() => expect(state.frame?.contentId).toBe(item.contentId));
+  const el = document.createElement('video');
+  el.currentTime = 30;
+  act(() => state.frame.onMediaRef(el, { contentId: item.contentId }));
+  const bridge = createPlayerSessionBridge({ getPlayerHandle: () => ref.current, registry: createPlayerSessionRegistry() });
+  try {
+    expect(bridge.player.getConfig().locked).toEqual(['rate']);
+    const send = (op, value, setting) => act(() => {
+      getPlayerQueueOpRegistry().dispatch({ op, value, setting, commandId: op });
+    });
+    setRate(2);
+    send('set-config', 2, 'playbackRate');
+    act(() => ref.current.setPlaybackRate(2));
+    act(() => window.dispatchEvent(new Event('player:cycle-playback-rate')));
+    expect(state.frame.playbackRate).toBe(1);
+    send('seek-abs', 55);
+    send('seek-rel', 20);
+    send('skip-next');
+    expect(events.map(e => e.code)).toEqual(['RATE_UNSUPPORTED', 'RATE_UNSUPPORTED',
+      'SEEK_RESTRICTED', 'SEEK_RESTRICTED', 'SEEK_RESTRICTED']);
+    expect(el.currentTime).toBe(30);
+    send('seek-abs', 12);
+    expect(el.currentTime).toBe(12);
+    watched = 60;
+    send('seek-abs', 55);
+    expect(el.currentTime).toBe(55);
+    view.rerender(<Player ref={ref} play={item} controlPolicy={{ allowSpeed: true }} clear={() => {}} />);
+    expect(bridge.player.getConfig().locked).toBeUndefined();
+    setRate(1.5);
+    expect(state.frame.playbackRate).toBe(1.5);
+  } finally {
+    bridge.stop();
+  }
+});

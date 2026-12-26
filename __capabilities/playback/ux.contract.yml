@@ -9,3 +9,57 @@ controls:
     mayOpenSameSession: [mini, compact, inline, specialized, hardware]
     enable: one
     disable: off
+  playbackRate:
+    when: adjustableNonMusic
+    directOrMenu: [full, standard]
+    mayOpenSameSession: [mini, compact, inline, specialized, hardware]
+  queue:
+    when: multipleItems
+    directOrMenu: [full, standard]
+    mayOpenSameSession: [mini, compact, inline, specialized, hardware]
+    actions: [jump]
+  queueEdit:
+    when: editableQueue
+    directOrMenu: [full, standard]
+    mayOpenSameSession: [mini, compact, inline, specialized, hardware]
+    actions: [reorder, remove, clear]
+  seek:
+    when: seekable
+    directOrMenu: [full, standard]
+    mayOpenSameSession: [mini, compact, inline, specialized, hardware]
+
+# An exemption removes a generic UI obligation. It never grants permission,
+# disables an app's own features or exempts a future control automatically.
+policies:
+  workout:
+    reason: Workout pacing, study loops and exercise order belong to Fitness.
+    optional: [repeatItem, playbackRate, queue, queueEdit]
+    via: { seek: thumbnailTimeline }
+  workoutMusic:
+    reason: The workout mix follows the session and its selected soundtrack.
+    optional: [repeatItem, playbackRate, queue, queueEdit, seek]
+  dance:
+    reason: Dance cues and track transitions belong to the activity.
+    optional: [repeatItem, playbackRate, queue, queueEdit, seek]
+  pianoLesson:
+    reason: The course and learner govern speed, watched progress and advancement.
+    optional: [repeatItem, queue, queueEdit]
+    permission: { playbackRate: allowSpeed }
+    via: { seek: lessonTransport }
+  album:
+    reason: The pianist can choose a track without editing the source album.
+    optional: [queueEdit]
+  singalong:
+    reason: The performer follows one song with synchronized words.
+    optional: [repeatItem, playbackRate, queue, queueEdit]
+  schoolMaterial:
+    reason: Chapter order, quiz handoff and completion belong to the material.
+    optional: [repeatItem, playbackRate, queue, queueEdit]
+    via: { seek: chapterTransport }
+  checkpointLesson:
+    reason: The next unanswered checkpoint controls progression and seeking.
+    optional: [repeatItem, playbackRate, queue, queueEdit]
+    via: { seek: checkpointGate }
+  reading:
+    reason: Reading credit and synchronized narration govern the session.
+    optional: [repeatItem, playbackRate, queue, queueEdit, seek]

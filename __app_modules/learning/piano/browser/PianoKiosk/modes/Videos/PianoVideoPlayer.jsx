@@ -172,6 +172,14 @@ export default function PianoVideoPlayer({ lecture, source, course = null, onBac
   useEffect(() => { endedHandledRef.current = false; }, [contentId]);
   useEffect(() => { setHasStarted(false); mountedAtRef.current = Date.now(); }, [contentId]);
   const [furthestWatched, setFurthestWatched] = useState(resumeSeconds || 0);
+  const furthestWatchedRef = useRef(furthestWatched);
+  furthestWatchedRef.current = furthestWatched;
+  // speedEnabled already combines the learner and course permissions. The
+  // sequential rule applies even when both permit speed or the gate is off.
+  const controlPolicy = useMemo(() => ({
+    allowSpeed: speedEnabled === true && !isSequential,
+    seekCeiling: isSequential ? () => furthestWatchedRef.current : undefined,
+  }), [speedEnabled, isSequential]);
 
   // Only notes a person played count for presence and engagement — the piano's
   // rhythm/drum loop and accompaniment stream notes too (humanNoteClassifier).
@@ -368,10 +376,10 @@ export default function PianoVideoPlayer({ lecture, source, course = null, onBac
             playhead and auto-exit seconds later when `ended` fires (the
             re-watch "jumpscare"). Passing our value for BOTH the completed and
             in-progress cases means there's only ever one source of truth. */}
-        <Player ref={playerRef} play={playSpec} clear={handlePlayerClear} />
+        <Player ref={playerRef} play={playSpec} controlPolicy={controlPolicy} clear={handlePlayerClear} />
       </Suspense>
     </PlayerBoundary>
-  ), [playSpec, handlePlayerClear, onBack]);
+  ), [playSpec, controlPolicy, handlePlayerClear, onBack]);
 
   // Fullscreen is entered from the chrome strip's button; a tap never enters it.
   // While fullscreen the strip is offscreen, so taps summon the transport
@@ -531,8 +539,7 @@ export default function PianoVideoPlayer({ lecture, source, course = null, onBac
   // buttons did not). See skipGovernor.js — 2026-10-28.
   const skipGovernorRef = useRef(null);
   if (!skipGovernorRef.current) skipGovernorRef.current = createSkipGovernor();
-  const furthestWatchedRef = useRef(furthestWatched);
-  furthestWatchedRef.current = furthestWatched;
+
   const handleSkip = useCallback((delta) => {
     const admitted = skipGovernorRef.current.admit(delta);
     if (admitted === 0) {
@@ -636,7 +643,7 @@ export default function PianoVideoPlayer({ lecture, source, course = null, onBac
             rate={rate}
             loop={loop}
             isSequential={isSequential}
-            speedEnabled={speedEnabled}
+            speedEnabled={controlPolicy.allowSpeed}
             furthestWatched={furthestWatched}
             gateOpen={gateOpen || Boolean(partBreak)}
             partMarks={enforced ? partMarks(split) : null}

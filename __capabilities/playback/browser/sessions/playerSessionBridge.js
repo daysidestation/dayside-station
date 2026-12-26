@@ -701,6 +701,7 @@ export function createPlayerSessionBridge({
     const config = {};
     try {
       const queueConfig = handle.getQueueConfig?.();
+      if (Array.isArray(queueConfig?.locked)) config.locked = queueConfig.locked;
       if (typeof queueConfig?.shuffle === 'boolean') config.shuffle = queueConfig.shuffle;
       if (['off', 'one', 'all'].includes(queueConfig?.repeat)) config.repeat = queueConfig.repeat;
     } catch { /* ignore */ }

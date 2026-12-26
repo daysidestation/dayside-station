@@ -11,7 +11,7 @@ import { Button } from '@/lib/ui/Button.jsx';
 
 export default function FeedPlayerMiniBar({ item, playback, onOpen, onClose, openerRef }) {
   // All hooks must run before any early return (rules-of-hooks).
-  const { speed, cycleSpeed, setTarget, pausedMedia, resumePaused } = useFeedPlayer();
+  const { showSpeed, speed, cycleSpeed, setTarget, pausedMedia, resumePaused } = useFeedPlayer();
   const touchRef = useRef({ startY: 0 });
 
   if (!item) return null;
@@ -76,13 +76,13 @@ export default function FeedPlayerMiniBar({ item, playback, onOpen, onClose, ope
         <UiIcon name={playing ? 'pause' : 'play'} size={18} />
       </Button>
       <FlingButton onTransferred={setTarget} />
-      <Button variant="secondary" density="compact" tone="muted"
+      {showSpeed && <Button variant="secondary" density="compact" tone="muted"
         className="feed-mini-bar-speed ds-touch-target"
         onClick={(e) => { e.stopPropagation(); cycleSpeed(); }}
         aria-label={`Playback speed ${speed ?? 1}x`}
       >
         {speed ?? 1}x
-      </Button>
+      </Button>}
       <Button variant="plain" density="compact" tone="muted"
         className="feed-mini-bar-close ds-touch-target"
         onClick={(e) => { e.stopPropagation(); onClose(); }}

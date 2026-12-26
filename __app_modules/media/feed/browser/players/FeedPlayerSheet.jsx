@@ -1,4 +1,4 @@
-import { FeedVideo, FeedPlayOn, FeedRepeat } from './FeedPlayback.jsx';
+import { FeedVideo, FeedPlayOn, FeedQueue } from './FeedPlayback.jsx';
 import { useState, useRef, useCallback, useLayoutEffect } from 'react';
 import { useMediaQuery } from '@mantine/hooks';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
@@ -18,7 +18,7 @@ import { Button } from '@/lib/ui/Button.jsx';
 
 export default function FeedPlayerSheet({ open, onClose, item, playback, openerRef }) {
   const {
-    speed, setSpeed, volume, setVolume, muted, toggleMute,
+    showSpeed, speed, setSpeed, volume, setVolume, muted, toggleMute,
     controller, activeMedia, pausedMedia, resumePaused,
   } = useFeedPlayer();
 
@@ -268,10 +268,10 @@ export default function FeedPlayerSheet({ open, onClose, item, playback, openerR
           </Button>
         </div>
 
-        {active && <div className="sheet-actions"><FeedPlayOn /><FeedRepeat /></div>}
+        {active && <div className="sheet-actions"><FeedPlayOn /><FeedQueue /></div>}
 
         {/* Speed selector */}
-        <div className="sheet-speed-row" role="group" aria-label="Playback speed">
+        {showSpeed && <div className="sheet-speed-row" role="group" aria-label="Playback speed">
           {SPEED_STEPS.map((s) => (
             <Button bare
               key={s}
@@ -282,7 +282,7 @@ export default function FeedPlayerSheet({ open, onClose, item, playback, openerR
               {s}x
             </Button>
           ))}
-        </div>
+        </div>}
 
         {/* Volume (desktop only) */}
         {showVolume && <div className="sheet-volume-row" ref={bindVolume}>

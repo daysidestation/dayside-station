@@ -1,4 +1,5 @@
 import {
+  LOCKABLE_CONTROLS,
   createIdleSessionSnapshot,
   createEmptyQueueSnapshot,
 } from '@shared-contracts/media/shapes.mjs';
@@ -69,6 +70,7 @@ const DEFAULT_CONFIG = Object.freeze({
 function normalizeConfig(cfg) {
   if (!cfg || typeof cfg !== 'object') return { ...DEFAULT_CONFIG };
   const out = { ...DEFAULT_CONFIG };
+  if (Array.isArray(cfg.locked)) out.locked = LOCKABLE_CONTROLS.filter(key => cfg.locked.includes(key));
   if (typeof cfg.shuffle === 'boolean') out.shuffle = cfg.shuffle;
   if (cfg.repeat === 'off' || cfg.repeat === 'one' || cfg.repeat === 'all') {
     out.repeat = cfg.repeat;

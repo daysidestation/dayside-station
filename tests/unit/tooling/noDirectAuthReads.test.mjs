@@ -32,7 +32,8 @@ const EXCLUDED = [
   // Decides whether the data folder is empty: it lists file names and opens none of them.
   /^__backend\/src\/0_system\/boot\/emptyInstall\.mjs$/,
   // These write the credentials of an invented household in a temporary folder.
-  /^scripts\/(access\/preflight|harness)\//,
+  /^scripts\/(access\/(preflight|differential)|harness)\//,
+  /^tests\/isolated\/api\/access\/_unscopedHousehold\.mjs$/,
   // These seed and retake the data folder of the invented demo household. Its credentials are
   // made up (`demo-<name>`), and the retake only asks whether the sign-in files are there.
   /^tools\/config\/demo\//,
