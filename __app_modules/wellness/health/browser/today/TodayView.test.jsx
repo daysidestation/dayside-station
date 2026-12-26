@@ -79,6 +79,23 @@ const baseApi = (overrides = {}) => async (path) => {
   return {};
 };
 
+it('requests only the week range on a wide screen after the day settles', async () => {
+  resetApiResourceCache();
+  apiMock.mockReset().mockImplementation(baseApi());
+  const media = window.matchMedia;
+  window.matchMedia = query => ({
+    matches: query.includes('min-width'), media: query,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  });
+  try {
+    r(<TodayView />);
+    await waitFor(() => expect(apiMock.mock.calls.some(([path]) => path.endsWith('/health/dashboard'))).toBe(true));
+    expect(screen.getAllByRole('group', { name: 'Week navigator' })).toHaveLength(1);
+    expect(apiMock.mock.calls.filter(([path]) => path.includes('budget/range'))).toHaveLength(1);
+    expect(screen.queryByText('Weight history')).toBeNull();
+  } finally { window.matchMedia = media; }
+});
+
 it('pages across New Year without moving the log and preserves other URL parameters', () => {
   function Query() { return <output data-testid="query">{useLocation().search}</output>; }
   resetApiResourceCache();
@@ -388,7 +405,7 @@ describe('TodayView — Task 3.2: permanent chrome, SWR day data, in-place captu
     expect(screen.getAllByRole('combobox', { name: /^Add to / }).length).toBe(4);
     // The shimmer lives INSIDE a section body, not as a page-level spinner. The follow-up
     // menu button (370361ee4e) is a header control whose label also starts with "Loading".
-    const shimmers = screen.getAllByLabelText(/^Loading /).filter(node => node.dataset.testid !== 'weight-chip-loading' && !node.matches('.health-followups__button'));
+    const shimmers = screen.getAllByLabelText(/^Loading /).filter(node => !node.matches('.health-followups__button'));
     expect(shimmers.length).toBeGreaterThan(0);
     for (const shimmer of shimmers) expect(shimmer.closest('section')).toBeTruthy();
   });
@@ -409,7 +426,7 @@ describe('TodayView — Task 3.2: permanent chrome, SWR day data, in-place captu
     r(<TodayView onSetupGoals={() => {}} onCoachTap={() => {}} />);
     // No waitFor: this must already be true on first paint of the remount.
     expect(screen.getByText('Bagel')).toBeTruthy();
-    const dayShimmers = screen.queryAllByLabelText(/^Loading /).filter(node => node.dataset.testid !== 'weight-chip-loading' && !node.matches('.health-followups__button'));
+    const dayShimmers = screen.queryAllByLabelText(/^Loading /).filter(node => !node.matches('.health-followups__button'));
     expect(dayShimmers).toHaveLength(0);
   });
 

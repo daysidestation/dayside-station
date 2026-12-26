@@ -2,15 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import * as sass from 'sass';
 import { readFileSync } from 'node:fs';
-import { ASIDE_MIN_WIDTH_PX } from "./layout.js";
-
-// jsdom cannot see layout. What it CAN do is read the compiled stylesheet, so
-// the layout facts pinned here are the ones a wrong value would break silently:
-// the breakpoint that must agree with the JS mount gate, the capped column, and
-// the fact that the aside is one element repositioned rather than a duplicate.
-//
-// The visual result at 390px and 1440px is verified with real Playwright
-// screenshots — this file guards the invariants a screenshot cannot state.
 
 const css = sass.compile(
   fileURLToPath(new URL("../health.scss", import.meta.url)),
@@ -22,23 +13,23 @@ const rule = (selector) => css.match(
 )?.[1] ?? '';
 
 describe('Today layout stylesheet', () => {
-  it('uses the SAME breakpoint the JS mount gate uses', () => {
-    // The stylesheet decides where the column appears; layout.js decides
-    // whether the sidebar's 30-day widgets fetch at all. Two numbers that must
-    // agree, in two languages — so one of them is asserted against the other.
-    expect(css).toContain(`@media (min-width: ${ASIDE_MIN_WIDTH_PX}px)`);
+  it('keeps Health tabs below the log until the header can fit all four', () => {
+    expect(rule('.health-shell')).toContain('display: contents');
+    expect(rule('.health-shell .ds-chrome')).toContain('"footer" "nav"');
+    expect(css).toContain('@media (min-width: 900px) { .health-shell .ds-chrome {');
+    expect(css).toContain('"title nav actions" "notices notices notices" "main main main"');
+    expect(rule('.health-shell .ds-chrome__nav')).toContain('flex-direction: row');
+    expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-width: 44px');
+    expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-height: 44px');
   });
 
   it('caps and centres the Today column instead of letting it span a 2560px monitor', () => {
     const today = rule('.health-today');
-    expect(today).toMatch(/max-width: 1440px/);
+    expect(today).toMatch(/max-width: 1360px/);
     expect(today).toMatch(/margin-inline: auto/);
   });
 
   it('keeps capture controls in layout rather than floating over food', () => {
-    // Regression guard: the grid rule is a SECOND `.health-today` block, and
-    // overwriting rather than extending it would silently drop the padding
-    // that keeps the last add row clear of the page edge.
     expect(rule('.health-today')).toMatch(/padding-bottom: 0.75rem/);
   });
 
@@ -106,11 +97,20 @@ describe('Today layout stylesheet', () => {
     expect(wide).toMatch(/grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
   });
 
-  it('opts Health into the left context rail without changing other apps', () => {
-    const chrome = readFileSync(new URL("../../../../../frontend/src/lib/ui/ds.scss", import.meta.url), 'utf8');
-    expect(chrome).toContain('&--context { grid-template-columns: 320px minmax(0, 1fr); }');
-    expect(chrome).toContain('grid-template-columns: 200px minmax(0, 1fr);');
-    expect(rule('.health-history > summary')).toMatch(/min-height: 44px/);
+  it('centres Medical readings with readable notes and reachable actions', () => {
+    expect(rule('.health-medical')).toContain('max-width: 48rem');
+    expect(rule('.health-medical')).toContain('margin-inline: auto');
+    expect(rule('.health-medical__note')).toContain('overflow-wrap: anywhere');
+    expect(rule('.health-medical__note')).toContain('color: var(--ds-text-mid)');
+    expect(rule('.health-medical button')).toContain('min-height: 44px');
+  });
+
+  it('fits routed Coach prompts to their text and preserves composer focus', () => {
+    expect(rule('.health-coach')).toContain('max-width: 48rem');
+    expect(rule('.health-coach .coach-chat__starters')).toContain('justify-items: start');
+    expect(rule('.health-coach .coach-chat__composer')).toContain('flex-shrink: 0');
+    expect(rule('.health-coach .coach-chat__input')).toContain('min-height: 44px');
+    expect(rule('.health-coach .coach-chat__input:focus')).toContain('outline: 2px solid');
   });
 
   it('never animates `filter` — a known paint-cost trap in this repo', () => {

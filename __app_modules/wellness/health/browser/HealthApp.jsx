@@ -67,7 +67,9 @@ const HealthGate = () => {
         <HealthDisplayPreferencesProvider key={context.data.userId} userId={context.data.userId}
           densityLevels={context.data.densityLevels} densityRevision={context.data.densityRevision}
           massUnit={context.data.units?.mass}>
-          <HealthOperationsProvider userId={context.data.userId}><HealthShell userId={context.data.userId} /></HealthOperationsProvider>
+          <HealthOperationsProvider userId={context.data.userId}>
+            <div className="health-shell"><HealthShell userId={context.data.userId} /></div>
+          </HealthOperationsProvider>
         </HealthDisplayPreferencesProvider>
       ) : (
         <AppThemeProvider pack="health">
@@ -89,7 +91,6 @@ const HealthShell = ({ userId }) => {
   const location = useLocation();
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [coachEntry, setCoachEntry] = useState(null);
-  const [sidebarTarget, setSidebarTarget] = useState(null);
   // The follow-ups bell's slot in the header (FollowUpTray portals into it).
   const [followUpTarget, setFollowUpTarget] = useState(null);
   const openCoach = entry => { setCoachEntry(entry || null); setOverlayOpen(true); };
@@ -115,8 +116,8 @@ const HealthShell = ({ userId }) => {
     <AppThemeProvider pack="health">
       <AgentConversationProvider conversation={conversation}>
         <DismissStackProvider>
-          <AppChrome title="Health" mainRef={mainRef} tabs={TABS.map(tab => ({ ...tab, href: tab.href + location.search }))} activeTab={activeTab}
-            sidebarRef={setSidebarTarget} sidebarActive={todayActive}
+          <AppChrome title={<span className="health-wordmark">Dayside <strong>Health</strong></span>} mainRef={mainRef}
+            tabs={TABS.map(tab => ({ ...tab, href: tab.href + location.search }))} activeTab={activeTab}
             headerActions={[
               <span key="follow-ups" ref={setFollowUpTarget} className="health-followups-slot" />,
               <ActionIcon key="settings" className="ds-touch-target" aria-label="Health settings"
@@ -127,7 +128,7 @@ const HealthShell = ({ userId }) => {
             {/* Keep the logging session (drafts, pending requests, retry bytes)
                 alive between tabs; hidden views do not poll or acquire media. */}
             {visitedToday.current ? <AppView active={todayActive} suspendOverlays={overlayOpen}>
-              <TodayView active={todayActive} sidebarTarget={sidebarTarget} followUpTarget={followUpTarget} onSetupGoals={() => navigate(`/health/progress${location.search}`)} onCoachTap={openCoach} />
+              <TodayView active={todayActive} followUpTarget={followUpTarget} onSetupGoals={() => navigate(`/health/progress${location.search}`)} onCoachTap={openCoach} />
             </AppView> : null}
             <Suspense fallback={<LoadingState label="Health" />}><Routes>
               <Route index element={null} />
@@ -135,11 +136,9 @@ const HealthShell = ({ userId }) => {
               <Route path="medical" element={<MedicalView />} />
               <Route path="settings" element={<HealthSettings />} />
               <Route path="auditor" element={<AuditorPage routeReady={routeReady} />} />
-              {/* CoachChat only supports variant 'light'|'overlay' (see AgentChatSurface) —
-                  'full' isn't a real variant. The default 'light' variant is already the
-                  full-height flex-column layout (`.coach-chat { height: 100% }`), which is
-                  exactly what a tab-body mount needs, so we use it here unchanged. */}
-              <Route path="coach" element={<CoachChat userId={userId} conversation={conversation} style={{ height: '100%' }} />} />
+              <Route path="coach" element={<div className="health-coach">
+                <CoachChat userId={userId} conversation={conversation} />
+              </div>} />
               {/* Unknown subpath — render Today rather than 404ing the tab shell. */}
               <Route path="*" element={<Navigate to="/health" replace />} />
             </Routes><RouteReady route={viewPath} onReady={setReadyPath} /></Suspense>

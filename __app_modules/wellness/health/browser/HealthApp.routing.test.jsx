@@ -56,7 +56,7 @@ describe('HealthApp routed tabs', () => {
 
   it('/health/coach renders Coach directly (deep link)', async () => {
     renderApp('/health/coach');
-    expect(await screen.findByText('CoachStub')).toBeTruthy();
+    expect((await screen.findByText('CoachStub')).closest('.health-coach')).toBeTruthy();
     expect(document.querySelector('.ds-chrome__tab--active')?.textContent).toContain('Coach');
   });
 
@@ -72,8 +72,8 @@ describe('HealthApp routed tabs', () => {
     expect(await screen.findByText('TodayStub')).toBeTruthy();
   });
 
-  it('restores the Today draft and scroll position after visiting another tab', async () => {
-    renderApp('/health');
+  it('keeps a single draft, date and scroll position through Progress', async () => {
+    renderApp('/health?date=2026-12-21&week=2026-12-27&unit=lb');
     const draft = await screen.findByRole('textbox', { name: 'Today draft' });
     fireEvent.change(draft, { target: { value: 'Lunch note' } });
     const main = screen.getByRole('main');
@@ -82,10 +82,14 @@ describe('HealthApp routed tabs', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Progress' }));
     await screen.findByText('ProgressStub');
     expect(draft.disabled).toBe(true);
-    fireEvent.click(screen.getByRole('link', { name: 'Today' }));
+    const back = screen.getByRole('link', { name: 'Today' });
+    expect(back.getAttribute('href')).toContain('date=2026-12-21&week=2026-12-27&unit=lb');
+    fireEvent.click(back);
     expect(await screen.findByRole('textbox', { name: 'Today draft' })).toBe(draft);
     expect(draft.value).toBe('Lunch note');
     expect(main.scrollTop).toBe(180);
+    expect(screen.getByRole('heading', { name: 'Dayside Health' })).toBeTruthy();
+    expect(document.querySelector('.ds-chrome__context')).toBeNull();
   });
 
   it('tapping the Progress tab navigates to /health/progress', async () => {
