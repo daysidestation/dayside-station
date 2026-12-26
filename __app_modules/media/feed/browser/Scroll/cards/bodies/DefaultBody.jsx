@@ -1,4 +1,7 @@
+import { cardExcerpt } from "../utils.js";
+
 export default function DefaultBody({ item }) {
+  const excerpt = cardExcerpt(item.body, item.title);
   return (
     <>
       <h3 style={{
@@ -14,7 +17,7 @@ export default function DefaultBody({ item }) {
       }}>
         {item.title}
       </h3>
-      {item.body && (
+      {excerpt && (
         <p style={{
           margin: '0.3rem 0 0',
           fontSize: '0.8rem',
@@ -25,7 +28,7 @@ export default function DefaultBody({ item }) {
           WebkitBoxOrient: 'vertical',
           overflow: 'hidden',
         }}>
-          {item.body}
+          {excerpt}
         </p>
       )}
     </>

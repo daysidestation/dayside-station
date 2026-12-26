@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { feedOwner, feedToken, signIn } from './feed-session.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -427,10 +428,11 @@ test('Feed retries the current detail after changing items and keeps its origina
 
 test('Feed keeps an invalid link error after the previous item’s offline lookup rejects', async ({ page }) => {
   const id = 'reddit:offline-missing';
+  await signIn(page);
   await page.addInitScript(() => {
     const open = indexedDB.open.bind(indexedDB);
     IDBFactory.prototype.open = (name, ...args) => {
-      if (name !== 'dayside-feed-offline-v1') return open(name, ...args);
+      if (name !== 'dayside-feed-offline-v2') return open(name, ...args);
       const request = { error: new Error('Storage denied by fixture') };
       window.rejectDepartedEdition = () => request.onerror();
       return request;
@@ -454,25 +456,27 @@ test('Feed keeps an invalid link error after the previous item’s offline looku
 });
 
 test('Feed prunes a downloaded edition only within the account that started the save', async ({ page }) => {
-  const alice = 'fixture-alice';
-  const bob = 'fixture-bob';
-  const downloadedKey = `${alice}:${article.id}`;
-  await page.addInitScript(({ alice, bob, downloadedKey }) => {
-    const token = sub => `token.${btoa(JSON.stringify({ sub }))}.signature`;
-    localStorage.setItem('ds_token', token(alice));
+  // Offline rows are owned by [home, person]; an edition's key adds the item id.
+  const alice = feedOwner('fixture-alice');
+  const bob = feedOwner('fixture-bob');
+  const editionKey = (owner, id) => JSON.stringify([...JSON.parse(owner), id]);
+  const downloadedKey = editionKey(alice, article.id);
+  const tokens = { alice: feedToken('fixture-alice'), bob: feedToken('fixture-bob') };
+  await page.addInitScript(({ tokens, downloadedKey }) => {
+    localStorage.setItem('ds_token', tokens.alice);
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (row, ...args) {
       const request = put.call(this, row, ...args);
       if (row?.key === downloadedKey) {
-        request.addEventListener('success', () => localStorage.setItem('ds_token', token(bob)), { once: true });
+        request.addEventListener('success', () => localStorage.setItem('ds_token', tokens.bob), { once: true });
       }
       return request;
     };
-  }, { alice, bob, downloadedKey });
+  }, { tokens, downloadedKey });
   await page.route(url => url.pathname === historyPath(article.id), route => route.fulfill({ json: { item: article, sections } }));
   await page.goto(scrollPath(article.id));
   await page.evaluate(({ alice, bob }) => new Promise((resolve, reject) => {
-    const request = indexedDB.open('dayside-feed-offline-v1', 1);
+    const request = indexedDB.open('dayside-feed-offline-v2', 1);
     request.onerror = () => reject(request.error);
     request.onupgradeneeded = () => {
       const store = request.result.createObjectStore('editions', { keyPath: 'key' });
@@ -488,7 +492,7 @@ test('Feed prunes a downloaded edition only within the account that started the 
       for (const [user, total] of [[alice, 100], [bob, 101]]) {
         for (let index = 0; index < total; index++) {
           const id = `old-${index}`;
-          store.put({ key: `${user}:${id}`, user, item: { id }, detail: null, savedAt: index });
+          store.put({ key: JSON.stringify([...JSON.parse(user), id]), user, item: { id }, detail: null, savedAt: index });
         }
       }
     };
@@ -496,11 +500,8 @@ test('Feed prunes a downloaded edition only within the account that started the 
 
   await expect(page.getByText(articleBody, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Download', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Downloaded', exact: true })).toBeVisible();
-  const currentOwner = await page.evaluate(() => JSON.parse(atob(localStorage.getItem('ds_token').split('.')[1])).sub);
-  expect(currentOwner).toBe(bob);
-  const records = await page.evaluate(() => new Promise((resolve, reject) => {
-    const request = indexedDB.open('dayside-feed-offline-v1', 1);
+  const storedEditions = () => page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('dayside-feed-offline-v2', 1);
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;
@@ -510,11 +511,18 @@ test('Feed prunes a downloaded edition only within the account that started the 
       transaction.onabort = () => { db.close(); reject(transaction.error); };
     };
   }));
+  await expect.poll(async () => (await storedEditions()).some(row => row.key === downloadedKey)).toBe(true);
+  expect(await page.evaluate(() => localStorage.getItem('ds_token'))).toBe(tokens.bob);
+  // The save belonged to the account that started it: the replacement account
+  // is not told the article is downloaded, because for that account it is not.
+  await expect(page.getByRole('button', { name: 'Download', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Downloaded', exact: true })).toHaveCount(0);
+  const records = await storedEditions();
   expect(records.filter(row => row.user === alice).map(row => row.key).sort()).toEqual(
-    [downloadedKey, ...Array.from({ length: 99 }, (_, index) => `${alice}:old-${index + 1}`)].sort()
+    [downloadedKey, ...Array.from({ length: 99 }, (_, index) => editionKey(alice, `old-${index + 1}`))].sort()
   );
   expect(records.filter(row => row.user === bob).map(row => row.key).sort()).toEqual(
-    Array.from({ length: 101 }, (_, index) => `${bob}:old-${index}`).sort()
+    Array.from({ length: 101 }, (_, index) => editionKey(bob, `old-${index}`)).sort()
   );
 });
 
@@ -563,6 +571,7 @@ test('Feed desktop detail keeps shifted arrow keys available for text selection'
 test('Feed desktop detail contains Tab and returns focus to the opening card after navigation', async ({ page }) => {
   const first = { ...article, id: 'reddit:previous-detail', title: 'Previous Feed item' };
   const third = { ...article, id: 'reddit:next-detail', title: 'Next Feed item' };
+  await signIn(page);
   await page.setViewportSize({ width: 1440, height: 850 });
   await page.route('**/scroll/sessions', route => route.fulfill({
     json: { items: [first, article, third], sessionId: 'three-articles', hasMore: false },
@@ -617,6 +626,7 @@ test('Feed desktop detail contains Tab and returns focus to the opening card aft
 });
 
 test('Feed compact detail uses the global offline notice without duplicating it', async ({ page }) => {
+  await signIn(page);
   await page.setViewportSize({ width: 390, height: 850 });
   await page.route('**/feed/detail/*', route => route.fulfill({ json: { sections } }));
   await page.goto('/feed/scroll');
@@ -764,6 +774,7 @@ test('Feed restores Back focus when the next button disappears from a scrolled d
 test('Feed detail retains a queued deletion when reopened offline', async ({ page }) => {
   let deletion;
   let offline = false;
+  await signIn(page);
   await page.route(url => url.pathname === detailPath(article.id), route => route.fulfill({ json: { sections } }));
   await page.route('**/api/v1/feed/annotations?**', route => offline ? route.abort('failed') : route.fulfill({ json: {
     annotations: [{ id: 'old-note', itemId: article.id, note: 'Remove this note', updatedAt: '2026-07-01T12:00:00Z' }],
@@ -800,8 +811,8 @@ for (const initialWidth of [1440, 390]) {
     });
     await page.goto('/feed/scroll');
     const feed = page.getByRole('main', { name: 'Feed' });
-    await expect.poll(() => feed.evaluate(el => el.scrollHeight)).toBeGreaterThan(5600);
-    await feed.evaluate(el => { el.scrollTop = 4500; });
+    await expect.poll(() => feed.evaluate(el => el.scrollHeight)).toBeGreaterThan(4000);
+    await feed.evaluate(el => { el.scrollTop = 3000; });
     const visibleOpener = () => feed.evaluate(el => {
       const box = el.getBoundingClientRect();
       const opener = [...el.querySelectorAll('.scroll-card-open')].find(node => {
@@ -949,7 +960,8 @@ test('Feed archive completion does not navigate after leaving Scroll', async ({ 
 
 test('Feed desktop gallery activation returns focus to the card Open control', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 850 });
-  const image = '/fixture-gallery.jpg';
+  // An app image path: a card draws no artwork for a path it may not load.
+  const image = '/api/v1/static/fixture-gallery.jpg';
   const item = { ...article, image, meta: { galleryImages: [{ url: image }, { url: image }] } };
   await page.route('**/fixture-gallery.jpg', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="225"/>' }));
   await page.route('**/scroll/sessions', route => route.fulfill({ json: { items: [item], sessionId: 'gallery', hasMore: false } }));

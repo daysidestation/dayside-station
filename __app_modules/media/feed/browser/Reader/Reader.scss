@@ -9,6 +9,10 @@
 // =========================================================================
 
 .reader-view {
+  // Toolbar height: one control, its padding and the rule under it. Day headers stick below it.
+  --reader-toolbar-h: calc(var(--feed-control, 36px) + 1rem + 1px);
+  @media (pointer: coarse) { --reader-toolbar-h: calc(44px + 1rem + 1px); }
+
   display: grid;
   grid-template-columns: 220px 1fr;
   height: 100%;
@@ -24,10 +28,32 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-// ---- Mobile toolbar + hamburger (hidden on desktop) ----
+// ---- Shared small parts ----
 
-.reader-mobile-toolbar {
-  display: none;
+// Disclosure chevron drawn from two borders: points down when open, right when collapsed.
+.reader-chevron {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin: 0 0.2rem 0.15rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform var(--ds-motion-fast);
+
+  &.collapsed,
+  .collapsed > & { transform: translateY(0.1rem) rotate(-45deg); }
+}
+
+.reader-count {
+  margin-left: auto;
+  padding-left: 0.5rem;
+  color: var(--feed-text-3);
+  font-size: 0.72rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
 }
 
 // ---- Sidebar wrapper (enables drawer on mobile) ----
@@ -62,6 +88,8 @@
 }
 
 .reader-sidebar-title {
+  display: flex;
+  align-items: center;
   padding: 0.5rem 1rem;
   margin: 0;
   font-size: 0.7rem;
@@ -70,75 +98,78 @@
   letter-spacing: 0.05em;
 }
 
-.reader-view-all {
-  display: block;
-  width: calc(100% - 1rem);
-  margin: 0.25rem 0.5rem;
-  padding: 0.3rem 0.5rem;
-  border: 1px solid transparent;
-  border-radius: var(--feed-radius-sm);
-  background: var(--feed-accent-bg);
-  color: var(--feed-accent-strong);
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: pointer;
-  text-align: center;
-
-  &:hover { border-color: var(--feed-accent); }
-}
-
+// One row shape for "All feeds" and every folder: label left, count right.
+.reader-view-all,
 .reader-category-header {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
   width: 100%;
-  padding: 0.3rem 1rem;
-  font-size: 0.8rem;
+  min-height: 32px;
+  padding: 0 1rem 0 0.5rem;
+  font-size: 0.82rem;
   font-weight: 600;
   color: var(--feed-text-2);
 
   &.active {
     background: var(--feed-accent-bg);
     color: var(--feed-accent-strong);
+    .reader-count { color: inherit; }
   }
 }
 
-.reader-category-arrow {
-  display: inline-block;
-  font-size: 0.6rem;
-  cursor: pointer;
-  padding: 0.2rem;
+.reader-view-all {
   border: 0;
   background: transparent;
-  color: inherit;
-  transition: transform var(--ds-motion-fast);
-  &.collapsed { transform: rotate(-90deg); }
+  padding-left: 2.1rem;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover { color: var(--feed-text-1); }
+}
+
+.reader-category-arrow {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 1.6rem;
+  align-self: stretch;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--feed-text-3);
   &:hover { color: var(--feed-accent-strong); }
 }
 
 .reader-category-label {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
   cursor: pointer;
   flex: 1;
+  min-width: 0;
+  padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
+  font: inherit;
   text-align: left;
-  &:hover { color: var(--feed-accent-strong); }
+  &:hover { color: var(--feed-text-1); }
 }
 
 .reader-feed-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
   width: 100%;
-  padding: 0.15rem 1rem 0.15rem 1.75rem;
+  min-height: 28px;
+  padding: 0 1rem 0 2.1rem;
   border: none;
   background: none;
   text-align: left;
   font-size: 0.8rem;
   cursor: pointer;
   color: var(--feed-text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 
   &:hover { background: var(--feed-surface-2); color: var(--feed-text-2); }
   &.active {
@@ -146,6 +177,24 @@
     color: var(--feed-accent-strong);
     font-weight: 600;
   }
+}
+
+.reader-feed-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+}
+
+// Many sources ship a dark icon on a clear background. A light plate keeps it visible here.
+img.reader-feed-icon,
+img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%, transparent); }
+
+.reader-feed-title {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 // ---- Main inbox ----
@@ -156,26 +205,75 @@
   background: var(--feed-canvas);
 }
 
-.reader-view-tabs {
+// One row: (phone) feed filter, the five views, Refresh.
+.reader-toolbar {
   position: sticky;
   top: 0;
   z-index: 3;
   display: flex;
-  gap: 0.35rem;
-  padding: 0.55rem 0.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--reader-toolbar-h);
+  padding: 0 0.75rem;
   border-bottom: 1px solid var(--feed-border);
-  background: color-mix(in srgb, var(--ds-background) 94%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--feed-canvas);
+}
 
+.reader-hamburger { display: none; }
+
+.reader-view-tabs {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 0.35rem;
+  min-width: 0;
+
+  // Plain words; only the view you are in is a chip. The chip is drawn at control
+  // height inside the button, so a touch target can be taller than the pill.
   button {
-    @include feed-chip;
+    @include feed-quiet;
+    position: relative;
+    z-index: 0;
+    flex: 0 0 auto;
+    min-height: var(--feed-control, 36px);
+    padding: 0 0.75rem;
     color: var(--feed-text-2);
+    font-size: 0.8rem;
+    font-family: inherit;
     text-transform: capitalize;
+
+    &:hover { background: transparent; }
+    @media (pointer: coarse) { min-height: 44px; }
   }
 
-  button.active { @include feed-chip-active; }
-  button:last-child { margin-left: auto; }
+  button.active {
+    color: var(--feed-accent-strong);
+
+    &::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: calc((100% - 32px) / 2) 0;
+      border: 1px solid var(--feed-accent);
+      border-radius: 999px;
+      background: var(--feed-accent-bg);
+    }
+  }
 }
+
+.reader-refresh {
+  @include feed-quiet;
+  flex: 0 0 auto;
+  margin-left: auto;
+  min-height: var(--feed-control, 36px);
+  padding: 0 0.6rem;
+  font-size: 0.8rem;
+  font-family: inherit;
+
+  @media (pointer: coarse) { min-height: 44px; }
+}
+
+// The word on a wide screen; on a phone the arrow, with the word kept for screen readers.
+.reader-refresh-glyph { display: none; }
 
 .reader-inline-error {
   display: flex;
@@ -195,60 +293,54 @@
 
 .reader-day-header {
   position: sticky;
-  top: 0;
+  top: var(--reader-toolbar-h);
   z-index: 1;
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.35rem 1rem;
-  font-size: 0.78rem;
+  min-height: 36px;
+  padding: 0 0.5rem 0 1rem;
+  font-size: 0.72rem;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   color: var(--feed-text-3);
   background: var(--feed-surface-1);
   border-bottom: 1px solid var(--feed-border);
 }
 
-.reader-group-arrow {
-  display: inline-block;
-  font-size: 0.7rem;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  transition: transform var(--ds-motion-fast);
-  &.collapsed { transform: rotate(-90deg); }
-  &:hover { color: var(--feed-accent-strong); }
-}
+.reader-group-arrow { color: var(--feed-text-3); }
 
 .reader-group-label {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  align-self: stretch;
+  gap: 0.45rem;
   flex: 1;
   border: 0;
   background: transparent;
-  color: inherit;
+  color: var(--feed-text-2);
   padding: 0;
   font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
   text-align: left;
   cursor: pointer;
-  &:hover { color: var(--feed-accent-strong); }
+  &:hover { color: var(--feed-text-1); }
 }
 
 .reader-group-count {
   font-weight: 400;
   color: var(--feed-text-3);
-  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .reader-mark-group-read {
   @include feed-quiet;
   margin-left: auto;
-  padding: 0.1rem 0.4rem;
+  padding: 0 0.5rem;
   font-size: 0.75rem;
-  min-height: 36px;
+  min-height: 28px;
   font-weight: 500;
   text-transform: none;
   letter-spacing: 0;
@@ -258,40 +350,81 @@
 
 // ---- Article rows ----
 // Unread = accent dot + bright title. Read = dimmed. No background tints.
+// Four shared edges on a wide screen: dot, source, headline, time.
 
+// Rows are separated by their own height, not by rules: the day bands are the only lines.
 .article-row {
-  border-bottom: 1px solid var(--feed-border);
   overflow: hidden;
+
 
   &.unread .article-title {
     color: var(--feed-text-1);
-    font-weight: 700;
+    font-weight: 600;
   }
-  &.unread .article-row-header::before {
-    content: '';
-    flex: 0 0 auto;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--feed-accent);
-  }
+  &.unread .article-row-header::before { background: var(--feed-accent); }
   &.read .article-title {
     color: var(--feed-text-3);
-    font-weight: 500;
+    font-weight: 400;
   }
-  &.read .article-preview {
-    color: var(--feed-text-3);
-    opacity: 0.7;
+  &.read .article-preview { opacity: 0.7; }
+
+}
+
+// Open: the row becomes the top of the reading surface. Source and time on one
+// small line, the whole title under it as the article's headline, the text below.
+.article-row.expanded {
+  .article-row-header {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    row-gap: 0.6rem;
+    // Same outer width as the text block below, at the reading size so that
+    // `ch` means the same in both.
+    font-size: calc(1rem * var(--feed-reading-scale, 1));
+    max-width: var(--feed-reading-measure, 72ch);
+    min-height: 0;
+    margin: 0.75rem auto 0;
+    padding: 1rem clamp(1rem, 4vw, 2rem) 0.25rem;
+    border: 1px solid var(--feed-border);
+    border-bottom: 0;
+    border-radius: var(--feed-radius-md) var(--feed-radius-md) 0 0;
+    background: var(--feed-reading-surface);
+    color: var(--feed-reading-ink);
+
+    &::before { display: none; }
+  }
+
+  .article-favicon,
+  .article-favicon-slot { grid-column: 1; margin-top: 0; }
+
+  .article-feed-name { grid-column: 2; grid-row: 1; color: inherit; opacity: 0.7; font-size: 0.8rem; }
+  .article-feed-sep { display: none; }
+  .article-time { grid-column: 3; grid-row: 1; margin-left: 0; color: inherit; opacity: 0.7; }
+
+  .article-headline { grid-column: 1 / -1; grid-row: 2; display: block; }
+
+  .article-title {
+    white-space: normal;
+    color: inherit;
+    font-size: 1.35em;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .article-expanded {
+    margin-top: 0;
+    padding-top: 0.5rem;
+    border-top: 0;
+    border-radius: 0 0 var(--feed-radius-md) var(--feed-radius-md);
   }
 }
 
 .article-row-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: 6px 16px minmax(0, 10rem) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.5rem;
+  column-gap: 0.6rem;
   width: 100%;
   min-width: 0;
-  padding: 0.4rem 1rem;
+  padding: 0.25rem 1rem;
   border: none;
   background: none;
   text-align: left;
@@ -301,54 +434,59 @@
   min-height: var(--feed-row-height, 48px);
   overflow: hidden;
 
+  // The unread dot. Its slot stays when the article is read, so icons keep one left edge.
+  &::before {
+    content: '';
+    grid-column: 1;
+    grid-row: 1;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: transparent;
+  }
+
   &:hover { background: var(--feed-surface-1); }
 }
 
-.article-state-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0.75rem 0;
-
-  // Sits on the reading surface (paper or dark) — borrow currentColor so it
-  // works on every reading theme.
-  button {
-    min-height: 36px;
-    border: 1px solid color-mix(in srgb, var(--feed-neutral) 50%, transparent);
-    border-radius: 999px;
-    background: transparent;
-    color: inherit;
-    padding: 0.3rem 0.8rem;
-    cursor: pointer;
-  }
-  button[aria-pressed="true"] { background: var(--feed-accent-bg); border-color: var(--feed-accent); }
-}
-
-.article-favicon {
-  flex-shrink: 0;
+.article-favicon,
+.article-favicon-slot {
+  grid-column: 2;
+  grid-row: 1;
   width: 16px;
   height: 16px;
   border-radius: 2px;
 }
 
-.article-tag {
-  flex-shrink: 0;
-  padding: 0.1rem 0.4rem;
-  border-radius: var(--feed-radius-sm);
-  font-size: 0.65rem;
-  font-weight: 600;
-  color: var(--feed-pure-white);
+.article-feed-name {
+  grid-column: 3;
+  grid-row: 1;
+  min-width: 0;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--feed-text-3);
 }
 
-.article-new-marker {
-  flex: 0 0 auto;
-  border-radius: 999px;
-  background: var(--feed-accent-bg);
-  color: var(--feed-accent-strong);
-  padding: 0.1rem 0.4rem;
-  font-size: 0.65rem;
-  font-weight: 700;
+// Narrowed to one feed, every row would name it: the sidebar already does.
+.reader-virtual-list--one-feed .article-row:not(.expanded) {
+  .article-feed-name { display: none; }
+  .article-row-header { grid-template-columns: 6px 16px minmax(0, 1fr) auto; }
+  .article-headline { grid-column: 3; }
+  .article-time { grid-column: 4; }
+}
+
+// The separator belongs to the phone layout, where source and time share a line.
+.article-feed-sep { display: none; }
+
+.article-headline {
+  grid-column: 4;
+  grid-row: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  min-width: 0;
 }
 
 .article-title {
@@ -361,34 +499,69 @@
   font-weight: 600;
 }
 
-.article-feed-name {
-  flex-shrink: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 0.75rem;
-  font-style: italic;
-  font-weight: 400;
-  color: var(--feed-text-3);
+.article-new-marker {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--feed-accent-bg);
+  color: var(--feed-accent-strong);
+  padding: 0.1rem 0.4rem;
+  font-size: 0.65rem;
+  font-weight: 700;
 }
 
 .article-preview {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--feed-text-3);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
 }
 
 .article-time {
-  flex-shrink: 0;
+  grid-column: 5;
+  grid-row: 1;
   color: var(--feed-text-3);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  margin-left: auto;
+  text-align: right;
+}
+
+.article-byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+// Plain text actions: the article is the main thing on the reading surface.
+// currentColor keeps them legible on every reading theme.
+.article-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.25rem;
+  margin-right: -0.5rem;
+
+  button {
+    min-height: 32px;
+    border: 0;
+    border-radius: var(--feed-radius-sm);
+    background: transparent;
+    color: inherit;
+    opacity: 0.75;
+    padding: 0 0.5rem;
+    font-size: 0.8rem;
+    font-family: inherit;
+    cursor: pointer;
+
+    &:hover { opacity: 1; background: color-mix(in srgb, var(--feed-neutral) 18%, transparent); }
+    @media (pointer: coarse) { min-height: 44px; }
+  }
+  button[aria-pressed="true"] { opacity: 1; color: var(--feed-reading-link); font-weight: 600; }
 }
 
 // ---- Expanded content (the reading surface) ----
@@ -409,9 +582,8 @@
 }
 
 .article-meta {
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   opacity: 0.7;
-  margin-bottom: 0.75rem;
 }
 
 .article-content {
@@ -466,26 +638,34 @@
   }
 }
 
+// Under the text: the way to the rest of it, and the way to the source.
+.article-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 0.75rem;
+}
+
 .article-readmore {
-  display: block;
-  width: 100%;
-  padding: 0.35rem;
-  margin-top: 0.25rem;
-  border: none;
-  background: none;
-  color: var(--feed-reading-link);
-  font-size: 0.78rem;
+  min-height: 32px;
+  padding: 0.2rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--feed-neutral) 50%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+  font-family: inherit;
   font-weight: 600;
   cursor: pointer;
-  text-align: center;
 
-  &:hover { text-decoration: underline; }
+  &:hover { border-color: var(--feed-reading-link); }
+  @media (pointer: coarse) { min-height: 44px; }
 }
 
 .article-source-link {
-  display: inline-block;
-  margin-top: 0.75rem;
-  font-size: 0.78rem;
+  margin-left: auto;
+  font-size: 0.8rem;
   color: var(--feed-reading-link);
   text-decoration: none;
   font-weight: 500;
@@ -520,11 +700,15 @@
 .reader-loading,
 .reader-empty {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  height: 100%;
+  gap: 0.35rem;
+  padding: 4rem 1.5rem;
+  text-align: center;
   color: var(--feed-text-3);
   font-size: 0.9rem;
+
+  strong { color: var(--feed-text-2); font-size: 1rem; font-weight: 600; }
 }
 
 .reader-sentinel {
@@ -552,31 +736,25 @@
     border-inline: none;
   }
 
-  .reader-mobile-toolbar {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.4rem 0.75rem;
-    background: var(--feed-surface-1);
-    border-bottom: 1px solid var(--feed-border);
-    flex-shrink: 0;
-  }
+  .reader-toolbar { gap: 0.25rem; padding: 0 0.5rem; }
 
+  // Opens the feed list. A count on it says how many feeds the inbox is narrowed to.
   .reader-hamburger {
+    position: relative;
     display: flex;
+    flex: 0 0 auto;
     flex-direction: column;
     justify-content: center;
     gap: 3px;
-    width: 44px;
+    width: 40px;
     height: 44px;
-    padding: 12px;
+    padding: 0 11px;
     border: none;
     border-radius: var(--feed-radius-sm);
     background: none;
     cursor: pointer;
-    flex-shrink: 0;
 
-    span {
+    > span:not(.reader-filter-count) {
       display: block;
       height: 2px;
       background: var(--feed-text-2);
@@ -586,10 +764,44 @@
     &:hover { background: var(--feed-surface-2); }
   }
 
-  .reader-mobile-title {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--feed-text-2);
+  .reader-filter-count {
+    position: absolute;
+    top: 4px;
+    right: 0;
+    min-width: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--feed-accent);
+    color: var(--feed-canvas);
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+  }
+
+  .reader-view-tabs {
+    flex: 1 1 auto;
+    gap: 0.25rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    &::-webkit-scrollbar { display: none; }
+
+    gap: 0;
+
+    button { padding-inline: 0.55rem; }
+  }
+
+  .reader-refresh { width: 36px; padding: 0; }
+  .reader-refresh-glyph { display: inline; font-size: 1.15rem; line-height: 1; }
+  .reader-refresh-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .reader-drawer-backdrop {
@@ -597,7 +809,7 @@
     position: fixed;
     inset: 0;
     z-index: $feed-modal-scrim;
-    background: color-mix(in srgb, var(--feed-ink) 50%, transparent);
+    background: color-mix(in srgb, var(--feed-ink) 82%, transparent);
   }
 
   .reader-sidebar-wrapper {
@@ -605,7 +817,7 @@
     top: var(--browser-safe-area-top);
     left: var(--browser-safe-area-left);
     bottom: var(--browser-safe-area-bottom);
-    width: min(260px, calc(100vw - var(--browser-safe-area-left) - var(--browser-safe-area-right)));
+    width: min(320px, calc(100vw - 3.5rem - var(--browser-safe-area-left) - var(--browser-safe-area-right)));
     z-index: $feed-modal-panel;
     transform: translateX(calc(-100% - var(--browser-safe-area-left)));
     transition: transform var(--ds-motion-base) ease;
@@ -626,10 +838,10 @@
     width: var(--ds-control-touch-target);
     height: var(--ds-control-touch-target);
     place-items: center;
-    border: 1px solid var(--feed-border-strong);
-    border-radius: 999px;
-    background: var(--feed-surface-3);
-    color: var(--feed-text-1);
+    border: 0;
+    border-radius: var(--feed-radius-sm);
+    background: transparent;
+    color: var(--feed-text-2);
     cursor: pointer;
   }
 
@@ -637,43 +849,82 @@
     border-right: none;
   }
 
-  .reader-inbox {
-    display: flex;
-    flex-direction: column;
-    overflow-x: hidden;
+  // The heading shares its line with the close button; rows below it are touch height.
+  .reader-sidebar-title { min-height: var(--ds-control-touch-target); }
+  .reader-view-all,
+  .reader-category-header { min-height: 44px; font-size: 0.9rem; }
+  .reader-category-arrow { width: 2.1rem; }
+  .reader-view-all { padding-left: 2.6rem; }
+  .reader-feed-item { min-height: 40px; padding-left: 2.6rem; font-size: 0.875rem; }
+
+  // Two lines: the headline (up to two lines of it), then source and time.
+  .article-row-header {
+    grid-template-columns: 6px 16px minmax(0, auto) minmax(0, 1fr);
+    align-items: start;
+    row-gap: 0.2rem;
+    column-gap: 0.5rem;
+    padding: 0.6rem 0.75rem;
+
+    &::before { margin-top: 0.5em; }
   }
 
-  .reader-view-tabs {
-    position: relative;
-    top: auto;
-    z-index: 2;
-    flex: 0 0 auto;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: thin;
-    -webkit-overflow-scrolling: touch;
+  .article-favicon,
+  .article-favicon-slot { margin-top: 0.15em; }
 
-    button { flex: 0 0 auto; }
-    button:last-child { margin-left: 0; }
+  .article-headline { grid-column: 3 / -1; display: block; }
+
+  .article-row:not(.expanded) .article-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
-  .reader-day-header { position: relative; top: auto; }
-
-  .article-title {
-    max-width: 70%;
+  // The reading surface runs edge to edge on a phone: no box inside the list.
+  .article-row.expanded .article-row-header {
+    margin: 0;
+    padding: 1rem 1rem 0.25rem;
+    border-inline: 0;
+    border-radius: 0;
   }
 
-  .article-feed-name {
-    display: none;
+  .article-title { white-space: normal; }
+  .article-new-marker { display: inline-block; margin-top: 0.2rem; }
+  .article-preview { display: none; }
+
+  .article-feed-name { grid-row: 2; }
+  .article-feed-sep { display: inline; }
+
+  .article-time {
+    grid-column: 4;
+    grid-row: 2;
+    margin-left: -0.2rem;
+    font-size: 0.78rem;
+    text-align: left;
   }
 
-  .article-preview {
-    display: none;
+  // Text first on a phone: who and when, the article, then what to do with it.
+  .article-byline { display: contents; }
+  .article-meta { margin-bottom: 0.5rem; }
+  .article-state-actions {
+    order: 1;
+    margin: 0.75rem 0 0 -0.5rem;
+    padding-top: 0.25rem;
+    border-top: 1px solid color-mix(in srgb, var(--feed-neutral) 30%, transparent);
+  }
+  .article-expanded > .feed-annotations { order: 2; }
+
+  .reader-virtual-list--one-feed .article-row:not(.expanded) {
+    .article-row-header { grid-template-columns: 6px 16px minmax(0, 1fr); }
+    .article-time { grid-column: 3; margin-left: 0; }
   }
 
   .article-expanded {
-    margin: 0.5rem 0.5rem 1rem;
-    padding: 0.75rem 1rem;
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0.5rem 1rem 0.75rem;
+    border-inline: 0;
+    border-radius: 0;
     overflow-x: hidden;
 
     img {

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { feedStorageKeys, signIn } from './feed-session.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -171,6 +172,7 @@ for (const keepFocus of [true, false]) {
 }
 
 test('two Feed Search tabs reconcile a queued change across their loaded filtered pages', async ({ page, context }) => {
+  await signIn(context);
   const sibling = await context.newPage();
   const pages = [page, sibling];
   const releaseReplay = Promise.withResolvers();
@@ -187,6 +189,8 @@ test('two Feed Search tabs reconcile a queued change across their loaded filtere
   let unsaved = false;
   const row = (tab, name) => tab.getByRole('article').filter({ has: tab.getByRole('heading', { name, exact: true }) });
   const pending = tab => tab.getByRole('button', { name: 'Retry 1 pending change' });
+  // On a phone-width screen a result's actions sit behind its More button.
+  const showActions = (tab, name) => row(tab, name).getByRole('button', { name: 'More', exact: true }).click();
 
   for (const tab of pages) {
     const reads = [];
@@ -226,6 +230,7 @@ test('two Feed Search tabs reconcile a queued change across their loaded filtere
 
   try {
     await page.bringToFront();
+    await showActions(page, shared.title);
     await row(page, shared.title).getByRole('button', { name: 'Saved', exact: true }).click();
     await expect(pending(page)).toBeVisible();
     await page.evaluate(() => {
@@ -240,6 +245,7 @@ test('two Feed Search tabs reconcile a queued change across their loaded filtere
     await sibling.evaluate(() => { delete navigator.onLine; });
     releaseReplay.resolve();
     await expect.poll(() => requests.get(sibling).length).toBe(3);
+    await showActions(sibling, focused.title);
     await row(sibling, focused.title).getByRole('button', { name: 'Mark read', exact: true }).click();
     await expect(row(sibling, focused.title).getByRole('button', { name: 'Mark unread', exact: true })).toBeFocused();
   } finally {
@@ -274,6 +280,7 @@ for (const stalled of [false, true]) {
     let retryCancelled = false;
     let stalledRequest;
     let retryRequest;
+    await signIn(page);
     page.on('requestfailed', request => {
       if (request === stalledRequest) stalledCancelled = true;
       if (request === retryRequest) retryCancelled = true;
@@ -316,6 +323,10 @@ for (const stalled of [false, true]) {
       const heading = page.getByRole('heading', { name: bird.title, exact: true });
       await expect(heading).toBeVisible();
       await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { configurable: true, value: false }));
+      // On a phone-width screen a result's actions sit behind its More button.
+      const more = page.getByRole('button', { name: 'More', exact: true });
+      await more.click();
+      await expect(more).toHaveAttribute('aria-expanded', 'true');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Retry 1 pending change' })).toBeVisible();
       await page.evaluate(() => {
@@ -356,9 +367,10 @@ test('Feed Search retries its failed initial read once after replay has settled'
   const replay = Promise.withResolvers();
   const reads = [];
   const writes = [];
-  await page.addInitScript(() => localStorage.setItem('feed:pending-mutations:household', JSON.stringify([
+  await signIn(page);
+  await page.addInitScript(key => localStorage.setItem(key, JSON.stringify([
     { id: 'queued-save', action: 'save', itemIds: ['bird'], createdAt: '2026-01-01T00:00:00.000Z' },
-  ])));
+  ])), feedStorageKeys().pending);
   await page.routeWebSocket('**/*', () => {});
   await page.route('**/api/**', async route => {
     const request = route.request();
@@ -399,4 +411,35 @@ test('Feed Search retries its failed initial read once after replay has settled'
   }
   expect(reads).toEqual([['GET', 'birds', null], ['GET', 'birds', null]]);
   expect(writes).toEqual([{ action: 'save', itemIds: ['bird'] }]);
+});
+
+test.describe('Feed Search with a mouse on a wide screen', () => {
+  test.use({ viewport: { width: 1280, height: 850 } });
+
+  test('Feed Search result actions are reachable by keyboard when the result has no link', async ({ page }) => {
+    await page.routeWebSocket('**/*', () => {});
+    await page.route('**/api/**', route => {
+      const { pathname } = new URL(route.request().url());
+      const json = pathname.endsWith('/feed/search') ? { items: [{ id: 'bird', title: 'Unlinked bird' }], total: 1 }
+        : pathname.endsWith('/supervision/bootstrap') ? { enabled: false }
+          : pathname.endsWith('/items/state/summary') ? { pendingSync: 0 }
+            : pathname.endsWith('/feed/workspace') ? { preferencesStored: true } : {};
+      return route.fulfill({ json });
+    });
+    await page.goto('/feed/search?q=birds');
+    const result = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Unlinked bird', exact: true }) });
+    await expect(result).toBeVisible();
+    // The row offers no More here: its actions wait for the pointer or for focus.
+    await expect(result.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+    const save = result.getByRole('button', { name: 'Save', exact: true });
+    await page.getByRole('textbox', { name: 'Search feed history' }).focus();
+    for (let presses = 0; presses < 25; presses++) {
+      if (await save.evaluate(button => button === document.activeElement)) break;
+      await page.keyboard.press('Tab');
+    }
+    await expect(save).toBeFocused();
+    await expect(save).toBeVisible();
+    await expect(save).toHaveCSS('opacity', '1');
+    await expect(result.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
+  });
 });

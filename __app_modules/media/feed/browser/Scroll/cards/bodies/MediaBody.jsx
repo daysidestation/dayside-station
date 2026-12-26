@@ -45,7 +45,8 @@ export default function MediaBody({ item }) {
       <h3 style={{
         margin: 0,
         fontSize: '0.95rem',
-        fontWeight: 500,
+        fontWeight: 600,
+        lineHeight: 1.3,
         color: 'var(--feed-pure-white)',
         wordBreak: 'break-word',
       }}>

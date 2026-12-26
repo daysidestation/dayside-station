@@ -113,7 +113,7 @@ for (const compact of [true, false]) {
       await expect(results).toBeFocused();
       await expect(results).toHaveAttribute('aria-busy', 'true');
 
-      const next = sidebar.getByRole('button', { name: compact ? 'Close subscriptions' : 'View All', exact: true });
+      const next = sidebar.getByRole('button', { name: compact ? 'Close subscriptions' : 'All feeds', exact: true });
       await page.keyboard.press('Tab');
       if (await sidebar.locator('.reader-sidebar:focus').count()) await page.keyboard.press('Tab');
       await expect(next).toBeFocused();

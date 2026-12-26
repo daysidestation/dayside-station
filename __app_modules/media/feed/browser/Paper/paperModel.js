@@ -37,6 +37,17 @@ export const printerNames = data => listOf(data, 'printers')
   .map(printer => (typeof printer === 'string' ? printer : printer?.name))
   .filter(Boolean);
 
+/** The nearest listed edition before and after `date`; either can be null. */
+export function neighbours(summaries, date) {
+  let older = null;
+  let newer = null;
+  for (const row of summaries) {
+    if (row.date < date && (!older || row.date > older.date)) older = row;
+    if (row.date > date && (!newer || row.date < newer.date)) newer = row;
+  }
+  return { older, newer };
+}
+
 export function dateLabel(date) {
   if (!isEditionDate(date)) return '';
   return new Date(`${date}T12:00:00`).toLocaleDateString(undefined, {
@@ -119,21 +130,27 @@ const hostOf = url => {
 };
 
 /**
- * The edition's stories as link groups. A stored story is
- * `{ ids, urls, titles }` (one story can cite several articles); each
- * title/url pair becomes one link.
+ * The edition's stories, each under the headline the paper printed, with a
+ * link per article it drew on. A stored story is
+ * `{ headline, ids, urls, titles, sources }`; each title/url pair becomes one
+ * link, named by the outlet the paper credits (`sources`) and by the link's
+ * host when there is none. An edition stored without headlines falls back to
+ * the first article's title.
  */
 export function storyLinks(detail) {
   const stories = Array.isArray(detail?.stories) ? detail.stories : [];
   return stories.map((story, index) => {
     const urls = Array.isArray(story?.urls) ? story.urls : story?.url ? [story.url] : [];
     const titles = Array.isArray(story?.titles) ? story.titles : story?.title ? [story.title] : [];
-    const links = urls.filter(Boolean).map((url, i) => ({
+    const sources = Array.isArray(story?.sources) ? story.sources : [];
+    const links = urls.map((url, i) => (url ? {
       url,
       title: titles[i] || titles[0] || hostOf(url) || url,
       host: hostOf(url),
-    }));
-    return { key: story?.ids?.[0] || `story-${index}`, links };
+      source: typeof sources[i] === 'string' && sources[i] ? sources[i] : '',
+    } : null)).filter(Boolean);
+    const headline = typeof story?.headline === 'string' && story.headline ? story.headline : links[0]?.title || '';
+    return { key: story?.ids?.[0] || `story-${index}`, headline, links };
   }).filter(story => story.links.length);
 }
 

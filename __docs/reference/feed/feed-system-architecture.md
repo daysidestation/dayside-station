@@ -451,7 +451,7 @@ Offline editions are a separate device concern. `feedOfflineStore.js` stores up 
 /feed/scroll/:feedItemId → Detail view (base64url-encoded item ID)
 ```
 
-Search uses the URL query and filters to own its rows, result count and cursor. A replacement query shows its own loading or retry state. Indexing updates can refresh an appended result without replacing its continuation cursor.
+Search uses the URL query and filters to own its rows, result count and cursor. The read-state tabs are always shown; mode, source and dates fold behind a Filters toggle that starts open when any is set. A row shows the item's summary and picture when it has them, and its Save, Archive and Mark read actions appear on hover or focus with a mouse and behind a More button on touch or narrow screens. A replacement query shows its own loading or retry state. Indexing updates can refresh an appended result without replacing its continuation cursor.
 
 Open Search pages apply the current account’s queued state to loaded items. When replay settles, Search rereads its loaded page count from the beginning of the current URL query using the returned cursors. It keeps results mounted during the read and preserves newer item edits. A failed or stalled refresh retains the results and offers a read-only retry before continuing pagination.
 

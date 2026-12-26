@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { showFeedToast } from '../feedToasts.jsx';
-import { SourcePanel } from "./SourcePanel.jsx";
+import { SourcePanel, decodeEntities, repeatsTitle } from "./SourcePanel.jsx";
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { useRefreshableRead } from "../../../../../frontend/src/lib/hooks/useRefreshableRead.js";
 import { useRetryRegion } from "../../../../../frontend/src/lib/ui/useRetryRegion.js";
@@ -174,29 +174,56 @@ export default function Headlines({ pageId }) {
 
       {view === 'briefing' ? (
         <section className="headline-briefing" aria-label="Top stories">
-          {briefingStories.map((story, index) => (
-            <article className={`briefing-story ${index === 0 ? 'briefing-story--lead' : ''}`} key={story.id}>
-              <div className="briefing-story__eyebrow">{!!previousVisit.current && new Date(story.publishedAt || 0).getTime() > new Date(previousVisit.current).getTime() && <span className="briefing-story__new">New · </span>}{story.sourceCount > 1 ? `${story.sourceCount} outlets` : story.leadSource}{story.publishedAt ? ` · ${formatTime(story.publishedAt)}` : ''}</div>
-              <h2><a href={webLink(story.coverage?.[0]?.url) ?? undefined} target="_blank" rel="noreferrer">{story.title}</a></h2>
-              {story.excerpt && <p>{story.excerpt}</p>}
-              {story.coverage?.[0] && <HeadlineStateActions item={story.coverage[0]} onAction={updateHeadlineState} />}
-              <details>
-                <summary>{story.sourceCount > 1 ? 'Compare coverage' : 'Source'}</summary>
-                <ul>{story.coverage?.map(item => <li key={`${item.sourceId}:${item.id}`}><a href={webLink(item.url) ?? undefined} target="_blank" rel="noreferrer"><strong>{item.sourceLabel}:</strong> {item.title}</a></li>)}</ul>
-              </details>
-              {story.timeline?.length > 1 && <details className="briefing-story__timeline">
-                <summary>Story timeline</summary>
-                <ol>{story.timeline.map(item => <li key={`timeline:${item.sourceId}:${item.id}`}><time dateTime={item.publishedAt}>{formatTimelineTime(item.publishedAt)}</time><span className={`briefing-story__event briefing-story__event--${item.kind}`}>{item.kind}</span><a href={webLink(item.url) ?? undefined} target="_blank" rel="noreferrer">{item.sourceLabel}: {item.title}</a></li>)}</ol>
-              </details>}
-            </article>
-          ))}
+          {briefingStories.map((story, index) => {
+            const compared = story.coverage?.length > 1;
+            const lead = index === 0;
+            const coverageList = compared && <ul>{story.coverage.map(item => <li key={`${item.sourceId}:${item.id}`}><a href={webLink(item.url) ?? undefined} target="_blank" rel="noreferrer"><strong>{item.sourceLabel}:</strong> {decodeEntities(item.title)}</a></li>)}</ul>;
+            const hasTimeline = story.timeline?.length > 1;
+            return (
+              <article className={`briefing-story ${lead ? 'briefing-story--lead' : ''}`} key={story.id}>
+                <div className="briefing-story__main">
+                  <div className="briefing-story__meta">
+                    <div className="briefing-story__eyebrow">{!!previousVisit.current && new Date(story.publishedAt || 0).getTime() > new Date(previousVisit.current).getTime() && <span className="briefing-story__new">New · </span>}{story.sourceCount > 1 ? `${story.sourceCount} outlets` : story.leadSource}{story.publishedAt ? ` · ${formatTime(story.publishedAt)}` : ''}</div>
+                    {story.coverage?.[0] && <HeadlineStateActions item={story.coverage[0]} onAction={updateHeadlineState} />}
+                  </div>
+                  <h2><a href={webLink(story.coverage?.[0]?.url) ?? undefined} target="_blank" rel="noreferrer">{decodeEntities(story.title)}</a></h2>
+                  {story.excerpt && !repeatsTitle(story.excerpt, story.title) && <p>{decodeEntities(story.excerpt)}</p>}
+                  {/* A one-outlet story has nothing to compare: the line above names the outlet and the headline is its link. */}
+                  {((compared && !lead) || hasTimeline) && (
+                    <div className="briefing-story__footer">
+                      {compared && !lead && <details>
+                        <summary>Compare coverage</summary>
+                        {coverageList}
+                      </details>}
+                      {hasTimeline && <details className="briefing-story__timeline">
+                        <summary>Story timeline</summary>
+                        <ol>{story.timeline.map(item => <li key={`timeline:${item.sourceId}:${item.id}`}><time dateTime={item.publishedAt}>{formatTimelineTime(item.publishedAt)}</time><span className={`briefing-story__event briefing-story__event--${item.kind}`}>{item.kind}</span><a href={webLink(item.url) ?? undefined} target="_blank" rel="noreferrer">{item.sourceLabel}: {decodeEntities(item.title)}</a></li>)}</ol>
+                      </details>}
+                    </div>
+                  )}
+                </div>
+                {compared && lead && <aside className="briefing-story__also" aria-label="Coverage of this story">
+                  <h3>{story.coverage.length} outlets on this story</h3>
+                  {coverageList}
+                </aside>}
+              </article>
+            );
+          })}
           {data && briefingStories.length === 0 && <p className="feed-empty">No headlines are available for this edition.</p>}
         </section>
       ) : (
         <section className="headlines-matrix" aria-label="Outlet matrix">
+          {cols.length > 1 && (
+            <div className="matrix-cols" aria-hidden="true">
+              {cols.map((label, c) => <span key={label} style={{ '--outlet-color': data?.col_colors?.[c] }}>{label}</span>)}
+            </div>
+          )}
           {cells.map((row, r) => (
-            <div key={`${pageId}:${rows[r] ?? r}`} className="matrix-row">
-              {row.map((cell, c) => <SourcePanel key={cell?.id || `empty-${r}-${c}`} source={cell} col={c} totalCols={cols.length} paywallProxy={data?.paywallProxy || null} onRefresh={refreshAfterHarvest} onStateAction={updateHeadlineState} colColors={data?.col_colors || null} />)}
+            <div key={`${pageId}:${rows[r] ?? r}`} className={`matrix-band${r === 0 ? ' matrix-band--front' : ''}`}>
+              {isNamedRow(rows[r]) && <h2 className="matrix-row-label">{rows[r]}</h2>}
+              <div className="matrix-row">
+                {row.map((cell, c) => <SourcePanel key={cell?.id || `empty-${r}-${c}`} source={cell} col={c} totalCols={cols.length} colLabel={cols[c]} editionHarvest={data?.lastHarvest} paywallProxy={data?.paywallProxy || null} onRefresh={refreshAfterHarvest} onStateAction={updateHeadlineState} colColors={data?.col_colors || null} />)}
+              </div>
             </div>
           ))}
         </section>
@@ -218,6 +245,11 @@ function HeadlineStateActions({ item, onAction }) {
       <Button bare type="button" onClick={() => onAction(item, item.state?.isRead ? 'unread' : 'read')}>{item.state?.isRead ? 'Mark unread' : 'Mark read'}</Button>
     </div>
   );
+}
+
+// A row named only by its number ("1", "2") carries no meaning worth a heading.
+function isNamedRow(label) {
+  return typeof label === 'string' && /[a-z]/i.test(label);
 }
 
 function formatTime(iso) {

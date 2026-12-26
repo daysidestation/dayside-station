@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { feedToken as token } from './feed-session.fixture.mjs';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -362,7 +363,6 @@ test('Feed opens headlines while badge counts load and keeps counts from the lat
 });
 
 test('Feed reads headline editions and Reader subscriptions for the replacement account', async ({ page, context }) => {
-  const token = owner => 'header.' + Buffer.from(JSON.stringify({ sub: owner })).toString('base64url') + '.signature';
   const reads = { editions: [], subscriptions: [] };
   const workspaces = [];
   const oldReads = {};

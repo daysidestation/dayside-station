@@ -1,5 +1,5 @@
 import { useFeedListShortcuts } from '../useFeedListShortcuts.js';
-import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useId } from 'react';
 import { useParams, useNavigate, useSearchParams, useLocation, useOutletContext } from 'react-router-dom';
 import { browserPreference } from "@/lib/browserPreference.js";
 import { useRefreshableRead } from "@/lib/hooks/useRefreshableRead.js";
@@ -45,6 +45,10 @@ function decodeFeedItemId(slug) {
   } catch { return null; }
 }
 
+// The filter chips and the "Why shown" line name a tier the same way.
+const TIER_FILTERS = [['', 'For you'], ['wire', 'News'], ['library', 'Library'], ['scrapbook', 'Personal']];
+const TIER_LABELS = { ...Object.fromEntries(TIER_FILTERS.slice(1)), compass: 'Compass' };
+
 function isLeftwardHorizontalSwipe(dx, dy) {
   return dx < -10 && Math.abs(dx) > Math.abs(dy);
 }
@@ -52,6 +56,8 @@ function isLeftwardHorizontalSwipe(dx, dy) {
 function ScrollCard({ item, isNew, colors, onDismiss, onPlay, onClick, onFilter, onSourcePreference, sourcePreference, style, itemRef, viewportObserver }) {
   const wrapperRef = useRef(null);
   const touchRef = useRef(null);
+  const [whyOpen, setWhyOpen] = useState(false);
+  const whyId = useId();
 
   // Combine refs: local wrapperRef + external measureRef + viewport observer
   const setRefs = useCallback((node) => {
@@ -134,6 +140,9 @@ function ScrollCard({ item, isNew, colors, onDismiss, onPlay, onClick, onFilter,
   const isMuted = sourcePreference === 'mute';
   const tune = level => onSourcePreference?.(item.source, sourcePreference === level ? 'normal' : level)?.catch(() => {});
 
+  const sourceLabel = item.sourceInfo?.label || item.meta?.sourceName || item.source;
+  const title = item.title?.trim();
+
   return (
     <div
       ref={setRefs}
@@ -146,29 +155,32 @@ function ScrollCard({ item, isNew, colors, onDismiss, onPlay, onClick, onFilter,
       onTouchCancel={handleTouchCancel}
     >
       <div className="scroll-card-surface" onClick={onClick}>
-        {renderFeedCard(item, colors, {
-          // Only wire a dismiss handler through when this card actually
-          // supports dismissal — otherwise the button/callback is omitted
-          // (prevents calling an undefined onDismiss). (F-08)
-          onDismiss: onDismiss ? (cardItem) => onDismiss(cardItem, wrapperRef.current) : undefined,
-          onPlay,
-        })}
+        {renderFeedCard(item, colors, { onPlay })}
       </div>
-      <div className="scroll-card-context">
+      {/* One low-emphasis line of card actions. The card itself opens on click or tap;
+          Open stays a real button for the keyboard and shows on hover or focus. */}
+      <div className="scroll-card-foot">
         {isNew && <span className="scroll-card-new">New</span>}
-        <details onClick={event => event.stopPropagation()}>
-          <summary>Why shown</summary>
+        <Button bare type="button" className="scroll-card-why" aria-expanded={whyOpen} aria-controls={whyId}
+          onClick={() => setWhyOpen(open => !open)}>Why shown</Button>
+        {/* Swipe-left also archives; onDismiss is absent when a card cannot be archived. (F-08) */}
+        {onDismiss && <Button bare type="button" className="scroll-card-archive ds-touch-target"
+          aria-label={title ? `Archive ${title}` : 'Archive item'}
+          onClick={() => onDismiss(item, wrapperRef.current)}>Archive</Button>}
+        <Button bare type="button" className="scroll-card-open" onClick={onClick} aria-label={title ? `Open: ${item.title}` : 'Open item'}>Open</Button>
+        {whyOpen && <div className="scroll-card-reason" id={whyId}>
           <p>
-            <strong>{item.sourceInfo?.label || item.meta?.sourceName || item.source}</strong> is part of your <strong>{item.tier || 'personalized'}</strong> mix.
+            <strong>{sourceLabel}</strong> is in your {item.tier ? <strong>{TIER_LABELS[item.tier] || item.tier}</strong> : 'personalized'} mix.
           </p>
-          {item.source && <Button bare type="button" onClick={() => onFilter?.(item.source)}>Show only this source</Button>}
-          {item.source && <div className="scroll-source-tuning" role="group" aria-label={`Tune ${item.sourceInfo?.label || item.source}`}>
-            <Button bare type="button" className={isMore ? 'active' : ''} aria-pressed={isMore} onClick={() => tune('more')}>More</Button>
-            <Button bare type="button" className={isLess ? 'active' : ''} aria-pressed={isLess} onClick={() => tune('less')}>Less</Button>
-            <Button bare type="button" className={isMuted ? 'active' : ''} aria-pressed={isMuted} onClick={() => tune('mute')}>Mute</Button>
+          {item.source && <div className="scroll-source-tuning">
+            <div role="group" aria-label={`Tune ${sourceLabel}`}>
+              <Button bare type="button" className={isMore ? 'active' : ''} aria-pressed={isMore} onClick={() => tune('more')}>More</Button>
+              <Button bare type="button" className={isLess ? 'active' : ''} aria-pressed={isLess} onClick={() => tune('less')}>Less</Button>
+              <Button bare type="button" className={isMuted ? 'active' : ''} aria-pressed={isMuted} onClick={() => tune('mute')}>Mute</Button>
+            </div>
+            <Button bare type="button" onClick={() => onFilter?.(item.source)}>Only this source</Button>
           </div>}
-        </details>
-        <Button bare type="button" className="scroll-card-open" onClick={onClick} aria-label={item.title ? `Open: ${item.title}` : 'Open item'}>Open</Button>
+        </div>}
       </div>
     </div>
   );
@@ -234,6 +246,8 @@ export default function Scroll() {
   const [colors, setColors] = useState({});
   const [assemblyBatches, setAssemblyBatches] = useState([]);
   const [assemblyFilter, setAssemblyFilter] = useState({ tiers: [], sources: [] });
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const sourcesId = useId();
   const listReturn = useRef(null);
   const wasOnDetail = useRef(false);
   const listRequestRef = useRef(null);
@@ -903,20 +917,25 @@ export default function Scroll() {
 
   const currentIdx = selectedItem ? visibleItems.findIndex(i => i.id === selectedItem.id) : -1;
   const sourceOptions = getScrollSourceOptions(items);
+  const activeSourceLabel = sourceOptions.find(([source]) => source === filterParam)?.[1];
 
   return (
     <div className="scroll-layout">
       <div className="scroll-view" style={{ display: (urlSlug && !isDesktop) ? 'none' : undefined }}>
-        <div className="scroll-controls" aria-label="Scroll filters">
-          {[['', 'For you'], ['wire', 'News'], ['library', 'Library'], ['scrapbook', 'Personal']].map(([filter, label]) => (
-            <Button bare key={label} type="button" aria-pressed={(searchParams.get('filter') || '') === filter} className={(searchParams.get('filter') || '') === filter ? 'active' : ''} onClick={() => setProductFilter(filter)}>{label}</Button>
-          ))}
-          {!!sourceOptions.length && <details className="scroll-source-filter">
-            <summary>Sources</summary>
-            <div>
-              {sourceOptions.map(([source, label]) => <Button bare type="button" key={source} aria-pressed={filterParam === source} className={filterParam === source ? 'active' : ''} onClick={() => setProductFilter(source)}>{label}</Button>)}
-            </div>
-          </details>}
+        <div className="scroll-controls-bar">
+          <div className="scroll-controls" role="group" aria-label="Scroll filters">
+            {TIER_FILTERS.map(([filter, label]) => (
+              <Button bare key={label} type="button" aria-pressed={filterParam === filter} className={filterParam === filter ? 'active' : ''} onClick={() => setProductFilter(filter)}>{label}</Button>
+            ))}
+            {!!sourceOptions.length && <Button bare type="button" aria-expanded={sourcesOpen} aria-controls={sourcesId}
+              className={`scroll-source-toggle${activeSourceLabel ? ' active' : ''}`} onClick={() => setSourcesOpen(open => !open)}>
+              {activeSourceLabel || 'Sources'}
+            </Button>}
+          </div>
+          {/* In flow under the chips: a popup would be clipped by this sticky, blurred bar. */}
+          {sourcesOpen && !!sourceOptions.length && <div className="scroll-source-panel" id={sourcesId} role="group" aria-label="Sources">
+            {sourceOptions.map(([source, label]) => <Button bare type="button" key={source} aria-pressed={filterParam === source} className={filterParam === source ? 'active' : ''} onClick={() => { setSourcesOpen(false); setProductFilter(filterParam === source ? '' : source); }}>{label}</Button>)}
+          </div>}
         </div>
         <div ref={containerRef} className="scroll-items" style={renderedContainerStyle}>
           {renderedItems.map((item, i) => (

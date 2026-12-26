@@ -2,8 +2,8 @@
 
 // =========================================================================
 // Headlines — a wire-terminal: dense columns of single-line condensed
-// headlines under colored outlet mastheads. Density is the identity;
-// nothing may reserve space at a headline's expense.
+// headlines, ruled like a table and never boxed. Density is the identity;
+// the one headline given room is each front-band outlet's top story.
 // =========================================================================
 
 .headlines-view {
@@ -12,6 +12,11 @@
   background: var(--feed-canvas);
   color: var(--feed-text-2);
   color-scheme: dark;
+
+  // Two supporting tones for 12px text. --feed-text-3 and -4 fall under 4.5:1 on the
+  // canvas, so the matrix mixes its own from --feed-text-2.
+  --headline-dim: color-mix(in srgb, var(--feed-text-2) 80%, var(--feed-canvas));
+  --headline-read: color-mix(in srgb, var(--feed-text-2) 68%, var(--feed-canvas));
 }
 
 // ---- Toolbar: one quiet line ----
@@ -81,40 +86,79 @@
 
 // ============================================================
 // Matrix grid (Outlets view — the default)
+// A ruled table, not a wall of boxes: the column axis is named once
+// across the top, each row is a named band, and an outlet is a
+// masthead rule over a plain list.
 // ============================================================
 
 .headlines-matrix {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+}
+
+// Column axis, named once. Below the five-column layout the cells wrap,
+// so each masthead carries its own column name instead (.source-col-label).
+.matrix-cols {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 1.25rem;
+  padding: 0.35rem 0 0.3rem;
+  background: var(--feed-canvas);
+
+  span {
+    flex: 1;
+    min-width: 0;
+    border-top: 3px solid var(--outlet-color, var(--feed-border-strong));
+    padding-top: 0.3rem;
+    color: color-mix(in srgb, var(--outlet-color, var(--feed-text-3)) 45%, var(--feed-text-1));
+    font-family: var(--feed-font-condensed);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @media (max-width: 1024px) { display: none; }
+}
+
+.matrix-band {
+  padding: 0.5rem 0 0.9rem;
+  border-top: 1px solid var(--feed-border);
+
+  &--front { border-top: 0; }
+}
+
+.matrix-row-label {
+  margin: 0 0 0.4rem;
+  color: var(--headline-dim);
+  font-family: var(--feed-font-condensed);
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .matrix-row {
   display: flex;
-  gap: 4px;
+  gap: 0.9rem 1.25rem;
 
   @media (max-width: 1024px) {
     flex-wrap: wrap;
 
-    .source-cell {
-      flex: 1 1 calc(33.333% - 4px);
-    }
+    .source-cell { flex: 1 1 calc(33.333% - 1.25rem); }
   }
 
   @media (max-width: 768px) {
-    flex-wrap: wrap;
-
-    .source-cell {
-      flex: 1 1 calc(50% - 4px);
-    }
+    .source-cell { flex: 1 1 calc(50% - 1.25rem); }
   }
 
   @media (max-width: 480px) {
-    flex-wrap: wrap;
-
-    .source-cell {
-      flex: 1 1 100%;
-    }
+    .source-cell { flex: 1 1 100%; }
   }
 }
 
@@ -124,82 +168,110 @@
 
 .source-cell {
   flex: 1;
-  background: var(--feed-surface-1);
-  border-radius: var(--feed-radius-sm, 4px);
-  overflow: visible;
   min-width: 0;
-
-  &--empty {
-    background: transparent;
-  }
 }
 
-// Colored masthead bar
 .source-cell-header {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.3rem 0.5rem;
-  border-radius: var(--feed-radius-sm, 4px) var(--feed-radius-sm, 4px) 0 0;
-  text-decoration: none;
-  color: inherit;
+  gap: 0.4rem;
+  min-height: 26px;
 }
 
+// A light chip behind the icon: several outlets ship a dark mark on a clear ground.
 .source-favicon {
-  border-radius: 2px;
-  flex-shrink: 0;
-}
-
-.source-favicon-fallback {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--feed-pure-white) 15%, transparent);
-  color: color-mix(in srgb, var(--feed-pure-white) 70%, transparent);
-  font-size: 0.55rem;
-  font-weight: 700;
+  box-sizing: content-box;
+  padding: 1px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--feed-pure-white) 88%, transparent);
   flex-shrink: 0;
 }
 
 .source-label {
-  flex: 1;
-  font-size: 0.72rem;
+  min-width: 0;
+  font-family: var(--feed-font-condensed);
+  font-size: 0.85rem;
   font-weight: 600;
-  color: color-mix(in srgb, var(--feed-pure-white) 90%, transparent);
+  // Second tone, tinted by its column: the top story below is the brightest thing in a cell.
+  color: color-mix(in srgb, var(--outlet-color, var(--feed-text-2)) 35%, var(--feed-text-1) 65%);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   text-decoration: none;
+
+  &:hover { color: var(--feed-text-1); }
 }
 
-.source-meta {
-  font-size: 0.6rem;
-  color: color-mix(in srgb, var(--feed-pure-white) 40%, transparent);
+// Shown only where the column axis is not (wrapped layouts).
+.source-col-label {
+  display: none;
   flex-shrink: 0;
+  color: color-mix(in srgb, var(--outlet-color, var(--feed-text-3)) 45%, var(--feed-text-1));
+  font-family: var(--feed-font-condensed);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+
+  @media (max-width: 1024px) { display: inline; }
 }
 
+.source-stale {
+  flex-shrink: 0;
+  color: var(--feed-warning-text);
+  font-family: var(--feed-font-condensed);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+// Refresh stays out of the way until the outlet is pointed at; a stale
+// outlet and a touch screen always show it.
 .source-refresh-btn {
-  background: none;
-  border: none;
-  color: color-mix(in srgb, var(--feed-pure-white) 35%, transparent);
-  cursor: pointer;
-  font-size: 0.8rem;
+  @include feed-quiet;
+  margin-left: auto;
+  font-size: 0.85rem;
   min-width: 28px;
   min-height: 24px;
   padding: 0;
   line-height: 1;
   flex-shrink: 0;
+  opacity: 0;
 
-  &:hover { color: color-mix(in srgb, var(--feed-pure-white) 70%, transparent); }
-  &:disabled { opacity: 0.3; cursor: default; }
+  &:disabled { opacity: 0.45; }
+}
+
+.source-cell:hover .source-refresh-btn,
+.source-cell:focus-within .source-refresh-btn,
+.source-cell--stale .source-refresh-btn { opacity: 1; }
+
+@media (pointer: coarse) {
+  .source-refresh-btn { opacity: 1; min-width: 44px; min-height: 44px; }
+}
+
+// The first band is the front page: there the top story is set larger and read in
+// full, up to three lines. Lower bands stay one line a story.
+.matrix-band--front .source-headline--lead {
+  // Three lines are held even when the story takes fewer, so the five lists line up.
+  // (Wrapped layouts drop the hold: see the 1024px rule below.)
+  min-height: calc(3.6em + 0.45rem);
+  padding-bottom: 0.35rem;
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.2;
+
+  a {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 1024px) {
+  .matrix-band--front .source-headline--lead { min-height: 0; }
 }
 
 .source-refresh-error {
-  padding: 0.45rem 0.6rem;
-  background: var(--feed-danger-bg);
+  padding: 0.3rem 0;
   color: var(--feed-danger-text);
   font-size: 0.75rem;
 
@@ -207,29 +279,26 @@
 }
 
 // ============================================================
-// Headlines list — single-line, condensed, nothing reserved
+// Headlines list — single-line, condensed, nothing reserved.
+// Three tones: the outlet's top story, the rest, and what was read.
 // ============================================================
 
 .source-headlines {
-  list-style: disc;
+  list-style: none;
   margin: 0;
-  padding: 0.3rem 0.4rem 0.35rem 1.2rem;
+  padding: 0;
 }
 
 .source-headline {
   position: relative;
-  font-family: var(--feed-font-condensed, 'Roboto Condensed', 'Arial Narrow', sans-serif);
-  font-size: 0.68rem;
-  line-height: 1.3;
-  padding: 0.08rem 0;
-
-  &::marker {
-    color: var(--ds-border);
-  }
+  font-family: var(--feed-font-condensed);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  padding: 0.1rem 0;
 
   a {
     display: block;
-    color: var(--feed-text-2);
+    color: var(--headline-dim);
     text-decoration: none;
     white-space: nowrap;
     overflow: hidden;
@@ -237,6 +306,11 @@
 
     &:hover { color: var(--feed-text-1); }
   }
+
+  // An outlet's top story is its brightest line everywhere.
+  &--lead a { color: var(--feed-text-1); }
+
+  &--read a { color: var(--headline-read); }
 
   .headline-tooltip {
     display: none;
@@ -292,19 +366,6 @@
     flex-shrink: 0;
   }
 
-  .headline-tooltip-icon-fallback {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 12px;
-    height: 12px;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--feed-ink) 12%, transparent);
-    color: color-mix(in srgb, var(--feed-ink) 50%, transparent);
-    font-size: 0.5rem;
-    font-weight: 700;
-  }
-
   .headline-tooltip-source {
     font-size: 0.6rem;
     font-weight: 600;
@@ -349,7 +410,7 @@
   display: flex;
   align-items: center;
   padding-left: 16px;
-  background: linear-gradient(90deg, transparent, var(--feed-surface-1) 14px);
+  background: linear-gradient(90deg, transparent, var(--feed-canvas) 14px);
   opacity: 0;
   pointer-events: none;
 
@@ -375,35 +436,72 @@
 }
 
 // ============================================================
-// Briefing view (secondary)
+// Briefing view (secondary) — a ruled two-column sheet. The lead
+// story spans it; nothing sits in a box.
 // ============================================================
 
+// Stories are ranked, so they read across the rows, not down a column.
 .headline-briefing {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
-  max-width: 1040px;
-  margin: 0 auto;
+  column-gap: 3rem;
+  max-width: 1120px;
+  margin: 0.5rem auto 0;
 }
 
 .briefing-story {
-  border: 1px solid var(--feed-border);
-  border-radius: var(--feed-radius-lg);
-  background: var(--feed-surface-1);
-  padding: 0.9rem 1rem;
+  min-width: 0;
+  padding: 0.75rem 0 0.6rem;
+  border-top: 1px solid var(--feed-border);
 
-  &--lead { grid-column: 1 / -1; padding: 1.1rem 1.25rem; }
-  h2 { margin: 0.2rem 0 0.5rem; font-size: 1.1rem; line-height: 1.3; }
-  &--lead h2 { font-size: clamp(1.35rem, 2.6vw, 1.9rem); max-width: 30ch; }
+  &--lead {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    border-top: 0;
+    padding: 0.5rem 0 1.1rem;
+  }
+  h2 { margin: 0.15rem 0 0.3rem; font-family: var(--feed-font-condensed); font-size: 1.15rem; font-weight: 600; line-height: 1.25; }
+  &--lead h2 { font-size: clamp(1.5rem, 2.8vw, 2.1rem); line-height: 1.15; max-width: 32ch; }
   a { color: var(--feed-text-1); text-decoration: none; }
   h2 a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
-  p { max-width: 68ch; color: var(--feed-text-2); font-size: 0.88rem; line-height: 1.5; margin: 0.3rem 0 0.5rem; }
-  summary { cursor: pointer; color: var(--feed-accent-strong); font-size: 0.8rem; min-height: 32px; padding-top: 0.35rem; }
-  li { margin: 0.4rem 0; line-height: 1.4; font-size: 0.85rem; }
+  p { max-width: 68ch; color: var(--feed-text-2); font-size: 0.88rem; line-height: 1.5; margin: 0.2rem 0 0.3rem; }
+  summary { cursor: pointer; color: var(--headline-dim); font-size: 0.75rem; min-height: 28px; display: inline-flex; align-items: center; }
+  summary:hover { color: var(--feed-text-1); }
+  ul { margin: 0.1rem 0 0.3rem; padding-left: 1.1rem; }
+  li { margin: 0.3rem 0; line-height: 1.4; font-size: 0.85rem; }
+  li a { color: var(--feed-text-2); }
+  li a:hover { color: var(--feed-text-1); }
 }
 
-.briefing-story__eyebrow { color: var(--feed-text-3); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+// Who else has the lead story: shown beside it where there is room.
+.briefing-story__also {
+  align-self: end;
+
+  h3 { margin: 0; color: var(--headline-dim); font-size: 0.75rem; font-weight: 400; }
+}
+
+// One line: who and when on the left, the filing actions on the right.
+.briefing-story__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 28px;
+}
+
+.briefing-story__eyebrow { color: var(--headline-dim); font-size: 0.75rem; }
 .briefing-story__new { color: var(--feed-accent-strong); }
+
+// Actions and disclosures share one line; an opened disclosure takes its own.
+.briefing-story__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 1rem;
+
+  details[open] { flex: 1 0 100%; order: 2; }
+}
 
 .briefing-story__timeline {
   ol { list-style: none; margin: 0.25rem 0 0; padding: 0 0 0 0.75rem; border-left: 2px solid var(--feed-border-strong); }
@@ -412,26 +510,37 @@
 }
 
 .briefing-story__event {
-  border-radius: 999px;
-  background: var(--feed-surface-3);
-  color: var(--feed-text-2);
-  padding: 0.08rem 0.4rem;
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
+  color: var(--feed-text-3);
+  font-size: 0.75rem;
 
-  &--update { background: var(--feed-accent-bg); color: var(--feed-accent-strong); }
-  &--correction { background: var(--feed-warning-bg); color: var(--feed-warning-text); }
+  &--update { color: var(--feed-accent-strong); }
+  &--correction { color: var(--feed-warning-text); }
 }
 
+// Plain text actions: a story is read first, filed second. With a mouse they
+// wait for the story to be pointed at; a pressed one (Saved) always shows.
 .headline-state-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  margin: 0.5rem 0;
+  flex-shrink: 0;
+  gap: 1rem;
 
-  button { @include feed-chip; min-height: 32px; padding: 0.25rem 0.75rem; font-size: 0.75rem; }
-  button[aria-pressed="true"] { @include feed-chip-active; }
+  @media (hover: hover) and (pointer: fine) {
+    button:not([aria-pressed="true"]) { opacity: 0; }
+    .briefing-story:hover & button,
+    .briefing-story:focus-within & button { opacity: 1; }
+  }
+
+  button {
+    @include feed-quiet;
+    min-height: 28px;
+    padding: 0;
+    font-size: 0.75rem;
+    font-family: inherit;
+    color: var(--headline-dim);
+
+    &:hover { background: transparent; }
+  }
+  button[aria-pressed="true"] { color: var(--feed-accent-strong); }
 }
 
 @media (max-width: 520px) {
@@ -440,16 +549,30 @@
 }
 
 @media (max-width: 700px) {
-  .headlines-view { padding: 0.5rem 0.5rem 2rem; }
-  // Right clearance keeps the absolutely-positioned edition picker
-  // (.feed-edition-picker, FeedApp.scss mobile rule) off the toolbar.
-  .headlines-toolbar { flex-wrap: wrap; padding-right: 7.5rem; }
-  .headline-briefing { grid-template-columns: 1fr; }
-  .briefing-story,
-  .briefing-story--lead { grid-column: auto; }
+  .headlines-view { padding: 0.5rem 0.75rem 2rem; }
+  .headline-briefing { grid-template-columns: minmax(0, 1fr); }
+  .briefing-story--lead { display: block; }
   .headline-tooltip { display: none !important; }
+
+  // No hover preview here, so a headline may run to a second line instead of being cut.
+  .source-headline {
+    font-size: 0.9rem;
+    padding: 0.28rem 0;
+
+    a {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+    }
+  }
+  .source-cell-header { min-height: 36px; }
+  .matrix-row { gap: 1.1rem 1.25rem; }
 }
 
 @media (pointer: coarse) {
   .headline-quick-actions { display: none; }
+  .headline-state-actions { gap: 1.5rem; }
+  .headline-state-actions button,
+  .briefing-story summary { min-height: 44px; }
 }

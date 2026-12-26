@@ -40,9 +40,9 @@ export default function HealthBody({ item }) {
       <h3 style={{
         margin: 0,
         fontSize: '0.95rem',
-        fontWeight: 500,
+        fontWeight: 600,
         color: 'var(--feed-pure-white)',
-        lineHeight: 1.35,
+        lineHeight: 1.3,
         display: '-webkit-box',
         WebkitLineClamp: 2,
         WebkitBoxOrient: 'vertical',

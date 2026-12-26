@@ -13,7 +13,7 @@ import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import {
   REPORTERS_PATH, dateLabel, deliverOutcome, editionReporters, editionSummaries, formatCost,
-  inputsLine, isEditionDate, paperRoutes, previewSource, printerNames, shortDateLabel,
+  inputsLine, isEditionDate, neighbours, paperRoutes, previewSource, printerNames, shortDateLabel,
   statusLine, statusWord, storyLinks,
 } from './paperModel.js';
 import './Paper.scss';
@@ -31,6 +31,8 @@ const BUSY_WORDS = {
   preview: 'Composing a preview',
   keep: 'Composing the edition',
 };
+// Editions a phone lists before folding the rest: one week.
+const RECENT_ISSUES = 7;
 // Composing reads the news and calls the model twice: 30 to 90 seconds.
 const SLOW_ACTIONS = new Set(['compose', 'preview', 'keep']);
 
@@ -112,6 +114,7 @@ function PaperDesk({ reporter, reporters, routeDate, onPickReporter }) {
   const [choosingPrinter, setChoosingPrinter] = useState(false);
   const [printer, setPrinter] = useState('');
   const [imageFailed, setImageFailed] = useState(false);
+  const [allIssues, setAllIssues] = useState(false);
   const elapsed = useElapsedSeconds(Boolean(busy));
   const mounted = useRef(true);
   useEffect(() => {
@@ -218,16 +221,38 @@ function PaperDesk({ reporter, reporters, routeDate, onPickReporter }) {
   const number = summary?.number ?? detail?.number;
   const editionName = `${title}${number != null ? `, No. ${number}` : ''}, ${label}`;
   const showingPreview = preview?.date === viewingDate;
+  // Today's Print writes a missing edition first; a back issue that was never written has nothing to reprint.
+  const nothingToReprint = isBackIssue && !hasEdition;
   const loadingEdition = !editionsResource.hasResult || (wantDetail && detailResource.loading && !detail);
+  const issuePath = date => (date === today ? `/feed/paper${search}` : `/feed/paper/${date}${search}`);
+  // The editions either side of this one, so a phone reaches a back issue
+  // without scrolling past the whole sheet to the list.
+  const { older, newer } = neighbours(summaries, viewingDate);
+  // On a phone the list sits under the whole sheet, so it opens at one week
+  // (or as far as the edition being read) and unfolds on request.
+  const foldAt = Math.max(RECENT_ISSUES, summaries.findIndex(row => row.date === viewingDate) + 1);
+  const folded = !allIssues && summaries.length > foldAt;
 
   return (
     <div className="feed-paper">
       <section className="feed-paper__desk" aria-labelledby="feed-paper-title">
         <header className="feed-paper__header">
-          <div>
-            <h1 id="feed-paper-title">{title}</h1>
-            <p className="feed-paper__date">{isBackIssue ? `Back issue · ${label}` : `Today · ${label}`}</p>
-          </div>
+          <h1 id="feed-paper-title">{title}</h1>
+          <p className="feed-paper__date">{isBackIssue ? `Back issue · ${label}` : `Today · ${label}`}</p>
+          {(older || newer) && (
+            <nav className="feed-paper__turn" aria-label="Next and previous edition">
+              {older && (
+                <Link to={issuePath(older.date)} aria-label={`Older edition, ${shortDateLabel(older.date)}`}>
+                  <span aria-hidden="true">‹</span> {shortDateLabel(older.date)}
+                </Link>
+              )}
+              {newer && (
+                <Link to={issuePath(newer.date)} aria-label={`Newer edition, ${newer.date === today ? 'today' : shortDateLabel(newer.date)}`}>
+                  {newer.date === today ? 'Today' : shortDateLabel(newer.date)} <span aria-hidden="true">›</span>
+                </Link>
+              )}
+            </nav>
+          )}
           {reporters.length > 1 && (
             <label className="feed-paper__picker">
               <span>Paper</span>
@@ -238,25 +263,30 @@ function PaperDesk({ reporter, reporters, routeDate, onPickReporter }) {
           )}
         </header>
 
-        <p className="feed-paper__status" role="status" aria-live="polite">{status}</p>
-        {inputs && <p className="feed-paper__inputs">{inputs}</p>}
+        <div className="feed-paper__facts">
+          <p className="feed-paper__status" role="status" aria-live="polite">{status}</p>
+          {inputs && <p className="feed-paper__inputs">{inputs}</p>}
+        </div>
 
+        {/* One filled button: putting the paper on paper. The rest are plain
+            words, with the two that rewrite the edition set apart. */}
         <div className="feed-paper__actions" role="group" aria-label="Edition actions">
           {showingPreview ? <>
             <Button density="compact" onClick={keepPreview} busy={busy === 'keep'} disabled={Boolean(busy)}>Keep</Button>
-            <Button density="compact" variant="secondary" onClick={discardPreview} disabled={Boolean(busy)}>Discard</Button>
+            <Button density="compact" variant="plain" onClick={discardPreview} disabled={Boolean(busy)}>Discard</Button>
           </> : <>
-            <Button density="compact" onClick={() => print()} busy={busy === 'print'} disabled={Boolean(busy)}>
+            <Button density="compact" onClick={() => print()} busy={busy === 'print'} disabled={Boolean(busy) || nothingToReprint}>
               {isBackIssue ? 'Reprint' : 'Print'}
             </Button>
-            <Button density="compact" variant="secondary" aria-expanded={choosingPrinter}
-              onClick={() => setChoosingPrinter(open => !open)} disabled={Boolean(busy) || !printers.length}>
+            <Button density="compact" variant="plain" aria-expanded={choosingPrinter}
+              onClick={() => setChoosingPrinter(open => !open)} disabled={Boolean(busy) || !printers.length || nothingToReprint}>
               {isBackIssue ? 'Reprint to…' : 'Print to…'}
             </Button>
-            <Button density="compact" variant="secondary" onClick={() => compose()} busy={busy === 'compose'} disabled={Boolean(busy)}>
+            <span className="feed-paper__actions-gap" />
+            <Button density="compact" variant="plain" onClick={() => compose()} busy={busy === 'compose'} disabled={Boolean(busy)}>
               {hasEdition ? 'Recompose' : 'Compose'}
             </Button>
-            <Button density="compact" variant="secondary" onClick={runPreview} busy={busy === 'preview'} disabled={Boolean(busy)}>
+            <Button density="compact" variant="plain" onClick={runPreview} busy={busy === 'preview'} disabled={Boolean(busy)}>
               Preview
             </Button>
           </>}
@@ -274,7 +304,7 @@ function PaperDesk({ reporter, reporters, routeDate, onPickReporter }) {
             <Button density="compact" type="submit" busy={busy === 'printTo'} disabled={!printer || Boolean(busy)}>
               {printer ? `Print on ${printer}` : 'Print'}
             </Button>
-            <Button density="compact" variant="secondary" onClick={() => setChoosingPrinter(false)} disabled={Boolean(busy)}>Cancel</Button>
+            <Button density="compact" variant="plain" onClick={() => setChoosingPrinter(false)} disabled={Boolean(busy)}>Cancel</Button>
           </form>
         )}
 
@@ -298,11 +328,10 @@ function PaperDesk({ reporter, reporters, routeDate, onPickReporter }) {
                   }} />
               </figure>
             )
-          ) : (
+          ) : isBackIssue ? null : (
+            // A missing back issue is already said by the status line above.
             <p className="feed-paper__missing">
-              {isBackIssue
-                ? 'There is no edition for this date.'
-                : 'Today’s paper has not been written yet. Compose writes it now; Print writes it and prints it.'}
+              Today’s paper has not been written yet. Compose writes it now; Print writes it and prints it.
             </p>
           )}
         </div>
@@ -313,13 +342,18 @@ function PaperDesk({ reporter, reporters, routeDate, onPickReporter }) {
             <ol>
               {stories.map(story => (
                 <li key={story.key}>
-                  {story.links.map((link, index) => (
-                    <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer"
-                      className={index ? 'feed-paper__story-also' : undefined}>
-                      <span>{link.title}</span>
-                      {link.host && <small>{link.host}</small>}
-                    </a>
-                  ))}
+                  <span className="feed-paper__story-headline">{story.headline}</span>
+                  <span className="feed-paper__story-sources">
+                    {story.links.map(link => {
+                      const outlet = link.source || link.host;
+                      return (
+                        <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer"
+                          title={link.title} aria-label={`${outlet}: ${link.title}`}>
+                          {outlet}
+                        </a>
+                      );
+                    })}
+                  </span>
                 </li>
               ))}
             </ol>
@@ -327,34 +361,45 @@ function PaperDesk({ reporter, reporters, routeDate, onPickReporter }) {
         )}
       </section>
 
-      <nav className="feed-paper__issues" aria-label="Back issues">
-        <h2>Back issues</h2>
-        {isBackIssue && <Link className="feed-paper__today-link" to={`/feed/paper${search}`}>Back to today</Link>}
+      <nav className="feed-paper__issues" aria-label="Editions">
+        <div className="feed-paper__issues-head">
+          <h2>Editions</h2>
+          {isBackIssue && <Link className="feed-paper__today-link" to={`/feed/paper${search}`}>Back to today</Link>}
+        </div>
         {editionsResource.error && !editionsResource.hasResult ? (
           <ErrorState label="Back issues" error={editionsResource.error} onRetry={editionsResource.reload} />
         ) : !editionsResource.hasResult ? (
           <LoadingState label="back issues" />
         ) : summaries.length ? (
+          <>
           <ol>
-            {summaries.map(row => {
+            {summaries.map((row, index) => {
               const current = row.date === viewingDate;
               return (
-                <li key={row.date}>
-                  <Link to={row.date === today ? `/feed/paper${search}` : `/feed/paper/${row.date}${search}`}
+                <li key={row.date} className={folded && index >= foldAt ? 'feed-paper__issue-older' : undefined}>
+                  <Link to={issuePath(row.date)}
                     aria-current={current ? 'page' : undefined}
                     className={`feed-paper__issue${current ? ' feed-paper__issue--current' : ''}`}
                     onClick={() => logger().debug('paper.issue.open', { reporterId: reporter.id, date: row.date })}>
                     <span className="feed-paper__issue-head">
-                      <span>{shortDateLabel(row.date)}</span>
-                      {row.number != null && <span>No. {row.number}</span>}
+                      <span className="feed-paper__issue-date">{shortDateLabel(row.date)}</span>
+                      {row.number != null && <span className="feed-paper__issue-number">No. {row.number}</span>}
+                      <span className={`feed-paper__issue-meta${row.deliveredAt ? '' : ' feed-paper__issue-meta--unprinted'}`}>
+                        {statusWord(row)} · {formatCost(row.costUsd)}
+                      </span>
                     </span>
                     <span className="feed-paper__issue-lead">{row.leadHeadline || 'No lead headline'}</span>
-                    <span className="feed-paper__issue-meta">{statusWord(row)} · {formatCost(row.costUsd)}</span>
                   </Link>
                 </li>
               );
             })}
           </ol>
+          {folded && (
+            <Button bare className="feed-paper__issues-more" onClick={() => setAllIssues(true)}>
+              {summaries.length - foldAt} older editions
+            </Button>
+          )}
+          </>
         ) : (
           <p className="feed-paper__missing">No editions yet.</p>
         )}

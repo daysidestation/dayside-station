@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { feedStorageKeys, signIn } from './feed-session.fixture.mjs';
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 850 } });
 
@@ -297,6 +298,7 @@ test('Feed Scroll keeps a reading budget extension within the current filter vis
 });
 
 test('two Feed Scroll tabs reconcile a queued archive without replacing their loaded sessions', async ({ page, context }) => {
+  await signIn(context);
   const sibling = await context.newPage();
   const pages = [page, sibling];
   const writes = [];
@@ -353,8 +355,8 @@ test('two Feed Scroll tabs reconcile a queued archive without replacing their lo
     });
     await expect.poll(() => writes.length).toBe(1);
     await sibling.bringToFront();
-    await expect.poll(() => sibling.evaluate(() => JSON.parse(localStorage.getItem('feed:pending-mutations:household') || '[]')
-      .map(operation => operation.action))).toEqual(['archive']);
+    await expect.poll(() => sibling.evaluate(key => JSON.parse(localStorage.getItem(key) || '[]')
+      .map(operation => operation.action), feedStorageKeys().pending)).toEqual(['archive']);
     expect(writes).toEqual([{ itemIds: ['goodreads:1'], action: 'archive' }]);
     for (const tab of pages) {
       await expect(pending(tab)).toBeVisible();
@@ -394,6 +396,7 @@ test('two Feed Scroll tabs reconcile a queued archive without replacing their lo
 
 test('Feed Scroll retries a failed session refresh and retires it on a filter change', async ({ page }) => {
   await mockFeedStartup(page);
+  await signIn(page);
   await page.addInitScript(() => sessionStorage.setItem('feed:scroll:session:all:library', 'warm-library'));
 
   const rows = itemsFor('goodreads', 'Warm Library item', 3);
@@ -460,7 +463,7 @@ async function settlePeerChange(page, context) {
   const peer = await context.newPage();
   await peer.route('**/queue-peer', route => route.fulfill({ contentType: 'text/html', body: '<title>Peer</title>' }));
   await peer.goto(new URL('/queue-peer', page.url()).href);
-  const key = 'feed:pending-mutations:household';
+  const key = feedStorageKeys().pending;
   await peer.evaluate(key => localStorage.setItem(key, JSON.stringify([{
     id: 'peer-change', itemIds: ['goodreads:1'], action: 'save', createdAt: new Date().toISOString(),
   }])), key);
@@ -473,6 +476,7 @@ async function settlePeerChange(page, context) {
 
 test('Feed Scroll retries only its failed initial resume after a peer settles during load', async ({ page, context }) => {
   await mockFeedStartup(page);
+  await signIn(page);
   await page.addInitScript(() => sessionStorage.setItem('feed:scroll:session:all:library', 'stored'));
   const started = Promise.withResolvers();
   const release = Promise.withResolvers();
@@ -506,6 +510,7 @@ test('Feed Scroll retries only its failed initial resume after a peer settles du
 
 test('Feed Scroll bounds a stalled reconciliation and retries its exact session with the original cursor', async ({ page, context }) => {
   await mockFeedStartup(page, { preferences: { sessionBudget: 30 } });
+  await signIn(page);
   await page.addInitScript(() => localStorage.setItem('feed:reading-preferences', JSON.stringify({ sessionBudget: 30 })));
   const rows = itemsFor('goodreads', 'Library', 30);
   const release = Promise.withResolvers();
@@ -548,6 +553,7 @@ test('Feed Scroll bounds a stalled reconciliation and retries its exact session 
 
 test('Feed Scroll preserves a newer local archive when a held reconciliation completes', async ({ page, context }) => {
   await mockFeedStartup(page);
+  await signIn(page);
   const rows = itemsFor('goodreads', 'Library', 3);
   const started = Promise.withResolvers();
   const release = Promise.withResolvers();

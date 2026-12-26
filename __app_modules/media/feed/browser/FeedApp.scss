@@ -68,7 +68,7 @@
   position: relative;
   display: flex;
   flex: none;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0;
   background: var(--feed-surface-1);
   border-bottom: 1px solid var(--feed-border);
@@ -109,9 +109,19 @@
   &::-webkit-scrollbar { display: none; }
 
   a { flex: none; white-space: nowrap; }
+
+  // An edge that hides more tabs fades out, so a cut label reads as scrollable.
+  --feed-rail-fade-start: 0px;
+  --feed-rail-fade-end: 0px;
+  mask-image: linear-gradient(to right, transparent, #000 var(--feed-rail-fade-start), #000 calc(100% - var(--feed-rail-fade-end)), transparent); /* data-color: mask alpha, not a colour */
+  &[data-more-start] { --feed-rail-fade-start: 1.5rem; }
+  &[data-more-end] { --feed-rail-fade-end: 1.5rem; }
 }
 
 .feed-tabs__spacer { flex: 1; }
+
+// Only the rail gives up width; the controls keep theirs.
+.feed-tabs > :not(.feed-tabs__modes, .feed-tabs__spacer) { flex: none; }
 
 .feed-tabs__icon { white-space: nowrap; }
 
@@ -122,15 +132,27 @@
   select { max-width: 100%; background: var(--feed-surface-2); }
 }
 
+// The controls beside the tabs are plain text at the tab size, like Search.
+// Only the pending-sync status carries a fill, because it is a warning.
 .feed-density-toggle,
 .feed-reading-settings summary {
   min-height: var(--feed-control);
-  border: 1px solid var(--feed-border-strong);
+  border: 0;
   border-radius: var(--feed-radius-sm);
-  background: var(--feed-surface-2);
-  color: var(--feed-text-1);
+  background: transparent;
+  color: var(--feed-text-3);
   padding: 0.35rem 0.6rem;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition: color var(--ds-motion-fast);
+
+  &:hover { color: var(--feed-text-2); }
 }
+
+.feed-reading-settings[open] summary { color: var(--feed-text-1); }
+
+.feed-tabs--compact :is(.feed-density-toggle, .feed-reading-settings summary) { font-size: 0.78rem; }
 
 .feed-tab-badge {
   display: inline-flex;
@@ -154,6 +176,9 @@
   background: var(--feed-warning-bg);
   color: var(--feed-warning-text);
   padding: 0.3rem 0.65rem;
+  margin-left: 0.4rem;
+  font: inherit;
+  font-size: 0.8rem;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -172,7 +197,6 @@
     cursor: pointer;
     list-style: none;
     font-family: Georgia, serif;
-    font-weight: 700;
   }
 
   summary::-webkit-details-marker { display: none; }
@@ -320,11 +344,15 @@
     --feed-tabs-gutter: 0.35rem;
     flex-wrap: nowrap;
 
-    a { padding: 0.7rem 0.55rem; font-size: 0.78rem; }
+    a { padding: 0.7rem 0.45rem; font-size: 0.78rem; }
   }
 
   .feed-density-toggle { display: none; }
   .feed-reading-settings { margin-left: 0; }
+  // The picker keeps room for its whole label; the rail gives up the width and scrolls.
+  .feed-edition-picker { flex: none; max-width: 8rem; }
+  .feed-edition-picker select { font-size: 0.78rem; }
+  .feed-reading-settings summary { min-width: 32px; padding-inline: 0.3rem; font-size: 0.78rem; }
   .feed-sync-status { width: 36px; padding: 0; justify-content: center; }
   .feed-sync-status__label { display: none; }
 }

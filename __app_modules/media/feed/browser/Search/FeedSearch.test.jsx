@@ -13,6 +13,9 @@ vi.mock("../FeedWorkspaceContext.jsx", () => ({
 
 import FeedSearch from "./FeedSearch.jsx";
 
+// The count is emphasized inside the status line, so match the line's whole text.
+const resultCount = text => screen.getByText((_, node) => node.classList.contains('feed-search__coverage') && node.textContent === text);
+
 describe('FeedSearch', () => {
   beforeEach(() => {
     mocks.api.mockReset();
@@ -203,7 +206,7 @@ describe('FeedSearch', () => {
     render(<MemoryRouter initialEntries={['/feed/search?state=saved']}><FeedSearch /></MemoryRouter>);
     expect(await screen.findByRole('heading', { name: 'Saved result' })).toBeInTheDocument();
     expect(mocks.api).toHaveBeenCalledWith(expect.stringContaining('state=saved'), {}, 'GET', expect.any(Object));
-    expect(screen.getByText('2 results · 12-month history')).toBeInTheDocument();
+    expect(resultCount('2 results · 12-month history')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Load more (1 of 2)' }));
     expect(await screen.findByRole('heading', { name: 'Second result' })).toBeInTheDocument();
     await waitFor(() => expect(mocks.api).toHaveBeenLastCalledWith(expect.stringContaining('cursor=MQ'), {}, 'GET', expect.any(Object)));
@@ -228,16 +231,16 @@ describe('FeedSearch', () => {
     saved.focus();
     fireEvent.click(saved);
 
-    expect(await screen.findByText('No matching items in indexed history.')).toBeVisible();
+    expect(await screen.findByText('No results')).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Saved result' })).toBeNull();
-    expect(screen.getByText('0 results · 12-month history')).toBeVisible();
+    expect(resultCount('0 results · 12-month history')).toBeVisible();
     const results = screen.getByRole('region', { name: 'Search your feed' });
     await waitFor(() => expect(results).toHaveFocus());
 
     await act(async () => rollback());
     expect(await screen.findByRole('heading', { name: 'Saved result' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('1 result · 12-month history')).toBeVisible();
+    expect(resultCount('1 result · 12-month history')).toBeVisible();
   });
 
   test('refills an offset-paginated Saved result window after an online unsave', async () => {
@@ -258,7 +261,7 @@ describe('FeedSearch', () => {
 
     expect(await screen.findByRole('heading', { name: 'Result 31' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Result 1' })).toBeNull();
-    expect(screen.getByText('30 results · 12-month history')).toBeVisible();
+    expect(resultCount('30 results · 12-month history')).toBeVisible();
     expect(screen.queryByRole('button', { name: /Load more/ })).toBeNull();
     expect(mocks.api).toHaveBeenCalledTimes(2);
     expect(mocks.api.mock.lastCall[0]).not.toContain('cursor=');
@@ -294,7 +297,7 @@ describe('FeedSearch', () => {
     await act(async () => finishAppend(page(31, 30, 61, '60')));
     expect(await screen.findByRole('heading', { name: 'Result 61' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Result 1' })).toBeNull();
-    expect(screen.getByText('60 results · 12-month history')).toBeVisible();
+    expect(resultCount('60 results · 12-month history')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Loading…' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Load more/ })).toBeNull();
   });
@@ -320,14 +323,14 @@ describe('FeedSearch', () => {
     render(<MemoryRouter initialEntries={['/feed/search?state=saved']}><FeedSearch /></MemoryRouter>);
     expect(await screen.findByRole('heading', { name: 'Saved result' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Saved' }));
-    expect(await screen.findByText('No matching items in indexed history.')).toBeVisible();
-    expect(screen.getByText('0 results · 12-month history')).toBeVisible();
+    expect(await screen.findByText('No results')).toBeVisible();
+    expect(resultCount('0 results · 12-month history')).toBeVisible();
 
     await act(async () => undo());
 
     expect(await screen.findByRole('heading', { name: 'Saved result' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('1 result · 12-month history')).toBeVisible();
+    expect(resultCount('1 result · 12-month history')).toBeVisible();
     expect(mocks.api).toHaveBeenCalledTimes(3);
   });
 
@@ -356,16 +359,16 @@ describe('FeedSearch', () => {
     render(<MemoryRouter initialEntries={['/feed/search?state=saved']}><FeedSearch /></MemoryRouter>);
     expect(await screen.findByRole('heading', { name: 'Birds' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Saved' }));
-    expect(await screen.findByText('No matching items in indexed history.')).toBeVisible();
+    expect(await screen.findByText('No results')).toBeVisible();
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Search feed history' }), { target: { value: 'birds' } });
     fireEvent.submit(screen.getByRole('search'));
-    expect(await screen.findByText('No matching items in indexed history.')).toBeVisible();
+    expect(await screen.findByText('No results for “birds”')).toBeVisible();
 
     await act(async () => undo());
 
     expect(await screen.findByRole('heading', { name: 'Birds' })).toBeVisible();
-    expect(screen.getByText('1 result · 12-month history')).toBeVisible();
+    expect(resultCount('1 result · 12-month history')).toBeVisible();
     expect(mocks.api).toHaveBeenCalledTimes(4);
     expect(mocks.api.mock.lastCall[0]).toContain('q=birds');
   });
@@ -389,7 +392,7 @@ describe('FeedSearch', () => {
     expect(screen.getByText('Searching…')).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Old match' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Load more/ })).toBeNull();
-    expect(screen.queryByText('2 results · 12-month history')).toBeNull();
+    expect(document.querySelector('.feed-search__coverage')).toBeNull();
 
     await act(async () => rejectSearch(new Error('Unavailable')));
     expect(screen.getByRole('alert')).toHaveTextContent('Search could not be completed.');
@@ -412,5 +415,53 @@ describe('FeedSearch', () => {
     expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Mark read' })).toBeInTheDocument();
+  });
+  test('names the query in the empty state and offers to clear the filters that narrow it', async () => {
+    mocks.api.mockResolvedValue({ items: [], total: 0, nextCursor: null, coverage: { retentionMonths: 12, status: 'complete' } });
+    render(<MemoryRouter initialEntries={['/feed/search?q=birds&state=saved&mode=reader']}><FeedSearch /></MemoryRouter>);
+
+    expect(await screen.findByText('No results for “birds”')).toBeVisible();
+    expect(screen.getByRole('radio', { name: 'Saved' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Filters (1)' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByLabelText('Mode')).toHaveValue('reader');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+    expect(await screen.findByText('Try fewer or different words.')).toBeVisible();
+    expect(screen.getByRole('radio', { name: 'All' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Mode')).toHaveValue('');
+    expect(mocks.api).toHaveBeenLastCalledWith(expect.stringMatching(/^\/api\/v1\/feed\/search\?q=birds&limit=30$/), {}, 'GET', expect.anything());
+  });
+
+  test('shows what follows a repeated headline as the summary and applies a typed source on Enter', async () => {
+    mocks.api.mockResolvedValue({
+      items: [
+        { id: 'a', stateKey: 'a', title: 'Owls return to the valley', image: 'https://example.org/owls.jpg', desc: 'Owls return to the valley Rangers counted forty nesting pairs along the river this spring, the most in a deca...', state: {} },
+        { id: 'b', stateKey: 'b', title: 'Heron count delayed - Daily', desc: 'Heron count delayed Daily', state: {} },
+      ],
+      total: 2, nextCursor: null, coverage: { retentionMonths: 12, status: 'complete' },
+    });
+    render(<MemoryRouter initialEntries={['/feed/search?q=birds']}><FeedSearch /></MemoryRouter>);
+
+    expect(await screen.findByText('Rangers counted forty nesting pairs along the river this spring, the most in a…')).toBeVisible();
+    expect(screen.queryByText(/^Heron count delayed Daily/)).toBeNull();
+    const rows = screen.getAllByRole('article');
+    expect(rows[0].querySelector('img')).toHaveAttribute('src', 'https://example.org/owls.jpg');
+    expect(rows[1].querySelector('img')).toBeNull();
+
+    const [more] = screen.getAllByRole('button', { name: 'More' });
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(rows[0]).toHaveClass('feed-result--open');
+    expect(rows[1]).not.toHaveClass('feed-result--open');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    const source = screen.getByLabelText('Source');
+    fireEvent.change(source, { target: { value: ' Audubon ' } });
+    fireEvent.keyDown(source, { key: 'Enter' });
+
+    await waitFor(() => expect(mocks.api).toHaveBeenLastCalledWith(expect.stringContaining('source=Audubon'), {}, 'GET', expect.anything()));
+    expect(screen.getByRole('button', { name: 'Filters (1)' })).toHaveAttribute('aria-expanded', 'true');
   });
 });

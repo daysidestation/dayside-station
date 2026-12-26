@@ -345,11 +345,11 @@ function heroAspectRatio(item) {
 }
 
 
-export default function FeedCard({ item, onDismiss, onPlay }) {
+export default function FeedCard({ item, onPlay }) {
   const tier = item.tier || 'wire';
-  const archiveLabel = item.title?.trim() ? `Archive ${item.title.trim()}` : 'Archive item';
   const playLabel = item.title?.trim() ? `Play ${item.title.trim()}` : 'Play item';
-  const hasArtwork = Boolean(item.image && isImageUrl(item.image));
+  // An image the card may not load (safeImage) leaves no empty artwork box behind.
+  const hasArtwork = Boolean(safeImage(item.image) && isImageUrl(item.image));
   const sourceName = item.meta?.sourceName || item.meta?.feedTitle || item.source || '';
   const age = formatAge(item.timestamp);
   const iconUrl = proxyIcon(item.meta?.sourceIcon);
@@ -383,7 +383,6 @@ export default function FeedCard({ item, onDismiss, onPlay }) {
       style={{
         display: 'block',
         background: 'var(--feed-surface-2)',
-        borderRadius: '12px',
         overflow: 'hidden',
         position: 'relative',
       }}
@@ -407,7 +406,7 @@ export default function FeedCard({ item, onDismiss, onPlay }) {
               {item.meta?.duration > 0 && (
                 <span style={{
                   position: 'absolute',
-                  bottom: '32px',
+                  bottom: '8px',
                   right: '8px',
                   background: 'color-mix(in srgb, var(--feed-ink) 75%, transparent)',
                   color: 'var(--feed-pure-white)',
@@ -448,118 +447,38 @@ export default function FeedCard({ item, onDismiss, onPlay }) {
               )}
             </>
           )}
-          {/* Source bar overlay — inside thumbnail */}
-          <div style={{
-            position: 'absolute',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.4rem',
-            padding: '0.4rem 0.6rem',
-            background: 'color-mix(in srgb, var(--feed-ink) 50%, transparent)',
-            zIndex: 2,
-          }}>
-            {item.meta?.status && <StatusDot status={item.meta.status} />}
-            {iconUrl && (
-              <img
-                src={iconUrl}
-                alt=""
-                style={{
-                  width: '14px',
-                  height: '14px',
-                  borderRadius: '50%',
-                  flexShrink: 0,
-                }}
-                onError={(e) => { feedLog.image('source icon failed', { url: iconUrl }); e.target.style.display = 'none'; }}
-              />
-            )}
-            <span style={{
-              fontSize: '0.65rem',
-              fontWeight: 600,
-              color: 'color-mix(in srgb, var(--feed-pure-white) 85%, transparent)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.03em',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}>
-              {sourceName}
-            </span>
-            <span style={{
-              fontSize: '0.6rem',
-              color: 'color-mix(in srgb, var(--feed-pure-white) 55%, transparent)',
-              marginLeft: 'auto',
-              flexShrink: 0,
-            }}>
-              {age}
-            </span>
-          </div>
-          {/* Archive button overlay — mobile also supports swipe-left. */}
-          {onDismiss && (
-            <Button bare
-              className="ds-touch-target"
-              onClick={(e) => { e.stopPropagation(); onDismiss(item); }}
-              style={{
-                position: 'absolute',
-                top: '8px',
-                right: '8px',
-                width: '40px',
-                height: '40px',
-                borderRadius: '50%',
-                background: 'color-mix(in srgb, var(--feed-ink) 55%, transparent)',
-                border: 'none',
-                color: 'var(--feed-pure-white)',
-                fontSize: '14px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: 0,
-                lineHeight: 1,
-                zIndex: 2,
-              }}
-              aria-label={archiveLabel}
-            >
-              ✕
-            </Button>
-          )}
         </div>
       )}
 
       {/* Body below image */}
-      <div style={{ padding: '0.75rem 1rem', lineHeight: 1 }}>
-        {/* Source bar for text-only cards (no thumbnail to overlay) */}
-        {!hasMediaArea && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.4rem',
-            marginBottom: '0.35rem',
+      <div style={{ padding: '0.75rem 1rem 0.35rem', lineHeight: 1.35 }}>
+        {/* Source line: the same place on every card, never over the artwork. */}
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.4rem',
+          marginBottom: '0.35rem',
+        }}>
+          {item.meta?.status && <StatusDot status={item.meta.status} />}
+          {iconUrl && (
+            <img
+              src={iconUrl}
+              alt=""
+              style={{ width: '16px', height: '16px', borderRadius: '50%', flexShrink: 0 }}
+              onError={(e) => { feedLog.image('source icon failed', { url: iconUrl }); e.target.style.display = 'none'; }}
+            />
+          )}
+          <span style={{
+            fontSize: '0.7rem', fontWeight: 600, color: 'var(--feed-text-3)',
+            textTransform: 'uppercase', letterSpacing: '0.03em',
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
           }}>
-            {item.meta?.status && <StatusDot status={item.meta.status} />}
-            {iconUrl && (
-              <img
-                src={iconUrl}
-                alt=""
-                style={{ width: '16px', height: '16px', borderRadius: '50%', flexShrink: 0 }}
-                onError={(e) => { feedLog.image('source icon failed', { url: iconUrl }); e.target.style.display = 'none'; }}
-              />
-            )}
-            <span style={{
-              fontSize: '0.7rem', fontWeight: 600, color: 'var(--feed-text-3)',
-              textTransform: 'uppercase', letterSpacing: '0.03em',
-              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-            }}>
-              {sourceName}
-            </span>
-            <span style={{ fontSize: '0.65rem', color: 'var(--feed-text-4)', marginLeft: 'auto', flexShrink: 0 }}>
-              {age}
-            </span>
-          </div>
-        )}
+            {sourceName}
+          </span>
+          <span style={{ fontSize: '0.7rem', color: 'var(--feed-text-3)', marginLeft: 'auto', flexShrink: 0 }}>
+            {age}
+          </span>
+        </div>
         {/* Body */}
         <BodyModule item={item} />
 
@@ -579,58 +498,16 @@ export default function FeedCard({ item, onDismiss, onPlay }) {
             Overdue
           </span>
         )}
-        {/* Playback and archive actions for text-only cards. */}
-        {!hasMediaArea && (item.meta?.playable || onDismiss) && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: item.meta?.playable ? (onDismiss ? 'space-between' : 'flex-start') : 'flex-end',
-            minHeight: '40px',
-            marginTop: '0.4rem',
-            paddingTop: '0.3rem',
-            borderTop: '1px solid color-mix(in srgb, var(--feed-pure-white) 5%, transparent)',
-          }}>
-            {item.meta?.playable && <Button bare
-              type="button"
-              className="ds-touch-target"
-              onClick={handlePlay}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: 'var(--feed-text-2)',
-                fontSize: '0.78rem',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.25rem',
-                padding: '0.45rem 0.55rem',
-                borderRadius: '4px',
-              }}
-              aria-label={playLabel}
-            >
-              <UiIcon name="play" size={14} /> <span>Play</span>
-            </Button>}
-            {onDismiss && <Button bare
-              type="button"
-              className="ds-touch-target"
-              onClick={(e) => { e.stopPropagation(); onDismiss(item); }}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: 'var(--feed-text-2)',
-                fontSize: '0.78rem',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.25rem',
-                padding: '0.45rem 0.55rem',
-                borderRadius: '4px',
-              }}
-              aria-label={archiveLabel}
-            >
-              ✕ <span>Archive</span>
-            </Button>}
-          </div>
+        {/* Playback for text-only cards; Archive lives in the Scroll card footer. */}
+        {!hasMediaArea && item.meta?.playable && (
+          <Button bare
+            type="button"
+            className="feed-card-play ds-touch-target"
+            onClick={handlePlay}
+            aria-label={playLabel}
+          >
+            <UiIcon name="play" size={14} /> <span>Play</span>
+          </Button>
         )}
       </div>
     </div>

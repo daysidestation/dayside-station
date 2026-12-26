@@ -16,7 +16,8 @@
   box-sizing: border-box;
   min-height: 100%;
   display: grid;
-  grid-template-columns: minmax(0, calc(var(--feed-paper-width) + 2rem)) minmax(15rem, 21rem);
+  // The desk is exactly as wide as the sheet, so its header and actions end on the paper's edge.
+  grid-template-columns: minmax(0, var(--feed-paper-width)) minmax(15rem, 21rem);
   justify-content: center;
   align-items: start;
   gap: 2rem;
@@ -52,15 +53,36 @@
 .feed-paper__header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--ds-space-md);
+  align-items: baseline;
+  gap: 0.15rem var(--ds-space-md);
 }
 
 .feed-paper__date {
-  margin: 0.2rem 0 0;
+  margin: 0;
   color: var(--feed-text-2);
   font-size: 0.9rem;
+}
+
+// Older / newer edition, pushed to the far edge of the title row.
+.feed-paper__turn {
+  display: flex;
+  gap: var(--ds-space-md);
+  margin-left: auto;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+
+  a {
+    color: var(--feed-text-2);
+    text-decoration: none;
+    white-space: nowrap;
+
+    &:hover { color: var(--feed-text-1); }
+    &:focus-visible { outline: var(--ds-focus-width) solid var(--feed-accent); outline-offset: 2px; }
+  }
+
+  @media (pointer: coarse) {
+    a { display: inline-flex; align-items: center; min-height: 44px; }
+  }
 }
 
 .feed-paper__picker,
@@ -75,10 +97,15 @@
   select { max-width: 100%; background: var(--feed-surface-2); }
 }
 
-.feed-paper__status,
-.feed-paper__inputs {
-  margin: 0;
+// What happened to this edition, then what went into it, on one line.
+.feed-paper__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem var(--ds-space-md);
   font-variant-numeric: tabular-nums;
+
+  p { margin: 0; }
 }
 
 .feed-paper__status { color: var(--feed-text-1); font-size: 1rem; }
@@ -92,11 +119,26 @@
   gap: var(--ds-space-sm);
 }
 
+.feed-paper__actions {
+  // Plain actions read as words: grey until pointed at, no box of their own.
+  .ds-touch--plain {
+    color: var(--feed-text-2);
+    font-weight: 500;
+
+    &:hover:not(:disabled) { color: var(--feed-text-1); background: var(--feed-surface-2); }
+    &[aria-expanded='true'] { color: var(--feed-text-1); background: var(--feed-surface-2); }
+  }
+}
+
+.feed-paper__actions-gap { flex: 1 1 0; }
+
 .feed-paper__printer {
   padding: var(--ds-space-sm) var(--ds-space-md);
   border: 1px solid var(--feed-border-strong);
   border-radius: var(--feed-radius-md);
   background: var(--feed-surface-1);
+
+  .ds-touch--plain { color: var(--feed-text-2); font-weight: 500; }
 }
 
 .feed-paper__stage {
@@ -161,30 +203,54 @@
   max-width: var(--feed-paper-width);
 
   ol {
-    display: grid;
-    gap: var(--ds-space-sm);
     margin: 0;
-    padding-left: 1.4rem;
-    color: var(--feed-text-3);
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--feed-border);
   }
 
-  li { display: grid; gap: 0.2rem; }
-
-  a {
-    display: inline-flex;
+  // One story, one ruled row: the headline as the sheet printed it, then
+  // the outlets it drew on, each a link to the article.
+  li {
+    display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.4rem;
-    color: var(--feed-text-1);
-    text-decoration: none;
+    justify-content: space-between;
+    gap: 0 var(--ds-space-md);
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--feed-border);
+    font-size: 0.95rem;
     line-height: 1.3;
+  }
+}
 
-    &:hover span, &:focus-visible span { text-decoration: underline; }
+.feed-paper__story-headline {
+  flex: 1 1 16rem;
+  min-width: 0;
+  color: var(--feed-text-1);
+}
+
+.feed-paper__story-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ds-space-md);
+  font-size: 0.85rem;
+
+  a {
+    color: var(--feed-accent-strong);
+    text-decoration: none;
+    white-space: nowrap;
+
+    &:hover { text-decoration: underline; }
     &:focus-visible { outline: var(--ds-focus-width) solid var(--feed-accent); outline-offset: 2px; }
   }
 
-  small { color: var(--feed-text-3); font-size: 0.75rem; }
-  .feed-paper__story-also { font-size: 0.85rem; color: var(--feed-text-2); }
+  @media (pointer: coarse) {
+    a { display: inline-flex; align-items: center; min-height: 44px; }
+  }
+
+  // On a phone the outlets always sit under the headline, never beside some and under others.
+  @include bp.mobile-only { flex-basis: 100%; }
 }
 
 .feed-paper__issues {
@@ -192,62 +258,104 @@
   gap: var(--ds-space-sm);
   min-width: 0;
 
+  // The list keeps its own scroll beside a sheet that runs to five screens,
+  // so every edition stays one click away wherever the reader is.
   @include bp.tablet-up {
     position: sticky;
     top: var(--ds-space-lg);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
+    max-height: calc(100vh - var(--feed-tabs-height, 3rem) - 2 * var(--ds-space-lg));
+    max-height: calc(100dvh - var(--feed-tabs-height, 3rem) - 2 * var(--ds-space-lg));
+
+    ol { overflow-y: auto; overscroll-behavior: contain; }
   }
 
   ol {
-    display: grid;
-    gap: 0.35rem;
     margin: 0;
     padding: 0;
     list-style: none;
+    border-top: 1px solid var(--feed-border);
   }
+}
+
+.feed-paper__issues-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-space-md);
 }
 
 .feed-paper__today-link {
   color: var(--feed-accent-strong);
-  font-size: 0.9rem;
-}
-
-.feed-paper__issue {
-  display: grid;
-  gap: 0.15rem;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--feed-border);
-  border-radius: var(--feed-radius-md);
-  background: var(--feed-surface-1);
-  color: var(--feed-text-2);
+  font-size: 0.85rem;
   text-decoration: none;
 
-  &:hover { border-color: var(--feed-border-strong); color: var(--feed-text-1); }
+  &:hover { text-decoration: underline; }
   &:focus-visible { outline: var(--ds-focus-width) solid var(--feed-accent); outline-offset: 2px; }
 }
 
+// A ruled row, not a card: date and number, what led, and how it ended up.
+.feed-paper__issue {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.5rem 0.6rem 0.55rem;
+  border-bottom: 1px solid var(--feed-border);
+  border-left: 2px solid transparent;
+  color: var(--feed-text-2);
+  text-decoration: none;
+
+  &:hover { background: var(--feed-surface-1); color: var(--feed-text-1); }
+  &:focus-visible { outline: var(--ds-focus-width) solid var(--feed-accent); outline-offset: -2px; }
+}
+
 .feed-paper__issue--current {
-  border-color: var(--feed-accent);
+  border-left-color: var(--feed-accent);
   background: var(--feed-accent-bg);
   color: var(--feed-text-1);
 }
 
 .feed-paper__issue-head {
   display: flex;
-  justify-content: space-between;
+  align-items: baseline;
   gap: var(--ds-space-sm);
-  color: var(--feed-text-1);
-  font-weight: 700;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
 
+.feed-paper__issue-date { color: var(--feed-text-2); font-weight: 700; }
+.feed-paper__issue-number { color: var(--feed-text-3); }
+
+.feed-paper__issue-meta {
+  margin-left: auto;
+  color: var(--feed-text-3);
+
+  // The exception is the news: an edition that never reached the printer.
+  &--unprinted { color: var(--feed-text-2); }
+}
+
+// The fold is a phone matter: the sidebar on a wider screen scrolls by itself.
+.feed-paper__issues-more {
+  display: none;
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 0;
+  background: transparent;
+  color: var(--feed-accent-strong);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+@include bp.mobile-only {
+  .feed-paper__issue-older { display: none; }
+  .feed-paper__issues-more { display: block; }
+}
+
 .feed-paper__issue-lead {
+  color: var(--feed-text-1);
   font-size: 0.9rem;
   line-height: 1.25;
   overflow-wrap: anywhere;
-}
-
-.feed-paper__issue-meta {
-  color: var(--feed-text-3);
-  font-size: 0.75rem;
 }

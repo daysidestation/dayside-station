@@ -22,6 +22,12 @@ const log = getLogger().child({ app: 'feed', module: 'reader' });
 const READER_VIEWS = ['all', 'unread', 'saved', 'archived', 'offline'];
 const HISTORY_VIEWS = new Set(['unread', 'saved', 'archived']);
 const streamTimeoutMs = 10_000;
+// How an article gets into each view, shown when that view has none.
+const EMPTY_VIEW_HELP = {
+  unread: 'Everything in your Reader history has been read.',
+  saved: 'Open an article and choose Save to keep it here.',
+  archived: 'Open an article and choose Archive to move it here.',
+};
 
 function historyItemToArticle(item) {
   return {
@@ -538,7 +544,7 @@ export default function Reader() {
     if (activeView === 'unread') {
       setExpandedUnreadIds(current => new Set(current).add(article.id));
     }
-    await mutateItems([article], 'read', { onApply: applyUpdatedItems }).catch(() => {});
+    await mutateItems([article], 'read', { onApply: applyUpdatedItems, toast: false }).catch(() => {});
   };
 
   const handleCollapseUnreadArticle = (article, triggerButton) => {
@@ -670,31 +676,30 @@ export default function Reader() {
         {loadingMore ? 'Loading more articles' : ''}
       </span>
       <section className="reader-inbox" aria-label="Reader articles" {...inboxRegion} inert={drawerActive ? '' : undefined}>
-        <div className="reader-mobile-toolbar">
+        <div className="reader-toolbar">
           {supportsSubscriptionFilters && <Button bare ref={drawerOpenerRef} className="reader-hamburger" onClick={openDrawer} aria-label="Open subscriptions" aria-expanded={drawerActive} aria-controls="reader-subscriptions" {...openerFocusRecovery}>
             <span /><span /><span />
+            {activeFeeds.size > 0 && <span className="reader-filter-count" title={`${activeFeeds.size} feed${activeFeeds.size > 1 ? 's' : ''} selected`}>{activeFeeds.size}</span>}
           </Button>}
-          <span className="reader-mobile-title">
-            {activeView === 'offline' ? 'Offline articles' : HISTORY_VIEWS.has(activeView) ? `${activeView[0].toUpperCase()}${activeView.slice(1)} articles` : activeFeeds.size > 0 ? `${activeFeeds.size} feed${activeFeeds.size > 1 ? 's' : ''} selected` : 'All Articles'}
-          </span>
-        </div>
-        <div className="reader-view-tabs" role="group" aria-label="Article state">
-          {READER_VIEWS.map(view => <Button bare key={view} type="button" aria-pressed={activeView === view} className={activeView === view ? 'active' : ''} onClick={() => {
-            const params = new URLSearchParams(searchParams);
-            if (view === 'all') params.delete('view'); else params.set('view', view);
-            setSearchParams(params);
-          }}>{view}</Button>)}
+          <div className="reader-view-tabs" role="group" aria-label="Article state">
+            {READER_VIEWS.map(view => <Button bare key={view} type="button" aria-pressed={activeView === view} className={activeView === view ? 'active' : ''} onClick={() => {
+              const params = new URLSearchParams(searchParams);
+              if (view === 'all') params.delete('view'); else params.set('view', view);
+              setSearchParams(params);
+            }}>{view}</Button>)}
+          </div>
           {activeView !== 'offline' && <Button bare
+            className="reader-refresh"
             onClick={() => reloadStream({ pages: Math.max(1, loadedPages.current) })}
             disabled={loading}
-          >Refresh</Button>}
+          ><span className="reader-refresh-glyph" aria-hidden="true">↻</span><span className="reader-refresh-label">Refresh</span></Button>}
         </div>
         {errorMessage && <div className="reader-inline-error" role="alert">{errorMessage}<Button bare onClick={retry}>Retry</Button></div>}
         {(activeView === 'offline' ? offlineLoading : loading && !articles.length) ? (
           <div className="reader-loading">Loading...</div>
         ) : (
           <>
-            <div ref={listRef} className="reader-virtual-list" style={{ paddingTop: virtualRows.paddingTop, paddingBottom: virtualRows.paddingBottom }}>
+            <div ref={listRef} className={`reader-virtual-list ${supportsSubscriptionFilters && activeFeeds.size === 1 ? 'reader-virtual-list--one-feed' : ''}`} style={{ paddingTop: virtualRows.paddingTop, paddingBottom: virtualRows.paddingBottom }}>
               {virtualRows.items.map(row => {
                 if (row.type === 'article') return (
                   <div key={row.id} ref={virtualRows.measureRef(row.id)} className="reader-virtual-row" data-feed-item-id={row.article.id}>
@@ -715,7 +720,7 @@ export default function Reader() {
                 return (
                   <div key={row.id} ref={virtualRows.measureRef(row.id)} className="reader-day-header">
                     <Button bare className="reader-group-label" onClick={() => toggleGroupCollapse(group.key)} aria-expanded={!isGroupCollapsed}>
-                      <span aria-hidden="true" className={`reader-group-arrow ${isGroupCollapsed ? 'collapsed' : ''}`}>▾</span>
+                      <span aria-hidden="true" className={`reader-group-arrow reader-chevron ${isGroupCollapsed ? 'collapsed' : ''}`} />
                       {group.label}
                       <span className="reader-group-count">{group.articles.length}</span>
                     </Button>
@@ -738,10 +743,10 @@ export default function Reader() {
               </div>
             )}
             {activeView === 'offline' && offlineItems.length === 0 && !errorMessage && (
-              <div className="reader-empty">No downloaded articles. Open an article and choose Download to build an offline edition.</div>
+              <div className="reader-empty"><strong>No downloaded articles</strong><span>Open an article and choose Download to keep it on this device.</span></div>
             )}
             {activeView !== 'offline' && !continuation && visibleArticles.length === 0 && !errorMessage && (
-              <div className="reader-empty">{activeView === 'all' ? 'No articles' : `No ${activeView} articles in your Reader history.`}</div>
+              <div className="reader-empty"><strong>{activeView === 'all' ? 'No articles' : `No ${activeView} articles`}</strong>{EMPTY_VIEW_HELP[activeView] && <span>{EMPTY_VIEW_HELP[activeView]}</span>}</div>
             )}
             {activeView !== 'offline' && !continuation && exhausted && articles.length > 0 && (
               <div className="reader-end">End of Available Articles</div>

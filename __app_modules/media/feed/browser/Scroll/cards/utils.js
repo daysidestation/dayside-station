@@ -28,6 +28,35 @@ export function formatAge(timestamp) {
   return `${days}d`;
 }
 
+const NAMED_ENTITIES = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ' };
+const comparable = text => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/**
+ * The excerpt a card shows under its title, or '' when there is nothing to add.
+ * Feed bodies are other people's text: entities arrive escaped, descriptions
+ * open with bare links, and some outlets repeat the headline as the summary.
+ * @param {string} body
+ * @param {string} [title]
+ * @returns {string}
+ */
+export function cardExcerpt(body, title) {
+  if (!body) return '';
+  const text = String(body)
+    .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (match, code) => {
+      if (code[0] !== '#') return NAMED_ENTITIES[code.toLowerCase()] ?? match;
+      const point = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+      return Number.isFinite(point) && point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : match;
+    })
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/\s+/g, ' ')
+    // Pictographs left stranded at the front, often pointing at a removed link.
+    .replace(/^(?:[\p{Extended_Pictographic}\s]|\u200d|\ufe0f)+/u, '')
+    .trim();
+  const head = comparable(title).slice(0, 40);
+  if (head.length >= 12 && comparable(text).startsWith(head)) return '';
+  return text;
+}
+
 /**
  * Proxy a raw source icon URL through the feed icon endpoint.
  * @param {string} rawUrl

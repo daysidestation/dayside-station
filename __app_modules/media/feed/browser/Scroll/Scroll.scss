@@ -33,24 +33,35 @@
 .scroll-item-wrapper {
   cursor: pointer;
   container-type: inline-size;
+  // The wrapper is the card: one surface, one radius (flush on mobile).
+  overflow: hidden;
+  background: var(--feed-surface-2);
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
   user-select: none;
 
-  .feed-card-overlay {
-    border-radius: 0;
+  &:has(.scroll-card-open:focus-visible) {
+    outline: 2px solid var(--feed-accent);
+    outline-offset: -2px;
   }
-}
-
-// Flush cards on mobile — override inline border-radius
-.scroll-item-wrapper .feed-card {
-  border-radius: 0 !important;
 }
 
 // Cap portrait images at 9:16 (tallest allowed ratio)
 .feed-card-image {
   max-height: calc(100cqi * 16 / 9);
   object-fit: cover;
+}
+
+// Play on a card that has no artwork to carry the overlay button.
+.feed-card-play {
+  @include feed-quiet;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0.3rem 0 0 -0.4rem;
+  padding: 0.3rem 0.4rem;
+  font: inherit;
+  font-size: 0.8rem;
 }
 
 // Desktop: masonry grid
@@ -69,15 +80,7 @@
     // NOT on mobile: flexbox flow relies on card heights for scroll position.
     content-visibility: auto;
     contain-intrinsic-size: 320px 240px;
-
-    .feed-card {
-      border-radius: var(--feed-radius-md, 8px) !important;
-    }
-
-    .feed-card-overlay {
-      margin: 0;
-      border-radius: var(--feed-radius-md, 8px);
-    }
+    border-radius: var(--feed-radius-md, 8px);
   }
 
   // Remove forced 16:9 landscape — images use natural ratio (capped at 9:16 portrait above)
@@ -142,17 +145,22 @@
   justify-content: center;
 }
 
-.scroll-controls {
+// Sticky filter bar: the tier chips, and the session's sources opening under them.
+.scroll-controls-bar {
   position: sticky;
   top: 0;
   z-index: 6;
+  background: color-mix(in srgb, var(--ds-background) 94%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.scroll-controls,
+.scroll-source-panel {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
   gap: 0.4rem;
   padding: 0.55rem;
-  background: color-mix(in srgb, var(--ds-background) 94%, transparent);
-  backdrop-filter: blur(8px);
 
   button {
     @include feed-chip;
@@ -164,103 +172,122 @@
   button.active { @include feed-chip-active; }
 }
 
+// A disclosure, not a filter: the caret says it opens.
+.scroll-source-toggle::after {
+  content: '';
+  display: inline-block;
+  margin-left: 0.4rem;
+  border: 0.28rem solid transparent;
+  border-top-color: currentColor;
+  border-bottom-width: 0;
+  vertical-align: middle;
+}
+
+.scroll-source-toggle[aria-expanded='true']::after { transform: rotate(180deg); }
+
+.scroll-source-panel {
+  max-height: min(40vh, 16rem);
+  overflow-y: auto;
+  padding-top: 0;
+  border-bottom: 1px solid var(--feed-border);
+}
+
 @media (max-width: 600px) {
+  // One line: five chips fit a 360px phone at this padding, and scroll below it.
   .scroll-controls {
     flex-wrap: nowrap;
     justify-content: flex-start;
+    gap: 0.3rem;
     overflow-x: auto;
-    scrollbar-width: thin;
+    scrollbar-width: none;
     overscroll-behavior-x: contain;
+
+    &::-webkit-scrollbar { display: none; }
+
+    button { padding-inline: 0.6rem; }
   }
 
-  .scroll-source-filter > div {
-    position: fixed;
-    top: calc(6.5rem + var(--browser-safe-area-top));
-    right: calc(0.5rem + var(--browser-safe-area-right));
-    left: calc(0.5rem + var(--browser-safe-area-left));
-    width: auto;
-    max-height: min(60vh, calc(100dvh - 6.5rem - var(--browser-safe-area-top) - var(--browser-safe-area-bottom)));
-    overflow-y: auto;
-  }
-}
-
-.scroll-source-tuning {
-  display: flex;
-  gap: 0.35rem;
-  margin-top: 0.55rem;
-
-  button {
-    min-height: 36px;
-    padding: 0.35rem 0.6rem;
-    border: 1px solid var(--feed-border-strong);
-    border-radius: var(--feed-radius-sm);
-    background: var(--feed-surface-3);
-    color: var(--feed-text-2);
-    cursor: pointer;
-  }
-
-  button.active { border-color: var(--feed-accent); background: var(--feed-accent-bg); color: var(--feed-accent-strong); }
-}
-
-.scroll-source-filter {
-  position: relative;
-  flex: 0 0 auto;
-
-  > summary {
-    @include feed-chip;
-    display: inline-flex;
-    align-items: center;
-    color: var(--feed-text-2);
-    list-style: none;
-  }
-
-  > summary::-webkit-details-marker { display: none; }
-
-  > div {
-    position: absolute;
-    z-index: 15;
-    top: calc(100% + 0.35rem);
-    right: 0;
-    width: min(22rem, calc(100vw - 1rem));
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    padding: 0.75rem;
-    border: 1px solid var(--feed-border-strong);
-    border-radius: var(--feed-radius-lg);
-    background: var(--feed-surface-2);
-    box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--feed-ink) 45%, transparent);
-  }
+  .scroll-source-panel { justify-content: flex-start; }
 }
 
 .scroll-card-surface { cursor: pointer; }
 
-.scroll-card-context {
+// Card footer: plain text actions on the card's own surface. No boxes, no rule.
+.scroll-card-foot {
   display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.4rem 0.55rem;
-  border-top: 1px solid var(--feed-border);
-  background: var(--feed-surface-1);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.15rem;
+  padding: 0 0.6rem 0.3rem;
   color: var(--feed-text-3);
-  font-size: 0.75rem;
+  font-size: 0.7rem;
 
-  summary { min-height: 32px; display: inline-flex; align-items: center; cursor: pointer; }
-  p { max-width: 28ch; margin: 0.25rem 0 0.5rem; line-height: 1.4; }
-  button { min-height: 36px; border: 1px solid var(--feed-border-strong); border-radius: var(--feed-radius-sm); background: var(--feed-surface-3); color: var(--feed-text-1); padding: 0.3rem 0.65rem; cursor: pointer; }
+  > button {
+    @include feed-quiet;
+    min-height: 28px;
+    padding: 0 0.4rem;
+    font: inherit;
+
+    @media (pointer: coarse) { min-height: 44px; }
+  }
+
+  // Full-size touch targets, without a tall empty band under the text.
+  @media (pointer: coarse) { margin-top: -0.5rem; }
+}
+
+.scroll-card-why[aria-expanded='true'] { color: var(--feed-text-1); }
+
+// The card already opens on click or tap. Open is for the keyboard, and a
+// hover cue for the mouse; it keeps its place in the line either way.
+.scroll-card-open {
+  margin-left: auto;
+  opacity: 0;
+
+  &:focus-visible { opacity: 1; color: var(--feed-accent-strong); }
+
+  @media (hover: hover) {
+    .scroll-item-wrapper:hover & { opacity: 1; color: var(--feed-accent-strong); }
+  }
 }
 
 .scroll-card-new {
-  align-self: center;
-  border-radius: 999px;
-  background: var(--feed-accent-bg);
+  margin: 0 0.25rem 0 0.4rem;
   color: var(--feed-accent-strong);
-  padding: 0.15rem 0.45rem;
   font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
-.scroll-card-open { flex: 0 0 auto; }
+.scroll-card-reason {
+  flex-basis: 100%;
+  padding: 0.1rem 0.4rem 0.45rem;
+  color: var(--feed-text-2);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  cursor: default;
+
+  p { margin: 0 0 0.5rem; }
+  strong { color: var(--feed-text-1); font-weight: 600; }
+}
+
+.scroll-source-tuning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+
+  > div { display: flex; gap: 0.4rem; }
+
+  button {
+    @include feed-chip;
+    min-height: 32px;
+    color: var(--feed-text-2);
+
+    @media (pointer: coarse) { min-height: 44px; }
+  }
+
+  button.active { @include feed-chip-active; }
+}
 
 .scroll-loading {
   padding: 1rem;

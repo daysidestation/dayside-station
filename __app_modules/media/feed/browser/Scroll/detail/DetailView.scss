@@ -1,6 +1,8 @@
 @use "../../feedMixins.scss" as feed;
 
 .detail-view {
+  --detail-bar-height: 40px;
+  --detail-close-size: 32px;
   max-width: 540px;
   width: 100%;
   margin: 0 auto;
@@ -9,6 +11,11 @@
   color: var(--feed-text-2);
   position: relative;
   padding: 0;
+
+  @media (pointer: coarse) {
+    --detail-bar-height: calc(var(--ds-control-touch-target) + 4px);
+    --detail-close-size: var(--ds-control-touch-target);
+  }
 }
 
 .detail-content-clip {
@@ -24,10 +31,13 @@
 
 .detail-close {
   position: absolute;
-  top: 0.4rem;
+  // Centred in the source bar (its 2px source rule included), never over the hero.
+  top: calc(2px + (var(--detail-bar-height) - var(--detail-close-size)) / 2);
   right: 0.5rem;
   z-index: 10;
-  background: color-mix(in srgb, var(--ds-background) 70%, transparent);
+  width: var(--detail-close-size);
+  height: var(--detail-close-size);
+  background: transparent;
   border: none;
   color: var(--feed-text-3);
   cursor: pointer;
@@ -97,8 +107,10 @@
 .detail-source-bar {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.5rem 1rem 0.4rem;
+  gap: 0.4rem;
+  box-sizing: content-box;
+  height: var(--detail-bar-height);
+  padding: 0 calc(var(--detail-close-size) + 1rem) 0 1rem;
 }
 
 .detail-source-icon {
@@ -109,7 +121,7 @@
 }
 
 .detail-source-label {
-  font-size: 0.65rem;
+  font-size: 0.7rem;
   font-weight: 600;
   color: var(--feed-text-3);
   text-transform: uppercase;
@@ -120,7 +132,7 @@
 }
 
 .detail-source-age {
-  font-size: 0.6rem;
+  font-size: 0.7rem;
   color: var(--feed-text-3);
   flex-shrink: 0;
 }
@@ -174,28 +186,29 @@
 }
 
 .detail-title-area {
-  padding: 0.75rem 1rem;
+  padding: 1rem 1rem 0.5rem;
 }
 
+// The headline outranks the article text below it.
 .detail-title {
   margin: 0;
-  font-size: 1.1rem;
-  font-weight: 600;
+  font-size: 1.35rem;
+  font-weight: 700;
   color: var(--feed-text-1);
-  line-height: 1.3;
+  line-height: 1.25;
 }
 
 .detail-date {
   display: block;
-  margin: 0.25rem 0 0;
-  font-size: 0.7rem;
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
   color: var(--feed-text-3);
   letter-spacing: 0.02em;
 }
 
 .detail-subtitle {
-  margin: 0.3rem 0 0;
-  font-size: 0.85rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
   color: var(--feed-text-2);
   line-height: 1.4;
 }
@@ -240,25 +253,31 @@
 }
 
 .detail-open-link {
-  display: flex;
+  @include feed.feed-chip;
+  @include feed.feed-chip-active;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.7rem 1rem;
-  background: var(--feed-surface-1);
-  border: 1px solid var(--feed-border-strong);
-  border-radius: var(--feed-radius-md);
-  color: var(--feed-text-2);
-  font-size: 0.8rem;
+  gap: 0.4rem;
+  margin-right: 0.35rem;
   font-weight: 600;
   text-decoration: none;
-  cursor: pointer;
 
-  &:hover {
-    color: var(--feed-accent-strong);
-    border-color: var(--feed-accent);
+  &:hover { background: color-mix(in srgb, var(--feed-accent) 26%, transparent); }
+
+  // Phone: the main action takes the row; the four toggles share the next one.
+  @media (max-width: 600px) {
+    flex: 1 0 100%;
+    justify-content: center;
+    margin: 0 0 0.25rem;
   }
+}
+
+.detail-link-text {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: var(--feed-text-3);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
 }
 
 .detail-error,
@@ -633,18 +652,31 @@
 .detail-state-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0.75rem 0;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0.85rem 0 0.5rem;
+  font-size: 0.8rem;
 
+  // State toggles are secondary to opening the article: plain text, no boxes.
   button {
-    min-height: 36px;
-    border: 1px solid var(--feed-border-strong);
+    @include feed.feed-quiet;
+    min-height: var(--feed-control, 36px);
+    padding: 0.3rem 0.6rem;
     border-radius: 999px;
-    background: var(--feed-surface-2);
-    color: var(--feed-text-1);
-    padding: 0.3rem 0.85rem;
-    cursor: pointer;
+    color: var(--feed-text-2);
+    font: inherit;
+
+    &:first-of-type { margin-left: -0.6rem; }
+
+    @media (pointer: coarse) { min-height: 44px; }
   }
 
-  button[aria-pressed="true"] { background: var(--feed-accent-bg); border-color: var(--feed-accent); color: var(--feed-accent-strong); }
+  button[aria-pressed="true"] { background: var(--feed-accent-bg); color: var(--feed-accent-strong); }
+}
+
+// Phone: the reading surface runs edge to edge instead of sitting boxed inside
+// the page margin, which gives the text column its width back.
+@media (max-width: 899px) {
+  .detail-section:has(> .detail-article) { padding-inline: 0; }
+  .detail-article { border-radius: 0; }
 }
