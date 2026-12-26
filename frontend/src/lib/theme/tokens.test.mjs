@@ -213,3 +213,10 @@ it.each([['dark', '#1D1F1C'], ['light', '#FAF8F3']])('Health keeps text and mark
   }
   expect(createAppTheme(pack).other.success).toBe(vars['--ds-success']);
 });
+
+it.each(['dark', 'light'])('distinguishes the Health archive selection and track outline in %s mode', scheme => {
+  const vars = dsCssVars(packForScheme(PACKS.health, scheme));
+  const track = vars['--ds-surface-alt'];
+  expect(contrast(vars['--ds-accent'], track)).toBeGreaterThanOrEqual(3);
+  expect(contrast(vars['--ds-border'], track)).toBeGreaterThanOrEqual(3);
+});

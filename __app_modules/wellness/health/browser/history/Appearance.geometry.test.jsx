@@ -62,17 +62,20 @@ for (const scheme of ['light', 'dark']) {
         for (const button of buttons) expect(Math.abs(input.height - button.height), row).toBeLessThanOrEqual(1);
       }
       // Read the actual browser colors, including Mantine's filled and disabled states.
-      const ratios = await page.locator('form.ds-control-row button, .health-day-input__send').evaluateAll(nodes => {
+      const ratios = await page.locator('form.ds-control-row button, .health-day-input__send, .history-context [data-active=true]').evaluateAll(nodes => {
         const luminance = rgb => rgb.match(/\d+/g).slice(0, 3).map(n => n / 255)
           .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
           .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
         return nodes.map(node => {
           const { color, backgroundColor } = getComputedStyle(node);
-          const [a, b] = [color, backgroundColor].map(luminance).sort((x, y) => y - x);
-          return [node.textContent, (a + .05) / (b + .05)];
+          const selection = node.dataset.active === 'true';
+          const backdrop = selection ? getComputedStyle(node.parentElement).backgroundColor : color;
+          const [a, b] = [backdrop, backgroundColor].map(luminance).sort((x, y) => y - x);
+          return [selection ? 'Archive selection' : node.textContent, (a + .05) / (b + .05), selection ? 3 : 4.5];
         });
       });
-      for (const [name, ratio] of ratios) expect(ratio, name).toBeGreaterThanOrEqual(4.5);
+      expect(ratios.some(([name]) => name === 'Archive selection')).toBe(true);
+      for (const [name, ratio, minimum] of ratios) expect(ratio, name).toBeGreaterThanOrEqual(minimum);
       const composer = page.locator('.coach-chat__input');
       await composer.fill('A long question about my meal '.repeat(14));
       expect((await composer.boundingBox()).height).toBeGreaterThan(width === 390 ? 44 : 36);
