@@ -153,3 +153,21 @@ it('threaded automated assignment opts out at the real runtime adapter boundary'
   expect(recorded[0].memOpts).not.toHaveProperty('memory');
   expect(result.text).toContain('Calorie-budget evidence is unavailable');
 });
+
+it.each(['execute', 'streamExecute'])('%s leaves memory off for a run with no person or conversation', async method => {
+  const { FakeAgent, recorded } = makeFakeAgentClass();
+  const adapter = createAdapter({ logger: silentLogger, agentClass: FakeAgent, memory: { __isFakeMemory: true } });
+  for (const context of [{}, { userId: 'kc' }, { threadId: 'T-1' }]) {
+    const request = { agentId: 'stub', input: 'background job', tools: [], systemPrompt: 'sys', context };
+    if (method === 'streamExecute') {
+      for await (const _ of adapter.streamExecute(request)) { /* consume */ }
+    } else {
+      await adapter.execute(request);
+    }
+  }
+  expect(recorded).toHaveLength(3);
+  for (const run of recorded) {
+    expect(run.ctorOpts).not.toHaveProperty('memory');
+    expect(run.memOpts).not.toHaveProperty('memory');
+  }
+});

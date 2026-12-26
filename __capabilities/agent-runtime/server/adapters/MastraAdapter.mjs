@@ -246,13 +246,15 @@ export class MastraAdapter extends IAgentRuntime {
         ...(this.#inputProcessors ? { inputProcessors: this.#inputProcessors } : {}),
         ...(this.#outputProcessors ? { outputProcessors: this.#outputProcessors } : {}),
       };
-      if (options.memory !== false && this.#memory) agentOpts.memory = this.#memory;
+      // The SDK refuses a run that has memory but no person and conversation to file it under.
+      const remembers = Boolean(options.memory !== false && this.#memory && userId && threadId);
+      if (remembers) agentOpts.memory = this.#memory;
       const mastraAgent = new this.#AgentClass(agentOpts);
       mastraAgent.__setLogger?.(new StructuredSdkLogger(this.#logger));
 
       const callArg = (Array.isArray(messages) && messages.length > 0) ? messages : input;
 
-      const memoryOpts = (options.memory !== false && this.#memory && userId && threadId)
+      const memoryOpts = remembers
         ? { memory: { resource, thread: threadId } }
         : null;
 
@@ -402,12 +404,14 @@ export class MastraAdapter extends IAgentRuntime {
         ...(this.#inputProcessors ? { inputProcessors: this.#inputProcessors } : {}),
         ...(this.#outputProcessors ? { outputProcessors: this.#outputProcessors } : {}),
       };
-      if (options.memory !== false && this.#memory) agentOpts.memory = this.#memory;
+      // The SDK refuses a run that has memory but no person and conversation to file it under.
+      const remembers = Boolean(options.memory !== false && this.#memory && userId && threadId);
+      if (remembers) agentOpts.memory = this.#memory;
       const mastraAgent = new this.#AgentClass(agentOpts);
       mastraAgent.__setLogger?.(new StructuredSdkLogger(this.#logger));
 
       const callArg = (Array.isArray(messages) && messages.length > 0) ? messages : input;
-      const memoryOpts = (options.memory !== false && this.#memory && userId && threadId)
+      const memoryOpts = remembers
         ? { memory: { resource, thread: threadId } }
         : null;
       const output = await scope.wait(mastraAgent.stream(callArg, { ...memoryOpts, ...scope.options }));
