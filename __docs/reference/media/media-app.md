@@ -876,8 +876,13 @@ folds, closed until opened: **Unnamed browsers** (browsers still called "Browser
 An opened fold is one line per screen, newest first: the day (said once per
 day), the name and the time. Browsers nobody named that share a day share one
 line ("13 unnamed browsers") that opens to show them, each still with its own
-actions. A fold shows its first ten lines before **More (k)**. A configured TV
-or kiosk cannot be merged away.
+actions. An opened fold shows the screens people named (the first ten) and the
+three newest days of unnamed browsers; what is older is one more line of the
+same shape, "Earlier · 76 unnamed browsers, back to Oct 6" ("12 screens" when
+some have names), which opens in place to those lines. One older line is shown
+as it is. On a wide screen the count reads on from the title on its line, and
+the list is no wider than its names, rooms and times need (640px), so a room
+sits near its screen's name. A configured TV or kiosk cannot be merged away.
 
 **Routines** (RQ-AUTO-05): recent routine starts, newest first — the day (named
 once), the time, which routine, which screen, what, and the outcome ("Played",

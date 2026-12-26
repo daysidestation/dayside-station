@@ -174,6 +174,11 @@
   margin-bottom: var(--mantine-spacing-md);
 }
 .screens-count { font-size: var(--mantine-font-size-sm); color: var(--ds-text-mid); }
+// Wide: the count reads on from the title, on its line.
+@media (min-width: 1000px) {
+  .screens-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--mantine-spacing-md); }
+  .screens-count { margin: 0; }
+}
 .screens-add { display: flex; flex-direction: column; gap: 6px; }
 .screens-add-form {
   display: flex;
@@ -196,6 +201,8 @@
 }
 .screens-main,
 .screens-side { display: flex; flex-direction: column; gap: var(--mantine-spacing-lg); min-width: 0; }
+// The table is as wide as its longest name, room and time need, so a room sits near the name it belongs to.
+.screens-main { max-width: 640px; }
 
 // One grid for a group's header and every row under it, so columns line up.
 .screens-group-head,
@@ -291,7 +298,6 @@
 .screens-folds { display: flex; flex-direction: column; border-top: var(--house-rule); }
 .screens-fold {
   border-bottom: var(--house-rule);
-  .ds-top-more { padding-inline: 0; }
   > summary {
     display: flex;
     align-items: center;

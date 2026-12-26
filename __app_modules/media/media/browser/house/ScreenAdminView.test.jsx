@@ -207,6 +207,32 @@ describe('ScreenAdminView', () => {
     expect(within(fold).getByTestId('screen-admin-retire-browser:a2')).toBeInTheDocument();
   });
 
+  it('an opened fold shows named screens and the three newest days of unnamed browsers; the rest are one line that opens', () => {
+    const browser = (n, day) => ({ id: `browser:d${day}n${n}`, kind: 'browser', name: `Browser d${day}0000${n}`, lastSeen: `2026-08-${String(day).padStart(2, '0')}T10:0${n}:00.000Z`, aliases: [] });
+    ctx.registry.notSeenLately = [
+      ...[9, 8, 7, 6, 5, 4].flatMap((day) => [browser(1, day), browser(2, day)]),
+      { id: 'browser:named', kind: 'browser', name: 'Old phone', lastSeen: '2026-08-02T08:00:00.000Z', aliases: [] },
+    ];
+    wrap();
+    const fold = screen.getByTestId('screen-admin-not-seen');
+    const earlier = within(fold).getByTestId('screen-admin-not-seen-earlier');
+    const days = (el) => [...el.querySelectorAll('.screens-day')].map((d) => d.textContent).filter(Boolean);
+    // Three days of browsers and the named screen, although it is the oldest line; then what is older, in one line.
+    expect(days(fold).filter((d) => !days(earlier).includes(d))).toEqual(['Aug 9', 'Aug 8', 'Aug 7', 'Aug 2']);
+    expect(within(fold).getByTestId('screen-admin-item-browser:named')).toHaveTextContent('Old phone');
+    expect(earlier.querySelector('summary')).toHaveTextContent('Earlier6 unnamed browsers, back to Aug 4');
+    expect(days(earlier)).toEqual(['Earlier', 'Aug 6', 'Aug 5', 'Aug 4']);
+    expect(within(earlier).getByTestId('screen-admin-open-browser:d4n2')).toBeInTheDocument();
+  });
+  it('a fold with one older line shows it rather than a line that hides it', () => {
+    const browser = (n, day) => ({ id: `browser:d${day}n${n}`, kind: 'browser', name: `Browser d${day}0000${n}`, lastSeen: `2026-08-${String(day).padStart(2, '0')}T10:0${n}:00.000Z`, aliases: [] });
+    ctx.registry.notSeenLately = [9, 8, 7, 6].flatMap((day) => [browser(1, day), browser(2, day)]);
+    wrap();
+    const fold = screen.getByTestId('screen-admin-not-seen');
+    expect(within(fold).queryByTestId('screen-admin-not-seen-earlier')).not.toBeInTheDocument();
+    expect([...fold.querySelectorAll('.screens-day')].map((d) => d.textContent).filter(Boolean)).toEqual(['Aug 9', 'Aug 8', 'Aug 7', 'Aug 6']);
+  });
+
   it('admits one Unmerge request per alias and allows an explicit retry after refusal', async () => {
     const firstRequest = Promise.withResolvers();
     ctx.registry.screens[1] = {
