@@ -1,17 +1,31 @@
-// History (job 6): one vertical list of sittings grouped by day. Layout only;
-// colours from the --media-* aliases. Rows and their controls are at least
-// 44px tall; text truncates rather than wraps so a long show name never
-// pushes the ▶ off a phone-width row.
+// History (job 6): one list of sittings grouped by day, read down the clock,
+// and the opened sitting: beside the list from 1100px (HistoryView's
+// WIDE_QUERY), in place below that. Layout only; colours from the --media-*
+// aliases. Three text sizes: the page and pane titles, names, and support
+// (times, where, counts). Rows are at least 44px tall. Names and support
+// lines wrap to two lines rather than cut, so a phone shows the count.
 .history-view {
+  --history-time-w: 4.5rem;
+  --history-picture: 56px;
+  --history-support: 0.875rem;
+
   display: flex;
   flex-direction: column;
-  gap: var(--mantine-spacing-md);
-  max-width: 880px;
   min-width: 0;
 
-  .history-title {
+  .history-main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--mantine-spacing-lg);
+    min-width: 0;
+    max-width: 720px;
+  }
+
+  .history-title,
+  .history-pane-title {
     font-size: 1.5rem;
     font-weight: 600;
+    line-height: 1.25;
     color: var(--media-text);
   }
 
@@ -22,10 +36,18 @@
     min-width: 0;
   }
 
+  .history-day-head {
+    display: flex;
+    align-items: baseline;
+    gap: var(--mantine-spacing-sm);
+    padding-bottom: var(--mantine-spacing-xs);
+    border-bottom: 1px solid var(--media-line);
+  }
+
   .history-day-title {
     font-size: 1rem;
     font-weight: 600;
-    color: var(--media-muted);
+    color: var(--media-text);
   }
 
   .history-list,
@@ -35,7 +57,6 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
     min-width: 0;
   }
 
@@ -45,10 +66,9 @@
     min-width: 0;
     border-radius: var(--mantine-radius-md);
 
-    &[data-open='true'] {
-      background: var(--media-surface);
-      padding-bottom: var(--mantine-spacing-xs);
-    }
+    &[data-size='minor'] { --history-picture: 40px; }
+
+    &[data-open='true'] { background: var(--media-surface); }
   }
 
   .history-sitting--skeleton {
@@ -58,13 +78,6 @@
     padding: 6px var(--mantine-spacing-xs);
   }
 
-  .history-sitting-row {
-    display: flex;
-    align-items: center;
-    gap: var(--mantine-spacing-xs);
-    min-width: 0;
-  }
-
   .history-sitting-main,
   .history-item-main {
     flex: 1 1 auto;
@@ -72,35 +85,58 @@
     align-items: center;
     gap: var(--mantine-spacing-sm);
     min-width: 0;
-    min-height: 56px;
-    padding: 4px var(--mantine-spacing-xs);
+    min-height: 44px;
+    padding: 6px var(--mantine-spacing-xs);
     border-radius: var(--mantine-radius-md);
     color: var(--media-text);
+    text-align: left;
 
     &:hover, &:focus-visible { background: var(--media-surface); }
   }
 
-  .history-item-main { min-height: 44px; }
+  // A sitting's row is a grid so the same parts can sit as time | picture |
+  // text on a wide screen and picture | text | time on a phone.
+  .history-sitting-main {
+    display: grid;
+    grid-template-columns: var(--history-time-w) 56px minmax(0, 1fr);
+    grid-template-areas: 'time picture name' 'time picture meta';
+    grid-template-rows: auto auto;
+    align-content: center;
+    column-gap: var(--mantine-spacing-sm);
+    row-gap: 2px;
 
-  .history-pictures {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-
-    // Overlapping, like a small fanned stack: the first picture in front.
-    .history-picture + .history-picture { margin-left: -28px; }
-    .history-picture:nth-child(1) { z-index: 3; }
-    .history-picture:nth-child(2) { z-index: 2; }
+    > .history-time { grid-area: time; align-self: center; }
+    > .history-picture { grid-area: picture; align-self: center; justify-self: center; }
+    > .history-text { display: contents; }
+    // The two lines keep together in the middle of a row its picture makes taller.
+    .history-name { grid-area: name; align-self: end; }
+    .history-meta { grid-area: meta; align-self: start; }
+    // A row with no support line: the name takes both lines' space.
+    .history-name:only-child { grid-row: 1 / 3; align-self: center; }
   }
 
+  // When it started, and for a longer sitting "to 9:08" under it.
+  .history-time {
+    flex: 0 0 var(--history-time-w);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-size: var(--history-support);
+    line-height: 1.35;
+    color: var(--media-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  // Every picture sits in a column as wide as the largest, so names share one left edge.
   .history-picture {
-    position: relative;
-    width: 48px;
-    height: 48px;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: var(--history-picture);
+    height: var(--history-picture);
     border-radius: var(--mantine-radius-sm);
     object-fit: cover;
     background: var(--media-surface);
-    border: 1px solid var(--media-line);
   }
 
   .history-picture--icon {
@@ -108,15 +144,7 @@
     align-items: center;
     justify-content: center;
     color: var(--media-muted);
-  }
-
-  .history-item-thumb {
-    flex: 0 0 36px;
-    width: 36px;
-    height: 36px;
-    border-radius: var(--mantine-radius-sm);
-    object-fit: cover;
-    background: var(--media-line);
+    border: 1px solid var(--media-line);
   }
 
   .history-text {
@@ -127,57 +155,90 @@
     min-width: 0;
   }
 
-  .history-name {
-    font-size: var(--mantine-font-size-sm);
-    font-weight: 500;
-    color: var(--media-text);
+  .history-name,
+  .history-item-name,
+  .history-meta {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+
+  .history-name {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--media-text);
+  }
+
+  // A song is a smaller thing than an evening's film: same size, lighter.
+  .history-sitting[data-size='minor'] .history-name,
+  .history-item-name {
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--media-text);
+  }
+
+  .history-more {
+    font-size: var(--history-support);
+    font-weight: 400;
+    color: var(--media-muted);
     white-space: nowrap;
   }
 
   .history-meta {
-    font-size: var(--mantine-font-size-xs);
+    font-size: var(--history-support);
+    line-height: 1.35;
     color: var(--media-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .history-faces {
-    flex: 0 0 auto;
-    display: flex;
+    display: inline-flex;
+    vertical-align: -5px;
+    margin-left: var(--mantine-spacing-xs);
 
     img {
-      width: 24px;
-      height: 24px;
+      width: 22px;
+      height: 22px;
       border-radius: 50%;
       object-fit: cover;
-      border: 1px solid var(--media-line);
       background: var(--media-surface);
     }
 
     img + img { margin-left: -6px; }
   }
 
-  .history-chevron {
-    flex: 0 0 auto;
-    color: var(--media-muted);
-    transition: transform var(--ds-motion-fast);
+  // The opened sitting, in place: under the names, past the time and picture columns.
+  .history-open {
+    display: flex;
+    flex-direction: column;
+    gap: var(--mantine-spacing-xs);
+    padding: 0 var(--mantine-spacing-xs) var(--mantine-spacing-sm);
   }
 
-  .history-sitting[data-open='true'] .history-chevron { transform: rotate(180deg); }
-
-  .history-play {
-    flex: 0 0 auto;
-    min-width: 44px;
-    min-height: 44px;
-    color: var(--media-text);
+  .history-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--mantine-spacing-xs);
+    padding-left: calc(var(--history-time-w) + 56px + 2 * var(--mantine-spacing-sm));
   }
 
-  .history-items {
-    padding-left: calc(48px + var(--mantine-spacing-sm));
+  .history-only {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
   }
+
+  .history-play .ds-touch__label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--mantine-spacing-xs);
+  }
+
+  .history-details { color: var(--media-text); }
 
   .history-item {
     display: flex;
@@ -186,16 +247,125 @@
     min-width: 0;
   }
 
+  .history-item-main { padding-left: 0; }
+
+  .history-item-thumb {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    margin: 0 8px;
+    border-radius: var(--mantine-radius-sm);
+    object-fit: cover;
+    background: var(--media-line);
+  }
+
   .history-empty {
     color: var(--media-muted);
     margin: 0;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .history-chevron { transition: none; }
+  .history-pane { display: none; }
+}
+
+// Wide: the list on the left, the opened sitting beside it and staying in
+// view while the list scrolls. The open row is marked, not expanded.
+@media (min-width: 1100px) {
+  .history-view {
+    display: grid;
+    grid-template-columns: minmax(0, 680px) minmax(360px, 520px);
+    column-gap: var(--mantine-spacing-xl);
+    align-items: start;
+
+    .history-sitting[data-open='true'] .history-sitting-main {
+      box-shadow: inset 3px 0 0 var(--media-accent);
+    }
+
+    .history-pane {
+      position: sticky;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--mantine-spacing-md);
+      min-width: 0;
+      max-height: calc(100vh - 2 * var(--media-dock-h));
+      overflow-y: auto;
+      padding-top: calc(1.5rem * 1.25 + var(--mantine-spacing-lg));
+    }
+
+    .history-pane-head {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--mantine-spacing-md);
+      min-width: 0;
+    }
+
+    .history-pane-picture {
+      flex: 0 0 auto;
+      box-sizing: border-box;
+      width: 168px;
+      height: 168px;
+      border-radius: var(--mantine-radius-md);
+      object-fit: cover;
+      background: var(--media-surface);
+    }
+
+    .history-pane-text {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--mantine-spacing-xs);
+      min-width: 0;
+    }
+
+    .history-pane-text .history-faces { margin-left: 0; img { width: 28px; height: 28px; } }
+
+    .history-actions { padding-left: 0; }
+
+    .history-pane .history-items {
+      padding-top: var(--mantine-spacing-xs);
+      border-top: 1px solid var(--media-line);
+    }
+
+    .history-pane .history-time { flex-basis: 4rem; align-items: flex-start; }
   }
 }
 
+// Phone: picture left, text right (ux-standard §2.12). The name's line ends
+// in the time the sitting started; the support line has the full width under
+// it, so "<screen> · 7 songs" fits on one line. When it ended is in the opened
+// sitting, where each item has its own time. Pictures are one size here: a
+// phone row has no room to centre a small one in a large one's column.
 @media (max-width: 480px) {
-  .history-view .history-items { padding-left: 0; }
+  .history-view {
+    --history-time-w: 4rem;
+
+    .history-sitting,
+    .history-sitting[data-size='minor'] { --history-picture: 48px; }
+
+    .history-sitting-main {
+      grid-template-columns: 48px minmax(0, 1fr) auto;
+      grid-template-areas: 'picture name time' 'picture meta meta';
+      padding-left: 0;
+      padding-right: 0;
+
+      > .history-time { align-self: start; padding-top: 2px; }
+      > .history-time span + span { display: none; }
+      // A phone shows the whole name: nothing ends in dots.
+      .history-name { display: block; }
+    }
+
+    // The open sitting's ground reaches past the row's edges, so its picture keeps the list's left edge.
+    .history-sitting[data-open='true'] {
+      margin-inline: calc(-1 * var(--mantine-spacing-xs));
+      padding-inline: var(--mantine-spacing-xs);
+    }
+
+    .history-open { padding-inline: 0; }
+    // An item reads like its sitting's row: picture, text, then its time.
+    .history-item-main { gap: var(--mantine-spacing-sm); }
+    .history-item-main .history-time { order: 3; flex-basis: auto; }
+    .history-item-thumb { margin: 0 0 0 4px; }
+    .history-actions { padding-left: 0; }
+    .history-play { flex: 1 1 auto; }
+  }
 }

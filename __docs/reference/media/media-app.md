@@ -2073,8 +2073,8 @@ contexts plays come from are the things the start page offers to start.
 
 - *Stories.* "What was that song an hour ago?" "What did the children watch
   this afternoon?" "Play yesterday's story again."
-- *Shows.* Plays grouped into sittings ("Phone · radio · 8:28 to 9:08 · 7
-  tracks"), app plays named as their activity.
+- *Shows.* Plays grouped into sittings ("In the car", from 8:28 AM to 9:08,
+  "Phone · 7 songs"), app plays named as their activity.
 - *Interface.* Its own page. The start page carries a link to it.
 - *Built* (2026-12-01): `browse/HistoryView.jsx`, `browse/historyModel.js`,
   `browse/History.scss`, at `/media?view=history` (a Home-area view, so Back
@@ -2082,32 +2082,67 @@ contexts plays come from are the things the start page offers to start.
   (technical doc §2.4): two weeks of plays, grouped into sittings and named
   on the server (`sittingLabel` in `server/domain/playReading.mjs`).
   - One vertical list under the title "History", grouped by the household
-    date a sitting started on (its `localTime`): "Today", "Yesterday", then
-    dates ("Mon, Nov 30"). Days and clock times are the household's (the
+    date a sitting started on (its `localTime`): "Today" and "Yesterday", each
+    followed by the date it stands for ("Friday, December 25"), then dates
+    ("Mon, Nov 30"). Days and clock times are the household's (the
     response's `tz`), whatever zone the browser is in.
-  - One row per sitting, newest first: up to three small pictures from its
-    first items, overlapping (an icon for its kind when none has a picture:
-    a car, a note, a piano, a barbell, a school, a calendar, a list, a film);
-    its name; then "<screen> · 8:28 to 9:08 AM · 7 songs". The second time is
-    when the sitting's last play started (the ledger records starts only),
-    not when it ended. A sitting of one
-    item reads "<screen> · 7:05 PM", with the item's title after it when the
-    name is not already that title. Counts use the item kind (songs,
-    episodes, films, videos), "things" when the kinds are mixed or unknown.
+  - One row per sitting. A day reads down the clock: its sittings are in the
+    order they started, newest first (the server sends them by their last
+    play, which put a long sitting above a later short one). A row has, in
+    this order on a wide screen:
+    - when it started ("6:36 PM"), and under it "to 6:42" for a sitting of
+      more than one play: when its last play started (the ledger records
+      starts only), not when it ended, with its half of the day only when
+      that differs from the start's ("11:58 AM", "to 1:50 PM");
+    - one picture, its first item's that has one, else an icon for its kind
+      (a car, a note, a piano, a barbell, a school, a calendar, a list, a
+      film); a picture that fails to load gives way to the icon. Music rows
+      have a smaller picture and a lighter name than a film, a show, a list
+      or an app's sitting, so an evening's film stands out from the songs
+      around it;
+    - its name, then "<screen> · 7 songs". A sitting of one item reads
+      "<screen> · <its title>", or, when the name is already that title,
+      who or what it is from ("<screen> · <artist or show>"). A browser
+      nobody named is left out of the line. Counts use the item kind (songs,
+      episodes, films, videos); an item with no kind takes the kind its file
+      name shows, and does not hide what the rest are; "plays" when the
+      kinds are mixed or unknown.
+    On a phone (480px and under) the row is picture, text, then the start
+    time at the end of the name's line; the support line has the full width
+    under the name and names are never cut. When the sitting's last play
+    started is then in the opened sitting, where each item has its time.
   - Names: an occasion by its list ("Family Home Evening"), a routine by its
     name, an app by its activity ("Piano lesson", "Workout", "School"),
-    ambient listening as "In the car" (the car) or "Music", a media sitting by
-    its first item's series or title. Playback-hub speakers are recorded like
+    listening in the car as "In the car", a media sitting by
+    its first item's series or title. Where the server's name is the same
+    for every row of a kind, the page says more (`sittingTitle` in
+    `browse/historyModel.js`): background music ("Music") is named by its
+    first song, with "+4" after it for the rest, and a list the server could
+    not name ("A household list") by the words of its own key
+    ("query:christmas-lookback-long" reads "Christmas lookback long") until
+    the server sends the list's title. Playback-hub speakers are recorded like
     screens (the backend reads the hub's status, since a speaker sends no
     progress of its own), so songs on a bulb are background music: a
-    playlist sent there reads "Music" under the speaker's name, with its
+    playlist sent there reads as its first song under the speaker's name, with its
     count of songs, and a cast someone sent shows who sent it. When the plays recorded who was there,
     their names follow ("Piano lesson · <name>") and their photos
     (`/static/img/users/<id>`, the generic user photo if one is missing) sit
-    at the row's end. Only members of this household are named: an id whose
+    after the name. Only members of this household are named: an id whose
     profile is missing or belongs to another household is left out of the
     name and asks for no photo.
-  - Media, occasion and ambient rows carry ▶, and it replays what the sitting
+  - An item known only by its file name reads as words (`itemTitle`):
+    "2022-12-24 Christmas Message.mp4" is "Christmas Message", and a
+    recording named for its timestamp alone ("2020-12-18 15.57.16.mp4",
+    "20261222") is that date ("Dec 18, 2020, 3:57 PM").
+  - A press on a row opens the sitting (one open at a time). From 1100px
+    wide it opens beside the list, in a pane that stays in view while the
+    list scrolls: a large picture, the name, "<screen> · Today, 4:48 to 5:31
+    PM · 2 episodes" and who was there. The pane is never empty: the newest
+    sitting is shown until one is chosen, and a second press leaves it open.
+    Below that width it opens in place under its row, and a second press
+    closes it.
+  - An opened media, occasion or ambient sitting has one main button, Play
+    again (there is no ▶ on every row), and it replays what the sitting
     played, nothing else (`sittingPlayTarget` in `browse/historyModel.js`):
     - a show or a season (a media sitting whose items are all episodes of
       one series) carries on from its newest episode, through the usual play
@@ -2123,12 +2158,13 @@ contexts plays come from are the things the start page offers to start.
       queue and refuses it in plain words.
     - A list, album or playlist id is never played: what a list holds today is
       not what was played that evening.
-    App and routine rows have no ▶: that app or routine decides what plays
-    next.
-  - A press on the row opens it in place (one open at a time) to its items,
-    each with picture, title and the time it started, a press to open it,
-    and the full ⋯ verbs (`useItemVerbs`); a play from there records the
-    entry point `{ point: 'history', position }`.
+    App and routine sittings have no Play again: that app or routine decides
+    what plays next.
+  - Under Play again are the sitting's items, each with picture, title, what
+    it is from and the time it started, a press to open it, and the full ⋯
+    verbs (`useItemVerbs`); a play from there records the entry point
+    `{ point: 'history', position }`. A sitting of one item has no list
+    repeating its row: Details (open it) and its ⋯ sit beside Play again.
   - A read the server marks `degraded` (catalog lookups ran out of time, so
     some pictures are missing) is read once more ten seconds later, like the
     start page's (`household/useRetryDegradedResource.js`).
@@ -2137,7 +2173,7 @@ contexts plays come from are the things the start page offers to start.
     played on any screen will show up here."
   - Rows from before play contexts (2026-12-01) have many null kinds and
     some missing titles. They still read as words: "Something played", "2
-    things", "Untitled"; no id or "undefined" reaches the page.
+    plays", "Untitled"; no id or "undefined" reaches the page.
   - Logged: `history.shown {sittings, days, kinds, degraded, tz}` and
     `history.sitting-opened {kind, surface, count, position}` (info).
 

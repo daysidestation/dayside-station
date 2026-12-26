@@ -12,7 +12,7 @@ import { PlayLedgerRecorder } from '../application/PlayLedgerRecorder.mjs';
 import { LoadOriginHints } from '../application/LoadOriginHints.mjs';
 import { RoutineLoadRecorder } from '../application/RoutineLoadRecorder.mjs';
 import { groupSittings, sittingLabel, kindOfPlay } from '../domain/playReading.mjs';
-import { sittingTimeLine } from '../../browser/browse/historyModel.js';
+import { sittingWhereLine } from '../../browser/browse/historyModel.js';
 
 const T0 = 1_789_577_175_000;
 
@@ -251,7 +251,7 @@ describe('a speaker on the History page', () => {
     expect(sittings[0]).toMatchObject({ deviceId: 'fleet:speaker-grey', kind: 'ambient', count: 20 });
     expect(sittingLabel(sittings[0])).toBe('Music');
     const names = { 'fleet:speaker-grey': 'Bedroom Speaker' };
-    const line = sittingTimeLine({ ...sittings[0], items: sittings[0].items.map((i) => ({ ...i, type: 'track' })) }, (id) => names[id], 'UTC');
+    const line = sittingWhereLine({ ...sittings[0], items: sittings[0].items.map((i) => ({ ...i, type: 'track' })) }, (id) => names[id]);
     expect(line.startsWith('Bedroom Speaker · ')).toBe(true);
     expect(line.endsWith('20 songs')).toBe(true);
   });
