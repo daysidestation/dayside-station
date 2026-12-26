@@ -12,6 +12,8 @@ import { chapterTarget } from '../../../../../__capabilities/playback/browser/ch
 // Every command is issued through the selected session controller. The
 // optional command adapter lets Peek retain its pending-state policy without
 // creating a second surface.
+import { adjustableNonMusic } from '../../../../../__capabilities/playback/browser/contracts.mjs';
+import { supportsPlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
 import { useSessionTimeline } from '../controller/useSessionTimeline.js';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ActionIcon, Menu, Tooltip } from '@mantine/core';
@@ -369,6 +371,8 @@ export function TransportBar({
   // or an unmet change says why here, naming the screen; the chips show the
   // asked track meanwhile (TrackButtons).
   const trackWords = useTrackIntent(target).words;
+  const showSpeed = adjustableNonMusic(snapshot);
+  const showSettings = showSpeed || (settingsItems && session.controller?.quality?.setOverrides && supportsPlaybackQuality(currentItem));
   const speedCapability = capabilities?.speed;
   const canSetRate = typeof config.setPlaybackRate === 'function'
     && speedCapability?.available !== false;
@@ -501,7 +505,7 @@ export function TransportBar({
 
         <div className="np-bar-end">
           {/* Speed is rare: it lives in the ⚙ menu; the bar shows it only when it is not 1×. */}
-          {rate !== 1 && <span className="np-rate-chip" data-testid="np-rate-chip" data-intent={rateIntentAttr}>{playbackRateLabel(rate)}</span>}
+          {showSpeed && rate !== 1 && <span className="np-rate-chip" data-testid="np-rate-chip" data-intent={rateIntentAttr}>{playbackRateLabel(rate)}</span>}
           <div className="np-volume-hold" data-testid="np-volume-hold" style={{ display: 'contents' }} {...soundHold}>
           {hardwareVolume ? (
             <VolumeControl
@@ -538,7 +542,7 @@ export function TransportBar({
           )}
           </div>
           <TrackButtons target={target} snapshot={snapshotOverride} />
-          <ActionMenu
+          {showSettings && <ActionMenu
             position="top-end"
             withinPortal={false}
             shadow="md"
@@ -558,7 +562,7 @@ export function TransportBar({
               </ActionIcon>
             }
           >
-            <Menu.Item
+            {showSpeed && <Menu.Item
               data-testid="np-rate"
               className="np-more-explained"
               aria-label={`Playback speed: ${playbackRateLabel(rate)}`}
@@ -572,9 +576,9 @@ export function TransportBar({
               {controlsAvailable && !canSetRate && (
                 <span id={speedReasonId} className="np-more-explain np-control-unavailable">{speedUnavailableReason}</span>
               )}
-            </Menu.Item>
+            </Menu.Item>}
             {settingsItems}
-          </ActionMenu>
+          </ActionMenu>}
           {playOn}
           <ActionMenu
             position="top-end"
@@ -645,10 +649,10 @@ export function TransportBar({
       {/* A screen's speed gap: the pending cue is announced (the label already
           shows the asked rate); the words after a gap closes unmet show, unless
           a command failure already says why. */}
-      {rateCue && (
+      {showSpeed && rateCue && (
         <span className="media-sr-only" role="status" data-testid="np-rate-cue">{rateCue}</span>
       )}
-      {!commandFeedback && rateWords && (
+      {showSpeed && !commandFeedback && rateWords && (
         <div className="np-command-feedback" data-testid="np-rate-words" role="status">{rateWords}</div>
       )}
       {!commandFeedback && trackWords && (

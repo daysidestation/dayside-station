@@ -1,0 +1,6 @@
+# Watches the link to a television that shows this screen, and repairs it: the
+# port, then the output, then the television's power. Then it tells somebody.
+uses: [display]
+packages: [curl, jq]
+units: [dayside-tv-link.service, dayside-tv-link.timer]
+needs: [device.env, tv-link.env, home-assistant.key]

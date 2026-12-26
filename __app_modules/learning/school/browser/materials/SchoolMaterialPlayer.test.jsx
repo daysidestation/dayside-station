@@ -1,3 +1,4 @@
+import { clip, requirements } from '../../../../../tests/_lib/playback-ux/contract.mjs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import SchoolMaterialPlayer from "./SchoolMaterialPlayer.jsx";
@@ -314,4 +315,23 @@ it('discards a quiz-bank response after leaving the unit', async () => {
   await findPlayer(); fireEvent.click(screen.getByText('simulate-end')); view.unmount();
   await act(async () => { finishBank({ ok: false, status: 503, data: null }); });
   expect(onExit).not.toHaveBeenCalled();
+});
+
+it.each(['audio', 'video'])('keeps %s chapter navigation subject to the next unit lock', async medium => {
+  const required = requirements('school.' + medium, 'local', clip());
+  expect(required.seek.via).toBe('chapterTransport');
+  const onNavigate = vi.fn();
+  materialUnitsMock.mockResolvedValue({ ok: true, data: { units: [
+    { id: 'prior' }, unit, { id: 'later', locked: true },
+  ] } });
+  render(<SchoolMaterialPlayer material={{ ...material, medium }} unit={unit} userId="kid1"
+    onExit={() => {}} onNavigate={onNavigate} />);
+  await findPlayer();
+  await waitFor(() => expect(screen.getByLabelText('Restart, or previous chapter')).toBeEnabled());
+  const next = screen.getByLabelText('Next chapter');
+  expect(next).toBeDisabled();
+  fireEvent.click(next);
+  expect(onNavigate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Forward 15 seconds' }));
+  expect(fakeMedia.currentTime).toBe(15);
 });

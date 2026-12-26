@@ -90,9 +90,10 @@ const areasText = areas => (!areas ? null : areas.length ? areas.map(area => `${
 const COLUMNS = {
   person: [
     { key: 'place', label: INDEX.column.place, pane: true, text: facts => (facts.place ? PLACE[facts.place] ?? facts.place : null), order: facts => (PLACES.indexOf(facts.place) + 1) || 9 },
+    // What everybody has stands first; what only some have ends the row, so a row without it has no hole in the middle.
+    { key: 'signIn', label: INDEX.column.signIn, text: facts => (facts.signIn ? INDEX.canSignIn : INDEX.noAccount), order: facts => (facts.signIn ? 0 : 1), needs: facts => !facts.signIn },
     { key: 'roles', label: INDEX.column.roles, wide: true, text: facts => (facts.roleNames?.length && !(facts.roleCount > facts.roleNames.length) ? facts.roleNames.join(', ') : facts.roleCount ? INDEX.roles(facts.roleCount) : null), order: facts => -(facts.roleCount ?? 0) },
     { key: 'personal', label: INDEX.column.personal, wide: true, number: true, part: PART.getsAccess, text: facts => (facts.personal ? String(facts.personal) : null), order: facts => -(facts.personal ?? 0), needs: facts => facts.personal > 0 },
-    { key: 'signIn', label: INDEX.column.signIn, text: facts => (facts.signIn ? INDEX.canSignIn : INDEX.noAccount), order: facts => (facts.signIn ? 0 : 1), needs: facts => !facts.signIn },
   ],
   screen: [
     { key: 'pairing', label: INDEX.column.pairing, pane: true, text: facts => (facts.paired ? INDEX.paired : INDEX.notPaired), order: facts => (facts.paired ? 0 : 1), needs: facts => !facts.paired },

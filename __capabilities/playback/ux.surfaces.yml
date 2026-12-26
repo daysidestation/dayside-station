@@ -69,46 +69,57 @@ feed.remote:
   targets: [screen]
   source: __app_modules/media/media/browser/EmbeddedPlaybackStatus.jsx
 school.audio:
+  policy: schoolMaterial
   profile: standard
   targets: [local]
   source: __app_modules/learning/school/browser/materials/SchoolPlayerChrome.jsx
 school.video:
+  policy: schoolMaterial
   profile: standard
   targets: [local]
   source: __app_modules/learning/school/browser/materials/SchoolPlayerChrome.jsx
 school.lesson:
+  policy: checkpointLesson
   profile: specialized
   targets: [local]
   source: __app_modules/learning/school/browser/lesson/MediaLessonScreen.jsx
 school.reading:
+  policy: reading
   profile: specialized
   targets: [local]
   source: __app_modules/learning/school/browser/reading/ReadingSessionScreen.jsx
 piano.music:
+  policy: album
   profile: full
   targets: [local]
   source: __app_modules/learning/piano/browser/PianoKiosk/modes/Music/MusicPlayer.jsx
 piano.video:
+  policy: pianoLesson
   profile: full
   targets: [local]
   source: __app_modules/learning/piano/browser/PianoKiosk/modes/Videos/PianoVideoPlayer.jsx
 piano.fullscreen:
+  policy: pianoLesson
   profile: standard
   targets: [local]
   source: __app_modules/learning/piano/browser/PianoKiosk/modes/Videos/FullscreenTransportOverlay.jsx
 piano.singalong:
+  policy: singalong
   profile: specialized
   targets: [local]
   source: __app_modules/learning/piano/browser/PianoKiosk/modes/Singalong/SingalongPlayer.jsx
 fitness.workout:
+  policy: workout
   profile: specialized
   targets: [local]
-  source: __app_modules/wellness/fitness/browser/player/footer/FitnessPlayerFooterControls.jsx
+  source: __app_modules/wellness/fitness/browser/player/footer/FitnessPlayerFooterView.jsx
 fitness.music:
+  policy: workoutMusic
   profile: specialized
   targets: [local]
   source: __app_modules/wellness/fitness/browser/player/panels/FitnessMusicPlayer.jsx
 fitness.dance:
+  policy: dance
   profile: specialized
   targets: [local]
   source: __app_modules/wellness/fitness/browser/widgets/DancePartyWidget/DanceNowPlayingBar.jsx

@@ -850,6 +850,15 @@ export const REFUSAL = {
     service: { job: 'What this service asked for that worked, and that Enforce would refuse.', what: 'this service asked for' },
     operation: { job: 'Who asked for this, got it, and would be refused by Enforce.', what: 'asked of this' },
     permission: { job: 'Requests that need this permission, worked, and would be refused by Enforce; and for whom.', what: 'that needs this permission' },
+    role: { what: 'people with this role asked for', from: 'from people with this role',
+      // A paired screen can be given a role too: said only when one asked.
+      withScreens: { what: 'people and screens with this role asked for', from: 'from people and screens with this role' },
+      note: 'They have the role now. It is not necessarily the cause.',
+      missing: 'The server does not know this role yet, so it cannot say what the people who have it asked for.',
+      // What the log says of itself is the household's, so it is worded as that and never as the role's.
+      unchecked: period => `Nothing was checked in the household in ${period}, so this says nothing about the people with this role.`,
+      lowRows: 'The household’s warning log could not be read whole, so some of these may be missing.',
+      listFull: 'The household’s list of warnings filled up in this period, so some of these may be missing.' },
   },
   published: (revision, at) => `Revision ${revision} was published at ${at}. Warnings logged before then stay listed until they leave the period. One that has stopped keeps a last seen time before then. This list is read again twice in the next 70 seconds.`,
   noWarnings: period => `No warnings in ${period}.`,

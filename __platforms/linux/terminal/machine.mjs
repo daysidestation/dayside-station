@@ -18,9 +18,11 @@ export function unitHealth(text) {
   })
 }
 
-/** What other programs here found, each in its own file: `{ checked_at, health: { id, state, detail } }`. */
-export function findings(files, now = Date.now()) {
-  return files.map(file => {
+/** What the package's other parts found, each in its own file: `{ checked_at, health: { id, state, detail } }`. */
+export function findings(folder, now = Date.now()) {
+  const files = (attempt(() => readdirSync(folder)) ?? []).filter(name => name.endsWith('.json')).sort()
+  return files.map(name => {
+    const file = join(folder, name)
     const id = basename(file, '.json')
     const found = attempt(() => JSON.parse(readFileSync(file, 'utf8')))
     if (!found?.health) return { id, state: 'warn', detail: 'no answer from its check' }
@@ -37,7 +39,7 @@ function temperature(root = '/sys/class/hwmon') {
 }
 
 /** This computer and the package it runs, as the device account sees them. `release` is the installed package's folder. */
-export function machine({ release, healthFiles = [], run }) {
+export function machine({ release, health: found = '/run/dayside-health', run }) {
   run ??= (command, args, options = {}) => new Promise((done, fail) =>
     execFile(command, args, { timeout: 15_000, maxBuffer: 8e6, ...options }, (error, stdout) => error ? fail(error) : done(stdout)))
   // Read once: the link moves when a newer package is installed, and this program is still the older one.
@@ -58,7 +60,7 @@ export function machine({ release, healthFiles = [], run }) {
     async health() {
       const parts = await Promise.all([show([], units), show(['--user'], userUnits)])
         .catch(() => [[{ id: 'services', state: 'warn', detail: 'could not be read' }]])
-      return [...parts.flat(), ...findings(healthFiles)]
+      return [...parts.flat(), ...findings(found)]
     },
     /** By exact names: a pattern makes journalctl read the whole journal first. */
     logs: async lines => (await run('journalctl', [...units.flatMap(name => ['-u', name]), ...userUnits.flatMap(name => ['--user-unit', name]), '-n', String(lines), '--no-pager', '-o', 'short-iso'])).trimEnd().split('\n'),

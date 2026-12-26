@@ -41,9 +41,9 @@ const olderIndex = { people: fixtureModel.index.people.map(({ id, signIn }) => (
 it('tells the rows of a list apart by the facts the summary carries, in columns, with the id muted beside the name', () => {
   vi.useFakeTimers({ now: FIXTURE_NOW, toFake: ['Date'] });
   open('/admin/access/people');
-  expect(heads()).toEqual(['Person', 'Place', 'Roles', 'Personal settings', 'Sign-in']);
-  expect(cells('adult-three')).toEqual(['adult-three', 'Member', 'Helper', '1', 'can sign in', 'Edit']);
-  expect(cells('adult-one')).toEqual(['adult-one', 'Owner', '', '', 'can sign in', 'Edit']);
+  expect(heads()).toEqual(['Person', 'Place', 'Sign-in', 'Roles', 'Personal settings']);
+  expect(cells('adult-three')).toEqual(['adult-three', 'Member', 'can sign in', 'Helper', '1', 'Edit']);
+  expect(cells('adult-one')).toEqual(['adult-one', 'Owner', 'can sign in', '', '', 'Edit']);
   // No box around a row. The name opens the person; a count of personal settings opens that part of the page.
   expect(table().querySelectorAll('tbody th a').length).toBe(fixtureModel.counts.people);
   expect(within(table()).getByRole('link', { name: 'adult-three' }).closest('tr').querySelector('td a').getAttribute('href')).toBe('/admin/access/person/adult-three#gets-access');
@@ -113,8 +113,8 @@ it('says beside the list what the kind comes to: what these are, how many in eac
 
 it('falls back to the saved policy for a server whose summary carries no facts, and leaves out what neither says', () => {
   open('/admin/access/people', model({ index: olderIndex }));
-  expect(heads()).toEqual(['Person', 'Place', 'Roles', 'Sign-in']);
-  expect(cells('adult-three')).toEqual(['adult-three', 'Member', 'Helper', 'can sign in', 'Edit']);
+  expect(heads()).toEqual(['Person', 'Place', 'Sign-in', 'Roles']);
+  expect(cells('adult-three')).toEqual(['adult-three', 'Member', 'can sign in', 'Helper', 'Edit']);
   cleanup();
   open('/admin/access/screens', model({ index: olderIndex }));
   expect(heads()).toEqual(['Screen', 'Pairing']);
@@ -192,7 +192,7 @@ it('shows the server’s count of roles when it names none of them, and never ca
     people: fixtureModel.index.people.map(row => (row.id === 'adult-one' ? { ...row, roleCount: 2 } : row)),
     roles: fixtureModel.index.roles.map(row => (row.id === 'tutor' ? { ...row, peopleCount: 0, screenCount: 1 } : row.id === 'coach' ? { ...row, peopleCount: null } : row.id === 'tag-keeper' ? { ...row, screenCount: null } : row)) };
   open('/admin/access/people', model({ index }));
-  expect(cells('adult-one')[2]).toBe('2 roles');
+  expect(cells('adult-one')[3]).toBe('2 roles');
   cleanup();
   open('/admin/access/roles', model({ index }));
   const marked = [...table().querySelectorAll('td.access-index__needs')].map(cell => cell.closest('tr').querySelector('a').textContent);

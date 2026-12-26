@@ -111,6 +111,8 @@
   // Figures line up at the right of their column, under a heading that does the same.
   .access-index__number { text-align: right; width: 1%; white-space: nowrap; padding-right: 44px; }
 }
+// In the list of people the last facts are ones only some have: their columns stay close, so Edit is near what is there.
+.access-index--person .access-index__number { padding-right: 20px; }
 .access-index__sort {
   display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit;
   &:hover { color: var(--ds-text-high); }
@@ -133,11 +135,11 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 }
 .access-about__means { color: var(--ds-text-mid); max-width: 44ch; }
 .access-about__states {
-  margin-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0;
+  margin-top: 16px; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0;
   div { display: contents; }
   dt, dd { padding: 5px 0; border-top: 1px solid color-mix(in srgb, var(--ds-border) 55%, transparent); }
   dt { color: var(--ds-text-mid); }
-  dd { color: var(--ds-text-high); font-variant-numeric: tabular-nums; text-align: right; }
+  dd { color: var(--ds-text-high); font-variant-numeric: tabular-nums; padding-left: 24px; }
 }
 .access-about__needs {
   li { padding: 4px 0; }
@@ -184,10 +186,12 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-pane__new { margin-left: auto; font-weight: 600; text-decoration: none; }
 .access-pane__filter { margin-bottom: 8px; }
 .access-pane__rows {
-  list-style: none; margin: 0; padding: 0;
+  // Two columns: the names, and the one fact of each right after the longest of them.
+  list-style: none; margin: 0 -8px; padding: 0; display: grid; grid-template-columns: fit-content(65%) minmax(0, 1fr);
+  li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
   a {
-    display: flex; align-items: baseline; gap: 10px;
-    padding: 5px 8px; margin: 0 -8px; border-radius: 4px;
+    display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; column-gap: 16px;
+    padding: 5px 8px; border-radius: 4px;
     color: var(--ds-text-mid); text-decoration: none;
     &:hover { color: var(--ds-text-high); }
     &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
@@ -195,7 +199,7 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
   a[aria-current='page'] { color: var(--ds-text-high); background: var(--ds-surface-alt); .access-pane__name { font-weight: 600; } }
 }
 .access-pane__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.access-pane__fact { margin-left: auto; flex: none; color: var(--ds-text-low); font-size: 0.8125rem; }
+.access-pane__fact { min-width: 0; color: var(--ds-text-low); font-size: 0.8125rem; }
 
 // ---- System and test: what runs without a person, read-only ------------------
 .access.access--system { max-width: 1240px; }
@@ -220,18 +224,22 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
   font-size: 0.875rem; line-height: 1.3;
   .access-pane__type { margin-bottom: 8px; }
 }
-// Names and one count: no column heads, no rules between rows.
+// Names and one count: no column heads, no rules between rows. The count follows the name it counts, so the eye does
+// not cross the pane to pair them; the name's button still runs the whole row, under the count.
 .access-tree.access-tree--pane {
-  --tree-columns: minmax(0, 1fr) auto; --tree-indent: 14px;
+  --tree-columns: auto minmax(0, max-content) auto minmax(0, 1fr); --tree-indent: 14px;
   font-size: 0.8125rem;
   .access-tree__controls { margin-bottom: 4px; gap: 0 12px; flex-wrap: wrap; font-size: 0.75rem; }
   .access-tree__summary { flex: 1 0 100%; margin-bottom: 2px; }
   .access-tree__row { display: grid; grid-template-columns: var(--tree-columns); min-height: 0; padding: 3px 6px 3px 0; border-bottom: 0; border-radius: 4px; }
   .access-tree__row--group { padding-top: 7px; padding-bottom: 3px; }
   .access-tree__row--current { background: var(--ds-surface-alt); .access-tree__name, .access-tree__leaf-name { color: var(--ds-text-high); font-weight: 600; } }
+  .access-tree__row { column-gap: 0; }
+  .access-tree__name { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; grid-row: 1; column-gap: 0; margin-left: 0; }
+  .access-tree__chevron { margin-right: 6px; }
   .access-tree__names { display: none; }
-  .access-tree__figure { padding-left: 10px; color: var(--ds-text-low); font-weight: 400; &::after { content: none; } }
-  .access-tree__leaf-name { grid-column: 1 / -1; overflow-wrap: anywhere; white-space: normal; }
+  .access-tree__figure { grid-column: 3; grid-row: 1; pointer-events: none; padding-left: 10px; color: var(--ds-text-low); font-weight: 400; &::after { content: none; } }
+  .access-tree__leaf-name { grid-column: 1 / -1; margin-left: 20px; overflow-wrap: anywhere; white-space: normal; }
   .access-tree__part { white-space: normal; }
   .access-tree__inside { border-bottom: 0; }
 }
@@ -370,8 +378,9 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-index--service td { white-space: normal; vertical-align: top; }
 // On a phone the tree is the page: a closed group says under its name what it holds, so ten rows are not ten bare words.
 .access-pane.access-pane--page .access-tree--pane {
-  .access-tree__row--group .access-tree__name { flex-wrap: wrap; row-gap: 0; }
-  .access-tree__names { display: block; flex: 1 0 100%; margin-left: 20px; font-size: 0.75rem; }
+  .access-tree__row { align-content: center; }
+  .access-tree__row--group .access-tree__name { grid-row: 1 / span 2; grid-template-rows: subgrid; }
+  .access-tree__names { display: block; grid-column: 2 / -1; grid-row: 2; font-size: 0.75rem; }
 }
 // Words that want somebody's eye. The yellow that reads on the dark theme is 1.3:1 on white, so the light theme darkens it.
 // It is set where the theme sets its own text colour: mixed at the root it would take the root's (dark) text colour and read 2:1.
@@ -401,16 +410,22 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-system__names { color: var(--ds-text-low); }
 
 // On a phone the facts of a list stand in columns, as they do with room. Laid out a row at a time, the same fact
-// stood at a different place in every row.
+// stood at a different place in every row. Each column is as wide as what is in it and they share what is left, so
+// the facts stand near the name and not at the far edge.
 @container (max-width: 560px) {
-  .access-index.access-index--person, .access-index.access-index--role, .access-index.access-index--screen {
+  // Other tables of parts keep a row a line: a short name leaves the same start for what follows it.
+  .access-index.access-branch__table:not(.access-branch__table--whole) tbody th { flex: 0 1 auto; min-width: 38%; }
+  .access-index.access-shown td:last-child { width: auto; }
+  .access-index.access-shown tbody th { white-space: normal; overflow-wrap: anywhere; }
+  .access-index:is(.access-index--person, .access-index--role, .access-index--screen, .access-branch__table--whole, .access-index__areas *) {
     display: table;
     tbody { display: table-row-group; }
     tbody tr { display: table-row; }
-    tbody th { display: table-cell; width: 100%; max-width: 0; padding: 10px 12px 10px 0; }
+    tbody th { display: table-cell; max-width: 48cqw; padding: 10px 12px 10px 0; }
     td { display: table-cell; padding: 10px 0 10px 12px; white-space: nowrap; }
     td.access-index__blank { display: table-cell; }
     td.access-index__wide { display: none; }
     td.access-index__edit { padding-left: 12px; }
+    &.access-branch__table--whole tbody th[scope=row] { padding-left: calc(var(--depth, 0) * 16px); white-space: normal; overflow-wrap: anywhere; }
   }
 }

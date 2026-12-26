@@ -1,6 +1,6 @@
 import { useContext, useRef } from 'react';
 import { useFeedPlayer } from './FeedPlayerContext.jsx';
-import { LocalSessionContext, SoloRepeat, EmbeddedPlaybackStatus, PlayOnButton, usePlayerHost } from '../../../media/browser/embedded.mjs';
+import { LocalSessionContext, EmbeddedQueue, EmbeddedPlaybackStatus, PlayOnButton, usePlayerHost } from '../../../media/browser/embedded.mjs';
 
 export function FeedVideo({ active, priority = 2 }) {
   const ref = useRef(null);
@@ -22,7 +22,7 @@ export function FeedPlaybackStatus() {
   return <EmbeddedPlaybackStatus target={target} setTarget={setTarget} />;
 }
 
-export function FeedRepeat() {
+export function FeedQueue() {
   const local = useContext(LocalSessionContext);
-  return local?.controller ? <SoloRepeat target="local" /> : null;
+  return local?.controller ? <EmbeddedQueue target="local" /> : null;
 }

@@ -1,0 +1,4 @@
+schema: 1
+id: tv-link
+module: tv-link
+depends: [capability/screen-host/display-sway]

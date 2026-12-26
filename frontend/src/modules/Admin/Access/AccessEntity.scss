@@ -25,6 +25,7 @@
   > h2 { font-size: 1.0625rem; font-weight: 600; color: var(--ds-text-high); }
 }
 .access__section-link { font-size: 0.875rem; }
+.access__section-tail { font-weight: 400; color: var(--ds-text-mid); }
 // The heading's rule is the list's top rule: a list straight under it draws none of its own.
 .access__section-head + .access__rows, .access__section-head + .access__paged > .access__rows:first-child { border-top: 0; }
 .access__named { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
@@ -41,6 +42,8 @@
 }
 .access-through__label { font-size: 0.875rem; color: var(--ds-text-low); }
 .access-through__value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; color: var(--ds-text-high); overflow-wrap: anywhere; }
+// With nothing said of how it stands, the value has that room too, and a long one does not push the others' apart.
+.access-through:not(.access-through--holds) .access-through__value:last-child { grid-column: 2 / -1; }
 .access-through__name { font-weight: 600; }
 .access-through__state { font-size: 0.875rem; color: var(--ds-text-mid); }
 .access-through__edit, .access-through__control { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; font-size: 0.875rem; }
@@ -67,6 +70,11 @@
 .access-tree--given { --tree-columns: minmax(0, 1.1fr) 200px minmax(0, 1fr); margin-top: 8px; }
 .access-tree--pick { --tree-columns: 26px minmax(0, 1.1fr) 200px minmax(0, 1fr); }
 .access-tree--given .access-tree__effect, .access-tree--pick .access-tree__effect { white-space: normal; }
+// The count and the effects start where the names end, not at the far side of their column. Figures still line up at the right.
+@container (min-width: 761px) {
+  .access-tree--given .access-tree__effect { text-align: left; }
+  .access-tree--given .access-tree__figure { justify-self: start; min-width: 38px; }
+}
 .access-tree--given .access-tree__rows:first-of-type { border-top: 1px solid var(--ds-border); }
 .access-tree--given .access-tree__rows .access-tree__rows { border-top: 0; }
 .access-tree__through { padding-left: 18px; min-width: 0; font-size: 0.8125rem; color: var(--ds-text-mid); overflow-wrap: anywhere; }

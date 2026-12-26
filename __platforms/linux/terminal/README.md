@@ -31,7 +31,6 @@ In `/etc/dayside/kiosk.env`:
 | `KIOSK_SCALE` | Page scale, `1.4` for 140%. Usually set by the build file | `1`, or the desktop's own on Wayland |
 | `KIOSK_READY` | CSS selector that is on the page once it works. Set one: an empty page passes the default | anything on the page |
 | `KIOSK_TIMEOUT` | Milliseconds without that selector before starting again | `30000` |
-| `KIOSK_HEALTH_FILES` | Files, separated by spaces, in which other checks on this computer say what they found. Each holds `{"checked_at": time, "health": {"id", "state": "ok", "warn" or "failed", "detail"}}` and joins the report | none |
 
 Quote a selector: `KIOSK_READY='[data-fitness-ready="true"]'`.
 

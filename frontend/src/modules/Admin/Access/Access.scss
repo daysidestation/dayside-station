@@ -110,12 +110,15 @@
 .access__caption { margin: 2px 0 6px; max-width: 78ch; }
 
 // ---- Rows -------------------------------------------------------------------
+// The first column is as wide as its longest name and what is said of each starts right after it, in one line down
+// the list: a short name is never a page's width from its reason.
 .access__rows {
+  display: grid; grid-template-columns: fit-content(56%) minmax(0, 1fr); column-gap: 24px;
   border-top: 1px solid var(--ds-border);
   > li {
-    display: grid;
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-    gap: 4px 24px;
+    display: grid; grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    row-gap: 4px;
     align-items: baseline;
     padding: 7px 0;
     border-bottom: 1px solid var(--ds-border);
@@ -124,24 +127,10 @@
 .access__rows--problems { margin-top: 12px; }
 // A list of ids alone: one to a line, nothing beside it to line up with.
 .access__rows--ids > li { grid-template-columns: minmax(0, 1fr); }
-// A long run of bare ids is an index: read down each column, no rule between lines.
-.access__rows.access__rows--index {
-  columns: 260px 3; column-gap: 40px; padding: 6px 0;
-  border-top: 1px solid var(--ds-border); border-bottom: 1px solid var(--ds-border);
-  > li { display: block; padding: 3px 0; border: 0; break-inside: avoid; }
-}
-@container (max-width: 760px) { .access__rows.access__rows--index { columns: 2; column-gap: 16px; > li { padding: 8px 0; } } }
-// Short rows (a name and a word about it) run in columns across a wide part.
-.access__rows--cols {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); column-gap: 40px;
-  > li { grid-template-columns: minmax(0, 1fr) fit-content(55%); column-gap: 12px; }
-  .access__row-why { font-size: 0.875rem; color: var(--ds-text-low); text-align: right; }
-}
-// A name and how many: the count sits close, in a column of its own.
+// A name and how many, or which way: the word stands right after the longest name.
 .access__rows--tally {
-  max-width: 640px;
-  > li { grid-template-columns: minmax(0, 1fr) auto; }
-  .access__row-why { font-size: 0.875rem; text-align: right; }
+  max-width: 640px; grid-template-columns: fit-content(75%) minmax(0, 1fr);
+  .access__row-why { font-size: 0.875rem; }
 }
 .access__row-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
 .access__row-note { font-size: 0.8125rem; color: var(--ds-text-low); }
@@ -162,7 +151,7 @@
 // ---- Three kinds of caller, side by side only when there is room ---------------
 .access__callers {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 4px 40px; align-items: start;
-  .access__rows > li { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); column-gap: 12px; }
+  .access__rows { grid-template-columns: fit-content(45%) minmax(0, 1fr); column-gap: 16px; }
   .access__row-why { font-size: 0.875rem; }
 }
 .access__callers-group > h3 { margin-top: 12px; margin-bottom: 6px; }
@@ -225,7 +214,10 @@
 .access-over__kinds {
   h2 { margin: 0 0 6px; font-size: 0.8125rem; font-weight: 600; color: var(--ds-text-mid); }
   ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ds-border); }
-  a { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--ds-border);
+  // The figures stand in one line right after the longest name.
+  ul { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
+  li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+  a { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; column-gap: 24px; padding: 7px 0; border-bottom: 1px solid var(--ds-border);
     color: var(--ds-text-high); text-decoration: none; &:hover { text-decoration: none; color: var(--ds-accent); } }
   b { font-weight: 600; font-variant-numeric: tabular-nums; }
 }
@@ -252,9 +244,7 @@
 .access-over__last { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin: 0; max-width: 760px; }
 @container (max-width: 760px) {
   .access-mode__row { grid-template-columns: 72px minmax(0, 1fr); gap: 8px 16px; > .access-mode__means { grid-column: 1 / -1; } > .access-mode__enforce { grid-column: 2; } }
-  .access__rows > li { grid-template-columns: minmax(0, 1fr); }
-  .access__rows--cols > li { grid-template-columns: minmax(0, 1fr) fit-content(55%); }
-  .access__rows--tally > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .access__rows:not(.access__rows--tally) > li { grid-template-columns: minmax(0, 1fr); }
   .access__facts:not(.access__facts--figures) { grid-template-columns: minmax(0, 1fr); > div { display: block; } }
 }
 
@@ -387,6 +377,7 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 }
 .access__period { display: inline-flex; align-items: center; gap: 12px; }
 .access__refusals-total { margin: 4px 0 2px; max-width: 110ch; color: var(--ds-text-high); b { font-weight: 600; font-variant-numeric: tabular-nums; } }
+.access__refusals-note { color: var(--ds-text-mid); }
 .access__refusals-judged { margin-bottom: 6px; max-width: 110ch; color: var(--ds-text-low); }
 .access__refusals-route { .access__row-note { margin-left: 12px; } &--own-line { flex-basis: 100%; } }
 .access__refusals-who { color: var(--ds-text-high); }
@@ -400,7 +391,7 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 }
 .access__refusals h3 { margin-bottom: 6px; }
 .access__refusals .access__lock { margin-top: 4px; }
-.access__rows--refusals > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(176px, auto); }
+.access__rows--refusals > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(176px, auto); column-gap: 24px; }
 .access__seen {
   display: grid; justify-items: end; font-size: 0.8125rem; line-height: 1.45; color: var(--ds-text-low); font-variant-numeric: tabular-nums; white-space: nowrap;
   b { font-weight: 600; color: var(--ds-text-high); }

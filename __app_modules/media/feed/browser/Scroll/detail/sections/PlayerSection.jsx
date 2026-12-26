@@ -1,4 +1,4 @@
-import { FeedRepeat } from '../../../players/FeedPlayback.jsx';
+import { FeedQueue } from '../../../players/FeedPlayback.jsx';
 import getLogger from "../../../../../../../frontend/src/lib/logging/Logger.js";
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { formatFeedPlaybackTime } from '../../../players/formatTime.js';
@@ -67,7 +67,7 @@ export default function PlayerSection({ data, onPlay, activeMedia, item, playbac
           Stop
         </Button>
       </div>
-      <FeedRepeat />
+      <FeedQueue />
       <input
         className="feed-detail-player-seek"
         type="range"

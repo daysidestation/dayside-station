@@ -186,10 +186,11 @@ it.each(PAGES)('gives a %s the one skeleton: identity and state in the header, t
   const parts = [...container.querySelectorAll('.access__section-head > h2')].map(heading => heading.firstChild.textContent);
   expect(parts.every(part => HEADING_ORDER.includes(part))).toBe(true);
   expect(parts).toEqual([...parts].sort((a, b) => HEADING_ORDER.indexOf(a) - HEADING_ORDER.indexOf(b)));
-  // A part is there only where it can ever have something in it: the history records nothing by service,
-  // and warnings are counted by who asked, not by role.
-  expect(parts.slice(-2).filter(part => ['Warnings', 'Changes'].includes(part)))
-    .toEqual({ role: ['Changes'], service: ['Warnings'] }[kind] ?? ['Warnings', 'Changes']);
+  // The rule: every page ends in Warnings then Changes, except a service, which ends in Warnings. A service is set in
+  // code, so it has no edit history, and its page has no Changes part.
+  expect(parts.filter(part => ['Warnings', 'Changes'].includes(part))).toEqual(kind === 'service' ? ['Warnings'] : ['Warnings', 'Changes']);
+  expect(parts.at(-1)).toBe(kind === 'service' ? 'Warnings' : 'Changes');
+  if (kind === 'service') expect(slot.textContent).toBe('Set in code');
   expect(container.textContent).not.toMatch(/does not record|keeps no history|counted by who asked/);
   expect(new Set(parts).size).toBe(parts.length);
   // Nothing is set apart as a note, and nothing is a box of label and value pairs.

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import { clip, requirements } from '../../../../../tests/_lib/playback-ux/contract.mjs';
@@ -52,3 +52,35 @@ for (const id of ['feed.mini', 'feed.sheet', 'feed.detail']) {
     }
   });
 }
+
+it('restores the spoken speed after music and keeps the music queue editable', () => {
+  const controller = createLocalSessionController({ clientId: 'feed-rate' });
+  const start = kind => {
+    controller.queue.playNow({ contentId: 'audio:' + kind, format: 'audio', title: kind, terms: { kind } }, { clearRest: true });
+    controller.onPlayerStateChange('playing', 'audio:' + kind);
+  };
+  start('podcast');
+  render(<MantineProvider>
+    <LocalSessionContext.Provider value={{ controller }}>
+      <FeedPlayerProvider><Controls id="feed.mini" /></FeedPlayerProvider>
+    </LocalSessionContext.Provider>
+  </MantineProvider>);
+  fireEvent.click(screen.getByRole('button', { name: /Playback speed/ }));
+  const preferred = controller.getSnapshot().config.playbackRate;
+  expect(preferred).toBeGreaterThan(1);
+  act(() => start('music'));
+  expect(screen.queryByRole('button', { name: /Playback speed/ })).toBeNull();
+  expect(controller.getSnapshot().config.playbackRate).toBe(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Open player: music' }));
+  expect(screen.queryByRole('group', { name: 'Playback speed' })).toBeNull();
+  expect(screen.queryByText('Manage queue')).toBeNull();
+  act(() => controller.queue.add({ contentId: 'audio:next', title: 'Next song' }));
+  fireEvent.click(screen.getByText('Manage queue'));
+  fireEvent.click(screen.getByRole('button', { name: 'More for item 2, Next song' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: /Remove from queue/ }));
+  expect(controller.getSnapshot().queue.items).toHaveLength(1);
+  act(() => start('audiobook'));
+  expect(screen.getByRole('group', { name: 'Playback speed' })).toBeVisible();
+  expect(controller.getSnapshot().config.playbackRate).toBe(preferred);
+  fireEvent.click(screen.getByRole('button', { name: '1x' }));
+});

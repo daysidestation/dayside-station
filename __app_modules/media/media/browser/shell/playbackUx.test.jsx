@@ -2,7 +2,7 @@ import React from 'react';
 import { it, expect, vi } from 'vitest';
 import { render, fireEvent, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
-import { clip, requirements } from '../../../../../tests/_lib/playback-ux/contract.mjs';
+import { clip, playlist, requirements } from '../../../../../tests/_lib/playback-ux/contract.mjs';
 import { createMockController } from '../controller/mockController.js';
 import { LocalSessionContext } from '../session/LocalSessionContext.js';
 import { PeekContext } from '../peek/PeekContext.js';
@@ -43,6 +43,8 @@ function mount(view, target, snapshot) {
   const [active, other] = target === 'local' ? [local, remote] : [remote, local];
   for (const controller of [active, other]) {
     controller.lifecycle.adoptSnapshot({ ...controller.getSnapshot(), ...snapshot });
+    controller.config.setPlaybackRate = vi.fn();
+    for (const action of ['jump', 'remove', 'reorder', 'clear']) vi.spyOn(controller.queue, action);
     vi.spyOn(controller.config, 'setRepeat');
   }
   render(
@@ -100,3 +102,63 @@ for (const [id, target, view] of surfaces) {
     });
   }
 }
+
+for (const [id, target, view] of surfaces) {
+  function open(snapshot) {
+    const controllers = mount(view, target, snapshot);
+    if (id === 'media.mini') fireEvent.click(screen.getByRole('button', { name: /Open now playing, Garden/ }));
+    return controllers;
+  }
+
+  it.each([playlist(), playlist({ music: true }), playlist({ locked: ['rate'] })])(
+    id + ' limits speed to adjustable non-music playback %#', snapshot => {
+      const { active, other } = open(snapshot);
+      const settings = screen.queryByRole('button', { name: 'Playback settings' });
+      if (settings) fireEvent.click(settings);
+      const speed = screen.queryByRole('menuitem', { name: /Playback speed/ });
+      if (requirements(id, target, snapshot).playbackRate) {
+        expect(speed).toBeEnabled();
+        fireEvent.click(speed);
+        expect(active.config.setPlaybackRate).toHaveBeenCalledWith(1.25);
+        expect(other.config.setPlaybackRate).not.toHaveBeenCalled();
+      } else expect(speed).toBeNull();
+    },
+  );
+
+  for (const locked of [[], ['queueEdit']]) {
+    const snapshot = playlist({ music: true, locked });
+    const { queue, queueEdit } = requirements(id, target, snapshot);
+    for (const action of [...queue.actions, ...(queueEdit?.actions ?? [])]) {
+      it(`${id} / ${action} / ${locked.length ? 'read-only' : 'editable'} music queue`, () => {
+        const { active, other } = open(snapshot);
+        const expand = screen.queryByText('Manage queue');
+        if (expand) fireEvent.click(expand);
+        const clear = screen.queryByRole('button', { name: 'Clear the queue' });
+        if (action === 'clear') fireEvent.click(clear);
+        else {
+          fireEvent.click(screen.getByRole('button', { name: 'More for item 2, Second' }));
+          if (!queueEdit) {
+            expect(clear).toBeNull();
+            expect(screen.queryByRole('menuitem', { name: /Move up|Move down|Remove from queue/ })).toBeNull();
+          }
+          const verb = { jump: 'Play Now', reorder: 'Move down', remove: 'Remove from queue' }[action];
+          fireEvent.click(screen.getByRole('menuitem', { name: verb + ': item 2, Second' }));
+        }
+        const args = { clear: [], jump: ['q2'], remove: ['q2'], reorder: [{ from: 'q2', to: 'q3' }] };
+        expect(active.queue[action].mock.calls).toEqual([args[action]]);
+        expect(other.queue[action]).not.toHaveBeenCalled();
+      });
+    }
+  }
+}
+
+it('can still manage a remote queue that is ready before playback starts', () => {
+  const snapshot = playlist();
+  snapshot.currentItem = null;
+  snapshot.state = 'ready';
+  snapshot.queue.currentIndex = -1;
+  const { active } = mount(<EmbeddedPlaybackStatus target="tv" setTarget={vi.fn()} />, 'screen', snapshot);
+  fireEvent.click(screen.getByText('Manage queue'));
+  fireEvent.click(screen.getByRole('button', { name: 'Clear the queue' }));
+  expect(active.queue.clear).toHaveBeenCalledOnce();
+});
