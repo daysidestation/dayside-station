@@ -207,7 +207,7 @@
       youtube.json: __app_modules/household/share/chromium/youtube/index.json
       youtube-worker.js: __app_modules/household/share/chromium/youtube/youtube-worker.js
   baseline:
-    source: 56d06b71ff4e4da8ff8181d9811daac6b7b42a04834d5325afcb9f8eae21c0e3
+    source: 81fbcf9a6fc2f0a18cf0fb63572b85fae935689c51b53be6dddea57de0050195
     permissions:
       Manifest V3 with YouTube: 8f46062ac20998341d93fc6bdad359b098a6c4cc7b7d70a1cee2ff7fa346fb73
     background:
