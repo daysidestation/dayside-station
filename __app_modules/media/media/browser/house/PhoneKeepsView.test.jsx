@@ -21,15 +21,34 @@ vi.mock("../logging/mediaLog.js", () => {
 import { PhoneKeepsProvider } from '../cast/usePhoneKeeps.jsx';
 import { DispatchContext } from '../cast/DispatchProvider.jsx';
 import { PhoneKeepsView } from './PhoneKeepsView.jsx';
+import { FleetContext } from '../fleet/FleetProvider.jsx';
 
 const wrap = () => render(
   <MantineProvider>
     <DispatchContext.Provider value={null}><PhoneKeepsProvider><PhoneKeepsView deviceId="phone" /></PhoneKeepsProvider></DispatchContext.Provider>
   </MantineProvider>,
 );
+// The window as a media query sees it: `width` in px answers min-width and max-width.
+const atWidth = (width) => vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
+  const min = /min-width:\s*(\d+)px/.exec(query); const max = /max-width:\s*(\d+)px/.exec(query);
+  const matches = (!min || width >= Number(min[1])) && (!max || width <= Number(max[1]));
+  return { matches, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} };
+});
+const FLEET = [
+  { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room' },
+  { id: 'phone', name: 'Phone', type: 'phone', content_control: { provider: 'phone-inbox' } },
+  { id: 'phone-2', name: 'Other Phone', type: 'phone', content_control: { provider: 'phone-inbox' } },
+];
+const wrapWithFleet = () => render(
+  <MantineProvider>
+    <FleetContext.Provider value={{ devices: FLEET }}>
+      <DispatchContext.Provider value={null}><PhoneKeepsProvider><PhoneKeepsView deviceId="phone" /></PhoneKeepsProvider></DispatchContext.Provider>
+    </FleetContext.Provider>
+  </MantineProvider>,
+);
 const view = (over = {}) => ({ ok: true, installs: [], waiting: [], received: [], refused: [], kept: {}, ...over });
 
-beforeEach(() => { vi.clearAllMocks(); });
+beforeEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); delete nav.replace; });
 
 describe('PhoneKeepsView', () => {
   it('leads with the install in use, lists what earlier installs still hold and counts the idle ones', async () => {
@@ -85,5 +104,47 @@ describe('PhoneKeepsView', () => {
     expect(nav.push).toHaveBeenCalledWith('browse', { path: 'plex/library/sections/5/all', label: 'Music' });
     fireEvent.click(screen.getByTestId('phone-keeps-browse'));
     expect(nav.push).toHaveBeenCalledWith('browse', {});
+  });
+
+  it('on a wide window sits beside the house\'s devices: the phone marked, another phone a click away, the rest opening their Remote', async () => {
+    atWidth(1440);
+    nav.replace = vi.fn();
+    apiMock.mockResolvedValue(view());
+    wrapWithFleet();
+    const list = await screen.findByTestId('phone-keeps-devices');
+    expect(within(list).getByTestId('phone-keeps-back')).toHaveTextContent('Devices');
+    expect(screen.getAllByTestId('phone-keeps-back')).toHaveLength(1);
+    expect(within(list).getByTestId('phone-keeps-device-phone')).toHaveAttribute('aria-current', 'page');
+    expect(within(list).getByText('Living Room')).toBeInTheDocument();
+    fireEvent.click(within(list).getByTestId('phone-keeps-device-livingroom-tv'));
+    expect(nav.push).toHaveBeenCalledWith('peek', { deviceId: 'livingroom-tv' });
+    fireEvent.click(within(list).getByTestId('phone-keeps-device-phone-2'));
+    expect(nav.replace).toHaveBeenCalledWith('phone-keeps', { deviceId: 'phone-2' });
+    // The first read and a phone never seen keep the list beside them.
+    expect(await screen.findByTestId('phone-keeps-none')).toHaveTextContent('Phone has not been seen yet.');
+    expect(screen.getByTestId('phone-keeps-how').querySelectorAll('li')).toHaveLength(3);
+  });
+
+  it('has no device list on a narrow window or where there is no fleet to read', async () => {
+    atWidth(390);
+    apiMock.mockResolvedValue(view());
+    wrapWithFleet();
+    expect(await screen.findByTestId('phone-keeps-none')).toBeInTheDocument();
+    expect(screen.queryByTestId('phone-keeps-devices')).toBeNull();
+    expect(screen.getByTestId('phone-keeps-back')).toBeInTheDocument();
+  });
+
+  it('on a phone that lists something says how to keep in two sentences; with nothing listed, in its three steps', async () => {
+    atWidth(390);
+    apiMock.mockResolvedValue(view({
+      installs: [{ installId: 'now', model: 'SM-S921U', current: true, live: true, lastPollAt: new Date().toISOString() }],
+      kept: { now: { items: [{ contentId: 'plex:618954', title: 'Songs & Story', state: 'ready', bytes: 47512894 }] } },
+    }));
+    wrap();
+    await screen.findByTestId('phone-keeps-item');
+    const how = screen.getByTestId('phone-keeps-how');
+    expect(how).toHaveAttribute('data-brief');
+    expect(how).toHaveTextContent('choose Keep on Phone. An open app takes it at once. A closed one checks in within 15 minutes.');
+    expect(how.querySelectorAll('li')).toHaveLength(0);
   });
 });

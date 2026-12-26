@@ -918,11 +918,25 @@ when the app is open and within 15 minutes when it is closed; it downloads and
 shows here), and **Music and books in the library**, the library's music and
 book areas from the search scopes (`browse/findAreas.js`), each opening in
 Browse or the search narrowed to it, then **Browse the library**; on a phone
-the areas are words on a line or two. While there is nothing to list (the first
-read, a phone never seen, nothing kept by any install) the steps move to the
-head of the main column. A phone never seen says so with **Check again**; the
-first read says "Asking home what <phone> keeps…" with **Retry**, with no
+the areas are words on a line or two, and a phone that lists something says
+the how-to in two sentences instead of three steps (the list above shows the
+rest). While there is nothing to list (the first read, a phone never seen,
+nothing kept by any install) the steps move to the head of the main column. A
+phone never seen says so in the line under the title, where a seen one says
+whether it is connected ("<phone> has not been seen yet. Open the app on the
+phone. What it keeps shows here once it checks in."), with **Check again**; the
+first read says "Asking home what <phone> keeps…" there with **Retry**, with no
 placeholder rows.
+
+On a window 1280px wide or more the page is a pane beside the house's devices
+(`house/KeepsDeviceList.jsx`): the way back to Devices heads a list of every
+device by room, in the order of the Devices page (`fleetRooms`), read from the
+fleet the app already holds. The phone being shown is marked; another phone
+opens its keeps in the pane; any other device opens its Remote, as its name
+does on Devices. The list is read-only (no Play…, no transport). In the pane a
+phone with something to list keeps its two columns (what it holds, then the
+how-to and the library areas); with nothing to list the pane is one column:
+the status line, the three steps, then the library areas.
 
 ## The start page and the household's memory
 

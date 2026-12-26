@@ -502,7 +502,49 @@
 }
 
 // ---- What is on a phone ----------------------------------------------------
-.keeps-view { display: flex; flex-direction: column; gap: var(--mantine-spacing-lg); max-width: 1200px; }
+.keeps-view { max-width: 1200px; }
+.keeps-pane { display: flex; flex-direction: column; gap: var(--mantine-spacing-lg); min-width: 0; }
+// Wide: the house's devices on the left (as on Devices), the phone's keeps in the pane beside them.
+.keeps-view[data-beside] {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  column-gap: 56px;
+  align-items: start;
+  max-width: 1320px;
+  .keeps-cols { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 48px; }
+  // With nothing to list the pane is one column: the steps, then where to find something to keep.
+  .keeps-cols[data-sparse] { grid-template-columns: minmax(0, 760px); gap: var(--mantine-spacing-lg); }
+  .keeps-main:not([data-sparse]) { display: flex; align-items: stretch; }
+  .keeps-devices .keeps-back.mantine-Button-root { margin-top: -4px; }
+}
+.keeps-devices { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+.keeps-devices .keeps-back.mantine-Button-root { align-self: flex-start; margin-bottom: var(--mantine-spacing-sm); }
+.keeps-room { padding: 6px 0; border-top: var(--house-rule); }
+// A room's name is words: a tone between support and signs, 5:1 on the page (--ds-text-low alone is under 4.5:1).
+.keeps-view .keeps-room-name { padding: 4px 0 0; font-size: var(--mantine-font-size-xs); font-weight: 400; color: color-mix(in srgb, var(--ds-text-mid) 50%, var(--ds-text-low)); }
+.keeps-view .keeps-device {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--mantine-spacing-xs);
+  width: 100%;
+  min-height: 40px;
+  font-size: var(--mantine-font-size-sm);
+  color: var(--ds-text-mid);
+  text-align: left;
+  svg { color: var(--ds-text-low); }
+  &:hover { color: var(--ds-text-high); }
+  &[aria-current] {
+    margin-left: calc(-1 * var(--mantine-spacing-sm));
+    padding-left: calc(var(--mantine-spacing-sm) - 2px);
+    width: calc(100% + var(--mantine-spacing-sm));
+    border-left: 2px solid var(--ds-accent);
+    background: color-mix(in srgb, var(--ds-text-high) 5%, transparent);
+    color: var(--ds-text-high);
+    font-weight: 600;
+    svg { color: var(--ds-text-high); }
+  }
+}
 .keeps-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .keeps-view .keeps-back.mantine-Button-root { margin-left: calc(-1 * var(--mantine-spacing-xs)); padding-inline: var(--mantine-spacing-xs); }
 .keeps-status {
@@ -596,6 +638,7 @@
 }
 .keeps-gone { color: var(--ds-text-mid); font-weight: 600; }
 .keeps-refusal { padding: var(--mantine-spacing-xs) 0; font-size: var(--mantine-font-size-sm); color: var(--ds-danger); border-bottom: var(--house-rule); }
+p.keeps-how-brief { padding-top: var(--mantine-spacing-xs); }
 // How keeping works: three numbered steps, the number where a picture would be.
 .keeps-step {
   display: grid;
