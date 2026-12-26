@@ -56,7 +56,7 @@ async function freePorts() {
 }
 
 /** A house as it runs today: one household, today's sign-in, the policy switch on and warnings on. */
-async function createInstallation(root) {
+export async function createInstallation(root) {
   const firstPort = await freePorts();
   const env = await install(root, { ownerPassword: randomBytes(24).toString('hex'), firstPort, brokerHouseholds: ['default'] });
   const data = env.DAYSIDE_DATA_PATH;
@@ -83,7 +83,7 @@ async function createInstallation(root) {
 
 let running = null;
 /** Starts the server, waits until it answers, and stops it afterwards. */
-function withInstallation({ env, port }, work, { stdio, timeoutMs = 600_000 } = {}) {
+export function withInstallation({ env, port }, work, { stdio, timeoutMs = 600_000 } = {}) {
   return withServer(env, async server => {
     running = server;
     const until = Date.now() + timeoutMs;
@@ -262,7 +262,10 @@ async function main() {
   }
 }
 
-try { await main(); } catch (error) {
-  console.error('access:differential could not finish: ' + error.message);
-  process.exitCode = 2;
+// scripts/access/e2e/serve.mjs imports the installation. Only a direct run measures.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try { await main(); } catch (error) {
+    console.error('access:differential could not finish: ' + error.message);
+    process.exitCode = 2;
+  }
 }
