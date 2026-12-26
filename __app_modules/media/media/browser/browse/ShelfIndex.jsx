@@ -1,5 +1,6 @@
 // The pieces of a Browse index page (shelfModel.js): libraries laid out by
-// kind, and the sources with nothing to show, folded into one line.
+// kind, the other sources behind one line that names them, and the sources
+// with nothing to show, folded into one line.
 import React, { useState } from 'react';
 import { Text } from '@mantine/core';
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
@@ -22,6 +23,36 @@ export function LibraryGroups({ groups, renderRow }) {
         </section>
       ))}
     </div>
+  );
+}
+
+const OPEN_KEY = 'media-app.browse-other-sources-open';
+const recalled = () => { try { return localStorage.getItem(OPEN_KEY) === '1'; } catch { return false; } };
+const remember = (open) => { try { if (open) localStorage.setItem(OPEN_KEY, '1'); else localStorage.removeItem(OPEN_KEY); } catch { /* private mode: not kept */ } };
+
+/**
+ * The sources after the featured one, behind one line: "Other sources", then
+ * the names of those known to hold something. Opened, the line's names give
+ * way to the sources' own rows (`children`). It stays as the person left it
+ * on this device, and starts open when Back returns to one of its rows
+ * (`openFor`). `ids`: every row id inside, the empty sources included.
+ */
+export function OtherSources({ names, ids, openFor = null, onToggle = null, children }) {
+  const wanted = openFor != null && ids.some((id) => String(id) === String(openFor));
+  const [open, setOpen] = useState(() => wanted || recalled());
+  const shown = open || wanted;
+  return (
+    <section className={`browse-sources browse-sources--folding${shown ? ' browse-sources--open' : ''}`} aria-label="Other sources" data-testid="browse-sources">
+      <Text component="h2" className="browse-sources-heading">
+        <PlainButton className="browse-sources__toggle" data-testid="browse-sources-toggle" aria-expanded={shown}
+          onClick={() => { const next = !shown; setOpen(next); remember(next); onToggle?.(next, ids.length); }}>
+          <span className="browse-sources-title">Other sources</span>
+          {!shown && names.length > 0 && <span className="browse-sources__names">{names.join(', ')}</span>}
+          {shown ? <IconChevronUp size={16} aria-hidden /> : <IconChevronDown size={16} aria-hidden />}
+        </PlainButton>
+      </Text>
+      {shown && children}
+    </section>
   );
 }
 
