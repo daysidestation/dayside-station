@@ -1,9 +1,9 @@
 import { useFoodMutation } from "../operations/useFoodMutation.js";
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PortionContext, usePortionDraft } from "./usePortionDraft.js";
 import { nutrientSummary } from "../../portable/contracts/nutrition/countedRows.mjs";
 import { SHARED_LOG_IDS } from "../../portable/contracts/nutrition/sharedLogIds.mjs";
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { isISODate } from "../../portable/contracts/health/isoDate.mjs";
 import { ActionIcon, Button, Menu } from '@mantine/core';
 import { DateStepper, ErrorState, LoadingState, useDismissLayer, useFocusAfterRemoval, useRetryRegion } from '@/lib/ui';
@@ -16,6 +16,9 @@ import { HEALTH_DASHBOARD_PATH, pendingReviewPath, observationsPath, healthDayPa
 import { useHealthDayPrefetch } from "./useHealthDayPrefetch.js";
 import { useAddedRowHighlight } from "./addFlow.js";
 import { EquationStrip } from "./EquationStrip.jsx";
+import { initialHistory } from '../history/historyState.js';
+import { useHistory } from '../history/useHistory.js';
+import { HistoryPanel } from '../history/HistoryPanel.jsx';
 import { DiaryOverview } from '../history/DiaryOverview.jsx';
 import { weekEnd } from "./WeekStrip.jsx";
 import { MacroBarRow } from "./MacroBarRow.jsx";
@@ -155,12 +158,56 @@ function FoodReviewRecovery({ resource, suppressError }) {
   );
 }
 
-export function TodayView({ active = true, followUpTarget = null, onSetupGoals, onCoachTap }) {
+export function TodayView({ historyState = initialHistory, dispatchHistory, active = true, followUpTarget = null, onSetupGoals, onCoachTap }) {
   const pageRef = useRef(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const dateParam = searchParams.get('date');
   const date = isISODate(dateParam) && dateParam <= todayISO() ? dateParam : todayISO();
   const setDate = (value) => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('date', value); next.set('week', weekEnd(value)); return next; });
+  const location = useLocation();
+  const history = useHistory({ active, expanded: historyState.expanded, today: todayISO(), asOf: date });
+  const drafts = useRef(new Map());
+  const inspection = useRef(null);
+  const inlineReturn = useRef(null);
+  const closeButton = useRef(null);
+  function inspect(_metric, trigger) {
+    inlineReturn.current = null;
+    inspection.current = { trigger, opening: true, scroll: trigger.closest('main')?.scrollTop ?? 0 };
+    dispatchHistory({ type: 'expand', expanded: true });
+    if (historyState.expanded) {
+      inspection.current.opening = false;
+      closeButton.current?.focus();
+    }
+  }
+  function closeHistory() {
+    inlineReturn.current = null;
+    dispatchHistory({ type: 'expand', expanded: false });
+    const { trigger, scroll } = inspection.current;
+    trigger.focus({ preventScroll: true });
+    const main = trigger.closest('main');
+    if (main) main.scrollTop = scroll;
+  }
+  function openDay(iso) {
+    inlineReturn.current = { key: location.key, scroll: pageRef.current.closest('main')?.scrollTop ?? 0 };
+    dispatchHistory({ type: 'expand', expanded: false });
+    setDate(iso);
+    const main = pageRef.current.closest('main');
+    if (main) main.scrollTop = 0;
+    inspection.current.trigger.focus({ preventScroll: true });
+  }
+  useLayoutEffect(() => {
+    if (!active) return;
+    if (inlineReturn.current?.key === location.key && !historyState.expanded) {
+      dispatchHistory({ type: 'expand', expanded: true });
+    }
+  }, [active, location.key, historyState.expanded, dispatchHistory]);
+  useLayoutEffect(() => {
+    if (active && historyState.expanded && inspection.current?.opening) {
+      inspection.current.opening = false;
+      closeButton.current?.focus({ preventScroll: true });
+    }
+  }, [active, historyState.expanded]);
+
   const isHealthSessionActive = useHealthSessionGuard();
   const dayStatusSubmission = useKeyedSubmission();
   const [dayStatusErrors, setDayStatusErrors] = useState(() => new Map());
@@ -816,8 +863,17 @@ export function TodayView({ active = true, followUpTarget = null, onSetupGoals, 
 
   return (
     <PortionContext.Provider value={portionControl}><div ref={pageRef} className="health-today">
-      <DiaryOverview active={active} date={date} today={todayISO()} onDateChange={setDate} viewportEnd={viewportEnd}
+      <DiaryOverview recent={history.recent} weights={history.weights} onInspect={dispatchHistory && inspect}
+        active={active} date={date} today={todayISO()} onDateChange={setDate} viewportEnd={viewportEnd}
         onViewportChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('week', value); return next; })} />
+      {active && historyState.expanded && <>
+        <Button variant="light" ref={closeButton} onClick={closeHistory}>Close history</Button>
+        <HistoryPanel history={history} today={todayISO()} state={historyState} returnTo={inlineReturn}
+          dispatch={action => {
+            dispatchHistory(action);
+            if (action.type === 'reset') dispatchHistory({ type: 'expand', expanded: true });
+          }} onOpenDay={openDay} />
+      </>}
       <div className="health-date-row">
         <DateStepper date={date} onChange={setDate} max={todayISO()}
           label={viewportEnd !== weekEnd(date) ? date : null} />
@@ -881,7 +937,7 @@ export function TodayView({ active = true, followUpTarget = null, onSetupGoals, 
           onMealChanged={result=>handleCaptureResult(result)} captureTasks={[...capturePending.values()]}
           hiddenIds={moves.hiddenIds} measuredByUuid={measuredByUuid} addedIds={addedIds} onMoveEntry={moves.move} onMoveMeal={moves.moveMeal} onMoveToDay={moves.moveToDay}
           onNotice={message => { setCaptureRetry(null); setCaptureNotice(message); }}
-          renderAddRow={(bucket, label, meal) => <MealAddRow bucket={bucket} label={label} date={date} active={active}
+          renderAddRow={(bucket, label, meal) => <MealAddRow drafts={drafts.current} bucket={bucket} label={label} date={date} active={active}
             onVoiceCapture={meal?.onVoiceCapture} selectedCount={meal?.selectedIds?.length || 0} busy={false} onOrphanedRetry={keepOrphanedRecording}
             onAdded={() => day.reload()} onFoodAdded={offerAddedFood} onSentencePending={text => beginSentencePending(bucket, text)} onPhotoCapture={onPhotoCapture} onOpenBarcode={openBarcode}
             onOpenTemplates={(bucketId, focusTemplateId) => setTemplateVisit({ date, bucketId, focusTemplateId })}

@@ -1,5 +1,7 @@
+import { useState } from 'react';
+import { addCalendarDays } from '../../../../../frontend/src/lib/calendarDay.js';
 import { UnstyledButton } from '@mantine/core';
-import { dailyBalance, balanceStatus, balanceSummary } from '../dailyBalance.js';
+import { dailyBalance, balanceStatus } from '../dailyBalance.js';
 
 const signedKcal = value => value < 0 ? `−${-value}` : value > 0 ? `+${value}` : '0';
 
@@ -9,45 +11,39 @@ function outcome(value) {
   return `${Math.abs(value)} kcal ${value < 0 ? 'deficit' : 'surplus'}`;
 }
 
-export function DailyBalanceChart({ days = [], today, onSelect }) {
-  const rows = days.map(day => dailyBalance(day, today));
-  const { count, mean } = balanceSummary(rows);
-  const domain = Math.max(1, ...rows.map(({ signed }) => Math.abs(signed ?? 0)));
-
+export function DailyBalanceChart({ days = [], period, today, onSelect, weights = [], unit }) {
+  const from = period?.from ?? days[0]?.date;
+  const to = period?.to ?? days.at(-1)?.date;
+  const [start, setStart] = useState(from);
+  const byDate = new Map(days.map(day => [day.date, day]));
+  const measured = new Map(weights.map(row => [row.date, row.measurement]));
+  const dates = Array.from({ length: 7 }, (_, i) => addCalendarDays(start, i)).filter(date => date <= to);
   return (
-    <div className="health-balance">
-      <div className="health-balance__summary">
-        <strong>{mean == null ? 'No completed balances' : `${signedKcal(mean)} kcal/day`}</strong>
-        <span>Average over {count} of {rows.length} days · Estimated with current goals</span>
-      </div>
-      <div className="health-balance__scale" aria-hidden="true">
-        <span>+{domain} surplus</span><span>0</span><span>−{domain} deficit</span>
-        <div className="health-balance__plot">
-          {rows.map(({ date, signed, tone }) => (
-            <span key={date} className="health-balance__bar" data-tone={tone}
-              data-kind={signed == null ? 'gap' : signed === 0 ? 'zero' : signed > 0 ? 'surplus' : 'deficit'}
-              style={signed ? { height: `${50 * Math.abs(signed) / domain}%`, [signed > 0 ? 'bottom' : 'top']: '50%' } : undefined} />
-          ))}
-        </div>
-      </div>
-      {rows.length > 0 && <div className="health-balance__dates">
-        <span>{rows[0].date} – {rows.at(-1).date}</span>
-        <span>Select a day to open its log</span>
+    <section className="health-balance health-balance__days" aria-label="Daily breakdown">
+      <strong>Daily breakdown · {from}{to !== from && ' – ' + to} · kcal</strong>
+      {addCalendarDays(from, 7) <= to && <div className="history-actions">
+        <UnstyledButton disabled={start === from} onClick={() => setStart(addCalendarDays(start, -7))}>Earlier days</UnstyledButton>
+        <UnstyledButton disabled={dates.at(-1) === to} onClick={() => setStart(addCalendarDays(start, 7))}>Later days</UnstyledButton>
       </div>}
-      <div className="health-balance__days">
-        {rows.map((row, index) => {
-          const { date, signed, tone } = row;
-          const label = balanceStatus(days[index], row);
-          return (
-            <UnstyledButton type="button" key={date} data-tone={tone} onClick={() => onSelect(date)}
-              aria-label={[date, outcome(signed), label].filter(Boolean).join(', ')}>
-              <time dateTime={date}>{Number(date.slice(5, 7))}/{Number(date.slice(8))}</time>
-              {signed != null && <b>{signedKcal(signed)}</b>}
-              {label && <small>{label}</small>}
-            </UnstyledButton>
-          );
-        })}
-      </div>
-    </div>
+      {dates.map(date => {
+        const day = byDate.get(date) ?? { date };
+        const row = dailyBalance(day, today);
+        const status = balanceStatus(day, row);
+        const details = [
+          'Food ' + (day.food ?? '—'),
+          'Exercise ' + (day.exercise ?? '—'),
+          measured.get(date) != null && measured.get(date).toFixed(1) + ' ' + unit,
+        ].filter(Boolean).join(' · ');
+        return (
+          <UnstyledButton type="button" key={date} data-tone={row.tone} onClick={() => onSelect(date)}
+            aria-label={[date, outcome(row.signed), status, details].filter(Boolean).join(', ')}>
+            <time dateTime={date}>{date}</time>
+            <b>{row.signed == null ? '—' : signedKcal(row.signed)}</b>
+            {status && <span>{status}</span>}
+            <span>{details}</span>
+          </UnstyledButton>
+        );
+      })}
+    </section>
   );
 }

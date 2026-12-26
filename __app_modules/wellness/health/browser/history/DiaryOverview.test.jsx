@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { HealthDisplayPreferencesProvider } from '../display/HealthDisplayPreferences.jsx';
+import { useHistory } from './useHistory.js';
 import { DiaryOverview } from './DiaryOverview.jsx';
 
 const api = vi.fn();
@@ -22,8 +23,13 @@ function overview(weights, massUnit = 'lb') {
     { ...day, date: '2026-09-06', food: 450 },
   ] });
   const inspect = vi.fn();
+  function Overview() {
+    const { recent, weights } = useHistory({ active: true, expanded: false, asOf: '2026-09-06', today: '2026-09-06' });
+    return <DiaryOverview active recent={recent} weights={weights} date="2026-09-06" today="2026-09-06"
+      onDateChange={vi.fn()} onInspect={inspect} />;
+  }
   render(<MantineProvider><HealthDisplayPreferencesProvider userId="fixture" massUnit={massUnit}>
-    <DiaryOverview active date="2026-09-06" today="2026-09-06" onDateChange={vi.fn()} onInspect={inspect} />
+    <Overview />
   </HealthDisplayPreferencesProvider></MantineProvider>);
   return inspect;
 }
@@ -55,5 +61,5 @@ it('includes fasting and even days, excludes open days and keeps missing weight 
   expect(weight).toHaveTextContent('No weigh-ins');
   fireEvent.click(weight);
   fireEvent.click(balance);
-  expect(inspect.mock.calls).toEqual([['weight'], ['balance']]);
+  expect(inspect.mock.calls).toEqual([['weight', weight], ['balance', balance]]);
 });

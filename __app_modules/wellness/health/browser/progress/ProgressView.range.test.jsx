@@ -1,3 +1,5 @@
+import { useReducer } from 'react';
+import { historyReducer, initialHistory } from '../history/historyState.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
@@ -26,6 +28,7 @@ beforeEach(() => {
   resetApiResourceCache();
   apiMock.mockReset();
   apiMock.mockImplementation(async (path) => {
+    if (path.includes('view=timeline')) return { days: rangeDays('2012-01-01', '2012-01-03').days };
     if (path.includes('budget/range')) {
       const p = new URLSearchParams(path.split('?')[1]);
       return rangeDays(p.get('from'), p.get('to'));
@@ -45,7 +48,7 @@ describe('ProgressView resource reads', () => {
       return fallback(path, ...args);
     });
     render(<MantineProvider><ProgressView /></MantineProvider>);
-    expect(await screen.findAllByText('No daily budget yet')).toHaveLength(2);
+    expect(await screen.findByText('No daily budget yet')).toBeVisible();
     expect(screen.queryByText(/409/)).toBeNull();
   });
 
@@ -136,20 +139,10 @@ describe('ProgressView network shape', () => {
     const paths = apiMock.mock.calls.map(([p]) => p);
     // The fan-out this task removed. Fourteen of these is the regression.
     expect(paths.filter((p) => /health\/budget\?date=/.test(p))).toHaveLength(0);
-    // 14-day adherence and 30-day intake-vs-burn, one request each.
-    const ranges = paths.filter((p) => p.includes('budget/range'));
-    expect(new Set(ranges).size).toBe(2);
-    expect(ranges.every((p) => /from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}/.test(p))).toBe(true);
-  });
-
-  it('renders both range surfaces off those requests', async () => {
-    render(<MantineProvider><ProgressView /></MantineProvider>);
-    await waitFor(() => expect(document.querySelectorAll('.health-monthblock__fill').length).toBe(14));
-    expect(document.querySelectorAll('.health-intakeburn__bar--intake').length).toBe(30);
-    expect(document.querySelectorAll('.health-intakeburn__bar--burn').length).toBe(30);
+    expect(paths.filter(p => p.includes('view=timeline'))).toHaveLength(1);
+    expect(paths.filter(p => p.includes('range?from='))).toHaveLength(1);
   });
 });
-
 describe('a household set to kilograms', () => {
   const stored = { sex: 'male', targetWeightLbs: 176.37, weeklyRateLbs: 1, budgetFloor: 1500, heightIn: 70, birthYear: 1986 };
   const weights = Object.fromEntries(['2026-09-01', '2026-09-08'].map((date, i) => [date,
@@ -188,25 +181,32 @@ describe('a household set to kilograms', () => {
 });
 
 
-it('reuses the existing range reads and connects each balance to the diary', async () => {
+it('links one timeline to the selected interval and opens exact dated logs', async () => {
   const onSelectDay = vi.fn();
-  render(<MantineProvider><ProgressView onSelectDay={onSelectDay} /></MantineProvider>);
-  const history = await screen.findByRole('region', { name: 'Daily calorie balance' });
-  expect(history).toBeVisible();
-  const buttons = await within(history).findAllByRole('button');
-  expect(buttons).toHaveLength(30);
-  const ranges = apiMock.mock.calls.filter(([path]) => path.includes('budget/range'));
-  expect(ranges).toHaveLength(2);
-  fireEvent.click(buttons.at(-1));
-  expect(onSelectDay).toHaveBeenCalledWith(new URLSearchParams(ranges[0][0].split('?')[1]).get('to'));
+  function Progress() {
+    const [historyState, dispatchHistory] = useReducer(historyReducer, initialHistory);
+    return <ProgressView {...{ historyState, dispatchHistory, onSelectDay }} />;
+  }
+  render(<MantineProvider><Progress /></MantineProvider>);
+  fireEvent.click(await screen.findByText('Inspect 2012'));
+  expect(screen.getAllByRole('slider')).toHaveLength(1);
+  expect(screen.queryByTestId('hc')).toBeNull();
+  const detail = screen.getByLabelText('Daily breakdown');
+  expect(detail).toHaveTextContent('2012-01-01 – 2012-12-31');
+  const button = within(detail).getByRole('button', { name: /2012-01-03/ });
+  expect(button).toHaveTextContent('Food 1500');
+  expect(button).toHaveTextContent('Exercise 300');
+  fireEvent.click(button);
+  expect(onSelectDay).toHaveBeenCalledWith('2012-01-03');
+  expect(screen.getByLabelText('Selected period')).toHaveTextContent('2012-12-31');
 });
 
-it('retries the shared 30-day range once and restores both charts', async () => {
+it('retries the failed archive once while keeping the recent chart', async () => {
   const fallback = apiMock.getMockImplementation();
   let failed = false;
   apiMock.mockImplementation(async path => {
     const result = await fallback(path);
-    if (result.days?.length === 30 && !failed) {
+    if (path.includes('view=timeline') && !failed) {
       failed = true;
       throw new Error('Range unavailable');
     }
@@ -214,9 +214,12 @@ it('retries the shared 30-day range once and restores both charts', async () => 
   });
   render(<MantineProvider><ProgressView /></MantineProvider>);
   const history = screen.getByRole('region', { name: 'Daily calorie balance' });
-  fireEvent.click(await within(history).findByRole('button', { name: 'Retry' }));
-  expect(await screen.findByRole('region', { name: 'Intake vs burn' })).toBeVisible();
-  expect(within(history).getAllByRole('button')).toHaveLength(30);
+  const retry = await within(history).findByRole('button', { name: 'Retry' });
+  expect(await screen.findByText(/Recent balances only/)).toBeVisible();
+  expect(screen.getByRole('slider')).toBeVisible();
+  fireEvent.click(retry);
+  expect(await screen.findByText('Inspect 2012')).toBeInTheDocument();
+  expect(screen.getAllByRole('slider')).toHaveLength(1);
   expect(history).toHaveFocus();
   expect(apiMock.mock.calls.filter(([path]) => path.includes('budget/range'))).toHaveLength(3);
 });
@@ -226,7 +229,7 @@ it('keeps focus on a visible balance region when retry discovers missing goals',
   let attempts = 0;
   apiMock.mockImplementation(async path => {
     const result = await fallback(path);
-    if (result.days?.length !== 30) return result;
+    if (!path.includes('view=timeline')) return result;
     if (++attempts === 1) throw new Error('Range unavailable');
     throw Object.assign(new Error('GOALS_NOT_CONFIGURED'), { status: 409 });
   });
@@ -236,4 +239,21 @@ it('keeps focus on a visible balance region when retry discovers missing goals',
   expect(await screen.findByText('No daily budget yet')).toBeVisible();
   expect(history).toHaveFocus();
   expect(history).toBeVisible();
+});
+
+it('restores the selected chart on return and follows a new user’s display unit', async () => {
+  const progressReturn = { current: { scroll: 145 } };
+  const view = (userId, massUnit) => <MantineProvider>
+    <HealthDisplayPreferencesProvider key={userId} userId={userId} massUnit={massUnit}>
+      <main><ProgressView progressReturn={progressReturn} /></main>
+    </HealthDisplayPreferencesProvider>
+  </MantineProvider>;
+  const { rerender } = render(view('first', 'lb'));
+  expect(await screen.findByRole('slider')).toHaveFocus();
+  expect(screen.getByRole('main').scrollTop).toBe(145);
+  expect(screen.getByLabelText('Selected period')).toHaveTextContent('lb');
+  resetApiResourceCache();
+  rerender(view('other', 'kg'));
+  expect(await screen.findByLabelText('Selected period')).toHaveTextContent('kg');
+  expect(screen.getByLabelText('Selected period')).not.toHaveTextContent('lb');
 });

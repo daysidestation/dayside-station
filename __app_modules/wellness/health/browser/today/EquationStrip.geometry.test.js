@@ -17,7 +17,7 @@ import { EquationStrip } from './EquationStrip.jsx';
 // The client-only mutation store has no server snapshot for static rendering.
 vi.mock('../operations/useFoodMutation.js', () => ({ useFoodMutation: () => null }));
 vi.mock('./useBudgetRange.js', () => ({
-  useBudgetRange: () => ({ byDate: new Map(days.map(day => [day.date, day])) }),
+  useBudgetRange: () => ({ days, byDate: new Map(days.map(day => [day.date, day])) }),
 }));
 
 let browser;
@@ -60,7 +60,9 @@ for (const width of [320, 390, 800, 1024, 1280, 1440]) {
       expect(await week.innerText()).toContain('+1600');
       for (const selector of ['.health-weekstrip__days', '.health-balance__days']) {
         const controls = page.locator(selector);
-        for (const label of ['Within goal', 'Over goal', 'Confirmed below floor']) {
+        const labels = width <= 448 && selector === '.health-weekstrip__days'
+          ? ['Goal', 'Over', 'Low'] : ['Within goal', 'Over goal', 'Confirmed below floor'];
+        for (const label of labels) {
           expect(await controls.getByText(label, { exact: true }).isVisible()).toBe(true);
         }
         expect(await controls.locator('button').evaluateAll(nodes =>

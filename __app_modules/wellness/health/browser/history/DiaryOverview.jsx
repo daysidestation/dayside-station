@@ -6,7 +6,6 @@ import { useHealthDisplayPreferences } from '../display/HealthDisplayPreferences
 import { WeekStrip, addDays } from '../today/WeekStrip.jsx';
 import { normalizeWeightEntries } from '../today/weightSeries.js';
 import { summarizePeriod } from './periods.js';
-import { useHistory } from './useHistory.js';
 
 const shortDate = iso => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const signed = (value, digits = 0) => {
@@ -56,14 +55,13 @@ function Trend({ metric, onInspect, children }) {
   const id = useId();
   return (
     <UnstyledButton className="health-diary-overview__trend" aria-label={`Inspect ${metric}`}
-      aria-describedby={id} disabled={!onInspect} onClick={() => onInspect(metric)}>
+      aria-describedby={id} disabled={!onInspect} onClick={event => onInspect(metric, event.currentTarget)}>
       <span id={id}>{children}</span>
     </UnstyledButton>
   );
 }
 
-export function DiaryOverview({ date, today, active, onInspect, ...navigation }) {
-  const { recent, weights } = useHistory({ active, expanded: false, today, asOf: date });
+export function DiaryOverview({ date, today, active, recent, weights, onInspect, ...navigation }) {
   const { massUnit } = useHealthDisplayPreferences();
   const unit = massLabel(massUnit);
   const from = addDays(date, -29);

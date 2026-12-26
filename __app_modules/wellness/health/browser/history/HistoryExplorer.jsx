@@ -127,7 +127,7 @@ function CustomRanges({ a, b, today, apply }) {
   </form>;
 }
 
-export function HistoryExplorer({ days, weights, today, state, dispatch, onOpenDay }) {
+export function HistoryExplorer({ days, weights, today, state, dispatch, onOpenDay, children }) {
   const unit = massLabel(useHealthDisplayPreferences().massUnit);
   const [hover, setHover] = useState(null);
   const { focus, pinned, compare } = state;
@@ -234,6 +234,7 @@ export function HistoryExplorer({ days, weights, today, state, dispatch, onOpenD
         </details>
       </div>
     </div>
+    {children?.(chosen)}
     <details>
       <summary>Browse periods</summary>
       <ol>{periods.map((p, i) => <li key={p.from}>

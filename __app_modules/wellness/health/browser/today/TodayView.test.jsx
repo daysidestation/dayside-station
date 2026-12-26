@@ -55,7 +55,9 @@ vi.mock("./mealBuckets.js", async (importOriginal) => {
   return { ...actual, currentMealBucketId: () => 'afternoon' };
 });
 
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { useReducer } from 'react';
+import { historyReducer, initialHistory } from '../history/historyState.js';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { TodayView } from "./TodayView.jsx";
 import { HealthOperationsProvider } from '../operations/HealthOperationsProvider.jsx';
 import { localTodayISO } from "./mealBuckets.js";
@@ -1573,4 +1575,33 @@ describe('TodayView — the day fix after every kind of add', () => {
     expect(offersLogged()).toHaveLength(0);
   });
 
+});
+
+it('keeps an inline inspection and breakfast draft on Back and restores its trigger on Close', async () => {
+  function Diary() {
+    const [historyState, dispatchHistory] = useReducer(historyReducer, initialHistory);
+    const navigate = useNavigate();
+    return <><TodayView historyState={historyState} dispatchHistory={dispatchHistory} />
+      <button onClick={() => navigate(-1)}>Back</button></>;
+  }
+  resetApiResourceCache();
+  apiMock.mockReset().mockImplementation(async path => path.includes('view=timeline')
+    ? { days: [{ date: addDaysISO(localTodayISO(), -3), food: 1400 }] } : baseApi()(path));
+  r(<Diary />);
+  const breakfast = () => screen.findByRole('combobox', { name: 'Add to Breakfast' });
+  fireEvent.change(await breakfast(), { target: { value: 'Toast' } });
+  const inspect = screen.getByLabelText('Inspect weight');
+  fireEvent.click(inspect);
+  fireEvent.click(await screen.findByText('Reset'));
+  fireEvent.click(screen.getByText('Previous'));
+  fireEvent.click(screen.getByText('Last year'));
+  fireEvent.click(screen.getByText('Open day'));
+  expect(screen.queryByLabelText('Health history')).toBeNull();
+  expect(await breakfast()).toHaveValue('');
+  fireEvent.click(screen.getByText('Back'));
+  expect(await breakfast()).toHaveValue('Toast');
+  expect(await screen.findByLabelText('Comparison')).toBeVisible();
+  expect(screen.getByRole('slider')).toHaveFocus();
+  fireEvent.click(screen.getByText('Close history'));
+  expect(inspect).toHaveFocus();
 });
