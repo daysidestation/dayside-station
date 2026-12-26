@@ -77,11 +77,17 @@ const visibleViewport = () => (typeof window === 'undefined' ? null
  * sentence may instead have changed existing food. It returns true once the
  * person has been told where the food landed.
  */
-export function AddCombobox({ bucketId, date = null, onDone, onFoodAdded = null, onCancel, onMeals, onTemplate, onManageFoods, onSentencePending = null,
+export function AddCombobox({ drafts, bucketId, date = null, onDone, onFoodAdded = null, onCancel, onMeals, onTemplate, onManageFoods, onSentencePending = null,
   inline = false, label = null, focusRequest = 0, actions = null }) {
   const operations = useHealthOperations();
   const mainRef = useAppMainRef();
-  const [text, setText] = useState('');
+  // LogTable remounts meals by date. Keep only unsent text in the user's Today session.
+  const draftKey = `${date}:${bucketId}`;
+  const [text, setText] = useState(() => drafts?.get(draftKey) ?? '');
+  useLayoutEffect(() => {
+    if (text) drafts?.set(draftKey, text);
+    else drafts?.delete(draftKey);
+  }, [drafts, draftKey, text]);
   const [highlight, setHighlight] = useState(-1);
   const [phase, setPhase] = useState('typing'); // typing | parsing
   const [error, setError] = useState(null);
@@ -96,6 +102,21 @@ export function AddCombobox({ bucketId, date = null, onDone, onFoodAdded = null,
   // Inline rows sit on every visible meal at once, so each one fetches and
   // draws its shortlist only while it is being used. Leaving the row closes
   // the list but keeps any typed text; coming back reopens it.
+  // A flipped shortlist can cover the failed operation directly above
+  // this input. Keep the keyboard up, but dismiss suggestions until the
+  // next edit or tap, even when the request failed asynchronously.
+  const failures = inline && operations
+    ? [...operations.snapshot.operations.values()].filter(op =>
+      op.date === date && op.bucket === bucketId && op.error).length
+    : 0;
+  const previousFailures = useRef(failures);
+  useLayoutEffect(() => {
+    if (failures > previousFailures.current) {
+      setFocused(false);
+      setHighlight(-1);
+    }
+    previousFailures.current = failures;
+  }, [failures]);
   const open = !inline || focused;
   const query = text.trim();
   const [debouncedQuery] = useDebouncedValue(query, 250);
@@ -351,7 +372,8 @@ export function AddCombobox({ bucketId, date = null, onDone, onFoodAdded = null,
           readOnly={phase === 'parsing'} aria-busy={phase === 'parsing' ? 'true' : undefined}
           onFocus={() => { if (!focused && inline) logger.debug('add-row.focus', { bucket: bucketId }); setFocused(true); }}
           onBlur={onRowBlur}
-          onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
+          onClick={() => setFocused(true)}
+          onChange={(e) => { setFocused(true); setText(e.target.value); }} onKeyDown={onKeyDown}
           rightSection={phase === 'parsing' ? <Loader size="xs" /> : null} />
         {actions}
       </div>

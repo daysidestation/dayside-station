@@ -79,12 +79,12 @@ async function signIn(page, password, code) {
   // exercises the separate verification required to open Admin.
   await button('Cancel').click();
   await page.getByLabel('Username').fill('admin');
-  await page.getByPlaceholder('Enter your password').fill(password);
-  const first = await identity(() => responseTo(page, '/api/v1/auth/session', () => button('Sign In').click(), 204));
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  const first = await identity(() => responseTo(page, '/api/v1/auth/session', () => button('Sign in').click(), 204));
   assert(!first.apps.includes('admin') && first.stepUpApps.includes('admin'));
   await page.getByRole('heading', { name: 'Verify your sign-in' }).waitFor();
   if (await button('Authenticator code').count()) await button('Authenticator code').click();
-  await page.getByPlaceholder('Enter your password').fill(password);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await button('Continue').click();
   const prompt = page.getByLabel('Six-digit code').and(page.locator('input:visible'));
   await prompt.waitFor();
@@ -132,7 +132,7 @@ export async function withSignedInAdmin(check) {
         page.on('pageerror', () => { errors += 1; });
         page.setDefaultTimeout(45_000);
         await signIn(page, password, code);
-        await check({ page, calls, signInMember: () => signInMember(state, memberPassword), outcomes: async () => {
+        await check({ page, calls, password, signInMember: () => signInMember(state, memberPassword), outcomes: async () => {
           const logs = await run.call('GET', 'logs', { event: 'iam' });
           assert.equal(logs.status, 200);
           return logs.body.entries.filter(row => row.event === 'iam.outcome').map(row => row.data);

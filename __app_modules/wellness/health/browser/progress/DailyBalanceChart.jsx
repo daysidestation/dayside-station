@@ -1,5 +1,12 @@
+import { useState } from 'react';
+import { addCalendarDays } from '../../../../../frontend/src/lib/calendarDay.js';
 import { UnstyledButton } from '@mantine/core';
-import { dailyBalance, balanceStatus, balanceSummary } from '../dailyBalance.js';
+import { dailyBalance, balanceStatus } from '../dailyBalance.js';
+
+const dateLabel = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
+const range = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const noon = date => new Date(date + 'T12:00:00');
 
 const signedKcal = value => value < 0 ? `−${-value}` : value > 0 ? `+${value}` : '0';
 
@@ -9,45 +16,70 @@ function outcome(value) {
   return `${Math.abs(value)} kcal ${value < 0 ? 'deficit' : 'surplus'}`;
 }
 
-export function DailyBalanceChart({ days = [], today, onSelect }) {
-  const rows = days.map(day => dailyBalance(day, today));
-  const { count, mean } = balanceSummary(rows);
-  const domain = Math.max(1, ...rows.map(({ signed }) => Math.abs(signed ?? 0)));
-
+export function DailyBalanceChart({ days = [], period, today, onSelect, page, onPage, weights = [], unit }) {
+  const from = period?.from ?? days[0]?.date;
+  const to = period?.to ?? days.at(-1)?.date;
+  const [start, setStart] = useState(page && page.from === from && page.to === to ? page.start : from);
+  const move = offset => {
+    const next = addCalendarDays(start, offset);
+    setStart(next);
+    onPage?.(next);
+  };
+  const byDate = new Map(days.map(day => [day.date, day]));
+  const measured = new Map(weights.map(row => [row.date, row.measurement]));
+  const dates = Array.from({ length: 7 }, (_, i) => addCalendarDays(start, i)).filter(date => date <= to);
+  const paged = addCalendarDays(from, 7) <= to;
   return (
-    <div className="health-balance">
-      <div className="health-balance__summary">
-        <strong>{mean == null ? 'No completed balances' : `${signedKcal(mean)} kcal/day`}</strong>
-        <span>Average over {count} of {rows.length} days · Estimated with current goals</span>
+    <section className="health-balance health-balance__days daily-table" aria-label="Daily breakdown">
+      <div className="daily-table__title">
+        <strong>Daily breakdown</strong>
+        <span>{range.formatRange(noon(start), noon(dates.at(-1)))}</span>
+        {paged && <div className="daily-table__pages">
+          <UnstyledButton disabled={start === from} onClick={() => move(-7)}>Earlier days</UnstyledButton>
+          <UnstyledButton disabled={dates.at(-1) === to} onClick={() => move(7)}>Later days</UnstyledButton>
+        </div>}
       </div>
-      <div className="health-balance__scale" aria-hidden="true">
-        <span>+{domain} surplus</span><span>0</span><span>−{domain} deficit</span>
-        <div className="health-balance__plot">
-          {rows.map(({ date, signed, tone }) => (
-            <span key={date} className="health-balance__bar" data-tone={tone}
-              data-kind={signed == null ? 'gap' : signed === 0 ? 'zero' : signed > 0 ? 'surplus' : 'deficit'}
-              style={signed ? { height: `${50 * Math.abs(signed) / domain}%`, [signed > 0 ? 'bottom' : 'top']: '50%' } : undefined} />
-          ))}
-        </div>
-      </div>
-      {rows.length > 0 && <div className="health-balance__dates">
-        <span>{rows[0].date} – {rows.at(-1).date}</span>
-        <span>Select a day to open its log</span>
-      </div>}
-      <div className="health-balance__days">
-        {rows.map((row, index) => {
-          const { date, signed, tone } = row;
-          const label = balanceStatus(days[index], row);
-          return (
-            <UnstyledButton type="button" key={date} data-tone={tone} onClick={() => onSelect(date)}
-              aria-label={[date, outcome(signed), label].filter(Boolean).join(', ')}>
-              <time dateTime={date}>{Number(date.slice(5, 7))}/{Number(date.slice(8))}</time>
-              {signed != null && <b>{signedKcal(signed)}</b>}
-              {label && <small>{label}</small>}
-            </UnstyledButton>
-          );
-        })}
-      </div>
-    </div>
+      <table aria-label="Daily calorie balance and measured weight">
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Balance <small>kcal</small></th>
+            <th scope="col">Food <small>kcal</small></th>
+            <th scope="col">Exercise <small>kcal</small></th>
+            <th scope="col">Weight <small>{unit}</small></th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {dates.map(date => {
+            const day = byDate.get(date) ?? { date };
+            const row = dailyBalance(day, today);
+            const status = balanceStatus(day, row);
+            const weight = measured.get(date)?.toFixed(1);
+            const details = [
+              date, outcome(row.signed), status,
+              'Food ' + (day.food ?? '—') + ' kcal',
+              'Exercise ' + (day.exercise ?? '—') + ' kcal',
+              weight && 'Weight ' + weight + ' ' + unit,
+            ].filter(Boolean).join(', ');
+            const local = noon(date);
+            return (
+              <tr key={date} data-tone={row.tone}>
+                <th scope="row">
+                  <UnstyledButton type="button" onClick={() => onSelect(date)} aria-label={details}>
+                    <time dateTime={date}><span>{weekday.format(local)}</span>{dateLabel.format(local)}</time>
+                  </UnstyledButton>
+                </th>
+                <td><b>{row.signed == null ? '—' : signedKcal(row.signed)}</b></td>
+                <td>{day.food ?? '—'}</td>
+                <td>{day.exercise ?? '—'}</td>
+                <td>{weight ?? '—'}</td>
+                <td>{status ?? (row.signed > 0 ? 'Surplus' : row.signed === 0 ? 'Balanced' : 'Deficit')}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
   );
 }

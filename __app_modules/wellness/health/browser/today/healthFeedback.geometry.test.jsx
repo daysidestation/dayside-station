@@ -2,7 +2,7 @@ import { beforeAll, afterAll, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { render } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
-import { chromium } from '@playwright/test';
+import { chromium } from 'playwright-core';
 import * as sass from 'sass';
 import { fileURLToPath } from 'node:url';
 import { EquationStrip } from './EquationStrip.jsx';

@@ -40,10 +40,10 @@ export function lock(contents, config) {
   })
 }
 
-/** Keep the window on screen until the app itself lets go of it. */
-export function hold(win, released) {
+/** Keep the window on screen until the app itself lets go of it. `lost` replaces taking the whole screen and the focus back. */
+export function hold(win, released, lost = null) {
   win.on('close', event => { if (!released()) event.preventDefault() })
-  const back = () => { if (!released()) { win.restore(); win.setKiosk(true); win.focus() } }
+  const back = () => { if (released()) return; win.restore(); if (lost) return lost(); win.setKiosk(true); win.focus() }
   win.on('minimize', back)
   win.on('leave-full-screen', back)
 }

@@ -12,5 +12,5 @@ export default function PhoneServiceAuth({ children }) {
     return () => window.removeEventListener('dayside:phone-sign-in-needed', requireSignIn);
   }, []);
 
-  return needsSignIn ? <LoginScreen onLogin={() => window.history.go(0)} /> : children;
+  return needsSignIn ? <LoginScreen page onLogin={() => window.history.go(0)} /> : children;
 }

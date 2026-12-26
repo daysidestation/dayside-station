@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { YamlHealthDatastore } from "./YamlHealthDatastore.mjs";
 
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
@@ -37,5 +37,39 @@ describe('home Fitness sessions join the workout views', () => {
 
   it('without a fitness store the views are unchanged', async () => {
     expect((await make(null).getWorkoutsForDate('kc', '2026-09-25')).home).toEqual([]);
+  });
+});
+
+describe('budget reads', () => {
+  it.each(['day', 'range'])('reads each workout ledger once, in parallel with home sessions, for a %s', async mode => {
+    const date = '2026-09-25';
+    const data = dataService();
+    data.user.read = vi.fn(path => path === 'lifelog/fitness'
+      ? { [date]: { activities: [{ title: 'Run' }], steps: { steps_count: 100 } } }
+      : { [date]: [{ title: 'Ride' }] });
+    const home = { findInRange: vi.fn(async () => []) };
+    const measurementsByDate = vi.fn(async () => ({}));
+    let resolve;
+    const blocked = new Promise(done => { resolve = done; });
+    const store = new YamlHealthDatastore({
+      dataService: data, homeSessionStore: home, logger: quiet,
+      observationSources: [
+        { id: 'broken', workoutsByDate: async () => { throw new Error('offline'); }, measurementsByDate },
+        { id: 'slow', workoutsByDate: () => blocked, measurementsByDate },
+      ],
+    });
+    const pending = mode === 'day' ? store.getWorkoutsForDate('kc', date) : store.getWorkoutsForRange('kc', date, date);
+    const started = home.findInRange.mock.calls.length;
+    resolve({ [date]: [{ title: 'Swim' }] });
+    const result = await pending;
+    expect(data.user.read.mock.calls).toEqual([['lifelog/strava', 'kc'], ['lifelog/fitness', 'kc']]);
+    expect(measurementsByDate).not.toHaveBeenCalled();
+    expect(started).toBe(1);
+    expect((mode === 'day' ? result : result[date]).ledgers).toEqual([
+      [{ title: 'Ride' }], [{ title: 'Run' }], [], [{ title: 'Swim' }],
+    ]);
+    // Consumers of the full observations still get the watch step count.
+    expect((await store.loadObservations('kc'))[1].measurements[date].steps).toBe(100);
+    expect(measurementsByDate).toHaveBeenCalledTimes(2);
   });
 });

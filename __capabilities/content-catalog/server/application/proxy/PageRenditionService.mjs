@@ -1,5 +1,9 @@
+/** The narrowest rung, for a grid of pages. The source draws these itself, far faster than a whole page. */
+export const THUMBNAIL_WIDTH = 300;
+// The source draws each from the document in about two seconds, and stalls when asked for dozens.
+const THUMBNAILS_AT_ONCE = 2;
 /** Widths a page is rendered at. A request snaps up to the next rung. */
-export const PAGE_WIDTH_LADDER = Object.freeze([800, 1200, 1800, 2600]);
+export const PAGE_WIDTH_LADDER = Object.freeze([THUMBNAIL_WIDTH, 800, 1200, 1800, 2600]);
 
 /** The rung for a requested width, or null when only the original will do. */
 export function snapPageWidth(width) {
@@ -32,6 +36,9 @@ export class PageRenditionService {
   #logger;
   // Renderings under way, by book, page and width: a second screen on the page waits for the first one's.
   #underway = new Map();
+  // Thumbnails being asked of the source, and those waiting: a grid asks for dozens at once.
+  #thumbnails = 0;
+  #waiting = [];
   // The tail of the queue: pages are drawn one at a time.
   #drawing = Promise.resolve();
 
@@ -72,6 +79,19 @@ export class PageRenditionService {
     return this.#underway.get(key);
   }
 
+  async #inTurn(ask) {
+    if (this.#thumbnails >= THUMBNAILS_AT_ONCE) await new Promise((resolve) => { this.#waiting.push(resolve); });
+    else this.#thumbnails += 1;
+    try {
+      return await ask();
+    } finally {
+      // The place goes to the next in line, or is given up.
+      const next = this.#waiting.shift();
+      if (next) next();
+      else this.#thumbnails -= 1;
+    }
+  }
+
   #draw(image, width) {
     const drawn = this.#drawing.then(() => this.#render(image, width));
     this.#drawing = drawn.catch(() => {});
@@ -86,7 +106,9 @@ export class PageRenditionService {
       if (book.kind === 'unconfigured' || book.kind === 'not_found') return { kind: book.kind };
       if (book.kind !== 'found') return this.#failed(renditionId, 'page count', book.reason);
       if (pageNumber > book.pageCount) return { kind: 'not_found' };
-      found = await this.#source.openPage(id, pageNumber);
+      found = rung === THUMBNAIL_WIDTH
+        ? await this.#inTurn(() => this.#source.openPage(id, pageNumber, { thumbnail: true }))
+        : await this.#source.openPage(id, pageNumber);
     } catch (error) {
       return this.#failed(renditionId, 'source', error.message);
     }

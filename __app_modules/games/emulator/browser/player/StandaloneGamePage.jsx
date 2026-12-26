@@ -68,7 +68,7 @@ function StandaloneShell({ library, viewer, onSelectGame, inputEnabled, onExit, 
   }, [inputEnabled, game, viewer, start]);
 
   if (viewer?.admitted === false) {
-    return <LoginScreen onLogin={() => globalThis.location.reload()} />;
+    return <LoginScreen page onLogin={() => globalThis.location.reload()} />;
   }
   if (!game) {
     return (

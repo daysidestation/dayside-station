@@ -531,21 +531,27 @@ The play answer names `manifestUrl`. The manifest is one shape for every source,
 ```json
 {
   "title": "August 2010",
+  "series": "Example Magazine",
+  "cover": "/api/v1/proxy/komga/api/v1/books/<bookId>/thumbnail",
+  "contents": [{ "title": "Tail Power", "page": 17 }],
   "totalPages": 128,
   "readingDirection": "ltr",
   "pages": [
-    { "index": 1, "url": "/api/v1/proxy/komga/page/<bookId>/1", "width": 3200, "height": 4810,
+    { "index": 1, "url": "/api/v1/proxy/komga/page/<bookId>/1",
+      "thumbnail": "/api/v1/proxy/komga/page/<bookId>/1?w=300", "width": 3200, "height": 4810,
       "label": "Page 1", "description": "Scanned page 1 of 128" }
   ],
   "credits": []
 }
 ```
 
-`index` runs from 1 with no gaps and `pages.length` equals `totalPages`. Every `url` is a path under `/api/v1/` on this server. `width` and `height` are optional; a page wider than tall is treated as a spread. A source gives a manifest by implementing `getPageManifest(id)` on its adapter and naming `manifestUrl` on its items; `GET /api/v1/content/manifest/:source/*` serves it.
+`index` runs from 1 with no gaps and `pages.length` equals `totalPages`. Every `url` is a path under `/api/v1/` on this server. `width` and `height` are optional; a page wider than tall is treated as a spread. `series`, `cover`, `contents` and `thumbnail` are optional too. `contents` is in page order; for Komga it is the articles of the issue's contents file whose page has been verified. A source gives a manifest by implementing `getPageManifest(id)` on its adapter and naming `manifestUrl` on its items; `GET /api/v1/content/manifest/:source/*` serves it.
 
 ### Page images
 
-A page `url` takes `?w=<pixels>`. The reader asks for the width a page is drawn at, times the device pixel ratio and the zoom. For Komga the proxy snaps that up to 800, 1200, 1800 or 2600 and keeps the result on disk; with no `w`, or above 2600, it sends the original. Pages are drawn one at a time, and two screens asking for the same size share one drawing. A page past the end is a 404.
+A page `url` takes `?w=<pixels>`. The reader asks for the width a page is drawn at, times the device pixel ratio and the zoom. For Komga the proxy snaps that up to 300, 800, 1200, 1800 or 2600 and keeps the result on disk; with no `w`, or above 2600, it sends the original. Pages are drawn one at a time, and two screens asking for the same size share one drawing. A page past the end is a 404. At 300 the picture is Komga's own thumbnail, asked for two at a time: it takes about two seconds each and stalls when asked for dozens.
+
+Once the page on screen has arrived the reader loads the next three and the one before, and keeps them in the page, drawn but hidden. A turn only shows them. After that it asks for the thumbnails one at a time, nearest first, so the grid is ready by the time it is opened.
 
 ### Layout
 
@@ -556,6 +562,12 @@ A page `url` takes `?w=<pixels>`. The reader asks for the width a page is drawn 
 - A right-to-left book draws a pair reversed, and Left and Right swap meaning.
 - A controller can force `single` or `double`, or return to `auto`.
 
+### Heading and all pages
+
+The heading shows the cover, the series and issue, and the article being read. When the page leaves an empty band of 80 pixels or more above it, as on a tall monitor, the heading stays there. Otherwise it comes and goes with the controls. A thin line at the foot shows how far through the issue the page is.
+
+`paged/PageBrowser.jsx` shows every page as a grid, divided into the articles, with the contents beside it. It opens at the page being read. Arrows move, `[` and `]` go from article to article, Enter opens, and Escape or G goes back.
+
 ### Zoom, fit and pan
 
 `paged/pageView.js` holds the view: `fit` (`page` or `width`), `zoom` (1, 1.5, 2, 3, 4) and a pan clamped to how far the picture overflows the box. A page turn keeps the zoom and starts at the top of the new page.
@@ -564,12 +576,22 @@ A page `url` takes `?w=<pixels>`. The reader asks for the width a page is drawn 
 | --- | --- |
 | Right, Left | Pan when there is room that way, else turn the page |
 | Down, Up | Pan; at the foot or head of the page, turn to the next or previous |
-| PageDown, Space, PageUp | Turn the page |
+| PageDown, Space | Next page |
+| PageUp, Shift+Space | Previous page |
 | Home, End | First and last page |
+| `]`, `[` | Next article; start of this article, then the one before |
+| G, T, Enter | All pages and contents |
 | `+`, `-`, `0` | Zoom in, out, reset |
+| W | Fit to width, or to the page |
+| D | One page or two |
+| `?` | List the shortcuts |
+| Escape | Close the grid or the list, else the document |
+| Scroll wheel, two-finger scroll | Turn one page for each click or flick (`paged/wheelTurns.js`). When zoomed, pan; a new scroll at the edge turns the page |
 | Swipe | Turn the page |
-| Drag, two-finger scroll | Pan when zoomed |
+| Drag | Pan when zoomed |
 | Pinch, Ctrl-scroll | Zoom |
+
+The number pad does the same (`paged/readerKey.js`): 4 and 6 are Left and Right, 8 and 2 Up and Down, 7 and 9 the articles, 1 and 3 the first and last page, 5 or Enter opens the grid and picks a page in it, `/` is Escape, `*` is W and `.` lists the shortcuts. On a screen whose pad is programmed, its own keys win while a page is showing.
 
 On a far screen (a box at least 1600 pixels wide with no mouse and no touch) the reader works for four arrows and two buttons. The first zoom in from a pair shows one page as wide as the screen, from its top; the last zoom out, or Fit to page, returns to the pair. A page at full width is reported as the zoom it amounts to, so a remote can offer the way out. Down reads to the foot of the page and then starts the next one at its top, and Up is the reverse. Only the page indicator is drawn, inside the edges. On every screen the controls fade after a few seconds without input.
 

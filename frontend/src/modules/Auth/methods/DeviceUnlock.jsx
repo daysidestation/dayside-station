@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Stack, Text, Title } from '@mantine/core';
+import { Alert, Button, Stack } from '@mantine/core';
+import { AuthLead, AuthTitle } from '../AuthFrame.jsx';
 import { canConfirmOwner, confirmOwner } from '../../../lib/kioskBridge.js';
 import { submitBrowserSession } from '../browserEnrollment.js';
 
@@ -47,12 +48,12 @@ export default function DeviceUnlock({ householdId, onVerified, onOther, onCance
 
   return (
     <Stack gap="md">
-      <Title order={3}>Unlock Admin</Title>
-      <Text>Use your fingerprint or this phone&apos;s PIN.</Text>
+      <AuthTitle>Unlock Admin</AuthTitle>
+      <AuthLead>Use your fingerprint or this phone&apos;s PIN.</AuthLead>
       {error && <Alert color="red" role="alert">{error}</Alert>}
-      <Button type="button" loading={busy} onClick={unlock}>Unlock</Button>
-      {error === NO_LOCK && onOther && <Button type="button" variant="subtle" onClick={onOther}>Use a code instead</Button>}
-      <Button type="button" variant="default" onClick={onCancel}>Cancel</Button>
+      <Button type="button" fullWidth loading={busy} onClick={unlock}>Unlock</Button>
+      {error === NO_LOCK && onOther && <Button type="button" fullWidth variant="subtle" onClick={onOther}>Use a code instead</Button>}
+      <Button type="button" fullWidth variant="default" onClick={onCancel}>Cancel</Button>
     </Stack>
   );
 }

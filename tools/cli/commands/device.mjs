@@ -183,7 +183,7 @@ const ACTIONS = {
     const { at, devices } = await read(deps, '/api/v1/fleet/devices');
     if (!id) return { at, count: devices.length, devices: devices.map(condition) };
     const device = devices.find(row => row.id === id);
-    return device ? { at, ...condition(device), health: device.health ?? [], attached: device.attached ?? [], vitals: device.vitals } : null;
+    return device ? { at, ...condition(device), health: device.health ?? [], attached: device.attached ?? [], displays: device.displays ?? [], vitals: device.vitals } : null;
   },
   async show([id], deps) {
     const { devices } = await read(deps, '/api/v1/fleet/devices');

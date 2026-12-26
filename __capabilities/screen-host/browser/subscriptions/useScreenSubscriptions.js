@@ -34,9 +34,11 @@ function logger() {
  * @param {function} dismissOverlay - From useScreenOverlay()
  * @param {object} widgetRegistry - From getWidgetRegistry()
  * @param {object} options - Optional config
+ * @param {boolean} options.paused - Hear nothing, and close what a subscription opened (this screen is not in charge)
+ * @param {Function|null} options.fullscreenComponent - What the fullscreen slot holds, so only a subscription's own is closed
  * @param {boolean} options.hasOverlay - Whether an overlay is currently active (for guard checks)
  */
-export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, widgetRegistry, { hasOverlay = false, pip = null } = {}) {
+export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverlay, widgetRegistry, { hasOverlay = false, pip = null, paused = false, fullscreenComponent = null } = {}) {
   const hasOverlayRef = useRef(hasOverlay);
   hasOverlayRef.current = hasOverlay;
   const pipRef = useRef(pip);
@@ -163,6 +165,7 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
         // PipManager owns the timeout — skip subscription-level inactivity timer
       } else {
         logger().info('subscription.show-overlay', { topic: entry.topic, overlay: entry.overlay, mode: entry.mode, event: eventName });
+        if (entry.mode === 'fullscreen') openedRef.current = Component;
         showOverlay(Component, { ...data, onClose: dismissFn, onSessionEnd: dismissFn }, {
           mode: entry.mode,
           priority: entry.priority,
@@ -188,9 +191,21 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
     }
   }, [showOverlay, dismissOverlay, widgetRegistry]);
 
+  // Paused: whatever these topics opened goes, and nothing else does (a player that a command started stays).
+  const openedRef = useRef(null);
+  const fullscreenRef = useRef(fullscreenComponent);
+  fullscreenRef.current = fullscreenComponent;
+  useEffect(() => {
+    if (!paused) return;
+    Object.values(inactivityTimers.current).forEach(clearTimeout);
+    inactivityTimers.current = {};
+    if (openedRef.current && openedRef.current === fullscreenRef.current) dismissOverlay('fullscreen');
+    openedRef.current = null;
+  }, [paused, dismissOverlay]);
+
   // Subscribe to all relevant topics (single subscription)
   useWebSocketSubscription(
-    topics.length > 0 ? topics : null,
+    topics.length > 0 && !paused ? topics : null,
     handleMessage,
     [handleMessage]
   );

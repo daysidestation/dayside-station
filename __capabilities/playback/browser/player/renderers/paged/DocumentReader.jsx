@@ -3,13 +3,35 @@ import { validatePageManifest } from '@shared-contracts/reading/pageManifest.mjs
 import { useReadingActivity } from '../../useReadingActivity.js';
 import { aspectOf, columnsFor, drawnSizes, groupOf, groupPages } from './pageLayout.js';
 import { initialView, pageView } from './pageView.js';
+import PageBrowser from './PageBrowser.jsx';
+import { readerKey } from './readerKey.js';
 import { useBoxSize } from './useBoxSize.js';
+import { createWheelTurns } from './wheelTurns.js';
 
 const PAN_STEP = 0.25;
 const FAR_PAN_STEP = 1 / 3;
 const SWIPE_PX = 48;
 const PINCH_WHEEL = 40;
 const AWAKE_MS = 2500;
+// Pages kept drawn and ready around the one on screen. Forwards first: that is the way most pages turn.
+const READY = [1, 2, 3, -1];
+// The empty band over a page that is tall enough to hold the heading.
+const HEADING_PX = 80;
+const SHORTCUTS = [
+  // Keys, number pad, what they do
+  ['→  Space  Page Down', '6', 'Next page'],
+  ['←  Shift Space  Page Up', '4', 'Previous page'],
+  ['↓  ↑', '2  8', 'Move down or up, then on to the next page'],
+  ['Scroll', '', 'Turn the page, or move around when zoomed in'],
+  ['G  Enter', '5  Enter', 'All pages and contents'],
+  [']  [', '9  7', 'Next or previous article'],
+  ['Home  End', '1  3', 'First or last page'],
+  ['+  −  0', '+  −  0', 'Zoom in, out, whole page'],
+  ['W', '*', 'Fit to width or to page'],
+  ['D', '', 'One page or two'],
+  ['?', '.', 'These shortcuts'],
+  ['Esc', '/', 'Close'],
+];
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const isField = (node) => node instanceof HTMLElement
   && (node.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName));
@@ -80,6 +102,8 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   const [broken, setBroken] = useState(() => new Set());
   const [natural, setNatural] = useState({});
   const [awake, setAwake] = useState(true);
+  const [loaded, setLoaded] = useState(() => new Set());
+  const [panel, setPanel] = useState(null); // 'pages' | 'keys' | null
   const anchor = useRef(null);
   const pointers = useRef(new Map());
   const gesture = useRef(null);
@@ -105,6 +129,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
     const start = [openPage, savedPage, range?.[0], 1].find((p) => Number.isFinite(p) && p > 0);
     setPage(clamp(Math.round(start), 1, manifest.totalPages));
     setBroken(new Set());
+    setLoaded(new Set());
   }, [manifest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const at = page == null ? -1 : Math.max(0, groupOf(groups, page));
@@ -112,8 +137,9 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   const firstShown = pagesShown[0] ?? null;
   useReadingActivity({ workId: contentId, page: firstShown ?? undefined });
 
-  const drawn = rtl ? [...pagesShown].reverse() : pagesShown;
-  const sizes = drawnSizes(drawn.map((index) => natural[index] ?? aspectOf(manifest?.pages[index - 1])), box, view.fit);
+  const inOrder = (group) => (rtl ? [...group].reverse() : group);
+  const sizesOf = (group) => drawnSizes(inOrder(group).map((index) => natural[index] ?? aspectOf(manifest?.pages[index - 1])), box, view.fit);
+  const sizes = sizesOf(pagesShown);
   // How far the picture runs past the box on each side, as a fraction of the box.
   const picture = sizes ? { width: sizes.reduce((sum, size) => sum + size.width, 0), height: sizes[0].height } : null;
   const over = (size, room) => Math.max(0, (size * view.zoom - room) / 2) / room;
@@ -121,7 +147,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   const limitY = picture ? over(picture.height, box.height) : 0;
 
   const stateRef = useRef({});
-  stateRef.current = { groups, at, view, limits: { x: limitX, y: limitY }, rtl, pageCount, clear, far, columns, firstShown };
+  stateRef.current = { groups, at, view, limits: { x: limitX, y: limitY }, rtl, pageCount, clear, far, columns, firstShown, contents: manifest?.contents ?? [], panel, fit: view.fit };
 
   // The controls show on any input, then get out of the way of the page.
   const wake = useCallback(() => {
@@ -150,6 +176,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
     if (command.action === 'close') { close?.(); return true; }
     if (now < 0) return false;
     wake();
+    setPanel(null);
     const unstep = () => { if (stepped.current) { stepped.current = false; setLayout('auto'); } };
     switch (command.action) {
       case 'turn': return turnTo(now + (command.to === 'prev' ? -1 : 1));
@@ -223,36 +250,75 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   }), [firstShown, measured, pagesShown.join(','), pageCount, range, shownZoom, view.fit, columns]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (place) onPlace?.(place, turned.current); }, [place, onPlace]);
 
+  // The article before or after the one being read. Back goes to the start of this one first, as a player does.
+  const toArticle = useCallback((step) => {
+    const { contents, firstShown: here, groups: all } = stateRef.current;
+    const starts = contents.map((entry) => entry.page);
+    const target = step > 0 ? starts.find((start) => start > here) : starts.filter((start) => start < here).pop();
+    if (target != null) turnTo(groupOf(all, target));
+  }, [turnTo]);
+
   // Keys reach the reader wherever focus is, so a remote's presses work too.
   useEffect(() => {
     if (!manifest) return undefined;
     const onKey = (event) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || isField(event.target)) return;
-      const { rtl: reversed, groups: all } = stateRef.current;
-      const command = {
-        ArrowRight: { action: 'pan', direction: 'right' },
-        ArrowLeft: { action: 'pan', direction: 'left' },
-        ArrowDown: { action: 'pan', direction: 'down' },
-        ArrowUp: { action: 'pan', direction: 'up' },
-        PageDown: { action: 'turn', to: 'next' },
-        ' ': { action: 'turn', to: 'next' },
-        PageUp: { action: 'turn', to: 'prev' },
-        Home: { action: 'goTo', page: reversed ? Infinity : 1 },
-        End: { action: 'goTo', page: reversed ? 1 : Infinity },
-        '+': { action: 'zoom', to: 'in' },
-        '=': { action: 'zoom', to: 'in' },
-        '-': { action: 'zoom', to: 'out' },
-        0: { action: 'zoom', to: 'reset' },
-      }[event.key];
-      if (!command) return;
+      const { rtl: reversed, groups: all, fit, columns: shownColumns, clear: close } = stateRef.current;
+      const closes = event.key !== 'Escape' && typeof close === 'function';
+      const onButton = event.target instanceof HTMLElement && event.target.closest('button') !== null;
+      // Space and Enter press the button that has focus.
+      if (onButton && (event.key === ' ' || event.key === 'Enter')) return;
+      const act = {
+        ArrowRight: () => control({ action: 'pan', direction: 'right' }),
+        ArrowLeft: () => control({ action: 'pan', direction: 'left' }),
+        ArrowDown: () => control({ action: 'pan', direction: 'down' }),
+        ArrowUp: () => control({ action: 'pan', direction: 'up' }),
+        PageDown: () => control({ action: 'turn', to: 'next' }),
+        ' ': () => control({ action: 'turn', to: event.shiftKey ? 'prev' : 'next' }),
+        PageUp: () => control({ action: 'turn', to: 'prev' }),
+        Home: () => turnTo(reversed ? all.length - 1 : 0),
+        End: () => turnTo(reversed ? 0 : all.length - 1),
+        '+': () => control({ action: 'zoom', to: 'in' }),
+        '=': () => control({ action: 'zoom', to: 'in' }),
+        '-': () => control({ action: 'zoom', to: 'out' }),
+        0: () => control({ action: 'zoom', to: 'reset' }),
+        w: () => control({ action: 'fit', to: fit === 'width' ? 'page' : 'width' }),
+        d: () => control({ action: 'layout', to: shownColumns === 2 ? 'single' : 'double' }),
+        ']': () => toArticle(1),
+        '[': () => toArticle(-1),
+        g: () => setPanel('pages'),
+        t: () => setPanel('pages'),
+        Enter: () => setPanel('pages'),
+        '?': () => setPanel((was) => (was === 'keys' ? null : 'keys')),
+        // Only from the number pad: the Escape key itself is taken below. Here, so a screen with a
+        // programmed pad hears it first.
+        Escape: closes ? () => control({ action: 'close' }) : null,
+      }[readerKey(event)];
+      if (!act) return;
       event.preventDefault();
       wake();
-      if (command.action === 'goTo') turnTo(command.page === 1 ? 0 : all.length - 1);
-      else control(command);
+      act();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [manifest, control, turnTo, wake]);
+  }, [manifest, control, turnTo, toArticle, wake]);
+
+  // Escape puts the list of shortcuts away, then closes the document. Taken before the screen hears it, so that
+  // one press does one thing; where nothing can be closed from here the screen has it.
+  const closable = typeof clear === 'function';
+  useEffect(() => {
+    if (panel === 'pages' || (panel !== 'keys' && !closable)) return undefined;
+    const onKey = (event) => {
+      // With the list open, the pad's / puts it away too.
+      if ((panel === 'keys' ? readerKey(event) : event.key) !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (panel === 'keys') setPanel(null);
+      else control({ action: 'close' });
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [panel, closable, control]);
 
   // Touch and trackpad: swipe to turn, drag to pan when there is somewhere to go, pinch to zoom.
   const spanOf = () => {
@@ -309,6 +375,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   useEffect(() => {
     if (!stageNode) return undefined;
     let pinch = 0;
+    const turns = createWheelTurns();
     const onWheel = (event) => {
       event.preventDefault();
       if (event.ctrlKey) {
@@ -318,58 +385,123 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
         pinch = 0;
         return;
       }
-      const { limits: reach } = stateRef.current;
-      if (reach.x > 0 || reach.y > 0) {
-        dispatch({ type: 'pan', dx: event.deltaX / stageNode.clientWidth, dy: event.deltaY / stageNode.clientHeight, limitX: reach.x, limitY: reach.y });
+      const { limits: reach, view: seen, rtl: reversed } = stateRef.current;
+      const across = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      const delta = across ? event.deltaX : event.deltaY;
+      if (!delta) return;
+      const limit = across ? reach.x : reach.y;
+      const here = across ? seen.x : seen.y;
+      // Room left that way: move the view. The gesture that reaches the edge stops there; the next one turns the page.
+      if (limit - Math.sign(delta) * here > 0.001) {
+        turns.hold(delta, event.timeStamp);
+        const line = event.deltaMode > 0 ? 40 : 1;
+        dispatch({ type: 'pan', dx: (event.deltaX * line) / stageNode.clientWidth, dy: (event.deltaY * line) / stageNode.clientHeight, limitX: reach.x, limitY: reach.y });
+        return;
       }
+      const turn = turns.turn(event, delta, event.timeStamp);
+      if (!turn) return;
+      const forward = across && reversed ? turn < 0 : turn > 0;
+      wake();
+      turnTo(stateRef.current.at + (forward ? 1 : -1), forward ? 'top' : 'bottom');
     };
     stageNode.addEventListener('wheel', onWheel, { passive: false });
     return () => stageNode.removeEventListener('wheel', onWheel);
-  }, [stageNode, control]);
+  }, [stageNode, control, turnTo, wake]);
 
-  // The next pages, fetched ahead at the size they will be drawn.
   const ratio = typeof window !== 'undefined' && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
   const wanted = (size) => (size ? size.width * ratio * view.zoom : 1200);
+
+  // The pages on screen, and once those have arrived the ones around them, hidden but drawn: a turn only
+  // shows them. The station draws a page it has not drawn before in two or three seconds.
+  const arrived = pagesShown.length > 0 && pagesShown.every((index) => loaded.has(index) || broken.has(index));
+  const mounted = [at, ...(arrived ? READY.map((step) => at + step) : [])].filter((position) => groups[position]);
+
+  // The small pages of the grid, one at a time while the reader reads: the station keeps each one it has drawn.
+  const settled = arrived && mounted.every((position) => groups[position].every((index) => loaded.has(index) || broken.has(index)));
+  const started = useRef(null);
   useEffect(() => {
-    const ahead = groups[at + 1];
-    if (!manifest || !ahead || typeof Image !== 'function') return;
-    const next = drawnSizes(ahead.map((index) => aspectOf(manifest.pages[index - 1])), box, view.fit);
-    ahead.forEach((index, i) => { new Image().src = sizedUrl(manifest.pages[index - 1].url, wanted(next?.[i])); });
-  }, [manifest, groups, at, box, view.fit, view.zoom]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!settled || started.current === manifest || !manifest.pages[0]?.thumbnail) return;
+    started.current = manifest;
+    const nearest = [...manifest.pages].sort((a, b) => Math.abs(a.index - page) - Math.abs(b.index - page));
+    const next = () => {
+      const entry = nearest.shift();
+      if (!entry || started.current !== manifest) return;
+      const image = new Image();
+      image.onload = next;
+      image.onerror = next;
+      image.src = entry.thumbnail;
+    };
+    next();
+  }, [settled, manifest]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { started.current = null; }, []);
 
   if (failed) return <div className="paged-reader paged-reader--placeholder"><p role="status">Document unavailable</p></div>;
   if (!manifest || page == null) return <div className="paged-reader paged-reader--placeholder"><p role="status">Loading…</p></div>;
 
   const widthFit = view.fit === 'width';
   const transform = `translate(${-view.x * box.width}px, ${-view.y * box.height}px) scale(${view.zoom})`;
-  return <section className={`document-reader${awake ? ' document-reader--awake' : ''}${far ? ' document-reader--far' : ''}`} aria-label={manifest.title || 'Document'}>
+  const article = manifest.contents?.filter((entry) => entry.page <= pagesShown[pagesShown.length - 1]).pop() ?? null;
+  // With an empty band over the page the heading stays in it. Otherwise it comes and goes with the controls.
+  const band = picture && view.zoom === 1 ? Math.floor((box.height - picture.height) / 2) : 0;
+  const roomy = !far && band >= HEADING_PX;
+  const issue = [manifest.series, manifest.title].filter(Boolean).join(' · ');
+  const open = (index) => { setPanel(null); turnTo(groupOf(groups, index)); };
+  const className = ['document-reader', awake && 'document-reader--awake', far && 'document-reader--far', roomy && 'document-reader--roomy'].filter(Boolean).join(' ');
+  return <section className={className} aria-label={manifest.title || 'Document'} style={roomy ? { '--band': `${band}px` } : undefined}>
     <div ref={stage} className="document-reader__stage" onPointerDown={onPointerDown} onPointerMove={onPointerMove}
       onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
-      <div data-testid="document-reader-spread" style={{ transform }}
-        className={`document-reader__spread${widthFit ? ' document-reader__spread--width' : ''}`}>
-        {drawn.map((index, i) => {
-          const shownPage = manifest.pages[index - 1];
-          return broken.has(index)
-            ? <p key={index} className="document-reader__missing">Page unavailable</p>
-            : <img key={index} draggable={false} style={sizes?.[i]} alt={shownPage.description || shownPage.label || `Page ${index}`}
-                src={sizedUrl(shownPage.url, wanted(sizes?.[i]))}
-                onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
-                  // The image has the last word on its shape; a manifest may not give one.
-                  if (!(naturalWidth > 0 && naturalHeight > 0)) return;
-                  const aspect = naturalWidth / naturalHeight;
-                  setNatural((was) => (Math.abs((was[index] ?? aspectOf(shownPage)) - aspect) < 0.01 ? was : { ...was, [index]: aspect }));
-                }}
-                onError={() => setBroken((was) => new Set(was).add(index))} />;
-        })}
-      </div>
+      {mounted.map((position) => {
+        const shown = position === at;
+        const group = inOrder(groups[position]);
+        const groupSizes = shown ? sizes : sizesOf(groups[position]);
+        return <div key={groups[position][0]} style={{ transform }} aria-hidden={shown ? undefined : true}
+          data-testid={shown ? 'document-reader-spread' : 'document-reader-ready'}
+          className={`document-reader__spread${widthFit ? ' document-reader__spread--width' : ''}${shown ? '' : ' document-reader__spread--ready'}`}>
+          {group.map((index, i) => {
+            const shownPage = manifest.pages[index - 1];
+            return broken.has(index)
+              ? <p key={index} className="document-reader__missing">Page unavailable</p>
+              : <img key={index} draggable={false} style={groupSizes?.[i]} alt={shownPage.description || shownPage.label || `Page ${index}`}
+                  src={sizedUrl(shownPage.url, wanted(groupSizes?.[i]))}
+                  onLoad={({ currentTarget }) => {
+                    // Unpacked now, so showing it later costs nothing.
+                    currentTarget.decode?.().catch(() => {});
+                    setLoaded((was) => (was.has(index) ? was : new Set(was).add(index)));
+                    const { naturalWidth, naturalHeight } = currentTarget;
+                    // The image has the last word on its shape; a manifest may not give one.
+                    if (!(naturalWidth > 0 && naturalHeight > 0)) return;
+                    const aspect = naturalWidth / naturalHeight;
+                    setNatural((was) => (Math.abs((was[index] ?? aspectOf(shownPage)) - aspect) < 0.01 ? was : { ...was, [index]: aspect }));
+                  }}
+                  onError={() => setBroken((was) => new Set(was).add(index))} />;
+          })}
+        </div>;
+      })}
     </div>
+    <header className="document-reader__heading">
+      {manifest.cover && <img src={manifest.cover} alt="" draggable={false} />}
+      <div>
+        <p>{issue}</p>
+        {article && <h1>{article.title}</h1>}
+      </div>
+    </header>
     <nav className="document-reader__controls" aria-label="Document controls">
       <button type="button" onClick={() => control({ action: 'turn', to: 'prev' })} disabled={at <= 0}>Previous page</button>
       <output role="status" aria-live="polite">{placeText(pagesShown, pageCount, range)}</output>
       <button type="button" onClick={() => control({ action: 'turn', to: 'next' })} disabled={at >= groups.length - 1}>Next page</button>
+      <button type="button" onClick={() => setPanel('pages')}>All pages</button>
       <button type="button" onClick={() => control({ action: 'zoom', to: 'out' })} disabled={view.zoom <= 1}>Zoom out</button>
       <button type="button" onClick={() => control({ action: 'zoom', to: 'in' })} disabled={view.zoom >= 4}>Zoom in</button>
       <button type="button" onClick={() => control({ action: 'fit', to: widthFit ? 'page' : 'width' })}>{widthFit ? 'Fit to page' : 'Fit to width'}</button>
+      <button type="button" aria-label="Shortcuts" title="Shortcuts" onClick={() => setPanel('keys')}>?</button>
     </nav>
+    <div className="document-reader__progress" aria-hidden="true"><i style={{ inlineSize: `${(100 * pagesShown[pagesShown.length - 1]) / pageCount}%` }} /></div>
+    {panel === 'pages' && <PageBrowser manifest={manifest} page={firstShown} onOpen={open} onClose={() => setPanel(null)} />}
+    {panel === 'keys' && <div className="document-reader__keys" role="dialog" aria-label="Shortcuts" onClick={() => setPanel(null)}>
+      <table>
+        <thead><tr><th>Keys</th><th>Number pad</th><th /></tr></thead>
+        <tbody>{SHORTCUTS.map(([keys, pad, does]) => <tr key={does}><td>{keys}</td><td>{pad}</td><td>{does}</td></tr>)}</tbody>
+      </table>
+    </div>}
   </section>;
 }

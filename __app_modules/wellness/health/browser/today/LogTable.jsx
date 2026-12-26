@@ -3,7 +3,7 @@ import { FoodOperationStatus } from "../operations/FoodOperationStatus.jsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, NativeSelect } from '@mantine/core';
 import { browserPreference } from '@/lib/browserPreference.js';
-import { LoadingState, useAppMainRef } from '@/lib/ui';
+import { useAppMainRef } from '@/lib/ui';
 import { sumCounted } from "../../portable/contracts/nutrition/countedRows.mjs";
 import { MacroBadges } from "./MacroBadges.jsx";
 import { ExerciseSection } from "./ExerciseSection.jsx";
@@ -96,13 +96,13 @@ function Section({
   // One scale for the whole day (LogTable's kcalScale): bars compare across rows, meals and ingredients.
   const entryShares = calorieShares(entries.map(({ row, children, rollup }) => (children.length ? rollup.calories : row.calories)), kcalScale);
   // The section frame (heading + kcal + add row) is PERMANENT structure —
-  // it never depends on whether data has arrived yet. Only the entry list
-  // itself swaps for a shimmer, and only on a true cold start (this bucket
+  // it never depends on whether data has arrived yet. Mark the subtotal
+  // as pending only on a true cold start (this bucket
   // has no rows AND the day hasn't loaded once yet): a background
   // revalidation (SWR) or a bucket that is genuinely empty must never show
   // this — see LogTable's `coldLoading` prop, computed once by the caller
   // from `day.loading && !day.items.length`.
-  const showShimmer = coldLoading && rows.length === 0;
+  const awaitingEntries = coldLoading && rows.length === 0;
   // The meal's one mic lives in its add row. With foods selected it carries
   // the selection, so what is said edits those foods; with none it adds.
   const voiceCapture = onVoiceCapture
@@ -133,7 +133,9 @@ function Section({
         <h4 className="health-meal__label">{label}</h4>
         {rows.length ? <MacroBadges rows={rows} className="health-meal__macros" showLabels /> : null}
         <span className="health-meal__header-right">
-          <span className="health-meal__kcal">{rows.length ? `${kcal(rows)} kcal` : fasted ? 'Skipped' : '—'}</span>
+          {awaitingEntries
+            ? <span className="health-meal__kcal" role="status" aria-label={`Loading ${label} entries`}>…</span>
+            : <span className="health-meal__kcal">{rows.length ? `${kcal(rows)} kcal` : fasted ? 'Skipped' : '—'}</span>}
           {/* An empty meal can be declared skipped (coach information only). A
               skipped meal that later gets food keeps its undo — and says so —
               or the coach would go on being told not to ask about it. */}
@@ -154,8 +156,7 @@ function Section({
           finally{setClarifying(false);}
         }}>{choice.label}</Button>)}<Button size="compact-xs" variant="subtle" disabled={clarifying} onClick={()=>{setClarification(null);onClearClarification?.();}}>Cancel</Button></div>
         {clarifyError ? <span role="alert">{clarifyError}</span> : null}</div> : null}
-      {showShimmer ? <LoadingState label={`${label} entries`} rows={2} /> : null}
-      {!showShimmer && entries.map(({ row, children, rollup }, entryIndex) => {
+      {!awaitingEntries && entries.map(({ row, children, rollup }, entryIndex) => {
         const key = row.uuid ?? row.id;
         // Render as a group whenever groupRows() actually attached
         // children — NEVER gate this on row.kind. groupRows() attaches a

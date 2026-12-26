@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { useMantineTheme } from '@mantine/core';
 import { useRef } from 'react';
 import { readChartThemeTokens, useChartThemeTokens } from './useChartThemeTokens.js';
 
@@ -40,4 +41,19 @@ describe('chart theme tokens', () => {
     render(<ChartHost />);
     expect(await screen.findByText('#336699')).toBeInTheDocument();
   });
+});
+
+it('refreshes chart colors when the surrounding theme changes', async () => {
+  const { AppThemeProvider } = await import('../ui/AppThemeProvider.jsx');
+  function Chart() {
+    const ref = useRef(null);
+    const tokens = useChartThemeTokens(ref);
+    const theme = useMantineTheme();
+    return <div ref={ref} style={{ '--ds-accent': theme.other.accent }}>{tokens?.accent}</div>;
+  }
+  const view = scheme => <AppThemeProvider pack="health" forceColorScheme={scheme}><Chart /></AppThemeProvider>;
+  const { rerender } = render(view('dark'));
+  expect(await screen.findByText('#8FCDF4')).toBeTruthy();
+  rerender(view('light'));
+  expect(await screen.findByText('#185577')).toBeTruthy();
 });

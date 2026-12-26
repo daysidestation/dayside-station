@@ -427,4 +427,31 @@ describe('useScreenSubscriptions', () => {
       expect(showOverlay).not.toHaveBeenCalled();
     });
   });
+
+  describe('paused: another screen in the room is in charge', () => {
+    const config = { midi: { on: { event: 'session_start' }, response: { overlay: 'piano', mode: 'fullscreen' } } };
+    const mount = (props) => renderHook((options) => useScreenSubscriptions(config, showOverlay, dismissOverlay, widgetRegistry, options), { initialProps: props });
+
+    it('hears nothing, and hears again afterwards', () => {
+      const { rerender } = mount({ paused: true });
+      expect(capturedFilter).toBeNull();
+      rerender({ paused: false });
+      expect(capturedFilter).toEqual(['midi']);
+    });
+
+    it('closes what a topic opened', () => {
+      const { rerender } = mount({ paused: false });
+      act(() => capturedCallback({ topic: 'midi', event: 'session_start' }));
+      expect(showOverlay).toHaveBeenCalled();
+      rerender({ paused: true, fullscreenComponent: FakePiano });
+      expect(dismissOverlay).toHaveBeenCalledWith('fullscreen');
+    });
+
+    it('leaves what a command opened since', () => {
+      const { rerender } = mount({ paused: false });
+      act(() => capturedCallback({ topic: 'midi', event: 'session_start' }));
+      rerender({ paused: true, fullscreenComponent: () => null });
+      expect(dismissOverlay).not.toHaveBeenCalled();
+    });
+  });
 });

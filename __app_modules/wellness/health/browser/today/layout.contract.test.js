@@ -19,8 +19,8 @@ describe('Today layout stylesheet', () => {
     expect(css).toContain('@media (min-width: 900px) { .health-shell .ds-chrome {');
     expect(css).toContain('"title nav actions" "notices notices notices" "main main main"');
     expect(rule('.health-shell .ds-chrome__nav')).toContain('flex-direction: row');
-    expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-width: 44px');
-    expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-height: 44px');
+    expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-width: var(--ds-control-touch-target)');
+    expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-height: var(--ds-control-touch-target)');
   });
 
   it('caps and centres the Today column instead of letting it span a 2560px monitor', () => {
@@ -109,7 +109,7 @@ describe('Today layout stylesheet', () => {
     expect(rule('.health-coach')).toContain('max-width: 48rem');
     expect(rule('.health-coach .coach-chat__starters')).toContain('justify-items: start');
     expect(rule('.health-coach .coach-chat__composer')).toContain('flex-shrink: 0');
-    expect(rule('.health-coach .coach-chat__input')).toContain('min-height: 44px');
+    expect(rule('.health-coach .coach-chat__input')).toContain('min-height: var(--ds-control-height)');
     expect(rule('.health-coach .coach-chat__input:focus')).toContain('outline: 2px solid');
   });
 
@@ -189,19 +189,21 @@ describe('month block stylesheet', () => {
 describe('week strip stylesheet', () => {
   it('makes selection and week navigation visually explicit', () => {
     expect(rule('.health-weekstrip__paging')).toContain(
-      'grid-template-columns: 44px 1fr 44px',
+      'grid-template-columns: var(--ds-control-touch-target) 1fr var(--ds-control-touch-target)',
     );
     expect(rule('.health-weekstrip__cell--active')).toMatch(/border-color: var\(--ds-accent\)/);
     expect(rule('.health-weekstrip__cell--month-start')).toMatch(/border-left-color: var\(--ds-border\)/);
   });
 
-  it('wraps seven touch targets on narrow containers without scrolling the dates', () => {
+  it('fits seven touch targets on narrow containers without scrolling the dates', () => {
     const days = rule('.health-weekstrip__days');
     expect(days).toContain('grid-template-columns: repeat(7, minmax(0, 1fr))');
     expect(days).not.toContain('overflow-x');
-    expect(css).toContain('.health-weekstrip__days { grid-template-columns: repeat(4, minmax(0, 1fr))');
+    expect(css).not.toContain('.health-weekstrip__days { grid-template-columns: repeat(4, minmax(0, 1fr))');
     expect(rule('.health-weekstrip__cell')).toContain('min-height: 48px');
-    expect(rule('.health-weekstrip__cell')).toContain('min-width: 44px');
+    expect(rule('.health-weekstrip__cell')).toContain('min-width: 0');
+    expect(rule('.health-diary-overview')).toContain('repeat(2, minmax(0, 1fr))');
+    expect(css).toContain('minmax(0, 36rem)');
     expect(rule('.health-weekstrip__kcal')).toContain('white-space: nowrap');
   });
 });

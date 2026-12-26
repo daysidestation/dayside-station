@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { PianoKeyboard } from '../../../components/PianoKeyboard.jsx';
 import { resolveBoardRange, getNoteName } from '../../../noteUtils.js';
-import { ScoreRunContext, usePianoPractice } from '../../../PianoActivity.jsx';
+import { passageRange } from './passageRange.js';
+import { ScoreRunContext, usePianoPractice, useScorePlace } from '../../../PianoActivity.jsx';
 import { usePianoMidi, usePianoMidiNotes } from '../../PianoMidiContext.jsx';
 import { usePianoUser } from '../../PianoUserContext.jsx';
 import PianoEmpty from '../../PianoEmpty.jsx';
@@ -2111,6 +2112,8 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     setScoreRun(true);
     return () => setScoreRun(false);
   }, [setScoreRun, performing]);
+  const passage = score ? passageRange(score) : null;
+  useScorePlace('bars', passage && { from: passage.start, to: passage.end });
   usePianoPractice(setScoreRun || unavailableReason || challenge ? null : instance?.id, performing);
   const onPhaseRef = useRef(onPhase); onPhaseRef.current = onPhase;
   useEffect(() => { onPhaseRef.current?.(hostPhase); }, [hostPhase]);

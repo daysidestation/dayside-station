@@ -6,7 +6,7 @@ import { MusicXmlRenderer } from "../../../../../../../__capabilities/music-nota
 import LiveKeyboard from '../../LiveKeyboard.jsx';
 import { usePianoKioskConfig } from '../../PianoConfig.jsx';
 import { usePianoPreferences } from '../../usePianoPreferences.js';
-import { ScoreRunContext, usePianoPractice } from '../../../PianoActivity.jsx';
+import { ScorePlaceContext, ScoreRunContext, usePianoPractice } from '../../../PianoActivity.jsx';
 import { usePianoMidi } from '../../PianoMidiContext.jsx';
 import { usePianoPlayback } from '../../usePianoPlayback.js';
 import { usePianoBreadcrumb } from '../../PianoBreadcrumbContext.jsx';
@@ -203,14 +203,17 @@ const attemptId = () => `attempt-${globalThis.crypto?.randomUUID?.() || `${Date.
  */
 export default function ScorePlayer({ score, onUnavailable }) {
   const [drillRunning, setDrillRunning] = useState(false);
-  return <ScoreRunContext.Provider value={setDrillRunning}>
-    <OpenScore score={score} drillRunning={drillRunning} onUnavailable={onUnavailable} />
-  </ScoreRunContext.Provider>;
+  // { bars: { from, to }, step: { label, next } }: what an open drill and the coach say of the place.
+  const [practicePlace, setPracticePlace] = useState({});
+  const reportPlace = useCallback((kind, value) => setPracticePlace((now) => ({ ...now, [kind]: value })), []);
+  return <ScoreRunContext.Provider value={setDrillRunning}><ScorePlaceContext.Provider value={reportPlace}>
+    <OpenScore score={score} drillRunning={drillRunning} practicePlace={practicePlace} onUnavailable={onUnavailable} />
+  </ScorePlaceContext.Provider></ScoreRunContext.Provider>;
 }
 
 const noSubscription = () => () => {};
 
-function OpenScore({ score: scoreMeta, drillRunning, onUnavailable }) {
+function OpenScore({ score: scoreMeta, drillRunning, practicePlace, onUnavailable }) {
   // Present on the office screen only: no touch, so Learn opens on its own and its buttons become keys.
   const keyOnly = useKeyboardOnly();
   const { notes: noteStore, subscribe, subscribeRaw, releaseNote, sendNoteAt, sendNoteOffAt, sendPanic } = usePianoMidi();
@@ -896,7 +899,6 @@ function OpenScore({ score: scoreMeta, drillRunning, onUnavailable }) {
   const performing = followGate ? following
     : manual ? isPlaying
     : mode === 'polish' && runActive;
-  usePianoPractice(scoreMeta.id, drillRunning || performing);
 
   // A move between rows of the Learn matrix (wave-3 §B) is never a play request:
   // stop whatever was running, kill any pending count-in/rebuild-resume, and
@@ -2841,6 +2843,14 @@ function OpenScore({ score: scoreMeta, drillRunning, onUnavailable }) {
     onTurn: (turn) => logger.info('score.page.turn', { scoreId: scoreMeta.id, mode, ...turn }),
   });
   pagingRef.current = paging;
+  // The bars on screen, as measure indices in the file: a drill's or a chosen passage's own, else those of the page.
+  // `layout.measures` skips a bar with no notes, so a page's rows are read back to the file's indices through it.
+  const pageBars = layoutFresh && paging.shown && layout.measures?.length
+    ? { from: layout.measures[paging.shown.first]?.index, to: layout.measures[paging.shown.last]?.index } : null;
+  const passageBars = mode === 'learn' && selectedPassage ? { from: selectedPassage.inMeasure, to: selectedPassage.outMeasure } : null;
+  const barsOnScreen = practicePlace.bars ?? passageBars ?? pageBars;
+  usePianoPractice(scoreMeta.id, drillRunning || performing,
+    barsOnScreen && { contentId: scoreMeta.id, ...barsOnScreen, ...practicePlace.step });
   const passageNumbers = useMemo(() => placePassageNumbers(paging.ink), [placePassageNumbers, paging.ink]);
   // What the page shows of the engraving: its cut, inside the window. A passage number is drawn whole here or not at all.
   const pageTop = paging.page?.top; const pageBottom = paging.page?.bottom; const pageShift = paging.page?.shift;

@@ -1,8 +1,10 @@
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { mountId, useDeviceActivity } from '../../../../__capabilities/screen-host/browser/activity.mjs';
 
 // A Learn drill runs inside an open score and updates that same activity.
 export const ScoreRunContext = createContext(null);
+// What the open score is on: a drill gives its bars in the whole score, the coach names its step.
+export const ScorePlaceContext = createContext(null);
 export const LiveMatch = createContext(null);
 export const PianoContext = createContext({});
 export const PianoGameContext = createContext(null);
@@ -31,9 +33,24 @@ export function usePianoActivity(schema, payload, label, sharedSession) {
   }), [id, schema, payload, label, parentId, audience, sharedSession]));
 }
 
-export function usePianoPractice(exercise, performing) {
+/** While mounted, tell the open score the part of its place this screen knows (`{ from, to }` or `{ label, next }`). */
+export function useScorePlace(kind, value) {
+  const report = useContext(ScorePlaceContext);
+  const key = value ? JSON.stringify(value) : null;
+  useEffect(() => {
+    if (!report || !key) return undefined;
+    report(kind, JSON.parse(key));
+    return () => report(kind, null);
+  }, [report, kind, key]);
+}
+
+/** @param {{contentId, from, to, label?, next?}|null} [at] the place in the exercise's document (measure indices from 0) */
+export function usePianoPractice(exercise, performing, at = null) {
   const { voice } = useContext(PianoContext);
+  const { contentId, from, to, label, next } = at ?? {};
+  const place = useMemo(() => (contentId && Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to >= from
+    ? { contentId, from, to, ...(label && { label }), ...(next && { next }) } : null), [contentId, from, to, label, next]);
   usePianoActivity('piano.practice', useMemo(() => exercise ? {
-    instrument: 'Piano', ...(voice && { voice }), exercise, performing,
-  } : null, [exercise, voice, performing]), 'Piano practice');
+    instrument: 'Piano', ...(voice && { voice }), exercise, performing, ...(place && { place }),
+  } : null, [exercise, voice, performing, place]), 'Piano practice');
 }

@@ -2,6 +2,14 @@
 // Design-system stylesheet entry. Colors ONLY via --ds-* custom properties
 // (set by AppThemeProvider); breakpoints ONLY via the shared mixins.
 @use '../../styles/breakpoints' as bp;
+@use 'controls';
+
+.ds-root {
+  @include bp.mobile-only { --control-row-height: var(--ds-control-touch-target); }
+  @media (pointer: coarse) { --control-row-height: var(--ds-control-touch-target); }
+}
+
+.ds-control-row { @include controls.row; }
 
 :root {
   --browser-safe-area-top: env(safe-area-inset-top, 0px);

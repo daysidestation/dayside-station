@@ -146,7 +146,7 @@ test('Life triage asks for the selected owner sign-in when another member is sig
 
   await main.getByRole('textbox', { name: 'Username' }).fill(ben.username);
   await main.getByLabel('Password', { exact: true }).fill('fixture-password');
-  await main.getByRole('button', { name: 'Sign In', exact: true }).press('Enter');
+  await main.getByRole('button', { name: 'Sign in', exact: true }).press('Enter');
   await expect(main.getByText(benCard.display.title)).toBeVisible();
   expect(signIns).toEqual([ben.username]);
   expect(authReads).toEqual(['GET']);

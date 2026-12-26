@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
-import { useMantineColorScheme } from '@mantine/core';
+import { Portal, useMantineColorScheme } from '@mantine/core';
 import { AppThemeProvider } from './AppThemeProvider.jsx';
 import { ColorSchemeMenu } from './ColorSchemeMenu.jsx';
 import { setColorSchemePreference } from '../theme/colorScheme.js';
@@ -22,7 +22,7 @@ function SchemeProbe() {
 describe('AppThemeProvider forceColorScheme', () => {
   it('defaults to unforced dark (existing consumers keep changeable color scheme)', () => {
     render(
-      <AppThemeProvider pack="health">
+      <AppThemeProvider>
         <SchemeProbe />
       </AppThemeProvider>
     );
@@ -76,17 +76,29 @@ describe('the dark/light choice', () => {
   it('is dark until someone picks light, then every app that offers it follows', async () => {
     render(<>
       <AppThemeProvider pack="admin" scopeId="offers"><ColorSchemeMenu /></AppThemeProvider>
-      <AppThemeProvider pack="health" scopeId="one-look"><span>Health</span></AppThemeProvider>
+      <AppThemeProvider pack="health" scopeId="health"><span>Health</span></AppThemeProvider>
+      <AppThemeProvider scopeId="one-look"><span>Default</span></AppThemeProvider>
       <AppThemeProvider pack="admin" scopeId="pinned" forceColorScheme="dark"><span>Pinned</span></AppThemeProvider>
     </>);
-    const [dark, health] = [surface('offers'), surface('one-look')];
+    const [dark, original, health] = [surface('offers'), surface('one-look'), surface('health')];
     fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Light' }));
     expect(surface('offers')).toBe(DS_TOKENS.light.colors.surface);
     expect(document.getElementById('offers').dataset.mantineColorScheme).toBe('light');
     expect(document.documentElement.dataset.mantineColorScheme).toBe('light');
-    expect(surface('one-look')).toBe(health);
+    expect(document.getElementById('health').dataset.mantineColorScheme).toBe('light');
+    expect(surface('health')).not.toBe(health);
+    expect(surface('one-look')).toBe(original);
     expect(surface('pinned')).toBe(dark);
     expect(localStorage.getItem('ds-color-scheme')).toContain('light');
   });
+});
+
+it('keeps portalled controls under the Health pack that opened them', () => {
+  render(<>
+    <AppThemeProvider pack="health" scopeId="one" forceColorScheme="dark"><Portal>First menu</Portal></AppThemeProvider>
+    <AppThemeProvider pack="health" scopeId="two" forceColorScheme="light"><Portal>Second menu</Portal></AppThemeProvider>
+  </>);
+  expect(document.getElementById('one')).toHaveTextContent('First menu');
+  expect(document.getElementById('two')).toHaveTextContent('Second menu');
 });

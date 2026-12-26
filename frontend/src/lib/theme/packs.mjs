@@ -3,6 +3,17 @@
 // color overrides) and carries a direction statement so drift is a visible
 // decision (spec: anti-slop Tier 3). The base contract owns everything else.
 
+import { DAYSIDE as brand, DS_TOKENS, mixHex } from './tokens.mjs';
+
+// The unbranded provider historically used Health's original dark blue accent.
+export const DEFAULT_PACK = Object.freeze({ primaryColor: 'blue', accent: '#4dabf7' });
+
+const dangerFill = mixHex(brand.sun, brand.ink, .36);
+const healthFills = Object.freeze({ 'danger-fill': dangerFill, 'success-fill': brand.deep });
+const skyText = '#185577';
+const healthBlue = Object.freeze(['#EAF6FD', '#CDEBFC', '#ACDDF9', brand.sky, '#59B3EA',
+  '#3787B7', '#20648C', skyText, '#124561', '#10344A']);
+
 export const PACKS = Object.freeze({
   admin: Object.freeze({
     name: 'admin',
@@ -25,13 +36,54 @@ export const PACKS = Object.freeze({
     light: Object.freeze({}),
     status: Object.freeze({ success: '#34D399', warning: '#FBBF24', danger: '#F87171', info: '#60A5FA' }),
   }),
+  // Sign-in and setup. The brand guide allows the lockup on two backgrounds only:
+  // Ink (#1D1F1C) and Paper (#FAF8F3). public/restarting.html uses the same values.
+  front: Object.freeze({
+    name: 'front',
+    character: 'The front door: the lockup on Ink or Paper, one plain column of type, and the '
+      + 'curve of the day side along the foot of the page. The main action is the ink itself.',
+    primaryColor: 'blue',
+    accent: '#FFAE1A',
+    colors: Object.freeze({
+      background: '#1D1F1C', surface: '#1D1F1C', surfaceAlt: '#161815', border: '#7C7F74',
+      textHigh: '#FAF8F3', textMid: '#C4C0B3', textLow: '#A39D8E',
+    }),
+    status: Object.freeze({ danger: '#FF9C80' }),
+    light: Object.freeze({
+      accent: '#1E6B3A',
+      colors: Object.freeze({
+        background: '#FAF8F3', surface: '#FAF8F3', surfaceAlt: '#FFFFFF', border: '#8B8472',
+        textHigh: '#1D1F1C', textMid: '#5D5748', textLow: '#6F6857',
+      }),
+      status: Object.freeze({ danger: '#B32D0B' }),
+    }),
+  }),
   health: Object.freeze({
     name: 'health',
-    character: 'Quiet clinical focus: the daily log is the screen; numbers '
-      + 'are tabular and calm; the single blue accent marks the budget and '
-      + 'primary actions, nothing else.',
+    character: 'Slate and Paper frame the diary. Sky identifies information and Field Green marks the goal.',
     primaryColor: 'blue',
-    accent: '#4dabf7',
+    accent: brand.sky,
+    localPortals: true,
+    colorRamps: Object.freeze({ blue: healthBlue }),
+    colors: Object.freeze({
+      ...DS_TOKENS.colors,
+      border: '#647689', textLow: '#8A9AAF', textMid: '#A1B2C6',
+    }),
+    status: Object.freeze({
+      ...healthFills, success: mixHex(brand.field, brand.paper, .38), info: brand.sky, warning: brand.amber,
+      danger: mixHex(brand.sun, brand.paper, .41), live: '#FFAF99', rose: '#F2A0B5',
+    }),
+    light: Object.freeze({
+      accent: skyText,
+      colors: Object.freeze({
+        background: brand.paper, surface: '#FFFFFF', surfaceAlt: '#EEEDE6', border: '#818579',
+        textHigh: brand.ink, textMid: '#485563', textLow: '#5B6874',
+      }),
+      status: Object.freeze({
+        ...healthFills, success: brand.deep, info: skyText, warning: '#744600',
+        danger: dangerFill, live: '#9E2F16', rose: '#853451',
+      }),
+    }),
   }),
   life: Object.freeze({
     name: 'life',

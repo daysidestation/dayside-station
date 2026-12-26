@@ -219,3 +219,14 @@ describe('nutrition ledger truth', () => {
     });
   });
 });
+
+it('keeps hot entries ahead of duplicate archive rows and respects date bounds across months', async () => {
+  const archive = path.join(root, 'lifelog/nutrition/archives/nutrilist');
+  saveYamlToPathAtomic(path.join(root, 'lifelog/nutrition/nutrilist.yml'), [row({ calories: 300 })]);
+  saveYamlToPathAtomic(path.join(archive, '2020-01.yml'), [row(), row({ uuid: 'b' })]);
+  saveYamlToPathAtomic(path.join(archive, '2020-02.yml'), [
+    row({ uuid: 'c', date: '2020-02-01' }), row({ uuid: 'd', date: '2020-02-02' }),
+  ]);
+  const rows = await store.findByDateRange('u', '2020-01-01', '2020-02-01');
+  expect(rows.map(r => [r.uuid, r.calories])).toEqual([['c', 200], ['food-a', 300], ['b', 200]]);
+});

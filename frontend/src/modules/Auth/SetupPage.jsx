@@ -1,10 +1,10 @@
 import { useContext, useState } from 'react';
-import { Alert, Button, Code, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Button, Code, PasswordInput, Stack, Text, TextInput } from '@mantine/core';
 import useDocumentTitle from '../../hooks/useDocumentTitle.js';
 import { DaysideAPI } from '../../lib/api.mjs';
 import { PublicAuthContext } from './PublicAuthContext.jsx';
 import SetupHelp from './SetupHelp.jsx';
-import './Auth.scss';
+import AuthFrame, { AuthLead, AuthTitle } from './AuthFrame.jsx';
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const COMMAND = 'node tools/cli/setup-code.cli.mjs --username NAME';
@@ -65,33 +65,33 @@ function NewHousehold() {
   };
 
   if (phase === 'starting' || phase === 'slow') return (
-    <div className="auth-container"><Paper className="auth-card" p="xl" radius="md"><Stack gap="md">
-      <Title order={3}>{form.householdName} is saved</Title>
-      <Text role="status">{phase === 'starting' ? 'Starting the station. This can take a minute or two.'
-        : 'The station is taking longer than expected to start. Check its log on the machine that runs it.'}</Text>
+    <AuthFrame page><Stack gap="md">
+      <AuthTitle>{form.householdName} is saved</AuthTitle>
+      <AuthLead role="status">{phase === 'starting' ? 'Starting the station. This can take a minute or two.'
+        : 'The station is taking longer than expected to start. Check its log on the machine that runs it.'}</AuthLead>
       {phase === 'slow' && <Button onClick={() => { window.location.href = '/admin/household/setup'; }}>Set up apps</Button>}
-    </Stack></Paper></div>
+    </Stack></AuthFrame>
   );
 
   return (
-    <div className="auth-container"><Paper className="auth-card" p="xl" radius="md">
+    <AuthFrame page wide>
       <form onSubmit={submit}><Stack gap="md">
-        <Title order={3}>Set up your station</Title>
-        <Text size="sm">
-          To get a setup code, run <Code>{COMMAND}</Code> on the machine that runs the station.
-          In Docker, put <Code>docker compose exec -u node dayside-station</Code> before it.
+        <AuthTitle>Set up your station</AuthTitle>
+        <Text component="div">
+          To get a setup code, run this on the machine that runs the station:<Code block>{COMMAND}</Code>
+          In Docker, run:<Code block>docker compose exec -u node dayside-station {COMMAND}</Code>
         </Text>
-        <TextInput label="Setup Code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} {...field('code')} />
+        <TextInput label="Setup code" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} {...field('code')} />
         <TextInput label="Username" description="The same name you gave the command" autoComplete="username" autoCapitalize="none" spellCheck={false} {...field('username')} />
-        <TextInput label="Your Name" autoComplete="name" {...field('displayName')} />
-        <TextInput label="Birth Year" description="The first administrator must be an adult" inputMode="numeric" pattern="[0-9]{4}" {...field('birthyear')} />
-        <TextInput label="Household Name" {...field('householdName')} />
-        <TextInput label="Time Zone" {...field('timezone')} />
+        <TextInput label="Your name" autoComplete="name" {...field('displayName')} />
+        <TextInput label="Birth year" description="The first administrator must be an adult" inputMode="numeric" pattern="[0-9]{4}" {...field('birthyear')} />
+        <TextInput label="Household name" {...field('householdName')} />
+        <TextInput label="Time zone" {...field('timezone')} />
         <PasswordInput label="Password" description="At least 8 characters" autoComplete="new-password" minLength={8} {...field('password')} />
-        <PasswordInput label="Confirm Password" autoComplete="new-password" {...field('confirm')} error={mismatch ? 'Passwords do not match' : null} />
+        <PasswordInput label="Confirm password" autoComplete="new-password" {...field('confirm')} error={mismatch ? 'Passwords do not match' : null} />
         {error && !error.field && <Alert color="red">{error.message}</Alert>}
-        <Button type="submit" fullWidth loading={phase === 'saving'} disabled={Boolean(mismatch)}>Create Household</Button>
+        <Button type="submit" fullWidth loading={phase === 'saving'} disabled={Boolean(mismatch)}>Create household</Button>
       </Stack></form>
-    </Paper></div>
+    </AuthFrame>
   );
 }

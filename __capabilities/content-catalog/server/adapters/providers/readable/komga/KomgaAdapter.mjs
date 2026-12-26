@@ -3,10 +3,14 @@
 import { ListableItem } from "../../../../domain/capabilities/Listable.mjs";
 import { ReadableItem } from "../../../../domain/capabilities/Readable.mjs";
 import { KomgaClient } from "./KomgaClient.mjs";
+import { issueContents } from '#shared/contracts/reading/issueContents.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 
 /** The catalog's page manifest route for this source (content.mjs: GET /manifest/:source/*). */
 const MANIFEST_PATH = '/api/v1/content/manifest/komga';
+
+/** The narrowest width the page proxy keeps. */
+const THUMBNAIL_WIDTH = 300;
 
 const isSize = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
@@ -22,6 +26,7 @@ const unusable = (message, bookId) => new InfrastructureError(message, {
 export class KomgaAdapter {
   #client;
   #proxyPath;
+  #readContents;
 
   /**
    * @param {Object} config
@@ -30,6 +35,7 @@ export class KomgaAdapter {
    * @param {string} [config.proxyPath] - Proxy path for URLs (default: '/api/v1/proxy/komga')
    * @param {Object} deps
    * @param {Object} deps.httpClient - HttpClient instance
+   * @param {(bookId: string) => Object|null} [deps.readContents] - The contents file of an issue, when there is one
    */
   constructor(config, deps = {}) {
     if (!config.host) {
@@ -47,6 +53,7 @@ export class KomgaAdapter {
 
     this.#client = new KomgaClient(config, deps);
     this.#proxyPath = config.proxyPath || '/api/v1/proxy/komga';
+    this.#readContents = deps.readContents || (() => null);
   }
 
   /** @returns {string} */
@@ -74,7 +81,7 @@ export class KomgaAdapter {
    * @returns {string}
    */
   #thumbnailUrl(bookId) {
-    return `${this.#proxyPath}/books/${bookId}/thumbnail`;
+    return `${this.#proxyPath}/api/v1/books/${bookId}/thumbnail`;
   }
 
   /**
@@ -83,7 +90,7 @@ export class KomgaAdapter {
    * @returns {string}
    */
   #seriesThumbnailUrl(seriesId) {
-    return `${this.#proxyPath}/series/${seriesId}/thumbnail`;
+    return `${this.#proxyPath}/api/v1/series/${seriesId}/thumbnail`;
   }
 
   /**
@@ -92,7 +99,7 @@ export class KomgaAdapter {
    * @returns {string}
    */
   #libraryThumbnailUrl(libraryId) {
-    return `${this.#proxyPath}/libraries/${libraryId}/thumbnail`;
+    return `${this.#proxyPath}/api/v1/libraries/${libraryId}/thumbnail`;
   }
 
   /**
@@ -102,7 +109,7 @@ export class KomgaAdapter {
    * @returns {Function}
    */
   #createGetPageUrl(bookId) {
-    return (page) => `${this.#proxyPath}/books/${bookId}/pages/${page + 1}`;
+    return (page) => `${this.#proxyPath}/api/v1/books/${bookId}/pages/${page + 1}`;
   }
 
   /**
@@ -122,6 +129,17 @@ export class KomgaAdapter {
    */
   #sizedPageUrl(bookId, pageNumber) {
     return `${this.#proxyPath}/page/${encodeURIComponent(bookId)}/${pageNumber}`;
+  }
+
+  /**
+   * The articles of an issue. A reader opens without them, so a contents file that cannot be read is no failure.
+   */
+  #contents(bookId, totalPages) {
+    try {
+      return issueContents(this.#readContents(bookId), totalPages);
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -198,15 +216,20 @@ export class KomgaAdapter {
     const ordered = [...listed].sort((a, b) => a.number - b.number);
     const total = ordered.length;
     const direction = this.#normalizeDirection(book.metadata?.readingDirection);
+    const contents = this.#contents(bookId, total);
 
     return {
       title: book.metadata?.title || book.name || `Book ${bookId}`,
+      ...(book.seriesTitle ? { series: book.seriesTitle } : {}),
+      cover: this.#thumbnailUrl(bookId),
+      ...(contents.length > 0 ? { contents } : {}),
       totalPages: total,
       // The manifest knows two directions; a vertical strip turns its pages left to right.
       readingDirection: direction === 'rtl' ? 'rtl' : 'ltr',
       pages: ordered.map((page, offset) => ({
         index: offset + 1,
         url: this.#sizedPageUrl(bookId, page.number),
+        thumbnail: `${this.#sizedPageUrl(bookId, page.number)}?w=${THUMBNAIL_WIDTH}`,
         ...(isSize(page.width) && isSize(page.height) ? { width: page.width, height: page.height } : {}),
         label: `Page ${offset + 1}`,
         description: `Scanned page ${offset + 1} of ${total}`,

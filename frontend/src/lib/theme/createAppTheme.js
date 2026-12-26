@@ -29,7 +29,7 @@ export const sharedComponents = {
  * Semantic ramps read in SCSS as var(--mantine-color-surface-0) etc.
  * Component defaults adopted from mediaTheme's touch-target discipline.
  */
-export function createAppTheme(pack) {
+export function createAppTheme(pack, portalId) {
   const colors = { ...DS_TOKENS.colors, ...(pack?.colors || {}) };
   const base = {
     primaryColor: pack?.primaryColor || 'blue',
@@ -51,6 +51,7 @@ export function createAppTheme(pack) {
     other: { ...DS_TOKENS.status, ...pack?.status, accent: pack?.accent || null },
     components: {
       ...sharedComponents,
+      ...(portalId ? { Portal: { defaultProps: { target: '#' + portalId } } } : {}),
       Button: { ...sharedComponents.Button, defaultProps: { size: 'md' } },
       ActionIcon: { defaultProps: { size: 'lg', variant: 'subtle' } },
       Modal: { defaultProps: { centered: true, radius: 'md' } },

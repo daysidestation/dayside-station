@@ -1,22 +1,20 @@
-import { Button, Code, Paper, Stack, Text, Title } from '@mantine/core';
+import { Button, Code, Stack, Text } from '@mantine/core';
 import useDocumentTitle from '../../hooks/useDocumentTitle.js';
-import './Auth.scss';
+import AuthFrame, { AuthTitle } from './AuthFrame.jsx';
 
 /** Shown when no profile can administer the station, so there is nobody to sign in as. */
 export default function SetupHelp({ onRetry }) {
   useDocumentTitle('Setup');
   return (
-    <div className="auth-container">
-      <Paper className="auth-card" p="xl" radius="md">
-        <Stack gap="md">
-          <Title order={3}>This station has no administrator</Title>
-          <Text size="sm">
-            On the machine that runs it, add <Code>sysadmin</Code> to the <Code>roles</Code> in
-            one person&apos;s <Code>profile.yml</Code>, then restart the station.
-          </Text>
-          <Button onClick={onRetry} fullWidth>Check Again</Button>
-        </Stack>
-      </Paper>
-    </div>
+    <AuthFrame page>
+      <Stack gap="md">
+        <AuthTitle>This station has no administrator</AuthTitle>
+        <Text>
+          On the machine that runs it, add <Code>sysadmin</Code> to the <Code>roles</Code> in
+          one person&apos;s <Code>profile.yml</Code>, then restart the station.
+        </Text>
+        <Button onClick={onRetry} fullWidth>Check again</Button>
+      </Stack>
+    </AuthFrame>
   );
 }

@@ -444,6 +444,35 @@ subscriptions:
 
 Processing: for each topic, subscribe via `useWebSocketSubscription`. When a message arrives, check `on.event` filter (no filter = trigger on any message). On match, resolve `response.overlay` from widget registry, call `showOverlay`. Dismiss via event match, fixed timeout, or inactivity timer.
 
+### Two screens in one room
+
+Two screens can be a [pair](../devices/screen-pairs.md), one of them in charge. `useScreenPair` reads
+`GET /api/v1/device/:id/pair` and then `screen-pair:<id>`. With no pair, no answer, or `lead: null` before any other word,
+a screen behaves as one on its own. The screen that is not in charge:
+
+- hears no `subscriptions` topic, and closes the overlay one of them opened;
+- ignores its keys and gamepad, and does not take the window focus back;
+- makes no sound (the mix's fade is held at 0; the volume the station keeps is not touched);
+- still answers every command, so an item handed to it plays whether the new `lead` comes before or after it;
+- shows a companion view over its own page, which stays mounted.
+
+The view follows what the other screen's [DeviceSnapshot](../devices/device-snapshot.md) has as its primary activity, by the
+household's [`companion:` rules](../content/content-configuration.md#companion-views).
+
+| View | Shows |
+|---|---|
+| `off` | Black. `<html data-companion="dark">` tells the terminal to turn the display off |
+| `mirror` | Nothing of its own. `<html data-companion="mirror">` tells the terminal to copy the other screen |
+| `up-next` | What is on, how far it is, its place in the list and what follows |
+| `follow` | The document as two open pages with the part on the other screen marked, under a strip with the title, the step and the next one. A score that cannot be read leaves the strip |
+
+`follow` without a document shows the notes being played, for the piano, and `up-next` for anything else.
+
+The screen shows its own page when it is in charge, when nothing is on, when the last report is over 15 seconds old, and when
+something under `off` has been paused for 30 seconds. An empty report between two items keeps the view for 10 seconds.
+
+Reading the other screen needs this screen among the readers of its activities, and access to the score's file.
+
 ### Remote input from another device (the phone's D-pad)
 
 A screen takes remote-style presses from another device as an `input` command on its
@@ -667,6 +696,7 @@ frontend/src/composition/screens/
 ├── screenConfigPrefetch.js     # Config fetch started at page load (main.jsx)
 ├── actions/
 │   └── ScreenActionHandler.jsx # ActionBus → overlay bridge
+├── companion/                  # What a companion screen draws: score pages, played notes
 ├── move/                       # Move in progress: moveProgress.js store, ScreenMoveProgress.jsx layer
 └── widgets/
     └── builtins.js             # Dashboard widget registrations
@@ -676,6 +706,7 @@ __capabilities/screen-host/browser/
 ├── panels/PanelRenderer.jsx    # Recursive flex layout (+ PanelRenderer.css)
 ├── data/ScreenDataProvider.jsx # Coordinated data context
 ├── overlays/ScreenOverlayProvider.jsx  # Three-slot overlay system
+├── companion/                  # Two screens in one room: the pair, the rule, the views
 ├── subscriptions/useScreenSubscriptions.js  # WS topic → overlay triggers
 ├── input/                      # ActionBus, InputManager, actionMap, adapters
 ├── identity/adhocScreen.js     # Ad-hoc screen id, screenFrame, page-scroll lock

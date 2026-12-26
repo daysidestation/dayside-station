@@ -84,6 +84,7 @@ public enum Registration {
             return self.window.show(document, session: session)
         }
         receiver.close = { [unowned self] in self.window.close() }
+        receiver.reload = { [unowned self] in self.window.reload() }
         window.closed = { [unowned self] in self.receiver.pageReleased() }
         window.message = { [unowned self] body in self.receiver.pageMessage(body) }
         settings.changed = { [unowned self] in self.window.displaysChanged() }

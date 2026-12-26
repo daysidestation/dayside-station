@@ -1,0 +1,96 @@
+// A soft white that does not glare beside a darker screen.
+.companion-score {
+  --paper: #f2f2ef;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 28px 40px 36px;
+  box-sizing: border-box;
+
+  &__strip {
+    flex: none;
+    display: flex;
+    align-items: baseline;
+    gap: 40px;
+    min-height: 48px;
+    white-space: nowrap;
+
+    h1, p { margin: 0; overflow: hidden; text-overflow: ellipsis; }
+    h1 { font-size: 40px; line-height: 48px; font-weight: 600; flex: 0 1 auto; }
+  }
+  &__step { font-size: 30px; flex: 0 1 auto; color: var(--screen-accent-color, #4fc3f7); }
+  &__next { font-size: 30px; flex: 0 1 auto; margin-left: auto !important; }
+  &__next span { opacity: 0.6; margin-right: 0.3em; }
+
+  &__book {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+  }
+  &__page {
+    box-sizing: border-box;
+    width: calc(50% - 3px);
+    height: 100%;
+    padding: 28px 30px;
+    background: var(--paper);
+    overflow: hidden;
+    svg { display: block; }
+  }
+  // Two leaves, open at the spine.
+  &__page:nth-child(2) { border-radius: 10px 0 0 10px; }
+  &__page:nth-child(3) { border-radius: 0 10px 10px 0; }
+  // A piece of one page: paper the size of the music, larger, in the middle.
+  &__book--alone { align-items: center; }
+  &__book--alone &__page:not(.companion-score__measure) { width: auto; height: auto; border-radius: 10px; }
+  &__measure { position: absolute; left: 0; top: 0; visibility: hidden; }
+  &__here { fill: #ffd54a; opacity: 0.55; }
+
+  // Laid out, so the engraver can measure, and never seen.
+  &__engraving { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+
+  &--strip-only {
+    justify-content: center;
+    padding: 0 160px;
+    .companion-score__book { display: none; }
+    .companion-score__strip { flex-direction: column; gap: 28px; white-space: normal; }
+    h1 { font-size: 88px; line-height: 1.1; }
+    p { font-size: 48px; }
+    .companion-score__next { margin-left: 0 !important; }
+  }
+}
+
+.companion-roll {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+
+  // The waterfall falls up from a keyboard at its foot. Turned a quarter to the left, the keyboard stands at the right
+  // edge, low notes at the bottom, and the notes drift left.
+  &__turned {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1080px;
+    height: 1920px;
+    transform: translate(-50%, -50%) rotate(-90deg);
+    display: flex;
+    flex-direction: column;
+  }
+  &__keys { flex: none; height: 150px; }
+
+  .note-waterfall {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    perspective: none;
+    .waterfall-perspective { height: 100%; transform: none; }
+    // The floor grid and the haze belong to the tilted view.
+    &::before, &::after { display: none; }
+    .waterfall-note { border-radius: 6px; }
+  }
+}

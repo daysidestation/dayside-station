@@ -6,7 +6,8 @@ Open `/share` to paste a link, an invitation or text. The page offers a bookmark
 for the current station, and the extension's Settings has the same one to drag to the bookmarks bar. It opens a
 440 by 680 pixel window in the middle of the screen the browser is on. When the installed Dayside web app supports the operating
 system's share sheet, its service worker receives the form POST and redirects
-locally to the same chooser. A web app manifest cannot change a site's own
+locally to the same chooser. If the station is restarting or out of reach, the
+[restart page](restart-page.md) waits there with the shared text still in the address. A web app manifest cannot change a site's own
 sharing menu.
 
 For Chromium, select `platform: chromium` and `variant: extension` in the existing device record.

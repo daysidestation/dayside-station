@@ -168,7 +168,9 @@ function MoveDaySheet({ date, today, entries, onMove, onClose, onClaimMove, onMo
  */
 export function DayInputBar({ date, today, entries, active = true, onResult, onMoveDay, onClaimMove, onMoveHandedBack }) {
   const foodAPI = useFoodMutation(entries);
-  const [text, setText] = useState('');
+  const [drafts, setDrafts] = useState({});
+  const text = drafts[date] ?? '';
+  const setText = value => setDrafts(current => ({ ...current, [date]: value }));
   const [busy, setBusy] = useState(null); // 'text' | 'voice' | null
   const [failure, setFailure] = useState(null); // { message, date, retry }
   const [question, setQuestion] = useState(null); // the server's question + the request it is about
@@ -176,9 +178,9 @@ export function DayInputBar({ date, today, entries, active = true, onResult, onM
   const [micError, setMicError] = useState(null);
   const [moving, setMoving] = useState(false);
   const flight = useRef(null);
-  // The typed request whose outcome is unknown. It outlives the visible error, so
+  // Per-day requests with unknown outcomes outlive the visible error, so
   // sending the same words again resumes it even after Dismiss.
-  const unknownOutcome = useRef(null);
+  const unknownOutcomes = useRef(new Map());
   const root = useRef(null);
   const form = useRef(null);
   const field = useRef(null);
@@ -237,7 +239,7 @@ export function DayInputBar({ date, today, entries, active = true, onResult, onM
   const deliver = async request => {
     try {
       const result = await foodAPI(DAY_INPUT_PATH, requestBody(request), 'POST');
-      if (unknownOutcome.current?.operationId === request.operationId) unknownOutcome.current = null;
+      if (unknownOutcomes.current.get(request.date)?.operationId === request.operationId) unknownOutcomes.current.delete(request.date);
       logger.info('day-input.result', { date: request.date, outcome: result?.outcome, kind: result?.kind });
       if (result?.clarification) {
         logger.info('day-input.clarification', { date: request.date, kind: result.clarification.kind, keptFoods: result.clarification.foodIds?.length ?? 0 });
@@ -246,7 +248,14 @@ export function DayInputBar({ date, today, entries, active = true, onResult, onM
         return;
       }
       // Words that did nothing stay, to be edited. Words changed since sending stay too.
-      if (result?.outcome === 'committed' && request.typed) setText(current => (current.trim() === request.typed ? '' : current));
+      if (result?.outcome === 'committed' && request.typed) {
+        setDrafts(current => {
+          if (current[request.date]?.trim() !== request.typed) return current;
+          const next = { ...current };
+          delete next[request.date];
+          return next;
+        });
+      }
       reportResult.current?.(result, { date: request.date });
       if (request.typed && focusIsOurs(form)) (document.activeElement === field.current ? field.current : dayBarFallback(root.current))?.focus();
     } catch (err) {
@@ -260,8 +269,8 @@ export function DayInputBar({ date, today, entries, active = true, onResult, onM
       }
       const retry = retryAfter(err, request);
       const resumable = !isRefusal(err) && request.type === 'text' && !request.resolved;
-      if (resumable) unknownOutcome.current = request;
-      else if (unknownOutcome.current?.operationId === request.operationId) unknownOutcome.current = null;
+      if (resumable) unknownOutcomes.current.set(request.date, request);
+      else if (unknownOutcomes.current.get(request.date)?.operationId === request.operationId) unknownOutcomes.current.delete(request.date);
       logger.warn('day-input.failed', { type: request.type, date: request.date, status: err?.status, code: err?.body?.code, retryable: Boolean(retry), error: err?.message });
       setFailure({ message: errorText(err), date: request.date, retry });
     }
@@ -287,9 +296,9 @@ export function DayInputBar({ date, today, entries, active = true, onResult, onM
   const submitText = () => {
     const words = text.trim();
     if (!words || flight.current) return;
-    const prior = unknownOutcome.current;
-    if (prior?.content === words && prior.date === date) { send(prior); return; }
-    unknownOutcome.current = null;
+    const prior = unknownOutcomes.current.get(date);
+    if (prior?.content === words) { send(prior); return; }
+    unknownOutcomes.current.delete(date);
     send({ type: 'text', content: words, said: words, typed: words, date, operationId: newOperationId() });
   };
   // The same words again with the answer, or the recording when no words came back.
@@ -318,13 +327,13 @@ export function DayInputBar({ date, today, entries, active = true, onResult, onM
       <TextInput ref={field} className="health-day-input__field" aria-label="Log food or change this day" autoComplete="off" enterKeyHint="send"
         placeholder={busy ? working : 'Log a whole day, or say what to change…'}
         value={text} onChange={event => setText(event.currentTarget.value)} readOnly={Boolean(busy)} />
-      <VoiceCapture active={active} busy={Boolean(busy)} labelPrefix="Speak foods or changes" className="health-day-input__mic" onError={setMicError}
-        onCapture={content => setWaiting(previous => [...previous, { type: 'voice', content, date, operationId: newOperationId() }])} />
-      <Button type="submit" size="compact-sm" className="health-day-input__send" loading={Boolean(busy)} disabled={!text.trim()}>Send</Button>
       {entries.length ? <Button ref={moveButton} size="compact-sm" variant="subtle" className="health-day-input__move" aria-label="Move this day's food" title="Move this day's food"
         leftSection={<MoveDayIcon />} onClick={() => { logger.info('day-input.move-day.open', { date, count: entries.length }); setMoving(true); }}>
         <span className="health-day-input__move-text">Move this day's food</span>
       </Button> : null}
+      <VoiceCapture active={active} busy={Boolean(busy)} labelPrefix="Speak foods or changes" className="health-day-input__mic" onError={setMicError}
+        onCapture={content => setWaiting(previous => [...previous, { type: 'voice', content, date, operationId: newOperationId() }])} />
+      <Button type="submit" size="compact-sm" className="health-day-input__send" loading={Boolean(busy)} disabled={!text.trim()}>Send</Button>
       <span role="status" className="health-day-input__status">{statusText}</span>
     </form>
     {question || failure || micError || waiting.length ? <div className="health-day-input__overlay">

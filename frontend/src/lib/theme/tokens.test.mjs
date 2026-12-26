@@ -114,7 +114,7 @@ describe('DS token contract', () => {
   });
 
   it('createAppTheme builds a Mantine theme with semantic ramps', () => {
-    const theme = createAppTheme(PACKS.health);
+    const theme = createAppTheme(null);
     expect(theme.primaryColor).toBe('blue');
     expect(theme.colors.blue).toEqual(DS_TOKENS.blue);
     expect(theme.colors.surface).toHaveLength(10);
@@ -128,7 +128,7 @@ const luminance = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 
 const contrast = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
 
 it('paints Mantine controls from the pack, never from its neutral grey', () => {
-  for (const pack of [null, PACKS.admin, PACKS.health, PACKS.home, PACKS.life, PACKS.school, PACKS.feed]) {
+  for (const pack of [null, PACKS.admin, PACKS.home, PACKS.life, PACKS.school, PACKS.feed]) {
     const { dark } = createAppTheme(pack).colors;
     expect(dark).toEqual(darkRamp({ ...DS_TOKENS.colors, ...pack?.colors }));
     for (const hex of dark.slice(3, 9)) {
@@ -148,7 +148,7 @@ it('light mode keeps every text and status colour readable on its panels', () =>
   for (const hex of [colors.textHigh, colors.textMid, colors.textLow, accent, ...Object.values(status)]) {
     expect(contrast(hex, colors.surface), hex).toBeGreaterThanOrEqual(4.5);
   }
-  expect(packForScheme(PACKS.health, 'light')).toBe(PACKS.health);
+  expect(packForScheme(PACKS.home, 'light')).toBe(PACKS.home);
   expect(packForScheme(PACKS.admin, 'dark')).toBe(PACKS.admin);
 });
 
@@ -196,4 +196,28 @@ it('compiles the shared Sass mixins at the JavaScript breakpoint boundaries', ()
   expect(css).toContain(`(min-width: ${md}px)`);
   expect(css).toContain(`(min-width: ${lg}px)`);
   expect(css).toContain(`(min-width: ${md}px) and (max-width: ${lg - 1}px)`);
+});
+
+it.each([['dark', DS_TOKENS.colors.background], ['light', '#FAF8F3']])('Health keeps text and marks legible on every %s surface', (scheme, background) => {
+  const pack = packForScheme(PACKS.health, scheme);
+  const vars = dsCssVars(pack);
+  expect(vars['--ds-background']).toBe(background);
+  expect(contrast(vars['--ds-text-high'], vars['--ds-text-mid'])).toBeGreaterThan(1.75);
+  for (const panel of ['background', 'surface', 'surface-alt']) {
+    for (const role of ['text-high', 'text-mid', 'text-low', 'accent', 'success', 'danger', 'info', 'warning', 'live', 'rose', 'border']) {
+      expect(contrast(vars['--ds-' + role], vars['--ds-' + panel]), role + ' on ' + panel)
+        .toBeGreaterThanOrEqual(role === 'border' ? 3 : 4.5);
+    }
+  }
+  for (const fill of ['danger-fill', 'success-fill']) {
+    expect(contrast('#ffffff', vars['--ds-' + fill]), fill).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(createAppTheme(pack).other.success).toBe(vars['--ds-success']);
+});
+
+it.each(['dark', 'light'])('distinguishes the Health archive selection and track outline in %s mode', scheme => {
+  const vars = dsCssVars(packForScheme(PACKS.health, scheme));
+  const track = vars['--ds-surface-alt'];
+  expect(contrast(vars['--ds-accent'], track)).toBeGreaterThanOrEqual(3);
+  expect(contrast(vars['--ds-border'], track)).toBeGreaterThanOrEqual(3);
 });

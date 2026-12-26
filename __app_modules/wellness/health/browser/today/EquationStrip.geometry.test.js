@@ -17,7 +17,7 @@ import { EquationStrip } from './EquationStrip.jsx';
 // The client-only mutation store has no server snapshot for static rendering.
 vi.mock('../operations/useFoodMutation.js', () => ({ useFoodMutation: () => null }));
 vi.mock('./useBudgetRange.js', () => ({
-  useBudgetRange: () => ({ byDate: new Map(days.map(day => [day.date, day])) }),
+  useBudgetRange: () => ({ days, byDate: new Map(days.map(day => [day.date, day])) }),
 }));
 
 let browser;
@@ -42,7 +42,7 @@ const diary = renderToStaticMarkup(h(MantineProvider, null,
       macroCoverage: { protein: { value: 999, covered: 1, total: 2 }, carbs: { value: 1200 }, fat: { value: 999 } },
       goals: { macroGoals: { proteinG: 1400, carbsG: 1800, fatG: 700 } } }))));
 
-for (const width of [320, 390, 800, 1024, 1280, 1440]) {
+for (const width of [320, 390, 768, 800, 1024, 1280, 1440]) {
   it(`fits the week, allowances, clustered markers and macros at ${width}px`, async () => {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {
@@ -60,7 +60,9 @@ for (const width of [320, 390, 800, 1024, 1280, 1440]) {
       expect(await week.innerText()).toContain('+1600');
       for (const selector of ['.health-weekstrip__days', '.health-balance__days']) {
         const controls = page.locator(selector);
-        for (const label of ['Within goal', 'Over goal', 'Confirmed below floor']) {
+        const labels = width <= 448 && selector === '.health-weekstrip__days'
+          ? ['Goal', 'Over', 'Low'] : ['Within goal', 'Over goal', 'Confirmed below floor'];
+        for (const label of labels) {
           expect(await controls.getByText(label, { exact: true }).isVisible()).toBe(true);
         }
         expect(await controls.locator('button').evaluateAll(nodes =>
@@ -96,7 +98,7 @@ for (const width of [320, 390, 800, 1024, 1280, 1440]) {
       expect(geometry.baselineCursorAboveBonus).toBe(true);
       expect(geometry.barWidth).toBeGreaterThan(geometry.mathWidth * 0.5);
       expect(geometry.macroBelowBar).toBe(true);
-      if (width < 800) expect((await page.locator('summary').boundingBox()).height).toBeGreaterThanOrEqual(44);
+      if (width < 768) expect((await page.locator('summary').boundingBox()).height).toBeGreaterThanOrEqual(44);
     } finally { await page.close(); }
   });
 }
@@ -175,3 +177,24 @@ it('keeps expanded ingredients and verified controls separate at 390px', async (
     })).toBe(true);
   } finally { await page.close(); }
 });
+
+for (const width of [320, 390, 768, 1280]) {
+  it(`holds the diary input in place through a cold day read at ${width}px`, async () => {
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    try {
+      const workflow = sass.compile(fileURLToPath(new URL('./mealWorkflow.scss', import.meta.url))).css;
+      const tops = [];
+      for (const state of [
+        { loading: true },
+        { budget: { ...budget, food: 0, exercise: 0 } },
+        { budget, macroCoverage: { protein: { value: 85 }, carbs: { value: 192 }, fat: { value: 47 } } },
+        { date: '2026-12-25', budget: { ...budget, complete: true, declared: 'done' } },
+      ]) {
+        const html = renderToStaticMarkup(h(MantineProvider, null, h(EquationStrip, { today, date: today, ...state })));
+        await page.setContent(`<style>*{box-sizing:border-box}body{font:16px/1.55 Arial;margin:0 16px}${css}${workflow}</style>${html}<input>`);
+        tops.push((await page.locator('input').boundingBox()).y);
+      }
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+    } finally { await page.close(); }
+  });
+}

@@ -127,7 +127,7 @@ test('direct setup and invite URLs open without a public auth context request', 
   await page.route('**/api/v1/auth/invite/fixture', route => route.fulfill({ json: { username: 'Fixture' } }));
 
   await page.goto('/setup');
-  await expect(page.getByRole('button', { name: 'Check Again', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check again', exact: true })).toBeVisible();
   await page.goto('/invite/fixture');
   await expect(page.getByRole('heading', { name: 'Welcome, Fixture', exact: true })).toBeVisible();
   expect(calls).toBe(0);
@@ -158,7 +158,7 @@ test('Admin login uses the accepted claimable context without a second read', as
       : route.fulfill({ status: 409, json: { message: 'Context unavailable' } });
   });
   await page.goto(deployed + adminMenus);
-  await expect(page.getByLabel('Choose a Password', { exact: true })).toBeEnabled();
+  await expect(page.getByLabel('Choose a password', { exact: true })).toBeEnabled();
   await expect(page.getByText('fixture-admin', { exact: true })).toBeVisible();
   expect(reads).toEqual(['GET']);
 });
@@ -188,9 +188,9 @@ test('Admin login retries a failed context before choosing a credential action',
     await expect.poll(() => reads).toEqual(['GET', 'GET']);
     await expect(region).toBeFocused();
     await expect(region).toHaveAttribute('aria-busy', 'true');
-    await expect(page.getByRole('button', { name: 'Sign In', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toHaveCount(0);
     release.resolve();
-    const password = region.getByLabel('Choose a Password', { exact: true });
+    const password = region.getByLabel('Choose a password', { exact: true });
     await expect(password).toBeEnabled();
     await expect(region).not.toHaveAttribute('aria-busy', 'true');
     await expect(region).toBeFocused();
@@ -210,14 +210,14 @@ test('Admin keeps malformed claim context out of the credential form', async ({ 
     : { ...configured, householdName: { name: 'Fixture household' } },
   }));
   await page.goto(deployed + adminMenus);
-  const signIn = page.getByRole('button', { name: 'Sign In', exact: true });
-  const claim = page.getByRole('button', { name: 'Set Password & Sign In', exact: true });
+  const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
+  const claim = page.getByRole('button', { name: 'Set password and sign in', exact: true });
   const retry = page.getByRole('button', { name: 'Retry', exact: true });
   await expect(retry).toBeEnabled();
   await expect(signIn).toHaveCount(0);
   await expect(claim).toHaveCount(0);
   await retry.press('Enter');
-  await expect(page.getByRole('heading', { name: 'DaysideStation', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(signIn).toBeVisible();
   expect(reads).toBe(2);
 });
@@ -238,7 +238,7 @@ test('Admin switches its credential action when a later read accepts a changed s
   });
   try {
     await page.goto(deployed + adminMenus);
-    const claimPassword = page.getByLabel('Choose a Password', { exact: true });
+    const claimPassword = page.getByLabel('Choose a password', { exact: true });
     await claimPassword.fill('unsent-setup-password');
     await navigateWithinApp(page, adminWatchlists);
     await expect.poll(() => reads).toBe(2);
@@ -249,7 +249,7 @@ test('Admin switches its credential action when a later read accepts a changed s
     await expect(claimPassword).toHaveCount(0);
     await page.getByLabel('Username', { exact: true }).fill('fixture-admin');
     await password.fill('ordinary-password');
-    await page.getByRole('button', { name: 'Sign In', exact: true }).press('Enter');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).press('Enter');
     await expect.poll(() => writes).toEqual([['POST', '/api/v1/auth/token']]);
   } finally {
     release.resolve();
@@ -317,9 +317,9 @@ for (const firstTime of [true, false]) {
     });
     await page.goto(deployed + adminMenus);
     if (!firstTime) await page.getByLabel('Username', { exact: true }).fill(username);
-    await page.getByLabel(firstTime ? 'Choose a Password' : 'Password', { exact: true }).fill('fixture-password');
-    if (firstTime) await page.getByLabel('Setup Code', { exact: true }).fill('fixture-code');
-    await page.getByRole('button', { name: firstTime ? 'Set Password & Sign In' : 'Sign In', exact: true }).click();
+    await page.getByLabel(firstTime ? 'Choose a password' : 'Password', { exact: true }).fill('fixture-password');
+    if (firstTime) await page.getByLabel('Setup code', { exact: true }).fill('fixture-code');
+    await page.getByRole('button', { name: firstTime ? 'Set password and sign in' : 'Sign in', exact: true }).click();
     const firstCommand = ['POST', firstTime ? '/api/v1/auth/claim' : '/api/v1/auth/token'];
     const alert = page.getByRole('alert');
     await expect(alert).toContainText(firstTime ? 'Your password was set.' : 'Your sign-in was accepted.');
@@ -331,17 +331,60 @@ for (const firstTime of [true, false]) {
     const destination = firstTime ? adminWatchlists : adminMenus;
     if (firstTime) {
       await navigateWithinApp(page, destination);
-      await expect(page.getByRole('heading', { name: 'Updated fixture household', exact: true })).toBeVisible();
+      await expect(page.getByText('Updated fixture household', { exact: true })).toBeVisible();
       await expect(alert).toContainText('Your password was set.');
       await expect(page.getByLabel('Username', { exact: true })).toHaveValue(username);
     }
     await page.evaluate(() => sessionStorage.setItem('allowTokenWrite', '1'));
     await page.getByLabel('Password', { exact: true }).fill('fixture-password');
-    await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('button', { name: firstTime ? 'New Watchlist' : 'New Menu', exact: true })).toBeVisible();
     await expect(page).toHaveURL(deployed + destination);
     expect(commands).toEqual([firstCommand, ['POST', '/api/v1/auth/token']]);
     expect(await page.evaluate(() => localStorage.getItem('ds_token'))).toBe(token);
+  });
+}
+
+test('Enter signs in: a wrong password keeps the name, the right one opens the page asked for', async ({ page, baseURL }) => {
+  await serveDeployedApp(page, baseURL);
+  const token = 'fixture.' + Buffer.from(JSON.stringify({ sub: 'fixture-admin' })).toString('base64url') + '.fixture';
+  const sent = [];
+  await page.route(authContext, route => route.fulfill({ json: configured }));
+  await page.route('**/api/v1/auth/token', route => {
+    sent.push(route.request().postDataJSON());
+    return sent.at(-1).password === 'right-password'
+      ? route.fulfill({ json: { token } }) : route.fulfill({ status: 401, json: { error: 'Invalid credentials' } });
+  });
+  await page.goto(deployed + adminMenus);
+  const username = page.getByLabel('Username', { exact: true });
+  const password = page.getByLabel('Password', { exact: true });
+  await username.fill('fixture-admin');
+  await password.fill('wrong-password');
+  await password.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Invalid username or password');
+  await expect(username).toHaveValue('fixture-admin');
+  await password.fill('right-password');
+  await password.press('Enter');
+  await expect(page.getByRole('button', { name: 'New Menu', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(deployed + adminMenus);
+  expect(sent).toEqual(['wrong-password', 'right-password'].map(value => ({ username: 'fixture-admin', password: value })));
+});
+
+for (const [device, viewport] of Object.entries({ desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } })) {
+  test(`a refused sign-in moves nothing above the message on a ${device}`, async ({ page, baseURL }) => {
+    await page.setViewportSize(viewport);
+    await serveDeployedApp(page, baseURL);
+    await page.route(authContext, route => route.fulfill({ json: configured }));
+    await page.route('**/api/v1/auth/token', route => route.fulfill({ status: 401, json: {} }));
+    await page.goto(deployed + adminMenus);
+    await page.getByLabel('Username', { exact: true }).fill('fixture-admin');
+    const password = page.getByLabel('Password', { exact: true });
+    await password.fill('fixture-password');
+    const places = async () => [await page.getByRole('img', { name: 'Dayside Station' }).boundingBox(), await password.boundingBox()];
+    const before = await places();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('Invalid username or password');
+    expect(await places()).toEqual(before);
   });
 }
 
@@ -354,14 +397,14 @@ test('a refused setup code explains why and keeps the typed password', async ({ 
     return route.fulfill({ status: 403, json: { code: 'expired_code', error: 'That setup code has expired. Create a new one.' } });
   });
   await page.goto(deployed + adminMenus);
-  await page.getByLabel('Choose a Password', { exact: true }).fill('fixture-password');
-  const submit = page.getByRole('button', { name: 'Set Password & Sign In', exact: true });
+  await page.getByLabel('Choose a password', { exact: true }).fill('fixture-password');
+  const submit = page.getByRole('button', { name: 'Set password and sign in', exact: true });
   await expect(submit).toBeDisabled();
-  await page.getByLabel('Setup Code', { exact: true }).fill(' fixture-code ');
+  await page.getByLabel('Setup code', { exact: true }).fill(' fixture-code ');
   await submit.click();
   await expect(page.getByRole('alert')).toHaveText('That setup code has expired. Create a new one.');
   expect(body).toEqual({ username: 'fixture-admin', password: 'fixture-password', code: 'fixture-code' });
-  await expect(page.getByLabel('Choose a Password', { exact: true })).toHaveValue('fixture-password');
+  await expect(page.getByLabel('Choose a password', { exact: true })).toHaveValue('fixture-password');
 });
 
 test('an empty station creates its household and waits for the restart', async ({ page }) => {
@@ -379,15 +422,15 @@ test('an empty station creates its household and waits for the restart', async (
   await page.goto(adminMenus);
   await expect(page).toHaveURL('/setup');
   for (const [label, value] of Object.entries({
-    'Setup Code': ' fixture-code ', Username: 'Owner', 'Your Name': 'A Person', 'Birth Year': '1988',
-    'Household Name': 'Fixture House', 'Time Zone': 'Nowhere', Password: 'fixture-password', 'Confirm Password': 'different',
+    'Setup code': ' fixture-code ', Username: 'Owner', 'Your name': 'A Person', 'Birth year': '1988',
+    'Household name': 'Fixture House', 'Time zone': 'Nowhere', Password: 'fixture-password', 'Confirm password': 'different',
   })) await page.getByRole('textbox', { name: label, exact: true }).or(page.getByLabel(label, { exact: true })).first().fill(value);
-  const submit = page.getByRole('button', { name: 'Create Household', exact: true });
+  const submit = page.getByRole('button', { name: 'Create household', exact: true });
   await expect(submit).toBeDisabled();
   await page.locator('input[autocomplete="new-password"]').nth(1).fill('fixture-password');
   await submit.click();
   await expect(page.getByText('Enter a time zone such as America/Chicago')).toBeVisible();
-  await page.getByRole('textbox', { name: 'Time Zone' }).fill('America/Chicago');
+  await page.getByRole('textbox', { name: 'Time zone' }).fill('America/Chicago');
   await submit.click();
   await expect(page.getByRole('heading', { name: 'Fixture House is saved', exact: true })).toBeVisible();
   expect(bodies[1]).toEqual({

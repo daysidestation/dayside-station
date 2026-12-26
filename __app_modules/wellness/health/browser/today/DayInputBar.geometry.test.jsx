@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { render, cleanup } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
-import { chromium } from '@playwright/test';
+import { chromium } from 'playwright-core';
 import * as sass from 'sass';
 import { DayInputBar } from './DayInputBar.jsx';
 
@@ -58,10 +58,14 @@ for (const width of [320, 390]) {
   });
 }
 
-it('keeps its height when a day has no food to move', async () => {
+it('keeps voice and Send in place as the first food arrives', async () => {
   const tab = await browser.newPage({ viewport: { width: 390, height: 800 } });
   try {
-    const height = async rows => { await tab.setContent(page(rows)); return tab.evaluate(() => document.querySelector('.health-day-input').getBoundingClientRect().height); };
-    expect(await height([])).toBe(await height(entries));
+    const positions = async rows => {
+      await tab.setContent(page(rows));
+      return tab.evaluate(() => [...document.querySelectorAll('.health-day-input, .health-day-input__mic, .health-day-input__send')]
+        .map(el => [el.getBoundingClientRect().left, el.getBoundingClientRect().height]));
+    };
+    expect(await positions([])).toEqual(await positions(entries));
   } finally { await tab.close(); }
 });

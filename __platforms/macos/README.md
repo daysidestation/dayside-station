@@ -51,7 +51,7 @@ The seven-day strip above Today shows logged intake by household date. Select a 
 
 A build with `reader` makes the Mac one of the household's screens. While the app runs and you are signed in, the Mac appears in the screen list under its computer name. Rename it in the Media app like any other screen. The reader needs a profile that signs in, so list it beside `meal-capture`.
 
-Send a document to the Mac from the phone or the web. It opens at the page it was sent with, full screen on the reading monitor in a borderless window. Only that display is covered, and no Space moves. The keyboard and trackpad work in it at once. Escape or Command-W closes it and returns focus to the app you were in.
+Send a document to the Mac from the phone or the web. It opens at the page it was sent with, full screen on the reading monitor. The reader has its own Space there, so it is a separate entry in Mission Control and you can swipe between it and your other apps. The keyboard and trackpad work in it at once. Escape closes the grid of pages when that is open. Escape on a page, or Command-W at any time, closes the document, removes the Space and returns focus to the app you were in. Take it out of full screen with the green button and it stays an ordinary window until the next document.
 
 Choose the display in **… → Reading Monitor…**. The default is **Automatic (tallest)**: the tallest portrait display, or the main display when none is portrait. The choice follows the display itself, so it survives replugging and rearranging. If the chosen display is not connected, the document opens on the automatic choice with the line "Reading monitor not connected. Showing here." If the display is unplugged while you read, the window moves the same way.
 
@@ -59,6 +59,7 @@ How it stays in step with the station:
 
 - The app holds the connection itself, so nothing depends on a hidden page. It reports to the screen list every minute, says what it takes every ten seconds and sends its state every five. It takes documents and reading commands, and refuses video, music and everything else. With no document open it refuses reading commands too.
 - When a document arrives, the window loads the station's screen page (`/screen?display=<id>&page=125&range=125-128`) under the Mac's own screen identity. That page is the screen until the window closes, so page turns and other reading commands go to the page. The app answers again as soon as the window closes.
+- If the page has not shown the document after 20 seconds, for example because the station was restarting, the app loads it again. After two more tries it closes the window.
 - The page is signed in with the app's session, placed in the web view's cookie store before the page loads. The store is in memory only. The session is never part of an address or a log line.
 - Quit the app or let the Mac sleep and it tells the station that it is gone. A send then fails at once on the sender's side. Nothing is kept to open later, and a command more than a minute old is dropped on arrival.
 - After a wake or a network change the app reconnects at once. After a lost connection it retries after 1, 2 and 5 seconds, then every 15.
@@ -99,7 +100,7 @@ The manual **Log Intake** composer accepts text or a recording you can play back
 On a Mac with a `reader` build signed in to a test backend:
 
 1. Launch the app. Within ten seconds the Mac is in the screen list. Quit it and the screen shows as not connected. Relaunch and the same entry returns, with no second one.
-2. Choose a portrait display in **Reading Monitor…** and send a document. It fills that display. Arrow keys and the trackpad work without a click. Escape closes it and the app you were in has focus again.
+2. Choose a portrait display in **Reading Monitor…** and send a document. It fills that display and has its own entry in Mission Control, also when another app is full screen there. Arrow keys and the trackpad work without a click. Escape closes it and the app you were in has focus again.
 3. Unplug that display and send again. The document opens on another display with the notice.
 4. Quit the app and send: the sender reports the Mac as not connected. Sleep the Mac, send, then wake it: nothing opens. Wait fifteen seconds after waking and send: it opens.
 5. Sign out while a document is open. The window closes.

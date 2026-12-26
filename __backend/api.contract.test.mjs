@@ -271,7 +271,10 @@ it('declares the reviewed mounted device, room seat and shutdown operations', ()
   expect(declaration.operations.filter(operation => [
     'device.read', 'device.control.read', 'device.control.write', 'activity.record',
     'admin.shutdown.read', 'admin.shutdown.write',
-  ].includes(operation.action))).toHaveLength(58);
+  ].includes(operation.action))).toHaveLength(60);
+  // Which of two screens is in charge tells nobody more than reading the device does.
+  expect(declaration.operations.filter(({ operation }) => operation.endsWith(' /api/v1/device/:deviceId/pair'))
+    .map(({ action, access }) => [action, access])).toEqual([['device.read', 'protected'], ['device.read', 'protected']]);
 });
 
 import { deviceFixture, deviceGrant } from '../tests/_lib/api-contract/deviceFixture.mjs';

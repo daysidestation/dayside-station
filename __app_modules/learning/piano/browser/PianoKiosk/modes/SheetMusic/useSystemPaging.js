@@ -175,6 +175,8 @@ export default function useSystemPaging({ enabled, scrollRef, viewport, layout, 
   const cut = glide || page;
   return {
     page,
+    // The measures the page shows whole, as indices into `measureRects`.
+    shown: { first: systems[page.start].firstMeasure, last: systems[page.end - 1].lastMeasure },
     style: { '--page-shift': `${page.shift}px`, '--page-top': `${cut.top}px`, '--page-bottom': `${cut.bottom}px` },
     handlers: { onPointerDown, onPointerUp, onPointerCancel, onClickCapture },
     turning: Boolean(glide), tallest, viewport, systemCount: systems.length, ink,
