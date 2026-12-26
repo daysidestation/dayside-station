@@ -1,6 +1,6 @@
 # Identity and access management
 
-**API contracts and enforcement are off by default.** Existing access checks remain active. Every operation is declared, and the strict contract check passes in CI. Turning enforcement on is a separate decision for each household. See [deployment settings](api-contracts.md#deployment-settings), and use [warning mode](warning-mode.md) first.
+**API contracts and enforcement are off by default.** Existing access checks remain active. Every mounted operation is declared: the strict contract check, run by hand on 2026-12-25, found 3,565 mounted operations, 3,565 declarations and no diagnostics, with no allowed gaps (`scripts/access/api-contract-baseline/` holds the 452 reviewed permissions, not exceptions). CI does not run that check yet: the `api-contracts` job in `.github/workflows/architecture.yml` is skipped until the repository variable `DAYSIDE_IAM_CONTRACTS` is `1`. Until then, [reproduce the inventory](api-contracts.md#reproduce-the-inventory) before relying on these figures. Turning enforcement on is a separate decision for each household. See [deployment settings](api-contracts.md#deployment-settings), and use [warning mode](warning-mode.md) first.
 
 ## Household model
 
