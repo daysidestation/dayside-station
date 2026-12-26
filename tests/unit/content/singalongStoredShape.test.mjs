@@ -49,7 +49,7 @@ const EMPTY_BY_DESIGN = new Set([
   'primary/0299-distant-bells.yml',
 ]);
 
-const dataPath = getDataPath();
+const dataPath = process.env.DAYSIDE_AUDIT_DATA_PATH || getDataPath();
 const root = dataPath && path.join(dataPath, 'content', 'singalong');
 
 function collect() {
@@ -69,7 +69,7 @@ function collect() {
 
 describe('singalong content tree stored shape', () => {
   it('resolves the data tree (DAYSIDE_BASE_PATH / DAYSIDE_DATA_PATH / .env)', () => {
-    expect(dataPath, 'no data path — set DAYSIDE_BASE_PATH or DAYSIDE_DATA_PATH').toBeTruthy();
+    expect(dataPath, 'no data path — set DAYSIDE_AUDIT_DATA_PATH or DAYSIDE_DATA_PATH').toBeTruthy();
     expect(fs.existsSync(root), `singalong tree not found at ${root}`).toBe(true);
   });
 

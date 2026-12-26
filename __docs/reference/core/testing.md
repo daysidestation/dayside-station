@@ -34,10 +34,12 @@ in `__backend` and in `frontend`. The Work writer requires Linux and the
 deny outbound traffic. The Home Assistant template test uses Python 3 with
 PyYAML and Jinja2.
 
-Two suites also audit installed data. Point `DAYSIDE_DATA_PATH` at a local
+Two suites also audit installed data. Point `DAYSIDE_AUDIT_DATA_PATH` at a local
 read-only copy of the data tree for `registryCompleteness.test.mjs` (household
 app configs) and `singalongStoredShape.test.mjs` (the complete song library).
-An empty checkout alone cannot validate those files.
+An empty checkout alone cannot validate those files. Only these two read-only
+audits consume this variable. Leave the general application data path unset
+when running a gate next to an installed station.
 
 For focused tests on macOS, use `npm run test:file -- <paths>`. Private factor
 storage rejects paths containing symlinks, so the fixtures resolve the system

@@ -4,8 +4,8 @@ import { HOUSEHOLD_APP_CONFIGS } from '#shared/contracts/householdConfig.mjs';
 import { getDataPath } from '../../../../../tests/_lib/configHelper.mjs';
 
 function requireDataDir() {
-  const dataDir = getDataPath();
-  expect(dataDir, 'no data path — set DAYSIDE_BASE_PATH or DAYSIDE_DATA_PATH').toBeTruthy();
+  const dataDir = process.env.DAYSIDE_AUDIT_DATA_PATH || getDataPath();
+  expect(dataDir, 'no data path — set DAYSIDE_AUDIT_DATA_PATH or DAYSIDE_DATA_PATH').toBeTruthy();
   return dataDir;
 }
 
