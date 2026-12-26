@@ -23,8 +23,20 @@ export const STAGE_PERSON_ACTIONS = Object.freeze(['up-next', 'applause', 'score
  * `show` also closes what is open now; `under` leaves that alone and changes only what is underneath.
  */
 export const isDisplayStay = (v) => v === 'show' || v === 'under';
-/** The params of a `display` command from a load query. `silent`: the picture without its music, for a second room. */
-export const displayParams = (contentId, { stay, silent } = {}) => ({ contentId, ...(stay ? { stay } : {}), ...(silent ? { silent: true } : {}) });
+/** A `display` command's `page`: the page a document opens at, counted from 1. */
+export const isDisplayPage = (v) => Number.isSafeInteger(v) && v > 0;
+/** A `display` command's `range`: the first and last page of the article being read, in that order. */
+export const isDisplayRange = (v) => Array.isArray(v) && v.length === 2 && v.every(isDisplayPage) && v[0] <= v[1];
+/**
+ * The params of a `display` command from a load query. `silent`: the picture without its music, for a second room.
+ * `page` and `range` are for a paged document: where it opens, and the article within it.
+ */
+export const displayParams = (contentId, { stay, silent, page, range } = {}) => ({
+  contentId,
+  ...(stay ? { stay } : {}), ...(silent ? { silent: true } : {}),
+  ...(isDisplayPage(page) ? { page } : {}),
+  ...(isDisplayRange(range) ? { range: [range[0], range[1]] } : {}),
+});
 export const isStageAction = (v) => STAGE_ACTIONS.includes(v);
 
 /** The presses an `input` command carries: a TV remote's D-pad, OK and Back. */

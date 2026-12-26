@@ -1193,6 +1193,8 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
   const handleRegisterMediaAccess = useCallback((access = {}, registrationToken) => {
     const newMediaAccess = {
       getSlideClock: typeof access.getSlideClock === 'function' ? access.getSlideClock : null,
+      // A page reader's place in its document (PagedReader); the session bridge publishes it as `reading`.
+      getReading: typeof access.getReading === 'function' ? access.getReading : null,
       getMediaEl: typeof access.getMediaEl === 'function' ? access.getMediaEl : null,
       hardReset: typeof access.hardReset === 'function' ? access.hardReset : null,
       fetchVideoInfo: typeof access.fetchVideoInfo === 'function' ? access.fetchVideoInfo : null,
@@ -3080,6 +3082,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     },
     getMediaElement: _getMediaElFallback,
     getSlideClock: () => mediaAccessRef.current?.getSlideClock?.(),
+    getReading: () => mediaAccessRef.current?.getReading?.() ?? null,
     // What the installed intro holds this title's play request for, or null.
     getRequestHold: readRequestHold,
     // What the installed intro's frame says is provisional ({ contentId, progress }), or null.

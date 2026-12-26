@@ -201,6 +201,16 @@ describe('useCommandAckPublisher', () => {
     });
   });
 
+  it('answers a reading command by what the reader did with it', () => {
+    renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
+    act(() => bus.emit('reading:command', { action: 'turn', to: 'next', commandId: 'r1' }));
+    expect(ackCalls()).toEqual([]);
+    act(() => bus.emit('reading:handled', { commandId: 'r1', ok: true }));
+    act(() => bus.emit('reading:handled', { commandId: 'r2', ok: false }));
+    act(() => bus.emit('command-handler-error', { commandId: 'r3', code: 'NO_DOCUMENT', error: 'No document is open on this screen' }));
+    expect(ackCalls().map(([m]) => [m.commandId, m.ok, m.code ?? null])).toEqual([['r1', true, null], ['r2', false, 'NOT_APPLIED'], ['r3', false, 'NO_DOCUMENT']]);
+  });
+
   it('acks fit and fullscreen by outcome, never on receipt', () => {
     renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
     act(() => bus.emit('media:config-set', { setting: 'fit', value: 'zoom', commandId: 'f1' }));

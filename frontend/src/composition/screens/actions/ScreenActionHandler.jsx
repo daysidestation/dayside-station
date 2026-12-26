@@ -1221,6 +1221,19 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   const handleDisplayContent = useCallback((payload) => {
     const id = payload?.id;
     const generation = ++displayGeneration.current;
+    // Anything but a picture opens in the Player, which picks its reader or player from the item. A document
+    // opens at the page and article it was sent with. Only a picture can stay.
+    if (id && !String(id).startsWith('art:') && !payload.stay) {
+      startEpochRef.current += 1;
+      dismissOverlay();
+      showOverlay(Player, {
+        play: { contentId: String(id), ...(payload.page ? { page: payload.page } : {}), ...(payload.range ? { range: payload.range } : {}) },
+        clear: () => dismissOverlay(),
+      }, { chrome: 'media', suspendsNavStack: true });
+      logger().info('action.display.open', { contentId: String(id), page: payload.page ?? null });
+      if (payload.commandId) getActionBus().emit('display:applied', { commandId: payload.commandId });
+      return;
+    }
     if (!id || !String(id).startsWith('art:')) {
       if (payload?.commandId) getActionBus().emit('command-handler-error', {commandId:payload.commandId,code:'DISPLAY_FAILED',error:'Unsupported display content'});
       return;

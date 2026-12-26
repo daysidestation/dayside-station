@@ -119,6 +119,32 @@ export function validateAudience(obj) {
   return result(e);
 }
 
+export const READING_FITS = Object.freeze(['page', 'width']);
+export const READING_LAYOUTS = Object.freeze(['single', 'double']);
+
+/**
+ * `snapshot.reading`: the place in the paged document a screen is showing. Present only while the current
+ * item is a paged document. Pages count from 1. `layout` is what is drawn, never `auto`. Pan is not part of it.
+ */
+export function validateReading(obj) {
+  const e = [];
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return result(['reading: not an object']);
+  const count = obj.pageCount;
+  const isPage = (v) => Number.isSafeInteger(v) && v >= 1 && v <= count;
+  if (!(Number.isSafeInteger(count) && count > 0)) e.push('reading.pageCount: required positive integer');
+  else {
+    if (!isPage(obj.page)) e.push('reading.page: required page within 1..pageCount');
+    if (!Array.isArray(obj.pages) || obj.pages.length === 0 || !obj.pages.every(isPage)) e.push('reading.pages: required pages within 1..pageCount');
+    if (obj.range != null && !(Array.isArray(obj.range) && obj.range.length === 2 && obj.range.every(isPage) && obj.range[0] <= obj.range[1])) {
+      e.push('reading.range: null, or the first and last page of an article');
+    }
+  }
+  if (!(isNum(obj.zoom) && obj.zoom > 0)) e.push('reading.zoom: required positive number');
+  if (!READING_FITS.includes(obj.fit)) e.push(`reading.fit: one of ${READING_FITS.join(', ')}`);
+  if (!READING_LAYOUTS.includes(obj.layout)) e.push(`reading.layout: one of ${READING_LAYOUTS.join(', ')}`);
+  return result(e);
+}
+
 export function validateSessionSnapshot(obj) {
   const e = [];
   if (!obj || typeof obj !== 'object') return result(['SessionSnapshot: not an object']);
@@ -166,6 +192,11 @@ export function validateSessionSnapshot(obj) {
   if (obj.filter != null) {
     const fr = validateFilterState(obj.filter);
     if (!fr.valid) e.push(...fr.errors.map((error) => `SessionSnapshot.${error}`));
+  }
+  // Optional place in a paged document. Validated only when present.
+  if (obj.reading != null) {
+    const rr = validateReading(obj.reading);
+    if (!rr.valid) e.push(...rr.errors.map((error) => `SessionSnapshot.${error}`));
   }
   const ownerResult = validatePlaybackOwnerSessionSnapshot(obj);
   if (!ownerResult.valid) e.push(...ownerResult.errors.map((error) => `SessionSnapshot.${error}`));

@@ -10,7 +10,7 @@ import {
   isSystemAction,
   isInputAction,
   isInputDirection,
-  isDisplayStay, isStageAction, STAGE_PERSON_ACTIONS,
+  isDisplayStay, isDisplayPage, isDisplayRange, isStageAction, STAGE_PERSON_ACTIONS,
   isRepeatMode,
   isFitMode,
   TRANSPORT_INTENTS,
@@ -252,6 +252,8 @@ function validateCommandParams(command, params, errors) {
     }
     if (p.stay !== undefined && !isDisplayStay(p.stay)) errors.push('params.stay: must be "show" or "under" when present');
     if (p.silent !== undefined && !isBool(p.silent)) errors.push('params.silent: must be a boolean when present');
+    if (p.page !== undefined && !isDisplayPage(p.page)) errors.push('params.page: must be a positive integer when present');
+    if (p.range !== undefined && !isDisplayRange(p.range)) errors.push('params.range: must be two positive integers, first not above last, when present');
     return;
   }
 

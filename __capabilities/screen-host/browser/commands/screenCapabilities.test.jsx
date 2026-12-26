@@ -4,6 +4,7 @@ import { SCREEN_COMMAND_CAPABILITIES } from './screenCapabilities.js';
 import { useScreenCommands } from './useScreenCommands.js';
 import { normalizeCapabilities } from '@shared-contracts/media/capabilities.mjs';
 import { TRANSPORT_ACTIONS, QUEUE_OPS, CONFIG_SETTINGS, INPUT_ACTIONS } from '@shared-contracts/media/commands.mjs';
+import { READING_ACTIONS, READING_CHOICES } from '@shared-contracts/media/reading.mjs';
 
 let capturedCallback = null;
 vi.mock('../../../../frontend/src/hooks/useWebSocket.js', () => ({
@@ -29,6 +30,10 @@ const paramsFor = (group, word) => {
     const value = { shuffle: true, repeat: 'off', shader: 'dark', volume: 50, playbackRate: 1, addOnly: true, endOfQueue: 'stop', stopAfterCurrent: true, fit: 'fit', fullscreen: true }[word];
     return { command: 'config', params: { setting: word, value: word === 'mix' ? { channel: 'master', level: 50 } : value } };
   }
+  if (group === 'reading') {
+    const extra = word === 'goTo' ? { page: 2 } : word === 'pan' ? { direction: 'right' } : READING_CHOICES[word] ? { to: READING_CHOICES[word][0] } : {};
+    return { command: 'reading', params: { action: word, ...extra } };
+  }
   return { command: 'input', params: { action: word, ...(word === 'navigate' ? { direction: 'up' } : {}) } };
 };
 
@@ -51,6 +56,10 @@ describe('SCREEN_COMMAND_CAPABILITIES', () => {
     expect(SCREEN_COMMAND_CAPABILITIES.load).toContain('display');
   });
 
+  it('advertises every reading action, so a load can send a document to a screen that has none open yet', () => {
+    expect(SCREEN_COMMAND_CAPABILITIES.reading).toEqual([...READING_ACTIONS]);
+  });
+
   it('every advertised word is one useScreenCommands acts on', () => {
     let n = 0;
     for (const [group, words] of Object.entries(SCREEN_COMMAND_CAPABILITIES)) {
@@ -59,6 +68,7 @@ describe('SCREEN_COMMAND_CAPABILITIES', () => {
         const { command, params } = paramsFor(group, word);
         act(() => capturedCallback({ type: 'command', command, params, commandId: `c${n++}`, targetDevice: 'screen-a' }));
         expect(actionBus.emit.mock.calls.length, `${group}:${word} reached no handler`).toBeGreaterThan(0);
+        if (group === 'reading') expect(actionBus.emit).toHaveBeenCalledWith('reading:command', expect.objectContaining({ action: word }));
       }
     }
   });

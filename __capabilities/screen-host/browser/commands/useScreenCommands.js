@@ -122,6 +122,22 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
       return;
     }
 
+    // A reading command (turn, goTo, zoom, fit, pan, layout, close) is for the document on the screen. The open
+    // reader takes it from the bus and answers `reading:handled`; with no reader open it is refused here. Like a
+    // press it is a person in the room: no origin stamp, no screen note.
+    if (command === 'reading') {
+      ctl?.markHumanInput?.();
+      const open = !bus.hasSubscribers || bus.hasSubscribers('reading:command');
+      logger().sampled?.('commands.reading', { action: params.action, open, origin: origin ?? null },
+        { maxPerMinute: 30, aggregate: true });
+      if (!open) {
+        bus.emit('command-handler-error', { commandId, code: 'NO_DOCUMENT', error: 'No document is open on this screen' });
+        return;
+      }
+      bus.emit('reading:command', { ...params, commandId });
+      return;
+    }
+
     // Show briefly (RQ-PLAY-11): a camera, or a clip asked to be brief, goes
     // OVER what is playing and then returns it — it is not a replace, so it
     // makes no screen note and leaves "started by" alone. Only a screen with
@@ -236,7 +252,8 @@ export function useScreenCommands(wsConfig, actionBus, screenId, controls = null
 
     if (command === 'display') {
       logger().info('commands.display', { commandId, params });
-      bus.emit('display:content', { id: params.contentId, commandId, ...(params.stay ? { stay: params.stay } : {}), ...(params.silent ? { silent: true } : {}) });
+      bus.emit('display:content', { id: params.contentId, commandId, ...(params.stay ? { stay: params.stay } : {}), ...(params.silent ? { silent: true } : {}),
+        ...(params.page ? { page: params.page } : {}), ...(params.range ? { range: params.range } : {}) });
       return;
     }
 

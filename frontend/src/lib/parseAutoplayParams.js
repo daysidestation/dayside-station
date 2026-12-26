@@ -1,6 +1,6 @@
 import { normalizePlaybackQuality, PLAYBACK_QUALITY_KEYS } from '../../../shared/contracts/media/playbackQuality.mjs';
 import { decodeItemAction } from '../../../shared/contracts/media/item-action.mjs';
-import { isDisplayStay } from '../../../shared/contracts/media/commands.mjs';
+import { isDisplayStay, isDisplayPage, isDisplayRange } from '../../../shared/contracts/media/commands.mjs';
 import { SHARE_PARAMS } from '../../../shared/contracts/media/shareRef.mjs';
 
 /**
@@ -199,6 +199,13 @@ export function parseAutoplayParams(searchString, supportedActions) {
     if (supportedActions.includes(key) && ACTION_MAPPINGS[key]) {
       const action = ACTION_MAPPINGS[key](value, config);
       if (key === 'display' && queryEntries.dispatchId) action.display.commandId = queryEntries.dispatchId;
+      // Where a document opens, and the article within it (the display command's `page` and `range`).
+      if (key === 'display') {
+        const page = Number(queryEntries.page);
+        const range = String(queryEntries.range ?? '').split('-').map(Number);
+        if (isDisplayPage(page)) action.display.page = page;
+        if (isDisplayRange(range)) action.display.range = range;
+      }
       // A picture that stays under whatever opens (the display command's `stay`).
       if (key === 'display' && isDisplayStay(queryEntries.stay)) Object.assign(action.display, { stay: queryEntries.stay, ...(queryEntries.silent ? { silent: true } : {}) });
       return action;

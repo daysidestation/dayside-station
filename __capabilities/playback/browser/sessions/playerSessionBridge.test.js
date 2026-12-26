@@ -9,7 +9,7 @@ import { createPlayerSessionBridge, normalizePlayableItem } from './playerSessio
 import { createRegistrySessionSource } from './registrySessionSource.js';
 import { createSessionSource } from './SessionSource.js';
 import { _publishMasterState, _resetForTests as resetMaster } from '../../../../frontend/src/lib/volume/ScreenVolumeContext.js';
-import { validatePlayableItem } from '../../../../shared/contracts/media/shapes.mjs';
+import { validatePlayableItem, validateSessionSnapshot } from '../../../../shared/contracts/media/shapes.mjs';
 
 it('publishes the active quality policy including an explicit false', () => {
   expect(normalizePlayableItem({ contentId: 'plex:42', format: 'hls_video', maxResolution: '720', transcode: 'force', adaptive: false }))
@@ -753,6 +753,69 @@ describe('createPlayerSessionBridge', () => {
     vi.advanceTimersByTime(3000);
     expect(queueEvents.mock.calls.length).toBe(steady + 2);
     bridge.stop();
+  });
+
+  describe('a paged document (snapshot.reading)', () => {
+    const place = { page: 126, pages: [126, 127], pageCount: 128, range: [125, 128], zoom: 1, fit: 'page', layout: 'double' };
+    const book = { contentId: 'komga:book', format: 'readable_paged', title: 'August 2010' };
+    const queueOf = (item) => ({ items: [{ queueItemId: 'q-1', priority: 'queue', ...item }], currentIndex: 0, upNextCount: 0 });
+    const readerHandle = (getReading) => ({
+      ...makeHandle({ el: null, meta: book, queueSnapshot: queueOf(book) }),
+      getPlaybackIdentity: () => ({ ownerInstanceId: 'screen-player', playbackRevision: 1, queueRevision: 1 }),
+      getReading,
+    });
+    const snapshotOf = (bridge) => createSessionSource({ player: bridge.player, queueController: bridge.queueController, ownerId: 'screen', sessionId: 's-1' }).getSnapshot();
+
+    it('carries the place of the document on screen, as showing and not advancing', () => {
+      const bridge = startBridge(() => readerHandle(() => place));
+      const snapshot = snapshotOf(bridge);
+      expect(snapshot.reading).toEqual(place);
+      expect(snapshot.state).toBe('paused');
+      expect(snapshot.currentItem).toMatchObject({ contentId: 'komga:book', format: 'readable_paged' });
+      expect(snapshot.position).toBe(0);
+      expect(validateSessionSnapshot(snapshot)).toEqual({ valid: true, errors: [] });
+      bridge.stop();
+    });
+
+    it('has none for a video, for a reader that has not opened its document, or for a place that does not validate', () => {
+      const video = { contentId: 'plex:1', format: 'video' };
+      const playing = startBridge(() => ({ ...makeHandle({ meta: video, queueSnapshot: queueOf(video) }), getReading: () => null }));
+      expect(snapshotOf(playing)).not.toHaveProperty('reading');
+      playing.stop();
+      const opening = startBridge(() => readerHandle(() => null));
+      expect(snapshotOf(opening)).not.toHaveProperty('reading');
+      expect(snapshotOf(opening).state).toBe('loading');
+      opening.stop();
+      const broken = startBridge(() => readerHandle(() => ({ ...place, page: 900 })));
+      expect(snapshotOf(broken)).not.toHaveProperty('reading');
+      broken.stop();
+    });
+
+    it('publishes a page turn, a zoom, a fit and a layout change as a change, once each', () => {
+      let now = { ...place, pan: { x: 0, y: 0 } };
+      const bridge = startBridge(() => readerHandle(() => now));
+      const changes = vi.fn();
+      bridge.queueController.subscribe(changes);
+      vi.advanceTimersByTime(3000);
+      const steady = changes.mock.calls.length;
+      now = { ...now, page: 128, pages: [128] };
+      vi.advanceTimersByTime(1000);
+      expect(changes.mock.calls.length).toBe(steady + 1);
+      expect(snapshotOf(bridge).reading).toMatchObject({ page: 128, pages: [128] });
+      now = { ...now, zoom: 2 };
+      vi.advanceTimersByTime(1000);
+      now = { ...now, fit: 'width' };
+      vi.advanceTimersByTime(1000);
+      now = { ...now, layout: 'single' };
+      vi.advanceTimersByTime(1000);
+      expect(changes.mock.calls.length).toBe(steady + 4);
+      // Pan is not part of the place: it is neither published nor a change.
+      now = { ...now, pan: { x: 0.25, y: 0 } };
+      vi.advanceTimersByTime(3000);
+      expect(changes.mock.calls.length).toBe(steady + 4);
+      expect(snapshotOf(bridge).reading).not.toHaveProperty('pan');
+      bridge.stop();
+    });
   });
 
   it('a throwing handle getter degrades to unregistered, never throws', () => {

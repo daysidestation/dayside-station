@@ -1286,17 +1286,43 @@ describe('ScreenActionHandler', () => {
     spy.mockRestore();
   });
 
-  it('ignores non-art display:content ids', async () => {
+  it('opens a display:content id that is not a picture in the Player, at the page and range it carries', async () => {
     const spy = vi.spyOn(apiModule, 'DaysideAPI').mockResolvedValue({});
-    render(
+    const applied = vi.fn();
+    const failed = vi.fn();
+    const offApplied = getActionBus().subscribe('display:applied', applied);
+    const offFailed = getActionBus().subscribe('command-handler-error', failed);
+    const { getByTestId } = render(
       <ScreenOverlayProvider>
         <ScreenActionHandler />
       </ScreenOverlayProvider>
     );
-    act(() => { getActionBus().emit('display:content', { id: 'immich:abc' }); });
-    await Promise.resolve();
+    act(() => { getActionBus().emit('display:content', { id: 'komga:book', page: 125, range: [125, 128], commandId: 'd1' }); });
+    expect(JSON.parse(getByTestId('player').dataset.play)).toEqual({ contentId: 'komga:book', page: 125, range: [125, 128] });
+    expect(applied).toHaveBeenCalledWith({ commandId: 'd1' });
+    // Without a page it opens where the Player's renderer chooses (a document: where it was left).
+    act(() => { getActionBus().emit('display:content', { id: 'komga:other', commandId: 'd2' }); });
+    expect(JSON.parse(getByTestId('player').dataset.play)).toEqual({ contentId: 'komga:other' });
+    // No picture preset was asked for, and nothing was refused.
     expect(spy).not.toHaveBeenCalled();
+    expect(failed).not.toHaveBeenCalled();
+    offApplied?.(); offFailed?.();
     spy.mockRestore();
+  });
+
+  it('refuses a staying display of something that is not a picture, and a display that names nothing', async () => {
+    const failed = vi.fn();
+    const off = getActionBus().subscribe('command-handler-error', failed);
+    const { queryByTestId } = render(
+      <ScreenOverlayProvider>
+        <ScreenActionHandler />
+      </ScreenOverlayProvider>
+    );
+    act(() => { getActionBus().emit('display:content', { id: 'komga:book', stay: 'show', commandId: 's1' }); });
+    act(() => { getActionBus().emit('display:content', { commandId: 's2' }); });
+    expect(queryByTestId('player')).toBeNull();
+    expect(failed.mock.calls.map(([payload]) => [payload.commandId, payload.code])).toEqual([['s1', 'DISPLAY_FAILED'], ['s2', 'DISPLAY_FAILED']]);
+    off?.();
   });
 
   it('does not engage when the preset fetch fails (404)', async () => {
