@@ -65,7 +65,7 @@ function Accounting({ lines }) {
  */
 // Room past the furthest mark, so the break-even label and a small surplus fit.
 const HEADROOM = 1.12;
-function BudgetBar({ budget, baseline = null, date = null, today = null }) {
+function BudgetBar({ budget, baseline = null, date = null, today = null, children }) {
   const goal = Number(budget.budget) || 0;
   const breakEven = Number(budget.maintenance) || 0;
   const exercise = Math.max(0, Number(budget.exercise) || 0);
@@ -141,7 +141,12 @@ function BudgetBar({ budget, baseline = null, date = null, today = null }) {
         {breakEven > 0 && !sameMark ? mark(breakEven, 'even', 'Break even') : null}
       </div>
       )}
-      {story ? <Accounting lines={story.ladder.lines} /> : null}
+      {story ? (
+        <div className="health-budget__footer">
+          <Accounting lines={story.ladder.lines} />
+          {children}
+        </div>
+      ) : children}
     </div>
   );
 }
@@ -243,16 +248,23 @@ function NutritionLine({ macroCoverage, macroGoals }) {
   return meters.length ? <div className="health-nutrition-line">{meters}</div> : null;
 }
 
-export function EquationStrip({ budget, baseline = null, budgetError, macroCoverage, goals, date, today, onSetupGoals }) {
+export function EquationStrip({ loading = false, budget, baseline = null, budgetError, macroCoverage, goals, date, today, onSetupGoals }) {
   const macroGoals = goals?.macroGoals || budget?.goals?.macroGoals || {};
   return (
     // A zoned budget colours its own headline; the legacy "over" tint is only
     // for a budget without a zone.
     <div className={`health-equation${budget?.status === 'over' && !budget?.zone ? ' health-equation--over' : ''}`}>
       {budget ? (
-        <div className="health-equation__math" aria-label="Daily nutrition summary">
-          <BudgetBar budget={budget} baseline={baseline} date={date} today={today} />
-          <NutritionLine macroCoverage={macroCoverage} macroGoals={macroGoals} />
+        <div className="health-equation__math" data-ranged={budget.range && budget.zone ? true : undefined} aria-label="Daily nutrition summary">
+          <BudgetBar budget={budget} baseline={baseline} date={date} today={today}>
+            <NutritionLine macroCoverage={macroCoverage} macroGoals={macroGoals} />
+          </BudgetBar>
+        </div>
+      ) : loading ? (
+        <div className="health-equation__math" data-ranged role="status" aria-busy="true" aria-label="Daily nutrition summary">
+          <div className="health-budget__placeholder" aria-hidden="true">
+            <span /><span /><span />
+          </div>
         </div>
       ) : budgetError?.status === 409 ? (
         <Button size="xs" variant="light" onClick={onSetupGoals}>Set up goals</Button>

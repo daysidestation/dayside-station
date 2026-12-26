@@ -177,3 +177,24 @@ it('keeps expanded ingredients and verified controls separate at 390px', async (
     })).toBe(true);
   } finally { await page.close(); }
 });
+
+for (const width of [320, 390, 768, 1280]) {
+  it(`holds the diary input in place through a cold day read at ${width}px`, async () => {
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    try {
+      const workflow = sass.compile(fileURLToPath(new URL('./mealWorkflow.scss', import.meta.url))).css;
+      const tops = [];
+      for (const state of [
+        { loading: true },
+        { budget: { ...budget, food: 0, exercise: 0 } },
+        { budget, macroCoverage: { protein: { value: 85 }, carbs: { value: 192 }, fat: { value: 47 } } },
+        { date: '2026-12-25', budget: { ...budget, complete: true, declared: 'done' } },
+      ]) {
+        const html = renderToStaticMarkup(h(MantineProvider, null, h(EquationStrip, { today, date: today, ...state })));
+        await page.setContent(`<style>*{box-sizing:border-box}body{font:16px/1.55 Arial;margin:0 16px}${css}${workflow}</style>${html}<input>`);
+        tops.push((await page.locator('input').boundingBox()).y);
+      }
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+    } finally { await page.close(); }
+  });
+}

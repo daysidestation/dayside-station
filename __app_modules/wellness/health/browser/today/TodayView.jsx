@@ -797,8 +797,8 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   };
 
   // The day's STRUCTURE (headings, section frames, add rows) renders
-  // unconditionally via LogTable below — this only decides whether a
-  // section's BODY shows a shimmer in place of its (still-empty) entries.
+  // unconditionally. Show a loading marker in each meal's subtotal slot
+  // without inserting extra rows above the add controls.
   // True cold start = never loaded this date before (no SWR cache hit) AND
   // still loading; a background revalidation after a mutation leaves
   // `day.loading` false the whole time, so it never re-triggers this.
@@ -881,7 +881,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
           busy={dayStatusSubmission.pending.has(date)} error={dayStatusErrors.get(date) ?? null}
           onSet={status => setDayStatus(date, status, day.reload)} /> : null}
       </div>
-      <EquationStrip budget={preview.budget} baseline={day.budget} budgetError={day.budgetError} goals={preview.budget?.goals}
+      <EquationStrip loading={day.loading} budget={preview.budget} baseline={day.budget} budgetError={day.budgetError} goals={preview.budget?.goals}
         macroCoverage={nutrientSummary(preview.items)} date={date} today={todayISO()}
         onSetupGoals={onSetupGoals} />
       {/* Watch-micro bars sit directly under the summary (F4.1); the macros

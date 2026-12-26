@@ -60,3 +60,46 @@
   .health-day-move__row input { width: 18px; height: 18px; }
 }
 .health-day-input__waiting { margin: 0; color: var(--ds-text-mid); }
+
+// A day arrives as one read. Reserve the allowances, ruler, accounting and
+// nutrient line together so the composer stays put while the values arrive.
+// Longer labels, extra nutrients and expanded accounting can still grow.
+.health-equation__math[data-ranged] {
+  min-block-size: 10.875rem;
+  align-content: start;
+  @media (max-width: 767px) { min-block-size: 13.25rem; }
+  @container (max-width: 20rem) { min-block-size: 14.25rem; }
+}
+.health-budget__placeholder {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4rem .75rem;
+  > span {
+    inline-size: min(7rem, 85%);
+    block-size: 1.85rem;
+    background: var(--ds-surface-alt);
+    border-radius: .25rem;
+  }
+  > :last-child {
+    grid-column: 1 / -1;
+    inline-size: 100%;
+    block-size: 18px;
+  }
+}
+
+.health-budget__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  align-items: center;
+  .health-budget__accounting[open] { flex-basis: 100%; }
+  .health-nutrition-line { flex: 1 1 auto; }
+}
+
+// Keep previous and next at the same x-position for all date labels.
+// Long closure states can wrap inside their button, not onto another row.
+.health-today .health-date-row {
+  flex-wrap: nowrap;
+  .ds-datestepper__label { inline-size: clamp(4.5rem, 100vw - 17rem, 7.5rem); padding-inline: .2rem; }
+  .health-dayclose-pill { white-space: normal; }
+}
