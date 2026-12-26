@@ -58,7 +58,10 @@ function keepOneHousehold(dataDir, port) {
   for (const path of ['household-east', 'users/east', 'users/visitor']) rmSync(join(dataDir, path), { recursive: true, force: true });
   const config = join(dataDir, 'system/config');
   const auth = JSON.parse(readFileSync(join(config, 'auth.yml'), 'utf8'));
-  auth.iam = { households: { default: { sessions: 'scoped' } } };
+  // Keep the private factor store created for this installation. Only the
+  // second household and its sign-in origin have gone away.
+  delete auth.iam.households.east;
+  delete auth.iam.factors.origins['https://east.test'];
   writeFileSync(join(config, 'auth.yml'), JSON.stringify(auth));
   writeFileSync(join(config, 'domains.yml'), yaml.dump({ domain_mapping: { [`default.test:${port}`]: 'default', 'default.test': 'default' } }));
 }

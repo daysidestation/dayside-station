@@ -539,9 +539,9 @@ export const fixtureNotJudged = (changes = {}) => ({
 // "wrong declaration", and everything else something Enforce would really refuse. Its next steps, in its words.
 const CLASS_OF = { sign_in_required: 'identity_missing', sign_in_or_enrolled_device_required: 'identity_missing', needs_enrolled_device_or_service: 'identity_missing',
   no_rule_for_route: 'wrong_declaration', no_permission_for_topic: 'wrong_declaration' };
-const NEXT_STEP = { identity_missing: 'Verify the caller, then check the sign-in session or enrolled device credential.',
+const NEXT_STEP = { identity_missing: 'Confirm who asked, then check the sign-in session or enrolled device credential.',
   wrong_declaration: 'Check the route and declare its permission in the API contract.',
-  real_refusal: 'Review the caller and the requested access. Leave the refusal in place if it is intended.',
+  real_refusal: 'Review who asked and what they requested. Leave the refusal in place if it is intended.',
   noise: 'Public build metadata was checked as a screen request. Check for repeats after the server update.' };
 const classOf = kind => (kind.route === 'GET /build.txt' ? 'noise'
   : CLASS_OF[kind.reason] === 'identity_missing' && !['anonymous', 'program'].includes(kind.callerKind) ? 'real_refusal' : CLASS_OF[kind.reason] ?? 'real_refusal');

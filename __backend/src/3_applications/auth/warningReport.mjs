@@ -61,16 +61,16 @@ function triage({ reason, route, permission, operationId, callerKind, screenArea
   if (callerKind === 'anonymous' || callerKind === 'program') {
     if (reason === 'needs_enrolled_device_or_service') return missing('Check which device or service should send its enrolled credential.');
     if (reason === 'sign_in_required' || reason === 'sign_in_or_enrolled_device_required') {
-      if (route?.startsWith('WS ')) return missing('Verify the caller and reconnect with its credentials after sign-in or enrollment.');
+      if (route?.startsWith('WS ')) return missing('Confirm who asked, then reconnect after sign-in or device enrollment.');
       if (reason === 'sign_in_required') return missing('Check whether a person should sign in here or the client should stop making this request.');
-      return missing('Verify the caller, then check the sign-in session or enrolled device credential.');
+      return missing('Confirm who asked, then check the sign-in session or enrolled device credential.');
     }
   }
   if (reason === 'not_on_the_service_list') return review('Compare this request with the service’s intended calls. Stop unexpected requests.');
   if (reason === 'not_open_to_this_screen') return review(screenArea
     ? 'Review the screen’s assigned areas and whether it needs this request.'
     : 'Check whether this request belongs on a shared screen or needs a signed-in person.');
-  return review('Review the caller and the requested access. Leave the refusal in place if it is intended.');
+  return review('Review who asked and what they requested. Leave the refusal in place if it is intended.');
 }
 
 // Older summaries, live failures and overflow contribute to the total even

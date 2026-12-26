@@ -276,7 +276,7 @@ it('makes the Warnings page of the four classes when the server classes them, ea
   expect(rows[2].querySelector('.access-classes__means').textContent).toMatch(/nothing that says who or what sent it/);
   // The totals are the page: every class starts closed. A class whose warnings share one next step says it once.
   expect(rows.map(row => row.open)).toEqual([false, false, false, false]);
-  expect(within(rows[0]).getAllByText(/^Next: Review the caller and the requested access\. Leave the refusal in place if it is intended\.$/)).toHaveLength(1);
+  expect(within(rows[0]).getAllByText(/^Next: Review who asked and what they requested\. Leave the refusal in place if it is intended\.$/)).toHaveLength(1);
   // The two lists by who and by API are not repeated beside the classes.
   expect(within(block()).queryByRole('heading', { name: /By who/ })).toBeNull();
 });
@@ -291,7 +291,7 @@ it('falls back to who and which API when the server does not class its warnings,
   // All of one class is what the sentence already says.
   expect(warn().querySelector('.access__refusals-total').textContent).toBe('16 requests this person asked for would have been refused in the last 24 hours, in 2 warnings.');
   // A next step the rows share is said once above them.
-  expect(within(warn()).getAllByText(/^Next: Review the caller/).length).toBe(1);
+  expect(within(warn()).getAllByText(/^Next: Review who asked/).length).toBe(1);
   // A class the report does not know is shown by its own word, not dropped.
   expect(classesOf({ classTotals: [{ classification: 'something_new', kinds: 1, count: 3 }], kinds: [] })[0]).toMatchObject({ classification: 'something_new', listed: [] });
   expect(classesOf({ kinds: [] })).toBeNull();

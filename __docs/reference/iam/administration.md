@@ -26,6 +26,36 @@ Editing follows the mode:
 
 With scoped sign-in, the older role editors at `/admin/household/access` and the API Explorer at `/admin/developer/api-explorer` also open, and an API's page links to the Explorer. They edit the same roles through the same operations. Without scoped sign-in those two addresses lead to the Access view.
 
+### Assigning a role to one phone
+
+The person page in Access gives household-wide roles. For one device, use
+`/admin/household/access/assignments` with scoped sign-in, the installed
+contract and recent sign-in proof. If the address returns to Access, this
+installation does not have scoped sign-in. Leave the role unassigned until
+the target can be selected.
+
+1. Create a custom role such as Teacher with the fixed permissions
+   `nfc.tags.read` and `nfc.tags.map`. Leave out `nfc.tags.remove`.
+2. In **Assignments**, choose the person under **Subject**, then the role.
+   Choose the enrolled phone under **Target**. Only phones eligible for
+   every permission in the role appear. An empty list blocks the grant.
+3. Choose **Preview assignment**, check the person and phone, then
+   **Publish policy**. The phone still has to prove its identity and
+   confirm a mapping. A simulation cannot supply that proof.
+4. To withdraw the grant, find the direct assignment with that device,
+   choose **Preview revoke** and publish. The next enforced request checks
+   the current policy. Other grants can still give the same permission.
+
+The same page lists eligible enrolled devices, services and agents with their
+credential limits. A role must fit those limits on a single target. Revoking
+the assignment leaves the credential itself in place. See the
+[workload operations](#policy-operations) for credential management.
+
+Under **Policy groups**, enter a new group name and choose its members, or
+edit an existing group's membership. Preview and publish the change. The
+group id stays fixed. Saving a new id creates a separate group and does
+not transfer the original group's assignments.
+
 ## Access mode
 
 `GET` and `POST /api/v1/admin/access/mode` read the installation's [access mode](access-mode.md) and switch it between `off` and `warn`. They are mounted on the Admin router in every installation, with or without scoped sign-in, and need `access.policy.read` and `access.policy.write`. Setting the mode needs a session admitted by the browser policy or by scoped sign-in; where Admin trusts the house network it is read only. `enforce` is reported with its checklist and is never set or left through them.

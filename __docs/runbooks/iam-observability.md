@@ -54,12 +54,80 @@ Confirm recovery by running the same window query after the fix and checking the
 
 ## Rehearse a trace
 
-[The decision trace test](../../tests/isolated/api/access/decisionTrace.test.mjs) follows one operation on an installed synthetic household: simulated in the API Explorer, then denied, allowed and revoked for a signed-in person. It finds each request's log lines by the server's request ID and the catalog operation ID, and checks that caller-supplied text stays out. It then takes the audit store away, sees a policy change refused with `audit_failed`, and sees the next change succeed once the store returns. It needs the same setup as the [test harness](../reference/iam/test-harness.md).
+[The decision trace test](../../tests/isolated/api/access/decisionTrace.test.mjs) compares Admin, Explorer and dispatch for the same signed-in owner. A second person calls the same operation at the same time and gets a refusal. The test joins each decision and outcome by server request ID and catalog operation ID, checks for caller text in the log, and verifies that revocation survives a cold restart.
+
+It also exercises two failures in a [disposable installation](../reference/iam/test-harness.md).
+
+| Interruption | Expected evidence | After recovery |
+| --- | --- | --- |
+| The evaluator cannot read the policy after a successful request | HTTP 503, `store_unreadable` and the `unavailable` alert | A fresh request succeeds at the same revision and its events raise no alert |
+| A policy change cannot write an audit receipt | `audit_failed` and unchanged policy bytes | A new preview and activation succeed |
+
+The [NFC contract test](../../tests/isolated/composition/nfcContract.test.mjs) checks a Teacher assignment on one enrolled phone. Admin can show the grant while the person's session remains unverified. Explorer reports that device proof is still needed. The phone gets a 428 challenge and writes the mapping only after confirmation. Removal, a second phone and a retry after revocation all leave the mapping unchanged.
 
 ```bash
-npm run test:file -- tests/isolated/api/access/decisionTrace.test.mjs
+npm run test:file -- --maxWorkers=1 --no-file-parallelism tests/isolated/api/access/decisionTrace.test.mjs tests/isolated/composition/nfcContract.test.mjs
 ```
 
 A live decision carries the operation ID of the route the request reached. A refusal before any route is matched has none.
 
 In a simulation, `verified_resource` under the unmet conditions means that the role covers the service, and the request can still name something its handler refuses.
+
+## Collect evidence for a candidate
+
+Use a [clean Linux checkout with the frontend built](api-contract-playbook.md#1-capture-the-installed-surface).
+The browser check uses the local Playwright Chromium build. Install it with
+`npx playwright install chromium` if this checkout has never run browser tests.
+Run from the repository root. Set the baseline to the commit you are comparing with.
+
+```sh
+API_CONTRACT_BASELINE_REF="$(git rev-parse origin/main)" \
+  node scripts/access/api-iam-acceptance.mjs > /tmp/api-iam-acceptance.json
+```
+
+The command runs the installed capture, inventory, contract tests, nine scenarios,
+warning comparison, named access tests and two browser journeys in sequence. It prints the current step
+to standard error. The JSON report contains the installed build digest, counts,
+verified checks and links to local documentation. It leaves out request details,
+screenshots, browser state and test output.
+
+The dispatch tests send an unclassified method and an unknown command variant
+to mounted test handlers. They also exercise undeclared jobs, subscriptions and
+CLI operations. The report requires these refusals even when inventory passes.
+
+The Admin checks cover [one-phone assignments](../reference/iam/administration.md#assigning-a-role-to-one-phone),
+rejection of deleted targets, group changes, content-limit review and revocation
+of an agent's next call with the same credential. These checks cover the scoped
+assignment editor and the Access role page separately.
+
+The browser signs in to a temporary household with a password and an authenticator
+code. It compares Effective access with Explorer's simulation, confirms that
+simulation sent no request to the target, then sends one GET and matches the two
+request IDs to separate outcomes in the log.
+
+In the second visit the administrator creates a role, grants it and revokes it.
+A member keeps the same session. Preview leaves the member's access unchanged,
+and the first request after each publication follows the saved policy. A missing,
+skipped or flaky browser test blocks the report. To repeat these visits, run
+
+```sh
+BASE_URL=https://default.test npm run test:browser -- --project=default \
+  tests/isolated/e2e/apiIamAcceptance.runtime.test.mjs \
+  tests/isolated/e2e/iamAdmin.runtime.test.mjs --workers=1
+```
+
+The fixture opens its own loopback server. Setting `BASE_URL` keeps Playwright
+from starting the development server. No household credentials are needed.
+
+`ready: true` means the disposable checks passed on one build. Review `unchecked`
+and `other` with the [warning coverage inventory](../reference/iam/warning-coverage.md).
+The [rollout requirements](identity-access-rollout.md) still apply, including the
+observation period and checks on actual devices. This command cannot change modes.
+
+On a nonzero exit, read `failures`, run the named step on its own to diagnose it,
+then repeat the complete run. The report checks each installed scenario by name
+before reporting a count. If the rehearsal changes, review the names in
+`requiredScenarios` and the expected outcomes in `iamRollout7.test.mjs`.
+If you rename a required test, update its title in
+[`requiredChecks`](../../scripts/access/api-iam-acceptance.mjs) so the report can
+still verify that the case ran.

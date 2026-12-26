@@ -72,4 +72,5 @@ Contracts, tests and operations:
 - [API contracts and rollout](api-contracts.md) covers runtime and CI switches, demo constraints, the latest inventory and the contributor checklist.
 - [Test-harness roles](test-harness.md) cover personas, time travel and planted states in installations made of invented data.
 - [Decision observability](../../runbooks/iam-observability.md) traces a request from authorization to outcome.
+- [Candidate checks](../../runbooks/iam-observability.md#collect-evidence-for-a-candidate) collect contract, upgrade, revocation and recovery results for one installed build.
 - [Rollout and rollback runbook](../../runbooks/identity-access-rollout.md) gives commands for operators.

@@ -46,6 +46,7 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   const keeper = {...member,roles:['owner'],personId:'keeper',accountId:'keeper',storageKey:'keeper'};
   let sessionActive = true;
   const session = {id:'session',authMethod:'passkey',proofAt:Date.now()};
+  const phoneOwnerSession = { ...session, id: 'phone-owner' };
   const logger = { info() {}, warn() {}, error() {}, debug() {} };
   const deviceProofs = createDeviceTrustModule({ ownerOf: id => id === 'phone' ? device.owner : null,
     checkDeviceToken: () => true, now: () => NOW, adapters: { keys: new MemoryKeyStore([bioKey]) }, logger });
@@ -122,7 +123,10 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     runtime.policies.activate('home', current.revision, { ...current, grants });
   };
   const captureRuntime = runtime => {
-    runtime.sessionStore = {resolve:()=>sessionActive ? session : null};
+    runtime.sessionStore = { resolve: ({ sid }) => {
+      if (!sessionActive) return null;
+      return sid === phoneOwnerSession.id ? phoneOwnerSession : session;
+    } };
 
     const administration = createPolicyAdministration({ runtime, dataService,
     browserCutover: { surface: () => ({ enabledFor: () => false }) } });
@@ -131,12 +135,14 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
       const router = express.Router();
       router.use(express.json(), (req, res, next) => { req.householdId = 'home';
         if (req.headers.cookie) {
-          const membership = runtime.directory.forAccount('home', browser.accountId);
-          req.authIdentity={householdId:'home',membership,actor:{kind:'account',id:'browser'},
-            session,
-            evidence:[{kind:'session',ref:'session',expiresAt:Date.now()+60000}]};
+          const caller = req.headers.cookie === 'sid=phone-owner' ? member : browser;
+          const signedIn = caller === member ? phoneOwnerSession : session;
+          const membership = runtime.directory.forAccount('home', caller.accountId);
+          req.authIdentity={householdId:'home',membership,actor:{kind:'account',id:caller.accountId},
+            session: signedIn,
+            evidence:[{kind:'session',ref:signedIn.id,expiresAt:Date.now()+60000}]};
           req.roles=membership.roles;
-          req.user={sub:browser.personId};
+          req.user={sub:caller.personId};
         }
         next(); },
         workloadResolver(registry, workloadScope));
@@ -246,7 +252,12 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   expect(choose).toThrow('reviewed eligibility parity');
   review.phones[0].after = decisions;
   dataService.system.writeAtomic('auth/nfc-contract-review', review);
-  const runtime = createAccessFoundation({ configService, dataService, contractRegistry: choose() });
+  const liveDecisions = [];
+  const runtime = createAccessFoundation({ configService, dataService, contractRegistry: choose(),
+    logger: { ...logger, info(event, data) {
+      if (event === 'iam.decision' && data.operationId === 'nfc.admin' && data.mode === 'live') liveDecisions.push(data);
+    } },
+  });
   const { catalog } = runtime;
   runtime.routes = { enabledFor: () => true, isCurrent: () => true };
   runtime.eligibilityConflicts = () => false;
@@ -708,10 +719,13 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
   // An owner does the same from Admin: a Teacher role that may map tags, for
   // one person on one phone. Every step is a request to the mounted routes.
   setBrowser(['admin', 'owner']);
+  reviseMembership(member.accountId, ['member']);
   session.proofAt = Date.now();
   const clean = runtime.policies.read('home');
   runtime.policies.activate('home', clean.revision, { ...clean, roles: [], assignments: [],
     grants: [...grants.filter(g => g.grantee.kind !== 'person' || g.action.startsWith('nfc.household.')), grant('nfc.tags.read', 'device', 'phone'),
+      ...['explorer.view', 'explorer.simulate'].map(action => ({ id: 'lesson.' + action, action, scope: 'household',
+        effect: 'allow', grantee: { kind: 'person', id: member.personId } })),
       ...['admin.enter', 'access.policy.read', 'access.policy.write', 'grants.change'].filter(id => catalog.action(id)).map(action => ({ id: 'owner.' + action, action, scope: 'household',
         effect: 'allow', grantee: { kind: 'role', id: 'owner' } }))] });
   const send = (suffix, payload) => request(app).post('/api/v1/admin/access' + suffix).set('Cookie', 'sid=x').send(payload);
@@ -723,11 +737,47 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     expect(saved.status, saved.text).toBe(200);
   };
   const lessonMap = { ...body, uid: '04fb0011', requestId: 'req-lesson-map' };
+  const reviewPhoneOwner = (variant, deviceId = 'phone') => send('/effective', {
+    subject: { kind: 'person', id: member.personId }, action: 'nfc.tags.' + variant,
+    resource: { type: 'device', id: deviceId, householdId: 'home' }, revision: runtime.policies.read('home').revision,
+  });
+  const explain = (variant, deviceId = 'phone') => request(app).post('/api/v1/admin/api-explorer/explain')
+    .set('Cookie', 'sid=phone-owner').send({ operationId: 'nfc.admin', variant, params: { deviceId } });
+  const verdict = ({ effect, reason, policyRevision }) => ({ effect, reason, policyRevision });
+  const teacher = expect.objectContaining({ roleId: 'teacher' });
+  const beforeGrant = (await reviewPhoneOwner('map').expect(200)).body;
+  expect(beforeGrant.effect).toBe('deny');
+  expect(beforeGrant.roleSources).not.toContainEqual(teacher);
+  await explain('map').expect(404);
   await post('admin', lessonMap).expect(403);
   await publish({ kind: 'saveRole', role: { id: 'teacher', name: 'Teacher', direct: ['nfc.tags.map', 'nfc.tags.read'], parents: [], selectors: [] } });
   await publish({ kind: 'assign', assignment: { id: 'lesson-phone', roleId: 'teacher',
     subject: { kind: 'person', id: member.personId }, resource: { type: 'device', id: 'phone' } } });
-  expect((await post('admin', lessonMap).expect(200)).body.status).toBe('mapped');
+  // The owner reviewing someone else cannot lend them a session. The
+  // signed-in phone owner still cannot lend Explorer the device's proof.
+  const beforeSimulation = structuredClone(h.disk);
+  const matrix = (await reviewPhoneOwner('map').expect(200)).body;
+  const simulation = (await explain('map').expect(200)).body;
+  expect(matrix).toMatchObject({ effect: 'deny', reason: 'unauthenticated', conditional: true, unmetConditions: ['session'],
+    roleSources: expect.arrayContaining([teacher]), policyRevision: runtime.policies.read('home').revision });
+  expect(simulation).toMatchObject({ effect: 'allow', reason: 'granted', mode: 'simulation', policyRevision: matrix.policyRevision,
+    roleSources: expect.arrayContaining([teacher]), conditional: true, unmetConditions: ['device'] });
+  const removal = (await reviewPhoneOwner('remove').expect(200)).body;
+  expect(removal.effect).toBe('deny');
+  expect(removal.roleSources).not.toContainEqual(teacher);
+  await reviewPhoneOwner('map', 'other-phone').expect(403);
+  await explain('remove').expect(404);
+  await explain('map', 'other-phone').expect(404);
+  expect(h.disk).toEqual(beforeSimulation);
+  device.nfc_admin_require = 'biometric';
+  const lessonChallenge = await post('admin', lessonMap).expect(428);
+  expect(lessonChallenge.body.code).toBe('CONFIRMATION_REQUIRED');
+  expect(h.disk).toEqual(beforeSimulation);
+  const lessonProof = signedAdminProof('map:04fb0011:plex:111:req-lesson-map', lessonChallenge.body.challenge);
+  liveDecisions.length = 0;
+  expect((await post('admin', { ...lessonMap, proof: lessonProof }).expect(200)).body.status).toBe('mapped');
+  device.nfc_admin_require = 'unlock';
+  expect(liveDecisions.map(verdict)).toContainEqual(verdict(simulation));
   expect(h.repo.describeNfcTag('04fb0011').content.contentId).toBe('plex:111');
   const lessonDisk = structuredClone(h.disk);
   await post('admin', { op: 'remove', uid: '04fb0011', requestId: 'req-lesson-remove', lockState: 'unlocked' }).expect(403);
@@ -737,7 +787,14 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     revision: runtime.policies.read('home').revision }).expect(res => expect([400, 403, 404]).toContain(res.status));
   expect(h.disk).toEqual(lessonDisk);
   await publish({ kind: 'revoke', assignmentId: 'lesson-phone' });
+  const revoked = (await reviewPhoneOwner('map').expect(200)).body;
+  expect(revoked).toMatchObject({ effect: 'deny', policyRevision: runtime.policies.read('home').revision });
+  expect(revoked.roleSources).not.toContainEqual(teacher);
+  expect(revoked.policyRevision).toBeGreaterThan(matrix.policyRevision);
+  await explain('map').expect(404);
+  liveDecisions.length = 0;
   await post('admin', { ...lessonMap, requestId: 'req-lesson-again' }).expect(403);
+  expect(liveDecisions.map(verdict)).toContainEqual(expect.objectContaining({ effect: 'deny', policyRevision: revoked.policyRevision }));
   expect(h.disk).toEqual(lessonDisk);
   await registry.revoke({ ctx: { householdId: 'home' }, householdId: 'home', credentialId: 'phone-key', expectedVersion: 1 });
   await post('admin', body).expect(403);

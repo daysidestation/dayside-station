@@ -1,6 +1,6 @@
 /**
- * One operation followed from the API Explorer to its log lines, on an installed server:
- * simulated, denied, allowed, revoked, then changed while the audit store is out.
+ * Follow the same operation through Admin, Explorer and live dispatch.
+ * Include a policy read failure, a failed audit, recovery and a cold restart.
  * Reference: __docs/runbooks/iam-observability.md
  */
 import { spawnSync } from 'node:child_process';
@@ -66,11 +66,22 @@ beforeAll(async () => {
     seen.named = await send(explorer + '/explain', { operationId: one.delete['x-dayside-iam'].registeredOperationId ?? one.delete.operationId, variant: '', params: {} });
     await change({ kind: 'assign', assignment: { id: 'm1', roleId: 'mechanic', subject: { kind: 'person', id: 'parent' }, resource: null } });
     await step('allowed', await read());
+    // An earlier allow cannot substitute for reading the policy on the next
+    // request. Corrupt only this installation's disposable copy.
+    const policy = join(house.dataDir, 'household/auth/access.yml');
+    const saved = readFileSync(policy);
+    let failed;
+    try {
+      writeFileSync(policy, 'schema: [\n');
+      failed = await read();
+    } finally { writeFileSync(policy, saved); }
+    await step('unavailable', failed);
+    await step('evaluatedAgain', await read());
     await change({ kind: 'revoke', assignmentId: 'm1' });
     await step('revoked', await read());
 
     // The audit store goes away: a file sits where its folder was.
-    const store = join(house.dataDir, 'system/auth/audit'), policy = join(house.dataDir, 'household/auth/access.yml');
+    const store = join(house.dataDir, 'system/auth/audit');
     const candidate = { kind: 'saveRole', role: { id: 'late', name: 'Late', direct: ['automotive.read'], parents: [] } };
     const prepared = await prepare(candidate), before = readFileSync(policy, 'utf8');
     renameSync(store, store + '.away');
@@ -141,6 +152,18 @@ it('finds each one in the log by the request ID the server chose', () => {
 });
 it('keeps what the caller sent out of the log', () => {
   expect(JSON.stringify(Object.values(seen).flatMap(part => part?.events ?? []))).not.toContain(CANARY);
+});
+it('fails closed when the evaluator loses its policy, alerts, and checks the restored policy again', () => {
+  const { response, events } = seen.unavailable;
+  expect(response.status).toBe(503);
+  expect(response.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+  expect(outcome('unavailable')).toMatchObject({ effect: 'unavailable', mode: 'live', reason: 'store_unreadable' });
+  expect(health(events)).toMatchObject({ exit: 1, alerts: expect.arrayContaining(['unavailable']) });
+  const retry = seen.evaluatedAgain;
+  expect(retry.response.status).toBe(200);
+  expect(retry.response.headers['x-request-id']).not.toBe(response.headers['x-request-id']);
+  expect(outcome('evaluatedAgain')).toMatchObject({ mode: 'live', effect: 'allow', policyRevision: outcome('allowed').policyRevision });
+  expect(health(retry.events)).toMatchObject({ exit: 0, alerts: [] });
 });
 it('refuses a policy change while the audit store is out, and raises the alert', () => {
   expect(seen.outage.response.status).toBeGreaterThanOrEqual(400);
