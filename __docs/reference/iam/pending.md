@@ -19,7 +19,9 @@ The Architecture workflow runs `api-contracts` on every push to `main`. It check
 
 ## Not measured
 
-- No route whose proof only its handler checks could be sent with invented data.
+- The disposable comparison exercises the account side of meetings. Enrollment,
+  pairing and provider proofs still need a real caller. The [warning coverage
+  inventory](warning-coverage.md) lists these branches and the checks for the owner.
 - Speech and the agenda rules check answer 503 in the disposable installation.
 - An installation with two households cannot run on today's checks, so the judge was never measured there.
 

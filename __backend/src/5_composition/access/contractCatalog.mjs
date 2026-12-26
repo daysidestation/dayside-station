@@ -221,6 +221,14 @@ function mountedDeclaration(declarations, isObserved, absent) {
     permissions: row.permissions.filter(permission => !unused.has(permission.id)) })) };
 }
 
+// A warning may inspect the target catalog without installing dispatchers.
+// Prune with the same selector, shared permission and additional-action rules.
+export function mountedPermissions(declarations, rows) {
+  const observed = new Set(rows.filter(row => row.observed === true).map(key));
+  return mountedDeclaration(declarations, row => observed.has(key(row)), 'skip')
+    .declarations.flatMap(row => row.permissions);
+}
+
 // Installed compilation and the fast review of a Git tree must attach exactly
 // the same operations, including imports that belong to another owner.
 export function attachPermissionOperations(permissions, entry, conditionalPolicy, report) {

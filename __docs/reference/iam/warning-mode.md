@@ -92,6 +92,8 @@ keys of background services are not touched.
 | `not_on_the_service_list` | A [background service](background-services.md) used its key for a call its list lacks. Add the call in code, or stop the service making it. |
 | `not_open_to_this_screen` | A paired screen asked for something outside its areas. `screenArea` names the area to add. With no area, enforcement will refuse it. |
 | `not_permitted` | A signed-in member lacks the permission. Give it to one of their roles. |
+| `assignment_role_unavailable` | Check the requested role. It must have at least one assignable permission on the installed routes. |
+| `meeting_device_grant_required` | The person has the action but lacks an explicit grant for that meeting destination. Review the grant for that device. |
 | `no_rule_for_route` | The route has no reviewed permission, or its contract is not installed. With `DAYSIDE_IAM_CONTRACTS=1` the device contract (meeting approvals, triggers, phone tags, card enrolment, tablet escape) is installed only once its [review is filed](api-contracts.md#nfc-activation-and-rollback). |
 | `no_permission_for_topic` | A live-update topic has no row in the [topic table](live-updates.md). Roles and enrollment cannot fix this: the topic needs one in code. |
 | `rules_unavailable` | The rules could not decide, and enforcement would answer 503. |
@@ -222,10 +224,13 @@ follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
 
 ## What it does not cover
 
-- Requests with a proof only their handler can check (screen pairing, contract-only
-  meeting and phone tag routes) count as `unchecked`, and the report names each route.
-- A check a handler makes for itself is not run. The judge reports such a request as
-  allowed; see [What warnings cannot tell you](#what-warnings-cannot-tell-you).
+- A phone key, pairing claim or provider challenge can require proof that only the
+  handler can check. Those requests count as `unchecked`. The judge can still check
+  the account branch of a meeting and every command on an activated household NFC route.
+  See [the route inventory](warning-coverage.md).
+- The judge reuses the scoped session and invitation permissions and checks whether a
+  requested role can be assigned. It does not execute the handler. A permission verdict
+  cannot establish which records will be returned or whether a command will succeed.
 - Scheduled jobs, command-line tools and MQTT inputs are not judged.
 - Roles that limit photos and films are not applied, so hidden items are not listed.
 - A play from a paired screen is checked for its area, not for
@@ -253,10 +258,19 @@ or requesting a quiz. It has a separate supervision scope so the earlier stop re
 does not lock it. A household account alone cannot satisfy this guard. The teacher
 page also exercises a refusal that the judge predicts for the school screen.
 
+Live warnings skip failed requests. In the disposable comparison only, selected
+401 and 403 responses also get a separate read-only judgment after a matched route
+finishes. Look for `refusalSample: true` in the artifact. The request tag, HTTP
+method, mounted route template and permission must all match. The judge's verdict
+is compared with enforcement independently of the first response. An unmatched
+route or permission stays unchecked. The samples never enter the household's
+warning counts or service activity.
+
 In the [first passing CI job](https://github.com/daysidestation/dayside-station/actions/runs/51891878233/job/160436667862), the judge and enforcement agreed on 467 requests. Both allowed 183 and refused 284. The
-other 235 are listed, each with its reason, in
-[known.json](../../../scripts/access/differential/known.json), and the command fails when
-a difference appears that is not listed there. CI publishes `/tmp/access-differential.json`
+[original list](https://github.com/daysidestation/dayside-station/blob/f41d2d65f6a8be51b56fe8633a4d596b16b21806/scripts/access/differential/known.json)
+explains the other 235. See the [coverage review](warning-coverage.md) for what has changed.
+The command fails on any difference outside the current
+[known.json](../../../scripts/access/differential/known.json). CI publishes `/tmp/access-differential.json`
 alongside `api-contract-coverage.json` in the `api-contract-coverage` artifact. A difference
 has `known: false` when its request ID or kind differs from the reviewed entry, or the
 enforcing status differs from the recorded status. Any such row fails CI. An agreement
@@ -273,7 +287,7 @@ neither `judge_lenient` nor `judge_strict` occurred.
 | An address that is no household's | 4 | 404 in both, before any access check. |
 | A feature the disposable installation lacks (503 today) | 6 | Speech and the agenda rules check were not measured. |
 
-The judge does not run a handler's own checks. The differential includes the household
+The judge does not execute a handler's side effects. The differential includes the household
 owner's and administrator's requests, as well as client logs sent by paired screens and
 the playback hub, to catch a handler refusing a caller the judge allowed. The owner activates
 the state-gates policy, reads policy and assertions, and records and retracts a sample statement.

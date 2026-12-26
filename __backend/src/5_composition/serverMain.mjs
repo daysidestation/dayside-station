@@ -318,7 +318,10 @@ export async function main() {
   // The access model reads the same route survey warning mode judges by.
   accessModelSources?.setAdvise(capture.advise);
   if (warningInputs) {
-    const warningMode = createWarningMode({ ...warningInputs, advise: capture.advise, logger });
+    const warningMode = createWarningMode({ ...warningInputs, advise: capture.advise, logger,
+      readMounts: (survey, catalog) => inspectRuntimeSurfaces(survey, runtimeSurfaceReaders, (channel, code) =>
+        logger.warn('access.surface.inventory_failed', { channel, code }), catalog),
+    });
     server.once('close', () => warningMode.close());
   }
   if (localOperator) {

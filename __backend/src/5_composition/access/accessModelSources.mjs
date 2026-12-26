@@ -3,7 +3,7 @@ import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { isAdminPath } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
 import { pairableScreens, sharedScreenAreas, sharedScreenOpens } from '#apps/auth/sharedScreen.mjs';
-import { createJudgeRuntime } from './accessWarningMode.mjs';
+import { createJudgeRuntime, installedWarningBindings } from './accessWarningMode.mjs';
 import { matchingAction } from './contractCatalog.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
 import { installedContracts } from './foundation.mjs';
@@ -43,7 +43,7 @@ export const liveState = ({ record, liveEnforced = false }) => (
   liveEnforced ? 'enforced' : record?.warn === true ? 'judged' : 'open');
 
 /** The routes warning mode marks `unchecked`, and those with no rule at all. */
-export function uncheckedRoutes(survey) {
+export function uncheckedRoutes(survey, nativeWarningFor) {
   if (!survey) return { routes: null, withoutRule: null, operations: [], reason: 'routes_not_surveyed' };
   const operations = [];
   let withoutRule = 0;
@@ -52,7 +52,8 @@ export function uncheckedRoutes(survey) {
       const operation = row.mountedOperation ?? row.operation;
       const rule = survey.rules.ruleFor(layer, operation.split(' ', 1)[0]);
       if (!rule) withoutRule += row.surfaceId === 'unattributed-http' ? 1 : 0;
-      else if (rule.nativeContract || ['embedded', 'provider'].includes(rule.deviceBinding)) operations.push(operation);
+      else if ((rule.nativeContract && !nativeWarningFor?.(rule, operation)?.allCallers)
+          || ['embedded', 'provider'].includes(rule.deviceBinding)) operations.push(operation);
     }
   }
   const unique = [...new Set(operations)].sort();
@@ -125,7 +126,8 @@ export function readAccessRules({ configService, dataService, clock = Date.now, 
     const { callerKinds, surfaces, proof, relationship } = action ?? {};
     return { ...permission, ...(action ? { callerKinds, surfaces, proof, relationship } : {}), authority: known.get(permission.id)?.authority ?? null };
   }) });
-  return { runtime, manifests: described, unchecked: uncheckedRoutes(survey), surveyed: survey !== null };
+  const { nativeWarningFor } = installedWarningBindings(manifests, { configService, dataService, clock });
+  return { runtime, manifests: described, unchecked: uncheckedRoutes(survey, nativeWarningFor), surveyed: survey !== null };
 }
 
 /**

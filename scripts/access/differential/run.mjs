@@ -30,12 +30,11 @@ import { install, withBackend, withServer } from '../preflight/install.mjs';
 import { command } from '../rehearse-installed.mjs';
 import { enrolFactors, factorSettings, provisionCallers, send, signIn } from './callers.mjs';
 import { compare, exitCode, unusedKnown } from './compare.mjs';
-import { verdictReader } from './verdicts.mjs';
+import { requestTag, reviewVerdict, samplesRefusal, verdictReader } from './verdicts.mjs';
 import { requests } from './requests.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PORTS = 5;
-const TAG = 'dx.';
 
 async function freePorts() {
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -108,8 +107,10 @@ async function sendAll({ installation, mode, set }) {
   const file = env.DAYSIDE_DIFFERENTIAL_VERDICTS;
   const fresh = verdictReader(() => readFileSync(file, 'utf8'));
   const rows = [];
-  for (const { id, as, method, path, body, replayBody = body } of set) {
-    const headers = { ...await headersFor(as), referer: `https://default.test/${TAG}${id}` };
+  for (const trial of set) {
+    const { id, as, method, path, body, replayBody = body } = trial;
+    const app = requestTag(trial);
+    const headers = { ...await headersFor(as), referer: `https://default.test/${app}` };
     fresh();
     let status, code;
     try {
@@ -123,15 +124,16 @@ async function sendAll({ installation, mode, set }) {
       continue;
     }
     if (mode !== 'legacy') { rows.push({ id, status, code }); continue; }
-    // The judge skips what today's checks already refused, and judges the rest after the answer.
-    let verdict = status >= 400 ? { effect: 'unchecked', reason: 'answered_' + status + '_today' } : null;
-    for (let waited = 0; !verdict && waited < 10_000; waited += 50) {
+    // A refusal sample is a separate read-only judgment in this disposable run.
+    const sample = samplesRefusal(trial, status);
+    let observed;
+    for (let waited = 0; (status < 400 || sample) && !observed && waited < 10_000; waited += 50) {
       const seen = fresh();
-      verdict = seen.find(row => row.app === TAG + id) ?? (seen.some(row => row.effect === 'failed') ? { effect: 'failed', reason: 'judge_failed' } : null);
-      if (!verdict) await delay(50);
+      observed = seen.find(row => row.app === app) ?? seen.find(row => !row.app && row.effect === 'failed');
+      if (!observed) await delay(50);
     }
-    verdict ??= { effect: 'unchecked', reason: 'route_not_watched' };
-    rows.push({ id, status, code, verdict: verdicts[verdict.effect], reason: verdict.reason ?? (verdict.effect === 'unchecked' ? 'proof_only_its_handler_checks' : null),
+    const verdict = reviewVerdict(trial, status, observed);
+    rows.push({ id, status, code, ...(sample ? { refusalSample: true } : {}), verdict: verdicts[verdict.effect], reason: verdict.reason ?? (verdict.effect === 'unchecked' ? 'proof_only_its_handler_checks' : null),
       route: verdict.route ?? null, permission: verdict.permission ?? null, caller: verdict.caller ?? null });
   }
   return rows;
@@ -246,7 +248,7 @@ async function main() {
         const difference = result.differences.find(row => row.id === id);
         const after = enforcing.find(row => row.id === id);
         return { id, as, method, path, today: before.status, todayCode: before.code, verdict: before.verdict, reason: before.reason, route: before.route,
-          permission: before.permission, enforcing: after.status, enforcingCode: after.code,
+          permission: before.permission, ...(before.refusalSample ? { refusalSample: true } : {}), enforcing: after.status, enforcingCode: after.code,
           kind: difference?.kind ?? 'agree', known: difference?.known ?? null };
       }),
     };

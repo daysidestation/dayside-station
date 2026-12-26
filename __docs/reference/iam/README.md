@@ -48,6 +48,7 @@ Modes and the Admin view:
 
 - [Access mode](access-mode.md) is one name, `off`, `warn` or `enforce`, for the warning switch and the pinned release, with its command and Admin routes.
 - [Warning mode](warning-mode.md) covers what `warn` judges against, the log, the report command, and what warnings cannot tell you.
+- [Warning coverage](warning-coverage.md) lists the checks that require a separate proof and shows how to verify new permission mappings.
 - [The access model](access-model.md) covers the read-only routes that say who can use what, the refusals report, and the Access view's pages.
 - [Household administration](administration.md) covers the Access view's editors, policy preview, publishing and history.
 - [Managing household access](household-guide.md) is the step-by-step guide for a household administrator.

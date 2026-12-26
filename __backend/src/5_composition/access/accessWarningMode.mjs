@@ -8,6 +8,7 @@ import { resolveScope } from '#domains/access/services/HouseholdResolution.mjs';
 import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { runWithRequestContext } from '#system/runtime/requestContext.mjs';
 import { personalAccess } from '#api/middleware/personalAccess.mjs';
+import { scopedAccountAccess } from '#api/v1/routers/scopedSessions.mjs';
 import { isSignInPath, roomAccess, roomOperation, roomResource } from '#api/middleware/screenIdentityResolver.mjs';
 import { isAdminPath } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { bearer, readService, serviceHouseholdMatches } from '#api/middleware/serviceAccess.mjs';
@@ -19,12 +20,15 @@ import { liveSend, liveSendRefusal, liveTopicRefusal } from '#apps/auth/liveTopi
 import { sharedScreenArea, sharedScreenAreas } from '#apps/auth/sharedScreen.mjs';
 import { starterPolicy } from '#apps/auth/starterPolicy.mjs';
 import { liveSetting } from '#apps/auth/accessMode.mjs';
-import { createAccessFoundation, installedContracts } from './foundation.mjs';
+import { activeServerContracts, createAccessFoundation, installedContracts, selectedContractManifests } from './foundation.mjs';
+import { listsAssignmentTargets, targetRoleExists } from './policyAdministration.mjs';
 import { nfcContracts } from './deviceDispatch.mjs';
-import { matchingAction } from './contractCatalog.mjs';
+import { nativeWarningRules, previewNativePermission } from './nativeWarningRules.mjs';
+import { matchingAction, mountedPermissions } from './contractCatalog.mjs';
 import { publicPlatform } from './inheritedHttp.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
 import { installedOperationIds } from './warningOperations.mjs';
+import { inventory } from './operationInventory.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 import * as backgroundServicePolicy from '#apps/auth/backgroundService.mjs';
 
@@ -83,6 +87,43 @@ export function routesWithoutContract({ dataService, clock, contractsOn = () => 
 // A key the phone was enrolled with. The token an older build holds is not one, and enforcement refuses it.
 const enrolledKey = /^Bearer dlsc1~\S+$/;
 
+// Discovery sees every declaration. Only the adapters actually selected for a
+// scoped installation can provide a native warning preview. Never call onInstall.
+export function installedWarningBindings(manifests, { configService, dataService, clock, enabled, readMounts }) {
+  const byOwner = new Map(manifests.filter(row => row && !row.invalid).map(row => [row.owner, row]));
+  const selected = cached(clock, 5000, () => {
+    try {
+      const primary = configService.getDefaultHouseholdId();
+      const registry = activeServerContracts({ primary, dataService, enabled, scopedHouseholds: [primary] });
+      const load = owners => owners.map(owner => byOwner.get(owner)).filter(Boolean);
+      const { manifests: installed } = selectedContractManifests(registry, load);
+      return { native: nativeWarningRules(installed, registry.httpAdapters), installed };
+    } catch { return null; }
+  });
+  return {
+    nativeWarningFor: (rule, operation) => rule?.nativeContract ? selected('registry')?.native(rule, operation) : null,
+    targetRoleExists(catalog, policy, roleId) {
+      const active = selected('registry');
+      if (!active) return null;
+      const exists = permissions => targetRoleExists({ action: id => catalog.action(id), permissions: () => permissions }, policy, roleId);
+      // A role with no assignable action even in the full selection cannot
+      // gain one by removing unmounted operations.
+      active.all ??= active.installed.flatMap(m => m.permissions);
+      if (!exists(active.all)) return false;
+      if (!active.mounted) {
+        const capture = readMounts?.();
+        if (!capture?.mounted?.length) return null;
+        active.complete = capture.opaque?.length === 0;
+        active.mounted = mountedPermissions(active.installed, inventory(capture).rows);
+      }
+      // One observed permission suffices. Only infer absence from a complete
+      // survey. A failed reader cannot establish that a role is unusable.
+      if (exists(active.mounted)) return true;
+      return active.complete ? false : null;
+    },
+  };
+}
+
 export function createJudgeRuntime({ configService, dataService, clock }) {
   const primary = configService.getDefaultHouseholdId();
   const foundation = createAccessFoundation({ configService, dataService, clock, logger: null,
@@ -110,6 +151,7 @@ export function createJudgeRuntime({ configService, dataService, clock }) {
       directory.forAccount(primary, accountId)?.roles.includes('owner') ? ['installation-owner', 'installation-admin'] : [] },
   });
   const session = Object.freeze({ id: 'warning-mode', authMethod: 'passkey', credentialRevision: null });
+  let bindings;
   return {
     ...foundation, directory, policies, accessService, primary,
     /** The store itself and the proposal, for seeding and for Admin's editors (seedPolicy.mjs). */
@@ -121,14 +163,18 @@ export function createJudgeRuntime({ configService, dataService, clock }) {
      * full contract install is not possible here: it asks each route to prove that
      * its guard is in place, and in warning mode none is.
      */
-    declarePermissions() {
-      const permissions = loadContractManifests([...new Set(installedContracts.owners)])
-        .flatMap(manifest => expandContractManifest(manifest).declaration?.permissions ?? []);
+    declarePermissions(readMounts) {
+      const manifests = loadContractManifests([...new Set(installedContracts.owners)])
+        .map(manifest => expandContractManifest(manifest).declaration).filter(Boolean);
+      const permissions = manifests.flatMap(manifest => manifest.permissions);
       for (const permission of permissions) {
         if (!catalog.action(permission.id)) catalog.registerAction(matchingAction(catalog, permission));
       }
       catalog.permissions = () => permissions;
+      bindings = installedWarningBindings(manifests, { configService, dataService, clock, readMounts });
     },
+    nativeWarningFor: (rule, operation) => bindings?.nativeWarningFor(rule, operation),
+    targetRoleExists: roleId => bindings?.targetRoleExists(catalog, policies.readForDecision(primary), roleId),
     withoutContract: routesWithoutContract({ dataService, clock }),
     eligibilityConflicts: () => false,
     // Whose records they are, and no way to open them.
@@ -205,13 +251,16 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     return passed && res.refusal() === null ? null : res.refusal() ?? 403;
   }
 
-  async function refusalFor(rule, req) {
+  async function adminDenied(req) {
     // The administration area has a door of its own, in front of each permission.
-    if (isAdminPath(req.path, appRoutes) && req.authIdentity) {
-      const decision = await runtime.accessService.authorize({ ...req.authIdentity, surface: 'browser' }, 'admin.enter',
-        { type: 'app', id: 'admin', householdId: primary });
-      if (decision.effect !== 'allow') return 403;
-    }
+    if (!isAdminPath(req.path, appRoutes) || !req.authIdentity) return false;
+    const decision = await runtime.accessService.authorize({ ...req.authIdentity, surface: 'browser' }, 'admin.enter',
+      { type: 'app', id: 'admin', householdId: primary });
+    return decision.effect !== 'allow';
+  }
+
+  async function refusalFor(rule, req) {
+    if (await adminDenied(req)) return 403;
     if (rule.isPersonal) {
       const refused = await passes((res, next) => personal(req, res, next));
       if (refused) return refused;
@@ -238,6 +287,8 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
       memberId: copy.authIdentity?.membership.personId ?? (req.user?.sub ? runtime.memberIdOf?.(req.user.sub) ?? null : null),
     };
     if (row.unavailable) return null;
+    const selected = runtime.nativeWarningFor?.(rule, about.route)?.select(copy);
+    if (selected) about.permission = selected.entry.action;
     // No contract will cover this route, so enforcement refuses it whoever asks.
     if (runtime.withoutContract?.(row.mountedOperation ?? row.operation)) return { ...about, effect: 'refuse', reason: 'no_rule_for_route' };
     // Public platform handlers outside the API (such as build metadata) run before
@@ -284,7 +335,20 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
         { type: 'app', id: 'finance', householdId: primary });
       return decision.effect === 'allow' ? { ...about, effect: 'allow' } : { ...about, effect: 'refuse', reason: decision.reason };
     }
+    const accountAccess = !rule && row.surfaceId === 'http.platform' && scopedAccountAccess(about.route);
+    if (accountAccess) {
+      const identity = copy.authIdentity;
+      const caller = { ...about, needs: ['account'] };
+      if (identity?.actor?.kind !== 'account') return { ...caller, effect: 'refuse', reason: 'sign_in_required' };
+      const access = accountAccess(identity, copy.query?.scope);
+      if (!access) return { ...caller, effect: 'unchecked' };
+      const permission = access.authorization.action;
+      const decision = await runtime.accessService.explain(access.authorization);
+      if (decision.effect === 'allow' && !decision.conditional) return { ...caller, permission, effect: 'allow' };
+      return { ...caller, permission, effect: 'refuse', reason: decision.effect === 'unavailable' ? 'rules_unavailable' : 'not_permitted' };
+    }
     if (!rule) return row.surfaceId === 'unattributed-http' ? { ...about, effect: 'refuse', reason: 'no_rule_for_route' } : { ...about, effect: 'allow' };
+    if (selected) return { ...about, ...await previewNativePermission({ runtime, req: copy, selected, adminDenied }) };
     // These carry a proof of their own, which only their handler can check.
     if (rule.nativeContract || rule.deviceBinding === 'embedded' || rule.deviceBinding === 'provider') return { ...about, effect: 'unchecked' };
     // The handler checks the phone's own key or signature. It has answered, so what the
@@ -294,6 +358,11 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
       copy.verifyWorkload = async () => null;
     }
     const refused = await refusalFor(rule, copy);
+    if (!refused && listsAssignmentTargets(about.route)) {
+      const available = runtime.targetRoleExists?.(copy.query?.roleId);
+      if (available == null) return { ...about, effect: 'unchecked' };
+      if (!available) return { ...about, effect: 'refuse', reason: 'assignment_role_unavailable' };
+    }
     if (!refused) return { ...about, effect: 'allow' };
     const reason = refused >= 500 ? 'rules_unavailable'
       : !rule.policy.callerKinds.includes('account') ? 'needs_enrolled_device_or_service'
@@ -361,8 +430,23 @@ export function watchRoutes({ routes, judge, warnings, logger, activity = null }
   async function judged(req, res) {
     const { layer, row, params, evidence } = latest.get(req);
     latest.delete(req);
-    // Already refused today: enforcement changes nothing for this caller.
-    if (res.statusCode >= 400) return void warnings.skipped?.();
+    // A failed request never contributes a live warning or service activity.
+    // The disposable comparison can collect a separate verdict on a matched
+    // authorization challenge. Earlier middleware refusals have no layer here.
+    if (res.statusCode >= 400) {
+      warnings.skipped?.();
+      if (![401, 403].includes(res.statusCode) || !warnings.sampleRefusal) return;
+      try {
+        const app = appOf(req);
+        const sample = warnings.sampleRefusal(app);
+        if (!sample) return;
+        let outcome;
+        try { outcome = await runWithRequestContext({}, () => judge({ layer, row, req, params })); }
+        catch { outcome = { effect: 'failed' }; }
+        if (outcome) await sample({ ...outcome, app });
+      } catch { /* A missing sample cannot establish agreement. */ }
+      return;
+    }
     try {
       const observeService = evidence && res.writableFinished ? (home, id) => {
         if (serviceEvidence(req, row) === evidence) activity.record(home, id);
@@ -462,7 +546,7 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null, serv
  * A judge that cannot be built is reported, and the house runs as before.
  */
 export function createWarningMode({ configService, dataService, clock, logger, appRoutes, advise, eventBus, signedIn, stations = null, releasePinned = false, liveEnforced = () => releasePinned, seed = null,
-  activity = null, setTimer = setInterval, clearTimer = clearInterval, checkEveryMs = 15_000, summaryEveryMs = 10 * minute }) {
+  activity = null, readMounts = null, setTimer = setInterval, clearTimer = clearInterval, checkEveryMs = 15_000, summaryEveryMs = 10 * minute }) {
   let active = null;
   let lastError = null;
   /** What to watch: `all`, `live` updates only, or nothing (null). */
@@ -492,8 +576,9 @@ export function createWarningMode({ configService, dataService, clock, logger, a
       logger?.info?.('iam.warning.started', { routes: 0, live: true });
       return;
     }
-    const { routes, rules } = advise({ runtime, primary: runtime.primary, enforce: true });
-    runtime.declarePermissions();
+    const survey = advise({ runtime, primary: runtime.primary, enforce: true });
+    const { routes, rules } = survey;
+    runtime.declarePermissions(() => readMounts?.(survey, runtime.catalog));
     // A policy to judge by that the owner can edit: saved once, and tried again while it cannot be (seedPolicy.mjs).
     let seedDue = seed !== null;
     const trySeed = () => { try { if (seedDue && seed(runtime) === true) seedDue = false; } catch { /* Still due. The judge starts without it. */ } };

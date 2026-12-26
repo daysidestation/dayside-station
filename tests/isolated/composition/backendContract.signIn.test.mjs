@@ -95,6 +95,23 @@ it('lists every sign-in route, and signing in needs no permission', async () => 
   f.complete();
 });
 
+it('keeps the session list personal unless the caller has household scope', async () => {
+  const { sessionStore, allowed } = await setup();
+  const rows = [{ id: 'session', accountId: 'member' }, { id: 'another', accountId: 'admin' }];
+  const list = vi.spyOn(sessionStore, 'list').mockImplementation(({ accountId }) =>
+    rows.filter(row => !accountId || row.accountId === accountId).map(({ id }) => ({ id })));
+  const mine = await allowed('member', 'get', base + '/sessions');
+  expect(mine.body.sessions).toEqual([{ id: 'session', current: true }]);
+  expect(list).toHaveBeenCalledWith({ householdId: 'home', accountId: 'member' });
+  const household = request => request.query({ scope: 'household' });
+  list.mockClear();
+  await allowed('member', 'get', base + '/sessions', { build: household, status: 403 });
+  expect(list).not.toHaveBeenCalled();
+  const all = await allowed('admin', 'get', base + '/sessions', { build: household });
+  expect(list).toHaveBeenCalledWith({ householdId: 'home' });
+  expect(all.body.sessions.map(row => row.id)).toEqual(['session', 'another']);
+});
+
 it('keeps the handlers’ own checks, and refuses without changing anything', async () => {
   const f = await setup(), { allowed } = f;
   for (const [method, path, at = path] of [['get', '/me'], ['post', '/activity'], ['get', '/sessions'], ['delete', '/sessions/{id}', '/sessions/others'], ['post', '/invite'],

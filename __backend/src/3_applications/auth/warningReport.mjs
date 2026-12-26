@@ -45,6 +45,8 @@ function triage({ reason, route, permission, operationId, callerKind, screenArea
   if (reason === 'no_rule_for_route') return declaration('Check the route and declare its permission in the API contract.');
   if (reason === 'no_permission_for_topic') return declaration('Check the topic name and its entry in the live topic table.');
   if (reason === 'rules_unavailable') return review('Check why the access rules were unavailable before changing any permissions.');
+  if (reason === 'assignment_role_unavailable') return review('Check the requested role and whether any of its permissions are assignable on the installed routes.');
+  if (reason === 'meeting_device_grant_required') return review('Review the meeting grant for this person and the exact destination device.');
 
   // Older events remain in the log after a fix. Match only the specific
   // declaration or false positive, so a new refusal still gets reviewed.

@@ -176,8 +176,11 @@ Null means no observation is available. The five-second model cache also applies
 to activity updates. The activity record stores one time per listed service in
 memory. It excludes failed HTTP responses, preview checks and live sockets.
 
-`unchecked.routes` is the number of routes the judge cannot speak for,
-`unchecked.withoutRule` the number with no reviewed rule, and `unchecked.live`
+`unchecked.routes` counts distinct HTTP method and path pairs that still need the
+handler's proof for at least one caller. The operation list can show multiple
+commands for a single pair. Meeting routes remain on the list because the
+account preview cannot verify a device credential. See [warning coverage](warning-coverage.md).
+`unchecked.withoutRule` counts routes with no reviewed rule. `unchecked.live`
 is true while `liveState` is `open`.
 `unchecked.undeclared` is always `null`: routes missing from the contracts are
 measured by the [contract check](api-contracts.md), not while the server runs.

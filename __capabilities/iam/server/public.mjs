@@ -5,6 +5,7 @@ export { DEVICE_UNLOCK, requireRecentProof, needsRecentProof } from './applicati
 export { resolveGrants } from './domain/resolveGrants.mjs';
 export { Provisioning } from './application/Provisioning.mjs';
 export { createAdministration, mountAdministration, bindCatalogDispatch, takeCatalogDispatch } from './composition.mjs';
+export { assignmentRole } from './application/AssignmentTargets.mjs';
 export { mountAccessMode } from './api/accessMode.mjs';
 export { createHouseholdMembership } from './application/HouseholdMembership.mjs';
 export { mountMembership } from './api/membership.mjs';

@@ -39,22 +39,26 @@ export const installedContracts = Object.freeze({
 export function selectServerContracts(options) {
   const enabled = options.enabled ?? process.env.DAYSIDE_IAM_CONTRACTS === '1';
   const selected = selectInstalledContracts({ ...options, enabled });
+  return serverContracts(selected, enabled);
+}
+
+function serverContracts(selected, enabled) {
   return enabled ? Object.freeze({ ...selected, owners: Object.freeze([...selected.owners, ...reviewedServerOwners]), resolvers: Object.freeze({ ...selected.resolvers, ...browserEntryResolvers }) }) : selected;
+}
+
+// The warning reader never tries to install a pending review.
+export function activeServerContracts(options) {
+  const enabled = options.enabled ?? process.env.DAYSIDE_IAM_CONTRACTS === '1';
+  return serverContracts(activeDeviceContracts({ ...options, enabled }), enabled);
 }
 
 const reviewPath = 'auth/nfc-contract-review';
 const activePath = 'auth/nfc-contract-active';
 const rolloutSchema = 'nfc-contract-rollout/v1';
 
-/**
- * The primary household's NFC pilot is opt-in. A reviewed decision receipt
- * covers the exact currently served fleet, including valid authenticated
- * submissions and each admin operation. Persist the activation separately
- * after successful assembly so later review removal cannot restore legacy
- * authority.
- */
-export function selectInstalledContracts({ configService, dataService, scopedHouseholds, enabled = process.env.DAYSIDE_IAM_CONTRACTS === '1' }) {
-  const primary = configService.getDefaultHouseholdId();
+// An active pilot survives a change to the global flag. An unactivated review
+// has yet to prove its grants during installation and confers no such authority.
+function activeDeviceContracts({ primary, dataService, scopedHouseholds, enabled = process.env.DAYSIDE_IAM_CONTRACTS === '1' }) {
   const active = dataService.system.readStrictEntry(activePath);
   if (active.found) {
     if (active.value?.schema !== rolloutSchema || active.value.householdId !== primary
@@ -65,12 +69,26 @@ export function selectInstalledContracts({ configService, dataService, scopedHou
   }
   // Never downgrade a previously activated household to legacy NFC authorization.
   if (!enabled) return emptyContracts;
-  const review = dataService.system.readStrictEntry(reviewPath);
-  if (!review.found) return {
+  return {
     ...iamContracts, meetingsOnly: true,
     resolvers: { ...iamContracts.resolvers, ...meetingContracts.resolvers },
     httpAdapters: { ...iamContracts.httpAdapters, ...meetingContracts.httpAdapters },
   };
+}
+
+/**
+ * The primary household's NFC pilot is opt-in. A reviewed decision receipt
+ * covers the exact currently served fleet, including valid authenticated
+ * submissions and each admin operation. Persist the activation separately
+ * after successful assembly so later review removal cannot restore legacy
+ * authority.
+ */
+export function selectInstalledContracts({ configService, dataService, scopedHouseholds, enabled }) {
+  const primary = configService.getDefaultHouseholdId();
+  const selected = activeDeviceContracts({ primary, dataService, scopedHouseholds, enabled });
+  if (!selected.meetingsOnly) return selected;
+  const review = dataService.system.readStrictEntry(reviewPath);
+  if (!review.found) return selected;
   const receipt = review.value;
   const credentialStore = new YamlServiceCredentialStore({ dataService, householdIds: () => configService.getAllHouseholdIds() });
   const secrets = new NodeServiceCredentialSecrets();
@@ -134,6 +152,22 @@ export function selectInstalledContracts({ configService, dataService, scopedHou
 
 const emptyContracts = Object.freeze({ owners: Object.freeze([]), resolvers: Object.freeze({}) });
 
+// Installation and the warning reader must agree on which permissions exist.
+export function selectedContractManifests(contractRegistry, load = loadContractManifests) {
+  const complete = contractRegistry.owners.includes('__backend');
+  const manifests = load(contractRegistry.owners)
+    .map(manifest => !complete && pilotContracts.owners.includes(manifest.owner) ? nativePilotContract(manifest) : manifest);
+  // Install just the two meeting permissions without activating legacy phone routes.
+  if (contractRegistry.meetingsOnly) {
+    const [device] = load(nfcContracts.owners);
+    const actions = new Set(['device.meetings.read', 'device.meetings.join']);
+    manifests.push({ version: device.version, owner: device.owner,
+      permissions: device.permissions.filter(row => actions.has(row.id)),
+      operations: device.operations.filter(row => actions.has(row.action)) });
+  }
+  return { manifests, complete };
+}
+
 export function createAccessFoundation({
   configService, dataService, clock = Date.now, logger,
   catalog = createBrowserSurfaceCatalog(), bindingCatalogFor, guestFor, approvals, domains, strongSignIn, selectPolicy, installationAuthority,
@@ -142,17 +176,7 @@ export function createAccessFoundation({
   let ready = !deferContractInstall && !contractRegistry.owners.length;
   let everyOwner = false;
   function installContracts(rows) {
-    const complete = contractRegistry.owners.includes('__backend');
-    const manifests = loadContractManifests(contractRegistry.owners)
-      .map(manifest => !complete && pilotContracts.owners.includes(manifest.owner) ? nativePilotContract(manifest) : manifest);
-    // Install just the two meeting permissions without activating legacy phone routes.
-    if (contractRegistry.meetingsOnly) {
-      const [device] = loadContractManifests(nfcContracts.owners);
-      const actions = new Set(['device.meetings.read', 'device.meetings.join']);
-      manifests.push({ version: device.version, owner: device.owner,
-        permissions: device.permissions.filter(row => actions.has(row.id)),
-        operations: device.operations.filter(row => actions.has(row.action)) });
-    }
+    const { manifests, complete } = selectedContractManifests(contractRegistry);
     if (!manifests.length) {
       ready = true;
       return { permissions: catalog.permissions(), openApi: catalog.openApi(), issues: [] };
