@@ -2,6 +2,7 @@ import { UnstyledButton } from '@mantine/core';
 import { dailyBalance, balanceSummary } from '../dailyBalance.js';
 
 const signedKcal = value => value < 0 ? `−${-value}` : value > 0 ? `+${value}` : '0';
+const standing = { green: 'Within goal', yellow: 'Over goal' };
 const labels = { open: 'Open', future: 'Future', incomplete: 'Incomplete', gap: 'Unavailable',
   confirmed: 'Confirmed', fasting: 'Fasted' };
 
@@ -31,8 +32,8 @@ export function DailyBalanceChart({ days = [], today, onSelect }) {
       <div className="health-balance__scale" aria-hidden="true">
         <span>+{domain} surplus</span><span>0</span><span>−{domain} deficit</span>
         <div className="health-balance__plot">
-          {rows.map(({ date, signed }) => (
-            <span key={date} className="health-balance__bar"
+          {rows.map(({ date, signed, tone }) => (
+            <span key={date} className="health-balance__bar" data-tone={tone}
               data-kind={signed == null ? 'gap' : signed === 0 ? 'zero' : signed > 0 ? 'surplus' : 'deficit'}
               style={signed ? { height: `${50 * Math.abs(signed) / domain}%`, [signed > 0 ? 'bottom' : 'top']: '50%' } : undefined} />
           ))}
@@ -43,11 +44,11 @@ export function DailyBalanceChart({ days = [], today, onSelect }) {
         <span>Select a day to open its log</span>
       </div>}
       <div className="health-balance__days">
-        {rows.map(({ date, signed, state }, index) => {
+        {rows.map(({ date, signed, state, tone }, index) => {
           const label = status(days[index], state);
           return (
-            <UnstyledButton type="button" key={date} onClick={() => onSelect(date)}
-              aria-label={[date, outcome(signed), label].filter(Boolean).join(', ')}>
+            <UnstyledButton type="button" key={date} data-tone={tone} onClick={() => onSelect(date)}
+              aria-label={[date, outcome(signed), label, standing[tone]].filter(Boolean).join(', ')}>
               <time dateTime={date}>{Number(date.slice(5, 7))}/{Number(date.slice(8))}</time>
               {signed != null && <b>{signedKcal(signed)}</b>}
               {label && <small>{label}</small>}

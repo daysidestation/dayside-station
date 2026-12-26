@@ -30,3 +30,25 @@ it('shares one scale across signs and excludes holes and open days while countin
   expect(bars[0]).toHaveStyle({ height: '50%', top: '50%' });
   expect(bars[2]).toHaveStyle({ height: '25%', bottom: '50%' });
 });
+
+it('matches diary tones on bars and day controls and names the meaning without color', () => {
+  const cases = [
+    [day, 'green', /within goal/i],
+    [{ ...day, food: 2100 }, 'yellow', /over goal/i],
+    [{ ...day, food: 2400 }, 'red', /surplus/i],
+    [{ ...day, food: 2300 }, 'neutral', /balanced/i],
+    [{ ...day, food: 1000 }, 'blue', /confirmed/i],
+    [{ ...day, food: 0, declared: 'fasting' }, 'blue', /fasted/i],
+    [{ ...day, complete: false }, 'blue', /incomplete/i],
+    [{ error: 'NO_WEIGHT_DATA' }, 'neutral', /no weight/i],
+  ];
+  const days = cases.map(([row], i) => ({ ...row, date: '2026-12-' + (10 + i) }));
+  const { container } = render(<MantineProvider><DailyBalanceChart days={days} today="2026-12-26" /></MantineProvider>);
+  const bars = container.querySelectorAll('.health-balance__bar');
+  const buttons = screen.getAllByRole('button');
+  cases.forEach(([, tone, name], i) => {
+    expect(bars[i]).toHaveAttribute('data-tone', tone);
+    expect(buttons[i]).toHaveAttribute('data-tone', tone);
+    expect(buttons[i]).toHaveAccessibleName(name);
+  });
+});
