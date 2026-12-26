@@ -7,6 +7,32 @@ describe('WebSocketService Home Line transport', () => {
   beforeEach(() => { service = new WebSocketService(); });
   afterEach(() => { service._stopStaleCheck(); vi.unstubAllGlobals(); });
 
+  it('keeps socket-local identify acknowledgements off the wire while syncing the exact caller ack topic', () => {
+    const send = vi.fn();
+    service.ws = { readyState: 1, send };
+    service.connected = true;
+    const identifyAck = vi.fn();
+    const callerAck = vi.fn();
+    const stopIdentify = service.subscribeLocalType('identify_ack', identifyAck);
+    const stopCallerAck = service.subscribeTopic('client-ack:caller', callerAck);
+
+    expect(send.mock.calls.map(([message]) => JSON.parse(message))).toEqual([
+      { type: 'bus_command', action: 'subscribe', topics: ['client-ack:caller'] },
+    ]);
+    const identify = { type: 'identify_ack', clientId: 'caller', ok: true };
+    service._dispatch({ ...identify, topic: 'an-unrelated-topic' });
+    expect(identifyAck).not.toHaveBeenCalled();
+    service._dispatch(identify);
+    expect(identifyAck).toHaveBeenCalledWith(identify);
+    expect(callerAck).not.toHaveBeenCalled();
+    const ack = { topic: 'client-ack:caller', clientId: 'target', commandId: 'c1', ok: true };
+    service._dispatch(ack);
+    expect(callerAck).toHaveBeenCalledWith(ack);
+
+    stopIdentify();
+    stopCallerAck();
+  });
+
   it('never puts ephemeral signaling in the reconnect queue', () => {
     expect(service.sendEphemeral({ topic: 'homeline-call:c', type: 'offer' })).toBe(false);
     expect(service.getStatus().queuedMessages).toBe(0);

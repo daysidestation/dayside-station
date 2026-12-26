@@ -8,6 +8,7 @@ import AccessNotFound from './AccessNotFound.jsx';
 import OperationPage from './OperationPage.jsx';
 import PermissionPage from './PermissionPage.jsx';
 import PolicyHistory from './PolicyHistory.jsx';
+import SystemPage from './SystemPage.jsx';
 import PrincipalPage from './PrincipalPage.jsx';
 import RolePage from './RolePage.jsx';
 import { NewRolePage } from './RoleEditing.jsx';
@@ -56,6 +57,7 @@ export function inAccess(at = '/admin/access') {
         <Route path="/admin/access/views" element={<CatalogPage key="view" kind="view" />} />
         <Route path="/admin/access/warnings" element={<WarningsPage />} />
         <Route path="/admin/access/history" element={<PolicyHistory />} />
+        <Route path="/admin/access/system" element={<SystemPage />} />
         <Route path="/admin/access/operation/:id" element={<OperationPage />} />
         <Route path="/admin/access/permission/:id" element={<PermissionPage />} />
         <Route path="/admin/access/role/:id" element={<RolePage />} />

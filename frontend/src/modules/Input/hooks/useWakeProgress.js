@@ -1,6 +1,7 @@
 // frontend/src/modules/Input/hooks/useWakeProgress.js
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { HOMELINE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import wsService from '../../../services/WebSocketService.js';
 
 /**
@@ -26,11 +27,10 @@ export function useWakeProgress(deviceId) {
     // Initialize with all steps pending
     setProgress({ power: null, verify: null, prepare: null, load: null, failReason: null });
 
-    const topic = `homeline:${deviceId}`;
-    const unsub = wsService.subscribe(
-      (data) => data.topic === topic && data.type === 'wake-progress',
+    const unsub = wsService.subscribeTopic(
+      HOMELINE_TOPIC(deviceId),
       (message) => {
-        if (deviceIdRef.current !== deviceId) return; // stale
+        if (message.type !== 'wake-progress' || deviceIdRef.current !== deviceId) return; // stale or unrelated
         setProgress(prev => {
           if (!prev) return prev;
           const next = { ...prev, [message.step]: message.status };

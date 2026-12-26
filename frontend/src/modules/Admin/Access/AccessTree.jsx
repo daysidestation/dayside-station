@@ -7,6 +7,7 @@ import { ACCESS_API, kindOfOperation, linkTo } from './accessLinks.js';
 import { ACCESS_WORD, AccessProblem, EntityLink } from './EntityPage.jsx';
 import { buildOperationTree, buildPermissionTree, effectsIn, openableKeys, wordsOf } from './treeShapes.js';
 import { reasonText, useAccessRead } from './useAccessModel.js';
+import { TREE } from './words.js';
 
 const stored = name => {
   try { return JSON.parse(window.sessionStorage.getItem(name) ?? 'null'); } catch { return null; }
@@ -20,10 +21,13 @@ const store = (name, value) => {
  * tree. While a filter is on, every match is open and what is closed by hand
  * is remembered only until the filter changes.
  */
-export function useOpenRows(name, { filtering = false, filterKey = '' } = {}) {
+export function useOpenRows(name, { filtering = false, filterKey = '', initial = null } = {}) {
   // A tree with no name keeps what is open only while it is on the page.
   const storeName = name ? `access.tree.open.${name}` : null;
-  const [open, setOpen] = useState(() => new Set((storeName && stored(storeName)) ?? []));
+  // Until somebody opens or closes a row, the tree stands as `initial` says: open far enough to read.
+  const [kept, setOpen] = useState(() => { const was = storeName && stored(storeName); return Array.isArray(was) ? new Set(was) : null; });
+  const first = useMemo(() => new Set(initial ?? []), [initial]);
+  const open = kept ?? first;
   const [shut, setShut] = useState(() => new Set());
   useEffect(() => { setShut(new Set()); }, [filterKey]);
   const change = useCallback(next => { setOpen(next); if (storeName) store(storeName, [...next]); }, [storeName]);
@@ -39,7 +43,7 @@ export function useOpenRows(name, { filtering = false, filterKey = '' } = {}) {
 }
 
 /** Puts the page back where it was scrolled to when it is returned to with Back. */
-function useScrollBack(ref, ready) {
+export function useScrollBack(ref, ready) {
   const location = useLocation();
   const back = useNavigationType() === 'POP';
   const name = `access.tree.scroll.${location.pathname}${location.search}`;
@@ -64,7 +68,7 @@ function useScrollBack(ref, ready) {
 }
 
 /** A number in a column. Zero is there to be skipped past. */
-const Figure = ({ value, label }) => (
+export const TreeFigure = ({ value, label }) => (
   <span className={`access-tree__figure${value ? '' : ' access-tree__figure--zero'}`} data-label={label}>{value.toLocaleString()}</span>
 );
 
@@ -76,16 +80,18 @@ const Figure = ({ value, label }) => (
  * where the tree is a picker) and `nameOf(node, open)` names its button.
  */
 export function TreeRows({ nodes, depth = 0, under = '', rows }) {
-  const { isOpen, toggle, branchCells, leafRow, inside = null, lead = null, nameOf = null } = rows;
+  const { isOpen, toggle, branchCells, leafRow, inside = null, lead = null, nameOf = null, onPick = null, current = null, isCurrentLeaf = null } = rows;
   return <ul className="access-tree__rows">{nodes.map(node => {
     const indent = { '--depth': depth };
-    if (node.leaf) return <li key={node.key} className="access-tree__row access-tree__row--leaf" style={indent}>{leafRow(node, under)}</li>;
+    if (node.leaf) return <li key={node.key} className={`access-tree__row access-tree__row--leaf${isCurrentLeaf?.(node) ? ' access-tree__row--current' : ''}`} style={indent}>{leafRow(node, under)}</li>;
     const open = isOpen(node.key);
+    // Where a row has a page of its own, opening it shows that page; the row closes only when it is the page already shown.
+    const press = () => { const shown = onPick?.(node) === true; if (!open || !shown) toggle(node.key); };
     return <li key={node.key}>
-      <div className={`access-tree__row${node.group ? ' access-tree__row--group' : ''}`} style={indent}>
+      <div className={`access-tree__row${node.group ? ' access-tree__row--group' : ''}${current === node.key ? ' access-tree__row--current' : ''}`} style={indent}>
         {lead?.(node)}
-        <UnstyledButton className="access-tree__name" aria-expanded={open} aria-label={nameOf?.(node, open)} onClick={() => toggle(node.key)}
-          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); toggle(node.key); } }}>
+        <UnstyledButton className="access-tree__name" aria-expanded={open} aria-label={nameOf?.(node, open)} aria-current={current === node.key ? 'true' : undefined} onClick={press}
+          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); press(); } }}>
           <IconChevronRight className="access-tree__chevron" size={14} stroke={2} aria-hidden="true" />
           <span className={node.group ? 'access-tree__group-name' : 'access-tree__branch-name'}>{node.label}</span>
           {node.group && !open && node.names?.length > 0 && <span className="access-tree__names">{node.names.join(', ')}</span>}
@@ -98,11 +104,11 @@ export function TreeRows({ nodes, depth = 0, under = '', rows }) {
 }
 
 /** The two controls every tree has. They are text, not slabs. */
-export function TreeControls({ summary, onOpenAll, onCloseAll, openLabel = 'Expand all' }) {
+export function TreeControls({ summary, onOpenAll, onCloseAll, openLabel = TREE.expandAll }) {
   return <div className="access-tree__controls">
     <span className="access-tree__summary" role="status">{summary}</span>
     <UnstyledButton className="access-tree__control" onClick={onOpenAll}>{openLabel}</UnstyledButton>
-    <UnstyledButton className="access-tree__control" onClick={onCloseAll}>Collapse all</UnstyledButton>
+    <UnstyledButton className="access-tree__control" onClick={onCloseAll}>{TREE.collapseAll}</UnstyledButton>
   </div>;
 }
 
@@ -123,18 +129,18 @@ function holdersText(holders) {
 
 /** An effect's count under a node. An effect that does not occur there has no figure at all. */
 const EffectFigures = ({ effects, held }) => effects.map(effect => (held[effect]
-  ? <Figure key={effect} value={held[effect]} label={effect} /> : <span key={effect} className="access-tree__blank" />));
+  ? <TreeFigure key={effect} value={held[effect]} label={effect} /> : <span key={effect} className="access-tree__blank" />));
 
 function PermissionCells({ node, effects }) {
   const { stats } = node;
   return <>
-    <Figure value={stats.permissions} label={stats.permissions === 1 ? 'permission' : 'permissions'} />
+    <TreeFigure value={stats.permissions} label={stats.permissions === 1 ? 'permission' : 'permissions'} />
     <EffectFigures effects={effects} held={stats.effects} />
-    <Figure value={stats.sensitive} label="sensitive" />
-    <Figure value={stats.owner} label="owner" />
-    <Figure value={stats.admin} label="admin" />
-    <Figure value={stats.member} label="member" />
-    <Figure value={stats.operations} label={stats.operations === 1 ? 'API or view' : 'APIs and views'} />
+    <TreeFigure value={stats.sensitive} label="sensitive" />
+    <TreeFigure value={stats.owner} label="owner" />
+    <TreeFigure value={stats.admin} label="admin" />
+    <TreeFigure value={stats.member} label="member" />
+    <TreeFigure value={stats.operations} label={stats.operations === 1 ? 'API or view' : 'APIs and views'} />
     <span className="access-tree__held" />
   </>;
 }
@@ -283,7 +289,7 @@ export function OperationTree({ channel = 'http', query = '' }) {
   const rows = {
     isOpen: key => (waits && isService(key) ? picked.has(key) : openRows.isOpen(key)),
     toggle: key => (waits && isService(key) ? setPicked(before => { const next = new Set(before); if (next.has(key)) next.delete(key); else next.add(key); return next; }) : openRows.toggle(key)),
-    branchCells: node => <><Figure value={node.stats.permissions} label={node.stats.permissions === 1 ? one : many} /><span className="access-tree__needs" /></>,
+    branchCells: node => <><TreeFigure value={node.stats.permissions} label={node.stats.permissions === 1 ? one : many} /><span className="access-tree__needs" /></>,
     leafRow: node => <OperationLeaf node={node} />,
   };
   rows.inside = (node, depth) => (node.service ? <ServiceRows node={node} depth={depth} channel={channel} query={query} rows={rows} /> : null);

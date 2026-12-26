@@ -61,7 +61,7 @@ export function PersonView({ data, model, editing = null, membership = null, edi
   const through = id => {
     const row = via.get(id);
     if (!row) return null;
-    const word = row.via?.kind === 'role' ? nameOf('role', row.via.id) ?? row.via.id : row.via?.kind === 'exception' ? 'a personal setting' : row.via?.kind === 'group' ? `group ${row.via.id}` : null;
+    const word = row.via?.kind === 'role' ? nameOf('role', row.via.id) ?? editing?.policy?.roles?.find(role => role.id === row.via.id)?.name ?? row.via.id : row.via?.kind === 'exception' ? 'a personal setting' : row.via?.kind === 'group' ? `group ${row.via.id}` : null;
     return { word, node: personReason(row.via, row.own) };
   };
   const standing = standingOf(data.decidedBy);
@@ -162,7 +162,7 @@ export default function PrincipalPage({ kind }) {
   // What can be edited here at all: the policy, when this sign-in may change it; the place, when it is the owner's; a paired screen's areas.
   const can = person ? Boolean(editing.policy && !editing.lock) || Boolean(membership.membership?.canChange) : screen ? Boolean(areas?.can) : false;
   // A publish ends the edit: the page shows what is now so, with the way to undo it.
-  const finished = person ? `${editing.published?.revision ?? ''}:${membership.done ? 'place' : ''}` : areas?.notice?.done ? 'areas' : '';
+  const finished = person ? `${editing.published?.revision ?? ''}:${membership.done ? 'place' : ''}` : areas?.notice ? (areas.notice.done ? 'areas' : `failed:${areas.notice.text}`) : '';
   useEffect(() => { if (finished && finished !== ':') setEdit(false); }, [finished]);
   const leave = () => { setEdit(false); if (person) { editing.cancel(); membership.cancel(); } else areas?.cancel(); };
   const slot = (data) => <EditSlot can={can} on={edit} done={shown.done} busy={Boolean(shown.dock)}

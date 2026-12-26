@@ -29,19 +29,6 @@ export function subscribeTopic(topic, callback, service = wsService) {
   return service.subscribeTopic(topic, callback);
 }
 
-/**
- * Subscribe to every per-device topic of one kind (e.g. all `device-state:*`).
- * The callback receives the raw message; use `parseDeviceTopic(msg.topic)` for
- * the deviceId when the payload doesn't carry it.
- */
-export function subscribeTopicKind(kind, callback, service = wsService) {
-  const prefix = `${kind}:`;
-  return service.subscribe(
-    (msg) => typeof msg?.topic === 'string' && msg.topic.startsWith(prefix),
-    callback
-  );
-}
-
 /** Publish a message envelope. The payload must carry its own `topic`. */
 export function publish(message, service = wsService) {
   return service.send(message);

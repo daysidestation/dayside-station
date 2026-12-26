@@ -17,7 +17,7 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ push: vi.fn(), view: 'home' }) }));
 vi.mock("../household/PlayedEarlier.jsx", () => ({ PlayedEarlier: () => null }));
-vi.mock("../net/ws.js", () => ({ subscribeTopicKind: () => () => {}, parseDeviceTopic: () => null }));
+vi.mock("../net/ws.js", () => ({ subscribeTopic: () => () => {}, parseDeviceTopic: () => null }));
 
 // The bar as the Remote shows it: TrackButtons sit in TransportBar, which says
 // a refused pick's words (Peek passes withTracks={false} to the panel).

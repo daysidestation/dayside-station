@@ -81,3 +81,92 @@ export const DEAD_WORDS = [
   /Assigned Roles/, /member list/i, /\bmembership\b/i, /today.s checks/i, /turn(ed|s)? away/, /Save areas/, /Go back to this/,
   /Review changes/, /Named in the role/, /By default or selection/, /Needed by/, /Granted by/, /\bmay (view|act)\b/, /view and act/,
 ];
+
+// ---- Copy ---------------------------------------------------------------------
+// What the pages say beyond the fixed words above. A page written since the
+// vocabulary was fixed keeps no sentence of its own: it takes each one from
+// here, and words.test.jsx fails on a new visible string anywhere else.
+
+/** A count with what it counts: "1 person", "3 people". */
+export const counted = (count, one, many = one + 's') => `${Number(count).toLocaleString()} ${count === 1 ? one : many}`;
+/** "a, b and c". */
+export const andList = words => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] ?? '');
+const lowerKind = kind => KIND[kind].many.replace(/^(?!APIs)./, letter => letter.toLowerCase());
+
+/** How long ago something was seen, from the two moments in milliseconds. */
+export function sinceWords(at, now) {
+  const minutes = Math.round((now - at) / 60_000);
+  if (!Number.isFinite(minutes)) return null;
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h ago`;
+  return `${Math.round(minutes / 1440)} days ago`;
+}
+
+/** The index pages: People, Screens, Services, Roles. */
+export const INDEX = {
+  column: {
+    place: 'Place', roles: 'Roles', personal: 'Personal settings', signIn: 'Sign-in',
+    pairing: 'Pairing', areas: 'Areas', lastSeen: 'Last seen',
+    apis: 'APIs on its call list', lastCall: 'Last call',
+    kind: 'Kind', people: 'People', patterns: 'Patterns', gives: 'Gives',
+  },
+  canSignIn: 'can sign in', noAccount: 'no account',
+  paired: 'paired', notPaired: 'not paired', noAreas: 'no area',
+  // A screen's sign-ins and a service's calls are counted by the running server, so "never" would say too much.
+  notSeen: 'not since the server started',
+  builtIn: 'built in', custom: 'made here', nobody: 'nobody',
+  roles: count => counted(count, 'role'), permissions: count => counted(count, 'permission'),
+  none: 'none', nothingMatches: 'Nothing matches.', andMore: count => ` and ${count} more`,
+  filter: kind => `Filter ${lowerKind(kind)}`,
+  sortBy: label => `Sort by ${label.toLowerCase()}`,
+  cannotList: (kind, reason) => `${KIND[kind].many} cannot be listed: ${reason}.`,
+  newRole: 'New role', system: 'System and test',
+  attention: 'Needs attention', nothingNeeds: 'Nothing here needs attention.',
+  summaryOf: kind => `About ${lowerKind(kind)}`,
+  means: {
+    person: 'Everybody in the household. A person gets access through their place, the roles they are given and their personal settings.',
+    screen: 'The displays around the house. A screen is paired for areas, and each area lets people look, or look and use.',
+    service: 'Programs that run without a person. Each has a call list, which is set in code and is all it can use.',
+    role: 'Named sets of permissions. Three come with a person’s place; the rest were made here and are given to people.',
+  },
+  // Where each kind is added, when that is not here.
+  made: {
+    person: { text: 'People are added and invited on the Members page.', to: '/admin/household/members', link: 'Members' },
+    screen: { text: 'A screen is paired on the Screens page.', to: '/admin/household/screens', link: 'Screens' },
+    service: { text: 'Services and their call lists are set in code.', link: 'System and test' },
+    role: { text: 'What runs without a person is given by no role.', link: 'System and test' },
+  },
+  state: {
+    person: { owner: 'Owner', admin: 'Administrators', member: 'Members', none: 'No place', signIn: 'Can sign in', noAccount: 'No account' },
+    screen: { paired: 'Paired', notPaired: 'Not paired', seen: 'Seen in the last day' },
+    service: { seen: 'Called since the server started', quiet: 'Not called since then' },
+    role: { builtIn: 'Come with a place', custom: 'Made here', held: 'Given to somebody' },
+  },
+  needs: {
+    personal: names => `${names.length === 1 ? 'Has' : 'Have'} personal settings`,
+    noAccount: names => `${names.length === 1 ? 'Has' : 'Have'} no account, so can use nothing`,
+    notPaired: names => `${names.length === 1 ? 'Is' : 'Are'} not paired, so ${names.length === 1 ? 'opens' : 'open'} nothing`,
+    notCalled: names => `${names.length === 1 ? 'Has' : 'Have'} not called since the server started`,
+    nobodyHas: names => `Given to nobody`,
+    noPattern: names => `${names.length === 1 ? 'Holds' : 'Hold'} nothing yet`,
+  },
+};
+
+/** The trees: Permissions, APIs, Views. */
+export const TREE = {
+  expandAll: 'Expand all', collapseAll: 'Collapse all', expandGroups: 'Expand groups',
+};
+
+/** The System and test page: what runs without a person. */
+export const SYSTEM = {
+  title: 'System and test',
+  lede: 'What runs without a person. None of it is given by a role, and none of it is changed here: it is set in code.',
+  services: 'Background services', servicesJob: 'Each service can use the calls on its list and nothing else.',
+  jobs: 'Scheduled jobs', jobsJob: 'Each job runs as its service and needs one permission.',
+  roles: 'Test roles', rolesJob: 'For automated checks. They exist in test installations only and cannot be given in a household.',
+  column: { service: 'Service', calls: 'Call list', job: 'Job', runsAs: 'Runs as', needs: 'Needs', role: 'Role', stands: 'Stands for', use: 'What it is for' },
+  conditional: 'when its condition holds', noCalls: 'no calls', none: 'none',
+  testOnly: 'test installations only',
+  what: 'What runs without a person',
+};

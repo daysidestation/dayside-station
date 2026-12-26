@@ -11,11 +11,8 @@
  *   handleMessage(data);
  * });
  * 
- * // Subscribe with a predicate function
- * const unsubscribe = wsService.subscribe(
- *   (data) => data.menu || data.playback,
- *   handleCommand
- * );
+ * // Match the exact wire topic. Predicate filters request all topics.
+ * const stop = wsService.subscribeTopic('playback_state', handlePlayback);
  * 
  * // Cleanup on unmount
  * useEffect(() => unsubscribe, []);
@@ -47,7 +44,7 @@ class WebSocketService {
   constructor() {
     this.logger = getLogger().child({ component: 'WebSocketService' });
     this.ws = null;
-    this.subscribers = new Map(); // key -> { filter, callback }
+    this.subscribers = new Map(); // key -> { filter, callback, localOnly }
     this._syncedTopics = new Set();
     this.connected = false;
     this.connecting = false;
@@ -370,7 +367,8 @@ class WebSocketService {
     const topics = new Set();
     let needsWildcard = false;
 
-    for (const { filter } of this.subscribers.values()) {
+    for (const { filter, localOnly } of this.subscribers.values()) {
+      if (localOnly) continue;
       if (typeof filter === 'string') {
         topics.add(filter);
       } else if (Array.isArray(filter)) {
@@ -378,8 +376,7 @@ class WebSocketService {
       } else if (filter === null || filter === undefined) {
         needsWildcard = true;
       } else if (typeof filter === 'function') {
-        // Predicate functions currently require a wildcard because we can't 
-        // evaluate them on the backend. Phase 3 will migrate these to topics.
+        // Predicates run here after delivery, so the server must send every topic.
         needsWildcard = true;
       }
     }
@@ -450,12 +447,12 @@ class WebSocketService {
    * @param {function} callback - Called with matching messages
    * @returns {function} Unsubscribe function
    */
-  subscribe(filter, callback) {
+  subscribe(filter, callback, { localOnly = false } = {}) {
     // Generate a unique key for this subscription
     const id = ++this._subscriberIdCounter;
     const key = `sub_${id}`;
 
-    this.subscribers.set(key, { filter, callback });
+    this.subscribers.set(key, { filter, callback, localOnly });
 
     // Inform backend of new subscription interests
     this._syncSubscriptions();
@@ -470,6 +467,12 @@ class WebSocketService {
       this.subscribers.delete(key);
       this._syncSubscriptions(); // Update backend after unsubscription
     };
+  }
+
+  /** Direct protocol replies have a type and no topic. They need no bus subscription. */
+  subscribeLocalType(type, callback) {
+    if (typeof type !== 'string' || !type.trim()) return () => {};
+    return this.subscribe(message => message?.type === type && message.topic == null, callback, { localOnly: true });
   }
 
   /** Subscribe to one actual topic, even when an envelope's type has the same name. */
