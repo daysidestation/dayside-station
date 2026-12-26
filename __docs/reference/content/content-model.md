@@ -31,7 +31,7 @@ A driver is a protocol-level adapter — it knows how to talk to a specific kind
 | `plex` | Plex API (remote) | video, dash_video, audio, image |
 | `immich` | Immich API (remote) | image, video |
 | `audiobookshelf` | ABS API (remote) | audio, readable_flow (ebooks), readable_paged (PDFs) |
-| `komga` | Komga API (remote) | readable_paged (comics, manga) |
+| `komga` | Komga API (remote) | readable_paged (comics, manga, magazine PDFs) |
 | `filesystem` | Local disk read | video, audio, image, singalong, readalong |
 | `yaml-config` | YAML file parse | (references only — items point to other sources) |
 | `query` | Internal query execution | (dynamic references — results come from other sources) |
@@ -194,7 +194,7 @@ The response always includes a `format` field plus format-specific data. Note: t
 // audio: mediaUrl, mediaType, albumArt
 // singalong: audioUrl, verses (array of verse arrays, each verse an array of line strings), verseCount, duration (from audio file via music-metadata)
 // readalong: audioUrl, text/verses, ambientAudioUrl, videoUrl (optional)
-// readable_paged: contentUrl, totalPages, readingDirection (ltr/rtl/ttb), format (cbz/pdf/etc)
+// readable_paged: contentUrl, manifestUrl, totalPages, readingDirection (ltr/rtl/ttb), format (cbz/pdf/etc)
 // readable_flow: contentUrl, format (epub), resumeCfi
 // app: appId, appParam, appConfig
 // image: imageUrl, dimensions

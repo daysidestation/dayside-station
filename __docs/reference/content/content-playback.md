@@ -545,7 +545,7 @@ The play answer names `manifestUrl`. The manifest is one shape for every source,
 
 ### Page images
 
-A page `url` takes `?w=<pixels>`. The reader asks for the width a page is drawn at, times the device pixel ratio and the zoom. For Komga the proxy snaps that up to 800, 1200, 1800 or 2600 and keeps the result on disk; with no `w`, or above 2600, it sends the original. A page past the end is a 404.
+A page `url` takes `?w=<pixels>`. The reader asks for the width a page is drawn at, times the device pixel ratio and the zoom. For Komga the proxy snaps that up to 800, 1200, 1800 or 2600 and keeps the result on disk; with no `w`, or above 2600, it sends the original. Pages are drawn one at a time, and two screens asking for the same size share one drawing. A page past the end is a 404.
 
 ### Layout
 
@@ -571,7 +571,7 @@ A page `url` takes `?w=<pixels>`. The reader asks for the width a page is drawn 
 | Drag, two-finger scroll | Pan when zoomed |
 | Pinch, Ctrl-scroll | Zoom |
 
-On a far screen (a box at least 1600 pixels wide with no mouse and no touch) the reader works for four arrows and two buttons. The first zoom in from a pair shows one page as wide as the screen, from its top; the last zoom out returns to the pair. Down reads to the foot of the page and then starts the next one at its top, and Up is the reverse. Only the page indicator is drawn, inside the edges. On every screen the controls fade after a few seconds without input.
+On a far screen (a box at least 1600 pixels wide with no mouse and no touch) the reader works for four arrows and two buttons. The first zoom in from a pair shows one page as wide as the screen, from its top; the last zoom out, or Fit to page, returns to the pair. A page at full width is reported as the zoom it amounts to, so a remote can offer the way out. Down reads to the foot of the page and then starts the next one at its top, and Up is the reverse. Only the page indicator is drawn, inside the edges. On every screen the controls fade after a few seconds without input.
 
 All of them go through the reader's one `control(command)` function, which takes the reading commands of `shared/contracts/media/reading.mjs`. A remote controller sends the same commands.
 
@@ -587,7 +587,7 @@ The reader opens at `page`; with none, at the saved place; with none, at the sta
 
 ### Saved place
 
-The place is a page number in the progress store: `POST /api/v1/content/progress/:source/*` with `seconds` as the page and `duration` as the page count. The reader saves once the pages stop turning for a second, and on close. The page a document opens on is not saved, so opening an article does not move a place kept elsewhere in the issue. The play answer returns the place as `resume_position` for any page short of the last; the seconds rules for films and audio do not apply to pages.
+The place is a page number in the progress store: `POST /api/v1/content/progress/:source/*` with `seconds` as the page and `duration` as the page count. The reader saves once the pages stop turning for a second, and on close. Nothing is saved until a page is turned, so opening an article does not move a place kept elsewhere in the issue. A shared screen may save a place too. The play answer returns the place as `resume_position` for any page short of the last; the seconds rules for films and audio do not apply to pages.
 
 ## play vs open
 
