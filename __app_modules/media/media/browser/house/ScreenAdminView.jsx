@@ -14,7 +14,6 @@ import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
 import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
 import { Callout } from '@/lib/ui/Callout.jsx';
 import { ErrorState } from '@/lib/ui/states.jsx';
-import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { isPlaceholderName } from "../identity/browserIdentity.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -29,7 +28,10 @@ const KIND_ORDER = ['screen', 'added', 'browser', 'other'];
 const KIND_GROUP = {
   screen: 'Set up in the house config', added: 'Added here', browser: 'Browsers using the app', other: 'Other screens',
 };
+// An opened fold shows the screens people named (the first ten) and the three newest days of browsers
+// nobody named; what is older is one more line, "Earlier", which opens in place.
 const FOLD_ROWS_SHOWN = 10;
+const FOLD_DAYS_SHOWN = 3;
 
 function seenLine(screen) {
   if (screen.online === true) return 'Online now';
@@ -174,7 +176,9 @@ function AddScreenForm({ admin }) {
 }
 
 /**
- * A folded group: closed until asked for, newest first, the first ten lines and the rest under More.
+ * A folded group: closed until asked for, newest first. Opened, it shows the screens people named (the first
+ * ten) and the three newest days of browsers nobody named; the rest are one line, "Earlier · 76 unnamed
+ * browsers, back to Oct 6", which opens to them.
  * A day is said once, at the start of its first line. Browsers nobody named that were last seen on one day
  * share a line ("11 unnamed browsers") that opens to show them; a named screen, or a lone browser, has its own.
  */
@@ -201,9 +205,41 @@ const timeOfDay = (iso) => {
   return Number.isFinite(t) ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
 };
 
+/** How many screens a fold's lines stand for, in words: "76 unnamed browsers", or "12 screens" when some have names. */
+function linesLabel(lines) {
+  const count = lines.reduce((sum, line) => sum + (line.rows?.length ?? 1), 0);
+  const nameless = lines.every((line) => line.rows || isNameless(line.row));
+  return nameless ? `${count} unnamed ${count === 1 ? 'browser' : 'browsers'}` : `${count} ${count === 1 ? 'screen' : 'screens'}`;
+}
+
 function Fold({ testid, label, hint, rows, renderRow, whenOf = lastSeenOf }) {
   if (!rows.length) return null;
   const lines = foldLines(rows, whenOf);
+  // Shown at once: the screens people named (the first ten) and the newest days of unnamed browsers.
+  // The lines after them fold into one more line, "Earlier", which opens in place.
+  let named = 0;
+  let days = 0;
+  const shown = new Set();
+  for (const line of lines) {
+    const isNamed = Boolean(line.row) && !isNameless(line.row);
+    if (isNamed ? named++ < FOLD_ROWS_SHOWN : days++ < FOLD_DAYS_SHOWN) shown.add(line);
+  }
+  let top = lines.filter((line) => shown.has(line));
+  let earlier = lines.filter((line) => !shown.has(line));
+  if (earlier.length === 1) { top = lines; earlier = []; } // a line that hides one line is no shorter
+  const last = earlier.length ? seenDay(whenOf((earlier[earlier.length - 1].rows ?? [earlier[earlier.length - 1].row]).at(-1))) : '';
+  const renderLine = (line) => (line.row ? renderRow(line.row, line.day) : (
+    <li key={line.id} className="house-item screens-row screens-row--days">
+      <details className="screens-daygroup">
+        <summary>
+          <span className="screens-day">{line.day}</span>
+          <span>{line.rows.length} unnamed browsers</span>
+          <IconChevronDown className="screens-chevron" size={16} aria-hidden />
+        </summary>
+        <ul className="house-list">{line.rows.map((row) => renderRow(row, ''))}</ul>
+      </details>
+    </li>
+  ));
   return (
     <details className="screens-fold" data-testid={testid}>
       <summary>
@@ -212,20 +248,22 @@ function Fold({ testid, label, hint, rows, renderRow, whenOf = lastSeenOf }) {
         <IconChevronDown className="screens-chevron" size={16} aria-hidden />
       </summary>
       <ul className="house-list">
-        <TopMoreList items={lines} n={FOLD_ROWS_SHOWN} getId={(line) => line.id} moreAs="li" testId={testid}
-          onExpand={(counts) => mediaLog.listMoreExpanded({ surface: testid, ...counts })}
-          renderItem={(line) => (line.row ? renderRow(line.row, line.day) : (
-            <li key={line.id} className="house-item screens-row screens-row--days">
-              <details className="screens-daygroup">
-                <summary>
-                  <span className="screens-day">{line.day}</span>
-                  <span>{line.rows.length} unnamed browsers</span>
-                  <IconChevronDown className="screens-chevron" size={16} aria-hidden />
-                </summary>
-                <ul className="house-list">{line.rows.map((row) => renderRow(row, ''))}</ul>
-              </details>
-            </li>
-          ))} />
+        {top.map(renderLine)}
+        {earlier.length > 0 && (
+          <li className="house-item screens-row screens-row--days">
+            <details className="screens-daygroup" data-testid={`${testid}-earlier`}
+              onToggle={(event) => {
+                if (event.currentTarget.open) mediaLog.listMoreExpanded({ surface: testid, shown: top.length, hidden: earlier.length });
+              }}>
+              <summary>
+                <span className="screens-day">Earlier</span>
+                <span>{linesLabel(earlier)}{last ? `, back to ${last}` : ''}</span>
+                <IconChevronDown className="screens-chevron" size={16} aria-hidden />
+              </summary>
+              <ul className="house-list">{earlier.map(renderLine)}</ul>
+            </details>
+          </li>
+        )}
       </ul>
     </details>
   );

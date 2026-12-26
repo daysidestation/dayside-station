@@ -10,7 +10,7 @@ import { ResumeChapter } from '../household/ResumeChapter.jsx';
 // routine's sitting has none: that app or routine decides what plays next),
 // and its items, each with the usual ⋯ verbs.
 // Spec: __docs/reference/media/media-app.md, "History (job 6)".
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -33,8 +33,8 @@ import { useFavourites, useScreenNamer, householdResourceLogger } from "../house
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { ItemMenu } from "../household/ItemMenu.jsx";
 import {
-  clockLabel, countLabel, groupByDay, groupByPart, isMinorSitting, isPlayableSitting, itemTitle, sittingMore, sittingPlayTarget,
-  sittingScreen, sittingTimes, sittingTitle, sittingWhen, sittingWhereLine,
+  clockLabel, countLabel, describedRow, describedSitting, groupByDay, groupByPart, isMinorSitting, isPlayableSitting, itemTitle, sittingMore, sittingPlayTarget,
+  sittingLookupId, sittingScreen, sittingTimes, sittingTitle, sittingWhen, sittingWhereLine,
 } from "./historyModel.js";
 import "./History.scss";
 
@@ -44,6 +44,12 @@ const SKELETON_ROWS = 5;
 const WIDE_QUERY = '(min-width: 1100px)';
 // Up to this width a row is a phone's (History.scss uses the same number): an opened sitting's items have no time column.
 const NARROW_QUERY = '(max-width: 480px)';
+
+/** The info read for a content id ("plex:123"), or null for an id with no source. */
+function infoPath(contentId) {
+  const at = contentId.indexOf(':');
+  return at > 0 ? `api/v1/info/${contentId.slice(0, at)}/${contentId.slice(at + 1)}` : null;
+}
 
 const keyOf = (sitting) => sitting.id ?? `${sitting.deviceId}|${sitting.startedAt}`;
 
@@ -118,35 +124,79 @@ function itemOf(row) {
   return item ? { item, title } : null;
 }
 
+/** True once the element has come into view (and from the start where that cannot be watched for). */
+function useSeen() {
+  const ref = useRef(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (seen || !el) return undefined;
+    if (typeof IntersectionObserver !== 'function') { setSeen(true); return undefined; }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
+    }, { rootMargin: '200px' });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [seen]);
+  return [ref, seen];
+}
+
+/**
+ * A sitting none of whose items the history read could describe (a catalog
+ * that did not answer in time), with its first item looked up once `seen`: the
+ * row then has a picture and a name in place of an icon and an id.
+ */
+function useDescribedSitting(sitting, seen) {
+  const id = seen ? sittingLookupId(sitting) : null;
+  const { data: info } = useApiResource(id ? infoPath(id) : null, { swr: true });
+  return useMemo(() => describedSitting(sitting, info), [sitting, info]);
+}
+
+/**
+ * One item of an opened sitting. The history read describes only each
+ * sitting's first few items; the rest arrive as the player reported them, with
+ * no picture and sometimes a name cut short. Such an item is looked up (the
+ * same read Detail uses) when its row comes into view, and shows its full
+ * name, picture and album or show from then on.
+ */
+function SittingItem({ row: stored, position, sitting, testId, favourites, run, tz, inline }) {
+  const [ref, seen] = useSeen();
+  const lookup = seen && !stored.thumbnail ? infoPath(stored.contentId) : null;
+  const { data: info } = useApiResource(lookup, { swr: true });
+  const row = useMemo(() => describedRow(stored, info), [stored, info]);
+  const named = itemOf(row);
+  if (!named) return null;
+  const { item, title } = named;
+  const itemTestId = `${testId}-item-${position}`;
+  const from = [row.grandparentTitle, row.parentTitle].find((t) => typeof t === 'string' && t.trim() && t.trim() !== title);
+  return (
+    <li ref={ref} className="history-item" data-testid={itemTestId} data-content-id={row.contentId}>
+      <PlainButton className="history-item-main" aria-label={`Open ${title}`}
+        data-testid={`${itemTestId}-open`}
+        onClick={() => run('open', item, { via: 'history' })}>
+        {inline ? null : <span className="history-time">{clockLabel(row.startedAt, tz)}</span>}
+        <ItemThumb row={row} sitting={sitting} />
+        <span className="history-text">
+          <span className="history-item-name">{title}<ResumeChapter row={row} /></span>
+          {inline
+            ? <span className="history-meta">{[clockLabel(row.startedAt, tz), from?.trim()].filter(Boolean).join(' · ')}</span>
+            : (from ? <span className="history-meta">{from.trim()}</span> : null)}
+        </span>
+      </PlainButton>
+      <ItemMenu item={item} favourite={favourites.has(item.id)} testId={itemTestId}
+        onVerb={(kind) => run(kind, item, { entryPoint: { point: 'history', position } })} />
+    </li>
+  );
+}
+
 // `inline`: no time column (a phone); each item's time starts its support line instead.
 function SittingItems({ sitting, testId, favourites, run, tz, inline }) {
   return (
     <ul className="history-items" data-testid={`${testId}-items`}>
-      {sitting.items.map((row, position) => {
-        const named = itemOf(row);
-        if (!named) return null;
-        const { item, title } = named;
-        const itemTestId = `${testId}-item-${position}`;
-        const from = [row.grandparentTitle, row.parentTitle].find((t) => typeof t === 'string' && t.trim() && t.trim() !== title);
-        return (
-          <li key={`${row.contentId}-${row.startedAt}`} className="history-item" data-testid={itemTestId} data-content-id={row.contentId}>
-            <PlainButton className="history-item-main" aria-label={`Open ${title}`}
-              data-testid={`${itemTestId}-open`}
-              onClick={() => run('open', item, { via: 'history' })}>
-              {inline ? null : <span className="history-time">{clockLabel(row.startedAt, tz)}</span>}
-              <ItemThumb row={row} sitting={sitting} />
-              <span className="history-text">
-                <span className="history-item-name">{title}<ResumeChapter row={row} /></span>
-                {inline
-                  ? <span className="history-meta">{[clockLabel(row.startedAt, tz), from?.trim()].filter(Boolean).join(' · ')}</span>
-                  : (from ? <span className="history-meta">{from.trim()}</span> : null)}
-              </span>
-            </PlainButton>
-            <ItemMenu item={item} favourite={favourites.has(item.id)} testId={itemTestId}
-              onVerb={(kind) => run(kind, item, { entryPoint: { point: 'history', position } })} />
-          </li>
-        );
-      })}
+      {sitting.items.map((row, position) => (row?.contentId ? (
+        <SittingItem key={`${row.contentId}-${row.startedAt}`} row={row} position={position} sitting={sitting}
+          testId={testId} favourites={favourites} run={run} tz={tz} inline={inline} />
+      ) : null))}
     </ul>
   );
 }
@@ -192,7 +242,9 @@ function SittingBody({ sitting, position, favourites, run, tz, inline = false })
   );
 }
 
-function SittingRow({ sitting, position, open, wide, narrow, onToggle, nameFor, favourites, run, tz }) {
+function SittingRow({ sitting: stored, position, open, wide, narrow, onToggle, nameFor, favourites, run, tz }) {
+  const [ref, seen] = useSeen();
+  const sitting = useDescribedSitting(stored, seen);
   const testId = `history-sitting-${position}`;
   const title = sittingTitle(sitting);
   const more = sittingMore(sitting);
@@ -200,7 +252,7 @@ function SittingRow({ sitting, position, open, wide, narrow, onToggle, nameFor, 
   const times = sittingTimes(sitting, tz);
   const bodyId = `${testId}-body`;
   return (
-    <li className="history-sitting" data-testid={testId} data-kind={sitting.kind ?? 'unknown'}
+    <li ref={ref} className="history-sitting" data-testid={testId} data-kind={sitting.kind ?? 'unknown'}
       data-size={isMinorSitting(sitting) ? 'minor' : 'major'} data-open={open ? 'true' : 'false'}>
       <PlainButton className="history-sitting-main" aria-expanded={open} aria-controls={open ? bodyId : undefined}
         data-testid={`${testId}-toggle`} onClick={onToggle}>
@@ -228,7 +280,8 @@ function SittingRow({ sitting, position, open, wide, narrow, onToggle, nameFor, 
 }
 
 /** The opened sitting beside the list, on a wide screen. */
-function SittingPane({ sitting, position, nameFor, favourites, run, tz }) {
+function SittingPane({ sitting: stored, position, nameFor, favourites, run, tz }) {
+  const sitting = useDescribedSitting(stored, true);
   const title = sittingTitle(sitting);
   const more = sittingMore(sitting);
   const single = (sitting.count ?? sitting.items.length) <= 1;

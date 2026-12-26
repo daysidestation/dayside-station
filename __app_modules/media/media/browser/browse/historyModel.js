@@ -243,6 +243,63 @@ export function itemTitle(row) {
   return fileDate(stamp) ?? title;
 }
 
+/**
+ * A played item with what a catalog read (GET /api/v1/info/…) says about it:
+ * its full name, picture, kind and the album or show it is from. What the
+ * history read already gave wins, except the name: the catalog's is the whole
+ * one where a player reported it cut short. No read, or a read of another
+ * item: the row as it was.
+ */
+export function describedRow(row, info) {
+  if (!row || !info || typeof info !== 'object') return row;
+  const id = info.contentId ?? info.id;
+  if (id && row.contentId && id !== row.contentId) return row;
+  const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+  const meta = info.metadata && typeof info.metadata === 'object' ? info.metadata : {};
+  return {
+    ...row,
+    title: text(info.title) ?? row.title ?? null,
+    thumbnail: row.thumbnail ?? text(info.thumbnail) ?? text(info.image),
+    type: row.type ?? text(info.type),
+    grandparentTitle: row.grandparentTitle ?? text(meta.grandparentTitle) ?? undefined,
+    parentTitle: row.parentTitle ?? text(meta.parentTitle) ?? undefined,
+  };
+}
+
+/**
+ * A sitting whose first item the history read could not describe (no picture
+ * anywhere in it), with that item as a catalog read describes it. A label that
+ * was only that item's stored name or id becomes its real name.
+ */
+export function describedSitting(sitting, info) {
+  const items = Array.isArray(sitting?.items) ? sitting.items : [];
+  const at = items.findIndex((item) => item?.contentId);
+  if (at < 0 || !info) return sitting;
+  const stored = items[at];
+  const row = describedRow(stored, info);
+  if (row === stored) return sitting;
+  const label = typeof sitting.label === 'string' ? sitting.label.trim() : '';
+  const wasItsName = label && (label === stored.title?.trim?.() || label === localId(stored.contentId));
+  return {
+    ...sitting,
+    items: items.map((item, index) => (index === at ? row : item)),
+    label: wasItsName && row.title ? row.title : sitting.label,
+  };
+}
+
+/** The content id a sitting's row should look up, or null: its first item, when no item of it has a picture. */
+export function sittingLookupId(sitting) {
+  const items = Array.isArray(sitting?.items) ? sitting.items : [];
+  if (items.some((item) => item?.thumbnail)) return null;
+  const first = items.find((item) => typeof item?.contentId === 'string' && item.contentId);
+  return first ? first.contentId : null;
+}
+
+function localId(contentId) {
+  const id = typeof contentId === 'string' ? contentId : '';
+  return id.includes(':') ? id.slice(id.indexOf(':') + 1) : id;
+}
+
 /** "7 songs", "2 episodes"; "3 plays" when the kinds are mixed or unknown. */
 export function countLabel(sitting) {
   const count = Number.isFinite(sitting?.count) ? sitting.count : (sitting?.items?.length ?? 0);
@@ -286,6 +343,9 @@ export function sittingTitle(sitting) {
   const label = typeof sitting?.label === 'string' ? sitting.label.trim() : '';
   if (label === GENERIC_MUSIC) return firstSong(sitting) ?? label;
   if (label === GENERIC_LIST) return listWords(sitting) ?? label;
+  // A label that is only the played item's id (the catalog could not name it) reads as that item does.
+  const first = (Array.isArray(sitting?.items) ? sitting.items : []).find((item) => item?.contentId);
+  if (label && first && (label === first.contentId || label === localId(first.contentId))) return itemTitle(first);
   return label || NOTHING_NAMED;
 }
 

@@ -316,6 +316,17 @@
       max-height: calc(100vh - 2 * var(--media-dock-h));
       overflow-y: auto;
       padding-top: calc(1.5rem * 1.25 + var(--mantine-spacing-lg));
+
+      // A long sitting runs on under the pane's lower edge: it fades out there like the list, not cut mid-row.
+      // The fade follows the last item, so a short sitting is never under it.
+      &::after {
+        content: '';
+        position: sticky;
+        bottom: 0;
+        flex: 0 0 var(--mantine-spacing-xl);
+        pointer-events: none;
+        background: linear-gradient(to bottom, transparent, var(--media-ink) 70%);
+      }
     }
 
     .history-pane-head {
@@ -328,8 +339,8 @@
     .history-pane-picture {
       flex: 0 0 auto;
       box-sizing: border-box;
-      width: 168px;
-      height: 168px;
+      width: 128px;
+      height: 128px;
       border-radius: var(--mantine-radius-md);
       object-fit: cover;
       background: var(--media-surface);
