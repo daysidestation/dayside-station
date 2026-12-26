@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { ACCESS_API } from './accessLinks.js';
+import { useAccessShell } from './accessShell.js';
 import { useAccessRead } from './useAccessModel.js';
 import { LOG_NAME, REVIEW } from './words.js';
 
@@ -32,6 +33,20 @@ function failureOf(status, code) {
   return { kind, text: REVIEW.failed[kind] };
 }
 
+/** A new assignment's id. The server keeps it, and Remove names it. */
+export const newAssignmentId = () => 'assignment.' + (globalThis.crypto?.randomUUID?.() ?? (Date.now() + '.' + Math.random().toString(36).slice(2)));
+
+/** One question to `preview` or `activate`: `{ result }`, or `{ failure }` in the words of the review. */
+export async function askPolicy(route, body) {
+  try {
+    const response = await daysideApiResponse(`${ACCESS_API}/${route}`, { method: 'POST', data: body });
+    const result = await response.json().catch(() => null);
+    return response.ok ? { result: result ?? {} } : { failure: failureOf(response.status, result?.code) };
+  } catch {
+    return { failure: failureOf(0) };
+  }
+}
+
 /**
  * The household access policy as the editors read it, and one change at a time
  * through preview and publish. The policy is read once for the page.
@@ -41,6 +56,7 @@ function failureOf(status, code) {
  */
 export function usePolicyEditing({ enabled = true, onPublished = null } = {}) {
   const { data, loading, error, reload } = useAccessRead(enabled ? ACCESS_API : null, LOG_NAME.policy);
+  const { reloadModel } = useAccessShell();
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(null);
@@ -60,25 +76,17 @@ export function usePolicyEditing({ enabled = true, onPublished = null } = {}) {
     setBusy(true);
     setFailure(null);
     setPublished(null);
-    try {
-      const response = await daysideApiResponse(`${ACCESS_API}/${route}`, { method: 'POST', data: body });
-      const result = await response.json().catch(() => null);
-      if (mine !== turn.current) return null;
-      // A preview of a policy that has since been read again describes nothing on screen. A publish is reported whatever else moved.
-      if (route === 'preview' && at !== live.current) return null;
-      if (response.ok) return result ?? {};
-      const failed = failureOf(response.status, result?.code);
-      setFailure(failed);
-      setPreview(null);
-      // A policy or a mode that moved on is read again, so the page shows what is true now.
-      if (failed.kind === 'stale' || failed.kind === 'off') reload();
-      return null;
-    } catch {
-      if (mine === turn.current) { setFailure(failureOf(0)); setPreview(null); }
-      return null;
-    } finally {
-      if (mine === turn.current) setBusy(false);
-    }
+    const { result, failure: failed } = await askPolicy(route, body);
+    if (mine !== turn.current) return null;
+    setBusy(false);
+    // A preview of a policy that has since been read again describes nothing on screen. A publish is reported whatever else moved.
+    if (route === 'preview' && at !== live.current && failed?.kind !== 'unreachable') return null;
+    if (result) return result;
+    setFailure(failed);
+    setPreview(null);
+    // A policy or a mode that moved on is read again, so the page shows what is true now.
+    if (failed.kind === 'stale' || failed.kind === 'off') reload();
+    return null;
   }
 
   const current = preview && data && preview.revision === data.revision && preview.householdId === data.householdId ? preview : null;
@@ -105,6 +113,8 @@ export function usePolicyEditing({ enabled = true, onPublished = null } = {}) {
       // `from` is the revision the change was made on: what Undo restores.
       setPublished({ revision: result.revision, candidate: current.candidate, from: current.revision });
       reload();
+      // The frame reads its summary again, and with it the list beside the page.
+      reloadModel();
       notify.current?.();
       clearTimeout(later.current);
       later.current = setTimeout(() => notify.current?.(), MODEL_KEPT_MS);

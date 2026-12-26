@@ -5,9 +5,10 @@ import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, HISTORY_PATH } from './accessLinks.js';
 import { AccessProblem, EditSlot, EntityLink, Section } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
-import { COMMON, HEADING, HISTORY, KIND, LOG_NAME, VERB, capital, momentWords } from './words.js';
+import { COMMON, GROUP, HEADING, HISTORY, KIND, LOG_NAME, VERB, capital, momentWords } from './words.js';
 import { useAccessModel, useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
+import { groupName } from './groups.js';
 import './Access.scss';
 
 export const whenSaved = at => momentWords(at);
@@ -37,7 +38,7 @@ export function changesFor(kind, id, history = [], { permission = null } = {}) {
 
 const CHANGES_SHOWN = 5;
 // What the history is asked about: an API or a view is changed by changing its permission.
-const ASKED = { person: 'person', role: 'role', screen: 'screen', permission: 'permission', operation: 'permission' };
+const ASKED = { person: 'person', role: 'role', screen: 'screen', group: 'group', permission: 'permission', operation: 'permission' };
 
 /**
  * "Changes", the last part of an entity's page: the saved changes that touched
@@ -60,7 +61,9 @@ export function EntityChanges({ kind, id, history = undefined, permission = null
       <span className="access__row-why">{row.sentence ?? describeRevision(row)}</span>
     </li>)}</ul>}
     {rows.length > CHANGES_SHOWN && <p className="access__row-note">{HISTORY.earlier(rows.length - CHANGES_SHOWN)}</p>}
-    {!rows.length && (asked.data || older) && <p className="access__none">{HISTORY.noneFor[kind] ?? HISTORY.noneFor.other}</p>}
+    {/* The rows of a group are in no older answer, so one that could not be read is not "none". */}
+    {!rows.length && kind === 'group' && older && <p className="access__none">{GROUP.changesUnread}</p>}
+    {!rows.length && (asked.data || (older && kind !== 'group')) && <p className="access__none">{HISTORY.noneFor[kind] ?? HISTORY.noneFor.other}</p>}
   </Section>;
 }
 
@@ -74,7 +77,10 @@ function dayWord(day, now = Date.now()) {
   return new Date(day).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 const timeOf = at => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const FILTERED = ['person', 'role', 'screen'];
+const FILTERED = ['person', 'role', 'screen', 'group'];
+const WORD_OF = { ...KIND, group: { one: GROUP.one, many: GROUP.many } };
+/** What an entity of a change is called. The server has one label for every group, so a group's name is read from its id. */
+const labelOf = entry => (entry.kind === 'group' ? groupName(entry.id) ?? entry.id : entry.label ?? entry.id);
 /** Whether a change touched the entity asked about. A permission is matched by the changes that name it. */
 const touches = (row, kind, id) => (kind === 'permission' ? (row.actions ?? []).includes(id)
   : (row.entities ?? []).some(entry => entry.kind === kind && (!id || entry.id === id)));
@@ -93,7 +99,7 @@ function ChangeDetail({ row, editing }) {
     <p className="access-history__sentence">{row.sentence ?? describeRevision(row)}</p>
     {revision && row.affectedCount != null && <p className="access-history__who">{HISTORY.whoFor(row.affectedCount)}</p>}
     {entities.length > 0 && <ul className="access-history__entities">{entities.map(entry => <li key={`${entry.kind}:${entry.id}`}>
-      <span className="access-history__entity-kind">{KIND[entry.kind].one}</span><EntityLink kind={entry.kind} id={entry.id} mono={false}>{entry.label ?? entry.id}</EntityLink>
+      <span className="access-history__entity-kind">{WORD_OF[entry.kind].one}</span><EntityLink kind={entry.kind} id={entry.id} mono={false}>{labelOf(entry)}</EntityLink>
     </li>)}</ul>}
     {revision && <>
       <h3>{HISTORY.changed}<span className="access__count">{actions.length}</span></h3>
@@ -127,6 +133,8 @@ export function HistoryTimeline({ editing }) {
   const all = useMemo(() => [...(policy.history ?? [])].sort((a, b) => b.at - a.at || (numberOf(b) ?? 0) - (numberOf(a) ?? 0)), [policy.history]);
   // A server from before the history named what changed has nothing to filter by.
   const named = all.some(row => row.entities);
+  // Groups are a choice once a change names one: a household without them has nothing to keep to.
+  const kinds = FILTERED.filter(value => value !== 'group' || kind === 'group' || all.some(row => row.entities?.some(entry => entry.kind === 'group')));
   const rows = kind && (named || kind === 'permission') ? all.filter(row => touches(row, kind, id)) : all;
   const picked = rows.find(row => row.receipt === params.get('rev')) ?? null;
   const shown = picked ?? rows[0] ?? null;
@@ -139,7 +147,7 @@ export function HistoryTimeline({ editing }) {
   const back = (() => { const next = new URLSearchParams(params); next.delete('rev'); const text = next.toString(); return text ? `?${text}` : HISTORY_PATH; })();
   const choices = useMemo(() => {
     const seen = new Map();
-    for (const row of all) for (const entry of row.entities ?? []) if (entry.kind === kind && !seen.has(entry.id)) seen.set(entry.id, entry.label ?? entry.id);
+    for (const row of all) for (const entry of row.entities ?? []) if (entry.kind === kind && !seen.has(entry.id)) seen.set(entry.id, labelOf(entry));
     return [...seen].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
   }, [all, kind]);
   const days = [];
@@ -149,10 +157,10 @@ export function HistoryTimeline({ editing }) {
     <div className="access-history__list">
       {(named || kind) && <div className="access-history__filter">
         {named && <SegmentedControl size="xs" aria-label={HISTORY.filterKind} value={FILTERED.includes(kind) ? kind : ''}
-          data={[{ value: '', label: HISTORY.any }, ...FILTERED.map(value => ({ value, label: KIND[value].many }))]}
+          data={[{ value: '', label: HISTORY.any }, ...kinds.map(value => ({ value, label: WORD_OF[value].many }))]}
           onChange={value => set({ kind: value, id: null, rev: null })} />}
         {FILTERED.includes(kind) && choices.length > 0 && <NativeSelect size="xs" aria-label={HISTORY.filterEntity} value={id ?? ''}
-          data={[{ value: '', label: HISTORY.anyOf(KIND[kind].one.toLowerCase()) }, ...choices]} onChange={event => set({ id: event.currentTarget.value, rev: null })} />}
+          data={[{ value: '', label: HISTORY.anyOf(WORD_OF[kind].one.toLowerCase()) }, ...choices]} onChange={event => set({ id: event.currentTarget.value, rev: null })} />}
         {kind === 'permission' && id && <span className="access-history__about"><span className="access__id">{id}</span>
           <UnstyledButton className="access-tree__control" onClick={() => set({ kind: null, id: null, rev: null })}>{HISTORY.any}</UnstyledButton></span>}
         <span className="access-history__count" role="status">{HISTORY.shown(rows.length, all.length)}</span>

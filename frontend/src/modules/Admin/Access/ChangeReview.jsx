@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Button } from '@mantine/core';
 import { EntityLink } from './EntityPage.jsx';
+import { groupName } from './groups.js';
 import { limitsNotApplied } from './RoleLimits.jsx';
 import { limitWords, roleHolderIds, selectionWords } from './roleSelections.js';
 import { COMMON, REVIEW, VERB } from './words.js';
@@ -8,25 +9,35 @@ import { COMMON, REVIEW, VERB } from './words.js';
 const LIST_LIMIT = 12;
 const sameList = (a = [], b = []) => a.length === b.length && a.every(item => b.includes(item));
 
+/** Without a page's own names a group still has the name its id carries. */
+const groupNames = (kind, id) => (kind === 'group' ? groupName(id) : null);
 /**
  * A previewed change in plain words. `lines` say what is being changed;
  * `people` say whose access moves and how; `nobody` is true when the server
  * found nobody whose access changes. Everything comes from the preview's own
  * `diff` and `changes`; who holds a role whose content limits change comes
  * from `policy`, since the server lists permissions gained and lost only.
+ * `nameFor(kind, id)` puts names in place of the ids of people and groups.
  */
-export function summarize(preview, roles = [], policy = null) {
+export function summarize(preview, roles = [], policy = null, nameFor = groupNames) {
   const diff = preview?.diff ?? {};
   const nameOf = id => roles.find(role => role.id === id)?.name ?? id;
   const lines = [];
   let title = REVIEW.title;
+  const called = (kind, id) => nameFor(kind, id) ?? id;
+  // A group the policy does not have yet is being made: that is said before what it is given.
+  const isNew = group => diff.kind === 'saveGroup' && Boolean(policy) && !(policy.groups ?? []).some(row => row.id === group.id);
+  for (const group of (diff.groupChanges ?? []).filter(isNew)) {
+    title = REVIEW.createGroupTitle;
+    lines.push({ text: REVIEW.createGroup(called('group', group.id)), detail: group.added?.length ? REVIEW.inIt(group.added.map(id => called('person', id))) : REVIEW.nobodyInIt });
+  }
   if (diff.kind === 'restore') {
     title = REVIEW.restoreTitle(diff.sourceRevision);
     lines.push({ text: REVIEW.restores(diff.sourceRevision) });
   }
   for (const { before, after } of diff.assignmentChanges ?? []) {
     const row = after ?? before;
-    const who = row.subject.kind === 'group' ? REVIEW.group(row.subject.id) : row.subject.id;
+    const who = row.subject.kind === 'group' ? REVIEW.group(called('group', row.subject.id)) : called('person', row.subject.id);
     lines.push({ text: after ? REVIEW.giveRole(nameOf(row.roleId), who) : REVIEW.takeRole(nameOf(row.roleId), who),
       ...(row.resource ? { detail: REVIEW.onlyOn(row.resource) } : {}) });
   }
@@ -95,9 +106,10 @@ export function summarize(preview, roles = [], policy = null) {
       limits();
     }
   }
-  for (const group of diff.groupChanges ?? []) {
-    lines.push({ text: REVIEW.changeGroup(group.id),
-      detail: [group.added?.length ? REVIEW.adds(group.added) : null, group.removed?.length ? REVIEW.removes(group.removed) : null].filter(Boolean).join(' ') || null });
+  for (const group of (diff.groupChanges ?? []).filter(row => !isNew(row))) {
+    const named = ids => ids.map(id => called('person', id));
+    lines.push({ text: REVIEW.changeGroup(called('group', group.id)),
+      detail: [group.added?.length ? REVIEW.adds(named(group.added)) : null, group.removed?.length ? REVIEW.removes(named(group.removed)) : null].filter(Boolean).join(' ') || null });
   }
   if (diff.personId) lines.push({ text: REVIEW.personal(diff.effect, diff.personId), ids: [diff.action] });
   const people = new Map();
@@ -115,7 +127,13 @@ export function summarize(preview, roles = [], policy = null) {
     people.get(id).shown = through;
   }
   const moved = [...people.values()].filter(entry => entry.gains.length || entry.loses.length || entry.shown);
-  return { title, lines, people: moved, nobody: moved.length === 0 };
+  // Whoever is given the change and gains nothing is named, and called "already has it" only where the preview says so for all of it.
+  const given = new Set([...(diff.groupChanges ?? []).flatMap(group => group.added ?? []),
+    ...(diff.assignmentChanges ?? []).filter(row => row.after?.subject.kind === 'group').flatMap(row => policy?.groups?.find(group => group.id === row.after.subject.id)?.personIds ?? [])]);
+  const same = [...given].map(id => ({ id, rows: (preview?.changes ?? []).filter(row => row.subject?.id === id) }))
+    .filter(({ id, rows }) => rows.length && !moved.some(entry => entry.id === id))
+    .map(({ id, rows }) => ({ name: called('person', id), held: rows.every(row => row.before?.effect === 'allow' && row.after?.effect === 'allow' && row.after.access !== 'unavailable') }));
+  return { title, lines, people: moved, nobody: moved.length === 0, ...(same.length ? { same } : {}) };
 }
 
 function Ids({ ids }) {
@@ -206,7 +224,7 @@ export function ReviewDock({ change }) {
  * A change to the access policy, as the dock shows it, and what the last
  * publish did. `extra` adds lines the server's preview does not carry.
  */
-export function policyChange(editing, { roles = editing?.policy?.roles ?? [] } = {}) {
+export function policyChange(editing, { roles = editing?.policy?.roles ?? [], nameFor } = {}) {
   if (!editing) return { dock: null, done: null };
   const { preview, busy, failure, published, policy } = editing;
   const done = published && !preview ? {
@@ -216,10 +234,11 @@ export function policyChange(editing, { roles = editing?.policy?.roles ?? [] } =
   } : null;
   if (failure) return { done, dock: { state: 'failed', text: failure.text, onDismiss: editing.dismiss } };
   if (!preview) return { done, dock: busy ? { state: 'asking' } : null };
-  const summary = summarize(preview, roles, policy);
+  const summary = summarize(preview, roles, policy, nameFor);
   const limited = summary.lines.some(line => line.text.startsWith(REVIEW.limitsLead));
   const notApplied = limited ? limitsNotApplied(policy?.mode) : null;
-  const who = summary.nobody ? <p>{limited ? REVIEW.nobodyLimits : REVIEW.nobody}</p>
+  const unchanged = [true, false].map(held => (summary.same ?? []).filter(row => row.held === held).map(row => row.name));
+  const who = <>{summary.nobody ? <p>{limited ? REVIEW.nobodyLimits : REVIEW.nobody}</p>
       : <ul className="access__review-people">{summary.people.map(person => <li key={person.id}>
         <EntityLink kind="person" id={person.id} />
         <span>
@@ -228,7 +247,8 @@ export function policyChange(editing, { roles = editing?.policy?.roles ?? [] } =
           {person.shown && <span className="access__review-move">{REVIEW.shownChanges(person.shown)}</span>}
           {person.cannotUse && <span className="access__review-detail">{REVIEW.cannotUse}</span>}
         </span>
-      </li>)}</ul>;
+      </li>)}</ul>}
+    {unchanged.map((names, index) => names.length > 0 && <p key={index} className="access__review-detail">{REVIEW.noChange(names, index === 0)}</p>)}</>;
   const when = <><p>{REVIEW.savedAfter(preview.revision)} {REVIEW.after[policy?.mode] ?? ''}</p>
     {notApplied && <p className="access__review-detail">{notApplied}</p>}</>;
   return { done, dock: {

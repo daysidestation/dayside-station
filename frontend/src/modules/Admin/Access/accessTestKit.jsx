@@ -12,8 +12,9 @@ import SystemPage from './SystemPage.jsx';
 import PrincipalPage from './PrincipalPage.jsx';
 import RolePage from './RolePage.jsx';
 import { NewRolePage } from './RoleEditing.jsx';
+import GroupPage, { NewGroupPage } from './GroupPage.jsx';
 import WarningsPage from './WarningsPage.jsx';
-import { answer, changeAreasFixture, previewFixture, publishFixture, screensNow } from './accessFixtures.js';
+import { answer, changeAreasFixture, policyNow, previewFixture, publishFixture, screensNow } from './accessFixtures.js';
 
 /**
  * What `useApiResource` returns for a path, from the invented household.
@@ -52,6 +53,9 @@ export function inAccess(at = '/admin/access') {
         <Route path="/admin/access/services" element={<IndexPage key="service" kind="service" />} />
         <Route path="/admin/access/roles" element={<IndexPage key="role" kind="role" />} />
         <Route path="/admin/access/roles/new" element={<NewRolePage />} />
+        <Route path="/admin/access/groups" element={<ToList kind="group" />} />
+        <Route path="/admin/access/groups/new" element={<NewGroupPage />} />
+        <Route path="/admin/access/group/:id" element={<GroupPage />} />
         <Route path="/admin/access/permissions" element={<CatalogPage key="permission" kind="permission" />} />
         <Route path="/admin/access/apis" element={<CatalogPage key="operation" kind="operation" />} />
         <Route path="/admin/access/views" element={<CatalogPage key="view" kind="view" />} />
@@ -64,7 +68,7 @@ export function inAccess(at = '/admin/access') {
         <Route path="/admin/access/person/:id" element={<PrincipalPage key="person" kind="person" />} />
         <Route path="/admin/access/screen/:id" element={<PrincipalPage key="screen" kind="screen" />} />
         <Route path="/admin/access/service/:id" element={<PrincipalPage key="service" kind="service" />} />
-        {['operation', 'permission', 'role', 'person', 'screen', 'service'].map(kind => <Route key={kind} path={`/admin/access/${kind}`} element={<ToList kind={kind} />} />)}
+        {['operation', 'permission', 'role', 'person', 'screen', 'service', 'group'].map(kind => <Route key={kind} path={`/admin/access/${kind}`} element={<ToList kind={kind} />} />)}
         <Route path="/admin/access/new-role" element={<Navigate to="/admin/access/roles/new" replace />} />
         <Route path="/admin/access/*" element={<AccessNotFound />} />
       </Route>
@@ -89,6 +93,8 @@ export function policyServer(refuse = {}) {
     // The pairing routes answer a status with no body when they refuse.
     if (route === 'screens') return json(200, screensNow());
     if (route === 'areas') { const [status, body] = changeAreasFixture(init?.data); return body ? json(status, body) : new Response('', { status }); }
+    // The policy read once more, after a save that was not answered.
+    if (route === 'access') return json(200, policyNow());
     if (route === 'preview') {
       const result = previewFixture(candidate);
       if (!result) return json(403, { status: 403 });

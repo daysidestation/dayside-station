@@ -81,7 +81,7 @@ const HISTORY = [
 let older = false;
 /** Plays a server from before the index carried facts, the history named what changed and a person's sources came by branch. */
 export function setOlderServer(on) { older = Boolean(on); }
-const labelOf = (kind, id) => (kind === 'role' ? byId(roles, id)?.name : kind === 'person' ? byId(people, id)?.name : kind === 'screen' ? byId(screens, id)?.label : null) ?? null;
+const labelOf = (kind, id) => (kind === 'role' ? byId(roles, id)?.name : kind === 'person' ? byId(people, id)?.name : kind === 'screen' ? byId(screens, id)?.label : kind === 'group' ? 'Household group' : null) ?? null;
 const named = (kind, id) => (labelOf(kind, id) ? `${labelOf(kind, id)} (${id})` : id);
 const listed = words => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] ?? '');
 function sentenceOf(row) {
@@ -90,6 +90,8 @@ function sentenceOf(row) {
   if (row.sourceRevision !== undefined) return `Restored revision ${row.sourceRevision}.`;
   if (row.note) return 'Saved when Warn was switched on, from the profiles and each permission\u2019s default roles.';
   const about = row.about ?? [];
+  // The server has no name for a group: it says the kind, and the id beside it.
+  if (about.some(entry => entry[0] === 'group')) return `Changed access for ${about.map(entry => named(entry[0], entry[1])).join(', ')}.`;
   const role = about.find(entry => entry[0] === 'role');
   const who = about.filter(entry => entry[0] === 'person').map(entry => named('person', entry[1]));
   if (role?.[2] === 'created') return `Created the role ${named('role', role[1])}.`;
@@ -115,13 +117,26 @@ export const FIXTURE_NOW = Date.UTC(2031, 2, 12, 16, 45);
 /** The administrator the invented household's pages are opened by. */
 export const FIXTURE_SELF = 'adult-one';
 const copy = value => JSON.parse(JSON.stringify(value));
-let roles, people, exceptions, history, revision, screens, classing = false;
+let roles, people, exceptions, history, revision, screens, groups, snapshots, classing = false;
 /** Puts the invented household back as it starts. Specs that publish call it afterwards. */
 export function resetFixtures() {
   classing = false;
   older = false;
   roles = copy(ROLES); people = copy(PEOPLE); screens = copy(SCREENS); exceptions = copy(EXCEPTIONS); history = copy(HISTORY); revision = 4;
+  groups = []; snapshots = new Map();
 }
+// The household starts without groups. `seedGroups` gives it two made on these pages, one of them given a role, and one that was not.
+const SEEDED = [{ id: 'policy.weekend-helpers', personIds: ['adult-three', 'adult-four'], roles: ['reader'] }, { id: 'policy.book-club', personIds: [], roles: [] },
+  { id: 'imported-list', personIds: ['adult-two'], roles: [] }];
+export function seedGroups(list = SEEDED) {
+  groups = copy(list);
+  history.push({ kind: 'published', receipt: 'receipt-5', at: Date.UTC(2031, 2, 10, 8, 5), oldRevision: 4, newRevision: 5, actions: [], affectedCount: 0, about: [['group', list[0].id], ...list[0].personIds.map(id => ['person', id])] });
+  revision = 5;
+}
+const groupRoles = person => groups.filter(group => group.personIds.includes(person.id)).flatMap(group => group.roles);
+const rolesHeld = person => [...new Set([...person.roles, ...groupRoles(person)])];
+const groupAssignment = (groupId, roleId) => ({ id: `assignment.${groupId}.${roleId}`, roleId, subject: { kind: 'group', id: groupId }, resource: null });
+
 const SCREENS = [
   { id: 'screen-a', label: 'Display A', paired: true, version: 3, areas: [{ id: 'media', act: true }, { id: 'school', act: false }] },
   { id: 'tablet-b', label: 'Tablet B', paired: true, version: 1, areas: [{ id: 'school', act: true }] },
@@ -336,7 +351,7 @@ const assignable = person => person.ageClass === 'adult' && person.signIn;
 const moneyReads = () => permissions.filter(row => row.serviceId === 'finance' && row.id.endsWith('.read'));
 function decision(person, id) {
   const setting = exceptions.find(row => row.person === person.id && row.permission === id);
-  const role = person.roles.find(roleId => roleHolds(byId(roles, roleId), id));
+  const role = rolesHeld(person).find(roleId => roleHolds(byId(roles, roleId), id));
   const allowed = setting ? setting.effect === 'allow' : Boolean(role);
   const usable = assignable(person);
   return {
@@ -354,12 +369,15 @@ export function policyNow(changes = {}) {
       ...(custom(role) ? { definition: { id: role.id, name: role.name, direct: roleDirect(role), parents: role.parents, selectors: role.selectors ?? [],
         ...(role.patterns ? { patterns: role.patterns } : {}), ...(role.content ? { content: role.content } : {}) } } : {}) })),
     roleActions: permissions.filter(row => !row.sensitive).map(row => row.id),
-    assignments: assignments.map(row => ({ ...row, available: true })),
-    directAssignments: assignments.map(row => ({ ...row, personId: row.subject.id })), derivedAssignments: [], unavailableAssignments: [],
+    assignments: [...assignments, ...groups.flatMap(group => group.roles.map(id => groupAssignment(group.id, id)))].map(row => ({ ...row, available: true })),
+    directAssignments: assignments.map(row => ({ ...row, personId: row.subject.id })), 
+    derivedAssignments: groups.flatMap(group => group.roles.flatMap(id => group.personIds.map(personId => ({ ...groupAssignment(group.id, id), personId, groupId: group.id })))), unavailableAssignments: [],
     subjects: people.map(person => ({ kind: 'person', id: person.id, label: person.id })),
-    assignmentSubjects: people.filter(person => assignable(person) && person.id !== FIXTURE_SELF).map(person => ({ kind: 'person', id: person.id, label: person.id })),
+    assignmentSubjects: [...people.filter(person => assignable(person) && person.id !== FIXTURE_SELF).map(person => ({ kind: 'person', id: person.id, label: person.id })),
+      ...groups.filter(group => group.personIds.every(id => id !== FIXTURE_SELF && assignable(byId(people, id)))).map(group => ({ kind: 'group', id: group.id, label: group.id }))],
+    groupMemberIds: people.filter(assignable).map(person => person.id),
     householdRoles: roles.filter(role => !role.deviceBound).map(role => role.id),
-    groups: [], membershipSources: people.map(person => ({ personId: person.id, roles: person.roles.filter(builtInRole) })),
+    groups: groups.map(({ id, personIds }) => ({ id, personIds: [...personIds] })), membershipGroups: [], membershipSources: people.map(person => ({ personId: person.id, roles: person.roles.filter(builtInRole) })),
     services: [], history: historyNow(),
     // The real answer lists every person against every permission; the invented one keeps the money reads.
     permissions: people.flatMap(person => moneyReads().map(row => ({
@@ -383,11 +401,74 @@ const gained = (person, ids, after) => ids.map(id => {
   const now = decision(person, id);
   const other = { ...now, effect: after ? 'allow' : 'deny', access: !assignable(person) ? 'unavailable' : after ? 'allowed' : 'denied' };
   return { subject: { kind: 'person', id: person.id }, action: id, resource: { type: 'household', id: HOUSEHOLD }, before: now, after: other };
-}).filter(row => row.before.effect !== row.after.effect);
-const holding = roleId => people.filter(person => person.roles.includes(roleId));
+});
+const moves = row => row.before.effect !== row.after.effect;
+const holding = roleId => people.filter(person => rolesHeld(person).includes(roleId));
+/** What a preview says when only the groups change: whatever moves, and like the server also what the change is about and does not move. */
+function groupsBecome(next, about = () => false) {
+  const was = groups, before = new Map(people.map(person => [person.id, permissions.map(row => decision(person, row.id))]));
+  groups = next;
+  const after = new Map(people.map(person => [person.id, permissions.map(row => decision(person, row.id))]));
+  groups = was;
+  return people.flatMap(person => permissions.map((row, index) => ({ subject: { kind: 'person', id: person.id }, action: row.id, resource: { type: 'household', id: HOUSEHOLD },
+    before: before.get(person.id)[index], after: after.get(person.id)[index] }))).filter(row => moves(row) || about(row.subject.id, row.action));
+}
+const withGroup = group => [...groups.filter(row => row.id !== group.id), group];
+/** The groups after a candidate, or undefined when it is not about one, or null when the server would refuse it. */
+function groupsAfter(candidate) {
+  if (candidate.kind === 'saveGroup') {
+    const was = byId(groups, candidate.group.id), { id, personIds } = candidate.group;
+    const joins = personIds.filter(personId => !was?.personIds.includes(personId));
+    if ((!was && !id.startsWith('policy.')) || joins.some(personId => !byId(people, personId) || !assignable(byId(people, personId)) || (was?.roles.length && personId === FIXTURE_SELF))) return null;
+    return withGroup({ id, personIds, roles: was?.roles ?? [] });
+  }
+  if (candidate.kind === 'assign' && candidate.assignment.subject.kind === 'group') {
+    const group = byId(groups, candidate.assignment.subject.id), role = byId(roles, candidate.assignment.roleId);
+    if (!group || !role || role.deviceBound || group.personIds.some(id => id === FIXTURE_SELF || !assignable(byId(people, id)))) return null;
+    return withGroup({ ...group, roles: [...group.roles, role.id] });
+  }
+  if (candidate.kind === 'revoke') {
+    const group = groups.find(row => row.roles.some(id => groupAssignment(row.id, id).id === candidate.assignmentId));
+    return group && withGroup({ ...group, roles: group.roles.filter(id => groupAssignment(group.id, id).id !== candidate.assignmentId) });
+  }
+  if (candidate.kind === 'restore') return snapshots.get(candidate.sourceRevision);
+  return undefined;
+}
+/** Whether a person and a permission are what a candidate is about: whoever joins, leaves or is in the group, and what its roles give. */
+function aboutOf(candidate) {
+  if (candidate.kind === 'restore') return undefined;
+  const { groupChanges, assignmentChanges } = groupDiff(candidate);
+  const row = assignmentChanges?.[0].after ?? assignmentChanges?.[0].before;
+  const who = groupChanges ? [...groupChanges[0].added, ...groupChanges[0].removed] : byId(groups, row.subject.id).personIds;
+  const gives = new Set((groupChanges ? byId(groups, groupChanges[0].id)?.roles ?? [] : [row.roleId]).flatMap(id => leaves(byId(roles, id))));
+  return (personId, action) => who.includes(personId) && gives.has(action);
+}
+function groupDiff(candidate) {
+  if (candidate.kind === 'restore') return { kind: 'restore', sourceRevision: candidate.sourceRevision };
+  if (candidate.kind === 'saveGroup') {
+    const was = byId(groups, candidate.group.id)?.personIds ?? [], now = candidate.group.personIds;
+    return { kind: 'saveGroup', groupChanges: [{ id: candidate.group.id, added: now.filter(id => !was.includes(id)), removed: was.filter(id => !now.includes(id)) }] };
+  }
+  const row = candidate.kind === 'assign' ? candidate.assignment : groups.flatMap(group => group.roles.map(id => groupAssignment(group.id, id))).find(entry => entry.id === candidate.assignmentId);
+  return { kind: candidate.kind, assignmentChanges: [candidate.kind === 'assign' ? { before: null, after: row } : { before: row, after: null }] };
+}
+/** What the history says a group's change was about: the group, whoever joined or left or is in it, and its roles. */
+function groupAbout(candidate) {
+  if (candidate.kind === 'restore') return [];
+  if (candidate.kind === 'saveGroup') {
+    const { added, removed } = groupDiff(candidate).groupChanges[0];
+    return [['group', candidate.group.id], ...[...added, ...removed].map(id => ['person', id]), ...(byId(groups, candidate.group.id)?.roles ?? []).map(id => ['role', id])];
+  }
+  const { before, after } = groupDiff(candidate).assignmentChanges[0];
+  const { roleId, subject } = after ?? before;
+  return [['role', roleId], ['group', subject.id], ...byId(groups, subject.id).personIds.map(id => ['person', id])];
+}
 /** What `preview` answers for a candidate, against the household as it is now. Null when the server would refuse it. */
 export function previewFixture(candidate) {
   const digest = `digest-${revision}-${JSON.stringify(candidate).length}`;
+  const next = groupsAfter(candidate);
+  if (next === null) return null;
+  if (next) return { digest: `${digest}-${candidate.kind}`, diff: groupDiff(candidate), changes: groupsBecome(next, aboutOf(candidate)) };
   if (candidate.kind === 'assign') {
     const { roleId, subject } = candidate.assignment;
     const person = byId(people, subject.id), role = byId(roles, roleId);
@@ -461,7 +542,12 @@ export function previewFixture(candidate) {
 export function publishFixture(candidate) {
   const preview = previewFixture(candidate);
   if (!preview) return null;
-  if (candidate.kind === 'assign') byId(people, candidate.assignment.subject.id).roles.push(candidate.assignment.roleId);
+  const about = groupsAfter(candidate) ? groupAbout(candidate) : null;
+  const next = groupsAfter(candidate);
+  // A restore goes back to the groups of the revision named, where it was published here.
+  if (next) snapshots.set(revision, copy(groups));
+  if (next) groups = copy(next);
+  else if (candidate.kind === 'assign') byId(people, candidate.assignment.subject.id).roles.push(candidate.assignment.roleId);
   else if (candidate.kind === 'revoke') {
     const [, personId, roleId] = candidate.assignmentId.match(/^assignment\.([^.]+)\.(.+)$/);
     const person = byId(people, personId);
@@ -479,8 +565,8 @@ export function publishFixture(candidate) {
     if (candidate.effect !== 'inherit') exceptions.push({ id: `personal-${candidate.personId}-${candidate.action}`, person: candidate.personId, permission: candidate.action, effect: candidate.effect });
   }
   history.push({ kind: 'published', receipt: `receipt-${revision + 1}`, at: Date.UTC(2031, 2, 12, 16, 45), oldRevision: revision, newRevision: revision + 1,
-    actions: [...new Set(preview.changes.map(row => row.action))], affectedCount: new Set(preview.changes.map(row => row.subject.id)).size,
-    ...(candidate.kind === 'restore' ? { sourceRevision: candidate.sourceRevision } : {}) });
+    actions: [...new Set(preview.changes.filter(moves).map(row => row.action))], affectedCount: new Set(preview.changes.filter(moves).map(row => row.subject.id)).size,
+    ...(about?.length ? { about } : {}), ...(candidate.kind === 'restore' ? { sourceRevision: candidate.sourceRevision } : {}) });
   revision += 1;
   return { revision };
 }
@@ -550,14 +636,15 @@ const CLASSES = ['identity_missing', 'wrong_declaration', 'real_refusal', 'noise
 export const classed = kind => { const classification = classOf(kind); return { ...kind, classification, nextStep: NEXT_STEP[classification] }; };
 /** Whether the invented server classes its warnings. Off, as the server was before it did, unless a spec turns it on. */
 export function setWarningClasses(on) { classing = Boolean(on); }
-const hasRole = (personId, roleId) => Boolean(byId(people, personId)?.roles.includes(roleId));
-export function refusalsFixture({ since = '24h', callerKind = null, callerId = null, operation = null, permission = null, role = null, limit = 100, kinds = REFUSAL_KINDS, notJudged = {}, classes = classing } = {}) {
+const hasRole = (personId, roleId) => Boolean(byId(people, personId) && rolesHeld(byId(people, personId)).includes(roleId));
+export function refusalsFixture({ since = '24h', callerKind = null, callerId = null, operation = null, permission = null, role = null, group: inGroup = null, limit = 100, kinds = REFUSAL_KINDS, notJudged = {}, classes = classing } = {}) {
   const length = PERIODS[since] ?? PERIODS['24h'];
   const from = REFUSALS_UNTIL - length;
   const listed = kinds.filter(kind => Date.parse(kind.lastSeen) >= from
     && (!callerKind || kind.callerKind === callerKind) && (!callerId || kind.callerId === callerId)
     // By role: the people the role's page lists as having it. Somebody the log does not name has no role to count.
     && (!role || (kind.callerKind === 'person' && hasRole(kind.callerId, role)))
+    && (!inGroup || (kind.callerKind === 'person' && byId(groups, inGroup)?.personIds.includes(kind.callerId)))
     && (!operation || kind.operationId === operation) && (!permission || kind.permission === permission)).sort((a, b) => b.count - a.count);
   const group = (key, start) => {
     const groups = new Map();
@@ -694,8 +781,8 @@ export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) 
   if (parts[0] === '') return found(policyNow());
   if (parts[0] === 'catalog') return found(fixtureCatalog());
   if (parts[0] === 'refusals') {
-    const ask = Object.fromEntries(['since', 'callerKind', 'callerId', 'operation', 'permission', 'role'].map(key => [key, url.searchParams.get(key) || undefined]));
-    if (ask.role && !byId(roles, ask.role)) return found(null);
+    const ask = Object.fromEntries(['since', 'callerKind', 'callerId', 'operation', 'permission', 'role', 'group'].map(key => [key, url.searchParams.get(key) || undefined]));
+    if ((ask.role && !byId(roles, ask.role)) || (ask.group && !byId(groups, ask.group))) return found(null);
     return found(refusalsFixture({ ...ask, limit: Number(url.searchParams.get('limit') ?? 100) }));
   }
   if (parts[0] === 'permission-tree') return found(permissionTreeFixture());
@@ -714,6 +801,8 @@ export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) 
     return found({ total: rows.length, items: rows.slice(offset, offset + limit) });
   }
   if (parts[0] === 'principals') return found(principal(parts[1], parts.slice(2).join('/'), { branches: url.searchParams.get('sources') === 'branch' }));
+  // A group that is not in the policy is not known, rather than unchanged.
+  if (parts[0] === 'history' && url.searchParams.get('kind') === 'group' && !byId(groups, url.searchParams.get('id'))) return found(null);
   if (parts[0] === 'history') return older ? { status: 404, body: { code: 'not_found' } } : found(historyFixture({ kind: url.searchParams.get('kind'), id: url.searchParams.get('id') }));
   if (parts[0] === 'system') return found(systemFixture());
   return found(entity(parts[0], parts.slice(1).join('/')));

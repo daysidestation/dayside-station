@@ -336,8 +336,6 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 
 .access-system__all { font-size: 0.875rem; > summary { cursor: pointer; color: var(--ds-accent); padding: 4px 0; } &[open] > summary { margin-bottom: 6px; } }
 
-// A button that is a link keeps the button's own label colour.
-.access .access-give a.mantine-Button-root { color: var(--mantine-color-white); }
 // Said only when no group listed any: the line is hidden as soon as one does.
 .access-selfcheck__none { color: var(--ds-text-low); }
 .access-selfcheck > li:not(.access-selfcheck__none) ~ .access-selfcheck__none { display: none; }
@@ -431,3 +429,24 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
     &.access-branch__table--whole tbody th[scope=row] { padding-left: calc(var(--depth, 0) * 16px); white-space: normal; overflow-wrap: anywhere; }
   }
 }
+
+// ---- Groups: a part of the page of people, and the choice of who is in one -------
+.access-groups__head { display: flex; align-items: baseline; gap: 20px; .access-list__new { font-size: 0.875rem; } }
+.access-groups__others { margin-top: 22px; h3 { font-size: 0.875rem; font-weight: 600; color: var(--ds-text-high); } }
+// Both tables of groups keep the same columns.
+@container (min-width: 561px) { .access-groups .access-index { th:first-child { width: 36%; } th:nth-child(2) { width: 32%; } } }
+@container (max-width: 560px) {
+  .access-groups .access-index.access-index--group {
+    table-layout: fixed;
+    tbody th { width: 37%; max-width: none; }
+    td:nth-child(3) { width: 24%; }
+    td.access-index__edit { width: 40px; }
+    tbody th, td:not(.access-index__edit) { white-space: normal; overflow-wrap: anywhere; }
+  }
+}
+.access-pane__more { margin-top: 22px; }
+.access-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 40px; padding-top: 12px; font-size: 0.875rem; }
+.access-people__choice { display: grid; gap: 10px; align-content: start; }
+.access-people__id { margin-left: 10px; color: var(--ds-text-low); }
+.access-people__note { margin-left: 10px; color: var(--ds-text-mid); }
+.access-people__cannot { h3 { margin-top: 0; font-size: 0.875rem; font-weight: 600; color: var(--ds-text-high); } li { padding: 3px 0; color: var(--ds-text-mid); } }

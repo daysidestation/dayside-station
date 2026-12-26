@@ -7,6 +7,7 @@ import { ACCESS_API, API_TYPES, LIST_PATH, NEW_ROLE_PATH, SYSTEM_PATH, linkTo } 
 import { AccessProblem, PAGE_SIZE, Pager } from './EntityPage.jsx';
 import { useAccessShell, useNameOf, useWide } from './accessShell.js';
 import { BranchPage, TreePane } from './TreePage.jsx';
+import { GroupsInPane, GroupsPart } from './GroupPage.jsx';
 import { reasonText, useAccessModel, useAccessRead } from './useAccessModel.js';
 import { COMMON, INDEX, LOG_NAME, capital, KIND, PART, PLACE, ROLE_EDIT, SYSTEM, VERB, areaLevel, counted, sinceWords, momentWords } from './words.js';
 import { AREAS } from '../Household/ScreensIndex.jsx';
@@ -269,7 +270,7 @@ function AreasOf({ rows }) {
  * each with its first fact, the open one marked. It is drawn only where there
  * is room for both; on a narrower screen the list is its own page.
  */
-export function IndexPane({ kind, current }) {
+export function IndexPane({ kind, current, group }) {
   const { model } = useAccessShell();
   const [text, setText] = useState('');
   const rows = useIndex(kind, model);
@@ -292,6 +293,7 @@ export function IndexPane({ kind, current }) {
           <span className={row.name ? 'access-pane__name' : 'access-pane__name access__id'}>{shownName(row)}</span>
           {column?.text(row.facts, now) && <span className={`access-pane__fact${needs(row) ? ' access-pane__fact--needs' : ''}`}>{column.text(row.facts, now)}</span>}
         </Link></li>)}</ul>}
+    {kind === 'person' && <GroupsInPane current={group} />}
   </nav>;
 }
 
@@ -315,7 +317,8 @@ export function IndexPage({ kind }) {
     {!error && Boolean(unknown) && <p className="access__none" role="status">{INDEX.cannotList(kind, reasonText(model.reasons?.[COUNT[kind]]))}</p>}
     {Boolean(model) && !error && !unknown && <div className="access-index__frame">
             <div className="access-index__table"><IndexRows kind={kind} rows={rows} words={wordsOf(filter.query)} />
-              {kind === 'screen' && <AreasOf rows={rows} />}</div>
+              {kind === 'screen' && <AreasOf rows={rows} />}
+              {kind === 'person' && <GroupsPart />}</div>
             {rows.length > 0 && <KindSummary kind={kind} rows={rows} />}
           </div>}
   </div>;
