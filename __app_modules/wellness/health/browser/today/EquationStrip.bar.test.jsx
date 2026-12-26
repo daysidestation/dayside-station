@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
+import { zoneFor } from '../../portable/contracts/health/budgetZone.mjs';
 import { EquationStrip } from "./EquationStrip.jsx";
 
 const base = { budget: 1600, range: { floor: 1200, top: 1600 }, maintenance: 2000,
@@ -11,6 +12,33 @@ const show = (budget, overrides = {}) => render(
 );
 
 describe('hybrid budget ruler', () => {
+  it('keeps both limits visible inside the range and during preview', () => {
+    const budget = { range: { floor: 1200, top: 1600 }, maintenance: 2000, exercise: 300,
+      food: 1450, zone: 'in-range', complete: true };
+    const view = food => (
+      <MantineProvider>
+        <EquationStrip budget={{ ...budget, food, ...zoneFor({ ...budget, food }) }} baseline={budget}
+          date="2026-12-26" today="2026-12-26" />
+      </MantineProvider>
+    );
+    const { rerender } = render(view(1450));
+    const pair = () => screen.getByRole('group', { name: 'Daily allowances' });
+    expect(pair()).toHaveTextContent(/450 kcal.*Left in goal.*850 kcal.*To estimated break-even/);
+    rerender(view(2050));
+    expect(pair()).toHaveTextContent(/150 kcal.*Over goal.*250 kcal/);
+    rerender(view(2300));
+    expect(pair()).toHaveTextContent(/At estimated break-even/);
+    rerender(view(2400));
+    expect(pair()).toHaveTextContent(/500 kcal.*Over goal.*100 kcal.*Estimated surplus/);
+  });
+
+  it('labels coincident capped limits at zero', () => {
+    const day = { ...base, maintenance: 1500, exercise: 300, food: 1800 };
+    show({ ...day, ...zoneFor(day) });
+    expect(screen.getByRole('group', { name: 'Daily allowances' }))
+      .toHaveTextContent(/0 kcal.*At goal limit.*0 kcal.*At estimated break-even/);
+  });
+
   it.each([
     [800, 'under', '400 kcal under goal range', '1,368 kcal estimated deficit'],
     [1200, 'in-range', 'Within goal range', '968 kcal estimated deficit'],
@@ -19,14 +47,14 @@ describe('hybrid budget ruler', () => {
     [2168, 'even', '400 kcal over goal range', 'At estimated break-even'],
     [2300, 'past-even', '532 kcal over goal range', '132 kcal estimated surplus'],
   ])('shows one endpoint-colored eaten fill and independent comparisons at %s kcal', (food, tone, position, balance) => {
-    show({ ...base, food, exercise: 168 });
+    const day = { ...base, food, exercise: 168 };
+    show({ ...day, ...zoneFor(day) });
     const bar = screen.getByTestId('budget-ruler');
     expect(bar.querySelectorAll('[data-budget-consumed]')).toHaveLength(1);
     expect(bar).toHaveAttribute('data-budget-tone', tone);
     expect(bar.querySelector('[data-budget-consumed]').style.left).toBe('0%');
     expect(bar.querySelectorAll('[data-budget-available], [data-budget-goal-band], [data-budget-bonus="available"]')).toHaveLength(0);
-    expect(screen.getByTestId('budget-headline')).toHaveTextContent(position);
-    expect(screen.getByTestId('budget-balance')).toHaveTextContent(balance);
+    expect(bar.getAttribute('aria-label')).toContain(`${position}; ${balance}`);
     expect(screen.getByTestId('budget-key')).toHaveTextContent('Goal start 1,200');
     expect(screen.getByTestId('budget-key')).toHaveTextContent('Goal end 1,768');
     expect(screen.getByTestId('budget-key')).toHaveTextContent('Break even 2,168');
@@ -56,7 +84,7 @@ describe('hybrid budget ruler', () => {
     expect(bar).toHaveAttribute('data-budget-tone', 'over');
     expect(bar.querySelector('[data-budget-consumed="surplus"]')).toBeNull();
     expect(bar.querySelector('[data-budget-available="workout"]')).toBeNull();
-    expect(screen.getByTestId('budget-headline')).toHaveTextContent('83 kcal over goal range');
+    expect(screen.getByRole('group', { name: 'Daily allowances' })).toHaveTextContent(/83 kcal.*Over goal/);
   });
 
   it('shows a baseline cursor only during a portion preview', () => {
@@ -82,7 +110,7 @@ describe('hybrid budget ruler', () => {
   });
 
   it('keeps the spent bar and removes available fills on a finished day', () => {
-    show(base, { date: '2026-10-02' });
+    show({ ...base, complete: true }, { date: '2026-10-02' });
     const bar = screen.getByTestId('budget-ruler');
     expect(bar.querySelectorAll('[data-budget-consumed]')).toHaveLength(1);
     expect(bar.querySelectorAll('[data-budget-available]')).toHaveLength(0);

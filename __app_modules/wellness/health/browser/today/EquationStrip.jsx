@@ -3,6 +3,7 @@ import { Button } from '@mantine/core';
 import { DateStepper } from '@/lib/ui';
 import { budgetGeometry } from "./budgetGeometry.js";
 import { budgetStory } from "./budgetStory.js";
+import { dailyBalance } from '../dailyBalance.js';
 import { budgetPresentation } from './budgetPresentation.js';
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 
@@ -17,6 +18,43 @@ const MACROS = [
   { key: 'carbs', goalKey: 'carbsG', label: 'Carbs' },
   { key: 'fat', goalKey: 'fatG', label: 'Fat' },
 ];
+
+function Allowance({ value, label }) {
+  return (
+    <div>
+      <span>{value == null ? '—' : <><strong>{n(Math.abs(value))}</strong> kcal</>}</span>
+      <span>{label}</span>
+    </div>
+  );
+}
+
+function DailyAllowances({ goalLeft, toEven }) {
+  const goal = goalLeft == null ? 'Goal unavailable' : goalLeft === 0 ? 'At goal limit'
+    : goalLeft < 0 ? 'Over goal' : 'Left in goal';
+  const even = toEven == null ? 'Estimated break-even unavailable' : toEven === 0 ? 'At estimated break-even'
+    : toEven < 0 ? 'Estimated surplus' : 'To estimated break-even';
+  return (
+    <div className="health-budget__allowances" role="group" aria-label="Daily allowances">
+      <Allowance value={goalLeft} label={goal} />
+      <Allowance value={toEven} label={even} />
+    </div>
+  );
+}
+
+function Accounting({ lines }) {
+  return (
+    <details className="health-budget__accounting">
+      <summary>Accounting</summary>
+      <div>
+        <span>Floor {n(lines.floor)} kcal</span>
+        <span>Adjusted ceiling {n(lines.ceiling)} kcal</span>
+        <span>Exercise {n(lines.exercise)} kcal</span>
+        <span>Intake {n(lines.food)} kcal</span>
+        <span>Estimated expenditure {lines.even == null ? 'unavailable' : `${n(lines.even)} kcal`}</span>
+      </div>
+    </details>
+  );
+}
 
 /**
  * A ranged budget shows goal position and estimated energy balance separately,
@@ -41,6 +79,7 @@ function BudgetBar({ budget, baseline = null, date = null, today = null, dayClos
   const over = budget.status === 'over';
   const story = budget.range && budget.zone ? budgetStory(budget, { date, today, baseline }) : null;
   const presentation = story ? budgetPresentation(budget, { finished: story.finished }) : null;
+  const day = story ? dailyBalance({ ...budget, date: date ?? budget.date }, today) : null;
   const job = story?.job ?? null;
   useEffect(() => {
     if (job) logger.debug('budget-card.job', { job, date, spend: story.ladder.spend, finished: story.finished });
@@ -48,6 +87,10 @@ function BudgetBar({ budget, baseline = null, date = null, today = null, dayClos
   }, [job, date]); // eslint-disable-line react-hooks/exhaustive-deps
   const headline = presentation?.position || { value: Math.abs(budget.remaining), text: over ? 'over goal' : 'left', sub: null };
   const spoken = headline.value == null ? headline.text : `${n(headline.value)} kcal ${headline.text}`;
+  const incomplete = story?.finished && !budget.complete;
+  const outcome = day?.signed == null ? 'Estimated balance unavailable'
+    : day.signed === 0 ? 'At estimated break-even'
+    : day.signed < 0 ? 'Estimated deficit' : 'Estimated surplus';
   const scale = Math.max(goal, breakEven, food) * HEADROOM;
   const band = (from, to) => ({ left: pct(from, scale), width: pct(Math.max(0, to - from), scale) });
   // A mark's label hangs off the side of its line with more room.
@@ -60,13 +103,20 @@ function BudgetBar({ budget, baseline = null, date = null, today = null, dayClos
     job && `health-budget__headline--job-${job}`].filter(Boolean).join(' ');
   return (
     <div className="health-budget">
+      {story && !story.finished ? <DailyAllowances goalLeft={day.goalLeft} toEven={day.toEven} /> : null}
       <div className="health-budget__head">
-        <span className="health-budget__lead">
+        {!story ? (
           <span className={headlineClass} data-testid="budget-headline">
-            {headline.value == null ? headline.text : <><strong>{n(headline.value)}</strong> kcal {headline.text}</>}
+            <strong>{n(headline.value)}</strong> kcal {headline.text}
           </span>
-          {presentation ? <span className="health-budget__sub" data-testid="budget-sub"><span data-testid="budget-balance">{presentation.balance}</span></span> : null}
-        </span>
+        ) : story.finished && !incomplete ? (
+          <span className="health-budget__lead">
+            <span className={headlineClass} data-testid="budget-headline">
+              {day.signed != null && <><strong>{n(Math.abs(day.signed))}</strong> kcal </>}{outcome}
+            </span>
+            <span className="health-budget__sub" data-testid="budget-sub">{spoken}</span>
+          </span>
+        ) : null}
         <span className="health-budget__terms" data-testid="budget-terms">
           <span>{n(food)} eaten</span>
           {exercise > 0 ? <><span className="health-budget__sep" aria-hidden="true">·</span>
@@ -80,7 +130,7 @@ function BudgetBar({ budget, baseline = null, date = null, today = null, dayClos
         </span>
         {dayClose}
       </div>
-      {story ? <RulerScale budget={budget} baseline={baseline} spoken={`${spoken}; ${presentation.balance}`} tone={presentation.tone} finished={story.finished} tentative={story.tentative} /> : (
+      {story ? <RulerScale budget={budget} baseline={baseline} spoken={incomplete ? spoken : `${spoken}; ${presentation.balance}`} tone={presentation.tone} finished={story.finished} tentative={story.tentative} /> : (
       <div className="health-budget__scale">
         <div className="health-budget__track" role="img"
           aria-label={`${netLabel} net kcal of ${n(goal)} goal${breakEven ? `, break even ${n(breakEven)}` : ''}, ${spoken}`}>
@@ -93,6 +143,7 @@ function BudgetBar({ budget, baseline = null, date = null, today = null, dayClos
         {breakEven > 0 && !sameMark ? mark(breakEven, 'even', 'Break even') : null}
       </div>
       )}
+      {story ? <Accounting lines={story.ladder.lines} /> : null}
     </div>
   );
 }
