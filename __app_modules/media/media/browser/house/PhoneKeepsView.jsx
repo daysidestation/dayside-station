@@ -6,17 +6,20 @@
 // authors as a group with their units under it and Remove all (§3.11); Remove per item; the
 // keeps still waiting for it (with the time asked and Cancel); its refusals. Earlier installs
 // follow: the ones that still hold something with what they hold, the ones gone for 30 days,
-// and the rest counted in one line. Reads through PhoneKeepsProvider, so it refreshes only
-// while shown.
-import React, { useEffect, useState } from 'react';
+// and the rest counted in one line. Beside it (under it on a phone): how keeping works in
+// three steps and the library's music and book areas, each opening in Browse; while there is
+// nothing to list (the first read, a phone never seen, nothing kept) the steps lead the page.
+// Reads through PhoneKeepsProvider, so it refreshes only while shown.
+import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { Button, Title } from '@mantine/core';
-import { IconArrowLeft, IconDeviceMobile, IconDownload, IconMusic } from '@tabler/icons-react';
+import { IconArrowLeft, IconBook, IconChevronRight, IconDeviceMobile, IconDownload, IconLayoutGrid, IconMusic } from '@tabler/icons-react';
 import { Callout } from '@/lib/ui/Callout.jsx';
-import Skeleton from '@/lib/ui/Skeleton.jsx';
-import { LoadingState, StateMessage } from '@/lib/ui/states.jsx';
+import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { usePhoneKeeps, useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
 import { phonePage, formatBytes, KEEP_PROBLEM_STATES } from "../cast/phoneKeeps.js";
 import { useNav } from "../shell/NavProvider.jsx";
+import { SearchLauncherContext } from "../shell/SearchLauncherContext.js";
+import { findAreas } from "../browse/findAreas.js";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { clockTime } from "./houseCopy.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -35,6 +38,71 @@ function Cover({ contentId }) {
   const src = coverSrc(contentId);
   if (!src || failed) return <span className="keeps-cover keeps-cover--none" aria-hidden><IconMusic size={20} /></span>;
   return <img className="keeps-cover" src={src} alt="" loading="lazy" onError={() => setFailed(true)} />;
+}
+
+const CONFIG_PATH = 'api/v1/media/config';
+// The areas a phone keeps from: music and books (the Find section's kinds).
+const AREA_ICONS = { music: IconMusic, book: IconBook, books: IconBook };
+
+/** How a keep gets onto the phone, in the order it happens. */
+function HowToKeep({ name }) {
+  const steps = [
+    ['Choose what to keep', `Open the menu of an album, a playlist or a book and choose Keep on ${name}.`],
+    [`${name} picks it up`, 'An open app takes it at once. A closed one checks in within 15 minutes.'],
+    ['It downloads to the phone', 'Its progress and size show on this page, with Remove beside it.'],
+  ];
+  return (
+    <section className="keeps-section keeps-how" aria-labelledby="phone-keeps-how-title" data-testid="phone-keeps-how">
+      <Title order={2} id="phone-keeps-how-title">Keeping something on {name}</Title>
+      <ol className="keeps-items">
+        {steps.map(([title, line], i) => (
+          <li key={title} className="keeps-step">
+            <span className="keeps-step-n" aria-hidden>{i + 1}</span>
+            <span className="keeps-item-text">
+              <span className="keeps-step-title">{title}</span>
+              <span className="keeps-item-line">{line}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** The library's music and book areas, each opening in Browse (or the search narrowed to it), then Browse itself. */
+function LibraryAreas() {
+  const { push, goToArea } = useNav();
+  const launcher = useContext(SearchLauncherContext);
+  const config = useApiResource(CONFIG_PATH, { label: 'Media search scopes' });
+  const areas = useMemo(() => findAreas(config.data?.searchScopes).filter((area) => AREA_ICONS[area.icon]), [config.data]);
+  const browse = () => (goToArea ? goToArea('browse') : push('browse', {}));
+  const open = (area) => {
+    if (area.action.kind === 'browse') push('browse', { path: area.action.path, label: area.action.label });
+    else if (launcher?.openSearchIn) launcher.openSearchIn(area.action.scopeKey);
+    else browse();
+  };
+  return (
+    <section className="keeps-section keeps-areas" aria-labelledby="phone-keeps-areas-title" data-testid="phone-keeps-areas">
+      <Title order={2} id="phone-keeps-areas-title">Music and books in the library</Title>
+      <ul className="keeps-items">
+        {areas.map((area) => {
+          const Icon = AREA_ICONS[area.icon];
+          return (
+            <li key={area.key}>
+              <PlainButton className="keeps-area" data-testid={`phone-keeps-area-${area.key}`} onClick={() => open(area)}>
+                <Icon size={18} stroke={1.6} aria-hidden /><span>{area.label}</span><IconChevronRight size={16} aria-hidden />
+              </PlainButton>
+            </li>
+          );
+        })}
+        <li>
+          <PlainButton className="keeps-area keeps-area--all" data-testid="phone-keeps-browse" onClick={browse}>
+            <IconLayoutGrid size={18} stroke={1.6} aria-hidden /><span>Browse the library</span><IconChevronRight size={16} aria-hidden />
+          </PlainButton>
+        </li>
+      </ul>
+    </section>
+  );
 }
 
 const dayOf = (iso) => (iso ? clockTime(iso).replace(/,? \d{1,2}:\d{2}.*$/, '') : null);
@@ -58,28 +126,34 @@ export function PhoneKeepsView({ deviceId }) {
       {status}
     </header>
   );
-  const frame = (children) => (
-    <section className="keeps-view" aria-label={`What is on ${page.name}`} data-testid="phone-keeps-view">{children}</section>
+  // Main column: what the phone holds. Side column: how to keep something and where to find it.
+  // With nothing to list the steps lead the main column, so the page is never a line on an empty sheet.
+  const frame = (status, main, { sparse = false, notice = null } = {}) => (
+    <section className="keeps-view" aria-label={`What is on ${page.name}`} data-testid="phone-keeps-view">
+      {head(status)}
+      {notice}
+      <div className="keeps-cols">
+        <div className="keeps-col keeps-main" data-sparse={sparse || undefined}>
+          {main}
+          {sparse && <HowToKeep name={page.name} />}
+        </div>
+        <div className="keeps-col keeps-side">
+          {!sparse && <HowToKeep name={page.name} />}
+          <LibraryAreas />
+        </div>
+      </div>
+    </section>
   );
 
   if (!view) {
     return frame(
-      <>
-        {head(
-          <p className="keeps-status">
-            <span data-testid="phone-keeps-loading">Asking home what {page.name} keeps…</span>
-            <Button variant="subtle" size="compact-sm" className="house-action" onClick={() => refresh()}>Retry</Button>
-          </p>,
-        )}
-        <LoadingState label={`what ${page.name} keeps`} className="keeps-loading">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="keeps-item keeps-item--loading">
-              <Skeleton height={56} width={56} radius="sm" />
-              <div className="keeps-item-text"><Skeleton height={16} width={`${62 - i * 12}%`} /><Skeleton height={12} width="30%" /></div>
-            </div>
-          ))}
-        </LoadingState>
-      </>,
+      <p className="keeps-status">
+        <span className="keeps-dot" aria-hidden />
+        <span className="keeps-status-state" data-testid="phone-keeps-loading">Asking home what {page.name} keeps…</span>
+        <PlainButton className="keeps-link" onClick={() => refresh()}>Retry</PlainButton>
+      </p>,
+      null,
+      { sparse: true },
     );
   }
 
@@ -125,103 +199,100 @@ export function PhoneKeepsView({ deviceId }) {
     </p>
   );
 
-  return frame(
+  const listed = page.waiting.length > 0 || page.refused.length > 0 || page.installs.some((i) => i.items.length > 0);
+  return frame(status, (
     <>
-      {head(status)}
-      {page.storeUnavailable && (
-        <Callout tone="danger" data-testid="phone-keeps-store">Home cannot save keep requests right now; new ones will fail until it can.</Callout>
-      )}
       {page.installs.length === 0 && (
-        <StateMessage state="empty" className="keeps-none" data-testid="phone-keeps-none" icon={<IconDeviceMobile size={28} aria-hidden />}
-          title={`${page.name} has not been seen yet.`} detail="Open the app on the phone. What it keeps shows here once it checks in.">
-          <Button variant="default" size="compact-sm" className="house-action" onClick={() => refresh()}>Check again</Button>
-        </StateMessage>
+        <div className="keeps-empty" data-testid="phone-keeps-none">
+          <span className="keeps-empty-icon" aria-hidden><IconDeviceMobile size={20} /></span>
+          <div className="keeps-item-text">
+            <span className="keeps-item-title">{page.name} has not been seen yet.</span>
+            <span className="keeps-item-line">Open the app on the phone. What it keeps shows here once it checks in.</span>
+            <PlainButton className="keeps-link" onClick={() => refresh()}>Check again</PlainButton>
+          </div>
+        </div>
       )}
-      <div className="keeps-cols">
-        {(now.length > 0 || page.waiting.length > 0 || page.refused.length > 0) && (
-          <div className="keeps-col">
-            {page.waiting.length > 0 && (
-              <section className="keeps-section" data-testid="phone-keeps-waiting">
-                <Title order={2}>Waiting for {page.name}</Title>
-                <ul className="keeps-items">
-                  {page.waiting.map((w) => (
-                    <li key={w.commandId} className="keeps-item" data-testid="phone-keeps-waiting-row">
-                      <Cover contentId={w.contentId} />
-                      <span className="keeps-item-text">
-                        <span className="keeps-item-title">{w.command === 'unkeep' ? 'Remove' : 'Keep'} {w.title ?? w.contentId}{w.asked ? ` · asked ${w.asked}` : ''}{w.handedOver ? ' · sent' : ''}</span>
-                      </span>
-                      {!w.handedOver && (
-                        <Button size="compact-sm" variant="subtle" className="house-action" data-testid="phone-keeps-cancel"
-                          onClick={() => run(`cancelKeepOn:${deviceId}#${w.commandId}`, { id: w.contentId, title: w.title })}>Cancel</Button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {page.refused.length > 0 && (
-              <section className="keeps-section" data-testid="phone-keeps-refused">
-                <Title order={2}>Refused</Title>
-                <ul className="keeps-items">
-                  {page.refused.map((r) => (
-                    <li key={`${r.contentId}@${r.installId ?? ''}`} className="keeps-refusal">{page.name} refused {r.contentId}: {r.reason}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {now.map((install) => (
-              <section key={install.installId} className="keeps-section" data-testid="phone-keeps-install">
-                <div className="keeps-section-head">
-                  <Title order={2}>Kept on it now</Title>
-                  {install.items.length > 0 && <span className="keeps-space" data-testid="phone-keeps-space">{install.space}</span>}
-                </div>
-                {install.items.length > 0 ? items(install) : (
-                  <div className="keeps-empty">
-                    <span className="keeps-empty-icon" aria-hidden><IconDownload size={20} /></span>
-                    <div className="keeps-item-text">
-                      <span className="keeps-item-title">Nothing kept.</span>
-                      <span className="keeps-item-line" data-testid="phone-keeps-space">
-                        {install.freeBytes || install.limitBytes ? `${install.space}. ` : ''}To keep an album, a playlist or a book, open its menu and choose Keep on {page.name}.
-                      </span>
-                      <PlainButton className="keeps-link" onClick={() => push('browse', {})}>Browse the library</PlainButton>
-                    </div>
-                  </div>
+      {page.waiting.length > 0 && (
+        <section className="keeps-section" data-testid="phone-keeps-waiting">
+          <Title order={2}>Waiting for {page.name}</Title>
+          <ul className="keeps-items">
+            {page.waiting.map((w) => (
+              <li key={w.commandId} className="keeps-item" data-testid="phone-keeps-waiting-row">
+                <Cover contentId={w.contentId} />
+                <span className="keeps-item-text">
+                  <span className="keeps-item-title">{w.command === 'unkeep' ? 'Remove' : 'Keep'} {w.title ?? w.contentId}{w.asked ? ` · asked ${w.asked}` : ''}{w.handedOver ? ' · sent' : ''}</span>
+                </span>
+                {!w.handedOver && (
+                  <Button size="compact-sm" variant="subtle" className="house-action" data-testid="phone-keeps-cancel"
+                    onClick={() => run(`cancelKeepOn:${deviceId}#${w.commandId}`, { id: w.contentId, title: w.title })}>Cancel</Button>
                 )}
-              </section>
+              </li>
             ))}
+          </ul>
+        </section>
+      )}
+      {page.refused.length > 0 && (
+        <section className="keeps-section" data-testid="phone-keeps-refused">
+          <Title order={2}>Refused</Title>
+          <ul className="keeps-items">
+            {page.refused.map((r) => (
+              <li key={`${r.contentId}@${r.installId ?? ''}`} className="keeps-refusal">{page.name} refused {r.contentId}: {r.reason}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {now.map((install) => (
+        <section key={install.installId} className="keeps-section" data-testid="phone-keeps-install">
+          <div className="keeps-section-head">
+            <Title order={2}>Kept on it now</Title>
+            {install.items.length > 0 && <span className="keeps-space" data-testid="phone-keeps-space">{install.space}</span>}
           </div>
-        )}
-        {earlier.length > 0 && (
-          <div className="keeps-col">
-            <section className="keeps-section">
-              <Title order={2}>{holding.length ? 'Left by earlier installs' : 'Earlier installs'}</Title>
-              {holding.map((install) => (
-                <div key={install.installId} className="keeps-install" data-testid="phone-keeps-install">
-                  <p className="keeps-install-line">
-                    {[install.model || 'This phone', install.live ? 'connected' : null,
-                      install.lastPollAt ? `last seen ${dayOf(install.lastPollAt)}` : null].filter(Boolean).join(', ')}
-                    <span className="keeps-space" data-testid="phone-keeps-space">{install.space}</span>
-                  </p>
-                  {items(install)}
-                </div>
-              ))}
-              {gone.map((install) => (
-                <p key={install.installId} className="keeps-install-line" data-testid="phone-keeps-install" data-gone>
-                  <span className="keeps-gone" data-testid="phone-keeps-gone">{install.model || 'This phone'}, gone</span>
-                  {' '}Not seen for 30 days (last {install.lastPollAt ? new Date(install.lastPollAt).toLocaleDateString() : 'unknown'}). A new install takes over what waited for it.
-                </p>
-              ))}
-              {idle.length > 0 && (
-                <p className="keeps-install-line" data-testid="phone-keeps-idle">
-                  {idle.length} {holding.length || gone.length ? 'more ' : ''}{idle.length === 1 ? 'install' : 'installs'}{idleLast ? `, last seen ${dayOf(idleLast)}` : ''}, kept nothing.
-                </p>
-              )}
-            </section>
-          </div>
-        )}
-      </div>
-    </>,
-  );
+          {install.items.length > 0 ? items(install) : (
+            <div className="keeps-empty">
+              <span className="keeps-empty-icon" aria-hidden><IconDownload size={20} /></span>
+              <div className="keeps-item-text">
+                <span className="keeps-item-title">Nothing kept.</span>
+                {(install.freeBytes || install.limitBytes) && (
+                  <span className="keeps-item-line" data-testid="phone-keeps-space">{install.space}</span>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+      ))}
+      {earlier.length > 0 && (
+        <section className="keeps-section">
+          <Title order={2}>{holding.length ? 'Left by earlier installs' : 'Earlier installs'}</Title>
+          {holding.map((install) => (
+            <div key={install.installId} className="keeps-install" data-testid="phone-keeps-install">
+              <p className="keeps-install-line">
+                {[install.model || 'This phone', install.live ? 'connected' : null,
+                  install.lastPollAt ? `last seen ${dayOf(install.lastPollAt)}` : null].filter(Boolean).join(', ')}
+                <span className="keeps-space" data-testid="phone-keeps-space">{install.space}</span>
+              </p>
+              {items(install)}
+            </div>
+          ))}
+          {gone.map((install) => (
+            <p key={install.installId} className="keeps-install-line" data-testid="phone-keeps-install" data-gone>
+              <span className="keeps-gone" data-testid="phone-keeps-gone">{install.model || 'This phone'}, gone</span>
+              {' '}Not seen for 30 days (last {install.lastPollAt ? new Date(install.lastPollAt).toLocaleDateString() : 'unknown'}). A new install takes over what waited for it.
+            </p>
+          ))}
+          {idle.length > 0 && (
+            <p className="keeps-install-line" data-testid="phone-keeps-idle">
+              {idle.length} {holding.length || gone.length ? 'more ' : ''}{idle.length === 1 ? 'install' : 'installs'}{idleLast ? `, last seen ${dayOf(idleLast)}` : ''}, kept nothing.
+            </p>
+          )}
+        </section>
+      )}
+    </>
+  ), {
+    sparse: !listed,
+    notice: page.storeUnavailable && (
+      <Callout tone="danger" data-testid="phone-keeps-store">Home cannot save keep requests right now; new ones will fail until it can.</Callout>
+    ),
+  });
 }
 
 /** One kept item (a unit of a group, or one on its own) with its picture, state and Remove. */

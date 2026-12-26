@@ -29,7 +29,7 @@ const KIND_ORDER = ['screen', 'added', 'browser', 'other'];
 const KIND_GROUP = {
   screen: 'Set up in the house config', added: 'Added here', browser: 'Browsers using the app', other: 'Other screens',
 };
-const FOLD_ROWS_SHOWN = 20;
+const FOLD_ROWS_SHOWN = 10;
 
 function seenLine(screen) {
   if (screen.online === true) return 'Online now';
@@ -37,13 +37,29 @@ function seenLine(screen) {
   return 'Not seen yet';
 }
 
+/** A folded row's day ("Nov 21", with the year when it is not this one) and its time on that day. */
+function seenDay(iso, now = Date.now()) {
+  const t = Date.parse(iso ?? '');
+  if (!Number.isFinite(t)) return '';
+  const date = new Date(t);
+  return date.toLocaleDateString([], { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) });
+}
+function seenTime(screen) {
+  if (screen.online === true) return 'Online now';
+  const t = Date.parse(screen.lastSeen ?? '');
+  return Number.isFinite(t) ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'Not seen yet';
+}
+const retiredAtOf = (row) => row.retiredAt;
+
 const time = (iso) => { const t = Date.parse(iso ?? ''); return Number.isFinite(t) ? t : 0; };
 /** Online first (by name: they all report every few seconds), then the most recently seen. */
 const byPresence = (a, b) => (Number(b.online === true) - Number(a.online === true))
   || (a.online === true ? 0 : time(b.lastSeen) - time(a.lastSeen)) || String(a.name).localeCompare(String(b.name));
 const isNameless = (screen) => screen.kind === 'browser' && isPlaceholderName(screen.name);
 
-function ScreenItem({ screen, admin, others, aliasNames, open, onToggle, onRename, onMerge, onRetire }) {
+function ScreenItem({ screen, admin, others, aliasNames, open, onToggle, onRename, onMerge, onRetire, day }) {
+  // In a fold (day given) a row is one line: its day (said once per day), the name, the time.
+  const folded = day !== undefined;
   const names = { ...aliasNames, ...(screen.aliasNames || {}) };
   const [error, setError] = useState(null);
   const { pending: unmerging, run: submitUnmerge } = useKeyedSubmission();
@@ -59,7 +75,9 @@ function ScreenItem({ screen, admin, others, aliasNames, open, onToggle, onRenam
     <li className="house-item screens-row" data-testid={`screen-admin-item-${screen.id}`} data-online={online || undefined} data-open={open || undefined}>
       <PlainButton className="screens-row-toggle" aria-expanded={open} data-testid={`screen-admin-open-${screen.id}`}
         onClick={() => onToggle(screen.id)}>
-        <span className="screens-kind">{screen.type === 'phone' ? <IconDeviceMobile size={18} aria-hidden /> : <DeviceIcon device={screen} size={18} />}</span>
+        {folded
+          ? <span className="screens-day">{day}</span>
+          : <span className="screens-kind">{screen.type === 'phone' ? <IconDeviceMobile size={18} aria-hidden /> : <DeviceIcon device={screen} size={18} />}</span>}
         <span className="house-item-head">
           <span className="screens-name">{screen.name}</span>
           {was && <span className="house-was-name">{was}</span>}
@@ -68,7 +86,7 @@ function ScreenItem({ screen, admin, others, aliasNames, open, onToggle, onRenam
           )}
         </span>
         <span className="screens-room">{screen.room || ''}</span>
-        <span className="screens-seen">{seenLine(screen)}</span>
+        <span className="screens-seen">{folded ? seenTime(screen) : seenLine(screen)}</span>
         <IconChevronDown className="screens-chevron" size={16} aria-hidden />
       </PlainButton>
       {open && (
@@ -88,7 +106,7 @@ function ScreenItem({ screen, admin, others, aliasNames, open, onToggle, onRenam
           )}
           {error && <Text size="sm" className="house-tone--failed" role="alert">{error}</Text>}
           <div className="house-item-actions">
-            <Button size="compact-sm" variant="default" className="house-action" leftSection={<IconEdit size={14} aria-hidden />}
+            <Button size="compact-sm" variant="subtle" color="gray" className="house-action" leftSection={<IconEdit size={14} aria-hidden />}
               data-testid={`screen-admin-rename-${screen.id}`} onClick={() => onRename(screen)}>
               Name and room
             </Button>
@@ -155,9 +173,37 @@ function AddScreenForm({ admin }) {
   );
 }
 
-/** A folded group: closed until asked for, the newest twenty first, the rest under More. */
-function Fold({ testid, label, hint, rows, renderRow }) {
+/**
+ * A folded group: closed until asked for, newest first, the first ten lines and the rest under More.
+ * A day is said once, at the start of its first line. Browsers nobody named that were last seen on one day
+ * share a line ("11 unnamed browsers") that opens to show them; a named screen, or a lone browser, has its own.
+ */
+function foldLines(rows, whenOf) {
+  const lines = [];
+  let day = null;
+  let group = null;
+  for (const row of rows) {
+    const rowDay = seenDay(whenOf(row));
+    const first = rowDay !== day;
+    if (first) { day = rowDay; group = null; }
+    const heading = first ? rowDay : '';
+    if (!isNameless(row)) { lines.push({ id: row.id, day: heading, row }); continue; }
+    if (group) { group.rows.push(row); continue; }
+    group = { id: `unnamed:${row.id}`, day: heading, rows: [row] };
+    lines.push(group);
+  }
+  return lines.map((line) => (line.rows?.length === 1 ? { id: line.rows[0].id, day: line.day, row: line.rows[0] } : line));
+}
+
+const lastSeenOf = (row) => row.lastSeen;
+const timeOfDay = (iso) => {
+  const t = Date.parse(iso ?? '');
+  return Number.isFinite(t) ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+};
+
+function Fold({ testid, label, hint, rows, renderRow, whenOf = lastSeenOf }) {
   if (!rows.length) return null;
+  const lines = foldLines(rows, whenOf);
   return (
     <details className="screens-fold" data-testid={testid}>
       <summary>
@@ -166,8 +212,20 @@ function Fold({ testid, label, hint, rows, renderRow }) {
         <IconChevronDown className="screens-chevron" size={16} aria-hidden />
       </summary>
       <ul className="house-list">
-        <TopMoreList items={rows} n={FOLD_ROWS_SHOWN} getId={(row) => row.id} moreAs="li" testId={testid}
-          onExpand={(counts) => mediaLog.listMoreExpanded({ surface: testid, ...counts })} renderItem={renderRow} />
+        <TopMoreList items={lines} n={FOLD_ROWS_SHOWN} getId={(line) => line.id} moreAs="li" testId={testid}
+          onExpand={(counts) => mediaLog.listMoreExpanded({ surface: testid, ...counts })}
+          renderItem={(line) => (line.row ? renderRow(line.row, line.day) : (
+            <li key={line.id} className="house-item screens-row screens-row--days">
+              <details className="screens-daygroup">
+                <summary>
+                  <span className="screens-day">{line.day}</span>
+                  <span>{line.rows.length} unnamed browsers</span>
+                  <IconChevronDown className="screens-chevron" size={16} aria-hidden />
+                </summary>
+                <ul className="house-list">{line.rows.map((row) => renderRow(row, ''))}</ul>
+              </details>
+            </li>
+          ))} />
       </ul>
     </details>
   );
@@ -279,8 +337,8 @@ export function ScreenAdminView() {
     );
   }
 
-  const item = (screen) => (
-    <ScreenItem key={screen.id} screen={screen} admin={admin} aliasNames={aliasNames}
+  const item = (screen, day) => (
+    <ScreenItem key={screen.id} screen={screen} admin={admin} aliasNames={aliasNames} day={day}
       others={live.filter((s) => s.id !== screen.id)} open={openId === screen.id} onToggle={toggle}
       onRename={setRenaming} onMerge={openMerge} onRetire={openRetire} />
   );
@@ -305,7 +363,7 @@ export function ScreenAdminView() {
           <Title order={1}>Screens</Title>
           {registry?.loaded && (
             <p className="screens-count" data-testid="screen-admin-count">
-              {named.length} {named.length === 1 ? 'screen' : 'screens'}, {online} online now. Pick one to rename, merge or retire it.
+              {named.length} {named.length === 1 ? 'screen' : 'screens'}, {online} online now.<span className="screens-count-hint"> Pick one to rename, merge or retire it.</span>
             </p>
           )}
         </div>
@@ -324,7 +382,7 @@ export function ScreenAdminView() {
                 <span className="screens-col-label">Room</span>
                 <span className="screens-col-label">Last seen</span>
               </div>
-              <ul className="house-list">{rows.map(item)}</ul>
+              <ul className="house-list">{rows.map((screen) => item(screen))}</ul>
             </section>
           ))}
         </div>
@@ -335,11 +393,12 @@ export function ScreenAdminView() {
           <div className="screens-folds">
             <Fold testid="screen-admin-unnamed" label="Unnamed browsers" hint="never given a name" rows={nameless} renderRow={item} />
             <Fold testid="screen-admin-not-seen" label="Not seen lately" hint="silent for more than 30 days" rows={silent} renderRow={item} />
-            <Fold testid="screen-admin-retired" label="Retired" rows={gone} renderRow={(screen) => (
+            <Fold testid="screen-admin-retired" label="Retired" rows={gone} whenOf={retiredAtOf} renderRow={(screen, day) => (
               <li key={screen.id} className="house-item screens-row screens-row--retired" data-testid={`screen-admin-retired-${screen.id}`}>
                 <div className="screens-retired-line">
+                  <span className="screens-day">{day}</span>
                   <span className="screens-name">{screen.name}</span>
-                  {screen.retiredAt && <span className="screens-seen">Retired {clockTime(screen.retiredAt)}</span>}
+                  {screen.retiredAt && <span className="screens-seen">Retired {timeOfDay(screen.retiredAt)}</span>}
                   <Button size="compact-sm" variant="subtle" color="gray" className="house-action" data-testid={`screen-admin-restore-${screen.id}`}
                     disabled={restoring.has(screen.id)} onClick={() => restoreScreen(screen)}>
                     Restore

@@ -188,6 +188,25 @@ describe('ScreenAdminView', () => {
     expect(screen.getByTestId('screen-admin-list')).not.toHaveTextContent('ghost123');
   });
 
+  it('says a day once in a fold and gathers the unnamed browsers of one day into a line that opens', () => {
+    ctx.registry.notSeenLately = [
+      { id: 'browser:a1', kind: 'browser', name: 'Browser a1a1a1a1', lastSeen: '2026-08-03T10:00:00.000Z', aliases: [] },
+      { id: 'browser:a2', kind: 'browser', name: 'Browser a2a2a2a2', lastSeen: '2026-08-03T09:00:00.000Z', aliases: [] },
+      { id: 'browser:named', kind: 'browser', name: 'Old phone', lastSeen: '2026-08-03T08:00:00.000Z', aliases: [] },
+      { id: 'browser:b1', kind: 'browser', name: 'Browser b1b1b1b1', lastSeen: '2026-08-01T08:00:00.000Z', aliases: [] },
+    ];
+    wrap();
+    const fold = screen.getByTestId('screen-admin-not-seen');
+    expect(fold).toHaveTextContent('Not seen lately (4)');
+    expect(fold).toHaveTextContent('2 unnamed browsers');
+    // The two share a line; the named screen and the lone browser keep their own, each still openable.
+    expect(within(fold).getAllByText('Aug 3')).toHaveLength(1);
+    expect(within(fold).getByTestId('screen-admin-item-browser:named')).toHaveTextContent('Old phone');
+    expect(within(fold).getByTestId('screen-admin-item-browser:b1')).toHaveTextContent('Aug 1Browser b1b1b1b1');
+    fireEvent.click(within(fold).getByTestId('screen-admin-open-browser:a2'));
+    expect(within(fold).getByTestId('screen-admin-retire-browser:a2')).toBeInTheDocument();
+  });
+
   it('admits one Unmerge request per alias and allows an explicit retry after refusal', async () => {
     const firstRequest = Promise.withResolvers();
     ctx.registry.screens[1] = {
