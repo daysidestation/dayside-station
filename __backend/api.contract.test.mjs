@@ -670,7 +670,7 @@ it('retains live device and admin dispatch for the mounted command, inbox, stora
     }));
     app.use(errorHandlerMiddleware());
   } });
-  expect(f.rows).toHaveLength(45);
+  expect(f.rows).toHaveLength(46);
   const base = '/api/v1/device';
   const target = base + '/screen-a';
   const template = base + '/:deviceId';
@@ -692,6 +692,7 @@ it('retains live device and admin dispatch for the mounted command, inbox, stora
   const nullQuality = { quality: null, maxResolution: null, maxVideoResolution: null, maxVideoBitrate: null, transcode: null, adaptive: null };
   const commands = [
     ['POST', '/session/transport', { action: 'pause' }], ['POST', '/input', { action: 'navigate', direction: 'up' }],
+    ['POST', '/reading', { action: 'turn', to: 'next' }], ['POST', '/reading', { action: 'goTo', page: 12 }],
     ['POST', '/session/queue/add', { contentId: 'plex:1' }, '/session/queue/:op'],
     ['POST', '/session/queue/add', { contentId: 'plex:1', ...nullQuality }, '/session/queue/:op'],
     ['POST', '/session/sleep-timer', { minutes: 15 }], ['POST', '/session/sleep-timer/cancel', {}],
@@ -814,6 +815,7 @@ it('retains live device and admin dispatch for the mounted command, inbox, stora
   await f.send('PUT', target + '/session/volume', invalid).expect(400);
   for (const [method, suffix, body] of [
     ['POST', '/session/sleep-timer', { commandId: 'bad', minutes: 15, atEnd: 'item' }],
+    ['POST', '/reading', { commandId: 'bad', action: 'turn', to: 'in' }], ['POST', '/reading', { commandId: 'bad', action: 'goTo', page: 0 }],
     ['POST', '/session/quality', { commandId: 'bad', contentId: 'plex:1', quality: '720' }],
     ['PUT', '/session/mix', { commandId: 'bad', channel: 'master', level: 10, step: 1 }],
   ]) {

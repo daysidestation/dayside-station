@@ -5,6 +5,7 @@ import { DEFAULT_TIMEZONE } from "#domains/core/utils/timezone.mjs";
 import { registerPianoAudioHarvesters } from "../../../__app_modules/learning/piano/server/composition/audio-harvesters.mjs";
 import { createHarvestedLifelogAggregator } from '../../../__capabilities/lifelog/server/composition.mjs';
 import {contentRequiresCamera} from './policies/contentRequiresCamera.mjs';
+import { createPagedDocumentPolicy } from './policies/pagedDocument.mjs';
 import { createLifelogServices as owned_createLifelogServices } from "../../../__capabilities/lifelog/server/composition.mjs";
 import { createHomeAutomationAdapters as owned_createHomeAutomationAdapters } from "../../../__capabilities/home-control/server/composition.mjs";
 import { createCameraServices as owned_createCameraServices } from "../../../__app_modules/household/camera/server/composition.mjs";
@@ -1103,6 +1104,7 @@ export async function createDeviceServices(config) {
  * @param {Object} [config.devicesConfig] - Raw devices config (keyed by deviceId)
  * @param {Function} [config.broadcast] - WebSocket broadcast function
  * @param {Object} [config.sendHubCommand] - Playback hub SendHubCommand; loads for `speaker-*` devices go through it
+ * @param {Object} [config.contentCatalog] - Content catalog: which sources hold paged documents
  * @param {Object} [config.playLedger] - Media play ledger (nowPlaying), a second source of truth before a playback timeout
  * @param {Object} [config.logger] - Logger instance
  * @returns {{ wakeAndLoadService: WakeAndLoadService, hubSpeakerLoad: HubSpeakerLoad }}
@@ -1113,6 +1115,7 @@ export function createWakeAndLoadService(config) {
     prewarmService, sessionControlService, commandHandlerLivenessService, deviceLivenessService,
     sendHubCommand = null,
     playLedger = null,
+    contentCatalog = null,
     logger = console,
   } = config;
 
@@ -1145,6 +1148,7 @@ export function createWakeAndLoadService(config) {
   const hubSpeakerLoad = new HubSpeakerLoad({ sendHubCommand, clock: { now: () => Date.now() }, logger });
   // Application service
   const wakeAndLoadService = new WakeAndLoadService({ contentRequiresCamera,
+    isPagedDocument: createPagedDocumentPolicy(contentCatalog),
     deviceService,
     readinessPolicy,
     // Screen commands, acks, progress and device-state observation over the bus.

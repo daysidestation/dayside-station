@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { displayParams, isCommandKind } from './commands.mjs';
+import { displayParams, formatDisplayRange, isCommandKind, parseDisplayRange } from './commands.mjs';
 import { buildCommandEnvelope, validateCommandEnvelope } from './envelopes.mjs';
 
 describe('display command kind', () => {
@@ -34,6 +34,14 @@ describe('a display command for a document opened at a place', () => {
     expect(displayParams('art:x', { stay: 'under', silent: true })).toEqual({ contentId: 'art:x', stay: 'under', silent: true });
     expect(displayParams('art:x')).toEqual({ contentId: 'art:x' });
     expect(displayParams('komga:b', { page: 0, range: [9, 3] })).toEqual({ contentId: 'komga:b' });
+  });
+
+  it('reads and writes a range the way a load address spells it', () => {
+    expect(parseDisplayRange('125-128')).toEqual([125, 128]);
+    expect(formatDisplayRange([125, 128])).toBe('125-128');
+    for (const bad of ['', '5', '9-3', '0-4', 'a-b', '1-2-3', '1.5-3', ' 1-2', '1-99999999999999999999', [1, 2], undefined]) {
+      expect(parseDisplayRange(bad)).toBeNull();
+    }
   });
 
   it('accepts a page, a range, and both', () => {

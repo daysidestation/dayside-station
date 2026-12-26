@@ -18,7 +18,7 @@ import { verifyStationContentTrim } from '#api/middleware/screenIdentityResolver
 const controls = /^\/api\/v1\/device\/:deviceId\/(?:on|off|toggle|screen\/(?:toggle|override|:state|suppress-wake)|volume(?:\/(?:boost|:level))?|mix(?:\/(?:surface|import))?)$/;
 
 const fleet = new Set([
-  '', 'activities', 'presence', 'excursion', 'friction-ping', 'start-status', 'input', 'session',
+  '', 'activities', 'presence', 'excursion', 'friction-ping', 'start-status', 'input', 'reading', 'session',
   ...['transport', 'item-action/:operationId/:action', 'shuffle', 'repeat', 'shader', 'add-only',
     'end-of-queue', 'stop-after-current', 'sleep-timer', 'sleep-timer/cancel', 'sleep-timer/resume',
     'put-back', 'countdown/cancel', 'countdown/start-now', 'tracks', 'brief/close', 'quality',

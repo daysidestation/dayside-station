@@ -10,13 +10,21 @@ import { buildErrorBody, ERROR_CODES } from '#shared-contracts/media/errors.mjs'
 import { validateHandoffCommandAck, validateHandoffParams } from '#shared-contracts/media/handoff.mjs';
 import { validateSessionSnapshot } from '#shared-contracts/media/shapes.mjs';
 import { buildCommandEnvelope, validateCommandEnvelope } from '#shared-contracts/media/envelopes.mjs';
-import { TRANSPORT_ACTIONS, QUEUE_OPS, REPEAT_MODES, INPUT_ACTIONS, INPUT_DIRECTIONS, isTransportAction, isPlaybackRate, isKeepMusicParam, isQueueOp, isRepeatMode, isInputAction, isInputDirection, FIT_MODES, isFitMode, TRANSPORT_OVERRIDES } from '#shared-contracts/media/commands.mjs';
+import { TRANSPORT_ACTIONS, QUEUE_OPS, REPEAT_MODES, INPUT_ACTIONS, INPUT_DIRECTIONS, isTransportAction, isPlaybackRate, isKeepMusicParam, isQueueOp, isRepeatMode, isInputAction, isInputDirection, FIT_MODES, isFitMode, TRANSPORT_OVERRIDES, isDisplayPage, parseDisplayRange } from '#shared-contracts/media/commands.mjs';
 import { END_OF_QUEUE_MODES, isEndOfQueueMode, validateSessionActionParams } from '#shared-contracts/media/sessionControls.mjs';
 import { normalizePlaybackQuality, normalizePlaybackQualityChange } from '#shared-contracts/media/playbackQuality.mjs';
 import { pickMoveParams } from '#shared-contracts/media/move.mjs';
+import { READING_CHOICES, validateReadingParams } from '#shared-contracts/media/reading.mjs';
 import { validateMixValue, pickMixValue, MIX_REFUSAL_HTTP_STATUS } from '#shared-contracts/audio-mix/mixCommand.mjs';
 
 const nonEmpty = value => typeof value === 'string' && value.length > 0;
+// The fields of a checked reading command, and nothing else the body carried.
+const readingParams = ({ action, to, page, direction }) => ({
+  action,
+  ...(READING_CHOICES[action] ? { to } : {}),
+  ...(action === 'goTo' ? { page } : {}),
+  ...(action === 'pan' ? { direction } : {}),
+});
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 // A remote needs queue identities and display fields. Repeating the renderer’s
 // surround configuration per track can exceed the Android HTTP reader's 4 MiB cap.
@@ -61,6 +69,23 @@ const parseLoadQuery = (rawQuery = {}) => {
   // by pre-warming.
   if (content.shuffle !== undefined) content.prewarmShuffle = content.shuffle === '1' || content.shuffle === 'true';
   return content;
+};
+// Where a document opens (`page=125`) and the article within it (`range=125-128`), as numbers in `query`.
+// Returns what is wrong with them, or null. A bad value is refused, never replaced by a default.
+const readDisplayPlace = (query) => {
+  if (query.page === undefined && query.range === undefined) return null;
+  if (!nonEmpty(query.display)) return 'page and range need a display to open';
+  if (query.page !== undefined) {
+    const page = /^\d+$/.test(query.page) ? Number(query.page) : null;
+    if (typeof query.page !== 'string' || !isDisplayPage(page)) return 'page must be a positive whole number';
+    query.page = page;
+  }
+  if (query.range !== undefined) {
+    const range = parseDisplayRange(query.range);
+    if (!range) return 'range must be the first and last page, such as 125-128';
+    query.range = range;
+  }
+  return null;
 };
 const parseRequestedMinutes = value => Number(value) > 0 ? Number(value) : undefined;
 /** The id a browser acting as a screen is addressed by (frontend/src/lib/deviceIdentity.js). */
@@ -912,6 +937,20 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     return mapCommand(await sessionService.input(req.params.deviceId, { action, direction, commandId, origin }), res);
   }));
 
+  // A command for the document a screen is showing (turn, goTo, zoom, fit, pan, layout, close).
+  // 200 once the screen acked it, 409 offline, 502 no ack, 422 for a word the screen does not
+  // advertise, 400 for a command the contract refuses. Never queued for a screen that is off.
+  router.post('/:deviceId/reading', asyncHandler(async (req, res) => {
+    if (!requireSessions(sessionService, res)) return;
+    const { commandId } = req.body || {};
+    if (!nonEmpty(commandId)) return res.status(400).json(buildErrorBody({ error: 'commandId required (non-empty string)' }));
+    const checked = validateReadingParams(req.body);
+    if (!checked.valid) return res.status(400).json(buildErrorBody({ error: checked.errors.join('; ') }));
+    const { origin, error: originError } = commandOrigin(req);
+    if (originError) return badRequest(res, originError);
+    return mapCommand(await sessionService.reading(req.params.deviceId, { ...readingParams(req.body), commandId, origin }), res);
+  }));
+
   // Cancellation is coordinated before a cold screen owns a session. A claim
   // is only a delivery gate, never a playback/queue confirmation receipt.
   router.post('/:deviceId/session/item-action/:operationId/:action', asyncHandler(async (req, res) => {
@@ -1218,6 +1257,8 @@ export function createDeviceRouter({ meetings, activityService, logger = console
 
   router.get('/:deviceId/load', asyncHandler(async (req, res) => {
     const { deviceId } = req.params; const query = parseLoadQuery(req.query);
+    const badPlace = readDisplayPlace(query);
+    if (badPlace) return badRequest(res, badPlace);
     // "Replace it?": a caller that sends ifBusy=ask is told what the screen is showing, once, instead of
     // interrupting it; replaceOk=1 is its yes. Neither word reaches the player. Callers that send neither
     // (Home Assistant, scripts, older phones) replace without a word, as before.

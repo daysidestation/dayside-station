@@ -28,18 +28,22 @@ import { isMoveId } from '#shared-contracts/media/move.mjs';
 import { normalizeCastIntent } from '#shared-contracts/media/castIntent.mjs';
 import { hubPlayableContentId } from '#shared-contracts/media/hubSpeaker.mjs';
 import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
-import { displayParams, isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
+import { displayParams, formatDisplayRange, isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
 import { commandAllowed } from '#shared-contracts/media/capabilities.mjs';
 import { isEndOfQueueMode } from '#shared-contracts/media/sessionControls.mjs';
 import { SHARE_PARAMS } from '#shared-contracts/media/shareRef.mjs';
 
+const isDisplayQuery = (query) => typeof query?.display === 'string' && query.display.length > 0;
+
 /**
  * What a load is FOR, for folding repeats: the title, and the share it carries (shareJob / sharePlaylist). The same
  * id played from a menu and from a share are different intents: folding them would drop the share, or make a menu
- * play a share.
+ * play a share. Two displays are the same only at the same place: another page or article is a new load.
  */
 function loadIntent(query) {
-  if (query?.play == null) return null;
+  if (query?.play == null) {
+    return isDisplayQuery(query) ? `display=${query.display}|${query.page ?? ''}|${query.range ?? ''}|${query.stay ?? ''}|${query.silent ?? ''}` : null;
+  }
   const share = SHARE_PARAMS.map((key) => (query[key] != null ? `${key}=${query[key]}` : '')).join('|');
   return `${String(query.play)}|${share}`;
 }
@@ -169,6 +173,8 @@ export class WakeAndLoadService {
    * @param {Object} [deps.hubSpeakerLoad] - HubSpeakerLoad: loads for playback-hub speakers go to the hub's play command
    * @param {(deviceId: string) => string[]} [deps.screenNowPlaying] - Content ids the play ledger holds as
    *   playing on the screen now; read once before a playback timeout is declared
+   * @param {(contentId: string) => boolean} [deps.isPagedDocument] - Whether the id belongs to a source of paged
+   *   documents. Answered from the id alone, with no read of the source
    * @param {Object} [deps.logger]
    */
   /** @type {Map<string, Promise<Object>>} In-flight wake-and-load per device */
@@ -182,6 +188,7 @@ export class WakeAndLoadService {
   /** `deviceId|moveId` -> { at, result } of a move that already loaded: a phone's retry of it must not load twice */
   #recentMoves = new Map();
   #contentRequiresCamera;
+  #isPagedDocument;
 
   constructor(deps) {
     if (!deps.clock?.now || typeof deps.createDispatchId !== 'function'
@@ -190,6 +197,7 @@ export class WakeAndLoadService {
     }
     if(typeof deps.contentRequiresCamera!=='function')throw new Error('WakeAndLoadService requires installed contentRequiresCamera policy');
     this.#contentRequiresCamera=deps.contentRequiresCamera;
+    this.#isPagedDocument = typeof deps.isPagedDocument === 'function' ? deps.isPagedDocument : () => false;
     this.#deviceService = deps.deviceService;
     this.#readinessPolicy = deps.readinessPolicy;
     this.#screenGateway = deps.screenGateway || null;
@@ -263,7 +271,8 @@ export class WakeAndLoadService {
         return { ...loaded.result, repeated: true };
       }
     }
-    const ticket = query.play != null ? { play: String(query.play), intent: loadIntent(query) } : null;
+    const intent = ambient ? null : loadIntent(query);
+    const ticket = intent ? { play: String(query.play ?? query.display), intent } : null;
     const previous = this.#latestRequest.get(deviceId) ?? null;
     if (ticket) this.#latestRequest.set(deviceId, ticket);
     try {
@@ -333,7 +342,7 @@ export class WakeAndLoadService {
     const adopt = options.adoptSnapshot ?? null;
     const watched = adopt
       ? !!adopt.currentItem?.contentId && adopt.state !== 'paused'
-      : !!resolveContentId(query) && !isPausedQuery(query);
+      : (!!resolveContentId(query) || !!this.#documentOf(query)) && !isPausedQuery(query);
     const observer = watched ? this.#observeScreen(deviceId) : UNWATCHED;
     try {
       return await this.#runDispatch(deviceId, query, options, observer);
@@ -442,6 +451,9 @@ export class WakeAndLoadService {
       };
     }
 
+    // The paged document this load opens, or null.
+    const documentId = isAdopt ? null : this.#documentOf(query);
+
     const result = {
       ok: false,
       deviceId,
@@ -461,6 +473,12 @@ export class WakeAndLoadService {
       this.#logger.info?.('wake-and-load.cancelled', { deviceId, dispatchId, afterStep });
       return true;
     };
+
+    // A screen that said what it takes and shows no documents is refused now, before anything is switched on.
+    if (documentId) {
+      const refusal = this.#documentRefusal(deviceId, isDisplayQuery(query));
+      if (refusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal, startTime });
+    }
 
     // --- Step 1: Power On ---
     // Self-powered surfaces (touch panels, speakers) declare content_control but no
@@ -603,7 +621,8 @@ export class WakeAndLoadService {
     // What the screen does when this programme plays through (cast mode:
     // screen off by default). Rides in contentQuery, so it reaches the screen
     // by the WS queue op AND by the cold-wake URL.
-    if (Object.keys(contentQuery).length > 0 && !adoptSnapshot) {
+    // A document has no end to play to.
+    if (Object.keys(contentQuery).length > 0 && !adoptSnapshot && !documentId) {
       const end = resolveCastEndOfQueue(contentQuery, {
         origin: commandOrigin,
         canPowerOff: device.hasCapability?.('deviceControl') === true,
@@ -895,7 +914,10 @@ export class WakeAndLoadService {
 
     const screenName = screenPath.replace(/^\/screen\//, '');
     const hasContentQuery = Object.keys(contentQuery).length > 0;
-    const hasAcknowledgedContent = !!resolveContentId(contentQuery) || (typeof options.guardAmbience === 'function' && typeof contentQuery.display === 'string');
+    // What goes to a warm screen as a `display` command: an ambience picture, and a document. Any other
+    // picture goes by page address.
+    const displayByCommand = isDisplayQuery(contentQuery) && (typeof options.guardAmbience === 'function' || !!documentId);
+    const hasAcknowledgedContent = displayByCommand || !!resolveContentId(contentQuery);
 
     // --- WS-first delivery ---
     // Gate on TWO signals:
@@ -933,8 +955,7 @@ export class WakeAndLoadService {
           // Resolve contentId from the query using the same priority order as
           // WebSocketContentAdapter. If nothing resolves, skip WS-first and let
           // the URL fallback handle it.
-          const isDisplay = typeof options.guardAmbience === 'function' && typeof contentQuery.display === 'string';
-          const resolved = isDisplay ? { contentId: contentQuery.display, resolvedKey: 'display' } : resolveContentId(contentQuery);
+          const resolved = displayByCommand ? { contentId: contentQuery.display, resolvedKey: 'display' } : resolveContentId(contentQuery);
           if (!resolved) {
             throw new Error('ws-first.no-contentId');
           }
@@ -950,9 +971,9 @@ export class WakeAndLoadService {
           // a few lines up and keeps all correlated logs tied to one id.
           const envelope = this.#screenGateway.buildCommand({
             targetDevice: deviceId,
-            command: isDisplay ? 'display' : 'queue',
+            command: displayByCommand ? 'display' : 'queue',
             commandId: dispatchId,
-            params: isDisplay ? displayParams(resolvedContentId, contentQuery) : (itemActionParams(contentQuery) ?? { ...passThroughOpts, op: requestedOp, contentId: resolvedContentId }),
+            params: displayByCommand ? displayParams(resolvedContentId, contentQuery) : (itemActionParams(contentQuery) ?? { ...passThroughOpts, op: requestedOp, contentId: resolvedContentId }),
             origin: commandOrigin,
           });
           if (stopIfCancelled('load')) return result;
@@ -1032,7 +1053,8 @@ export class WakeAndLoadService {
       // delivery boundary so URL parsers/adapters can publish the same
       // commandId without contaminating content resolution.
       const receiverContentQuery = hasAcknowledgedContent
-        ? { ...contentQuery, ...(options.guardAmbience && contentQuery.queue ? { op: 'play-now' } : {}), dispatchId }
+        ? { ...contentQuery, ...(options.guardAmbience && contentQuery.queue ? { op: 'play-now' } : {}),
+          ...(Array.isArray(contentQuery.range) ? { range: formatDisplayRange(contentQuery.range) } : {}), dispatchId }
         : contentQuery;
       // Show briefly / a camera (RQ-PLAY-11) is a command the page's own
       // handler runs OVER its programme. A page URL cannot carry it (its
@@ -1164,7 +1186,9 @@ export class WakeAndLoadService {
         }
 
         // Broadcast content command via CommandEnvelope (targeted to this device).
-        const fbResolved = resolveContentId(contentQuery);
+        // A display goes out as the display command it is.
+        const fbDisplay = isDisplayQuery(contentQuery);
+        const fbResolved = fbDisplay ? { contentId: contentQuery.display, resolvedKey: 'display' } : resolveContentId(contentQuery);
         if (!fbResolved) {
           this.#logger.warn?.('wake-and-load.load.wsFallback.no-contentId', {
             deviceId, dispatchId, queryKeys: Object.keys(contentQuery),
@@ -1181,9 +1205,9 @@ export class WakeAndLoadService {
           // Reuse dispatchId as commandId (same rationale as the WS-first path).
           const fbEnvelope = this.#screenGateway.buildCommand({
             targetDevice: deviceId,
-            command: 'queue',
+            command: fbDisplay ? 'display' : 'queue',
             commandId: dispatchId,
-            params: itemActionParams(contentQuery) ?? { ...fbPassThrough, op: fbOp, contentId: fbContentId },
+            params: fbDisplay ? displayParams(fbContentId, contentQuery) : itemActionParams(contentQuery) ?? { ...fbPassThrough, op: fbOp, contentId: fbContentId },
             origin: commandOrigin,
           });
           if (stopIfCancelled('load')) return result;
@@ -1277,7 +1301,7 @@ export class WakeAndLoadService {
       result.playbackReport = 'none';
     } else if (result.ok && !isAdopt) {
       const watched = this.#armReceiverOutcomeWatchdog({
-        deviceId, dispatchId, contentQuery, outcomeBaseline,
+        deviceId, dispatchId, contentQuery, outcomeBaseline, documentId,
         commandAcknowledged: outcomeCommandAcknowledged,
         appliedAs: receiverAppliedAs,
         resolvedQueueContentIds,
@@ -1379,8 +1403,24 @@ export class WakeAndLoadService {
     return verdict.allowed ? null : verdict;
   }
 
+  /** The paged document a query opens: a display with a place in it, or an id from a source of documents. */
+  #documentOf(query) {
+    const contentId = isDisplayQuery(query) ? query.display : resolveContentId(query)?.contentId;
+    if (!contentId) return null;
+    if (isDisplayQuery(query) && (query.page !== undefined || query.range !== undefined)) return contentId;
+    try { return this.#isPagedDocument(contentId) === true ? contentId : null; } catch { return null; }
+  }
+
+  /** Why this screen cannot be sent a document: it advertises no reading, or no display. Null when it can, or said nothing. */
+  #documentRefusal(deviceId, asDisplay) {
+    const advertised = this.#commandHandlerLivenessService?.capabilitiesOf?.(deviceId) ?? null;
+    if (!advertised) return null;
+    if (!advertised.reading?.length) return { group: 'reading', word: 'any', error: 'This device does not show documents' };
+    return asDisplay ? this.#loadRefusal(deviceId, { command: 'display' }) : null;
+  }
+
   #refuseLoad(result, { deviceId, dispatchId, refusal, startTime }) {
-    const error = `This device does not take ${refusal.group} "${refusal.word}"`;
+    const error = refusal.error ?? `This device does not take ${refusal.group} "${refusal.word}"`;
     this.#logger.warn?.('wake-and-load.load.unsupported-by-capabilities', { deviceId, dispatchId, group: refusal.group, word: refusal.word });
     this.#emitProgress(deviceId, dispatchId, 'load', 'failed', { error });
     result.steps.load = { ok: false, method: 'websocket', wsError: error, code: 'UNSUPPORTED' };
@@ -1433,7 +1473,7 @@ export class WakeAndLoadService {
     deviceId, dispatchId, contentQuery, outcomeBaseline,
     commandAcknowledged, appliedAs = null, timeoutMs = 90_000,
     resolvedQueueContentIds = [], prewarmTimedOut = false, observer = null,
-    deferredQueueContentIds = null,
+    deferredQueueContentIds = null, documentId = null,
   }) {
     if (!this.#screenGateway?.canObserveDeviceState?.()) return false;
 
@@ -1477,6 +1517,7 @@ export class WakeAndLoadService {
       ...resolvedCandidates,
       contentQuery.contentId,
       requested?.contentId,
+      documentId,
     ].filter(Boolean))];
     if (!expectedContentIds.length) {
       observer?.release();
@@ -1489,7 +1530,7 @@ export class WakeAndLoadService {
     let resolvedSet = new Set(resolvedCandidates);
     // `unresolved`: nothing concrete could be resolved (prewarm timed out, or
     // a deferred queue resolve came back empty).
-    const basisFor = (unresolved) => (itemAction ? 'item-action'
+    const basisFor = (unresolved) => (documentId && operation !== 'add' ? 'document' : itemAction ? 'item-action'
       : resolvedSet.size > 0 ? 'resolved-queue'
         : (requested?.resolvedKey === 'queue' || requested?.resolvedKey === 'play-next' || unresolved) ? 'fresh-owned-playing'
           : 'requested-id');
@@ -1525,7 +1566,7 @@ export class WakeAndLoadService {
 
     this.#logger.info?.(`wake-and-load.${resultStep}.armed`, {
       deviceId, dispatchId, operation, basis: operation === 'add' ? 'queue-revision' : basis,
-      expectedContentId, requestedContentId: requested?.contentId ?? null,
+      expectedContentId, requestedContentId: requested?.contentId ?? documentId,
       resolvedCandidates: resolvedSet.size, commandAcknowledged, timeoutMs,
     });
 
@@ -1552,6 +1593,18 @@ export class WakeAndLoadService {
     const actionIsCurrent = (snapshot) => !!itemAction
       && snapshot?.queue?.items?.[snapshot.queue.currentIndex]?.itemActionId === itemAction.operationId;
 
+    const confirmFrom = (matchedBy, contentId, snapshot = null) => {
+      cleanup();
+      this.#logger.info?.('wake-and-load.playback.confirmed', {
+        deviceId, dispatchId, contentId: contentId ?? expectedContentId, expectedContentId,
+        basis, matchedBy, commandAcknowledged,
+      });
+      this.#emitProgress(deviceId, dispatchId, 'playback', 'confirmed', {
+        operation, matchedBy, contentId: contentId ?? expectedContentId,
+        sessionId: snapshot?.sessionId ?? null, ownerId: snapshot?.meta?.ownerId ?? null,
+      });
+    };
+
     const evaluate = (payload, { at = this.#clock.now(), fromScreen = true } = {}) => {
       if (resolved || payload?.deviceId !== deviceId) return;
       // `unsure` replays a silent screen's last snapshot: neither a report from
@@ -1576,6 +1629,17 @@ export class WakeAndLoadService {
             operation: 'brief', contentId: brief.contentId, sessionId: snapshot.sessionId ?? null, ownerId: snapshot.meta?.ownerId ?? null,
           });
         }
+        return;
+      }
+      // A document never plays: it has started once the screen reports its place in it. The document that was
+      // open before the load proves nothing, so there the command's answer is needed too.
+      if (documentId && operation !== 'add') {
+        if (!snapshot?.reading) return;
+        lastEvaluated = { payload, at };
+        if (!contentMatches(snapshot.currentItem?.contentId)) { resolveDeferred(); return; }
+        const wasOpen = !!outcomeBaseline?.reading && snapshot.sessionId === outcomeBaseline.sessionId
+          && contentMatches(outcomeBaseline.currentItem?.contentId);
+        if (commandAcknowledged || !wasOpen) confirmFrom('document', snapshot.currentItem.contentId, snapshot);
         return;
       }
       const owner = ownerIdentity(snapshot) ?? (itemAction ? snapshot?.meta?.queueOwner : null);
@@ -1693,18 +1757,6 @@ export class WakeAndLoadService {
       }
     }
     if (resolved) return true;
-
-    const confirmFrom = (matchedBy, contentId, snapshot = null) => {
-      cleanup();
-      this.#logger.info?.('wake-and-load.playback.confirmed', {
-        deviceId, dispatchId, contentId: contentId ?? expectedContentId, expectedContentId,
-        basis, matchedBy, commandAcknowledged,
-      });
-      this.#emitProgress(deviceId, dispatchId, 'playback', 'confirmed', {
-        operation, matchedBy, contentId: contentId ?? expectedContentId,
-        sessionId: snapshot?.sessionId ?? null, ownerId: snapshot?.meta?.ownerId ?? null,
-      });
-    };
 
     timer = this.#scheduler.after(timeoutMs, () => {
       if (resolved) return;

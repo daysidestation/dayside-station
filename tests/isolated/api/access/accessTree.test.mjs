@@ -104,7 +104,8 @@ describe('the permission tree', () => {
       id: 'fitness.sessions.read', group: 'wellness', serviceId: 'fitness', effects: ['read'], scope: 'household', sensitive: false,
       defaultRoles: ['admin', 'owner'], operations: 3, holders: { people: 1, screens: 1, services: 1 },
     });
-    expect(tree.permissions.find(row => row.id === 'health.read')).toMatchObject({ group: 'wellness', sensitive: true, operations: 1, holders: { people: 0, screens: 0, services: 0 } });
+    // The administrator's role covers every household permission that is not the owner's alone, sensitive ones included.
+    expect(tree.permissions.find(row => row.id === 'health.read')).toMatchObject({ group: 'wellness', sensitive: true, operations: 1, holders: { people: 1, screens: 0, services: 0 } });
     expect(tree.permissions.find(row => row.id === 'system.backup.run')).toMatchObject({ group: 'tools', effects: ['execute'], operations: 0 });
     expect(tree.reasons).toEqual({});
   });

@@ -27,6 +27,13 @@ export const isDisplayStay = (v) => v === 'show' || v === 'under';
 export const isDisplayPage = (v) => Number.isSafeInteger(v) && v > 0;
 /** A `display` command's `range`: the first and last page of the article being read, in that order. */
 export const isDisplayRange = (v) => Array.isArray(v) && v.length === 2 && v.every(isDisplayPage) && v[0] <= v[1];
+/** A range as a load address spells it: `125-128`. Null for anything that is not one. */
+export const parseDisplayRange = (v) => {
+  const parts = typeof v === 'string' ? /^(\d+)-(\d+)$/.exec(v) : null;
+  const range = parts && [Number(parts[1]), Number(parts[2])];
+  return isDisplayRange(range) ? range : null;
+};
+export const formatDisplayRange = ([first, last]) => `${first}-${last}`;
 /**
  * The params of a `display` command from a load query. `silent`: the picture without its music, for a second room.
  * `page` and `range` are for a paged document: where it opens, and the article within it.

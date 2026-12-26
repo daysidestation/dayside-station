@@ -259,6 +259,14 @@ export class SessionControlService extends ISessionControl {
       params: { action, ...(action === 'navigate' ? { direction } : {}) }, ...originField(origin) }));
   }
 
+  /**
+   * A command for the document a screen is showing (turn, goTo, zoom, fit, pan, layout, close).
+   * Same gates as any command: offline 409, a word the screen does not advertise 422, ack or 502.
+   */
+  reading(deviceId, { commandId, origin, ...params }) {
+    return this.sendCommand(this.#transport.buildCommand({ targetDevice: deviceId, command: 'reading', commandId, params, ...originField(origin) }));
+  }
+
   queue(deviceId, commandId, params, origin) {
     return this.sendCommand(this.#transport.buildCommand({ targetDevice: deviceId, command: 'queue', commandId, params, ...originField(origin) }));
   }
