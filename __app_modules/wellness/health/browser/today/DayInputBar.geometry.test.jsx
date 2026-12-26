@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { render, cleanup } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
-import { chromium } from '@playwright/test';
+import { chromium } from 'playwright-core';
 import * as sass from 'sass';
 import { DayInputBar } from './DayInputBar.jsx';
 

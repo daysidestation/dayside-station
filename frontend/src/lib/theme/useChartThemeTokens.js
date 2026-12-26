@@ -1,3 +1,4 @@
+import { useSafeMantineTheme } from '@mantine/core';
 import { useEffect, useState } from 'react';
 
 /** Read the semantic color roles used by Highcharts consumers on the mounted theme surface. */
@@ -20,9 +21,10 @@ export function readChartThemeTokens(element) {
 
 /** Read chart colors after the host is attached beneath its AppThemeProvider. */
 export function useChartThemeTokens(elementRef) {
+  const theme = useSafeMantineTheme();
   const [tokens, setTokens] = useState(null);
   useEffect(() => {
     if (elementRef?.current) setTokens(readChartThemeTokens(elementRef.current));
-  }, [elementRef]);
+  }, [elementRef, theme]);
   return tokens;
 }

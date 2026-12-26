@@ -3,6 +3,17 @@
 // color overrides) and carries a direction statement so drift is a visible
 // decision (spec: anti-slop Tier 3). The base contract owns everything else.
 
+import { DAYSIDE as brand, mixHex } from './tokens.mjs';
+
+// The unbranded provider historically used Health's original dark blue accent.
+export const DEFAULT_PACK = Object.freeze({ primaryColor: 'blue', accent: '#4dabf7' });
+
+const dangerFill = mixHex(brand.sun, brand.ink, .36);
+const healthFills = Object.freeze({ 'danger-fill': dangerFill, 'success-fill': brand.deep });
+const skyText = '#185577';
+const healthBlue = Object.freeze(['#EAF6FD', '#CDEBFC', '#ACDDF9', brand.sky, '#59B3EA',
+  '#3787B7', '#20648C', skyText, '#124561', '#10344A']);
+
 export const PACKS = Object.freeze({
   admin: Object.freeze({
     name: 'admin',
@@ -27,11 +38,30 @@ export const PACKS = Object.freeze({
   }),
   health: Object.freeze({
     name: 'health',
-    character: 'Quiet clinical focus: the daily log is the screen; numbers '
-      + 'are tabular and calm; the single blue accent marks the budget and '
-      + 'primary actions, nothing else.',
+    character: 'Paper and Ink frame the diary. Sky identifies information and Field Green marks the goal.',
     primaryColor: 'blue',
-    accent: '#4dabf7',
+    accent: brand.sky,
+    localPortals: true,
+    colorRamps: Object.freeze({ blue: healthBlue }),
+    colors: Object.freeze({
+      background: brand.ink, surface: '#282B26', surfaceAlt: '#141613', border: '#82897C',
+      textHigh: brand.paper, textMid: '#D7DAD1', textLow: '#BEC3B7',
+    }),
+    status: Object.freeze({
+      ...healthFills, success: mixHex(brand.field, brand.paper, .53), info: brand.sky, warning: brand.amber,
+      danger: mixHex(brand.sun, brand.paper, .49), live: '#FFAF99', rose: '#F2A0B5',
+    }),
+    light: Object.freeze({
+      accent: skyText,
+      colors: Object.freeze({
+        background: brand.paper, surface: '#FFFFFF', surfaceAlt: '#EEEDE6', border: '#818579',
+        textHigh: brand.ink, textMid: '#3E443C', textLow: '#51574E',
+      }),
+      status: Object.freeze({
+        ...healthFills, success: brand.deep, info: skyText, warning: '#744600',
+        danger: dangerFill, live: '#9E2F16', rose: '#853451',
+      }),
+    }),
   }),
   life: Object.freeze({
     name: 'life',

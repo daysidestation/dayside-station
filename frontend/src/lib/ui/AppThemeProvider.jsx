@@ -1,9 +1,9 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { createAppTheme } from '../theme/createAppTheme.js';
 import { dsCssVars, packForScheme } from '../theme/tokens.mjs';
 import { useChosenColorScheme } from '../theme/colorScheme.js';
-import { PACKS } from '../theme/packs.mjs';
+import { DEFAULT_PACK, PACKS } from '../theme/packs.mjs';
 import './ds.scss';
 
 /**
@@ -14,7 +14,7 @@ import './ds.scss';
  * A pack with a `light` set follows the person's dark/light choice (theme/colorScheme.js) unless
  * `forceColorScheme` pins it. Any other pack keeps its one look.
  */
-export function AppThemeProvider({ pack = 'health', forceColorScheme, scopeId, className = '', style, children }) {
+export function AppThemeProvider({ pack = DEFAULT_PACK, forceColorScheme, scopeId, className = '', style, children }) {
   const rootRef = useRef(null);
   const basePack = typeof pack === 'string' ? PACKS[pack] : pack;
   const chosen = useChosenColorScheme();
@@ -30,7 +30,10 @@ export function AppThemeProvider({ pack = 'health', forceColorScheme, scopeId, c
     dataset.mantineColorScheme = chosen;
     return () => { if (before) dataset.mantineColorScheme = before; else delete dataset.mantineColorScheme; };
   }, [follows, chosen]);
-  const theme = useMemo(() => createAppTheme(packDef), [packDef]);
+  // Mounted outside scroll containers but inside this instance's theme, even in a gallery.
+  const id = useId();
+  const portalId = packDef?.localPortals ? 'ds-portals-' + id.replace(/:/g, '') : null;
+  const theme = useMemo(() => createAppTheme(packDef, portalId), [packDef, portalId]);
   const vars = useMemo(() => dsCssVars(packDef), [packDef]);
   return (
     <MantineProvider theme={theme} defaultColorScheme={packDef?.defaultColorScheme || 'dark'} forceColorScheme={forced}
@@ -38,6 +41,7 @@ export function AppThemeProvider({ pack = 'health', forceColorScheme, scopeId, c
       getRootElement={scopeId ? () => rootRef.current : undefined}
     >
       <div id={scopeId} ref={rootRef} className={`ds-root ${className}`.trim()} style={{ ...vars, minHeight: '100%', ...style }}>
+        {portalId && <div id={portalId} />}
         {children}
       </div>
     </MantineProvider>

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { setColorSchemePreference } from '@/lib/theme/colorScheme.js';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 
 // Route-level test only — each tab's own module (TodayView, ProgressView,
@@ -167,4 +168,17 @@ it('keeps the comparison when opening a log and returning via Progress', async (
   expect(screen.getByRole('link', { name: 'Progress' }).getAttribute('href')).toContain('date=2026-12-21');
   fireEvent.click(screen.getByRole('link', { name: 'Progress' }));
   expect(await screen.findByLabelText('Comparison')).toHaveTextContent('2025-12-01');
+});
+
+it('offers all shared appearance preferences without unloading the diary', async ({ onTestFinished }) => {
+  onTestFinished(() => act(() => setColorSchemePreference('dark')));
+  renderApp('/health');
+  const draft = await screen.findByLabelText('Today draft');
+  fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+  const light = await screen.findByRole('menuitem', { name: 'Light' });
+  expect(screen.getByRole('menuitem', { name: 'Dark' })).toBeTruthy();
+  expect(screen.getByRole('menuitem', { name: 'Match this device' })).toBeTruthy();
+  fireEvent.click(light);
+  expect(document.documentElement.dataset.mantineColorScheme).toBe('light');
+  expect(screen.getByLabelText('Today draft')).toBe(draft);
 });

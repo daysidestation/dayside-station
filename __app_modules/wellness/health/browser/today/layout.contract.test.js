@@ -19,8 +19,8 @@ describe('Today layout stylesheet', () => {
     expect(css).toContain('@media (min-width: 900px) { .health-shell .ds-chrome {');
     expect(css).toContain('"title nav actions" "notices notices notices" "main main main"');
     expect(rule('.health-shell .ds-chrome__nav')).toContain('flex-direction: row');
-    expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-width: 44px');
-    expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-height: 44px');
+    expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-width: var(--ds-control-touch-target)');
+    expect(rule('.health-shell .ds-chrome__actions button')).toContain('min-height: var(--ds-control-touch-target)');
   });
 
   it('caps and centres the Today column instead of letting it span a 2560px monitor', () => {
@@ -109,7 +109,7 @@ describe('Today layout stylesheet', () => {
     expect(rule('.health-coach')).toContain('max-width: 48rem');
     expect(rule('.health-coach .coach-chat__starters')).toContain('justify-items: start');
     expect(rule('.health-coach .coach-chat__composer')).toContain('flex-shrink: 0');
-    expect(rule('.health-coach .coach-chat__input')).toContain('min-height: 44px');
+    expect(rule('.health-coach .coach-chat__input')).toContain('min-height: var(--ds-control-height)');
     expect(rule('.health-coach .coach-chat__input:focus')).toContain('outline: 2px solid');
   });
 

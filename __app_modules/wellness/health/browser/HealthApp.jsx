@@ -8,7 +8,7 @@ import { refreshHealthResourcesWithDashboard } from "./healthResources.js";
 import { claimHealthCacheOwner, healthCacheHeldByOther, HEALTH_CONTEXT_PATH, hydrateHealthCache, useHealthCacheHydrated } from "./healthCache.js";
 import '@mantine/core/styles.css';
 import {
-  AppThemeProvider, AppChrome, AppView, DismissStackProvider, LoadingState, ErrorState, useRetryRegion,
+  AppThemeProvider, ColorSchemeMenu, AppChrome, AppView, DismissStackProvider, LoadingState, ErrorState, useRetryRegion,
   UiIcon,
 } from '@/lib/ui';
 import { useViewScroll } from '@/lib/ui/useViewScroll.js';
@@ -128,13 +128,14 @@ const HealthShell = ({ userId }) => {
   const visitedToday = useRef(false);
   if (todayActive) visitedToday.current = true;
   return (
-    <AppThemeProvider pack="health">
+    <AppThemeProvider pack="health" className="health-theme">
       <AgentConversationProvider conversation={conversation}>
         <DismissStackProvider>
           <AppChrome title={<span className="health-wordmark">Dayside <strong>Health</strong></span>} mainRef={mainRef}
             tabs={TABS.map(tab => ({ ...tab, href: tab.href + location.search }))} activeTab={activeTab}
             headerActions={[
               <span key="follow-ups" ref={setFollowUpTarget} className="health-followups-slot" />,
+              <ColorSchemeMenu key="appearance" />,
               <ActionIcon key="settings" className="ds-touch-target" aria-label="Health settings"
                 variant="subtle" onClick={() => navigate('/health/settings')}>
                 <UiIcon name="settings" size={20} />

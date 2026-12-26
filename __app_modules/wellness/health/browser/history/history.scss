@@ -9,7 +9,7 @@
   small, time { color: var(--ds-text-mid); font-size: .78rem; }
   button, input, summary {
     font: inherit;
-    min-height: var(--ds-control-touch-target, 44px);
+    min-height: var(--ds-control-height, 44px);
     color: inherit;
     cursor: pointer;
     box-sizing: border-box;
@@ -22,7 +22,7 @@
     border: 1px solid var(--ds-border);
     border-radius: .5rem;
   }
-  button:disabled { opacity: .55; cursor: default; }
+  button:disabled { color: var(--ds-text-low); border-style: dashed; cursor: default; }
   button:hover:enabled, button[aria-pressed=true] { border-color: var(--ds-accent); }
   :focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
   summary { padding-block: .65rem; }
