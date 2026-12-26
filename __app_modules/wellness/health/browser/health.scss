@@ -1,4 +1,3 @@
-@use "sass:math";
 @use "../../../../frontend/src/styles/breakpoints" as bp;
 // frontend/src/modules/Health/health.scss
 // Health app styling — DS pack shell (Task F1). var(--ds-*) tokens only
@@ -7,7 +6,7 @@
 
 .health-equation {
   container-type: inline-size;
-  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: center;
   gap: 0.25rem 1rem;
   padding: 0.5rem 0 0.75rem;
   border-bottom: 1px solid var(--ds-border);
@@ -160,20 +159,16 @@
   &--over &__fill { background: var(--ds-warning); }
 }
 
-@media (max-width: 760px) {
-  .health-equation { grid-template-columns: 1fr; }
-}
 // A wide summary (.health-equation is the container): the headline on the
 // left, the sub-line and the eaten · burned terms stacked beside it, so the
 // head stays one headline tall. Headline, sub and terms do not fit on one row
 // at 800px; stacked they add a row, and the height guards in
 // EquationStrip.geometry.test.js would catch it.
 @container (min-width: 761px) {
-  .health-budget__head:has(.health-budget__headline) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 0.75rem; }
+  .health-budget__head:has(.health-budget__headline) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 0.75rem; }
   .health-budget__lead { display: contents; }
   .health-budget__headline { grid-row: span 2; }
   .health-budget__sub, .health-budget__terms { grid-column: 2; }
-  .health-budget__head > .health-dayclose { grid-column: 3; grid-row: 1 / span 2; }
 }
 // Below the one-line width, macros share a row under the bar, label over value.
 @container (max-width: 1050px) {
@@ -183,116 +178,62 @@
   .health-macro-meter__value { text-align: left; }
 }
 
-// Week strip (Task 8.2) — seven per-day budget bars, plain CSS, no chart
-// library for seven rectangles. The box is `cap` goals tall (dayBars.js
-// barScale: at least $health-bar-cap, raised so the week's break-even fits);
-// the goal line sits at 1/cap of it and the dashed break-even line above it.
-// Both positions are set inline from dayBars.js; the SCSS value below is only
-// the fallback for the minimum cap.
-//
-// NOTHING here animates `filter`: it is a known paint-cost trap in this repo
-// (low fps with zero long tasks). Hue changes are flat background swaps.
-$health-bar-cap: 1.25;
-$health-bar-box: 16px;
+.health-date-row {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem;
+  padding-top: 0.25rem;
+  button { min-width: 44px; min-height: 44px; }
+}
 
 .health-weekstrip {
-  display: flex; flex-direction: column; gap: 0.2rem;
-  padding: 0.4rem 0 0.3rem; border-bottom: 1px solid var(--ds-border);
+  container-type: inline-size;
+  display: flex; flex-direction: column; gap: 0.25rem;
+  padding-block: 0.25rem; border-bottom: 1px solid var(--ds-border);
 
-  &__nav {
-    display: grid; align-items: center;
-    grid-template-columns: var(--ds-control-touch-target) 1fr var(--ds-control-touch-target);
+  // Leave half a rem on each side inside AppChrome's main padding.
+  @include bp.mobile-only { margin-inline: calc(0.5rem - var(--ds-space-lg)); }
+  &__nav, &__summary, &__jump {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; flex-wrap: wrap;
   }
-  &__range {
-    text-align: center; font-size: 0.78rem; font-weight: 700;
-    color: var(--ds-text-high); font-variant-numeric: tabular-nums;
+  &__summary, &__range { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+  &__summary { color: var(--ds-text-mid); }
+  &__paging { display: grid; align-items: center; grid-template-columns: 44px 1fr 44px; }
+  &__range { text-align: center; font-weight: 700; color: var(--ds-text-high); }
+  &__jump input {
+    min-height: 44px; color: var(--ds-text-high); background: var(--ds-surface);
+    border: 1px solid var(--ds-border); border-radius: 8px; padding-inline: 0.5rem;
   }
-  &__week-btn {
-    min-block-size: var(--ds-control-touch-target); border-radius: 8px;
-    display: flex; align-items: center; justify-content: center;
-    color: var(--ds-text-high); font-size: 1.35rem;
+  &__jump button, &__week-btn {
+    min-height: 44px; min-width: 44px; text-align: center; border-radius: 8px;
+    color: var(--ds-accent);
     &:hover { background: var(--ds-surface-alt); }
-    &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
-    &:disabled { color: var(--ds-text-low); opacity: 0.35; }
+    &:disabled { color: var(--ds-text-low); }
   }
-  &__days {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(var(--ds-control-touch-target), 1fr));
-    min-inline-size: 0;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-  }
-
+  &__week-btn { font-size: 1.35rem; }
+  &__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
   &__cell {
-    display: flex; flex-direction: column; align-items: center; gap: 0.15rem;
-    min-width: 0; padding: 0.25rem 0.05rem; border: 2px solid transparent;
-    border-radius: 8px; color: var(--ds-text-mid);
+    display: flex; flex-direction: column; align-items: center; gap: 0.1rem;
+    min-height: 44px; min-width: 44px; padding: 0.2rem 0; border: 2px solid transparent;
+    border-radius: 8px; color: var(--ds-text-mid); line-height: 1.25; text-align: center;
     &:hover { background: var(--ds-surface-alt); }
-    &:focus-visible { outline: var(--ds-focus-width) solid var(--ds-accent); outline-offset: calc(-1 * var(--ds-focus-width)); }
-    &--active {
-      background: var(--ds-surface); border-color: var(--ds-accent);
-      color: var(--ds-text-high);
-    }
-    // Today is RINGED, which is a different statement from "the day you are
-    // looking at" (the fill above) — both can be true, and on a past date only
-    // one is.
-    &--today .health-weekstrip__num { text-decoration: underline; text-underline-offset: 4px; }
-    &--today.health-weekstrip__cell--active {
-      box-shadow: none;
-    }
-    &--month-start { border-left-color: var(--ds-border); border-radius: 0 8px 8px 0; }
+    &:disabled { color: var(--ds-text-low); }
+    &--month-start { border-left-color: var(--ds-border); }
+    &--active { border-color: var(--ds-accent); background: var(--ds-surface); color: var(--ds-text-high); }
+    &--today .health-weekstrip__num { text-decoration: underline; text-underline-offset: 2px; }
   }
-  &__month { min-height: 0.75rem; font-size: 0.58rem; font-weight: 700; text-transform: uppercase; color: var(--ds-text-mid); }
-  &__dow { font-size: 0.64rem; font-weight: 600; letter-spacing: 0.01em; }
-  &__num { font-size: 0.95rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ds-text-high); }
-  &__kcal { font-size: 0.62rem; font-variant-numeric: tabular-nums; color: var(--ds-text-low); }
-
-  // Capped width, centred: a cell is ~50px wide on a phone and ~100px on the
-  // desktop column, and a bar stretched to that reads as a block, not a bar.
-  &__barbox {
-    position: relative; display: block; width: min(100%, 26px); height: $health-bar-box;
-    margin: 0.15rem auto 0;
+  button:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -4px; }
+  &__dow { font-size: 0.8rem; font-weight: 600; }
+  &__status { font-size: 0.72rem; overflow-wrap: anywhere; }
+  &__kcal {
+    font-size: 0.95rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
+    &--green { color: var(--ds-success); }
+    &--blue { color: var(--ds-info); }
+    &--yellow { color: var(--ds-warning); }
+    &--red { color: var(--ds-danger); }
   }
-  // Above the track (z-index), not behind it: both are positioned siblings, so
-  // without this the track — which comes later in the DOM — paints over the
-  // line and the budget reference disappears.
-  &__goalline {
-    position: absolute; left: 0; right: 0; bottom: math.percentage(math.div(1, $health-bar-cap));
-    height: 1px; background: var(--ds-text-low); opacity: 0.5; z-index: 2;
-  }
-  // Break even: dashed, so it never reads as a second goal.
-  &__evenline {
-    position: absolute; left: 0; right: 0; height: 0; z-index: 2;
-    border-top: 1px dashed var(--ds-text-mid); opacity: 0.7;
-  }
-  // The track: present only for a day the server COULD compute. Its mere
-  // existence is what separates "0 kcal logged" from "no data".
-  &__bar {
-    position: absolute; inset: 0; display: flex; align-items: flex-end;
-    border-radius: 3px; background: var(--ds-surface-alt); overflow: hidden;
-  }
-  // A hole in the data: hollow, outlined, no track and no fill. It must not be
-  // mistakable for a zero-height bar (PRD F7.1).
-  &__bar--gap {
-    background: none; border: 1px dashed var(--ds-border); opacity: 0.7;
-  }
-  &__fill {
-    display: block; width: 100%; border-radius: 3px 3px 0 0;
-    background: var(--ds-success);
-    // Past the goal but under break-even: still losing, just slower.
-    &--deficit { background: var(--ds-warning); }
-    &--surplus { background: var(--ds-danger); }
-    // Server zones (the shared budgetZone rule).
-    &--incomplete { background: var(--ds-info); }
-    &--in-range, &--declared { background: var(--ds-success); }
-    &--over { background: var(--ds-warning); }
-    &--past-even { background: var(--ds-danger); }
-  }
-  // The goal band (floor − exercise → top): a wash behind the bar, above the
-  // track so it shows through the empty part of the box.
-  &__band {
-    position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none;
-    background: color-mix(in srgb, var(--ds-success) 18%, transparent);
+  @container (max-width: 34rem) {
+    &__paging, &__jump { width: 100%; }
+    &__jump { justify-content: center; }
+    &__days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
 }
 
@@ -1430,9 +1371,6 @@ $health-aside-gap: 1.5rem;
 }
 
 .health-dayclose { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; }
-// The day-close pill (DayClosePill) in the budget headline: quiet outline, one
-// line, no height of its own. Tinted blue (the under-logged zone colour) on a
-// past day still under the floor; green-edged once the day is closed.
 .health-dayclose-pill {
   display: inline-flex; align-items: center; gap: 0.25rem;
   padding: 0.15rem 0.5rem; border: 1px solid var(--ds-border); border-radius: 999px;
@@ -1441,9 +1379,6 @@ $health-aside-gap: 1.5rem;
   &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
   &--flagged { color: var(--ds-info); border-color: color-mix(in srgb, var(--ds-info) 55%, transparent); }
   &--closed { color: var(--ds-success); border-color: color-mix(in srgb, var(--ds-success) 45%, transparent); }
-  // A finger-sized target on a phone without a taller pill: the hit area grows.
-  @media (pointer: coarse) { position: relative;
-    &::after { content: ''; position: absolute; inset: -12px -4px; } }
 }
 .health-dayclose__error { color: var(--ds-danger); font-size: 0.72rem; }
 

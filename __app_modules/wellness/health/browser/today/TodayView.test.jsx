@@ -55,7 +55,7 @@ vi.mock("./mealBuckets.js", async (importOriginal) => {
   return { ...actual, currentMealBucketId: () => 'afternoon' };
 });
 
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { TodayView } from "./TodayView.jsx";
 import { HealthOperationsProvider } from '../operations/HealthOperationsProvider.jsx';
 import { localTodayISO } from "./mealBuckets.js";
@@ -78,6 +78,28 @@ const baseApi = (overrides = {}) => async (path) => {
   if (path.includes('nutrition/input')) return overrides.nutritionInput ?? {};
   return {};
 };
+
+it('pages across New Year without moving the log and preserves other URL parameters', () => {
+  function Query() { return <output data-testid="query">{useLocation().search}</output>; }
+  resetApiResourceCache();
+  apiMock.mockImplementation(baseApi());
+  render(<MemoryRouter initialEntries={['/?date=2021-01-04&other=keep']}>
+    <MantineProvider><TodayView /><Query /></MantineProvider>
+  </MemoryRouter>);
+  const query = () => Object.fromEntries(new URLSearchParams(screen.getByTestId('query').textContent));
+  fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
+  expect(query()).toEqual({ date: '2021-01-04', week: '2021-01-03', other: 'keep' });
+  fireEvent.change(screen.getByLabelText('Jump to date'), { target: { value: '2020-12-20' } });
+  expect(query()).toEqual({ date: '2020-12-20', week: '2020-12-20', other: 'keep' });
+  fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+  expect(query()).toMatchObject({ date: localTodayISO(), other: 'keep' });
+  expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled();
+  const current = query();
+  fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
+  expect(query().week).not.toBe(current.week);
+  fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+  expect(query()).toEqual(current);
+});
 
 it('keeps a date submission locked while its pill unmounts for another cold day', async () => {
   const a = '2026-09-14';
@@ -113,6 +135,7 @@ it('keeps a date submission locked while its pill unmounts for another cold day'
   };
 
   await screen.findByText(`Food on ${a}`);
+  expect(screen.getByRole('button', { name: /Only 100 cal logged/ })).toBeVisible();
   await chooseDone();
   expect(posts).toEqual([{ date: a, status: 'done' }]);
 

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@mantine/core';
-import { DateStepper } from '@/lib/ui';
 import { budgetGeometry } from "./budgetGeometry.js";
 import { budgetStory } from "./budgetStory.js";
 import { dailyBalance } from '../dailyBalance.js';
@@ -66,7 +65,7 @@ function Accounting({ lines }) {
  */
 // Room past the furthest mark, so the break-even label and a small surplus fit.
 const HEADROOM = 1.12;
-function BudgetBar({ budget, baseline = null, date = null, today = null, dayClose = null }) {
+function BudgetBar({ budget, baseline = null, date = null, today = null }) {
   const goal = Number(budget.budget) || 0;
   const breakEven = Number(budget.maintenance) || 0;
   const exercise = Math.max(0, Number(budget.exercise) || 0);
@@ -128,7 +127,6 @@ function BudgetBar({ budget, baseline = null, date = null, today = null, dayClos
             <span className={balance >= 0 ? 'health-budget__deficit' : 'health-budget__surplus'}>{balance >= 0 ? `${n(balance)} deficit` : `${n(-balance)} surplus`}</span></> : null}
           {budget.stale ? <span className="health-equation__stale" title="Latest weigh-in is over a week old">stale wt</span> : null}
         </span>
-        {dayClose}
       </div>
       {story ? <RulerScale budget={budget} baseline={baseline} spoken={incomplete ? spoken : `${spoken}; ${presentation.balance}`} tone={presentation.tone} finished={story.finished} tentative={story.tentative} /> : (
       <div className="health-budget__scale">
@@ -234,16 +232,15 @@ function MacroMeter({ label, tone, value, partial, target }) {
 }
 
 /** Today's summary: the calorie budget as a bar, macros beside it. */
-export function EquationStrip({ budget, baseline = null, budgetError, macroCoverage, goals, date, today, onDateChange, onSetupGoals, dayClose = null }) {
+export function EquationStrip({ budget, baseline = null, budgetError, macroCoverage, goals, date, today, onSetupGoals }) {
   const macroGoals = goals?.macroGoals || budget?.goals?.macroGoals || {};
   return (
     // A zoned budget colours its own headline; the legacy "over" tint is only
     // for a budget without a zone.
     <div className={`health-equation${budget?.status === 'over' && !budget?.zone ? ' health-equation--over' : ''}`}>
-      <DateStepper date={date} onChange={onDateChange} max={today} />
       {budget ? (
         <div className="health-equation__math" aria-label="Daily nutrition summary">
-          <BudgetBar budget={budget} baseline={baseline} date={date} today={today} dayClose={dayClose} />
+          <BudgetBar budget={budget} baseline={baseline} date={date} today={today} />
           <div className="health-equation__macros">
             {MACROS.map(m => {
               const coverage = macroCoverage?.[m.key];

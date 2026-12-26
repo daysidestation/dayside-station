@@ -177,8 +177,8 @@ describe('month block stylesheet', () => {
   it('hues past-goal days warning and past-break-even days danger', () => {
     expect(rule('.health-monthblock__fill--deficit')).toContain('var(--ds-warning)');
     expect(rule('.health-monthblock__fill--surplus')).toContain('var(--ds-danger)');
-    expect(rule('.health-weekstrip__fill--deficit')).toContain('var(--ds-warning)');
-    expect(rule('.health-weekstrip__fill--surplus')).toContain('var(--ds-danger)');
+    expect(rule('.health-weekstrip__kcal--yellow')).toContain('var(--ds-warning)');
+    expect(rule('.health-weekstrip__kcal--red')).toContain('var(--ds-danger)');
   });
 
   it('gives the bar row a real height rather than collapsing to nothing', () => {
@@ -188,27 +188,22 @@ describe('month block stylesheet', () => {
 
 describe('week strip stylesheet', () => {
   it('makes selection and week navigation visually explicit', () => {
-    expect(rule('.health-weekstrip__nav')).toContain(
-      'grid-template-columns: var(--ds-control-touch-target) 1fr var(--ds-control-touch-target)',
+    expect(rule('.health-weekstrip__paging')).toContain(
+      'grid-template-columns: 44px 1fr 44px',
     );
     expect(rule('.health-weekstrip__cell--active')).toMatch(/border-color: var\(--ds-accent\)/);
     expect(rule('.health-weekstrip__cell--month-start')).toMatch(/border-left-color: var\(--ds-border\)/);
   });
 
-  it('places the budget reference line at 1/cap of the box, derived not guessed', () => {
-    // dayBars.js's OVERSHOOT_CAP is 1.25, so a day exactly on budget must land
-    // at 80% of the box. A hand-typed number here would drift from the JS.
-    expect(rule('.health-weekstrip__goalline')).toMatch(/bottom: 80%/);
-  });
-
-  it('draws break even as a dashed line, never a second solid goal', () => {
-    expect(rule('.health-weekstrip__evenline')).toMatch(/border-top: 1px dashed/);
-  });
-
-  it('renders a gap hollow and a computed day with a real track', () => {
-    expect(rule('.health-weekstrip__bar')).toMatch(/background: var\(--ds-surface-alt\)/);
-    expect(rule('.health-weekstrip__bar--gap')).toMatch(/background: none/);
-    expect(rule('.health-weekstrip__bar--gap')).toMatch(/dashed/);
+  it('wraps seven touch targets on narrow containers without scrolling the dates', () => {
+    const days = rule('.health-weekstrip__days');
+    expect(days).toContain('grid-template-columns: repeat(7, minmax(0, 1fr))');
+    expect(days).not.toContain('overflow-x');
+    expect(css).toContain('.health-weekstrip { margin-inline: calc(0.5rem - var(--ds-space-lg))');
+    expect(css).toContain('.health-weekstrip__days { grid-template-columns: repeat(4, minmax(0, 1fr))');
+    expect(rule('.health-weekstrip__cell')).toContain('min-height: 44px');
+    expect(rule('.health-weekstrip__cell')).toContain('min-width: 44px');
+    expect(rule('.health-weekstrip__kcal')).toContain('white-space: nowrap');
   });
 });
 

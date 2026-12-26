@@ -8,7 +8,7 @@ const base = { budget: 1600, range: { floor: 1200, top: 1600 }, maintenance: 200
   exercise: 941, food: 2464, net: 1523, zone: 'in-range', declared: null, remaining: 77 };
 const show = (budget, overrides = {}) => render(
   <MantineProvider><EquationStrip budget={budget} date="2026-10-03" today="2026-10-03"
-    onDateChange={() => {}} {...overrides} /></MantineProvider>,
+    {...overrides} /></MantineProvider>,
 );
 
 describe('hybrid budget ruler', () => {

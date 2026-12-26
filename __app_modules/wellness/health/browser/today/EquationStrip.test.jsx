@@ -10,7 +10,7 @@ const coverage = (protein, carbs, fat) => ({
   carbs: { value: carbs, covered: 3, total: 3 },
   fat: { value: fat, covered: 3, total: 3 },
 });
-const strip = props => render(<EquationStrip date="2026-09-22" today="2026-09-23" onDateChange={() => {}} {...props} />, { wrapper });
+const strip = props => render(<EquationStrip date="2026-09-22" today="2026-09-23" {...props} />, { wrapper });
 
 describe('EquationStrip — budget bar', () => {
   const width = el => parseFloat(el.style.width);
@@ -119,9 +119,8 @@ describe('EquationStrip — goal position and energy balance', () => {
     expect(details).toHaveTextContent(/Floor 1,200.*Adjusted ceiling 2,102.*Exercise 311.*Intake 1,470.*Estimated expenditure 2,602/);
   });
 
-  it('lets day close flag an incomplete past log without announcing a deficit', () => {
-    strip({ budget: { ...ranged, zone: 'incomplete', complete: false, food: 300 }, dayClose: <button>Review log</button> });
-    expect(screen.getByRole('button', { name: 'Review log' })).toBeVisible();
+  it('does not announce a deficit for an incomplete past log', () => {
+    strip({ budget: { ...ranged, zone: 'incomplete', complete: false, food: 300 } });
     expect(document.body).not.toHaveTextContent(/deficit/i);
     expect(screen.getByTestId('budget-ruler').getAttribute('aria-label')).not.toMatch(/deficit/i);
   });

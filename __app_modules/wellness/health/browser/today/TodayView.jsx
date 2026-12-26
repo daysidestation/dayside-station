@@ -7,7 +7,7 @@ import { SHARED_LOG_IDS } from "../../portable/contracts/nutrition/sharedLogIds.
 import { useSearchParams } from 'react-router-dom';
 import { isISODate } from "../../portable/contracts/health/isoDate.mjs";
 import { ActionIcon, Button, Menu } from '@mantine/core';
-import { ErrorState, LoadingState, useDismissLayer, useFocusAfterRemoval, useRetryRegion } from '@/lib/ui';
+import { DateStepper, ErrorState, LoadingState, useDismissLayer, useFocusAfterRemoval, useRetryRegion } from '@/lib/ui';
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
@@ -831,8 +831,6 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
   const strandedPortion = !coldLoading && draftHasAlert(preview.control.draft) && !dayHasEntry(movedDay.items, entryId(preview.control.draft.row));
 
   const history = <>
-    <WeekStrip enabled={active} date={date} today={todayISO()} onDateChange={setDate} viewportEnd={viewportEnd}
-      onViewportChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('week', value); return next; })} />
     {active ? <WeightChip asOf={date} /> : null}
     {wideViewport ? <MonthBlock days={monthRange.days} loading={monthLoading} /> : null}
     {wideViewport ? <Suspense fallback={null}><IntakeBurnChart days={monthRange.days} loading={monthLoading} /></Suspense> : null}
@@ -840,12 +838,18 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
 
   return (
     <PortionContext.Provider value={portionControl}><div ref={pageRef} className="health-today">
+      <WeekStrip enabled={active} date={date} today={todayISO()} onDateChange={setDate} viewportEnd={viewportEnd}
+        onViewportChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('week', value); return next; })} />
+      <div className="health-date-row">
+        <DateStepper date={date} onChange={setDate} max={todayISO()}
+          label={viewportEnd !== weekEnd(date) ? date : null} />
+        {!coldLoading ? <DayClosePill date={date} dayStatus={day.dayStatus} items={day.items}
+          busy={dayStatusSubmission.pending.has(date)} error={dayStatusErrors.get(date) ?? null}
+          onSet={status => setDayStatus(date, status, day.reload)} /> : null}
+      </div>
       <EquationStrip budget={preview.budget} baseline={day.budget} budgetError={day.budgetError} goals={preview.budget?.goals}
         macroCoverage={nutrientSummary(preview.items)} date={date} today={todayISO()}
-        onDateChange={setDate} onSetupGoals={onSetupGoals}
-        dayClose={!coldLoading ? <DayClosePill date={date} dayStatus={day.dayStatus} items={day.items}
-          busy={dayStatusSubmission.pending.has(date)} error={dayStatusErrors.get(date) ?? null}
-          onSet={status => setDayStatus(date, status, day.reload)} /> : null} />
+        onSetupGoals={onSetupGoals} />
       {/* Watch-micro bars sit directly under the summary (F4.1); the macros
           moved into the summary itself. They read the SAME day sums the budget
           does — BudgetService computes both over one fold — so the bars and the
@@ -908,7 +912,7 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
       </section>
       <NeedsReviewSection pending={pendingLogs} onChanged={day.reload} onConfirmed={(entry, placed) => offerAddedFood(
         { committed: true, logId: entry.id, items: entry.items, date: placed.date || entry.date, mealTime: placed.mealTime }, date)} />
-      {!wideViewport || !sidebarTarget ? <details className="health-history"><summary>Week &amp; weight history</summary>{history}</details> : null}
+      {!wideViewport || !sidebarTarget ? <details className="health-history"><summary>Weight history</summary>{history}</details> : null}
       {coachLine ? <Button variant="subtle" onClick={() => onCoachTap()}>{coachLine}</Button> : null}
       <BarcodeOperationStatus open={active && captureStatusOpen} onClose={closeHealthCaptureStatus}
         undoBusy={undoBusy} onUndo={undoMealChange} onView={receipt => {
