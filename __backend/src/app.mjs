@@ -951,6 +951,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     })));
   } else if (pairAhead) {
     app.use('/api/v1/device/station', stationIngress(), stationRouter(pairAhead.registry, { reports: deviceReports }));
+    app.use('/api/v1/device', pairAhead.activities());
   }
 
   // 2. networkTrustResolver assigns household roles for LAN requests

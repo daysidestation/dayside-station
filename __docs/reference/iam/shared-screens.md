@@ -5,7 +5,7 @@ front of it. Nobody has to sign in.
 
 This matters only when [enforcement](README.md) is on, which is off by default. Until then
 screens work with no pairing. Pair them anyway, before you turn it on: a pairing made
-early opens nothing new, and keeps working on the day enforcement starts.
+early opens one thing: a screen named in `hardware/device-activity` can say [what is happening on it](../devices/device-snapshot.md#access). It keeps working on the day enforcement starts.
 [Warning mode](warning-mode.md) then shows what each paired screen would lose.
 
 ## Pair screens you reach over ADB or SSH
