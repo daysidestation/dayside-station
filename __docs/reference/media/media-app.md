@@ -918,11 +918,25 @@ when the app is open and within 15 minutes when it is closed; it downloads and
 shows here), and **Music and books in the library**, the library's music and
 book areas from the search scopes (`browse/findAreas.js`), each opening in
 Browse or the search narrowed to it, then **Browse the library**; on a phone
-the areas are words on a line or two. While there is nothing to list (the first
-read, a phone never seen, nothing kept by any install) the steps move to the
-head of the main column. A phone never seen says so with **Check again**; the
-first read says "Asking home what <phone> keeps…" with **Retry**, with no
+the areas are words on a line or two, and a phone that lists something says
+the how-to in two sentences instead of three steps (the list above shows the
+rest). While there is nothing to list (the first read, a phone never seen,
+nothing kept by any install) the steps move to the head of the main column. A
+phone never seen says so in the line under the title, where a seen one says
+whether it is connected ("<phone> has not been seen yet. Open the app on the
+phone. What it keeps shows here once it checks in."), with **Check again**; the
+first read says "Asking home what <phone> keeps…" there with **Retry**, with no
 placeholder rows.
+
+On a window 1280px wide or more the page is a pane beside the house's devices
+(`house/KeepsDeviceList.jsx`): the way back to Devices heads a list of every
+device by room, in the order of the Devices page (`fleetRooms`), read from the
+fleet the app already holds. The phone being shown is marked; another phone
+opens its keeps in the pane; any other device opens its Remote, as its name
+does on Devices. The list is read-only (no Play…, no transport). In the pane a
+phone with something to list keeps its two columns (what it holds, then the
+how-to and the library areas); with nothing to list the pane is one column:
+the status line, the three steps, then the library areas.
 
 ## The start page and the household's memory
 
@@ -1022,13 +1036,18 @@ server's order within a day), and each row says when: the time alone under
 Today and Yesterday ("5:31 PM"), else the day or date with it; a next episode
 says when the one before ended. The lead keeps the whole line ("Last one Today
 5:00 PM"). Opened picks are as wide as one column and as tall as their own
-shape, and on a wide screen each says its kind in a small line over its name
-("Film", "TV Show", "Album"; the words search rows use); the lead's cover or
+shape, and each says its kind in a small line over its name ("Film", "TV
+Show", "Album"; the words search rows use), at every width; the lead's cover or
 poster is as large as the window's height allows with its button still in
 sight (a cover up to 540px wide), and the rows beside it are a size up. On a
 phone the lead's ⋯ sits at the end of its title line, in the column the rows'
-⋯ share, so the filled button stands alone; opened picks leave the kind out
-there. Something for now keeps Surprise me. A section with nothing in it says
+⋯ share, so the filled button stands alone. On a phone every opened pick, the
+lead included, has its picture in one box (56 by 80px, the cover or poster
+fitted whole on the neutral ground), so the pictures share a column, the
+words one edge and the rows one height; the lead is told by its larger name
+and the filled button, and a long name has three lines before it is cut. The
+empty Favourites page's picks use the same box and the same kind line.
+Something for now keeps Surprise me. A section with nothing in it says
 so: Carry on and Something for now with one line and **Browse the library**;
 **Favourites** with a note on how a favourite is made (⋯, Add to favourites)
 whose **Browse the library** is the page's filled button, and under it two

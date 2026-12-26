@@ -9,10 +9,13 @@
 // and the rest counted in one line. Beside it (under it on a phone): how keeping works in
 // three steps and the library's music and book areas, each opening in Browse; while there is
 // nothing to list (the first read, a phone never seen, nothing kept) the steps lead the page.
+// On a wide window the page is a pane beside the house's devices (house/KeepsDeviceList.jsx),
+// so the way back, the other phones and every Remote stay in reach in every state.
 // Reads through PhoneKeepsProvider, so it refreshes only while shown.
 import React, { useContext, useEffect, useMemo, useState } from 'react';
 import { Button, Title } from '@mantine/core';
-import { IconArrowLeft, IconBook, IconChevronRight, IconDeviceMobile, IconDownload, IconLayoutGrid, IconMusic } from '@tabler/icons-react';
+import { useMediaQuery } from '@mantine/hooks';
+import { IconArrowLeft, IconBook, IconChevronRight, IconDownload, IconLayoutGrid, IconMusic } from '@tabler/icons-react';
 import { Callout } from '@/lib/ui/Callout.jsx';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { usePhoneKeeps, useWatchPhoneKeeps } from "../cast/usePhoneKeeps.jsx";
@@ -22,6 +25,7 @@ import { SearchLauncherContext } from "../shell/SearchLauncherContext.js";
 import { findAreas } from "../browse/findAreas.js";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { clockTime } from "./houseCopy.js";
+import { KeepsDeviceList, useKeepsDevices } from "./KeepsDeviceList.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import "./House.scss";
 
@@ -44,13 +48,24 @@ const CONFIG_PATH = 'api/v1/media/config';
 // The areas a phone keeps from: music and books (the Find section's kinds).
 const AREA_ICONS = { music: IconMusic, book: IconBook, books: IconBook };
 
-/** How a keep gets onto the phone, in the order it happens. */
-function HowToKeep({ name }) {
+/**
+ * How a keep gets onto the phone, in the order it happens. `brief` (a phone that already
+ * lists something) says it in two sentences: the list above shows the rest.
+ */
+function HowToKeep({ name, brief = false }) {
   const steps = [
     ['Choose what to keep', `Open the menu of an album, a playlist or a book and choose Keep on ${name}.`],
     [`${name} picks it up`, 'An open app takes it at once. A closed one checks in within 15 minutes.'],
     ['It downloads to the phone', 'Its progress and size show on this page, with Remove beside it.'],
   ];
+  if (brief) {
+    return (
+      <section className="keeps-section keeps-how" aria-labelledby="phone-keeps-how-title" data-testid="phone-keeps-how" data-brief>
+        <Title order={2} id="phone-keeps-how-title">Keeping something on {name}</Title>
+        <p className="keeps-item-line keeps-how-brief">{steps[0][1]} {steps[1][1]}</p>
+      </section>
+    );
+  }
   return (
     <section className="keeps-section keeps-how" aria-labelledby="phone-keeps-how-title" data-testid="phone-keeps-how">
       <Title order={2} id="phone-keeps-how-title">Keeping something on {name}</Title>
@@ -115,13 +130,21 @@ export function PhoneKeepsView({ deviceId }) {
   const view = views[deviceId];
   const page = phonePage(phone, view);
   useEffect(() => { mediaLog.phoneKeepsPageShown?.({ deviceId }); }, [deviceId]);
+  // A wide window has room for the house's devices beside the phone; the way back heads that list.
+  const devices = useKeepsDevices();
+  const beside = useMediaQuery('(min-width: 1280px)') === true && !!devices;
+  // A phone that lists something keeps the how-to short: the list is what the page is for.
+  const narrow = useMediaQuery('(max-width: 640px)') === true;
 
+  const back = (
+    <Button variant="subtle" color="gray" size="compact-sm" className="keeps-back house-action" leftSection={<IconArrowLeft size={16} aria-hidden />}
+      data-testid="phone-keeps-back" onClick={() => pop()}>
+      {backDestination ?? 'Devices'}
+    </Button>
+  );
   const head = (status) => (
     <header className="keeps-head">
-      <Button variant="subtle" color="gray" size="compact-sm" className="keeps-back house-action" leftSection={<IconArrowLeft size={16} aria-hidden />}
-        data-testid="phone-keeps-back" onClick={() => pop()}>
-        {backDestination ?? 'Devices'}
-      </Button>
+      {!beside && back}
       <Title order={1}>On {page.name}</Title>
       {status}
     </header>
@@ -129,17 +152,20 @@ export function PhoneKeepsView({ deviceId }) {
   // Main column: what the phone holds. Side column: how to keep something and where to find it.
   // With nothing to list the steps lead the main column, so the page is never a line on an empty sheet.
   const frame = (status, main, { sparse = false, notice = null } = {}) => (
-    <section className="keeps-view" aria-label={`What is on ${page.name}`} data-testid="phone-keeps-view">
-      {head(status)}
-      {notice}
-      <div className="keeps-cols">
-        <div className="keeps-col keeps-main" data-sparse={sparse || undefined}>
-          {main}
-          {sparse && <HowToKeep name={page.name} />}
-        </div>
-        <div className="keeps-col keeps-side">
-          {!sparse && <HowToKeep name={page.name} />}
-          <LibraryAreas />
+    <section className="keeps-view" aria-label={`What is on ${page.name}`} data-testid="phone-keeps-view" data-beside={beside || undefined}>
+      {beside && <KeepsDeviceList devices={devices} deviceId={deviceId}>{back}</KeepsDeviceList>}
+      <div className="keeps-pane">
+        {head(status)}
+        {notice}
+        <div className="keeps-cols" data-sparse={sparse || undefined}>
+          <div className="keeps-col keeps-main" data-sparse={sparse || undefined}>
+            {main}
+            {sparse && <HowToKeep name={page.name} />}
+          </div>
+          <div className="keeps-col keeps-side">
+            {!sparse && <HowToKeep name={page.name} brief={narrow} />}
+            <LibraryAreas />
+          </div>
         </div>
       </div>
     </section>
@@ -191,27 +217,25 @@ export function PhoneKeepsView({ deviceId }) {
     </ul>
   );
 
-  const status = first && (
+  // A phone never seen says so where a seen one says whether it is connected.
+  const status = first ? (
     <p className="keeps-status" data-live={first.live || undefined}>
       <span className="keeps-dot" aria-hidden />
       <span className="keeps-status-state">{first.live ? 'Connected now' : 'Not connected'}</span>
       <span>{[first.model, first.lastPollAt ? `last report ${clockTime(first.lastPollAt)}` : null].filter(Boolean).join(', ')}</span>
     </p>
-  );
+  ) : page.installs.length === 0 ? (
+    <p className="keeps-status" data-testid="phone-keeps-none">
+      <span className="keeps-dot" aria-hidden />
+      <span className="keeps-status-state">{page.name} has not been seen yet.</span>
+      <span>Open the app on the phone. What it keeps shows here once it checks in.</span>
+      <PlainButton className="keeps-link" onClick={() => refresh()}>Check again</PlainButton>
+    </p>
+  ) : null;
 
   const listed = page.waiting.length > 0 || page.refused.length > 0 || page.installs.some((i) => i.items.length > 0);
   return frame(status, (
     <>
-      {page.installs.length === 0 && (
-        <div className="keeps-empty" data-testid="phone-keeps-none">
-          <span className="keeps-empty-icon" aria-hidden><IconDeviceMobile size={20} /></span>
-          <div className="keeps-item-text">
-            <span className="keeps-item-title">{page.name} has not been seen yet.</span>
-            <span className="keeps-item-line">Open the app on the phone. What it keeps shows here once it checks in.</span>
-            <PlainButton className="keeps-link" onClick={() => refresh()}>Check again</PlainButton>
-          </div>
-        </div>
-      )}
       {page.waiting.length > 0 && (
         <section className="keeps-section" data-testid="phone-keeps-waiting">
           <Title order={2}>Waiting for {page.name}</Title>
