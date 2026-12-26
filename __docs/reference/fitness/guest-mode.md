@@ -37,7 +37,7 @@ Not all guests are the same kind of identity. There are three classes, and which
 
 ### Generic Guest is a per-device alias (W2)
 
-The generic "Guest" option carries no `profileId` in the picker. At assignment time, `FitnessSidebarMenu.handleAssignGuest` synthesizes `guest_<deviceId>`, so two simultaneous Guests on different devices are **distinct anonymous participants** — each with their own session entity, timeline series, coins, and saved-YAML row. Each can contribute toward challenge success; none increases a zone requirement or challenge failure threshold.
+The generic "Guest" option carries no `profileId` in the picker. At assignment time, `GuestPicker.handleAssignGuest` (`player/panels/GuestPicker.jsx`, shown by `FitnessSidebarMenu` in guest mode) synthesizes `guest_<deviceId>`, so two simultaneous Guests on different devices are **distinct anonymous participants** — each with their own session entity, timeline series, coins, and saved-YAML row. Each can contribute toward challenge success; none increases a zone requirement or challenge failure threshold.
 
 The picker matches the identity model: `'guest'` (and `'guest-kid'`) are inherently multi-assignable (`guestOptionsBuilder.js` adds them to `multiAssignableKeys` unconditionally), so the "Guest" option stays available on every device no matter how many anonymous Guests already exist — only the device where a Guest is *currently* assigned hides it. To keep simultaneous Guests distinguishable, display names are numbered at assign time: the first is "Guest", then "Guest 2", "Guest 3", … (`nextGenericGuestName`, which counts adult and kid generics jointly since both display as "Guest").
 
@@ -75,13 +75,13 @@ const friends = tag(usersConfig?.friends, 'Friend');
 
 The combined list — plus `allowWhileAssigned` flags and de-duplication by ID — becomes `context.guestCandidates`, consumed by `FitnessSidebarMenu` in `mode='guest'`.
 
-**Every primary household member is assignable to any guest or unowned strap** (owner ruling 2026-10-29). When a rider's own strap dies, tap the spare strap, open **Family**, and pick them: the ride's rings and coins land on their own id instead of a generic `guest_<deviceId>`. A primary whose own strap is live is filtered out by `buildGuestOptions` (the `activeHeartRateParticipants` exclusion), and a primary already riding a borrowed strap is not offered on a second one. A primary picked this way is recorded on the ledger as `occupantType: 'member'` (`FitnessSidebarMenu.handleAssignGuest`), so they are **themselves**, not a guest: the roster entry has `isGuest: false`, governance treats them as a subject (held to challenges like normal), and the saved row carries no `is_guest`, so they earn their badge. Generic Guest, Friend and extended-family picks stay `occupantType: 'guest'`.
+**Every primary household member is assignable to any guest or unowned strap** (owner ruling 2026-10-29). When a rider's own strap dies, tap the spare strap, open **Family**, and pick them: the ride's rings and coins land on their own id instead of a generic `guest_<deviceId>`. A primary whose own strap is live is filtered out by `buildGuestOptions` (the `activeHeartRateParticipants` exclusion), and a primary already riding a borrowed strap is not offered on a second one. A primary picked this way is recorded on the ledger as `occupantType: 'member'` (`GuestPicker.handleAssignGuest` (`player/panels/GuestPicker.jsx`, shown by `FitnessSidebarMenu` in guest mode)), so they are **themselves**, not a guest: the roster entry has `isGuest: false`, governance treats them as a subject (held to challenges like normal), and the saved row carries no `is_guest`, so they earn their badge. Generic Guest, Friend and extended-family picks stay `occupantType: 'guest'`.
 
 Displaced primaries get `allowWhileAssigned: true` automatically — when a guest takes Alice's strap, Alice enters the candidate pool for *every* device so she can reclaim hers (or take another) even while her name is technically "assigned."
 
 ### Picker logs
 
-`FitnessSidebarMenu` (child logger `component: fitness-guest-picker`) emits:
+`GuestPicker` (child logger `component: fitness-guest-picker`) emits:
 
 - `guest_picker.opened` — once per open: `deviceId`, `occupantId`/`occupantName`, `baseName`, `unmapped`, the ids offered in `topOptions`, `friends` and `family`, `excludedLive` (riders hidden because their own strap is live), `candidateCount`.
 - `guest_picker.selected` — `deviceId`, `from`, `to` (the profileId assigned), `candidateId`, `source`, `tab`, `isGeneric`/`isPrimary`/`isOriginal`, `ageClass`, `baseName`.

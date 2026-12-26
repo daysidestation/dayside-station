@@ -14,24 +14,25 @@
  * So every press up is louder until the channel is at 100 and the trim at
  * its maximum: never a dead control.
  */
-import { DEFAULT_RANGE_DB, DEFAULT_STEP, TRIM_MIN_DB, TRIM_MAX_DB, clampTrimDb } from './levels.mjs';
+import { DEFAULT_RANGE_DB, DEFAULT_STEP, TRIM_MIN_DB, TRIM_MAX_DB, clampTrimDb, dbFromLevel, levelAtDb } from './levels.mjs';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const round1 = (v) => Math.round(v * 10) / 10;
 
-const channelDb = (level, rangeDb) => -(1 - clamp(num(level), 0, 100) / 100) * rangeDb;
+// `rangeDb` here is a curve: a number (a `db` range) or `{kind, rangeDb}` (levels.mjs curveOf).
+const channelDb = (level, rangeDb) => dbFromLevel(level, rangeDb);
 
 /**
  * The effective level (0..100, not snapped) of a source: 0 when its channel
- * is muted or at 0; otherwise 100·(1 + dB/range), clamped, and never below
+ * is muted or at 0; otherwise the level at that dB on the curve, clamped, and never below
  * a hair above 0 while audible (`audible: true` tells a quiet one from off).
  */
 export function effectiveContentLevel({ channelLevel, muted = false, fixedTrimDb = 0, contentTrimDb = 0, rangeDb = DEFAULT_RANGE_DB }) {
   const level = num(channelLevel);
   if (muted || level <= 0) return { level: 0, db: -Infinity, audible: false };
   const db = channelDb(level, rangeDb) + clampTrimDb(num(fixedTrimDb) + clampTrimDb(num(contentTrimDb)));
-  return { level: clamp(100 * (1 + db / rangeDb), 0, 100), db, audible: true };
+  return { level: clamp(levelAtDb(db, rangeDb), 0, 100), db, audible: true };
 }
 
 /**
@@ -55,10 +56,10 @@ export function planContentLevel({ target, channelLevel, fixedTrimDb = 0, rangeD
   if (level <= 0) level = step;
   let trim = want - channelDb(level, rangeDb) - fixed;
   if (trim > hi) {
-    const needed = 100 * (1 + (want - fixed - hi) / rangeDb);
+    const needed = levelAtDb(want - fixed - hi, rangeDb);
     level = clamp(Math.ceil(needed / step - 1e-9) * step, step, 100);
   } else if (trim < lo) {
-    const needed = 100 * (1 + (want - fixed - lo) / rangeDb);
+    const needed = levelAtDb(want - fixed - lo, rangeDb);
     level = clamp(Math.floor(needed / step + 1e-9) * step, step, 100);
   }
   trim = clamp(want - channelDb(level, rangeDb) - fixed, lo, hi);

@@ -207,4 +207,10 @@ describe('DeviceMix', () => {
     expect(r.channels.voice).toEqual({ level: 70, muted: false });
     expect(m.view(viewOpts).channels).toEqual({ master: { level: 55, muted: false }, video: { level: 30, muted: true } });
   });
+
+  it('the view carries the curve kind it is given, db when none', () => {
+    const mix = DeviceMix.seed({ deviceId: 'screen-a', defaults: {}, now: '2026-01-01T00:00:00Z' });
+    expect(mix.view({ step: 5, rangeDb: 40 }).curve).toEqual({ kind: 'db', rangeDb: 40 });
+    expect(mix.view({ step: 5, rangeDb: 40, curveKind: 'linear' }).curve).toEqual({ kind: 'linear', rangeDb: 40 });
+  });
 });

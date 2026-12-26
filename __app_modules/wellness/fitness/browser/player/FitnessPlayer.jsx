@@ -1944,29 +1944,6 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     }
   }, [currentItem, currentTime, duration, postEpisodeStatus]);
 
-  const handleReloadEpisode = useCallback(() => {
-    const api = playerRef.current;
-    if (!api) {
-      return;
-    }
-
-    const seekSeconds = Math.max(0, lastKnownTimeRef.current || 0);
-    const seekToIntentMs = Number.isFinite(seekSeconds) ? Math.round(seekSeconds * 1000) : null;
-
-    if (api.forceMediaReload) {
-      api.forceMediaReload({
-        reason: 'fitness-manual-recovery',
-        source: 'fitness-sidebar',
-        seekToIntentMs
-      });
-      return;
-    }
-
-    if (api.resetMediaResilience) {
-      api.resetMediaResilience();
-    }
-  }, []);
-
   const handlePlayerControllerUpdate = useCallback(() => {}, []);
 
   useCallback(({ duration: d }) => {
@@ -2279,8 +2256,6 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     };
   }, [allowLoadingOverlayFullscreen, toggleFullscreen, shouldBlockFullscreenToggle, logFitnessEvent, contentMode.studyUx]);
 
-  const reloadTargetSeconds = Math.max(0, lastKnownTimeRef.current || currentTime || 0);
-
   // Cycle challenge video-dim wiring (Task 20). Derive a CSS custom property
   // + optional `cycle-dim` class from the governance snapshot's `challenge`
   // field; the SCSS filter chain reads `--cycle-dim` to progressively
@@ -2374,10 +2349,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   const sidebarContent = (hasActiveItem && !contentMode.studyUx) ? (
     <FitnessSidebar
       playerRef={playerRef}
-      onReloadVideo={handleReloadEpisode}
-      reloadTargetSeconds={reloadTargetSeconds}
       onToggleChart={() => setShowChart(prev => !prev)}
-      showChart={showChart}
     />
   ) : null;
 

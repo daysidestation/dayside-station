@@ -12,15 +12,17 @@
  *
  * With no such source the control is the channel's, as before.
  *
- * `setTrim(db)` sets that content trim directly (a Boost button: 2x is +6 dB),
- * logged `audio-mix.content-level.changed` with `via: 'trim'`.
+ * The control's own range ends at full (0 dB). `setOver(db)` goes past it: the
+ * channel to 100 and the content trim to `db` above full (2x is +6 dB), logged
+ * `audio-mix.content-level.changed` with `via: 'over'`. `over` is how far past
+ * full the source sits now (0 inside the range).
  *
  * Each move logs `audio-mix.content-level.changed` with the effective level
  * it lands on; the server logs `audio-mix.content-trim.changed`.
  */
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { resolveContentTrim } from '../../../../shared/contracts/audio-mix/assetMap.mjs';
-import { DEFAULT_RANGE_DB, DEFAULT_STEP } from '../../../../shared/contracts/audio-mix/levels.mjs';
+import { DEFAULT_STEP, TRIM_MAX_DB, curveOf } from '../../../../shared/contracts/audio-mix/levels.mjs';
 import { effectiveContentLevel, planContentLevel, contentTrimTarget } from '../../../../shared/contracts/audio-mix/contentLevel.mjs';
 import { useMix } from './MixProvider.jsx';
 import { controlledContent, resolveBoundAsset, subscribeSources } from './bindSource.js';
@@ -36,7 +38,10 @@ export function useContentLevel(channel) {
   const setting = view?.channels?.[channel] ?? null;
   const channelLevel = setting?.level ?? null;
   const muted = Boolean(setting?.muted);
-  const rangeDb = Number(view?.curve?.rangeDb) > 0 ? Number(view.curve.rangeDb) : DEFAULT_RANGE_DB;
+  // The screen's curve, kind and range (levels.mjs); named rangeDb where the contract takes it.
+  const curveKind = view?.curve?.kind;
+  const curveRange = view?.curve?.rangeDb;
+  const rangeDb = useMemo(() => curveOf({ kind: curveKind, rangeDb: curveRange }), [curveKind, curveRange]);
   const step = Number(view?.step) > 0 ? Number(view.step) : DEFAULT_STEP;
   const trims = view?.contentTrims ?? {};
 
@@ -82,28 +87,38 @@ export function useContentLevel(channel) {
     return results.find((r) => r && r.ok === false) ?? { ok: true, plan };
   }, [apply, setContentTrim, channel, channelLevel, muted, rangeDb, step, trims, state]);
 
-  const setTrim = useCallback(async (db, origin = 'local-touch') => {
+  // Louder than full: the channel goes to 100 and the content trim carries the
+  // rest, `db` above the level the top of the control reaches (2x is +6 dB).
+  const setOver = useCallback(async (db, origin = 'local-touch') => {
     if (!state.content || !state.selector) return { ok: false, code: 'UNSUPPORTED' };
-    const value = Number(db);
+    const hi = Math.min(TRIM_MAX_DB, TRIM_MAX_DB - state.fixedTrimDb);
+    const value = round1(Math.min(hi, Math.max(0, Number(db) || 0) - state.fixedTrimDb));
     const hasOwn = Object.prototype.hasOwnProperty.call(trims, state.selector);
-    const landed = effectiveContentLevel({ channelLevel, muted, fixedTrimDb: state.fixedTrimDb, contentTrimDb: value, rangeDb });
+    const landed = effectiveContentLevel({ channelLevel: 100, fixedTrimDb: state.fixedTrimDb, contentTrimDb: value, rangeDb });
     getMixLogger().info('audio-mix.content-level.changed', {
-      channel, assetId: state.content.assetId, selector: state.selector, via: 'trim',
-      from: round1(state.level), effectiveLevel: round1(landed.level), effectiveDb: Number.isFinite(landed.db) ? round1(landed.db) : null,
-      trimDb: value, previousTrimDb: hasOwn ? Number(trims[state.selector]) : null, channelLevel, origin,
+      channel, assetId: state.content.assetId, selector: state.selector, via: 'over',
+      from: round1(state.level), effectiveLevel: round1(landed.level), effectiveDb: round1(landed.db),
+      trimDb: value, previousTrimDb: hasOwn ? Number(trims[state.selector]) : null,
+      channelLevel: 100, previousChannelLevel: channelLevel, origin,
     });
-    return setContentTrim(state.selector, value, origin);
-  }, [setContentTrim, channel, channelLevel, muted, rangeDb, trims, state]);
+    const writes = [setContentTrim(state.selector, value, origin)];
+    if (channelLevel !== 100) writes.push(apply({ channel, level: 100 }, origin));
+    else if (muted) writes.push(apply({ channel, muted: false }, origin));
+    const results = await Promise.all(writes);
+    return results.find((r) => r && r.ok === false) ?? { ok: true };
+  }, [apply, setContentTrim, channel, channelLevel, muted, rangeDb, trims, state]);
 
   return useMemo(() => ({
     level: state.level,
     audible: state.audible,
     muted,
     channelLevel,
-    content: state.content ? { assetId: state.content.assetId, selector: state.selector, trimDb: state.contentTrimDb } : null,
+    // dB above full (0 while the control's own range holds it).
+    over: state.audible && Number.isFinite(state.db) && state.db > 0.05 ? round1(state.db) : 0,
+    content: state.content ? { assetId: state.content.assetId, selector: state.selector, trimDb: state.contentTrimDb, label: state.content.label ?? null } : null,
     set,
-    setTrim,
-  }), [state, muted, channelLevel, set, setTrim]);
+    setOver,
+  }), [state, muted, channelLevel, set, setOver]);
 }
 
 export default useContentLevel;

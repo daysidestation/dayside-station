@@ -85,3 +85,29 @@ describe('contentTrimTarget', () => {
     expect(contentTrimTarget({}, sels, null)).toBeNull();
   });
 });
+
+describe('on a linear curve', () => {
+  const rangeDb = { kind: 'linear', rangeDb: 40 };
+
+  it('the effective level is the level that plays at the same gain', () => {
+    // Video 100 with a −6.02 dB trim plays at half gain: level 50 on a linear dial.
+    expect(effectiveContentLevel({ channelLevel: 100, contentTrimDb: -6.0206, rangeDb }).level).toBeCloseTo(50, 2);
+    expect(effectiveContentLevel({ channelLevel: 50, rangeDb }).level).toBeCloseTo(50, 6);
+  });
+
+  it('a move takes the content trim first and lands on the target', () => {
+    const plan = planContentLevel({ target: 50, channelLevel: 100, rangeDb });
+    expect(plan.channelLevel).toBe(100);
+    expect(plan.contentTrimDb).toBeCloseTo(-6, 1);
+    expect(effectiveContentLevel({ channelLevel: plan.channelLevel, contentTrimDb: plan.contentTrimDb, rangeDb }).level).toBeCloseTo(50, 0);
+  });
+
+  it('past the trim range the channel moves too, and up is never quieter', () => {
+    // From Video 10 (−20 dB) the trim alone (+20) reaches 100; with a −10 dB fixed trim it cannot.
+    const plan = planContentLevel({ target: 100, channelLevel: 10, fixedTrimDb: -10, rangeDb });
+    expect(plan.channelLevel).toBeGreaterThan(10);
+    expect(plan.contentTrimDb).toBeLessThanOrEqual(20);
+    const landed = effectiveContentLevel({ channelLevel: plan.channelLevel, fixedTrimDb: -10, contentTrimDb: plan.contentTrimDb, rangeDb });
+    expect(landed.level).toBeGreaterThan(99); // the trim is kept to 0.1 dB
+  });
+});

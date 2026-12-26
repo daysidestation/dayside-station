@@ -3,7 +3,7 @@
 This document covers the guest assignment feature, which allows temporary user reassignment on fitness monitor devices.
 
 **Key files:**
-- `frontend/src/modules/Fitness/player/panels/FitnessSidebarMenu.jsx` - UI component
+- `__app_modules/wellness/fitness/browser/player/panels/GuestPicker.jsx` (shown by `FitnessSidebarMenu.jsx` in guest mode) - UI component
 - `frontend/src/hooks/fitness/GuestAssignmentService.js` - Assignment logic and validation
 
 ---
@@ -15,7 +15,7 @@ The Assign Guest feature allows users to temporarily assign a different person (
 - A friend visits and uses a family member's device
 - The default device owner changes temporarily
 
-**Key file**: `frontend/src/modules/Fitness/player/panels/FitnessSidebarMenu.jsx`
+**Key file**: `__app_modules/wellness/fitness/browser/player/panels/GuestPicker.jsx` (shown by `FitnessSidebarMenu.jsx` in guest mode)
 
 ---
 
@@ -392,7 +392,7 @@ required or blamed. See unknown-hr-monitors.md § Things to Know.
 
 | File | Purpose |
 |------|---------|
-| `frontend/src/modules/Fitness/player/panels/FitnessSidebarMenu.jsx` | UI component |
+| `__app_modules/wellness/fitness/browser/player/panels/GuestPicker.jsx` (shown by `FitnessSidebarMenu.jsx` in guest mode) | UI component |
 | `frontend/src/modules/Fitness/lib/guestOptionsBuilder.js` | Pure option-list builder (exclusions, generics, `nextGenericGuestName`, `zonesMapToArray`) |
 | `frontend/src/hooks/fitness/GuestAssignmentService.js` | Assignment logic, validation |
 | `frontend/src/hooks/fitness/DeviceAssignmentLedger.js` | Assignment state storage |

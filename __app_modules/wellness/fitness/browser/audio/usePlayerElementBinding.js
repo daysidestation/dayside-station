@@ -17,11 +17,11 @@ import { bindSource, guardedElementSink, assetGain } from '../../../../../__capa
 // starts it at the quietest audible gain instead, and the binding mutes it.
 const QUIETEST_START = 0.0001;
 
-export function usePlayerElementBinding(playerRef, assetId, { contentSelectors = [], trimSelector = null, pollMs = 250 } = {}) {
+export function usePlayerElementBinding(playerRef, assetId, { contentSelectors = [], trimSelector = null, label = null, pollMs = 250 } = {}) {
   const selectorKey = contentSelectors.join('|');
   const boundRef = useRef({ el: null, unbind: null });
-  const bindingRef = useRef({ assetId, selectorKey, trimSelector });
-  bindingRef.current = { assetId, selectorKey, trimSelector };
+  const bindingRef = useRef({ assetId, selectorKey, trimSelector, label });
+  bindingRef.current = { assetId, selectorKey, trimSelector, label };
 
   // Read once per asset (not per render): a changing value would hand the
   // Player a new play prop.
@@ -33,13 +33,13 @@ export function usePlayerElementBinding(playerRef, assetId, { contentSelectors =
   }
 
   const bindElement = useCallback((el) => {
-    const { assetId: id, selectorKey: key, trimSelector: trim } = bindingRef.current;
+    const { assetId: id, selectorKey: key, trimSelector: trim, label: name } = bindingRef.current;
     if (el === boundRef.current.el) return;
     boundRef.current.unbind?.();
     boundRef.current = { el: null, unbind: null };
     if (!el || !id) return;
     const selectors = key ? key.split('|') : [];
-    boundRef.current = { el, unbind: bindSource(el, id, { contentSelectors: selectors, trimSelector: trim, sink: guardedElementSink(el) }) };
+    boundRef.current = { el, unbind: bindSource(el, id, { contentSelectors: selectors, trimSelector: trim, label: name, sink: guardedElementSink(el) }) };
   }, []);
 
   useEffect(() => {
@@ -63,7 +63,7 @@ export function usePlayerElementBinding(playerRef, assetId, { contentSelectors =
       boundRef.current.unbind?.();
       boundRef.current = { el: null, unbind: null };
     };
-  }, [playerRef, assetId, selectorKey, trimSelector, pollMs, bindElement]);
+  }, [playerRef, assetId, selectorKey, trimSelector, label, pollMs, bindElement]);
 
   // The Player calls this with each element it mounts (and null on unmount).
   const onMediaRef = useCallback((el) => { if (el) bindElement(el); }, [bindElement]);

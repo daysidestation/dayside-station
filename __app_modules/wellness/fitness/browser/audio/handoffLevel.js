@@ -6,7 +6,7 @@
  * next video plays at the screen's own Video level. 0 or missing carries
  * nothing (the screen keeps its own level).
  */
-import { DEFAULT_RANGE_DB, snapLevel } from '../../../../../shared/contracts/audio-mix/levels.mjs';
+import { dbFromLevel, snapLevel } from '../../../../../shared/contracts/audio-mix/levels.mjs';
 
 /**
  * @param {number} level the carried level (0..100)
@@ -18,8 +18,9 @@ export function handoffTrimDb(level, view) {
   if (typeof level !== 'number' || !Number.isFinite(carried) || carried <= 0) return null;
   const video = Number(view?.channels?.video?.level);
   if (!Number.isFinite(video)) return null;
-  const rangeDb = Number(view?.curve?.rangeDb) > 0 ? Number(view.curve.rangeDb) : DEFAULT_RANGE_DB;
-  const db = ((snapLevel(Math.min(100, carried)) - video) / 100) * rangeDb;
+  // The carried level and the Video level on the screen's own curve.
+  const db = dbFromLevel(snapLevel(Math.min(100, carried)), view?.curve) - dbFromLevel(video, view?.curve);
+  if (!Number.isFinite(db)) return null;
   return Math.round(db * 10) / 10 || 0; // no -0
 }
 

@@ -213,8 +213,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.mix-panel .mix-trims__selector { font-weight: 700; }
+
 .mix-panel .mix-trims__db {
-  font-weight: 700;
+  font-weight: 400;
+  color: #a6adbb;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

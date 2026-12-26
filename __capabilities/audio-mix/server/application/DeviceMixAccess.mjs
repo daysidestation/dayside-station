@@ -75,7 +75,7 @@ export class DeviceMixAccess {
   async viewOf(mix, settings) {
     const contentTrims = await this.#repository.loadContentTrims();
     return mix.view({
-      locks: settings.locks, step: settings.step, rangeDb: settings.rangeDb,
+      locks: settings.locks, step: settings.step, rangeDb: settings.rangeDb, curveKind: settings.curveKind,
       phoneVolume: settings.phoneVolume, contentTrims,
     });
   }

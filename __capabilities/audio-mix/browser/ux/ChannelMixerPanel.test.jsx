@@ -210,7 +210,7 @@ describe('ChannelMixerPanel', () => {
       expect(rows().map((r) => r.dataset.channel)).toEqual(['video']);
     });
   });
-  it('lists the content trims that apply to what is playing, each with its dB, and resets one to 0', async () => {
+  it('lists the saved levels of what is playing by name, in plain words, and clears one', async () => {
     const { normalizeMixDeclaration } = await import('../../../../shared/contracts/audio-mix/assetMap.mjs');
     render(
       <MixProvider app="app-a" declaration={normalizeMixDeclaration({ ...DECL, assets: { 'plex:*': { channel: 'video' } } })} toast={false}>
@@ -219,18 +219,38 @@ describe('ChannelMixerPanel', () => {
     );
     const v = getMixStore().getView();
     act(() => { getMixStore().setView({ ...v, contentTrims: { 'plex:show:9': -60, 'plex:7': -2.5, 'plex:show:8': -4 } }, { authoritative: true }); });
-    act(() => { bindSource({ gain: { value: 1, setTargetAtTime: vi.fn() }, context: { currentTime: 0 } }, 'plex:7', { contentSelectors: ['plex:7', 'plex:show:9'], trimSelector: 'plex:show:9' }); });
+    act(() => { bindSource({ gain: { value: 1, setTargetAtTime: vi.fn() }, context: { currentTime: 0 } }, 'plex:7', { contentSelectors: ['plex:7', 'plex:show:9'], trimSelector: 'plex:show:9', label: 'Insanity' }); });
     const list = screen.getByTestId('mix-trims-video');
     const items = [...list.querySelectorAll('[data-selector]')];
     // Only the trims of what is playing, most specific first; the first is the one in effect.
     expect(items.map((el) => el.dataset.selector)).toEqual(['plex:7', 'plex:show:9']);
-    expect(items[0].textContent).toContain('−2.5 dB');
+    expect(items[0].textContent).toContain('Insanity, this one');
+    expect(items[0].textContent).toContain('saved a little quieter');
     expect(items[0].className).toContain('is-in-effect');
-    expect(items[1].textContent).toContain('−60 dB');
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reset plex:show:9 to 0 dB' })); });
+    expect(items[1].textContent).toContain('Insanity');
+    expect(items[1].textContent).toContain('saved much quieter');
+    // The id and the dB stay within reach, as the row's tooltip.
+    expect(items[1].getAttribute('title')).toBe('plex:show:9 −60 dB');
+    expect(list.textContent).not.toContain('dB');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Clear the saved level of Insanity' })); });
     expect(getMixStore().getView().contentTrims['plex:show:9']).toBe(0);
-    expect(screen.getByRole('button', { name: 'Reset plex:show:9 to 0 dB' }).disabled).toBe(true);
+    // A cleared level is no longer listed.
+    expect([...screen.getByTestId('mix-trims-video').querySelectorAll('[data-selector]')].map((el) => el.dataset.selector)).toEqual(['plex:7']);
     // A channel with nothing playing that names trims lists none.
     expect(screen.queryByTestId('mix-trims-music')).toBeNull();
+  });
+
+  it('content with no name is listed by its id', async () => {
+    const { normalizeMixDeclaration } = await import('../../../../shared/contracts/audio-mix/assetMap.mjs');
+    render(
+      <MixProvider app="app-a" declaration={normalizeMixDeclaration({ ...DECL, assets: { 'plex:*': { channel: 'video' } } })} toast={false}>
+        <ChannelMixerPanel open onClose={() => {}} />
+      </MixProvider>,
+    );
+    const v = getMixStore().getView();
+    act(() => { getMixStore().setView({ ...v, contentTrims: { 'plex:show:9': 14 } }, { authoritative: true }); });
+    act(() => { bindSource({ gain: { value: 1, setTargetAtTime: vi.fn() }, context: { currentTime: 0 } }, 'plex:7', { contentSelectors: ['plex:7', 'plex:show:9'], trimSelector: 'plex:show:9' }); });
+    expect(screen.getByTestId('mix-trims-video').textContent).toContain('plex:show:9');
+    expect(screen.getByTestId('mix-trims-video').textContent).toContain('saved much louder');
   });
 });

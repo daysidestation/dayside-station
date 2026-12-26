@@ -196,7 +196,7 @@ export class DeviceMix {
   }
 
   /** What the phone and the screen read (spec §6a + migrated, contentTrims, advertisement). */
-  view({ locks = [], step, rangeDb, phoneVolume = 'master', contentTrims = {} } = {}) {
+  view({ locks = [], step, rangeDb, curveKind = 'db', phoneVolume = 'master', contentTrims = {} } = {}) {
     const advertised = ['master', ...(this.#declared?.channels ?? [])];
     const channels = Object.fromEntries(advertised.map((c) => [
       // A locked Master is fixed at full (Output owns loudness); any other
@@ -206,7 +206,7 @@ export class DeviceMix {
     return {
       deviceId: this.#deviceId,
       revision: this.#revision,
-      curve: { kind: 'db', rangeDb },
+      curve: { kind: curveKind === 'linear' ? 'linear' : 'db', rangeDb },
       step,
       channels,
       locks: [...locks],

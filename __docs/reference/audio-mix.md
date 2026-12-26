@@ -21,7 +21,10 @@ Code: `__capabilities/audio-mix/` (server, browser runtime, UX, importer CLI) an
 The channel set is closed. A new channel is a code change in `shared/contracts/audio-mix/channels.mjs`, never config.
 
 - A level is an integer 0–100 on the step grid (5). 0 is silent.
-- `gain = 0 if level = 0 else 10^(−(1 − level/100)·rangeDb/20)` with `rangeDb` 40: every step is 2 dB and the quietest step is −38 dB.
+- The household picks one of two curves, `curve.kind` in `audio/mix.yml`:
+  - `db` (logarithmic, the default; `log` and `logarithmic` mean the same): `gain = 10^(−(1 − level/100)·rangeDb/20)`. With `rangeDb` 40 every step is 2 dB and the quietest step is −38 dB, so equal presses sound like equal changes.
+  - `linear`: `gain = level/100`. The top half of the dial is only 6 dB and the bottom steps are far apart.
+- Level 0 is silent on both. Every screen's mix view reports the curve (`curve: {kind, rangeDb}`), and the browser, the server and the content-level planner all read it from there (`levels.mjs`: `curveOf`, `dbFromLevel`, `levelAtDb`, `gainFromLevel`).
 - Mute is a flag per channel. Unmuting returns the channel to its level.
 
 The gain equation:
@@ -42,7 +45,7 @@ Effective mix = household defaults → device `mix.defaults` → stored state.
 ### Household defaults: `household/audio/mix.yml` (optional)
 
 ```yaml
-curve: { kind: db, rangeDb: 40 }
+curve: { kind: db, rangeDb: 40 }   # kind: db (logarithmic, default) or linear
 step: 5
 defaults: { master: 70, video: 80, music: 60, background: 30, effects: 70, games: 70, instrument: 80, voice: 80 }
 ```
@@ -118,8 +121,8 @@ An app mounts `MixProvider` (from `__capabilities/audio-mix/browser/public.js`) 
 - It binds every source with `bindSource(el | gainNode, assetId)` or plays cues with `playCue(assetId, { src })`.
 - It never writes `volume` itself.
 - Authored dips use `duckChannel(channel, factor)` or `duckSource(el, factor)`. Both are relative factors.
-- A source that a volume control should move by its content binds with `trimSelector` (the content trim the control writes, for example `plex:show:<id>`, `playlist:<id>`, `ambience_video:<id>`). `useContentLevel(channel)` then shows the EFFECTIVE level of that source (channel × asset trim × content trim, on the household curve) and moving it writes the content trim first, raising or lowering the channel only past the trim's range, so up is always louder. Level 0 is the channel's mute. With no such source it is the channel's control. Each move logs `audio-mix.content-level.changed` with the level it lands on. `setTrim(db)` sets that content trim directly (logged with `via: 'trim'`): the fitness Video settings' Boost row (1x / 2x / 5x / 10x = 0 / +6 / +14 / +20 dB on the playing show's selector, the step it is at highlighted) uses it.
-- `ChannelMixerPanel` is the on-screen mixer. It has level buttons, no sliders, and works with D-pad/gamepad. Under each channel row it lists the content trims that apply to what is playing on that channel (selector and dB, the one in effect first), each with a Reset to 0 — the way out of content imported far too quiet. An inline volume control shows a `MixerButton` (a labelled 44px button) as the visible way into it; `MixerHold` (a long press) is only a shortcut. Opening logs `audio-mix.mixer.opened {channel, via}`.
+- A source that a volume control should move by its content binds with `trimSelector` (the content trim the control writes, for example `plex:show:<id>`, `playlist:<id>`, `ambience_video:<id>`). `useContentLevel(channel)` then shows the EFFECTIVE level of that source (channel × asset trim × content trim, on the household curve) and moving it writes the content trim first, raising or lowering the channel only past the trim's range, so up is always louder. Level 0 is the channel's mute. With no such source it is the channel's control. Each move logs `audio-mix.content-level.changed` with the level it lands on. The control's own range ends at full (0 dB). `setOver(db)` goes past it: the channel to 100 and the content trim to `db` above full (logged with `via: 'over'`), and `over` reports how far past full the source sits. The fitness settings' Louder steps use it (2x / 3x / 5x = +6 / +9.5 / +14 dB over full; a trim tops out at +20 dB and Plex video starts 4.9 dB down, so 5x is the most a saved level carries). A source may bind with a `label` (a show's title, a playlist's name), which the hook returns as `content.label`.
+- `ChannelMixerPanel` is the on-screen mixer. It has level buttons, no sliders, and works with D-pad/gamepad. Under each channel row it lists the saved levels (content trims) that apply to what is playing on that channel, the one in effect first: the content's name (its bound `label`, else the selector), how it was saved in plain words ("saved a little quieter", "saved much louder"), and Clear, which sets it to 0. The selector and the dB are the row's tooltip, and a trim of 0 is not listed. A volume control of what is playing writes these, so this is where a person sees why a show is quiet with its channel at 100. `MixerButton` (a labelled 44px button) is the visible way into the mixer; `MixerHold` (a long press on a strip) is a shortcut some game strips still use. The fitness settings menu and music panel do not. Opening logs `audio-mix.mixer.opened {channel, via}`.
 - `VolumeChangeToast` is the standard change notice. `MixProvider` renders it in a corner.
 - Remote receivers answer `config mix|volume` with `handleMixConfig`.
 

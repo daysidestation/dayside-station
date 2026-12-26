@@ -1965,7 +1965,6 @@
 
 .fitness-sidebar-container .fitness-sidebar-menu {
   .menu-section { margin-bottom: 0.75rem; }
-  .visibility-controls { display: grid; gap: 0.35rem; }
   .menu-item { min-height: 40px; font-size: max(14px, 0.875rem); }
   .touch-volume-item { padding: 0.5rem; }
   .toggle-switch input:focus-visible + .toggle-slider { outline: 2px solid #6ab8ff; outline-offset: 3px; }
@@ -2009,26 +2008,41 @@
     gap: 8px;
     // Selectors match the base menu rules' specificity and come later, so they win.
     .menu-section { margin: 0; }
-    .menu-section .menu-item { margin: 0; min-height: 48px; font-size: 1rem; }
-    .settings-title {
-      font-size: 0.875rem;
+    // 44px rows (the touch floor): with the show's Louder steps open the
+    // three groups still fit the kiosk's 771px unscrolled.
+    .menu-section .menu-item { margin: 0; min-height: 44px; font-size: 1rem; }
+    // Three labelled groups: Session, Screen, Sound (nearest Close).
+    .menu-group { display: flex; flex-direction: column; gap: 5px; }
+    .menu-group-label {
+      font-size: 14px;
       font-weight: 700;
       letter-spacing: 0.8px;
       text-transform: uppercase;
       color: rgba(255, 255, 255, 0.55);
-      padding: 0 2px;
+      padding: 2px 2px 0;
     }
-    // One row of three (Feedback | Controllers | Reload). At the 250px default
-    // sidebar a column is ~70px, too narrow for "🎮 Controllers" on one line,
+    .menu-glyph {
+      width: 18px;
+      height: 18px;
+      flex: 0 0 auto;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .menu-section .menu-item.action-item { display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .toggle-label, .mix-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+    // One row of three (Controllers | Feedback | Reload). At the 250px default
+    // sidebar a column is ~70px, too narrow for a glyph beside "Controllers",
     // so each button stacks its glyph over its label and keeps the 48px row
-    // height: the stack still fits unscrolled at kiosk height. The label keeps
-    // the sidebar's 14px floor; measured in Roboto Condensed, "Controllers" is
-    // 61px against ~66px of room (gap and side padding trimmed to make it).
+    // height. The label keeps the sidebar's 14px floor; measured in Roboto
+    // Condensed, "Controllers" is 61px against ~66px of room.
     .settings-tools {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 6px;
-      &.menu-section .menu-item {
+      .menu-item {
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -2039,7 +2053,6 @@
         text-align: center;
         line-height: 1.1;
       }
-      .tool-glyph { font-size: 1.1rem; line-height: 1; }
       .tool-label {
         max-width: 100%;
         font-size: 14px;
@@ -2048,19 +2061,40 @@
         text-overflow: ellipsis;
       }
     }
-    .settings-divider { height: 1px; background: rgba(255, 255, 255, 0.12); margin: 2px 0; }
-    .visibility-controls { gap: 8px; }
-    .menu-section .boost-item {
+    // A label and a row of segments (Picture; the show's Louder steps).
+    .menu-section .segment-item, .show-boost-row {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 8px;
       cursor: default;
-      .mix-label { font-size: 0.875rem; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
       .volume-boost-controls { flex: 1; margin: 0; gap: 4px; }
       .boost-btn { min-height: 44px; padding: 0; }
     }
-    .menu-section .menu-item.touch-volume-item { padding: 8px; gap: 6px; }
+    .menu-section .segment-item { padding: 2px 8px; }
+    .mix-label { font-size: 0.875rem; font-weight: 600; color: rgba(255, 255, 255, 0.8); white-space: nowrap; flex: 0 0 auto; }
+    .mix-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+    // What the strip's level is saved for (the show's title), cut short when long.
+    .mix-hint {
+      min-width: 0;
+      font-size: 14px;
+      color: rgba(255, 255, 255, 0.6);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    // The way into the mixer: a full-width row like the others.
+    .menu-section .mixer-button.mixer-row {
+      width: 100%;
+      justify-content: flex-start;
+      gap: 8px;
+      padding: 0 12px;
+      border: 0;
+      background: rgba(255, 255, 255, 0.08);
+      color: inherit;
+      font: inherit;
+      font-weight: 600;
+    }
+    .menu-section .menu-item.touch-volume-item { padding: 6px 8px; gap: 5px; }
     .menu-section .menu-item.touch-volume-item .touch-volume-button { height: 44px; }
   }
 }
@@ -2084,9 +2118,3 @@
   .mixer-button { margin-left: auto; }
 }
 
-// The music panel's Mixer button: its own short row under the volume strips,
-// at the end, so the labels above keep their one line.
-.mix-mixer-row {
-  display: flex;
-  justify-content: flex-end;
-}

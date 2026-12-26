@@ -11,7 +11,7 @@
  * else `master` (spec §5h, decision 12).
  */
 import { MIX_CHANNELS, isMixChannel, DEFAULT_CHANNEL_LEVELS } from '#shared/contracts/audio-mix/channels.mjs';
-import { DEFAULT_RANGE_DB, DEFAULT_STEP, snapLevel } from '#shared/contracts/audio-mix/levels.mjs';
+import { DEFAULT_RANGE_DB, DEFAULT_STEP, curveKindOf, snapLevel } from '#shared/contracts/audio-mix/levels.mjs';
 
 /** The household code defaults: the shared contract's, so server and browser seed alike. */
 export const CODE_DEFAULTS = DEFAULT_CHANNEL_LEVELS;
@@ -41,13 +41,15 @@ function overlay(into, defaults, step) {
 /**
  * @param {{household: object|null, device: object|null}} args
  *   household = the `audio-mix` household config; device = the device's devices.yml entry
- * @returns {{defaults: Record<string,{level:number,muted:boolean}>, locks: string[], rangeDb: number, step: number, phoneVolume: 'master'|'output'}}
+ * @returns {{defaults: Record<string,{level:number,muted:boolean}>, locks: string[], curveKind: 'db'|'linear', rangeDb: number, step: number, phoneVolume: 'master'|'output'}}
+ *   curveKind: the household's `curve.kind` (`db`, also written `log` or `logarithmic`, is the default; `linear`)
  */
 export function effectiveMixSettings({ household = null, device = null } = {}) {
   const hh = isObj(household) ? household : {};
   const dev = isObj(device) ? device : {};
   const step = validStep(hh.step);
   const rangeDb = validRange(hh.curve?.rangeDb);
+  const curveKind = curveKindOf(hh.curve?.kind);
 
   const defaults = Object.fromEntries(MIX_CHANNELS.map((c) => [c, { level: snapLevel(CODE_DEFAULTS[c], step), muted: false }]));
   overlay(defaults, hh.defaults, step);
@@ -56,7 +58,7 @@ export function effectiveMixSettings({ household = null, device = null } = {}) {
   const rawLocks = Array.isArray(dev.mix?.locks) ? dev.mix.locks : [];
   const locks = [...new Set(rawLocks.filter(isMixChannel))];
   const phoneVolume = isObj(dev.volume) ? 'output' : 'master';
-  return { defaults, locks, rangeDb, step, phoneVolume };
+  return { defaults, locks, curveKind, rangeDb, step, phoneVolume };
 }
 
 export default { CODE_DEFAULTS, effectiveMixSettings };

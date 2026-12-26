@@ -10,7 +10,7 @@ While the user does a workout video, music from a chosen Plex playlist plays und
 
 - Pick a playlist (modal selector)
 - Tap album art to play/pause
-- Tap track info to expand a controls panel with independent **Video Volume** and **Music Volume** sliders
+- Tap track info to expand a controls panel with the **Music volume** strip and the playlist button
 - Skip to the next track
 - Tap a retry affordance if loading is stuck
 - Turn music off entirely
@@ -23,8 +23,6 @@ The music player is the **only** thing in the fitness UI that survives across vi
 <FitnessMusicPlayer
   ref={musicPlayerRef}                    // exposes { pause, resume, isPlaying }
   selectedPlaylistId={playlistId}         // string | null — Plex playlist id
-  videoPlayerRef={videoPlayerRef}         // ref to the fitness <Player>
-  videoVolume={videoVolumeControls}       // { volume, setVolume, applyToPlayer }
 />
 ```
 
@@ -57,8 +55,7 @@ External callers (notably the voice memo system) pause/resume music via the forw
 │                                                                      │
 │  Expanded controls (controlsOpen)                                    │
 │  ┌──────────────────────────────────────────────────────────────┐    │
-│  │ Video Volume   [TouchVolumeButtons]  (only if video present) │    │
-│  │ Music Volume   [TouchVolumeButtons]                          │    │
+│  │ Music volume   [TouchVolumeButtons]                          │    │
 │  │ Current Playlist  ▼  → FitnessPlaylistSelector modal         │    │
 │  └──────────────────────────────────────────────────────────────┘    │
 └──────────────────────────────────────────────────────────────────────┘
@@ -96,36 +93,13 @@ Two places enforce it:
 1. **On a change of the hold** (an effect on `shouldPauseForVideo`): pause and remember `wasPlayingBeforePauseRef`; when the hold clears, resume only if the music was playing before.
 2. **On every music progress tick** (`musicPlaysThroughHold`): audio that started while the video was *already* paused — the music player just mounted (the Music toggle turned back on, a playlist change, a recovery remount) or a new track autoplayed — is paused on its first tick and marked to resume with the video. The change-only effect cannot see these, because the hold never changed. Logged as `fitness.music.hold_enforced` (debug).
 
-### Two volume curves
+### Volume
 
-The music player owns **two** TouchVolumeButtons groups with **different volume curves**:
+The panel has one strip, **Music volume**. It shows and moves the loudness of the playlist that is playing: the playlist's saved level first (`playlist:<id>` in the household's content trims), then the Music channel past that level's range (`useContentLevel('music')`, see [Audio mix](../audio-mix.md)). The level is kept per playlist on the server, so it follows the playlist to every screen. The binding passes the playlist's name as its `label`, which the mixer shows beside the saved level. Taps log `fitness.music.volume_select`.
 
-| Slider | Linear/Log | Why |
-|--------|------------|-----|
-| Video Volume | Linear (`linearVolumeFromLevel` / `linearLevelFromVolume`) | Video audio is the user's primary content; linear feels natural |
-| Music Volume | Logarithmic (`logVolumeFromLevel` / `logLevelFromVolume`) | Music sits underneath video; perceptually flat steps at low volume require a log curve |
+The video's level, the Music on/off switch beside a second copy of this strip, and the way into the mixer are in the settings menu's Sound group ([Settings menu](./settings-menu.md)). Until 2026-12-25 this panel also held a Video strip and a Mixer button.
 
-The log curve is calibrated so level 50 (midpoint) ≈ 10% output volume — math is at FitnessMusicPlayer.jsx:14-33.
-
-### Persistent volume
-
-Music volume is one level per playlist, via `usePersistentVolume`:
-
-```
-grandparentId: 'fitness-music'
-parentId:      <selectedPlaylistId> || 'global'
-trackId:       'playlist'
-reapplyKey:    <contentId|key|plex|assetId|ratingKey|id>
-```
-
-The current track is the `reapplyKey`, not part of the storage key: it only
-re-applies the playlist level to each new track's audio element. Volume used to
-be stored per track, and a track's own level beat a newer playlist level, so a
-song adjusted weeks earlier came back at its old level when shuffle reached it.
-A playlist with no level yet inherits the most recent level saved anywhere in
-that playlist (which includes the old per-track entries), then the global
-default. Dance Party (`fitness-dance`) uses the same shape. Taps log
-`fitness.music.volume_select` / `fitness.dance.volume_select`.
+Every strip uses the household's one curve, logarithmic by default with linear as the other choice (`curve.kind`, [Audio mix](../audio-mix.md#channels-and-levels)). Before the audio mix the video strip was linear and the music strip logarithmic, each in the browser.
 
 ### Error surfacing (primary)
 
@@ -207,8 +181,7 @@ A forced-on is pinned to the queued video's content ID (`musicForceOnId`). The n
 | Source                              | Used for                                          |
 |-------------------------------------|---------------------------------------------------|
 | `useFitnessContext()`               | Pause flags, playlist list, music-enabled state, session instance for telemetry |
-| `usePersistentVolume`               | Per-playlist music volume                         |
-| `videoVolume` prop                  | Linear video volume control (passed through)      |
+| `useContentLevel('music')` (audio mix) | The playlist's loudness: its saved level first, then the Music channel |
 | `<Player>` via `audioPlayerRef`     | Queue ownership, playback, `advance(1)`, `toggle()` |
 | `ContentDisplayUrl(trackKey)`       | Album artwork URL                                 |
 
@@ -236,7 +209,7 @@ A `fitness.music.stuck_loading` warning is emitted once per stuck episode (see [
 | File | Role |
 |------|------|
 | `frontend/src/modules/Player/Player.jsx` | The hidden queue-owning player |
-| `frontend/src/modules/Fitness/player/panels/TouchVolumeButtons.jsx` | The button-row volume control + `linearVolumeFromLevel` / `linearLevelFromVolume` / `snapToTouchLevel` helpers |
+| `__capabilities/playback/browser/volume/TouchVolumeButtons.jsx` | The button-row volume control (red mute, yellow lit steps, green current step) |
 | `frontend/src/modules/Fitness/player/panels/FitnessPlaylistSelector.jsx` | Modal playlist picker (see [Playlist picker](#playlist-picker)) |
 | `__backend/src/1_adapters/fitness/ProviderFitnessContentCatalog.mjs` | Enriches `music_playlists` with cover, track count, length |
 | `frontend/src/modules/Fitness/player/panels/useStuckLoadingDetector.js` | The 15 s stuck-loading hook |

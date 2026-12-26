@@ -60,7 +60,8 @@ describe('useContentLevel', () => {
     let unbind;
     act(() => { unbind = bindSource(gainNode(), 'plex:1', { contentSelectors: ['plex:1', 'plex:show:9'], trimSelector: 'plex:show:9' }); });
     // 90 → −4 dB, −4.9, −6 → −14.9 dB → 62.75
-    expect(ctl.content).toEqual({ assetId: 'plex:1', selector: 'plex:show:9', trimDb: -6 });
+    expect(ctl.content).toEqual({ assetId: 'plex:1', selector: 'plex:show:9', trimDb: -6, label: null });
+    expect(ctl.over).toBe(0);
     expect(ctl.level).toBeCloseTo(62.75, 6);
     await act(async () => { await ctl.set(70); });
     const view = getMixStore().getView();
@@ -94,21 +95,31 @@ describe('useContentLevel', () => {
     expect(ctl.content.selector).toBe('plex:1');
     expect(ctl.level).toBeCloseTo(80, 6);
   });
-  it('setTrim sets the content trim the control moves (a Boost), up to +20 dB, and leaves the channel', async () => {
+  it('setOver goes past the top of the control: the channel to 100 and the content trim the rest, capped at +20 dB', async () => {
     mount({ video: 90, trims: {} });
-    act(() => { bindSource(gainNode(), 'plex:1', { contentSelectors: ['plex:1', 'plex:show:9'], trimSelector: 'plex:show:9' }); });
-    await act(async () => { await ctl.setTrim(20); });
+    act(() => { bindSource(gainNode(), 'plex:1', { contentSelectors: ['plex:1', 'plex:show:9'], trimSelector: 'plex:show:9', label: 'Quiet Show' }); });
+    expect(ctl.content.label).toBe('Quiet Show');
+    // 2x: +6 dB over full. The asset's own −4.9 dB is made up by the trim.
+    await act(async () => { await ctl.setOver(6); });
+    expect(getMixStore().getView().contentTrims['plex:show:9']).toBeCloseTo(10.9, 6);
+    expect(getMixStore().getView().channels.video.level).toBe(100);
+    expect(ctl.level).toBe(100);
+    expect(ctl.over).toBeCloseTo(6, 6);
+    // 10x asks for +20 over full; the trim tops out at +20, so it lands 15.1 dB over.
+    await act(async () => { await ctl.setOver(20); });
     expect(getMixStore().getView().contentTrims['plex:show:9']).toBe(20);
-    expect(getMixStore().getView().channels.video.level).toBe(90);
-    expect(ctl.content.trimDb).toBe(20);
-    await act(async () => { await ctl.setTrim(40); });
-    expect(getMixStore().getView().contentTrims['plex:show:9']).toBe(20);
+    expect(ctl.over).toBeCloseTo(15.1, 6);
+    expect(logger.info).toHaveBeenCalledWith('audio-mix.content-level.changed', expect.objectContaining({ via: 'over', selector: 'plex:show:9', trimDb: 20, channelLevel: 100 }));
+    // A move on the control itself comes back inside its range.
+    await act(async () => { await ctl.set(80); });
+    expect(ctl.over).toBe(0);
+    expect(ctl.level).toBeCloseTo(80, 6);
   });
 
-  it('setTrim with nothing playing that names a trim does nothing', async () => {
+  it('setOver with nothing playing that names a trim does nothing', async () => {
     mount({ video: 90 });
     let res;
-    await act(async () => { res = await ctl.setTrim(6); });
+    await act(async () => { res = await ctl.setOver(6); });
     expect(res).toEqual({ ok: false, code: 'UNSUPPORTED' });
   });
 });

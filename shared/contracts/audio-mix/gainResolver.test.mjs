@@ -47,4 +47,10 @@ describe('resolveGain', () => {
     const wide = { curve: { rangeDb: 60 }, channels: { master: { level: 50, muted: false }, video: { level: 100, muted: false } } };
     expect(resolveGain({ mix: wide, asset: video })).toBeCloseTo(10 ** (-30 / 20), 6);
   });
+
+  it('a linear screen plays a dial at level/100', () => {
+    const linear = { curve: { kind: 'linear', rangeDb: 40 }, channels: { master: { level: 100, muted: false }, video: { level: 50, muted: false } } };
+    expect(resolveGain({ mix: linear, asset: { kind: 'channel', channel: 'video', trimDb: 0 } })).toBeCloseTo(0.5, 9);
+    expect(resolveGain({ mix: linear, asset: { kind: 'safety', level: 80 } })).toBeCloseTo(0.8, 9);
+  });
 });

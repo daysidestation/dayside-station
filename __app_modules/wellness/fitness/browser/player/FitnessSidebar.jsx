@@ -15,7 +15,7 @@ import { buildGuestCandidates } from "../lib/guestOptionsBuilder.js";
 import "./FitnessSidebar.scss";
 import "./panels/FitnessGovernance.scss";
 
-const FitnessSidebar = forwardRef(({ playerRef, onReloadVideo, reloadTargetSeconds = 0, mode = 'player', governanceDisabled = false, viewMode = 'cam', onToggleViewMode = null, miniCamContent = null, onToggleChart = null, showChart = true }, ref) => {
+const FitnessSidebar = forwardRef(({ playerRef, mode = 'player', governanceDisabled = false, onToggleViewMode = null, miniCamContent = null, onToggleChart = null }, ref) => {
   useRenderProfiler('FitnessSidebar');
   const fitnessContext = useFitnessContext();
   const isGovernedInitial = governanceDisabled ? false : Boolean(fitnessContext?.governanceState?.isGoverned);
@@ -39,11 +39,9 @@ const FitnessSidebar = forwardRef(({ playerRef, onReloadVideo, reloadTargetSecon
     usersConfigRaw,
     deviceAssignments = [],
     assignGuestToDevice,
-    sidebarSizeMode,
     musicEnabled,
     replacedPrimaryPool,
     preferredMicrophoneId,
-    setPreferredMicrophoneId,
     musicPlayerRef,
     requestEndSession
   } = fitnessContext;
@@ -187,7 +185,6 @@ const FitnessSidebar = forwardRef(({ playerRef, onReloadVideo, reloadTargetSecon
           <FitnessMusicPlayer
             ref={musicPlayerRef}
             selectedPlaylistId={selectedPlaylistId}
-            videoPlayerRef={playerRef}
           />
         </div>
       )}
@@ -248,23 +245,12 @@ const FitnessSidebar = forwardRef(({ playerRef, onReloadVideo, reloadTargetSecon
             appMode={mode}
             visibility={visibility}
             onToggleVisibility={handleToggleVisibility}
-            isGoverned={isGoverned}
             mode={menuState.mode}
             targetDeviceId={menuState.target?.deviceId || null}
             targetDefaultName={menuState.target?.defaultName || null}
             assignGuestToDevice={assignGuestToDevice}
             guestCandidates={guestCandidates}
             playerRef={playerRef}
-            onReloadVideo={onReloadVideo}
-            reloadTargetSeconds={reloadTargetSeconds}
-            preferredMicrophoneId={preferredMicrophoneId}
-            onSelectMicrophone={setPreferredMicrophoneId}
-            sidebarSizeMode={sidebarSizeMode}
-            governanceDisabled={governanceDisabled}
-            viewMode={viewMode}
-            onToggleViewMode={onToggleViewMode}
-            showChart={showChart}
-            onToggleChart={onToggleChart}
             activeSessionId={activeSessionId}
             endingSession={endingSession}
             endSessionError={endSessionError}

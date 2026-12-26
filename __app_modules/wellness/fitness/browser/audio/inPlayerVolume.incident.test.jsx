@@ -119,17 +119,23 @@ describe('incident replay: a show trimmed −19.1 dB with Video at 50', () => {
     expect(playing()).toBe(0);
     expect(shown()).toBe(0);
   });
-  it('Boost 10x sets the show trim to +20 dB (10x louder than 1x, Video channel untouched); 1x puts it back at 0 dB', async () => {
+  it('at the top of the strip the Louder steps appear: 5x takes the show 14 dB past full (Video 100, the trim the rest), 2x is +6 dB', async () => {
     mountIncident();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Video boost 1 times' })); });
+    expect(screen.queryByRole('group', { name: 'Louder' })).toBeNull();
+    await press(100);
+    const full = playing();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'This show 5 times louder than full' })); });
     await act(async () => { await Promise.resolve(); });
-    const at1x = playing();
-    expect(getMixStore().getView().contentTrims[SHOW]).toBe(0);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Video boost 10 times' })); });
+    expect(getMixStore().getView().contentTrims[SHOW]).toBeCloseTo(18.9, 6);
+    expect(getMixStore().getView().channels.video.level).toBe(100);
+    expect(dbFromGain(playing() / full)).toBeCloseTo(14, 1);
+    expect(screen.getByRole('button', { name: 'This show 5 times louder than full' }).getAttribute('aria-pressed')).toBe('true');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'This show 2 times louder than full' })); });
     await act(async () => { await Promise.resolve(); });
-    expect(getMixStore().getView().contentTrims[SHOW]).toBe(20);
-    expect(playing() / at1x).toBeCloseTo(10, 6);
-    expect(getMixStore().getView().channels.video.level).toBe(50);
-    expect(screen.getByRole('button', { name: 'Video boost 10 times' }).getAttribute('aria-pressed')).toBe('true');
+    expect(dbFromGain(playing() / full)).toBeCloseTo(6, 1);
+    expect(screen.getByRole('button', { name: 'This show 2 times louder than full' }).getAttribute('aria-pressed')).toBe('true');
+    // A press on the strip comes back inside it, and the Louder steps go.
+    await press(80);
+    expect(screen.queryByRole('group', { name: 'Louder' })).toBeNull();
   });
 });

@@ -62,3 +62,37 @@ describe('level curve', () => {
     }
   });
 });
+
+describe('curve kinds: logarithmic (db, the default) and linear', async () => {
+  const { CURVE_KINDS, DEFAULT_CURVE_KIND, curveKindOf, curveOf, dbFromLevel, levelAtDb } = await import('./levels.mjs');
+
+  it('db is the default; log and logarithmic name it; anything unknown falls back to it', () => {
+    expect(CURVE_KINDS).toEqual(['db', 'linear']);
+    expect(DEFAULT_CURVE_KIND).toBe('db');
+    expect(['db', 'log', 'Logarithmic', 'linear', ' LINEAR ', 'cubic', undefined, 3].map(curveKindOf))
+      .toEqual(['db', 'db', 'db', 'linear', 'linear', 'db', 'db', 'db']);
+    expect(curveOf(60)).toEqual({ kind: 'db', rangeDb: 60 });
+    expect(curveOf({ kind: 'linear' })).toEqual({ kind: 'linear', rangeDb: 40 });
+    expect(curveOf(null)).toEqual({ kind: 'db', rangeDb: 40 });
+  });
+
+  it('a bare range and a db curve give the same gain as before', () => {
+    expect(gainFromLevel(50)).toBeCloseTo(0.1, 9);
+    expect(gainFromLevel(50, 40)).toBe(gainFromLevel(50, { kind: 'db', rangeDb: 40 }));
+    expect(gainFromLevel(75, { kind: 'db', rangeDb: 60 })).toBeCloseTo(10 ** (-15 / 20), 9);
+  });
+
+  it('linear: gain is level/100, silent at 0 and full at 100', () => {
+    const linear = { kind: 'linear', rangeDb: 40 };
+    expect([0, 5, 50, 100].map((l) => gainFromLevel(l, linear))).toEqual([0, 0.05, 0.5, 1]);
+    expect(dbFromLevel(50, linear)).toBeCloseTo(-6.02, 2);
+    expect(dbFromLevel(0, linear)).toBe(-Infinity);
+    expect(levelAtDb(-6.0206, linear)).toBeCloseTo(50, 2);
+  });
+
+  it('dbFromLevel and levelAtDb are inverses on both curves', () => {
+    for (const curve of [{ kind: 'db', rangeDb: 40 }, { kind: 'linear', rangeDb: 40 }]) {
+      for (const level of [5, 35, 70, 100]) expect(levelAtDb(dbFromLevel(level, curve), curve)).toBeCloseTo(level, 6);
+    }
+  });
+});

@@ -1,7 +1,8 @@
 import React, { useRef } from 'react';
 import { TOUCH_VOLUME_LEVELS, snapToTouchLevel } from "./touchVolumeModel.js";
 
-export const TouchVolumeButtons = ({ controlId, currentLevel, disabled, onSelect }) => {
+// `name` tells two strips on one surface apart to a screen reader ("Music 30% volume").
+export const TouchVolumeButtons = ({ controlId, currentLevel, disabled, onSelect, name = '' }) => {
   const mountTimeRef = useRef(performance.now());
   // The segment under the finger is chosen on press but applied on release, so
   // a long press (which a wrapper may turn into something else) changes nothing.
@@ -70,7 +71,7 @@ export const TouchVolumeButtons = ({ controlId, currentLevel, disabled, onSelect
             className={className}
             disabled={disabled}
             aria-pressed={isActive}
-            aria-label={level === 0 ? 'Mute / Off' : `${level}% volume`}
+            aria-label={`${name ? `${name} ` : ''}${level === 0 ? 'Mute / Off' : `${level}% volume`}`}
             onClick={(event) => {
               // Pointer input is handled by the continuous track above (applied on release). Keyboard
               // and assistive activation dispatch a click with zero detail.

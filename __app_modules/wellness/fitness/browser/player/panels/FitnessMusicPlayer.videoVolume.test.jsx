@@ -2,8 +2,8 @@ import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-// The music panel's Video row is the loudness of the video playing, and the
-// mixer is one visible tap away from it.
+// The music panel holds the music's own controls. The video's level and the
+// mixer live in the settings menu's Sound group.
 const state = vi.hoisted(() => ({
   plexConfig: { music_playlists: [{ id: 'playlist-1', name: 'Workout' }] },
   musicEnabled: true,
@@ -53,7 +53,7 @@ afterEach(() => cleanup());
 function mount(trims) {
   const view = render(
     <MixProvider app="fitness" declaration={fitnessMixDeclaration(null)} defaults={{ master: 100, video: 90, music: 90 }} toast={false}>
-      <FitnessMusicPlayer selectedPlaylistId="playlist-1" videoPlayerRef={{ current: { getMediaElement: () => ({}) } }} />
+      <FitnessMusicPlayer selectedPlaylistId="playlist-1" />
     </MixProvider>,
   );
   const v = getMixStore().getView();
@@ -63,27 +63,15 @@ function mount(trims) {
   return view;
 }
 
-it('shows the show\'s effective loudness, not the Video channel level', () => {
+it('holds no video strip and no mixer button, with a video playing', () => {
   mount({ 'plex:show:11039': -19.1 });
-  // Video 90 (−4 dB) − 4.9 − 19.1 = −28 dB → 30 on the household curve.
-  expect(document.getElementById('video-volume-label').textContent).toBe('Video Volume: 30%');
-  expect(document.querySelector('[aria-labelledby="video-volume-label"] .touch-volume-button.active').getAttribute('aria-label')).toBe('30% volume');
+  expect(document.getElementById('video-volume-label')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Mixer' })).toBeNull();
+  expect(document.querySelectorAll('.music-player-expanded .touch-volume')).toHaveLength(1);
+  expect(document.getElementById('music-volume-label').textContent).toBe('Music volume');
 });
 
-it('with no show trim, Video 90 shows the old default position', () => {
-  mount({});
-  // −4 − 4.9 = −8.9 dB → 77.75 → the 80 button.
-  expect(document.getElementById('video-volume-label').textContent).toBe('Video Volume: 80%');
-});
-
-it('a visible Mixer button on the volume panel opens the mixer in one tap and logs it', () => {
-  mount({});
-  const mixer = screen.getByRole('button', { name: 'Mixer' });
-  expect(mixer.closest('.music-player-expanded')).toBeTruthy();
-  fireEvent.click(mixer);
-  expect(screen.getByTestId('channel-mixer-panel')).toBeTruthy();
-  expect(logger.info).toHaveBeenCalledWith('audio-mix.mixer.opened', { channel: 'video', via: 'button' });
-});
+const activeMusicStep = () => document.querySelector('[aria-labelledby="music-volume-label"] .touch-volume-button.active')?.getAttribute('aria-label');
 
 it('the music row shows and moves the playlist\'s loudness: its own trim, else the unseen-playlist trim', async () => {
   mount({ 'playlist:*': -10 });
@@ -94,13 +82,13 @@ it('the music row shows and moves the playlist\'s loudness: its own trim, else t
   fireEvent.keyDown(document.querySelector('.music-player-info'), { key: 'Enter' });
   fireEvent.keyDown(document.querySelector('.music-player-info'), { key: 'Enter' });
   // Music 90 (−4 dB) − 10 = −14 dB → 65 → the 60 button (a tie snaps down).
-  expect(document.getElementById('music-volume-label').textContent).toBe('Music Volume: 60%');
+  expect(activeMusicStep()).toBe('60% volume');
   await act(async () => { fireEvent.click(document.querySelector('[aria-labelledby="music-volume-label"] button[aria-label="50% volume"]'), { detail: 0 }); });
   const view = getMixStore().getView();
   expect(view.contentTrims['playlist:playlist-1']).toBeCloseTo(-16, 6);
   expect(view.contentTrims['playlist:*']).toBe(-10);
   expect(view.channels.music.level).toBe(90);
-  expect(document.getElementById('music-volume-label').textContent).toBe('Music Volume: 50%');
+  expect(activeMusicStep()).toBe('50% volume');
 });
 
 it.each(['manual', 'memo', 'replacement', 'track change'])('music resumes only its own pause on the same audio element (%s)', intent => {

@@ -8,18 +8,16 @@
  * Loudness leveling is applied by playback before this and is not part of it.
  * The result may exceed 1 (positive trim); each sink clamps as it can.
  */
-import { DEFAULT_RANGE_DB, gainFromLevel, gainFromTrimDb } from './levels.mjs';
+import { curveOf, gainFromLevel, gainFromTrimDb } from './levels.mjs';
 
-const rangeOf = (mix) => {
-  const r = Number(mix?.curve?.rangeDb);
-  return Number.isFinite(r) && r > 0 ? r : DEFAULT_RANGE_DB;
-};
+// The screen's curve (kind and range); the default when the view names none.
+const rangeOf = (mix) => curveOf(mix?.curve);
 
 /**
  * Gain of one channel's dial: 0 when muted or at level 0. A channel the mix
  * does not report (not declared on this screen) is unity, so an undeclared
  * channel never silences a source by accident.
- * @param {{channels: Record<string,{level:number,muted:boolean}>, curve?: {rangeDb:number}}} mix
+ * @param {{channels: Record<string,{level:number,muted:boolean}>, curve?: {kind?: string, rangeDb:number}}} mix
  */
 export function channelGain(mix, channel) {
   const setting = mix?.channels?.[channel];

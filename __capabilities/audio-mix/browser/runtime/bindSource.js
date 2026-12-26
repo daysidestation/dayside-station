@@ -49,7 +49,7 @@ function addSource(entry) {
 
 /** A renderer that sounds an asset without binding an element (a game engine reading assetGain). */
 export function registerSource(assetId) {
-  return addSource({ assetId, target: null, transient: false, contentSelectors: [], trimSelector: null, sourceTrimDb: 0 });
+  return addSource({ assetId, target: null, transient: false, contentSelectors: [], trimSelector: null, sourceTrimDb: 0, label: null });
 }
 
 export function subscribeSources(fn) {
@@ -66,7 +66,7 @@ export function subscribeSources(fn) {
 let contentCache = new Map(); // channel -> { key, value }
 
 /**
- * @returns {{assetId: string, contentSelectors: string[], trimSelector: string, sourceTrimDb: number}|null}
+ * @returns {{assetId: string, contentSelectors: string[], trimSelector: string, sourceTrimDb: number, label: string|null}|null}
  */
 export function controlledContent(channel) {
   let found = null;
@@ -77,7 +77,7 @@ export function controlledContent(channel) {
     found = entry; // Map order: the last one is the newest
   }
   const value = found
-    ? { assetId: found.assetId, contentSelectors: [...found.contentSelectors], trimSelector: found.trimSelector, sourceTrimDb: found.sourceTrimDb }
+    ? { assetId: found.assetId, contentSelectors: [...found.contentSelectors], trimSelector: found.trimSelector, sourceTrimDb: found.sourceTrimDb, label: found.label }
     : null;
   const key = value ? JSON.stringify(value) : '';
   const cached = contentCache.get(channel);
@@ -137,9 +137,11 @@ export function isAssetDeclared(assetId) {
  *   asset and content trims; it follows the dials like any trim
  *   trimSelector: the content trim the channel's volume control moves while this source is
  *   bound (controlledContent); without one the control moves the channel
+ *   label: what a person calls this content (a show's title, a playlist's name), for the
+ *   controls that show its saved level
  * @returns {() => void} unbind
  */
-export function bindSource(target, assetId, { contentSelectors = [], sourceTrimDb = 0, sink, transient = false, trimSelector = null } = {}) {
+export function bindSource(target, assetId, { contentSelectors = [], sourceTrimDb = 0, sink, transient = false, trimSelector = null, label = null } = {}) {
   const ownTrimDb = Number.isFinite(Number(sourceTrimDb)) ? Number(sourceTrimDb) : 0;
   const store = getMixStore();
   const ducks = getDuckManager();
@@ -179,6 +181,7 @@ export function bindSource(target, assetId, { contentSelectors = [], sourceTrimD
     contentSelectors: Array.isArray(contentSelectors) ? contentSelectors : [],
     trimSelector: typeof trimSelector === 'string' && trimSelector ? trimSelector : null,
     sourceTrimDb: ownTrimDb,
+    label: typeof label === 'string' && label.trim() ? label.trim() : null,
   }));
 
   const unbind = () => {

@@ -14,7 +14,13 @@ describe('MixPolicy', () => {
     const s = effectiveMixSettings({ household: null, device: null });
     expect(levels(s.defaults)).toEqual(CODE_DEFAULTS);
     expect(s.defaults.music).toEqual({ level: 60, muted: false });
-    expect(s).toMatchObject({ locks: [], rangeDb: 40, step: 5, phoneVolume: 'master' });
+    expect(s).toMatchObject({ locks: [], curveKind: 'db', rangeDb: 40, step: 5, phoneVolume: 'master' });
+  });
+
+  it('the curve is logarithmic unless the household asks for linear', () => {
+    const kindOf = (kind) => effectiveMixSettings({ household: { curve: { kind } }, device: null }).curveKind;
+    expect([undefined, 'db', 'log', 'logarithmic', 'linear', 'Linear', 'nonsense'].map(kindOf))
+      .toEqual(['db', 'db', 'db', 'db', 'linear', 'linear', 'db']);
   });
 
   it('household defaults, then device defaults', () => {
