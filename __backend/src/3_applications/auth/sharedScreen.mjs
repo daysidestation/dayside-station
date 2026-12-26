@@ -262,7 +262,8 @@ const school = {
 const own = {
   // The shutdown status says only whether a screen is locked and until when. A screen that
   // cannot read it would miss its own lock.
-  view: ['GET /auth/context', 'GET /screens/:screenId', 'GET /device/:self', 'GET /device/:self/mix', 'GET /device/:self/volume',
+  view: ['GET /auth/context', 'GET /screens/:screenId', 'GET /device/:self', 'GET /device/:self/pair', 'HEAD /device/:self/pair',
+    'GET /device/:self/mix', 'GET /device/:self/volume',
     'GET /device/:self/screen/override', 'GET /shutdown/status', 'GET /static/art/*splat', 'GET /static/entropy/:icon',
     'GET /static/equipment/:id', 'GET /static/img/*splat', 'GET /static/users/:id'],
   // Its own power and picture. Loading something on a screen comes from elsewhere.
