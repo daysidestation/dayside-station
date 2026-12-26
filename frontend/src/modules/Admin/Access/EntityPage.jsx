@@ -32,9 +32,13 @@ export function AccessProblem({ error, what, onRetry }) {
   </StateMessage>;
 }
 
-/** A titled part of a page. `job` says what the part answers. */
-export function Section({ title, count, job, id, children }) {
-  return <section className="access__section" aria-label={title} id={id}>
+/**
+ * A titled part of a page. `job` says what the part answers. `width` is the
+ * share of a wide page it takes (`half`, `third`, `two-thirds`), so short
+ * parts sit side by side; on a narrow page every part is the full width.
+ */
+export function Section({ title, count, job, id, width = null, children }) {
+  return <section className={`access__section${width ? ` access__section--${width}` : ''}`} aria-label={title} id={id}>
     <h2>{title}{count != null && <span className="access__count">{count}</span>}</h2>
     {job && <p className="access__job">{job}</p>}
     {children}
@@ -50,6 +54,25 @@ export function Facts({ rows }) {
   </dl>;
 }
 
+/** A count with what it counts: the number carries the weight, the words say of what. */
+export function Figure({ count, one, many = one + 's', children }) {
+  return <><b className="access__figure">{Number(count).toLocaleString()}</b> {count === 1 ? one : many}{children}</>;
+}
+
+/** Label and value pairs that are counts: each a figure with its label under it, several to a line. */
+export function Figures({ rows }) {
+  return <dl className="access__facts access__facts--figures">
+    {rows.filter(row => row && row[1] != null && row[1] !== false).map(([label, value]) => <div key={label}>
+      <dt>{label}</dt><dd>{value}</dd>
+    </div>)}
+  </dl>;
+}
+
+/** A path with a place to break after each slash, so a long one wraps between its parts and not inside a word. */
+export const soft = text => (typeof text === 'string'
+  ? text.split('/').flatMap((part, index, parts) => [index ? <wbr key={index} /> : null, index < parts.length - 1 ? `${part}/` : part])
+  : text);
+
 /** A neighbour, always through linkTo. */
 export function EntityLink({ kind, id, children, mono = true }) {
   return <Link className={mono ? 'access__id' : undefined} to={linkTo({ kind, id })}>{children ?? id}</Link>;
@@ -63,9 +86,10 @@ export function LinkRun({ kind, ids, none = 'none' }) {
 
 /**
  * A list that never renders more than one page of rows. A filter appears once
- * the list is longer than a page.
+ * the list is longer than a page. `renderList` draws a page that is not a
+ * plain list of rows (services that each open, say).
  */
-export function PagedRows({ rows, renderRow, textOf, label, none = 'none', pageSize = PAGE_SIZE, className = '' }) {
+export function PagedRows({ rows, renderRow, textOf, label, none = 'none', pageSize = PAGE_SIZE, className = '', renderList = null }) {
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(0);
   const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -80,7 +104,7 @@ export function PagedRows({ rows, renderRow, textOf, label, none = 'none', pageS
     {rows.length > pageSize && <TextInput size="xs" className="access__filter" aria-label={`Filter ${label}`}
       placeholder={`Filter ${rows.length.toLocaleString()} ${label}`} value={filter}
       onChange={event => { setFilter(event.currentTarget.value); setPage(0); }} />}
-    {slice.length ? <ul className={`access__rows${className ? ' ' + className : ''}`}>{slice.map(renderRow)}</ul>
+    {slice.length ? (renderList ? renderList(slice) : <ul className={`access__rows${className ? ' ' + className : ''}`}>{slice.map(renderRow)}</ul>)
       : <p className="access__none">Nothing matches “{filter}”.</p>}
     <Pager page={current} pages={pages} total={shown.length} pageSize={pageSize} onPage={setPage} label={label} />
   </div>;
@@ -104,7 +128,7 @@ export function OperationRow({ row, reason = null, showPermission = false }) {
   const flag = ACCESS_WORD[row.access];
   return <li>
     <span className="access__row-main">
-      <EntityLink kind={kindOfOperation(row)} id={row.id}>{row.operation}</EntityLink>
+      <EntityLink kind={kindOfOperation(row)} id={row.id}>{soft(row.operation)}</EntityLink>
       <span className="access__row-note">{channelWord(row.channel)}
         {flag && <em className={`access__flag access__flag--${row.access}`}>{flag}</em>}
         {row.unchecked && <em className="access__flag access__flag--unchecked">not judged</em>}
@@ -142,13 +166,13 @@ export default function EntityPage({ kind, id, resource, title, published = null
       : error || !data ? <>
         <h1 className="access__name">{id}</h1>
         <AccessProblem error={error} what={`“${id}”`} onRetry={reload} />
-      </> : <>
+      </> : <div className="access__page">
         <header className="access__head">
           <p className="access__kind">{word}</p>
-          <h1 className="access__name">{title ? title(data) : id}</h1>
+          <h1 className="access__name">{soft(title ? title(data) : id)}</h1>
+          {note && <p className="access__note" role="note">{note}</p>}
         </header>
-        {note && <p className="access__note" role="note">{note}</p>}
         {children(data, model.data)}
-      </>}
+      </div>}
   </div>;
 }

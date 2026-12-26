@@ -99,7 +99,7 @@ export default function Membership({ data, editing }) {
   const successors = membership.people.filter(row => row.id !== you && !row.unfit);
   // One thing at a time: while a change is on screen its own buttons are the only ones.
   const quiet = editing.held || handedOver;
-  return <Section title="Place in the household" job="Member, administrator or owner. Today’s checks read it from the member’s profile, and only the owner changes it.">
+  return <Section title="Place in the household" width="aside" job="Member, administrator or owner. Today’s checks read it from the member’s profile, and only the owner changes it.">
     <ol className="access-place" aria-label="Place in the household">
       {PLACES.map(([id, label]) => <li key={id} className={`access-place__step${id === place ? ' access-place__step--current' : ''}`}
         aria-current={id === place ? 'true' : undefined}>{label}</li>)}

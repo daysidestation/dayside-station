@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button, SegmentedControl } from '@mantine/core';
-import { EntityLink, Facts, PagedRows, Pager } from './EntityPage.jsx';
+import { EntityLink, Facts, Figure, Figures, PagedRows, Pager, soft } from './EntityPage.jsx';
 import { ACCESS_API } from './accessLinks.js';
 import { useAccessRead } from './useAccessModel.js';
 
@@ -108,10 +108,10 @@ export function Caller({ row }) {
 }
 
 function Route({ kind }) {
-  if (kind.operationId) return <EntityLink kind="operation" id={kind.operationId}>{kind.route ?? kind.operationId}</EntityLink>;
+  if (kind.operationId) return <EntityLink kind="operation" id={kind.operationId}>{soft(kind.route ?? kind.operationId)}</EntityLink>;
   // The log names no route for live connections and messages it could not place.
   if (!kind.route) return <span className="access__refusals-who">Live connections and messages, not named</span>;
-  return <><span className="access__id">{kind.route}</span><span className="access__row-note">no contract names it</span></>;
+  return <><span className="access__id">{soft(kind.route)}</span><span className="access__row-note">no contract names it</span></>;
 }
 
 /** One kind of would-be refusal. `show` says which of caller and route the list around it has not already said. */
@@ -129,7 +129,7 @@ export function KindRow({ kind, show = 'both', until, revision = null }) {
       {stale && <span className="access__refusals-stale">Last judged by revision {kind.policyRevision}. The policy is now revision {revision}.</span>}
     </span>
     <span className="access__seen">
-      <span><b>{kind.count.toLocaleString()}</b> {kind.count === 1 ? 'request' : 'requests'}</span>
+      <span><Figure count={kind.count} one="request" /></span>
       <span>first {when(kind.firstSeen)}</span>
       <span>last {when(kind.lastSeen)}{ago(kind.lastSeen, until) && <> ({ago(kind.lastSeen, until)})</>}</span>
     </span>
@@ -154,16 +154,18 @@ function Groups({ groups, label, keyOf, head, kindsOf, show, until, revision }) 
   const [page, setPage] = useState(0);
   const pages = Math.max(1, Math.ceil(groups.length / GROUP_PAGE));
   const current = Math.min(page, pages - 1);
+  // The rule over each row is filled as far as its share of the largest, so the heavy ones are seen before they are read.
+  const most = Math.max(1, ...groups.map(group => group.count));
   return <div className="access__paged">
     {groups.slice(current * GROUP_PAGE, (current + 1) * GROUP_PAGE).map(group => {
       const listed = kindsOf(group);
       const last = lastOf(listed, group.kinds);
       const reasons = [...new Set(listed.map(kind => shortReason(kind.reason)))];
-      return <details key={keyOf(group)} className="access__group access__group--refusals">
+      return <details key={keyOf(group)} className="access__group access__group--refusals" style={{ '--share': `${Math.max(1, Math.round(100 * group.count / most))}%` }}>
         <summary>
           <span className="access__group-name">{head(group)}</span>
           <span className="access__group-reasons">{reasons.slice(0, 2).join('; ')}{reasons.length > 2 && `; ${reasons.length - 2} more`}</span>
-          <span className="access__group-count">{plural(group.count, 'request')}, {plural(group.kinds, 'kind')}{last && <>, last {ago(last, until)}</>}</span>
+          <span className="access__group-count"><span><Figure count={group.count} one="request" /></span><span className="access__sep">, </span><span>{plural(group.kinds, 'kind')}{last && <>, last {ago(last, until)}</>}</span></span>
         </summary>
         <KindRows kinds={listed} show={show} until={until} revision={revision} />
         {listed.length < group.kinds && <p className="access__row-note access__group-rest">{plural(group.kinds - listed.length, 'more kind')} of this are not listed: the report holds the 500 most frequent.</p>}
@@ -254,16 +256,20 @@ export function RefusalsOverview({ model, resource, since, onSince }) {
         {!nothingJudged && notJudged?.unchecked > 0 && <> {plural(notJudged.unchecked, 'more was', 'more were')} on routes the judge cannot speak for, so a quiet list does not cover them.</>}
         {!nothingJudged && low.length > 0 && <> These figures are low. <a href="#access-not-checked">Not checked</a> says why.</>}
       </p>
-      {report.total > 0 && <>
-        <h3>By caller<span className="access__count">{report.callers.length}</span></h3>
-        <Groups groups={report.callers} label="callers" until={report.until} revision={model?.policyRevision} show="route"
-          keyOf={group => `${group.callerKind}:${group.callerId}`} head={group => <Caller row={group} />}
-          kindsOf={group => report.kinds.filter(kind => sameCaller(kind, group))} />
-        <h3>By route<span className="access__count">{report.routes.length}</span></h3>
-        <Groups groups={report.routes} label="routes" until={report.until} revision={model?.policyRevision} show="caller"
-          keyOf={group => String(group.route)} head={group => <Route kind={group} />}
-          kindsOf={group => report.kinds.filter(kind => kind.route === group.route)} />
-      </>}
+      {report.total > 0 && <div className="access__split access__refusals-lists">
+        <div>
+          <h3>By caller<span className="access__count">{report.callers.length}</span></h3>
+          <Groups groups={report.callers} label="callers" until={report.until} revision={model?.policyRevision} show="route"
+            keyOf={group => `${group.callerKind}:${group.callerId}`} head={group => <Caller row={group} />}
+            kindsOf={group => report.kinds.filter(kind => sameCaller(kind, group))} />
+        </div>
+        <div>
+          <h3>By route<span className="access__count">{report.routes.length}</span></h3>
+          <Groups groups={report.routes} label="routes" until={report.until} revision={model?.policyRevision} show="caller"
+            keyOf={group => String(group.route)} head={group => <Route kind={group} />}
+            kindsOf={group => report.kinds.filter(kind => kind.route === group.route)} />
+        </div>
+      </div>}
     </>}
   </Frame>;
 }
@@ -280,35 +286,50 @@ export function PeriodNotJudged({ resource, since }) {
   const report = resource?.data;
   if (!report) return null;
   if (report.available === false) {
-    return <><h3>In {periodWords(since)}</h3>
-      <p className="access__none">The warning log cannot be asked, so there are no figures for the period.</p></>;
+    return <div><h3>In {periodWords(since)}</h3>
+      <p className="access__none">The warning log cannot be asked, so there are no figures for the period.</p></div>;
   }
   const notJudged = report.notJudged;
   if (!notJudged) return null;
-  const routes = notJudged.uncheckedRoutes ?? [];
   // With no summary in the period nothing was counted, so there is no figure to show for the rest.
   const judged = notJudged.summaries > 0;
-  return <>
+  return <div>
     <h3>In {periodWords(since)}, from the warning log</h3>
-    <Facts rows={[
-      ['Judged', notJudged.summaries ? `${plural(notJudged.checked, 'request')} and live messages, in ${plural(notJudged.summaries, 'summary', 'summaries')}` : 'None. No summary was logged in this period.'],
-      judged && ['On routes the judge cannot speak for', plural(notJudged.unchecked, 'request')],
-      judged && ['Already refused by a route today', notJudged.alreadyRefused == null ? unknown('not counted in this period') : <>{plural(notJudged.alreadyRefused, 'request')}
+    <Figures rows={[
+      ['Judged', notJudged.summaries ? <><Figure count={notJudged.checked} one="request" /> and live messages, in {plural(notJudged.summaries, 'summary', 'summaries')}</> : 'None. No summary was logged in this period.'],
+      judged && ['On routes the judge cannot speak for', <Figure count={notJudged.unchecked} one="request" />],
+      judged && ['Already refused by a route today', notJudged.alreadyRefused == null ? unknown('not counted in this period') : <><Figure count={notJudged.alreadyRefused} one="request" />
         <span className="access__row-extra">answered 400 or above, so not judged</span></>],
-      judged && ['The judge broke on', notJudged.failed ? plural(notJudged.failed, 'request') : 'None'],
+      judged && ['The judge broke on', notJudged.failed ? <Figure count={notJudged.failed} one="request" /> : <b className="access__figure">None</b>],
+    ]} />
+    <Facts rows={[
       judged && ['Stretches with no summary', notJudged.gaps?.length ? <span className="access__run">{notJudged.gaps.map(gap => <span key={gap.from}>{when(gap.from)} to {when(gap.to)}</span>)}</span> : 'None'],
       notJudged.listWasFull && ['List of kinds', 'It filled up in this period. Kinds after that were not recorded.'],
       notJudged.complete === false && ['Log store', 'It returned fewer rows than it holds, so the counts for the period are low.'],
     ]} />
-    {routes.length > 0 && <>
-      <h3>Routes the judge could not speak for, in {periodWords(since)}<span className="access__count">{routes.length}</span></h3>
-      <PagedRows rows={routes} label="routes" pageSize={GROUP_PAGE} textOf={row => `${row.route} ${row.operationId ?? ''}`}
-        renderRow={row => <li key={row.route ?? 'unnamed'}>
-          <span className="access__row-main"><Route kind={row} /></span>
-          <span className="access__row-why">{plural(row.count, 'request')}</span>
-        </li>} />
-    </>}
-    {notJudged.notCovered?.length > 0 && <p className="access__decides">Warnings never look at: {notJudged.notCovered.map(id => NOT_COVERED[id] ?? words(id)).join(', ')}.</p>}
+  </div>;
+}
+
+/** The routes the judge could not speak for in the period, and what warnings never look at. */
+export function PeriodRoutes({ resource, since }) {
+  const notJudged = resource?.data?.available === false ? null : resource?.data?.notJudged;
+  if (!notJudged) return null;
+  const routes = notJudged.uncheckedRoutes ?? [];
+  return <>
+    <div className="access__split">
+      {routes.length > 0 && <div>
+        <h3>Routes the judge could not speak for, in {periodWords(since)}<span className="access__count">{routes.length}</span></h3>
+        <PagedRows rows={routes} label="routes" pageSize={GROUP_PAGE} className="access__rows--tally" textOf={row => `${row.route} ${row.operationId ?? ''}`}
+          renderRow={row => <li key={row.route ?? 'unnamed'}>
+            <span className="access__row-main"><Route kind={row} /></span>
+            <span className="access__row-why"><Figure count={row.count} one="request" /></span>
+          </li>} />
+      </div>}
+      {notJudged.notCovered?.length > 0 && <div>
+        <h3>Never judged</h3>
+        <p className="access__decides">Warnings never look at: {notJudged.notCovered.map(id => NOT_COVERED[id] ?? words(id)).join(', ')}.</p>
+      </div>}
+    </div>
   </>;
 }
 

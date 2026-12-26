@@ -14,7 +14,7 @@ const THROUGH = {
 };
 
 function PermissionRows({ rows, none, why }) {
-  return <PagedRows rows={rows} label="permissions" none={none}
+  return <PagedRows rows={rows} label="permissions" none={none} className={why ? 'access__rows--cols' : 'access__rows--ids'}
     textOf={row => `${row.id} ${row.from ?? ''}`}
     renderRow={row => <li key={row.id}>
       <span className="access__row-main"><EntityLink kind="permission" id={row.id} /></span>
@@ -56,23 +56,32 @@ export function RoleView({ data, editing = null }) {
       ['Parent roles', <LinkRun kind="role" ids={data.parents} none="none" />],
     ]} />
     {editing && <RoleEditing data={data} editing={editing} />}
-    <Section title="Named in the role" count={data.direct.length} job="Permissions the role lists by id.">
+    <Section title="Named in the role" count={data.direct.length} width={stored ? 'third' : 'half'} job="Permissions the role lists by id.">
       <PermissionRows rows={asRows(data.direct)} none="none" />
     </Section>
     {stored && <RoleSelections role={stored} />}
-    <Section title="By default or selection" count={data.selected.length}
+    <Section title="By default or selection" count={data.selected.length} width={stored ? 'third' : 'half'}
       job="Permissions the role gets because they name it as a default role, or because the role selects a whole service.">
       <PermissionRows rows={asRows(data.selected)} none="none" />
     </Section>
     <Section title="From parent roles" count={data.inherited.length} job="Permissions that arrive through a role this one inherits.">
-      <PermissionRows rows={data.inherited} none="none" why={row => <>from <EntityLink kind="role" id={row.from} /></>} />
+      {!data.inherited.length && <p className="access__none">none</p>}
+      {/* One list for each parent, so the parent is said once and not on every line. */}
+      {[...new Set(data.inherited.map(row => row.from))].map(parent => {
+        const rows = data.inherited.filter(row => row.from === parent);
+        return <div key={parent} role="group" aria-label={`From ${parent}`}>
+          <h3>From <EntityLink kind="role" id={parent} /><span className="access__count">{rows.length}</span></h3>
+          <PagedRows rows={rows} label="permissions" className="access__rows--index" textOf={row => row.id}
+            renderRow={row => <li key={row.id}><span className="access__row-main"><EntityLink kind="permission" id={row.id} /></span></li>} />
+        </div>;
+      })}
     </Section>
-    {data.denied?.length > 0 && <Section title="Denied" count={data.denied.length} job="Permissions this role is refused, whatever else grants them.">
+    {data.denied?.length > 0 && <Section title="Denied" count={data.denied.length} width="third" job="Permissions this role is refused, whatever else grants them.">
       <PermissionRows rows={asRows(data.denied)} none="none" />
     </Section>}
     {stored && <RoleContent role={stored} mode={editing.policy.mode} />}
     {editing && <GroupsWithRole roleId={data.id} editing={editing} ownReview={Boolean(data.builtIn)} />}
-    <Section title="Held by" count={data.holders.length} job="Only people hold roles. Shared screens and background services never do.">
+    <Section title="Held by" count={data.holders.length} width="third" job="Only people hold roles. Shared screens and background services never do.">
       <PagedRows rows={data.holders} label="people" none="Nobody holds this role."
         textOf={row => row.id}
         renderRow={row => <li key={row.id}>

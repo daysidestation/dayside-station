@@ -86,11 +86,15 @@ export default function ModeControl({ fallbackMode, onChanged }) {
       {error.status === 401 || error.status === 403 ? 'Only an administrator can read or change the mode.'
         : 'The mode switch could not be read just now, so it cannot be changed from here.'}</p>}
     {notice && <p className={`access-mode__notice access-mode__notice--${notice.tone}`} role={notice.tone === 'problem' ? 'alert' : 'status'}>{notice.text}</p>}
-    {data && mode !== 'enforce' && <div className="access-mode__enforce">
-      <p>Enforce is not switched on from here. {missing.length ? 'The activation procedure still needs:' : 'Nothing is missing; the activation procedure turns it on.'}</p>
-      {missing.length > 0 && <ul>{missing.map(item => <li key={item}>{item}</li>)}</ul>}
+    {data && mode !== 'enforce' && (missing.length > 0 ? <details className="access-mode__enforce">
+      <summary>Enforce still needs {missing.length === 1 ? '1 thing' : `${missing.length} things`} before it can be activated</summary>
+      <p>Enforce is not switched on from here. The activation procedure still needs:</p>
+      <ul>{missing.map(item => <li key={item}>{item}</li>)}</ul>
       {data.enforce?.procedure && <p>Procedure: <span className="access__id">{data.enforce.procedure}</span></p>}
-    </div>}
+    </details> : <div className="access-mode__enforce">
+      <p>Enforce is not switched on from here. Nothing is missing; the activation procedure turns it on.</p>
+      {data.enforce?.procedure && <p>Procedure: <span className="access__id">{data.enforce.procedure}</span></p>}
+    </div>)}
     <ConfirmModal opened={Boolean(asking)} onClose={() => setAsking(null)} onConfirm={change} loading={busy}
       title={CONFIRM[asking]?.title ?? 'Switch mode'} message={CONFIRM[asking]?.message}
       impact={CONFIRM[asking]?.impact} confirmColor={CONFIRM[asking]?.color ?? null}

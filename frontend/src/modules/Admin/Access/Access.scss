@@ -1,6 +1,8 @@
-// The Access view. Three text tones carry the order: names are high, what they
-// are is mid, the reason is low. Rows and thin lines; ids in the code face so a
-// path or a permission reads as the thing itself. No boxes around sections.
+// The Access view. Three text tones carry the order: names and counted figures
+// are high, what they are is mid, the reason is low. Rows and thin lines; ids in
+// the code face so a path or a permission reads as the thing itself. No boxes
+// around sections. A wide page is six columns: short parts sit side by side and
+// a list of short rows runs in columns, so no row is stretched across the page.
 .access {
   container-type: inline-size;
   max-width: 1080px;
@@ -17,8 +19,11 @@
 }
 
 .access__head { margin-bottom: 20px; }
+// The overview's head: what the page is, and the pages beside it.
+.access__head--home { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 40px; }
+.access__head--home > div { flex: 1 1 520px; min-width: 0; }
 .access__title { font-family: var(--ds-font-heading); font-size: 1.75rem; font-weight: 600; line-height: 1.15; color: var(--ds-text-high); }
-.access__lede { margin-top: 6px; max-width: 96ch; }
+.access__lede { margin-top: 6px; max-width: 78ch; }
 .access__kind { font-size: 0.875rem; color: var(--ds-text-low); }
 .access__name {
   font-family: var(--mantine-font-family-monospace);
@@ -30,42 +35,79 @@
 .access__id { font-family: var(--mantine-font-family-monospace); font-size: 0.875em; overflow-wrap: anywhere; }
 .access__none { color: var(--ds-text-low); }
 .access__count { margin-left: 8px; font-weight: 400; color: var(--ds-text-low); font-variant-numeric: tabular-nums; }
-.access__actions { display: flex; align-items: center; gap: 16px; }
+.access__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; > button { flex: none; } }
 
-// What the policy shown means in this mode. One line, marked on the left.
+// What the policy shown means in this mode: the small print under the name it
+// qualifies (a page's title, or the overview's Policy row), marked on the left.
 .access__note {
-  margin: 0 0 20px;
-  padding: 8px 14px;
-  border-left: 3px solid var(--mantine-color-yellow-6);
-  background: color-mix(in srgb, var(--mantine-color-yellow-6) 9%, transparent);
-  color: var(--ds-text-high);
+  display: block;
+  margin-top: 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--mantine-color-yellow-6);
+  max-width: 64ch;
+  font-size: 0.8125rem; line-height: 1.45;
+  color: var(--ds-text-mid);
+}
+
+// ---- The page: six columns when it is wide -----------------------------------
+.access__page { display: grid; grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 900px) {
+  .access__page { grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: 40px; align-items: start; }
+  .access__page > * { grid-column: 1 / -1; }
+  // What the thing is, and beside it the facts about it.
+  .access__page > .access__head:has(+ .access__facts) { grid-column: span 3; }
+  .access__page > .access__head + .access__facts { grid-column: span 3; }
+  .access__page > .access__section--half { grid-column: span 3; }
+  .access__page > .access__section--third { grid-column: span 2; }
+  .access__page > .access__section--two-thirds { grid-column: span 4; }
+  // A part that belongs beside the name (a person's place in the household): the name and its facts stack on the left.
+  .access__page:has(> .access__section--aside) > .access__head { grid-column: 1 / span 3; grid-row: 1; margin-bottom: 12px; }
+  .access__page:has(> .access__section--aside) > .access__head + .access__facts { grid-column: 1 / span 3; grid-row: 2; align-self: start; }
+  .access__page > .access__section--aside { grid-column: 4 / -1; grid-row: 1 / span 2; margin-top: 0; }
 }
 
 // ---- Label and value pairs --------------------------------------------------
+// The label column is as wide as the longest label, so values line up and no label is stretched.
 .access__facts {
+  display: grid; grid-template-columns: fit-content(210px) minmax(0, 1fr); column-gap: 24px;
   > div {
-    display: grid;
-    grid-template-columns: 220px minmax(0, 1fr);
-    column-gap: 24px;
+    display: grid; grid-template-columns: subgrid; grid-column: 1 / -1;
     align-items: baseline;
-    padding: 7px 0;
+    padding: 6px 0;
     border-top: 1px solid var(--ds-border);
   }
   > div:first-child { border-top: 0; }
-  dt { color: var(--ds-text-low); }
-  dd { color: var(--ds-text-high); min-width: 0; overflow-wrap: anywhere; }
+  dt { color: var(--ds-text-low); font-size: 0.875rem; }
+  dd { color: var(--ds-text-mid); min-width: 0; overflow-wrap: anywhere; }
+  dd > span.access__id { color: var(--ds-text-high); }
 }
+// Counts: the figure first and high, what it counts under it, several to a line.
+.access__figure { font-weight: 600; color: var(--ds-text-high); font-variant-numeric: tabular-nums; }
+.access__facts--figures {
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px;
+  > div, > div:first-child { display: block; grid-column: auto; padding: 8px 0 10px; border-top: 1px solid var(--ds-border); }
+  dt { font-size: 0.8125rem; }
+  dd { font-size: 0.875rem; color: var(--ds-text-mid); line-height: 1.4; }
+  dd .access__figure, dd .access__unknown-figure { font-size: 1.125rem; margin-right: 2px; }
+  dd .access__row-extra { display: block; margin-left: 0; }
+}
+.access__facts--figures + .access__facts { border-top: 1px solid var(--ds-border); }
+// Two short parts of one section, side by side when there is room.
+.access__split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 48px; }
+@container (min-width: 900px) { .access__split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .access__run { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }
 .access__unknown-figure { font-weight: 600; color: var(--mantine-color-yellow-5); }
 
 // ---- Sections -----------------------------------------------------------------
 .access__section {
-  margin-top: 32px;
+  margin-top: 30px;
+  min-width: 0;
   > h2 { font-size: 1.0625rem; font-weight: 600; color: var(--ds-text-high); }
   h3 { margin-top: 16px; font-size: 0.875rem; font-weight: 600; color: var(--ds-text-mid); }
 }
-.access__job { margin-top: 2px; margin-bottom: 10px; color: var(--ds-text-low); max-width: 110ch; }
-.access__decides { margin: 4px 0 6px; max-width: 110ch; }
+.access__job { margin-top: 2px; margin-bottom: 10px; font-size: 0.875rem; color: var(--ds-text-low); max-width: 78ch; }
+.access__decides { margin: 6px 0; max-width: 78ch; font-size: 0.875rem; }
+.access__caption { margin: 2px 0 6px; max-width: 78ch; }
 
 // ---- Rows -------------------------------------------------------------------
 .access__rows {
@@ -80,6 +122,27 @@
   }
 }
 .access__rows--problems { margin-top: 12px; }
+// A list of ids alone: one to a line, nothing beside it to line up with.
+.access__rows--ids > li { grid-template-columns: minmax(0, 1fr); }
+// A long run of bare ids is an index: read down each column, no rule between lines.
+.access__rows.access__rows--index {
+  columns: 260px 3; column-gap: 40px; padding: 6px 0;
+  border-top: 1px solid var(--ds-border); border-bottom: 1px solid var(--ds-border);
+  > li { display: block; padding: 3px 0; border: 0; break-inside: avoid; }
+}
+@container (max-width: 760px) { .access__rows.access__rows--index { columns: 2; column-gap: 16px; > li { padding: 8px 0; } } }
+// Short rows (a name and a word about it) run in columns across a wide part.
+.access__rows--cols {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); column-gap: 40px;
+  > li { grid-template-columns: minmax(0, 1fr) fit-content(55%); column-gap: 12px; }
+  .access__row-why { font-size: 0.875rem; color: var(--ds-text-low); text-align: right; }
+}
+// A name and how many: the count sits close, in a column of its own.
+.access__rows--tally {
+  max-width: 640px;
+  > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .access__row-why { font-size: 0.875rem; text-align: right; }
+}
 .access__row-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
 .access__row-note { font-size: 0.8125rem; color: var(--ds-text-low); }
 .access__row-why { color: var(--ds-text-mid); min-width: 0; overflow-wrap: anywhere; }
@@ -97,7 +160,11 @@
 }
 
 // ---- Three kinds of caller, side by side only when there is room ---------------
-.access__callers { display: grid; gap: 4px; }
+.access__callers {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 4px 40px; align-items: start;
+  .access__rows > li { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); column-gap: 12px; }
+  .access__row-why { font-size: 0.875rem; }
+}
 .access__callers-group > h3 { margin-top: 12px; margin-bottom: 6px; }
 .access__callers-group > .access__none { padding: 2px 0 4px; }
 
@@ -113,10 +180,32 @@
   .access__group-name { display: list-item; margin-left: 18px; font-weight: 600; }
   .access__group-count { margin-left: auto; font-size: 0.8125rem; color: var(--ds-text-low); font-variant-numeric: tabular-nums; }
   > .access__paged { padding: 0 0 12px 18px; }
+  > summary .access__group-count { white-space: nowrap; }
   > summary { list-style: none; }
   > summary::-webkit-details-marker { display: none; }
   .access__group-name { list-style: disclosure-closed; }
   &[open] .access__group-name { list-style: disclosure-open; }
+}
+
+// Services as an index: read down each column, each closed until asked for, no
+// rule between them; the count follows the name. An opened one takes the whole width.
+.access__groups {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); column-gap: 40px;
+  padding: 6px 0; border-top: 1px solid var(--ds-border); border-bottom: 1px solid var(--ds-border);
+  > .access__group, > .access__group:first-of-type { border: 0; }
+  > .access__group > summary { gap: 10px; padding: 3px 0; color: var(--ds-text-mid); }
+  > .access__group > summary:hover .access__group-name, > .access__group[open] .access__group-name { color: var(--ds-text-high); }
+  > .access__group[open] { grid-column: 1 / -1; margin: 6px 0; border-top: 1px solid var(--ds-border); border-bottom: 1px solid var(--ds-border); }
+  .access__group-name { font-weight: 500; }
+  .access__group-count { margin-left: 0; font-size: 0.75rem; }
+}
+// On a narrow page the index is two columns, the count under the name.
+@container (max-width: 760px) {
+  .access__groups { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+  .access__groups .access__group-name { overflow-wrap: anywhere; }
+  .access__related a { display: inline-flex; align-items: center; min-height: 44px; }
+  .access__groups > .access__group:not([open]) > summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 0; min-height: 44px; align-content: center;
+    .access__group-count { padding-left: 18px; white-space: normal; } }
 }
 
 // ---- Overview ---------------------------------------------------------------
@@ -126,13 +215,15 @@
   gap: 16px 48px;
   align-items: start;
   margin-bottom: 20px;
-  padding-bottom: 20px;
+  padding-bottom: 18px;
   border-bottom: 1px solid var(--ds-border);
 }
 @container (max-width: 760px) {
   .access__status { grid-template-columns: minmax(0, 1fr); }
   .access__rows > li { grid-template-columns: minmax(0, 1fr); }
-  .access__facts > div { grid-template-columns: minmax(0, 1fr); }
+  .access__rows--cols > li { grid-template-columns: minmax(0, 1fr) fit-content(55%); }
+  .access__rows--tally > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .access__facts:not(.access__facts--figures) { grid-template-columns: minmax(0, 1fr); > div { display: block; } }
 }
 
 .access-mode__track {
@@ -153,34 +244,38 @@ button.access-mode__part:disabled { cursor: default; }
 .access-mode__part--state { color: var(--ds-text-low); }
 .access-mode__part--current,
 button.access-mode__part--current:disabled, button.access-mode__part--current[data-disabled] { background: var(--ds-accent); color: var(--ds-background); }
-.access-mode__means { margin-top: 10px; color: var(--ds-text-high); max-width: 70ch; }
+.access-mode__means { margin-top: 10px; color: var(--ds-text-high); max-width: 60ch; }
 .access-mode__notice { margin-top: 8px; padding-left: 10px; border-left: 3px solid var(--ds-border); max-width: 60ch; }
 .access-mode__notice--problem { border-left-color: var(--ds-danger); color: var(--ds-text-high); }
 .access-mode__notice--done { border-left-color: var(--ds-success, var(--ds-accent)); color: var(--ds-text-high); }
 .access-mode__enforce {
-  margin-top: 10px; font-size: 0.875rem; color: var(--ds-text-mid); max-width: 80ch;
+  margin-top: 8px; font-size: 0.875rem; color: var(--ds-text-mid); max-width: 60ch;
+  > summary { cursor: pointer; color: var(--ds-text-mid); &::marker { color: var(--ds-text-low); } }
+  > summary:hover { color: var(--ds-text-high); }
+  &[open] > summary { margin-bottom: 4px; }
   ul { margin: 4px 0; padding-left: 18px; list-style: disc; }
 }
 
 .access__search { margin-top: 4px; }
-// The counts are the way in to each kind: a number that was computed, and its name.
+// The box is as wide as what it asks for, not as the page.
+.access__search > .mantine-TextInput-root { max-width: 600px; }
+// The counts are the way in to each kind: each reads as a link, the number that
+// was computed and its name on one line, and they sit together at the left.
 // Brought to the top of the window when a tree opens, with room above for the filter box.
-.access__ledger {
-  scroll-margin-top: 68px;
-  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
-  margin-top: 14px;
-  border-top: 1px solid var(--ds-border); border-bottom: 1px solid var(--ds-border);
-}
-@container (max-width: 760px) { .access__ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.access__ledger { scroll-margin-top: 68px; display: flex; flex-wrap: wrap; gap: 2px 6px; margin: 10px 0 0 -10px; }
 .access__tally {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 0;
-  padding: 10px 12px 9px; border: 0; border-bottom: 2px solid transparent; background: transparent;
-  font: inherit; text-align: left; color: var(--ds-text-mid); cursor: pointer;
-  &:hover { background: color-mix(in srgb, var(--ds-text-high) 5%, transparent); }
-  &--current { border-bottom-color: var(--ds-accent); .access__tally-label { color: var(--ds-text-high); } }
+  display: inline-flex; flex-direction: row; align-items: baseline; gap: 6px;
+  min-height: 36px; padding: 6px 10px; border: 0; border-radius: 4px; background: transparent;
+  font: inherit; text-align: left; color: var(--ds-accent); cursor: pointer;
+  &:hover { background: color-mix(in srgb, var(--ds-accent) 12%, transparent); .access__tally-label { text-decoration: underline; } }
+  &--current { background: color-mix(in srgb, var(--ds-accent) 16%, transparent); .access__tally-label { color: var(--ds-text-high); } }
 }
-.access__tally-number { font-family: var(--ds-font-heading); font-size: 1.375rem; font-weight: 600; line-height: 1.2; color: var(--ds-text-high); font-variant-numeric: tabular-nums; }
-.access__tally-label { font-size: 0.8125rem; }
+.access__tally-number { font-weight: 600; color: var(--ds-text-high); font-variant-numeric: tabular-nums; }
+.access__tally-label { font-size: 0.9375rem; }
+@container (max-width: 760px) {
+  .access__ledger { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 6px; }
+  .access__tally { min-height: 44px; }
+}
 .access__unknown { margin-top: 8px; font-size: 0.875rem; color: var(--ds-text-mid); li { padding: 1px 0; } }
 
 .access__results { margin-top: 20px; }
@@ -188,7 +283,7 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px;
   h2 { font-size: 1.0625rem; font-weight: 600; color: var(--ds-text-high); }
 }
-.access__related { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--ds-border); font-size: 0.875rem; }
+.access__related { display: flex; flex-wrap: wrap; gap: 4px 18px; padding-top: 8px; font-size: 0.875rem; }
 
 // ---- Editing: one change at a time, reviewed in place, then published ---------
 .access__lock {
@@ -225,6 +320,10 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 .access__review-after { margin-top: 10px; color: var(--ds-text-mid); }
 
 .access__rows--edit > li { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(88px, auto); }
+// In a half-width column the reason sits under the id, and the control beside both.
+.access__split .access__rows--edit > li { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px;
+  > .access__row-why { grid-column: 1; grid-row: 2; font-size: 0.875rem; }
+  > :last-child { grid-column: 2; grid-row: 1 / span 2; align-self: center; } }
 .access__rows--edit > li > :last-child { justify-self: end; }
 .access__give { margin-top: 10px; }
 .access__give-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 4px; .mantine-Select-root { width: 260px; } a { margin-left: 8px; font-size: 0.875rem; } }
@@ -237,11 +336,30 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 .access__picker { margin: 0; padding: 0; border: 0; min-width: 0; }
 .access__revision { font-weight: 600; color: var(--ds-text-high); font-variant-numeric: tabular-nums; }
 .access__history-actions { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 2px; }
-.access__history .access__rows > li { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) minmax(120px, auto); }
+// A log: one line a revision, no rule between lines; what changed and the permissions it touched have a column each.
+.access__history .access__rows > li { grid-template-columns: 300px minmax(0, 1fr) minmax(120px, auto); padding: 5px 0; border: 0; }
+.access__history .access__rows { padding: 6px 0; border-top: 1px solid var(--ds-border); border-bottom: 1px solid var(--ds-border); }
+.access__history .access__rows > li:has(.access__flag) { padding: 8px 0 12px; margin-bottom: 6px; border-bottom: 1px solid var(--ds-border); }
+.access__history .access__row-why:has(.access__history-actions) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: baseline; }
+.access__history .access__history-actions { margin-top: 0; }
+.access__history .access__row-main { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; }
+.access__history .access__row-why { color: var(--ds-text-mid); }
+// The revision in force is the one that stands out; the rest are the record behind it.
+.access__history .access__revision { color: var(--ds-text-mid); }
+.access__history li:has(.access__flag) .access__revision { color: var(--ds-text-high); }
+.access__history li:has(.access__flag) .access__flag { background: color-mix(in srgb, var(--ds-accent) 22%, transparent); color: var(--ds-text-high); }
+.access__history .access__history-actions { font-size: 0.875rem; }
+@container (max-width: 760px) { .access__history .access__history-actions a { display: inline-block; padding: 6px 0; } }
 .access__history .access__rows > li > :last-child { justify-self: end; }
 @container (max-width: 760px) {
-  .access__rows--edit > li, .access__history .access__rows > li { grid-template-columns: minmax(0, 1fr); }
-  .access__rows--edit > li > :last-child, .access__history .access__rows > li > :last-child { justify-self: start; }
+  .access__rows--edit > li, .access__split .access__rows--edit > li { grid-template-columns: minmax(0, 1fr); }
+  .access__rows--edit > li > :last-child { justify-self: start; }
+  // A revision and the way back to it share a line; what it was is under them.
+  .access__history .access__rows > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .access__history .access__rows > li > .access__row-why, .access__history .access__rows > li > .access__row-why:has(.access__history-actions) { grid-column: 1 / -1; grid-row: 2; display: block; }
+  .access__history .access__rows > li { padding: 8px 0; }
+  .access__history .access__rows > li > :last-child { grid-column: 2; grid-row: 1; }
+  .access__history .access__row-main { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; }
 }
 .access__picker .access__row-main { align-items: center; gap: 2px 10px; }
 .access__group--settings { margin-top: 10px; > .access__rows { margin: 0 0 12px 18px; } }
@@ -273,27 +391,48 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   display: grid; justify-items: end; font-size: 0.8125rem; line-height: 1.45; color: var(--ds-text-low); font-variant-numeric: tabular-nums; white-space: nowrap;
   b { font-weight: 600; color: var(--ds-text-high); }
 }
+// A caller or a route in two lines: who or what and how many requests, then why
+// in a few words and how many kinds and how lately. Callers and routes sit side
+// by side on a wide page, so the two readings of one log are seen together.
+.access__group.access__group--refusals, .access__group.access__group--refusals:first-of-type {
+  border-top: 0;
+  background: linear-gradient(to right, var(--ds-text-low) var(--share, 0%), var(--ds-border) var(--share, 0%)) top left / 100% 2px no-repeat;
+}
 .access__group--refusals {
-  > summary { flex-wrap: wrap; gap: 2px 16px; }
-  .access__group-name { font-weight: 400; min-width: 0; .access__row-note { margin-left: 12px; } }
-  .access__group-reasons { color: var(--ds-text-mid); font-size: 0.875rem; }
+  > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; padding: 7px 0; }
+  .access__group-name { grid-column: 1; grid-row: 1; font-weight: 400; min-width: 0; .access__row-note { margin-left: 10px; } }
+  .access__group-reasons { grid-column: 1; grid-row: 2; padding-left: 18px; color: var(--ds-text-low); font-size: 0.8125rem; }
+  .access__group-count { grid-column: 2; grid-row: 1 / span 2; margin-left: 0; text-align: right; line-height: 1.5;
+    > span:first-child { display: block; font-size: 0.875rem; color: var(--ds-text-mid); }
+    > .access__sep { display: none; } }
   .access__group-rest { padding: 0 0 10px 18px; }
+}
+// Inside a half-width list a kind is who or what and how often, with the reason under it.
+.access__refusals-lists .access__rows--refusals > li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  > .access__row-why { grid-column: 1 / -1; grid-row: 2; font-size: 0.875rem; }
 }
 @container (max-width: 760px) {
   .access__rows--refusals > li { grid-template-columns: minmax(0, 1fr); }
   .access__seen { justify-items: start; }
+  .access__refusals-lists .access__seen { justify-items: end; }
+  // The name has the whole line, so a route is not broken to make room for its count.
+  .access__group--refusals .access__group-name { grid-column: 1 / -1; }
+  .access__group--refusals .access__group-reasons { grid-row: 2; }
+  .access__group--refusals .access__group-count { grid-row: 2; }
+  .access__id { font-size: 0.8125em; }
 }
 
 // ---- Place in the household: member, administrator, owner -------------------
 // The same track as the access mode: one of three is the case, the others are named.
 .access-place {
-  display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(132px, auto);
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, auto); max-width: 100%;
   margin: 2px 0 0; padding: 0; list-style: none;
   border: 1px solid var(--ds-border); border-radius: 6px; overflow: hidden;
 }
 .access-place__step {
   display: flex; align-items: center; justify-content: center;
-  min-height: 40px; padding: 4px 18px;
+  min-height: 40px; padding: 4px 14px;
   border-left: 1px solid var(--ds-border);
   font-weight: 600; color: var(--ds-text-low);
   &:first-child { border-left: 0; }

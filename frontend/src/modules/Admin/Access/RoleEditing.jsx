@@ -144,8 +144,8 @@ export function NewRolePage() {
       <p className="access__kind">Role</p>
       <h1 className="access__title">New role</h1>
       <p className="access__lede">A custom role names permissions and can inherit from other roles. It gives nothing until it is given to a person, on that person’s page.</p>
+      {note && <p className="access__note" role="note">{note}</p>}
     </header>
-    {note && <p className="access__note" role="note">{note}</p>}
     {editing.loading ? <LoadingState label="the access policy" rows={4} /> : <>
       <EditingLock editing={editing} />
       <ChangeReview editing={editing} roles={policy?.roles} />

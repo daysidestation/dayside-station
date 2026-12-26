@@ -12,7 +12,7 @@ export const limitsNotApplied = mode => (mode === 'off' || mode === 'warn'
 export function RoleSelections({ role }) {
   const chosen = (role.future ?? []).filter(row => row.serviceId);
   const fixed = (role.definition?.selectors ?? []).filter(row => row.includeFuture === false);
-  return <Section title="Whole services" count={chosen.length + fixed.length}
+  return <Section title="Whole services" count={chosen.length + fixed.length} width="third"
     job="A selection gives the role every ordinary permission of a service that fits, and whatever that service adds later. What it gives today is listed under “By default or selection”.">
     {chosen.length + fixed.length === 0 ? <p className="access__none">none</p> : <ul className="access__rows">
       {chosen.map(row => <li key={`${row.path.join('/')}:${selectionKey(row)}`}>
@@ -32,7 +32,7 @@ export function RoleSelections({ role }) {
 export function RoleContent({ role, mode }) {
   const lines = limitLines(role.content, role.definition?.content);
   const note = limitsNotApplied(mode);
-  return <Section title="Content limits" count={lines.length}
+  return <Section title="Content limits" count={lines.length} width="third"
     job="Permissions decide which apps a holder can use. These decide which films, shows and photos those apps show them.">
     {lines.length ? <ul className="access__rows">{lines.map(line => <li key={line.key}>
       <span className="access__row-main">{line.text}</span>

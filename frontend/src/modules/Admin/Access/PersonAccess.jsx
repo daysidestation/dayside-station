@@ -108,6 +108,9 @@ function PersonalSettings({ data, editing }) {
   };
   return <>
     <h3>Personal allow and deny<span className="access__count">{rows.filter(row => row.exceptions?.length).length + others.length}</span></h3>
+    {!editing.lock && <p className="access__row-note access__caption">{anyEditable
+      ? 'A personal allow or deny can be set for the money permissions that are plain reads. Everything else is given through roles.'
+      : 'A personal allow or deny can be set only for another adult who can sign in, and only for the money permissions that are plain reads. Everything else is given through roles.'}</p>}
     {set.length > 0 && <ul className="access__rows access__rows--edit">{set.map(setting)}</ul>}
     {others.length > 0 && <ul className="access__rows">{others.map(row => <li key={row.id}>
       <span className="access__row-main"><EntityLink kind="permission" id={row.permission} /></span>
@@ -119,9 +122,6 @@ function PersonalSettings({ data, editing }) {
         <span className="access__group-count">{unset.length.toLocaleString()} following this person’s roles</span></summary>
       <ul className="access__rows access__rows--edit">{unset.map(setting)}</ul>
     </details>}
-    {!editing.lock && <p className="access__row-note">{anyEditable
-      ? 'A personal allow or deny can be set for the money permissions that are plain reads. Everything else is given through roles.'
-      : 'A personal allow or deny can be set only for another adult who can sign in, and only for the money permissions that are plain reads. Everything else is given through roles.'}</p>}
   </>;
 }
 
@@ -145,6 +145,8 @@ export default function PersonAccess({ data, model, editing = null, membership =
     ]} />
     {editing && <EditingLock editing={editing} />}
     {editing && <ChangeReview editing={editing} roles={policy?.roles} />}
+    <div className="access__split">
+    <div>
     <h3>Roles in the access policy<span className="access__count">{roles.length}</span></h3>
     {roles.length ? <ul className={`access__rows${canEdit ? ' access__rows--edit' : ''}`}>{roles.map(row => <li key={`${row.id}:${row.through}:${row.assignmentId ?? ''}`}>
       <span className="access__row-main"><EntityLink kind="role" id={row.id} /></span>
@@ -162,6 +164,8 @@ export default function PersonAccess({ data, model, editing = null, membership =
     {canEdit && roles.some(row => row.group) && <p className="access__row-note">A role held through a group is taken from one person by taking them out of the group.
       To take it from the whole group, open the role.</p>}
     {canEdit && <GiveRole data={data} editing={editing} />}
+    </div>
+    <div>
     {canEdit ? <PersonalSettings data={data} editing={editing} /> : <>
       <h3>Personal allow and deny<span className="access__count">{data.exceptions.length}</span></h3>
       <PagedRows rows={data.exceptions} label="settings" none="none" textOf={row => `${row.permission} ${row.effect} ${row.id}`}
@@ -170,5 +174,7 @@ export default function PersonAccess({ data, model, editing = null, membership =
           <span className="access__row-why">{row.effect === 'deny' ? 'denied' : 'allowed'} by personal setting <span className="access__id">{row.id}</span></span>
         </li>} />
     </>}
+    </div>
+    </div>
   </Section>;
 }

@@ -46,8 +46,8 @@ export function HistoryRows({ editing }) {
       return <li key={row.receipt}>
         <span className="access__row-main">
           <span className="access__revision">{row.kind === 'membership' ? 'Membership' : `Revision ${number}`}</span>
-          {current && <em className="access__flag">current</em>}
           <span className="access__row-note">{when(row.at)}</span>
+          {current && <em className="access__flag">current</em>}
         </span>
         <span className="access__row-why">{describeRevision(row)}
           {actions.length > 0 && <span className="access__history-actions">
@@ -56,7 +56,7 @@ export function HistoryRows({ editing }) {
           </span>}
         </span>
         {row.kind === 'published' && !current
-          ? <Button size="compact-xs" variant="subtle" disabled={Boolean(editing.lock) || editing.held}
+          ? <Button size="compact-xs" variant="subtle" color="gray" disabled={Boolean(editing.lock) || editing.held}
             onClick={() => editing.review({ kind: 'restore', sourceRevision: number })}>Go back to this</Button>
           : <span />}
       </li>;
@@ -75,8 +75,8 @@ export default function PolicyHistory() {
       <p className="access__kind">Access policy</p>
       <h1 className="access__title">History</h1>
       <p className="access__lede">The saved revisions of the access policy and every change of owner or administrator, newest first. Going back to a revision is itself previewed and published as a new revision.</p>
+      {note && <p className="access__note" role="note">{note}</p>}
     </header>
-    {note && <p className="access__note" role="note">{note}</p>}
     {editing.loading ? <LoadingState label="the policy history" rows={4} />
       : !policy ? (editing.lock?.reason === 'refused'
         ? <AccessProblem error={{ status: 403 }} what="The policy history" />

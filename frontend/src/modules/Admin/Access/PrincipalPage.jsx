@@ -11,6 +11,8 @@ import { usePolicyEditing } from './usePolicyEditing.js';
 import { useMembership } from './useMembership.js';
 
 const plural = (count, one, many = one + 's') => `${count.toLocaleString()} ${count === 1 ? one : many}`;
+// Services are listed three to a line on a wide page: eight lines of them, then the filter and the next page.
+const GROUPS_PAGE = 24;
 
 /** One service's worth of what a principal can do. Closed until asked for. */
 function ServiceGroup({ serviceId, summary, children }) {
@@ -31,26 +33,28 @@ export function PersonView({ data, model, editing = null, membership = null }) {
     <RefusalsFor kind="person" id={data.id} model={model} published={editing?.published?.revision ?? null} />
     <Section title="What this person can do" count={data.services.length ? plural(data.services.length, 'service') : null}
       job="Permissions held, by service. Open a service to see each permission and why it is held.">
-      {!data.services.length && <p className="access__none">Nothing.</p>}
-      {data.services.map(group => <ServiceGroup key={group.serviceId} serviceId={group.serviceId}
-        summary={`${plural(group.permissions.length, 'permission')}, ${plural(group.operations, 'operation')}`}>
-        <PagedRows rows={group.permissions} label="permissions" textOf={row => `${row.id} ${row.via?.id ?? ''}`}
-          renderRow={row => <li key={row.id}>
-            <span className="access__row-main"><EntityLink kind="permission" id={row.id} /></span>
-            <span className="access__row-why">{personReason(row.via, row.own)}</span>
-          </li>} />
-      </ServiceGroup>)}
+      <PagedRows rows={data.services} label="services" none="Nothing." pageSize={GROUPS_PAGE}
+        textOf={group => `${group.serviceId} ${group.permissions.map(row => row.id).join(' ')}`}
+        renderList={groups => <div className="access__groups">{groups.map(group => <ServiceGroup key={group.serviceId} serviceId={group.serviceId}
+          summary={`${plural(group.permissions.length, 'permission')}, ${plural(group.operations, 'operation')}`}>
+          <PagedRows rows={group.permissions} label="permissions" className="access__rows--cols" textOf={row => `${row.id} ${row.via?.id ?? ''}`}
+            renderRow={row => <li key={row.id}>
+              <span className="access__row-main"><EntityLink kind="permission" id={row.id} /></span>
+              <span className="access__row-why">{personReason(row.via, row.own)}</span>
+            </li>} />
+        </ServiceGroup>)}</div>} />
     </Section>
   </>;
 }
 
 function OperationGroups({ services, reason }) {
-  if (!services.length) return <p className="access__none">Nothing.</p>;
-  return services.map(group => <ServiceGroup key={group.serviceId} serviceId={group.serviceId}
-    summary={plural(group.operations.length, 'operation')}>
-    <PagedRows rows={group.operations} label="operations" textOf={row => `${row.operation} ${row.id} ${row.action ?? ''}`}
-      renderRow={row => <OperationRow key={`${row.id}:${row.via?.area ?? row.via?.entry ?? ''}`} row={row} reason={reason(row.via)} />} />
-  </ServiceGroup>);
+  return <PagedRows rows={services} label="services" none="Nothing." pageSize={GROUPS_PAGE}
+    textOf={group => `${group.serviceId} ${group.operations.map(row => row.operation).join(' ')}`}
+    renderList={groups => <div className="access__groups">{groups.map(group => <ServiceGroup key={group.serviceId} serviceId={group.serviceId}
+      summary={plural(group.operations.length, 'operation')}>
+      <PagedRows rows={group.operations} label="operations" textOf={row => `${row.operation} ${row.id} ${row.action ?? ''}`}
+        renderRow={row => <OperationRow key={`${row.id}:${row.via?.area ?? row.via?.entry ?? ''}`} row={row} reason={reason(row.via)} />} />
+    </ServiceGroup>)}</div>} />;
 }
 
 export function ScreenView({ data, model, onChanged = null }) {
@@ -59,15 +63,15 @@ export function ScreenView({ data, model, onChanged = null }) {
       ['Label', data.label && data.label !== data.id ? data.label : null],
       ['Paired', data.paired ? 'Yes' : 'Not paired. It can be paired, and opens nothing until it is.'],
     ]} />
-    <Section title="How this screen gets access" count={data.areas.length}
+    <Section title="How this screen gets access" count={data.areas.length} width="half"
       job="A shared screen gets access through its areas, kept in its pairing record. It never holds a role.">
       <ScreenAreas data={data} model={model} onChanged={onChanged} />
     </Section>
-    <RefusalsFor kind="screen" id={data.id} model={model} />
-    <Section title="What this screen can do" count={data.services.length ? plural(data.services.length, 'service') : null}
+    <Section title="What this screen can do" count={data.services.length ? plural(data.services.length, 'service') : null} width="half"
       job="The APIs its areas open, by service, each with the area that opens it.">
       <OperationGroups services={data.services} reason={screenReason} />
     </Section>
+    <RefusalsFor kind="screen" id={data.id} model={model} />
     {data.undeclared?.length > 0 && <Section title="Opened but not declared" count={data.undeclared.length}
       job="Routes its areas open that no contract declares, so they have no page here.">
       <PagedRows rows={data.undeclared.map(route => ({ route }))} label="routes" textOf={row => row.route}
