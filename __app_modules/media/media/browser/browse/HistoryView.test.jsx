@@ -28,7 +28,7 @@ import mediaLog from "../logging/mediaLog.js";
 import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import {
   groupByDay, sittingWhereLine, sittingTimes, sittingTitle, sittingMore, itemTitle, spanLabel, countLabel, sittingPlayTarget,
-  clockLabel, sittingDate, partOfDay, groupByPart,
+  clockLabel, sittingDate, partOfDay, groupByPart, describedRow, describedSitting, sittingLookupId,
 } from "./historyModel.js";
 
 const HISTORY = 'api/v1/media/household/history?days=14&limit=60';
@@ -65,6 +65,7 @@ const filmSitting = {
 
 let historyAnswer;
 beforeEach(() => {
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
   resetApiResourceCache();
   historyAnswer = () => Promise.resolve({ sittings: [carSitting, pianoSitting, filmSitting], degraded: false });
@@ -493,5 +494,63 @@ describe('historyModel', () => {
     expect(days[0]).toMatchObject({ key: '2026-12-02', label: 'Yesterday' });
     expect(sittingDate({ startedAt: '2026-12-01T10:30:00Z' }, 'Pacific/Kiritimati')).toBe('2026-12-02');
     expect(sittingDate({ startedAt: '2026-12-01T10:30:00Z' }, 'UTC')).toBe('2026-12-01');
+  });
+  it('an opened sitting looks up the items the history read left undescribed: full name, picture, album', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined); // nothing to watch with: every row counts as in view
+    const info = { 'api/v1/info/plex/song5': { contentId: 'plex:song5', title: 'Song 5, the whole name', thumbnail: '/thumb/5.jpg', type: 'track', metadata: { grandparentTitle: 'Band A' } } };
+    apiMock.mockImplementation((path) => {
+      if (path === HISTORY) return historyAnswer();
+      if (path === 'api/v1/media/household/favourites') return Promise.resolve({ items: [] });
+      return info[path] ? Promise.resolve(info[path]) : Promise.reject(new Error(path));
+    });
+    renderView();
+    // Closed, none of its songs is looked up: the sitting has a picture of its own.
+    await screen.findByTestId('history-sitting-0');
+    expect(apiMock.mock.calls.some((c) => String(c[0]).startsWith('api/v1/info/plex/song'))).toBe(false);
+    fireEvent.click(screen.getByTestId('history-sitting-0-toggle'));
+    const item = await screen.findByTestId('history-sitting-0-item-5');
+    await waitFor(() => expect(item).toHaveTextContent('Song 5, the whole name'));
+    expect(item).toHaveTextContent('Band A');
+    expect(item.querySelector('img.history-item-thumb')).toHaveAttribute('src', '/thumb/5.jpg');
+    // An item the history read described is not read again; one whose lookup fails keeps its stored name.
+    const asked = apiMock.mock.calls.map((c) => c[0]);
+    expect(asked).not.toContain('api/v1/info/plex/song0');
+    expect(asked).toContain('api/v1/info/plex/song6');
+    expect(screen.getByTestId('history-sitting-0-item-6')).toHaveTextContent('Song 6');
+    // The verbs act on the item as described.
+    fireEvent.click(screen.getByTestId('history-sitting-0-item-5-more'));
+    fireEvent.click(await screen.findByTestId('history-sitting-0-item-5-verb-playNow'));
+    expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:song5', expect.objectContaining({ title: 'Song 5, the whole name' }), expect.anything());
+  });
+  it('a row the catalog could not name is looked up, and never shows its id', async () => {
+    const at = localAt(0, 15, 16);
+    const unnamed = { id: 'fleet:test-tv|u', deviceId: 'fleet:test-tv', screenId: 'test-tv', kind: 'media', surface: null, launchedFrom: null,
+      startedAt: at, lastStartedAt: at, count: 1, label: 'Ab12Cd34', audience: [],
+      items: [{ contentId: 'youtube:Ab12Cd34', title: 'Ab12Cd34', thumbnail: null, type: null, startedAt: at }] };
+    expect(sittingTitle(unnamed)).toBe('Untitled');
+    expect(sittingLookupId(unnamed)).toBe('youtube:Ab12Cd34');
+    expect(sittingLookupId(filmSitting)).toBe(null);
+    const info = { contentId: 'youtube:Ab12Cd34', title: 'A video with a name', thumbnail: '/thumb/v.jpg' };
+    expect(sittingTitle(describedSitting(unnamed, info))).toBe('A video with a name');
+    expect(describedSitting(unnamed, null)).toBe(unnamed);
+    vi.stubGlobal('IntersectionObserver', undefined);
+    historyAnswer = () => Promise.resolve({ sittings: [unnamed], degraded: false });
+    apiMock.mockImplementation((path) => (path === HISTORY ? historyAnswer()
+      : path === 'api/v1/info/youtube/Ab12Cd34' ? Promise.resolve(info)
+        : path === 'api/v1/media/household/favourites' ? Promise.resolve({ items: [] }) : Promise.reject(new Error(path))));
+    renderView();
+    const row = await screen.findByTestId('history-sitting-0');
+    await waitFor(() => expect(within(row).getByTestId('history-sitting-0-label')).toHaveTextContent('A video with a name'));
+    expect(row.querySelector('img.history-picture')).toHaveAttribute('src', '/thumb/v.jpg');
+    expect(row).not.toHaveTextContent('Ab12Cd34');
+  });
+  it('a catalog read fills only what the history read left out, and never another item\'s', () => {
+    const row = { contentId: 'plex:1', title: 'Nocturnes: No. 10 in A flat Op', thumbnail: null, type: 'track', startedAt: 'x' };
+    const info = { contentId: 'plex:1', title: 'Nocturnes: No. 10 in A flat Op. 32 No. 2', thumbnail: '/t.jpg', type: 'track', metadata: { grandparentTitle: 'Label A' } };
+    expect(describedRow(row, info)).toMatchObject({ title: 'Nocturnes: No. 10 in A flat Op. 32 No. 2', thumbnail: '/t.jpg', grandparentTitle: 'Label A', startedAt: 'x' });
+    expect(describedRow({ ...row, thumbnail: '/own.jpg' }, info).thumbnail).toBe('/own.jpg');
+    expect(describedRow(row, { ...info, contentId: 'plex:2' })).toBe(row);
+    expect(describedRow(row, null)).toBe(row);
+    expect(describedRow(row, { contentId: 'plex:1' })).toMatchObject({ title: row.title, thumbnail: null });
   });
 });

@@ -2362,9 +2362,11 @@ contexts plays come from are the things the start page offers to start.
     "20261222") is that date ("Dec 18, 2020, 3:57 PM").
   - A press on a row opens the sitting (one open at a time). From 1100px
     wide it opens beside the list, in a pane that stays in view while the
-    list scrolls: a large picture, the name, "<screen> · Today, 4:48 to 5:31
+    list scrolls: a picture (128px), the name, "<screen> · Today, 4:48 to 5:31
     PM · 2 episodes" and who was there. The pane is never empty: the newest
     sitting is shown until one is chosen, and a second press leaves it open.
+    A sitting longer than the pane scrolls inside it and fades out at the
+    pane's lower edge, as the list does.
     Below that width it opens in place under its row, and a second press
     closes it.
   - An opened media, occasion or ambient sitting has one main button, Play
@@ -2389,7 +2391,18 @@ contexts plays come from are the things the start page offers to start.
   - Under Play again are the sitting's items, each with picture, title, what
     it is from and the time it started, a press to open it, and the full ⋯
     verbs (`useItemVerbs`). An item with no picture, or one that fails to
-    load, has the icon for its sitting's kind. On a phone the opened
+    load, has the icon for its sitting's kind. The history read describes
+    only each sitting's first three items; the rest arrive as the player
+    reported them, with no picture and sometimes a name cut short ("Nocturnes:
+    No. 10 in A flat Op"). Such an item is looked up as its row comes into
+    view (`GET /api/v1/info/<source>/<id>`, the read Detail uses; `describedRow`
+    in `browse/historyModel.js`) and then shows its whole name, its picture and
+    what it is from; one whose lookup fails keeps its stored name and the
+    icon. The same goes for a closed row none of whose items has a picture
+    (the catalog did not answer in time): its first item is looked up when the
+    row comes into view, and a name that was only that item's id is replaced
+    by its title, or reads "Untitled" until then (`describedSitting`,
+    `sittingTitle`). On a phone the opened
     sitting starts at the names' left edge, Play again is as wide as its
     words, and an item's time starts its support line ("4:48 PM · Mega
     Man"). A play from there records the entry point
