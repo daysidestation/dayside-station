@@ -358,6 +358,8 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 .access__history li:has(.access__flag) .access__revision { color: var(--ds-text-high); }
 .access__history li:has(.access__flag) .access__flag { background: color-mix(in srgb, var(--ds-accent) 22%, transparent); color: var(--ds-text-high); }
 .access__history .access__history-actions { font-size: 0.875rem; }
+// What a revision touched is detail: it takes the accent only when pointed at.
+.access .access__history .access__history-actions a { color: var(--ds-text-mid); &:hover { color: var(--ds-accent); } }
 @container (max-width: 760px) { .access__history .access__history-actions a { display: inline-block; padding: 6px 0; } }
 .access__history .access__rows > li > :last-child { justify-self: end; }
 @container (max-width: 760px) {
@@ -460,7 +462,10 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
   .mantine-Select-root { width: 240px; }
 }
 .access__select-effects { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
-.access__limits { display: grid; gap: 12px; }
+// The fields are short values, so they stand three to a line where there is room, never as wide as the page.
+.access__limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 320px)); gap: 12px 24px; align-items: start; }
+.access__limits > p, .access__limits > .mantine-Checkbox-root { grid-column: 1 / -1; }
+.access__form--role > .mantine-InputWrapper-root { max-width: 320px; }
 .access__limits > .access__form-label { margin-bottom: -6px; }
 .access__limits .access__row-note { margin-top: 0; max-width: 96ch; }
 .access__limits-parent { display: block; }

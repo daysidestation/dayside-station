@@ -110,11 +110,13 @@
   .access-index { display: block; min-width: 0; width: 100%;
     thead { display: none; }
     tbody { display: block; }
-    tbody tr { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 8px 0; }
-    tbody th { flex: 1 0 100%; padding: 0 0 2px; white-space: normal; }
-    td { padding: 0; font-size: 0.8125rem; }
+    // One line a row: the name, then its facts at the right. No rule between rows, so the list is not a stack of boxes.
+    tbody tr { display: flex; align-items: baseline; gap: 0 10px; padding: 9px 0; border-bottom: 0; }
+    tbody th { flex: 1 1 auto; min-width: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    td { flex: none; padding: 0; font-size: 0.8125rem; color: var(--ds-text-low); }
+    td + td::before { content: '· '; }
   }
-  .access-index__blank { display: none; }
+  .access-index__blank, .access-index__id { display: none; }
 }
 
 // ---- Two panes: the list of a kind beside the page that is open ----------------

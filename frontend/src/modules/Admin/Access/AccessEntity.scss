@@ -54,7 +54,9 @@
   .access-through__edit, .access-through__control { flex: 1 0 100%; justify-content: flex-start; }
   .access-through__control:empty { display: none; }
 }
-.access__form--role { max-width: 560px; display: grid; gap: 14px; margin: 10px 0 14px; }
+// Short values stand several to a line; nothing in the form is as wide as the page.
+.access__form--role { max-width: 1040px; border-top: 0; padding-top: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 320px)); gap: 14px 24px; align-items: start; margin: 10px 0 14px;
+  > .access__limits { grid-column: 1 / -1; } }
 .access__form--areas { margin: 10px 0; }
 .access__retire { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 10px; }
 
