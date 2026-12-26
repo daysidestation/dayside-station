@@ -110,11 +110,28 @@ class Requests(Case):
         with self.assertRaises(Unavailable):
             Station('http://127.0.0.1:9').queue('http://127.0.0.1:9/queue')
 
+    def test_a_refusal_or_missing_track_is_not_retried_anonymously(self):
+        station = Station(self.url, fallback_base=self.url + '/fallback')
+        self.server.answers['/fallback/stream'] = AUDIO
+        self.serve('1', path='/fallback/queue')
+        # A missing media source arrives at the hub as 503, not the upstream 404.
+        for status in (401, 403, 404, 503):
+            with self.subTest(status=status):
+                self.server.asked.clear()
+                self.server.answers['/stream'] = self.server.answers['/queue'] = (status, {}, b'')
+                with self.assertRaises(Unavailable):
+                    station.facts(self.url + '/stream')
+                with self.assertRaises(Unavailable):
+                    station.queue(self.url + '/queue')
+                self.assertEqual([('HEAD', '/stream', None), ('GET', '/queue', None)], self.server.asked)
+
     def test_an_answer_that_is_not_a_queue_is_refused(self):
+        station = Station(self.url, fallback_base=self.url + '/fallback')
+        self.serve('1', path='/fallback/queue')
         for answer in (b'<html>', {'items': 'x'}, b'[]'):
             self.server.answers['/queue'] = answer
             with self.assertRaises(Unavailable):
-                self.station.queue(self.url + '/queue')
+                station.queue(self.url + '/queue')
 
 
 class Store(Case):
