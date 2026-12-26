@@ -491,6 +491,27 @@ describe('HistoryView', () => {
     }
   });
 
+  it('on a phone a run of music named by its first song says only where it played; opened, the count is beside Play again', async () => {
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({
+      matches: query === '(max-width: 480px)', media: query, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    });
+    try {
+      const music = { ...carSitting, id: 'fleet:test-phone|m', label: 'Music', surface: 'speaker', count: 3, items: carSongs.slice(0, 3) };
+      historyAnswer = () => Promise.resolve({ sittings: [music], degraded: false });
+      renderView();
+      const row = await screen.findByTestId('history-sitting-0');
+      expect(within(row).getByTestId('history-sitting-0-label')).toHaveTextContent('Song 0');
+      expect(row).toHaveTextContent('+2');
+      expect(within(row).getByTestId('history-sitting-0-line')).toHaveTextContent(/^Test Phone$/);
+      fireEvent.click(within(row).getByTestId('history-sitting-0-toggle'));
+      expect(within(row).getByTestId('history-sitting-0-about')).toHaveTextContent(/^3 songs$/);
+    } finally {
+      window.matchMedia = before;
+    }
+  });
+
   it('an item\'s picture that will not load gives way to the icon for its sitting\'s kind', async () => {
     renderView();
     fireEvent.click(await screen.findByTestId('history-sitting-0-toggle'));

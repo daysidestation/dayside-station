@@ -258,7 +258,7 @@ function SittingItems({ sitting, testId, favourites, run, tz, inline }) {
       {paged ? (
         <div className="history-rest" data-tracks={tracks ? 'true' : undefined}>
           {shown.back ? (
-            <PlainButton className="history-rest-move" data-testid={`${testId}-back`} aria-label={`Show ${shown.back.label}`}
+            <PlainButton className="history-rest-move history-rest-move--back" data-testid={`${testId}-back`} aria-label={`Show ${shown.back.label}`}
               onClick={() => move(shown.back.start)}>
               <IconChevronLeft size={16} aria-hidden /> {shown.back.label}
             </PlainButton>
@@ -329,7 +329,12 @@ function SittingRow({ sitting: stored, position, open, wide, narrow, onToggle, n
   const testId = `history-sitting-${position}`;
   const title = sittingTitle(sitting);
   const more = sittingMore(sitting);
-  const line = sittingWhereLine(sitting, nameFor);
+  // On a phone a run of music named by its first song says only where it played: "+4" after the
+  // name already counts the songs, and the line stays clear of the time. Opened, the count and
+  // who a shared-cover sitting's songs are all by stand beside Play again.
+  const short = narrow && more > 0 ? sittingScreen(sitting, nameFor) : null;
+  const line = short ?? sittingWhereLine(sitting, nameFor);
+  const about = [short ? countLabel(sitting) : null, sharedFrom(sitting)].filter(Boolean).join(' · ');
   const times = sittingTimes(sitting, tz);
   const bodyId = `${testId}-body`;
   // An app's or a routine's sitting of one item has nothing to play again, so opened in place it
@@ -364,7 +369,7 @@ function SittingRow({ sitting: stored, position, open, wide, narrow, onToggle, n
       </PlainButton>
       {open && !wide && !direct && (
         <div id={bodyId} className="history-open">
-          <SittingBody sitting={sitting} position={position} favourites={favourites} run={run} tz={tz} inline={narrow} inPlace about={sharedFrom(sitting) ?? ''} />
+          <SittingBody sitting={sitting} position={position} favourites={favourites} run={run} tz={tz} inline={narrow} inPlace about={about} />
         </div>
       )}
     </li>

@@ -513,8 +513,13 @@
     .history-item[data-track] .history-text { flex-direction: column; align-items: stretch; gap: 0; }
     .history-item[data-track] .history-meta { flex: none; }
     // The lines under the items start at the list's left edge, so they and the time fit the row.
-    .history-rest { margin-left: calc(-1 * (var(--history-col) + var(--mantine-spacing-sm))); gap: var(--mantine-spacing-sm); }
-    .history-rest[data-tracks] .history-rest-move:first-child { min-width: var(--history-col); justify-content: center; }
+    // A track list's "back" stands in the number column; the way on keeps the names' left edge.
+    .history-rest { gap: var(--mantine-spacing-sm); }
+    .history-rest[data-tracks] .history-rest-move--back {
+      width: var(--history-col);
+      margin-left: calc(-1 * (var(--history-col) + var(--mantine-spacing-sm)));
+      justify-content: center;
+    }
     // The opened sitting's row keeps clear of its ground's upper edge.
     .history-sitting[data-open='true'] { padding-block: var(--mantine-spacing-xs) 0; }
     // Opened, the sitting is what the page is about: its name is the near-white one.

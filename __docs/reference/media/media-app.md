@@ -2360,7 +2360,10 @@ contexts plays come from are the things the start page offers to start.
     On a phone (480px and under) the row is picture, then the name on the
     row's full width, then the support line ending in the start time. A
     closed row's name keeps to two lines and the open row shows it whole; a
-    long support line breaks into two even lines. A day that ran through
+    long support line breaks into two even lines. A run of music named by
+    its first song says only where it played ("Yellow musiCozy Headset"):
+    the "+4" after the name already counts the songs, and opened, "5 songs"
+    stands beside Play again. A day that ran through
     more than one part is headed by them, newest first: "Night" (from 9 PM),
     "Evening" (5 PM), "Afternoon" (noon), "Morning" (5 AM), "Early morning"
     (`groupByPart` in `browse/historyModel.js`); there is no clock column
