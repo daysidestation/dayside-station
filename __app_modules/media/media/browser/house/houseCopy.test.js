@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   clockTime, startStatusLine, startedByText, rowNotes, wasNameLabel, quietSummary, routineRunLine, canShowNotes,
+  ownPlays, dayLabel, routineSummary,
 } from "./houseCopy.js";
 
 const NOW = new Date('2026-10-03T14:10:00.000Z').getTime();
@@ -101,8 +102,9 @@ describe('routineRunLine (RQ-AUTO-05)', () => {
       at: '2026-10-03T14:02:00.000Z', routine: { name: 'Kitchen Button 4: Slow TV' }, screenName: 'Living Room TV',
       what: { key: 'queue', value: 'slow-tv' }, outcome: 'failed', reason: 'Living Room TV did not turn on',
     }, NOW)).toEqual({
-      when: at('2026-10-03T14:02:00.000Z'), routine: 'Kitchen Button 4: Slow TV', screen: 'Living Room TV',
-      what: 'slow-tv', outcome: 'Failed', tone: 'failed', reason: 'Living Room TV did not turn on',
+      when: at('2026-10-03T14:02:00.000Z'), day: 'Today', time: at('2026-10-03T14:02:00.000Z'),
+      routine: 'Kitchen Button 4: Slow TV', screen: 'Living Room TV',
+      what: 'slow-tv', outcome: 'Failed', tone: 'failed', kind: 'failed', reason: 'Living Room TV did not turn on',
     });
     expect(routineRunLine({ at: '2026-10-03T14:02:00.000Z', routine: { name: 'R' }, screenName: 'Den',
       what: { key: 'play', value: 'plex:1' }, outcome: 'started', played: { title: 'Bluey' } }, NOW))
@@ -131,5 +133,49 @@ describe('clockTime', () => {
 
   it('names the date for a time ahead of today', () => {
     expect(clockTime(local(2026, 9, 5, 7, 2), now)).toBe(`Oct 5, ${time(2026, 9, 5, 7, 2)}`);
+  });
+});
+
+describe('ownPlays', () => {
+  const play = { contentId: 'plex:1', title: 'Sermon', startedAt: '2026-10-03T14:02:15.000Z' };
+  const run = (at, name, played) => ({ at, routine: { id: name, name }, deviceId: 'fleet:tv', what: { key: 'queue', value: name }, outcome: 'started', played });
+
+  it('credits one play to the last start before it, and marks the earlier starts replaced', () => {
+    const runs = [
+      run('2026-10-03T14:02:14.000Z', 'Button 1', play),
+      run('2026-10-03T14:02:01.000Z', 'Button 3', play),
+      run('2026-10-03T14:01:55.000Z', 'Button 2', play),
+    ];
+    const [last, middle, first] = ownPlays(runs);
+    expect(last.played).toBe(play);
+    expect(middle).toMatchObject({ played: null, replaced: true });
+    expect(first).toMatchObject({ played: null, replaced: true });
+    expect(routineRunLine(middle, NOW)).toMatchObject({ what: 'Button 3', outcome: 'Replaced by the next start', tone: 'muted' });
+  });
+
+  it('leaves two plays of the same item alone', () => {
+    const runs = [
+      run('2026-10-03T14:02:14.000Z', 'Morning', play),
+      run('2026-10-02T14:02:14.000Z', 'Morning', { ...play, startedAt: '2026-10-02T14:02:20.000Z' }),
+    ];
+    expect(ownPlays(runs)).toEqual(runs);
+  });
+});
+
+describe('dayLabel and routineSummary', () => {
+  it('names today, yesterday and older days', () => {
+    expect(dayLabel('2026-10-03T14:02:00.000Z', NOW)).toBe('Today');
+    expect(dayLabel(new Date(NOW - 86400000).toISOString(), NOW)).toBe('Yesterday');
+    expect(dayLabel(new Date(NOW - 5 * 86400000).toISOString(), NOW)).toMatch(/^\w{3} \w{3} \d{1,2}$/);
+  });
+
+  it('counts starts by routine, the busiest first, with a mark per start oldest first', () => {
+    const summary = routineSummary([
+      { at: new Date(NOW - 60_000).toISOString(), routine: { id: 'a', name: 'A' }, screenName: 'Den', outcome: 'failed' },
+      { at: new Date(NOW - 3600_000).toISOString(), routine: { id: 'b', name: 'B' }, screenName: 'Den', outcome: 'started', played: { title: 'x' } },
+      { at: new Date(NOW - 7200_000).toISOString(), routine: { id: 'a', name: 'A' }, screenName: 'Den', outcome: 'started' },
+    ], NOW);
+    expect(summary.map((entry) => entry.name)).toEqual(['A', 'B']);
+    expect(summary[0]).toMatchObject({ starts: 2, marks: ['unseen', 'failed'], failed: 1, unseen: 1, screens: ['Den'] });
   });
 });

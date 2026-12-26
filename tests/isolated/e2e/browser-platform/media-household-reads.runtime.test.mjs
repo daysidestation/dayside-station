@@ -294,6 +294,7 @@ test('Media screen settings show a saved name when saving its room fails', async
   await page.goto('/media?view=screens');
   const row = page.getByTestId('screen-admin-item-fleet:lounge');
   await expect(row).toContainText('Den TV');
+  await row.getByTestId('screen-admin-open-fleet:lounge').click(); // a screen's actions sit under its row
   await row.getByTestId('screen-admin-rename-fleet:lounge').click();
   await page.getByTestId('screen-admin-rename-name').fill('Lounge TV');
   await page.getByTestId('screen-admin-rename-room').fill('Lounge');
@@ -366,6 +367,7 @@ test('Media screen settings preserve a concurrent rename during a room-only edit
 
   await page.goto('/media?view=screens');
   const row = page.getByTestId('screen-admin-item-fleet:lounge');
+  await row.getByTestId('screen-admin-open-fleet:lounge').click(); // a screen's actions sit under its row
   await row.getByTestId('screen-admin-rename-fleet:lounge').click();
   await page.getByTestId('screen-admin-rename-room').fill('Lounge');
   screen = { ...screen, name: 'Family TV' };

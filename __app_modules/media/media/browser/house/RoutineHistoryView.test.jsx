@@ -54,4 +54,22 @@ describe('RoutineHistoryView', () => {
     fireEvent.click(screen.getByTestId('routine-history-more'));
     expect(screen.getAllByTestId('routine-run')).toHaveLength(14);
   });
+
+  it('names a routine once for its run of starts, and gives a shared play to the last start only', async () => {
+    const play = { contentId: 'plex:1', title: 'Sermon', startedAt: new Date(Date.now() - 50_000).toISOString() };
+    const run = (secondsAgo, id, played) => ({
+      at: new Date(Date.now() - secondsAgo * 1000).toISOString(), routine: { id, name: id }, deviceId: 'fleet:livingroom-tv',
+      screenName: 'Living Room TV', what: { key: 'queue', value: `${id}-queue` }, outcome: 'started', played,
+    });
+    wrap({
+      routineHistory: vi.fn(async () => ({ items: [run(55, 'Button 1', play), run(60, 'Button 3', play), run(3600, 'Button 3', null)] })),
+      routineFlags: vi.fn(async () => ({ items: [] })),
+    });
+    const runs = await screen.findAllByTestId('routine-run');
+    expect(runs[0]).toHaveTextContent('Living Room TV — Sermon');
+    expect(runs[1]).toHaveTextContent('Living Room TV — Button 3-queue');
+    expect(within(runs[1]).getByTestId('routine-run-outcome')).toHaveTextContent('Replaced by the next start');
+    expect(runs.map((row) => row.hasAttribute('data-repeat'))).toEqual([false, false, true]);
+    expect(screen.getByTestId('routine-summary')).toHaveTextContent('Button 32 starts');
+  });
 });

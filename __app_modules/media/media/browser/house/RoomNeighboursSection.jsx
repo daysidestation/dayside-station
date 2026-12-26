@@ -4,8 +4,8 @@
 // Play-on picker warns about it. The rooms are the ones the screens already
 // have; a neighbour link is mutual and is kept in the screen registry.
 import React, { useMemo, useState } from 'react';
-import { Button, Checkbox, Group, Stack, Text, Title } from '@mantine/core';
-import { IconDoor } from '@tabler/icons-react';
+import { Button, Checkbox, Group, Stack, Text, Title, VisuallyHidden } from '@mantine/core';
+import { PlainButton } from "../shared/PlainButton.jsx";
 import { FormDialog } from "@/lib/ui/FormDialog.jsx";
 import { useSheetSubmission } from "@/lib/ui/useSheetSubmission.js";
 
@@ -46,7 +46,6 @@ function NeighboursForm({ room, rooms, current, onClose, onSave, savePending }) 
   };
   return (
     <Stack component="form" gap="sm" data-testid="room-neighbours-dialog" onSubmit={event => submit(event, save, !savePending)}>
-      <Text size="sm">Screens started together in neighbouring rooms are warned they may drift apart.</Text>
       {others.map(other => (
         <Checkbox
           key={other}
@@ -83,28 +82,24 @@ export function RoomNeighboursSection({ screens, adjacency, savePending, admin }
   const open = Boolean(editing) && rooms.length >= 2;
   if (rooms.length < 2) return null;
   return (
-    <section className="house-section" aria-labelledby="screen-admin-rooms-title" data-testid="screen-admin-rooms">
-      <Title order={2} size="h4" id="screen-admin-rooms-title">Rooms next to each other</Title>
-      <ul className="house-list">
+    <section className="screens-rooms" aria-labelledby="screen-admin-rooms-title" data-testid="screen-admin-rooms">
+      <Title order={2} id="screen-admin-rooms-title">Rooms next to each other</Title>
+      <p className="screens-rooms-help">Screens started together in neighbouring rooms are warned they may drift apart. Pick a room to set its neighbours.</p>
+      <ul className="screens-room-chips">
         {rooms.map((room) => {
           const near = neighboursOf(adjacency, room);
           return (
-            <li key={room} className="house-item" data-testid={`screen-admin-room-${key(room)}`}>
-              <div className="house-item-head">
-                <Text fw={600}>{room}</Text>
-                <Text size="sm" c="dimmed" data-testid={`screen-admin-room-near-${key(room)}`}>
-                  {near.length ? `Next to ${near.join(', ')}` : 'No neighbours set'}
-                </Text>
-              </div>
-              <div className="house-item-actions">
-                <Button size="xs" variant="default" className="house-action" leftSection={<IconDoor size={14} aria-hidden />}
-                  data-testid={`screen-admin-room-edit-${key(room)}`} onClick={event => {
-                    event.currentTarget.focus({ preventScroll: true });
-                    setEditing(room);
-                  }}>
-                  Neighbours
-                </Button>
-              </div>
+            <li key={room} data-testid={`screen-admin-room-${key(room)}`} data-linked={near.length > 0 || undefined}>
+              <PlainButton className="screens-room-edit"
+                data-testid={`screen-admin-room-edit-${key(room)}`} onClick={event => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setEditing(room);
+                }}>
+                <span className="screens-room-name">{room}</span>
+                {near.length > 0
+                  ? <span className="screens-room-near" data-testid={`screen-admin-room-near-${key(room)}`}>Next to {near.join(', ')}</span>
+                  : <VisuallyHidden data-testid={`screen-admin-room-near-${key(room)}`}>No neighbours set</VisuallyHidden>}
+              </PlainButton>
             </li>
           );
         })}

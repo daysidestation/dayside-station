@@ -15,6 +15,8 @@ vi.mock("./houseApi.js", async (orig) => ({ ...(await orig()), houseApi: api }))
 import { ScreenAdminView } from "./ScreenAdminView.jsx";
 
 const recordLocal = vi.fn();
+// A screen's actions sit under its row: open the row first.
+const open = (id) => fireEvent.click(screen.getByTestId(`screen-admin-open-${id}`));
 const wrap = () => render(
   <MantineProvider>
     <DispatchContext.Provider value={{ recordLocal }}><ScreenAdminView /></DispatchContext.Provider>
@@ -83,10 +85,12 @@ describe('ScreenAdminView room neighbours (PLACE.4a/AC6)', () => {
 describe('ScreenAdminView', () => {
   it('lists every screen with room and old name, folds silent ones and retired ones away', () => {
     wrap();
-    expect(screen.getByTestId('screen-admin-item-fleet:livingroom-tv')).toHaveTextContent('Den TV(was Living Room TV)· Den');
+    expect(screen.getByTestId('screen-admin-item-fleet:livingroom-tv')).toHaveTextContent('Den TV(was Living Room TV)DenOnline now');
     expect(screen.getByTestId('screen-admin-not-seen')).toHaveTextContent('Not seen lately (1)');
     expect(screen.getByTestId('screen-admin-retired')).toHaveTextContent('Attic TV');
     // A configured screen cannot be merged away.
+    open('fleet:livingroom-tv');
+    expect(screen.getByTestId('screen-admin-rename-fleet:livingroom-tv')).toBeInTheDocument();
     expect(screen.queryByTestId('screen-admin-merge-fleet:livingroom-tv')).toBeNull();
   });
 
@@ -102,6 +106,7 @@ describe('ScreenAdminView', () => {
 
   it('sets a screen\'s name and room', async () => {
     wrap();
+    open('browser:new');
     fireEvent.click(screen.getByTestId('screen-admin-rename-browser:new'));
     fireEvent.change(await screen.findByTestId('screen-admin-rename-name'), { target: { value: 'Pantry tablet' } });
     fireEvent.change(screen.getByTestId('screen-admin-rename-room'), { target: { value: 'Pantry' } });
@@ -113,6 +118,7 @@ describe('ScreenAdminView', () => {
   it('refreshes a committed rename when the subsequent room update fails', async () => {
     api.setScreenRoom.mockRejectedValueOnce(new Error('Room unavailable'));
     wrap();
+    open('browser:new');
     fireEvent.click(screen.getByTestId('screen-admin-rename-browser:new'));
     fireEvent.change(await screen.findByTestId('screen-admin-rename-name'), { target: { value: 'Pantry tablet' } });
     fireEvent.change(screen.getByTestId('screen-admin-rename-room'), { target: { value: 'Pantry' } });
@@ -123,6 +129,7 @@ describe('ScreenAdminView', () => {
 
   it('retires only after showing the routines that point at the screen', async () => {
     wrap();
+    open('fleet:livingroom-tv');
     fireEvent.click(screen.getByTestId('screen-admin-retire-fleet:livingroom-tv'));
     const routines = await screen.findByTestId('screen-admin-retire-routines');
     expect(routines).toHaveTextContent('Kitchen Button 1');
@@ -134,6 +141,7 @@ describe('ScreenAdminView', () => {
   it('blocks retirement after a routine lookup failure until retry shows the affected routines', async () => {
     api.screenRoutines.mockRejectedValueOnce(new Error('Routine lookup unavailable'));
     wrap();
+    open('fleet:livingroom-tv');
     fireEvent.click(screen.getByTestId('screen-admin-retire-fleet:livingroom-tv'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Routine lookup unavailable');
     expect(screen.getByRole('button', { name: 'Retire', exact: true })).toBeDisabled();
@@ -148,6 +156,7 @@ describe('ScreenAdminView', () => {
   it('allows retirement after a successful routine lookup finds none', async () => {
     api.screenRoutines.mockResolvedValueOnce({ items: [] });
     wrap();
+    open('fleet:livingroom-tv');
     fireEvent.click(screen.getByTestId('screen-admin-retire-fleet:livingroom-tv'));
     expect(await screen.findByText('No routines point at it.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Retire', exact: true }));
@@ -156,6 +165,7 @@ describe('ScreenAdminView', () => {
 
   it('merges a duplicate into its earlier self after confirmation, with Undo on the outcome', async () => {
     wrap();
+    open('browser:new');
     fireEvent.click(screen.getByTestId('screen-admin-merge-browser:new'));
     const dialog = await screen.findByTestId('screen-admin-merge-dialog');
     expect(screen.getByRole('button', { name: 'Merge', exact: true })).toBeDisabled();
@@ -172,6 +182,7 @@ describe('ScreenAdminView', () => {
     ctx.registry.screens[1] = { ...ctx.registry.screens[1], aliases: ['browser:gone2'], aliasNames: { 'browser:gone2': 'Pantry tablet' } };
     ctx.registry.unnamed = [{ id: 'browser:ghost', kind: 'browser', name: 'Browser ghost123', aliases: [] }];
     wrap();
+    open('browser:new');
     expect(screen.getByTestId('screen-admin-aliases-browser:new')).toHaveTextContent('Includes Pantry tablet');
     expect(screen.getByTestId('screen-admin-unnamed')).toHaveTextContent('Unnamed browsers (1)');
     expect(screen.getByTestId('screen-admin-list')).not.toHaveTextContent('ghost123');
@@ -186,6 +197,7 @@ describe('ScreenAdminView', () => {
     };
     api.unmergeScreen.mockImplementationOnce(() => firstRequest.promise);
     wrap();
+    open('browser:new');
     const first = screen.getByTestId('screen-admin-unmerge-browser:gone2');
     const other = screen.getByTestId('screen-admin-unmerge-browser:gone3');
     fireEvent.click(first);

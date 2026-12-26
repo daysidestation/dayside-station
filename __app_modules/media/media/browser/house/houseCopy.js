@@ -131,22 +131,84 @@ export function quietSummary(verb, { done = [], missed = [] } = {}) {
   return { primary, secondary: secondary || null };
 }
 
+/**
+ * Each play belongs to one start. When several routines start the same screen
+ * within moments, the history credits the play that followed to all of them;
+ * only the last start before it began caused it. The earlier ones come back
+ * with `played: null` and `replaced: true`.
+ */
+export function ownPlays(runs = []) {
+  const owner = new Map();
+  const keyOf = (run) => (run?.played?.startedAt ? `${run.deviceId}|${run.played.contentId}|${run.played.startedAt}` : null);
+  for (const run of runs) {
+    const key = keyOf(run);
+    if (!key) continue;
+    const held = owner.get(key);
+    if (!held || (ms(run.at) ?? 0) > (ms(held.at) ?? 0)) owner.set(key, run);
+  }
+  return runs.map((run) => {
+    const key = keyOf(run);
+    return key && owner.get(key) !== run ? { ...run, played: null, replaced: true } : run;
+  });
+}
+
+/** "Today", "Yesterday", "Wed Dec 23" (with the year when it is not this one). */
+export function dayLabel(iso, now = Date.now()) {
+  const t = ms(iso);
+  if (t == null) return '';
+  const date = new Date(t);
+  const today = new Date(now);
+  const daysAgo = Math.round((dayStart(today) - dayStart(date)) / 86400000);
+  if (daysAgo === 0) return 'Today';
+  if (daysAgo === 1) return 'Yesterday';
+  return date.toLocaleDateString([], {
+    weekday: 'short', month: 'short', day: 'numeric', ...(date.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }),
+  }).replace(',', '');
+}
+
 /** One routine start, in plain words (RQ-AUTO-05). */
 export function routineRunLine(run, now = Date.now()) {
   const what = run?.played?.title ?? run?.what?.value ?? run?.what?.contentId ?? null;
   let outcome = 'Started';
   let tone = 'ok';
-  if (run?.outcome === 'failed') { outcome = 'Failed'; tone = 'failed'; }
-  else if (run?.outcome === 'deduplicated') { outcome = 'Repeat ignored'; tone = 'muted'; }
+  let kind = 'played';
+  if (run?.outcome === 'failed') { outcome = 'Failed'; tone = 'failed'; kind = 'failed'; }
+  else if (run?.outcome === 'deduplicated') { outcome = 'Repeat ignored'; tone = 'muted'; kind = 'ignored'; }
+  else if (run?.replaced) { outcome = 'Replaced by the next start'; tone = 'muted'; kind = 'ignored'; }
   else if (run?.played) outcome = 'Played';
-  else if ((now - (ms(run?.at) ?? now)) > PLAYED_WINDOW_MS) { outcome = 'Started, not seen playing'; tone = 'warn'; }
+  else if ((now - (ms(run?.at) ?? now)) > PLAYED_WINDOW_MS) { outcome = 'Started, not seen playing'; tone = 'warn'; kind = 'unseen'; }
+  const t = ms(run?.at);
   return {
     when: clockTime(run?.at, now),
+    day: dayLabel(run?.at, now),
+    time: t == null ? '' : new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
     routine: run?.routine?.name ?? 'A routine',
     screen: run?.screenName ?? run?.deviceId ?? 'an unknown screen',
     what,
     outcome,
     tone,
+    kind,
     reason: run?.outcome === 'failed' ? (run.reason ?? 'Something went wrong') : null,
   };
+}
+
+/**
+ * The loaded starts by routine, the busiest first: how many, on which screen,
+ * and one mark per start (oldest first) for how it went.
+ */
+export function routineSummary(runs = [], now = Date.now()) {
+  const byId = new Map();
+  for (const run of runs) {
+    const id = run?.routine?.id ?? run?.routine?.name ?? 'unknown';
+    if (!byId.has(id)) byId.set(id, { id, name: run?.routine?.name ?? 'A routine', screens: new Set(), marks: [], failed: 0, unseen: 0 });
+    const entry = byId.get(id);
+    const line = routineRunLine(run, now);
+    entry.screens.add(line.screen);
+    entry.marks.unshift(line.kind);
+    if (line.kind === 'failed') entry.failed += 1;
+    if (line.kind === 'unseen') entry.unseen += 1;
+  }
+  return [...byId.values()]
+    .map((entry) => ({ ...entry, screens: [...entry.screens], starts: entry.marks.length }))
+    .sort((a, b) => b.starts - a.starts);
 }
