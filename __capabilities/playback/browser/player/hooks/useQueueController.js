@@ -53,6 +53,16 @@ function prewarmTransportFormat(url, fallbackFormat) {
   return ['video', 'hls_video', 'dash_video'].includes(fallbackFormat) ? fallbackFormat : null;
 }
 
+/** Whether an item that has no queue is a document, which the Player shows in its reader. */
+async function isDocument(contentRef, timeoutMs) {
+  try {
+    const info = await withTimeout(DaysideAPI(`api/v1/play/${contentRef}`, {}, 'GET'), timeoutMs, 'fetch-timeout', { contentRef });
+    return String(info?.format ?? '').startsWith('readable');
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Queue controller hook for managing playlist/queue playback
  * Handles queue initialization, advancement, and shader management
@@ -345,6 +355,11 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
           if (!isAuthorized()) return;
           fetchedFromApi = true;
           newQueue = response.items.map(item => ({ ...item, ...itemOverrides, guid: guid() }));
+          // A document has no tracks, so its queue is empty; it is still something to open.
+          if (play && newQueue.length === 0 && await isDocument(contentRef, queueFetchTimeoutMs)) {
+            if (!isAuthorized()) return;
+            newQueue = [{ ...sourceObj, guid: guid() }];
+          }
           fetchedAudio = response.audio || null;
           // An ordered work (a book) is answered in its own order with the part to
           // start at; a show or music list has no startIndex and starts at 0.
