@@ -45,7 +45,7 @@ GET /api/v1/play/app/webcam           # app-registry driver
 | `audio` | `mediaUrl`, `mediaType`, `albumArt`, `artist`, `album` |
 | `singalong` | `audioUrl`, `verses` (array of verse arrays, each verse an array of line strings), `verseCount`, `duration` (from audio file via `music-metadata`) |
 | `readalong` | `audioUrl`, `text`/`verses`, `ambientAudioUrl`, `videoUrl` (optional, for talks) |
-| `readable_paged` | `contentUrl`, `totalPages`, `readingDirection`, `format` (cbz/pdf), `resumePage` |
+| `readable_paged` | `manifestUrl`, `totalPages`, and `resume_position` (the page it was left at) when there is one. See [Paged documents](#paged-documents) |
 | `readable_flow` | `contentUrl`, `format` (epub), `resumeCfi` |
 | `app` | `appId`, `appParam`, `appConfig` |
 | `image` | `imageUrl`, `dimensions` |
@@ -519,6 +519,73 @@ The new renderer for `app` format content. Wraps interactive apps (webcam, grati
 - Apps with timed behavior can report progress: `onPlaybackMetrics({ seconds: 15, duration: 30 })`
 
 ---
+
+## Paged documents
+
+A page-based document (a magazine, a comic, a scanned book) is a `readable_paged` item. `PagedReader` draws it. Starter Library books keep their own reviewed-page view. Every other source is drawn by `renderers/paged/DocumentReader.jsx` from a page manifest.
+
+### Page manifest
+
+The play answer names `manifestUrl`. The manifest is one shape for every source, checked by `shared/contracts/reading/pageManifest.mjs` on the server before it is sent and in the browser before it is drawn:
+
+```json
+{
+  "title": "August 2010",
+  "totalPages": 128,
+  "readingDirection": "ltr",
+  "pages": [
+    { "index": 1, "url": "/api/v1/proxy/komga/page/<bookId>/1", "width": 3200, "height": 4810,
+      "label": "Page 1", "description": "Scanned page 1 of 128" }
+  ],
+  "credits": []
+}
+```
+
+`index` runs from 1 with no gaps and `pages.length` equals `totalPages`. Every `url` is a path under `/api/v1/` on this server. `width` and `height` are optional; a page wider than tall is treated as a spread. A source gives a manifest by implementing `getPageManifest(id)` on its adapter and naming `manifestUrl` on its items; `GET /api/v1/content/manifest/:source/*` serves it.
+
+### Page images
+
+A page `url` takes `?w=<pixels>`. The reader asks for the width a page is drawn at, times the device pixel ratio and the zoom. For Komga the proxy snaps that up to 800, 1200, 1800 or 2600 and keeps the result on disk; with no `w`, or above 2600, it sends the original. A page past the end is a 404.
+
+### Layout
+
+`paged/pageLayout.js` decides what is on screen from the reader's own box, not the window:
+
+- A box at least 1.2 times wider than tall shows two pages side by side. Any other box shows one.
+- With two columns the cover stands alone, a spread stands alone, and pairing starts again after a spread.
+- A right-to-left book draws a pair reversed, and Left and Right swap meaning.
+- A controller can force `single` or `double`, or return to `auto`.
+
+### Zoom, fit and pan
+
+`paged/pageView.js` holds the view: `fit` (`page` or `width`), `zoom` (1, 1.5, 2, 3, 4) and a pan clamped to how far the picture overflows the box. A page turn keeps the zoom and starts at the top of the new page.
+
+| Input | Does |
+| --- | --- |
+| Right, Left | Pan when there is room that way, else turn the page |
+| Down, Up | Pan; at the foot or head of the page, turn to the next or previous |
+| PageDown, Space, PageUp | Turn the page |
+| Home, End | First and last page |
+| `+`, `-`, `0` | Zoom in, out, reset |
+| Swipe | Turn the page |
+| Drag, two-finger scroll | Pan when zoomed |
+| Pinch, Ctrl-scroll | Zoom |
+
+All of them go through the reader's one `control(command)` function, which takes the reading commands of `shared/contracts/media/reading.mjs`. A remote controller sends the same commands.
+
+### Opening at an article
+
+The `play` object can carry `page` and `range`:
+
+```js
+{ contentId: 'komga:<bookId>', page: 125, range: [125, 128] }
+```
+
+The reader opens at `page`; with none, at the saved place; with none, at the start of `range`; else at page 1. Each is clamped to the book. The whole document stays pageable. Inside `range` the indicator reads "Article page 2 of 4 · Page 126 of 128".
+
+### Saved place
+
+The place is a page number in the progress store: `POST /api/v1/content/progress/:source/*` with `seconds` as the page and `duration` as the page count. The reader saves once the pages stop turning for a second, and on close. The page a document opens on is not saved, so opening an article does not move a place kept elsewhere in the issue. The play answer returns the place as `resume_position` for any page short of the last; the seconds rules for films and audio do not apply to pages.
 
 ## play vs open
 

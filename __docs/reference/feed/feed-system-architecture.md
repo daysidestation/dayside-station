@@ -243,6 +243,20 @@ Adapters return sections with these types, rendered by matching React components
 | `scripture` | `ScriptureSection` | Scripture verse display |
 | `timeline` | `TimelineSection` | Timeline/history display |
 
+### Komga articles
+
+A Komga card is one article of a magazine issue. Its id is `komga:<bookId>:<pdfPage>`.
+
+**Finding the page.** A contents file per issue (`content/komga/toc/<bookId>.yml`) lists each article with the page number printed in the magazine (`page`) and the page of the PDF that holds it (`pdfPage`). The two differ, and by a different amount through the issue, because a PDF leaves pages out. The contents agent (`paged-media-toc`) reads the printed number off candidate pages until it finds the article, and marks the article `verified`. A file whose every article was looked up is marked `located`. In a located file only verified articles become cards. A file without `pdfPage` falls back to one offset for the whole issue (`tocPageOffset`).
+
+**Detail.** The article's pages run from its PDF page to the page before the next verified article, and never past the last page of the PDF. The `media` section also carries what the document reader opens:
+
+```json
+{ "type": "media", "data": { "images": [], "reading": { "contentId": "komga:<bookId>", "page": 125, "range": [125, 128] } } }
+```
+
+**Read.** With a `reading` target the detail view offers **Read** first. It opens the shared Player over the feed with that content id, page and range, so the whole issue can be paged with the article marked (see [Paged documents](../content/content-playback.md#paged-documents)). **Open in browser** stays as the second choice.
+
 ---
 
 ## Headlines System
