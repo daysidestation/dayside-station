@@ -33,8 +33,9 @@ export async function renderPageRendition(imageBuffer, width, options = {}) {
   ctx.fillRect(0, 0, outWidth, outHeight);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.patternQuality = 'best';
-  ctx.quality = 'best';
+  // 'best' takes about a second for a scanned page, and nothing else runs in that time. 'good' takes a fifth of it.
+  ctx.patternQuality = 'good';
+  ctx.quality = 'good';
   ctx.drawImage(image, 0, 0, outWidth, outHeight);
 
   return canvas.toBuffer('image/jpeg', { quality: options.quality ?? 0.82 });

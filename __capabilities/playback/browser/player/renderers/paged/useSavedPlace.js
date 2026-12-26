@@ -7,12 +7,13 @@ const SAVE_AFTER_MS = 1000;
  * Keeps a document's place in the station's progress store, as a page number
  * (`seconds` is the page, `duration` the page count: the store's own words).
  *
- * Returns a function to call with each place. The page a document opens on is
- * not saved, so opening an article does not move a place kept elsewhere in the
- * issue; the first turn does. Turns are saved once they pause, and on close.
+ * Returns a function to call with each place and whether a page was turned to
+ * get there. Without a turn nothing is saved, so opening an article, or turning
+ * a tablet on its side, does not move a place kept elsewhere in the issue.
+ * Turns are saved once they pause, and on close.
  */
 export function useSavedPlace(contentId) {
-  const state = useRef({ opened: null, turned: false, pending: null, timer: null });
+  const state = useRef({ pending: null, timer: null });
   const colon = typeof contentId === 'string' ? contentId.indexOf(':') : -1;
   const path = colon > 0
     ? `api/v1/content/progress/${encodeURIComponent(contentId.slice(0, colon))}/${encodeURIComponent(contentId.slice(colon + 1))}`
@@ -31,12 +32,9 @@ export function useSavedPlace(contentId) {
 
   useEffect(() => () => flush(), [flush]);
 
-  return useCallback((place) => {
+  return useCallback((place, turned) => {
     const now = state.current;
-    if (!path || !Number.isSafeInteger(place?.page) || !(place.pageCount > 0)) return;
-    if (now.opened == null) { now.opened = place.page; return; }
-    if (!now.turned && place.page === now.opened) return;
-    now.turned = true;
+    if (!path || !turned || !Number.isSafeInteger(place?.page) || !(place.pageCount > 0)) return;
     now.pending = { page: place.page, pageCount: place.pageCount };
     clearTimeout(now.timer);
     now.timer = setTimeout(flush, SAVE_AFTER_MS);

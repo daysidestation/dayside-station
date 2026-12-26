@@ -17,7 +17,7 @@ export class PagedMediaTocToolFactory extends ToolFactory {
 
     /**
      * The page number printed on a PDF page, or null when none can be read.
-     * Throws when the page image cannot be fetched.
+     * Throws when the page cannot be fetched or the reader gives no answer.
      */
     const readPrintedPage = async (bookId, pdfPage) => {
       const fetchResult = await pagedMediaGateway.getPageImage(bookId, pdfPage);
@@ -29,6 +29,7 @@ export class PagedMediaTocToolFactory extends ToolFactory {
         maxTokens: 10,
       });
       const answer = (response || '').trim().toLowerCase();
+      if (!answer) throw new Error('No answer from the page reader');
       const parsed = parseInt(answer, 10);
       if (!isNaN(parsed) && parsed > 0) return parsed;
       logger.info?.('paged-media-toc.page_number.none', { bookId, pdfPage, answer });
@@ -289,12 +290,18 @@ export class PagedMediaTocToolFactory extends ToolFactory {
           return { error: 'AI gateway not configured' };
         }
         let reads = 0;
-        const located = await locateArticles({
-          articles: articles || [],
-          offset: tocPageOffset || 0,
-          pageCount,
-          read: (pdfPage) => { reads += 1; return readPrintedPage(bookId, pdfPage); },
-        });
+        let located;
+        try {
+          located = await locateArticles({
+            articles: articles || [],
+            offset: tocPageOffset || 0,
+            pageCount,
+            read: async (pdfPage) => { reads += 1; return readPrintedPage(bookId, pdfPage); },
+          });
+        } catch (err) {
+          logger.warn?.('paged-media-toc.locate.failed', { bookId, reads, error: err.message });
+          return { error: `Could not read the pages: ${err.message}. Save the articles without pdfPage; they are located on a later run.`, bookId };
+        }
         const verified = located.filter(a => a.verified).length;
         logger.info?.('paged-media-toc.locate.done', { bookId, articles: located.length, verified, unverified: located.length - verified, reads });
         return { bookId, articles: located, verified, unverified: located.length - verified, reads };
@@ -326,12 +333,18 @@ export class PagedMediaTocToolFactory extends ToolFactory {
         let reads = 0;
         if (cached.tocScanned) {
           if (!aiGateway?.isConfigured?.()) return { error: 'AI gateway not configured' };
-          located = await locateArticles({
-            articles: cached.articles,
-            offset: cached.tocPageOffset || 0,
-            pageCount,
-            read: (pdfPage) => { reads += 1; return readPrintedPage(bookId, pdfPage); },
-          });
+          try {
+            located = await locateArticles({
+              articles: cached.articles,
+              offset: cached.tocPageOffset || 0,
+              pageCount,
+              read: async (pdfPage) => { reads += 1; return readPrintedPage(bookId, pdfPage); },
+            });
+          } catch (err) {
+            // The file stays as it is, so the next run takes it up again.
+            logger.warn?.('paged-media-toc.locate.failed', { bookId, reads, error: err.message });
+            return { error: `Could not read the pages: ${err.message}. The contents file was not changed.`, bookId };
+          }
         } else {
           // PDF bookmarks point at PDF pages already.
           located = cached.articles

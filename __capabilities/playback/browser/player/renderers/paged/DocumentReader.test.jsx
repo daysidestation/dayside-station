@@ -136,7 +136,7 @@ describe('DocumentReader', () => {
     const onPlace = vi.fn();
     box = { width: 1920, height: 1080 };
     await mount({ onPlace, range: [2, 5] });
-    expect(onPlace).toHaveBeenLastCalledWith({ page: 2, pages: [2, 3], pageCount: 6, range: [2, 5], zoom: 1, fit: 'page', layout: 'double' });
+    expect(onPlace).toHaveBeenLastCalledWith({ page: 2, pages: [2, 3], pageCount: 6, range: [2, 5], zoom: 1, fit: 'page', layout: 'double' }, false);
   });
 
   it('swaps left and right for a right-to-left book', async () => {
@@ -170,6 +170,44 @@ describe('DocumentReader', () => {
   });
 });
 
+describe('DocumentReader: a place, a pinch and a bad image', () => {
+  it('reports no place until its box is measured, and says whether a page was turned', async () => {
+    const onPlace = vi.fn();
+    box = { width: 0, height: 0 };
+    const { rerender } = await mount({ page: 3, onPlace });
+    expect(onPlace).not.toHaveBeenCalled();
+    box = { width: 1920, height: 1080 };
+    rerender(<DocumentReader contentId="komga:book" manifestUrl="/api/v1/content/readable/komga:book/manifest" page={3} onPlace={onPlace} />);
+    expect(onPlace.mock.lastCall).toEqual([expect.objectContaining({ page: 2, pages: [2, 3] }), false]);
+    key('ArrowRight');
+    expect(onPlace.mock.lastCall).toEqual([expect.objectContaining({ pages: [4, 5] }), true]);
+  });
+
+  it('keeps the zoom when one finger of a pinch lifts, and does not take the other for a swipe', async () => {
+    await mount({ page: 3 });
+    const stage = document.querySelector('.document-reader__stage');
+    const spread = screen.getByTestId('document-reader-spread');
+    const point = (type, pointerId, clientX) => act(() => {
+      const event = new MouseEvent(type, { bubbles: true, clientX, clientY: 500 });
+      Object.defineProperty(event, 'pointerId', { value: pointerId });
+      stage.dispatchEvent(event);
+    });
+    point('pointerdown', 1, 500); point('pointerdown', 2, 600); point('pointermove', 2, 640);
+    expect(spread.style.transform).toContain('scale(1.5)');
+    point('pointerup', 2, 640); point('pointermove', 1, 400); point('pointerup', 1, 300);
+    expect(spread.style.transform).toContain('scale(1.5)');
+    expect(shown()).toEqual([3]);
+  });
+
+  it('tries a page again when it is turned back to', async () => {
+    await mount();
+    fireEvent.error(screen.getByRole('img'));
+    expect(screen.getByText('Page unavailable')).toBeTruthy();
+    key('ArrowRight'); key('ArrowLeft');
+    expect(shown()).toEqual([1]);
+  });
+});
+
 describe('from across the room', () => {
   const transform = () => screen.getByTestId('document-reader-spread').style.transform;
   beforeEach(() => {
@@ -200,6 +238,16 @@ describe('from across the room', () => {
     key('ArrowUp');
     expect(shown()).toEqual([2]);
     expect(transform()).toMatch(/, -9\d\d(\.\d+)?px\)/);
+  });
+
+  it('tells a remote that full width is a zoom in, and Fit to page gives the pair back', async () => {
+    const onPlace = vi.fn(); const controlRef = { current: null };
+    await mount({ page: 2, onPlace, controlRef });
+    act(() => { controlRef.current({ action: 'zoom', to: 'in' }); });
+    expect(onPlace.mock.lastCall[0]).toMatchObject({ pages: [2], fit: 'width' });
+    expect(onPlace.mock.lastCall[0].zoom).toBeGreaterThan(2);
+    act(() => { controlRef.current({ action: 'fit', to: 'page' }); });
+    expect(onPlace.mock.lastCall[0]).toMatchObject({ pages: [2, 3], zoom: 1, layout: 'double' });
   });
 
   it('leaves a laptop alone: zooming in keeps the pair', async () => {

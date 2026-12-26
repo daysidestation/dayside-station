@@ -33,6 +33,8 @@ const media = {
     // Asks whether a video that stopped is back.
     // The code is random, works once and was handed to this screen with a cast.
     'GET /prewarm/:token',
+    // A document's place: a page number, as a video's place goes through the play log.
+    'POST /content/progress/:source{/*splat}',
     'POST /media-source/check','POST /play/log', 'POST /playback/outcomes', 'POST /item/menu-log', 'POST /list/menu-log', 'POST /stream/release'],
 };
 

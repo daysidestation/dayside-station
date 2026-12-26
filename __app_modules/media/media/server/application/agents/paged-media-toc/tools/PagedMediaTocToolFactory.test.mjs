@@ -130,6 +130,15 @@ describe('PagedMediaTocToolFactory', () => {
       } }]);
     });
 
+    test('locate_cached_toc leaves the file for a later run when a page cannot be read', async () => {
+      const { tools, written, deps } = setup();
+      deps.aiGateway.chatWithImage.mockRejectedValue(new Error('over quota'));
+      expect((await tools.locate_cached_toc.execute({ bookId: 'scanned' })).error).toMatch(/over quota/);
+      deps.aiGateway.chatWithImage.mockReset().mockResolvedValue('');
+      expect((await tools.locate_cached_toc.execute({ bookId: 'scanned' })).error).toMatch(/No answer/);
+      expect(written).toEqual([]);
+    });
+
     test('locate_cached_toc trusts PDF bookmarks as they are and reads no page', async () => {
       const { tools, written, deps } = setup();
       await tools.locate_cached_toc.execute({ bookId: 'bookmarks' });

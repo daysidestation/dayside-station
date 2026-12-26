@@ -200,3 +200,27 @@ describe('PageRenditionService', () => {
     })).toThrow(/render/);
   });
 });
+
+describe('PageRenditionService: several requests at once', () => {
+  it('draws a page once for two screens, and one page at a time', async () => {
+    const { service, render } = harness();
+    let drawing = 0; let most = 0;
+    render.mockImplementation(async (_buffer, width) => {
+      drawing += 1; most = Math.max(most, drawing);
+      await new Promise((resolve) => { setTimeout(resolve, 5); });
+      drawing -= 1;
+      return Buffer.from(`jpeg@${width}`);
+    });
+    const results = await Promise.all([5, 5, 6].map((page) => service.get({ id: 'book', page, width: 900 })));
+    expect(results.map((result) => result.kind)).toEqual(['miss', 'miss', 'miss']);
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(most).toBe(1);
+  });
+
+  it('goes on after a page that could not be drawn', async () => {
+    const { service, render } = harness();
+    render.mockRejectedValueOnce(new Error('bad image'));
+    expect((await service.get({ id: 'book', page: 5, width: 900 })).kind).toBe('upstream_failed');
+    expect((await service.get({ id: 'book', page: 5, width: 900 })).kind).toBe('miss');
+  });
+});

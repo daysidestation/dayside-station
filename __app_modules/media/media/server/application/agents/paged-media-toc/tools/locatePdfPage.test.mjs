@@ -63,9 +63,13 @@ describe('locateArticles', () => {
       .toEqual([{ title: 'A', page: 20, pdfPage: 25, verified: false }]);
   });
 
-  test('a failed reading counts as no number', async () => {
-    const read = vi.fn(async (p) => { if (p === 25) throw new Error('fetch failed'); return p - 6; });
-    expect(await locateArticles({ articles: [{ title: 'A', page: 20 }], offset: 5, pageCount: 128, read }))
-      .toEqual([{ title: 'A', page: 20, pdfPage: 26, verified: true }]);
+  test('tries a failed reading once more, then fails the book instead of calling the page blank', async () => {
+    const articles = [{ title: 'A', page: 19 }];
+    const once = vi.fn(async (p) => { if (once.mock.calls.length === 1) throw new Error('fetch failed'); return p - 6; });
+    expect(await locateArticles({ articles, offset: 6, pageCount: 128, read: once }))
+      .toEqual([{ title: 'A', page: 19, pdfPage: 25, verified: true }]);
+    const down = vi.fn(async () => { throw new Error('fetch failed'); });
+    await expect(locateArticles({ articles, offset: 6, pageCount: 128, read: down })).rejects.toThrow('fetch failed');
+    expect(down).toHaveBeenCalledTimes(2);
   });
 });

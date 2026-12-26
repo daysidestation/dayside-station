@@ -179,6 +179,8 @@ export class KomgaAdapter {
    */
   async getPageManifest(id) {
     const bookId = this.#stripPrefix(id);
+    // The id becomes part of a Komga address.
+    if (!/^[\w-]+$/.test(bookId)) throw unusable('Not a Komga book id', bookId);
     const [book, listed] = await Promise.all([
       this.#client.getBook(bookId),
       this.#client.getBookPages(bookId),

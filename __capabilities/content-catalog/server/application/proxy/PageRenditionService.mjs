@@ -30,6 +30,10 @@ export class PageRenditionService {
   #source;
   #render;
   #logger;
+  // Renderings under way, by book, page and width: a second screen on the page waits for the first one's.
+  #underway = new Map();
+  // The tail of the queue: pages are drawn one at a time.
+  #drawing = Promise.resolve();
 
   constructor({ cache, source, render, logger = console } = {}) {
     if (!cache || typeof cache.findPageRendition !== 'function' || typeof cache.storePageRendition !== 'function') {
@@ -55,11 +59,27 @@ export class PageRenditionService {
     const rung = requested === null ? null : snapPageWidth(requested);
     const renditionId = { bookId: id, page: pageNumber, width: rung };
 
-    if (rung !== null) {
-      const cached = await this.#cache.findPageRendition(renditionId);
-      if (cached) return { kind: 'hit', width: rung, resource: cached };
+    if (rung === null) return this.#fetch(renditionId);
+    const key = `${id}/${pageNumber}/${rung}`;
+    if (!this.#underway.has(key)) {
+      const work = (async () => {
+        const cached = await this.#cache.findPageRendition(renditionId);
+        return cached ? { kind: 'hit', width: rung, resource: cached } : this.#fetch(renditionId);
+      })();
+      this.#underway.set(key, work);
+      work.finally(() => this.#underway.delete(key)).catch(() => {});
     }
+    return this.#underway.get(key);
+  }
 
+  #draw(image, width) {
+    const drawn = this.#drawing.then(() => this.#render(image, width));
+    this.#drawing = drawn.catch(() => {});
+    return drawn;
+  }
+
+  async #fetch(renditionId) {
+    const { bookId: id, page: pageNumber, width: rung } = renditionId;
     let found;
     try {
       const book = await this.#source.pageCount(id);
@@ -87,7 +107,7 @@ export class PageRenditionService {
 
     let artifact;
     try {
-      artifact = await this.#render(await found.read(), rung);
+      artifact = await this.#draw(await found.read(), rung);
     } catch (error) {
       return this.#failed(renditionId, 'render', error.message);
     }

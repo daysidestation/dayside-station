@@ -68,7 +68,7 @@ function placeText(pages, pageCount, range) {
  * @param {number} [props.savedPage] - Where this document was left
  * @param {Function} [props.clear] - Closes the reader
  * @param {{current: Function|null}} [props.controlRef] - Receives the control function
- * @param {Function} [props.onPlace] - Told the place whenever it changes
+ * @param {Function} [props.onPlace] - Told the place whenever it changes, and whether a page was turned to get there
  */
 export default function DocumentReader({ contentId, manifestUrl, page: openPage, range: openRange, savedPage, clear, controlRef, onPlace }) {
   const { manifest, failed } = useManifest(manifestUrl);
@@ -84,6 +84,9 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   const pointers = useRef(new Map());
   const gesture = useRef(null);
   const sleep = useRef(null);
+  const turned = useRef(false);
+  // The far screen's first step in chose one page; its way out gives the pair back.
+  const stepped = useRef(false);
 
   const pageCount = manifest?.totalPages ?? 0;
   const range = useMemo(() => {
@@ -133,6 +136,9 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
     const target = clamp(index, 0, all.length - 1);
     if (target === now || !all[target]) return false;
     anchor.current = edge;
+    turned.current = true;
+    // A page that failed to load gets another try when it is turned to again.
+    setBroken((was) => (was.size > 0 ? new Set() : was));
     dispatch({ type: 'turn' });
     setPage(all[target][0]);
     return true;
@@ -144,6 +150,7 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
     if (command.action === 'close') { close?.(); return true; }
     if (now < 0) return false;
     wake();
+    const unstep = () => { if (stepped.current) { stepped.current = false; setLayout('auto'); } };
     switch (command.action) {
       case 'turn': return turnTo(now + (command.to === 'prev' ? -1 : 1));
       case 'goTo': {
@@ -155,21 +162,22 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
         // From across the room, the first step in from a pair is one page as wide as the screen, and the
         // last step out goes back to the pair.
         if (fromAfar && seen.zoom === 1 && command.to === 'in' && shownColumns === 2) {
+          stepped.current = true;
           setLayout('single');
           anchor.current = 'top';
           dispatch({ type: 'fit', to: 'width' });
           return true;
         }
         if (fromAfar && seen.fit === 'width' && (command.to === 'reset' || (command.to === 'out' && seen.zoom === 1))) {
-          setLayout('auto');
+          unstep();
           dispatch({ type: 'fit', to: 'page' });
           return true;
         }
         dispatch({ type: 'zoom', to: command.to });
         return true;
       }
-      case 'fit': anchor.current = 'top'; dispatch({ type: 'fit', to: command.to }); return true;
-      case 'layout': setLayout(['single', 'double'].includes(command.to) ? command.to : 'auto'); return true;
+      case 'fit': if (command.to === 'page') unstep(); anchor.current = 'top'; dispatch({ type: 'fit', to: command.to }); return true;
+      case 'layout': stepped.current = false; setLayout(['single', 'double'].includes(command.to) ? command.to : 'auto'); return true;
       case 'pan': {
         const { direction } = command;
         const sign = direction === 'right' || direction === 'down' ? 1 : -1;
@@ -204,11 +212,16 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
     dispatch({ type: 'pan', dx: 0, dy: edge === 'bottom' ? 1000 : edge === 'top' ? -1000 : 0, limitX, limitY });
   }, [measured, limitX, limitY, firstShown]);
 
-  const place = useMemo(() => (firstShown == null ? null : {
-    page: firstShown, pages: pagesShown, pageCount, range, zoom: view.zoom, fit: view.fit,
+  // On a far screen a page at full width is a step in from the whole page, and is reported as that much zoom,
+  // so a remote can tell that it zoomed and offer the way out.
+  const shownZoom = far && view.fit === 'width' && picture
+    ? Math.round(view.zoom * Math.max(1, picture.height / box.height) * 100) / 100 : view.zoom;
+  // No place before the box is measured: which pages share the screen is not known yet.
+  const place = useMemo(() => (firstShown == null || !measured ? null : {
+    page: firstShown, pages: pagesShown, pageCount, range, zoom: shownZoom, fit: view.fit,
     layout: columns === 2 ? 'double' : 'single',
-  }), [firstShown, pagesShown.join(','), pageCount, range, view.zoom, view.fit, columns]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (place) onPlace?.(place); }, [place, onPlace]);
+  }), [firstShown, measured, pagesShown.join(','), pageCount, range, shownZoom, view.fit, columns]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (place) onPlace?.(place, turned.current); }, [place, onPlace]);
 
   // Keys reach the reader wherever focus is, so a remote's presses work too.
   useEffect(() => {
@@ -248,6 +261,8 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
   };
   const onPointerDown = (event) => {
     wake();
+    // Held, so a drag that ends over the controls still ends here.
+    try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* the pointer is already gone */ }
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     gesture.current = pointers.current.size === 2
       ? { kind: 'pinch', span: spanOf() }
@@ -278,9 +293,13 @@ export default function DocumentReader({ contentId, manifestUrl, page: openPage,
     if (pointers.current.size === 0) {
       gesture.current = null;
       if (stageNode) delete stageNode.dataset.dragging;
+    } else if (pointers.current.size === 1) {
+      // The finger left from a pinch moves the page; lifting it is not a swipe.
+      const [left] = pointers.current.values();
+      gesture.current = { kind: 'drag', x: left.x, y: left.y, pinched: true };
     }
     // A swipe across turns the page unless there is picture to move to on that axis.
-    if (!now || now.kind !== 'drag' || stateRef.current.limits.x > 0) return;
+    if (!now || now.kind !== 'drag' || now.pinched || stateRef.current.limits.x > 0) return;
     const travelled = event.clientX - now.startX;
     if (Math.abs(travelled) < SWIPE_PX || Math.abs(travelled) < Math.abs(event.clientY - now.startY)) return;
     const forward = stateRef.current.rtl ? travelled > 0 : travelled < 0;

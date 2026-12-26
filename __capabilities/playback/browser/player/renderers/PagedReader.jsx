@@ -167,9 +167,9 @@ function SavedDocument({ onRegisterMediaAccess, ...props }) {
   const control = useRef(null);
   const place = useRef(null);
 
-  const onPlace = useCallback((next) => {
+  const onPlace = useCallback((next, turned) => {
     place.current = next;
-    savePlace(next);
+    savePlace(next, turned);
   }, [savePlace]);
 
   useEffect(() => {

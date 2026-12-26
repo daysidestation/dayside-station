@@ -33,7 +33,8 @@ export async function locatePdfPage({ printedPage, guess, pageCount, read, maxRe
 
 /**
  * Give every article its PDF page. A page is read at most once for the whole
- * book, and a reading that fails counts as a page with no number.
+ * book. A reading that fails is tried once more and then fails the whole book:
+ * an outage must not pass for pages without numbers.
  *
  * @param {Object} input
  * @param {Array<{title: string, page: number}>} input.articles - `page` is the printed page
@@ -46,8 +47,7 @@ export async function locateArticles({ articles, offset = 0, pageCount, read }) 
   const readings = new Map();
   const readOnce = async (pdfPage) => {
     if (!readings.has(pdfPage)) {
-      let printed = null;
-      try { printed = await read(pdfPage); } catch { printed = null; }
+      const printed = await read(pdfPage).catch(() => read(pdfPage));
       readings.set(pdfPage, Number.isSafeInteger(printed) && printed > 0 ? printed : null);
     }
     return readings.get(pdfPage);
