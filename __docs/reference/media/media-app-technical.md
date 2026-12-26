@@ -2355,6 +2355,21 @@ failure with `error` and the hub's `cause`): `deviceId`, `kind`, `action`, `ok`,
 - `__backend/src/3_applications/devices/services/RoutingSessionControl.test.mjs`
 - `__backend/src/4_api/v1/routers/device.speaker-session.test.mjs` — 422 mapping and the router → hub round trip
 
+### 4.6b Browser screens
+
+A `browser:<token>` screen is an app or a page that announces itself: the Mac app's reader, or an
+ad-hoc screen page. It is not in the configured devices, so `GET /device/:id/load` gives it one thing,
+a `display`. Nothing is switched on and no address is loaded. The screen takes the command now, or the
+answer is `ok: false` with `failedStep: "load"` and nothing is kept for later. A document is confirmed
+when the screen reports `reading` for it within 30 seconds. Any other load to a browser screen is 404.
+
+The screen list carries the capabilities such a screen advertises, under its own id. The Media app steers a
+browser screen that advertises some through the device routes, like any screen. The others are tabs of the
+app and are steered tab to tab.
+
+**Verified by:** `WakeAndLoadService.document.test.mjs`, `ScreenSignalsReader.test.mjs`,
+`browser/peek/PeekProvider.test.jsx`, `browser/cast/DispatchTargetPicker.test.jsx`
+
 ### 4.7 `POST /api/v1/device/:id/load` (amended)
 
 **Request (existing, supported):** query params as documented in §2.3.

@@ -257,6 +257,8 @@ A Komga card is one article of a magazine issue. Its id is `komga:<bookId>:<pdfP
 
 **Read.** With a `reading` target the detail view offers **Read** first. It opens the shared Player over the feed with that content id, page and range, so the whole issue can be paged with the article marked (see [Paged documents](../content/content-playback.md#paged-documents)). **Open in browser** stays as the second choice.
 
+**Read on….** Beside **Read**, it sends the same content id, page and range to a screen, through the Media app's picker. The picker lists screens that say they show documents and screens that say nothing about it; it leaves out speakers, phones and browser tabs. A Mac running the reader is in the list. Once sent, the feed's remote strip shows that screen's page, zoom, fit and close controls while the document is open there.
+
 ---
 
 ## Headlines System

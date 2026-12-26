@@ -40,7 +40,8 @@ export class ScreenSignalsReader {
         for (const screenId of this.#liveness.knownDeviceIds()) {
           const entry = this.#liveness.getLastSnapshot(screenId);
           if (!entry) continue;
-          const id = `fleet:${screenId}`;
+          // A browser screen's id is already its registry id.
+          const id = screenId.startsWith('browser:') ? screenId : `fleet:${screenId}`;
           bump(id, entry.lastSeenAt);
           out[id] = { ...(out[id] || {}), online: entry.online === true };
           // What its command handler said it takes (null when it said none): only said, never an empty set.

@@ -26,8 +26,7 @@ import { isAppScreen } from "../fleet/appScreens.js";
  */
 export function canPlayOn(device, kind) {
   if (!device?.id) return false;
-  // Another browser tab takes no page commands, so a document sent there could not be read from here.
-  if (device.type === 'browser' || String(device.id).startsWith('browser:')) return kind !== 'document';
+  if (device.type === 'browser' || String(device.id).startsWith('browser:')) return true;
   // A speaker plays sound only; so does the phone app (its native player is audio).
   const k = deviceKind(device);
   if (k === 'speaker' || k === 'phone') return kind !== 'video' && kind !== 'document';

@@ -82,6 +82,21 @@ describe('PeekProvider steering activity bridge', () => {
     for (const listener of listeners) expect(listener.dispose).toHaveBeenCalledTimes(1);
   });
 
+  it('steers a browser that says what commands it takes through the server, once the list says so', () => {
+    browserOptions = null; remoteOptions = null;
+    const store = {};
+    const tree = screens => <FleetContext.Provider value={{ store, registry: { screens }, identity: { clientId: 'me', deviceId: 'browser:me' } }}>
+      <PeekProvider><Probe /></PeekProvider>
+    </FleetContext.Provider>;
+    const { rerender } = render(tree([{ id: 'browser:wall-tablet', capabilities: null }]));
+    fireEvent.click(screen.getByRole('button', { name: 'open browser remote' }));
+    expect(browserOptions).toMatchObject({ deviceId: 'browser:wall-tablet' });
+    expect(remoteOptions).toBeNull();
+    rerender(tree([{ id: 'browser:wall-tablet', capabilities: { reading: ['turn'] } }]));
+    fireEvent.click(screen.getByRole('button', { name: 'open browser remote' }));
+    expect(remoteOptions).toMatchObject({ deviceId: 'browser:wall-tablet' });
+  });
+
   it('replaces cached browser controllers when the caller identity changes', () => {
     const store = {};
     const tree = clientId => <FleetContext.Provider value={{ store, identity: { clientId, deviceId: 'browser:' + clientId } }}>

@@ -33,6 +33,10 @@ import { commandAllowed } from '#shared-contracts/media/capabilities.mjs';
 import { isEndOfQueueMode } from '#shared-contracts/media/sessionControls.mjs';
 import { SHARE_PARAMS } from '#shared-contracts/media/shareRef.mjs';
 
+/** A screen that is a page or an app announcing itself (`browser:<token>`): it is on, or it is not there. */
+const isBrowserScreen = (deviceId) => typeof deviceId === 'string' && deviceId.startsWith('browser:');
+/** How long a document may take to report its place once a browser screen took it. */
+const BROWSER_DOCUMENT_CONFIRM_MS = 30_000;
 const isDisplayQuery = (query) => typeof query?.display === 'string' && query.display.length > 0;
 
 /**
@@ -415,6 +419,9 @@ export class WakeAndLoadService {
     const device = this.#deviceService.get(deviceId);
 
     if (!device) {
+      if (!isAdopt && isBrowserScreen(deviceId) && isDisplayQuery(query) && this.#sessionControlService && this.#screenGateway) {
+        return this.#loadBrowserScreen(deviceId, query, { dispatchId, startTime, origin: commandOrigin });
+      }
       return { ok: false, error: 'Device not found', deviceId, dispatchId };
     }
 
@@ -1409,6 +1416,42 @@ export class WakeAndLoadService {
     if (!contentId) return null;
     if (isDisplayQuery(query) && (query.page !== undefined || query.range !== undefined)) return contentId;
     try { return this.#isPagedDocument(contentId) === true ? contentId : null; } catch { return null; }
+  }
+
+  /**
+   * Show something on a browser screen. There is nothing to switch on and no address to load: it takes the
+   * command now, or it is not connected and nothing is kept for later.
+   */
+  async #loadBrowserScreen(deviceId, query, { dispatchId, startTime, origin }) {
+    const result = { ok: false, deviceId, dispatchId, steps: {} };
+    const documentId = this.#documentOf(query);
+    const refusal = documentId ? this.#documentRefusal(deviceId, true) : this.#loadRefusal(deviceId, { command: 'display' });
+    if (refusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal, startTime });
+
+    this.#emitProgress(deviceId, dispatchId, 'load', 'running', { method: 'websocket' });
+    // Watched from before the command: a quick screen may report its place ahead of its answer.
+    const opened = documentId
+      ? this.#sessionControlService.waitForStateChange(deviceId,
+        (snapshot) => !!snapshot?.reading && snapshot.currentItem?.contentId === documentId, BROWSER_DOCUMENT_CONFIRM_MS)
+        .then((snapshot) => snapshot ?? true, () => null)
+      : null;
+    const ack = await this.#sessionControlService.sendCommand(this.#screenGateway.buildCommand({
+      targetDevice: deviceId, command: 'display', commandId: dispatchId,
+      params: displayParams(query.display, query), origin,
+    }));
+    result.totalElapsedMs = this.#clock.now() - startTime;
+    if (ack?.ok !== true) {
+      const error = ack?.code === 'DEVICE_OFFLINE' ? 'Screen not connected' : ack?.error ?? 'Not picked up';
+      this.#emitProgress(deviceId, dispatchId, 'load', 'failed', { error, code: ack?.code ?? null });
+      this.#logger.warn?.('wake-and-load.browser-screen.failed', { deviceId, dispatchId, code: ack?.code ?? null, error });
+      return { ...result, error, failedStep: 'load', code: ack?.code ?? null };
+    }
+    this.#emitProgress(deviceId, dispatchId, 'load', 'done', { method: 'websocket' });
+    this.#logger.info?.('wake-and-load.browser-screen.done', { deviceId, dispatchId, contentId: query.display });
+    opened?.then((snapshot) => this.#emitProgress(deviceId, dispatchId, 'playback', snapshot ? 'confirmed' : 'timeout', {
+      operation: 'play-now', contentId: documentId, sessionId: snapshot?.sessionId ?? null, ownerId: snapshot?.meta?.ownerId ?? null,
+    }));
+    return { ...result, ok: true };
   }
 
   /** Why this screen cannot be sent a document: it advertises no reading, or no display. Null when it can, or said nothing. */

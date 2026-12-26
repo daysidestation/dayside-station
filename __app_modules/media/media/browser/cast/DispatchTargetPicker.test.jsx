@@ -661,10 +661,12 @@ describe('a document', () => {
       { id: 'office-tv', name: 'Office TV' },
       { id: 'panel', name: 'Hall Panel' },
       { id: 'browser:abc', name: 'A laptop', type: 'browser' },
+      { id: 'browser:0123456789abcdef', name: 'Desk Mac', type: 'browser' },
       { id: 'den-speaker', name: 'Den Speaker', type: 'speaker' },
     ];
     const byId = new Map([
       ['fleet:livingroom-tv', { capabilities: { reading: ['turn', 'close'] } }],
+      ['browser:0123456789abcdef', { capabilities: { display: ['content'], reading: ['turn', 'close'] } }],
       ['fleet:panel', { capabilities: { display: ['content'] } }],
     ]);
     const source = { document: { contentId: 'komga:b1', page: 125, range: [125, 128] }, title: 'Kaziranga' };
@@ -676,6 +678,7 @@ describe('a document', () => {
     fireEvent.click(screen.queryByText(/^More/) ?? document.body);
     expect(screen.getByText('Living Room TV')).toBeTruthy();
     expect(screen.getByText('Office TV')).toBeTruthy();
+    expect(screen.getByText('Desk Mac')).toBeTruthy();
     for (const name of ['Hall Panel', 'A laptop', 'Den Speaker']) expect(screen.queryByText(name)).toBeNull();
     fireEvent.click(screen.getByText('Office TV'));
     await waitFor(() => expect(dispatchToTarget).toHaveBeenCalled());

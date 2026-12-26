@@ -130,10 +130,12 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // Screens are what can play this and show a picture; sound-only devices
   // (speakers, headphones, the phone app) are their own list, offered after
   // the screens. For a film they are listed but cannot take it.
-  // A screen that says what it takes and does not name reading is left out; one that says nothing is offered.
+  // A screen that says what it takes and does not name reading is left out; one that says nothing is offered,
+  // unless it is a browser: most are a tab of this app, which shows no documents, so a browser has to say so.
   const readsDocuments = (device) => {
     const words = fleet.registry?.byId?.get?.(screenIdFor(device.id))?.capabilities;
-    return !words || words.reading?.length > 0;
+    if (!words) return !(device.type === 'browser' || String(device.id).startsWith('browser:'));
+    return words.reading?.length > 0;
   };
   const playable = fleetDevices.filter(device => canPlayOn(device, kind) && !isAudioOnlyDevice(device)
     && (kind !== 'document' || readsDocuments(device)));
@@ -168,7 +170,7 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // what already plays here has nothing to do on this device).
   const here = intent === 'destination'
     ? { device: localDevice }
-    : (!source?.brief && !hasMoveSnapshot && (canRunHere || (fleetLocal && fleetDevices.some(device => canPlayOn(device, kind) && isLocalDevice(device)))))
+    : (kind !== 'document' && !source?.brief && !hasMoveSnapshot && (canRunHere || (fleetLocal && fleetDevices.some(device => canPlayOn(device, kind) && isLocalDevice(device)))))
       ? { device: localDevice }
       : null;
   const [pendingId, setPendingId] = useState(null);
