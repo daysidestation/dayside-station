@@ -1,0 +1,6 @@
+# The screen through Sway, and a guard that starts the desktop session again
+# when Sway is gone. Sway's own settings hold the mode, scale and position.
+provides: display
+packages: [grim, jq, libjpeg-turbo-progs, sway]
+units: [dayside-display-guard.service]
+needs: [kiosk.env]

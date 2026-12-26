@@ -14,7 +14,7 @@ import { NewRolePage, useRoleDraft } from './RoleEditing.jsx';
 import { summarize } from './ChangeReview.jsx';
 import { lockOf } from './usePolicyEditing.js';
 import { fixtureModel, policyInOff, policyNow, previewFixture, resetFixtures, setOlderServer } from './accessFixtures.js';
-import { fixtureResource, hrefs, inAdmin, policyServer } from './accessTestKit.jsx';
+import { fixtureResource, hrefs, inAccess, inAdmin, policyServer } from './accessTestKit.jsx';
 
 const POLICY = '=api/v1/admin/access';
 const SAVED = { 'api/v1/admin/access/model': { ...fixtureModel, policySaved: true, policyRevision: 4 } };
@@ -531,4 +531,37 @@ it('keeps a role’s unreviewed changes when something else is published, and sa
   rerender({ editing: { ...editing, policy: moved } });
   expect(result.current.draft).toBeNull();
   expect(result.current.dropped).toBe(1);
+});
+
+const whole = (at, overrides = {}) => {
+  resource.mockImplementation(fixtureResource({ ...SAVED, ...overrides }, { reload }));
+  respond.mockImplementation(policyServer());
+  return render(inAccess(at));
+};
+const address = () => screen.getByTestId('address').textContent;
+
+it('opens a role in Edit when sent there to change it, and takes the request out of the address', async () => {
+  whole('/admin/access/role/helper?edit=1');
+  await act(async () => {});
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+  expect(address()).toBe('/admin/access/role/helper');
+});
+
+it.each([
+  ['a role while the policy is locked', '/admin/access/role/helper', { [POLICY]: policyNow({ canChange: false }) }],
+  ['a role that comes with a place', '/admin/access/role/member', {}],
+])('does not open %s in Edit, and drops the request so Edit cannot open later unasked', async (_what, at, overrides) => {
+  whole(`${at}?edit=1`, overrides);
+  await act(async () => {});
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Remove role/ })).toBeNull();
+  expect(address()).toBe(at);
+});
+
+it('offers a person sent there to be changed only what can still be changed while the policy cannot be read', async () => {
+  // The place is the owner's to change whatever the policy's state, so Edit is there as its button would be; the roles stay shut.
+  whole('/admin/access/person/adult-three?edit=1', { [POLICY]: 403 });
+  await act(async () => {});
+  expect(screen.queryByRole('button', { name: /^Remove role/ })).toBeNull();
+  expect(address()).toBe('/admin/access/person/adult-three');
 });

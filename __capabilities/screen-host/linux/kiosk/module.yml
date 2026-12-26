@@ -1,8 +1,9 @@
-# Dayside's own full-screen window, and a guard that restores the display mode
-# when a television is switched off and on.
+# Dayside's own full-screen window. A display part, chosen by the build file,
+# answers for the screen it is shown on.
 terminal: true
-packages: [curl, pulseaudio-utils, scrot, unzip, x11-xserver-utils]
-units: [dayside-display-guard.service, dayside-kiosk.service]
+uses: [display]
+packages: [curl, pipewire-bin, unzip]
+units: [dayside-kiosk.service]
 needs: [kiosk.env]
 sources:
   - to: electron.zip

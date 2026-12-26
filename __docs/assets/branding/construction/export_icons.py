@@ -5,6 +5,7 @@ Run build.py D, wordmark.py, social.py and android.py first. This script then wr
 
 DaysideStation (this repo)
   frontend/public/icon.svg, icon-192.png, icon-512.png, apple-touch-icon.png, favicon.ico
+  frontend/src/assets/brand/lockup-on-dark.svg, lockup-on-light.svg   (the Admin sidebar)
   __platforms/android/shell/.../drawable/ic_dayside_mark.xml, ic_dayside_mark_monochrome.xml
   __platforms/android/shell-kit/.../drawable/ic_dayside_small.xml
   __docs/assets/household-floorplan.svg   (the small embedded Dayside mark)
@@ -163,6 +164,10 @@ def main():
             sys.exit(f"missing {f_}. Build the branding assets first.")
 
     # --- frontend
+    brand = os.path.join(REPO, "frontend", "src", "assets", "brand")           # the Admin sidebar
+    os.makedirs(brand, exist_ok=True)
+    shutil.copyfile(lock_l, os.path.join(brand, "lockup-on-dark.svg"))
+    shutil.copyfile(lock, os.path.join(brand, "lockup-on-light.svg"))
     shutil.copyfile(mark, os.path.join(PUBLIC, "icon.svg"))
     svg_to_png(mark, os.path.join(PUBLIC, "icon-512.png"), 512)
     svg_to_png(mark, os.path.join(PUBLIC, "icon-192.png"), 192)

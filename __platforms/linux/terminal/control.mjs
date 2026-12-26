@@ -24,8 +24,8 @@ export function control(path, actions) {
     if (req.method !== 'POST' || !Object.hasOwn(actions, name) || name === 'status') return reply(404)
     try {
       if (name.startsWith('station/')) return reply(200, await actions[name](await json(req)))
-      await actions[name]()
-      reply(200, actions.status())
+      const answer = await actions[name]()
+      reply(200, name === 'sound' ? answer : actions.status())
     } catch { reply(503) }
   })
   server.maxConnections = 8

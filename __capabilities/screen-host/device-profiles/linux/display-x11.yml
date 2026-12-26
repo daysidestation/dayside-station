@@ -1,0 +1,4 @@
+schema: 1
+id: display-x11
+module: display-x11
+claims: [display]

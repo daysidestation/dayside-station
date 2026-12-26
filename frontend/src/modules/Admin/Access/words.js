@@ -207,9 +207,9 @@ export const TREE = {
   noPermission: 'no permission',
   // What stands beside a tree when nothing in it is chosen.
   about: {
-    permission: 'A permission is one thing a person, screen or service may do. They are filed by app, then by the parts of their id. Every row above a permission is a pattern a role can hold.',
-    operation: 'An API is one request the server answers. Each needs one permission. They are filed by app, then by service, then by path.',
-    view: 'A view is one page of an app. Opening it needs one permission. They are filed by app, then by service.',
+    permission: 'A permission is one thing a person, screen or service may do. They are filed by group, then by the parts of their id. Every row above a permission is a pattern a role can hold.',
+    operation: 'An API is one request the server answers. Each needs one permission. They are filed by group, then by service, then by path.',
+    view: 'A view is one page of an app. Opening it needs one permission. They are filed by group, then by service.',
   },
   choose: 'Choose a row in the tree to see what it contains and which roles give it.',
   chooseApi: 'Choose a row in the tree to see what it contains and the permissions it needs.',
@@ -325,7 +325,7 @@ export const ROLE_EDIT = {
   holds: 'Holds', later: 'and whatever is added under it later', onePermission: 'that one permission',
   stuck: count => `${count === 1 ? 'One permission named here can' : `${count.toLocaleString()} permissions named here can`} no longer be named in a role:`,
   removeStuck: count => (count === 1 ? 'Remove it' : 'Remove them'),
-  nothingYet: 'Nothing yet. Tick an app, a row under it or one permission below.',
+  nothingYet: 'Nothing yet. Tick a group, a row under it or one permission below.',
   readsOnly: 'Reads only', readsOnlyFor: pattern => `Reads only, for ${pattern}`, stopHolding: label => `Stop holding ${label}`,
   byName: count => `${counted(count, 'permission')} by name`, nothingLater: 'nothing is added later',
   coversToday: 'Covers today',
@@ -401,7 +401,7 @@ export const OVERVIEW = {
     lastDay: 'last 24 hours',
     refused: count => `${counted(count, 'request')} would be refused by Enforce`,
     unidentified: count => `${counted(count, 'request')} did not say who or what sent ${count === 1 ? 'it' : 'them'}`,
-    uncovered: count => `${counted(count, 'API')} ${count === 1 ? 'is' : 'are'} not covered by warnings`,
+    uncovered: (selfChecked, noRule) => `${[selfChecked ? `${counted(selfChecked, 'API')} ${selfChecked === 1 ? 'checks for itself' : 'check for themselves'}` : null, noRule ? `${selfChecked ? Number(noRule).toLocaleString() : counted(noRule, 'API')} ${noRule === 1 ? 'has' : 'have'} no reviewed rule` : null].filter(Boolean).join(' and ')}: not covered by warnings`,
     contracts: count => `${counted(count, 'app')} ${count === 1 ? 'has' : 'have'} a contract error`,
     unpaired: count => `${counted(count, 'screen')} ${count === 1 ? 'is' : 'are'} not paired`,
   },
@@ -430,7 +430,8 @@ export const WARN = {
   undeclaredNone: 'No API is missing from the contracts.',
   alreadyRefusedMeans: 'Answered 400 or above by the route itself, so warnings did not check them.',
   moreApis: count => `${counted(count, 'more API is', 'more APIs are')} not listed.`,
-  unlisted: count => `${counted(count, 'request')} could not be put to an API: counted before the log kept which, or not sent over HTTP.`,
+  unlisted: count => `${counted(count, 'more request is', 'more requests are')} not in this list: on an API past the 100 it holds, counted before the log kept which API, or not sent over HTTP.`,
+  figureOf: (label, count) => `${label}: ${Number(count).toLocaleString()}`,
   noPage: 'no page',
   gap: {
     noRuleNone: 'Every API has a reviewed rule.',
@@ -734,7 +735,8 @@ export const WHO = {
   nobody: (kinds, all) => `${all ? `${COMMON.nobodyCanUse}: no` : 'No'} ${orList(kinds)} can use it.`,
   // A list of permissions as a tree.
   through: way => `through ${way}`,
-  inApps: (count, apps) => `${counted(count, 'permission')} in ${counted(apps, 'app')}`,
+  // The top rows of the tree are groups, as on the Permissions page: the same word for the same row.
+  inGroups: (count, groups) => `${counted(count, 'permission')} in ${counted(groups, 'group')}`,
   match: (count, of, what) => `${count.toLocaleString()} of ${of.toLocaleString()} ${what} match`,
   undeclared: 'Not declared by any contract now:',
 };
@@ -856,7 +858,8 @@ export const REFUSAL = {
 /** A role's page. */
 export const ROLE_PAGE = {
   people: API_PAGE.people, nobodyHas: 'nobody has it',
-  summary: (total, apps, people) => `Gives ${counted(total, 'permission')}${apps ? ` in ${counted(apps, 'app')}` : ''}${people ? ` to ${counted(people, 'person', 'people')}` : ''}.`,
+  // How many groups they are in is said once, over the tree that shows them.
+  summary: (total, people) => `Gives ${counted(total, 'permission')}${people ? ` to ${counted(people, 'person', 'people')}` : ''}.`,
   // Where the total comes from, when part of it is a parent role's: so the figure above and the ones under Holds agree.
   sources: (own, inherited, parents) => `${own.toLocaleString()} of its own and ${inherited.toLocaleString()} from ${andList(parents)}.`,
   givesNothing: 'Gives nothing: it holds no pattern and names no permission.',

@@ -37,7 +37,8 @@ function fixtures(mac) {
   })) add('macos', id, profiles.map(name => 'screen-host/' + name))
   for (const id of ['share', 'youtube']) add('chromium', id, ['share/' + id], { variant: 'extension' })
 
-  add('linux', 'gym', ['fitness/sensor-bridge', 'screen-host/kiosk', 'hid-input/keypad'])
+  add('linux', 'gym', ['fitness/sensor-bridge', 'screen-host/kiosk', 'screen-host/display-x11', 'hid-input/keypad'])
+  add('linux', 'office', ['screen-host/kiosk', 'screen-host/display-sway', 'screen-host/mirror', 'audio-guard/playback-check'])
   add('linux', 'keypad', ['hid-input/keypad'])
   add('linux', 'speakers', ['playback/hub'])
 
@@ -85,11 +86,16 @@ function matrix(graph, file) {
     selected = selected.filter(m => m.target.platform !== 'macos')
     console.error('No Mac build: this change touches no Mac selection and no build tooling.')
   }
-  // GitHub is short of Mac runners and drops jobs that wait too long, so one Mac builds them all.
-  const macs = selected.filter(m => m.target.platform === 'macos').map(m => m.target.id)
-  const others = selected.filter(m => m.target.platform !== 'macos')
-  return { include: [...others.map(({ target: { id, platform } }) => ({ id, platform })),
-    ...(macs.length ? [{ id: macs.join(' '), platform: 'macos' }] : [])] }
+  // Share scarce Mac runners and avoid four simultaneous cold Gradle downloads.
+  // Each target still gets its own staging directory and artifact inspection.
+  const grouped = ['android', 'macos']
+  const include = selected.map(({ target: { id, platform } }) => ({ id, platform }))
+    .filter(row => !grouped.includes(row.platform))
+  for (const platform of grouped) {
+    const ids = selected.filter(m => m.target.platform === platform).map(m => m.target.id)
+    if (ids.length) include.push({ id: ids.join(' '), platform })
+  }
+  return { include }
 }
 
 // Prime exactly the selected projects on a fresh hosted runner. The adapter
@@ -140,7 +146,7 @@ try {
 } catch (error) {
   const stage = error instanceof UnsafeOutput ? error.stage : phase
   console.error('Public device ' + target + ' failed during ' + stage + (error.tool ? ' (' + error.tool + ')' : ''))
-  process.exitCode = 1
+  process.exitCode = stage === 'Android preparation' && error.rateLimited ? 75 : 1
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }

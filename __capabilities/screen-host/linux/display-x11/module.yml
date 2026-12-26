@@ -1,0 +1,6 @@
+# The screen through X11, and a guard that restores its mode when a television
+# is switched off and on.
+provides: display
+packages: [scrot, x11-xserver-utils]
+units: [dayside-display-guard.service]
+needs: [kiosk.env]

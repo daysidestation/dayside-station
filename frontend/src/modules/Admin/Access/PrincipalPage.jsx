@@ -171,12 +171,13 @@ export default function PrincipalPage({ kind }) {
   // Sent here to change something (`?edit=1`, from a list's Edit): the page opens in Edit as soon as it may be edited.
   const [params, setParams] = useSearchParams();
   const asked = params.get('edit') === '1';
+  // What is locked drops the request, so Edit never opens later unasked. A service is never edited here.
+  const refused = asked && !can && Boolean(resource.data) && (person ? Boolean(editing.lock) && membership.membership != null : screen ? Boolean(areas?.lock || !resource.data.paired) : true);
   useEffect(() => {
-    if (!asked || !can || !resource.data) return;
-    setEdit(true);
-    if (screen) areas.start();
+    if (!asked || !resource.data || (!can && !refused)) return;
+    if (can) { setEdit(true); if (screen) areas.start(); }
     setParams(previous => { const next = new URLSearchParams(previous); next.delete('edit'); return next; }, { replace: true });
-  }, [asked, can, Boolean(resource.data)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [asked, can, refused, Boolean(resource.data)]); // eslint-disable-line react-hooks/exhaustive-deps
   const leave = () => { setEdit(false); if (person) { editing.cancel(); membership.cancel(); } else areas?.cancel(); };
   const slot = (data) => <EditSlot can={can} on={edit} done={shown.done} busy={Boolean(shown.dock)}
     onEdit={() => { setEdit(true); if (screen) areas.start(); }} onCancel={leave}

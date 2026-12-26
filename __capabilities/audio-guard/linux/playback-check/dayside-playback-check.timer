@@ -1,0 +1,10 @@
+[Unit]
+Description=Dayside playback check
+
+[Timer]
+OnActiveSec=4min
+OnUnitActiveSec=90s
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

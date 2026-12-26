@@ -27,7 +27,7 @@ it('says the mode, how far Enforce is, what needs attention, the last few change
   const rows = attn().getAllByRole('listitem').map(row => [row.querySelector('a').textContent, row.querySelector('a').getAttribute('href')]);
   expect(rows).toEqual([
     [expect.stringMatching(/^[\d,]+ requests would be refused by Enforce$/), '/admin/access/warnings'],
-    [expect.stringMatching(/^\d+ APIs are not covered by warnings$/), '/admin/access/warnings#not-covered'],
+    [expect.stringMatching(/^\d+ APIs check for themselves and 3 have no reviewed rule: not covered by warnings$/), '/admin/access/warnings#not-covered'],
     ['1 app has a contract error', '/admin/access/warnings#not-covered'],
     ['1 screen is not paired', '/admin/access/screens'],
   ]);

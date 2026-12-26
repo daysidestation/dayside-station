@@ -57,7 +57,7 @@ function generate(m, dir, root) {
   const out = join(dir, 'release')
   mkdirSync(join(out, 'units'), { recursive: true })
   for (const module of modules) {
-    const target = join(out, module.module)
+    const target = join(out, module.folder)
     copy(root, module.dir, target)
     if (module.terminal) copy(root, '__platforms/linux/terminal', join(target, 'terminal'))
     for (const [to, from] of Object.entries(module.copy)) copy(root, module.owner + '/' + from, join(target, to))
@@ -71,6 +71,7 @@ function generate(m, dir, root) {
       runToolSync('curl', ['-fsSL', '--retry', '6', '--retry-all-errors', '-o', join(target, to), url])
       if (hash(readFileSync(join(target, to))) !== sha256) throw new Error('Wrong source digest')
     }
+    if (module.env) writeFileSync(join(target, 'build.env'), module.env)
     if (module.npm) npm(join(target, module.npm))
     if (module.wheels) wheels(target, module.wheels)
   }

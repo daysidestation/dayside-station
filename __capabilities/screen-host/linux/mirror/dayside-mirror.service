@@ -1,0 +1,16 @@
+[Unit]
+Description=Dayside screen mirror
+After=graphical.target
+StartLimitIntervalSec=0
+
+[Service]
+User=@DEVICE_USER@
+EnvironmentFile=/etc/dayside/kiosk.env
+EnvironmentFile=/etc/dayside/mirror.env
+Environment=HOME=@DEVICE_HOME@ XDG_RUNTIME_DIR=/run/user/@DEVICE_UID@
+ExecStart=/bin/bash @RELEASE@/mirror/mirror.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target

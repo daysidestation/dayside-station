@@ -106,7 +106,7 @@ export default function Weight() {
 					</tr>
 				</tbody>
 			</table>
-			<HealthChart data={Object.keys(weightData).map((key) => weightData[key])} /> 
+			<HealthChart data={Object.keys(weightData).map((key) => weightData[key])} unitPlural={unitPlural} /> 
 		</div>
 	);
 
@@ -114,7 +114,7 @@ export default function Weight() {
 }
 
 
-function HealthChart({data}) {
+function HealthChart({data, unitPlural}) {
 	data = data.sort((a, b) => new Date(a.date) - new Date(b.date)).slice(- 7 * 12);
 	const last = data[data.length - 1];
 	const today = moment().format('YYYY-MM-DD');

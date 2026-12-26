@@ -1,9 +1,19 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 
 const READ = 'JSON.stringify(Object.entries(localStorage))'
 const add = saved => `{ let added = 0
   for (const [key, value] of ${JSON.stringify(saved)}) if (localStorage.getItem(key) === null) { localStorage.setItem(key, value); added += 1 }
   added }`
+
+/** Adds settings exported from another browser, once. The file is kept, renamed. */
+export async function bringIn({ file, to, run, log = () => {} }) {
+  if (!existsSync(file)) return false
+  const saved = JSON.parse(readFileSync(file, 'utf8'))
+  const added = await run(new URL(to).origin + '/build.txt', add(saved))
+  renameSync(file, file + '.done')
+  log('kept', added, 'of', saved.length, 'imported settings')
+  return true
+}
 
 /**
  * Copies what pages saved under the display's previous address to its new one,

@@ -2,7 +2,7 @@
 
 Builds one package for a Linux machine that shows a screen or has hardware attached, such as a gym box or a Bluetooth speaker hub. A screen is optional. Features run as native services. There is no container on the device.
 
-The target is Ubuntu 24.04 or Linux Mint 22 on a 64-bit Intel or AMD machine, with Python 3.12 and Node 18. A different release of either needs a change to `runtime` in `package.mjs`, and a new build.
+The target is Ubuntu 24.04 or Linux Mint 22 on a 64-bit Intel or AMD machine, with Python 3.12, and Node 18 when a chosen part runs on it. A different release of either needs a change to `runtime` in `package.mjs`, and a new build.
 
 ## What is in the package
 
@@ -23,8 +23,30 @@ Kernel drivers stay with the operating system. A driver built for one kernel sto
 schema: 1
 id: gym
 platform: linux
-profiles: [fitness/sensor-bridge, screen-host/kiosk, hid-input/keypad]
+profiles: [screen-host/kiosk, screen-host/display-x11, hid-input/keypad, fitness/sensor-bridge]
+settings:
+  screen-host/kiosk: { scale: 1.4 }
 ```
+
+The build file chooses the parts. A second machine gets its own file, not its own code. This one has a Sway desktop and shows its monitor's picture on a television too:
+
+```yaml
+# $WORK/devices/den.yml
+schema: 1
+id: den
+platform: linux
+profiles: [screen-host/kiosk, screen-host/display-sway, screen-host/mirror, audio-guard/playback-check]
+```
+
+| Part | What it does |
+| --- | --- |
+| `screen-host/kiosk` | The full-screen window. Needs exactly one display part |
+| `screen-host/display-x11` | An X11 desktop. Restores the screen mode when a television is switched off and on |
+| `screen-host/display-sway` | A Sway desktop. Starts the desktop session again when Sway is gone |
+| `screen-host/mirror` | Shows one output on another while both are on. Sway only |
+| `audio-guard/playback-check` | Finds sound that starts but never advances, and restarts the terminal, then the sound server |
+
+`settings` holds what a part allows to be set, such as the kiosk's `scale`. A setting in `/etc/dayside` wins over it. Addresses and output names are never in the build file.
 
 ```sh
 node tools/cli/device.cli.mjs build gym --devices "$WORK/devices" --out "$WORK/out"
@@ -40,6 +62,7 @@ These live in `/etc/dayside`. `check` names any that are missing.
 | --- | --- |
 | `device.env` | `DEVICE_USER`, the account that is signed in to the desktop, or that owns the sound server on a device with no screen |
 | `kiosk.env` | `KIOSK_URL`, and optionally `KIOSK_ADDRESS`, `KIOSK_PREVIOUS_URL`, `KIOSK_SCALE`, `KIOSK_READY`, `KIOSK_TIMEOUT`, `KIOSK_OUTPUT`, `KIOSK_MODE`, `KIOSK_RATE`, `KIOSK_DEVICE`, `SCREENSHOT_URL`. See [the terminal](terminal/README.md#settings). For hardware video on Intel add `LIBVA_DRIVER_NAME=iHD` |
+| `mirror.env` | `MIRROR_TO`, the output that shows a copy of `KIOSK_OUTPUT`. Both are names such as `HDMI-A-1` |
 | `sensor-bridge.env` | `DAYSIDE_HOST`, `DAYSIDE_PORT`, optionally `DAYSIDE_ADDRESS` (the station's home address, for a first start with no DNS), `SERIAL_DEVICE`, `DISPLAY_DEVICE` (the Station id of the screen on that serial port), `FINGERPRINT_STORE`, TV commands, and optionally `BT_RECONNECT_EVERY_MINUTE`, the addresses of gamepads to retry every minute |
 | `sensor-bridge/` | Optional local `ble-devices.json` |
 | `playback-hub.env` | See [the playback hub](../../__capabilities/playback/services/playback-hub/README.md#deployment) |
@@ -60,12 +83,25 @@ python3 dayside-device.py rollback
 
 The first install replaces whatever ran these jobs before. Stop the old container and disable the old services first: two programs cannot share the ANT+ sticks or the fingerprint reader.
 
+### On a Sway desktop
+
+Sway's own settings hold each output's mode, position and scale. Leave the kiosk's `scale` unset, or both apply. Add this line, so the window opens on its own screen and gets the keys:
+
+```
+for_window [app_id="dayside-terminal"] move to output HDMI-A-1, fullscreen enable, focus
+```
+
+Remove any line that starts another browser or `wl-mirror`. `KIOSK_OUTPUT` is required on Sway.
+
+Reloading Sway's settings sets every output up again, and some display adapters do not come back from that until they are unplugged. Reload only when somebody is there.
+
 ## Add a feature
 
 Put `module.yml` in `<owner>/linux/<module>/` beside its code, and a profile in `<owner>/device-profiles/linux/`.
 
 | Field | Meaning |
 | --- | --- |
+| `provides`, `uses` | A slot this module fills, or slots it needs. A module that provides `display` is packaged as `display/`, and the build stops unless each used slot is filled once |
 | `units` | systemd services and timers to run as the system. Names start with `dayside-` |
 | `userUnits` | The same, run in the device account's own session. Anything that plays sound goes here. The account needs `loginctl enable-linger` |
 | `wireplumber` | Sound server settings to place in `/etc/wireplumber`, as `destination: source`. It restarts when they change |
@@ -81,5 +117,9 @@ Put `module.yml` in `<owner>/linux/<module>/` beside its code, and a profile in 
 | `links` | Folders in the package that point to a folder in `/etc/dayside` |
 
 A module needs at least one entry in `units` or `userUnits`. A timer needs a service with the same name: the timer starts it, so the installer leaves that service alone and only checks the timer.
+
+A display part has a `display.sh` that defines `DISPLAY_FLAGS` for Electron and the functions `display_env`, `display_wait`, `display_prepare` and `display_capture FILE`. The kiosk calls nothing else.
+
+Settings from the build file are in `<module>/build.env`, named after the module: `scale` of `kiosk` is `KIOSK_SCALE`. Allow each one under `overrides` in the profile, and load the file in the service.
 
 Services can use `@RELEASE@`, `@DEVICE_USER@`, `@DEVICE_UID@` and `@DEVICE_HOME@`.

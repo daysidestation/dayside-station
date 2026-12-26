@@ -1,0 +1,25 @@
+# The display contract for Sway. Sourced, never run.
+# The window system is chosen before the app's own code runs, so it is a flag.
+DISPLAY_FLAGS=(--ozone-platform=wayland)
+# Finds the Sway that is running now. Fails when there is none.
+display_env() {
+  export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway
+  local socket
+  for socket in "$XDG_RUNTIME_DIR"/sway-ipc.*.sock; do
+    # A crash leaves its socket behind, so take the one that answers.
+    SWAYSOCK=$socket timeout 3 swaymsg -t get_version >/dev/null 2>&1 || continue
+    export SWAYSOCK=$socket
+    WAYLAND_DISPLAY=$(basename "$(ls -t "$XDG_RUNTIME_DIR"/wayland-? | head -1)")
+    export WAYLAND_DISPLAY
+    return 0
+  done
+  return 1
+}
+display_wait() {
+  for _ in $(seq 1 60); do display_env && return; sleep 1; done
+  echo "Sway is not answering after 60s"; exit 1
+}
+display_on() { swaymsg -t get_outputs -r | jq -e --arg o "$1" 'any(.[]; .name == $o and .active)' >/dev/null 2>&1; }
+display_prepare() { :; }
+# Ubuntu builds grim without JPEG.
+display_capture() ( set -o pipefail; grim -o "${KIOSK_OUTPUT:?}" -t ppm - | cjpeg -quality 85 > "$1" )

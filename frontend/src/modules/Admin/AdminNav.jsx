@@ -1,6 +1,8 @@
 import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import { NavLink as RouterNavLink, useLocation } from 'react-router-dom';
 import { NavLink, Stack, Text, Box } from '@mantine/core';
+import lockupOnDark from '../../assets/brand/lockup-on-dark.svg';
+import lockupOnLight from '../../assets/brand/lockup-on-light.svg';
 import { useUnsavedGuardRegistry } from './shared/useUnsavedGuardRegistry.js';
 import { shouldGuardNavigation } from './shared/GuardedLink.jsx';
 import { useDismissLayer } from '../../lib/ui/dismiss/useDismissLayer.js';
@@ -149,14 +151,9 @@ function AdminNav({ opened, onDismiss, demoStation = false }) {
     <Stack onBlur={handleBlur} ref={list} gap={0} className="ds-nav">
       {/* Brand */}
       <Box className="ds-nav-brand" py="md" px="md" mb="sm">
-        <Text
-          ff="var(--ds-font-heading)"
-          fw={600}
-          size="lg"
-          c="var(--ds-text-high)"
-        >
-          <span style={{ color: 'var(--mantine-color-yellow-5)' }}>&#9679;</span>{' '}Dayside Station
-        </Text>
+        {/* One lockup per colour scheme; the hidden one is out of the accessibility tree too. */}
+        <Box component="img" className="ds-nav-brand__logo" src={lockupOnDark} alt="Dayside Station" lightHidden />
+        <Box component="img" className="ds-nav-brand__logo" src={lockupOnLight} alt="Dayside Station" darkHidden />
       </Box>
 
       {navSections.filter(section => section.items.some(item => !hidden(item))).map((section) => (

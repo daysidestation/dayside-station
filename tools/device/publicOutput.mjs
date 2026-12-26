@@ -52,7 +52,9 @@ function checked(result, failed, command, args = []) {
     const tool = basename(command) + script
     // Only the synchronous public Android preparation has a spawn status.
     const detail = tool === 'bash gradlew' && 'status' in result ? ', ' + gradleFailure(result) : ''
-    throw Object.assign(new Error('Device tool failed'), { tool: tool + detail })
+    throw Object.assign(new Error('Device tool failed'), {
+      tool: tool + detail, rateLimited: detail.endsWith(', rate limited'),
+    })
   }
   return { stdout, stderr }
 }
