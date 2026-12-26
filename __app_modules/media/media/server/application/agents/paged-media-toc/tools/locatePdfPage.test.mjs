@@ -1,0 +1,71 @@
+import { vi } from 'vitest';
+import { locatePdfPage, locateArticles } from './locatePdfPage.mjs';
+
+// The printed number on each PDF page of an issue that leaves pages out: each
+// gap skips two printed pages, so the printed-to-PDF distance grows.
+const issue = (gaps) => (pdfPage) => pdfPage + gaps.filter((g) => pdfPage >= g).length * 2 - 5;
+
+describe('locatePdfPage', () => {
+  test('finds the page at a constant offset in one reading', async () => {
+    const read = vi.fn(async (p) => p - 5);
+    expect(await locatePdfPage({ printedPage: 20, guess: 25, pageCount: 128, read }))
+      .toEqual({ pdfPage: 25, verified: true });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  test('converges when the gap grows through the issue', async () => {
+    const read = vi.fn(async (p) => issue([30, 50, 70, 90])(p));
+    const found = await locatePdfPage({ printedPage: 100, guess: 105, pageCount: 128, read });
+    expect(found.verified).toBe(true);
+    expect(await read(found.pdfPage)).toBe(100);
+  });
+
+  test('steps past a page with no printed number', async () => {
+    const read = vi.fn(async (p) => (p === 25 ? null : p - 6));
+    expect(await locatePdfPage({ printedPage: 20, guess: 25, pageCount: 128, read }))
+      .toEqual({ pdfPage: 26, verified: true });
+  });
+
+  test('gives the clamped estimate, unverified, when no number can be read', async () => {
+    const read = vi.fn(async () => null);
+    expect(await locatePdfPage({ printedPage: 120, guess: 140, pageCount: 128, read }))
+      .toEqual({ pdfPage: 128, verified: false });
+  });
+
+  test('never reads outside the book and stops within its budget', async () => {
+    const read = vi.fn(async (p) => p + 400);
+    await locatePdfPage({ printedPage: 3, guess: 2, pageCount: 10, read });
+    expect(read.mock.calls.length).toBeLessThanOrEqual(6);
+    for (const [page] of read.mock.calls) {
+      expect(page).toBeGreaterThanOrEqual(1);
+      expect(page).toBeLessThanOrEqual(10);
+    }
+  });
+});
+
+describe('locateArticles', () => {
+  test('gives every article its PDF page and reads no page twice', async () => {
+    const read = vi.fn(async (p) => issue([30, 50])(p));
+    const articles = [{ title: 'A', page: 20 }, { title: 'B', page: 60 }, { title: 'C', page: 60 }];
+    const located = await locateArticles({ articles, offset: 5, pageCount: 128, read });
+    expect(located).toEqual([
+      { title: 'A', page: 20, pdfPage: 25, verified: true },
+      { title: 'B', page: 60, pdfPage: 61, verified: true },
+      { title: 'C', page: 60, pdfPage: 61, verified: true },
+    ]);
+    const pagesRead = read.mock.calls.map(([p]) => p);
+    expect(new Set(pagesRead).size).toBe(pagesRead.length);
+  });
+
+  test('keeps the estimate, unverified, for an article it cannot find', async () => {
+    const read = vi.fn(async () => null);
+    expect(await locateArticles({ articles: [{ title: 'A', page: 20 }], offset: 5, pageCount: 128, read }))
+      .toEqual([{ title: 'A', page: 20, pdfPage: 25, verified: false }]);
+  });
+
+  test('a failed reading counts as no number', async () => {
+    const read = vi.fn(async (p) => { if (p === 25) throw new Error('fetch failed'); return p - 6; });
+    expect(await locateArticles({ articles: [{ title: 'A', page: 20 }], offset: 5, pageCount: 128, read }))
+      .toEqual([{ title: 'A', page: 20, pdfPage: 26, verified: true }]);
+  });
+});

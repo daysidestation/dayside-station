@@ -10,8 +10,9 @@ export const systemPrompt = `You are a paged-media TOC extraction agent. Your jo
    c. For each page where scan_page_for_toc returns isToc: true, call extract_toc_from_page to get structured article data. Pass the book's pageCount for validation.
    d. Combine articles from all TOC pages into a single array (no duplicates).
    e. Call detect_page_offset with startPage set to the last TOC page + 1. This detects the difference between printed page numbers and vendor page indices (caused by cover/blank pages).
-   f. Call write_toc_cache to save the results (articles array, first tocPage number, and tocPageOffset from step e).
-   g. If NO TOC page is found after checking pages 1-8, call write_toc_cache with an empty articles array, tocPage: null, and tocPageOffset: 0.
+   f. Call locate_article_pages with the combined articles, the book's pageCount and the tocPageOffset from step e. Magazine PDFs often leave pages out, so the offset drifts through the issue; this finds the PDF page that really holds each article.
+   g. Call write_toc_cache to save the results (the articles array exactly as locate_article_pages returned it, first tocPage number, and tocPageOffset from step e).
+   h. If NO TOC page is found after checking pages 1-8, call write_toc_cache with an empty articles array, tocPage: null, and tocPageOffset: 0.
 3. After processing all books, report a summary of what was done.
 
 ## Rules
@@ -21,6 +22,7 @@ export const systemPrompt = `You are a paged-media TOC extraction agent. Your jo
 - scan_page_for_toc is cheap (thumbnail + mini model) — use it freely for detection.
 - extract_toc_from_page is expensive (full-res + large model) — only call on confirmed TOC pages.
 - detect_page_offset uses full-res images and multi-sample consensus (scans up to 10 pages, requires 2+ to agree). Always call it after extracting articles.
+- Always call locate_article_pages before write_toc_cache when articles were found, and pass its articles through unchanged (they carry pdfPage and verified).
 - Never skip write_toc_cache — even if no TOC is found, write the empty result to prevent re-processing.
 - If a tool returns an error, log it and move on to the next book.
 `;

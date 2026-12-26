@@ -2,6 +2,7 @@
 
 import { ToolFactory } from "../../../../../../../../__capabilities/agent-runtime/server/application/framework/ToolFactory.mjs";
 import { createTool } from "../../../../../../../../__capabilities/agent-runtime/server/application/ports/ITool.mjs";
+import { locateArticles } from './locatePdfPage.mjs';
 
 export class PagedMediaTocToolFactory extends ToolFactory {
   static domain = 'paged-media-toc';
@@ -13,6 +14,26 @@ export class PagedMediaTocToolFactory extends ToolFactory {
       logger.warn?.('paged-media-toc.tools.no_gateway');
       return [];
     }
+
+    /**
+     * The page number printed on a PDF page, or null when none can be read.
+     * Throws when the page image cannot be fetched.
+     */
+    const readPrintedPage = async (bookId, pdfPage) => {
+      const fetchResult = await pagedMediaGateway.getPageImage(bookId, pdfPage);
+      const messages = [
+        { role: 'user', content: 'What page number is printed on this page? Look for a number at the top or bottom of the page that indicates the page number. Reply with ONLY the number (e.g. "42"), or "none" if no page number is visible.' },
+      ];
+      const response = await aiGateway.chatWithImage(messages, fetchResult.imageDataUri, {
+        model: 'gpt-4o-mini',
+        maxTokens: 10,
+      });
+      const answer = (response || '').trim().toLowerCase();
+      const parsed = parseInt(answer, 10);
+      if (!isNaN(parsed) && parsed > 0) return parsed;
+      logger.info?.('paged-media-toc.page_number.none', { bookId, pdfPage, answer });
+      return null;
+    };
 
     // ---------------------------------------------------------------
     // Tool 1: scan_toc_cache
@@ -202,31 +223,18 @@ export class PagedMediaTocToolFactory extends ToolFactory {
 
         for (let i = 0; i < maxAttempts; i++) {
           const vendorPage = startPage + i;
-          let fetchResult;
+          let parsed;
           try {
-            fetchResult = await pagedMediaGateway.getPageImage(bookId, vendorPage);
+            parsed = await readPrintedPage(bookId, vendorPage);
           } catch (err) {
             logger.warn?.('paged-media-toc.offset.fetch_error', { bookId, vendorPage, error: err.message });
             continue;
           }
 
-          const messages = [
-            { role: 'user', content: 'What page number is printed on this page? Look for a number at the top or bottom of the page that indicates the page number. Reply with ONLY the number (e.g. "42"), or "none" if no page number is visible.' },
-          ];
-          const response = await aiGateway.chatWithImage(messages, fetchResult.imageDataUri, {
-            model: 'gpt-4o-mini',
-            maxTokens: 10,
-          });
-
-          const answer = (response || '').trim().toLowerCase();
-          const parsed = parseInt(answer, 10);
-
-          if (!isNaN(parsed) && parsed > 0) {
+          if (parsed !== null) {
             const offset = vendorPage - parsed;
             readings.push({ vendorPage, printedPage: parsed, offset });
             logger.info?.('paged-media-toc.offset.reading', { bookId, vendorPage, printedPage: parsed, offset });
-          } else {
-            logger.info?.('paged-media-toc.offset.no_number', { bookId, vendorPage, answer });
           }
         }
 
@@ -255,11 +263,44 @@ export class PagedMediaTocToolFactory extends ToolFactory {
     });
 
     // ---------------------------------------------------------------
-    // Tool 5: write_toc_cache
+    // Tool 5: locate_article_pages
+    // ---------------------------------------------------------------
+    const locateArticlePages = createTool({
+      name: 'locate_article_pages',
+      description: 'Find the PDF page that holds each article. A magazine PDF often leaves pages out, so one offset per issue drifts; this reads printed page numbers around each article (at most 6 pages per article, no page twice) and returns the articles with pdfPage and verified. Pass its articles to write_toc_cache unchanged.',
+      parameters: {
+        type: 'object',
+        properties: {
+          bookId: { type: 'string', description: 'Book ID' },
+          pageCount: { type: 'integer', description: 'Total pages in book' },
+          tocPageOffset: { type: 'integer', description: 'Offset from detect_page_offset, used as the first guess. 0 if not detected.' },
+          articles: { type: 'array', description: 'Array of {title, page} objects, page as printed' },
+        },
+        required: ['bookId', 'pageCount', 'articles'],
+      },
+      execute: async ({ bookId, pageCount, tocPageOffset, articles }) => {
+        if (!aiGateway?.isConfigured?.()) {
+          return { error: 'AI gateway not configured' };
+        }
+        let reads = 0;
+        const located = await locateArticles({
+          articles: articles || [],
+          offset: tocPageOffset || 0,
+          pageCount,
+          read: (pdfPage) => { reads += 1; return readPrintedPage(bookId, pdfPage); },
+        });
+        const verified = located.filter(a => a.verified).length;
+        logger.info?.('paged-media-toc.locate.done', { bookId, articles: located.length, verified, unverified: located.length - verified, reads });
+        return { bookId, articles: located, verified, unverified: located.length - verified, reads };
+      },
+    });
+
+    // ---------------------------------------------------------------
+    // Tool 6: write_toc_cache
     // ---------------------------------------------------------------
     const writeTocCache = createTool({
       name: 'write_toc_cache',
-      description: 'Write extracted TOC data to the YAML cache for a book. Sets tocScanned: true so the book is not re-processed. If no articles were found, writes an empty array with tocScanned: true.',
+      description: 'Write extracted TOC data to the YAML cache for a book. Sets tocScanned: true so the book is not re-processed. If no articles were found, writes an empty array with tocScanned: true. Articles from locate_article_pages keep their pdfPage and verified, and the file is marked located.',
       parameters: {
         type: 'object',
         properties: {
@@ -271,25 +312,28 @@ export class PagedMediaTocToolFactory extends ToolFactory {
           tocPageOffset: { type: 'integer', description: 'Offset between vendor page indices and printed page numbers (vendor_page = printed_page + offset). 0 if not detected.' },
           articles: {
             type: 'array',
-            description: 'Array of {title, page} objects extracted from the TOC',
+            description: 'Array of {title, page} objects extracted from the TOC, or the {title, page, pdfPage, verified} objects from locate_article_pages',
           },
         },
         required: ['bookId', 'seriesLabel', 'issueTitle', 'pageCount', 'articles'],
       },
       execute: async ({ bookId, seriesLabel, issueTitle, pageCount, tocPage, tocPageOffset, articles }) => {
         const offset = tocPageOffset || 0;
+        // A located article is judged by the PDF page found for it; any other by the issue offset.
+        const pdfPageOf = a => (Number.isSafeInteger(a.pdfPage) ? a.pdfPage : a.page + offset);
         const validArticles = (articles || []).filter(a => {
-          const vendorPage = a.page + offset;
+          const vendorPage = pdfPageOf(a);
           return vendorPage >= 1 && vendorPage <= pageCount;
         });
+        const located = validArticles.length > 0 && validArticles.every(a => Number.isSafeInteger(a.pdfPage));
         const rejected = (articles || []).length - validArticles.length;
         if (rejected > 0) {
           logger.warn?.('paged-media-toc.cache.out_of_bounds', {
             bookId, rejected, pageCount, offset,
             droppedPages: (articles || []).filter(a => {
-              const vp = a.page + offset;
+              const vp = pdfPageOf(a);
               return vp < 1 || vp > pageCount;
-            }).map(a => ({ title: a.title, printedPage: a.page, vendorPage: a.page + offset })),
+            }).map(a => ({ title: a.title, printedPage: a.page, vendorPage: pdfPageOf(a) })),
           });
         }
 
@@ -310,6 +354,7 @@ export class PagedMediaTocToolFactory extends ToolFactory {
           tocScanned: true,
           tocPage: tocPage || null,
           tocPageOffset: offset,
+          ...(located ? { located: true } : {}),
           articles: validArticles,
           ...(warnings.length > 0 ? { warnings } : {}),
         };
@@ -319,6 +364,6 @@ export class PagedMediaTocToolFactory extends ToolFactory {
       },
     });
 
-    return [scanTocCache, scanPageForToc, extractTocFromPage, detectPageOffset, writeTocCache];
+    return [scanTocCache, scanPageForToc, extractTocFromPage, detectPageOffset, locateArticlePages, writeTocCache];
   }
 }
