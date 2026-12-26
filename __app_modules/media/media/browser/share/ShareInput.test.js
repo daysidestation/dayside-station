@@ -1,3 +1,4 @@
+import { shareHref } from './shareLocation.js';
 import { expect, it } from 'vitest';
 import { readShare } from './shareInput.js';
 
@@ -16,4 +17,11 @@ it('accepts prose and rejects malformed or ambiguous URLs', () => {
   for (const bad of ['/%zz', '?url=javascript:alert(0)', '?url=https://a/&url=https://b/', '?url=https://a:b@example.org/']) {
     expect(read(bad).kind).toBe('invalid');
   }
+});
+
+it('a mapped share survives a reload: what it writes in the address reads back the same', () => {
+  const href = 'https://dayside.example/share#url=https%3A%2F%2Fp.example%2F1&title=Tab&play=immich%3A1&play=url%3Ahttps%3A%2F%2Fp.example%2Ff.mp4&name=Beach%20%26%20sea&length=1%3A02';
+  const read = readShare(href);
+  expect(read.sent).toEqual({ play: ['immich:1', 'url:https://p.example/f.mp4'], details: { title: 'Beach & sea', length: '1:02' } });
+  expect(readShare('https://dayside.example' + shareHref(read))).toEqual(read);
 });

@@ -23,22 +23,22 @@ const mintLogger = () => {
 };
 
 /**
- * Normalize a `stream:` contentId to a path-safe token.
+ * Normalize a `stream:` or `url:` contentId to a path-safe token.
  *
- * A stream: id may arrive as `stream:<raw url>` (from device load). The url's
+ * One may arrive with its raw address, `stream:<raw url>` (from device load, or typed by a person). The url's
  * slashes/colons break Express path routing, so encode it base64url here.
- * Already-encoded stream ids (no scheme) and non-stream ids pass through unchanged.
+ * Already-encoded ids (no scheme) and other ids pass through unchanged.
  *
  * @param {string} contentId
  * @returns {string}
  */
 export function normalizeStreamContentId(contentId) {
-  if (typeof contentId !== 'string' || !contentId.startsWith('stream:')) return contentId;
-  const rest = contentId.slice('stream:'.length);
+  const [, source, rest] = /^(stream|url):(.*)$/s.exec(contentId) ?? [];
+  if (!source) return contentId;
   if (!/^https?:\/\//i.test(rest)) return contentId; // already a token
   const b64 = btoa(unescape(encodeURIComponent(rest)))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `stream:${b64}`;
+  return `${source}:${b64}`;
 }
 
 /**

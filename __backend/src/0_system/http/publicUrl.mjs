@@ -1,21 +1,12 @@
-// __backend/src/1_adapters/feed/feedUrlGuard.mjs
 /**
- * feedUrlGuard
+ * Fetching an address that came from outside (a shared link, a feed's picture, a page's own markup)
+ * without letting it reach the household network.
  *
- * SSRF protection for the Feed content boundary.
+ * The name is looked up, and every address it has must be public: a public name that points at a
+ * home device is refused too. Each redirect is checked the same way, and a body is read up to a cap.
+ * HttpClient, which legitimately reaches internal services, is a different thing.
  *
- * The Feed feature exposes server-side URL-fetch endpoints (`/feed/image`,
- * `/feed/readable`, `/feed/icon`) that fetch a *client-supplied* URL from the
- * server. Without validation these are classic SSRF vectors: a caller could
- * point them at internal services (Plex, Home Assistant), the cloud metadata
- * endpoint (169.254.169.254), or loopback.
- *
- * This module validates URLs against a private/reserved-range blocklist and
- * provides a hardened `safeFetch` that re-validates on every redirect hop and
- * caps the response size. It deliberately lives at the Feed boundary and does
- * NOT touch the shared HttpClient, which legitimately reaches internal hosts.
- *
- * @module adapters/feed/feedUrlGuard
+ * `allowHosts` are names the household has said may be on its own network.
  */
 
 import { promises as dns } from 'node:dns';
@@ -70,6 +61,7 @@ const BLOCKED_V4 = [
   ['192.0.0.0', 24],    // IETF protocol assignments
   ['192.0.2.0', 24],    // TEST-NET-1 (documentation)
   ['198.18.0.0', 15],   // benchmarking
+  ['224.0.0.0', 4],     // multicast
   ['240.0.0.0', 4],     // reserved / future use (covers 255.255.255.255)
 ];
 
@@ -170,16 +162,51 @@ function expandIpv6FirstGroup(ip) {
 }
 
 /**
+ * An address a name may be reached at.
+ *
+ * @param {string} hostname - a name or an IP literal, without brackets
+ * @param {{ allowHosts?: string[] }} [options]
+ * @returns {Promise<string>} an IP literal
+ * @throws {Error} when any address it has is private, or it has none
+ */
+export async function publicAddress(hostname, { allowHosts = [] } = {}) {
+  const allowed = allowHosts.includes(hostname.toLowerCase());
+  if (net.isIP(hostname)) {
+    if (isBlockedIp(hostname) && !allowed) throw new Error(`Blocked address (reserved/private range): ${hostname}`);
+    return hostname;
+  }
+
+  let addresses;
+  try {
+    addresses = await dns.lookup(hostname, { all: true });
+  } catch (err) {
+    throw new Error(`DNS resolution failed for ${hostname}: ${err.message}`);
+  }
+
+  if (!addresses.length) {
+    throw new Error(`No addresses resolved for ${hostname}`);
+  }
+
+  for (const { address } of addresses) {
+    if (isBlockedIp(address) && !allowed) {
+      throw new Error(`Blocked address (reserved/private range): ${hostname} → ${address}`);
+    }
+  }
+  return addresses[0].address;
+}
+
+/**
  * Validate that a URL is a public, fetchable http(s) target.
  *
  * Rejects non-http(s) protocols, embedded credentials, and any hostname that
  * resolves (or is a literal) to a private/reserved/loopback/link-local address.
  *
  * @param {string} rawUrl - The client-supplied URL.
+ * @param {{ allowHosts?: string[] }} [options]
  * @returns {Promise<string>} The normalized `href` of the validated URL.
  * @throws {Error} If the URL is malformed or resolves to a blocked address.
  */
-export async function assertPublicHttpUrl(rawUrl) {
+export async function assertPublicHttpUrl(rawUrl, { allowHosts = [] } = {}) {
   let url;
   try {
     url = new URL(rawUrl);
@@ -200,32 +227,27 @@ export async function assertPublicHttpUrl(rawUrl) {
   if (!hostname) {
     throw new Error('Blocked URL: empty hostname');
   }
-
-  if (net.isIP(hostname)) {
-    if (isBlockedIp(hostname)) {
-      throw new Error(`Blocked address (reserved/private range): ${hostname}`);
-    }
-    return url.href;
-  }
-
-  let addresses;
-  try {
-    addresses = await dns.lookup(hostname, { all: true });
-  } catch (err) {
-    throw new Error(`DNS resolution failed for ${hostname}: ${err.message}`);
-  }
-
-  if (!addresses.length) {
-    throw new Error(`No addresses resolved for ${hostname}`);
-  }
-
-  for (const { address } of addresses) {
-    if (isBlockedIp(address)) {
-      throw new Error(`Blocked address (reserved/private range): ${hostname} → ${address}`);
-    }
-  }
-
+  await publicAddress(hostname, { allowHosts });
   return url.href;
+}
+
+/**
+ * Ask a public address, following redirects by hand so each hop is checked. The body is not read.
+ *
+ * @param {string} url
+ * @param {{ headers?: Object, signal?: AbortSignal, maxRedirects?: number, allowHosts?: string[] }} [opts]
+ * @returns {Promise<{ response: Response, url: string }>} `url` is where it ended
+ */
+export async function openPublicUrl(url, { headers = {}, signal, maxRedirects = DEFAULT_MAX_REDIRECTS, allowHosts } = {}) {
+  let current = await assertPublicHttpUrl(url, { allowHosts });
+  for (let redirects = 0; ; redirects += 1) {
+    const response = await fetch(current, { headers, redirect: 'manual', signal });
+    const location = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
+    if (!location) return { response, url: current };
+    if (redirects >= maxRedirects) throw new Error(`Too many redirects (>${maxRedirects})`);
+    await response.body?.cancel?.().catch(() => {});
+    current = await assertPublicHttpUrl(new URL(location, current).href, { allowHosts });
+  }
 }
 
 /**
@@ -248,46 +270,17 @@ export async function safeFetch(url, {
   maxRedirects = DEFAULT_MAX_REDIRECTS,
   responseType = 'buffer',
 } = {}) {
-  let currentUrl = await assertPublicHttpUrl(url);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-
   try {
-    let redirects = 0;
-
-    while (true) {
-      const response = await fetch(currentUrl, {
-        headers,
-        redirect: 'manual',
-        signal: controller.signal,
-      });
-
-      // Follow redirects manually, re-validating each hop.
-      if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get('location');
-        if (location) {
-          if (redirects >= maxRedirects) {
-            throw new Error(`Too many redirects (>${maxRedirects})`);
-          }
-          redirects += 1;
-          const nextUrl = new URL(location, currentUrl).href;
-          currentUrl = await assertPublicHttpUrl(nextUrl);
-          continue;
-        }
-        // 3xx without a Location — treat as a terminal response.
-      }
-
-      const responseHeaders = Object.fromEntries(response.headers.entries());
-      const buffer = await readCapped(response, maxBytes, controller);
-
-      const data = responseType === 'text' ? buffer.toString('utf-8') : buffer;
-      return {
-        status: response.status,
-        headers: responseHeaders,
-        ok: response.ok,
-        data,
-      };
-    }
+    const { response } = await openPublicUrl(url, { headers, signal: controller.signal, maxRedirects });
+    const buffer = await readCapped(response, maxBytes, controller);
+    return {
+      status: response.status,
+      headers: Object.fromEntries(response.headers.entries()),
+      ok: response.ok,
+      data: responseType === 'text' ? buffer.toString('utf-8') : buffer,
+    };
   } finally {
     clearTimeout(timer);
   }

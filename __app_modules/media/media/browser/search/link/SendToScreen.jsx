@@ -3,7 +3,7 @@ import { Button, Group, SegmentedControl, Stack, Text, Title } from '@mantine/co
 import { IconDeviceTv } from '@tabler/icons-react';
 
 /** One tap on a screen sends the link there. What sending means belongs to the offer (screenSender.js). */
-export function SendToScreen({ url, sender: { state, offer }, title, onSent }) {
+export function SendToScreen({ url, sender: { state, offer }, title, sent, onSent, onPick }) {
   const [action, setAction] = useState('play');
   const [status, setStatus] = useState('');
   const [sending, setSending] = useState(null);
@@ -20,7 +20,7 @@ export function SendToScreen({ url, sender: { state, offer }, title, onSent }) {
       const result = await screen.send({ action, onStatus: say, signal: ctrl.signal });
       say(result.message);
       if (result.ok && offer.remember)
-        onSent?.({ url, title: offer.title || '', thumbnail: offer.thumbnail || '', screen: screen.name, action });
+        onSent?.({ url, title: offer.title || '', thumbnail: offer.thumbnail || '', screen: screen.name, action, ...(sent && { sent }) });
       if (running.current === ctrl) setFinal(Boolean(result.final));
     } catch {
       say(`Couldn’t confirm delivery. Check ${screen.name} before trying again.`);
@@ -32,6 +32,12 @@ export function SendToScreen({ url, sender: { state, offer }, title, onSent }) {
   const { hostname, pathname } = new URL(url);
   if (state === 'checking') return <Text role="status">Checking link and screens…</Text>;
   if (state !== 'ready') return <Text role="alert">Couldn’t check this link for playback.</Text>;
+  if (offer.choices) return <Stack gap="xs">
+    <Title order={2} size="h3">Which one?</Title>
+    <Text c="dimmed" size="sm">{[offer.title || title, `${offer.choices.length} on this page`].filter(Boolean).join(' · ')}</Text>
+    {offer.choices.map(choice => <Button key={choice.url} variant="light" size="md" justify="flex-start" onClick={() => onPick?.(choice)}
+      leftSection={choice.cover && <img className="share-page__recent-cover" src={choice.cover} referrerPolicy="no-referrer" alt="" />}>{choice.title}</Button>)}
+  </Stack>;
   const hint = offer.hint?.(action);
   return <Stack>
     <Group wrap="nowrap">

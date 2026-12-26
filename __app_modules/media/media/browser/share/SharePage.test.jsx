@@ -216,3 +216,49 @@ it('looks a link up once while the household\'s screens are still arriving', asy
   await screen.findByText('Living Room TV');
   expect(describeShare).toHaveBeenCalledTimes(1);
 });
+
+const mappedShare = { url: 'https://photos.example/photos/1', play: ['immich:1'], name: 'Beach' };
+
+it('sends what a mapping read with the link, to look and to play', async () => {
+  mount(mappedShare);
+  fireEvent.click(await screen.findByText('Living Room TV'));
+  const sent = { play: ['immich:1'], details: { title: 'Beach' } };
+  expect(describeShare).toHaveBeenCalledWith(mappedShare.url, expect.objectContaining({ sent }));
+  expect(playLinkOn).toHaveBeenCalledWith(mappedShare.url, 'living', { sent });
+  expect(screen.queryByText(/Your mapping/)).toBeNull();
+  await waitFor(() => expect(onSent).toHaveBeenCalledWith(expect.objectContaining({ sent })));
+});
+
+it('says so in one line when the mapping found nothing, whether or not the page did', async () => {
+  describeShare.mockResolvedValueOnce({ kind: 'video', title: 'Beach', contentId: 'url:x', missed: 1 });
+  const first = mount(mappedShare);
+  await screen.findByText('Your mapping for photos.example did not work, so this is the next thing it could find.');
+  first.unmount();
+  describeShare.mockResolvedValueOnce(null);
+  mount(mappedShare);
+  await screen.findByText('Your mapping for photos.example found nothing to play.');
+  expect(selected()).toBe('Note');
+});
+
+it('asks which one when a page has several, and picks none itself', async () => {
+  const onPick = vi.fn();
+  describeShare.mockResolvedValue({ kind: 'choices', title: 'Clips', choices: [{ url: 'https://a.example/1.mp4', title: 'One', cover: null }, { url: 'https://a.example/2.mp4', title: 'Two', cover: null }] });
+  render(<MantineProvider><FleetContext.Provider value={{ devices }}><PeekContext.Provider value={{ getController }}>
+    <ShareTabs proposal={shareProposal({ url: 'https://a.example/all' })} destinations={destinations} onPick={onPick} /></PeekContext.Provider></FleetContext.Provider></MantineProvider>);
+  fireEvent.click(await screen.findByText('Two'));
+  expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://a.example/2.mp4' }));
+  expect(playLinkOn).not.toHaveBeenCalled();
+});
+
+it('offers the screens before a slow cover, then shows it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const answer = { kind: 'video', title: 'Overture', contentId: 'url:x' };
+    describeShare.mockResolvedValueOnce({ ...answer, more: true }).mockResolvedValueOnce({ ...answer, thumbnail: 'https://a.example/c.jpg' });
+    const { container } = mount({ url: 'https://a.example/v' });
+    await screen.findByText('Living Room TV');
+    expect(container.querySelector('img')).toBeNull();
+    await vi.advanceTimersByTimeAsync(4100);
+    await waitFor(() => expect(container.querySelector('img')?.src).toBe('https://a.example/c.jpg'));
+  } finally { vi.useRealTimers(); }
+});

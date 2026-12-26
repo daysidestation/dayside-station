@@ -13,8 +13,8 @@ export function readHistory() {
   } catch { return []; }
 }
 
-export function recordShare({ url, title = '', thumbnail = '', screen = '', action = 'play' }, now = Date.now()) {
-  const entry = { url, title, thumbnail, screen, action, at: now };
+export function recordShare({ url, title = '', thumbnail = '', screen = '', action = 'play', sent }, now = Date.now()) {
+  const entry = { url, title, thumbnail, screen, action, at: now, ...(sent && { sent }) };
   const next = [entry, ...readHistory().filter(e => e.url !== url)].slice(0, MAX);
   try { storage()?.setItem(KEY, JSON.stringify(next)); } catch { /* full or blocked: history is a convenience */ }
   return next;

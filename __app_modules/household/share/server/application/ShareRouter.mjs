@@ -5,6 +5,8 @@
  * A handler (registered by the app that owns that kind of thing):
  *   kind                         'media', ... (logs only; each answer names its own kind)
  *   matches(url) -> boolean
+ *   holds(url, { features }) -> Promise<boolean>    (optional) whether a link it takes has something to play;
+ *                                a handler without it answers for every link it matches
  *   accept({ url, target, username, inputId, origin? }) -> summary | Promise<summary>   (returns at once;
  *                                work runs on; origin: who asked, for a link played from the household site)
  *   status(jobId) -> object|null (or a Promise)     (optional)
@@ -54,9 +56,11 @@ export class ShareRouter {
    * @param {object|null} [input.origin] - who asked for the load, when not a phone's share (the household site)
    * `target` is a screen, `phone`, or a destination id of the gateway (`journal`): a destination
    * takes the shared text verbatim whatever it is; a screen takes only what a handler casts.
+   * @param {string[]} [input.play] - content ids to try, in order, before the link itself
+   * @param {object|null} [input.details] - the title, cover, author and length the client read from the page
    * @returns {Promise<{ routed: true, summary: object }|{ routed: false, reason: 'not_castable'|'stale'|'unavailable'|'unknown_user' }>}
    */
-  async route({ text, target, username, capturedAt = null, inputId = null, origin = null, features = [] }) {
+  async route({ text, target, username, capturedAt = null, inputId = null, origin = null, features = [], play = [], details = null }) {
     // A screen refuses a share made long ago (it would start as a surprise); a destination takes it at
     // its own age limit, a note having none.
     const isDestination = Boolean(this.#gateway?.has(target));
@@ -67,16 +71,16 @@ export class ShareRouter {
     }
     const url = sharedUrlIn(text);
     if (isDestination) return this.#deliver(target, sharedText(text), { username, inputId, capturedAt });
-    const handler = url ? this.#handlers.find((h) => h.matches(url)) : null;
-    if (!handler) {
+    const found = url ? await this.#find(url, play) : null;
+    if (!found) {
       // The host only: the rest of a shared link can say who or what it is about.
       let host = null;
       try { host = url ? new URL(url).hostname : null; } catch { /* not reached: sharedUrlIn parsed it */ }
       this.#logger.info?.('share.unrouted', { host });
       return { routed: false, reason: 'not_castable' };
     }
-    const summary = await handler.accept({ url, target, username, inputId, features, ...(origin ? { origin } : {}) });
-    this.#logger.info?.('share.routed', { kind: handler.kind, target });
+    const summary = await found.handler.accept({ url: found.address, target, username, inputId, features, ...(origin ? { origin } : {}), ...(details && { details }) });
+    this.#logger.info?.('share.routed', { kind: found.handler.kind, target });
     return { routed: true, summary };
   }
 
@@ -89,9 +93,19 @@ export class ShareRouter {
     return { routed: true, summary: { kind: target, ok: true, ...rest } };
   }
 
-  /** Whether a handler casts this link (so the share sheet shows a screen picker, not a destination). */
-  canCast(url) {
-    return Boolean(url) && this.#handlers.some((h) => h.matches(url));
+  /**
+   * What a share plays: the first of the ids sent with it, then its own address, that a handler has
+   * something for. `missed`: how many ids were sent, when none of them played. One of them playing is no miss:
+   * a site may keep films in one place and songs in another, and each choice is there for its own kind.
+   */
+  async #find(url, play = [], features = []) {
+    for (const [missed, address] of [...play, url].entries()) {
+      for (const handler of this.#handlers) {
+        if (handler.matches(address) && await (handler.holds?.(address, { features }) ?? true)) return { handler, address, missed: missed === play.length ? missed : 0 };
+      }
+      if (missed < play.length) this.#logger.info?.('share.play.missed', { site: new URL(url).hostname, rule: missed, source: address.split(':')[0] });
+    }
+    return null;
   }
 
   /**
@@ -100,15 +114,16 @@ export class ShareRouter {
    * @returns {Promise<object|null>} null when no handler takes the URL; `{ castable: true }` (no kind: no
    *   client draws a card for it) when a handler takes it but cannot describe it
    */
-  async preview(url, { features = [] } = {}) {
-    const handler = this.#handlers.find((h) => h.matches(url));
-    if (!handler) return null;
+  async preview(url, { features = [], play = [], details = null } = {}) {
+    const found = await this.#find(url, play, features);
+    if (!found) return null;
+    const { handler } = found;
     let described = null;
-    try { described = await handler.preview?.(url, { features }); } catch (error) {
+    try { described = await handler.preview?.(found.address, { features, ...(details && { details }) }); } catch (error) {
       this.#logger.warn?.('share.preview.failed', { kind: handler.kind, error: redactUrls(error.message) });
     }
     // The handler's own kind is for logs: a client reads only an answer's kind.
-    return described || { castable: true };
+    return { ...(described || { castable: true }), ...(found.missed && { missed: found.missed }) };
   }
 
   /**

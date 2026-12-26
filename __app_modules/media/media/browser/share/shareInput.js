@@ -4,7 +4,18 @@ const invalid = { kind: 'invalid' };
 
 // Every entry point yields an inert proposal. No destination or command from
 // the caller is trusted. The whole text is read before any preview.
-export function shareProposal({ url = '', text = '', title = '' }) {
+/**
+ * What a site mapping in the browser read from the page (Dispatch's Settings): the ids to play, in
+ * order, and the title, cover, author and length. The server checks every value again.
+ */
+function mapped({ play = [], name = '', cover = '', author = '', length = '', missed = '' }) {
+  const details = Object.fromEntries(Object.entries({ title: name, cover, author, length }).filter(([, value]) => value));
+  const ids = play.filter(Boolean).slice(0, 5);
+  if (!ids.length && !missed && !Object.keys(details).length) return null;
+  return { play: ids, details, ...(missed && { missed: missed.split(',').filter(name => /^[a-z]+$/.test(name)) }) };
+}
+
+export function shareProposal({ url = '', text = '', title = '', ...rest }) {
   const words = [...new Set([title, text, url].map(s => s.trim()).filter(Boolean))].join('\n');
   if (!words) return { kind: 'empty' };
   if (words.length > 16384) return invalid;
@@ -14,7 +25,8 @@ export function shareProposal({ url = '', text = '', title = '' }) {
   try {
     const parsed = new URL(found.url);
     if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password || found.url.length > 2048) return invalid;
-    return { kind: 'link', url: parsed.href, text: words, ...(title.trim() && { title: title.trim() }) };
+    const sent = mapped(rest);
+    return { kind: 'link', url: parsed.href, text: words, ...(title.trim() && { title: title.trim() }), ...(sent && { sent }) };
   } catch { return invalid; }
 }
 
@@ -27,8 +39,8 @@ export function readShare(href) {
       return shareProposal({ url });
     }
     const params = new URLSearchParams(location.hash ? location.hash.slice(1) : location.search);
-    const input = {};
-    for (const field of ['url', 'text', 'title']) {
+    const input = { play: params.getAll('play') };
+    for (const field of ['url', 'text', 'title', 'name', 'cover', 'author', 'length', 'missed']) {
       if (params.getAll(field).length > 1) return invalid;
       input[field] = params.get(field) ?? '';
     }

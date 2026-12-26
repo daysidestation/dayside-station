@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import dns from 'node:dns';
-import { isBlockedIp, assertPublicHttpUrl, safeFetch } from './feedUrlGuard.mjs';
+import { isBlockedIp, assertPublicHttpUrl, safeFetch } from './publicUrl.mjs';
 
 const PUBLIC_V4 = '93.184.216.34';
 
@@ -67,7 +67,7 @@ describe('isBlockedIp — IPv4 ranges', () => {
     ['100.128.0.0'],    // just above CGNAT
     ['11.0.0.0'],
     ['198.20.0.0'],
-    ['239.255.255.255'],
+    ['223.255.255.255'],
   ])('allows public %s, including the addresses that border a blocked range', (ip) => {
     expect(isBlockedIp(ip)).toBe(false);
   });

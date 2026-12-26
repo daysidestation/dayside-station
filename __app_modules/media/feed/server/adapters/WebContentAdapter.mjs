@@ -14,7 +14,7 @@
 
 import { extract } from '@extractus/article-extractor';
 import { HttpClient } from '#system/services/HttpClient.mjs';
-import { assertPublicHttpUrl, safeFetch } from "./feedUrlGuard.mjs";
+import { assertPublicHttpUrl, safeFetch } from "#system/http/publicUrl.mjs";
 import { sanitizeFeedHtml } from "./htmlSanitizer.mjs";
 
 const ICON_TTL = 5 * 60 * 1000; // 5 minutes

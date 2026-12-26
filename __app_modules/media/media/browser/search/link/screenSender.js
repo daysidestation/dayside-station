@@ -3,8 +3,10 @@
 // Media search only ask here: neither knows what a link is or how it opens.
 //
 //   find({ url, text, words })  -> { url } | { problem } | null
-//   open({ url, devices, nameOf, controllerFor, signal })
-//        -> { title, subtitle?, thumbnail?, actions?, hint?, none, remember, screens } | null
+//   open({ url, sent, tabTitle, devices, nameOf, controllerFor, signal })     sent: what a site mapping read (shareInput.js)
+//        -> { title, subtitle?, thumbnail?, actions?, hint?, none, remember, screens, later? }
+//         | { title, choices: [{ url, title, cover }] } | null
+//           later: a promise of what was still being looked up (a cover); the screens do not wait for it
 //   screens[].send({ action, onStatus, signal }) -> { ok, message, final? }
 import { useContext, useEffect, useRef, useState } from 'react';
 import { deviceName } from '../../fleet/deviceDisplay.js';
@@ -28,7 +30,7 @@ export function findLink({ url = '', text = '', words = text }) {
 }
 
 /** `{ state: 'idle'|'checking'|'ready'|'none'|'failed', offer }` for one link. Looking sends nothing to a screen. */
-export function useScreenSender(url) {
+export function useScreenSender(url, sent = null, tabTitle = null) {
   const fleet = useContext(FleetContext);
   const peek = useContext(PeekContext);
   const [found, setFound] = useState({});
@@ -43,11 +45,14 @@ export function useScreenSender(url) {
     const { signal } = ctrl;
     const settle = next => { if (!signal.aborted) setFound({ url, ...next }); };
     const timer = setTimeout(() => findLink({ url, text: url }).kind.open({
-      url, signal, devices: live.current.devices, nameOf: device => deviceName(device),
+      url, sent, tabTitle, signal, devices: live.current.devices, nameOf: device => deviceName(device),
       controllerFor: id => live.current.peek.getController(id),
-    }).then(offer => settle({ state: offer ? 'ready' : 'none', offer }), () => settle({ state: 'failed' })), SETTLE_MS);
+    }).then(offer => {
+      settle({ state: offer ? 'ready' : 'none', offer });
+      offer?.later?.then(more => more && settle({ state: 'ready', offer: { ...offer, ...more } }), () => {});
+    }, () => settle({ state: 'failed' })), SETTLE_MS);
     return () => { clearTimeout(timer); ctrl.abort(); };
-  }, [url, loading, known]);
+  }, [url, sent, tabTitle, loading, known]);
 
   if (!url) return { state: 'idle' };
   return found.url === url ? found : { state: 'checking' };

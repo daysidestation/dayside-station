@@ -516,12 +516,13 @@ export class YtDlpAdapter extends IVideoSourceGateway {
    * @throws if yt-dlp fails, output is unparseable, or no playable format is found
    */
   async probe(url, opts = {}) {
-    const { timeoutMs = 60000, includeFormats = false } = opts;
+    const { timeoutMs = 60000, includeFormats = false, signal } = opts;
     const argv = buildProbeArgs(url, opts);
 
     const { stdout } = await execFileAsync('yt-dlp', argv, {
       timeout: timeoutMs,
-      maxBuffer: 1024 * 1024 * 32
+      maxBuffer: 1024 * 1024 * 32,
+      ...(signal ? { signal, killSignal: 'SIGKILL' } : {}),
     });
     const info = JSON.parse(stdout.trim());
     const chosen = pickPlayableFormat(info);
@@ -538,7 +539,25 @@ export class YtDlpAdapter extends IVideoSourceGateway {
       url: chosen?.url ?? null,
       protocol: chosen?.protocol || info.protocol || null,
       ...(includeFormats ? { pick: chosen?.kind ?? null } : {}),
-      ...(includeFormats ? { formats: Array.isArray(info.formats) ? info.formats : [], isLive: info.is_live === true } : {}),
+      ...(includeFormats ? { formats: Array.isArray(info.formats) ? info.formats : [], isLive: info.is_live === true, author: info.channel || info.uploader || null } : {}),
+    };
+  }
+
+  /**
+   * What any web address plays, as one address a player can open: { url, protocol, audioOnly, isLive, title,
+   * author, thumbnail, duration }. Many sites keep picture and sound apart; their stream's own list holds
+   * both, so it is used before a picture with no sound.
+   * @param {string} url - untrusted
+   * @param {{ anySite: boolean, signal?: AbortSignal, proxy?: string }} opts - anySite false: only sites yt-dlp has an entry for
+   */
+  async describePlayable(url, { anySite, signal, proxy = null }) {
+    const info = await this.probe(url, { includeFormats: true, signal, args: [...(proxy ? ['--proxy', proxy] : []), ...(anySite ? [] : ['--ies', 'all,-generic'])] });
+    const whole = info.pick === 'fallback' || !info.url ? info.formats.find((f) => f?.manifest_url && /m3u8/i.test(f.protocol ?? '')) : null;
+    const playing = info.formats.find((f) => f?.url === info.url);
+    return {
+      url: whole?.manifest_url ?? info.url, protocol: whole ? whole.protocol : info.protocol,
+      audioOnly: !whole && Boolean(playing) && playing.vcodec === 'none',
+      isLive: info.isLive, title: info.title, author: info.author, thumbnail: info.thumbnail, duration: info.duration,
     };
   }
 

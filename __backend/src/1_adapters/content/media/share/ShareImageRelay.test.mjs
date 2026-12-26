@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { fetchShareImage } from './ShareImageRelay.mjs';
+import { ANY_PUBLIC_HOST, fetchShareImage, probeShareImage } from './ShareImageRelay.mjs';
 
 /** The hosts a source named: the relay knows none of its own. */
 const HOSTS = { allowHosts: ['img.example.com'] };
@@ -111,5 +111,31 @@ describe('probeShareImage (does the still exist)', () => {
     const pending = probeShareImage('https://img.example.com/vi/x/sddefault.jpg', { signal: ctl.signal, ...HOSTS });
     ctl.abort();
     expect(await pending).toBeNull();
+  });
+});
+
+describe('a source whose pictures can be anywhere', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const anywhere = { allowHosts: [ANY_PUBLIC_HOST] };
+
+  it('looks the name up first, so one that leads home is never asked', async () => {
+    const f = vi.fn(async () => ok('image/jpeg', [new Uint8Array([1])]));
+    vi.stubGlobal('fetch', f);
+    expect((await fetchShareImage('https://8.8.8.8/a.jpg', anywhere)).body).toHaveLength(1);
+    for (const url of ['https://localhost/a.jpg', 'https://127.0.0.1/a.jpg', 'https://[::1]/a.jpg', 'https://100.64.0.1/a.jpg', 'https://name-that-does-not-exist.invalid/a.jpg']) {
+      expect(await fetchShareImage(url, anywhere), url).toBeNull();
+      expect(await probeShareImage(url, anywhere), url).not.toBe(true);
+    }
+    expect(f).toHaveBeenCalledOnce();
+  });
+
+  it('serves a still the station made itself, and no other data address', async () => {
+    expect(await fetchShareImage('data:image/jpeg;base64,anBn')).toEqual({ contentType: 'image/jpeg', body: Buffer.from('jpg') });
+    for (const url of ['data:text/html;base64,anBn', 'data:image/svg+xml;base64,anBn', 'data:image/jpeg,raw']) expect(await fetchShareImage(url, anywhere)).toBeNull();
+  });
+
+  it('a page is not a picture', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, headers: { get: () => 'text/html' } })));
+    expect(await probeShareImage('https://8.8.8.8/a.jpg', anywhere)).toBe(false);
   });
 });

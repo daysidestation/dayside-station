@@ -59,9 +59,9 @@ function ManualEntry({ onSubmit }) {
 
 const PROBLEM = 'This share is invalid or too long. Try a shorter link or note.';
 
-function ShareContent({ proposal, destinations, onSent }) {
+function ShareContent({ proposal, destinations, onSent, onPick }) {
   if (!proposal.text) return <Text role="alert">{proposal.problem ?? PROBLEM}</Text>;
-  const tabs = <ShareTabs key={proposal.url ?? proposal.text} proposal={proposal} destinations={destinations} onSent={onSent} />;
+  const tabs = <ShareTabs key={proposal.url ?? proposal.text} proposal={proposal} destinations={destinations} onSent={onSent} onPick={onPick} />;
   return proposal.kind === 'link'
     ? <ClientIdentityProvider><FleetProvider><PeekProvider>{tabs}</PeekProvider></FleetProvider></ClientIdentityProvider> : tabs;
 }
@@ -79,7 +79,8 @@ export default function SharePage({ takeEntry, destinations }) {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   const go = next => { setProposal(next); syncShareLocation(next, 'push'); };
-  const open = entry => go(shareProposal({ url: entry.url }));
+  const open = ({ url, sent }) => go({ ...shareProposal({ url }), ...(sent && { sent }) });
+  const pick = ({ url, title, cover }) => go(shareProposal({ url, title, name: title, cover: cover ?? '' }));
   return <AppThemeProvider pack={MEDIA_PACK} forceColorScheme="dark"><AppChrome title="Share">
     <div className="share-page">
       <SectionCard>
@@ -89,7 +90,7 @@ export default function SharePage({ takeEntry, destinations }) {
             {proposal.kind !== 'empty' && <Button variant="subtle" size="xs" onClick={() => go({ kind: 'empty' })}>Clear</Button>}
           </Group>
           {proposal.kind === 'empty' ? <ManualEntry onSubmit={go} />
-            : <ShareContent proposal={proposal} destinations={destinations} onSent={entry => setRecent(recordShare(entry))} />}
+            : <ShareContent proposal={proposal} destinations={destinations} onPick={pick} onSent={entry => setRecent(recordShare(entry))} />}
           <RecentShares items={recent.filter(e => proposal.kind !== 'link' || e.url !== proposal.url)} onOpen={open}
             onForget={url => setRecent(forgetShare(url))} onClear={() => setRecent(clearHistory())} />
         </Stack>

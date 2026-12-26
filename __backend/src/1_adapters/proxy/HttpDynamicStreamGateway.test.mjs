@@ -27,3 +27,14 @@ it('gives up on a server that never answers', async () => {
   const gateway = await upstream(() => {});
   await expect(gateway.open({ sourceUrl: 'https://films.example.org/film.mp4' })).rejects.toMatchObject({ name: 'TimeoutError', host: 'films.example.org' });
 });
+
+it('asks about every address on the way, so a redirect to a name that leads home is refused', async () => {
+  const asked = [], fetched = [];
+  const gateway = new HttpDynamicStreamGateway({
+    checkUrl: async (url) => { asked.push(url); if (url.includes('home')) throw new Error('Blocked address'); },
+    fetchFn: async (url) => { fetched.push(String(url)); return new Response(null, { status: 302, headers: { Location: 'https://home.example.org/film.mp4' } }); },
+  });
+  await expect(gateway.open({ sourceUrl: 'https://films.example.org/film.mp4' })).rejects.toThrow(/Blocked/);
+  expect(asked).toEqual(['https://films.example.org/film.mp4', 'https://home.example.org/film.mp4']);
+  expect(fetched).toEqual(['https://films.example.org/film.mp4']);
+});
