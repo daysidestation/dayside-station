@@ -119,12 +119,13 @@ function kindOf(row, operationIdOf) {
 /**
  * `rows` are `would_refuse` and `repeated` events, `summaries` the `summary`
  * events, `unchecked` the `unchecked` events; each with `at` in milliseconds.
- * `filter` keeps one caller, operation or permission.
+ * `filter` intersects the selected callers with one caller, operation or permission.
  */
 export function buildReport({ rows = [], summaries = [], unchecked = [], truncated = false, operationIdOf = () => null, filter = {}, limit = null }) {
   const kinds = new Map();
   for (const row of rows) {
     const kind = kindOf(row, operationIdOf);
+    if (filter.matchesCaller && !filter.matchesCaller(kind.callerKind, kind.callerId)) continue;
     if (filter.callerKind && kind.callerKind !== filter.callerKind) continue;
     if (filter.callerId && kind.callerId !== filter.callerId) continue;
     if (filter.operationId && kind.operationId !== filter.operationId) continue;

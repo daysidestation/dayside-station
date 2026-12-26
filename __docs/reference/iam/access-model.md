@@ -94,7 +94,7 @@ permission `access.policy.read`.
 | `system` | `{ readOnly: true, services: [{ id, label, source, calls: [{ entry, conditional }] }], jobs: [{ id, name, serviceId, permission }], harnessRoles: [{ id, capability, meaning, testInstallationOnly: true, grantable: false }] }`: what runs without a person and is never given by a role |
 | `principals/:kind/:id` | One person, screen or service, below. For a person, add `?sources=branch` to group permissions by source. |
 | `search?query=&kind=&limit=&offset=` | `{ results: [{ kind, id, label }], total }`: one page of the matches, at most fifty, and how many match in all |
-| `refusals?since=&callerKind=&callerId=&operation=&permission=&limit=` | [What enforcement would refuse](#what-enforcement-would-refuse), below |
+| `refusals?since=&callerKind=&callerId=&role=&operation=&permission=&limit=` | [What enforcement would refuse](#what-enforcement-would-refuse), below |
 
 An id nobody has answers 404 `{ code: 'not_found' }`. A model that cannot be
 built answers 503 `{ code: 'access_model_unavailable' }`.
@@ -266,6 +266,7 @@ It is the report the `iam-rollout.mjs report` command prints.
 |---|---|
 | `since` | The period: `90m`, `24h`, `3d`; at most `7d`, and `24h` when absent |
 | `callerKind` and `callerId` | One caller. `callerKind` is `person`, `screen`, `service`, `program` or `anonymous`; the last two have no id. The ids are the ones `principals/:kind/:id` answers to. |
+| `role` | Current holders of one role by its ID, as counted in the role index |
 | `operation` | One operation, by the id `operations/:id` answers to |
 | `permission` | One permission, by the id `permissions/:id` answers to |
 | `limit` | How many kinds to list: 100 when absent, at most 500 |
@@ -325,8 +326,20 @@ everything else:
 `reason` is `log_store_not_configured` (no `DAYSIDE_LOGSTORE` and no `logging.remoteSink`, or an address that is not one),
 `log_store_unreachable`, or `report_failed`. A period that is not one answers 400
 `{ code: 'invalid_period' }`, a `callerKind` that is not one 400 `{ code:
-'invalid_caller_kind' }`. The log store is asked once for a period and the answer kept for
-thirty seconds, so the views of one page share it.
+'invalid_caller_kind' }`.
+
+For example, `GET /api/v1/admin/access/refusals?role=teacher&since=24h` shows the
+last day of warnings for today's teachers. A person can hold the role through
+membership or an assignment, including a group. A screen must be paired and
+explicitly assigned the role. A service with the same ID has its own identity.
+The recorded `roles` field describes the event and does not select the rows.
+
+The server shares the raw events for a period for thirty seconds. Each request
+checks current holders and applies every filter before counting or limiting rows.
+An empty role returns zero matches. The `notJudged` summary still describes the
+household for that period. A blank, repeated or overlong `role` (more than 200
+characters) returns 400 `invalid_role`, an unknown role returns 404 `not_found`,
+and unavailable membership or assignment data returns 503 `access_model_unavailable`.
 
 ### Search
 
@@ -457,7 +470,7 @@ tree.
 The Overview and each entity page read [`refusals`](#what-enforcement-would-refuse) for
 24 hours, 3 days or 7 days (`Refusals.jsx`). The Overview asks for the whole house; a
 person's, screen's or service's page asks with `callerKind` and `callerId`, an operation's
-with `operation`, a permission's with `permission`; each asks for 500 kinds.
+with `operation`, a permission's with `permission` and a role's with `role`. Each asks for 500 kinds.
 
 | Where | Shows |
 |---|---|
