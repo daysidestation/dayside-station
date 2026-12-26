@@ -31,7 +31,7 @@ import { readItemShare, shareOfItem } from '../../../../shared/contracts/media/s
 import { presentedEpisodeContext } from '../../../../shared/contracts/media/episodeContext.mjs';
 import { seriesOf } from '../../../../shared/contracts/media/series.mjs';
 import { presentedCredits } from '../../../../shared/contracts/media/itemCredits.mjs';
-import { presentedMedia, withStartedFrom, withoutMedia } from '../../../../shared/contracts/media/itemMedia.mjs';
+import { libraryOf, presentedMedia, withStartedFrom, withoutMedia } from '../../../../shared/contracts/media/itemMedia.mjs';
 import { withCurrentInitiation } from '../player/lib/playContextFields.js';
 import { validateReading } from '../../../../shared/contracts/media/shapes.mjs';
 
@@ -134,6 +134,8 @@ export function normalizePlayableItem(meta, hint = null) {
   // player mounted on an album must not name each of its tracks with the album's words.
   const hinted = !src || playableContentId(null, fallback) === contentId ? fallback : null;
   Object.assign(item, presentedMedia(src, hinted));
+  const library = libraryOf(src) ?? libraryOf(hinted);
+  if (library) item.library = library;
 
   // An episode's place in its series ({title?, season?, episode}: shared/contracts/media/series.mjs), as the
   // /play answer carries it: a remote says "Episode 4 of 12 · <season>" from it, as the phone does locally.
@@ -766,6 +768,7 @@ export function createPlayerSessionBridge({
     // And what home said it is, with the list it was started from, which only the queue entry knows.
     if (entry?.contentId === item.contentId) {
       Object.assign(item, withStartedFrom(presentedMedia(item, entry), entry));
+      if (!item.library && libraryOf(entry)) item.library = libraryOf(entry);
     }
     const itemShare = readItemShare(entry?.contentId === item.contentId ? entry.share : null)
       ?? shareOfItem(nowPlaying?.item) ?? shareOfItem(hint);

@@ -93,3 +93,10 @@ describe('a snapshot is never refused for its words', () => {
     }
   });
 });
+
+describe('the library an item is from', () => {
+  it('leaves a published queue row, with its words or without', () => {
+    const items = [{ contentId: 'plex:1', library: 'Music' }, { contentId: 'plex:2', library: 'Music', terms }];
+    expect(withRowMedia({ queue: { items } }).queue.items).toEqual([{ contentId: 'plex:1' }, { contentId: 'plex:2', terms }]);
+  });
+});
