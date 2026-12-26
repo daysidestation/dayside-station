@@ -46,7 +46,9 @@ function requireDataDir() {
 // Supervisor presence is off without its list: the location capability reads
 // nobody and publishes nothing (PublishSupervisorPresence, logged once).
 // A demo station is an address that Admin links to; without it Admin shows no link.
-const OPTIONAL_CONFIGS = new Set(['state-gates', 'supervision', 'agenda', 'feedback', 'device-trust', 'intake', 'home-assistant-bridge', 'audio-mix', 'supervisor-presence', 'demo-station']);
+// Virtual devices exist in the demo household only (createVirtualHardware returns
+// null anywhere else), and there the script falls back to an empty one.
+const OPTIONAL_CONFIGS = new Set(['state-gates', 'supervision', 'agenda', 'feedback', 'device-trust', 'intake', 'home-assistant-bridge', 'audio-mix', 'supervisor-presence', 'demo-station', 'virtual-devices']);
 
 it('every registered app config exists on disk at its registered path', () => {
   const dataDir = requireDataDir();

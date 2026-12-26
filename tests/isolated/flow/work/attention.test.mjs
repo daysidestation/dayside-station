@@ -528,7 +528,9 @@ async function combined() {
     debrief
   };
 }
-it('shares one real KB question and one Work invitation in one message and coalesces both owner receipts', async () => {
+// A KB question travels in its own message (so a tap edits only that question); the
+// Work invitation rides the debrief. One morning send is therefore two messages.
+it('sends one real KB question and one Work invitation in one morning send and coalesces both owner receipts', async () => {
   const x = await combined();
   expect(x.debrief.workOffer).toBeTruthy();
   expect(x.debrief.knowledgeSelection.questions).toHaveLength(1);
@@ -538,8 +540,10 @@ it('shares one real KB question and one Work invitation in one message and coale
     debrief: x.debrief
   };
   await x.sender.execute(input);
-  expect(x.send).toHaveBeenCalledTimes(1);
-  expect(x.send.mock.calls[0][1].match(/\?/g)).toHaveLength(2);
+  expect(x.send).toHaveBeenCalledTimes(2);
+  expect(x.send.mock.calls[0][1]).toContain('Review one older work item?');
+  expect(x.send.mock.calls[0][1].match(/\?/g)).toHaveLength(1);
+  expect(x.send.mock.calls[1][1].match(/\?/g)).toHaveLength(1);
   const h = await x.runtime.attention.history({
     username: 'sample',
     asOf: AS_OF
@@ -550,7 +554,7 @@ it('shares one real KB question and one Work invitation in one message and coale
   })).asks).toHaveLength(1);
   expect(x.archive.appendDebrief.mock.calls[0][0].summary).not.toContain('Review one older work item?');
   expect((await x.sender.execute(input)).suppressed).toBe(true);
-  expect(x.send).toHaveBeenCalledTimes(1);
+  expect(x.send).toHaveBeenCalledTimes(2);
   expect(x.writes).toHaveLength(0);
 });
 it('does not repeat the combined send when KB ACK succeeds but the Work receipt fails', async () => {
@@ -564,9 +568,9 @@ it('does not repeat the combined send when KB ACK succeeds but the Work receipt 
     debrief: x.debrief
   };
   await expect(x.sender.execute(input)).rejects.toThrow('work ACK disk failure');
-  expect(x.send).toHaveBeenCalledTimes(1);
+  expect(x.send).toHaveBeenCalledTimes(2);
   expect((await x.sender.execute(input)).suppressed).toBe(true);
-  expect(x.send).toHaveBeenCalledTimes(1);
+  expect(x.send).toHaveBeenCalledTimes(2);
   expect(Object.values(x.state().attention).filter(r => r.status === 'quarantined')).toHaveLength(1);
 });
 it('binds a real scoped task to a grounded KB commitment only through the explicit relationship controls', async () => {

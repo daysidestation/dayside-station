@@ -58,7 +58,9 @@ function collect() {
     const dir = path.join(root, coll);
     if (!fs.statSync(dir).isDirectory()) continue;
     for (const file of fs.readdirSync(dir)) {
-      if (!file.endsWith('.yml') || file === 'manifest.yml') continue;
+      // manifest.yml describes the book; index.yml is the app's own audio index
+      // (SingalongAdapter SONG_INDEX_FILE). Neither is a song.
+      if (!file.endsWith('.yml') || file === 'manifest.yml' || file === 'index.yml') continue;
       out.push({ id: `${coll}/${file}`, file, full: path.join(dir, file) });
     }
   }
