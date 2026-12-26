@@ -21,7 +21,7 @@ const CALLER_KINDS = ['person', 'screen', 'service', 'program', 'anonymous'];
 const word = value => (typeof value === 'string' && value !== '' ? value.slice(0, 200) : null);
 
 /**
- * `read({ since, callerKind, callerId, operationId, permission, limit })` gives
+ * `read({ since, matchesCaller, callerKind, callerId, operationId, permission, limit })` gives
  * `{ available: true, since, from, until, ...report }`. A log store that is not
  * set up or cannot be asked gives `{ available: false, reason }` and never
  * throws: the page that asked has other things to show. A period that is not
@@ -47,7 +47,7 @@ export function createRefusalsReader({ baseUrl = null, fetchImpl, clock = Date.n
     read.catch(() => { if (kept.get(length)?.read === read) kept.delete(length); });
     return read;
   }
-  return async function read({ since = '24h', callerKind = null, callerId = null, operationId = null, permission = null, limit = 100 } = {}) {
+  return async function read({ since = '24h', matchesCaller = null, callerKind = null, callerId = null, operationId = null, permission = null, limit = 100 } = {}) {
     const length = periodMs(since);
     if (length === null || (callerKind !== null && !CALLER_KINDS.includes(callerKind))) return { invalid: length === null ? 'invalid_period' : 'invalid_caller_kind' };
     const unavailable = reason => ({ available: false, reason, since, ...EMPTY });
@@ -60,7 +60,7 @@ export function createRefusalsReader({ baseUrl = null, fetchImpl, clock = Date.n
     const { from, until, ...read } = found;
     const size = Number.parseInt(limit, 10);
     const report = buildReport({ ...read, operationIdOf, limit: Number.isSafeInteger(size) && size > 0 ? Math.min(size, 500) : 100,
-      filter: { callerKind: word(callerKind), callerId: word(callerId), operationId: word(operationId), permission: word(permission) } });
+      filter: { matchesCaller, callerKind: word(callerKind), callerId: word(callerId), operationId: word(operationId), permission: word(permission) } });
     return { available: true, since, from: new Date(from).toISOString(), until: new Date(until).toISOString(), ...report };
   };
 }

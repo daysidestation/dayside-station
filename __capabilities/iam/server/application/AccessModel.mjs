@@ -396,13 +396,16 @@ export function createAccessModel({
     };
   }
 
+  const peopleInRole = memo(id => new Set(roleHolders(id).map(row => row.id)));
+  const devicesInRole = memo(id => (policy?.assignments ?? []).filter(({ roleId, subject }) =>
+    roleId === id && subject.kind === 'device'));
+  const screensInRole = memo(id => new Set(devicesInRole(id).map(row => row.subject.id).filter(id => screenIds.has(id))));
+
   function roleIndex(id) {
-    const devices = (policy?.assignments ?? []).filter(({ roleId, subject }) =>
-      roleId === id && subject.kind === 'device' && screenIds.has(subject.id));
     return {
       id, builtIn: builtIns.includes(id),
-      peopleCount: policy && roster ? new Set(roleHolders(id).map(row => row.id)).size : null,
-      screenCount: policy && screens?.paired ? new Set(devices.map(row => row.subject.id)).size : null,
+      peopleCount: policy && roster ? peopleInRole(id).size : null,
+      screenCount: policy && screens?.paired ? screensInRole(id).size : null,
       patternCount: policy || builtIns.includes(id) ? heldPatterns(id).length : null,
     };
   }
@@ -584,6 +587,15 @@ export function createAccessModel({
       };
     },
     role,
+    // Warnings use today's role index. Event-time profile roles can be stale or absent.
+    roleScope(id) {
+      if (!policy || !roster?.members) throw new Error('Role holders unavailable');
+      if (!roleIds.includes(id)) return null;
+      if (!screens?.paired && devicesInRole(id).length) throw new Error('Screen pairings unavailable');
+      const people = peopleInRole(id);
+      const paired = screensInRole(id);
+      return (kind, who) => (kind === 'person' && people.has(who)) || (kind === 'screen' && paired.has(who));
+    },
     /**
      * What runs without a person, and is never given by a role: the background
      * services with their call lists, the jobs, and the test-harness roles, which
