@@ -383,6 +383,9 @@ export function useCommonMediaController({
     state.awaitingSeek = false;
     if (!state.autoplay) {
       try { mediaEl.pause?.(); } catch { /* remain fail-closed and paused */ }
+      // An already paused node emits no pause event on a cold restore.
+      // Publish the completed owner operation so resilience cancels startup.
+      metricsRef.current?.({ isPaused: true, pauseIntent: 'user', isSeeking: false, stalled: false });
       return true;
     }
     try {

@@ -24,7 +24,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); _setSharedLedgerForTests(null); vi.useRealTimers(); vi.restoreAllMocks(); });
 
-async function mount({ timeline = full, segment, seconds = 4320, catalogDuration = 5895, repeat, format = 'video' } = {}) {
+async function mount({ timeline = full, segment, seconds = 4320, catalogDuration = 5895, repeat, restorePaused = false, format = 'video' } = {}) {
   const resolved = { id: 'files:movie', assetId: 'files:movie', contentId: 'files:movie', title: 'Movie',
     mediaType: format, format, mediaUrl: format === 'audio' ? '/track.mp3' : '/movie.mp4?offset=4320', duration: catalogDuration,
     ...(format === 'audio' ? {} : { contentTimeline: timeline }) };
@@ -36,21 +36,21 @@ async function mount({ timeline = full, segment, seconds = 4320, catalogDuration
   const ref = createRef();
   let view;
   await act(async () => { view = render(<Player ref={ref}
-    play={repeat ? [] : { ...resolved, seconds, segment }}
+    play={repeat || restorePaused ? [] : { ...resolved, seconds, segment }}
     onPlaybackCompleted={completed} onResilienceEvent={held} onProgress={progress} clear={clear} />); });
-  if (repeat) await act(async () => ref.current.adoptSessionSnapshot({
-    sessionId: 'movie-repeat', state: 'playing', currentItem: resolved, position: 0,
+  if (repeat || restorePaused) await act(async () => ref.current.adoptSessionSnapshot({
+    sessionId: 'movie-repeat', state: restorePaused ? 'paused' : 'playing', currentItem: resolved, position: restorePaused ? seconds : 0,
     queue: { items: [{ ...resolved, queueItemId: 'movie-visit' }], currentIndex: 0, upNextCount: 0, executionOrder: ['movie-visit'] },
-    config: { shuffle: false, repeat, volume: 50, playbackRate: 1, shader: null },
+    config: { shuffle: false, repeat: repeat ?? 'off', volume: 50, playbackRate: 1, shader: null },
     meta: { ownerId: 'test', updatedAt: '2026-10-26T00:00:00.000Z' },
-  }, { autoplay: true }));
+  }, { autoplay: !restorePaused }));
   const node = ref.current.getMediaElement();
   expect(node).toBeTruthy();
   Object.defineProperties(node, {
     currentTime: { configurable: true, writable: true, value: seconds },
     duration: { configurable: true, writable: true, value: 4370 },
     readyState: { configurable: true, value: 4 },
-    paused: { configurable: true, writable: true, value: false },
+    paused: { configurable: true, writable: true, value: restorePaused },
     ended: { configurable: true, writable: true, value: false },
     buffered: { configurable: true, value: { length: 1, start: () => 0, end: () => 4370 } },
   });
@@ -61,6 +61,23 @@ const emit = (node, type, seconds) => act(() => {
   node.currentTime = seconds;
   if (type === 'ended') node.ended = true;
   node.dispatchEvent(new Event(type));
+});
+
+it.each([0, 123])('holds a restored movie at %i without a native pause event', async seconds => {
+  const { ref, node, container } = await mount({ restorePaused: true, seconds });
+  if (seconds > 0) {
+    emit(node, 'seeking', seconds);
+    emit(node, 'seeked', seconds);
+  }
+  expect(node.pause).toHaveBeenCalled();
+  // Cross the startup deadline and the first stall jolt without playing.
+  for (let i = 0; i < 30; i++) await act(async () => { vi.advanceTimersByTime(1000); });
+  expect(ref.current.getMediaElement()).toBe(node);
+  expect(node.paused).toBe(true);
+  expect(node.currentTime).toBe(seconds);
+  expect(node.play).not.toHaveBeenCalled();
+  expect(container.querySelector('.loading-overlay:not(.paused)')).toBeNull();
+  expect(ledger.dumpAll().sessions.some(session => session.count > 0)).toBe(false);
 });
 
 describe('movie terminal candidates through Player, SinglePlayer and native controller', () => {
