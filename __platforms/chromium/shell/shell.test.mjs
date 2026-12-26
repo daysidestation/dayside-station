@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { commandsOf, defaultCommand, describe as label, parse, runCommand } from './commands.js'
+import { menuItems, menusOf } from './menus.js'
 import { stationContext, stationOrigin } from './station.js'
 import notes from '../../../__app_modules/personal/notes/chromium/capture/index.js'
 import journal from '../../../__app_modules/personal/journalist/chromium/entry/index.js'
@@ -38,9 +39,10 @@ it('opens note drafts for text, pages and quotes', async () => {
   const context = recorder()
   await runCommand(parse('n a & b + c', commands), context)
   await notes.actions[0].run({ title: 'Page', url: 'https://example.org/?a=1' }, context)
-  await notes.menus[1].run({ title: 'Page', url: 'https://example.org/', selection: 'one\ntwo' }, context)
+  const item = { title: 'Page', url: 'https://example.org/', selection: 'one\ntwo' }
+  for (const id of ['quote', 'text']) await notes.menus.find(menu => menu.id === id).run(item, context)
   expect(context.opened.map(path => new URL(path, 'https://station.test').searchParams.get('new'))).toEqual([
-    'a & b + c', 'Page\n\nhttps://example.org/?a=1', 'Page\n\n> one\n> two\n\nhttps://example.org/'])
+    'a & b + c', 'Page\n\nhttps://example.org/?a=1', 'Page\n\n> one\n> two\n\nhttps://example.org/', 'one\ntwo'])
 })
 
 it('shares selection, link or page through the fragment, and only web addresses', async () => {
@@ -51,6 +53,14 @@ it('shares selection, link or page through the fragment, and only web addresses'
   await youtube.onMessage({ type: 'youtube', url: 'https://evil.test/' }, { frameId: 0, url: 'https://www.youtube.com/watch' }, context)
   await youtube.onMessage({ type: 'youtube', url: 'https://youtu.be/a' }, { frameId: 0, url: 'https://evil.test/' }, context)
   expect(context.opened).toEqual(['/share#text=Text', '/share#url=https%3A%2F%2Fexample.org%2Fa'])
+})
+
+it('shows one menu item in each place until the person chooses', () => {
+  const menus = menusOf([share, notes])
+  const shown = saved => Object.fromEntries(menuItems(menus, saved).map(item => [item.id, item.contexts]))
+  expect(shown()).toEqual({ 'share/send': ['link'], 'notes/page': ['page'], 'notes/text': ['selection'] })
+  expect(shown({ page: ['share/send'], selection: [], link: ['share/send', 'gone/item', 'notes/page'] }))
+    .toEqual({ 'share/send': ['page', 'link'] })
 })
 
 it('opens only station paths, and asks for a station when there is none', async () => {

@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path/posix'
 import { featureList } from './worker.js'
 
 const home = '__platforms/chromium/shell/'
-const shellFiles = ['commands.js', 'options.html', 'options.js', 'popup.html', 'popup.js', 'shell-worker.js', 'shell.css', 'station.js']
+const shellFiles = ['commands.js', 'menus.js', 'options.html', 'options.js', 'popup.html', 'popup.js', 'shell-worker.js', 'shell.css', 'station.js']
 // Written by __docs/assets/branding/construction/export_icons.py.
 const icons = Object.fromEntries([16, 32, 48, 128].map(size => [size, `icon-${size}.png`]))
 // The brand font the web app serves. A page here cannot count on it being installed.
