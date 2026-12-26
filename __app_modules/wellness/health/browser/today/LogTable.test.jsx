@@ -45,6 +45,14 @@ describe('LogTable', () => {
     expect(container.querySelector('.health-log > .health-log__wide:last-child')?.textContent).toMatch(/exercise/i);
   });
 
+  it('places exercise below ungrouped entries', () => {
+    const orphan = new Map([[null, [{ uuid: '9', name: 'Mystery', calories: 100 }]]]);
+    const { container } = render(<LogTable byBucket={orphan} sessions={[]} exerciseAvailable onRowTap={() => {}} />, { wrapper });
+    const wide = container.querySelectorAll('.health-log > .health-log__wide');
+    expect(wide[0]).toHaveTextContent('Mystery');
+    expect(wide[1]).toHaveTextContent(/exercise/i);
+  });
+
   it('renders exercise sessions read-only with credit', () => {
     render(<LogTable byBucket={byBucket}
       sessions={[{ type: 'cycling', duration_min: 42, calories: 320 }]}

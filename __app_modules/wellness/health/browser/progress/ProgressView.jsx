@@ -198,33 +198,33 @@ export function ProgressView({ onSelectDay }) {
 
       <Sheet open={editingGoals} onClose={() => { if (!saving) { setEditingGoals(false); setForm(goalsRes.data?.goals || null); } }} title="Edit goals">
         {form && (
-          <Stack component="form" gap="sm" onSubmit={event => { event.preventDefault(); if (!saving) saveGoals(); }}>
+          <Stack component="form" className="health-number-form" gap="sm" onSubmit={event => { event.preventDefault(); if (!saving) saveGoals(); }}>
             {saveError ? <Text role="alert" size="sm" c="red">{goalSaveMessage(saveError)}</Text> : null}
             <fieldset disabled={saving} style={{ border: 0, margin: 0, minWidth: 0, padding: 0 }}>
               <Stack gap="sm">
                 <SegmentedControl aria-label="Sex for budget calculation" value={form.sex || 'male'} onChange={(v) => setForm({ ...form, sex: v })}
                   data={[{ label: 'Male', value: 'male' }, { label: 'Female', value: 'female' }]} />
-                <NumberInput label="Target weight" suffix={` ${massLabel(massUnit, { plural: true })}`} decimalScale={1} value={shown(form.targetWeightLbs) ?? ''}
+                <NumberInput hideControls label="Target weight" suffix={` ${massLabel(massUnit, { plural: true })}`} decimalScale={1} value={shown(form.targetWeightLbs) ?? ''}
                   onChange={(v) => setForm({ ...form, targetWeightLbs: typed(v) })} />
-                <NumberInput label="Weekly rate" suffix={` ${massLabel(massUnit, { plural: true })}/wk`} step={massUnit === 'kg' ? 0.1 : 0.25} decimalScale={2} value={shown(form.weeklyRateLbs, 2) ?? ''}
+                <NumberInput hideControls label="Weekly rate" suffix={` ${massLabel(massUnit, { plural: true })}/wk`} step={massUnit === 'kg' ? 0.1 : 0.25} decimalScale={2} value={shown(form.weeklyRateLbs, 2) ?? ''}
                   onChange={(v) => setForm({ ...form, weeklyRateLbs: typed(v) })} />
                 {/* Drives the "days to N%" projection. Left blank it falls back to
                     DEFAULT_TARGET_BODY_FAT_PCT rather than hiding the cell. */}
-                <NumberInput label="Target body fat" suffix=" %" step={0.5} decimalScale={1}
+                <NumberInput hideControls label="Target body fat" suffix=" %" step={0.5} decimalScale={1}
                   placeholder={String(DEFAULT_TARGET_BODY_FAT_PCT)} value={form.targetBodyFatPct}
                   onChange={(v) => setForm({ ...form, targetBodyFatPct: v })} />
-                <NumberInput label="Activity baseline" step={0.05} decimalScale={2} value={form.activityBaseline}
+                <NumberInput hideControls label="Activity baseline" step={0.05} decimalScale={2} value={form.activityBaseline}
                   disabled={usingFixedBreakEven}
                   description={usingFixedBreakEven ? 'Clear Break even to use Activity baseline.' : undefined}
                   onChange={(v) => setForm({ ...form, activityBaseline: v })} />
                 {/* A fixed break-even replaces BMR x activity baseline; blank uses the formula. */}
-                <NumberInput label="Break even" suffix=" kcal" placeholder="From formula" value={form.maintenanceKcal ?? ''}
+                <NumberInput hideControls label="Break even" suffix=" kcal" placeholder="From formula" value={form.maintenanceKcal ?? ''}
                   onChange={(v) => setForm({ ...form, maintenanceKcal: v })} />
-                <NumberInput label="Budget floor" suffix=" kcal" value={form.budgetFloor}
+                <NumberInput hideControls label="Budget floor" suffix=" kcal" value={form.budgetFloor}
                   onChange={(v) => setForm({ ...form, budgetFloor: v })} />
-                <NumberInput label="Height" suffix=" in" value={form.heightIn}
+                <NumberInput hideControls label="Height" suffix=" in" value={form.heightIn}
                   onChange={(v) => setForm({ ...form, heightIn: v })} />
-                <NumberInput label="Birth year" hideControls={false} value={form.birthYear}
+                <NumberInput hideControls label="Birth year" value={form.birthYear}
                   onChange={(v) => setForm({ ...form, birthYear: v })} />
 
                 {/* Macro targets (Task 6.1). Leave one blank and it is CLEARED, not
@@ -232,7 +232,7 @@ export function ProgressView({ onSelectDay }) {
                     rather than drawing a bar against a goal of 0. */}
                 <Text size="xs" c="dimmed">Macro goals — blank means no target</Text>
                 {MACRO_GOAL_FIELDS.map((f) => (
-                  <NumberInput key={f.key} label={f.label} suffix=" g" min={0}
+                  <NumberInput hideControls key={f.key} label={f.label} suffix=" g" min={0}
                     value={form.macroGoals?.[f.key] ?? ''}
                     onChange={(v) => setForm(setMacroGoal(form, f.key, v))} />
                 ))}
@@ -244,7 +244,7 @@ export function ProgressView({ onSelectDay }) {
                   const watch = watchFor(form, f.key);
                   return (
                     <div key={f.key} className="health-goals__watch">
-                      <NumberInput label={`${f.label} limit`} suffix={` ${f.unit}`} min={0}
+                      <NumberInput hideControls label={`${f.label} limit`} suffix={` ${f.unit}`} min={0}
                         value={watch?.limit ?? ''}
                         onChange={(v) => setForm(setWatchMicro(form, f.key, { limit: v }))} />
                       {watch ? (

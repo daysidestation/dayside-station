@@ -199,9 +199,8 @@ describe('week strip stylesheet', () => {
     const days = rule('.health-weekstrip__days');
     expect(days).toContain('grid-template-columns: repeat(7, minmax(0, 1fr))');
     expect(days).not.toContain('overflow-x');
-    expect(css).toContain('.health-weekstrip { margin-inline: calc(0.5rem - var(--ds-space-lg))');
     expect(css).toContain('.health-weekstrip__days { grid-template-columns: repeat(4, minmax(0, 1fr))');
-    expect(rule('.health-weekstrip__cell')).toContain('min-height: 44px');
+    expect(rule('.health-weekstrip__cell')).toContain('min-height: 48px');
     expect(rule('.health-weekstrip__cell')).toContain('min-width: 44px');
     expect(rule('.health-weekstrip__kcal')).toContain('white-space: nowrap');
   });

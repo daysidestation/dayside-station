@@ -75,6 +75,7 @@ describe('ProgressView resource reads', () => {
     expect(goalsCalls.map(([, , method]) => method)).toEqual(['GET', 'GET']);
     fireEvent.click(screen.getByRole('button', { name: 'Edit goals' }));
     expect(await screen.findByLabelText('Target weight')).toHaveValue('155 lbs');
+    expect(document.querySelector('.mantine-NumberInput-control')).toBeNull();
   });
 
   it('reads Health weight history and shows the latest adjusted weight', async () => {

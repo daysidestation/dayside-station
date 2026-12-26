@@ -74,4 +74,5 @@ it('identifies the latest reading once with its date and units and offers famili
   expect(screen.getAllByText('120/80 mmHg')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: 'Add reading' }));
   expect(await screen.findByPlaceholderText(/blood pressure/i)).toBeVisible();
+  expect(document.querySelector('.mantine-NumberInput-control')).toBeNull();
 });

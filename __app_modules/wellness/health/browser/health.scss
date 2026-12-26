@@ -30,7 +30,7 @@
   }
   &__accounting {
     font-size: 0.78rem; color: var(--ds-text-mid);
-    summary { cursor: pointer; }
+    summary { cursor: pointer; @include bp.mobile-only { line-height: 44px; } }
     > div { display: flex; flex-wrap: wrap; gap: 0.15rem 1rem; }
   }
   &__lead { display: flex; flex-direction: column; min-width: 0; }
@@ -187,8 +187,6 @@
   display: flex; flex-direction: column; gap: 0.25rem;
   padding-block: 0.25rem; border-bottom: 1px solid var(--ds-border);
 
-  // Leave half a rem on each side inside AppChrome's main padding.
-  @include bp.mobile-only { margin-inline: calc(0.5rem - var(--ds-space-lg)); }
   &__nav, &__summary, &__jump {
     display: flex; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; flex-wrap: wrap;
   }
@@ -210,7 +208,7 @@
   &__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
   &__cell {
     display: flex; flex-direction: column; align-items: center; gap: 0.1rem;
-    min-height: 44px; min-width: 44px; padding: 0.2rem 0; border: 2px solid transparent;
+    min-height: 48px; min-width: 44px; padding: 0.2rem 0; border: 2px solid transparent;
     border-radius: 8px; color: var(--ds-text-mid); line-height: 1.25; text-align: center;
     &:hover { background: var(--ds-surface-alt); }
     &:disabled { color: var(--ds-text-low); }
@@ -395,9 +393,11 @@
 
 .health-coach {
   max-width: 48rem; margin-inline: auto; height: 100%;
+  &:has(.coach-chat__input:not(:placeholder-shown)) .coach-chat__starters { display: none; }
   .coach-chat__starters { justify-items: start; padding-inline: 0; }
   [data-mention-popover], .coach-chat__composer { flex-shrink: 0; }
   .coach-chat__input {
+    &::placeholder { color: var(--ds-text-mid); opacity: 1; }
     min-width: 0; min-height: 44px;
     &:focus { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
   }
@@ -846,11 +846,24 @@
 .health-row-line--last-child .health-row__branch::before { bottom: auto; height: 50%; }
 .health-row__branch .health-row__expand { width: 100%; height: 100%; }
 @include bp.mobile-only {
-  .health-meal { --health-meal-tracks: 12px minmax(0, 1fr) 1.65rem 1.65rem 1.65rem 3rem 2.2rem 60px; }
+  .health-meal { --health-meal-tracks: 12px minmax(0, 1fr) 1.65rem 1.65rem 1.65rem 3rem 44px 44px; }
   .health-row-line { --health-row-gap: 0.1rem; gap: var(--health-row-gap); }
   .health-macros { grid-template-columns: repeat(3, 1.65rem); gap: 0.15rem; }
   .health-macro-badge { font-size: 0.68rem; }
   .health-row__kcal small { display: none; }
+  .health-today :is(.health-meal-tools button, .health-meal__skip, .health-row__menu, .health-row-name, .health-row__kcal.health-numeric-control) {
+    min-height: 44px; min-width: 44px;
+  }
+  .health-meal__header { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .health-meal__header-right { margin-left: auto; }
+  .health-row-name .health-row__description { display: block; white-space: normal; }
+  .health-meal__add-row .health-suggest__field { gap: 8px; }
+  // Give the identity its own line when the artwork, name and numbers compete.
+  @media (max-width: 389px) {
+    .health-meal__add-row { --health-name-inset: 0px; }
+    .health-row-line:not(.health-meal-selection-row *) .health-row-identity { grid-column: 2 / -1; }
+    .health-row-line:not(.health-meal-selection-row *) .health-row__branch { grid-row: 1 / 3; }
+  }
   .health-row__identity { gap: 0.25rem; }
   .health-row-line, .health-row-identity, .health-row-name, .health-portion,
   .health-row__menu, .health-row__expand, .health-density-badge { min-height: 44px; }
@@ -1165,6 +1178,7 @@
   > .health-suggest__popup { left: calc(-1px - max(0px, calc(var(--health-name-inset, 0px) - var(--health-add-pad)))); box-shadow: 0 8px 24px color-mix(in srgb, var(--ds-text-high) 12%, transparent); }
   .mantine-TextInput-input {
     height: 30px; min-height: 30px; font-size: 0.8rem; padding-inline-start: var(--health-add-pad);
+    @include bp.mobile-only { min-height: 44px; }
     background: transparent; border-color: transparent;
     &::placeholder { color: var(--ds-text-low); }
     &:hover { background: var(--ds-surface-alt); }
@@ -1333,6 +1347,15 @@
 .health-goals__watch {
   display: flex; align-items: flex-end; flex-wrap: wrap; gap: 0.5rem;
   > * { flex: 1 1 8rem; }
+}
+
+.health-number-form {
+  .mantine-Input-input { min-height: 44px; }
+  input::placeholder { color: var(--ds-text-mid); opacity: 1; }
+}
+.health-medical__values {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  gap: 0.5rem; align-items: end;
 }
 
 .health-medical {
