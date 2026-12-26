@@ -1,4 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { YamlNutriListDatastore } from '../../adapters/persistence/yaml/YamlNutriListDatastore.mjs';
+import { describe, it, expect, vi } from 'vitest';
 import { BudgetService } from "./BudgetService.mjs";
 
 const GOALS = {
@@ -673,5 +677,75 @@ describe('BudgetService.getBudgetRange', () => {
     const { svc } = makeRangeService({ goals: null });
     await expect(svc.getBudgetRange('kckern', '2026-09-01', '2026-09-01'))
       .rejects.toMatchObject({ code: 'GOALS_NOT_CONFIGURED' });
+  });
+});
+
+describe('BudgetService.getBudgetTimeline', () => {
+  it('reads the earliest archive and active ledger, preserving holes and only summary fields', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'budget-timeline-'));
+    try {
+      const resolveDir = rel => path.join(root, rel);
+      const archive = resolveDir('lifelog/nutrition/archives/nutrilist');
+      fs.mkdirSync(archive, { recursive: true });
+      fs.writeFileSync(path.join(archive, '2012-02.yml'), JSON.stringify([
+        { uuid: 'old', createdAt: '2012-02-29T18:00:00Z', calories: 1600 },
+      ]));
+      fs.writeFileSync(resolveDir('lifelog/nutrition/nutrilist.yml'), JSON.stringify([
+        { uuid: 'active', date: '2026-09-02', calories: 1600, notes: 'private' },
+      ]));
+      const store = new YamlNutriListDatastore({ dataService: { user: { resolveDir } } });
+      const svc = makeService({ nutriListStore: { findByDateRange: store.findByDateRange.bind(store) } });
+      const { through, days } = await svc.getBudgetTimeline('u', '2026-09-02');
+      expect(through).toBe('2026-09-02');
+      expect(days).toHaveLength(2);
+      expect(days[0]).toEqual({ date: '2012-02-29', error: 'NO_WEIGHT_DATA' });
+      expect(days[1]).toEqual({
+        date: '2026-09-02', food: 1600, exercise: 0, maintenance: 2462, range: { floor: 1200, top: 1962 },
+        complete: true, declared: null, fastedMeals: [], loggingStatus: 'logged', goalBasis: 'current', stale: false,
+      });
+      const [same] = await svc.getBudgetRange('u', through, through);
+      expect(same).toMatchObject(days[1]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reads each source once over 15 years and keeps fasts, workouts and malformed-weight gaps', async () => {
+    const load = vi.fn(async () => GOALS);
+    const loadWeightData = vi.fn(async () => ({
+      '2011-09-02': { lbs_adjusted_average: 200 }, '2026-09-01': {},
+    }));
+    const loadDayClosedData = vi.fn(async () => ({
+      '2011-09-03': { status: 'fasting' }, '2027-01-01': { status: 'done' },
+    }));
+    const getWorkoutsForRange = vi.fn(async () => ({
+      '2015-01-01': { ledgers: [[{ calories: 320 }], [{ calories: 321 }]] },
+      '2015-01-02': { ledgers: [[], []], home: [] },
+    }));
+    const findByDateRange = vi.fn(nutriListFake([{ date: '2026-09-02', calories: 800 }]).findByDateRange);
+    const getWorkoutsForDate = vi.fn(), findByDate = vi.fn();
+    const svc = makeService({
+      goalsStore: { load }, healthStore: { loadWeightData, loadDayClosedData, getWorkoutsForRange, getWorkoutsForDate },
+      nutriListStore: { findByDateRange, findByDate },
+    });
+    const { days } = await svc.getBudgetTimeline('u', '2026-09-02');
+    expect(days).toMatchObject([
+      { date: '2011-09-03', food: 0, declared: 'fasting', complete: true },
+      { date: '2015-01-01', exercise: 320, stale: true, loggingStatus: 'unlogged' },
+      { date: '2026-09-02', error: 'NO_WEIGHT_DATA' },
+    ]);
+    for (const read of [load, loadWeightData, loadDayClosedData, findByDateRange, getWorkoutsForRange]) {
+      expect(read).toHaveBeenCalledTimes(1);
+    }
+    expect(getWorkoutsForRange).toHaveBeenCalledWith('u', '2011-09-02', '2026-09-02');
+    expect(getWorkoutsForDate).not.toHaveBeenCalled();
+    expect(findByDate).not.toHaveBeenCalled();
+  });
+
+  it('skips session scans without a recorded start', async () => {
+    const getWorkoutsForRange = vi.fn();
+    const svc = makeService({ healthStore: { loadWeightData: async () => ({}), getWorkoutsForRange } });
+    expect(await svc.getBudgetTimeline('u', '2000-01-01')).toEqual({ through: '2000-01-01', days: [] });
+    expect(getWorkoutsForRange).not.toHaveBeenCalled();
   });
 });

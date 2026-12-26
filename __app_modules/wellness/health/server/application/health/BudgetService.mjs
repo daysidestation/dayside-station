@@ -218,11 +218,13 @@ export class BudgetService {
     // NOT "latest entry that happens to carry a usable number": a malformed
     // most-recent reading must surface as NO_WEIGHT_DATA rather than silently
     // resolving to an older, wrong weight.
-    let latestDate = null;
-    for (const d of sortedWeightDates) {
-      if (d > date) break;
-      latestDate = d;
+    let low = 0, high = sortedWeightDates.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (sortedWeightDates[mid] <= date) low = mid + 1;
+      else high = mid;
     }
+    const latestDate = sortedWeightDates[low - 1];
     const weightLbs = latestDate ? Number(weightData[latestDate]?.lbs_adjusted_average) : NaN;
     if (!Number.isFinite(weightLbs)) {
       const err = new Error('NO_WEIGHT_DATA: no usable weight reading for budget');
@@ -378,11 +380,21 @@ export class BudgetService {
       rangeInvalid(`range is ${dates.length} days; the maximum is ${MAX_RANGE_DAYS}`);
     }
 
+    return this.#budgetDays(userId, { from, to, dates });
+  }
+
+  async getBudgetTimeline(userId, through) {
+    if (!isISODate(through)) rangeInvalid('through must be a YYYY-MM-DD date');
+    const days = await this.#budgetDays(userId, { to: through });
+    return { through, days };
+  }
+
+  async #budgetDays(userId, { from, to, dates }) {
     const goals = await this.#loadGoalsOrThrow(userId);
-    const [weightData, allItems, workoutsByDate, closures] = await Promise.all([
+    // Only the archive reader uses this lower bound. Home sessions need a real start.
+    const [weightData, allItems, closures] = await Promise.all([
       this.#healthStore.loadWeightData(userId).then((w) => w || {}),
-      this.#nutriListStore.findByDateRange(userId, from, to).then((i) => i || []),
-      this.#healthStore.getWorkoutsForRange(userId, from, to).then((w) => w || {}),
+      this.#nutriListStore.findByDateRange(userId, from ?? '0001-01-01', to).then((i) => i || []),
       this.#loadClosures(userId),
     ]);
     const sortedWeightDates = Object.keys(weightData).sort();
@@ -397,6 +409,28 @@ export class BudgetService {
       if (bucket) bucket.push(row); else itemsByDate.set(d, [row]);
     }
 
+    const timeline = !dates;
+    const inHistory = d => isISODate(d) && d > '0001-01-01' && d <= to;
+    const recorded = new Set();
+    if (timeline) {
+      for (const d of [...itemsByDate.keys(), ...Object.keys(closures)]) {
+        if (inHistory(d)) recorded.add(d);
+      }
+      from = sortedWeightDates.find(inHistory);
+      for (const d of recorded) if (!from || d < from) from = d;
+      if (!from) return [];
+    }
+    const workoutsByDate = await this.#healthStore.getWorkoutsForRange(userId, from, to) || {};
+    if (timeline) {
+      for (const [d, workouts] of Object.entries(workoutsByDate)) {
+        if (!inHistory(d) || d < from) continue;
+        if (flattenGroup(workouts).length || flattenGroup(workouts?.ledgers).length || flattenGroup(workouts?.home).length) {
+          recorded.add(d);
+        }
+      }
+      dates = [...recorded].sort();
+    }
+
     return dates.map((date) => {
       let energy;
       try {
@@ -407,10 +441,12 @@ export class BudgetService {
       }
       const { food, macros, loggedEntries, loggingStatus, goalBasis } = this.#foldItems(itemsByDate.get(date) || []);
       const exercise = Math.round(sumExerciseCalories(flattenWorkoutSessions(workoutsByDate[date], energy.body)));
-      return {
-        ...this.#dayContract({ date, energy, food, exercise, closure: closures[date] }),
-        macros, loggedEntries, loggingStatus, goalBasis,
-      };
+      const day = this.#dayContract({ date, energy, food, exercise, closure: closures[date] });
+      if (timeline) {
+        const { maintenance, range, complete, declared, fastedMeals, stale } = day;
+        return { date, food, exercise, maintenance, range, complete, declared, fastedMeals, loggingStatus, goalBasis, stale };
+      }
+      return { ...day, macros, loggedEntries, loggingStatus, goalBasis };
     });
   }
 }

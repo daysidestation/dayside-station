@@ -1185,6 +1185,13 @@ export function createHealthRouter(config) {
       const userId = getDefaultUsername(req);
       const { from, to } = req.query;
       try {
+        if (req.query.view === 'timeline') {
+          res.set('Cache-Control', 'private, no-store');
+          if (from !== undefined || to !== undefined || req.query.through !== undefined) {
+            return res.status(400).json({ code: 'RANGE_INVALID', error: 'Timeline dates are server-defined' });
+          }
+          return res.json(await budgetService.getBudgetTimeline(userId, getToday()));
+        }
         return res.json({ days: await budgetService.getBudgetRange(userId, from, to) });
       } catch (err) {
         if (err.code === 'RANGE_INVALID') {

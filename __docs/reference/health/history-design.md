@@ -20,3 +20,11 @@ All 18 cases showed both allowances and progress together. No measured horizonta
 All variants took zero taps to read the allowances, compare signed week and recent averages, or check weight direction. With text entry excluded, adding food takes two taps (focus and Add), previewing and undoing a portion takes two, and comparing the two previous Decembers and returning takes four (inspect, previous year, compare and back). Selecting a date takes one tap. These are control counts, not user ratings.
 
 The study used synthetic records, a simplified ruler and simulated capture. Firefox verified the three local views by title. Actual component geometry, classic scrollbars and zoom still need separate browser acceptance.
+
+## Reading diary history
+
+`GET /api/v1/health/budget/range?view=timeline` uses the same personal identity and `nutrition.history` permission as a budget range. The server chooses the inclusive local date `through`. Supplying `from`, `to` or `through` with this view returns 400. Missing goals return 409. Ordinary ranges still require both bounds and allow up to 62 days.
+
+The private response contains `through` and ascending `days`. Each recorded day contains `date`, `food`, `exercise`, `maintenance`, `range`, `complete`, `declared`, `fastedMeals`, `loggingStatus`, `goalBasis` and `stale`. Estimates use current goals. A missing usable weight yields only `date` and `error: "NO_WEIGHT_DATA"`. A confirmed fast can have zero food. Missing calendar dates have no entry.
+
+Food includes active and archived entries. The first dated food, closure or weight bounds the workout lookup. Weight-only dates stay in the independently authorized `/api/v1/health/weight` response. The browser aligns both histories by date.
