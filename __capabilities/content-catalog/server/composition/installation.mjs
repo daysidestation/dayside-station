@@ -16,6 +16,7 @@ import { SingalongAdapter } from "../adapters/providers/singalong/SingalongAdapt
 import { ReadalongAdapter } from "../adapters/providers/readalong/ReadalongAdapter.mjs";
 import { TextCollectionAdapter } from "../adapters/providers/text/TextCollectionAdapter.mjs";
 import { TextSearchIndex } from "../application/text/TextSearchIndex.mjs";
+import { YamlIssueContentsReader } from "../adapters/persistence/YamlIssueContentsReader.mjs";
 import { KomgaAdapter } from "../adapters/providers/readable/komga/KomgaAdapter.mjs";
 import { QueryAdapter } from "../adapters/providers/query/QueryAdapter.mjs";
 import { mediaLibraryKinds } from "../domain/library/library.mjs";
@@ -198,12 +199,17 @@ export function registerRemoteCatalogSources(registry, config, httpClient) {
 
   // Register Komga adapter for comic/manga reading if configured
   if (config.komga?.host && config.komga?.apiKey && httpClient) {
+    const issueContents = config.dataPath
+      ? new YamlIssueContentsReader({ rootDir: path.join(config.dataPath, 'content', 'komga', 'toc') }) : null;
     registry.register(
       new KomgaAdapter({
         host: config.komga.host,
         apiKey: config.komga.apiKey,
         proxyPath: config.komga.proxyPath
-      }, { httpClient }),
+      }, {
+        httpClient,
+        readContents: issueContents ? (bookId) => issueContents.read(bookId) : undefined,
+      }),
       { category: komgaManifest.capability, provider: komgaManifest.provider }
     );
   }

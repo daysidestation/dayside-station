@@ -23,6 +23,8 @@ import WebKit
     private var moving = false
     private var target: NSScreen?
     private var returnFocus = false
+    /// The page shows a document, so it takes Escape: it may have a panel to close first.
+    private var pageTakesEscape = false
     private var webView: WKWebView?
     private var server: URL?
     private var notice: NSTextField?
@@ -57,6 +59,7 @@ import WebKit
             fullScreen = true
         }
         wanted = true
+        pageTakesEscape = false
         returnFocus = false
         place(on: screen, display: choice.display, fallback: choice.isFallback)
         NSApp.activate(ignoringOtherApps: true)
@@ -73,6 +76,7 @@ import WebKit
     /// Asks the station for the page again, after a load that never showed a document.
     func reload() {
         guard wanted else { return }
+        pageTakesEscape = false
         webView?.reloadFromOrigin()
     }
 
@@ -253,13 +257,14 @@ import WebKit
         notice?.isHidden = true
     }
 
-    /// Escape and Command-W close the reader. Every other key goes to the page.
+    /// Command-W closes the reader, and so does Escape until the page shows a document. The page then
+    /// takes Escape itself, and says so when it closes. Every other key goes to the page.
     private func watch() {
         if keys == nil {
             keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, event.window === self.window else { return event }
                 let command = event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
-                guard event.keyCode == 53 || (command && event.charactersIgnoringModifiers == "w") else { return event }
+                guard (event.keyCode == 53 && !self.pageTakesEscape) || (command && event.charactersIgnoringModifiers == "w") else { return event }
                 self.close()
                 return nil
             }
@@ -285,6 +290,7 @@ import WebKit
         MainActor.assumeIsolated {
             guard message.name == "reader", message.frameInfo.isMainFrame, let server,
                   message.frameInfo.securityOrigin.host == server.host else { return }
+            pageTakesEscape = (message.body as? [String: Any])?["type"] as? String == "open"
             self.message(message.body)
         }
     }
