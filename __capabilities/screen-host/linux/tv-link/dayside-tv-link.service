@@ -6,7 +6,8 @@ Type=oneshot
 EnvironmentFile=/etc/dayside/device.env
 EnvironmentFile=/etc/dayside/tv-link.env
 Environment=HOME_KEY=/etc/dayside/home-assistant.key
-# The first keeps where a repair has got to. The kiosk reports what is in the second.
+# Where a repair has got to, and what the kiosk reports.
+Environment=STATE=/run/dayside-tv-link HEALTH=/run/dayside-health
 RuntimeDirectory=dayside-tv-link dayside-health
 RuntimeDirectoryPreserve=yes
 ExecStart=/bin/bash @RELEASE@/tv-link/check.sh

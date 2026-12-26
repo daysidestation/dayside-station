@@ -2,8 +2,7 @@
 # One look at the television's link, and at most one repair. Run every minute.
 # A repair is only for a television that should be on: Home Assistant says so.
 set -u
-IFS=: read -r STATE HEALTH <<< "${RUNTIME_DIRECTORY:?}"
-: "${TV_OUTPUT:?}" "${TV_WANTED:?}" "${TV_POWER_SENSOR:?}" "${HOME_URL:?}" "${HOME_KEY:?}"
+: "${STATE:?}" "${HEALTH:?}" "${TV_OUTPUT:?}" "${TV_WANTED:?}" "${TV_POWER_SENSOR:?}" "${HOME_URL:?}" "${HOME_KEY:?}"
 NAME=${TV_NAME:-The television}
 PORT=$(echo "${SYS:-/sys}"/class/drm/card*-"$TV_OUTPUT")
 

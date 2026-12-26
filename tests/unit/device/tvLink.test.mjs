@@ -38,7 +38,7 @@ esac`,
       for (let i = 0; i < times; i++) {
         const { status, stderr } = spawnSync('bash', ['__capabilities/screen-host/linux/tv-link/check.sh'], { encoding: 'utf8', env: {
           PATH: join(root, 'bin') + ':' + process.env.PATH, ROOT: root, SYS: join(root, 'sys'), DEV: join(root, 'dev'), DEVICE_USER: 'root',
-          RUNTIME_DIRECTORY: join(root, 'state') + ':' + join(root, 'health'), TV_OUTPUT: 'TV', HOME_URL: 'http://home.test', HOME_KEY: '/none',
+          STATE: join(root, 'state'), HEALTH: join(root, 'health'), TV_OUTPUT: 'TV', HOME_URL: 'http://home.test', HOME_KEY: '/none',
           TV_WANTED: 'input_boolean.tv', TV_POWER_SENSOR: 'sensor.tv', TV_ON_SCRIPT: 'script.on', TV_OFF_SCRIPT: 'script.off', TV_PLUG: 'switch.tv' } })
         expect([status, stderr]).toEqual([0, ''])
         // A probe writes "detect" to the port, which a real one does not keep.
