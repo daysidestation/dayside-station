@@ -11,6 +11,7 @@ import { localTodayISO } from "../today/mealBuckets.js";
 import { MACRO_GOAL_FIELDS, WATCH_MICRO_FIELDS, setMacroGoal, setWatchMicro, watchFor } from "./goalFields.js";
 import { useBudgetRange } from "../today/useBudgetRange.js";
 import { MonthBlock } from "../today/MonthBlock.jsx";
+import { DailyBalanceChart } from "./DailyBalanceChart.jsx";
 import { IntakeBurnChart } from "./IntakeBurnChart.jsx";
 import { goalSaveMessage } from "./goalSaveError.js";
 import { addCalendarDays as addDays } from "../../../../../frontend/src/lib/calendarDay.js";
@@ -37,10 +38,7 @@ const PROJECTION_BLOCKED = {
 const emptyGoals = () => ({ sex: 'male', targetWeightLbs: '', weeklyRateLbs: '',
   activityBaseline: 1.2, budgetFloor: '', heightIn: '', birthYear: '', targetBodyFatPct: '' });
 
-/** Weight trend + goal editor + 14-day adherence bars — absorbs Weight.jsx's
- * chart and goal-setting UX for the new Health app (Weight.jsx itself stays,
- * unchanged, as the `health` screen-framework panel widget). */
-export function ProgressView() {
+export function ProgressView({ onSelectDay }) {
   const containerRef = useRef(null);
   const tokens = useChartThemeTokens(containerRef);
 
@@ -119,18 +117,32 @@ export function ProgressView() {
     }
   };
 
+  const setupFirst = needsGoals(intakeBurn) || needsGoals(adherence) || (goalsRes.data && !goalsRes.data.goals);
+  const goalsCard = (
+    <SectionCard title="Goals">
+      <section {...goalsRegion} aria-label="Goals">
+        {goalsError ? <ErrorState error={goalsError} onRetry={retryGoals} label="Goals" />
+          : goalsRes.loading && !goalsRes.data ? <LoadingState label="goals" rows={1} />
+            : <div className="health-goals-summary"><Text size="sm">{goalsRes.data?.goals
+              ? `Target ${shown(goalsRes.data.goals.targetWeightLbs) ?? '—'} ${unitLabel} · ${shown(goalsRes.data.goals.weeklyRateLbs, 2) ?? '—'} ${unitLabel}/week · Floor ${goalsRes.data.goals.budgetFloor ?? '—'} kcal${goalsRes.data.goals.maintenanceKcal ? ` · Break even ${goalsRes.data.goals.maintenanceKcal} kcal` : ''}`
+              : 'Set your goals to calculate a daily budget.'}</Text>
+              <Button mih={44} variant="light" onClick={() => { setForm(goalsRes.data?.goals || emptyGoals()); setSaveError(null); setEditingGoals(true); }}>Edit goals</Button></div>}
+      </section>
+    </SectionCard>
+  );
+
   return (
     <div className="health-progress" ref={containerRef}>
-      <SectionCard title="Goals">
-        <section {...goalsRegion} aria-label="Goals">
-          {goalsError ? <ErrorState error={goalsError} onRetry={retryGoals} label="Goals" />
-            : goalsRes.loading && !goalsRes.data ? <LoadingState label="goals" rows={1} />
-              : <div className="health-goals-summary"><Text size="sm">{goalsRes.data?.goals
-                ? `Target ${shown(goalsRes.data.goals.targetWeightLbs) ?? '—'} ${unitLabel} · ${shown(goalsRes.data.goals.weeklyRateLbs, 2) ?? '—'} ${unitLabel}/week · Floor ${goalsRes.data.goals.budgetFloor ?? '—'} kcal${goalsRes.data.goals.maintenanceKcal ? ` · Break even ${goalsRes.data.goals.maintenanceKcal} kcal` : ''}`
-                : 'Set your goals to calculate a daily budget.'}</Text>
-                <Button variant="light" onClick={() => { setForm(goalsRes.data?.goals || emptyGoals()); setSaveError(null); setEditingGoals(true); }}>Edit goals</Button></div>}
+      {setupFirst && goalsCard}
+      {!needsGoals(intakeBurn) && (
+        <section aria-label="Daily calorie balance" {...intakeBurnRegion}>
+          <SectionCard title="Daily calorie balance">
+            {unavailableError(intakeBurn) ? <ErrorState error={intakeBurn.error} onRetry={retryIntakeBurn} label="Daily calorie balance" />
+              : intakeBurn.loading ? <LoadingState label="daily calorie balance" rows={3} />
+                : <DailyBalanceChart days={intakeBurn.days} today={today} onSelect={onSelectDay} />}
+          </SectionCard>
         </section>
-      </SectionCard>
+      )}
       <section {...weightRegion} aria-label="Weight history">
         {weightError ? <ErrorState error={weightError} onRetry={retryWeight} label="Weight history" />
           : weightRes.loading && weightRes.data == null ? <LoadingState label="weight history" rows={5} /> : (
@@ -151,7 +163,7 @@ export function ProgressView() {
                       )} unit={weightTrend.deltaLbs == null ? '' : unitLabel} />
                     {/* Zero is BALANCED, not a missing figure — and an absent
                         calorie_balance is the missing one. */}
-                    <StatCard label="Estimated daily calorie balance"
+                    <StatCard label="Daily balance from weight trend"
                       value={latest.calorieBalance == null ? '—' : (latest.calorieBalance === 0 ? 'Balanced' : `${latest.calorieBalance > 0 ? '+' : '−'}${Math.abs(latest.calorieBalance)}`)}
                       unit={latest.calorieBalance ? 'kcal' : ''} />
                     {projection ? <StatCard label={`Days to ${targetBodyFatPct}%`}
@@ -177,15 +189,14 @@ export function ProgressView() {
         </section>
       </SectionCard>
 
-      <SectionCard title="Intake vs burn — last 30 days">
-        <section {...intakeBurnRegion} aria-label="Intake vs burn">
+      {(needsGoals(intakeBurn) || (!unavailableError(intakeBurn) && !intakeBurn.loading)) && (
+        <SectionCard title="Food vs exercise — last 30 days" aria-label="Intake vs burn">
           {needsGoals(intakeBurn) ? <EmptyState title="No daily budget yet" hint="Set your goals above to see this chart." />
-            : unavailableError(intakeBurn) ? <ErrorState error={intakeBurn.error} onRetry={retryIntakeBurn} label="Intake vs burn" />
-            : intakeBurn.loading ? <LoadingState label="intake vs burn" rows={2} /> : (
-              <IntakeBurnChart days={intakeBurn.days} loading={intakeBurn.loading} title={null} />
-            )}
-        </section>
-      </SectionCard>
+            : <IntakeBurnChart days={intakeBurn.days} title={null} />}
+        </SectionCard>
+      )}
+
+      {!setupFirst && goalsCard}
 
       <Sheet open={editingGoals} onClose={() => { if (!saving) { setEditingGoals(false); setForm(goalsRes.data?.goals || null); } }} title="Edit goals">
         {form && (

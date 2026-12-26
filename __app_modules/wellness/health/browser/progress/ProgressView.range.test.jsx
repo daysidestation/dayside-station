@@ -186,3 +186,36 @@ describe('a household set to kilograms', () => {
   });
 });
 
+
+it('reuses the existing range reads and connects each balance to the diary', async () => {
+  const onSelectDay = vi.fn();
+  render(<MantineProvider><ProgressView onSelectDay={onSelectDay} /></MantineProvider>);
+  const history = await screen.findByRole('region', { name: 'Daily calorie balance' });
+  expect(history).toBeVisible();
+  const buttons = await within(history).findAllByRole('button');
+  expect(buttons).toHaveLength(30);
+  const ranges = apiMock.mock.calls.filter(([path]) => path.includes('budget/range'));
+  expect(ranges).toHaveLength(2);
+  fireEvent.click(buttons.at(-1));
+  expect(onSelectDay).toHaveBeenCalledWith(new URLSearchParams(ranges[0][0].split('?')[1]).get('to'));
+});
+
+it('retries the shared 30-day range once and restores both charts', async () => {
+  const fallback = apiMock.getMockImplementation();
+  let failed = false;
+  apiMock.mockImplementation(async path => {
+    const result = await fallback(path);
+    if (result.days?.length === 30 && !failed) {
+      failed = true;
+      throw new Error('Range unavailable');
+    }
+    return result;
+  });
+  render(<MantineProvider><ProgressView /></MantineProvider>);
+  const history = screen.getByRole('region', { name: 'Daily calorie balance' });
+  fireEvent.click(await within(history).findByRole('button', { name: 'Retry' }));
+  expect(await screen.findByRole('region', { name: 'Intake vs burn' })).toBeVisible();
+  expect(within(history).getAllByRole('button')).toHaveLength(30);
+  expect(history).toHaveFocus();
+  expect(apiMock.mock.calls.filter(([path]) => path.includes('budget/range'))).toHaveLength(3);
+});

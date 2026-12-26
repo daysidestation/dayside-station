@@ -16,6 +16,7 @@ import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import CoachChat from "./CoachChat/index.jsx";
 import { ChatOverlay } from "./ChatOverlay/index.jsx";
+import { weekEnd } from "./today/WeekStrip.jsx";
 import { TodayView } from "./today/TodayView.jsx";
 import { useLayoutShiftLog } from "./useLayoutShiftLog.js";
 import { HealthDisplayPreferencesProvider } from "./display/HealthDisplayPreferences.jsx";
@@ -100,6 +101,13 @@ const HealthShell = ({ userId }) => {
     persistSession: true, onComplete: refreshHealthResourcesWithDashboard });
   useHotkey('mod+k', () => openCoach(null));
 
+  const openLog = iso => {
+    const params = new URLSearchParams(location.search);
+    params.set('date', iso);
+    params.set('week', weekEnd(iso));
+    navigate({ pathname: '/health', search: params.toString() });
+  };
+
   const activeTab = tabForPath(location.pathname);
   const todayActive = activeTab === 'today';
   // Unexpected page movement, per 1 s burst (ui.layout-shift).
@@ -132,7 +140,7 @@ const HealthShell = ({ userId }) => {
             </AppView> : null}
             <Suspense fallback={<LoadingState label="Health" />}><Routes>
               <Route index element={null} />
-              <Route path="progress" element={<ProgressView />} />
+              <Route path="progress" element={<ProgressView onSelectDay={openLog} />} />
               <Route path="medical" element={<MedicalView />} />
               <Route path="settings" element={<HealthSettings />} />
               <Route path="auditor" element={<AuditorPage routeReady={routeReady} />} />

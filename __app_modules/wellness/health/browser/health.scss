@@ -1461,3 +1461,59 @@
   &__fill { height: 100%; border-radius: 2px; background: var(--ds-accent); }
   &__note { color: var(--ds-text-low); }
 }
+
+.health-progress {
+  .ds-card, .ds-stat { background: transparent; border: 0; border-radius: 0; padding-inline: 0; }
+  > :not(:first-child) { border-top: 1px solid var(--ds-border); }
+  .health-intakeburn, .health-monthblock { border-bottom: 0; }
+  .health-intakeburn__caption, .health-monthblock__caption, .health-intakeburn__legend,
+  .ds-stat__unit { font-size: 0.8125rem; color: var(--ds-text-mid); }
+}
+
+.health-balance {
+  display: grid;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-text-mid);
+
+  &__summary, &__dates {
+    display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 1rem;
+    strong { font-size: 1.5rem; color: var(--ds-text-high); }
+  }
+  &__dates { justify-content: space-between; }
+  &__scale {
+    display: grid; grid-template-columns: max-content 1fr; gap: 0 0.5rem;
+    height: 8rem; text-align: right; font-size: 0.75rem;
+    > span:nth-child(2) { align-self: center; }
+    > span:nth-child(3) { align-self: end; }
+  }
+  &__plot {
+    grid-column: 2; grid-row: 1 / 4; position: relative;
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: 100%; gap: 2px;
+    &::before {
+      content: ''; position: absolute; inset: 50% 0 auto; border-top: 1px solid var(--ds-text-mid);
+    }
+  }
+  &__bar {
+    position: relative; background: var(--ds-accent); border-radius: 2px;
+    &[data-kind='surplus'] { background: var(--ds-warning); align-self: end; }
+    &[data-kind='zero'], &[data-kind='gap'] {
+      align-self: center; height: 5px; width: min(6px, 100%); margin-inline: auto; background: var(--ds-text-mid);
+    }
+    &[data-kind='gap'] { background: var(--ds-surface); border: 1px solid var(--ds-text-mid); }
+  }
+  &__days {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.75rem), 1fr));
+    row-gap: 0.5rem;
+    button {
+      display: flex; align-items: center; flex-direction: column; min-height: 44px;
+      padding: 0.2rem 0; border: 0; border-radius: 4px; cursor: pointer;
+      background: transparent; color: inherit; font: inherit; line-height: 1.4;
+      &:hover, &:focus-visible { background: var(--ds-surface-alt); }
+      &:focus-visible { outline: 2px solid var(--ds-accent); }
+    }
+    time, small { font-size: 0.75rem; }
+    b { color: var(--ds-text-high); font-size: 0.9375rem; font-weight: 600; }
+  }
+}
