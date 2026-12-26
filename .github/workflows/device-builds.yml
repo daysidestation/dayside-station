@@ -4,6 +4,10 @@ on:
     # Throwaway probe branches are expected to fail elsewhere and build nothing new.
     branches-ignore:
       - 'test/**'
+    # Devices load the web app from the server. No public selection or playback-hub
+    # test bundles its sources. A mixed push still runs the full impact check.
+    paths-ignore:
+      - 'frontend/src/**'
   pull_request:
   workflow_dispatch:
 
