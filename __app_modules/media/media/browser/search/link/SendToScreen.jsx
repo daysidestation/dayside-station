@@ -1,6 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Button, Group, SegmentedControl, Stack, Text, Title } from '@mantine/core';
 import { IconDeviceTv } from '@tabler/icons-react';
+import { FleetContext } from '../../fleet/FleetProvider.jsx';
+import { problemOn, watchScreen } from './screenProblem.js';
 
 /** One tap on a screen sends the link there. What sending means belongs to the offer (screenSender.js). */
 export function SendToScreen({ url, sender: { state, offer }, title, sent, onSent, onPick }) {
@@ -9,19 +11,27 @@ export function SendToScreen({ url, sender: { state, offer }, title, sent, onSen
   const [sending, setSending] = useState(null);
   const [final, setFinal] = useState(false);
   const running = useRef(null);
-  useEffect(() => () => { running.current?.abort('left'); running.current = null; }, []);
+  const store = useContext(FleetContext)?.store ?? null;
+  const watching = useRef(null);
+  useEffect(() => () => { running.current?.abort('left'); running.current = null; watching.current?.(); }, []);
 
   async function send(screen) {
     if (running.current) return;
     const ctrl = running.current = new AbortController();
     const say = message => { if (running.current === ctrl) setStatus(message); };
     setSending(screen);
+    watching.current?.();
+    watching.current = null;
+    const before = problemOn(store, screen.deviceId);
     try {
       const result = await screen.send({ action, onStatus: say, signal: ctrl.signal });
       say(result.message);
       if (result.ok && offer.remember)
         onSent?.({ url, title: offer.title || '', thumbnail: offer.thumbnail || '', screen: screen.name, action, ...(sent && { sent }) });
-      if (running.current === ctrl) setFinal(Boolean(result.final));
+      if (running.current !== ctrl) return;
+      setFinal(Boolean(result.final));
+      if (result.ok && screen.deviceId && action === 'play')
+        watching.current = watchScreen({ store, deviceId: screen.deviceId, name: screen.name, before, onChange: message => setStatus(message ?? result.message) });
     } catch {
       say(`Couldn’t confirm delivery. Check ${screen.name} before trying again.`);
     } finally {

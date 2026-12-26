@@ -38,7 +38,7 @@ export default {
       hint: action => playlist && action === 'play' ? 'Play now opens the playlist. Queue actions add this video only.'
         : !playlist && startSeconds > 0 && action !== 'play' ? 'Queued videos start from the beginning.' : null,
       screens: linkDestinations(await fetchShareTargets({ signal }), devices, nameOf).map(({ target, deviceId, name }) => ({
-        id: target, name, label: name,
+        id: target, deviceId, name, label: name,
         async send({ action = 'play', onStatus }) {
           onStatus('Sending…');
           if (action !== 'play') await controllerFor(deviceId).queue[action]({ contentId });

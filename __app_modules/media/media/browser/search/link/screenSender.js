@@ -8,6 +8,7 @@
 //         | { title, choices: [{ url, title, cover }] } | null
 //           later: a promise of what was still being looked up (a cover); the screens do not wait for it
 //   screens[].send({ action, onStatus, signal }) -> { ok, message, final? }
+//   screens[].deviceId: the screen whose own reports say whether what was sent plays
 import { useContext, useEffect, useRef, useState } from 'react';
 import { deviceName } from '../../fleet/deviceDisplay.js';
 import { FleetContext } from '../../fleet/FleetProvider.jsx';
