@@ -146,15 +146,18 @@ export function RoleView({ data, editing = null, state = null, edit = false }) {
     {state?.dropped > 0 && <p className="access__lock" role="alert">{ROLE_EDIT.dropped(state.dropped)}</p>}
     {editingNow && state.kept && <p className="access__edit-note" role="status">{ROLE_EDIT.kept}</p>}
     <MadeOf data={data} stored={stored} editing={editing} state={state} edit={edit} />
-    {editingNow ? <GivesEditing draft={state.draft} onChange={state.setDraft} policy={editing.policy} disabled={Boolean(editing.lock) || editing.held} />
-      : <Gives data={data} stored={stored} />}
-    <Section title={HEADING.whoHas} count={data.holders.length}>
-      <PagedRows rows={data.holders} label="people" none="Nobody has this role." textOf={row => row.id}
-        renderRow={row => <li key={row.id}>
-          <span className="access__row-main"><EntityLink kind="person" id={row.id} /></span>
-          <span className="access__row-why">{THROUGH[row.through] ?? row.through}</span>
-        </li>} />
-    </Section>
+    {/* Reading, who has the role stands beside what it gives, so both answer in one screen. Editing, the picker has the width. */}
+    <div className={editingNow ? undefined : 'access__beside'}>
+      {editingNow ? <GivesEditing draft={state.draft} onChange={state.setDraft} policy={editing.policy} disabled={Boolean(editing.lock) || editing.held} />
+        : <Gives data={data} stored={stored} />}
+      <Section title={HEADING.whoHas} count={data.holders.length}>
+        <PagedRows rows={data.holders} label="people" none="Nobody has this role." textOf={row => row.id}
+          renderRow={row => <li key={row.id}>
+            <span className="access__row-main"><EntityLink kind="person" id={row.id} /></span>
+            <span className="access__row-why">{THROUGH[row.through] ?? row.through}</span>
+          </li>} />
+      </Section>
+    </div>
     {!data.builtIn && <EntityChanges kind="role" id={data.id} />}
   </>;
 }

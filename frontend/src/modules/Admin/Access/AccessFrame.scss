@@ -214,7 +214,7 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-system__calls { li { padding: 1px 0; } em { margin-left: 10px; font-style: normal; color: var(--ds-text-low); font-size: 0.8125rem; } }
 
 // ---- A tree with the page of what is chosen beside it -------------------------
-.access-shell__body--tree { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 0 40px; align-items: start; }
+.access-shell__body--tree { display: grid; grid-template-columns: minmax(300px, 378px) minmax(0, 1fr); gap: 0 40px; align-items: start; }
 .access-pane.access-pane--tree {
   display: block; position: sticky; top: calc(var(--access-bar-height) + 22px);
   max-height: calc(100vh - var(--access-bar-height) - 96px); overflow-y: auto;

@@ -145,3 +145,9 @@
 .access__edit-note { margin: 0 0 12px; padding-left: 12px; border-left: 2px solid var(--ds-accent); max-width: 78ch; font-size: 0.875rem; color: var(--ds-text-mid); }
 .access-dock:focus { outline: none; }
 .access-dock:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+
+// Two parts that answer one question stand side by side where there is room: the longer one first, the short one beside it.
+@container (min-width: 780px) {
+  .access__beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 280px); gap: 0 40px; align-items: start; }
+  .access__beside > .access__section + .access__section .access__rows > li { grid-template-columns: minmax(0, 1fr); }
+}
