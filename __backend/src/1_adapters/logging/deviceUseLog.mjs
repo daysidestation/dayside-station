@@ -1,10 +1,10 @@
 /**
  * Whether somebody was using a screen, from what its page logged: notes at the piano, keypad presses, playback, a
- * workout. Piano notes reach the page over the network, so the screen itself never sees a key pressed.
+ * workout. `chord.identify` is free playing, with no lesson or game open. Piano notes reach the page over the network, so the screen itself never sees a key pressed.
  */
-const USE = '(_msg:~"^(piano[.](exercise|learn|score|stage|game|chess)|numpad[.]key|kiosk-bridge[.]keyCapture'
+const USE = '(_msg:~"^(piano[.](exercise|learn|score|stage|game|chess)|chord[.]identify|numpad[.]key|kiosk-bridge[.]keyCapture'
   + '|playback[.](started|render_fps))" or (_msg:="fitness-profile" "data.sessionActive":="true"))';
-const SAID = [[/^piano/, 'piano'], [/^playback/, 'playback'], [/^fitness/, 'a workout'], [/./, 'the keypad or remote']];
+const SAID = [[/^(piano|chord)/, 'piano'], [/^playback/, 'playback'], [/^fitness/, 'a workout'], [/./, 'the keypad or remote']];
 
 /** @param {(logsql: string) => Promise<object[]>} queryLogs */
 export function createDeviceUseLog(queryLogs) {

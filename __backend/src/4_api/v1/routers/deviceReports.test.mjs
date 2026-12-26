@@ -58,6 +58,9 @@ it('reads use from the page log, for a real device id only', async () => {
   const lastUse = createDeviceUseLog(query);
   expect(await lastUse('den-tv', 300_000)).toBe('piano');
   expect(query.mock.calls[0][0]).toContain('_time:300s "context.deviceId":="den-tv"');
+  rows[0] = { _msg: 'chord.identify' };
+  expect(await lastUse('den-tv', 1)).toBe('piano');
+  expect(query.mock.calls[1][0]).toContain('chord[.]identify');
   rows[0] = { _msg: 'numpad.key' };
   expect(await lastUse('den-tv', 1)).toBe('the keypad or remote');
   rows.length = 0;
