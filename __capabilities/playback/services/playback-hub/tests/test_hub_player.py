@@ -64,9 +64,23 @@ class RealPlayer(Case):
         self.list(names)
         self.assertEqual(0, self.player.launch('auto', 50, **options))
 
+    def slow_unload(self):
+        # mpv can still report the old position after accepting a replacement.
+        # Hold that window open so even a fast machine exercises it.
+        script = self.folder / 'unload.lua'
+        script.write_text("""
+            mp.add_hook('on_unload', 50, function(hook)
+                hook:defer()
+                mp.add_timeout(0.15, function() hook:cont() end)
+            end)
+        """)
+        return ['--script=' + str(script)]
+
     def at(self, name, low, high):
         self.assertEqual(name, self.player.remote.track())
-        self.assertTrue(low <= self.player.remote.position() <= high, self.player.remote.position())
+        position = self.player.remote.position()
+        self.assertIsNotNone(position)
+        self.assertTrue(low <= position <= high, position)
 
     def test_a_resumed_track_begins_at_its_place_and_the_next_at_its_start(self):
         self.start('123', track=1, position='30.5')
@@ -87,21 +101,25 @@ class RealPlayer(Case):
         self.assertIsNot(True, self.player.remote.get('pause'))
 
     def test_when_the_playing_track_is_gone_the_new_list_begins(self):
-        self.start('123', track=1, position='20')
+        self.start('123', track=1, position='20', scripts=self.slow_unload())
         self.list('456')
         self.player.update_list()
         self.assertEqual('456', self.held())
         self.at('4', 0, 3)
 
     def test_a_new_play_after_a_resume_begins_at_its_first_track(self):
-        self.start('123', track=2, position='20')
+        self.start('123', track=2, position='20', scripts=self.slow_unload())
         self.list('4561')
         self.assertTrue(self.player.load())
-        time.sleep(0.5)
         self.at('4', 0, 3)
-        self.player.load(2)
-        time.sleep(0.5)
+        self.assertTrue(self.player.remote.set('pause', True))
+        self.assertTrue(self.player.load(2))
         self.at('6', 0, 3)
+        self.assertIs(False, self.player.remote.get('pause'))
+        self.assertEqual('auto', self.player.remote.get('playlist-start'))
+        (self.folder / 'playlist.m3u').unlink()
+        self.assertFalse(self.player.load(1))
+        self.assertEqual('auto', self.player.remote.get('playlist-start'))
 
     def test_updates_and_arriving_tracks_take_turns(self):
         self.start('12', track=1, position='10')
@@ -156,7 +174,7 @@ class RealPlayer(Case):
         self.assertIs(True, self.player.remote.get('pause'))
 
     def test_a_repaired_file_goes_on_from_the_same_place(self):
-        self.start('123', track=1)
+        self.start('123', track=1, scripts=self.slow_unload())
         self.player.reopen(25.0)
         self.at('2', 25, 30)
         self.assertEqual('none', self.player.remote.get('start'))

@@ -21,24 +21,40 @@ class Remote:
     def __init__(self, address, seconds=3):
         self._address, self._seconds = str(address), seconds
 
-    def ask(self, *command):
-        """(whether it worked, its answer)"""
+    def ask(self, *command, wait_for_file=False):
+        """(whether it worked, its answer). A load is acknowledged while the old file
+        can still be playing. Watch the same socket so we cannot miss the new start."""
         try:
             with socket.socket(socket.AF_UNIX) as connection:
                 connection.settimeout(self._seconds)
                 connection.connect(self._address)
                 connection.sendall(json.dumps({'command': command}).encode() + b'\n')
+                deadline = time.monotonic() + self._seconds
+                result, started, playing = None, False, False
                 with connection.makefile('rb') as lines:
                     for line in lines:
                         answer = json.loads(line)
                         if 'event' not in answer:
-                            return answer.get('error') == 'success', answer.get('data')
+                            result = answer.get('error') == 'success', answer.get('data')
+                            if not wait_for_file or not result[0]:
+                                return result
+                        elif answer['event'] == 'start-file':
+                            started = True
+                        elif started and answer['event'] == 'playback-restart':
+                            playing = True
+                        if result and playing:
+                            return result
+                        if time.monotonic() >= deadline:
+                            break
         except (OSError, ValueError):
             pass
         return False, None
 
     def do(self, *command):
         return self.ask(*command)[0]
+
+    def open_file(self, *command):
+        return self.ask(*command, wait_for_file=True)[0]
 
     def get(self, name):
         return self.ask('get_property', name)[1]
@@ -291,13 +307,20 @@ class Player:
             remote.set('keep-open', 'yes')
         return done
 
+    def _replace_list(self, place):
+        """Select the track before loading so the first file opened is the one we want."""
+        if place and not self.remote.set('playlist-start', place):
+            return False
+        try:
+            return self.remote.open_file('loadlist', str(self.folder / 'playlist.m3u'), 'replace')
+        finally:
+            if place:
+                self.remote.set('playlist-start', 'auto')
+
     def load(self, place=0):
         """Play the list from one of its tracks, whatever was playing."""
         with self._list:
-            loaded = self.remote.do('loadlist', str(self.folder / 'playlist.m3u'), 'replace')
-            if loaded and place:
-                self.remote.set('playlist-pos', place)
-            return loaded and self.remote.set('pause', False)
+            return self._replace_list(place) and self.remote.set('pause', False)
 
     def update_list(self, carry_on=''):
         """Give the player the current playlist.m3u without moving the track it is on.
@@ -317,13 +340,11 @@ class Player:
             if place is None or not self._swap(tracks, place):
                 if place is not None and position is not None:
                     remote.set('start', f'+{position}')
-                if not remote.do('loadlist', str(self.folder / 'playlist.m3u'), 'replace'):
-                    remote.set('start', 'none')
+                loaded = self._replace_list(place)
+                remote.set('start', 'none')
+                if not loaded:
                     self._log(self.who, 'reconcile.fail', reason='loadlist')
                     return False
-                if place is not None:
-                    remote.set('playlist-pos', place)
-                self._release_start()
             if ended and (carry_on == 'yes' or carry_on == 'if_more' and place is not None
                           and self._something_follows(tracks, place, current)):
                 remote.set('pause', False)
@@ -346,8 +367,10 @@ class Player:
         with self._list:
             if position is not None:
                 self.remote.set('start', f'+{position}')
-            self.remote.do('playlist-play-index', 'current')
-            self._release_start()
+            opened = self.remote.open_file('playlist-play-index', 'current')
+            self.remote.set('start', 'none')
+            if not opened:
+                self._log(self.who, 'track.reopen_failed')
 
     def drop_bumper(self):
         """A bumper leads in once. Once it has been heard it leaves the list, which would
