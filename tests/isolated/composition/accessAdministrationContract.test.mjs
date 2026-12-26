@@ -101,8 +101,8 @@ it('keeps household policy and installation credentials behind their separate ad
     'iam.membership.activate', 'iam.membership.check', 'iam.membership.preview', 'iam.membership.read',
   ]);
   for (const manifest of manifests) manifest.operations = manifest.operations.filter(row => !unscoped.includes(row));
-  // Fifteen policy, mode and credential operations, and the model's eight routes with their HEAD forms.
-  expect(manifests.flatMap(row => row.operations)).toHaveLength(31);
+  // Fifteen policy, mode and credential operations, and the model's ten routes with their HEAD forms.
+  expect(manifests.flatMap(row => row.operations)).toHaveLength(35);
   const compiled = compileContracts({ catalog: runtime.catalog, manifests, rows: observed.rows });
   expect(compiled.issues).toEqual([]);
   expect(validateApiDocument(compiled.openApi)).toEqual([]);

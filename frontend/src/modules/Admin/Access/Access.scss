@@ -164,7 +164,9 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 
 .access__search { margin-top: 4px; }
 // The counts are the way in to each kind: a number that was computed, and its name.
+// Brought to the top of the window when a tree opens, with room above for the filter box.
 .access__ledger {
+  scroll-margin-top: 68px;
   display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
   margin-top: 14px;
   border-top: 1px solid var(--ds-border); border-bottom: 1px solid var(--ds-border);
@@ -318,3 +320,123 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 .access__limits .access__lock { margin: 0; }
 .access__actions--areas { flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; }
 .access__form--areas { max-width: 760px; margin-top: 12px; }
+
+// ---- A kind as one tree: groups, then the parts of each id --------------------
+// One grid for every row, so a figure sits under the same heading at any depth.
+// A closed row says what is under it; nothing is paged.
+.access-tree {
+  --effects: 3;
+  --tree-columns: minmax(0, 1fr) 76px repeat(var(--effects), var(--effect-width, 58px)) 74px repeat(3, 54px) 76px 144px;
+  --tree-indent: 18px;
+  margin-top: 2px;
+}
+.access-tree__controls {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-bottom: 8px;
+  font-size: 0.875rem;
+}
+.access-tree__summary { margin-right: auto; color: var(--ds-text-mid); font-variant-numeric: tabular-nums; }
+.access-tree__control {
+  color: var(--ds-accent); font-size: inherit;
+  &:hover { text-decoration: underline; }
+}
+.access-tree__why { margin-bottom: 6px; font-size: 0.875rem; color: var(--ds-text-mid); }
+
+.access-tree__head, .access-tree__row {
+  display: grid; grid-template-columns: var(--tree-columns); column-gap: 0; align-items: baseline;
+}
+.access-tree__head {
+  align-items: end; padding: 0 0 5px;
+  border-bottom: 1px solid var(--ds-border);
+  font-size: 0.75rem; line-height: 1.25; color: var(--ds-text-low); text-align: right; white-space: nowrap;
+  > span { padding-left: 8px; }
+  .access-tree__head-held { text-align: left; padding-left: 18px; }
+}
+.access-tree__head-span {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-column: span 3;
+  &--effects { grid-template-columns: repeat(var(--effects), minmax(0, 1fr)); grid-column: span var(--effects); }
+  b { grid-column: 1 / -1; padding-bottom: 1px; margin: 0 0 2px 10px; border-bottom: 1px solid var(--ds-border); font-weight: 400; text-align: center; }
+  i { font-style: normal; }
+}
+
+.access-tree__rows { margin: 0; padding: 0; list-style: none; }
+.access-tree__row {
+  min-height: 32px; padding: 4px 0;
+  border-bottom: 1px solid var(--ds-border);
+  &:hover { background: color-mix(in srgb, var(--ds-text-high) 4%, transparent); }
+}
+.access-tree__row--group { min-height: 36px; padding: 6px 0; }
+.access-tree__name, .access-tree__leaf-name { padding-left: calc(var(--depth, 0) * var(--tree-indent)); min-width: 0; }
+.access-tree__name {
+  display: flex; align-items: baseline; gap: 6px; min-width: 0;
+  font: inherit; color: var(--ds-text-high); text-align: left;
+  &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; border-radius: 3px; }
+}
+.access-tree__chevron {
+  flex: none; align-self: center; color: var(--ds-text-low); transition: transform var(--ds-motion-fast) ease;
+  [aria-expanded='true'] > & { transform: rotate(90deg); }
+}
+@media (prefers-reduced-motion: reduce) { .access-tree__chevron { transition: none; } }
+.access-tree__group-name { flex: none; font-weight: 600; }
+.access-tree__branch-name { font-family: var(--mantine-font-family-monospace); font-size: 0.875em; overflow-wrap: anywhere; }
+.access-tree__names {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.8125rem; color: var(--ds-text-low);
+}
+// A leaf lines up with the names above it, past where their chevrons sit.
+.access-tree__leaf-name { margin-left: 20px; }
+// Hundreds of ids in the accent would make the whole tree shout. Groups and branches are high, what they hold is
+// mid, and a name takes the accent only when it is pointed at.
+.access .access-tree a { color: var(--ds-text-mid); }
+.access .access-tree a:hover, .access .access-tree a:focus-visible { color: var(--ds-accent); }
+.access .access-tree .access-tree__needs a { color: var(--ds-text-mid); }
+.access-tree__prefix { color: var(--ds-text-low); }
+// An id breaks after a dot, never inside a word.
+.access-tree--permissions .access-tree__leaf-name { overflow-wrap: normal; }
+.access-tree__part { white-space: nowrap; }
+
+.access-tree__figure {
+  padding-left: 8px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ds-text-mid);
+  &--zero { color: color-mix(in srgb, var(--ds-text-low) 55%, transparent); }
+}
+.access-tree__row--group .access-tree__figure:first-of-type { font-weight: 600; color: var(--ds-text-high); }
+// A permission names each effect it has under that effect's heading.
+.access-tree__effect { padding-left: 8px; font-size: 0.8125rem; color: var(--ds-text-mid); text-align: right; white-space: nowrap; }
+.access-tree__roles { grid-column: span 3; padding-left: 18px; font-size: 0.8125rem; color: var(--ds-text-mid); text-align: right; }
+.access-tree__sensitive { text-align: right; font-size: 0.8125rem; color: var(--ds-text-mid); }
+.access-tree__quiet { color: color-mix(in srgb, var(--ds-text-low) 70%, transparent); }
+.access-tree__held {
+  padding-left: 18px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.8125rem; color: var(--ds-text-mid);
+}
+
+// The same tree as a picker: a checkbox before each name, and the permission's detail in the row.
+.access-tree--picker {
+  --tree-columns: 28px minmax(0, 1fr) auto;
+  .access-tree__row { align-items: center; column-gap: 4px; }
+  .access-tree__row--leaf { align-items: start; padding-top: 8px; padding-bottom: 8px; }
+  .access-tree__row { padding-left: calc(var(--depth, 0) * var(--tree-indent)); }
+  .access-tree__name, .access-tree__leaf-name { padding-left: 0; margin-left: 0; }
+  .access-tree__leaf-name { grid-column: span 2; }
+}
+
+// APIs and UI views: a count, then the permission each one needs.
+.access-tree--operations { --tree-columns: minmax(0, 1.5fr) 96px minmax(0, 1fr); }
+.access-tree--operations .access-tree__leaf-name { overflow-wrap: anywhere; }
+.access-tree__needs { padding-left: 18px; min-width: 0; font-size: 0.8125rem; overflow-wrap: anywhere; }
+.access-tree__inside { margin: 0; padding: 6px 0 6px calc(var(--depth, 0) * var(--tree-indent) + 20px); border-bottom: 1px solid var(--ds-border); }
+
+// Narrow: the name on a line of its own, then what is under it said in words.
+@container (max-width: 760px) {
+  .access-tree__head { display: none; }
+  .access-tree__row { display: flex; flex-wrap: wrap; gap: 0 14px; }
+  .access-tree__name, .access-tree__leaf-name { flex: 1 0 100%; }
+  .access-tree__row > :not(.access-tree__name):not(.access-tree__leaf-name) {
+    padding-left: 0; font-size: 0.8125rem; text-align: left;
+  }
+  .access-tree__row { padding-left: calc(var(--depth, 0) * var(--tree-indent) + 20px); }
+  .access-tree__name { margin-left: -20px; padding-left: 0; }
+  .access-tree__leaf-name { margin-left: 0; padding-left: 0; }
+  .access-tree__figure::after { content: ' ' attr(data-label); color: var(--ds-text-low); }
+  .access-tree__figure--zero, .access-tree__blank, .access-tree__held:empty, .access-tree__sensitive:empty { display: none; }
+  .access-tree__held { white-space: normal; }
+}

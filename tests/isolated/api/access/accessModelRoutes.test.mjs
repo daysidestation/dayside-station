@@ -80,7 +80,8 @@ function fixture(config, { networkRoles = [] } = {}) {
 
 const routes = ['/model', '/operations', '/operations?query=thing&limit=1', '/operations/thing.list', '/permissions/thing.read', '/roles/admin',
   '/principals/person/adult-a', '/principals/screen/screen-a', '/principals/service/thing-worker', '/search?query=thing',
-  '/refusals', '/refusals?since=3d&callerKind=person&callerId=adult-b'];
+  '/refusals', '/refusals?since=3d&callerKind=person&callerId=adult-b',
+  '/permission-tree', '/operation-tree', '/operation-tree?channel=spa&query=thing', '/operation-tree?rows=1&group=services&service=thing'];
 
 describe.each([
   ['the switch on and warnings off', { enabled: true, warn: false }, 'off'],

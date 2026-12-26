@@ -54,6 +54,11 @@ export function createAccessModelRouter({ model, authorize, refusals = null, log
     query: word(query.query), channel: word(query.channel) || null, limit: query.limit, offset: query.offset,
   })));
   router.get('/operations/:id', answer((view, { params }) => view.operation(params.id)));
+  router.get('/permission-tree', answer(view => view.permissionTree()));
+  router.get('/operation-tree', answer((view, { query }) => view.operationTree({
+    channel: word(query.channel) || 'http', query: word(query.query), group: word(query.group) || null, service: word(query.service) || null,
+    rows: query.rows === '1',
+  })));
   router.get('/permissions/:id', answer((view, { params }) => view.permission(params.id)));
   router.get('/roles/:id', answer((view, { params }) => view.role(params.id)));
   router.get('/principals/:kind/:id', answer((view, { params }) => view.principal(params.kind, params.id)));

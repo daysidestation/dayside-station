@@ -525,6 +525,44 @@ export function membershipServer({ you = FIXTURE_SELF, refuse = {} } = {}) {
 }
 
 /** Plays a projection route. `path` is what the page asks for, with or without a leading slash. */
+// Where the invented services sit: four app domains and the two shared places.
+const GROUPS = [
+  { id: 'learning', label: 'Learning', kind: 'apps', services: ['school'] }, { id: 'media', label: 'Media', kind: 'apps', services: ['media'] },
+  { id: 'money', label: 'Money', kind: 'apps', services: ['finance'] }, { id: 'wellness', label: 'Wellness', kind: 'apps', services: ['fitness'] },
+  { id: 'services', label: 'Shared services', kind: 'shared', services: ['iam'] }, { id: 'core', label: 'Station core', kind: 'shared', services: ['devices'] },
+];
+const groupOf = serviceId => GROUPS.find(group => group.services.includes(serviceId))?.id ?? 'core';
+/** What `permission-tree` answers for the invented household. */
+export function permissionTreeFixture({ reasons = {} } = {}) {
+  const rows = permissions.map(row => {
+    const needing = operations.filter(operation => operation.action === row.id && !operation.invalid);
+    const count = list => new Set(list.flat().map(entry => entry.id)).size;
+    return { id: row.id, group: groupOf(row.serviceId), serviceId: row.serviceId, effects: row.effects, scope: row.scope, sensitive: row.sensitive,
+      defaultRoles: row.defaultRoles, operations: needing.length,
+      holders: { people: reasons.people ? null : peopleHolding(row.id).length, screens: reasons.screens ? null : count(needing.map(screensCalling)), services: count(needing.map(servicesCalling)) } };
+  }).sort((a, b) => a.id.localeCompare(b.id));
+  return { groups: GROUPS.map(({ services: _services, ...group }) => ({ ...group, permissions: rows.filter(row => row.group === group.id).length })), permissions: rows, reasons };
+}
+
+/** What `operation-tree` answers: the outline of a channel, or with `rows` the operations of one service. */
+export function operationTreeFixture({ channel = 'http', query = '', group = null, service = null, rows = null } = {}) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = operations.filter(row => row.channel === channel && words.every(word => `${row.id} ${row.operation} ${row.action} ${row.serviceId}`.toLowerCase().includes(word)))
+    .map(row => ({ ...row, group: groupOf(row.serviceId), area: row.serviceId }));
+  if (rows) {
+    const items = found.filter(row => (!group || row.group === group) && (!service || row.area === service));
+    return { total: items.length, items };
+  }
+  return { total: found.length, groups: GROUPS.flatMap(({ services: _services, ...entry }) => {
+    const mine = found.filter(row => row.group === entry.id);
+    const list = [...new Set(mine.map(row => row.area))].sort().map(id => {
+      const own = mine.filter(row => row.area === id);
+      return { id, operations: own.length, ...(own.length === 1 ? { item: own[0] } : {}) };
+    });
+    return mine.length ? [{ ...entry, operations: mine.length, services: list }] : [];
+  }) };
+}
+
 export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) {
   const url = new URL(path.replace(/^\/?/, '/'), 'http://station.invalid');
   const parts = url.pathname.replace(/^\/api\/v1\/admin\/access\/?/, '').split('/').map(decodeURIComponent);
@@ -538,6 +576,8 @@ export function answer(path, { model = fixtureModel, mode = fixtureMode } = {}) 
     const ask = Object.fromEntries(['since', 'callerKind', 'callerId', 'operation', 'permission'].map(key => [key, url.searchParams.get(key) || undefined]));
     return found(refusalsFixture({ ...ask, limit: Number(url.searchParams.get('limit') ?? 100) }));
   }
+  if (parts[0] === 'permission-tree') return found(permissionTreeFixture());
+  if (parts[0] === 'operation-tree') return found(operationTreeFixture(Object.fromEntries(url.searchParams)));
   if (parts[0] === 'search') {
     const all = search(url.searchParams.get('query') ?? '', url.searchParams.get('kind'));
     const offset = Number(url.searchParams.get('offset') ?? 0), limit = Math.min(50, Number(url.searchParams.get('limit') ?? 50));

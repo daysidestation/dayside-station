@@ -771,6 +771,86 @@ operations:
         '503': {description: The access model could not be read}
   - surfaceId: http.access
     channel: http
+    operation: GET /api/v1/admin/access/permission-tree
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.permissionTree
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read every permission, grouped
+      description: "Every permission once, for browsing as a tree: the `group` it belongs to (the app domain of the contract that declares it, or the shared place), its effects, whether it is sensitive, its default roles, how many operations need it and how many people, screens and services hold it. A holder count that cannot be known is null, with the reason in `reasons`. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      responses:
+        '200':
+          description: Read every permission, grouped
+          content:
+            application/json:
+              schema: {type: object, required: [groups, permissions, reasons], properties: {groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, permissions: {type: array, items: {type: object, required: [id, group, serviceId, effects, sensitive, defaultRoles, operations, holders], properties: {id: {type: string}, group: {type: string}, serviceId: {type: string}, effects: {type: array, items: {type: string}}, scope: {type: string}, sensitive: {type: boolean}, defaultRoles: {type: array, items: {type: string}}, operations: {type: integer}, holders: {type: object, required: [people, screens, services], properties: {people: {type: [integer, 'null']}, screens: {type: [integer, 'null']}, services: {type: integer}}}}}}, reasons: {type: object}}}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/permission-tree
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.permissionTree.head
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read every permission, grouped
+      description: "Every permission once, for browsing as a tree: the `group` it belongs to (the app domain of the contract that declares it, or the shared place), its effects, whether it is sensitive, its default roles, how many operations need it and how many people, screens and services hold it. A holder count that cannot be known is null, with the reason in `reasons`. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      responses:
+        '200':
+          description: Read every permission, grouped
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: GET /api/v1/admin/access/operation-tree
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.operationTree
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read the operations of one channel, grouped
+      description: "The operations of one `channel` (http by default; spa is the UI views) as an outline: each group, its services and how many operations each has (a service with one carries it as `item`), narrowed by the words in `query`. With `rows=1`, the operations themselves for one `group`, one `service` or the words asked for, at most a thousand, each with its `group` and `area`. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: channel, in: query, required: false, schema: {type: string}}, {name: query, in: query, required: false, schema: {type: string}}, {name: group, in: query, required: false, schema: {type: string}}, {name: service, in: query, required: false, schema: {type: string}}, {name: rows, in: query, required: false, schema: {type: string}}]
+      responses:
+        '200':
+          description: Read the operations of one channel, grouped
+          content:
+            application/json:
+              schema: {type: object, required: [total], properties: {total: {type: integer}, groups: {type: array, items: {type: object, required: [id, label, kind], properties: {id: {type: string}, label: {type: string}, kind: {type: string, enum: [apps, shared]}, permissions: {type: integer}, operations: {type: integer}, services: {type: array, items: {type: object, required: [id, operations], properties: {id: {type: string}, operations: {type: integer}, item: {type: object}}}}}}}, items: {type: array, items: {type: object, required: [id, channel, operation, group, area], properties: {id: {type: string}, channel: {type: string}, operation: {type: string}, serviceId: {type: string}, action: {type: [string, 'null']}, access: {type: string}, group: {type: string}, area: {type: string}}}}}}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/operation-tree
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.operationTree.head
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read the operations of one channel, grouped
+      description: "The operations of one `channel` (http by default; spa is the UI views) as an outline: each group, its services and how many operations each has (a service with one carries it as `item`), narrowed by the words in `query`. With `rows=1`, the operations themselves for one `group`, one `service` or the words asked for, at most a thousand, each with its `group` and `area`. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: channel, in: query, required: false, schema: {type: string}}, {name: query, in: query, required: false, schema: {type: string}}, {name: group, in: query, required: false, schema: {type: string}}, {name: service, in: query, required: false, schema: {type: string}}, {name: rows, in: query, required: false, schema: {type: string}}]
+      responses:
+        '200':
+          description: Read the operations of one channel, grouped
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The access model could not be read}
+  - surfaceId: http.access
+    channel: http
     operation: GET /api/v1/admin/access/search
     variant: ''
     action: access.policy.read

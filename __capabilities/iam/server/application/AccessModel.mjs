@@ -1,6 +1,7 @@
 import { decideAccess } from '#domains/access/services/AccessPolicy.mjs';
 import { resolveGrants } from '../domain/resolveGrants.mjs';
 import { describeRoles, expandRoleGrants } from '../domain/roleGrants.mjs';
+import { createGrouping } from './accessGroups.mjs';
 
 /**
  * A read-only picture of who can use what: operations and views, the permission
@@ -49,7 +50,20 @@ export function createAccessModel({
       if (!permissions.has(permission.id)) permissions.set(permission.id, { ...actionDefaults, ...permission, owner: manifest.owner });
     }
   }
+  const grouping = createGrouping(manifests);
   const uncheckedOperations = new Set(unchecked?.operations ?? []);
+  // Where each operation sits in the tree, kept beside the rows: the other answers do not carry it.
+  const placed = new Map();
+  const firstPart = path => /^[\w-]+$/.exec(text(path).replace(/^\/api\/v1(?=\/|$)/, '').split('/').filter(Boolean)[0] ?? '')?.[0] ?? 'root';
+  // A UI view is under the app its address opens, when the address names one. Otherwise it follows the permission it
+  // needs to that permission's app. A view no app claims is under the first part of its address, or the kind of view
+  // it is (`screen-app:...`).
+  const viewArea = (row, action, serviceId) => {
+    const first = row.operation.startsWith('/') ? firstPart(row.operation) : null;
+    if (first && grouping.names(first)) return first;
+    if (permissions.has(action) && grouping.names(serviceId)) return serviceId;
+    return first ?? (/^([\w-]+):/.exec(row.operation)?.[1] ?? 'root');
+  };
   for (const manifest of manifests) {
     const rows = Array.isArray(manifest.operations) ? manifest.operations : [];
     if (manifest.invalid) {
@@ -61,9 +75,13 @@ export function createAccessModel({
       const id = row.operationId + (row.variant ? '~' + row.variant : '');
       if (operations.has(id)) continue;
       const action = typeof row.action === 'string' ? row.action : null;
+      const serviceId = permissions.get(action)?.serviceId ?? text(manifest.owner).split('/').pop();
+      // An API that needs no permission is under the first part of its path; anything else that needs none, under its owner.
+      const area = row.channel === 'spa' ? viewArea(row, action, serviceId)
+        : row.channel === 'http' && !permissions.has(action) ? firstPart(row.operation.split(' ')[1]) : serviceId;
+      placed.set(id, { group: grouping.groupOf(manifest.owner, area), area });
       operations.set(id, {
-        id, channel: text(row.channel), operation: row.operation,
-        serviceId: permissions.get(action)?.serviceId ?? text(manifest.owner).split('/').pop(),
+        id, channel: text(row.channel), operation: row.operation, serviceId,
         action, access: manifest.invalid ? 'invalid' : text(row.access),
         ...(manifest.invalid ? { invalid: true } : {}),
         ...(uncheckedOperations.has(row.operation) ? { unchecked: true } : {}),
@@ -127,13 +145,13 @@ export function createAccessModel({
     return call ? [{ id: service.id, via: { entry: call.entry, ...(call.conditional ? { conditional: true } : {}) } }] : [];
   }).sort(byId));
 
+  const called = row => !row.invalid && row.access === 'protected' && row.channel === 'http';
   function callers(row) {
     if (row.invalid || row.access !== 'protected') return emptyCallers();
     const doors = alsoNeeds(row).filter(action => action !== row.action);
     const people = (row.action ? peopleHolding(row.action) : [])
       .filter(person => doors.every(action => peopleHolding(action).some(other => other.id === person.id)));
-    const http = row.channel === 'http';
-    return { people, screens: http ? screensOpening(row.operation) : [], services: http ? servicesCalling(row.operation) : [] };
+    return { people, screens: called(row) ? screensOpening(row.operation) : [], services: called(row) ? servicesCalling(row.operation) : [] };
   }
   const union = lists => [...new Map(lists.flat().map(entry => [entry.id, entry])).values()].sort(byId);
 
@@ -305,8 +323,75 @@ export function createAccessModel({
     return { results: all.slice(from, from + size), total: all.length };
   }
 
+  /**
+   * Every permission once, with the group it is browsed under and the facts a
+   * row shows. A holder count that cannot be known is null, with the reason.
+   */
+  function permissionTree() {
+    const why = {};
+    if (!roster) why.people = reasons.people ?? 'member_list_unavailable';
+    else if (!policy) why.people = reasons.roles ?? 'policy_unavailable';
+    if (!screens?.paired) why.screens = reasons.screens ?? 'pairings_unavailable';
+    const distinct = lists => new Set(lists.flat().map(entry => entry.id)).size;
+    const list = [...permissions.values()].map(row => {
+      const needing = operationsOf(row.id);
+      const reached = needing.filter(called);
+      return {
+        id: row.id, group: grouping.groupOf(row.owner, row.serviceId), serviceId: row.serviceId, effects: row.effects ?? [],
+        scope: row.scope, sensitive: row.sensitive === true, defaultRoles: row.defaultRoles ?? [], operations: needing.length,
+        holders: {
+          people: why.people ? null : peopleHolding(row.id).length,
+          screens: why.screens ? null : distinct(reached.map(entry => screensOpening(entry.operation))),
+          services: distinct(reached.map(entry => servicesCalling(entry.operation))),
+        },
+      };
+    }).sort(byId);
+    const size = new Map();
+    for (const row of list) size.set(row.group, (size.get(row.group) ?? 0) + 1);
+    return {
+      groups: grouping.groups().filter(group => size.has(group.id)).map(group => ({ ...group, permissions: size.get(group.id) })),
+      permissions: list, reasons: why,
+    };
+  }
+
+  /**
+   * The operations of one channel as an outline: each group, its services and
+   * how many operations each has (a service with one carries it as `item`). With `rows`, the operations themselves, for
+   * one group, one service or the words asked for, at most a thousand, each
+   * with its `group` and its `area` (the service it is listed under).
+   */
+  function operationTree({ channel = 'http', query = '', group = null, service = null, rows: wanted = false } = {}) {
+    const words = tokens(query);
+    // Only what a row of the tree shows: its id, its operation, its permission and the service it is under.
+    const found = rows.filter(row => row.channel === channel
+      && matches(words, row.id, row.operation, row.action, placed.get(row.id).area));
+    if (wanted) {
+      const items = found.filter(row => (!group || placed.get(row.id).group === group) && (!service || placed.get(row.id).area === service));
+      return { total: items.length, items: items.slice(0, 1000).map(row => ({ ...row, ...placed.get(row.id) })) };
+    }
+    const counts = new Map();
+    const last = new Map();
+    for (const row of found) {
+      const { group: key, area } = placed.get(row.id);
+      if (!counts.has(key)) counts.set(key, new Map());
+      counts.get(key).set(area, (counts.get(key).get(area) ?? 0) + 1);
+      last.set(key + ' ' + area, row);
+    }
+    return {
+      total: found.length,
+      groups: grouping.groups().filter(entry => counts.has(entry.id)).map(entry => {
+        // A service with one operation carries it, so the outline can show it without a row to open.
+        const list = [...counts.get(entry.id)].map(([id, count]) => ({ id, operations: count,
+          ...(count === 1 ? { item: { ...last.get(entry.id + ' ' + id), ...placed.get(last.get(entry.id + ' ' + id).id) } } : {}) })).sort(byId);
+        return { ...entry, operations: list.reduce((sum, row) => sum + row.operations, 0), services: list };
+      }),
+    };
+  }
+
   return {
     summary,
+    permissionTree,
+    operationTree,
     operations({ query = '', channel = null, limit = 100, offset = 0 } = {}) {
       const words = tokens(query);
       const found = rows.filter(row => (!channel || row.channel === channel)

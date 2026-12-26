@@ -34,18 +34,23 @@ it('does not list a kind whose count could not be computed as if there were none
   expect(results.queryByText('none')).toBeNull();
 });
 
-it('browses permissions past the first fifty, a page at a time, with the total the server counted', () => {
-  open(undefined, '/admin/access?kind=permission');
-  let results = screen.getByRole('region', { name: 'Results' });
+it('pages mixed results past the first fifty, with the total the server counted', () => {
+  open(undefined, '/admin/access?q=read');
+  const results = screen.getByRole('region', { name: 'Results' });
   expect(results.querySelectorAll('.access__rows > li').length).toBe(50);
-  expect(within(results).getByText(`1 to 50 of ${fixtureModel.counts.permissions} permissions`)).toBeTruthy();
   fireEvent.click(within(results).getByRole('button', { name: 'Next' }));
-  results = screen.getByRole('region', { name: 'Results' });
-  expect(within(results).getByText(`51 to 100 of ${fixtureModel.counts.permissions} permissions`)).toBeTruthy();
-  expect(resource.mock.calls.some(([path]) => path === 'api/v1/admin/access/search?kind=permission&limit=50&offset=50')).toBe(true);
-  cleanup();
+  expect(resource.mock.calls.some(([path]) => path === 'api/v1/admin/access/search?query=read&limit=50&offset=50')).toBe(true);
+});
+
+it('opens the permission tree for an older address that names a page of permissions', () => {
   open(undefined, '/admin/access?kind=permission&page=2');
-  expect(screen.getByRole('region', { name: 'Results' }).querySelectorAll('.access__rows > li').length).toBe(fixtureModel.counts.permissions - 100);
+  const results = within(screen.getByRole('region', { name: 'Results' }));
+  expect(results.getByRole('status').textContent).toBe(`${fixtureModel.counts.permissions} permissions in 6 groups`);
+  expect(results.queryByRole('button', { name: 'Next' })).toBeNull();
+  expect(results.getAllByRole('button', { expanded: false })).toHaveLength(6);
+  expect(resource.mock.calls.some(([path]) => path === 'api/v1/admin/access/permission-tree')).toBe(true);
+  expect(resource.mock.calls.some(([path]) => String(path).includes('search?kind=permission'))).toBe(false);
+  expect(screen.getByRole('searchbox').getAttribute('placeholder')).toBe('Filter permissions');
 });
 
 it('names the saved revision once the policy is saved, and links to its history', () => {
@@ -131,15 +136,20 @@ it('keeps the page readable when the mode route cannot be read', () => {
   expect(screen.getByRole('group', { name: 'Browse by kind' })).toBeTruthy();
 });
 
-it('browses one kind a page at a time and never renders more than a page of rows', () => {
-  const { container } = open(undefined, '/admin/access?kind=operation');
-  const results = screen.getByRole('region', { name: 'Results' });
-  expect(results.querySelectorAll('.access__rows > li').length).toBe(25);
-  expect(within(results).getByText(/^1 to 25 of/)).toBeTruthy();
-  expect(resource.mock.calls.some(([path]) => path?.includes('/operations?') && path.includes('limit=25') && path.includes('channel=http'))).toBe(true);
-  expect(hrefs(container)).toContain(linkTo({ kind: 'operation', id: 'media.queue.get' }));
-  fireEvent.click(within(results).getByRole('button', { name: 'Next' }));
-  expect(resource.mock.calls.some(([path]) => path?.includes('offset=25'))).toBe(true);
+it('browses APIs and UI views as a tree, the kind of API kept in the address, and people a page at a time', () => {
+  open(undefined, '/admin/access?kind=operation&channel=job&page=3');
+  let results = within(screen.getByRole('region', { name: 'Results' }));
+  expect(results.getByRole('status').textContent).toBe('6 scheduled jobs, in 6 groups');
+  expect(results.queryByRole('button', { name: 'Next' })).toBeNull();
+  expect(resource.mock.calls.some(([path]) => path === 'api/v1/admin/access/operation-tree?channel=job')).toBe(true);
+  cleanup();
+  open(undefined, '/admin/access?kind=view');
+  results = within(screen.getByRole('region', { name: 'Results' }));
+  expect(results.getByRole('status').textContent).toMatch(/^\d+ UI views, in 6 groups$/);
+  expect(screen.queryByRole('combobox', { name: 'Kind of API' })).toBeNull();
+  cleanup();
+  open(undefined, '/admin/access?kind=person');
+  expect(screen.getByRole('region', { name: 'Results' }).querySelectorAll('.access__rows > li').length).toBe(fixtureModel.counts.people);
 });
 
 it('searches across every kind and links each result to its page', () => {

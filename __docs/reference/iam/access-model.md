@@ -88,6 +88,8 @@ permission `access.policy.read`.
 | `model` | The summary, below |
 | `operations?query=&channel=&limit=&offset=` | `{ total, items: [OperationRow] }`. `query` is words that must all appear; `limit` is at most 500 and 100 by default |
 | `operations/:id` | `OperationRow & { permission, alsoNeeds, callers: Callers }` |
+| `permission-tree` | Every permission once, for browsing as a tree, [below](#trees) |
+| `operation-tree?channel=&query=&group=&service=&rows=` | The operations of one channel as an outline, or with `rows=1` the operations themselves, [below](#trees) |
 | `permissions/:id` | `{ id, serviceId, effects, scope, sensitive, defaultRoles, operations: [OperationRow], roles: [{ id, how }], holders: Callers }` |
 | `roles/:id` | `{ id, name, builtIn, parents, direct, inherited: [{ id, from }], selected, denied, holders: [{ kind: 'person', id, through }] }` |
 | `principals/:kind/:id` | One person, screen or service, below. `kind` is `person`, `screen` or `service` |
@@ -225,11 +227,64 @@ what contains them. `kind` is `person`, `screen`, `service`, `role`,
 `permission`, `operation` or `view`; with a `kind` and no words it lists that
 kind. `offset` and `limit` choose the page; `total` counts every match.
 
+### Trees
+
+Permissions, APIs and UI views are browsed as trees with the same first level:
+the group.
+
+| Group | Holds |
+|---|---|
+| An app domain (`games`, `household`, `learning`, `media`, `money`, `personal`, `wellness`) | What a contract under `__app_modules/<domain>/<app>/` declares. The group is the directory, and its label is the directory's name. |
+| `services`, "Shared services" | What `__capabilities/*` declares for no app |
+| `core`, "Station core" | What `__backend` and `frontend` declare for no app |
+| `tools`, "Command-line tools" | What `tools` declares for no app |
+
+A shared contract declares some permissions for an app's service (the
+command-line tools' `cli.health.*`, the server's `fitness.*`). Those follow the
+service to its domain: a `serviceId` that an app contract uses, or that names a
+domain or an app that has a contract, places the permission there. A service two domains
+both declare stays where it is declared. Nothing is listed by hand:
+`accessGroups.mjs` reads the contracts it is given, and a new domain directory
+is a new group.
+
+```
+permission-tree
+  { groups: [{ id, label, kind: 'apps' | 'shared', permissions }],
+    permissions: [{ id, group, serviceId, effects, scope, sensitive, defaultRoles,
+                    operations,                       // how many operations need it
+                    holders: { people, screens, services } }],
+    reasons: { people?, screens? } }
+```
+
+`holders.people` is null when there is no member list or no policy, and
+`holders.screens` when pairing cannot be read; `reasons` says why. Groups with
+nothing in them are left out.
+
+```
+operation-tree?channel=http
+  { total, groups: [{ id, label, kind, operations, services: [{ id, operations, item? }] }] }
+operation-tree?channel=http&rows=1&group=wellness&service=fitness
+  { total, items: [OperationRow & { group, area }] }      // at most 1,000
+```
+
+`channel` is `http` (the default), `spa` for UI views, `ws`, `cli` or `job`.
+`query` narrows either answer by words. An operation's `area` is the service it
+is listed under: the service of the permission it needs. An API (`http`) that
+needs none is under the first part of its path; a live message, command or job
+that needs none is under its owner. A UI view is under the first part of its
+address when that names an app (`/fitness/...` is under Wellness); otherwise it
+follows its permission to that permission's app (`/budget` is under Money,
+finance). A view no app claims is under the first part of its address
+(`admin`), or its kind (`screen-app`). `query` looks at the id, the operation, the permission and the
+area. A service with one operation
+carries it as `item`, so it can be shown without being opened.
+
 ## Code
 
 | File | Holds |
 |---|---|
 | `__capabilities/iam/server/application/AccessModel.mjs` | The model. Pure: everything it reads is handed in. |
+| `__capabilities/iam/server/application/accessGroups.mjs` | Which group a contract's permissions and operations are browsed under |
 | `__capabilities/iam/server/api/accessModel.mjs` | The router. |
 | `__backend/src/5_composition/access/accessModelSources.mjs` | Reads the contracts, policy, member list, pairings, service lists and switches, and holds the administrator check. |
 | `__backend/src/3_applications/auth/warningReport.mjs` | The report of would-be refusals. Pure: the events are handed in. |
@@ -248,7 +303,7 @@ through the [policy operations](administration.md#policy-operations).
 
 | Address | Shows |
 |---|---|
-| `/admin/access` | The [mode](access-mode.md) with its Off and Warn switch, whether the policy is saved or proposed, a search across every kind, the seven counts as the way to browse one kind, [what Enforce would refuse](#what-enforce-would-refuse-in-admin), and what is not checked. `?q=`, `?kind=`, `?channel=` and `?page=` keep a search or a list in the address. |
+| `/admin/access` | The [mode](access-mode.md) with its Off and Warn switch, whether the policy is saved or proposed, a search across every kind, the seven counts as the way to browse one kind, [what Enforce would refuse](#what-enforce-would-refuse-in-admin), and what is not checked. `?q=`, `?kind=`, `?channel=` and `?page=` keep a search or a list in the address. Permissions, APIs and UI views open as a [tree](#the-trees-in-admin); `?page=` on one of them is dropped. |
 | `/admin/access/operation/<id>` | One API or UI view: its permission, who can use it, and who would be refused it |
 | `/admin/access/permission/<id>` | One permission: what needs it, the roles granting it, who holds it, and the requests that would be refused for want of it |
 | `/admin/access/role/<id>` | One role: its permissions by how it has them, the whole services a custom role selects, its content limits with where each comes from, and its holders |
@@ -258,10 +313,34 @@ through the [policy operations](administration.md#policy-operations).
 | Any other address under `/admin/access/` | A not-found state inside the view, with a link to the search |
 
 Ids are URL-encoded whole. Every neighbour is a link built by `linkTo` in
-`frontend/src/modules/Admin/Access/accessLinks.js`. No list renders more than
-fifty rows: APIs and UI views are read a page of 25 at a time from
-`operations`, permissions and mixed results a page of 50 at a time from
-`search`, and longer lists on a page are filtered and paged in place.
+`frontend/src/modules/Admin/Access/accessLinks.js`. People, screens, services
+and roles are listed a page of 25 at a time, mixed results a page of 50 at a
+time from `search`, and longer lists on a page are filtered and paged in place.
+
+### The trees, in Admin
+
+Permissions, APIs and UI views are each one tree with no pages
+(`AccessTree.jsx`; the shapes are built in `treeShapes.js`). It starts with the
+groups closed, each with its counts. The search box filters the tree: what
+matches stays, with the rows above it, opened. A permission is matched on its
+id, its group, its effects and the word "sensitive". What is open is kept for the
+visit (`sessionStorage`), and coming back with Back restores the scroll.
+
+| Tree | Levels | A closed row shows | A leaf shows |
+|---|---|---|---|
+| Permissions | Group, then the dotted parts of the id. A chain with no siblings is one row (`admin.recording`). | How many permissions; how many carry each effect (Read, Write, Execute, Impersonate, Inject, Clock, Provision: a column only for an effect that occurs in what is shown, and no figure where it does not occur under the row); how many are sensitive; how many each built-in role gets by default; how many operations need them | Its effects, whether it is sensitive, its default roles, the operations that need it and who holds it, and links to its page |
+| APIs, UI views | Group, then service, then path prefix. A prefix with fewer than four operations has no row of its own. | How many operations | The operation, linked, any flag (`open to anyone`, `closed to everyone`, `not judged`), and the permission it needs |
+
+The rows themselves are one component, `TreeRows`, with `useOpenRows` for what
+is open. The role editor's permission picker (`Household/PermissionBrowser.jsx`:
+service, resource, action, with checkboxes) is drawn by the same two.
+
+"Expand all" opens every permission row. For APIs and UI views the outline is
+counts only and a service's operations are read when it is opened, so the
+control is "Expand groups". With a filter on, services open by themselves while
+no more than 150 operations match; past that a service waits to be opened. A
+holder count the server could not compute shows "?" with the reason above the
+tree.
 
 ### What Enforce would refuse, in Admin
 

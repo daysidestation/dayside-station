@@ -25,6 +25,10 @@
       {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access/roles/:id","variant":"","operationId":"iam.model.role.head"},
       {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/access/principals/:kind/:id","variant":"","operationId":"iam.model.principal"},
       {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access/principals/:kind/:id","variant":"","operationId":"iam.model.principal.head"},
+      {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/access/permission-tree","variant":"","operationId":"iam.model.permissionTree"},
+      {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access/permission-tree","variant":"","operationId":"iam.model.permissionTree.head"},
+      {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/access/operation-tree","variant":"","operationId":"iam.model.operationTree"},
+      {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access/operation-tree","variant":"","operationId":"iam.model.operationTree.head"},
       {"surfaceId":"http.access","channel":"http","operation":"GET /api/v1/admin/access/search","variant":"","operationId":"iam.model.search"},
       {"surfaceId":"http.access","channel":"http","operation":"HEAD /api/v1/admin/access/search","variant":"","operationId":"iam.model.search.head"}
     ],

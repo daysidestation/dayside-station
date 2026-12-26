@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { NativeSelect, TextInput, UnstyledButton } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, KIND_WORD } from './accessLinks.js';
-import { AccessProblem, EntityLink, OperationRow, PAGE_SIZE, Pager } from './EntityPage.jsx';
+import { AccessProblem, EntityLink, PAGE_SIZE, Pager } from './EntityPage.jsx';
+import PermissionTree, { OperationTree } from './AccessTree.jsx';
 import { reasonText, useAccessRead } from './useAccessModel.js';
 
 /** The seven kinds, in the order the model is read: who, then what they hold, then what it opens. */
@@ -13,9 +14,9 @@ export const KINDS = [
   { kind: 'screen', count: 'screens', label: 'Shared screens', tally: 'Paired screens', index: 'screens' },
   { kind: 'service', count: 'services', label: 'Background services', index: 'services' },
   { kind: 'role', count: 'roles', label: 'Roles', index: 'roles' },
-  { kind: 'permission', count: 'permissions', label: 'Permissions' },
-  { kind: 'operation', count: 'apis', label: 'APIs' },
-  { kind: 'view', count: 'views', label: 'UI views' },
+  { kind: 'permission', count: 'permissions', label: 'Permissions', tree: true },
+  { kind: 'operation', count: 'apis', label: 'APIs', tree: true },
+  { kind: 'view', count: 'views', label: 'UI views', tree: true },
 ];
 const API_CHANNELS = [
   { value: 'http', label: 'HTTP requests' }, { value: 'ws', label: 'Live topics' },
@@ -53,20 +54,7 @@ function IndexRows({ entry, rows, words, page, onPage }) {
   </>;
 }
 
-/** APIs and UI views are read a page at a time; the server filters and counts. */
-function OperationRows({ channel, query, page, onPage, label }) {
-  const path = `${ACCESS_API}/operations?${queryString({ query, channel, limit: PAGE_SIZE, offset: page * PAGE_SIZE })}`;
-  const { data, loading, error, reload } = useAccessRead(path, 'operations');
-  if (error) return <AccessProblem error={error} what="The list" onRetry={reload} />;
-  if (!data) return <LoadingState label={label} rows={4} />;
-  if (!data.total) return <p className="access__none">{query ? `Nothing matches “${query}”.` : 'none'}</p>;
-  return <div aria-busy={loading || undefined}>
-    <ul className="access__rows">{data.items.map(row => <OperationRow key={row.id} row={row} showPermission />)}</ul>
-    <Pager page={page} pages={Math.ceil(data.total / PAGE_SIZE)} total={data.total} pageSize={PAGE_SIZE} onPage={onPage} label={label} />
-  </div>;
-}
-
-/** Mixed results, and permissions, come from the search route a page of fifty at a time, ranked and counted by the server. */
+/** Mixed results come from the search route a page of fifty at a time, ranked and counted by the server. */
 function SearchRows({ query, kind, page = 0, onPage }) {
   const { data, loading, error, reload } = useAccessRead(`${ACCESS_API}/search?${queryString({ query, kind, limit: SEARCH_LIMIT, offset: page * SEARCH_LIMIT || null })}`, 'access search');
   if (error) return <AccessProblem error={error} what="The search" onRetry={reload} />;
@@ -81,7 +69,7 @@ function SearchRows({ query, kind, page = 0, onPage }) {
       <span className="access__row-why">{KIND_WORD[row.kind] ?? row.kind}</span>
     </li>)}</ul>
     <Pager page={page} pages={Math.ceil(total / SEARCH_LIMIT)} total={total} pageSize={SEARCH_LIMIT} onPage={onPage}
-      label={kind === 'permission' ? 'permissions' : 'matches'} />
+      label="matches" />
   </div>;
 }
 
@@ -108,14 +96,20 @@ export default function AccessSearch({ model }) {
   useEffect(() => { if ((params.get('q') ?? '') !== query) set({ q: query, page: null }); }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const entry = KINDS.find(item => item.kind === kind) ?? null;
+  // A kind shown as a tree has no pages. An older address that names one opens the tree.
+  const paged = !entry?.tree;
+  useEffect(() => { if (!paged && params.has('page')) set({ page: null }); }, [paged]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A tree is read whole: its filter and the counts go to the top of the window so its groups fit under them. Coming back, the tree puts the page where it was.
+  const ledger = useRef(null);
+  useEffect(() => { if (!paged) ledger.current?.scrollIntoView?.({ block: 'start' }); }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const unknown = KINDS.filter(item => model.counts?.[item.count] == null);
 
   return <section className="access__search" aria-label="Search and browse">
     <TextInput size="md" type="search" aria-label="Search the access model" leftSection={<IconSearch size={18} stroke={1.5} />}
-      placeholder="Search people, screens, services, roles, permissions, APIs and UI views"
+      placeholder={entry ? `Filter ${entry.label.replace(/^(?!APIs|UI)./, letter => letter.toLowerCase())}` : 'Search people, screens, services, roles, permissions, APIs and UI views'}
       value={text} onChange={event => setText(event.currentTarget.value)} />
-    <div className="access__ledger" role="group" aria-label="Browse by kind">
+    <div className="access__ledger" role="group" aria-label="Browse by kind" ref={ledger}>
       {KINDS.map(item => {
         const count = model.counts?.[item.count];
         return <UnstyledButton key={item.kind} aria-pressed={kind === item.kind}
@@ -139,9 +133,8 @@ export default function AccessSearch({ model }) {
         : entry.index && model.counts?.[entry.count] == null
           ? <p className="access__none" role="status">{entry.label} cannot be listed: {reasonText(model.reasons?.[entry.count])}.</p>
           : entry.index ? <IndexRows entry={entry} rows={model.index?.[entry.index] ?? []} words={words} page={page} onPage={next => set({ page: next })} />
-          : kind === 'permission' ? <SearchRows key={`permission:${query}`} query={query} kind="permission" page={page} onPage={next => set({ page: next })} />
-            : <OperationRows key={`${kind}:${channel}:${query}`} channel={kind === 'view' ? 'spa' : channel} query={query} page={page}
-              onPage={next => set({ page: next })} label={kind === 'view' ? 'UI views' : API_CHANNELS.find(item => item.value === channel).label.replace(/^(?!HTTP)./, letter => letter.toLowerCase())} />}
+          : kind === 'permission' ? <PermissionTree query={query} />
+            : <OperationTree key={`${kind}:${channel}`} channel={kind === 'view' ? 'spa' : channel} query={query} />}
     </div>}
   </section>;
 }

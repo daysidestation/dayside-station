@@ -97,7 +97,7 @@ export function Pager({ page, pages, total, pageSize, onPage, label }) {
   </div>;
 }
 
-const ACCESS_WORD = { protected: null, public: 'open to anyone', refused: 'closed to everyone', invalid: 'contract error' };
+export const ACCESS_WORD = { protected: null, public: 'open to anyone', refused: 'closed to everyone', invalid: 'contract error' };
 
 /** One operation as a row: what it is, what it needs, and anything odd about it. */
 export function OperationRow({ row, reason = null, showPermission = false }) {
