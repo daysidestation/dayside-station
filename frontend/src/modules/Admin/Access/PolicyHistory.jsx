@@ -14,7 +14,7 @@ const SHOWN = 4;
 const NOTES = {
   'seeded from profiles and declared defaults': 'Saved when Warn was switched on, from the member profiles and each permission’s default roles.',
 };
-const when = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export const whenSaved = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const people = count => `${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}`;
 
 /** What one saved revision was, from what the history records about it. */
@@ -46,7 +46,7 @@ export function HistoryRows({ editing }) {
       return <li key={row.receipt}>
         <span className="access__row-main">
           <span className="access__revision">{row.kind === 'membership' ? 'Place' : `Revision ${number}`}</span>
-          <span className="access__row-note">{when(row.at)}</span>
+          <span className="access__row-note">{whenSaved(row.at)}</span>
           {current && <em className="access__flag">current</em>}
         </span>
         <span className="access__row-why">{describeRevision(row)}
@@ -92,7 +92,7 @@ export function EntityChanges({ kind, id, history = undefined, permission = null
   return <Section title={HEADING.changes} aside={<Link className="access__section-link" to={HISTORY_PATH}>History</Link>}>
     {rows.length > 0 && <ul className="access__rows access__rows--changes">{rows.slice(0, CHANGES_SHOWN).map(row => <li key={row.receipt}>
       <span className="access__row-main"><span className="access__revision">{row.kind === 'membership' ? 'Place' : `Revision ${row.newRevision ?? row.revision}`}</span>
-        <span className="access__row-note">{when(row.at)}</span></span>
+        <span className="access__row-note">{whenSaved(row.at)}</span></span>
       <span className="access__row-why">{describeRevision(row)}</span>
     </li>)}</ul>}
     {rows.length > CHANGES_SHOWN && <p className="access__row-note">{(rows.length - CHANGES_SHOWN).toLocaleString()} earlier ones are in the History.</p>}

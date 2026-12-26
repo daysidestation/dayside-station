@@ -72,29 +72,32 @@ export default function ModeControl({ fallbackMode, onChanged }) {
       aria-pressed={current} disabled={readOnly || current || busy} onClick={() => setAsking(name)}>{label}</UnstyledButton>;
   };
 
+  // The steps as the server words them, without the config key each ends in: those are in the runbook.
+  const steps = missing.map(item => item.replace(/\s*\([^)]*\)(?=\.?$)/, ''));
+  const RUNBOOK = 'Enforce is turned on by the activation procedure in the rollout runbook, not from here.';
+
   return <div className="access-mode" role="group" aria-label="Access mode">
-    <div className="access-mode__track">
-      {part('off', 'Off')}
-      {part('warn', 'Warn')}
-      <span className={`access-mode__part access-mode__part--state${mode === 'enforce' ? ' access-mode__part--current' : ''}`}
-        aria-current={mode === 'enforce' ? 'true' : undefined}>
-        Enforce{mode !== 'enforce' && data && <small>{data.enforce?.ready ? 'Ready to activate' : 'Needs activation'}</small>}
-      </span>
+    <div className="access-mode__row">
+      <span className="access-mode__label">Mode</span>
+      <div className="access-mode__track">
+        {part('off', 'Off')}
+        {part('warn', 'Warn')}
+        {mode === 'enforce' && <span className="access-mode__part access-mode__part--current" aria-current="true">Enforce</span>}
+      </div>
+      <p className="access-mode__means">{mode ? MEANS[mode] : 'The mode could not be read.'}</p>
     </div>
-    <p className="access-mode__means">{mode ? MEANS[mode] : 'The mode could not be read.'}</p>
     {error && <p className="access-mode__notice access-mode__notice--problem" role="alert">
       {error.status === 401 || error.status === 403 ? 'Only an administrator can read or change the mode.'
         : 'The mode switch could not be read just now, so it cannot be changed from here.'}</p>}
     {notice && <p className={`access-mode__notice access-mode__notice--${notice.tone}`} role={notice.tone === 'problem' ? 'alert' : 'status'}>{notice.text}</p>}
-    {data && mode !== 'enforce' && (missing.length > 0 ? <details className="access-mode__enforce">
-      <summary>Enforce still needs {missing.length === 1 ? '1 thing' : `${missing.length} things`} before it can be activated</summary>
-      <p>Enforce is not switched on from here. The activation procedure still needs:</p>
-      <ul>{missing.map(item => <li key={item}>{item}</li>)}</ul>
-      {data.enforce?.procedure && <p>Procedure: <span className="access__id">{data.enforce.procedure}</span></p>}
-    </details> : <div className="access-mode__enforce">
-      <p>Enforce is not switched on from here. Nothing is missing; the activation procedure turns it on.</p>
-      {data.enforce?.procedure && <p>Procedure: <span className="access__id">{data.enforce.procedure}</span></p>}
-    </div>)}
+    {data && mode !== 'enforce' && <div className="access-mode__row">
+      <span className="access-mode__label">Enforce</span>
+      {steps.length > 0 ? <details className="access-mode__enforce">
+        <summary>{steps.length === 1 ? '1 step left' : `${steps.length} steps left`}</summary>
+        <ul>{steps.map(item => <li key={item}>{item}</li>)}</ul>
+        <p>{RUNBOOK}</p>
+      </details> : <p className="access-mode__enforce">Ready. {RUNBOOK}</p>}
+    </div>}
     <ConfirmModal opened={Boolean(asking)} onClose={() => setAsking(null)} onConfirm={change} loading={busy}
       title={CONFIRM[asking]?.title ?? 'Switch mode'} message={CONFIRM[asking]?.message}
       impact={CONFIRM[asking]?.impact} confirmColor={CONFIRM[asking]?.color ?? null}

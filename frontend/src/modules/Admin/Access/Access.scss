@@ -209,17 +209,26 @@
 }
 
 // ---- Overview ---------------------------------------------------------------
-.access__status {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px 48px;
-  align-items: start;
-  margin-bottom: 20px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--ds-border);
+// The mode and how far Enforce is: two rows under one label column.
+.access--overview { max-width: 760px; }
+.access-over__mode { margin-bottom: 6px; }
+.access-mode__row > .access-mode__track { justify-self: start; }
+.access-mode__row {
+  display: grid; grid-template-columns: 72px fit-content(40%) minmax(0, 60ch); gap: 0 20px; align-items: center;
+  & + .access-mode__row, .access-mode__notice + & { margin-top: 12px; }
+  > .access-mode__enforce { grid-column: 2 / -1; }
 }
+.access-mode__label { color: var(--ds-text-mid); font-size: 0.875rem; }
+// What needs somebody: one line each, the sentence is the way in.
+.access-over__rows {
+  list-style: none; margin: 0; padding: 0; max-width: 760px;
+  > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 7px 0; border-bottom: 1px solid var(--ds-border); }
+  a { font-weight: 600; text-decoration: none; font-variant-numeric: tabular-nums; &:hover { text-decoration: underline; } }
+}
+.access-over__note { color: var(--ds-text-low); font-size: 0.875rem; }
+.access-over__last { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin: 0; max-width: 760px; }
 @container (max-width: 760px) {
-  .access__status { grid-template-columns: minmax(0, 1fr); }
+  .access-mode__row { grid-template-columns: 72px minmax(0, 1fr); gap: 8px 16px; > .access-mode__means { grid-column: 1 / -1; } > .access-mode__enforce { grid-column: 2; } }
   .access__rows > li { grid-template-columns: minmax(0, 1fr); }
   .access__rows--cols > li { grid-template-columns: minmax(0, 1fr) fit-content(55%); }
   .access__rows--tally > li { grid-template-columns: minmax(0, 1fr) auto; }
@@ -244,12 +253,12 @@ button.access-mode__part:disabled { cursor: default; }
 .access-mode__part--state { color: var(--ds-text-low); }
 .access-mode__part--current,
 button.access-mode__part--current:disabled, button.access-mode__part--current[data-disabled] { background: var(--ds-accent); color: var(--ds-background); }
-.access-mode__means { margin-top: 10px; color: var(--ds-text-high); max-width: 60ch; }
+.access-mode__means { margin: 0; color: var(--ds-text-high); max-width: 60ch; }
 .access-mode__notice { margin-top: 8px; padding-left: 10px; border-left: 3px solid var(--ds-border); max-width: 60ch; }
 .access-mode__notice--problem { border-left-color: var(--ds-danger); color: var(--ds-text-high); }
 .access-mode__notice--done { border-left-color: var(--ds-success, var(--ds-accent)); color: var(--ds-text-high); }
 .access-mode__enforce {
-  margin-top: 8px; font-size: 0.875rem; color: var(--ds-text-mid); max-width: 60ch;
+  margin: 0; font-size: 0.875rem; color: var(--ds-text-mid); max-width: 60ch;
   > summary { cursor: pointer; color: var(--ds-text-mid); &::marker { color: var(--ds-text-low); } }
   > summary:hover { color: var(--ds-text-high); }
   &[open] > summary { margin-bottom: 4px; }

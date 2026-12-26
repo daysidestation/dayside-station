@@ -6,7 +6,7 @@ const resource = vi.hoisted(() => vi.fn());
 const respond = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
 vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: respond }));
-import AccessHome from './AccessHome.jsx';
+import AccessHome, { attention, lastChange } from './AccessHome.jsx';
 import { fixtureModel, fixtureMode } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAdmin } from './accessTestKit.jsx';
 
@@ -17,12 +17,46 @@ const open = (overrides, at = '/admin/access') => {
 };
 const model = changes => ({ 'api/v1/admin/access/model': { ...fixtureModel, ...changes } });
 
-it('names the saved revision once the policy is saved, and links to its history', () => {
+const attn = () => within(screen.getByRole('region', { name: 'Needs attention' }));
+
+it('says the mode, how far Enforce is, what needs attention and the last change, and nothing else', () => {
   const { container } = open(model({ policySaved: true, policyRevision: 4 }));
-  expect(screen.getByRole('note').textContent).toBe('Warnings check requests against the saved policy, revision 4, and log what it would refuse. Nothing is refused.');
-  expect(screen.queryByText(/proposed/i)).toBeNull();
-  expect(screen.getByText(/Saved, revision 4/)).toBeTruthy();
-  expect(hrefs(container)).toContain('/admin/access/history');
+  expect([...container.querySelectorAll('h2')].map(heading => heading.textContent)).toEqual(['Needs attention', 'Last change']);
+  expect(screen.getByRole('button', { name: 'Warn' }).getAttribute('aria-pressed')).toBe('true');
+  // Each row is one sentence that opens the page listing what it counted.
+  const rows = attn().getAllByRole('listitem').map(row => [row.querySelector('a').textContent, row.querySelector('a').getAttribute('href')]);
+  expect(rows).toEqual([
+    [expect.stringMatching(/^[\d,]+ requests would be refused by Enforce$/), '/admin/access/warnings'],
+    [expect.stringMatching(/^\d+ APIs are not covered by warnings$/), '/admin/access/warnings#not-covered'],
+    ['1 app has a contract error', '/admin/access/warnings#not-covered'],
+    ['1 screen is not paired', '/admin/access/screens'],
+  ]);
+  const last = within(screen.getByRole('region', { name: 'Last change' }));
+  expect(last.getByText(/^Revision \d+$/)).toBeTruthy();
+  expect(last.getByRole('link', { name: 'History' }).getAttribute('href')).toBe('/admin/access/history');
+  // Nothing is set apart as a note, no table of facts, and the mode is said once.
+  expect(screen.queryByRole('note')).toBeNull();
+  expect(container.querySelector('dl')).toBeNull();
+  expect(container.textContent.match(/answered by the old checks/g)).toHaveLength(1);
+  expect(container.textContent).not.toMatch(/Live connections|Saved, revision|auth\.iam|__docs/);
+});
+
+it('lists at most five things, each only while it is true, the most pressing first', () => {
+  const report = { refusals: 9, classTotals: [{ classification: 'real_refusal', kinds: 2, count: 7 }, { classification: 'identity_missing', kinds: 1, count: 1 }] };
+  const all = { ...fixtureModel, policySaved: false };
+  expect(attention(all, report).map(row => row.key)).toEqual(['policy', 'refused', 'unidentified', 'uncovered', 'contracts']);
+  expect(attention(all, report).find(row => row.key === 'unidentified').text).toBe('1 request did not say who or what sent it');
+  // Without the server's classes the whole count is what would be refused.
+  expect(attention({ ...all, policySaved: true }, { refusals: 9 })[0].text).toBe('9 requests would be refused by Enforce');
+  // In Off no warnings are produced, so none are counted.
+  expect(attention({ ...all, mode: 'off', policySaved: true }, report).map(row => row.key)).toEqual(['uncovered', 'contracts', 'screens']);
+  const quiet = { mode: 'warn', policySaved: true, unchecked: { routes: 0, withoutRule: null }, invalidContracts: [], index: { screens: [{ id: 'a', paired: true }] } };
+  expect(attention(quiet, { refusals: 0 })).toEqual([]);
+  open({ 'api/v1/admin/access/model': { ...fixtureModel, ...quiet }, 'api/v1/admin/access/refusals': { refusals: 0, total: 0, kinds: [], callers: [], routes: [] } });
+  expect(attn().getByText('Nothing needs attention.')).toBeTruthy();
+  expect(lastChange({ history: [] })).toBeNull();
+  expect(lastChange({ history: [{ kind: 'published', newRevision: 2, at: 5, affectedCount: 1 }, { kind: 'membership', change: 'role', person: 'b', actor: 'a', to: 'admin', at: 9 }] }))
+    .toEqual({ what: 'Place', at: 9, text: 'b made an administrator by a.' });
 });
 
 it('shows a signed-in person who is not an administrator a refused page, and nothing of the model', () => {
@@ -47,22 +81,24 @@ it('confirms Warn plainly and Off as a caution, never as a destructive action', 
   expect(screen.getByText(/nothing records what the access rules would refuse/)).toBeTruthy();
 });
 
-it('says what the mode is and that the policy is proposed, and nothing else', () => {
+it('says that no policy is saved yet as the first thing that needs attention', () => {
   open();
   expect(screen.getByRole('button', { name: 'Warn' }).getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByText('Proposed. No policy has been saved yet.')).toBeTruthy();
-  expect(screen.getByRole('note').textContent).toMatch(/proposed policy/);
+  expect(attn().getByRole('link', { name: 'No policy is saved yet' })).toBeTruthy();
   // The lists, the search, the warnings and what they do not cover are other places of the view, not parts of this page.
   expect(screen.queryByRole('searchbox')).toBeNull();
   expect(screen.queryByRole('region', { name: 'Not covered' })).toBeNull();
   expect(screen.queryByRole('region', { name: 'What Enforce would refuse' })).toBeNull();
 });
 
-it('shows Enforce as a state with what is missing, never as a button', () => {
+it('shows how far Enforce is as one line that opens the steps, never as a button or a part of the switch', () => {
   open();
   expect(screen.queryByRole('button', { name: /Enforce/ })).toBeNull();
-  expect(screen.getByText('Needs activation')).toBeTruthy();
-  for (const item of fixtureMode.enforce.missing) expect(screen.getByText(item)).toBeTruthy();
+  expect(screen.getByText('2 steps left').closest('details').open).toBe(false);
+  // The steps are said in words; the config key each one names is in the runbook.
+  expect(screen.getByText('No release is pinned.')).toBeTruthy();
+  expect(screen.getByText('Household home does not use scoped sessions.')).toBeTruthy();
+  expect(screen.getByText(/turned on by the activation procedure in the rollout runbook, not from here/)).toBeTruthy();
 });
 
 it('switches Warn to Off only after a confirmation, and says when it takes effect', async () => {
@@ -94,13 +130,13 @@ it('keeps the page readable when the mode route cannot be read', () => {
   expect(screen.getByRole('button', { name: 'Warn' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('button', { name: 'Off' }).disabled).toBe(true);
   expect(screen.getByRole('alert').textContent).toMatch(/cannot be changed from here/);
-  expect(screen.getByText('Proposed. No policy has been saved yet.')).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Needs attention' })).toBeTruthy();
 });
 
 it.each([[403, /Only an administrator/], [401, /Sign in/], [503, /could not be built/]])('gives an honest state when the model answers %i', (status, text) => {
   open({ 'api/v1/admin/access/model': status });
   expect(screen.getByRole('alert').textContent).toMatch(text);
-  expect(screen.queryByRole('region', { name: 'Mode and policy' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Mode' })).toBeNull();
   // A page that refused does not offer itself as the way out.
   expect(screen.queryByRole('link', { name: 'Access overview' }) === null).toBe(status !== 503);
 });
