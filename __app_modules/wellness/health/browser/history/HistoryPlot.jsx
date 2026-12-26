@@ -1,0 +1,108 @@
+import { useEffect, useRef, useState } from 'react';
+
+const colors = { green: 'success', blue: 'info', yellow: 'warning', red: 'danger', neutral: 'text-mid' };
+const bands = { year: 'Years', half: 'Halves', month: 'Months', week: 'Weeks', day: 'Days' };
+
+export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape }) {
+  const plot = useRef(null);
+  const gesture = useRef(null);
+  const [width, setWidth] = useState(640);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width || 640));
+    observer.observe(plot.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const size = periods.length;
+  const step = width / size;
+  const x = i => step * (i + 0.5);
+  const bar = Math.min(26, step * 0.76);
+  const at = event => {
+    const box = plot.current.getBoundingClientRect();
+    return Math.min(size - 1, Math.max(0, Math.floor((event.clientX - box.left) * size / box.width)));
+  };
+  const masses = periods.flatMap(p => [p.lastMass, p.trend]).filter(Number.isFinite);
+  const low = Math.min(...masses);
+  const high = Math.max(...masses);
+  const y = value => 37 - (value - (high + low) / 2) * 60 / Math.max(0.5, high - low);
+  const balance = 44 / Math.max(1, ...periods.map(p => Math.abs(p.mean)));
+  const exercise = 42 / Math.max(1, ...periods.map(p => p.exerciseMean));
+  const groups = [];
+  periods.forEach(({ unit }, i) => {
+    if (groups.at(-1)?.unit !== unit) groups.push({ unit, start: i });
+  });
+  const current = periods[selected];
+  const keyDown = event => {
+    switch (event.key) {
+      case 'ArrowLeft':
+      case 'ArrowDown': onInspect(Math.max(0, selected - 1)); break;
+      case 'ArrowRight':
+      case 'ArrowUp': onInspect(Math.min(size - 1, selected + 1)); break;
+      case 'Home': onInspect(0); break;
+      case 'End': onInspect(size - 1); break;
+      case 'Enter': if (!event.repeat) onActivate(selected); break;
+      case 'Escape': onEscape(); break;
+      default: return;
+    }
+    event.preventDefault();
+  };
+
+  return <>
+    <div className="history-bands">
+      {groups.map(({ unit, start }, i) => <span key={unit}
+        style={{ flexGrow: (groups[i + 1]?.start ?? size) - start }}>{bands[unit]}</span>)}
+    </div>
+    <div className="history-tracks">
+      <div className="history-labels">
+        <span>Weight</span><span>Balance<br />0 kcal</span><span>Exercise</span><span>Usable</span>
+      </div>
+      <div ref={plot} role="slider" aria-label="History period" tabIndex={0}
+        aria-valuemin={1} aria-valuemax={size} aria-valuenow={selected + 1}
+        aria-valuetext={current.from + ' to ' + current.to}
+        onKeyDown={keyDown} onMouseMove={e => onInspect(at(e), true)}
+        onMouseLeave={() => onInspect(null, true)}
+        onPointerDown={e => { gesture.current = { start: e.clientX, moved: false }; }}
+        onPointerMove={e => {
+          const drag = gesture.current;
+          if (!drag || !['touch', 'pen'].includes(e.pointerType)) return;
+          if (Math.abs(e.clientX - drag.start) > 5) drag.moved = true;
+          if (drag.moved) onInspect(at(e));
+        }}
+        onPointerCancel={() => { gesture.current = null; }}
+        onClick={e => {
+          if (!gesture.current?.moved) onActivate(e.detail ? at(e) : selected);
+          gesture.current = null;
+        }}>
+        <svg viewBox={`0 0 ${width} 270`} preserveAspectRatio="none" aria-hidden="true">
+          {groups.map(({ start, unit }, i) => <rect key={unit} x={start * step}
+            width={((groups[i + 1]?.start ?? size) - start) * step} height="270"
+            fill="currentColor" opacity={i % 2 ? .08 : .03} />)}
+          <rect x={selected * step} width={step} height="270" fill="var(--ds-accent)" opacity=".17" />
+          <path d={`M0 130H${width} M0 232H${width}`} stroke="var(--ds-text-mid)" />
+          {periods.map((p, i) => {
+            const prev = periods[i - 1];
+            const h = Math.max(2, Math.abs(p.mean) * balance);
+            const credited = Math.max(2, p.exerciseMean * exercise);
+            const tone = Object.keys(colors).find(key => p.tones[key]);
+            const color = p.span === 1 ? `var(--ds-${colors[tone]})` : 'var(--ds-text-mid)';
+            return <g key={p.from}>
+              {p.trend != null && <line x1={prev?.trend == null ? x(i) - 1 : x(i - 1)}
+                y1={y(prev?.trend ?? p.trend)} x2={x(i)} y2={y(p.trend)}
+                stroke="var(--ds-accent)" strokeWidth="2" />}
+              {p.lastMass != null && <circle cx={x(i)} cy={y(p.lastMass)} r="2.5" fill="currentColor" />}
+              {p.mean != null && <rect x={x(i) - bar / 2} width={bar} height={h}
+                y={p.mean > 0 ? 130 - h : p.mean === 0 ? 129 : 130} fill={color} />}
+              {p.exerciseMean != null && <rect x={x(i) - bar / 2} width={bar} height={credited}
+                y={232 - credited} fill="var(--ds-info)" />}
+              <rect x={x(i) - bar / 2} width={bar} height="12" y="248"
+                fill={p.count ? color : 'var(--ds-border)'} opacity={p.count ? .3 + .7 * p.count / p.span : .55} />
+            </g>;
+          })}
+          <path d={`M${x(selected)} 0V270`} stroke="currentColor" strokeDasharray="3 3" />
+        </svg>
+      </div>
+    </div>
+    <div className="history-ticks"><time>{periods[0].from}</time><time>{periods.at(-1).to}</time></div>
+    <small>● Last weigh-in · Line shows adjusted trend · Balance above zero is surplus</small>
+  </>;
+}
