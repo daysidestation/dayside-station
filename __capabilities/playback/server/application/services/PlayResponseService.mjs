@@ -129,7 +129,9 @@ export class PlayResponseService {
 
     // Add resume position if in progress (use domain entity)
     // Skip if resume explicitly disabled (e.g., list items with resume: false)
-    {
+    const savedPage = this.#savedPage(item, watchState, resume);
+    if (savedPage) response.resume_position = savedPage;
+    if (item.contentType !== 'paged') {
       const progress = this.#resumeProgress(response.resumable, watchState, resume, response.mediaType);
       if (progress) {
         response.resume_position = progress.playhead;
@@ -266,6 +268,18 @@ export class PlayResponseService {
    * @returns {Promise<Object|null>} Watch state or null
    */
   /** The progress a play resumes from, or null when it starts from the top. */
+  /**
+   * The page a paged document was left at, or null. Its place is a page number
+   * held in `playhead`, so the seconds rules below (a peek, a nearly-finished
+   * film) do not apply: any page short of the last is a place to come back to.
+   */
+  #savedPage(item, watchState, resume) {
+    if (item?.contentType !== 'paged' || resume === false || !item.resumable) return null;
+    const page = Number(watchState?.playhead);
+    const total = Number(item.totalPages);
+    return Number.isSafeInteger(page) && page >= 1 && total > 0 && page < total ? page : null;
+  }
+
   #resumeProgress(resumable, watchState, resume, mediaType = null) {
     if (resume === false || !resumable || !(watchState?.playhead > 0) || !(watchState?.duration > 0)) return null;
     const progress = new MediaProgress({ ...watchState, now: this.#now() });
@@ -283,6 +297,7 @@ export class PlayResponseService {
    * @returns {number}
    */
   startPositionFor(item, watchState) {
+    if (item?.contentType === 'paged') return this.#savedPage(item, watchState) ?? 0;
     return this.#resumeProgress(item?.resumable ?? false, watchState, undefined, item?.mediaType)?.playhead ?? 0;
   }
 

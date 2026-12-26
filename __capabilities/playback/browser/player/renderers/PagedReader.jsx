@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useReadingActivity } from '../useReadingActivity.js';
 import { StarterCredits } from '../../../../starter-library/browser/public.mjs';
+import { isPageUrl } from '@shared-contracts/reading/pageManifest.mjs';
+import DocumentReader from './paged/DocumentReader.jsx';
+import { useSavedPlace } from './paged/useSavedPlace.js';
 import './PagedReader.css';
 
 const bookPath = /^\/api\/v1\/starter-library\/books\/[a-f0-9]{64}\//;
@@ -151,9 +154,24 @@ function ReaderPlaceholder({ contentId }) {
   return <div className="paged-reader paged-reader--placeholder"><p>Paged Reader</p><p>{contentId}</p></div>;
 }
 
-/** Starter Library books. Comics (Komga) still get the placeholder. */
-export default function PagedReader({ contentId, initialData }) {
-  if (!contentId?.startsWith('starter:')) return <ReaderPlaceholder contentId={contentId} />;
+/** A document that comes back where it was left: its place is saved as its pages turn. */
+function SavedDocument(props) {
+  const savePlace = useSavedPlace(props.contentId);
+  return <DocumentReader {...props} onPlace={savePlace} />;
+}
+
+/**
+ * Starter Library books keep their own reviewed-page reader. Any other paged
+ * source (Komga) reads from its page manifest in DocumentReader; an item with
+ * no manifest gets the placeholder.
+ */
+export default function PagedReader({ contentId, initialData, page, range, clear }) {
+  if (!contentId?.startsWith('starter:')) {
+    const url = initialData?.manifestUrl;
+    if (typeof url !== 'string' || !isPageUrl(url)) return <ReaderPlaceholder contentId={contentId} />;
+    return <SavedDocument key={url} contentId={contentId} manifestUrl={url} page={page} range={range} clear={clear}
+      savedPage={initialData.resume_position} />;
+  }
   const { manifestUrl, totalPages } = initialData ?? {};
   const valid = typeof manifestUrl === 'string' && bookPath.test(manifestUrl)
     && manifestUrl.replace(bookPath, '') === encodeURIComponent(contentId)
