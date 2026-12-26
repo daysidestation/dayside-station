@@ -2086,9 +2086,10 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     provisionalRef.current = p && typeof p === 'object' ? { ...p } : null;
   }, []);
 
-  // Self-contained formats (titlecard, etc.) have no media element —
+  // Self-contained formats (a title card, a document) have no media element —
   // suppress the resilience overlay which would never exit startup.
-  const isSelfContainedFormat = effectiveMeta?.format === 'titlecard';
+  const isSelfContainedFormat = effectiveMeta?.format === 'titlecard'
+    || String(effectiveMeta?.format ?? '').startsWith('readable');
   // A remote-timeline item (a phone on the playback hub) plays an endless live
   // stream whose clock means nothing; its renderer keeps that stream alive and
   // the phone owns the position. Startup deadlines, stall jolts and remounts
