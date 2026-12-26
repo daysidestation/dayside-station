@@ -19,9 +19,17 @@ async function allowFrame(station) {
   }] });
 }
 
+/** A station that forwards to another address cannot be framed: Chrome's OK covers the saved one only. */
+const forwards = url => fetch(url, { redirect: 'manual', cache: 'no-store' }).then(answer => answer.type === 'opaqueredirect', () => false);
+
 async function show(station, url) {
+  document.querySelector('#ask').hidden = true;
+  if (await forwards(url)) {
+    document.querySelector('#address').textContent = new URL(station).hostname;
+    document.querySelector('#moved').hidden = false;
+    return;
+  }
   await allowFrame(station);
-  document.querySelector('section').hidden = true;
   const frame = document.createElement('iframe');
   frame.title = 'Dayside Station';
   frame.allow = 'publickey-credentials-get';
@@ -48,9 +56,11 @@ async function start() {
     return window.close();
   }
   const inWindow = async () => { await openWindow(chrome, url); window.close(); };
+  document.querySelector('#settings').addEventListener('click', async () => { await chrome.runtime.openOptionsPage(); window.close(); });
+  document.querySelector('#anyway').addEventListener('click', inWindow);
   if (surface === 'window') return inWindow();
   if (await chrome.permissions.contains(stationAccess(station))) return show(station, url);
-  document.querySelector('section').hidden = false;
+  document.querySelector('#ask').hidden = false;
   document.querySelector('#allow').addEventListener('click', async () => {
     // Chromium may close the popout to ask. The answer is kept, so the next press opens it.
     if (await chrome.permissions.request(stationAccess(station))) await show(station, url);

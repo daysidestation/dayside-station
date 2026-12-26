@@ -250,11 +250,11 @@ test('the popout frames the station, signed in, and no other page can', async ({
       args: ['--ignore-certificate-errors', '--allow-insecure-localhost', '--disable-extensions-except=' + folder, '--load-extension=' + folder] })
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
     const base = new URL('.', worker.url()).href
-    const open = async hash => {
+    const open = async (hash, station = origin) => {
       const page = await context.newPage()
       await page.setViewportSize({ width: 440, height: 600 })
       await page.goto(base + 'options.html')
-      await page.evaluate(([station, hash]) => Promise.all([chrome.storage.local.set({ station }), chrome.storage.session.set({ popout: station + '/share' + hash })]), [origin, hash])
+      await page.evaluate(([station, hash]) => Promise.all([chrome.storage.local.set({ station }), chrome.storage.session.set({ popout: station + '/share' + hash })]), [station, hash])
       await page.goto(base + 'popup.html')
       return page
     }
@@ -281,6 +281,15 @@ test('the popout frames the station, signed in, and no other page can', async ({
     const frame = popout.frames().find(f => f.url().startsWith(origin))
     expect(await frame.evaluate(() => [localStorage.getItem('signed-in-here'), Boolean(navigator.serviceWorker.controller)])).toEqual(['yes', true])
     await popout.screenshot({ path: info.outputPath('popout.png') })
+
+    // A station that moved forwards from its old address: the popout says so instead of showing a refused frame.
+    const old = createServer({ key: server.key, cert: server.cert }, (req, res) => { res.writeHead(307, { Location: origin + req.url }); res.end() })
+    await new Promise(done => old.listen(0, '127.0.0.1', done))
+    const moved = await open('#text=Hello', 'https://127.0.0.1:' + old.address().port)
+    await expect(moved.getByRole('button', { name: 'Open Settings' })).toBeVisible()
+    await expect(moved.locator('iframe')).toHaveCount(0)
+    await moved.screenshot({ path: info.outputPath('popout-moved.png') })
+    old.close()
 
     // The refusal still stands for everyone else.
     const other = createServer({ key: server.key, cert: server.cert }, (req, res) => { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<iframe src="${origin}/share"></iframe>`) })

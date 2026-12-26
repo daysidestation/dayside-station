@@ -4,10 +4,15 @@
 <title>Dayside Dispatch</title>
 <link rel="stylesheet" href="shell.css">
 <body class="popout">
-<section hidden>
+<section id="ask" hidden>
   <h1><img src="icon-128.png" alt="">Dayside Dispatch</h1>
   <p>To open your station right here, Chrome needs your OK for that one address.</p>
   <div class="line"><button id="allow">Allow</button><button id="window" class="plain">Use a separate window</button></div>
+</section>
+<section id="moved" hidden>
+  <h1><img src="icon-128.png" alt="">Dayside Dispatch</h1>
+  <p><b id="address"></b> sends visitors on to another address, so it cannot open here. If your station has moved, save its new address in Settings.</p>
+  <div class="line"><button id="settings">Open Settings</button><button id="anyway" class="plain">Open in a window</button></div>
 </section>
 <script type="module" src="popup.js"></script>
 </html>
