@@ -13,10 +13,16 @@ dscli device reload den-tv --allow-write
 dscli device restart den-tv --allow-write
 dscli device show-page den-tv --allow-write
 dscli device volume den-tv 40 --allow-write
+dscli device on den-tv --allow-write           # or off
 ```
 
-`commands` in `status` lists what a device takes. A Linux terminal takes all of them. An Android screen takes `reload`,
-`restart`, `show-page` and `screenshot`.
+`commands` in `status` lists what a device takes. A Linux terminal takes `logs`, `screenshot`, `sound`, `reload`,
+`restart` and `show-page` (listed as `show`). An Android screen takes `reload`, `restart`, `show-page` and `screenshot`.
+`volume`, `on` and `off` are not in that list: they use the controls set for the device in `hardware/devices.yml`.
+
+`health` in `status` is what the device checks on itself. On a Linux terminal that is its page, its sound, each service
+and timer in its package, and whatever the package's parts found, such as `tv-link` for the link to a television. See
+[Linux devices](../../../__platforms/linux/README.md#add-a-feature) for how a part adds its own.
 
 ## Nobody's screen is restarted under them
 

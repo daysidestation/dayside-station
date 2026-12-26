@@ -28,14 +28,14 @@ settings:
   screen-host/kiosk: { scale: 1.4 }
 ```
 
-The build file chooses the parts. A second machine gets its own file, not its own code. This one has a Sway desktop and shows its monitor's picture on a television too:
+The build file chooses the parts. A second machine gets its own file, not its own code. This one has a Sway desktop and shows its monitor's picture on a television too, and looks after the link to it:
 
 ```yaml
 # $WORK/devices/den.yml
 schema: 1
 id: den
 platform: linux
-profiles: [screen-host/kiosk, screen-host/display-sway, screen-host/mirror, audio-guard/playback-check]
+profiles: [screen-host/kiosk, screen-host/display-sway, screen-host/mirror, screen-host/tv-link, audio-guard/playback-check]
 ```
 
 | Part | What it does |

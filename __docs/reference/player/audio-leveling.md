@@ -100,8 +100,8 @@ target at most 1 dB/s up and 6 dB/s down (`stepGainDb`): a quiet film reaches
   same-item remount, a new element), and the next element gets a fresh
   context.
 - **Volume**: the element's `volume` stays the person's volume (Chromium: the
-  screens' Brave and WebView). Firefox does not apply it before the node, one
-  more reason the garage (Firefox) stays off.
+  Dayside terminal and Android's WebView). Firefox does not apply it before the
+  node, so leave leveling off on a screen that runs Firefox.
 - **Content-filter bleeps** play on their own AudioContext; `bleepOpts` scales
   their volume by the element's applied makeup gain (`appliedLevelingGain`),
   so a bleep over a lifted film is lifted the same; the tone never passes full

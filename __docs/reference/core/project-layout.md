@@ -74,3 +74,5 @@ remain at the root. The environment template lives in
 [`__docs/configuration/`](../../configuration/.env.example), the optional VS Code
 workspace is [under `__docs/`](../../DaysideStation.code-workspace), and the
 main Docker build uses [`Dockerfile.dockerignore`](../../../tools/docker/Dockerfile.dockerignore).
+That image holds no device code. When a page needs a file from a device folder, such as `<owner>/chromium/`, admit that one
+file in `Dockerfile.dockerignore` and in the Dockerfile's "Unexpected device input" check. The build stops on any other.
