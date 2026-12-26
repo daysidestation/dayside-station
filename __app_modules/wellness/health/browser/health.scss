@@ -858,7 +858,16 @@
   .health-meal__header-right { margin-left: auto; }
   .health-row-name .health-row__description { display: block; white-space: normal; }
   .health-meal__add-row .health-suggest__field { gap: 8px; }
-  // Give the identity its own line when the artwork, name and numbers compete.
+  // The saved check shares the menu's footprint without moving its hit area.
+  .health-row__action { position: relative; }
+  .health-row__verified { position: absolute; left: 0; pointer-events: none; }
+  // Indented ingredients need the second line sooner than plain food rows.
+  @media (max-width: 430px) {
+    .health-row-line--child:not(.health-meal-selection-row *) {
+      .health-row-identity { grid-column: 2 / -1; }
+      .health-row__branch { grid-row: 1 / 3; }
+    }
+  }
   @media (max-width: 389px) {
     .health-meal__add-row { --health-name-inset: 0px; }
     .health-row-line:not(.health-meal-selection-row *) .health-row-identity { grid-column: 2 / -1; }

@@ -7,10 +7,14 @@ import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MantineProvider, TextInput } from '@mantine/core';
 import { DateStepper } from '@/lib/ui';
+import { EntryRow } from './EntryRow.jsx';
+import { PortionContext } from './usePortionDraft.js';
 import { WeekStrip } from './WeekStrip.jsx';
 import { DayClosePill } from './DayClosePill.jsx';
 import { EquationStrip } from './EquationStrip.jsx';
 
+// The client-only mutation store has no server snapshot for static rendering.
+vi.mock('../operations/useFoodMutation.js', () => ({ useFoodMutation: () => null }));
 vi.mock('./useBudgetRange.js', () => ({
   useBudgetRange: () => ({ byDate: new Map([
     ['2026-12-28', { date: '2026-12-28', food: 500, maintenance: 2500, complete: true }],
@@ -119,5 +123,45 @@ it('keeps the meal input usable alongside four capture actions at 320px', async 
     const input = await page.locator('input').boundingBox();
     expect(input.width).toBeGreaterThanOrEqual(80);
     expect(input.height).toBeGreaterThanOrEqual(44);
+  } finally { await page.close(); }
+});
+
+it('keeps expanded ingredients and verified controls separate at 390px', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+  try {
+    const row = { uuid: '1', name: 'Eggs', calories: 140, amount: 2, unit: 'lg', grams: 100, protein: 12, carbs: 1, fat: 10 };
+    const dish = { uuid: '2', kind: 'group', name: 'Omelet', children: [row] };
+    const rows = renderToStaticMarkup(h(MantineProvider, null,
+      h(PortionContext.Provider, { value: { locked: false } },
+        h(EntryRow, { row: dish, isGroup: true, expanded: true, rollupKcal: 140 }),
+        h(EntryRow, { row, child: true, lastChild: true }),
+        h(EntryRow, { row: { ...row, uuid: '3' } }))));
+    await page.setContent(`<style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 0 16px; min-height: 150vh; font: 16px Arial; }
+      button { padding: 0; font: inherit; }
+      ${css}
+    </style><div class="health-today"><div class="health-meal">${rows}</div></div>`);
+    const child = page.locator('.health-row-line--child');
+    expect(await child.locator('.health-row__macros button').count()).toBe(3);
+    const plain = page.locator('.health-row-line').last();
+    const before = await plain.locator('.health-row__menu').boundingBox();
+    // The saved indicator is transient state after a successful Verify request.
+    await plain.locator('.health-row__action').evaluate(el =>
+      el.insertAdjacentHTML('afterbegin', '<span class="health-row__verified" role="status">✓</span>'));
+    const after = await plain.locator('.health-row__menu').boundingBox();
+    const check = await plain.locator('.health-row__verified').boundingBox();
+    const kcal = await plain.locator('.health-row__kcal').boundingBox();
+    expect.soft(after).toEqual(before);
+    expect.soft(after.x).toBeGreaterThanOrEqual(kcal.x + kcal.width);
+    expect.soft(check.x).toBeGreaterThanOrEqual(kcal.x + kcal.width);
+    expect.soft(after.width).toBeGreaterThanOrEqual(44);
+    expect(await child.evaluate(el => {
+      const macros = el.querySelector('.health-row__macros').getBoundingClientRect();
+      return [...el.querySelectorAll('.health-row-identity > *')].every(node => {
+        const r = node.getBoundingClientRect();
+        return r.right <= macros.left || r.bottom <= macros.top;
+      });
+    })).toBe(true);
   } finally { await page.close(); }
 });
