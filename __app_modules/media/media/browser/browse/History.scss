@@ -337,10 +337,14 @@
     display: inline-flex;
     align-items: center;
     gap: 2px;
+    flex: 0 0 auto;
     min-height: 44px;
     border-radius: var(--mantine-radius-md);
+    font-size: inherit;
     color: var(--history-soft);
     white-space: nowrap;
+
+    svg { flex: 0 0 auto; }
 
     &:hover, &:focus-visible { color: var(--media-text); }
   }
@@ -436,8 +440,8 @@
     .history-pane .history-item[data-track] .history-time,
     .history-pane .history-rest .history-time { flex-basis: auto; align-items: flex-end; }
     // The lines start at the names' left edge and the time ends where the items' times do.
-    .history-pane .history-rest[data-tracks] { padding-left: calc(2rem + var(--mantine-spacing-sm)); padding-right: calc(44px + var(--mantine-spacing-xs)); }
-    .history-pane .history-rest:not([data-tracks]) { padding-left: calc(4rem + 56px + 2 * var(--mantine-spacing-sm)); padding-right: calc(44px + var(--mantine-spacing-xs)); }
+    .history-pane .history-rest[data-tracks] { padding-left: calc(2rem + var(--mantine-spacing-sm)); padding-right: calc(44px + 2 * var(--mantine-spacing-xs)); }
+    .history-pane .history-rest:not([data-tracks]) { padding-left: calc(4rem + 56px + 2 * var(--mantine-spacing-sm)); padding-right: calc(44px + 2 * var(--mantine-spacing-xs)); }
   }
 }
 
@@ -516,7 +520,8 @@
     // A track list's "back" stands in the number column; the way on keeps the names' left edge.
     .history-rest { gap: var(--mantine-spacing-sm); }
     .history-rest[data-tracks] .history-rest-move--back {
-      width: var(--history-col);
+      box-sizing: border-box;
+      min-width: var(--history-col);
       margin-left: calc(-1 * (var(--history-col) + var(--mantine-spacing-sm)));
       justify-content: center;
     }
