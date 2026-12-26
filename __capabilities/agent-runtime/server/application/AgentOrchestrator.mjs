@@ -130,6 +130,7 @@ export class AgentOrchestrator {
         tools: agent.getTools(),
         systemPrompt: agent.getSystemPrompt(),
         context: augmented,
+        ...(agent.constructor.limits ? { limits: agent.constructor.limits } : {}),
       },
       (result) => {
         this.#logger.info?.('orchestrator.background.complete', {

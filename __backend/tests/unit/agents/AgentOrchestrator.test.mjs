@@ -297,4 +297,23 @@ describe('AgentOrchestrator', () => {
       assert.strictEqual(instances[0].constructor.id, 'agent-a');
     });
   });
+
+  it('gives a background run the limits its agent sets', async () => {
+    const seen = [];
+    mockAgentRuntime.executeInBackground = async (options) => { seen.push(options.limits); return { taskId: 't' }; };
+    const orchestrator = new AgentOrchestrator({ agentRuntime: mockAgentRuntime, logger: mockLogger, createTurnId });
+    const agentWith = (id, limits) => class {
+      static id = id;
+      static limits = limits;
+      constructor(deps) { this.deps = deps; }
+      getTools() { return []; }
+      getSystemPrompt() { return ''; }
+      async run() { return {}; }
+    };
+    orchestrator.register(agentWith('long', { timeoutMs: 1800000 }));
+    orchestrator.register(agentWith('usual', null));
+    await orchestrator.runInBackground('long', 'go');
+    await orchestrator.runInBackground('usual', 'go');
+    assert.deepStrictEqual(seen, [{ timeoutMs: 1800000 }, undefined]);
+  });
 });
