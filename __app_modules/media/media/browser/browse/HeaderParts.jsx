@@ -79,8 +79,9 @@ const SPARE_LINES = 3;
  * The summary, clamped to `lines`; More shows the rest in place and Less
  * folds it again. More appears only when the text overflows by more than
  * SPARE_LINES lines; a text that runs over by less is shown whole.
+ * `dimmed={false}` leaves the tone to the page (the info view sets it brighter).
  */
-export function ClampedSummary({ text, lines = 3, testId = 'summary', contentId = null }) {
+export function ClampedSummary({ text, lines = 3, testId = 'summary', contentId = null, dimmed = true }) {
   const [open, setOpen] = useState(false);
   const [overflows, setOverflows] = useState(false);
   // The text that turned out to be only a little long, shown whole.
@@ -104,7 +105,7 @@ export function ClampedSummary({ text, lines = 3, testId = 'summary', contentId 
   if (!text) return null;
   return (
     <div className="media-summary" data-testid={testId}>
-      <Text ref={ref} c="dimmed" lineClamp={open || whole ? undefined : lines} data-open={open || undefined}>{text}</Text>
+      <Text ref={ref} c={dimmed ? 'dimmed' : undefined} lineClamp={open || whole ? undefined : lines} data-open={open || undefined}>{text}</Text>
       {(overflows || open) && (
         <Button variant="subtle" size="compact-sm" data-testid={`${testId}-more`} aria-expanded={open}
           onClick={() => {

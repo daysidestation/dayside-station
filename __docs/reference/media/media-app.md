@@ -1354,6 +1354,17 @@ a look reach outside this device):
    household verbs, and Move to…'s **This device**. A row or tile ⋯ shows four
    of them first, the rest behind its More (see [Long lists](#long-lists)); the
    info view's More ⋯ is its own surface and is not split again.
+   Each entry carries a mark beside its words (`household/ItemMenu.jsx`), on
+   two shared edges. Beside a pointer the ⋯ opens a dropdown at the control,
+   headed by the item's name; when More opens the rest the dropdown is placed
+   again, so it never runs past the window.
+   On a phone (600px and under) it opens the shared bottom `Sheet`, titled
+   with the item's name, over a page set well back: the first entry (Play Now,
+   or Continue) is the sheet's one filled button across its width, the others
+   are plain rows 44px tall, and **More (k)** opens the rest in the sheet,
+   below a hairline. A pick closes the sheet and returns focus to the ⋯. The
+   entries, their order, their test ids and what each does are the same in
+   both forms.
 
 **The info view's actions (owner ruling 2026-11-26).** Under the art, facts
 and description, and under the **On <screen> · Playing** status line with
@@ -1448,7 +1459,8 @@ from the intent), `shortcut.space-toggle` / `shortcut.space-toggle-failed`.
 
 One rule for every long list (spec addendum 2026-11-26 (b)): the top few,
 ranked by what this browser actually uses, then one **More (k)** that opens
-the rest in place (a menu opens them in the same dropdown, below a divider).
+the rest in place (a menu opens them in the same dropdown, or on a phone the
+same sheet, below a divider).
 What is active, selected or current is always in the top part; a row once
 shown stays while the surface is open; a More that would hide one row shows it
 instead; once opened it stays open until the surface closes. Enter or Space
@@ -1575,15 +1587,25 @@ remain generic filesystem media.
   enough that its first page is all of it (`shelfModel.wholeShelf`: Sing-along's
   three folders) has those folders in place of the titles, each a link
   straight to that folder (`browse-first-<id>`; the breadcrumb then goes
-  through the source). On a phone the folders are rows under the source's
-  name. A source with nothing in it, or whose list could not be read, is not
+  through the source). On a phone a source is words, as a library is: its
+  name and its count over its first titles, with no icon; a small source's
+  folders are that line of titles (they are the first thing on its own
+  page). A source with nothing in it, or whose list could not be read, is not
   a row: they end the page as one sentence, **Connected, nothing listed:**
-  and their names, each still a link to its page. Nothing on this page folds.
+  and their names, each still a link to its page (on a phone the words are
+  the last band's name, with the names as a short paragraph under it).
+  Nothing on this page folds.
+- **A source's own page** (Sing-along, Audiobooks, Live TV, Movies & TV) has
+  its title and count, then the header's row of controls for the whole
+  source (`BrowseHeader` with `titled={false}`): Play, Shuffle and More, the
+  same row a library's page has. The source is the row the page was opened
+  from, else its row in the root's list. A source with nothing in it has no
+  such row.
 - **A source whose rows are all libraries** (Movies & TV) lists them the same
   way as the root does, a band per kind in two columns on a wide screen, under
-  its own title and count ("22 libraries") and one rule the width of the page.
-  The featured source's page ends with the same **Other sources** line as the
-  root.
+  its own title and count ("22 libraries"), its row of controls and one rule
+  the width of the page. The featured source's page ends with the same
+  **Other sources** line as the root.
 - **An index row is a line of a table**: the shelf's name, its count (a bare
   "3,656" for a library, "704 channels" or "3 folders" for a source), then its
   first three titles. Names share one edge, counts the next, and the titles
@@ -1606,9 +1628,8 @@ remain generic filesystem media.
   order.
 - **An index row's ▶ and ⋮ wait for the pointer.** With a mouse or a keyboard
   they lie over the row's end and show when the row is pointed at or holds
-  focus. On touch a source's ⋮ stays in the row, muted, and there is no ▶:
-  playing a whole source is the menu's first entry. A library's row has no
-  menu on touch: its own page opens with Play, Shuffle and More. Every other
+  focus. On touch an index row has neither: a library's page and a source's
+  page each open with Play, Shuffle and More for the whole shelf. Every other
   Browse row keeps its ▶ and ⋮ in view, as plain marks without a box.
 - **Every container page has a header** (`browse/BrowseHeader.jsx`): picture
   (round for an author or artist, square for an album or book, 2:3 for a show
@@ -1631,7 +1652,8 @@ remain generic filesystem media.
   (`itemMenuTable.resumeLabel`). A collection plays whole and replaces the
   queue (`playContainerAsQueue`, which also takes a one-off `targetIds`).
 - **The page reads its own info** (`GET /api/v1/info/:source/:id`), so a page
-  opened by its address gets the same header. Plex containers carry
+  opened by its address gets the same header (a library too: its info names
+  it a container by `metadata.category`). Plex containers carry
   `contentRating`, `genres` (shows, seasons), `art`, `leafCount` and a show's
   `seasonCount` (`PlexAdapter.plexContainerFacts`).
 - **A show with one season lists its episodes under the show header** — no
@@ -1689,28 +1711,36 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
 
 - **Wide**: the art (380px); beside it the title, one line of place and
   facts, the links, where it stands (progress, kept on a phone, starting,
-  already on a screen), row 1, then the tagline and the summary, then the
-  chapters, then the facts under a hairline; in a third column, for a
-  collection, its first rows.
+  already on a screen), row 1, then the tagline (semibold) and the summary
+  (the text colour, a step under the title's), then the chapters. The third
+  column holds, for a collection, its first rows, with its facts under the
+  words below a hairline; for a single item (a film, a track) its facts,
+  under **Details**.
 - **The summary** is clamped to six lines with **Show more**. A summary that
   runs over by three lines or fewer is shown whole instead
   (`HeaderParts.ClampedSummary`, also in the Browse header).
-- **The facts** (`browse/detailFacts.js`) are label and value pairs that wrap
-  like words, a pair only for what the info carries: Genres, Rated, Audio
-  ("Français 5.1, English commentary"), Subtitles, Picture ("1080p"), Score
-  ("9.1 out of 10"), Studio, Collection, Added.
+- **The facts** (`browse/detailFacts.js`) are label and value pairs, a pair
+  only for what the info carries: Genres, Rated, Audio ("Français 5.1,
+  English commentary"), Subtitles, Picture ("1080p"), Score ("9.1 out of
+  10"), Studio, Collection, Added. For a single item they are a table in the
+  third column, one fact a line under the heading **Details**
+  (`DetailFacts table`); for a collection they wrap like words under the
+  summary. The info read does not carry the id of a film's collection, its
+  cast or its director, so the page shows the collection's name only.
 - **A collection's first rows** (`browse/DetailAside.jsx`): five of them under
   what they are ("Seasons", "Episodes"), each a link to its own page, and
   **See all N** to the collection's Browse page. It reads the same first page
   Browse does and plays nothing.
-- **Under 1180px** the rows go under the words. **On a phone** the art is
+- **Under 1180px** the rows, or a single item's table of facts, go under the words. **On a phone** the art is
   small beside the title; row 1 follows across the width (Play takes the room,
   More ⋯ keeps its own width at the right; with a Shuffle switch Play has the
   line and the switch and More follow), then the words, the facts and the
   rows. There the facts fold into one line: up to three values that need no
   label ("1080p · 9.1 out of 10 · TS Productions", `detailFacts.briefFacts`)
   with **Details** beside it, which opens the pairs in place (**Less** folds
-  them).
+  them). A single item's line, opened, reads **Details** as a heading with
+  Less at its right, and its facts sit two to a line, each label over its
+  value, without rules; a collection's stay pairs set like words.
 - **Row 1's Play is dark ink on amber** (`$on-accent`, 8:1; white on it was
   2.2:1). More ⋯ is words and a mark, without a box.
 

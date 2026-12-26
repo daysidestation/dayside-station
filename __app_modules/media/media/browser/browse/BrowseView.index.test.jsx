@@ -29,6 +29,8 @@ const ANSWERS = {
   'api/v1/list/plex?take=3': { items: LIBRARIES, total: 2 },
   'api/v1/list/app?take=3': { items: [{ title: 'Webcam', itemType: 'item' }, { title: 'Video Call', itemType: 'item' }], total: 15 },
   'api/v1/list/files?take=3': { items: [], total: 0 },
+  'api/v1/list/singalong?take=50': { items: [{ id: 'singalong:hymn', title: 'Hymns', itemType: 'container' }, { id: 'singalong:primary', title: 'Primary Songs', itemType: 'container' }], total: 2 },
+  'api/v1/list/files?take=50': { items: [], total: 0 },
   'api/v1/list/singalong?take=3': { items: [{ id: 'singalong:hymn', title: 'Hymns', itemType: 'container' }, { id: 'singalong:primary', title: 'Primary Songs', itemType: 'container' }], total: 2 },
   'api/v1/list/plex/library/sections/6/all?take=3': { items: [{ title: 'Abe', thumbnail: '/abe.jpg' }, { title: 'About Time', thumbnail: '/about-time.jpg' }], total: 3656 },
   'api/v1/list/plex/library/sections/8/all?take=3': { items: [{ title: 'Adolescence' }], total: 247 },
@@ -149,6 +151,22 @@ describe('Browse index pages', () => {
     await waitFor(() => expect(line).toHaveTextContent('Sing-along, Apps'));
     fireEvent.click(line);
     expect(new URLSearchParams(window.location.search).get('path')).toBe('sources');
+  });
+
+  it("a source's own page has the header's row of controls for the whole source, under its title", async () => {
+    show({ path: 'singalong' });
+    expect(await screen.findByTestId('browse-page-title')).toHaveTextContent('Sing-along');
+    const header = await screen.findByTestId('browse-dispatch-header');
+    expect(within(header).getByTestId('browse-dispatch-play')).toBeInTheDocument();
+    expect(within(header).getByTestId('browse-dispatch-more')).toBeInTheDocument();
+    // The title line above names it: the header does not say it again.
+    expect(within(header).queryByTestId('browse-header-title')).toBeNull();
+  });
+
+  it('a source with nothing in it has no such row: there is nothing to play', async () => {
+    show({ path: 'files' });
+    expect(await screen.findByTestId('browse-empty')).toBeInTheDocument();
+    expect(screen.queryByTestId('browse-dispatch-header')).toBeNull();
   });
 
   it('with no featured source the root is the sources table itself, with no line to open', async () => {

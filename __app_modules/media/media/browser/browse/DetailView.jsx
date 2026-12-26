@@ -14,8 +14,9 @@
 //
 // Layout (2026-12-25): the art on the left; beside it the title, one line of
 // place and facts, the links, where it stands, row 1, the tagline and the
-// summary, then the facts as label and value pairs that wrap like words; in a
-// third column, for a collection, its first rows (DetailAside.jsx). On a phone
+// summary; in a third column, for a collection, its first rows, with its
+// facts under the words as label and value pairs that wrap like words, and
+// for a single item its facts as a table under "Details" (DetailAside.jsx). On a phone
 // the art sits small beside the title and the rest follows underneath, row 1 first.
 import React, { useEffect, useRef } from 'react';
 import { Stack, Title, Text, Button, Group } from '@mantine/core';
@@ -44,6 +45,7 @@ import mediaLog from "../logging/mediaLog.js";
 import { GoToLinks, ClampedSummary } from "./HeaderParts.jsx";
 import { goToOf, pathFor, placeLine } from "./browseHeaderModel.js";
 import { DetailContents, DetailFacts } from "./DetailAside.jsx";
+import { detailFacts } from "./detailFacts.js";
 import "./Browse.scss";
 
 // `focusPlay`: opened from search — PLAY takes focus once it can be pressed,
@@ -178,13 +180,17 @@ export function DetailView({ contentId, focusPlay = false }) {
               {(tagline || description) && (
                 <div className="detail-body">
                   {tagline && <Text className="detail-tagline" data-testid="detail-tagline">{tagline}</Text>}
-                  {description && <ClampedSummary text={description} lines={6} testId="detail-summary" />}
+                  {description && <ClampedSummary text={description} lines={6} testId="detail-summary" dimmed={false} />}
                 </div>
               )}
             </ItemActionRow>
           </div>
-          <DetailFacts item={detailItem} />
+          {collection && <DetailFacts item={detailItem} />}
         </div>
+        {/* Beside the words: a collection's first rows; for a single item, its facts as a table. */}
+        {!collection && detailFacts(detailItem).length > 0 && (
+          <aside className="detail-aside"><DetailFacts item={detailItem} table /></aside>
+        )}
         {collection && (
           <aside className="detail-aside">
             <DetailContents item={detailItem} contentId={contentId}

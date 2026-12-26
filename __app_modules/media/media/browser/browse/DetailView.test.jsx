@@ -125,6 +125,20 @@ describe('DetailView parent chip (browse headers 2026-11-27)', () => {
     fireEvent.click(more);
     expect(more).toHaveTextContent('Show less');
   });
+  it("a single item's facts are a table beside the words, under Details; a collection's stay under the words", () => {
+    contentState.info = { title: 'Arrival', type: 'movie', metadata: { type: 'movie', studio: 'Example Films' } };
+    const { unmount } = render(<MantineProvider><DetailView contentId="plex:55854" /></MantineProvider>);
+    const table = screen.getByTestId('detail-facts-table').closest('.detail-facts');
+    expect(table).toHaveClass('detail-facts--table');
+    expect(table.closest('.detail-aside')).not.toBeNull();
+    expect(table).toHaveTextContent('Details');
+    unmount();
+    contentState.info = { title: 'Show', type: 'show', itemType: 'container', metadata: { type: 'show', studio: 'Example Films' } };
+    render(<MantineProvider><DetailView contentId="plex:1" /></MantineProvider>);
+    const pairs = screen.getByTestId('detail-facts-table').closest('.detail-facts');
+    expect(pairs).not.toHaveClass('detail-facts--table');
+    expect(pairs.closest('.detail-main')).not.toBeNull();
+  });
   it('the facts are label and value pairs; on a phone they fold to one line that Details opens', () => {
     contentState.info = { title: 'Arrival', type: 'movie', metadata: { type: 'movie', rating: 8, studio: 'Example Films', contentRating: 'PG-13' } };
     render(<MantineProvider><DetailView contentId="plex:55854" /></MantineProvider>);
@@ -135,7 +149,8 @@ describe('DetailView parent chip (browse headers 2026-11-27)', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(toggle).toHaveTextContent('Less');
+    expect(toggle).toHaveTextContent('DetailsLess');
+    expect(toggle).not.toHaveTextContent('Example Films');
     expect(screen.getByTestId('detail-facts-table').closest('.detail-facts')).toHaveAttribute('data-open');
   });
 });

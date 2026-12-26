@@ -1,5 +1,6 @@
 // With an item's details (2026-12-25): its facts as label and value pairs
-// under the words, and beside them, for a collection, its first rows, each a
+// (a table beside the words for a single item, pairs under the words for a
+// collection), and beside the words, for a collection, its first rows, each a
 // link to its own page, with "See all" for the rest. Reading the rows is a GET of the collection's Browse page, kept
 // like the index counts (shelfSummaries.js); nothing is played.
 import React, { useId, useState } from 'react';
@@ -22,17 +23,22 @@ const SHOWN = 5;
  * commentary". On a phone they fold into one line of the values that need no
  * label ("1080p · 9.1 out of 10 · TS Productions") with Details beside it;
  * wider, the pairs are always shown and there is no line (Browse.scss).
+ * `table`: the facts have the column beside the words to themselves (a film,
+ * a track): a heading, "Details", over a table of one fact a line.
  */
-export function DetailFacts({ item }) {
+export function DetailFacts({ item, table = false }) {
   const facts = detailFacts(item);
   const [open, setOpen] = useState(false);
   const listId = useId();
   if (!facts.length) return null;
   return (
-    <div className="detail-facts" data-open={open || undefined}>
+    <div className={`detail-facts${table ? ' detail-facts--table' : ''}`} data-open={open || undefined}>
+      {table && <Text component="h2" className="detail-contents__title detail-facts__title">Details</Text>}
       <PlainButton className="detail-facts__toggle" data-testid="detail-facts-toggle"
         aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
-        <span className="detail-facts__brief">{open ? '' : briefFacts(facts)}</span>
+        {open
+          ? <span className="detail-facts__brief detail-facts__brief--open">{table ? 'Details' : ''}</span>
+          : <span className="detail-facts__brief">{briefFacts(facts)}</span>}
         <span className="detail-facts__more">
           {open ? 'Less' : 'Details'}
           {open ? <IconChevronUp size={16} aria-hidden /> : <IconChevronDown size={16} aria-hidden />}

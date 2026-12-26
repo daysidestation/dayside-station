@@ -109,20 +109,10 @@ $support: 0.82;
       pointer-events: auto;
     }
 
-    // Touch has no hover: a source keeps its menu in the row, muted, at the
-    // end (playing the whole shelf is its first entry).
+    // Touch has no hover, and a shelf's row has no controls there: its own
+    // page opens with Play, Shuffle and More for the whole shelf.
     @media (hover: none) {
-      .media-result-actions {
-        position: static;
-        padding-left: 0;
-        background: none;
-        opacity: 1;
-        pointer-events: auto;
-      }
-      .media-result-actions .result-play-label { display: none; }
-      .media-result-actions .mantine-ActionIcon-root { color: var(--media-muted); opacity: $support; }
-      // A library's page opens with Play, Shuffle and More: its row here is the name and the count.
-      &.browse-row--library .media-result-actions { display: none; }
+      .media-result-actions { display: none; }
     }
   }
 
@@ -298,16 +288,13 @@ $support: 0.82;
       .media-result-title { font-size: 1rem; }
       .browse-row-count { align-self: center; }
     }
-    // The sources' page: a larger name; a small source's folders are rows under it, on the name's edge.
+    // The sources' page: a source is words, as a library is: a larger name
+    // and its count over its first titles. A small source's folders are that
+    // line of titles (they are the first thing on its own page).
     .browse-groups--sources .browse-row--source.browse-row--source .media-result-title { font-size: 1.25rem; }
-    .browse-source--whole .browse-row--source.browse-row--source {
-      min-height: 44px;
-      .media-result-text { display: flex; align-items: center; }
-      .media-result-title { flex: 1 1 auto; }
-      .browse-row-count { flex: 0 0 auto; }
-    }
-    .browse-source-first { padding-left: calc(26px + var(--mantine-spacing-xs)); padding-bottom: 6px; }
-    .browse-source-first__link { min-height: 44px; font-size: 0.9375rem; }
+    .browse-groups--sources .media-result-thumb { display: none; }
+    .browse-source-first { display: none; }
+    .browse-source--whole .browse-row-samples.browse-row-samples { display: block; }
     .browse-featured > .browse-row.browse-row .media-result-text { display: flex; }
     .browse-group { padding-block: 6px; }
     .browse-group-title.browse-group-title { padding-top: 4px; padding-bottom: 6px; }
@@ -331,6 +318,8 @@ $support: 0.82;
     // A source's own page of libraries: one rule under its title, the width of
     // the page, in place of a rule over each column.
     .browse-page-head--ruled:has(+ .browse-index--libraries) { padding-bottom: var(--mantine-spacing-sm); border-bottom: 1px solid var(--media-line); }
+    // With the source's row of controls under the title, the rule is under that row.
+    .browse-header--bare:has(+ .browse-index--libraries) { padding-bottom: var(--mantine-spacing-md); border-bottom: 1px solid var(--media-line); }
     .browse-index--libraries .browse-column > .browse-group:first-child { border-top: 0; }
     .browse-groups--libraries {
       @include lead-over-titles;
@@ -381,7 +370,22 @@ $support: 0.82;
     font-size: 0.8125rem;
     line-height: 1.9;
     .browse-group-title { display: inline; padding: 0; font-size: inherit; line-height: inherit; &::after { content: ': '; } }
-    @media (max-width: 600px) { line-height: 2.1; }
+    // A phone: the band's name, as the bands above have theirs, then the
+    // names as a short paragraph under it.
+    @media (max-width: 600px) {
+      padding-block: var(--mantine-spacing-sm);
+      font-size: 0.875rem;
+      line-height: 1.6;
+      .browse-group-title.browse-group-title {
+        display: block;
+        padding: 0 0 4px;
+        font-size: 0.8125rem;
+        line-height: 1.4;
+        &::after { content: none; }
+      }
+      // Room for a finger around each name, without spreading the lines.
+      .browse-empty-shelves__link { position: relative; &::before { content: ''; position: absolute; inset: -8px 0; } }
+    }
   }
   .browse-empty-shelves__list {
     display: inline;
@@ -439,7 +443,9 @@ $support: 0.82;
     column-gap: 0.4em;
     > * + *::before { content: '· '; color: var(--media-muted); }
   }
-  .detail-tagline { color: var(--media-text); font-size: 1.0625rem; line-height: 1.4; }
+  .detail-tagline { color: var(--media-text); font-size: 1.0625rem; font-weight: 600; line-height: 1.4; }
+  // The summary is what the page is read for: the text colour, a step under the title's.
+  .media-summary > .mantine-Text-root { color: var(--media-text); opacity: 0.86; }
 
   // Facts: label and value pairs, set like words. A pair stays together and
   // the line breaks between pairs. The fold line is for a phone (below).
@@ -459,6 +465,17 @@ $support: 0.82;
     .detail-fact { display: flex; gap: 0.4em; min-width: 0; }
     dt { flex-shrink: 0; color: var(--media-muted); opacity: $support; }
     dd { margin: 0; color: var(--media-muted); overflow-wrap: anywhere; }
+  }
+
+  // A single item's facts have the third column: "Details" over a table, one fact a line.
+  .detail-facts--table {
+    padding-top: 0;
+    border-top: 0;
+    .detail-facts__title { padding-bottom: var(--mantine-spacing-sm); }
+    .detail-facts-table { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0; }
+    .detail-fact { display: contents; }
+    dt, dd { padding-block: var(--mantine-spacing-xs); border-top: 1px solid var(--media-line); }
+    dt { padding-right: var(--mantine-spacing-lg); }
   }
 
   // A collection's first rows.
@@ -541,6 +558,22 @@ $support: 0.82;
     }
     .detail-facts__brief { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .detail-facts__more { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; color: var(--media-text); font-weight: 600; }
+    // The fold line says "Details": the table's own heading is for the wide page.
+    .detail-facts__title { display: none; }
+    .detail-layout:has(.detail-facts--table) { grid-template-areas: "art head" "act act" "aside aside"; }
+    // A single item's facts, opened: the fold line is the heading and the facts
+    // sit two to a line, each label over its value, without rules.
+    .detail-facts__brief--open { color: var(--media-text); font-size: 1rem; font-weight: 600; }
+    .detail-facts--table .detail-facts-table {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+      padding-top: 4px;
+      .detail-fact { display: block; min-width: 0; }
+      dt, dd { padding: 0; border-top: 0; }
+      dt { font-size: 0.8125rem; }
+      dd { color: var(--media-text); opacity: 0.86; }
+    }
     .detail-facts:not([data-open]) .detail-facts-table { display: none; }
     .detail-facts[data-open] .detail-facts-table { padding-bottom: var(--mantine-spacing-sm); }
     .detail-aside { grid-area: aside; gap: var(--mantine-spacing-lg); }

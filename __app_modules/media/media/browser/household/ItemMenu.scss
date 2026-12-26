@@ -1,0 +1,52 @@
+// household/ItemMenu.scss
+// The item ⋯ menu. On a phone it is a bottom sheet named for the item: each
+// entry a row a finger can hit, a mark and its words on two shared edges, the
+// groups parted by a hairline. Beside a pointer it is a dropdown at the ⋯,
+// with the same marks.
+.item-menu {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item-menu__row {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  width: 100%;
+  min-height: 44px;
+  color: var(--media-muted);
+  font-size: 1rem;
+  text-align: left;
+  svg, .item-menu__no-icon { flex-shrink: 0; width: 18px; }
+  > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+}
+// What the row's ▶ does comes first: the sheet's one filled button, across its width.
+.item-menu__lead {
+  padding-bottom: var(--mantine-spacing-xs);
+  > .ds-touch { width: 100%; min-height: 48px; font-size: 1rem; }
+}
+.item-menu__lead-label { display: inline-flex; align-items: center; gap: var(--mantine-spacing-xs); }
+.item-menu__divider { height: 1px; margin-block: 6px; background: var(--media-line); }
+.item-menu__label { padding-block: 6px 2px; color: var(--media-muted); font-size: 0.8125rem; }
+
+// The page is set well back: the sheet is named for the item, and the rows
+// its edge crosses are not left half readable.
+.item-menu-sheet .ds-sheet__scrim { background: color-mix(in srgb, var(--media-ink) 92%, transparent); }
+.item-menu-sheet .ds-sheet__panel { padding-bottom: var(--mantine-spacing-lg); }
+
+// The dropdown is headed by the item it is for, on one line, and never taller
+// than the window. Its marks are dimmer than the words.
+.item-menu-dropdown {
+  max-width: 20rem;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+.item-menu-dropdown__title {
+  overflow: hidden;
+  color: var(--media-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.item-menu-dropdown .mantine-Menu-itemSection { color: var(--media-muted); }

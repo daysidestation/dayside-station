@@ -61,10 +61,10 @@ export function OtherSourcesLink({ names, onOpen }) {
  * its name, its count, its first titles. A source small enough to list whole
  * (`wholeOf(row)`: `[{ item, name }]`, shelfModel.wholeShelf) has its folders
  * in place of the titles, each a link straight to that folder; a phone keeps
- * the titles line.
+ * the titles line (Browse.scss), as its rows have no icon and no menu there.
  * The sources with nothing to show (they answered with nothing, or did not
  * answer) are not rows: they end the page as one line of names, each still a
- * link to its page.
+ * link to its page (on a phone, a heading over a short paragraph of them).
  */
 export function SourceGroups({ groups, empty = [], renderRow, firstRowsOf: wholeOf, titleOf, onOpen, onOpenFirst }) {
   const idOf = (row) => row.id ?? row.itemId;
