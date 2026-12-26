@@ -30,8 +30,10 @@ describe('RoutineHistoryView', () => {
     expect(within(runs[0]).getByTestId('routine-run-outcome')).toHaveTextContent('Failed: Living Room TV did not turn on');
     expect(within(runs[1]).getByTestId('routine-run-outcome')).toHaveTextContent('Played');
     expect(runs[1]).toHaveTextContent('Living Room TV — Bluey');
-    expect(screen.getByTestId('routine-flag-automation:k1')).toHaveTextContent("Needs attention: Kitchen tablet isn't open right now");
-    expect(screen.getByTestId('routine-flag-automation:k2')).toHaveTextContent('Living Room TV is off; the routine will turn it on');
+    // A flag is its reason, then the routines it applies to.
+    const group = (id) => screen.getByTestId(`routine-flag-${id}`).closest('[data-testid="routine-flag-group"]');
+    expect(group('automation:k1')).toHaveTextContent("Needs attention: Kitchen tablet isn't open right nowKitchen Button 1");
+    expect(group('automation:k2')).toHaveTextContent('Living Room TV is off; the routine will turn it onKitchen Button 2');
   });
 
   it('says plainly when nothing ran, and when the history could not load', async () => {

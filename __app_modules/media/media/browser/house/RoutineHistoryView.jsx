@@ -62,8 +62,14 @@ export function RoutineHistoryView({ api = defaultApi }) {
   const { regionProps: flagsRegion, retry: retryFlags } = useRetryRegion(flags.reload, flags.loading);
   useEffect(() => { houseLog.viewOpened({ view: 'routines' }); }, []);
 
-  const warnings = flags.items.filter((flag) => flag.severity === 'warn');
-  const notes = flags.items.filter((flag) => flag.severity !== 'warn');
+  // Routines flagged for the same reason share one line: the reason once, then their names.
+  const flagGroups = [];
+  for (const flag of [...flags.items.filter((f) => f.severity === 'warn'), ...flags.items.filter((f) => f.severity !== 'warn')]) {
+    const warn = flag.severity === 'warn';
+    let group = flagGroups.find((g) => g.warn === warn && g.reason === flag.reason);
+    if (!group) { group = { warn, reason: flag.reason, flags: [] }; flagGroups.push(group); }
+    group.flags.push(flag);
+  }
   const refresh = () => {
     history.reload();
     flags.reload();
@@ -102,12 +108,20 @@ export function RoutineHistoryView({ api = defaultApi }) {
           <div className="routines-flags" data-testid="routine-flags">
             <Title order={2}>{flagsTitle}</Title>
             <ul className="house-list">
-              {[...warnings, ...notes].map((flag) => (
-                <li key={`${flag.routine?.id}|${flag.deviceId}|${flag.problem}`} className="house-item routines-flag"
-                  data-testid={`routine-flag-${flag.routine?.id}`} data-severity={flag.severity}>
-                  <span className="routines-flag-name">{flag.routine?.name ?? 'A routine'}</span>
-                  <span className={`routines-flag-reason ${flag.severity === 'warn' ? 'house-tone--warn' : ''}`}>
-                    {flag.severity === 'warn' ? 'Needs attention: ' : ''}{flag.reason}
+              {flagGroups.map((group) => (
+                <li key={`${group.warn}|${group.reason}`} className="house-item routines-flag" data-testid="routine-flag-group"
+                  data-severity={group.warn ? 'warn' : 'info'}>
+                  <span className={`routines-flag-reason ${group.warn ? 'house-tone--warn' : ''}`}>
+                    {group.warn ? 'Needs attention: ' : ''}{group.reason}
+                  </span>
+                  <span className="routines-flag-names">
+                    {group.flags.length > 1 && <span className="routines-flag-count">{group.flags.length} routines: </span>}
+                    {group.flags.map((flag, i) => (
+                      <React.Fragment key={`${flag.routine?.id}|${flag.deviceId}|${flag.problem}`}>
+                        {i > 0 && ', '}
+                        <span className="routines-flag-name" data-testid={`routine-flag-${flag.routine?.id}`}>{flag.routine?.name ?? 'A routine'}</span>
+                      </React.Fragment>
+                    ))}
                   </span>
                 </li>
               ))}

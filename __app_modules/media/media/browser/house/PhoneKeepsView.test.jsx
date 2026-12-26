@@ -69,4 +69,21 @@ describe('PhoneKeepsView', () => {
     expect(screen.getByTestId('phone-keeps-loading')).toHaveTextContent('Asking home what Phone keeps…');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
+
+  it('says how to keep something and opens the library areas that hold music and books', async () => {
+    apiMock.mockImplementation(async (path) => (path === 'api/v1/media/config'
+      ? { searchScopes: [
+        { key: 'video', label: 'Video', icon: 'video', params: 'source=plex&mediaType=video' },
+        { key: 'music', label: 'Music', icon: 'music', params: 'source=plex&plex.libraryId=5' },
+      ] }
+      : view()));
+    wrap();
+    expect(await screen.findByTestId('phone-keeps-area-music')).toHaveTextContent('Music');
+    expect(screen.queryByTestId('phone-keeps-area-video')).toBeNull();
+    expect(screen.getByTestId('phone-keeps-how')).toHaveTextContent('choose Keep on Phone');
+    fireEvent.click(screen.getByTestId('phone-keeps-area-music'));
+    expect(nav.push).toHaveBeenCalledWith('browse', { path: 'plex/library/sections/5/all', label: 'Music' });
+    fireEvent.click(screen.getByTestId('phone-keeps-browse'));
+    expect(nav.push).toHaveBeenCalledWith('browse', {});
+  });
 });

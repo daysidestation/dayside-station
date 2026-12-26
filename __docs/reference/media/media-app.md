@@ -839,7 +839,8 @@ below.
 
 **Screens** (RQ-HOUSE-08): every screen the household named, as one row each:
 an icon for its kind (green while it is online), its name, its room and when it
-was last seen. The rows are grouped by where the screen came from (**Set up in
+was last seen. A screen that is online has its name in white and heavier; a
+silent one is smaller and grey. The rows are grouped by where the screen came from (**Set up in
 the house config**, **Added here**, **Browsers using the app**), online screens
 first and then the most recently seen; the line under the title counts them and
 how many are online. Picking a row opens it in place (one row at a time) with
@@ -849,14 +850,18 @@ the routines on both (Undo on the outcome for 10 s, **Unmerge** on the opened
 screen afterwards, beside each duplicate it includes); **Retire** first lists
 the routines that point at the screen. Beside the list (after it on a phone):
 **Add a screen** (name, room; with no name yet, the button moves to the name
-field); **Rooms next to each other** (with two or more rooms), one button per
-room that opens its **Neighbours** and reads "Next to …" once it has some (a
-link is mutual; screens chosen together in neighbouring rooms get the same drift
-warning as screens in one room); and three folds, closed until opened and
-showing their newest twenty before **More (k)**: **Unnamed browsers** (browsers
-still called "Browser 1a2b3c4d", whether or not they played anything), **Not
-seen lately** (silent for 30 days) and **Retired** (most recently retired first,
-each with **Restore**). A configured TV or kiosk cannot be merged away.
+field), the page's one filled button; **Rooms next to each other** (with two or
+more rooms), each room a plain word that opens its **Neighbours** and reads
+"Next to …" once it has some (a link is mutual; screens chosen together in
+neighbouring rooms get the same drift warning as screens in one room); and three
+folds, closed until opened: **Unnamed browsers** (browsers still called "Browser
+1a2b3c4d", whether or not they played anything), **Not seen lately** (silent for
+30 days) and **Retired** (most recently retired first, each with **Restore**).
+An opened fold is one line per screen, newest first: the day (said once per
+day), the name and the time. Browsers nobody named that share a day share one
+line ("13 unnamed browsers") that opens to show them, each still with its own
+actions. A fold shows its first ten lines before **More (k)**. A configured TV
+or kiosk cannot be merged away.
 
 **Routines** (RQ-AUTO-05): recent routine starts, newest first — the day (named
 once), the time, which routine, which screen, what, and the outcome ("Played",
@@ -872,19 +877,31 @@ with what they asked for (`ownPlays` in `house/houseCopy.js`). Beside the list
 many, on which screen, how many failed or were not seen playing, and one mark
 per start, oldest on the left. Above both, **Before they run**: routines pointed
 at a screen that is off, unreachable, retired or unknown, or whose last start
-failed.
+failed. Routines flagged for the same reason share one entry: the reason once,
+then how many routines and their names ("Living Room TV is off; the routine
+will turn it on" / "9 routines: …"); the ones that need attention come first.
 
 **What is on a phone** (`phone-keeps`, from a phone's card on Devices): the
 install in use leads, with whether it is connected, its model and last report,
 then **Kept on it now**: its room ("1.2 GB kept · 4 GB limit · 15 GB free on
 phone") and each kept item with its picture, state and **Remove** (the title
-opens the item); with nothing kept it says how to keep something and links to
-Browse. Keeps still waiting (with **Cancel**) and refusals sit above it.
-**Left by earlier installs** lists what older installs of the app on that phone
-still hold, each install on one line with when it was last seen; installs gone
-for 30 days say so; older installs that hold nothing are counted in one line
-("5 more installs, last seen Dec 16, kept nothing."). A phone never seen shows
-an empty state with **Check again**; the first read shows placeholder rows.
+opens the item); with nothing kept it says so. Keeps still waiting (with
+**Cancel**) and refusals sit above it. **Left by earlier installs** (beside it
+on a wide screen) lists what older installs of the app on that phone still
+hold, each install on one line with when it was last seen; installs gone for 30
+days say so; older installs that hold nothing are counted in one line ("5 more
+installs, last seen Dec 16, kept nothing."). A second column (under the rest on
+a phone) says how to keep something: **Keeping something on <phone>**, three
+numbered steps (choose it from an item's menu; the phone picks it up, at once
+when the app is open and within 15 minutes when it is closed; it downloads and
+shows here), and **Music and books in the library**, the library's music and
+book areas from the search scopes (`browse/findAreas.js`), each opening in
+Browse or the search narrowed to it, then **Browse the library**; on a phone
+the areas are words on a line or two. While there is nothing to list (the first
+read, a phone never seen, nothing kept by any install) the steps move to the
+head of the main column. A phone never seen says so with **Check again**; the
+first read says "Asking home what <phone> keeps…" with **Retry**, with no
+placeholder rows.
 
 ## The start page and the household's memory
 
@@ -2881,7 +2898,7 @@ informational and need no input. Journeys: `screen-tv-input.runtime.test.mjs`.
 | **Detail** | One item: artwork, what it is and how long ("Movie · 1 hr 56 min", "TV Show · 12 episodes"), how far each screen has got, one primary Play that names where it plays ("Play on Office Screen" / "Play here"), Play here (when it goes elsewhere) and Play on…, then **More ⋯**, then its tagline and description (the source's summary when it has no description), a table of its facts and, for a collection, its first rows. More ⋯ comes with the queue verbs named for their screen, Add on…, Show briefly on…, Quality…, favourite and watched marks. Opening it never plays. | A tap on any row or tile; ⋯ Open detail. |
 | **Now Playing** | Full local transport: seek bar, prev/play-pause/next/stop, volume, the queue panel, the tappable aim line, and the same session controls as a screen's Remote. Hosts the visual output of the player. | The handle; Escape/Back returns (the Back button names where it goes, e.g. "Home" with a back chevron). |
 | **Fleet** | Configured devices and named browser screens, live: what is on now large and first, the rest as lines by room. Each device's name opens its **Remote** and its line ends with **Play…**; while active it shows **Pause**/**Resume** (the one filled button), **Stop**, and a truthful unavailable **Move here** until safe native adoption exists. Silent browser rows become uncertain after two minutes. Rows also carry start status, Started by, Add only, notes and "(was …)"; the view offers Pause all / Stop all / Resume all (see "The house view"). | Nav; fleet indicator. |
-| **Screens** | Screen admin: one row per named screen, opened in place for name and room, merge/unmerge and retire after the routines are shown; add a screen; room neighbours; folds for unnamed browsers, "Not seen lately" and retired screens (restore). | Devices → Screens; Settings. |
+| **Screens** | Screen admin: one row per named screen, opened in place for name and room, merge/unmerge and retire after the routines are shown; add a screen; room neighbours; folds for unnamed browsers, "Not seen lately" and retired screens (restore), a line per screen by day with a day's unnamed browsers gathered into one. | Devices → Screens; Settings. |
 | **Routines** | Routine history (a routine named once per run of starts), a per-routine summary, and the routines flagged before they run. | Devices → Routines; Settings. |
 | **Peek** | Remote control for one device: transport, seek, volume, and the same queue panel bound to the remote session. Controls show the asked value at once and stay live until the device confirms it (see **Intent versus actual**); a newer press supersedes, and a second Next steps on from the item the first asked for. | Fleet cards. |
 
