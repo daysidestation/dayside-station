@@ -233,14 +233,21 @@ describe('the access model routes', () => {
   });
 
   it('with scoped sign-in, asks the access rules for the Admin door each time', async () => {
+    let current = true;
     const decide = vi.fn(async ctx => ({ effect: ctx.actor.id === 'account-a' ? 'allow' : 'deny' }));
     const authorize = accessModelAuthority({
-      scopedAuth: { routes: { enabledFor: () => true }, accessService: { authorize: decide } }, householdId: 'home',
+      scopedAuth: { routes: { enabledFor: () => true, isCurrent: () => current }, accessService: { authorize: decide },
+        sessionStore: { resolve: ({ sid }) => sid === 'session' } }, householdId: 'home',
       checkAuthority: () => { throw new Error('the older check has no say here'); },
     });
     const identity = id => ({ householdId: 'home', actor: { kind: 'account', id }, session: { id: 'session' } });
     expect(await authorize({ householdId: 'home', authIdentity: identity('account-a') })).toEqual({ allowed: true });
     expect(decide).toHaveBeenCalledWith(expect.objectContaining({ surface: 'browser' }), 'admin.enter', { type: 'app', id: 'admin', householdId: 'home' });
+    expect(await authorize({ householdId: 'home', authIdentity: { ...identity('account-a'), session: { id: 'revoked' } } }))
+      .toMatchObject({ allowed: false, status: 401 });
+    current = false;
+    expect(await authorize({ householdId: 'home', authIdentity: identity('account-a') })).toMatchObject({ allowed: false, status: 401 });
+    current = true;
     expect(await authorize({ householdId: 'home', authIdentity: identity('account-b') })).toMatchObject({ allowed: false, status: 403 });
     expect(await authorize({ householdId: 'home' })).toMatchObject({ allowed: false, status: 401 });
     expect(await authorize({ householdId: 'home', authIdentity: { ...identity('account-a'), householdId: 'elsewhere' } })).toMatchObject({ allowed: false, status: 403 });

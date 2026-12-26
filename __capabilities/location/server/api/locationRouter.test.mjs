@@ -139,8 +139,8 @@ describe('GET /location/:user/timeline', () => {
 describe('/location/places', () => {
   const home = { name: 'Home', kind: 'home', lat: 47.6, lng: -122.3, radiusM: 150, geofence: true };
 
-  it('a parent creates, edits and deletes places; home cannot be deleted', async () => {
-    const { server } = app({ signedIn: 'member', roles: ['parent'] });
+  it.each(['owner', 'parent'])('%s creates, edits and deletes places and cannot delete home', async role => {
+    const { server } = app({ signedIn: 'member', roles: [role] });
     const created = await request(server).post('/location/places').send(home);
     expect(created).toMatchObject({ status: 201, body: { place: { id: 'home', name: 'Home' } } });
     const gym = await request(server).post('/location/places').send({ ...home, kind: 'gym', name: 'Gym' });

@@ -14,9 +14,10 @@ const row = (...roles) => Object.freeze(roles);
 export const ROLE_PERMISSIONS = Object.freeze({
   'arcade.play-unlimited': row('owner', 'sysadmin', 'parent', 'gaming-host'),
   'content-filter.review': row('owner', 'admin', 'sysadmin', 'parent', 'guardian'),
+  'participants.manage': row('owner', 'admin', 'sysadmin', 'parent', 'gaming-host'),
   'games.host': row('sysadmin', 'parent', 'gaming-host'),
   'lessons.publish': row('owner', 'admin', 'sysadmin', 'parent', 'lesson-publisher'),
-  'places.edit': row('admin', 'sysadmin', 'parent'),
+  'places.edit': row('owner', 'admin', 'sysadmin', 'parent'),
   'piano.attempts.write': row('sysadmin', 'parent', 'kiosk', 'piano-instructor', 'gaming-host'),
   'piano.recordings.delete': row('owner', 'admin', 'sysadmin', 'parent'),
   // A technical sysadmin account is nobody in the household, so it runs no shows.

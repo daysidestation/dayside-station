@@ -1,3 +1,4 @@
+import { matchesAdmittedTarget } from '../utils/admittedTarget.mjs';
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 
@@ -50,7 +51,7 @@ export function serviceAccess({ backgroundService, registry, scopedAuth, install
 
 const admission = req => {
   const row = requests.get(req);
-  return row && row.method === req.method && row.url === req.originalUrl && row.target === req.baseUrl + req.url
+  return row && row.method === req.method && row.url === req.originalUrl && matchesAdmittedTarget(req, row.target)
     && row.householdId === req.householdId && !req.user && !req.authIdentity && !req.screen ? row : null;
 };
 

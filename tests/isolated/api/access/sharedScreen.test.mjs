@@ -49,6 +49,11 @@ beforeEach(async () => {
         (_req, _res, next) => { atHandler?.(); next(); });
       for (const row of routes) {
         const [method, path] = row.split(' ');
+        // Match the production router mount. Express supplies '/' inside the router.
+        if (path === '/client-log') {
+          server.use('/api/v1/client-log', express.Router().post('/', (_req, res) => { ran(row); res.json({}); }));
+          continue;
+        }
         server[method.toLowerCase()]('/api/v1' + path, (req, res) => { ran(row); res.json({ screen: req.screen?.id }); });
       }
       return server;

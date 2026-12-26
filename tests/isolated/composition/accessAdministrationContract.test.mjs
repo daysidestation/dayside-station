@@ -95,6 +95,12 @@ it('keeps household policy and installation credentials behind their separate ad
   const manifests = loadContractManifests(['__capabilities/iam', '__backend']).map(manifest => ({ version: manifest.version, owner: manifest.owner,
     permissions: manifest.permissions.filter(row => actions.includes(row.id)),
     operations: manifest.operations.filter(row => actions.includes(row.action)) }));
+  // Membership changes are mounted only before scoped sign-in (membershipChanges.test.mjs).
+  const unscoped = manifests.flatMap(row => row.operations).filter(row => row.operationId.startsWith('iam.membership.'));
+  expect(unscoped.map(row => row.operationId).sort()).toEqual([
+    'iam.membership.activate', 'iam.membership.check', 'iam.membership.preview', 'iam.membership.read',
+  ]);
+  for (const manifest of manifests) manifest.operations = manifest.operations.filter(row => !unscoped.includes(row));
   // Fifteen policy, mode and credential operations, and the model's eight routes with their HEAD forms.
   expect(manifests.flatMap(row => row.operations)).toHaveLength(31);
   const compiled = compileContracts({ catalog: runtime.catalog, manifests, rows: observed.rows });

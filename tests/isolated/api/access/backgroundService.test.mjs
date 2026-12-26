@@ -54,6 +54,11 @@ beforeEach(async () => {
         .map(call => `${call.method} ${call.path}`);
       for (const row of new Set([...listed, ...extra])) {
         const [method, path] = row.split(' ');
+        // Match the production router mount. Express supplies '/' inside the router.
+        if (path === '/client-log') {
+          server.use('/api/v1/client-log', express.Router().post('/', (_req, res) => { ran(row); res.json({}); }));
+          continue;
+        }
         if (path.startsWith('/trigger/')) continue; // The real handler, below.
         server[method.toLowerCase()]('/api/v1' + path, (_req, res) => { ran(row); res.json({}); });
       }
@@ -205,4 +210,10 @@ it('refuses to run as root when the data belongs to the server\'s own user', () 
   expect(ask(0, 1000)).toContain('docker exec -u node dayside-station node tools/cli/service-key.cli.mjs');
   expect(ask(0, 0)).toBeNull();
   expect(ask(1000, 1000)).toBeNull();
+});
+
+it('lets the playback hub report events at a mounted router root', async () => {
+  const call = await issued('playback-hub');
+  await call('post', '/client-log?source=hub', { events: [] }).expect(200);
+  expect(ran).toHaveBeenCalledWith('POST /client-log');
 });

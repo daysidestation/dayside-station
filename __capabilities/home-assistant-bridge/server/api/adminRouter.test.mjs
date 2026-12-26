@@ -44,6 +44,11 @@ function make({ user = ADMIN, overrides = {} } = {}) {
 }
 
 describe('HA admin router: access', () => {
+  it('lets a household owner read exposure', async () => {
+    const { app } = make({ user: { sub: 'owner', roles: ['owner'] } });
+    await request(app).get('/admin/exposure').expect(200);
+  });
+
   it('answers 403 to a signed-in non-admin and 401 to no session, and touches nothing', async () => {
     const { app, deps } = make({ user: { sub: 'user_4', roles: ['member'] } });
     expect((await request(app).get('/admin/exposure').expect(403)).body.code).toBe('ADMIN_REQUIRED');

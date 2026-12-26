@@ -7,7 +7,7 @@ export function viewerFor(req, householdId, host = false) {
   if (typeof householdId !== 'string' || !householdId) throw httpError('feature_unavailable', 'Household scope unavailable');
   if ((req.user.hid && req.user.hid !== householdId) || (req.householdId && req.householdId !== householdId)) throw httpError('authorization_denied', 'Household scope mismatch');
   const roles = [...(req.roles || []), ...(req.user.roles || [])].map(String);
-  const viewer = {role: rolesAllow(roles, 'games.host') ? 'host' : 'participant', participant_id:String(req.user.sub), householdId};
+  const viewer = {role: rolesAllow(roles, 'participants.manage') ? 'host' : 'participant', participant_id:String(req.user.sub), householdId};
   if (host && viewer.role !== 'host') throw httpError('authorization_denied', 'Host authority required');
   return viewer;
 }

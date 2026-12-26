@@ -11,6 +11,12 @@ describe('screens never sign in; only declared screens and signed-in people are 
     expect(screenOrUserViewerFor({ screen: { id: 'livingroom-tv' }, roles: ['sysadmin'] }, 'default'))
       .toEqual({ role: 'host', participant_id: 'screen:livingroom-tv', householdId: 'default' });
   });
+  it.each(['owner', 'admin'])('recognizes a signed-in %s as a participant host', role => {
+    const user = { sub: 'person', hid: 'home', roles: [role] };
+    expect(viewerFor({ user }, 'home', true).role).toBe('host');
+    expect(() => viewerFor({ user }, 'other', true)).toThrow('Household scope mismatch');
+    expect(screenOrUserViewerFor({ screen: { id: 'display' }, roles: [role] }, 'home').role).toBe('participant');
+  });
   it('keeps a signed-in person as themselves', () => {
     expect(screenOrUserViewerFor({ user: { sub: 'kckern' }, roles: ['sysadmin'] }, 'default').participant_id).toBe('kckern');
   });

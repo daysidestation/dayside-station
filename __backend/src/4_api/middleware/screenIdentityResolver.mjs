@@ -1,3 +1,4 @@
+import { matchesAdmittedTarget } from '../utils/admittedTarget.mjs';
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
@@ -91,7 +92,7 @@ export function admittedStationRequest(req) {
   const admission = stationRequests.get(req);
   return !!admission && admission.screen === req.screen && admission.method === req.method
     && admission.url === req.originalUrl && admission.householdId === req.householdId
-    && admission.target === req.baseUrl + req.url;
+    && matchesAdmittedTarget(req, admission.target);
 }
 
 // Return a verifier only for the exact admitted activity route. The device

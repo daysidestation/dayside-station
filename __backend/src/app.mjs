@@ -5982,9 +5982,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
     sessions: authSessionStore, roles: authConfig?.roles,
   });
+  const signedInAdmin = accessModelAuthority({
+    scopedAuth: scopedAuthRuntime, checkAuthority, householdId: configService.getDefaultHouseholdId(),
+  });
   // Recording takes: off unless system config has a `recording` block.
   const recordingStation = createRecordingStation({
-    config: configService.get('recording'), householdId: configService.getDefaultHouseholdId(), checkAuthority,
+    config: configService.get('recording'), householdId: configService.getDefaultHouseholdId(), checkAuthority: signedInAdmin,
     reservedPorts: [configService.getAppPort(), configService.getAppPort() + 1],
     // A filmed take leaves a workout in the demo household and nowhere else.
     isDemoHousehold: () => isDemoHousehold(configService.getDataDir()), saveWorkout: saveRecordedWorkout,
@@ -6015,7 +6018,9 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     kioskCooldowns:kioskCooldownService,
     agendaRouter:participantRuntime.agenda.adminRouter,
     healthCoachAdminRouter,
-    starterLibraryRouter: starterLibrary?.createAdminRouter({ checkAuthority }),
+    starterLibraryRouter: starterLibrary?.createAdminRouter({
+      checkAuthority: req => scopedAuthRuntime?.routes.enabledFor(req) ? signedInAdmin(req) : checkAuthority(req),
+    }),
     economyAdminRouter: economyApi.market.adminRouter,
     peopleRouter:participantRuntime.peopleRouter,
     householdContext,
@@ -6064,7 +6069,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     model: accessModelSources.model, logger: rootLogger.child({ module: 'access-model' }),
     refusals: createRefusalsReader({ baseUrl: logStoreBase({ configService }), clock: installationClock.epoch,
       operationIdOf: installedOperationIds, logger: rootLogger.child({ module: 'access-model' }) }),
-    authorize: accessModelAuthority({ scopedAuth: scopedAuthRuntime, checkAuthority, householdId: configService.getDefaultHouseholdId() }),
+    authorize: signedInAdmin,
   }));
   if (workloads || pairAhead) {
     v1Routers.admin.use('/access/workloads', workloadManagementRouter(workloads ?? pairAhead.registry, { sharedScreen: sharedScreenPolicy,

@@ -79,6 +79,9 @@ export function accessModelAuthority({ scopedAuth = null, checkAuthority, househ
     if (identity.householdId !== req.householdId || req.householdId !== householdId) return refuse(403, 'forbidden');
     const decision = await scopedAuth.accessService.authorize({ ...identity, surface: 'browser' }, 'admin.enter',
       { type: 'app', id: 'admin', householdId });
+    if (!scopedAuth.routes.isCurrent(identity) || !scopedAuth.sessionStore.resolve({
+      householdId, accountId: identity.actor.id, sid: identity.session.id,
+    })) return refuse(401, 'unauthenticated');
     return decision.effect === 'allow' ? { allowed: true } : refuse(403, 'forbidden');
   };
 }

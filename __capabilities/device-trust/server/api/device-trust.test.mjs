@@ -84,6 +84,11 @@ describe('device-trust API', () => {
     expect((await enroll(server)).res.status).toBe(409);
   });
 
+  it('the household owner can list device keys', async () => {
+    const { server } = app({ user: 'owner', roles: ['owner'] });
+    await request(server).get('/device-trust/keys').expect(200);
+  });
+
   it('the phone lists its own keys; confirm and revoke need a household admin', async () => {
     const { server, keys } = app();
     await enroll(server);
