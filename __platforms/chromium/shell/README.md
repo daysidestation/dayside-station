@@ -24,6 +24,10 @@ In the owning app or capability, add `device-profiles/chromium/<id>.yml` with `c
 | `onMessage(message, sender, context)` | Messages from the feature's own page script. Check `sender.url` |
 | `settings(root, browser)` | A section of the settings page |
 
-`context.open(path)` opens a path on the person's station, in a tab, or in a small window with `{ panel: true }`. If the entry is itself a page script, name the feature's file in `worker`, as `share/chromium/youtube` does.
+`context.open(path)` opens a path on the person's station, in a tab, or in the popout with `{ panel: true }`. If the entry is itself a page script, name the feature's file in `worker`, as `share/chromium/youtube` does.
 
 Ids must be unique across features. `tests/unit/device/chromium.test.mjs` checks this.
+
+## The popout
+
+The toolbar button opens `popup.html`, which shows the station's page in a frame. The station refuses to be framed, so the popout asks Chrome once for access to that one address, then lifts the refusal for its own frame with a session rule. No other site can frame the station. A person who declines, or unticks it in Settings, gets a small separate window. `ds` and the right-click menu open the same popout, or the window when Chrome has no focused window to hang it from.

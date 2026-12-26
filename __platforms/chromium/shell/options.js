@@ -1,8 +1,8 @@
 import { features } from './features.js';
 import { menuChoice, menusOf, offered, places } from './menus.js';
-import { stationOrigin } from './station.js';
+import { stationAccess, stationOrigin } from './station.js';
 
-const saved = await chrome.storage.local.get(['station', 'menu']);
+const saved = await chrome.storage.local.get(['station', 'menu', 'surface']);
 const input = document.querySelector('#station');
 const save = document.querySelector('form button');
 const status = document.querySelector('[role=status]');
@@ -42,11 +42,28 @@ document.querySelector('form').addEventListener('submit', async event => {
   }
   station = input.value = origin;
   offerSave();
+  await showSurface();
   status.textContent = 'Saved. Checking that it answers…';
   const found = await answers(origin);
   if (station === origin && input.value === origin)
     status.textContent = found ? 'Saved.' : 'Saved, but nothing answered there. Check the spelling and that you are online.';
 });
+
+const popout = document.querySelector('#popout');
+const under = popout.querySelector('input');
+/** Ticked means Chrome allows it for this station and the person has not chosen the window. */
+async function showSurface() {
+  popout.hidden = !station;
+  under.checked = Boolean(station) && saved.surface !== 'window' && await chrome.permissions.contains(stationAccess(station));
+}
+under.addEventListener('change', async () => {
+  // Asked first: Chrome only asks while the press is fresh.
+  const allowed = under.checked && await chrome.permissions.request(stationAccess(station)).catch(() => false);
+  saved.surface = allowed ? 'popout' : 'window';
+  await chrome.storage.local.set({ surface: saved.surface });
+  await showSurface();
+});
+await showSurface();
 
 document.querySelector('#typed').hidden = !features.some(f => f.typed);
 

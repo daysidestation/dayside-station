@@ -42,18 +42,33 @@ const hasLadder = (item) => (item?.mediaUrl?.kind === 'stream-proxy' || isAutoDa
  */
 export const isRealPlaylistId = (id) => /^(?:PL|OLAK5uy_)[A-Za-z0-9_-]{10,60}$/.test(String(id ?? ''));
 
+/**
+ * A channel's newest videos, as a list of our own naming: `channel-<handle>` for `/@handle`, or the
+ * `UC…` id itself for `/channel/UC…`. YouTube's own "uploads" list id is not in a handle's address.
+ */
+const CHANNEL_LIST = /^(?:channel-([A-Za-z0-9._-]{3,30})|(UC[A-Za-z0-9_-]{22}))$/;
+export const isYouTubeListId = (id) => isRealPlaylistId(id) || CHANNEL_LIST.test(String(id ?? ''));
+
+/** The page a list is read from. Built from the checked id, never from the shared address. */
+export function youtubeListUrl(listId) {
+  if (isRealPlaylistId(listId)) return `https://www.youtube.com/playlist?list=${listId}`;
+  const [, handle, channel] = CHANNEL_LIST.exec(String(listId ?? '')) ?? [];
+  if (handle) return `https://www.youtube.com/@${handle}/videos`;
+  return channel ? `https://www.youtube.com/channel/${channel}/videos` : null;
+}
+
 /** `youtube:list/<listId>`, or `youtube:list/<listId>/<videoId>` for the list from that video on. */
 export function youtubeListContentId(listId, fromVideoId = null) {
-  if (!isRealPlaylistId(listId)) return null;
+  if (!isYouTubeListId(listId)) return null;
   return fromVideoId ? `youtube:list/${listId}/${fromVideoId}` : `youtube:list/${listId}`;
 }
 
-const LIST_REF = /^(?:youtube:)?list\/([A-Za-z0-9_-]+)(?:\/([A-Za-z0-9_-]{11}))?$/;
+const LIST_REF = /^(?:youtube:)?list\/([A-Za-z0-9._-]+)(?:\/([A-Za-z0-9_-]{11}))?$/;
 
 /** The list an id names (`[youtube:]list/<listId>[/<videoId>]`; the gateway hands the local id), or null. */
 export function youtubeListRef(id) {
   const m = LIST_REF.exec(String(id ?? '').trim());
-  if (!m || !isRealPlaylistId(m[1])) return null;
+  if (!m || !isYouTubeListId(m[1])) return null;
   return { listId: m[1], from: m[2] ?? null };
 }
 

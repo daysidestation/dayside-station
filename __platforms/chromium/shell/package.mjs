@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path/posix'
 import { featureList } from './worker.js'
 
 const home = '__platforms/chromium/shell/'
-const shellFiles = ['menus.js', 'options.html', 'options.js', 'shell-worker.js', 'shell.css', 'station.js', 'unsent.html', 'unsent.js']
+const shellFiles = ['menus.js', 'options.html', 'options.js', 'popup.html', 'popup.js', 'shell-worker.js', 'shell.css', 'station.js', 'unsent.html', 'unsent.js']
 // Written by __docs/assets/branding/construction/export_icons.py.
 const icons = Object.fromEntries([16, 32, 48, 128].map(size => [size, `icon-${size}.png`]))
 // The brand fonts, copied from frontend/public/fonts/ui. They may not be installed on the computer.
@@ -16,10 +16,12 @@ const shell = () => ({
   name: 'Dayside Dispatch',
   version: '0.0.2',
   description: 'Capture and send to your Dayside Station from any page.',
-  permissions: ['activeTab', 'contextMenus', 'storage'],
+  permissions: ['activeTab', 'contextMenus', 'declarativeNetRequestWithHostAccess', 'storage'],
+  // Asked for one address only: the person's own station, to show it in the popout.
+  optional_host_permissions: ['https://*/*'],
   incognito: 'not_allowed',
   icons,
-  action: { default_icon: icons, default_title: 'Dayside Dispatch' },
+  action: { default_icon: icons, default_title: 'Dayside Dispatch', default_popup: 'popup.html' },
   omnibox: { keyword: 'ds' },
   // The build bundles this file, so it needs no module loading.
   background: { service_worker: 'shell-worker.js' },

@@ -2,7 +2,7 @@
  * Media's part of the share router: a shared video link is fetched and played
  * on the target screen.
  *
- * The one place that names the concrete source (YouTube) and the fetchers:
+ * The sites links are taken from are in `shareSources.mjs`. Here, YouTube's fetchers:
  *   1. the ytdlp-fetch service (VPN, PO tokens; `services.ytdlp_fetch` or
  *      YTDLP_FETCH_URL), when configured
  *   2. the app's own yt-dlp, into container temp storage (never the media
@@ -19,7 +19,8 @@
 import { HttpClient } from '#system/services/HttpClient.mjs';
 import { YouTubeAdapter } from '#adapters/content/media/youtube/YouTubeAdapter.mjs';
 import { YtDlpAdapter } from '../adapters/YtDlpAdapter.mjs';
-import { YouTubeSharedVideoSource, YOUTUBE_PROVIDER } from '#adapters/content/media/youtube/YouTubeSharedVideoSource.mjs';
+import { YOUTUBE_PROVIDER } from '#adapters/content/media/youtube/YouTubeSharedVideoSource.mjs';
+import { ArchiveContentSource } from '#adapters/content/media/archive/ArchiveContentSource.mjs';
 import { ShareFileIndex } from '#adapters/video/ShareFileIndex.mjs';
 import { shareQuery } from '../../../../../shared/contracts/media/shareRef.mjs';
 import { fetchYouTubeOEmbed } from '#adapters/content/media/youtube/YouTubeOEmbed.mjs';
@@ -30,6 +31,7 @@ import { LocalVideoFetcher } from '#adapters/video/LocalVideoFetcher.mjs';
 import { FailoverVideoFetcher } from '#adapters/video/FailoverVideoFetcher.mjs';
 import { ShareJobs } from '../application/share/ShareJobs.mjs';
 import { PlaySharedMedia, SHARE_QUICKSTART_MIN_SEC, SHARE_PREFETCH_AHEAD } from '../application/share/PlaySharedMedia.mjs';
+import { createShareSources } from './shareSources.mjs';
 import { provenancePolicy } from './provenance.mjs';
 
 /** Container-local: not a mount, so not synced, and gone with the container. */
@@ -136,13 +138,15 @@ export function createMediaShare({ configService, contentRegistry, screens, noti
   // Thumbnails may come from the hosts each source names and from the configured Piped host; nowhere else.
   let pipedImageHosts = [];
   try { pipedImageHosts = pipedHost ? [new URL(pipedHost).hostname] : []; } catch { pipedImageHosts = []; }
-  const sources = [];
+  const archive = new ArchiveContentSource({ logger });
+  contentRegistry.register(archive, { category: 'media', provider: 'archive' });
+  let sources = [];
   const imageHosts = () => [...sources.flatMap((s) => s.imageHosts ?? []), ...pipedImageHosts];
-  const youtube = new YouTubeSharedVideoSource({
-    fetcher, probeImage: (url, options) => probeShareImage(url, { ...options, allowHosts: imageHosts() }),
-    metadata: { oembed: { get: fetchYouTubeOEmbed }, piped, ytdlp }, logger,
+  const bySite = createShareSources({
+    fetcher, archive, resolveItem, logger, immichWebUrl: configService.getAdapterConfig?.('immich')?.webUrl ?? null, metadata: { oembed: { get: fetchYouTubeOEmbed }, piped, ytdlp },
+    probeImage: (url, options) => probeShareImage(url, { ...options, allowHosts: imageHosts() }),
   });
-  sources.push(youtube);
+  sources = Object.values(bySite);
   logger.info('share.sources', { sources: sources.map((s) => s.label ?? s.constructor?.name ?? 'source') });
 
   // `share/config.yml` `quickstart.minDurationSec`: a video at least this long starts from the stream.
@@ -182,7 +186,7 @@ export function createMediaShare({ configService, contentRegistry, screens, noti
           return file ? { mediaUrl: `${mediaPrefix}/${file.jobId}/media`, height: file.height, title: file.title, duration: file.duration } : null;
         },
       },
-      lists: { read: (listId, options) => youtube.playlist(listId, options) },
+      lists: { read: (listId, options) => bySite.youtube.playlist(listId, options) },
     });
   } else {
     logger.warn('share.youtube-content.missing', {});

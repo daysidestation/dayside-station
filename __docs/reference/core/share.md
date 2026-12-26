@@ -26,7 +26,8 @@ Compare its SHA-256 with the printed digest. Extract it to an empty folder.
 Open `chrome://extensions`, enable Developer mode, choose
 **Load unpacked**, and select that folder. Enter the HTTPS origin of your station
 in the extension options. Reload any already-open YouTube tab. The toolbar button opens the share view
-for the current page in a small window. Typing `ds`, a space and any text in the address bar opens the same view
+for the current page in a popout under the button (Chrome asks once to allow the station's address there), or in a
+separate window when the person prefers that in Settings. Typing `ds`, a space and any text in the address bar opens the same view
 with that text. The context menu shares a link, selected text or the page. Nothing is sent or saved until the person confirms.
 YouTube's custom menu button reads the copy field when clicked, including a
 checked **Start at**. If YouTube changes its markup, use the toolbar or context
@@ -252,6 +253,20 @@ Names differ by shape, on purpose: the job keeps `duration`, `status()` says
 
 **The thumbnail relay.** The `share:` item's `thumbnail` is the backend path `/api/v1/share/jobs/<job>/thumbnail`, because the phone takes only backend-origin art for its lock screen, notification and mini player; the status and `/preview` keep the original URL for the share sheet. The route fetches ONLY the URL the job stored (never one from the client): `https`, a public host on the allow-list (the hosts each shared-video source names as its `imageHosts`, plus the configured Piped host and its subdomains; the relay itself names no service and with no hosts fetches nothing: a thumbnail from any other host is not relayed, and the item then has no art), no redirects, an image content type (when the stored thumbnail's host is not allowed, or its fetch fails, the source's own `https://i.ytimg.com/vi/<id>/hqdefault.jpg` is relayed instead; a Piped proxy thumbnail is stored as that ytimg still to begin with), 2 MB at most (enforced while reading, so a body with no length is cut off at the cap), 3 s. An answer is kept 10 minutes, a failure 60 s, and concurrent requests for one job share one fetch.
 
+## The media sites
+
+`__app_modules/media/media/server/composition/shareSources.mjs` lists every site a shared link plays from, in the order
+they are asked. A link one of them takes opens the share page on Screen, before anything is guessed about it. Any other
+link is a note. The browser and the extension keep no list of their own: they ask `/preview`.
+
+| Site | Links | How it plays |
+|---|---|---|
+| YouTube | videos, playlists, channels | the fetched file, or its stream (below) |
+| Internet Archive | `archive.org/details/<item>[/<file>]`, `/embed/`, `/download/` | `archive:<item>`, streamed from archive.org through the stream proxy; nothing is fetched, so the job goes to `streaming` at once. An item with no mp4 (a concert, a book) has no preview and is a note |
+| The household's Immich | `<web address>/…/photos/<asset>` (`webUrl` under `immich` in `adapters.yml`) | `immich:<asset>`, the id Media plays. Albums are not taken yet |
+
+To add a site, write an `ISharedMediaSource` and add one line to the list.
+
 ## YouTube playlists
 
 | Link | What is shared |
@@ -259,6 +274,7 @@ Names differ by shape, on purpose: the job keeps `duration`, `status()` says
 | `youtube.com/playlist?list=<id>` | the playlist: the first 50 items ("Playing the first 50" in `note` when it is longer; `total` keeps the real count) |
 | `watch?v=X&list=<id>` (also `youtu.be/X?list=`) | the WHOLE playlist from X on (the default); the preview is the video with a `playlist: { id, title, count, capped }` beside it |
 | the same without `list=` | "Just this video": the PHONE sends the link with `list` (and `index`) removed (the intake body is the shared text, so there is no `scope` field) and it is a single share as before |
+| a channel (`/@handle` on any tab, or `/channel/UC…`) | the channel's newest videos, newest first, as a playlist: `youtube:list/channel-<handle>` or `youtube:list/UC…` |
 | a Mix or radio (`list=RD…`), uploads/auto lists (`UL…`, `UU…`), liked or watch-later (`LL`, `WL`) | only the video (a REAL playlist id starts `PL` or `OLAK5uy_`) |
 | a playlist that is private, removed or unreadable | the video when the link has one, else `{ kind: 'playlist', failure: 'playlist-unavailable' }` (no 422: a plain 200 with the failure) |
 

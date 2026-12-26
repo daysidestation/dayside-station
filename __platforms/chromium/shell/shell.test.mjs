@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { menuItems, menusOf } from './menus.js'
-import { stationContext, stationOrigin } from './station.js'
+import { stationAccess, stationContext, stationOrigin } from './station.js'
 import notes from '../../../__app_modules/personal/notes/chromium/capture/index.js'
 import share, { openShare } from '../../../__app_modules/household/share/chromium/share/index.js'
 import youtube from '../../../__app_modules/household/share/chromium/youtube/youtube-worker.js'
@@ -52,10 +52,27 @@ it('opens the share view for the page when the button is pressed, even with noth
   expect(opened).toEqual([['/share#url=https%3A%2F%2Fexample.org%2F&title=A+%26+b', { panel: true }], ['/share', { panel: true }]])
 })
 
-it('opens a panel at the right of the browser window and replaces the last one', async () => {
+it('opens the popout under the button, and a window where there is nothing to hang it from', async () => {
   const session = {}
   const browser = {
-    storage: { local: { get: async () => ({ station: 'https://station.test' }) },
+    storage: { local: { get: async () => ({ station: 'https://station.test' }) }, session: {
+      get: async () => ({ ...session }), set: async value => Object.assign(session, value), remove: async key => { delete session[key] } } },
+    action: { openPopup: vi.fn(async () => {}) }, windows: { getLastFocused: async () => null, create: vi.fn(async () => ({ id: 7 })) },
+  }
+  expect(await stationContext(browser).open('/share#text=a', { panel: true })).toBe(true)
+  expect(session.popout).toBe('https://station.test/share#text=a')
+  expect(browser.windows.create).not.toHaveBeenCalled()
+  browser.action.openPopup.mockRejectedValueOnce(new Error('Could not find an active browser window.'))
+  await stationContext(browser).open('/share', { panel: true })
+  expect(browser.windows.create).toHaveBeenCalledOnce()
+  expect(session.popout).toBeUndefined()
+  expect(stationAccess('https://station.test:8443')).toEqual({ origins: ['https://station.test/*'] })
+})
+
+it('opens a window at the right of the browser window and replaces the last one, for a person who chose that', async () => {
+  const session = {}
+  const browser = {
+    storage: { local: { get: async () => ({ station: 'https://station.test', surface: 'window' }) },
       session: { get: async () => ({ ...session }), set: async value => Object.assign(session, value) } },
     windows: { getLastFocused: async () => ({ left: 100, top: 50, width: 1400 }), create: vi.fn(async () => ({ id: 7 })), remove: vi.fn(async () => {}) },
   }

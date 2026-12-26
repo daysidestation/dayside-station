@@ -23,11 +23,6 @@ chrome.contextMenus.onClicked.addListener((info, tab) => menus.get(info.menuItem
   title: tab?.title, url: info.pageUrl, link: info.linkUrl, selection: info.selectionText,
 }, context));
 
-// The button acts on the page at once. There is no menu to open first.
-const pressed = features.find(f => f.button)?.button;
-chrome.action.onClicked.addListener(tab => pressed
-  ? pressed({ title: tab.title, url: tab.url }, context) : chrome.runtime.openOptionsPage());
-
 chrome.omnibox.setDefaultSuggestion({ description: typed ? 'Send to Dayside' : 'This build takes no typed text' });
 chrome.omnibox.onInputEntered.addListener(async input => {
   const text = input.trim();
