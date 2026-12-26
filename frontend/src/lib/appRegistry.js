@@ -19,6 +19,7 @@ import { videocallIcon } from "../../../__app_modules/household/homeline/browser
 export const APP_REGISTRY = {
   'webcam':          { label: 'Webcam',           icon: webcamIcon,         param: null, component: () => import('../modules/AppContainer/Apps/Webcam/Webcam.jsx') },
   'videocall':       { label: 'Video Call',       icon: videocallIcon,      param: { name: 'device' }, component: () => import("../../../__app_modules/household/homeline/browser/tv.mjs") },
+  'screen-view':     { label: 'Shared Screen',    icon: null,               param: { name: 'device' }, component: () => import("../../../__app_modules/household/homeline/browser/screen-view.mjs") },
   'gratitude':       { label: 'Gratitude & Hope', icon: gratitudeIcon,      param: null, component: () => import('../../../__app_modules/personal/gratitude/browser/public.mjs') },
   'wrapup':          { label: 'Wrap Up',          icon: wrapupIcon,         param: null, component: () => import("../../../__app_modules/household/home/browser/wrap-up.mjs") },
   'office_off':      { label: 'Office Off',       icon: officeOffIcon,      param: null, component: () => import("../../../__app_modules/household/home/browser/office-off.mjs") },

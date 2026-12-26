@@ -304,6 +304,10 @@ test('the popout frames the station, signed in, and no other page can', async ({
     await frame.evaluate(() => { document.querySelector('.share-page__fit').style.paddingBottom = '90px' })
     await expect(async () => expect((await heights())[0]).toBeGreaterThan(before)).toPass({ timeout: 15_000 })
     await popout.screenshot({ path: info.outputPath('popout.png') })
+    // Screen sharing gets a window of its own, because this one closes at the first press elsewhere.
+    const [own] = await Promise.all([context.waitForEvent('page'), inside.getByRole('button', { name: 'Share your screen instead' }).click()])
+    await expect.poll(() => own.url()).toBe(origin + '/share/screen')
+    await own.close()
 
     // A station that moved forwards from its old address: one press takes the new one, and what was shared comes along.
     let to = url => origin + url

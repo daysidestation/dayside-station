@@ -15,6 +15,7 @@
       {"surfaceId":"personal","channel":"spa","operation":"/notes","variant":"","operationId":"browser.notes"},
       {"surfaceId":"personal","channel":"spa","operation":"/scan","variant":"","operationId":"browser.scan"},
       {"surfaceId":"personal","channel":"spa","operation":"/share","variant":"","operationId":"browser.share"},
+      {"surfaceId":"personal","channel":"spa","operation":"/share/screen","variant":"","operationId":"browser.share.screen"},
       {"surfaceId":"personal","channel":"spa","operation":"/showrunner","variant":"","operationId":"browser.showrunner"}
     ],
     "sensitive": true,
@@ -62,6 +63,7 @@
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:party-games","variant":"","operationId":"browser.screen.app.party.games"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:school","variant":"","operationId":"browser.screen.app.school"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:videocall","variant":"","operationId":"browser.screen.app.videocall"},
+      {"surfaceId":"shared","channel":"spa","operation":"screen-app:screen-view","variant":"","operationId":"browser.screen.app.screen-view"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:webcam","variant":"","operationId":"browser.screen.app.webcam"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:websocket","variant":"","operationId":"browser.screen.app.websocket"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:weekly-review","variant":"","operationId":"browser.screen.app.weekly.review"},

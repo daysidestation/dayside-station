@@ -1,0 +1,100 @@
+/**
+ * The screen's end of a shared computer screen: it joins the lease that opened
+ * it, answers, and shows the picture. It sends nothing back, so it never asks
+ * for a camera or microphone.
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
+import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
+import { useWebRTCPeer } from '../../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js';
+import { useCallSignaling } from '../call/useCallSignaling.js';
+import './ScreenView.scss';
+
+const JOIN_RETRY_MS = 2_000;
+/** Nobody is sharing to this screen, or the picture is gone and has not come back. */
+const GIVE_UP_MS = 45_000;
+
+export default function ScreenView({ device, clear }) {
+  if (!device) return <div className="screen-view"><p role="status">A shared screen opens on a household screen.</p></div>;
+  return <JoinedScreen key={device} deviceId={device} clear={clear} />;
+}
+
+function JoinedScreen({ deviceId, clear }) {
+  const logger = useMemo(() => getLogger().child({ component: 'ScreenView', deviceId }), [deviceId]);
+  const [session, setSession] = useState(null);
+  const video = useRef(null);
+  const clearRef = useRef(clear); clearRef.current = clear;
+  const peer = useWebRTCPeer(null);
+  const live = peer.connectionState === 'connected';
+
+  // Closed at the screen: the computer stops too. Declared before the signalling, whose own cleanup ends the session.
+  const signalingRef = useRef(null);
+  const hungUp = useRef(false);
+  useEffect(() => () => { if (!hungUp.current) signalingRef.current?.send('hangup', { reason: 'closed_on_screen' }); }, []);
+
+  const onEvent = useCallback(event => {
+    if (event.type !== 'hangup') return;
+    hungUp.current = true;
+    clearRef.current?.();
+  }, []);
+  const signaling = useCallSignaling({ role: 'tv', session, peer, onEvent });
+  signalingRef.current = signaling;
+
+  useEffect(() => {
+    let cancelled = false, timer;
+    const join = async () => {
+      try {
+        const lease = await DaysideAPI(`api/v1/homeline/devices/${encodeURIComponent(deviceId)}/join-active`, {}, 'POST');
+        if (cancelled) return;
+        if (lease?.callId) {
+          logger.info('screen-view.joined', { callId: lease.callId });
+          setSession({ ...lease, peerId: lease.tvPeerId, credential: lease.tvCredential, peerRevision: 0 });
+          return;
+        }
+      } catch (error) {
+        logger.warn('screen-view.join-failed', { reason: error.message });
+      }
+      if (!cancelled) timer = setTimeout(join, JOIN_RETRY_MS);
+    };
+    void join();
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [deviceId, logger]);
+
+  useEffect(() => {
+    if (live) return undefined;
+    const timer = setTimeout(() => {
+      logger.warn('screen-view.gave-up', { state: peer.connectionState });
+      clearRef.current?.();
+    }, GIVE_UP_MS);
+    return () => clearTimeout(timer);
+  }, [live, logger]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const element = video.current;
+    if (!element || !peer.remoteStream) return;
+    element.srcObject = peer.remoteStream;
+    // A browser that refuses sound before a press still shows the picture.
+    element.play()?.catch?.(() => {
+      logger.warn('screen-view.muted', {});
+      element.muted = true;
+      element.play()?.catch?.(() => {});
+    });
+  }, [logger, peer.remoteStream]);
+
+  // The first picture is the proof. A page that sits still sends little after it, so bytes cannot be asked for.
+  const shown = useRef(null);
+  const onPicture = () => {
+    const revision = signaling.revisionRef.current;
+    if (!session || shown.current === revision) return;
+    shown.current = revision;
+    signaling.send('media-verified', { video: true });
+    logger.info('screen-view.showing', { callId: session.callId, width: video.current?.videoWidth, height: video.current?.videoHeight });
+  };
+
+  return (
+    <div className="screen-view">
+      <video ref={video} autoPlay playsInline onLoadedData={onPicture} aria-label="Shared screen" />
+      {!live && <p role="status">{session ? 'Connecting to the shared screen' : 'Waiting for the shared screen'}</p>}
+    </div>
+  );
+}

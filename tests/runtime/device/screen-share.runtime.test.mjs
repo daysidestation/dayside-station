@@ -1,0 +1,141 @@
+// A computer's screen, shown on a household screen: two real pages, a real peer connection, and the real
+// lease and routes between them. The household screen is a page here; no device is touched.
+import { createServer } from 'node:http'
+import { randomUUID } from 'node:crypto'
+import { resolve as absolute } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { test, expect, chromium } from '@playwright/test'
+import { build as bundle } from 'esbuild'
+import { sassPlugin } from './sassText.mjs'
+import express from 'express'
+import { WebSocketServer } from 'ws'
+import { CallLeaseService } from '../../../__app_modules/household/homeline/server/application/CallLeaseService.mjs'
+import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
+
+let server, origin, browser, lease, opened, refuseWake
+const sockets = new Map()
+
+test.beforeAll(async () => {
+  const { outputFiles } = await bundle({
+    stdin: { resolveDir: absolute('frontend'), loader: 'jsx', contents: `
+      import '@mantine/core/styles.css'
+      import React from 'react'
+      import { createRoot } from 'react-dom/client'
+      import ScreenShare from '../__app_modules/household/homeline/browser/screen-share.mjs'
+      import ScreenView from '../__app_modules/household/homeline/browser/screen-view.mjs'
+      const root = createRoot(document.getElementById('app'))
+      const tv = location.pathname === '/tv'
+      if (tv) window.__DAYSIDE_DEVICE_ID = 'den-tv' // as a rendered screen names itself
+      root.render(tv ? <ScreenView device="den-tv" clear={() => { root.render(<p>Home page</p>) }} /> : <ScreenShare />)
+    ` },
+    alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
+      'react-dom': absolute('frontend/node_modules/react-dom'), '@mantine': absolute('frontend/node_modules/@mantine') },
+    nodePaths: [absolute('frontend/node_modules')],
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    loader: { '.js': 'jsx', '.svg': 'dataurl', '.woff2': 'dataurl' }, plugins: [sassPlugin()],
+    jsx: 'automatic', write: false, bundle: true, minify: true, outdir: '/out',
+  })
+  const file = end => outputFiles.find(f => f.path.endsWith(end))?.text ?? ''
+  const app = express()
+  app.use(express.json(), (req, _res, next) => { req.isLocal = true; next() })
+  app.get('/app.js', (_req, res) => res.type('js').send(file('.js')))
+  app.get('/app.css', (_req, res) => res.type('css').send(file('.css')))
+  app.get('/icon.svg', (_req, res) => res.type('svg').send(readFileSync('frontend/public/icon.svg')))
+  app.get('/api/v1/device', (_req, res) => res.json({ ok: true, devices: [
+    { id: 'den-tv', name: 'Den TV', capabilities: { screen: true } },
+    { id: 'hall-speaker', name: 'Hall Speaker', capabilities: { screen: false } }] }))
+  app.use('/api/v1/homeline', (req, res, next) => createHomelineRouter({ leaseService: lease })(req, res, next))
+  app.use('/api', (_req, res) => res.json({}))
+  app.get(/.*/, (_req, res) => res.type('html').send('<!doctype html><link rel=stylesheet href=/app.css><div id=app></div><script src=/app.js></script>'))
+  server = createServer(app)
+  // The part of the station's live connection a call uses: authorize, check, pass on.
+  new WebSocketServer({ server }).on('connection', socket => {
+    const id = randomUUID()
+    sockets.set(id, socket)
+    socket.on('close', () => { sockets.delete(id); lease.disconnect(id) })
+    socket.on('message', raw => {
+      const message = JSON.parse(raw)
+      if (message.type === 'homeline-authorize') {
+        return socket.send(JSON.stringify({ type: 'homeline-authorize-ack', topic: message.topic, ...lease.authorize({ ...message, clientId: id }) }))
+      }
+      if (!String(message.topic).startsWith('homeline-call:')) return
+      const checked = lease.validateSignal(id, message)
+      if (!checked.ok) return
+      for (const [other, to] of sockets) if (lease.canSubscribe(other, message.topic)) to.send(JSON.stringify(checked.message))
+    })
+  })
+  await new Promise(done => server.listen(0, '127.0.0.1', done))
+  origin = `http://localhost:${server.address().port}`
+  // Chromium's own test picture stands in for the picker and the screen.
+  browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] })
+})
+test.afterAll(async () => { await browser?.close(); server?.closeAllConnections(); server?.close() })
+
+let context
+test.beforeEach(async () => {
+  refuseWake = false
+  opened = []
+  context = await browser.newContext({ viewport: { width: 460, height: 620 } })
+  const device = { getState: async () => ({ power: { state: 'on' } }) }
+  lease = new CallLeaseService({
+    deviceService: { get: id => (id === 'den-tv' ? device : null) },
+    wakeAndLoadService: { execute: async (id, query) => {
+      if (refuseWake) return { ok: false, error: 'Screen not connected' }
+      expect(query).toEqual({ display: 'app:screen-view/den-tv' })
+      const tv = await context.newPage()
+      await tv.setViewportSize({ width: 1280, height: 720 })
+      await tv.goto(origin + '/tv')
+      opened.push(tv)
+      return { ok: true }
+    } },
+    logger: { info() {}, warn() {} },
+    clock: { now: () => Date.now() },
+    scheduler: { after: (ms, run) => { const t = setTimeout(run, ms); return () => clearTimeout(t) }, wait: async () => {} },
+    identityIssuer: { newCallId: randomUUID, newDispatchId: randomUUID, newTvPeerId: randomUUID, newCredential: randomUUID },
+  })
+})
+test.afterEach(() => context.close())
+
+const picture = page => page.evaluate(() => { const v = document.querySelector('video'); return v && { w: v.videoWidth, t: v.currentTime } })
+async function share() {
+  const page = await context.newPage()
+  await page.goto(origin + '/share/screen')
+  await expect(page.getByRole('button', { name: 'Hall Speaker' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Den TV' }).click()
+  return page
+}
+
+test('the shared picture plays on the screen, and Stop gives the screen back', async ({}, info) => {
+  const page = await share()
+  await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
+  const [tv] = opened
+  await expect.poll(async () => (await picture(tv))?.w, { timeout: 15000 }).toBeGreaterThan(0)
+  const before = (await picture(tv)).t
+  await expect.poll(async () => (await picture(tv)).t).toBeGreaterThan(before)
+  await expect.poll(() => lease.hasActive('den-tv')).toBe(true)
+  await page.screenshot({ path: info.outputPath('sharing.png') })
+  await tv.screenshot({ path: info.outputPath('tv.png') })
+  await page.getByRole('button', { name: 'Stop sharing' }).click()
+  await expect(tv.getByText('Home page')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Den TV' })).toBeVisible()
+  await expect.poll(() => lease.hasActive('den-tv')).toBe(false)
+  await page.screenshot({ path: info.outputPath('choose.png') })
+})
+
+test('closing the window gives the screen back', async () => {
+  const page = await share()
+  await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
+  await page.close({ runBeforeUnload: true })
+  await expect(opened[0].getByText('Home page')).toBeVisible()
+  await expect.poll(() => lease.hasActive('den-tv')).toBe(false)
+})
+
+test('a screen that cannot be opened says so, and can be tried again', async ({}, info) => {
+  refuseWake = true
+  const page = await share()
+  await expect(page.getByRole('alert')).toContainText('could not be opened')
+  await page.screenshot({ path: info.outputPath('failed.png') })
+  refuseWake = false
+  await page.getByRole('button', { name: 'Den TV' }).click()
+  await expect(page.getByText('Showing on Den TV')).toBeVisible({ timeout: 20000 })
+})

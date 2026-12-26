@@ -7,6 +7,7 @@
 export const SCREEN_APP_DEFINITIONS = Object.freeze({
   webcam: { label: 'Webcam', param: null },
   videocall: { label: 'Video Call', param: { name: 'device' } },
+  'screen-view': { label: 'Shared Screen', param: { name: 'device' } },
   gratitude: { label: 'Gratitude & Hope', param: null },
   wrapup: { label: 'Wrap Up', param: null },
   office_off: { label: 'Office Off', param: null },

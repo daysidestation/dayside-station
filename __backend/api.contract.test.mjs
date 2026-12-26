@@ -304,7 +304,7 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   const hit = (method, result) => (...args) => { calls.push([method, ...args]); return result(...args); };
   let screenOn = false;
   let level = 50;
-  const capabilities = { deviceControl: true, contentControl: true, osControl: true, videoCall: false, volume: 'explicit', audioDevice: true };
+  const capabilities = { deviceControl: true, contentControl: true, osControl: true, videoCall: false, screen: true, volume: 'explicit', audioDevice: true };
   const device = {
     getState: hit('state', () => ({ id: 'screen-a', type: 'screen', capabilities, power: { state: screenOn ? 'on' : 'off' }, content: { screenOn } })),
     getStatus: () => ({ screenOn }),

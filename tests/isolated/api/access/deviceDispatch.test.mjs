@@ -14,6 +14,16 @@ import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const prefix = '/api/v1/device/:deviceId/';
 
+it('binds both reads of the pair to the device on the route', () => {
+  const path = prefix + 'pair';
+  for (const method of ['GET', 'HEAD']) {
+    const policy = policyForHttp(method, path);
+    expect(policy.id).toBe('device.read');
+    expect(deviceBinding(path, policy)).toBe('fleet');
+  }
+  expect(deviceBinding(path, policyForHttp('POST', path))).toBe(false);
+});
+
 it('does not broaden authority to load, audio, enrollment or administration', () => {
   for (const path of ['nfc/admin', 'offline-progress', 'ack']) {
     expect(deviceBinding(prefix + path, policyForHttp('POST', prefix + path))).toBe(false);

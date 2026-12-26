@@ -72,6 +72,8 @@ const loadMediaApp = () => import("../../__app_modules/media/media/browser/kiosk
 const MediaApp = React.lazy(loadMediaApp);
 const loadShare = () => import('./composition/share.jsx');
 const SharePage = React.lazy(loadShare);
+const loadScreenShare = () => import("../../__app_modules/household/homeline/browser/screen-share.mjs");
+const ScreenShare = React.lazy(loadScreenShare);
 const loadLiveStreamApp = () => import("../../__app_modules/media/livestream/browser/kiosk.mjs");
 const LiveStreamApp = React.lazy(loadLiveStreamApp);
 const loadPianoApp = () => import('../../__app_modules/learning/piano/browser/kiosk.mjs');
@@ -102,6 +104,7 @@ const ROUTE_CHUNKS = [
   [/^\/media\/channels\//, loadLiveStreamApp], [/^\/feed(\/|$)/, loadFeedApp], [/^\/call$/, loadCallApp],
   [/^\/(admin(\/|$)|$)/, loadAdminApp], [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
   [/^\/showrunner\/?$/, loadShowrunnerApp], [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
+  [/^\/share\/screen$/, loadScreenShare],
 ];
 ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1]().catch(() => { /* the route's own lazy import surfaces the failure (chunkReload.js) */ });
 // A screen's config fetch starts here too, in parallel with the setup and
@@ -247,6 +250,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/life/*" element={<PhoneServiceAuth><RouteActivity appId="life"><LifeApp /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/feed/*" element={<RouteActivity appId="feed"><FeedApp /></RouteActivity>} />
           <Route path="/share" element={<PhoneServiceAuth><SharePage takeEntry={takeShareEntry} /></PhoneServiceAuth>} />
+          <Route path="/share/screen" element={<PhoneServiceAuth><RouteActivity appId="share-screen"><ScreenShare /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/media" element={<PhoneServiceAuth><MediaApp /></PhoneServiceAuth>} />
           <Route path="/budget" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />
           <Route path="/finances" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><RouteActivity appId="finance"><FinanceApp /></RouteActivity></AuthGate>} />

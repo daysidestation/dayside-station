@@ -51,6 +51,35 @@ describe('CallLeaseService', () => {
     expect((await service.wake(reserved.body.callId, 'u1')).kind).toBe('wake_exhausted');
   });
 
+  it('opens the shared-screen view for a screen lease, and leaves the volume alone', async () => {
+    const dev = device();
+    const wake = { execute: vi.fn(async () => ({ ok: true })) };
+    const volumeHold = { hold: vi.fn(), heartbeat: vi.fn(), release: vi.fn(async () => {}) };
+    const service = new CallLeaseService({ deviceService: { get: () => dev }, wakeAndLoadService: wake,
+      logger: { info() {}, warn() {} }, volumeHold, ...testPorts() });
+    const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1', kind: 'screen' });
+    await service.wake(body.callId, 'u1');
+    expect(wake.execute).toHaveBeenCalledWith('tv', { display: 'app:screen-view/tv' }, expect.anything());
+    const joined = service.joinActive({ deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true }).body;
+    service.authorize({ clientId: 'p', topic: body.topic, credential: body.phoneCredential, role: 'phone', peerId: 'p1' });
+    service.authorize({ clientId: 't', topic: body.topic, credential: joined.tvCredential, role: 'tv', peerId: joined.tvPeerId });
+    const signal = (clientId, role, peerId, type, sequence) => service.validateSignal(clientId, {
+      topic: body.topic, callId: body.callId, attemptId: 'a1', role, peerId, revision: 0, sequence, type, payload: {} });
+    signal('t', 'tv', joined.tvPeerId, 'waiting', 0);
+    signal('p', 'phone', 'p1', 'offer', 0);
+    signal('t', 'tv', joined.tvPeerId, 'answer', 1);
+    signal('p', 'phone', 'p1', 'media-verified', 1);
+    signal('t', 'tv', joined.tvPeerId, 'media-verified', 2);
+    expect(service.get(body.callId).state).toBe('active');
+    expect(volumeHold.hold).not.toHaveBeenCalled();
+    expect((await service.reserve({ deviceId: 'tv', attemptId: 'a2', phonePeerId: 'p2', callerId: 'u2' })).kind).toBe('busy');
+  });
+
+  it('refuses a lease of a kind it does not know', async () => {
+    const { service } = make();
+    expect((await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1', kind: 'toString' })).kind).toBe('invalid');
+  });
+
   it('authorizes only matching credentials and strips them from relayed messages', async () => {
     const { service } = make();
     const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1' });
