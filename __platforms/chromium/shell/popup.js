@@ -4,6 +4,28 @@ import { features } from './features.js';
 import { openWindow, stationAccess, stationOrigin } from './station.js';
 
 const RULE = 1;
+const RETRY_MS = 2000;
+
+/** One thing at a time in the popout, and never nothing: an empty one is a speck under the button. */
+const only = id => { for (const section of document.querySelectorAll('section')) section.hidden = !id || !section.matches(id); };
+const say = text => { only('#waiting'); document.querySelector('#waiting p').textContent = text; };
+
+/**
+ * An unpacked extension runs its old manifest until it is reloaded, while its pages already come from the new files.
+ * True when it is being reloaded for that; once for each new manifest, so a difference that stays cannot loop.
+ */
+async function reloading() {
+  const sorted = value => (Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value);
+  const text = manifest => JSON.stringify(sorted(manifest));
+  const files = text(await fetch(chrome.runtime.getURL('manifest.json')).then(answer => answer.json()));
+  if (files === text(chrome.runtime.getManifest())) return false;
+  if ((await chrome.storage.local.get('reloadedFor')).reloadedFor === files) return false;
+  await chrome.storage.local.set({ reloadedFor: files });
+  say('Dispatch was updated. Press its button again.');
+  setTimeout(() => chrome.runtime.reload(), 1500);
+  return true;
+}
 
 /** The station refuses to be framed. This lifts that for this extension's own pages, on that address only. */
 async function allowFrame(station) {
@@ -19,25 +41,38 @@ async function allowFrame(station) {
   }] });
 }
 
-/** Where the station forwards `url`, when that is another address. It cannot be framed: Chrome's OK covers the saved one only. */
-async function forwardedTo(station, url) {
-  let next = null;
-  const heard = ({ statusCode, responseHeaders }) => {
-    const to = statusCode >= 300 && statusCode < 400 && responseHeaders.find(({ name }) => name.toLowerCase() === 'location')?.value;
-    if (to) next = new URL(to, url).href;
-  };
+/**
+ * Whether the station answers, and where it forwards `url` when that is another address.
+ * Another address cannot be framed: Chrome's OK covers the saved one only.
+ */
+async function ask(station, url) {
+  let heard;
+  const forwarded = new Promise(done => {
+    heard = ({ responseHeaders }) => done(responseHeaders.find(({ name }) => name.toLowerCase() === 'location')?.value ?? null);
+  });
   chrome.webRequest.onHeadersReceived.addListener(heard, { urls: stationAccess(station).origins, types: ['xmlhttprequest'] }, ['responseHeaders']);
-  try { await fetch(url, { redirect: 'manual', cache: 'no-store' }); } catch { /* the page itself will say that it cannot be reached */ }
-  chrome.webRequest.onHeadersReceived.removeListener(heard);
-  return next && new URL(next).origin !== station && stationOrigin(new URL(next).origin) ? next : null;
+  try {
+    const { status, type } = await fetch(url, { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+    // While a station restarts, whatever stands in front of it answers with a 5xx page of its own.
+    if (type !== 'opaqueredirect') return { up: status < 500, next: null };
+    // The answer can be here before Chrome has said where it leads.
+    const to = await Promise.race([forwarded, new Promise(done => { setTimeout(done, 2000, null); })]);
+    const next = to && new URL(to, url);
+    return { up: true, next: next && next.origin !== station && stationOrigin(next.origin) ? next.href : null };
+  } catch { return { up: false, next: null }; } finally { chrome.webRequest.onHeadersReceived.removeListener(heard); }
 }
 
 async function show(station, url) {
-  document.querySelector('#ask').hidden = true;
-  const next = await forwardedTo(station, url);
+  only('#waiting');
+  let { up, next } = await ask(station, url);
+  while (!up) {
+    say('Your station is not answering. It may be restarting. This opens as soon as it is back.');
+    await new Promise(done => { setTimeout(done, RETRY_MS); });
+    ({ up, next } = await ask(station, url));
+  }
   // A station that has moved keeps the page. Anything else, such as a sign-in service, needs a window of its own.
   if (next && new URL(next).pathname !== new URL(url).pathname) {
-    document.querySelector('#elsewhere').hidden = false;
+    only('#elsewhere');
     document.querySelector('#anyway').onclick = async () => { await openWindow(chrome, url); window.close(); };
     return;
   }
@@ -46,14 +81,13 @@ async function show(station, url) {
     // The part after # is never sent, so a forwarding address does not give it back.
     const there = origin + pathname + search + new URL(url).hash;
     document.querySelector('#address').textContent = hostname;
-    document.querySelector('#moved').hidden = false;
+    only('#moved');
     document.querySelector('#use').onclick = async () => {
       // Asked first: Chrome only asks while the press is fresh. It may close the popout, so the address is kept meanwhile.
       const asked = chrome.permissions.request(stationAccess(origin)).catch(() => false);
       await chrome.storage.local.set({ station: origin });
       const allowed = await asked;
       if (hostname !== new URL(station).hostname) await chrome.permissions.remove(stationAccess(station)).catch(() => {});
-      document.querySelector('#moved').hidden = true;
       if (allowed) return show(origin, there);
       await openWindow(chrome, there);
       window.close();
@@ -71,6 +105,7 @@ async function show(station, url) {
     await chrome.tabs.create({ url: chrome.runtime.getURL('options.html') + '#' + encodeURIComponent(String(data.about ?? '').slice(0, 2048)) });
     window.close();
   });
+  only(null);
   document.body.append(frame);
 }
 
@@ -83,6 +118,7 @@ async function fromTab(station) {
 }
 
 async function start() {
+  if (await reloading()) return;
   const { station: saved, surface } = await chrome.storage.local.get(['station', 'surface']);
   const { popout } = await chrome.storage.session.get('popout');
   await chrome.storage.session.remove('popout');
@@ -95,7 +131,7 @@ async function start() {
   const inWindow = async () => { await openWindow(chrome, url); window.close(); };
   if (surface === 'window') return inWindow();
   if (await chrome.permissions.contains(stationAccess(station))) return show(station, url);
-  document.querySelector('#ask').hidden = false;
+  only('#ask');
   document.querySelector('#allow').addEventListener('click', async () => {
     // Chromium may close the popout to ask. The answer is kept, so the next press opens it.
     if (await chrome.permissions.request(stationAccess(station))) await show(station, url);
@@ -105,4 +141,7 @@ async function start() {
     await inWindow();
   });
 }
-start();
+start().catch(error => {
+  console.error(error);
+  say('This could not open. Reload Dayside Dispatch in chrome://extensions, then try again.');
+});

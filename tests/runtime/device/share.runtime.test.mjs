@@ -299,7 +299,34 @@ test('the popout frames the station, signed in, and no other page can', async ({
     const gate = await open('#text=Hello', 'https://127.0.0.1:' + old.address().port)
     await expect(gate.getByRole('button', { name: 'Open in a window' })).toBeVisible()
     await expect(gate.getByRole('button', { name: 'Use the new address' })).toBeHidden()
+    // A station that is restarting: the popout waits, and opens it when it is back.
+    let down = true
+    old.removeAllListeners('request')
+    old.on('request', (req, res) => { if (down) { res.writeHead(502, { 'Content-Type': 'text/html' }); res.end('<h1>Bad gateway</h1>') } else { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<h1>Back again</h1>') } })
+    const waiting = await open('#text=Hello', 'https://127.0.0.1:' + old.address().port)
+    await expect(waiting.getByText('Your station is not answering')).toBeVisible()
+    await expect(waiting.locator('iframe')).toHaveCount(0)
+    down = false
+    await expect(waiting.frameLocator('iframe').getByText('Back again')).toBeVisible()
+    await expect(waiting.getByText('Your station is not answering')).toBeHidden()
     old.close()
+
+    // Files replaced under a running extension: its pages are new and its manifest is old. It reloads itself, once.
+    // Developer mode, as wherever a person loads one: Chrome disables an unpacked extension that reloads without it.
+    const chromePage = await context.newPage()
+    await chromePage.goto('chrome://extensions')
+    await chromePage.evaluate(() => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }))
+    const newer = JSON.parse(readFileSync(folder + '/manifest.json'))
+    writeFileSync(folder + '/manifest.json', JSON.stringify({ ...newer, permissions: [...newer.permissions, 'alarms'] }))
+    const stale = await open('#text=Hello')
+    const closed = stale.waitForEvent('close')
+    await expect(stale.getByText('Dispatch was updated. Press its button again.')).toBeVisible()
+    await closed
+    await expect(async () => {
+      const again = await open('#text=Hello')
+      await expect(again.frameLocator('iframe').getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('Hello', { timeout: 5000 })
+      expect(await again.evaluate(() => chrome.runtime.getManifest().permissions)).toContain('alarms')
+    }).toPass({ timeout: 30_000 })
 
     // The refusal still stands for everyone else.
     const other = createServer({ key: server.key, cert: server.cert }, (req, res) => { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<iframe src="${origin}/share"></iframe>`) })
