@@ -22,11 +22,59 @@ function build({ printed = printedOn } = {}) {
     },
     tocCacheDatastore: { readCache: vi.fn(), readQueryConfig: vi.fn(), writeCache: vi.fn((id, data) => written.push({ id, data })) },
   };
-  const tools = Object.fromEntries(new PagedMediaTocToolFactory(deps).createTools().map((tool) => [tool.name, tool]));
+  const tools = Object.fromEntries(new PagedMediaTocToolFactory(deps).createSteps().map((tool) => [tool.name, tool]));
   return { tools, deps, written };
 }
 
 describe('PagedMediaTocToolFactory', () => {
+  test('the agent never has to carry an article list between tools', () => {
+    const tools = new PagedMediaTocToolFactory(build().deps).createTools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual(['locate_cached_toc', 'read_issue_contents', 'scan_toc_cache']);
+    for (const tool of tools) {
+      expect(Object.values(tool.parameters.properties).map((p) => p.type)).not.toContain('array');
+    }
+  });
+
+  describe('read_issue_contents', () => {
+    const issue = { bookId: 'b', seriesLabel: 'S', issueTitle: 'I', pageCount: 128 };
+    function issueWith(tocPages, articles) {
+      const setup = build();
+      const readNumber = setup.deps.aiGateway.chatWithImage.getMockImplementation();
+      setup.deps.pagedMediaGateway.getPageThumbnail.mockImplementation(async (_id, page) => ({ imageDataUri: `thumb:${page}` }));
+      setup.deps.aiGateway.chatWithImage.mockImplementation(async (messages, uri, options) => {
+        if (uri.startsWith('thumb:')) return tocPages.includes(Number(uri.split(':')[1])) ? 'yes' : 'no';
+        if (options.imageDetail === 'high') return JSON.stringify(articles);
+        return readNumber(messages, uri, options);
+      });
+      return setup;
+    }
+
+    test('finds, reads, locates and saves the contents in one call', async () => {
+      const { tools, written, deps } = issueWith([3, 4], [{ title: 'Early', page: 20 }, { title: 'Late', page: 60 }]);
+      const result = await tools.read_issue_contents.execute(issue);
+      expect(result).toMatchObject({ success: true, articleCount: 2, verified: 2 });
+      expect(deps.pagedMediaGateway.getPageThumbnail).toHaveBeenCalledTimes(6);
+      expect(written).toHaveLength(1);
+      expect(written[0].data).toMatchObject({
+        tocScanned: true, tocPage: 3, tocPageOffset: 5, located: true,
+        articles: [{ title: 'Early', pdfPage: 25, verified: true }, { title: 'Late', pdfPage: 61, verified: true }],
+      });
+    });
+
+    test('saves an empty file for an issue without contents, so it is not read again', async () => {
+      const { tools, written } = issueWith([], []);
+      await tools.read_issue_contents.execute(issue);
+      expect(written[0].data).toMatchObject({ tocScanned: true, tocPage: null, articles: [] });
+    });
+
+    test('saves nothing when a page cannot be fetched', async () => {
+      const { tools, written, deps } = issueWith([3], []);
+      deps.pagedMediaGateway.getPageThumbnail.mockRejectedValue(new Error('offline'));
+      expect((await tools.read_issue_contents.execute(issue)).error).toMatch(/offline/);
+      expect(written).toEqual([]);
+    });
+  });
+
   test('detect_page_offset still finds the issue offset by consensus', async () => {
     const { tools } = build();
     const result = await tools.detect_page_offset.execute({ bookId: 'b', startPage: 6 });
