@@ -1,0 +1,11 @@
+contract: playback-controls
+profiles: [full, standard, mini, compact, inline, specialized, hardware]
+targets: [local, screen, browser, speaker]
+controls:
+  repeatItem:
+    when: singleRepeatableItem
+    # Even compact controls must provide a route to the same session.
+    directOrMenu: [full, standard]
+    mayOpenSameSession: [mini, compact, inline, specialized, hardware]
+    enable: one
+    disable: off

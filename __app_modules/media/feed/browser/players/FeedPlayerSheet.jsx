@@ -1,4 +1,4 @@
-import { FeedVideo, FeedPlayOn } from './FeedPlayback.jsx';
+import { FeedVideo, FeedPlayOn, FeedRepeat } from './FeedPlayback.jsx';
 import { useState, useRef, useCallback, useLayoutEffect } from 'react';
 import { useMediaQuery } from '@mantine/hooks';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
@@ -268,8 +268,9 @@ export default function FeedPlayerSheet({ open, onClose, item, playback, openerR
           </Button>
         </div>
 
+        {active && <div className="sheet-actions"><FeedPlayOn /><FeedRepeat /></div>}
+
         {/* Speed selector */}
-        {active && <FeedPlayOn />}
         <div className="sheet-speed-row" role="group" aria-label="Playback speed">
           {SPEED_STEPS.map((s) => (
             <Button bare

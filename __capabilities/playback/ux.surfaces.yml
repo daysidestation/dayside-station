@@ -1,0 +1,134 @@
+# Register interaction points, including multiple presentations of one component.
+# Targets describe the session being controlled, relative to the user.
+web.screen:
+  profile: full
+  targets: [local]
+  source: frontend/src/composition/screens/publishers/ScreenPlayer.jsx
+web.touch:
+  profile: standard
+  targets: [local]
+  source: __capabilities/screen-host/browser/overlays/TouchChrome.jsx
+web.keys:
+  profile: hardware
+  targets: [local]
+  source: __capabilities/playback/browser/player-support/useMediaKeyboardHandler.js
+media.now:
+  profile: full
+  targets: [local]
+  source: __app_modules/media/media/browser/shell/NowPlayingView.jsx
+media.expanded:
+  profile: full
+  targets: [local]
+  source: __app_modules/media/media/browser/shell/NowPlayingView.jsx
+media.mini:
+  profile: mini
+  targets: [local]
+  source: __app_modules/media/media/browser/shell/MiniPlayer.jsx
+media.remote:
+  profile: full
+  targets: [screen, browser, speaker]
+  source: __app_modules/media/media/browser/shell/PeekPanel.jsx
+media.handle:
+  profile: mini
+  targets: [screen, browser, speaker]
+  source: __app_modules/media/media/browser/shell/ScreenHandle.jsx
+media.playing-now:
+  profile: compact
+  targets: [screen, browser, speaker]
+  source: __app_modules/media/media/browser/browse/PlayingNow.jsx
+media.fleet:
+  profile: compact
+  targets: [screen, browser, speaker]
+  source: __app_modules/media/media/browser/shell/FleetView.jsx
+media.tile:
+  profile: inline
+  targets: [screen]
+  source: __app_modules/media/media/browser/browse/HomeTile.jsx
+media.detail:
+  profile: inline
+  targets: [screen]
+  source: __app_modules/media/media/browser/browse/DetailView.jsx
+media.item:
+  profile: inline
+  targets: [screen]
+  source: __app_modules/media/media/browser/browse/ItemActionRow.jsx
+feed.mini:
+  profile: mini
+  targets: [local]
+  source: __app_modules/media/feed/browser/players/FeedPlayerMiniBar.jsx
+feed.sheet:
+  profile: full
+  targets: [local]
+  source: __app_modules/media/feed/browser/players/FeedPlayerSheet.jsx
+feed.detail:
+  profile: inline
+  targets: [local]
+  source: __app_modules/media/feed/browser/Scroll/detail/sections/PlayerSection.jsx
+feed.remote:
+  profile: standard
+  targets: [screen]
+  source: __app_modules/media/media/browser/EmbeddedPlaybackStatus.jsx
+school.audio:
+  profile: standard
+  targets: [local]
+  source: __app_modules/learning/school/browser/materials/SchoolPlayerChrome.jsx
+school.video:
+  profile: standard
+  targets: [local]
+  source: __app_modules/learning/school/browser/materials/SchoolPlayerChrome.jsx
+school.lesson:
+  profile: specialized
+  targets: [local]
+  source: __app_modules/learning/school/browser/lesson/MediaLessonScreen.jsx
+school.reading:
+  profile: specialized
+  targets: [local]
+  source: __app_modules/learning/school/browser/reading/ReadingSessionScreen.jsx
+piano.music:
+  profile: full
+  targets: [local]
+  source: __app_modules/learning/piano/browser/PianoKiosk/modes/Music/MusicPlayer.jsx
+piano.video:
+  profile: full
+  targets: [local]
+  source: __app_modules/learning/piano/browser/PianoKiosk/modes/Videos/PianoVideoPlayer.jsx
+piano.fullscreen:
+  profile: standard
+  targets: [local]
+  source: __app_modules/learning/piano/browser/PianoKiosk/modes/Videos/FullscreenTransportOverlay.jsx
+piano.singalong:
+  profile: specialized
+  targets: [local]
+  source: __app_modules/learning/piano/browser/PianoKiosk/modes/Singalong/SingalongPlayer.jsx
+fitness.workout:
+  profile: specialized
+  targets: [local]
+  source: __app_modules/wellness/fitness/browser/player/footer/FitnessPlayerFooterControls.jsx
+fitness.music:
+  profile: specialized
+  targets: [local]
+  source: __app_modules/wellness/fitness/browser/player/panels/FitnessMusicPlayer.jsx
+fitness.dance:
+  profile: specialized
+  targets: [local]
+  source: __app_modules/wellness/fitness/browser/widgets/DancePartyWidget/DanceNowPlayingBar.jsx
+android.now:
+  profile: full
+  targets: [local, screen]
+  source: __capabilities/media-service/android/media-service/shell/src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java
+android.fullscreen:
+  profile: full
+  targets: [local]
+  source: __capabilities/media-service/android/media-service/shell/src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/FullscreenLayer.java
+android.mini:
+  profile: mini
+  targets: [local, screen]
+  source: __platforms/android/shell-kit/src/main/java/dev/daysidestation/dayside/shellkit/MiniPlayerRail.java
+android.devices:
+  profile: compact
+  targets: [screen]
+  source: __capabilities/widgets/android/widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/PhoneHomeActivity.java
+admin.speaker:
+  profile: standard
+  targets: [speaker]
+  source: __app_modules/media/media/browser/admin/playback-hub/components/TransportRow.jsx

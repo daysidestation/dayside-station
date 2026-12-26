@@ -231,6 +231,14 @@
 }
 
 // Speed selector
+.sheet-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
 .sheet-speed-row {
   display: flex;
   flex-wrap: wrap;
