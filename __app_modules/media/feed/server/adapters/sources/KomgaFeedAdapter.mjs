@@ -198,12 +198,18 @@ export class KomgaFeedAdapter extends IFeedSourceAdapter {
     // Convert vendor page back to printed page for boundary lookup
     const printedPage = vendorPage - offset;
 
-    // Determine article page range from TOC (in printed page numbers)
-    const printedEndPage = this.#getArticleEndPage(bookId, printedPage, meta.pageCount || 0);
+    // The book's page count, in PDF pages. A cold deep link has no meta, so the
+    // contents file supplies it.
+    const pdfPages = meta?.pageCount || toc?.pages || 0;
 
-    // Convert back to vendor pages for image URLs
+    // Determine article page range from TOC (in printed page numbers)
+    const printedEndPage = this.#getArticleEndPage(bookId, printedPage, pdfPages);
+
+    // Convert back to vendor pages for image URLs. The last article's end is the
+    // page count, which is already a PDF page: never run past the end of the PDF.
     const vendorStartPage = printedPage + offset;
-    const vendorEndPage = printedEndPage + offset;
+    const uncapped = printedEndPage + offset;
+    const vendorEndPage = pdfPages > 0 ? Math.min(uncapped, pdfPages) : uncapped;
     const articlePageCount = Math.max(0, vendorEndPage - vendorStartPage + 1);
 
     // All article page images (vertically stacked in detail view)

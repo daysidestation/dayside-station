@@ -301,4 +301,32 @@ describe('KomgaFeedAdapter', () => {
       });
     });
   });
+
+  describe('getDetail page range', () => {
+    const toc = {
+      bookId: 'book-abc', pages: 128, tocPageOffset: 5,
+      articles: [{ title: 'Earlier', page: 114 }, { title: 'Last', page: 120 }],
+    };
+    const urls = (from, to) => Array.from({ length: to - from + 1 },
+      (_, i) => `/api/v1/proxy/komga/api/v1/books/book-abc/pages/${from + i}`);
+    const make = () => new KomgaFeedAdapter({ client: mockClient, apiKey: 'k', dataService: mockDataService, logger });
+
+    test('the last article stops at the last PDF page', async () => {
+      mockDataService.content.read.mockReturnValue(toc);
+      const { sections } = await make().getDetail('book-abc:125', { pageCount: 128 });
+      expect(sections[0].data.images.map((i) => i.url)).toEqual(urls(125, 128));
+    });
+
+    test('a deep link with no page count uses the contents file', async () => {
+      mockDataService.content.read.mockReturnValue(toc);
+      const { sections } = await make().getDetail('book-abc:125', {});
+      expect(sections[0].data.images.map((i) => i.url)).toEqual(urls(125, 128));
+    });
+
+    test('a middle article ends before the next one', async () => {
+      mockDataService.content.read.mockReturnValue(toc);
+      const { sections } = await make().getDetail('book-abc:119', { pageCount: 128 });
+      expect(sections[0].data.images.map((i) => i.url)).toEqual(urls(119, 124));
+    });
+  });
 });
