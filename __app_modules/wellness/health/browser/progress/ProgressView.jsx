@@ -113,6 +113,7 @@ export function ProgressView({ onSelectDay, historyState = initialHistory, dispa
       <HistoryPanel history={history} today={today} state={historyState} dispatch={dispatchHistory}
         returnTo={progressReturn} onOpenDay={onSelectDay}>
         {({ period, days, entries }) => <DailyBalanceChart key={period.from + period.to} period={period}
+          page={historyState.breakdown} onPage={start => dispatchHistory?.({ type: 'breakdown', range: period, start })}
           days={days} weights={entries} unit={unitLabel} today={today} onSelect={onSelectDay} />}
       </HistoryPanel>
       <div className="health-progress__support">

@@ -15,7 +15,7 @@ export function HistoryPanel({ history, today, state, dispatch, onOpenDay, retur
   const failure = timeline.error;
   const setup = failure?.status === 409;
   const fallback = !setup && !recent.error ? recent.days : null;
-  const source = failure ? fallback : timeline.data?.days;
+  const source = timeline.loading ? null : failure ? fallback : timeline.data?.days;
   const days = useMemo(() => (source ?? []).filter(day => isISODate(day.date) && day.date <= today),
     [source, today]);
   const loading = timeline.loading || weights.loading || (failure && recent.loading);
@@ -36,7 +36,7 @@ export function HistoryPanel({ history, today, state, dispatch, onOpenDay, retur
         {days.length > 0 && <p>Recent balances only · {days[0].date} – {days.at(-1).date}</p>}
       </>}
     {unavailableError(weights) && <ErrorState error={weights.error} onRetry={retry} label="Weight history" />}
-    {loading && !days.length && !entries.length ? <LoadingState label="history" rows={3} />
+    {timeline.loading || (loading && !days.length && !entries.length) ? <LoadingState label="history" rows={3} />
       : <HistoryExplorer days={days} weights={entries} today={today} state={state} dispatch={dispatch} onOpenDay={onOpenDay}>
         {children && (period => children({ period, days, entries }))}
       </HistoryExplorer>}

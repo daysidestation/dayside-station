@@ -52,10 +52,10 @@
   font-size: .75rem;
 }
 .history-bands {
-  flex-wrap: wrap;
-  span { flex-basis: 0; min-width: max-content; padding-inline: .1rem; text-align: center; }
+  span { flex-basis: 0; min-width: 0; overflow: hidden; white-space: nowrap; text-align: center; }
   span:nth-child(even) { background: color-mix(in srgb, currentColor 8%, transparent); }
 }
+.history-legend { font-size: .75rem; text-align: center; }
 .history-tracks {
   display: grid;
   grid-template-columns: 4rem minmax(0, 1fr);

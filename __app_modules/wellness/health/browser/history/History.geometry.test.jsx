@@ -138,6 +138,8 @@ it('updates the live chart, then restores the selected day and draft on Back', a
     expect(await stroke()).not.toBe(dark);
     const input = page.getByPlaceholder('Add to Breakfast');
     await input.fill('draft');
+    const wholeDay = page.getByLabel('Log food or change this day');
+    await wholeDay.fill('unsent dinner');
     await button('Inspect weight').tap();
     const slider = page.getByRole('slider', { name: 'History period' });
     await slider.press('End');
@@ -149,12 +151,92 @@ it('updates the live chart, then restores the selected day and draft on Back', a
     await button('Open day').click();
     await page.waitForURL(/date=2026-12-25/);
     expect(await input.inputValue()).toBe('');
+    expect(await wholeDay.inputValue()).toBe('');
+    expect(await button('Send').isDisabled()).toBe(true);
+    await wholeDay.fill('yesterday only');
+    await input.fill('yesterday breakfast');
     await page.goBack();
     await page.locator('[role=slider]:focus').waitFor();
     expect(await page.locator('[aria-label="Comparison"]').isVisible()).toBe(true);
     expect(await page.locator('[role=tooltip], .health-suggest__popup, [role=menu]').count()).toBe(0);
     expect(await input.inputValue()).toBe('draft');
+    expect(await wholeDay.inputValue()).toBe('unsent dinner');
     await button('Close history').click();
     expect(await button('Inspect weight').evaluate(el => el === document.activeElement)).toBe(true);
   } finally { await page.close(); }
+});
+
+const longArchive = { days: [{ date: '2011-01-01', complete: true, declared: 'done', food: 1500,
+  maintenance: 2000, exercise: 0, range: { floor: 1200, top: 1600 } }] };
+
+it.each([320, 390])('aligns resolution captions with long archive bands at %ipx', async width => {
+  const page = await browser.newPage({ viewport: { width, height: 844 } });
+  try {
+    await routes(page);
+    await page.route('**/range?view=timeline', r => r.fulfill({ json: longArchive }));
+    await page.getByText('Progress', { exact: true }).first().click();
+    await page.getByText('Inspect 2011', { exact: true }).waitFor({ state: 'attached' });
+    const bands = await page.locator('.history-bands span').evaluateAll(nodes => {
+      const rects = document.querySelectorAll('[role=slider] svg > rect');
+      return nodes.map((node, i) => {
+        const box = node.getBoundingClientRect();
+        const band = rects[i].getBoundingClientRect();
+        return Math.max(Math.abs(box.left - band.left), Math.abs(box.right - band.right));
+      });
+    });
+    expect(bands).toHaveLength(5);
+    expect(Math.max(...bands)).toBeLessThan(1);
+    expect(await page.locator('.history-legend').innerText()).toMatch(/Years.*Halves.*Months.*Weeks.*Days/s);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  } finally { await page.close(); }
+});
+
+it('returns from an older log to the same week within a selected year', async () => {
+  const page = await browser.newPage();
+  try {
+    await routes(page);
+    await page.route('**/range?view=timeline', r => r.fulfill({ json: longArchive }));
+    await page.getByText('Progress', { exact: true }).first().click();
+    const slider = page.getByRole('slider', { name: 'History period' });
+    await page.getByText('Inspect 2011', { exact: true }).waitFor({ state: 'attached' });
+    await slider.press('Home');
+    await page.getByText('Later days', { exact: true }).click();
+    await page.getByRole('button', { name: /^2011-01-10,/ }).click();
+    await page.waitForURL(/date=2011-01-10/);
+    await page.goBack();
+    await page.locator('[role=slider]:focus').waitFor();
+    expect(await page.getByRole('button', { name: /^2011-01-10,/ }).isVisible()).toBe(true);
+  } finally { await page.close(); }
+});
+
+it('hides retained totals until a collapsed diary edit reaches the archive', async () => {
+  const page = await browser.newPage();
+  let resume;
+  const pending = new Promise(resolve => { resume = resolve; });
+  try {
+    await routes(page);
+    const button = name => page.getByRole('button', { name, exact: true });
+    await button('Inspect weight').click();
+    const slider = page.getByRole('slider', { name: 'History period' });
+    await slider.press('Home');
+    const selected = page.getByLabel('Selected period');
+    expect(await selected.innerText()).toContain('Food 4600');
+    await button('Close history').click();
+    await page.route('**/nutrition/day-input', r => r.fulfill({ json: { committed: true, outcome: 'committed', message: 'Fixture updated' } }));
+    const field = page.getByLabel('Log food or change this day');
+    await field.fill('correct my food');
+    await field.press('Enter');
+    await page.getByText('Fixture updated').first().waitFor();
+    await page.route('**/range?view=timeline', async r => {
+      await pending;
+      await r.fulfill({ json: { days: [{ ...longArchive.days[0], date: '2026-12-24' }] } });
+    });
+    const started = page.waitForRequest('**/range?view=timeline');
+    await button('Inspect weight').click();
+    await started;
+    expect(await selected.count()).toBe(0);
+    resume();
+    await selected.waitFor();
+    expect(await selected.innerText()).toContain('Food 1500');
+  } finally { resume(); await page.close(); }
 });

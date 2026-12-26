@@ -31,6 +31,8 @@ export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape
   periods.forEach(({ unit }, i) => {
     if (groups.at(-1)?.unit !== unit) groups.push({ unit, start: i });
   });
+  const groupSize = i => (groups[i + 1]?.start ?? size) - groups[i].start;
+  const compact = groups.some((_, i) => groupSize(i) * step < 58);
   const current = periods[selected];
   const keyDown = event => {
     switch (event.key) {
@@ -48,9 +50,14 @@ export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape
   };
 
   return <>
+    {compact && <div className="history-legend">
+      {[...new Set(groups.map(group => bands[group.unit]))].map(name => name[0] + ' ' + name).join(' · ')}
+    </div>}
     <div className="history-bands">
       {groups.map(({ unit, start }, i) => <span key={start}
-        style={{ flexGrow: (groups[i + 1]?.start ?? size) - start }}>{bands[unit]}</span>)}
+        title={bands[unit]} style={{ flexGrow: groupSize(i) }}>
+        {!compact ? bands[unit] : groupSize(i) * step >= 11 ? bands[unit][0] : null}
+      </span>)}
     </div>
     <div className="history-tracks">
       <div className="history-labels">
@@ -74,8 +81,8 @@ export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape
           gesture.current = null;
         }}>
         <svg viewBox={`0 0 ${width} 270`} preserveAspectRatio="none" aria-hidden="true">
-          {groups.map(({ start, unit }, i) => <rect key={start} x={start * step}
-            width={((groups[i + 1]?.start ?? size) - start) * step} height="270"
+          {groups.map(({ start }, i) => <rect key={start} x={start * step}
+            width={groupSize(i) * step} height="270"
             fill="currentColor" opacity={i % 2 ? .08 : .03} />)}
           <rect x={selected * step} width={step} height="270" fill="var(--ds-accent)" opacity=".17" />
           <path d={`M0 130H${width} M0 232H${width}`} stroke="var(--ds-text-mid)" />
@@ -92,7 +99,9 @@ export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape
               {p.lastMass != null && <circle cx={x(i)} cy={y(p.lastMass)} r="2.5" fill="currentColor" />}
               {p.mean != null && <rect x={x(i) - bar / 2} width={bar} height={h}
                 y={p.mean > 0 ? 130 - h : p.mean === 0 ? 129 : 130} fill={color} />}
-              {p.exerciseMean != null && <rect x={x(i) - bar / 2} width={bar} height={credited}
+              {p.exerciseMean === 0 && <line x1={x(i) - bar / 2} x2={x(i) + bar / 2}
+                y1="232" y2="232" stroke="currentColor" strokeWidth="2" />}
+              {p.exerciseMean > 0 && <rect x={x(i) - bar / 2} width={bar} height={credited}
                 y={232 - credited} fill="var(--ds-info)" />}
               <rect x={x(i) - bar / 2} width={bar} height="12" y="248"
                 fill={p.count || (p.span === 1 && p.tones.blue) ? color : 'var(--ds-border)'}
@@ -104,6 +113,6 @@ export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape
       </div>
     </div>
     <div className="history-ticks"><time>{periods[0].from}</time><time>{periods.at(-1).to}</time></div>
-    <small>● Last weigh-in · Line shows adjusted trend · Balance above zero is surplus</small>
+    <small>● Last weigh-in · Line shows adjusted trend · Balance above zero is surplus · Dash on exercise baseline means zero</small>
   </>;
 }

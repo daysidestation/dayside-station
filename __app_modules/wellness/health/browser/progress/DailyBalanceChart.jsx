@@ -11,10 +11,15 @@ function outcome(value) {
   return `${Math.abs(value)} kcal ${value < 0 ? 'deficit' : 'surplus'}`;
 }
 
-export function DailyBalanceChart({ days = [], period, today, onSelect, weights = [], unit }) {
+export function DailyBalanceChart({ days = [], period, today, onSelect, page, onPage, weights = [], unit }) {
   const from = period?.from ?? days[0]?.date;
   const to = period?.to ?? days.at(-1)?.date;
-  const [start, setStart] = useState(from);
+  const [start, setStart] = useState(page && page.from === from && page.to === to ? page.start : from);
+  const move = offset => {
+    const next = addCalendarDays(start, offset);
+    setStart(next);
+    onPage?.(next);
+  };
   const byDate = new Map(days.map(day => [day.date, day]));
   const measured = new Map(weights.map(row => [row.date, row.measurement]));
   const dates = Array.from({ length: 7 }, (_, i) => addCalendarDays(start, i)).filter(date => date <= to);
@@ -22,8 +27,8 @@ export function DailyBalanceChart({ days = [], period, today, onSelect, weights 
     <section className="health-balance health-balance__days" aria-label="Daily breakdown">
       <strong>Daily breakdown · {from}{to !== from && ' – ' + to} · kcal</strong>
       {addCalendarDays(from, 7) <= to && <div className="history-actions">
-        <UnstyledButton disabled={start === from} onClick={() => setStart(addCalendarDays(start, -7))}>Earlier days</UnstyledButton>
-        <UnstyledButton disabled={dates.at(-1) === to} onClick={() => setStart(addCalendarDays(start, 7))}>Later days</UnstyledButton>
+        <UnstyledButton disabled={start === from} onClick={() => move(-7)}>Earlier days</UnstyledButton>
+        <UnstyledButton disabled={dates.at(-1) === to} onClick={() => move(7)}>Later days</UnstyledButton>
       </div>}
       {dates.map(date => {
         const day = byDate.get(date) ?? { date };

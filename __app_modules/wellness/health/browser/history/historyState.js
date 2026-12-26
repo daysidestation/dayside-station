@@ -12,6 +12,8 @@ export function historyReducer(state, action) {
     case 'wider':
       if (!state.stack.length) return state;
       return { ...state, focus: state.stack.at(-1), pinned: null, stack: state.stack.slice(0, -1) };
+    case 'breakdown':
+      return { ...state, breakdown: { ...snapshot(action.range), start: action.start } };
     case 'compare':
       return { ...state, compare: snapshot(action.range) };
     case 'pin':

@@ -2,6 +2,7 @@ import { useReducer } from 'react';
 import { expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
+import { HistoryPlot } from './HistoryPlot.jsx';
 import { HistoryExplorer } from './HistoryExplorer.jsx';
 import { historyReducer, initialHistory } from './historyState.js';
 
@@ -203,4 +204,19 @@ it('allows zooming after setting A to the entire focus range', () => {
   click('Compare ranges');
   click('Zoom in');
   expect(screen.getByRole('slider')).toHaveAttribute('aria-valuemax', '12');
+});
+
+it('marks zero exercise on the baseline and draws a bar only for positive exercise', () => {
+  const periods = [0, 1, 1000, null].map((exerciseMean, index) => {
+    const date = '2026-12-0' + (index + 1);
+    return { from: date, to: date, unit: 'day', span: 1, tones: {}, mean: null, exerciseMean };
+  });
+  render(<HistoryPlot periods={periods} selected={0} />);
+  const columns = screen.getByRole('slider').querySelectorAll('svg > g');
+  const bar = 'rect[fill="var(--ds-info)"]';
+  expect(columns[0].querySelector('line[y1="232"][y2="232"]')).toBeTruthy();
+  expect(columns[0].querySelector(bar)).toBeNull();
+  expect(columns[1].querySelector(bar)).toHaveAttribute('height', '2');
+  expect(columns[2].querySelector(bar)).toHaveAttribute('height', '42');
+  expect(columns[3].querySelector('line, ' + bar)).toBeNull();
 });
