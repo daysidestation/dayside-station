@@ -224,31 +224,22 @@ follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
 `npm run access:differential` measures the judge against the enforcing stack. It builds
 a disposable installation with invented data, sends 702 requests on today's checks with
 warnings on, restarts the same data with access enforced, sends them again and compares.
-The judge and enforcement agree on 443: 159 allowed by both, 284 refused by both. The
-other 259 are listed, each with its reason, in
+The judge and enforcement agree on 467 requests. Both allow 183 and refuse 284. The
+other 235 are listed, each with its reason, in
 [known.json](../../../scripts/access/differential/known.json), and the command fails when
 a difference appears that is not listed there. The report is `/tmp/access-differential.json`.
 
 | What the measurement found | Requests | What it means for you |
 |---|---|---|
-| Refused today as well (401 or 403), and by enforcement | 168 | The judge is silent, and nothing changes. |
-| Today's handler answers 400, 404, 409 or 428 before it does anything | 56 | The judge is silent. Enforcement may refuse the same request first, with 401 or 403. |
+| Refused today as well (401 or 403), and by enforcement | 170 | The judge is silent, and nothing changes. |
+| Today's handler answers 400, 404, 409 or 428 before it does anything | 53 | The judge is silent. Enforcement may refuse the same request first, with 401 or 403. |
 | Refused today, allowed by enforcement | 2 | A member may list their own sessions (`GET /auth/sessions`). |
-| Not served until enforcement is on | 4 | `GET /admin/access/catalog` answers 404 today. |
 | An address that is no household's | 4 | 404 in both, before any access check. |
-| The judge allows, a check inside the handler refuses | 9, and 2 that answer 404 | See below. |
-| The judge allows, a paired screen or service is refused at a router's root | 8 | See below. |
 | A feature the disposable installation lacks (503 today) | 6 | Speech and the agenda rules check were not measured. |
 
-The judge runs the access rules. It does not run the checks a handler makes for itself,
-so these are reported as allowed and refused once enforcement is on:
-
-- The owner is refused where a handler looks for the older role names: `GET /device-trust/keys`,
-  `PUT /device-trust/devices/:deviceId/lost`, `POST /location/places`, and `GET` and `PUT
-  /home-assistant/admin/exposure`. An admin is let in.
-- The owner and an admin are refused on `GET /admin/people` and `GET
-  /admin/content/agendas/_environment`, and `GET /admin/recording/overview` answers 404.
-- A paired screen and the playback hub are refused on `POST /client-log`, though their lists name it.
+The judge does not run a handler's own checks. The differential includes the household
+owner's and administrator's requests, as well as client logs sent by paired screens and
+the playback hub, to catch a handler refusing a caller the judge allowed.
 
 The measurement also had to do these things before the two stacks could be compared, and
 warning mode assumes each of them:
