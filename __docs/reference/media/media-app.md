@@ -1699,21 +1699,27 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
 
 - **Wide**: the art (380px); beside it the title, one line of place and
   facts, the links, where it stands (progress, kept on a phone, starting,
-  already on a screen), row 1, then the tagline and the summary, then the
-  chapters, then the facts under a hairline; in a third column, for a
-  collection, its first rows.
+  already on a screen), row 1, then the tagline (semibold) and the summary
+  (the text colour, a step under the title's), then the chapters. The third
+  column holds, for a collection, its first rows, with its facts under the
+  words below a hairline; for a single item (a film, a track) its facts,
+  under **Details**.
 - **The summary** is clamped to six lines with **Show more**. A summary that
   runs over by three lines or fewer is shown whole instead
   (`HeaderParts.ClampedSummary`, also in the Browse header).
-- **The facts** (`browse/detailFacts.js`) are label and value pairs that wrap
-  like words, a pair only for what the info carries: Genres, Rated, Audio
-  ("Français 5.1, English commentary"), Subtitles, Picture ("1080p"), Score
-  ("9.1 out of 10"), Studio, Collection, Added.
+- **The facts** (`browse/detailFacts.js`) are label and value pairs, a pair
+  only for what the info carries: Genres, Rated, Audio ("Français 5.1,
+  English commentary"), Subtitles, Picture ("1080p"), Score ("9.1 out of
+  10"), Studio, Collection, Added. For a single item they are a table in the
+  third column, one fact a line under the heading **Details**
+  (`DetailFacts table`); for a collection they wrap like words under the
+  summary. The info read does not carry the id of a film's collection, its
+  cast or its director, so the page shows the collection's name only.
 - **A collection's first rows** (`browse/DetailAside.jsx`): five of them under
   what they are ("Seasons", "Episodes"), each a link to its own page, and
   **See all N** to the collection's Browse page. It reads the same first page
   Browse does and plays nothing.
-- **Under 1180px** the rows go under the words. **On a phone** the art is
+- **Under 1180px** the rows, or a single item's table of facts, go under the words. **On a phone** the art is
   small beside the title; row 1 follows across the width (Play takes the room,
   More ⋯ keeps its own width at the right; with a Shuffle switch Play has the
   line and the switch and More follow), then the words, the facts and the

@@ -443,7 +443,9 @@ $support: 0.82;
     column-gap: 0.4em;
     > * + *::before { content: '· '; color: var(--media-muted); }
   }
-  .detail-tagline { color: var(--media-text); font-size: 1.0625rem; line-height: 1.4; }
+  .detail-tagline { color: var(--media-text); font-size: 1.0625rem; font-weight: 600; line-height: 1.4; }
+  // The summary is what the page is read for: the text colour, a step under the title's.
+  .media-summary > .mantine-Text-root { color: var(--media-text); opacity: 0.86; }
 
   // Facts: label and value pairs, set like words. A pair stays together and
   // the line breaks between pairs. The fold line is for a phone (below).
@@ -463,6 +465,17 @@ $support: 0.82;
     .detail-fact { display: flex; gap: 0.4em; min-width: 0; }
     dt { flex-shrink: 0; color: var(--media-muted); opacity: $support; }
     dd { margin: 0; color: var(--media-muted); overflow-wrap: anywhere; }
+  }
+
+  // A single item's facts have the third column: "Details" over a table, one fact a line.
+  .detail-facts--table {
+    padding-top: 0;
+    border-top: 0;
+    .detail-facts__title { padding-bottom: var(--mantine-spacing-sm); }
+    .detail-facts-table { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0; }
+    .detail-fact { display: contents; }
+    dt, dd { padding-block: var(--mantine-spacing-xs); border-top: 1px solid var(--media-line); }
+    dt { padding-right: var(--mantine-spacing-lg); }
   }
 
   // A collection's first rows.
@@ -545,6 +558,9 @@ $support: 0.82;
     }
     .detail-facts__brief { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .detail-facts__more { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; color: var(--media-text); font-weight: 600; }
+    // The fold line says "Details": the table's own heading is for the wide page.
+    .detail-facts__title { display: none; }
+    .detail-layout:has(.detail-facts--table) { grid-template-areas: "art head" "act act" "aside aside"; }
     .detail-facts:not([data-open]) .detail-facts-table { display: none; }
     .detail-facts[data-open] .detail-facts-table { padding-bottom: var(--mantine-spacing-sm); }
     .detail-aside { grid-area: aside; gap: var(--mantine-spacing-lg); }
