@@ -51,6 +51,20 @@ public class LibraryShelvesTest {
         assertTrue(BrowseTree.isTextLevel("text:scripture"));
     }
 
+    @Test public void poetryOpensTheRealSeriesAndItsDirectoryRemainsBrowsable() throws Exception {
+        JSONObject shelf = new JSONObject().put("key", "verse").put("title", "Poetry").put("kind", "poems");
+        JSONObject answer = new JSONObject().put("groups", new JSONArray().put(new JSONObject()
+                .put("shelves", new JSONArray().put(shelf))));
+        shelf.put("opens", "text:poem/verse");
+        JSONObject tile = LibraryShelves.parse(answer, null).getJSONArray("groups").getJSONObject(0).getJSONArray("shelves").getJSONObject(0);
+        assertEquals("c:text:poem/verse", tile.getString("id"));
+        assertEquals("series", tile.getString("pageKind"));
+        shelf.put("opens", "text:poem");
+        JSONObject directory = LibraryShelves.parse(answer, null).getJSONArray("groups").getJSONObject(0).getJSONArray("shelves").getJSONObject(0);
+        assertEquals("c:text:poem", directory.getString("id"));
+        assertEquals("library", directory.getString("pageKind"));
+    }
+
     @Test public void untrustworthyEntriesAreLeftOut() throws Exception {
         JSONObject answer = new JSONObject().put("groups", new JSONArray()
                 .put(new JSONObject().put("title", "Empty").put("shelves", new JSONArray()

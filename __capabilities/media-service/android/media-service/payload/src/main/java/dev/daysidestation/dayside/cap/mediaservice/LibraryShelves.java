@@ -128,10 +128,13 @@ final class LibraryShelves {
         String opens = Json.str(shelf, "opens");
         boolean opensOwn = !opens.isEmpty() && ContentId.valid(opens);
         boolean songbook = opensOwn && opens.startsWith("singalong:");
+        // A poem book uses the same queue and Keep target as a series opened from the text library.
+        boolean poemBook = opensOwn && opens.startsWith("text:poem/");
+        String page = songbook ? "album" : poemBook ? "series" : pageKind(kind);
         // A shelf that is one text collection ("text:scripture") opens that collection's own level, whose rows the
         // text route says open or play: as a shelf level its volumes were dropped and the page was empty.
         JSONObject t = new JSONObject().put("key", key).put("id", MediaId.container(opensOwn ? opens : contentId(key))).put("title", title)
-                .put("word", Json.str(shelf, "word")).put("kind", kind).put("pageKind", songbook ? "album" : pageKind(kind.isEmpty() ? null : kind));
+                .put("word", Json.str(shelf, "word")).put("kind", kind).put("pageKind", page);
         String art = absolute(backend, Json.str(shelf, "art"));
         if (art != null) t.put("art", art);
         JSONArray covers = new JSONArray();

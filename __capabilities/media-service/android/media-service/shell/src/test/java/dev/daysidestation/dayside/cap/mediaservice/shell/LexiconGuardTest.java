@@ -47,6 +47,8 @@ public class LexiconGuardTest {
             // The list a text item plays from, and that home's hymnal is not a playlist to keep.
             "KeepChoices.java text:", "TextRows.java text:", "Lookup.java text:",
             "Lookup.java ^singalong:hymn/", "BrowseTree.java ^singalong:",
+            // A shelf can open a playable poem series, whose queue belongs to the text library.
+            "LibraryShelves.java text:poem/",
             // Songbooks: which songs the phone lists, a song's number from its id, the page a shelf opens.
             "Lookup.java singalong:", "Lookup.java singalong:hymn/", "BrowseTree.java singalong:", "LibraryShelves.java singalong:",
             // A search match that is a speaker's list of talks.

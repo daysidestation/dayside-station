@@ -3277,7 +3277,11 @@ One screen, `BrowseActivity` (not exported), in three modes:
   (4 a 2 x 2 grid, 3 a full-height half and two quarters, 2 two halves, 1 the whole square,
   each centre-cropped, never stretched), else its kind's glyph; under the square the title
   (label, ink, one line) and the word (caption, muted, one line; an Other tile has none).
-  TalkBack reads "Films, Evenings". A tap opens the shelf as a level titled with its name,
+  TalkBack reads "Films, Evenings". When the tile names a poem book in `opens`,
+  the phone opens that series and uses its `text:poem/<book>` queue for playback,
+  Play on and Keep. A browse-only shelf with shared cover art keeps the album
+  layout and individual row controls, without whole-shelf actions.
+  A tap on an ordinary shelf opens a level titled with its name,
   `c:shelf:<key>`, which the payload reads from `GET /api/v1/library/shelf/<key>?page=&take=`
   (the `shelf` op answers the same); its items keep their own source ids, so going deeper is
   each source's own browse, and paging is as any level's. The ripple keeps to the tile's

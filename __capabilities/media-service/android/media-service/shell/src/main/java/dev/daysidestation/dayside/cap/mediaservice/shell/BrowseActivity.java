@@ -2835,7 +2835,7 @@ public final class BrowseActivity extends Activity {
         // A scripture book is Resume once a chapter is begun, Play before; an audiobook always resumes its place.
         boolean bookStarted = textBook() ? ChapterGrid.started(textLevel, rows) : "book".equals(kind);
         MediaKind.ActionSet set = MediaKind.inOrder(
-                MediaKind.actions(kind, bookStarted || cont != null || (video() && VideoHeader.started(about, pageWatched(), rowResumeSec)), textBook()),
+                MediaKind.pageActions(parent, kind, bookStarted || cont != null || (video() && VideoHeader.started(about, pageWatched(), rowResumeSec)), textBook()),
                 pageWords(), MediaKind.handMade(kind, contentIdOf(parent)));
 
         // A person's page while home's about is on its way: the facts, the summary and the

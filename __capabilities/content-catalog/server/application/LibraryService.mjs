@@ -41,6 +41,12 @@ export function songbookOf(shelf) {
   return from.length === 1 && /^singalong:[^/:]+$/.test(from[0]) ? from[0] : null;
 }
 
+// The text adapter serves a numbered queue and offline metadata for each book.
+function poemBook(id) {
+  const match = /^(?:readalong:poetry|text:poem)\/([a-zA-Z0-9][a-zA-Z0-9_-]*)$/.exec(id);
+  return match ? `text:poem/${match[1]}` : null;
+}
+
 /**
  * What a shelf's tile opens in place of the shelf level: its one songbook (`singalong:hymn`), or its one text
  * collection (`text:scripture`, a canon: volumes, then books, then chapters). A text collection's rows say
@@ -49,7 +55,7 @@ export function songbookOf(shelf) {
 export function opensOf(shelf) {
   const from = shelf?.from ?? [];
   if (from.length === 1 && /^text:[^/:]+$/.test(from[0])) return from[0];
-  return songbookOf(shelf);
+  return from.length === 1 ? poemBook(from[0]) ?? songbookOf(shelf) : null;
 }
 
 export class LibraryService {
@@ -149,7 +155,12 @@ export class LibraryService {
       if (page) return { covers: page.items.map(thumbOf).filter(Boolean), count: Number.isInteger(page.total) ? page.total : null };
     }
     const items = listItems(await this.#catalog.getList(resolution, ref));
-    return { covers: items.map(thumbOf).filter(Boolean).slice(0, COVER_COUNT), count: items.length };
+    // Reuse the full cover probe. A directory of books opens the text browser
+    // unless it has just one book. Loose files must stay visible on the shelf.
+    const books = id === 'readalong:poetry' && items.length > 0
+      && items.every(item => item?.itemType === 'container' && poemBook(item.id));
+    const opens = books ? (items.length === 1 ? poemBook(items[0].id) : 'text:poem') : null;
+    return { covers: items.map(thumbOf).filter(Boolean).slice(0, COVER_COUNT), count: items.length, opens };
   }
 
   /** A shelf's covers (newest first, taken in turn from each source) and its size. */
@@ -168,7 +179,8 @@ export class LibraryService {
       const covers = pickCovers(results.map((r) => r?.covers ?? []));
       const count = ok && results.every((r) => Number.isInteger(r.count))
         ? results.reduce((sum, r) => sum + r.count, 0) : null;
-      return { ok, value: { covers: ok ? covers : [], count } };
+      const opens = results.length === 1 ? results[0]?.opens : null;
+      return { ok, value: { covers: ok ? covers : [], count, opens } };
     });
   }
 
@@ -205,8 +217,8 @@ export class LibraryService {
 
   async #tile(shelf) {
     const art = this.#artUrl(shelf.art);
-    const { covers, count } = await this.#probe(shelf);
-    const opens = opensOf(shelf);
+    const { covers, count, opens: directoryTarget } = await this.#probe(shelf);
+    const opens = opensOf(shelf) ?? directoryTarget;
     return {
       key: shelf.key, title: shelf.title, word: shelf.word, kind: shelf.kind, art,
       covers: art ? [] : covers,

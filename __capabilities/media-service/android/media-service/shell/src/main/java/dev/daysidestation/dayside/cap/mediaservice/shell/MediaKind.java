@@ -108,6 +108,11 @@ final class MediaKind {
         }
     }
 
+    /** Shared cover art can give a shelf an album layout. Its browse id still has no queue or Keep target. */
+    static ActionSet pageActions(String parent, String kind, boolean started, boolean textBook) {
+        return ShelfWarm.shelf(parent) ? NONE : actions(kind, started, textBook);
+    }
+
     /**
      * A page's actions, and whether the page is a scripture book of the text library
      * (readalong spec 8.2): its chapters are the grid under the header, so it has no Chapters

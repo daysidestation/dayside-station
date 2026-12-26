@@ -1273,6 +1273,26 @@ public class MediaServiceCapabilityTest {
             + "\"covers\":[\"https://home.example/a.jpg\",\"https://home.example/b.jpg\"]}]}],"
             + "\"lists\":[{\"id\":\"plex:playlists\",\"title\":\"Playlists\",\"icon\":\"playlist\"}]}";
 
+    @Test public void thePoetryTilePlaysAndKeepsItsBookInOrder() throws Exception {
+        api.responses.put("librarySurface phone", "{\"groups\":[{\"title\":\"Read\",\"shelves\":["
+                + "{\"key\":\"poetry\",\"title\":\"Poetry\",\"kind\":\"poems\",\"opens\":\"text:poem/verse\"}]}]}");
+        api.responses.put("queue text:poem/verse", "{\"items\":["
+                + "{\"contentId\":\"readalong:poetry/verse/01\",\"title\":\"One\",\"mediaType\":\"audio\",\"mediaUrl\":\"/s/01\",\"duration\":60},"
+                + "{\"contentId\":\"readalong:poetry/verse/02\",\"title\":\"Two\",\"mediaType\":\"audio\",\"mediaUrl\":\"/s/02\",\"duration\":90}]}");
+        JSONObject library = cap.call(new JSONObject().put("op", "library").put("surface", "phone").put("shelves", true)).body;
+        String id = library.getJSONArray("groups").getJSONObject(0).getJSONArray("shelves").getJSONObject(0).getString("id");
+        JSONObject play = post("/media/resolve", new JSONObject().put("ids", new org.json.JSONArray().put(id)).toString());
+        assertEquals(0, play.getInt("startIndex"));
+        JSONObject keep = cap.call(new JSONObject().put("op", "keep").put("mode", "keep").put("id", id)).body;
+        assertTrue(keep.toString(), keep.optBoolean("ok"));
+        for (JSONObject result : Arrays.asList(play, cap.kept().get("text:poem/verse"))) {
+            assertEquals(2, result.getJSONArray("tracks").length());
+            assertEquals("readalong:poetry/verse/01", result.getJSONArray("tracks").getJSONObject(0).getString("id"));
+            assertEquals("readalong:poetry/verse/02", result.getJSONArray("tracks").getJSONObject(1).getString("id"));
+        }
+        assertFalse(api.calls.stream().anyMatch(call -> call.contains("shelf:poetry")));
+    }
+
     @Test public void thePhonesLibraryIsShelvesWhenHomeHasThem() throws Exception {
         videoLibraries();
         api.responses.put("librarySurface phone", SHELVES);

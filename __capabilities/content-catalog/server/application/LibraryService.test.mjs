@@ -88,6 +88,13 @@ describe('songbookOf', () => {
 });
 
 describe('opensOf', () => {
+  it('opens the actual poem collection, never a poem or one source of a mixed shelf', () => {
+    expect(opensOf({ from: ['readalong:poetry/verse'] })).toBe('text:poem/verse');
+    expect(opensOf({ from: ['text:poem/verse'] })).toBe('text:poem/verse');
+    expect(opensOf({ from: ['readalong:poetry/verse/01'] })).toBeNull();
+    expect(opensOf({ from: ['readalong:poetry/verse', 'plex:3'] })).toBeNull();
+  });
+
   it('a shelf of one text collection opens it, as one songbook does; a text unit or several sources do not', () => {
     expect(opensOf({ from: ['text:scripture'] })).toBe('text:scripture');
     expect(opensOf({ from: ['singalong:hymn'] })).toBe('singalong:hymn');
@@ -98,6 +105,20 @@ describe('opensOf', () => {
 });
 
 describe('LibraryService.overview', () => {
+  it('opens a sole poetry book directly, several as a directory, and preserves loose files', async () => {
+    const shelf = { key: 'verse', title: 'Poetry', from: ['readalong:poetry'] };
+    const config = media({ groups: [{ title: 'Read', shelves: [shelf] }] });
+    const tile = async items => {
+      const catalog = { hasSource: s => s === 'readalong', getList: async (_, ref) => ref === 'readalong:poetry' ? items : [] };
+      return (await service({ config, catalog }).svc.overview()).groups[0].shelves[0];
+    };
+    const book = { id: 'readalong:poetry/verse', itemType: 'container' };
+    expect(await tile([book])).toMatchObject({ opens: 'text:poem/verse' });
+    expect(await tile([book, { ...book, id: 'readalong:poetry/other' }])).toMatchObject({ opens: 'text:poem' });
+    expect(await tile([book, { id: 'readalong:poetry/solo', itemType: 'leaf' }])).not.toHaveProperty('opens');
+    expect(await tile([])).not.toHaveProperty('opens');
+  });
+
   it('keeps the groups and shelves in their configured order, Other last, and answers no lists', async () => {
     const { svc } = service();
     const answer = await svc.overview({ surface: 'phone' });

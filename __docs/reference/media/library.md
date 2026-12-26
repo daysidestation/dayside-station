@@ -118,6 +118,12 @@ title, `word: null` and `art: null`; its `key` is its content id (`plex:12`,
 
 ## `GET /api/v1/library?surface=phone`
 
+A tile can supply an `opens` content ID for the phone. A single poem book
+(`readalong:poetry/<book>` or `text:poem/<book>`) opens `text:poem/<book>`.
+For `readalong:poetry` the cover lookup also identifies a sole book. Several
+books open the `text:poem` directory. Loose files and mixed sources keep
+their own shelf page.
+
 `surface` names the asking surface; every surface gets the same shelves today.
 
 ```json

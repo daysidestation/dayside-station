@@ -31,6 +31,19 @@ public class MediaKindTest {
         assertFalse(book.has(Action.ADD_TO_PLAYLISTS));   // Your playlists is music only
     }
 
+    @Test public void oneCoverDoesNotTurnABrowseAddressIntoAQueue() {
+        for (String parent : Arrays.asList("c:shelf:poetry", "c:shelf:films/genres")) {
+            MediaKind.ActionSet set = MediaKind.pageActions(parent, "album", false, false);
+            assertNull(set.primary);
+            assertTrue(set.secondary.isEmpty());
+            assertTrue(set.overflow.isEmpty());
+        }
+        MediaKind.ActionSet poems = MediaKind.pageActions("c:text:poem/verse", "series", false, false);
+        assertEquals(Action.RESUME, poems.primary);
+        assertEquals(Arrays.asList(Action.PLAY_ON, Action.KEEP), poems.secondary);
+        assertEquals(Action.PLAY, MediaKind.pageActions("c:singalong:hymn", "album", false, false).primary);
+    }
+
     @Test public void musicCollectionsShuffleAndCanJoinYourPlaylists() {
         for (String k : new String[] { "album", "playlist", "albums", "playlists" }) {
             MediaKind.ActionSet s = MediaKind.actions(k, false);
