@@ -4,7 +4,7 @@ Use **A**, with the week (up to 36rem), measured weight and signed balance side 
 
 ## Synthetic prototype measurements
 
-Chromium, 844 CSS px tall, 8 and 40 entries distributed evenly among four meals. Cells give fully visible rows (ordinary/dense), available first name width in px and minimum scroll gestures to reach the dense breakfast input. The ordinary input needed no scrolling. This is a layout baseline for checking the routed UI.
+Chromium, 844 CSS px tall, 8 and 40 entries distributed evenly among four meals. Cells give fully visible rows (ordinary/dense), available first name width in px and whether scrolling was required to see the entire dense breakfast input (0 for no, 1 for yes). The ordinary input was fully visible at every width. This is a layout baseline for checking the routed UI.
 
 | Width | A compact overview | B aligned timeline | C side context |
 | --- | --- | --- | --- |
