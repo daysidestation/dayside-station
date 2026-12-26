@@ -9,6 +9,7 @@ import { MantineProvider, TextInput } from '@mantine/core';
 import { DateStepper } from '@/lib/ui';
 import { EntryRow } from './EntryRow.jsx';
 import { PortionContext } from './usePortionDraft.js';
+import { DailyBalanceChart } from '../progress/DailyBalanceChart.jsx';
 import { WeekStrip } from './WeekStrip.jsx';
 import { DayClosePill } from './DayClosePill.jsx';
 import { EquationStrip } from './EquationStrip.jsx';
@@ -16,10 +17,7 @@ import { EquationStrip } from './EquationStrip.jsx';
 // The client-only mutation store has no server snapshot for static rendering.
 vi.mock('../operations/useFoodMutation.js', () => ({ useFoodMutation: () => null }));
 vi.mock('./useBudgetRange.js', () => ({
-  useBudgetRange: () => ({ byDate: new Map([
-    ['2026-12-28', { date: '2026-12-28', food: 500, maintenance: 2500, complete: true }],
-    ['2026-12-29', { date: '2026-12-29', food: 4100, maintenance: 2500, complete: true }],
-  ]) }),
+  useBudgetRange: () => ({ byDate: new Map(days.map(day => [day.date, day])) }),
 }));
 
 let browser;
@@ -30,6 +28,10 @@ afterAll(async () => { await browser?.close(); });
 const today = '2026-12-31';
 const budget = { range: { floor: 1200, top: 1210 }, exercise: 100, maintenance: 1220,
   food: 1250, zone: 'in-range', complete: true, budget: 1210 };
+const days = [500, 4100, 1200, 1500].map((food, index) => ({
+  date: '2026-12-' + (28 + index), food, maintenance: 2500, complete: true, declared: 'done', range: budget.range,
+}));
+const chart = renderToStaticMarkup(h(MantineProvider, null, h(DailyBalanceChart, { days, today })));
 const diary = renderToStaticMarkup(h(MantineProvider, null,
   h('div', { className: 'health-today' },
     h(WeekStrip, { date: today, today }),
@@ -51,13 +53,21 @@ for (const width of [320, 390, 800, 1024, 1280, 1440]) {
         button { padding: 0; font: inherit; }
         ${css}
         .health-today { width: ${width === 320 ? '294px' : 'calc(100% - 32px)'}; }
-      </style>${diary}`);
+      </style>${diary}<div class="health-today">${chart}</div>`);
       const week = page.locator('.health-weekstrip__days');
       expect(await week.locator('button').count()).toBe(7);
       expect(await week.innerText()).toContain('−2000');
       expect(await week.innerText()).toContain('+1600');
+      for (const selector of ['.health-weekstrip__days', '.health-balance__days']) {
+        const controls = page.locator(selector);
+        for (const label of ['Within goal', 'Over goal', 'Confirmed below floor']) {
+          expect(await controls.getByText(label, { exact: true }).isVisible()).toBe(true);
+        }
+        expect(await controls.locator('button').evaluateAll(nodes =>
+          nodes.every(n => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight))).toBe(true);
+      }
       expect(await week.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
-      expect(await page.locator('.health-today').evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+      expect(await page.locator('.health-today').evaluateAll(nodes => nodes.every(e => e.scrollWidth <= e.clientWidth))).toBe(true);
       expect(await week.locator('button').evaluateAll(nodes =>
         nodes.every(n => n.clientHeight >= 44 && n.scrollWidth <= n.clientWidth))).toBe(true);
       expect(await page.locator('.health-budget__allowances strong').count()).toBe(2);

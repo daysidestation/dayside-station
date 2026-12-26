@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { UnstyledButton } from '@mantine/core';
 import { addCalendarDays as addDays } from "../../../../../frontend/src/lib/calendarDay.js";
 import { useBudgetRange } from "./useBudgetRange.js";
-import { dailyBalance, balanceSummary } from '../dailyBalance.js';
+import { dailyBalance, balanceStatus, balanceSummary } from '../dailyBalance.js';
 import { isISODate } from '../../portable/contracts/health/isoDate.mjs';
 
 export { addDays };
@@ -27,17 +27,6 @@ export const weekEnd = (iso) => {
 };
 
 const signedKcal = value => value < 0 ? `−${-value}` : value > 0 ? `+${value}` : '0';
-const statuses = {
-  open: 'In progress', incomplete: 'Incomplete', future: 'Future',
-  fasting: 'Fasted', confirmed: 'Confirmed', gap: 'Unavailable',
-};
-
-function dayStatus(day, state, loading) {
-  if (state === 'gap' && loading) return 'Loading';
-  if (state === 'gap' && day?.error === 'NO_WEIGHT_DATA') return 'No weight';
-  if (state === 'incomplete' && day?.loggingStatus === 'unlogged') return 'Unlogged';
-  return statuses[state];
-}
 
 function outcome(value) {
   if (value == null) return null;
@@ -96,7 +85,7 @@ export function WeekStrip({ date, today, onDateChange, viewportEnd, onViewportCh
           const dt = new Date(`${d}T12:00:00`);
           const day = byDate.get(d) || null;
           const { state, signed, tone } = balances[i];
-          const status = dayStatus(day, state, loading);
+          const status = state === 'gap' && loading ? 'Loading' : balanceStatus(day, balances[i]);
           const isActive = d === date;
           const isToday = d === today;
           const dayName = dt.toLocaleDateString(undefined, { dateStyle: 'full' });

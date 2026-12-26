@@ -57,10 +57,20 @@ describe('WeekStrip', () => {
     expect(screen.getByText(/− deficit.*\+ surplus/)).toBeVisible();
     expect(screen.getByText(/−1100 kcal.*4 usable days/)).toBeVisible();
     expect(screen.getByText('Fasted').closest('button')).toHaveTextContent('−2300');
-    expect(screen.getByText('Confirmed').closest('button')).toHaveTextContent('−1400');
+    expect(screen.getByRole('button', { name: /Confirmed below floor/ })).toHaveTextContent('−1400');
     expect(screen.getByText('In progress')).toBeVisible();
     expect(screen.getByText('Unlogged')).toBeVisible();
     expect(screen.getByText('No weight')).toBeVisible();
+  });
+
+  it('shows and announces goal standing for completed deficits', async () => {
+    apiMock.mockResolvedValueOnce({ days: [
+      dayFor('2026-08-31'), { ...dayFor('2026-09-01'), food: 2100 }, dayFor('2026-09-05'),
+    ] });
+    strip();
+    for (const label of ['Within goal', 'Over goal', 'Confirmed below floor']) {
+      expect(await screen.findByRole('button', { name: new RegExp(label) })).toHaveTextContent(label);
+    }
   });
 
   it('shows partial logs separately and includes break-even days', async () => {

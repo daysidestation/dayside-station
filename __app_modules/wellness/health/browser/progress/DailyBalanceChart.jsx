@@ -1,16 +1,7 @@
 import { UnstyledButton } from '@mantine/core';
-import { dailyBalance, balanceSummary } from '../dailyBalance.js';
+import { dailyBalance, balanceStatus, balanceSummary } from '../dailyBalance.js';
 
 const signedKcal = value => value < 0 ? `−${-value}` : value > 0 ? `+${value}` : '0';
-const standing = { green: 'Within goal', yellow: 'Over goal' };
-const labels = { open: 'Open', future: 'Future', incomplete: 'Incomplete', gap: 'Unavailable',
-  confirmed: 'Confirmed', fasting: 'Fasted' };
-
-function status(day, state) {
-  if (state === 'gap' && day.error === 'NO_WEIGHT_DATA') return 'No weight';
-  if (state === 'incomplete' && day.loggingStatus === 'unlogged') return 'Unlogged';
-  return labels[state];
-}
 
 function outcome(value) {
   if (value == null) return null;
@@ -44,11 +35,12 @@ export function DailyBalanceChart({ days = [], today, onSelect }) {
         <span>Select a day to open its log</span>
       </div>}
       <div className="health-balance__days">
-        {rows.map(({ date, signed, state, tone }, index) => {
-          const label = status(days[index], state);
+        {rows.map((row, index) => {
+          const { date, signed, tone } = row;
+          const label = balanceStatus(days[index], row);
           return (
             <UnstyledButton type="button" key={date} data-tone={tone} onClick={() => onSelect(date)}
-              aria-label={[date, outcome(signed), label, standing[tone]].filter(Boolean).join(', ')}>
+              aria-label={[date, outcome(signed), label].filter(Boolean).join(', ')}>
               <time dateTime={date}>{Number(date.slice(5, 7))}/{Number(date.slice(8))}</time>
               {signed != null && <b>{signedKcal(signed)}</b>}
               {label && <small>{label}</small>}

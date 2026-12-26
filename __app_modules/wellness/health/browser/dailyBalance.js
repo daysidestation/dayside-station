@@ -24,11 +24,25 @@ export function dailyBalance(day, todayISO) {
   const signed = toEven === 0 ? 0 : -toEven
   const state = day.declared === 'fasting' ? 'fasting' : food < floor ? 'confirmed' : 'final'
   const tone = signed === 0 ? 'neutral'
-    : state !== 'final' ? 'blue'
     : signed > 0 ? 'red'
+    : state !== 'final' ? 'blue'
     : goalLeft == null ? 'neutral'
     : goalLeft < 0 ? 'yellow' : 'green'
   return { ...limits, signed, state, tone }
+}
+
+export function balanceStatus(day, { state, signed, goalLeft }) {
+  switch (state) {
+    case 'confirmed': return 'Confirmed below floor'
+    case 'fasting': return 'Fasted'
+    case 'gap': return day?.error === 'NO_WEIGHT_DATA' ? 'No weight' : 'Unavailable'
+    case 'incomplete': return day?.loggingStatus === 'unlogged' ? 'Unlogged' : 'Incomplete'
+    case 'future': return 'Future'
+    case 'open': return 'In progress'
+    case 'final':
+      if (signed >= 0 || goalLeft == null) return null
+      return goalLeft < 0 ? 'Over goal' : 'Within goal'
+  }
 }
 
 export function balanceSummary(rows) {

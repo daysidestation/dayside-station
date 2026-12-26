@@ -95,6 +95,22 @@ describe('HealthApp routed tabs', () => {
     expect(document.querySelector('.ds-chrome__context')).toBeNull();
   });
 
+  it('opens a different log at the top and restores Progress on Back', async () => {
+    renderApp('/health?date=2026-12-01');
+    const main = await screen.findByRole('main');
+    main.scrollTop = 500;
+    fireEvent.scroll(main);
+    fireEvent.click(screen.getByRole('link', { name: 'Progress' }));
+    const select = await screen.findByRole('button', { name: 'Open day' });
+    main.scrollTop = 120;
+    fireEvent.scroll(main);
+    fireEvent.click(select);
+    expect(main.scrollTop).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await screen.findByText('ProgressStub');
+    expect(main.scrollTop).toBe(120);
+  });
+
   it('tapping the Progress tab navigates to /health/progress', async () => {
     renderApp('/health');
     await screen.findByText('TodayStub');

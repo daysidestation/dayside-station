@@ -1550,6 +1550,7 @@
       &:focus-visible { outline: 2px solid var(--ds-accent); }
     }
     time, small { font-size: 0.75rem; }
+    small { text-align: center; overflow-wrap: anywhere; }
     b, small { color: color-mix(in srgb, var(--balance-color, var(--ds-text-high)) 70%, var(--ds-text-high)); }
     b { font-size: 0.9375rem; font-weight: 600; }
   }

@@ -22,4 +22,6 @@ export function useViewScroll({ mainRef, viewKey, owner, ready = true }) {
     main.addEventListener('scroll', remember);
     return () => main.removeEventListener('scroll', remember);
   }, [mainRef, viewKey, owner, ready]);
+
+  return key => positions.current.delete(key);
 }

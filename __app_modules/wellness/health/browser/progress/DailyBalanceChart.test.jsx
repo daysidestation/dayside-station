@@ -24,7 +24,7 @@ it('shares one scale across signs and excludes holes and open days while countin
   expect(screen.getByText(/3 of 6 days/)).toBeVisible();
   expect(screen.getByRole('button', { name: /12-23.*425 kcal surplus/i })).toHaveTextContent('+425');
   expect(screen.getByRole('button', { name: /12-24.*balanced/i })).toHaveTextContent('0');
-  expect(screen.getByRole('button', { name: /12-26.*open/i })).toHaveTextContent('Open');
+  expect(screen.getByRole('button', { name: /12-26.*in progress/i })).toHaveTextContent('In progress');
   const bars = container.querySelectorAll('.health-balance__bar');
   expect(bars).toHaveLength(6);
   expect(bars[0]).toHaveStyle({ height: '50%', top: '50%' });
@@ -37,7 +37,7 @@ it('matches diary tones on bars and day controls and names the meaning without c
     [{ ...day, food: 2100 }, 'yellow', /over goal/i],
     [{ ...day, food: 2400 }, 'red', /surplus/i],
     [{ ...day, food: 2300 }, 'neutral', /balanced/i],
-    [{ ...day, food: 1000 }, 'blue', /confirmed/i],
+    [{ ...day, food: 1000 }, 'blue', /confirmed below floor/i],
     [{ ...day, food: 0, declared: 'fasting' }, 'blue', /fasted/i],
     [{ ...day, complete: false }, 'blue', /incomplete/i],
     [{ error: 'NO_WEIGHT_DATA' }, 'neutral', /no weight/i],
@@ -50,5 +50,6 @@ it('matches diary tones on bars and day controls and names the meaning without c
     expect(bars[i]).toHaveAttribute('data-tone', tone);
     expect(buttons[i]).toHaveAttribute('data-tone', tone);
     expect(buttons[i]).toHaveAccessibleName(name);
+    if (['green', 'yellow', 'blue'].includes(tone)) expect(buttons[i]).toHaveTextContent(name);
   });
 });

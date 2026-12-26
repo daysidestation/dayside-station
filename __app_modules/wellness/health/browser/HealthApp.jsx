@@ -103,6 +103,8 @@ const HealthShell = ({ userId }) => {
 
   const openLog = iso => {
     const params = new URLSearchParams(location.search);
+    const currentDate = params.get('date') || localDateISO(new Date());
+    if (iso !== currentDate) forgetScroll('/health');
     params.set('date', iso);
     params.set('week', weekEnd(iso));
     navigate({ pathname: '/health', search: params.toString() });
@@ -117,7 +119,7 @@ const HealthShell = ({ userId }) => {
   // Settings and Auditor share a navigation area but scroll independently.
   const viewPath = location.pathname.replace(/\/+$/, '');
   const routeReady = readyPath === viewPath;
-  useViewScroll({ mainRef, viewKey: viewPath, owner: userId, ready: routeReady });
+  const forgetScroll = useViewScroll({ mainRef, viewKey: viewPath, owner: userId, ready: routeReady });
   const visitedToday = useRef(false);
   if (todayActive) visitedToday.current = true;
   return (

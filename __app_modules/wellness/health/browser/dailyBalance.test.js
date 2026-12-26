@@ -37,6 +37,11 @@ it('distinguishes missing data from incomplete logs and future days', () => {
   expect(read({ food: 750, complete: false })).toMatchObject({ state: 'incomplete', signed: null, tone: 'blue' })
 })
 
+it('marks a confirmed day red when a surplus still falls below the floor', () => {
+  expect(read({ range: { floor: 2200, top: 2400 }, food: 2100, declared: 'done' }))
+    .toMatchObject({ signed: 100, state: 'confirmed', tone: 'red' })
+})
+
 it('averages reliable outcomes including fasts, zero and surplus', () => {
   const surplus = read({ food: 2101, zone: 'past-even' })
   expect(surplus).toMatchObject({ signed: 101, tone: 'red' })
