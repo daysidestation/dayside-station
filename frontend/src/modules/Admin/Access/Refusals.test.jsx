@@ -273,9 +273,9 @@ it('makes the Warnings page of the four classes when the server classes them, ea
   expect(rows[2].querySelector('.access-classes__count').textContent).toBe(`${unidentified.count.toLocaleString()} requests, ${Math.round(100 * unidentified.count / total)}%`);
   expect(rows[2].querySelector('.access-classes__kinds').textContent).toBe(`${unidentified.kinds} warnings`);
   expect(rows[2].querySelector('.access-classes__means').textContent).toMatch(/nothing that says who or what sent it/);
-  // Only the first class somebody can act on starts open; every listed warning says what to do next.
-  expect(rows.map(row => row.open)).toEqual([true, false, false, false]);
-  expect(within(rows[0]).getAllByText(/^Next: Give the access through a role or an area, or accept the refusal\.$/).length).toBeGreaterThan(0);
+  // The totals are the page: every class starts closed. A class whose warnings share one next step says it once.
+  expect(rows.map(row => row.open)).toEqual([false, false, false, false]);
+  expect(within(rows[0]).getAllByText(/^Next: Review the caller and the requested access\. Leave the refusal in place if it is intended\.$/)).toHaveLength(1);
   // The two lists by who and by API are not repeated beside the classes.
   expect(within(block()).queryByRole('heading', { name: /By who/ })).toBeNull();
 });
@@ -287,7 +287,9 @@ it('falls back to who and which API when the server does not class its warnings,
   cleanup();
   setWarningClasses(true);
   page(<PrincipalPage kind="person" />, 'person', 'teen-one');
-  expect(warn().querySelector('.access__refusals-total').textContent).toBe('16 requests this person asked for would have been refused in the last 24 hours, in 2 warnings: 14 would be refused, 2 noise.');
+  // All of one class is what the sentence already says.
+  expect(warn().querySelector('.access__refusals-total').textContent).toBe('16 requests this person asked for would have been refused in the last 24 hours, in 2 warnings.');
+  expect(within(warn()).getAllByText(/^Next: Review the caller/).length).toBe(2);
   // A class the report does not know is shown by its own word, not dropped.
   expect(classesOf({ classTotals: [{ classification: 'something_new', kinds: 1, count: 3 }], kinds: [] })[0]).toMatchObject({ classification: 'something_new', listed: [] });
   expect(classesOf({ kinds: [] })).toBeNull();

@@ -479,13 +479,19 @@ export const fixtureNotJudged = (changes = {}) => ({
   complete: true, ...changes,
 });
 /** What `refusals` answers for a question, grouped as the server groups it. `kinds` replaces the household's own. */
+// As the server's report classes them: an unidentified caller is "identity missing", an undeclared route or topic a
+// "wrong declaration", and everything else something Enforce would really refuse. Its next steps, in its words.
 const CLASS_OF = { sign_in_required: 'identity_missing', sign_in_or_enrolled_device_required: 'identity_missing', needs_enrolled_device_or_service: 'identity_missing',
-  no_rule_for_route: 'wrong_declaration', no_permission_for_topic: 'wrong_declaration', not_on_the_service_list: 'wrong_declaration', rules_unavailable: 'noise' };
-const NEXT_STEP = { identity_missing: 'Pair the screen or sign in, so the request says who sent it.', wrong_declaration: 'Fix the declaration in the contract or the call list.',
-  real_refusal: 'Give the access through a role or an area, or accept the refusal.', noise: 'Nothing to do.' };
+  no_rule_for_route: 'wrong_declaration', no_permission_for_topic: 'wrong_declaration' };
+const NEXT_STEP = { identity_missing: 'Verify the caller, then check the sign-in session or enrolled device credential.',
+  wrong_declaration: 'Check the route and declare its permission in the API contract.',
+  real_refusal: 'Review the caller and the requested access. Leave the refusal in place if it is intended.',
+  noise: 'Public build metadata was checked as a screen request. Check for repeats after the server update.' };
+const classOf = kind => (kind.route === 'GET /build.txt' ? 'noise'
+  : CLASS_OF[kind.reason] === 'identity_missing' && !['anonymous', 'program'].includes(kind.callerKind) ? 'real_refusal' : CLASS_OF[kind.reason] ?? 'real_refusal');
 const CLASSES = ['identity_missing', 'wrong_declaration', 'real_refusal', 'noise'];
 /** The classes the server adds to each kind and totals for the report. `classed: false` plays a server from before it did. */
-export const classed = kind => { const classification = CLASS_OF[kind.reason] ?? 'real_refusal'; return { ...kind, classification, nextStep: NEXT_STEP[classification] }; };
+export const classed = kind => { const classification = classOf(kind); return { ...kind, classification, nextStep: NEXT_STEP[classification] }; };
 /** Whether the invented server classes its warnings. Off, as the server was before it did, unless a spec turns it on. */
 export function setWarningClasses(on) { classing = Boolean(on); }
 export function refusalsFixture({ since = '24h', callerKind = null, callerId = null, operation = null, permission = null, limit = 100, kinds = REFUSAL_KINDS, notJudged = {}, classes = classing } = {}) {

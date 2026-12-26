@@ -117,7 +117,7 @@ function Route({ kind }) {
 }
 
 /** One kind of would-be refusal. `show` says which of caller and route the list around it has not already said. */
-export function KindRow({ kind, show = 'both', until, revision = null }) {
+export function KindRow({ kind, show = 'both', until, revision = null, step = true }) {
   const stale = kind.policyRevision != null && revision != null && kind.policyRevision < revision;
   return <li>
     <span className="access__row-main">
@@ -127,7 +127,7 @@ export function KindRow({ kind, show = 'both', until, revision = null }) {
       {show !== 'route' && kind.claimedDevices?.length > 0 && <span className="access__row-note">claimed the name {kind.claimedDevices.join(', ')}</span>}
     </span>
     <span className="access__row-why">{refusalReason(kind)}
-      {kind.nextStep && <span className="access__refusals-next">Next: {kind.nextStep}</span>}
+      {step && kind.nextStep && <span className="access__refusals-next">Next: {kind.nextStep}</span>}
       {kind.permission && <span className="access__refusals-needs">needs <EntityLink kind="permission" id={kind.permission} /></span>}
       {stale && <span className="access__refusals-stale">Last checked against revision {kind.policyRevision}. The policy is now revision {revision}.</span>}
     </span>
@@ -140,10 +140,10 @@ export function KindRow({ kind, show = 'both', until, revision = null }) {
 }
 
 const textOfKind = kind => `${kind.callerId ?? kind.callerKind} ${kind.route ?? ''} ${kind.operationId ?? ''} ${kind.permission ?? ''} ${shortReason(kind.reason)} ${kind.nextStep ?? ''}`;
-function KindRows({ kinds, show, until, revision }) {
+function KindRows({ kinds, show, until, revision, step = true }) {
   return <PagedRows rows={kinds} label="warnings" className="access__rows--refusals" textOf={textOfKind}
     renderRow={kind => <KindRow key={`${kind.callerKind}:${kind.callerId}:${kind.roles}:${kind.operation}:${kind.method}:${kind.route}:${kind.permission}:${kind.reason}`}
-      kind={kind} show={show} until={until} revision={revision} />} />;
+      kind={kind} show={show} until={until} revision={revision} step={step} />} />;
 }
 
 /** The newest last-seen among kinds, when every kind of the group is listed; otherwise it is not known here. */
@@ -189,19 +189,19 @@ export function classesOf(report) {
 
 /**
  * The Warnings page itself: the four classes, each with how much of the period
- * it is and what would stop it. A class opens to its warnings, the most
- * frequent first, each with its next step. The first class with anything in it
- * that somebody can act on starts open.
+ * it is and what would stop it. The totals are the page, so every class starts
+ * closed; one opens to its warnings, the most frequent first, with the next
+ * step said once above them when they all share it and on each row when not.
  */
 export function WarningClasses({ report, revision }) {
   const classes = classesOf(report);
   const total = Math.max(1, classes.reduce((sum, row) => sum + row.count, 0));
-  const first = classes.find(row => row.count > 0 && row.classification !== 'noise')?.classification ?? null;
   return <div className="access-classes" role="group" aria-label="Warnings by what would stop them">
     {classes.map(row => {
       const share = row.count / total;
       const percent = !row.count ? null : share < 0.01 ? 'under 1%' : `${Math.round(100 * share)}%`;
-      return <details key={row.classification} className="access-classes__class" open={row.classification === first || undefined}
+      const steps = [...new Set(row.listed.map(kind => kind.nextStep).filter(Boolean))];
+      return <details key={row.classification} className="access-classes__class"
         style={{ '--share': `${row.count ? Math.max(1, Math.round(100 * share)) : 0}%` }}>
         <summary>
           <span className="access-classes__name">{classWord(row.classification)}</span>
@@ -209,7 +209,8 @@ export function WarningClasses({ report, revision }) {
           <span className="access-classes__count"><b className="access__figure">{row.count.toLocaleString()}</b> {row.count === 1 ? 'request' : 'requests'}{percent && <>, {percent}</>}</span>
           <span className="access-classes__kinds">{plural(row.kinds, 'warning')}</span>
         </summary>
-        {row.listed.length > 0 ? <KindRows kinds={row.listed} show="both" until={report.until} revision={revision} />
+        {steps.length === 1 && <p className="access-classes__next">Next: {steps[0]}</p>}
+        {row.listed.length > 0 ? <KindRows kinds={row.listed} show="both" until={report.until} revision={revision} step={steps.length > 1} />
           : <p className="access__none">{row.kinds ? 'None of these is among the 500 most frequent warnings, which is what the report lists.' : 'None in this period.'}</p>}
         {row.listed.length > 0 && row.listed.length < row.kinds && <p className="access__row-note access__group-rest">{plural(row.kinds - row.listed.length, 'more warning')} of this class are not listed: the report holds the 500 most frequent.</p>}
       </details>;
@@ -295,7 +296,7 @@ export function RefusalsOverview({ model, resource, since, onSince }) {
         from <b>{report.callers.length.toLocaleString()}</b> who asked, on <b>{plural(report.routes.length, 'API')}</b>.
       </p> : !nothingJudged && <p className="access__refusals-total">Nothing would have been refused in {periodWords(since)}.</p>}
       <p className={nothingJudged && !report.total ? 'access__refusals-total' : 'access__refusals-judged'}>{judgedLine(notJudged, since, report.total)}
-        {!nothingJudged && notJudged?.unchecked > 0 && <> {plural(notJudged.unchecked, 'more')} reached APIs that are not covered, so a quiet list does not vouch for them.</>}
+        {!nothingJudged && notJudged?.unchecked > 0 && <> {notJudged.unchecked.toLocaleString()} more reached APIs that are not covered, so a quiet list does not vouch for them.</>}
         {!nothingJudged && low.length > 0 && <> These figures are low. <a href="#not-covered">Not covered</a> says why.</>}
       </p>
       {report.total > 0 && classesOf(report) && <WarningClasses report={report} revision={model?.policyRevision} />}
@@ -363,7 +364,7 @@ export function PeriodRoutes({ resource, since }) {
       {routes.length > 0 && <div>
         <h3>Requests to APIs that are not covered, in {periodWords(since)}<span className="access__count">{routes.length}</span></h3>
         <PagedRows rows={routes} label="APIs" pageSize={GROUP_PAGE} className="access__rows--tally" textOf={row => `${row.route} ${row.operationId ?? ''}`}
-          renderRow={row => <li key={row.route ?? 'unnamed'}>
+          renderRow={row => <li key={`${row.route ?? 'unnamed'}:${row.operationId ?? ''}`}>
             <span className="access__row-main"><Route kind={row} /></span>
             <span className="access__row-why"><Figure count={row.count} one="request" /></span>
           </li>} />
@@ -424,7 +425,8 @@ export default function RefusalsFor({ kind, id, model, published = null, unjudge
       {model?.mode === 'off' && OFF_NOTE}
       {report.total > 0 ? <>
         <p className="access__refusals-total"><b>{plural(report.refusals, 'request')}</b> {said.what} would have been refused in {periodWords(since)}, in <b>{plural(report.total, 'warning')}</b>
-          {classes ? <>: {classes.filter(row => row.count > 0).map(row => `${row.count.toLocaleString()} ${classWord(row.classification).toLowerCase()}`).join(', ')}</> : null}.</p>
+          {/* The split is said only when there is one: all of one class is what the sentence already says. */}
+          {classes && classes.filter(row => row.count > 0).length > 1 ? <>: {classes.filter(row => row.count > 0).map(row => `${row.count.toLocaleString()} ${classWord(row.classification).toLowerCase()}`).join(', ')}</> : null}.</p>
         <KindRows kinds={report.kinds} show={said.show} until={report.until} revision={model?.policyRevision} />
         {report.total > report.kinds.length && <p className="access__row-note">{plural(report.total - report.kinds.length, 'more warning')} are not listed: the report holds the 500 most frequent.</p>}
       </> : !nothingJudged && !unjudged && <p className="access__none">No warnings in {periodWords(since)}.</p>}
