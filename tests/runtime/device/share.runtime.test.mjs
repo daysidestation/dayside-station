@@ -119,7 +119,8 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
     await station(context)
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
     const options = () => context.pages().find(page => page.url().endsWith('/options.html'))
-    await expect.poll(() => Boolean(options())).toBe(true)
+    // A fresh browser on a busy computer has taken 12 s to open it.
+    await expect.poll(() => Boolean(options()), { timeout: 45_000 }).toBe(true)
     const form = options()
     await form.waitForLoadState()
     const address = form.getByLabel('Station address')
