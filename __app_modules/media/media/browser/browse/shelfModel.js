@@ -209,3 +209,12 @@ export function wholeShelf(summary) {
 export function isEmptyShelf(summary) {
   return !!summary && summary.total === 0;
 }
+
+/**
+ * The browse path of a library's most recent arrivals, or null when `path` is
+ * not a library (`plex/library/sections/6/all` → `plex/library/sections/6/recentlyAdded`).
+ */
+export function recentPathOf(path) {
+  const match = /^\/?(plex\/library\/sections\/\d+)\/all\/?$/.exec(String(path ?? ''));
+  return match ? `${match[1]}/recentlyAdded` : null;
+}

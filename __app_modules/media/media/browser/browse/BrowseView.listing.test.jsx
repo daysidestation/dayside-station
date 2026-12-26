@@ -1,0 +1,238 @@
+// @vitest-environment jsdom
+// Browse item listings: a film, an episode, a track or a hymn is a line of a
+// table (picture or number, name, facts, a sentence), and on a wide screen
+// with a pointer the list has a second column that looks at one row.
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { BrowseView, aboutLine, fewRows, numberedList } from "./BrowseView.jsx";
+import { recentPathOf } from "./shelfModel.js";
+import { resetShelfSummaries } from "./shelfSummaries.js";
+import { headerArt } from "./browseHeaderModel.js";
+import { firstVerse, lookDetails } from "./BrowseLook.jsx";
+import { NavProvider } from "../shell/NavProvider.jsx";
+import { CastTargetProvider } from "../cast/CastTargetProvider.jsx";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
+
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn(), normalizeImageUrl: (url) => url }));
+vi.mock("../search/useContentDispatch.js", () => ({
+  useContentDispatch: () => ({ dispatchLeafVerb: vi.fn(), playContainerAsQueue: vi.fn(), addContainerToQueue: vi.fn() }),
+}));
+let INFO = null;
+vi.mock("./useContentInfo.js", () => ({ useContentInfo: () => ({ info: INFO, loading: false, error: null, reload: () => {} }) }));
+vi.mock("../fleet/useFleetContext.js", () => ({ useFleetContext: () => ({ devices: [] }) }));
+vi.mock("@/lib/ui/dismiss/useDismissLayer.js", () => ({ useDismissLayer: () => {} }));
+vi.mock("../cast/DispatchTargetPicker.jsx", () => ({ DispatchTargetPicker: () => null }));
+
+const film = (n, title, about) => ({ id: `plex:${n}`, title, type: 'movie', itemType: 'leaf', duration: 5400, thumbnail: `/poster-${n}.jpg`, episodeDescription: about, art: { shape: 'tall' } });
+const track = (n, title, extra = {}) => ({ id: `plex:9${n}`, title, type: 'track', itemType: 'leaf', itemIndex: n, duration: 240, thumbnail: '/cover.jpg', artist: 'ABBA', albumArtist: 'ABBA', terms: { ordinal: `Track ${n} of 3` }, ...extra });
+const ANSWERS = {
+  'api/v1/list/plex/library/sections/6/all/expand?take=50': { items: [film(1, 'Abe', 'A boy cooks.'), film(2, 'About Time', 'A man travels in time.'), ...[3, 4, 5, 6, 7, 8].map((n) => film(n, `Film ${n}`, null))], total: 8 },
+  'api/v1/list/plex/library/sections/6/recentlyAdded?take=4': { items: [film(21, 'Digger', 'A dog digs.'), film(22, 'Hershey', 'A man makes chocolate.')], total: 97 },
+  'api/v1/list/plex/library/sections/7/all/expand?take=50': { items: [film(31, 'Hamlet', 'A prince delays.'), film(32, 'Macbeth', 'A thane climbs.')], total: 2 },
+  'api/v1/list/plex/library/sections/7/recentlyAdded?take=4': { items: [], total: 0 },
+  'api/v1/list/singalong/long/expand?take=50': { items: Array.from({ length: 50 }, (_, i) => ({ id: `singalong:long/${i + 1}`, title: `Hymn ${i + 1}`, itemType: 'leaf', itemIndex: i + 1, duration: 240, thumbnail: '/hymn.jpg', terms: { ordinal: `Hymn ${i + 1}` } })), total: 412 },
+  'api/v1/list/plex/151421/expand?take=50': { items: [track(1, 'Dancing Queen'), track(2, 'Mamma Mia'), track(3, 'Fernando', { artist: 'Frida' })], total: 3 },
+};
+
+function show(props, { wide = false } = {}) {
+  vi.stubGlobal('matchMedia', (query) => Object.assign(new EventTarget(), {
+    matches: wide && /min-width: 1200px/.test(query), media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+  }));
+  return render(
+    <MantineProvider><CastTargetProvider><NavProvider>
+      <div data-testid="scroll-host"><BrowseView {...props} /></div>
+    </NavProvider></CastTargetProvider></MantineProvider>,
+  );
+}
+
+beforeEach(() => {
+  INFO = null;
+  resetShelfSummaries();
+  localStorage.clear();
+  window.history.replaceState(null, '', '/media?view=browse');
+  DaysideAPI.mockReset();
+  DaysideAPI.mockImplementation(async (url) => {
+    if (!(url in ANSWERS)) throw new Error(`no answer for ${url}`);
+    return ANSWERS[url];
+  });
+});
+
+describe('Browse item listings', () => {
+  it('a film is a row in the shape of its poster: its name, its facts, then what it is about', async () => {
+    show({ path: 'plex/library/sections/6/all', label: 'Movies' });
+    const row = await screen.findByTestId('browse-row-plex:1');
+    expect(row).toHaveClass('browse-row--item', 'browse-row--tall');
+    expect(row.closest('ul')).toHaveClass('browse-list--items');
+    expect(row.closest('ul')).not.toHaveClass('browse-list--plain');
+    expect(row.querySelector('.browse-row-facts')).toHaveTextContent('1 hr 30 min');
+    expect(row.querySelector('.browse-row-about')).toHaveTextContent('A boy cooks.');
+    // Its ▶ and ⋮ are still there (shown by the stylesheet on hover, focus or touch).
+    expect(within(row).getByTestId('result-play-all-plex:1')).toBeInTheDocument();
+    expect(within(row).getByTestId('result-more-plex:1')).toBeInTheDocument();
+  });
+
+  it('rows that share one picture lead with their number and keep only their length (and an artist who is not the album\'s)', async () => {
+    show({ path: 'plex/151421', label: 'Gold' });
+    const row = await screen.findByTestId('browse-row-plex:91');
+    expect(row).toHaveClass('browse-row--numbered');
+    expect(row.querySelector('img')).toBeNull();
+    expect(row.querySelector('.browse-row-number')).toHaveTextContent('1');
+    expect(row.querySelector('.browse-row-facts')).toHaveTextContent(/^4 min$/);
+    expect(row.querySelector('.browse-row-note')).toBeNull();
+    expect(screen.getByTestId('browse-row-plex:93').querySelector('.browse-row-note')).toHaveTextContent('Frida');
+    // All of it is on its first page: two columns, read down.
+    expect(row.closest('ul')).toHaveClass('browse-list--numbered', 'browse-list--down');
+  });
+
+  it('has no second column on a narrow screen or on touch', async () => {
+    show({ path: 'plex/library/sections/6/all', label: 'Movies' });
+    await screen.findByTestId('browse-row-plex:1');
+    expect(screen.queryByTestId('browse-look')).toBeNull();
+  });
+
+  it('on a wide screen with a pointer the second column looks at the first row, then at the row pointed at or focused', async () => {
+    show({ path: 'plex/library/sections/6/all', label: 'Movies' }, { wide: true });
+    await screen.findByTestId('browse-row-plex:1');
+    // The library's latest arrival leads the page, so the look starts there.
+    await screen.findByTestId('browse-row-plex:21');
+    expect(within(screen.getByTestId('browse-look')).getByTestId('browse-look-title')).toHaveTextContent('Digger');
+    fireEvent.pointerEnter(screen.getByTestId('browse-row-plex:1'));
+    const look = screen.getByTestId('browse-look');
+    expect(within(look).getByTestId('browse-look-title')).toHaveTextContent('Abe');
+    expect(look).toHaveTextContent('A boy cooks.');
+    expect(screen.getByTestId('browse-row-plex:1')).toHaveClass('browse-row--looked');
+    fireEvent.pointerEnter(screen.getByTestId('browse-row-plex:2'));
+    expect(within(screen.getByTestId('browse-look')).getByTestId('browse-look-title')).toHaveTextContent('About Time');
+    expect(screen.getByTestId('browse-row-plex:2')).toHaveClass('browse-row--looked');
+    fireEvent.focus(screen.getByTestId('browse-open-plex:1'));
+    expect(within(screen.getByTestId('browse-look')).getByTestId('browse-look-title')).toHaveTextContent('Abe');
+    expect(within(screen.getByTestId('browse-look')).getByTestId('browse-look-open')).toHaveTextContent('Open details');
+  });
+
+  it('a short numbered list has no second column (it is two columns itself); a long one has, and says the row\'s place', async () => {
+    const short = show({ path: 'plex/151421', label: 'Gold' }, { wide: true });
+    await screen.findByTestId('browse-row-plex:91');
+    expect(screen.queryByTestId('browse-look')).toBeNull();
+    short.unmount();
+    show({ path: 'singalong/long', label: 'Hymns' }, { wide: true });
+    const row = await screen.findByTestId('browse-row-singalong:long/1');
+    expect(row.closest('ul')).toHaveClass('browse-list--numbered');
+    expect(row.closest('ul')).not.toHaveClass('browse-list--down');
+    expect(screen.getByTestId('browse-look')).toHaveTextContent('Hymn 1');
+    // The picture every row shares is the header's: the look does not repeat it.
+    expect(screen.getByTestId('browse-look').querySelector('img')).toBeNull();
+  });
+
+  it('a text\'s look shows its first verse once the pointer has rested on it', async () => {
+    ANSWERS['api/v1/list/singalong/texts/expand?take=50'] = { items: Array.from({ length: 50 }, (_, i) => ({ id: `singalong:texts/${i + 1}`, title: `Hymn ${i + 1}`, itemType: 'leaf', itemIndex: i + 1, duration: 240, thumbnail: '/hymn.jpg', metadata: { textKind: 'hymn' } })), total: 412 };
+    INFO = { id: 'singalong:texts/1', title: 'Hymn 1', capabilities: ['listable'], metadata: { verses: [['The morning breaks', 'the shadows flee'], ['Second verse']] } };
+    show({ path: 'singalong/texts', label: 'Hymns' }, { wide: true });
+    await screen.findByTestId('browse-row-singalong:texts/1');
+    const verse = await screen.findByTestId('browse-look-verse');
+    expect(verse).toHaveTextContent('The morning breaks');
+    expect(verse).not.toHaveTextContent('Second verse');
+  });
+
+  it('a film\'s look has its poster and the facts its row has no room for', async () => {
+    ANSWERS['api/v1/list/plex/library/sections/9/all/expand?take=50'] = { items: Array.from({ length: 8 }, (_, i) => ({ ...film(40 + i, `Film ${i}`, 'About it.'), year: 1927, studio: 'Fox' })), total: 8 };
+    ANSWERS['api/v1/list/plex/library/sections/9/recentlyAdded?take=4'] = { items: [], total: 0 };
+    show({ path: 'plex/library/sections/9/all', label: 'Films' }, { wide: true });
+    await screen.findByTestId('browse-row-plex:40');
+    const look = screen.getByTestId('browse-look');
+    expect(look.querySelector('img')).toHaveAttribute('src', '/poster-40.jpg');
+    expect(look).toHaveTextContent('Year1927');
+    expect(look).toHaveTextContent('StudioFox');
+  });
+
+  it('a library opens with its latest arrivals, larger, then all of it under its count', async () => {
+    show({ path: 'plex/library/sections/6/all', label: 'Movies' });
+    const recent = await screen.findByTestId('browse-recent');
+    expect(recent).toHaveTextContent('Recently added');
+    expect(within(recent).getByTestId('browse-row-plex:21').closest('ul')).toHaveClass('browse-list--few');
+    expect(within(recent).getAllByRole('listitem')).toHaveLength(2);
+    const all = screen.getByTestId('browse-all');
+    expect(all).toHaveTextContent('All (8)');
+    expect(within(all).getByTestId('browse-row-plex:1')).toBeInTheDocument();
+  });
+
+  it('a library with nothing recent, and a handful of pictured rows, have no such lead: the handful is larger rows with no second column', async () => {
+    show({ path: 'plex/library/sections/7/all', label: 'Stage' }, { wide: true });
+    const row = await screen.findByTestId('browse-row-plex:31');
+    expect(row.closest('ul')).toHaveClass('browse-list--few');
+    expect(screen.queryByTestId('browse-recent')).toBeNull();
+    expect(screen.queryByTestId('browse-look')).toBeNull();
+  });
+
+  it('on touch, pressing and holding a row opens its menu and the release is not a tap; a short tap still opens', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      show({ path: 'plex/library/sections/6/all', label: 'Movies' });
+      const row = await screen.findByTestId('browse-row-plex:1');
+      const trigger = within(row).getByTestId('result-more-plex:1');
+      const clicked = vi.fn();
+      trigger.addEventListener('click', clicked);
+      const touch = (type) => fireEvent(row, Object.assign(new MouseEvent(type, { bubbles: true, clientX: 5, clientY: 5 }), { pointerType: 'touch', pointerId: 1 }));
+      touch('pointerdown');
+      await act(async () => { vi.advanceTimersByTime(520); });
+      expect(clicked).toHaveBeenCalledTimes(1);
+      touch('pointerup');
+      // The release's click is swallowed: the row did not open.
+      const before = window.location.search;
+      fireEvent.click(screen.getByTestId('browse-open-plex:1'));
+      expect(window.location.search).toBe(before);
+      // A quick tap never opens the menu.
+      touch('pointerdown');
+      touch('pointerup');
+      await act(async () => { vi.advanceTimersByTime(600); });
+      expect(clicked).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a page whose info says only that it lists (a hymnbook opened by its address) has a header', async () => {
+    INFO = { id: 'singalong:hymn', title: 'Hymns', capabilities: ['displayable', 'listable', 'queueable'], thumbnail: '/hymn.jpg' };
+    ANSWERS['api/v1/list/singalong/hymn/expand?take=50'] = { items: [{ id: 'singalong:hymn/1', title: 'The Morning Breaks', itemType: 'leaf', itemIndex: 1, duration: 240, thumbnail: '/hymn.jpg' }, { id: 'singalong:hymn/2', title: 'The Spirit of God', itemType: 'leaf', itemIndex: 2, duration: 300, thumbnail: '/hymn.jpg' }], total: 2 };
+    show({ path: 'singalong/hymn' });
+    expect(await screen.findByTestId('browse-header-title')).toHaveTextContent('Hymns');
+    expect(screen.getByTestId('browse-dispatch-play')).toBeInTheDocument();
+  });
+});
+
+describe('listing helpers', () => {
+  it('numberedList: only leaves that all share one picture and carry a number', () => {
+    expect(numberedList([track(1, 'a'), track(2, 'b')])).toBe(true);
+    expect(numberedList([track(1, 'a')])).toBe(false);
+    expect(numberedList([track(1, 'a'), { ...track(2, 'b'), thumbnail: '/other.jpg' }])).toBe(false);
+    expect(numberedList([film(1, 'a'), film(2, 'b')])).toBe(false);
+  });
+  it('fewRows: up to six rows that all have a picture', () => {
+    expect(fewRows([film(1, 'a'), film(2, 'b')])).toBe(true);
+    expect(fewRows(Array.from({ length: 7 }, (_, i) => film(i, 'x')))).toBe(false);
+    expect(fewRows([film(1, 'a'), { id: 'x', title: 'no picture' }])).toBe(false);
+    expect(fewRows([])).toBe(false);
+  });
+  it('recentPathOf: a library\'s latest arrivals; nothing for any other page', () => {
+    expect(recentPathOf('plex/library/sections/6/all')).toBe('plex/library/sections/6/recentlyAdded');
+    expect(recentPathOf('plex/347773')).toBeNull();
+    expect(recentPathOf('')).toBeNull();
+  });
+  it('firstVerse: the first verse\'s lines, eight at most; lookDetails: only the facts a row has', () => {
+    expect(firstVerse({ metadata: { verses: [['One', ' ', 'Two'], ['Three']] } })).toEqual(['One', 'Two']);
+    expect(firstVerse({ metadata: { verses: [Array.from({ length: 12 }, (_, i) => `Line ${i}`)] } })).toHaveLength(8);
+    expect(firstVerse({ metadata: {} })).toBeNull();
+    expect(lookDetails({ year: 1927, studio: '' })).toEqual([['Year', '1927']]);
+    expect(lookDetails({})).toEqual([]);
+  });
+  it('aboutLine: the description, else the tagline, else nothing', () => {
+    expect(aboutLine({ episodeDescription: ' A boy cooks. ', tagline: 'x' })).toBe('A boy cooks.');
+    expect(aboutLine({ tagline: 'Soon.' })).toBe('Soon.');
+    expect(aboutLine({})).toBeNull();
+  });
+  it('headerArt: a library has no picture of its own (the server\'s stock drawing is not shown)', () => {
+    expect(headerArt({ thumbnail: '/api/v1/proxy/plex/:/resources/movie.png' })).toBeNull();
+    expect(headerArt({ thumbnail: '/api/v1/proxy/plex/library/metadata/1/thumb/2' })).toBe('/api/v1/proxy/plex/library/metadata/1/thumb/2');
+  });
+});
