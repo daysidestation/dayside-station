@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
 import { FormDialog } from '@/lib/ui/FormDialog.jsx';
 import { Link } from 'react-router-dom';
-import { Stack, Text, Table, Badge, Button, Group, TextInput, Select, NumberInput, Center, Alert, Paper, Divider, Anchor }  from '@mantine/core';
+import { Stack, SimpleGrid, Text, Table, Badge, Button, Group, TextInput, Select, NumberInput, Center, Alert, Paper, Divider, Anchor }  from '@mantine/core';
 import { IconPlus, IconAlertCircle, IconUsers, IconTrash } from '@tabler/icons-react';
 import { ADMIN_HOUSEHOLD_PATH, useAdminHousehold } from '../../../hooks/admin/useAdminHousehold.js';
 import { useAdminRoster } from '../shared/useAdminRoster.js';
 import { ErrorState, LoadingState } from '../../../lib/ui/states.jsx';
 import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
 import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
+import HouseholdName from './HouseholdName.jsx';
 import { MEMBER_TYPES, MEMBER_GROUPS, typeBadgeColor, groupBadgeColor } from '../utils/constants.js';
 
 function MembersIndex() {
-  const { error, createMember, removeMember, clearError } = useAdminHousehold();
+  const { error, renameHousehold, createMember, removeMember, clearError } = useAdminHousehold();
   const { data, loading, error: readError, reload, invalidateAfterWrite, refreshAfterWrite } = useAdminRoster(ADMIN_HOUSEHOLD_PATH);
   const { regionProps, retry } = useRetryRegion(reload, loading);
   const household = data?.household;
@@ -112,11 +113,11 @@ function MembersIndex() {
               </Text>
             </Group>
             <Divider />
-            <Group grow>
-              <Stack gap={4}>
-                <Text size="xs" c="dimmed">Household Name</Text>
-                <Text size="sm" fw={500}>{household.name || household.household_id}</Text>
-              </Stack>
+            <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+              <HouseholdName name={household.name} fallback={household.household_id} onRename={async name => {
+                await renameHousehold(name);
+                await refreshAfterWrite();
+              }} />
               <Stack gap={4}>
                 <Text size="xs" c="dimmed">Head of Household</Text>
                 <Text size="sm" fw={500}>{household.head || 'Not set'}</Text>
@@ -125,7 +126,7 @@ function MembersIndex() {
                 <Text size="xs" c="dimmed">Total Members</Text>
                 <Text size="sm" fw={500}>{members.length}</Text>
               </Stack>
-            </Group>
+            </SimpleGrid>
           </Stack>
         </Paper>
       )}
