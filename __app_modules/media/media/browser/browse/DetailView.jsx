@@ -11,6 +11,12 @@
 // (InfoPreview: muted, on this device, records nothing); every verb that
 // sends the item anywhere (play, queue, show briefly) stops that preview first —
 // a queue verb landing in an empty local queue starts a play.
+//
+// Layout (2026-12-25): the art on the left; beside it the title, one line of
+// place and facts, the links, where it stands, row 1, then the tagline and
+// the summary; in a third column the facts as a table and, for a collection,
+// its first rows (DetailAside.jsx). On a phone the art sits small beside the
+// title and the rest follows underneath, row 1 first.
 import React, { useEffect, useRef } from 'react';
 import { Stack, Title, Text, Button, Group } from '@mantine/core';
 import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconDeviceRemote } from '@tabler/icons-react';
@@ -37,6 +43,8 @@ import { ItemActionRow } from "./ItemActionRow.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { GoToLinks, ClampedSummary } from "./HeaderParts.jsx";
 import { goToOf, pathFor, placeLine } from "./browseHeaderModel.js";
+import { DetailContents, DetailFacts } from "./DetailAside.jsx";
+import "./Browse.scss";
 
 // `focusPlay`: opened from search — PLAY takes focus once it can be pressed,
 // so a second Enter plays by that button's own activation (no key handler
@@ -117,47 +125,76 @@ export function DetailView({ contentId, focusPlay = false }) {
     // One tap to each thing this item is in, and to a maker with a page.
     const { links, person } = goToOf(detailItem);
 
+    const tagline = info.metadata?.tagline || null;
+
     body = (
-      <>
-        <InfoPreview ref={previewRef} item={detailItem} />
-        <Title order={1}>{info.title ?? contentId}</Title>
-        {place && <Text size="sm" data-testid="detail-place">{place}</Text>}
-        <GoToLinks links={links} person={person} testId="detail"
-          onOpen={(to) => {
-            mediaLog.parentOpened({ from: contentId, to: to.contentId, surface: 'detail' });
-            push('browse', { path: pathFor(to.contentId), label: to.title });
-          }} />
-        {facts && <Text size="sm" c="dimmed" data-testid="detail-facts">{facts}</Text>}
-        {description && <ClampedSummary text={description} testId="detail-summary" />}
-        {progress && <Text size="sm" data-testid="detail-progress">{progress}</Text>}
-        {keep.lines.map((k) => (
-          <Group key={k.key} gap="xs" data-testid="detail-kept-row">
-            <Text size="sm" c={KEEP_PROBLEM_STATES.has(k.state) ? 'red' : 'dimmed'}
-              role="status" data-testid="detail-kept" data-state={k.state}>{k.line}</Text>
-            <Button size="compact-xs" variant="subtle" data-testid="detail-kept-open"
-              onClick={() => push('phone-keeps', { deviceId: k.deviceId })}>What's on it</Button>
-          </Group>
-        ))}
-        {startingOn && <Text size="sm" data-testid="detail-starting" role="status">{startingOn}</Text>}
-        {on && !startingOn && (
-          <Group gap="sm" className="detail-playing-on" data-testid="detail-playing-on">
-            <Text size="sm" role="status" data-testid="detail-playing-on-text">{on.cue ?? `On ${on.name} · ${on.paused ? 'Paused' : 'Playing'}`}</Text>
-            <Button size="compact-md" variant="default" data-testid="detail-on-toggle"
-              leftSection={on.paused ? <IconPlayerPlayFilled size={14} /> : <IconPlayerPauseFilled size={14} />}
-              onClick={() => toggleOn(on, contentId)}>
-              {on.paused ? 'Resume' : 'Pause'}
-            </Button>
-            <Button size="compact-md" variant="default" data-testid="detail-on-open" leftSection={<IconDeviceRemote size={14} />}
-              onClick={() => openOn(on)}>
-              Open {on.name}
-            </Button>
-          </Group>
-        )}
-        {/* Owner ruling 2026-11-26: row 1 is PLAY, Play here and Play on…;
-            everything else sits behind More ⋯ (one table: actions/itemMenuTable.js). */}
-        <ItemActionRow item={detailItem} contentId={contentId} collection={collection}
-          entry={entry} pendingResume={pendingResume} playRef={playRef} stopPreview={stopPreview} />
-      </>
+      <div className="detail-layout">
+        <div className="detail-art"><InfoPreview ref={previewRef} item={detailItem} /></div>
+        <div className="detail-main">
+          <div className="detail-head">
+            <Title order={1} className="detail-title">{info.title ?? contentId}</Title>
+            {(place || facts) && (
+              <Text size="sm" className="detail-meta">
+                {place && <span data-testid="detail-place">{place}</span>}
+                {facts && <Text component="span" inherit c="dimmed" data-testid="detail-facts">{facts}</Text>}
+              </Text>
+            )}
+            <GoToLinks links={links} person={person} testId="detail"
+              onOpen={(to) => {
+                mediaLog.parentOpened({ from: contentId, to: to.contentId, surface: 'detail' });
+                push('browse', { path: pathFor(to.contentId), label: to.title });
+              }} />
+          </div>
+          <div className="detail-act">
+            {progress && <Text size="sm" data-testid="detail-progress">{progress}</Text>}
+            {keep.lines.map((k) => (
+              <Group key={k.key} gap="xs" data-testid="detail-kept-row">
+                <Text size="sm" c={KEEP_PROBLEM_STATES.has(k.state) ? 'red' : 'dimmed'}
+                  role="status" data-testid="detail-kept" data-state={k.state}>{k.line}</Text>
+                <Button size="compact-xs" variant="subtle" data-testid="detail-kept-open"
+                  onClick={() => push('phone-keeps', { deviceId: k.deviceId })}>What's on it</Button>
+              </Group>
+            ))}
+            {startingOn && <Text size="sm" data-testid="detail-starting" role="status">{startingOn}</Text>}
+            {on && !startingOn && (
+              <Group gap="sm" className="detail-playing-on" data-testid="detail-playing-on">
+                <Text size="sm" role="status" data-testid="detail-playing-on-text">{on.cue ?? `On ${on.name} · ${on.paused ? 'Paused' : 'Playing'}`}</Text>
+                <Button size="compact-md" variant="default" data-testid="detail-on-toggle"
+                  leftSection={on.paused ? <IconPlayerPlayFilled size={14} /> : <IconPlayerPauseFilled size={14} />}
+                  onClick={() => toggleOn(on, contentId)}>
+                  {on.paused ? 'Resume' : 'Pause'}
+                </Button>
+                <Button size="compact-md" variant="default" data-testid="detail-on-open" leftSection={<IconDeviceRemote size={14} />}
+                  onClick={() => openOn(on)}>
+                  Open {on.name}
+                </Button>
+              </Group>
+            )}
+            {/* Owner ruling 2026-11-26: row 1 is PLAY, Play here and Play on…;
+                everything else sits behind More ⋯ (one table: actions/itemMenuTable.js).
+                The words about the item come after the row and before its chapters. */}
+            <ItemActionRow item={detailItem} contentId={contentId} collection={collection}
+              entry={entry} pendingResume={pendingResume} playRef={playRef} stopPreview={stopPreview}>
+              {(tagline || description) && (
+                <div className="detail-body">
+                  {tagline && <Text className="detail-tagline" data-testid="detail-tagline">{tagline}</Text>}
+                  {description && <ClampedSummary text={description} lines={6} testId="detail-summary" />}
+                </div>
+              )}
+            </ItemActionRow>
+          </div>
+        </div>
+        <aside className="detail-aside">
+          <DetailFacts item={detailItem} />
+          {collection && (
+            <DetailContents item={detailItem} contentId={contentId}
+              onOpen={(row) => (isContainer(row)
+                ? push('browse', { path: pathFor(row.id), label: row.title, containerItem: row })
+                : push('detail', { contentId: row.id }))}
+              onOpenAll={() => push('browse', { path: pathFor(contentId), label: info.title, containerItem: detailItem })} />
+          )}
+        </aside>
+      </div>
     );
   } else {
     body = <EmptyState title="No details available for this item" />;

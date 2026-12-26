@@ -85,7 +85,7 @@ test.describe('MediaApp — browse lifecycle', () => {
     await expect(seasons).toHaveText(['Season 1', 'Season 2']);
     await page.getByTestId('browse-open-demo:season-2').click();
 
-    await expect(page.getByTestId('browse-crumb-parent-0')).toHaveText('All');
+    await expect(page.getByTestId('browse-crumb-parent-0')).toHaveText('Library');
     await expect(page.getByTestId('browse-crumb-parent-1')).toHaveText('Example Show');
     await expect(page.locator('.browse-crumb--current')).toHaveText('Season 2');
     await expect(page.locator('.browse-list .media-result-title')).toHaveText([

@@ -1377,6 +1377,29 @@ canonicalized to the readalong catalog before Browse loads them. This preserves
 the `readalong:` content id and its text renderer; ordinary `files/...` paths
 remain generic filesystem media.
 
+- **The root is "Library"** (`browse/shelfModel.js`, `browse/ShelfIndex.jsx`,
+  2026-12-25). It opens with the featured source (Movies & TV): its own row as
+  the section's heading, then its libraries by kind under **Films**, **Series**
+  and **Audio** (the server's order inside a kind), three columns on a wide
+  screen, two on a tablet, one on a phone. Under it **Other sources**, in the
+  curated order of `shelfModel.ROOT_ORDER`, across the same columns. A source
+  with nothing in it, or whose list could not be read, is not a row: they fold
+  into one line, **N sources with nothing to show**, which opens to a link for
+  each (open already when Back returns to one of them).
+- **A source whose rows are all libraries** (Movies & TV) lists them the same
+  way, by kind, under its own title and count ("22 libraries").
+- **An index row says what the shelf holds**: under the name its first three
+  titles, at the row's end a count ("704 channels", "3 folders", a bare
+  "3,656" for a library). Both come from one small read per shelf
+  (`GET /api/v1/list/<path>?take=3`, six at a time, kept five minutes:
+  `browse/shelfSummaries.js`); a row shows without them until they arrive. A
+  library row has no picture or icon; a source row leads with its icon, unboxed.
+  An index row has no chevron.
+- **An index row's ▶ and ⋮ wait for the pointer.** With a mouse or a keyboard
+  they lie over the count and show when the row is pointed at or holds focus.
+  On touch the ⋮ stays in the row, muted, and there is no ▶: playing a whole
+  shelf is the menu's first entry. Every other Browse row keeps its ▶ and ⋮ in
+  view, as plain marks without a box.
 - **Every container page has a header** (`browse/BrowseHeader.jsx`): picture
   (round for an author or artist, square for an album or book, 2:3 for a show
   or season), the name, the parent as a linked chip with its picture (a book's
@@ -1408,12 +1431,14 @@ remain generic filesystem media.
   kinds left out.
 - **Breadcrumb**: Home / the trail you took, or for a page opened by its
   address the content's own parents (`ancestorsOf`). Every part is a link (the
-  current page's goes to its top). It never names the app area you came from
+  current page's goes to its top). The root's part reads **Library**. A page
+  with its own title line (the root, a source) leaves its own name out of the
+  trail: the title under it says it. It never names the app area you came from
   ("Devices") and never shows a raw id — "…" until the title arrives.
 - **One tap to what an item is in** from the info view: a chip under the title
-  for each (its album and artist, its season and show). Above them the item's
-  place ("Night Songs · Track 3 of 12"), below them its makers when the chips do
-  not name them. The words are the server's (media tech doc, `ContentInfo`).
+  for each (its album and artist, its season and show). Above them one line
+  with the item's place ("Night Songs · Track 3 of 12", a film's year) and its
+  facts, below them its makers when the chips do not name them. The words are the server's (media tech doc, `ContentInfo`).
   A poem's collection opens its Library page (`text:poem/<collection>`), which
   has a header and lists the poems. A talk's page has no such chip.
 - **Focus on arrival**: Back returns to the row you left, scrolled where you
@@ -1436,7 +1461,7 @@ remain generic filesystem media.
 - **A one-file book** (its single track is the book itself) shows only its
   header, no list of itself.
 - **Width**: Browse runs to 1280px on a wide screen, with its rows in two
-  columns from 1200px; header text keeps a ~760px measure.
+  columns from 1200px (index pages: three); header text keeps a ~760px measure.
 - **Kinds are named by library** (`content-catalog/browser/lib/kindLabel.js`,
   shared by the search rows, result subtitles and the headers): an audiobook
   library's track is an **Audiobook**, its album a **Book**, its artist an
@@ -1444,7 +1469,33 @@ remain generic filesystem media.
 
 Logs: `browse.header-shown`, `browse.parent-opened`, `browse.crumb-opened`,
 `browse.sole-season`, `browse.summary-expanded`, `browse.prefetched` (debug),
-`list.more-expanded` (`surface: browse-section-<kind>`).
+`browse.shelf-summary-failed` (warn), `list.more-expanded` (`surface:
+browse-section-<kind>`, or `browse-empty-sources` for the folded sources).
+
+### The info view's layout (2026-12-25)
+
+`browse/DetailView.jsx`, styles in `browse/Browse.scss`.
+
+- **Wide**: three columns. The art (340px); beside it the title, one line of
+  place and facts, the links, where it stands (progress, kept on a phone,
+  starting, already on a screen), row 1, then the tagline and the summary
+  (six lines, then **Show more**), then the chapters; in the third column the
+  facts as a table and, for a collection, its first rows.
+- **The facts table** (`browse/detailFacts.js`) has a row only for what the
+  info carries: Genres, Rated, Audio ("Français 5.1, English commentary"),
+  Subtitles, Picture ("1080p"), Score ("9.1 out of 10"), Studio, Collection,
+  Added.
+- **A collection's first rows** (`browse/DetailAside.jsx`): five of them under
+  what they are ("Seasons", "Episodes"), each a link to its own page, and
+  **See all N** to the collection's Browse page. It reads the same first page
+  Browse does and plays nothing.
+- **Under 1180px** the table and the rows go under the words. **On a phone**
+  the art is small beside the title; row 1 follows across the width (Play
+  takes the room, More ⋯ keeps its own width at the right; with a Shuffle
+  switch Play has the line and the switch and More follow), then the words,
+  the table and the rows.
+- **Row 1's Play is dark ink on amber** (`$on-accent`, 8:1; white on it was
+  2.2:1). More ⋯ is words and a mark, without a box.
 
 ### Playback failure notices on this device
 
@@ -1558,7 +1609,7 @@ menu is open) and come back on any move, touch or key. Add only appears as
 device it is unavailable ("This device only plays what you start on it").
 Played earlier is not on this device's Now Playing (the History page lists
 plays per screen); a screen's Remote keeps its own. Browse rows without artwork lead with a real icon per
-source (`browse/sourceIcons.jsx`), never a letter tile, and two source roots that
+source (`browse/sourceIcons.jsx`), never a letter tile (a library row on an index page is its name alone), and two source roots that
 read the same are one row.
 
 **Header, scope and house indicator.** The destination is its own 44 px
@@ -2679,8 +2730,8 @@ informational and need no input. Journeys: `screen-tv-input.runtime.test.mjs`.
 |---|---|---|
 | **Home** | The start page by job: Playing now on other screens, Carry on, Something for now (picks with Surprise me), Find (library areas and Favourites), and the link to History; one line of whole tiles per section, See all for the rest — see [The start page](#the-start-page-and-the-households-memory). A section's See all opens it whole (`home-section`). | Default; nav; breadcrumb. |
 | **History** | The household's plays on every screen over two weeks, as named sittings grouped by day; a row opens to its items with the full verbs (see "History (job 6)"). | The start page's History link. |
-| **Browse** | Hierarchical catalog listing with artwork or a recognisable placeholder, kind labels, natural part ordering, and a breadcrumb containing every parent. Long collections page automatically as the end approaches; there is no separate load-more hunt. Pages are 50 titles: `GET /api/v1/list/...?take=50&skip=N` returns `{ items, total }`, and for Plex path containers (e.g. `library/sections/6/all`) the page is fetched from Plex itself (`X-Plex-Container-Start/Size`), so a 2,800-title library opens in ~0.3 s instead of sending every title. Each history entry owns `{ path, scrollTop, focusedId, loadedCount }`, captured before drilling into a container or opening Detail through either Details or More → Open detail. Back re-fetches `loadedCount` rows in one request (capped at 1,000) so a row the person had scrolled to exists again, then restores the exact prior collection viewport and triggering row focus. `loadedCount` is a viewport snapshot like `scrollTop`: re-selecting the Browse area ignores it when matching the original root entry. A specific container adds Play / Shuffle / Add at the top and names the current destination. | Nav; container rows; container taps in search. |
-| **Detail** | One item: artwork, what it is and how long ("Movie · 1 hr 56 min", "TV Show · 12 episodes"), description (the source's summary when it has no description), how far each screen has got, one primary Play that names where it plays ("Play on Office Screen" / "Play here"), Play here (when it goes elsewhere) and Play on…, then **More ⋯** with the queue verbs named for their screen, Add on…, Show briefly on…, Quality…, favourite and watched marks. Opening it never plays. | A tap on any row or tile; ⋯ Open detail. |
+| **Browse** | The root ("Library") and a source of libraries are index pages: shelves by kind, each with its first titles and a count. Below them a hierarchical catalog listing with artwork or a recognisable placeholder, kind labels, natural part ordering, and a breadcrumb containing every parent. Long collections page automatically as the end approaches; there is no separate load-more hunt. Pages are 50 titles: `GET /api/v1/list/...?take=50&skip=N` returns `{ items, total }`, and for Plex path containers (e.g. `library/sections/6/all`) the page is fetched from Plex itself (`X-Plex-Container-Start/Size`), so a 2,800-title library opens in ~0.3 s instead of sending every title. Each history entry owns `{ path, scrollTop, focusedId, loadedCount }`, captured before drilling into a container or opening Detail through either Details or More → Open detail. Back re-fetches `loadedCount` rows in one request (capped at 1,000) so a row the person had scrolled to exists again, then restores the exact prior collection viewport and triggering row focus. `loadedCount` is a viewport snapshot like `scrollTop`: re-selecting the Browse area ignores it when matching the original root entry. A specific container adds Play / Shuffle / Add at the top and names the current destination. | Nav; container rows; container taps in search. |
+| **Detail** | One item: artwork, what it is and how long ("Movie · 1 hr 56 min", "TV Show · 12 episodes"), how far each screen has got, one primary Play that names where it plays ("Play on Office Screen" / "Play here"), Play here (when it goes elsewhere) and Play on…, then **More ⋯**, then its tagline and description (the source's summary when it has no description), a table of its facts and, for a collection, its first rows. More ⋯ comes with the queue verbs named for their screen, Add on…, Show briefly on…, Quality…, favourite and watched marks. Opening it never plays. | A tap on any row or tile; ⋯ Open detail. |
 | **Now Playing** | Full local transport: seek bar, prev/play-pause/next/stop, volume, the queue panel, the tappable aim line, and the same session controls as a screen's Remote. Hosts the visual output of the player. | The handle; Escape/Back returns (the Back button names where it goes, e.g. "Home" with a back chevron). |
 | **Fleet** | Configured devices and named browser screens, live and sorted with playing first. Each card offers **Remote**, **Play…**, inline **Pause**/**Stop** while active, and a truthful unavailable **Move here** until safe native adoption exists. Silent browser rows become uncertain after two minutes. Rows also carry start status, Started by, Add only, notes and "(was …)"; the view offers Pause all / Stop all / Resume all (see "The house view"). | Nav; fleet indicator. |
 | **Screens** | Screen admin: add, name and room, merge/unmerge, retire after the routines are shown, restore; "Not seen lately". | Devices → Screens; Settings. |
