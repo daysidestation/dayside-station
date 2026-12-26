@@ -765,8 +765,35 @@ carries a card.
 
 ## The house view
 
-The Devices view is the house at a glance; each row adds, beyond state, item
-and progress:
+The Devices view is the house at a glance. It is one directory, nothing in
+boxes:
+
+- **What is on now leads, shown large**: a screen that plays, is paused or is
+  in use gets its name as a heading, a line with its state and room, the
+  picture, title and progress of what plays, and one filled button, **Pause**
+  or **Resume**. **Stop**, **Move here** and **Play…** beside it are words.
+- **Every other screen is one line**: its kind icon, its name and **Play…**.
+  The name is the way in: it opens that screen's **Remote** (there is no
+  separate Remote button). A state the heading already says ("Idle" in a room
+  of screens that are on, "Off" / "Not reporting" under "Off or not heard
+  from") is kept for screen readers only; any other state is written beside
+  the name.
+- **Lines are grouped by room**, the rooms with the screens people watch
+  first (TV, computer screen, tablet, phone, speaker, browser), a screen with
+  no room under "Not in a room". On a wide window the room name sits in a
+  gutter left of its lines with a hairline between rooms; on a phone the list
+  is flat, each line names its room under the device, and the hairlines stay.
+- **Off or not heard from**: on a wide window these screens are listed last
+  under that heading, dimmed. On a phone they wait under **Off or not heard
+  from (k)**, which names them on the line below. When no screen is on at
+  all, every screen is listed (there is nothing to lead with) and the line
+  beside the title says "Every screen is off or not heard from".
+- **Beside the title**: "Nothing is playing" while nothing is on (with
+  something on, the screens say it themselves and the house indicator counts
+  them); **Pause all** / **Stop all** / **Resume all** when they apply;
+  **Screens** and **Routines**.
+
+Each screen adds, beyond state, item and progress:
 
 - **Who is using it**, when the device says (`snapshot.audience`): up to four
   small faces and "Rider A" or "Rider A & 2 others" — the riders in a workout,
@@ -1295,7 +1322,7 @@ on More opens it and moves focus to the first new row. One shared component
 | Item ⋯ menu (search and Browse rows, tiles, Played earlier, Now-on cards) | Play Now (or Continue <part>), Play on… / Show on…, Play Next, Add to Queue — always these | every other verb, with its dividers (`splitItemMenu`) |
 | Played earlier | the 10 most recent | **Show more**, 20 at a time |
 | Routine runs | the 10 most recent | older runs |
-| Devices page | screens that are on | **Off or not heard from (k)** |
+| Devices page (phone width) | screens that are on; every screen when none is on | **Off or not heard from (k)**, with their names on the line below; a wide window lists them under that heading instead |
 | Start page sections (Carry on, Something for now, Favourites) | the whole tiles that fit on one line at this width, never a partial tile | **See all (k)**, which opens the section as a wrapping grid of its own (`home-section` view); nothing scrolls sideways |
 
 Screens rank (`fleet/screenRanking.js`): the screen ▶ would use (aim or
@@ -1534,7 +1561,7 @@ search.
 
 **Alignment details.** Tile titles reserve two lines so every meta line in a row
 sits on one baseline; the gear rides the header's right edge whether or not the
-house indicator shows; the Devices grid uses equal-width columns; Browse names a
+house indicator shows; the Devices lines share one left edge for names and one right edge for Play…; Browse names a
 source by its human name ("Movies & TV", not `plex`) and shows a single Home
 crumb (an extra Back crumb appears only when Back would land somewhere other
 than Home); artwork-less rows show a quiet centred initial.
@@ -2682,7 +2709,7 @@ informational and need no input. Journeys: `screen-tv-input.runtime.test.mjs`.
 | **Browse** | Hierarchical catalog listing with artwork or a recognisable placeholder, kind labels, natural part ordering, and a breadcrumb containing every parent. Long collections page automatically as the end approaches; there is no separate load-more hunt. Pages are 50 titles: `GET /api/v1/list/...?take=50&skip=N` returns `{ items, total }`, and for Plex path containers (e.g. `library/sections/6/all`) the page is fetched from Plex itself (`X-Plex-Container-Start/Size`), so a 2,800-title library opens in ~0.3 s instead of sending every title. Each history entry owns `{ path, scrollTop, focusedId, loadedCount }`, captured before drilling into a container or opening Detail through either Details or More → Open detail. Back re-fetches `loadedCount` rows in one request (capped at 1,000) so a row the person had scrolled to exists again, then restores the exact prior collection viewport and triggering row focus. `loadedCount` is a viewport snapshot like `scrollTop`: re-selecting the Browse area ignores it when matching the original root entry. A specific container adds Play / Shuffle / Add at the top and names the current destination. | Nav; container rows; container taps in search. |
 | **Detail** | One item: artwork, what it is and how long ("Movie · 1 hr 56 min", "TV Show · 12 episodes"), description (the source's summary when it has no description), how far each screen has got, one primary Play that names where it plays ("Play on Office Screen" / "Play here"), Play here (when it goes elsewhere) and Play on…, then **More ⋯** with the queue verbs named for their screen, Add on…, Show briefly on…, Quality…, favourite and watched marks. Opening it never plays. | A tap on any row or tile; ⋯ Open detail. |
 | **Now Playing** | Full local transport: seek bar, prev/play-pause/next/stop, volume, the queue panel, the tappable aim line, and the same session controls as a screen's Remote. Hosts the visual output of the player. | The handle; Escape/Back returns (the Back button names where it goes, e.g. "Home" with a back chevron). |
-| **Fleet** | Configured devices and named browser screens, live and sorted with playing first. Each card offers **Remote**, **Play…**, inline **Pause**/**Stop** while active, and a truthful unavailable **Move here** until safe native adoption exists. Silent browser rows become uncertain after two minutes. Rows also carry start status, Started by, Add only, notes and "(was …)"; the view offers Pause all / Stop all / Resume all (see "The house view"). | Nav; fleet indicator. |
+| **Fleet** | Configured devices and named browser screens, live: what is on now large and first, the rest as lines by room. Each device's name opens its **Remote** and its line ends with **Play…**; while active it shows **Pause**/**Resume** (the one filled button), **Stop**, and a truthful unavailable **Move here** until safe native adoption exists. Silent browser rows become uncertain after two minutes. Rows also carry start status, Started by, Add only, notes and "(was …)"; the view offers Pause all / Stop all / Resume all (see "The house view"). | Nav; fleet indicator. |
 | **Screens** | Screen admin: add, name and room, merge/unmerge, retire after the routines are shown, restore; "Not seen lately". | Devices → Screens; Settings. |
 | **Routines** | Routine history and the routines flagged before they run. | Devices → Routines; Settings. |
 | **Peek** | Remote control for one device: transport, seek, volume, and the same queue panel bound to the remote session. Controls show the asked value at once and stay live until the device confirms it (see **Intent versus actual**); a newer press supersedes, and a second Next steps on from the item the first asked for. | Fleet cards. |

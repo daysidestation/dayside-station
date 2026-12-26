@@ -1,10 +1,10 @@
 // frontend/src/modules/Media/shell/FleetView.test.jsx
-// Fleet card "Play…" affordance: the button sits next to Remote, toggles the
+// Fleet card "Play…" affordance: the button ends a device's line, toggles the
 // inline FleetPlayPicker open/closed, and the picker's onClose collapses it.
 // Existing card testids (fleet-card-*, fleet-peek-*, fleet-state-*) stay put.
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const fleet = { devices: [], entries: {} };
@@ -198,21 +198,88 @@ describe('FleetView Play… affordance', () => {
   });
 });
 
+// The fold is for a phone: a wide window has room for every screen.
+function windowIs(wide) {
+  vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    matches: wide, media: query, onchange: null,
+    addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+  }));
+}
+
 describe('FleetView: smart long list', () => {
-  it('leads with screens that are on; off and never-heard screens wait under one control', () => {
-    fleet.devices = [
-      { id: 'kitchen', name: 'Kitchen', state: 'playing', displayState: 'playing' },
-      { id: 'office-tv', name: 'Office TV', state: 'idle', displayState: 'idle' },
-      { id: 'den-tv', name: 'Den TV', state: 'off', displayState: 'off' },
-      { id: 'garage-tv', name: 'Garage TV', state: 'unknown', displayState: 'unknown' },
-    ];
+  const house = () => [
+    { id: 'kitchen', name: 'Kitchen', state: 'playing', displayState: 'playing' },
+    { id: 'office-tv', name: 'Office TV', state: 'idle', displayState: 'idle' },
+    { id: 'den-tv', name: 'Den TV', state: 'off', displayState: 'off' },
+    { id: 'garage-tv', name: 'Garage TV', state: 'unknown', displayState: 'unknown' },
+  ];
+  afterEach(() => vi.restoreAllMocks());
+
+  it('on a phone leads with screens that are on; off and never-heard screens wait under one control that names them', () => {
+    windowIs(false);
+    fleet.devices = house();
     renderFleet();
     expect(screen.getByTestId('fleet-card-kitchen')).toBeInTheDocument();
     expect(screen.getByTestId('fleet-card-office-tv')).toBeInTheDocument();
     expect(screen.queryByTestId('fleet-card-den-tv')).toBeNull();
     expect(screen.getByTestId('fleet-more')).toHaveTextContent('Off or not heard from (2)');
+    expect(screen.getByTestId('fleet-off-names')).toHaveTextContent('Den TV, Garage TV');
     fireEvent.click(screen.getByTestId('fleet-more'));
     expect(screen.getByTestId('fleet-card-den-tv')).toBeInTheDocument();
     expect(screen.getByTestId('fleet-card-garage-tv')).toBeInTheDocument();
+    expect(screen.queryByTestId('fleet-off-names')).toBeNull();
+  });
+
+  it('on a wide window lists the off screens too, under their own heading, with no control to open', () => {
+    windowIs(true);
+    fleet.devices = house();
+    renderFleet();
+    expect(screen.queryByTestId('fleet-more')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Off or not heard from' })).toBeInTheDocument();
+    expect(screen.getByTestId('fleet-card-den-tv')).toBeInTheDocument();
+    expect(screen.getByTestId('fleet-card-garage-tv')).toBeInTheDocument();
+  });
+
+  it('shows every screen when none is on, and says so once beside the title', () => {
+    windowIs(false);
+    fleet.devices = house().slice(2);
+    renderFleet();
+    expect(screen.queryByTestId('fleet-more')).toBeNull();
+    expect(screen.getByTestId('fleet-card-den-tv')).toBeInTheDocument();
+    expect(screen.getByTestId('fleet-card-garage-tv')).toBeInTheDocument();
+    expect(screen.getByTestId('fleet-summary')).toHaveTextContent('Every screen is off or not heard from');
+  });
+});
+
+describe('FleetView: what is on leads, the rest are lines by room', () => {
+  it('shows a playing screen large with one main action, and drops the idle summary', () => {
+    fleet.devices = [
+      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room', state: 'playing', displayState: 'playing' },
+      { id: 'office-tv', name: 'Office TV', type: 'linux-pc', location: 'Office', state: 'idle', displayState: 'idle' },
+    ];
+    fleet.entries = { 'livingroom-tv': { snapshot: { state: 'playing', currentItem: { title: 'Arrival', contentId: 'plex:55854' } } } };
+    renderFleet();
+    const now = screen.getByRole('list', { name: 'On now' });
+    expect(within(now).getByTestId('fleet-card-livingroom-tv')).toHaveClass('fleet-card--now');
+    expect(within(now).getByTestId('fleet-pause-livingroom-tv')).toHaveClass('fleet-act--main');
+    expect(within(now).queryByTestId('fleet-card-office-tv')).toBeNull();
+    expect(screen.getByTestId('fleet-card-office-tv')).toHaveClass('fleet-card--row');
+    expect(screen.queryByTestId('fleet-summary')).toBeNull();
+  });
+
+  it('says Nothing is playing when screens are on but idle, and groups them by room with the screens people watch first', () => {
+    fleet.devices = [
+      { id: 'speaker-a', name: 'Bedroom Speaker', type: 'speaker', location: 'Bedroom', state: 'idle', displayState: 'idle' },
+      { id: 'phone', name: 'Phone', type: 'phone', state: 'idle', displayState: 'idle' },
+      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room', state: 'idle', displayState: 'idle' },
+    ];
+    renderFleet();
+    expect(screen.getByTestId('fleet-summary')).toHaveTextContent('Nothing is playing');
+    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Living Room', 'Bedroom', 'Not in a room']);
+  });
+
+  it('the name of a device opens its Remote', () => {
+    renderFleet();
+    expect(screen.getByRole('button', { name: /Remote: Living Room TV/ })).toBe(screen.getByTestId('fleet-peek-livingroom-tv'));
   });
 });
