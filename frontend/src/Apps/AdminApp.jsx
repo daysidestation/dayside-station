@@ -19,6 +19,12 @@ import SchedulerIndex from '../modules/Admin/Scheduler/SchedulerIndex.jsx';
 import JobDetail from '../modules/Admin/Scheduler/JobDetail.jsx';
 import ApiExplorer from '../modules/Admin/Explorer/ApiExplorer.jsx';
 import AccessSettings from '../modules/Admin/Household/AccessSettings.jsx';
+import AccessHome from '../modules/Admin/Access/AccessHome.jsx';
+import OperationPage from '../modules/Admin/Access/OperationPage.jsx';
+import PermissionPage from '../modules/Admin/Access/PermissionPage.jsx';
+import RolePage from '../modules/Admin/Access/RolePage.jsx';
+import PrincipalPage from '../modules/Admin/Access/PrincipalPage.jsx';
+import LegacyAccessRoute from '../modules/Admin/Access/LegacyAccessRoute.jsx';
 import FeaturesIndex from '../modules/Admin/Household/FeaturesIndex.jsx';
 import AppSetup from '../modules/Admin/Household/AppSetup.jsx';
 import StarterLibrary from '../modules/Admin/Household/StarterLibrary.jsx';
@@ -123,8 +129,15 @@ function AdminApp() {
               <Route path="apps/:appId" element={<AppConfigEditor />} />
 
               {/* Household */}
-              <Route path="household/access" element={<AccessSettings />} />
-              <Route path="household/access/:section" element={<AccessSettings />} />
+              <Route path="access" element={<AccessHome />} />
+              <Route path="access/operation/:id" element={<OperationPage />} />
+              <Route path="access/permission/:id" element={<PermissionPage />} />
+              <Route path="access/role/:id" element={<RolePage />} />
+              <Route path="access/person/:id" element={<PrincipalPage key="person" kind="person" />} />
+              <Route path="access/screen/:id" element={<PrincipalPage key="screen" kind="screen" />} />
+              <Route path="access/service/:id" element={<PrincipalPage key="service" kind="service" />} />
+              <Route path="household/access" element={<LegacyAccessRoute><AccessSettings /></LegacyAccessRoute>} />
+              <Route path="household/access/:section" element={<LegacyAccessRoute><AccessSettings /></LegacyAccessRoute>} />
               <Route path="household/features" element={<FeaturesIndex />} />
               <Route path="household/setup" element={<AppSetup />} />
               <Route path="household/starter-library" element={<StarterLibrary />} />
@@ -181,7 +194,7 @@ function AdminApp() {
               <Route path="school/sessions" element={<SchoolSessionHistory />} />
               <Route path="school/planning" element={<SchoolCurriculumPlanner />} />
 
-              <Route path="developer/api-explorer" element={<ApiExplorer />} />
+              <Route path="developer/api-explorer" element={<LegacyAccessRoute><ApiExplorer /></LegacyAccessRoute>} />
 
               {/* System */}
               <Route path="system/integrations" element={<IntegrationsIndex />} />

@@ -35,43 +35,24 @@ import { MantineProvider } from '@mantine/core';
 import { PublicAuthContext } from '../Auth/PublicAuthContext.jsx';
 import AdminNav from './AdminNav.jsx';
 
-it.each(['primary', 'secondary'])('shows Identity & Access in scoped %s admin navigation only', householdId => {
-  function render(sessionMode) {
-    return renderToStaticMarkup(<MemoryRouter initialEntries={['/admin/household/access']}>
-      <PublicAuthContext.Provider value={{ data: { householdId, sessionMode } }}>
-        <MantineProvider><AdminNav opened={false} /></MantineProvider>
-      </PublicAuthContext.Provider>
-    </MemoryRouter>);
-  }
-  expect(render('scoped')).toContain('href="/admin/household/access"');
-  expect(render('scoped')).toContain('Identity &amp; Access');
-  expect(render('legacy')).not.toContain('href="/admin/household/access"');
+it.each(['scoped', 'legacy', undefined])('shows Access under HOUSEHOLD in every mode (%s sign-in, no catalog)', sessionMode => {
+  const markup = renderToStaticMarkup(<MemoryRouter initialEntries={['/admin/access']}>
+    <PublicAuthContext.Provider value={{ data: { householdId: 'home', sessionMode } }}>
+      <MantineProvider><AdminNav opened={false} /></MantineProvider>
+    </PublicAuthContext.Provider>
+  </MemoryRouter>);
+  expect(markup).toContain('href="/admin/access"');
+  expect(markup).not.toContain('Identity &amp; Access');
+  expect(markup).not.toContain('API Explorer');
+  const household = navSections.find(section => section.label === 'HOUSEHOLD');
+  expect(household.items.filter(item => item.label === 'Access').map(item => item.to)).toEqual(['/admin/access']);
 });
 
-import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, vi } from 'vitest';
-import { AccessSessionContext } from '../Auth/useAccessSession.js';
-
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-it('shows the Developer link only for the current separately authorized session', async () => {
-  let resolveOld;
-  const fetcher = vi.fn().mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve; }))
-    .mockResolvedValueOnce(new Response('{}', { status: 403 }))
-    .mockResolvedValueOnce(new Response(JSON.stringify({ openApi: { paths: {} }, permissions: [] })));
-  vi.stubGlobal('fetch', fetcher);
-  const view = sessionId => <MemoryRouter><PublicAuthContext.Provider value={{ data: { householdId: 'home', sessionMode: 'scoped' } }}>
-    <AccessSessionContext.Provider value={{ householdId: 'home', accountId: 'account', personId: 'person', sessionId, state: 'signed-in' }}>
-      <MantineProvider><AdminNav opened={false} /></MantineProvider>
-    </AccessSessionContext.Provider>
-  </PublicAuthContext.Provider></MemoryRouter>;
-  const { rerender } = render(view('old'));
-  expect(screen.queryByRole('link', { name: 'API Explorer' })).toBeNull();
-  rerender(view('denied'));
-  await act(async () => resolveOld(new Response(JSON.stringify({ openApi: { paths: {} }, permissions: [] }))));
-  expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
-  expect(screen.queryByRole('link', { name: 'API Explorer' })).toBeNull();
-  rerender(view('authorized'));
-  expect(await screen.findByRole('link', { name: 'API Explorer' })).toHaveAttribute('href', '/admin/developer/api-explorer');
+it('keeps Members, Devices, NFC tags, Screens and Sessions where they were', () => {
+  const household = navSections.find(section => section.label === 'HOUSEHOLD').items.map(item => item.to);
+  for (const to of ['/admin/household/members', '/admin/household/devices', '/admin/household/nfc', '/admin/household/screens', '/admin/household/sessions']) {
+    expect(household).toContain(to);
+  }
 });
 
 it('links NFC tags beside Devices', () => {

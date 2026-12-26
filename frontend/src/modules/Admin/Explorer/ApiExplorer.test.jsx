@@ -78,7 +78,8 @@ it('keeps default-off installs unavailable and does not fetch in a legacy sessio
   render(<MantineProvider><PublicAuthContext.Provider value={{ data: { sessionMode: 'legacy' } }}>
     <ApiExplorer />
   </PublicAuthContext.Provider></MantineProvider>);
-  expect(screen.getByText('Detailed access control is turned off')).toBeVisible();
+  expect(screen.queryByText(/turned off/)).toBeNull();
+  expect(screen.getByRole('link', { name: 'Browse the APIs in Access' })).toHaveAttribute('href', '/admin/access?kind=operation');
   expect(screen.queryByRole('alert')).toBeNull();
   expect(fetcher).not.toHaveBeenCalled();
 });

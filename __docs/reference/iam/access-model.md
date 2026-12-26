@@ -171,3 +171,26 @@ first fifty of that kind.
 `app.mjs` mounts the router on the Admin parent at `/access`, in front of the
 policy routes described in [administration](administration.md). It answers its
 own seven paths and passes every other request on to them.
+
+## The Access view in Admin
+
+`/admin/access` is under HOUSEHOLD in the Admin menu, for every administrator
+in every mode. It is read-only.
+
+| Address | Shows |
+|---|---|
+| `/admin/access` | The [mode](access-mode.md) with its Off and Warn switch, whether the policy is saved or proposed, a search across every kind, the seven counts as the way to browse one kind, and what is not checked. `?q=`, `?kind=`, `?channel=` and `?page=` keep a search or a list in the address. |
+| `/admin/access/operation/<id>` | One API or UI view: its permission and who can use it |
+| `/admin/access/permission/<id>` | One permission: what needs it, the roles granting it, who holds it |
+| `/admin/access/role/<id>` | One role: its permissions by how it has them, and its holders |
+| `/admin/access/person/<id>`, `/screen/<id>`, `/service/<id>` | How that caller gets access in its own terms, and what it can do by service |
+
+Ids are URL-encoded whole. Every neighbour is a link built by `linkTo` in
+`frontend/src/modules/Admin/Access/accessLinks.js`. No list renders more than
+fifty rows: APIs and UI views are read a page of 25 at a time from
+`operations`, and longer lists on a page are filtered and paged in place.
+
+On a station without scoped sign-in, `/admin/household/access` and
+`/admin/developer/api-explorer` lead here. With it, the role editors and the
+API Explorer open at those addresses as before, and an API's page links to the
+Explorer with `?operation=<id>`.

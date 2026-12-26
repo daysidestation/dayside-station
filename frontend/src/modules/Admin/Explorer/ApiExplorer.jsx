@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Badge, Box, Button, Checkbox, Code, Grid, Group, Paper, ScrollArea, Select, SimpleGrid, Stack, Text, TextInput, Textarea, Title, PasswordInput } from '@mantine/core';
-import DetailedAccessOff from '../../Auth/DetailedAccessOff.jsx';
+import { StateMessage } from '../../../lib/ui/states.jsx';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { copyCurl, selectOperation, sendExample } from './request.mjs';
 import { explorerControl, useExplorerCatalog } from './useExplorerCatalog.js';
@@ -228,6 +228,12 @@ function Workspace({ catalog, identity }) {
     setFields(selection && selection.in !== 'body' ? { [selection.name]: String(selection.value) } : {});
     setBodyText(selection?.in === 'body' ? pretty({ [selection.name]: selection.value }) : '');
   }
+  // The Access view links here with the operation it was showing.
+  const wanted = new URLSearchParams(window.location.search).get('operation');
+  useEffect(() => {
+    const row = wanted && rows.find(({ operation: entry }) => entry.operationId + (entry.variant ? '~' + entry.variant : '') === wanted);
+    if (row) choose(row);
+  }, [wanted, rows]); // eslint-disable-line react-hooks/exhaustive-deps
   function loadExample() {
     invalidate();
     const values = {};
@@ -359,7 +365,10 @@ export default function ApiExplorer() {
   const accessOff = Boolean(auth) && auth.sessionMode !== 'scoped';
   return <Box style={{ minWidth: 0 }}><Stack gap="md">
     <Title order={2}>API Explorer</Title>
-    {accessOff ? <DetailedAccessOff detail="The API Explorer lists the station's operations with the permission each one needs. It can open once scoped sign-in is turned on for the server." />
+    {accessOff ? <StateMessage title="Live requests need the API catalog"
+      detail="The catalog is installed with scoped sign-in, which this station does not use. Every API, the permission it needs and who can call it are in the Access view.">
+      <a href="/admin/access?kind=operation">Browse the APIs in Access</a>
+    </StateMessage>
       : loading ? <Text role="status">Loading authorized operations…</Text> : catalog ? <Workspace key={generation} catalog={catalog} identity={identity} />
       : <Alert color="red" role="alert" title={status === 403 || status === 401 ? 'API Explorer access denied' : 'API Explorer unavailable'}>
         {status === 404 ? 'The Explorer is unavailable on this installation.' : 'An authorized Explorer session is required.'}

@@ -4,7 +4,6 @@ import { NavLink, Stack, Text, Box } from '@mantine/core';
 import { useUnsavedGuardRegistry } from './shared/useUnsavedGuardRegistry.js';
 import { shouldGuardNavigation } from './shared/GuardedLink.jsx';
 import { useDismissLayer } from '../../lib/ui/dismiss/useDismissLayer.js';
-import { useExplorerCatalog } from './Explorer/useExplorerCatalog.js';
 import { PublicAuthContext } from '../Auth/PublicAuthContext.jsx';
 import { isUnder } from '../Features/FeatureOff.jsx';
 import { agendaPages } from '../../../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
@@ -16,7 +15,7 @@ import {
   IconRobot, IconDeviceGamepad2, IconBroadcast, IconPhoto, IconBell, IconPrinter,
   IconChecklist, IconHistory, IconBooks, IconShieldHalf, IconMusic,
   IconBuildingBank, IconMoodKid, IconHourglass, IconListDetails, IconAdjustmentsHorizontal,
-  IconArrowBackUp, IconHelpCircle, IconRocket, IconTimeline, IconToggleRight, IconMovie, IconDeviceRemote
+  IconArrowBackUp, IconHelpCircle, IconKey, IconRocket, IconTimeline, IconToggleRight, IconMovie, IconDeviceRemote
 } from '@tabler/icons-react';
 
 /** A section's overview (`exact`) is active only on its own path, not under its children. */
@@ -104,13 +103,9 @@ export const navSections = [
       { label: 'NFC tags', icon: IconBroadcast, to: '/admin/household/nfc' },
       { label: 'Hardware check', icon: IconChecklist, to: '/admin/household/hardware-check' },
       { label: 'Screens', icon: IconDeviceTv, to: '/admin/household/screens' },
-      { label: 'Identity & Access', icon: IconShieldHalf, to: '/admin/household/access' },
+      { label: 'Access', icon: IconKey, to: '/admin/access' },
       { label: 'Sessions', icon: IconDevices, to: '/admin/household/sessions' },
     ]
-  },
-  {
-    label: 'DEVELOPER',
-    items: [{ label: 'API Explorer', icon: IconFileCode, to: '/admin/developer/api-explorer', explorer: true }],
   },
   {
     label: 'SYSTEM',
@@ -126,10 +121,9 @@ export const navSections = [
 /** `demoStation`: this household has the address of a demo to link to. */
 function AdminNav({ opened, onDismiss, demoStation = false }) {
   const auth = React.useContext(PublicAuthContext);
-  const scoped = auth?.data?.sessionMode === 'scoped';
-  const hidden = item => (item.explorer && !explorerCatalog) || (item.demo && !auth?.demo && !(item.linked && demoStation)) || (item.to === '/admin/household/access' && !scoped)
+  // Access is shown to every administrator in every mode; the server decides who may read it.
+  const hidden = item => (item.demo && !auth?.demo && !(item.linked && demoStation))
     || (auth?.featuresOff ?? []).some(feature => feature.admin.some(path => isUnder(item.to, path)));
-  const { catalog: explorerCatalog } = useExplorerCatalog();
   const list = useRef(null);
   const location = useLocation();
   const guardRegistry = useUnsavedGuardRegistry();

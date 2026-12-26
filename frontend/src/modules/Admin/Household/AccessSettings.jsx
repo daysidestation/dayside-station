@@ -2,7 +2,7 @@ import React, { useState, useRef, useContext } from 'react';
 import { Alert, Button, Group, Stack, Table, Text, Title } from '@mantine/core';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
-import DetailedAccessOff from '../../Auth/DetailedAccessOff.jsx';
+import { StateMessage } from '../../../lib/ui/states.jsx';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import PermissionBrowser from './PermissionBrowser.jsx';
@@ -109,8 +109,10 @@ function ScopedAccessSettings({ householdId }) {
 
   if (loading) return <Text>Loading permissions…</Text>;
   if (error?.status === 404) {
-    return <DetailedAccessOff
-      detail="People on this station get their access from the roles in their own profile. Permissions can be reviewed and changed here once scoped sign-in is turned on for the server." />;
+    return <StateMessage title="Roles and assignments are edited here with scoped sign-in"
+      detail="This station does not use scoped sign-in, so there is nothing to edit on this page. Who can use what is in the Access view, in every mode.">
+      <Link to="/admin/access">Open Access</Link>
+    </StateMessage>;
   }
   if (error || !data?.permissions || (householdId && data.householdId !== householdId)) {
     return <Alert color="red" role="alert">Access settings unavailable.</Alert>;

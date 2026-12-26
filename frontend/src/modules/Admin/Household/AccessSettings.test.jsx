@@ -13,9 +13,10 @@ function open(status) {
   render(<MemoryRouter><MantineProvider><AccessSettings /></MantineProvider></MemoryRouter>);
 }
 
-it('says that detailed access control is off when the station has none', () => {
+it('points into the Access view when the station has no editors, and never says access is off', () => {
   open(404);
-  expect(screen.getByText('Detailed access control is turned off')).toBeTruthy();
+  expect(screen.queryByText(/turned off/)).toBeNull();
+  expect(screen.getByRole('link', { name: 'Open Access' }).getAttribute('href')).toBe('/admin/access');
   expect(screen.queryByRole('alert')).toBeNull();
 });
 

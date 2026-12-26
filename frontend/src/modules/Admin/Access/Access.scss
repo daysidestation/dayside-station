@@ -1,0 +1,189 @@
+// The Access view. Three text tones carry the order: names are high, what they
+// are is mid, the reason is low. Rows and thin lines; ids in the code face so a
+// path or a permission reads as the thing itself. No boxes around sections.
+.access {
+  container-type: inline-size;
+  max-width: 1080px;
+  color: var(--ds-text-mid);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+
+  // :where keeps these resets weaker than any class below.
+  :where(h1, h2, h3, p, ul, ol, dl, dd) { margin: 0; }
+  :where(ul, ol) { padding: 0; list-style: none; }
+  a { color: var(--ds-accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; border-radius: 3px; }
+}
+
+.access__head { margin-bottom: 20px; }
+.access__title { font-family: var(--ds-font-heading); font-size: 1.75rem; font-weight: 600; line-height: 1.15; color: var(--ds-text-high); }
+.access__lede { margin-top: 6px; max-width: 96ch; }
+.access__kind { font-size: 0.875rem; color: var(--ds-text-low); }
+.access__name {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 1.375rem; font-weight: 600; line-height: 1.3;
+  color: var(--ds-text-high);
+  overflow-wrap: anywhere;
+}
+
+.access__id { font-family: var(--mantine-font-family-monospace); font-size: 0.875em; overflow-wrap: anywhere; }
+.access__none { color: var(--ds-text-low); }
+.access__count { margin-left: 8px; font-weight: 400; color: var(--ds-text-low); font-variant-numeric: tabular-nums; }
+.access__actions { display: flex; align-items: center; gap: 16px; }
+
+// What the policy shown means in this mode. One line, marked on the left.
+.access__note {
+  margin: 0 0 20px;
+  padding: 8px 14px;
+  border-left: 3px solid var(--mantine-color-yellow-6);
+  background: color-mix(in srgb, var(--mantine-color-yellow-6) 9%, transparent);
+  color: var(--ds-text-high);
+}
+
+// ---- Label and value pairs --------------------------------------------------
+.access__facts {
+  > div {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    column-gap: 24px;
+    align-items: baseline;
+    padding: 7px 0;
+    border-top: 1px solid var(--ds-border);
+  }
+  > div:first-child { border-top: 0; }
+  dt { color: var(--ds-text-low); }
+  dd { color: var(--ds-text-high); min-width: 0; overflow-wrap: anywhere; }
+}
+.access__run { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }
+.access__unknown-figure { font-weight: 600; color: var(--mantine-color-yellow-5); }
+
+// ---- Sections -----------------------------------------------------------------
+.access__section {
+  margin-top: 32px;
+  > h2 { font-size: 1.0625rem; font-weight: 600; color: var(--ds-text-high); }
+  h3 { margin-top: 16px; font-size: 0.875rem; font-weight: 600; color: var(--ds-text-mid); }
+}
+.access__job { margin-top: 2px; margin-bottom: 10px; color: var(--ds-text-low); max-width: 110ch; }
+.access__decides { margin: 4px 0 6px; max-width: 110ch; }
+
+// ---- Rows -------------------------------------------------------------------
+.access__rows {
+  border-top: 1px solid var(--ds-border);
+  > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 4px 24px;
+    align-items: baseline;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--ds-border);
+  }
+}
+.access__rows--problems { margin-top: 12px; }
+.access__row-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
+.access__row-note { font-size: 0.8125rem; color: var(--ds-text-low); }
+.access__row-why { color: var(--ds-text-mid); min-width: 0; overflow-wrap: anywhere; }
+.access__row-extra { margin-left: 10px; font-size: 0.8125rem; color: var(--ds-text-low); }
+.access__flag {
+  margin-left: 8px; padding: 0 6px; border-radius: 3px; font-style: normal;
+  background: color-mix(in srgb, var(--ds-text-high) 9%, transparent); color: var(--ds-text-mid);
+  &--invalid, &--unchecked { background: color-mix(in srgb, var(--mantine-color-yellow-6) 16%, transparent); color: var(--mantine-color-yellow-4); }
+}
+.access__filter { max-width: 320px; margin: 6px 0 8px; }
+.access__pager {
+  display: flex; align-items: center; gap: 4px; padding-top: 6px;
+  font-size: 0.8125rem; color: var(--ds-text-low);
+  > span { margin-right: auto; }
+}
+
+// ---- Three kinds of caller, side by side only when there is room ---------------
+.access__callers { display: grid; gap: 4px; }
+.access__callers-group > h3 { margin-top: 12px; margin-bottom: 6px; }
+.access__callers-group > .access__none { padding: 2px 0 4px; }
+
+// ---- A service's worth of permissions or operations, closed until asked for ----
+.access__group {
+  border-bottom: 1px solid var(--ds-border);
+  &:first-of-type { border-top: 1px solid var(--ds-border); }
+  > summary {
+    display: flex; align-items: baseline; gap: 16px; padding: 8px 0; cursor: pointer;
+    color: var(--ds-text-high);
+    &::marker { color: var(--ds-text-low); }
+  }
+  .access__group-name { display: list-item; margin-left: 18px; font-weight: 600; }
+  .access__group-count { margin-left: auto; font-size: 0.8125rem; color: var(--ds-text-low); font-variant-numeric: tabular-nums; }
+  > .access__paged { padding: 0 0 12px 18px; }
+  > summary { list-style: none; }
+  > summary::-webkit-details-marker { display: none; }
+  .access__group-name { list-style: disclosure-closed; }
+  &[open] .access__group-name { list-style: disclosure-open; }
+}
+
+// ---- Overview ---------------------------------------------------------------
+.access__status {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px 48px;
+  align-items: start;
+  margin-bottom: 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--ds-border);
+}
+@container (max-width: 760px) {
+  .access__status { grid-template-columns: minmax(0, 1fr); }
+  .access__rows > li { grid-template-columns: minmax(0, 1fr); }
+  .access__facts > div { grid-template-columns: minmax(0, 1fr); }
+}
+
+.access-mode__track {
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(96px, auto);
+  border: 1px solid var(--ds-border); border-radius: 6px; overflow: hidden;
+}
+.access-mode__part {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 44px; padding: 4px 18px;
+  border: 0; border-left: 1px solid var(--ds-border); background: transparent;
+  font: inherit; font-weight: 600; color: var(--ds-text-mid);
+  &:first-child { border-left: 0; }
+  small { font-size: 0.75rem; font-weight: 400; color: var(--ds-text-low); }
+}
+button.access-mode__part { cursor: pointer; }
+button.access-mode__part:hover:not(:disabled) { background: color-mix(in srgb, var(--ds-text-high) 7%, transparent); color: var(--ds-text-high); }
+button.access-mode__part:disabled { cursor: default; }
+.access-mode__part--state { color: var(--ds-text-low); }
+.access-mode__part--current,
+button.access-mode__part--current:disabled, button.access-mode__part--current[data-disabled] { background: var(--ds-accent); color: var(--ds-background); }
+.access-mode__means { margin-top: 10px; color: var(--ds-text-high); max-width: 70ch; }
+.access-mode__notice { margin-top: 8px; padding-left: 10px; border-left: 3px solid var(--ds-border); max-width: 60ch; }
+.access-mode__notice--problem { border-left-color: var(--ds-danger); color: var(--ds-text-high); }
+.access-mode__notice--done { border-left-color: var(--ds-success, var(--ds-accent)); color: var(--ds-text-high); }
+.access-mode__enforce {
+  margin-top: 10px; font-size: 0.875rem; color: var(--ds-text-mid); max-width: 80ch;
+  ul { margin: 4px 0; padding-left: 18px; list-style: disc; }
+}
+
+.access__search { margin-top: 4px; }
+// The counts are the way in to each kind: a number that was computed, and its name.
+.access__ledger {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-top: 14px;
+  border-top: 1px solid var(--ds-border); border-bottom: 1px solid var(--ds-border);
+}
+@container (max-width: 760px) { .access__ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.access__tally {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0;
+  padding: 10px 12px 9px; border: 0; border-bottom: 2px solid transparent; background: transparent;
+  font: inherit; text-align: left; color: var(--ds-text-mid); cursor: pointer;
+  &:hover { background: color-mix(in srgb, var(--ds-text-high) 5%, transparent); }
+  &--current { border-bottom-color: var(--ds-accent); .access__tally-label { color: var(--ds-text-high); } }
+}
+.access__tally-number { font-family: var(--ds-font-heading); font-size: 1.375rem; font-weight: 600; line-height: 1.2; color: var(--ds-text-high); font-variant-numeric: tabular-nums; }
+.access__tally-label { font-size: 0.8125rem; }
+.access__unknown { margin-top: 8px; font-size: 0.875rem; color: var(--ds-text-mid); li { padding: 1px 0; } }
+
+.access__results { margin-top: 20px; }
+.access__results-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px;
+  h2 { font-size: 1.0625rem; font-weight: 600; color: var(--ds-text-high); }
+}
+.access__related { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--ds-border); font-size: 0.875rem; }

@@ -1,0 +1,91 @@
+import React, { useState } from 'react';
+import { UnstyledButton } from '@mantine/core';
+import { ConfirmModal } from '@/lib/ui';
+import { daysideApiResponse } from '../../../lib/api.mjs';
+import { ACCESS_API } from './accessLinks.js';
+import { useAccessRead } from './useAccessModel.js';
+
+const MODE_PATH = `${ACCESS_API}/mode`;
+
+const MEANS = {
+  off: 'Requests are answered by today\u2019s checks. Nothing is logged.',
+  warn: 'Requests are answered by today\u2019s checks. What the access rules would refuse is logged as a warning.',
+  enforce: 'The access rules decide. A request the policy does not allow is refused.',
+};
+const CONFIRM = {
+  off: { title: 'Switch to Off', message: 'Warnings will stop being logged.' },
+  warn: { title: 'Switch to Warn', message: 'Requests will be judged and would-be refusals logged; nothing is blocked.' },
+};
+const REFUSALS = {
+  administrator_required: 'This station lets the house network into Admin, and that is not enough to change the mode. Sign in as an administrator.',
+  changed_concurrently: 'The mode was changed somewhere else at the same moment. This is the mode now.',
+  enforce_active: 'The station is in Enforce. It is left only by the activation procedure.',
+  enforce_needs_activation: 'Enforce is turned on by the activation procedure, not from here.',
+  mode_unavailable: 'The switch record could not be read or saved. Nothing was changed.',
+  invalid_mode: 'The server did not accept that mode. Nothing was changed.',
+};
+
+/**
+ * The access mode: Off and Warn are switches, each behind a confirmation.
+ * Enforce is a state with its checklist, never a switch.
+ * `fallbackMode` is the mode the model reported, shown when the mode route cannot be read.
+ */
+export default function ModeControl({ fallbackMode, onChanged }) {
+  const { data, error, reload } = useAccessRead(MODE_PATH, 'access mode');
+  const [asking, setAsking] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const mode = data?.mode ?? fallbackMode ?? null;
+  const readOnly = !data || mode === 'enforce';
+  const missing = data?.enforce?.missing ?? [];
+
+  async function change() {
+    const target = asking;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const response = await daysideApiResponse(MODE_PATH, { method: 'POST', data: { mode: target } });
+      const body = await response.json().catch(() => null);
+      if (response.ok) setNotice({ tone: 'done', text: `Switched to ${target === 'off' ? 'Off' : 'Warn'}. The running server follows within 15 seconds.` });
+      else setNotice({ tone: 'problem', text: REFUSALS[body?.code]
+        ?? (response.status === 401 || response.status === 403 ? 'Only an administrator can change the mode.' : 'The mode could not be changed. Nothing was changed.') });
+    } catch {
+      setNotice({ tone: 'problem', text: 'The server could not be reached. The mode was not changed.' });
+    } finally {
+      setBusy(false);
+      setAsking(null);
+      reload();
+      onChanged?.();
+    }
+  }
+
+  const part = (name, label) => {
+    const current = mode === name;
+    return <UnstyledButton key={name} className={`access-mode__part${current ? ' access-mode__part--current' : ''}`}
+      aria-pressed={current} disabled={readOnly || current || busy} onClick={() => setAsking(name)}>{label}</UnstyledButton>;
+  };
+
+  return <div className="access-mode" role="group" aria-label="Access mode">
+    <div className="access-mode__track">
+      {part('off', 'Off')}
+      {part('warn', 'Warn')}
+      <span className={`access-mode__part access-mode__part--state${mode === 'enforce' ? ' access-mode__part--current' : ''}`}
+        aria-current={mode === 'enforce' ? 'true' : undefined}>
+        Enforce{mode !== 'enforce' && data && <small>{data.enforce?.ready ? 'Ready to activate' : 'Needs activation'}</small>}
+      </span>
+    </div>
+    <p className="access-mode__means">{mode ? MEANS[mode] : 'The mode could not be read.'}</p>
+    {error && <p className="access-mode__notice access-mode__notice--problem" role="alert">
+      {error.status === 401 || error.status === 403 ? 'Only an administrator can read or change the mode.'
+        : 'The mode switch could not be read just now, so it cannot be changed from here.'}</p>}
+    {notice && <p className={`access-mode__notice access-mode__notice--${notice.tone}`} role={notice.tone === 'problem' ? 'alert' : 'status'}>{notice.text}</p>}
+    {data && mode !== 'enforce' && <div className="access-mode__enforce">
+      <p>Enforce is not switched on from here. {missing.length ? 'The activation procedure still needs:' : 'Nothing is missing; the activation procedure turns it on.'}</p>
+      {missing.length > 0 && <ul>{missing.map(item => <li key={item}>{item}</li>)}</ul>}
+      {data.enforce?.procedure && <p>Procedure: <span className="access__id">{data.enforce.procedure}</span></p>}
+    </div>}
+    <ConfirmModal opened={Boolean(asking)} onClose={() => setAsking(null)} onConfirm={change} loading={busy}
+      title={CONFIRM[asking]?.title ?? 'Switch mode'} message={CONFIRM[asking]?.message}
+      confirmLabel={CONFIRM[asking]?.title ?? 'Switch'} />
+  </div>;
+}
