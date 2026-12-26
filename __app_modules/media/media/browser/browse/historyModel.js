@@ -387,6 +387,66 @@ export function sittingWhereLine(sitting, nameFor) {
   return [screen, named ?? (from ? from.trim() : null)].filter(Boolean).join(' · ');
 }
 
+/** An item's artist, show or album: the first of them it has that is not its own name. */
+export function itemFrom(row, title = itemTitle(row)) {
+  const from = [row?.grandparentTitle, row?.parentTitle].find((t) => typeof t === 'string' && t.trim() && t.trim() !== title);
+  return from ? from.trim() : null;
+}
+
+/**
+ * The one picture every item of a sitting shares (an album's cover), or null:
+ * two or more items, and every picture the read gave is the same one. Such a
+ * sitting opens as a numbered track list with the cover shown once, on the
+ * sitting, not on every row.
+ */
+export function sharedCover(sitting) {
+  const items = (Array.isArray(sitting?.items) ? sitting.items : []).filter((item) => item?.contentId);
+  if (items.length < 2) return null;
+  const covers = new Set(items.map((item) => item.thumbnail).filter(Boolean));
+  return covers.size === 1 ? [...covers][0] : null;
+}
+
+/** Who or what a shared-cover sitting's items are all from ("Nintendo"), or null when they differ or none says. */
+export function sharedFrom(sitting) {
+  if (!sharedCover(sitting)) return null;
+  const all = new Set(sitting.items.filter((item) => item?.contentId && item.thumbnail).map((item) => itemFrom(item)));
+  return all.size === 1 ? [...all][0] : null;
+}
+
+/** An opened sitting lists this many items at a time. */
+export const SHOWN_ITEMS = 8;
+
+/**
+ * A long sitting's items, eight at a time: the rows of the window that starts
+ * at `start`, and what the lines under them say and lead to ("9–16 of 35
+ * songs" forward, "1–8" back). A sitting of up to ten is one window with no
+ * lines: one that hid a row or two would save nothing.
+ * @returns {{rows: Array, start: number, next: {start: number, label: string}|null, back: {start: number, label: string}|null}}
+ */
+export function itemWindow(sitting, rows, start = 0) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.length <= SHOWN_ITEMS + 2) return { rows: list, start: 0, next: null, back: null };
+  const last = Math.floor((list.length - 1) / SHOWN_ITEMS) * SHOWN_ITEMS;
+  const at = Math.min(Math.max(0, Math.floor((Number(start) || 0) / SHOWN_ITEMS) * SHOWN_ITEMS), last);
+  const range = (from) => {
+    const to = Math.min(from + SHOWN_ITEMS, list.length);
+    return to - from === 1 ? `${to}` : `${from + 1}–${to}`;
+  };
+  const noun = countLabel({ ...sitting, count: list.length });
+  return {
+    rows: list.slice(at, at + SHOWN_ITEMS),
+    start: at,
+    next: at < last ? { start: at + SHOWN_ITEMS, label: `${range(at + SHOWN_ITEMS)} of ${noun}` } : null,
+    back: at > 0 ? { start: at - SHOWN_ITEMS, label: range(at - SHOWN_ITEMS) } : null,
+  };
+}
+
+/** "to 10:04 PM": when a sitting's last play started, for the line under a long sitting's window of items. */
+export function sittingEnd(sitting, tz) {
+  const end = clockLabel(sitting?.lastStartedAt, tz);
+  return end && end !== clockLabel(sitting?.startedAt, tz) ? `to ${end}` : null;
+}
+
 /** "Today, 4:48 to 5:31 PM": when a sitting happened, for the opened sitting's heading. */
 export function sittingWhen(sitting, { tz, now = new Date() } = {}) {
   const key = sittingDate(sitting, tz);

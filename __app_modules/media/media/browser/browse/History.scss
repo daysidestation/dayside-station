@@ -2,8 +2,9 @@
 // and the opened sitting: beside the list from 1100px (HistoryView's
 // WIDE_QUERY), in place below that. Layout only; colours from the --media-*
 // aliases. Three text sizes: the page and pane titles, names, and support
-// (times, where, counts), in three tones. Rows are at least 44px tall. Names
-// and support lines wrap to two lines rather than cut, so a phone shows the count.
+// (times, where, counts), in three tones. A sitting's row is at least 44px
+// tall, and so is every pressable line on a phone. Names and support lines wrap
+// to two lines rather than cut.
 .history-view {
   --history-time-w: 4.5rem;
   --history-picture: 56px;
@@ -160,8 +161,21 @@
     width: var(--history-picture);
     height: var(--history-picture);
     border-radius: var(--mantine-radius-sm);
-    object-fit: cover;
+    position: relative;
+    overflow: hidden;
     background: var(--media-surface);
+  }
+
+  // The image fills its square once it has decoded; until then it waits unseen over the kind's icon.
+  .history-picture > img,
+  .history-item-thumb > img,
+  .history-pane-picture > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+
+    &[data-loaded='false'] { position: absolute; inset: 0; opacity: 0; }
   }
 
   .history-picture--icon {
@@ -281,8 +295,65 @@
     margin: 0 8px;
     border-radius: var(--mantine-radius-sm);
     box-sizing: border-box;
-    object-fit: cover;
-    background: var(--media-line);
+    position: relative;
+    overflow: hidden;
+    background: var(--media-surface);
+  }
+
+  // A sitting whose items share one cover is a track list: number, name, who it is by when
+  // that differs from the rest, and the time at the row's end. One line each, no picture.
+  .history-item-no {
+    flex: 0 0 var(--history-no-w, 2rem);
+    font-size: var(--history-support);
+    color: var(--history-dim);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .history-item[data-track] {
+    .history-item-main { padding-block: 4px; }
+    .history-text { flex-direction: row; align-items: baseline; gap: var(--mantine-spacing-sm); }
+    // One line each, cut at the letter where it runs out, not at the last whole word.
+    .history-item-name,
+    .history-meta { display: block; white-space: nowrap; text-overflow: ellipsis; }
+    .history-item-name { flex: 0 1 auto; }
+    .history-meta { flex: 1 1 0; }
+    .history-time { flex: 0 0 auto; }
+  }
+
+  // Under a long sitting's eight items: on to the next eight ("9–16 of 35 songs"), back
+  // ("1–8"), and when the last item began.
+  .history-rest {
+    display: flex;
+    align-items: center;
+    gap: var(--mantine-spacing-md);
+    min-width: 0;
+    font-size: var(--history-support);
+
+    .history-time { flex: 0 0 auto; margin-left: auto; }
+  }
+
+  .history-rest-move {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+    min-height: 44px;
+    border-radius: var(--mantine-radius-md);
+    font-size: inherit;
+    color: var(--history-soft);
+    white-space: nowrap;
+
+    svg { flex: 0 0 auto; }
+
+    &:hover, &:focus-visible { color: var(--media-text); }
+  }
+
+  // Who a shared-cover sitting's items are all by, under the pane's title.
+  .history-pane-by {
+    font-size: 1rem;
+    line-height: 1.3;
+    color: var(--history-soft);
   }
 
   .history-empty {
@@ -342,7 +413,8 @@
       width: 128px;
       height: 128px;
       border-radius: var(--mantine-radius-md);
-      object-fit: cover;
+      position: relative;
+      overflow: hidden;
       background: var(--media-surface);
     }
 
@@ -364,6 +436,12 @@
     }
 
     .history-pane .history-time { flex-basis: 4rem; align-items: flex-start; }
+    // A track's time ends its row, before its ⋯.
+    .history-pane .history-item[data-track] .history-time,
+    .history-pane .history-rest .history-time { flex-basis: auto; align-items: flex-end; }
+    // The lines start at the names' left edge and the time ends where the items' times do.
+    .history-pane .history-rest[data-tracks] { padding-left: calc(2rem + var(--mantine-spacing-sm)); padding-right: calc(44px + 2 * var(--mantine-spacing-xs)); }
+    .history-pane .history-rest:not([data-tracks]) { padding-left: calc(4rem + 56px + 2 * var(--mantine-spacing-sm)); padding-right: calc(44px + 2 * var(--mantine-spacing-xs)); }
   }
 }
 
@@ -410,6 +488,7 @@
 
     .history-sitting[data-size='minor'] .history-sitting-main { padding: 3px 0; min-height: 44px; }
     .history-sitting[data-open='true'] .history-name { display: block; }
+    .history-actions { gap: var(--mantine-spacing-sm); }
 
     // The open sitting's ground reaches past the row's edges, so its picture keeps the list's left edge.
     .history-sitting[data-open='true'] {
@@ -429,5 +508,26 @@
     .history-item-thumb { flex-basis: 36px; width: 36px; height: 36px; margin: 0; }
     .history-item-name,
     .history-item .history-meta { -webkit-line-clamp: 1; }
+
+    // A track list's numbers stand in the picture column, under the sitting's cover,
+    // so its names keep the names' left edge.
+    .history-items[data-tracks] { margin-left: calc(-1 * (var(--history-col) + var(--mantine-spacing-sm))); }
+    .history-item-no { flex-basis: var(--history-col); text-align: center; }
+    .history-item[data-track] .history-item-main { min-height: 44px; }
+    .history-item[data-track] .history-text { flex-direction: column; align-items: stretch; gap: 0; }
+    .history-item[data-track] .history-meta { flex: none; }
+    // The lines under the items start at the list's left edge, so they and the time fit the row.
+    // A track list's "back" stands in the number column; the way on keeps the names' left edge.
+    .history-rest { gap: var(--mantine-spacing-sm); }
+    .history-rest[data-tracks] .history-rest-move--back {
+      box-sizing: border-box;
+      min-width: var(--history-col);
+      margin-left: calc(-1 * (var(--history-col) + var(--mantine-spacing-sm)));
+      justify-content: center;
+    }
+    // The opened sitting's row keeps clear of its ground's upper edge.
+    .history-sitting[data-open='true'] { padding-block: var(--mantine-spacing-xs) 0; }
+    // Opened, the sitting is what the page is about: its name is the near-white one.
+    .history-sitting[data-open='true'][data-size='minor'] .history-name { color: var(--media-text); }
   }
 }

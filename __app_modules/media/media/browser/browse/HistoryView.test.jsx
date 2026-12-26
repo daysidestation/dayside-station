@@ -29,6 +29,7 @@ import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/use
 import {
   groupByDay, sittingWhereLine, sittingTimes, sittingTitle, sittingMore, itemTitle, spanLabel, countLabel, sittingPlayTarget,
   clockLabel, sittingDate, partOfDay, groupByPart, describedRow, describedSitting, sittingLookupId,
+  itemWindow, sharedCover, sharedFrom, sittingEnd, itemFrom,
 } from "./historyModel.js";
 
 const HISTORY = 'api/v1/media/household/history?days=14&limit=60';
@@ -107,8 +108,9 @@ describe('HistoryView', () => {
 
     fireEvent.click(within(row).getByTestId('history-sitting-0-toggle'));
     const items = await screen.findByTestId('history-sitting-0-items');
-    expect(within(items).getAllByRole('listitem')).toHaveLength(20);
-    expect(within(items).getByTestId('history-sitting-0-item-19')).toHaveTextContent('Song 19');
+    // Eight at a time: the rest are a press away (see the long sitting's test).
+    expect(within(items).getAllByRole('listitem')).toHaveLength(8);
+    expect(within(items).getByTestId('history-sitting-0-item-7')).toHaveTextContent('Song 7');
     expect(mediaLog.historySittingOpened).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ambient', count: 20, position: 0 }));
 
     fireEvent.click(within(row).getByTestId('history-sitting-0-toggle'));
@@ -149,16 +151,114 @@ describe('HistoryView', () => {
       { entry: { point: 'history', position: 2 } });
   });
 
-  it('a sitting of one item opens to Play again, Details and the full verbs, with no list repeating it', async () => {
+  it('a sitting of one item opens in place to Play again and Details, with no list repeating it and no third control', async () => {
     renderView();
     const film = await screen.findByTestId('history-sitting-2');
     fireEvent.click(within(film).getByTestId('history-sitting-2-toggle'));
     expect(within(film).queryAllByRole('listitem')).toHaveLength(0);
-    fireEvent.click(within(film).getByTestId('history-sitting-2-item-0-more'));
-    fireEvent.click(await screen.findByTestId('history-sitting-2-item-0-verb-playNow'));
-    expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:film', expect.objectContaining({ id: 'plex:film' }),
-      { entry: { point: 'history', position: 0 } });
     expect(within(film).getByTestId('history-sitting-2-item-0-open')).toHaveTextContent('Details');
+    // The item's own page has the verbs under More: in place there are two controls, not three.
+    expect(within(film).queryByTestId('history-sitting-2-item-0-more')).not.toBeInTheDocument();
+  });
+
+  it('beside the list a sitting of one item also has the full verbs', async () => {
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({
+      matches: query === '(min-width: 1100px)', media: query, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    });
+    try {
+      renderView();
+      fireEvent.click(await screen.findByTestId('history-sitting-2-toggle'));
+      const pane = screen.getByTestId('history-pane');
+      expect(within(pane).getByTestId('history-sitting-2-item-0-open')).toHaveTextContent('Details');
+      fireEvent.click(within(pane).getByTestId('history-sitting-2-item-0-more'));
+      fireEvent.click(await screen.findByTestId('history-sitting-2-item-0-verb-playNow'));
+      expect(dispatchLeafVerb).toHaveBeenCalledWith('playNow', 'plex:film', expect.objectContaining({ id: 'plex:film' }),
+        { entry: { point: 'history', position: 0 } });
+    } finally {
+      window.matchMedia = before;
+    }
+  });
+
+  it('an app\'s sitting of one item has nothing to play again: in place its row opens the item, beside the list Details is its one button', async () => {
+    const lesson = { ...pianoSitting, count: 1, items: [pianoSitting.items[0]] };
+    historyAnswer = () => Promise.resolve({ sittings: [lesson], degraded: false });
+    const { unmount } = renderView();
+    const toggle = await screen.findByTestId('history-sitting-0-toggle');
+    expect(toggle).not.toHaveAttribute('aria-expanded');
+    fireEvent.click(toggle);
+    expect(dispatch).toHaveBeenCalledWith('plex:lesson1', expect.objectContaining({ id: 'plex:lesson1' }), { via: 'history' });
+    expect(screen.getByTestId('history-sitting-0')).toHaveAttribute('data-open', 'false');
+    expect(screen.queryByTestId('history-sitting-0-item-0-open')).not.toBeInTheDocument();
+    expect(mediaLog.historySittingOpened).toHaveBeenCalledWith(expect.objectContaining({ kind: 'app', direct: true }));
+    unmount();
+
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({
+      matches: query === '(min-width: 1100px)', media: query, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    });
+    try {
+      renderView();
+      const pane = await screen.findByTestId('history-pane');
+      expect(within(pane).queryByTestId('history-sitting-0-play')).not.toBeInTheDocument();
+      const details = within(pane).getByTestId('history-sitting-0-item-0-open');
+      expect(details).toHaveTextContent('Details');
+      expect(details.className).toMatch(/ds-touch--primary/);
+    } finally {
+      window.matchMedia = before;
+    }
+  });
+
+  it('a long sitting shows eight items at a time, and a line under them moves on and back', async () => {
+    renderView();
+    fireEvent.click(await screen.findByTestId('history-sitting-0-toggle'));
+    const row = screen.getByTestId('history-sitting-0');
+    expect(within(row).getAllByRole('listitem')).toHaveLength(8);
+    expect(within(row).queryByTestId('history-sitting-0-back')).not.toBeInTheDocument();
+    const next = within(row).getByTestId('history-sitting-0-rest');
+    expect(next).toHaveTextContent('9–16 of 20 songs');
+    // When the last song began is beside the line: the last rows are not in sight.
+    expect(next.parentElement).toHaveTextContent('to 9:06 AM');
+    fireEvent.click(next);
+    expect(within(row).getAllByRole('listitem')).toHaveLength(8);
+    expect(within(row).getByTestId('history-sitting-0-item-8')).toHaveTextContent('Song 8');
+    expect(within(row).queryByTestId('history-sitting-0-item-0')).not.toBeInTheDocument();
+    fireEvent.click(within(row).getByTestId('history-sitting-0-rest'));
+    // The last window holds what is left, and only leads back.
+    expect(within(row).getAllByRole('listitem')).toHaveLength(4);
+    expect(within(row).queryByTestId('history-sitting-0-rest')).not.toBeInTheDocument();
+    expect(within(row).getByTestId('history-sitting-0-back')).toHaveTextContent('9–16');
+    fireEvent.click(within(row).getByTestId('history-sitting-0-back'));
+    expect(within(row).getByTestId('history-sitting-0-item-8')).toBeInTheDocument();
+    // Play again still replays the whole sitting, not the window.
+    fireEvent.click(within(row).getByTestId('history-sitting-0-play'));
+    expect(playItemsAsQueue.mock.calls[0][0]).toHaveLength(20);
+  });
+
+  it('a sitting whose items share one cover opens as a numbered track list with no picture on a row', async () => {
+    const album = { ...carSitting, id: 'fleet:test-speaker|a', label: 'Music', surface: 'speaker', count: 4,
+      items: carSongs.slice(0, 4).map((song, i) => ({ ...song, thumbnail: i < 3 ? '/thumb/album.jpg' : null, grandparentTitle: i < 3 ? 'Band A' : undefined })) };
+    expect(sharedCover(album)).toBe('/thumb/album.jpg');
+    expect(sharedFrom(album)).toBe('Band A');
+    expect(sharedCover(carSitting)).toBe(null);
+    expect(sharedCover(filmSitting)).toBe(null);
+    historyAnswer = () => Promise.resolve({ sittings: [album], degraded: false });
+    renderView();
+    fireEvent.click(await screen.findByTestId('history-sitting-0-toggle'));
+    const row = screen.getByTestId('history-sitting-0');
+    const items = within(row).getByTestId('history-sitting-0-items');
+    expect(items).toHaveAttribute('data-tracks', 'true');
+    expect(items.querySelectorAll('img')).toHaveLength(0);
+    expect([...items.querySelectorAll('.history-item-no')].map((el) => el.textContent)).toEqual(['1', '2', '3', '4']);
+    const first = within(row).getByTestId('history-sitting-0-item-0');
+    expect(first.querySelector('.history-time')).toHaveTextContent(clockLabel(carSongs[0].startedAt));
+    // Who they are all by is said once, beside Play again, not on every row.
+    expect(first).not.toHaveTextContent('Band A');
+    expect(within(row).getByTestId('history-sitting-0-about')).toHaveTextContent('Band A');
+    // The cover is on the sitting's own row, once.
+    expect(row.querySelectorAll('img')).toHaveLength(1);
   });
 
   it('the car sitting\'s Play again replays its own songs as one queue, in played order', async () => {
@@ -314,9 +414,21 @@ describe('HistoryView', () => {
   it('a picture that will not load gives way to the icon for the sitting\'s kind', async () => {
     renderView();
     const film = await screen.findByTestId('history-sitting-2');
-    fireEvent.error(film.querySelector('img.history-picture'));
-    expect(film.querySelector('img.history-picture')).toBeNull();
+    fireEvent.error(film.querySelector('.history-picture img'));
+    expect(film.querySelector('.history-picture img')).toBeNull();
     expect(film.querySelector('.history-picture--icon svg')).not.toBeNull();
+  });
+
+  it('a picture that has not loaded yet shows the kind\'s icon, never a blank square', async () => {
+    renderView();
+    const film = await screen.findByTestId('history-sitting-2');
+    const picture = film.querySelector('.history-picture');
+    expect(picture.querySelector('svg')).not.toBeNull();
+    expect(picture.querySelector('img')).toHaveAttribute('data-loaded', 'false');
+    fireEvent.load(picture.querySelector('img'));
+    expect(picture.querySelector('svg')).toBeNull();
+    expect(picture.className).not.toMatch(/history-picture--icon/);
+    expect(picture.querySelector('img')).toHaveAttribute('data-loaded', 'true');
   });
 
   it('on a wide screen the newest sitting is open beside the list, and a press moves the pane to another', async () => {
@@ -329,7 +441,7 @@ describe('HistoryView', () => {
       renderView();
       const pane = await screen.findByTestId('history-pane');
       expect(within(pane).getByRole('heading', { level: 2 })).toHaveTextContent('In the car');
-      expect(within(pane).getAllByRole('listitem')).toHaveLength(20);
+      expect(within(pane).getAllByRole('listitem')).toHaveLength(8);
       expect(screen.getByTestId('history-sitting-0')).toHaveAttribute('data-open', 'true');
       // Shown, not chosen: nothing is logged until someone opens a sitting.
       expect(mediaLog.historySittingOpened).not.toHaveBeenCalled();
@@ -379,12 +491,33 @@ describe('HistoryView', () => {
     }
   });
 
+  it('on a phone a run of music named by its first song says only where it played; opened, the count is beside Play again', async () => {
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({
+      matches: query === '(max-width: 480px)', media: query, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    });
+    try {
+      const music = { ...carSitting, id: 'fleet:test-phone|m', label: 'Music', surface: 'speaker', count: 3, items: carSongs.slice(0, 3) };
+      historyAnswer = () => Promise.resolve({ sittings: [music], degraded: false });
+      renderView();
+      const row = await screen.findByTestId('history-sitting-0');
+      expect(within(row).getByTestId('history-sitting-0-label')).toHaveTextContent('Song 0');
+      expect(row).toHaveTextContent('+2');
+      expect(within(row).getByTestId('history-sitting-0-line')).toHaveTextContent(/^Test Phone$/);
+      fireEvent.click(within(row).getByTestId('history-sitting-0-toggle'));
+      expect(within(row).getByTestId('history-sitting-0-about')).toHaveTextContent(/^3 songs$/);
+    } finally {
+      window.matchMedia = before;
+    }
+  });
+
   it('an item\'s picture that will not load gives way to the icon for its sitting\'s kind', async () => {
     renderView();
     fireEvent.click(await screen.findByTestId('history-sitting-0-toggle'));
     const first = await screen.findByTestId('history-sitting-0-item-0');
-    fireEvent.error(first.querySelector('img.history-item-thumb'));
-    expect(first.querySelector('img.history-item-thumb')).toBeNull();
+    fireEvent.error(first.querySelector('.history-item-thumb img'));
+    expect(first.querySelector('.history-item-thumb img')).toBeNull();
     expect(first.querySelector('.history-item-thumb svg')).not.toBeNull();
     // An item with no picture has the icon from the start, never an empty square.
     expect(screen.getByTestId('history-sitting-0-item-5').querySelector('.history-item-thumb svg')).not.toBeNull();
@@ -511,7 +644,7 @@ describe('historyModel', () => {
     const item = await screen.findByTestId('history-sitting-0-item-5');
     await waitFor(() => expect(item).toHaveTextContent('Song 5, the whole name'));
     expect(item).toHaveTextContent('Band A');
-    expect(item.querySelector('img.history-item-thumb')).toHaveAttribute('src', '/thumb/5.jpg');
+    expect(item.querySelector('.history-item-thumb img')).toHaveAttribute('src', '/thumb/5.jpg');
     // An item the history read described is not read again; one whose lookup fails keeps its stored name.
     const asked = apiMock.mock.calls.map((c) => c[0]);
     expect(asked).not.toContain('api/v1/info/plex/song0');
@@ -541,8 +674,31 @@ describe('historyModel', () => {
     renderView();
     const row = await screen.findByTestId('history-sitting-0');
     await waitFor(() => expect(within(row).getByTestId('history-sitting-0-label')).toHaveTextContent('A video with a name'));
-    expect(row.querySelector('img.history-picture')).toHaveAttribute('src', '/thumb/v.jpg');
+    expect(row.querySelector('.history-picture img')).toHaveAttribute('src', '/thumb/v.jpg');
     expect(row).not.toHaveTextContent('Ab12Cd34');
+  });
+  it('a long sitting is read eight items at a time; a short one whole', () => {
+    const rows = Array.from({ length: 35 }, (_, i) => i);
+    const sitting = { items: carSongs, count: 35 };
+    expect(itemWindow(sitting, rows.slice(0, 10))).toEqual({ rows: rows.slice(0, 10), start: 0, next: null, back: null });
+    expect(itemWindow(sitting, rows)).toMatchObject({ rows: rows.slice(0, 8), start: 0, back: null, next: { start: 8, label: '9–16 of 35 songs' } });
+    expect(itemWindow(sitting, rows, 8)).toMatchObject({ rows: rows.slice(8, 16), back: { start: 0, label: '1–8' }, next: { start: 16, label: '17–24 of 35 songs' } });
+    expect(itemWindow(sitting, rows, 32)).toMatchObject({ rows: [32, 33, 34], next: null, back: { start: 24, label: '25–32' } });
+    // A start past the end, or not on a window's edge, lands on a real window.
+    expect(itemWindow(sitting, rows, 99).start).toBe(32);
+    expect(itemWindow(sitting, rows, 11).start).toBe(8);
+    // A last window of one item is named by its number alone.
+    expect(itemWindow(sitting, rows.slice(0, 25), 8).next.label).toBe('17–24 of 25 songs');
+    expect(itemWindow(sitting, rows.slice(0, 25), 16).next.label).toBe('25 of 25 songs');
+    expect(sittingEnd({ startedAt: '2026-12-01T10:30:00Z', lastStartedAt: '2026-12-01T11:10:00Z' }, 'UTC')).toBe('to 11:10 AM');
+    expect(sittingEnd({ startedAt: '2026-12-01T10:30:00Z', lastStartedAt: '2026-12-01T10:30:20Z' }, 'UTC')).toBe(null);
+    expect(itemFrom({ title: 'Song', grandparentTitle: ' Band A ', parentTitle: 'Album' })).toBe('Band A');
+    expect(itemFrom({ title: 'Song', grandparentTitle: 'Song', parentTitle: 'Album' })).toBe('Album');
+    expect(itemFrom({ title: 'Song' })).toBe(null);
+    // Covers that differ, or items by different people: no shared cover, no shared name.
+    const two = { items: [{ contentId: 'a:1', thumbnail: '/c.jpg', grandparentTitle: 'A' }, { contentId: 'a:2', thumbnail: '/c.jpg', grandparentTitle: 'B' }] };
+    expect(sharedCover(two)).toBe('/c.jpg');
+    expect(sharedFrom(two)).toBe(null);
   });
   it('a catalog read fills only what the history read left out, and never another item\'s', () => {
     const row = { contentId: 'plex:1', title: 'Nocturnes: No. 10 in A flat Op', thumbnail: null, type: 'track', startedAt: 'x' };
