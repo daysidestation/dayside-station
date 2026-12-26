@@ -89,6 +89,9 @@ it('restores gallery focus when arrow-key navigation removes the focused boundar
 
   const firstGallery = screen.getByRole('region', { name: 'Image gallery, 1 of 2' });
   const next = screen.getByRole('button', { name: 'Next image' });
+  // The arrow is a shared icon; the button's name comes from aria-label alone.
+  expect(next.querySelector('svg')).not.toBeNull();
+  expect(next).toHaveTextContent('');
   next.focus();
   fireEvent.keyDown(next, { key: 'ArrowRight' });
 

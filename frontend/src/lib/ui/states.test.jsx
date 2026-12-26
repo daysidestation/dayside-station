@@ -26,6 +26,22 @@ describe('state triad', () => {
     expect(screen.getByText(/HTTP 404/).closest('details').open).toBe(false);
   });
 
+  it('ErrorState takes its own detail, retry label, class and heading level', () => {
+    const { container } = render(
+      <ErrorState error={new Error('boom')} onRetry={() => {}} title="Downloads unavailable" titleAs="h2"
+        detail="This browser could not open its saved articles." retryLabel="Try again" className="mine" />, { wrapper });
+    expect(screen.getByRole('heading', { level: 2, name: 'Downloads unavailable' })).toBeTruthy();
+    expect(screen.getByText('This browser could not open its saved articles.')).toBeTruthy();
+    expect(screen.queryByText(/Check the connection/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(container.querySelector('.ds-state--error.mine')).toBeTruthy();
+  });
+
+  it('LoadingState shows a visible line when given text', () => {
+    render(<LoadingState label="headlines" text="Loading headlines…" />, { wrapper });
+    expect(screen.getByText('Loading headlines…')).toBeTruthy();
+  });
+
   it('ErrorState without onRetry throws (no dead ends)', () => {
     expect(() => render(<ErrorState error={new Error('x')} />, { wrapper })).toThrow(/onRetry/);
   });

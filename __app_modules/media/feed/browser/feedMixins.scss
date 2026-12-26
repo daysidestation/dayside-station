@@ -7,8 +7,8 @@
 $feed-modal-scrim: 200;
 $feed-modal-panel: $feed-modal-scrim + 1;
 
-// One definition site for Feed's own keyframes (typing dots, scroll skeleton pulse, detail
-// shimmer), so the motion audit counts the declaration once instead of once per sheet.
+// One definition site for Feed's own keyframes (typing dots, detail shimmer), so the
+// motion audit counts the declaration once instead of once per sheet.
 @mixin keyframes($name) {
   @keyframes #{$name} { @content; }
 }

@@ -47,20 +47,13 @@
 }
 
 // Cap portrait images at 9:16 (tallest allowed ratio)
-.feed-card-image {
-  max-height: calc(100cqi * 16 / 9);
-  object-fit: cover;
-}
+.feed-card-image { max-height: calc(100cqi * 16 / 9); }
 
 // Play on a card that has no artwork to carry the overlay button.
-.feed-card-play {
-  @include feed-quiet;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
+// A shared inline button; only its place and type size are set here.
+.feed-card .feed-card-play.ds-touch {
   margin: 0.3rem 0 0 -0.4rem;
   padding: 0.3rem 0.4rem;
-  font: inherit;
   font-size: 0.8rem;
 }
 
@@ -96,45 +89,31 @@
 
 }
 
-// Loading skeleton (mobile: vertical stack; desktop: masonry via media query above)
-.scroll-skeleton {
-  display: flex;
-  flex-direction: column;
+// Loading placeholders in the shape of the list: a stack on a phone, a wrapped
+// grid on desktop. The shared LoadingState names the region; its panel is not drawn.
+.scroll-view .scroll-skeleton {
+  --scroll-card-radius: 0;
   gap: 8px;
-  padding-top: 1rem;
-
-  @media (min-width: 600px) {
-    gap: 12px;
-  }
-}
-
-.scroll-skeleton-card {
-  height: 120px;
-  background: var(--feed-surface-1);
+  padding: 1rem 0 0;
   border-radius: 0;
-  animation: skeleton-pulse var(--ds-motion-sweep) ease-in-out infinite;
-}
+  background: none;
 
-@media (min-width: 900px) {
-  .scroll-skeleton {
+  @media (min-width: 600px) { gap: 12px; }
+
+  .scroll-skeleton-card { height: 120px; }
+
+  @media (min-width: 900px) {
+    --scroll-card-radius: var(--feed-radius-md);
     flex-direction: row;
     flex-wrap: wrap;
-    gap: 12px;
+
+    .scroll-skeleton-card {
+      width: 320px;
+
+      &:nth-child(odd) { height: 200px; }
+      &:nth-child(even) { height: 160px; }
+    }
   }
-
-  .scroll-skeleton-card {
-    width: 320px;
-    flex-shrink: 0;
-    border-radius: var(--feed-radius-md, 8px);
-
-    &:nth-child(odd) { height: 200px; }
-    &:nth-child(even) { height: 160px; }
-  }
-}
-
-@include keyframes(skeleton-pulse) {
-  0%, 100% { opacity: 0.4; }
-  50% { opacity: 0.7; }
 }
 
 // Sentinel and loading
@@ -222,11 +201,10 @@
   color: var(--feed-text-3);
   font-size: 0.7rem;
 
-  > button {
-    @include feed-quiet;
+  // Shared inline buttons take this line's type; the line keeps its 28px height.
+  > .ds-touch {
     min-height: 28px;
-    padding: 0 0.4rem;
-    font: inherit;
+    padding-inline: 0.4rem;
 
     @media (pointer: coarse) { min-height: 44px; }
   }
@@ -235,7 +213,7 @@
   @media (pointer: coarse) { margin-top: -0.5rem; }
 }
 
-.scroll-card-why[aria-expanded='true'] { color: var(--feed-text-1); }
+.scroll-card-foot > .scroll-card-why[aria-expanded='true'] { color: var(--feed-text-1); }
 
 // The card already opens on click or tap. Open is for the keyboard, and a
 // hover cue for the mouse; it keeps its place in the line either way.
@@ -278,12 +256,11 @@
 
   > div { display: flex; gap: 0.4rem; }
 
-  button {
+  // More / Less / Mute are toggles and keep the chip look; "Only this source" is
+  // an action and is the shared compact button.
+  button[aria-pressed] {
     @include feed-chip;
-    min-height: 32px;
     color: var(--feed-text-2);
-
-    @media (pointer: coarse) { min-height: 44px; }
   }
 
   button.active { @include feed-chip-active; }
@@ -293,21 +270,22 @@
   padding: 1rem;
 }
 
-// End states
-.scroll-end,
-.scroll-empty {
-  text-align: center;
+// End of the list: a heading, one line and its two actions, centred on the canvas.
+.scroll-view .scroll-end {
+  align-items: center;
   padding: 2rem 1rem;
-  color: var(--feed-text-3);
-  font-size: 0.85rem;
+  background: none;
+  text-align: center;
+
+  .ds-state__title { font-size: 1.25rem; }
+  .ds-state__detail { margin-bottom: var(--ds-space-sm); color: var(--feed-text-3); }
 }
 
-.scroll-end h2 { margin: 0 0 0.35rem; color: var(--feed-text-1); font-size: 1.25rem; }
-.scroll-end p { margin: 0 0 1rem; }
 .scroll-end__actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.65rem; }
 
-.scroll-load-more {
-  @include feed-chip;
-  color: var(--feed-text-2);
-  padding: 0.5rem 1.5rem;
+// Failed, partly refreshed and empty reads: the shared state panels, at reading width.
+.scroll-state {
+  max-width: 34rem;
+  margin: 1rem auto;
+  padding-inline: var(--ds-space-md);
 }

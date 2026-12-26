@@ -1,61 +1,81 @@
+// The notes panel is a shared SectionCard with shared buttons, fields and states.
+// What stays here: its width on the reading measure, the note rows and the highlight colours.
 .feed-annotations {
   width: min(100%, var(--feed-reading-measure, 72ch));
   margin: 1.5rem auto 0;
-  padding: 1rem;
-  border: 1px solid color-mix(in srgb, var(--feed-neutral) 28%, transparent);
-  border-radius: var(--feed-radius-lg, 12px);
-  color: inherit;
+  text-align: left;
+
+  &:focus { outline: none; }
+  &:focus-visible > .ds-card { outline: var(--ds-focus-width) solid var(--ds-accent); outline-offset: 2px; }
 }
 
-.feed-annotations__heading,
-.feed-annotations__form-actions,
-.feed-annotation__meta {
+// Under an open Reader article the panel sits on the reading surface (dark, sepia or light), so the
+// shared pieces inside it take their colour roles from the reading ink.
+.article-expanded .feed-annotations {
+  --ds-background: var(--feed-reading-surface);
+  --ds-surface: color-mix(in srgb, var(--feed-reading-ink) 4%, var(--feed-reading-surface));
+  --ds-surface-alt: color-mix(in srgb, var(--feed-reading-ink) 8%, var(--feed-reading-surface));
+  --ds-border: color-mix(in srgb, var(--feed-reading-ink) 22%, var(--feed-reading-surface));
+  --ds-text-high: var(--feed-reading-ink);
+  --ds-text-mid: color-mix(in srgb, var(--feed-reading-ink) 72%, var(--feed-reading-surface));
+  --ds-text-low: color-mix(in srgb, var(--feed-reading-ink) 55%, var(--feed-reading-surface));
+  --ds-accent: var(--feed-reading-link);
+  --ds-danger: color-mix(in srgb, var(--feed-danger) 65%, var(--feed-reading-ink)); // Delete reads on light and sepia paper
+  color: var(--ds-text-high);
+}
+
+.feed-annotations__status { margin: 0 0 var(--ds-space-sm); font-size: var(--ds-type-detail); color: var(--ds-text-mid); }
+.feed-annotations__error { margin-top: var(--ds-space-md); }
+
+.feed-annotations__form { display: grid; gap: var(--ds-space-sm); margin-top: var(--ds-space-md); }
+.feed-annotations__field { font-size: var(--ds-type-detail); color: var(--ds-text-mid); }
+.feed-annotations__text { display: block; resize: vertical; line-height: 1.5; }
+.feed-annotation > .feed-annotations__text { margin-bottom: var(--ds-space-sm); }
+.feed-annotations__form-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.6rem;
+  gap: var(--ds-space-md);
+
+  label { display: flex; align-items: center; gap: var(--ds-space-sm); font-size: var(--ds-type-detail); color: var(--ds-text-mid); }
 }
 
-.feed-annotations h3 { margin: 0; font-size: 1rem; }
-.feed-annotations button {
-  min-height: 36px;
-  border: 1px solid color-mix(in srgb, var(--feed-neutral) 45%, transparent);
-  border-radius: var(--feed-radius-sm, 4px);
-  background: color-mix(in srgb, var(--feed-neutral) 13%, transparent);
-  color: inherit;
-  padding: 0.35rem 0.65rem;
-  cursor: pointer;
-}
-.feed-annotations textarea {
-  width: 100%;
-  resize: vertical;
-  border: 1px solid color-mix(in srgb, var(--feed-neutral) 45%, transparent);
-  border-radius: var(--feed-radius-md, 8px);
-  background: color-mix(in srgb, var(--feed-neutral) 10%, transparent);
-  color: inherit;
-  padding: 0.65rem;
-  font: inherit;
-  line-height: 1.5;
-}
-.feed-annotations__form { display: grid; gap: 0.7rem; margin-top: 0.8rem; }
-.feed-annotations__form > label { display: grid; gap: 0.35rem; }
-.feed-annotations__form-actions label { display: flex; align-items: center; gap: 0.4rem; }
-.feed-annotation { padding: 0.8rem 0; border-bottom: 1px solid color-mix(in srgb, var(--feed-neutral) 20%, transparent); }
-.feed-annotation p { white-space: pre-wrap; }
-.feed-annotation__meta { justify-content: flex-end; font-size: 0.78rem; opacity: 0.8; }
-.feed-annotation__meta time { margin-right: auto; }
-.feed-annotation-quote { --feed-highlight: #ffd43b; /* data-color: yellow highlight */ position: relative; margin: 0.6rem 0; padding: 0.65rem 2rem 0.65rem 0.8rem; border-left: 4px solid var(--feed-highlight); background: color-mix(in srgb, var(--feed-highlight) 13%, transparent); }
-.feed-annotation-quote--blue { --feed-highlight: #4dabf7; /* data-color: blue highlight */ border-color: var(--feed-highlight); }
-.feed-annotation-quote--green { --feed-highlight: #51cf66; /* data-color: green highlight */ border-color: var(--feed-highlight); }
-.feed-annotation-quote--pink { --feed-highlight: #f783ac; /* data-color: pink highlight */ border-color: var(--feed-highlight); }
-.feed-annotation-quote--none { border-color: var(--feed-text-3); background: transparent; }
-.feed-annotation-quote > button { position: absolute; top: 0.25rem; right: 0.25rem; min-width: 32px; padding: 0; }
-.feed-annotations__status { opacity: 0.7; }
-.feed-annotations__error { color: var(--feed-danger-text); }
+.feed-annotation {
+  padding: var(--ds-space-md) 0;
+  border-bottom: 1px solid var(--ds-border);
 
-@media (max-width: 600px) {
-  .feed-annotations { padding: 0.8rem; }
-  .feed-annotations__heading { align-items: flex-start; }
-  .feed-annotations__form-actions { align-items: flex-end; }
-  .feed-annotations button { min-height: 44px; }
+  p { margin: 0 0 var(--ds-space-sm); white-space: pre-wrap; }
+}
+.feed-annotation__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0; // the plain buttons carry their own padding
+  margin-right: -0.75rem; // the last plain button's label sits on the card's text edge
+
+  time { margin-right: auto; font-size: var(--ds-type-caption); color: var(--ds-text-low); }
+
+  // Phone: the date takes its own line and the actions start on the note's left edge.
+  @media (max-width: 600px) {
+    justify-content: flex-start;
+    margin: 0 0 0 -0.75rem;
+    time { flex-basis: 100%; margin-left: 0.75rem; }
+  }
+}
+
+.feed-annotation-quote {
+  --feed-highlight: #ffd43b; /* data-color: yellow highlight */
+  position: relative;
+  margin: 0 0 var(--ds-space-sm);
+  padding: 0.65rem 0.8rem;
+  border-left: 4px solid var(--feed-highlight);
+  background: color-mix(in srgb, var(--feed-highlight) 13%, transparent);
+
+  &--blue { --feed-highlight: #4dabf7; /* data-color: blue highlight */ }
+  &--green { --feed-highlight: #51cf66; /* data-color: green highlight */ }
+  &--pink { --feed-highlight: #f783ac; /* data-color: pink highlight */ }
+  &--none { border-color: var(--ds-text-low); background: transparent; }
+  &--draft { padding-right: 3.25rem; }
+  &__remove { position: absolute; top: 0.2rem; right: 0.2rem; }
 }

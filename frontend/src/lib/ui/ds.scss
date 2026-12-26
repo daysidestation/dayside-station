@@ -86,8 +86,11 @@ html[data-browser-app-viewport] {
   color: var(--ds-text-high);
   line-height: 1.45;
 
+  // In a narrow column the action drops under the text instead of squeezing it.
+  flex-wrap: wrap;
+
   &__icon { flex: none; display: flex; color: var(--ds-info); }
-  &__body { flex: 1; min-width: 0; }
+  &__body { flex: 1 1 12rem; min-width: 0; }
   &--success &__icon { color: var(--ds-success); }
   &--warning &__icon { color: var(--ds-warning); }
   &--danger &__icon { color: var(--ds-danger); }
@@ -108,6 +111,12 @@ html[data-browser-app-viewport] {
   &__technical { font-size: var(--ds-type-detail); color: var(--ds-text-mid); overflow-wrap: anywhere; }
 
   &--error &__title { color: var(--ds-danger); }
+
+  // A state's action fits its label; it does not span a wide column. It keeps the
+  // state's own alignment, so a centred state centres it.
+  > .ds-touch { inline-size: fit-content; max-inline-size: 100%; }
+  // A heading used as the title keeps the state's type, not the page's.
+  :is(h1, h2, h3, h4)#{&}__title { font-size: inherit; line-height: inherit; }
 }
 
 .ds-card {

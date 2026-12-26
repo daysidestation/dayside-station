@@ -4,33 +4,8 @@ export default function DefaultBody({ item }) {
   const excerpt = cardExcerpt(item.body, item.title);
   return (
     <>
-      <h3 style={{
-        margin: 0,
-        fontSize: '0.95rem',
-        fontWeight: 600,
-        color: 'var(--feed-pure-white)',
-        lineHeight: 1.3,
-        display: '-webkit-box',
-        WebkitLineClamp: 2,
-        WebkitBoxOrient: 'vertical',
-        overflow: 'hidden',
-      }}>
-        {item.title}
-      </h3>
-      {excerpt && (
-        <p style={{
-          margin: '0.3rem 0 0',
-          fontSize: '0.8rem',
-          color: 'var(--feed-text-3)',
-          lineHeight: 1.35,
-          display: '-webkit-box',
-          WebkitLineClamp: 3,
-          WebkitBoxOrient: 'vertical',
-          overflow: 'hidden',
-        }}>
-          {excerpt}
-        </p>
-      )}
+      <h3 className="feed-card-title feed-clamp-2">{item.title}</h3>
+      {excerpt && <p className="feed-card-text feed-clamp-3">{excerpt}</p>}
     </>
   );
 }

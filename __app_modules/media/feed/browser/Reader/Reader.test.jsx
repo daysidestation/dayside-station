@@ -393,4 +393,44 @@ describe('Reader history views', () => {
     expect(screen.queryByText('obsolete download')).toBeNull();
     expect(screen.getByText('current download')).toBeInTheDocument();
   });
+
+  test('shows the shared loading, empty and failed states for a list with no rows', async () => {
+    const first = Promise.withResolvers();
+    apiMock.mockImplementation(path => {
+      if (path === '/api/v1/feed/reader/feeds') return Promise.resolve([]);
+      if (path.startsWith('/api/v1/feed/reader/stream')) return first.promise;
+      return Promise.resolve({ annotations: [] });
+    });
+    const { unmount } = mountReader();
+    expect(screen.getByLabelText('Loading articles')).toHaveAttribute('aria-busy', 'true');
+    await act(async () => first.resolve({ items: [], exhausted: true }));
+    expect(screen.getByText('No articles')).toHaveClass('ds-state__title');
+    expect(screen.getByText('No feeds found')).toHaveClass('ds-state__title');
+    unmount();
+
+    apiMock.mockImplementation(path => path === '/api/v1/feed/reader/feeds'
+      ? Promise.resolve([]) : Promise.reject(new Error('down')));
+    mountReader('?view=saved');
+    const failed = await screen.findByRole('alert');
+    expect(failed).toHaveClass('ds-state--error');
+    expect(failed).toHaveTextContent('Articles could not be refreshed.');
+    expect(screen.queryByText('No saved articles')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  test('keeps a failed continuation as a note above the rows already loaded', async () => {
+    const intersect = observeSentinel();
+    apiMock.mockImplementation(path => {
+      if (path === '/api/v1/feed/reader/feeds') return Promise.resolve([]);
+      if (path.includes('cursor=next')) return Promise.reject(new Error('down'));
+      return Promise.resolve({ items: [article('kept row')], nextCursor: 'next' });
+    });
+    mountReader('?view=saved');
+    await screen.findByText('kept row');
+    await intersect();
+    const note = await screen.findByRole('alert');
+    expect(note).toHaveClass('ds-callout--warning');
+    expect(note).toHaveTextContent('More articles could not be loaded.');
+    expect(screen.getByText('kept row')).toBeInTheDocument();
+  });
 });

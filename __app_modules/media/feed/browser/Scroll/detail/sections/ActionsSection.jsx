@@ -10,7 +10,7 @@ export default function ActionsSection({ data, detailActions }) {
       {data.items.map(action => (
         <SubmitButton
           key={action.id}
-          className={action.style === 'danger' ? 'detail-actions__danger' : undefined}
+          tone={action.style === 'danger' ? 'danger' : undefined}
           variant={action.style === 'primary' ? 'primary' : 'secondary'}
           density="compact"
           type="button"

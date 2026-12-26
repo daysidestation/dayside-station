@@ -10,6 +10,8 @@ import { buildHeadlineGrid } from "./buildHeadlineGrid.js";
 import "./Headlines.scss";
 import { webLink } from "../../shared/webLink.mjs";
 import { Button } from '@/lib/ui/Button.jsx';
+import { Callout } from '@/lib/ui/Callout.jsx';
+import { ErrorState, LoadingState, StateMessage } from '@/lib/ui/states.jsx';
 
 export default function Headlines({ pageId }) {
   const [pages, setPages] = useState({});
@@ -120,6 +122,12 @@ export default function Headlines({ pageId }) {
       ? `${partialHarvest.errors} of ${partialHarvest.harvested} sources could not refresh.`
       : `${partialHarvest.errors} source${partialHarvest.errors === 1 ? '' : 's'} could not refresh.`
     : null;
+  const configWarningMessage = data?.configWarnings?.length
+    ? `${data.configWarnings.length} source placement${data.configWarnings.length === 1 ? '' : 's'} need configuration attention.`
+    : null;
+  // Nothing to show and the read failed: the view itself is the error. With an edition on
+  // screen, a failure is a note above it.
+  const readFailed = !data && !!error && failedHarvest !== edition;
 
   const setView = nextView => {
     const next = new URLSearchParams(searchParams);
@@ -148,31 +156,36 @@ export default function Headlines({ pageId }) {
   }).catch(() => {});
 
   const content = initialLoading ? (
-    <div className="feed-placeholder" role="status">Loading headlines…</div>
+    <LoadingState label="headlines" role="status" className="headlines-state" text="Loading headlines…" />
   ) : (
     <>
       <header className="headlines-toolbar">
         <div>
+          {/* Feed's own chips, kept as pressed buttons: the browser tests select them by that role and state. */}
           <div className="headlines-view-switcher" role="group" aria-label="Headline view">
-            <Button bare type="button" aria-pressed={view === 'outlets'} className={view === 'outlets' ? 'active' : ''} onClick={() => setView('outlets')}>Outlets</Button>
-            <Button bare type="button" aria-pressed={view === 'briefing'} className={view === 'briefing' ? 'active' : ''} onClick={() => setView('briefing')}>Briefing</Button>
+            <Button bare aria-pressed={view === 'outlets'} className={`ds-touch-target${view === 'outlets' ? ' active' : ''}`} onClick={() => setView('outlets')}>Outlets</Button>
+            <Button bare aria-pressed={view === 'briefing'} className={`ds-touch-target${view === 'briefing' ? ' active' : ''}`} onClick={() => setView('briefing')}>Briefing</Button>
           </div>
           {data && <span className="headlines-meta">{Object.keys(sources).length} sources{data.lastHarvest && ` · updated ${formatTime(data.lastHarvest)}`}</span>}
         </div>
-        <Button bare className="headlines-harvest-btn" onClick={triggerHarvestAll} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh all'}</Button>
+        <Button variant="secondary" density="compact" className="headlines-harvest-btn" onClick={triggerHarvestAll} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh all'}</Button>
       </header>
-      {error && (
-        <div className="headlines-error" role="alert">
-          <span>{error}</span>
-          <Button bare type="button" disabled={loading} onClick={retry}>
+      {error && !readFailed && (
+        <Callout tone="danger" className="headlines-notice" action={(
+          <Button variant="secondary" density="compact" disabled={loading} onClick={retry}>
             {failedHarvest === edition ? 'Reload stored edition' : 'Retry'}
           </Button>
-        </div>
+        )}>{error}</Callout>
       )}
-      {partialHarvestMessage && <div className="headlines-error" role="status">{partialHarvestMessage}</div>}
-      {!!data?.configWarnings?.length && <div className="headlines-error" role="status">{data.configWarnings.length} source placement{data.configWarnings.length === 1 ? '' : 's'} need configuration attention.</div>}
+      {(partialHarvestMessage || configWarningMessage) && (
+        <Callout tone="warning" role="status" className="headlines-notice">
+          {partialHarvestMessage}{partialHarvestMessage && configWarningMessage && ' '}{configWarningMessage}
+        </Callout>
+      )}
 
-      {view === 'briefing' ? (
+      {readFailed ? (
+        <ErrorState className="headlines-state" title={error} onRetry={retry} />
+      ) : view === 'briefing' ? (
         <section className="headline-briefing" aria-label="Top stories">
           {briefingStories.map((story, index) => {
             const compared = story.coverage?.length > 1;
@@ -209,7 +222,7 @@ export default function Headlines({ pageId }) {
               </article>
             );
           })}
-          {data && briefingStories.length === 0 && <p className="feed-empty">No headlines are available for this edition.</p>}
+          {data && briefingStories.length === 0 && <StateMessage state="empty" className="headlines-state" title="No headlines are available for this edition." />}
         </section>
       ) : (
         <section className="headlines-matrix" aria-label="Outlet matrix">
@@ -226,23 +239,27 @@ export default function Headlines({ pageId }) {
               </div>
             </div>
           ))}
+          {data && cells.length === 0 && <StateMessage state="empty" className="headlines-state" title="No outlets are set up for this edition." />}
         </section>
       )}
     </>
   );
   return (
-    <section {...regionProps} key={pageId} aria-label="Headlines" className={initialLoading ? undefined : 'headlines-view'}>
+    <section {...regionProps} key={pageId} aria-label="Headlines" className="headlines-view">
       {content}
     </section>
   );
 }
 
+// A word in the story's meta line: the shared plain button at the line's own size.
+const WORD_ACTION = { variant: 'plain', density: 'inline', tone: 'muted', className: 'ds-touch-target' };
+
 function HeadlineStateActions({ item, onAction }) {
   return (
     <div className="headline-state-actions" aria-label={`Actions for ${item.title}`}>
-      <Button bare type="button" aria-pressed={!!item.state?.isSaved} onClick={() => onAction(item, item.state?.isSaved ? 'unsave' : 'save')}>{item.state?.isSaved ? 'Saved' : 'Save'}</Button>
-      <Button bare type="button" onClick={() => onAction(item, item.state?.isArchived ? 'unarchive' : 'archive')}>{item.state?.isArchived ? 'Restore' : 'Archive'}</Button>
-      <Button bare type="button" onClick={() => onAction(item, item.state?.isRead ? 'unread' : 'read')}>{item.state?.isRead ? 'Mark unread' : 'Mark read'}</Button>
+      <Button {...WORD_ACTION} aria-pressed={!!item.state?.isSaved} onClick={() => onAction(item, item.state?.isSaved ? 'unsave' : 'save')}>{item.state?.isSaved ? 'Saved' : 'Save'}</Button>
+      <Button {...WORD_ACTION} onClick={() => onAction(item, item.state?.isArchived ? 'unarchive' : 'archive')}>{item.state?.isArchived ? 'Restore' : 'Archive'}</Button>
+      <Button {...WORD_ACTION} onClick={() => onAction(item, item.state?.isRead ? 'unread' : 'read')}>{item.state?.isRead ? 'Mark unread' : 'Mark read'}</Button>
     </div>
   );
 }

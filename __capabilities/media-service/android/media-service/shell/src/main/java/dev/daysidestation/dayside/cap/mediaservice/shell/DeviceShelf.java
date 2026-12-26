@@ -3,6 +3,7 @@ package dev.daysidestation.dayside.cap.mediaservice.shell;
 import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.drawable.InsetDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -133,8 +134,13 @@ final class DeviceShelf {
         ImageView more = new ImageView(activity);
         more.setImageResource(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_more);
         more.setImageTintList(ColorStateList.valueOf(t.ink));
-        more.setBackground(t.pressable(t.round(t.surface, DaysideTheme.Radius.SMALL)));
-        more.setPadding(dp(12), dp(12), dp(12), dp(12));
+        // On a four-column phone shelf a full 48dp fill hides nearly half the cover.
+        // Keep the hit area, with a 24dp badge inset 4dp from the outer corner.
+        boolean rtl = activity.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        int left = dp(rtl ? 4 : 20), right = dp(rtl ? 20 : 4);
+        more.setBackground(new InsetDrawable(t.pressable(DaysideTheme.round(t.surface, dp(12))),
+                left, dp(4), right, dp(20)));
+        more.setPadding(left + dp(2), dp(6), right + dp(2), dp(22));
         String action = tile.pinAction();
         more.setContentDescription(action + " " + tile.title + ", menu");
         more.setFocusable(true);

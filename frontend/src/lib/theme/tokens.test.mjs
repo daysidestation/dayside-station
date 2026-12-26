@@ -128,14 +128,14 @@ const luminance = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 
 const contrast = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
 
 it('paints Mantine controls from the pack, never from its neutral grey', () => {
-  for (const pack of [null, PACKS.admin, PACKS.health, PACKS.home, PACKS.life, PACKS.school]) {
+  for (const pack of [null, PACKS.admin, PACKS.health, PACKS.home, PACKS.life, PACKS.school, PACKS.feed]) {
     const { dark } = createAppTheme(pack).colors;
     expect(dark).toEqual(darkRamp({ ...DS_TOKENS.colors, ...pack?.colors }));
     for (const hex of dark.slice(3, 9)) {
       expect(parseInt(hex.slice(5, 7), 16), `${pack?.name} ${hex} is not blue`).toBeGreaterThan(parseInt(hex.slice(1, 3), 16));
     }
   }
-  for (const pack of [PACKS.finance, PACKS.feed]) expect(createAppTheme(pack).colors.dark).not.toEqual(darkRamp({ ...DS_TOKENS.colors, ...pack.colors }));
+  expect(createAppTheme(PACKS.finance).colors.dark).not.toEqual(darkRamp({ ...DS_TOKENS.colors, ...PACKS.finance.colors }));
 });
 
 it('keeps text readable: 4.5:1 on Admin panels and on the main button', () => {
@@ -158,6 +158,11 @@ it('supplies the Admin palette to CSS and keeps both semantic and branded Mantin
   expect(theme.colors.border[0]).toBe('#2A2E3D');
   expect(theme.colors['ds-blue'][4]).toBe('#4a7bf7');
   expect(theme.components.Portal.defaultProps.target).toBe('#admin-portals');
+});
+
+it('Feed is a dark pack whose three text tones stay readable on its panels', () => {
+  expect(PACKS.feed.defaultColorScheme).toBeUndefined();
+  for (const role of ['textHigh', 'textMid', 'textLow']) expect(contrast(PACKS.feed.colors[role], PACKS.feed.colors.surface), role).toBeGreaterThanOrEqual(4.5);
 });
 
 it('exposes the Feed reading chrome colors through the shared semantic roles', () => {

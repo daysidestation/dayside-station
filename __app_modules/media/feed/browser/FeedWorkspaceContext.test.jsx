@@ -661,7 +661,7 @@ describe('FeedWorkspaceProvider reading preferences', () => {
     const toast = showFeedToast.mock.calls.at(-1)[0];
     localStorage.setItem('ds_token', tokenFor('bob'));
     amy.unmount();
-    render(<FeedWorkspaceProvider><MutationProbe />{toast.message}</FeedWorkspaceProvider>);
+    render(<FeedWorkspaceProvider><MutationProbe />{toast.action}</FeedWorkspaceProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await act(async () => {});
     expect(apiMock.mock.calls.filter(([path]) => path.endsWith('/items/state'))).toHaveLength(1);
@@ -675,7 +675,7 @@ describe('FeedWorkspaceProvider reading preferences', () => {
     const toast = showFeedToast.mock.calls.at(-1)[0];
     expect(onSettled).toHaveBeenCalledWith(expect.objectContaining({ action: 'save', queued: false }));
 
-    view.rerender(<FeedWorkspaceProvider><MutationProbe onSettled={onSettled} />{toast.message}</FeedWorkspaceProvider>);
+    view.rerender(<FeedWorkspaceProvider><MutationProbe onSettled={onSettled} />{toast.action}</FeedWorkspaceProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
     await waitFor(() => expect(apiMock.mock.calls.filter(([path]) => path.endsWith('/items/state'))).toHaveLength(2));

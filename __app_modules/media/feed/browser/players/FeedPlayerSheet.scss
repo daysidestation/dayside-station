@@ -270,17 +270,8 @@
   padding: 0 1rem;
 }
 
-.sheet-volume-icon {
-  color: var(--feed-text-3);
-  flex-shrink: 0;
-  cursor: pointer;
-  min-width: 40px;
-  min-height: 40px;
-  border: 0;
-  background: transparent;
-
-  &:hover { color: var(--feed-pure-white); }
-}
+// Mute is the shared plain Button; only its muted tone is set here.
+.feed-player-sheet .sheet-volume-icon { flex-shrink: 0; }
 
 .sheet-volume-slider {
   flex: 1;
@@ -301,20 +292,15 @@
   }
 }
 
-// Resume button
-.sheet-resume {
+// Resume is the shared secondary Button, full width, its title cut with an ellipsis.
+.feed-player-sheet .sheet-resume {
   width: 100%;
-  padding: 0.75rem;
-  background: transparent;
-  border: 1px solid color-mix(in srgb, var(--feed-pure-white) 20%, transparent);
-  border-radius: 8px;
-  color: var(--feed-pure-white);
-  font-size: 0.8rem;
-  cursor: pointer;
-  text-align: center;
-  white-space: nowrap;
+  gap: 0.4rem;
+}
+
+.sheet-resume__label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-
-  &:hover { border-color: color-mix(in srgb, var(--feed-pure-white) 40%, transparent); }
+  white-space: nowrap;
 }

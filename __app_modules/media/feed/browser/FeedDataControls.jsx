@@ -113,9 +113,9 @@ export default function FeedDataControls({ onImported }) {
   return (
     <div className="feed-data-controls">
       <span>Portable data</span>
-      <div>
-        <Button bare type="button" disabled={busy} onClick={exportData}>Export</Button>
-        <Button bare type="button" disabled={busy} onClick={() => inputRef.current?.click()}>Import</Button>
+      <div className="feed-data-controls__actions">
+        <Button variant="secondary" density="compact" disabled={busy} onClick={exportData}>Export</Button>
+        <Button variant="secondary" density="compact" disabled={busy} onClick={() => inputRef.current?.click()}>Import</Button>
         <input ref={inputRef} type="file" accept="application/json,.json" onChange={importData} hidden />
       </div>
       {status && (
@@ -124,7 +124,7 @@ export default function FeedDataControls({ onImported }) {
           {refreshFailed && (
             <>
               <small>The import succeeded, but the current view could not refresh.</small>
-              <Button bare type="button" disabled={busy} onClick={retry}>Refresh view</Button>
+              <Button variant="secondary" density="compact" disabled={busy} onClick={retry}>Refresh view</Button>
             </>
           )}
         </div>

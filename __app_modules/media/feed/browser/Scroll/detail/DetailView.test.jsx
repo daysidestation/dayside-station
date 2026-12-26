@@ -65,10 +65,20 @@ describe('DetailView recovery and navigation', () => {
     const onRetry = vi.fn();
     const onNext = vi.fn();
     render(<DetailView item={{ ...article, link: null }} sections={[]} loading={false} error="Reader failed." onRetry={onRetry} onBack={vi.fn()} onNext={onNext} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Reader failed.');
     fireEvent.click(screen.getByRole('button', { name: 'Try reader view again' }));
     expect(onRetry).toHaveBeenCalledOnce();
     expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+  });
+
+  test('announces the pending read and holds the reader error until it settles', () => {
+    render(<DetailView item={article} sections={[]} loading error="Reader failed." onRetry={vi.fn()} onBack={vi.fn()} />);
+    expect(screen.getByRole('status', { name: 'Loading the article' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('alert')).toBeNull();
+    for (const name of ['Save', 'Archive', 'Mark read']) {
+      expect(screen.getByRole('button', { name })).toHaveClass('ds-touch--plain');
+    }
   });
 
   test('leaves shifted arrow keys to text selection but keeps plain arrow navigation', () => {

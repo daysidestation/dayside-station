@@ -108,6 +108,10 @@ it('exposes tier and source filters as keyboard-operable pressed-state buttons',
   expect(onFilterChange).toHaveBeenLastCalledWith({ tiers: ['wire'], sources: ['Local'] });
 
   const clear = screen.getByRole('button', { name: 'Clear All' });
+  // The shared compact button, kept focusable: aria-disabled, never disabled.
+  expect(clear).toHaveClass('ds-touch');
+  expect(clear).toHaveAttribute('data-density', 'compact');
+  expect(clear).not.toBeDisabled();
   clear.focus();
   fireEvent.click(clear);
   expect(clear).toHaveAttribute('aria-disabled', 'true');

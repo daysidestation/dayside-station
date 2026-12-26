@@ -472,13 +472,8 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
       const inverse = { read: 'unread', unread: 'read', save: 'unsave', unsave: 'save', archive: 'unarchive', unarchive: 'archive' }[action];
       if (toast) showFeedToast({
         title: action === 'archive' ? 'Archived' : action === 'save' ? 'Saved' : 'Updated',
-        message: (
-          <span>
-            {result.items?.some(item => item.state?.syncStatus === 'pending') ? 'Saved locally; source sync will retry. ' : 'Change saved. '}
-            {inverse && <Button bare type="button" className="feed-toast-undo" onClick={() => mutateItems(settled, inverse, { onApply, onSettled }).catch(() => {})}>Undo</Button>}
-          </span>
-        ),
-        autoCloseMs: 5000,
+        message: result.items?.some(item => item.state?.syncStatus === 'pending') ? 'Saved locally; source sync will retry.' : 'Change saved.',
+        action: inverse ? <Button variant="plain" density="compact" className="feed-toast-undo" onClick={() => mutateItems(settled, inverse, { onApply, onSettled }).catch(() => {})}>Undo</Button> : null,
       });
       refreshSummary();
       return result;

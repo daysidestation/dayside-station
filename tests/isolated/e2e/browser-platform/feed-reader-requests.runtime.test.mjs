@@ -159,7 +159,7 @@ test('Reader restores a saved position after its first page supplies the scrolla
   await page.goto('/feed/reader');
   await entered.promise;
   const inbox = page.locator('.reader-inbox');
-  await expect(inbox.getByText('Loading...', { exact: true })).toBeVisible();
+  await expect(inbox.getByLabel('Loading articles', { exact: true })).toBeVisible();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   release.resolve();
   await expect.poll(() => inbox.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(offset);

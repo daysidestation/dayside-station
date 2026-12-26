@@ -10,45 +10,13 @@ export default function GoodreadsBody({ item }) {
 
   return (
     <>
-      {author && (
-        <p style={{
-          margin: 0,
-          fontSize: '0.85rem',
-          color: 'var(--feed-text-2)',
-          lineHeight: 1.4,
-        }}>
-          {author}
-        </p>
-      )}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '0.5rem',
-        marginTop: '0.3rem',
-      }}>
-        {rating && (
-          <span role="img" aria-label={rating.label} style={{ fontSize: '0.85rem', color: '#f5c518', /* data-color: star rating gold */ letterSpacing: '1px' }}>
-            {rating.stars}
-          </span>
-        )}
-        {readDate && (
-          <span style={{ fontSize: '0.7rem', color: 'var(--feed-text-4)' }}>
-            Read {readDate}
-          </span>
-        )}
+      {author && <p className="feed-card-text feed-card-text--lead">{author}</p>}
+      <div className="feed-card-row feed-card-row--below">
+        {rating && <span role="img" aria-label={rating.label} className="feed-card-stars">{rating.stars}</span>}
+        {readDate && <span className="feed-card-meta feed-card-meta--faint">Read {readDate}</span>}
       </div>
       {item.meta?.review && (
-        <p style={{
-          margin: '0.4rem 0 0',
-          fontSize: '0.8rem',
-          color: 'var(--feed-text-3)',
-          lineHeight: 1.35,
-          fontStyle: 'italic',
-          display: '-webkit-box',
-          WebkitLineClamp: 8,
-          WebkitBoxOrient: 'vertical',
-          overflow: 'hidden',
-        }}>
+        <p className="feed-card-text feed-card-text--quote feed-clamp-8">
           &ldquo;{item.meta.review}&rdquo;
         </p>
       )}

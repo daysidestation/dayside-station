@@ -4,8 +4,8 @@ export default function WeatherBody({ item }) {
   const conditions = meta.conditions || item.body;
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style={{ stroke: 'var(--ds-warning)' }} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <div className="feed-card-row feed-card-row--wide">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" className="feed-card-glyph feed-card-glyph--weather" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="5" />
         <line x1="12" y1="1" x2="12" y2="3" />
         <line x1="12" y1="21" x2="12" y2="23" />
@@ -16,21 +16,9 @@ export default function WeatherBody({ item }) {
         <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
         <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
       </svg>
-      <div style={{ flex: 1 }}>
-        {temp != null ? (
-          <span style={{ fontSize: '1.5rem', fontWeight: 700, color: 'var(--feed-pure-white)', lineHeight: 1 }}>
-            {temp}&deg;
-          </span>
-        ) : item.title ? (
-          <span style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--feed-pure-white)' }}>
-            {item.title}
-          </span>
-        ) : null}
-        {conditions && (
-          <span style={{ display: 'block', fontSize: '0.85rem', color: 'var(--feed-text-3)', lineHeight: 1.3 }}>
-            {conditions}
-          </span>
-        )}
+      <div className="feed-card-weather">
+        {temp != null ? <b>{temp}&deg;</b> : item.title ? <strong>{item.title}</strong> : null}
+        {conditions && <span>{conditions}</span>}
       </div>
     </div>
   );

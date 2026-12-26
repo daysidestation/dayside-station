@@ -11,7 +11,6 @@
   padding: 0.6rem 0.75rem 2rem;
   background: var(--feed-canvas);
   color: var(--feed-text-2);
-  color-scheme: dark;
 
   // Two supporting tones for 12px text. --feed-text-3 and -4 fall under 4.5:1 on the
   // canvas, so the matrix mixes its own from --feed-text-2.
@@ -36,21 +35,6 @@
   }
 }
 
-.headlines-view-switcher {
-  display: flex;
-  gap: 0.3rem;
-
-  button {
-    @include feed-chip;
-    min-height: 30px;
-    padding: 0.2rem 0.7rem;
-    font-size: 0.75rem;
-    color: var(--feed-text-2);
-  }
-
-  button.active { @include feed-chip-active; }
-}
-
 .headlines-meta {
   color: var(--feed-text-3);
   font-size: 0.75rem;
@@ -59,30 +43,32 @@
   text-overflow: ellipsis;
 }
 
-.headlines-harvest-btn {
-  @include feed-chip;
-  min-height: 30px;
-  padding: 0.2rem 0.7rem;
-  font-size: 0.75rem;
-  color: var(--feed-text-2);
-  flex-shrink: 0;
-}
-
-.headlines-error {
+.headlines-view-switcher {
   display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: center;
-  padding: 0.6rem 0.9rem;
-  margin-bottom: 0.75rem;
-  border: 1px solid var(--feed-danger-border);
-  border-radius: var(--feed-radius-md);
-  background: var(--feed-danger-bg);
-  color: var(--feed-danger-text);
-  font-size: 0.85rem;
+  flex-shrink: 0;
+  gap: 0.3rem;
 
-  button { @include feed-chip; min-height: 32px; }
+  button {
+    @include feed-chip;
+    color: var(--feed-text-2);
+  }
+
+  button.active { @include feed-chip-active; }
 }
+
+.headlines-harvest-btn { flex-shrink: 0; }
+
+// Loading, failed and empty reads: the shared state box, held to a readable width.
+.headlines-state {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 36rem;
+  margin: 2rem auto 0;
+  grid-column: 1 / -1;
+}
+
+// The shared Callout draws the note; the view only spaces it from the matrix.
+.headlines-notice { margin-bottom: 0.75rem; }
 
 // ============================================================
 // Matrix grid (Outlets view — the default)
@@ -226,25 +212,18 @@
 // Refresh stays out of the way until the outlet is pointed at; a stale
 // outlet and a touch screen always show it.
 .source-refresh-btn {
-  @include feed-quiet;
   margin-left: auto;
-  font-size: 0.85rem;
-  min-width: 28px;
-  min-height: 24px;
-  padding: 0;
-  line-height: 1;
   flex-shrink: 0;
   opacity: 0;
-
-  &:disabled { opacity: 0.45; }
 }
 
 .source-cell:hover .source-refresh-btn,
 .source-cell:focus-within .source-refresh-btn,
 .source-cell--stale .source-refresh-btn { opacity: 1; }
 
+// A touch screen has no hover, so the refresh control is always shown.
 @media (pointer: coarse) {
-  .source-refresh-btn { opacity: 1; min-width: 44px; min-height: 44px; }
+  .source-refresh-btn { opacity: 1; }
 }
 
 // The first band is the front page: there the top story is set larger and read in
@@ -271,11 +250,13 @@
 }
 
 .source-refresh-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.3rem 0;
   color: var(--feed-danger-text);
   font-size: 0.75rem;
-
-  button { border: 0; background: transparent; color: var(--feed-accent-strong); text-decoration: underline; cursor: pointer; }
 }
 
 // ============================================================
@@ -414,19 +395,7 @@
   opacity: 0;
   pointer-events: none;
 
-  button {
-    min-width: 26px;
-    min-height: 22px;
-    border: 0;
-    background: transparent;
-    color: var(--feed-text-3);
-    font-size: 0.72rem;
-    padding: 0;
-    cursor: pointer;
-
-    &:hover { color: var(--feed-accent-strong); }
-    &[aria-pressed="true"] { color: var(--feed-accent-strong); }
-  }
+  button[aria-pressed="true"] { color: var(--feed-accent-strong); }
 }
 
 .source-headline:hover .headline-quick-actions,
@@ -519,10 +488,14 @@
 
 // Plain text actions: a story is read first, filed second. With a mouse they
 // wait for the story to be pointed at; a pressed one (Saved) always shows.
+// The gap and the pull to the right allow for the shared button's own padding,
+// so the last word still ends on the column edge.
 .headline-state-actions {
   display: flex;
   flex-shrink: 0;
-  gap: 1rem;
+  gap: 0.25rem;
+  margin-right: -0.4rem;
+  font-size: 0.75rem;
 
   @media (hover: hover) and (pointer: fine) {
     button:not([aria-pressed="true"]) { opacity: 0; }
@@ -530,16 +503,6 @@
     .briefing-story:focus-within & button { opacity: 1; }
   }
 
-  button {
-    @include feed-quiet;
-    min-height: 28px;
-    padding: 0;
-    font-size: 0.75rem;
-    font-family: inherit;
-    color: var(--headline-dim);
-
-    &:hover { background: transparent; }
-  }
   button[aria-pressed="true"] { color: var(--feed-accent-strong); }
 }
 
@@ -572,7 +535,6 @@
 
 @media (pointer: coarse) {
   .headline-quick-actions { display: none; }
-  .headline-state-actions { gap: 1.5rem; }
-  .headline-state-actions button,
+  .headline-state-actions { gap: 0.5rem; }
   .briefing-story summary { min-height: 44px; }
 }

@@ -29,11 +29,10 @@
   --feed-accent-bg: color-mix(in srgb, var(--ds-accent) 16%, transparent);
 
   // Semantic
+  --feed-danger: var(--ds-danger); // the pack's red, for a surface that re-maps --ds-danger to its own ink
   --feed-danger-bg: color-mix(in srgb, var(--ds-danger) 18%, var(--ds-surface));
   --feed-danger-border: color-mix(in srgb, var(--ds-danger) 45%, var(--ds-surface));
   --feed-danger-text: color-mix(in srgb, var(--ds-danger) 35%, var(--ds-text-high));
-  --feed-warning-bg: color-mix(in srgb, var(--ds-warning) 18%, var(--ds-surface));
-  --feed-warning-border: color-mix(in srgb, var(--ds-warning) 60%, var(--ds-surface));
   --feed-warning-text: color-mix(in srgb, var(--ds-warning) 35%, var(--ds-text-high));
 
   // Ink for shadows and scrims over photos and video; each site picks its own strength
@@ -133,8 +132,40 @@
 }
 
 // The controls beside the tabs are plain text at the tab size, like Search.
-// Only the pending-sync status carries a fill, because it is a warning.
-.feed-density-toggle,
+// Only the pending-sync status carries a fill, because it is a warning: the shared
+// inline Button in its warning tone. Density is the shared plain Button, in the
+// tab links' own ink so it matches Search and Aa beside it.
+.feed-tabs .feed-density-toggle {
+  margin-left: 0.4rem;
+  color: var(--feed-text-3);
+  font-weight: 500;
+
+  &:hover { color: var(--feed-text-2); }
+}
+
+// A pill at the bar's small type. On a touch screen the target reaches 44px around
+// it while the drawn pill stays the height of its text (`ds-touch-target` would grow
+// the filled pill itself to a 44px block in the bar).
+.feed-tabs .feed-sync-status {
+  margin-left: 0.4rem;
+  border-radius: 999px;
+  padding-inline: 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+
+  @media (pointer: coarse) {
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: max(100%, var(--ds-control-touch-target));
+      height: var(--ds-control-touch-target);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
 .feed-reading-settings summary {
   min-height: var(--feed-control);
   border: 0;
@@ -152,7 +183,7 @@
 
 .feed-reading-settings[open] summary { color: var(--feed-text-1); }
 
-.feed-tabs--compact :is(.feed-density-toggle, .feed-reading-settings summary) { font-size: 0.78rem; }
+.feed-tabs--compact .feed-reading-settings summary { font-size: 0.78rem; }
 
 .feed-tab-badge {
   display: inline-flex;
@@ -168,24 +199,6 @@
   font-size: 0.7rem;
   font-weight: 600;
 }
-
-.feed-sync-status {
-  min-height: var(--feed-control);
-  border: 1px solid var(--feed-warning-border);
-  border-radius: 999px;
-  background: var(--feed-warning-bg);
-  color: var(--feed-warning-text);
-  padding: 0.3rem 0.65rem;
-  margin-left: 0.4rem;
-  font: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-}
-
-.feed-density-toggle { margin-left: 0.4rem; cursor: pointer; }
 
 .feed-reading-settings {
   margin-left: 0.4rem;
@@ -207,7 +220,7 @@
   z-index: 40;
   top: calc(100% + 0.4rem);
   right: var(--feed-tabs-gutter);
-  width: min(18rem, calc(100% - 2 * var(--feed-tabs-gutter)));
+  width: min(20rem, calc(100% - 2 * var(--feed-tabs-gutter)));
   max-block-size: calc(100vh - var(--browser-safe-area-top) - var(--browser-safe-area-bottom) - var(--feed-tabs-height) - var(--ds-space-md));
   max-block-size: calc(100dvh - var(--browser-safe-area-top) - var(--browser-safe-area-bottom) - var(--feed-tabs-height) - var(--ds-space-md));
   box-sizing: border-box;
@@ -223,8 +236,10 @@
   color: var(--feed-text-1);
 
   label { display: grid; gap: 0.3rem; font-size: 0.82rem; }
-  select { background: var(--feed-surface-3); }
+  select { width: 100%; background: var(--feed-surface-3); }
 }
+
+.feed-reading-settings__fields { gap: 0.75rem; }
 
 .feed-data-controls {
   display: grid;
@@ -233,11 +248,15 @@
   border-top: 1px solid var(--feed-border);
   font-size: 0.82rem;
 
-  > div { display: flex; gap: 0.5rem; }
-  button { flex: 1; min-height: 40px; border: 1px solid var(--feed-border-strong); border-radius: var(--feed-radius-sm); background: var(--feed-surface-3); color: inherit; cursor: pointer; }
-  button:disabled { opacity: 0.55; cursor: wait; }
   small { color: var(--feed-text-2); line-height: 1.35; }
   > .feed-data-controls__status { display: grid; gap: 0.35rem; }
+}
+
+.feed-data-controls__actions {
+  display: flex;
+  gap: 0.5rem;
+
+  > .ds-touch { flex: 1; }
 }
 
 .feed-source-preferences {
@@ -248,7 +267,6 @@
   font-size: 0.82rem;
 
   > div { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  button { min-height: 34px; border: 1px solid var(--feed-border-strong); border-radius: var(--feed-radius-sm); background: var(--feed-surface-3); color: inherit; cursor: pointer; }
 }
 
 .feed-visually-hidden {
@@ -285,14 +303,8 @@
   40% { opacity: 1; transform: scale(1); }
 }
 
-.feed-toast-undo {
-  border: 0;
-  background: transparent;
-  color: var(--feed-accent-strong);
-  font-weight: 700;
-  text-decoration: underline;
-  cursor: pointer;
-}
+// Undo is the shared plain Button; only its tone is Feed's.
+.ds-toast .feed-toast-undo { color: var(--feed-accent-strong); }
 
 // Compact persistent switcher shown while scrolling — keeps Reader/Headlines
 // reachable without dominating the immersive scroll view. (F-12)
@@ -347,53 +359,33 @@
     a { padding: 0.7rem 0.45rem; font-size: 0.78rem; }
   }
 
-  .feed-density-toggle { display: none; }
+  .feed-tabs .feed-density-toggle { display: none; }
   .feed-reading-settings { margin-left: 0; }
   // The picker keeps room for its whole label; the rail gives up the width and scrolls.
   .feed-edition-picker { flex: none; max-width: 8rem; }
-  .feed-edition-picker select { font-size: 0.78rem; }
+  .feed-tabs .feed-edition-picker select { font-size: 0.78rem; }
   .feed-reading-settings summary { min-width: 32px; padding-inline: 0.3rem; font-size: 0.78rem; }
-  .feed-sync-status { width: 36px; padding: 0; justify-content: center; }
-  .feed-sync-status__label { display: none; }
+  // The count alone: the icon and the warning fill say what it counts.
+  .feed-sync-status__word { display: none; }
 }
 
 @media (min-width: 1600px) and (pointer: coarse) {
   .feed-tabs a { min-height: 56px; display: inline-flex; align-items: center; font-size: 1.05rem; }
-  .feed-density-toggle,
-  .feed-reading-settings summary,
-  .feed-sync-status,
-  .feed-edition-picker select { min-height: 48px; font-size: 1rem; }
+  .feed-tabs :is(.feed-density-toggle, .feed-reading-settings summary, .feed-sync-status, .feed-edition-picker select) { min-height: 48px; font-size: 1rem; }
 }
 
-.feed-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 50vh;
-  color: var(--feed-text-3);
-  font-size: 1.2rem;
-}
-
-.feed-error {
+// The shell's own loading and failed states are the shared state box, held to a
+// readable measure in the middle of the content column.
+.feed-state {
+  box-sizing: border-box;
   width: min(34rem, calc(100% - 2rem));
   margin: clamp(2rem, 10vh, 7rem) auto;
-  padding: 1.5rem;
-  border: 1px solid var(--feed-border-strong);
-  border-radius: var(--feed-radius-lg);
-  background: var(--feed-surface-1);
-  color: var(--feed-text-1);
-  text-align: center;
-
-  h1 { margin: 0 0 0.5rem; font-size: 1.35rem; }
-  p { margin: 0 0 1.25rem; color: var(--feed-text-2); line-height: 1.5; }
 }
 
-.feed-error__actions {
+.feed-state__actions {
   display: flex;
-  justify-content: center;
-  gap: 0.75rem;
-
-  button { @include feed-chip; min-height: 44px; }
+  flex-wrap: wrap;
+  gap: var(--ds-space-sm);
 }
 
 // Respect the user's reduced-motion preference across the whole Feed app:
@@ -418,13 +410,3 @@
 
 .feed-toast__title { display: block; font-weight: 600; }
 .feed-toast__body { color: var(--ds-text-mid); }
-.feed-toast__close {
-  min-width: var(--ds-control-touch-target, 44px);
-  min-height: var(--ds-control-touch-target, 44px);
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-size: 1.25rem;
-  line-height: 1;
-  cursor: pointer;
-}

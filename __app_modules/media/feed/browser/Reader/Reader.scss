@@ -10,8 +10,8 @@
 
 .reader-view {
   // Toolbar height: one control, its padding and the rule under it. Day headers stick below it.
-  --reader-toolbar-h: calc(var(--feed-control, 36px) + 1rem + 1px);
-  @media (pointer: coarse) { --reader-toolbar-h: calc(44px + 1rem + 1px); }
+  --reader-toolbar-h: calc(var(--feed-control) + 1rem + 1px);
+  @media (pointer: coarse) { --reader-toolbar-h: calc(var(--ds-control-touch-target) + 1rem + 1px); }
 
   display: grid;
   grid-template-columns: 220px 1fr;
@@ -30,20 +30,13 @@
 
 // ---- Shared small parts ----
 
-// Disclosure chevron drawn from two borders: points down when open, right when collapsed.
+// Disclosure chevron: points down when open, right when collapsed.
 .reader-chevron {
-  display: inline-block;
   flex: 0 0 auto;
-  width: 0.4rem;
-  height: 0.4rem;
-  margin: 0 0.2rem 0.15rem;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg);
-  transition: transform var(--ds-motion-fast);
+  transition: transform var(--ds-motion-fast) var(--ds-motion-easing);
 
   &.collapsed,
-  .collapsed > & { transform: translateY(0.1rem) rotate(-45deg); }
+  .collapsed > & { transform: rotate(-90deg); }
 }
 
 .reader-count {
@@ -64,7 +57,7 @@
   flex-direction: column;
 }
 
-.reader-drawer-close { display: none; }
+.reader-view .reader-drawer-close { display: none; }
 
 .reader-subscriptions-list {
   display: flex;
@@ -219,7 +212,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   background: var(--feed-canvas);
 }
 
-.reader-hamburger { display: none; }
+.reader-view .reader-hamburger { display: none; }
 
 .reader-view-tabs {
   display: flex;
@@ -234,7 +227,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
     position: relative;
     z-index: 0;
     flex: 0 0 auto;
-    min-height: var(--feed-control, 36px);
+    min-height: var(--feed-control);
     padding: 0 0.75rem;
     color: var(--feed-text-2);
     font-size: 0.8rem;
@@ -242,7 +235,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
     text-transform: capitalize;
 
     &:hover { background: transparent; }
-    @media (pointer: coarse) { min-height: 44px; }
+    @media (pointer: coarse) { min-height: var(--ds-control-touch-target); }
   }
 
   button.active {
@@ -260,33 +253,31 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   }
 }
 
+// Refresh and "Mark all read" are the shared plain button in its muted tone, at the size of
+// the plain-word views and the day label beside them.
+.reader-view .ds-touch:is(.reader-refresh, .reader-mark-group-read) { font-size: 0.8rem; }
+
 .reader-refresh {
-  @include feed-quiet;
   flex: 0 0 auto;
   margin-left: auto;
-  min-height: var(--feed-control, 36px);
-  padding: 0 0.6rem;
-  font-size: 0.8rem;
-  font-family: inherit;
-
-  @media (pointer: coarse) { min-height: 44px; }
 }
 
 // The word on a wide screen; on a phone the arrow, with the word kept for screen readers.
 .reader-refresh-glyph { display: none; }
 
-.reader-inline-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.65rem 0.8rem;
-  background: var(--feed-warning-bg);
-  color: var(--feed-warning-text);
+// A failed read while rows stay on screen: a note above them, with Retry.
+.reader-notice {
+  margin: 0.5rem 0.75rem;
   font-size: 0.875rem;
-
-  button { @include feed-chip; min-height: 36px; }
 }
+
+// The feed rail is narrow: the shared Callout drops Retry under the sentence there. The
+// sentence gives up width first, so the icon stays beside it instead of taking a line alone.
+.reader-subscriptions-list .reader-notice { margin: 0.5rem; }
+.reader-subscriptions-list .reader-notice > .ds-callout__body { flex-basis: 7rem; }
+
+// Loading, failed and empty lists are shared states, set in from the edges like the rows.
+.reader-inbox > .ds-state { margin: 0.75rem; }
 
 .reader-virtual-list { min-height: 1px; }
 .reader-virtual-row { overflow: hidden; }
@@ -298,8 +289,9 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  min-height: 36px;
-  padding: 0 0.5rem 0 1rem;
+  min-height: var(--feed-control);
+  // The action's own padding brings its text to the rows' right edge.
+  padding: 0 0.25rem 0 1rem;
   font-size: 0.72rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -335,17 +327,11 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   font-variant-numeric: tabular-nums;
 }
 
+// The band's uppercase and tracking belong to the day label, not to the action beside it.
 .reader-mark-group-read {
-  @include feed-quiet;
   margin-left: auto;
-  padding: 0 0.5rem;
-  font-size: 0.75rem;
-  min-height: 28px;
-  font-weight: 500;
   text-transform: none;
   letter-spacing: 0;
-
-  &:hover { color: var(--feed-accent-strong); }
 }
 
 // ---- Article rows ----
@@ -538,30 +524,16 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   margin-bottom: 0.75rem;
 }
 
-// Plain text actions: the article is the main thing on the reading surface.
-// currentColor keeps them legible on every reading theme.
+// The shared inline button in the reading theme's ink: the article is the main thing on the
+// reading surface, so its actions are words at the meta line's size.
 .article-state-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 0.25rem;
-  margin-right: -0.5rem;
+  gap: 0 0.5rem;
+  margin-right: -0.35rem; // the last word sits on the text edge
+  font-size: 0.8rem;
 
-  button {
-    min-height: 32px;
-    border: 0;
-    border-radius: var(--feed-radius-sm);
-    background: transparent;
-    color: inherit;
-    opacity: 0.75;
-    padding: 0 0.5rem;
-    font-size: 0.8rem;
-    font-family: inherit;
-    cursor: pointer;
-
-    &:hover { opacity: 1; background: color-mix(in srgb, var(--feed-neutral) 18%, transparent); }
-    @media (pointer: coarse) { min-height: 44px; }
-  }
-  button[aria-pressed="true"] { opacity: 1; color: var(--feed-reading-link); font-weight: 600; }
+  button[aria-pressed="true"] { color: var(--feed-reading-link); font-weight: 600; }
 }
 
 // ---- Expanded content (the reading surface) ----
@@ -647,23 +619,10 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   margin-top: 0.75rem;
 }
 
-.article-readmore {
-  min-height: 32px;
-  padding: 0.2rem 0.9rem;
-  border: 1px solid color-mix(in srgb, var(--feed-neutral) 50%, transparent);
-  border-radius: 999px;
-  background: transparent;
-  color: inherit;
-  font-size: 0.8rem;
-  font-family: inherit;
-  font-weight: 600;
-  cursor: pointer;
-
-  &:hover { border-color: var(--feed-reading-link); }
-  @media (pointer: coarse) { min-height: 44px; }
-}
-
 .article-source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   margin-left: auto;
   font-size: 0.8rem;
   color: var(--feed-reading-link);
@@ -697,20 +656,6 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
 
 // ---- Utility ----
 
-.reader-loading,
-.reader-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 4rem 1.5rem;
-  text-align: center;
-  color: var(--feed-text-3);
-  font-size: 0.9rem;
-
-  strong { color: var(--feed-text-2); font-size: 1rem; font-weight: 600; }
-}
-
 .reader-sentinel {
   padding: 1.5rem;
   text-align: center;
@@ -739,29 +684,10 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   .reader-toolbar { gap: 0.25rem; padding: 0 0.5rem; }
 
   // Opens the feed list. A count on it says how many feeds the inbox is narrowed to.
-  .reader-hamburger {
-    position: relative;
-    display: flex;
+  .reader-view .reader-hamburger {
+    display: inline-flex;
     flex: 0 0 auto;
-    flex-direction: column;
-    justify-content: center;
-    gap: 3px;
-    width: 40px;
-    height: 44px;
-    padding: 0 11px;
-    border: none;
-    border-radius: var(--feed-radius-sm);
-    background: none;
-    cursor: pointer;
-
-    > span:not(.reader-filter-count) {
-      display: block;
-      height: 2px;
-      background: var(--feed-text-2);
-      border-radius: 1px;
-    }
-
-    &:hover { background: var(--feed-surface-2); }
+    color: var(--feed-text-2);
   }
 
   .reader-filter-count {
@@ -793,8 +719,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
     button { padding-inline: 0.55rem; }
   }
 
-  .reader-refresh { width: 36px; padding: 0; }
-  .reader-refresh-glyph { display: inline; font-size: 1.15rem; line-height: 1; }
+  .reader-refresh-glyph { display: block; }
   .reader-refresh-label {
     position: absolute;
     width: 1px;
@@ -820,7 +745,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
     width: min(320px, calc(100vw - 3.5rem - var(--browser-safe-area-left) - var(--browser-safe-area-right)));
     z-index: $feed-modal-panel;
     transform: translateX(calc(-100% - var(--browser-safe-area-left)));
-    transition: transform var(--ds-motion-base) ease;
+    transition: transform var(--ds-motion-base) var(--ds-motion-easing);
     background: var(--feed-surface-1);
     box-shadow: 2px 0 8px color-mix(in srgb, var(--feed-ink) 40%, transparent);
 
@@ -829,33 +754,33 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
     }
   }
 
-  .reader-drawer-close {
-    display: grid;
+  .reader-view .reader-drawer-close {
+    display: inline-flex;
     position: absolute;
     top: 0.5rem;
     right: 0.5rem;
     z-index: 3;
-    width: var(--ds-control-touch-target);
-    height: var(--ds-control-touch-target);
-    place-items: center;
-    border: 0;
-    border-radius: var(--feed-radius-sm);
-    background: transparent;
+    min-width: var(--ds-control-touch-target);
+    min-height: var(--ds-control-touch-target);
     color: var(--feed-text-2);
-    cursor: pointer;
   }
 
   .reader-sidebar {
     border-right: none;
   }
 
+  // The drawer's close button sits in the top corner: a notice there stops short of it.
+  .reader-subscriptions-list .reader-notice { margin-right: calc(var(--ds-control-touch-target) + 0.75rem); }
+
   // The heading shares its line with the close button; rows below it are touch height.
   .reader-sidebar-title { min-height: var(--ds-control-touch-target); }
   .reader-view-all,
-  .reader-category-header { min-height: 44px; font-size: 0.9rem; }
-  .reader-category-arrow { width: 2.1rem; }
-  .reader-view-all { padding-left: 2.6rem; }
-  .reader-feed-item { min-height: 40px; padding-left: 2.6rem; font-size: 0.875rem; }
+  .reader-category-header { min-height: var(--ds-control-touch-target); font-size: 0.9rem; }
+  .reader-category-header { padding-left: 0; }
+  .reader-category-arrow { width: var(--ds-control-touch-target); }
+  .reader-view-all,
+  .reader-feed-item { padding-left: var(--ds-control-touch-target); }
+  .reader-feed-item { min-height: var(--ds-control-touch-target); font-size: 0.875rem; }
 
   // Two lines: the headline (up to two lines of it), then source and time.
   .article-row-header {
@@ -907,7 +832,7 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   .article-meta { margin-bottom: 0.5rem; }
   .article-state-actions {
     order: 1;
-    margin: 0.75rem 0 0 -0.5rem;
+    margin: 0.75rem 0 0 -0.35rem;
     padding-top: 0.25rem;
     border-top: 1px solid color-mix(in srgb, var(--feed-neutral) 30%, transparent);
   }

@@ -40,18 +40,6 @@
   align-items: center;
 }
 
-.assembly-copy-btn {
-  background: var(--feed-surface-2);
-  border: 1px solid var(--feed-border-strong);
-  border-radius: 6px;
-  color: var(--feed-text-2);
-  font-size: 0.7rem;
-  padding: 4px 10px;
-  cursor: pointer;
-
-  &:hover { background: var(--feed-surface-3); }
-}
-
 .assembly-batch-list {
   display: flex;
   flex-direction: column;
@@ -180,19 +168,7 @@
   &--dimmed { opacity: 0.35; }
 }
 
-.assembly-clear-btn {
-  background: none;
-  border: 1px solid var(--ds-danger);
-  border-radius: 6px;
-  color: var(--ds-danger);
-  font-size: 0.65rem;
-  padding: 3px 8px;
-  cursor: pointer;
-
-  &:hover { background: color-mix(in srgb, var(--ds-danger) 12%, transparent); }
-
-  &[aria-disabled="true"] {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
+.assembly-clear-btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
 }

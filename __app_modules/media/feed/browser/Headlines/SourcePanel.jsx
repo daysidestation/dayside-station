@@ -6,11 +6,15 @@ import "./Headlines.scss";
 import { webLink } from "../../shared/webLink.mjs";
 import { safeImage } from "../Scroll/cards/utils.js";
 import { Button } from '@/lib/ui/Button.jsx';
+import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 
 // Default neutral color palette (used if no col_colors in config)
 const DEFAULT_COL_COLOR = 'hsl(220, 15%, 35%)'; // data-color: neutral column header default
 const DEFAULT_COL_COLORS = Array.from({ length: 5 }, () => DEFAULT_COL_COLOR);
 const log = getLogger().child({ app: 'feed', module: 'headline-source' });
+
+// An icon in a one-line row: the shared plain button at the row's own height.
+const GLYPH_ACTION = { variant: 'plain', density: 'inline', tone: 'muted', wrapLabel: false };
 
 // A source whose last harvest trails the edition by this much is shown as stale.
 const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
@@ -82,14 +86,14 @@ export function SourcePanel({ source, col, totalCols, colLabel, editionHarvest, 
         <a className="source-label" href={webLink(siteUrl) ?? undefined} target="_blank" rel="noopener noreferrer">{source.label}</a>
         {colLabel && <span className="source-col-label">{colLabel}</span>}
         {stale && <span className="source-stale" title={`Last updated ${new Date(source.lastHarvest).toLocaleString()}`}>Stale · {formatDay(source.lastHarvest)}</span>}
-        <Button bare
-          className="source-refresh-btn"
+        <Button {...GLYPH_ACTION}
+          className="source-refresh-btn ds-touch-target"
           onClick={handleRefresh}
-          disabled={refreshing}
+          busy={refreshing}
           title={source.lastHarvest ? `Refresh this source (updated ${formatTime(source.lastHarvest)})` : 'Refresh this source'}
           aria-label={`Refresh ${source.label}`}
         >
-          {refreshing ? '…' : '↻'}
+          <UiIcon name="refresh" size={14} />
         </Button>
       </div>
       {items.length > 0 && (
@@ -130,9 +134,9 @@ export function SourcePanel({ source, col, totalCols, colLabel, editionHarvest, 
                   {title}
                 </a>
                 <div className="headline-quick-actions">
-                  <Button bare type="button" aria-label={`${item.state?.isSaved ? 'Unsave' : 'Save'} ${item.title}`} aria-pressed={!!item.state?.isSaved} onClick={() => onStateAction?.(item, item.state?.isSaved ? 'unsave' : 'save')}>{item.state?.isSaved ? '★' : '☆'}</Button>
-                  <Button bare type="button" aria-label={`Archive ${item.title}`} onClick={() => onStateAction?.(item, 'archive')}>×</Button>
-                  <Button bare type="button" aria-label={`Mark ${item.state?.isRead ? 'unread' : 'read'}: ${item.title}`} onClick={() => onStateAction?.(item, item.state?.isRead ? 'unread' : 'read')}>{item.state?.isRead ? '○' : '●'}</Button>
+                  <Button {...GLYPH_ACTION} aria-label={`${item.state?.isSaved ? 'Unsave' : 'Save'} ${item.title}`} aria-pressed={!!item.state?.isSaved} onClick={() => onStateAction?.(item, item.state?.isSaved ? 'unsave' : 'save')}><UiIcon name={item.state?.isSaved ? 'starFilled' : 'star'} size={13} /></Button>
+                  <Button {...GLYPH_ACTION} aria-label={`Archive ${item.title}`} onClick={() => onStateAction?.(item, 'archive')}><UiIcon name="archive" size={13} /></Button>
+                  <Button {...GLYPH_ACTION} aria-label={`Mark ${item.state?.isRead ? 'unread' : 'read'}: ${item.title}`} onClick={() => onStateAction?.(item, item.state?.isRead ? 'unread' : 'read')}><UiIcon name={item.state?.isRead ? 'circle' : 'circleFilled'} size={11} /></Button>
                 </div>
                 {activePreview === previewId && <div className="headline-tooltip" aria-hidden="true">
                   <div className="headline-tooltip-header">
@@ -148,7 +152,7 @@ export function SourcePanel({ source, col, totalCols, colLabel, editionHarvest, 
           })}
         </ul>
       )}
-      {refreshError && <div className="source-refresh-error" role="alert">Refresh failed for {source.label}. <Button bare type="button" aria-label={`Try again: refresh ${source.label}`} disabled={refreshing} onClick={handleRefresh}>Try again</Button></div>}
+      {refreshError && <div className="source-refresh-error" role="alert"><span>Refresh failed for {source.label}.</span> <Button variant="secondary" density="compact" aria-label={`Try again: refresh ${source.label}`} disabled={refreshing} onClick={handleRefresh}>Try again</Button></div>}
     </div>
   );
 }

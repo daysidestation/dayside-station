@@ -71,55 +71,13 @@
   white-space: nowrap;
 }
 
-.feed-mini-bar-toggle {
-  background: none;
-  border: none;
-  color: var(--feed-text-1);
-  cursor: pointer;
-  padding: 0.25rem;
+// Play, speed, stop and "resume the earlier item" are the shared compact Button. These rules only
+// keep them from shrinking and set the tone of the two muted ones.
+.feed-mini-bar :is(.feed-mini-bar-toggle, .feed-mini-bar-speed, .feed-mini-bar-close, .feed-mini-bar-resume-paused) {
   flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 40px;
-  min-height: 40px;
-
-  &:hover { color: var(--feed-accent-strong); }
-  &:focus-visible { outline: 2px solid var(--feed-accent); outline-offset: 2px; }
 }
 
-.feed-mini-bar-speed {
-  background: none;
-  border: 1px solid var(--feed-border-strong);
-  border-radius: var(--feed-radius-sm);
-  color: var(--feed-text-3);
-  font-size: 0.65rem;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 0.15rem 0.35rem;
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-  min-width: 40px;
-  min-height: 40px;
-
-  &:hover { color: var(--feed-text-1); border-color: var(--feed-accent); }
-  &:focus-visible { outline: 2px solid var(--feed-accent); outline-offset: 2px; }
-}
-
-.feed-mini-bar-close {
-  background: none;
-  border: none;
-  color: var(--feed-text-3);
-  font-size: 1.2rem;
-  cursor: pointer;
-  padding: 0.25rem 0.5rem;
-  flex-shrink: 0;
-  min-width: 40px;
-  min-height: 40px;
-
-  &:hover { color: var(--feed-text-1); }
-  &:focus-visible { outline: 2px solid var(--feed-accent); outline-offset: 2px; }
-}
+.feed-mini-bar .feed-mini-bar-speed { font-variant-numeric: tabular-nums; }
 
 .feed-mini-bar-progress {
   width: 100%;
@@ -170,14 +128,4 @@
   width: 0%;
   transition: none; // rAF handles updates
   pointer-events: none;
-}
-
-.feed-mini-bar-resume-paused {
-  background: none;
-  border: 1px solid var(--feed-border-strong);
-  border-radius: var(--feed-radius-sm);
-  color: var(--feed-text-1);
-  cursor: pointer;
-  font-size: 0.65rem;
-  white-space: nowrap;
 }

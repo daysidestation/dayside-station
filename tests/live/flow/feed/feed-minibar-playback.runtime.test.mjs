@@ -33,7 +33,7 @@ test.describe('Feed Scroll – MiniBar playback', () => {
     await expect(page.locator('.scroll-item-wrapper').first()).toBeVisible({ timeout: 15000 });
 
     // Find the first playable card's play button
-    const playButton = page.locator('.feed-card button[aria-label="Play"]').first();
+    const playButton = page.locator('.feed-card button[aria-label^="Play"]').first();
     await expect(playButton, 'Plex feed should have a playable item').toBeVisible({ timeout: 10000 });
 
     // Scroll the play button into view and click it
