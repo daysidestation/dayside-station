@@ -88,6 +88,97 @@ describe('proxy HTTP contract preservation', () => {
     expect(placeholder.headers['content-type']).toMatch(/image\/svg\+xml/);
   });
 
+  it('serves a Komga page rendition as a JPEG: HIT, MISS and the streamed original', async () => {
+    const pageRenditionService = { get: vi.fn() };
+    const h = harness({ pageRenditionService });
+
+    pageRenditionService.get.mockResolvedValueOnce({ kind: 'hit', width: 1200, resource: resource('cached') });
+    const hit = await request(h.app).get('/proxy/komga/page/book-1/125?w=900');
+    expect(pageRenditionService.get).toHaveBeenLastCalledWith({ id: 'book-1', page: '125', width: '900' });
+    expect(hit.status).toBe(200);
+    expect(hit.headers['content-type']).toBe('image/jpeg');
+    expect(hit.headers['cache-control']).toBe('public, max-age=31536000');
+    expect(hit.headers['content-length']).toBe('6');
+    expect(hit.headers['x-cache']).toBe('HIT');
+    expect(hit.headers['x-page-width']).toBe('1200');
+    expect(hit.body.toString()).toBe('cached');
+
+    pageRenditionService.get.mockResolvedValueOnce({ kind: 'miss', width: 1200, artifact: Buffer.from('fresh') });
+    const miss = await request(h.app).get('/proxy/komga/page/book-1/125?w=1200');
+    expect(miss.status).toBe(200);
+    expect(miss.headers['content-type']).toBe('image/jpeg');
+    expect(miss.headers['cache-control']).toBe('public, max-age=31536000');
+    expect(miss.headers['x-cache']).toBe('MISS');
+    expect(miss.headers['content-length']).toBe('5');
+    expect(miss.body.toString()).toBe('fresh');
+
+    pageRenditionService.get.mockResolvedValueOnce({
+      kind: 'original', contentType: 'image/png', contentLength: 8, open: () => Readable.from(Buffer.from('original')),
+    });
+    const original = await request(h.app).get('/proxy/komga/page/book-1/125');
+    expect(pageRenditionService.get).toHaveBeenLastCalledWith({ id: 'book-1', page: '125', width: undefined });
+    expect(original.status).toBe(200);
+    expect(original.headers['content-type']).toBe('image/png');
+    expect(original.headers['content-length']).toBe('8');
+    expect(original.headers['cache-control']).toBe('public, max-age=31536000');
+    expect(original.headers['x-cache']).toBeUndefined();
+    expect(original.body.toString()).toBe('original');
+  });
+
+  it('answers a Komga page past the end with 404 and an upstream failure with 502, never a placeholder', async () => {
+    const pageRenditionService = { get: vi.fn() };
+    const h = harness({ pageRenditionService });
+
+    pageRenditionService.get.mockResolvedValueOnce({ kind: 'not_found' });
+    const missing = await request(h.app).get('/proxy/komga/page/book-1/129?w=1200');
+    expect(missing.status).toBe(404);
+    expect(missing.headers['content-type']).toMatch(/application\/json/);
+    expect(missing.headers['cache-control']).toBe('no-store');
+    expect(missing.body).toEqual({ error: 'Page not found', bookId: 'book-1', page: '129' });
+
+    pageRenditionService.get.mockResolvedValueOnce({ kind: 'upstream_failed' });
+    const failed = await request(h.app).get('/proxy/komga/page/book-1/125?w=1200');
+    expect(failed.status).toBe(502);
+    expect(failed.headers['content-type']).toMatch(/application\/json/);
+    expect(failed.headers['cache-control']).toBe('no-store');
+    expect(failed.body).toEqual({ error: 'Komga page unavailable' });
+
+    pageRenditionService.get.mockRejectedValueOnce(new Error('disk on fire'));
+    const thrown = await request(h.app).get('/proxy/komga/page/book-1/125?w=1200');
+    expect(thrown.status).toBe(502);
+    expect(thrown.headers['cache-control']).toBe('no-store');
+
+    pageRenditionService.get.mockResolvedValueOnce({ kind: 'invalid' });
+    const invalid = await request(h.app).get('/proxy/komga/page/book-1/zero?w=1200');
+    expect(invalid.status).toBe(400);
+    expect(invalid.body).toEqual({ error: 'Invalid bookId, page or width' });
+
+    pageRenditionService.get.mockResolvedValueOnce({ kind: 'unconfigured' });
+    const unconfigured = await request(h.app).get('/proxy/komga/page/book-1/1');
+    expect(unconfigured.status).toBe(503);
+    expect(unconfigured.body).toEqual({ error: 'Komga proxy not configured' });
+  });
+
+  it('never hands a Komga page request to the generic passthrough or its placeholder', async () => {
+    const komga = vi.fn((_req, res) => res.type('image/svg+xml').send('<svg/>'));
+    const absent = harness({ passthroughHandlers: { komga } });
+    const response = await request(absent.app).get('/proxy/komga/page/book-1/1?w=800');
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual({ error: 'Komga proxy not configured' });
+    expect(komga).not.toHaveBeenCalled();
+
+    // An original that breaks before its first byte is a 502, not a blank 200.
+    const pageRenditionService = { get: vi.fn(async () => ({
+      kind: 'original', contentType: 'image/jpeg', contentLength: null,
+      open: () => new Readable({ read() { this.destroy(new Error('upstream reset')); } }),
+    })) };
+    const broken = harness({ pageRenditionService, passthroughHandlers: { komga } });
+    const reset = await request(broken.app).get('/proxy/komga/page/book-1/1');
+    expect(reset.status).toBe(502);
+    expect(reset.body).toEqual({ error: 'Komga page unavailable' });
+    expect(komga).not.toHaveBeenCalled();
+  });
+
   it('preserves remote-thumbnail HIT, MISS, validation, and no-store failure', async () => {
     const remoteThumbnailService = { get: vi.fn() };
     const h = harness({ remoteThumbnailService });

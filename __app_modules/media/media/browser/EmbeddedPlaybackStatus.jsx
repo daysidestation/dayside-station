@@ -9,6 +9,7 @@ import { DispatchProgressTray } from './cast/DispatchProgressTray.jsx';
 import { TransportBar } from './shell/TransportBar.jsx';
 import { EmbeddedQueue } from './shell/QueuePanel.jsx';
 import { SeekBar } from './shell/SeekBar.jsx';
+import { ReadingControls } from './shell/ReadingControls.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
 
 function RemoteControls({ deviceId, onClose }) {
@@ -29,11 +30,13 @@ function RemoteControls({ deviceId, onClose }) {
         <span>{snapshot?.currentItem?.title ?? 'Waiting for playback'}</span>
         <Button variant="plain" density="compact" onClick={onClose}>Hide remote</Button>
       </div>
-      {snapshot?.currentItem && <>
+      {/* A document has pages in place of a clock, so its own controls stand in for the transport. */}
+      {snapshot?.reading && <ReadingControls deviceId={deviceId} />}
+      {snapshot?.currentItem && !snapshot.reading && <>
         <SeekBar target={target} />
         <TransportBar target={target} targetLabel={name} availability={{ available }} />
       </>}
-      <EmbeddedQueue target={target} available={available} />
+      {!snapshot?.reading && <EmbeddedQueue target={target} available={available} />}
     </section>
   );
 }

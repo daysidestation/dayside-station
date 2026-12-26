@@ -16,7 +16,7 @@ const media = {
     'GET /display/:source', 'GET /display/:source/*splat', 'GET /info/:source', 'GET /info/:source/*splat',
     'GET /siblings/:source', 'GET /siblings/:source/*splat', 'GET /item/:source{/*splat}',
     'GET /content/:source/image/:id', 'GET /content/:source/info/:id{/:modifiers}', 'GET /content/item/:source{/*splat}',
-    'GET /content/playables/:source{/*splat}', 'GET /content/schedule/:source',
+    'GET /content/playables/:source{/*splat}', 'GET /content/schedule/:source', 'GET /content/manifest/:source{/*splat}',
     'GET /local-content/collection-cover/:adapter/:collection', 'GET /local-content/collection-cover/:adapter/:collection/*splat',
     'GET /local-content/collection-icon/:adapter/:collection', 'GET /local-content/collection/:name', 'GET /local-content/cover{/*splat}',
     'GET /local-content/hymn/:number', 'GET /local-content/poem/*splat', 'GET /local-content/primary/:number',
@@ -33,6 +33,8 @@ const media = {
     // Asks whether a video that stopped is back.
     // The code is random, works once and was handed to this screen with a cast.
     'GET /prewarm/:token',
+    // A document's place: a page number, as a video's place goes through the play log.
+    'POST /content/progress/:source{/*splat}',
     'POST /media-source/check','POST /play/log', 'POST /playback/outcomes', 'POST /item/menu-log', 'POST /list/menu-log', 'POST /stream/release'],
 };
 

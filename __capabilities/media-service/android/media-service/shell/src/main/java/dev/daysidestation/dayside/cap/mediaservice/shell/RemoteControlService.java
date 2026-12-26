@@ -78,6 +78,8 @@ public class RemoteControlService extends MediaSessionService {
     static final String EXTRA_RATE = "rate";
     /** Session extra: the screen's picture as it reports it, fit and fullscreen (DisplayReport.encode). */
     static final String EXTRA_DISPLAY = "display";
+    /** Session extra: the document open on the screen (DeviceSurface.Reading.encode); "" when none is. */
+    static final String EXTRA_READING = "reading";
     /** "1" while the screen's lock refusal can be answered with Play anyway (a button on Now playing), else "". */
     static final String EXTRA_PLAY_ANYWAY = "playAnyway";
 
@@ -141,6 +143,7 @@ public class RemoteControlService extends MediaSessionService {
             extras.putString(EXTRA_CONTEXT, player == null ? "" : player.contextWords());
             extras.putString(EXTRA_RATE, player == null ? "" : player.rateWords());
             extras.putString(EXTRA_DISPLAY, player == null ? "" : player.displayWords());
+            extras.putString(EXTRA_READING, player == null ? "" : player.readingWords());
             extras.putString(EXTRA_PLAY_ANYWAY, playAnywayExtraValue(player != null && player.playAnywayOffered()));
             extras.putBoolean(EXTRA_NEXT_SONG, player != null && player.nextSongOffered());
             if (session != null) session.setSessionExtras(new Bundle(extras));

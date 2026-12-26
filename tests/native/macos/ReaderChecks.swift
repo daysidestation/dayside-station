@@ -1,0 +1,598 @@
+import AppKit
+import DesktopCore
+import DesktopShell
+import Foundation
+import SwiftUI
+@testable import Reader
+
+// Checks for the document reader. Nothing here opens a window or a socket.
+enum ReaderChecks {
+    @MainActor static func run() async throws {
+        checkReadingDisplay()
+        checkReconnectSchedule()
+        checkIdentity()
+        checkPage()
+        checkCommands()
+        try await checkAnnounce()
+        checkPresence()
+        checkDelivery()
+        checkHandover()
+        checkReconnect()
+        checkPageMessages()
+        try await checkReadingControl()
+        checkReadingRow()
+        try writeFrames()
+        checkWiring()
+    }
+
+    /// Runs last: installing the feature makes it follow the account session from then on.
+    @MainActor static func checkWiring() {
+        let center = NotificationCenter()
+        let bench = Bench().connected()
+        let observers = ReaderFeature.observeSleep(center, receiver: bench.receiver)
+        let count = bench.sockets.count
+        center.post(name: NSWorkspace.willSleepNotification, object: nil)
+        precondition(bench.socket.closed && bench.sockets.count == count)
+        center.post(name: NSWorkspace.didWakeNotification, object: nil)
+        precondition(bench.sockets.count == count + 1)
+        observers.forEach(center.removeObserver)
+
+        SessionWatch.update(nil)
+        var heard: [Session?] = []
+        SessionWatch.watch { heard.append($0) }
+        SessionWatch.update(session)
+        SessionWatch.update(session)
+        SessionWatch.update(nil)
+        precondition(heard == [nil, session, nil])
+
+        // The five actions and the Home row exist only once the reader is installed.
+        func reading() -> [String] { DesktopShortcuts.contributions.filter { $0.id.hasPrefix("reading-") }.map(\.label) }
+        precondition(reading().isEmpty && HomeSection.items.isEmpty)
+        Reader.Registration.install()
+        precondition(HeaderMenu.items.map(\.title) == ["Reading Monitor…"])
+        precondition(reading() == ["Next page", "Previous page", "Zoom in", "Zoom out", "Close document"])
+        precondition(DesktopShortcuts.contributions.filter { $0.id.hasPrefix("reading-") }.allSatisfy { $0.run != nil })
+        precondition(HomeSection.items.map(\.id) == ["reading"])
+    }
+
+    static func checkReadingDisplay() {
+        let laptop = Display(id: "laptop", name: "Built-in", width: 1728, height: 1117, isMain: true)
+        let wide = Display(id: "wide", name: "Wide", width: 2560, height: 1440, isMain: false)
+        let tall = Display(id: "tall", name: "Tall", width: 1440, height: 2560, isMain: false)
+        let taller = Display(id: "taller", name: "Taller", width: 1600, height: 2880, isMain: false)
+
+        let saved = readingDisplay(saved: "wide", connected: [laptop, wide, tall])
+        precondition(saved?.display == wide && saved?.isFallback == false)
+        let unplugged = readingDisplay(saved: "gone", connected: [laptop, wide, tall])
+        precondition(unplugged?.display == tall && unplugged?.isFallback == true)
+        let single = readingDisplay(saved: nil, connected: [wide])
+        precondition(single?.display == wide && single?.isFallback == false)
+        let automatic = readingDisplay(saved: nil, connected: [laptop, tall, taller, wide])
+        precondition(automatic?.display == taller && automatic?.isFallback == false)
+        let noPortrait = readingDisplay(saved: "gone", connected: [wide, laptop])
+        precondition(noPortrait?.display == laptop && noPortrait?.isFallback == true)
+        precondition(readingDisplay(saved: "tall", connected: []) == nil)
+        precondition(tall.summary == "Tall · 1440 × 2560")
+    }
+
+    static func checkReconnectSchedule() {
+        var schedule = ReconnectSchedule()
+        precondition((0..<5).map { _ in schedule.next() } == [1, 2, 5, 15, 15])
+        schedule.reset()
+        precondition(schedule.next() == 1 && schedule.next() == 2)
+    }
+
+    static func checkIdentity() {
+        let suite = "reader-checks-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var made = 0
+        let make = { made += 1; return "00000000-0000-4000-8000-00000000000\(made)" }
+        let first = ReaderIdentity.load(defaults: defaults, profile: "companion", computerName: "Study Mac", makeID: make)
+        let again = ReaderIdentity.load(defaults: defaults, profile: "companion", computerName: "Renamed Mac", makeID: make)
+        let other = ReaderIdentity.load(defaults: defaults, profile: "links", computerName: "Study Mac", makeID: make)
+        precondition(first == again && made == 2)
+        precondition(first.id != other.id)
+        precondition(first.name == "Study Mac" && again.name == "Study Mac")
+        precondition(ReaderIdentity.load(defaults: defaults, profile: "blank", computerName: "  ", makeID: make).name == "Mac")
+        // The default token is one the station accepts as a browser screen.
+        let minted = ReaderIdentity.load(defaults: defaults, profile: "minted", computerName: "Mac")
+        precondition(minted.id.range(of: "^browser:[a-f0-9]{16}$", options: .regularExpression) != nil)
+        precondition(minted.id == "browser:" + minted.token)
+    }
+
+    static let identity = ReaderIdentity(token: "a1b2c3d4e5f60718", name: "Study Mac")
+    static let session = try! JSONDecoder().decode(Session.self, from: Data(
+        #"{"server":"https://test.example","token":"fixture-secret","account":{"username":"test","householdId":"fixture","householdName":"sample"}}"#.utf8))
+
+    static func checkPage() {
+        let url = ReaderPage.url(server: session.server, document: ReaderDocument(contentId: "komga:book 1&x=y"))!
+        precondition(url.absoluteString == "https://test.example/screen?display=komga:book%201%26x%3Dy")
+        let article = ReaderPage.url(server: session.server, document: ReaderDocument(contentId: "komga:7", page: 125, range: 125...128))!
+        precondition(article.absoluteString == "https://test.example/screen?display=komga:7&page=125&range=125-128")
+        precondition(!url.absoluteString.contains(session.token))
+        let cookie = ReaderPage.cookie(session)!
+        precondition(cookie.name == "dayside_session" && cookie.value == session.token)
+        precondition(cookie.domain == "test.example" && cookie.path == "/" && cookie.isSecure && cookie.isHTTPOnly)
+        precondition(cookie.sameSitePolicy == .sameSiteLax)
+        let script = ReaderPage.script(identity)
+        precondition(script.contains(#""a1b2c3d4e5f60718""#) && script.contains(#""Study Mac""#))
+        precondition(script.contains("messageHandlers.reader") && !script.contains(session.token))
+        precondition(ReaderPage.allows(URL(string: "https://test.example/screen")!, server: session.server))
+        precondition(!ReaderPage.allows(URL(string: "https://other.example/screen")!, server: session.server))
+    }
+
+    static func checkCommands() {
+        let id = identity.id
+        func parse(_ json: String) -> ReaderCommand? { ReaderCommand.parse(json, screen: id) }
+        let display = parse(#"{"type":"command","targetDevice":"browser:a1b2c3d4e5f60718","command":"display","params":{"contentId":"komga:7","page":125,"range":[125,128]},"commandId":"c1","ts":"2030-01-01T00:00:00.000Z","topic":"screen:browser:a1b2c3d4e5f60718"}"#)
+        precondition(display?.commandId == "c1" && display?.sentAt != nil)
+        precondition(display?.action == .open(ReaderDocument(contentId: "komga:7", page: 125, range: 125...128)))
+        let plain = parse(#"{"type":"command","command":"display","params":{"contentId":"komga:8"},"commandId":"c2"}"#)
+        precondition(plain?.action == .open(ReaderDocument(contentId: "komga:8")) && plain?.sentAt == nil)
+        // A page or range the contract refuses opens nothing.
+        for wrong in [#""page":0"#, #""page":1.5"#, #""page":"3""#, #""range":[9,3]"#, #""range":[1]"#, #""range":[0,2]"#] {
+            precondition(parse(#"{"type":"command","command":"display","params":{"contentId":"komga:8",\#(wrong)},"commandId":"c2"}"#) == nil)
+        }
+        let turn = parse(#"{"type":"command","command":"reading","params":{"action":"turn","to":"next"},"commandId":"c3"}"#)
+        precondition(turn?.action == .reading)
+        let play = parse(#"{"type":"command","command":"queue","params":{"op":"play-now","contentId":"plex:1"},"commandId":"c3"}"#)
+        precondition(play?.action == .unsupported("play-now"))
+        let stay = parse(#"{"type":"command","command":"display","params":{"contentId":"art:1","stay":true},"commandId":"c3"}"#)
+        precondition(stay?.action == .unsupported("display"))
+        let pause = parse(#"{"type":"command","command":"transport","params":{"action":"pause"},"commandId":"c4"}"#)
+        precondition(pause?.action == .unsupported("pause"))
+        let add = parse(#"{"type":"command","command":"queue","params":{"op":"add","contentId":"komga:9"},"commandId":"c5"}"#)
+        precondition(add?.action == .unsupported("add"))
+        precondition(parse(#"{"type":"command","targetDevice":"browser:other","command":"display","params":{"contentId":"x:1"},"commandId":"c6"}"#) == nil)
+        precondition(parse(#"{"type":"command","command":"display","params":{"contentId":"x:1"}}"#) == nil)
+        precondition(parse(#"{"type":"heartbeat","ts":1}"#) == nil && parse("not json") == nil)
+    }
+
+    /// The made-up server: records what the announce asked for and answers like the station.
+    final class AnnounceProtocol: URLProtocol {
+        static var seen: [URLRequest] = []
+        static var bodies: [Data] = []
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            Self.seen.append(request)
+            var body = Data()
+            if let stream = request.httpBodyStream {
+                stream.open()
+                var buffer = [UInt8](repeating: 0, count: 4096)
+                while stream.hasBytesAvailable {
+                    let count = stream.read(&buffer, maxLength: buffer.count)
+                    if count <= 0 { break }
+                    body.append(buffer, count: count)
+                }
+                stream.close()
+            } else if let data = request.httpBody { body = data }
+            Self.bodies.append(body)
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil,
+                                           headerFields: ["Content-Type": "application/json"])!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(#"{"screen":{"id":"browser:a1b2c3d4e5f60718"}}"#.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+    }
+
+    static func checkAnnounce() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [AnnounceProtocol.self]
+        try await ReaderStation.announce(client: SessionClient(configuration: config), session: session, identity: identity)
+        precondition(AnnounceProtocol.seen.count == 1)
+        let request = AnnounceProtocol.seen[0]
+        precondition(request.httpMethod == "POST" && request.url?.path == "/api/v1/media/screens/announce")
+        precondition(request.url?.query == nil)
+        precondition(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-secret")
+        let body = try JSONSerialization.jsonObject(with: AnnounceProtocol.bodies[0]) as? [String: String]
+        precondition(body == ["id": "browser:a1b2c3d4e5f60718", "name": "Study Mac"])
+        let upgrade = ReaderStation.socketRequest(session)!
+        precondition(upgrade.url?.absoluteString == "wss://test.example/ws")
+        precondition(upgrade.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-secret")
+        precondition(upgrade.value(forHTTPHeaderField: "Origin") == "https://test.example")
+    }
+
+    /// Stands in for the socket, the clock and the station, and records what the receiver does.
+    @MainActor final class Bench {
+        final class Socket: ReaderConnection {
+            var sent: [[String: Any]] = []
+            var closed = false
+            func send(_ text: String) {
+                sent.append((try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:])
+            }
+            func close() { closed = true }
+            func frames(_ topic: String) -> [[String: Any]] { sent.filter { $0["topic"] as? String == topic } }
+        }
+        struct Timer { let delay: TimeInterval; let action: () -> Void; var cancelled = false }
+        var sockets: [Socket] = []
+        var timers: [Timer] = []
+        var announces = 0
+        var logs: [String] = []
+        var opened: [ReaderDocument] = []
+        var closes = 0
+        var accepts = true
+        var now = ISO8601DateFormatter().date(from: "2030-01-01T00:00:10Z")!
+        lazy var receiver: ReaderReceiver = {
+            let receiver = ReaderReceiver(identity: ReaderChecks.identity, environment: .init(
+                connect: { [unowned self] _, _ in let socket = Socket(); self.sockets.append(socket); return socket },
+                announce: { [unowned self] _, _ in self.announces += 1 },
+                after: { [unowned self] delay, action in
+                    self.timers.append(Timer(delay: delay, action: action))
+                    let index = self.timers.count - 1
+                    return { [unowned self] in self.timers[index].cancelled = true }
+                },
+                now: { [unowned self] in self.now },
+                log: { [unowned self] event, _ in self.logs.append(event) }))
+            receiver.open = { [unowned self] document in self.opened.append(document); return self.accepts }
+            receiver.close = { [unowned self] in self.closes += 1 }
+            return receiver
+        }()
+        var socket: Socket { sockets.last! }
+        var pending: [TimeInterval] { timers.filter { !$0.cancelled }.map(\.delay) }
+        /// Runs the newest live timer with this delay, as if that much time had passed.
+        func fire(_ delay: TimeInterval) {
+            guard let index = timers.lastIndex(where: { !$0.cancelled && $0.delay == delay }) else {
+                preconditionFailure("No timer waiting \(delay) s")
+            }
+            timers[index].cancelled = true
+            timers[index].action()
+        }
+        func connected() -> Bench {
+            receiver.start(session: ReaderChecks.session)
+            receiver.connectionOpened(socket)
+            return self
+        }
+        func command(_ id: String, _ rest: String, ts: String = "2030-01-01T00:00:09.000Z") {
+            receiver.connectionReceived(socket, text: #"{"type":"command","commandId":"\#(id)","ts":"\#(ts)",\#(rest)}"#)
+        }
+    }
+
+    @MainActor static func checkPresence() {
+        let idle = Bench()
+        _ = idle.receiver
+        precondition(idle.sockets.isEmpty && idle.announces == 0 && idle.timers.isEmpty)
+
+        let bench = Bench()
+        bench.receiver.start(session: session)
+        precondition(bench.sockets.count == 1 && bench.announces == 1 && bench.socket.sent.isEmpty)
+        bench.receiver.connectionOpened(bench.socket)
+        let subscribe = bench.socket.sent[0]
+        precondition(subscribe["type"] as? String == "bus_command" && subscribe["action"] as? String == "subscribe")
+        precondition(subscribe["topics"] as? [String] == ["screen:browser:a1b2c3d4e5f60718"])
+        let presence = bench.socket.frames("command-handler-presence:browser:a1b2c3d4e5f60718")
+        precondition(presence.count == 1 && presence[0]["online"] as? Bool == true)
+        precondition(presence[0]["deviceId"] as? String == identity.id && presence[0]["ts"] is String)
+        let capabilities = presence[0]["capabilities"] as? [String: [String]]
+        precondition(capabilities?["load"] == ["display"] && capabilities?["transport"] == [])
+        precondition(capabilities?["reading"] == ["turn", "goTo", "zoom", "fit", "pan", "layout", "close"])
+        let state = bench.socket.frames("device-state")
+        precondition(state.count == 1 && state[0]["deviceId"] as? String == identity.id && state[0]["reason"] as? String == "initial")
+        precondition((state[0]["snapshot"] as? [String: Any])?["state"] as? String == "idle")
+        precondition(bench.logs.contains("reader.announced"))
+        precondition(!bench.socket.sent.contains { "\($0)".contains("fixture-secret") })
+
+        // State every 5 s, presence every 10 s, the registry every 60 s.
+        for _ in 0..<12 { bench.fire(5) }
+        precondition(bench.socket.frames("device-state").count == 13)
+        precondition(bench.socket.frames("command-handler-presence:browser:a1b2c3d4e5f60718").count == 7)
+        precondition(bench.announces == 2)
+
+        // Sign-out says so at once, closes the reader and leaves nothing running.
+        bench.receiver.stop()
+        let last = bench.socket.sent.last!
+        precondition(last["online"] as? Bool == false && last["capabilities"] == nil)
+        precondition(bench.socket.closed && bench.closes == 1 && bench.pending.isEmpty)
+        bench.receiver.wake()
+        precondition(bench.sockets.count == 1)
+    }
+
+    @MainActor static func checkDelivery() {
+        let bench = Bench().connected()
+        let play = #""command":"display","params":{"contentId":"komga:7","page":125,"range":[125,128]}"#
+        bench.command("c1", play)
+        precondition(bench.opened == [ReaderDocument(contentId: "komga:7", page: 125, range: 125...128)])
+        let ack = bench.socket.frames("device-ack")
+        precondition(ack.count == 1 && ack[0]["commandId"] as? String == "c1" && ack[0]["ok"] as? Bool == true)
+        precondition(ack[0]["deviceId"] as? String == identity.id && ack[0]["appliedAt"] is String)
+
+        // The same command twice runs once. A command the reader does not take is refused at once.
+        let other = Bench().connected()
+        other.accepts = false
+        other.command("c2", play)
+        other.command("c2", play)
+        precondition(other.opened == [ReaderDocument(contentId: "komga:7", page: 125, range: 125...128)])
+        let failed = other.socket.frames("device-ack")
+        precondition(failed.count == 1 && failed[0]["ok"] as? Bool == false && failed[0]["code"] as? String == "COMMAND_FAILED")
+        other.command("c3", #""command":"transport","params":{"action":"pause"}"#)
+        let refused = other.socket.frames("device-ack").last!
+        precondition(refused["ok"] as? Bool == false && refused["code"] as? String == "UNSUPPORTED")
+
+        other.command("c3b", #""command":"reading","params":{"action":"turn","to":"next"}"#)
+        let idle = other.socket.frames("device-ack").last!
+        precondition(idle["code"] as? String == "NO_DOCUMENT" && idle["error"] as? String == "No document is open on this screen")
+
+        // An old command is dropped with a log line and no answer; nothing opens late.
+        other.command("c4", play, ts: "2029-12-31T23:59:09.000Z")
+        precondition(other.opened.count == 1 && other.socket.frames("device-ack").count == 3)
+        precondition(other.logs.contains("reader.command_stale"))
+        other.command("c5", play, ts: "2029-12-31T23:59:11.000Z")
+        precondition(other.opened.count == 2)
+    }
+
+    @MainActor static func checkHandover() {
+        // While a document is open the page is the screen: the app says nothing and takes nothing.
+        let bench = Bench().connected()
+        let play = #""command":"display","params":{"contentId":"komga:7","page":125,"range":[125,128]}"#
+        bench.command("c1", play)
+        let before = bench.socket.sent.count
+        bench.fire(5); bench.fire(5)
+        bench.command("c2", play)
+        precondition(bench.socket.sent.count == before && bench.opened.count == 1)
+        // When the window closes the app answers for the screen again, at once and once more shortly after.
+        bench.receiver.pageReleased()
+        let presence = bench.socket.frames("command-handler-presence:browser:a1b2c3d4e5f60718")
+        precondition(presence.count == 2 && presence.last?["online"] as? Bool == true)
+        bench.fire(2)
+        precondition(bench.socket.frames("command-handler-presence:browser:a1b2c3d4e5f60718").count == 3)
+        bench.command("c3", play)
+        precondition(bench.opened.count == 2)
+    }
+
+    @MainActor static func checkReconnect() {
+        let bench = Bench().connected()
+        var waits: [TimeInterval] = []
+        for _ in 0..<5 {
+            let lost = bench.socket
+            bench.receiver.connectionLost(lost)
+            let wait = bench.pending
+            precondition(wait.count == 1)
+            waits.append(wait[0])
+            bench.fire(wait[0])
+            precondition(bench.socket !== lost)
+        }
+        precondition(waits == [1, 2, 5, 15, 15] && bench.sockets.count == 6)
+        // A connection that works starts the schedule again, and announces again.
+        bench.receiver.connectionOpened(bench.socket)
+        precondition(bench.socket.frames("command-handler-presence:browser:a1b2c3d4e5f60718").count == 1)
+        bench.receiver.connectionLost(bench.socket)
+        precondition(bench.pending == [1])
+        // A stale socket's events are not acted on.
+        bench.receiver.connectionLost(bench.sockets[0])
+        precondition(bench.pending == [1])
+
+        // Waking reconnects at once, without waiting out the schedule.
+        let count = bench.sockets.count
+        bench.receiver.wake()
+        precondition(bench.sockets.count == count + 1 && bench.pending.isEmpty)
+        bench.receiver.connectionOpened(bench.socket)
+        let live = bench.socket
+        bench.receiver.wake()
+        precondition(live.closed && bench.socket !== live)
+
+        // Going to sleep says so and stays away until the Mac wakes, whatever the network does.
+        bench.receiver.connectionOpened(bench.socket)
+        let sleeping = bench.sockets.count
+        bench.receiver.rest()
+        precondition(bench.socket.sent.last?["online"] as? Bool == false && bench.socket.closed && bench.pending.isEmpty)
+        bench.receiver.networkChanged()
+        precondition(bench.sockets.count == sleeping)
+        bench.receiver.wake()
+        bench.receiver.connectionOpened(bench.socket)
+        bench.receiver.networkChanged()
+        precondition(bench.sockets.count == sleeping + 2)
+
+        var route = NetworkRoute()
+        precondition(!route.changed(to: "en0 a") && !route.changed(to: "en0 a"))
+        precondition(route.changed(to: "en0 b") && !route.changed(to: nil) && route.changed(to: "en0 b"))
+
+        // Sign-out during a wait cancels it.
+        bench.receiver.connectionLost(bench.socket)
+        bench.receiver.stop()
+        precondition(bench.pending.isEmpty && bench.closes == 1)
+        bench.receiver.connectionOpened(bench.socket)
+        precondition(bench.socket.sent.isEmpty)
+    }
+
+    @MainActor static func checkPageMessages() {
+        let bench = Bench().connected()
+        bench.receiver.pageMessage(["type": "open"])
+        precondition(bench.logs.contains("reader.document_opened") && bench.closes == 0)
+        bench.receiver.pageMessage(["type": "close"])
+        precondition(bench.closes == 1)
+        bench.receiver.pageMessage(["type": "dance"])
+        bench.receiver.pageMessage("open")
+        precondition(bench.closes == 1 && bench.logs.filter { $0 == "reader.message_ignored" }.count == 2)
+    }
+
+    /// Leaves what the app says to the station, and the script it gives the page, for the caller to hold
+    /// against the station's own contracts.
+    @MainActor static func writeFrames() throws {
+        guard let path = ProcessInfo.processInfo.environment["READER_FRAMES"] else { return }
+        let bench = Bench().connected()
+        bench.command("c1", #""command":"reading","params":{"action":"turn","to":"next"}"#)
+        bench.command("c2", #""command":"display","params":{"contentId":"komga:7"}"#)
+        let socket = bench.socket
+        bench.receiver.pageReleased()
+        bench.receiver.rest()
+        let url = ReaderPage.url(server: session.server, document: ReaderDocument(contentId: "komga:7", page: 125, range: 125...128))!
+        let record: [String: Any] = ["frames": socket.sent, "script": ReaderPage.script(identity), "url": url.absoluteString]
+        try JSONSerialization.data(withJSONObject: record).write(to: URL(fileURLWithPath: path))
+    }
+
+    // MARK: Reading controls
+
+    /// A made-up station with some screens. Records every request in order.
+    final class StationProtocol: URLProtocol {
+        static let lock = NSLock()
+        static var screens = "[]"
+        static var sessions: [String: String] = [:]
+        static var postStatus = 200
+        static var away: Set<String> = []
+        static var seen: [String] = []
+        static var posts: [[String: String]] = []
+
+        static func reset() { screens = "[]"; sessions = [:]; postStatus = 200; seen = []; posts = []; away = [] }
+
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            Self.lock.lock()
+            defer { Self.lock.unlock() }
+            precondition(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-secret")
+            precondition(!request.url!.absoluteString.contains("fixture-secret"))
+            let path = request.url!.path
+            Self.seen.append("\(request.httpMethod!) \(path)")
+            if request.httpMethod == "POST" {
+                var body = Data()
+                let stream = request.httpBodyStream!
+                stream.open()
+                var buffer = [UInt8](repeating: 0, count: 4096)
+                while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 { body.append(buffer, count: count) }
+                stream.close()
+                Self.posts.append(try! JSONDecoder().decode([String: String].self, from: body))
+                answer(Self.postStatus, #"{"ok":true}"#)
+            } else if path == "/api/v1/media/screens" {
+                answer(200, #"{"screens":\#(Self.screens)}"#)
+            } else if let session = Self.sessions[path] {
+                answer(200, session)
+            } else if Self.away.contains(path) {
+                answer(404, #"{"error":"Device not found"}"#)
+            } else {
+                answer(204, "")
+            }
+        }
+        private func answer(_ status: Int, _ body: String) {
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil,
+                                           headerFields: ["Content-Type": "application/json"])!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(body.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+    }
+
+    static let document = #"{"state":"paused","currentItem":{"title":"Sample Monthly"},"reading":{"page":126,"pages":[126],"pageCount":128}}"#
+
+    @MainActor static func checkReadingControl() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StationProtocol.self]
+        let client = SessionClient(configuration: config)
+        typealias Station = StationProtocol
+        func screen(_ id: String, _ device: String?, _ capabilities: String, online: Bool? = true) -> String {
+            #"{"id":"\#(id)","screenId":\#(device.map { "\"\($0)\"" } ?? "null"),"name":"Den","online":\#(online.map { "\($0)" } ?? "null"),"capabilities":\#(capabilities)}"#
+        }
+        let all = #"{"reading":["turn","goTo","zoom","fit","pan","layout","close"]}"#
+        var time = Date(timeIntervalSince1970: 0)
+        let control = ReadingControl(client: client, now: { time }, pause: { _ in try await Task.sleep(for: .seconds(3600)) })
+        await control.refresh()
+        precondition(Station.seen.isEmpty)
+        control.sessionChanged(session, ownScreen: identity.id)
+
+        // No screen reading: no row. A screen that is away or takes no reading is not asked.
+        Station.screens = "[" + [screen("fleet:den", "den", all), screen("fleet:off", "off", all, online: false),
+                                 screen("fleet:tv", "tv", #"{"load":["display"]}"#)].joined(separator: ",") + "]"
+        await control.refresh()
+        precondition(control.place == nil)
+        precondition(Station.seen == ["GET /api/v1/media/screens", "GET /api/v1/device/den/session"])
+
+        // A screen that is reading gives the row its title, place and controls.
+        Station.sessions["/api/v1/device/den/session"] = document
+        await control.refresh()
+        precondition(control.place == ReadingPlace(screen: "den", screenName: "Den", title: "Sample Monthly",
+                                                   pages: [126], pageCount: 128, actions: ReadingAction.allCases))
+        precondition(control.place?.position == "126 / 128")
+        // From then on only that screen is asked.
+        Station.seen = []
+        await control.refresh()
+        precondition(Station.seen == ["GET /api/v1/device/den/session"])
+
+        // Next sends one command with an ID of its own each time.
+        Station.seen = []
+        await control.press(.next, from: "check").value
+        await control.press(.previous, from: "check").value
+        await control.press(.zoomIn, from: "check").value
+        precondition(Station.seen == Array(repeating: "POST /api/v1/device/den/reading", count: 3))
+        precondition(Station.posts.map { "\($0["action"]!) \($0["to"]!)" } == ["turn next", "turn prev", "zoom in"])
+        precondition(Set(Station.posts.map { $0["commandId"]! }).count == 3)
+
+        // A refusal shows and is not sent again.
+        Station.posts = []
+        Station.postStatus = 409
+        await control.press(.next, from: "check").value
+        precondition(Station.posts.count == 1 && control.problem == "Den is not connected.")
+        Station.postStatus = 200
+
+        // A shortcut long after the last look checks first.
+        time += 60
+        Station.seen = []
+        await control.press(.next, from: "check").value
+        precondition(Station.seen == ["GET /api/v1/device/den/session", "POST /api/v1/device/den/reading"])
+        precondition(control.problem == nil)
+
+        // Close sends no `to`, and the row goes when the document does.
+        Station.posts = []
+        Station.sessions = [:]
+        await control.press(.close, from: "check").value
+        precondition(Station.posts.count == 1 && Station.posts[0]["action"] == "close" && Station.posts[0]["to"] == nil)
+        precondition(control.place == nil)
+        await control.press(.next, from: "check").value
+        precondition(Station.posts.count == 1)
+
+        // The list says nothing about a browser screen's connection, so its session is asked, under its whole
+        // ID. One that is not there is not asked again until the next full look.
+        let own = "/api/v1/device/\(identity.id)/session"
+        Station.screens = "[" + [screen("browser:gone", nil, "null", online: nil), screen("fleet:new", "new", "null", online: nil),
+                                 screen(identity.id, nil, "null", online: nil)].joined(separator: ",") + "]"
+        Station.away = ["/api/v1/device/browser:gone/session"]
+        Station.seen = []
+        await control.refresh(everyScreen: true)
+        await control.refresh()
+        precondition(Station.seen == ["GET /api/v1/media/screens", "GET \(own)", "GET /api/v1/device/browser:gone/session",
+                                      "GET /api/v1/media/screens", "GET \(own)"])
+        Station.sessions = [own: document]
+        await control.refresh()
+        precondition(control.place?.screen == identity.id && control.place?.actions == ReadingAction.allCases)
+
+        // A screen that takes only page turns gets only those.
+        Station.screens = "[" + screen("fleet:den", "den", all) + "," + screen(identity.id, nil, #"{"reading":["turn"]}"#) + "]"
+        Station.sessions = [own: #"{"currentItem":null,"reading":{"page":2,"pages":[2,3],"pageCount":9}}"#]
+        await control.refresh(everyScreen: true)
+        precondition(control.place?.actions == [.next, .previous] && control.place?.screen == identity.id)
+        precondition(control.place?.position == "2–3 / 9" && control.place?.title == "Document")
+        Station.posts = []
+        await control.press(.zoomIn, from: "check").value
+        precondition(Station.posts.isEmpty)
+
+        // Looks when the popover opens and stops when it closes.
+        let center = NotificationCenter()
+        control.followPopover(center)
+        precondition(!control.isLooking)
+        center.post(name: NSPopover.willShowNotification, object: nil)
+        precondition(control.isLooking)
+        center.post(name: NSPopover.willCloseNotification, object: nil)
+        precondition(!control.isLooking)
+
+        // Unknown capabilities offer everything. Sign-out clears the row.
+        Station.screens = "[" + screen("fleet:den", "den", "null") + "]"
+        Station.sessions = ["/api/v1/device/den/session": document]
+        await control.refresh(everyScreen: true)
+        precondition(control.place?.actions == ReadingAction.allCases)
+        control.sessionChanged(nil, ownScreen: nil)
+        precondition(control.place == nil)
+    }
+
+    /// The row takes no room, not even a gap, while nothing is being read.
+    @MainActor static func checkReadingRow() {
+        let control = ReadingControl(client: SessionClient())
+        func height(_ row: Bool) -> CGFloat {
+            NSHostingView(rootView: VStack(spacing: 14) {
+                if row { AnyView(ReadingRow(control: control)) }
+                Text("Home")
+            }).fittingSize.height
+        }
+        precondition(height(true) == height(false))
+    }
+}

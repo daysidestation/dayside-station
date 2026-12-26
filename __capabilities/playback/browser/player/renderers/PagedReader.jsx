@@ -1,6 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { getActionBus } from '../../../../../frontend/src/lib/input/ActionBus.js';
 import { useReadingActivity } from '../useReadingActivity.js';
 import { StarterCredits } from '../../../../starter-library/browser/public.mjs';
+import { isPageUrl } from '@shared-contracts/reading/pageManifest.mjs';
+import DocumentReader from './paged/DocumentReader.jsx';
+import { useSavedPlace } from './paged/useSavedPlace.js';
 import './PagedReader.css';
 
 const bookPath = /^\/api\/v1\/starter-library\/books\/[a-f0-9]{64}\//;
@@ -151,9 +155,52 @@ function ReaderPlaceholder({ contentId }) {
   return <div className="paged-reader paged-reader--placeholder"><p>Paged Reader</p><p>{contentId}</p></div>;
 }
 
-/** Starter Library books. Comics (Komga) still get the placeholder. */
-export default function PagedReader({ contentId, initialData }) {
-  if (!contentId?.startsWith('starter:')) return <ReaderPlaceholder contentId={contentId} />;
+/**
+ * A document that comes back where it was left, and that a remote can read from.
+ *
+ * Its place is saved as its pages turn. While it is open it takes the screen receiver's `reading:command`
+ * from the ActionBus and answers `reading:handled` with what the reader did. It hands the Player its place
+ * (`getReading`), which the session bridge publishes as the snapshot's `reading`.
+ */
+function SavedDocument({ onRegisterMediaAccess, ...props }) {
+  const savePlace = useSavedPlace(props.contentId);
+  const control = useRef(null);
+  const place = useRef(null);
+
+  const onPlace = useCallback((next, turned) => {
+    place.current = next;
+    savePlace(next, turned);
+  }, [savePlace]);
+
+  useEffect(() => {
+    const bus = getActionBus();
+    return bus.subscribe('reading:command', ({ commandId, ...command } = {}) => {
+      const ok = control.current?.(command) === true;
+      bus.emit('reading:handled', { commandId, ok });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (typeof onRegisterMediaAccess !== 'function') return undefined;
+    onRegisterMediaAccess({ getReading: () => place.current });
+    return () => onRegisterMediaAccess({});
+  }, [onRegisterMediaAccess]);
+
+  return <DocumentReader {...props} controlRef={control} onPlace={onPlace} />;
+}
+
+/**
+ * Starter Library books keep their own reviewed-page reader. Any other paged
+ * source (Komga) reads from its page manifest in DocumentReader; an item with
+ * no manifest gets the placeholder.
+ */
+export default function PagedReader({ contentId, initialData, page, range, clear, onRegisterMediaAccess }) {
+  if (!contentId?.startsWith('starter:')) {
+    const url = initialData?.manifestUrl;
+    if (typeof url !== 'string' || !isPageUrl(url)) return <ReaderPlaceholder contentId={contentId} />;
+    return <SavedDocument key={`${url}|${page ?? ''}|${range ?? ''}`} contentId={contentId} manifestUrl={url} page={page} range={range} clear={clear}
+      savedPage={initialData.resume_position} onRegisterMediaAccess={onRegisterMediaAccess} />;
+  }
   const { manifestUrl, totalPages } = initialData ?? {};
   const valid = typeof manifestUrl === 'string' && bookPath.test(manifestUrl)
     && manifestUrl.replace(bookPath, '') === encodeURIComponent(contentId)

@@ -204,6 +204,7 @@ function farCopy(d, phase, name, kind) {
   const rawTitle = d.item?.title ?? d.title ?? null;
   const title = phase === 'confirmed' ? titleWithCount(rawTitle, d) : rawTitle;
   const isAdd = d.kind === 'add' || d.operation === 'add';
+  const isRead = d.kind === 'read';
   switch (phase) {
     case 'running': {
       const last = d.steps?.[d.steps.length - 1];
@@ -238,12 +239,12 @@ function farCopy(d, phase, name, kind) {
             : null,
         };
       }
-      return { primary: `▶ Playing on ${name}`, secondary: title };
+      return { primary: isRead ? `Open on ${name}` : `▶ Playing on ${name}`, secondary: title };
     case 'unconfirmed':
       if (isAdd) return { primary: `The item may not have been added to ${name}`, secondary: title };
       if (d.reason === SPEAKER_DID_NOT_CONNECT) return { primary: "Didn't connect", secondary: title ? `${title} · ${name}` : name };
       return {
-        primary: `It may not have started on ${name}`,
+        primary: `It may not have ${isRead ? 'opened' : 'started'} on ${name}`,
         secondary: title ? `${title} · check it or try again` : 'Check it or try again',
       };
     case 'not-sent':
@@ -254,11 +255,11 @@ function farCopy(d, phase, name, kind) {
     case 'failed': {
       const refusal = hubRefusal(d);
       if (refusal) {
-        return { primary: isAdd ? `Couldn't add ${title ?? 'it'} to ${name}` : `Couldn't play ${title ?? 'it'} on ${name}`, secondary: refusal };
+        return { primary: isAdd ? `Couldn't add ${title ?? 'it'} to ${name}` : `Couldn't ${isRead ? 'open' : 'play'} ${title ?? 'it'} on ${name}`, secondary: refusal };
       }
       const phrase = friendlyStepPhrase(d.failedStep, kind);
       return {
-        primary: isAdd ? `Couldn't add ${title ?? 'it'} to ${name}` : `Couldn't play ${title ?? 'it'} on ${name}`,
+        primary: isAdd ? `Couldn't add ${title ?? 'it'} to ${name}` : `Couldn't ${isRead ? 'open' : 'play'} ${title ?? 'it'} on ${name}`,
         secondary: phrase ? `Stopped while ${phrase.charAt(0).toLowerCase()}${phrase.slice(1)}` : (d.error ?? null),
       };
     }

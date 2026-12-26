@@ -27,6 +27,12 @@ describe('WebSocketContentAdapter display intent', () => {
     expect(broadcast.mock.calls[0][1].params).toEqual({ contentId: 'art:x', stay: 'show', silent: true });
   });
 
+  it('opens a document at its page and article, under the id the dispatch waits for', async () => {
+    const { adapter, broadcast } = make();
+    await adapter.load('/screen/office', { display: 'komga:b', page: 125, range: '125-128', dispatchId: 'd-1' });
+    expect(broadcast.mock.calls[0][1]).toMatchObject({ commandId: 'd-1', params: { contentId: 'komga:b', page: 125, range: [125, 128] } });
+  });
+
   it('still broadcasts a queue envelope for media content (unchanged)', async () => {
     const { adapter, broadcast } = make();
     const r = await adapter.load('/screen/office', { queue: 'plex:1' });

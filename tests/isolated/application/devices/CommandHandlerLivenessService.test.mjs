@@ -147,7 +147,7 @@ describe('CommandHandlerLivenessService', () => {
   });
 
   describe('capabilities', () => {
-    const caps = { transport: ['play'], queue: [], config: ['volume'], input: ['home'], load: ['play-now'] };
+    const caps = { transport: ['play'], queue: [], config: ['volume'], input: ['home'], load: ['play-now'], reading: ['turn'] };
     it('stores the capabilities a presence frame carries and returns them while the handler is fresh', () => {
       bus._ingest({ topic: 'command-handler-presence:tv', deviceId: 'tv', online: true, capabilities: caps });
       expect(svc.capabilitiesOf('tv')).toEqual(caps);

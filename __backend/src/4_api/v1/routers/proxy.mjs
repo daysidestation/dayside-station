@@ -43,6 +43,7 @@ export function createProxyRouter(config = {}) {
     starterAliases,
     getSubtitleSidecar = null,
     compositeHeroService,
+    pageRenditionService = null,
     remoteThumbnailService = null,
     dynamicStreamService,
     passthroughHandlers = {},
@@ -277,6 +278,63 @@ export function createProxyRouter(config = {}) {
       'Cache-Control': req.authorizePlayback ? 'private, no-store' : LONG_CACHE,
       'X-Cache': 'MISS',
     });
+    return res.send(result.artifact);
+  }));
+
+  // One page of a book at the width a screen asks for (?w=, snapped up a ladder;
+  // none, or wider than the ladder, is the original). A page that does not exist
+  // and an upstream failure are error statuses here: the generic Komga mount below
+  // would answer both with a placeholder image and HTTP 200.
+  router.get('/komga/page/:bookId/:page', asyncHandler(async (req, res) => {
+    const unavailable = () => {
+      res.removeHeader('Content-Length');
+      res.removeHeader('X-Page-Width');
+      res.set('Cache-Control', 'no-store');
+      return res.status(502).type('json').json({ error: 'Komga page unavailable' });
+    };
+    if (!pageRenditionService) return res.status(503).json({ error: 'Komga proxy not configured' });
+    let result;
+    try {
+      result = await pageRenditionService.get({ id: req.params.bookId, page: req.params.page, width: req.query.w });
+    } catch (error) {
+      logger.warn?.('proxy.komga.page.error', { bookId: req.params.bookId, page: req.params.page, error: error?.message || String(error) });
+      return unavailable();
+    }
+    if (result.kind === 'invalid') {
+      return res.status(400).json({ error: 'Invalid bookId, page or width' });
+    }
+    if (result.kind === 'unconfigured') {
+      return res.status(503).json({ error: 'Komga proxy not configured' });
+    }
+    if (result.kind === 'not_found') {
+      res.set('Cache-Control', 'no-store');
+      return res.status(404).json({ error: 'Page not found', bookId: req.params.bookId, page: req.params.page });
+    }
+    if (result.kind === 'upstream_failed') return unavailable();
+
+    const cacheControl = req.authorizePlayback ? 'private, no-store' : LONG_CACHE;
+    if (result.kind === 'original') {
+      res.set({ 'Content-Type': result.contentType, 'Cache-Control': cacheControl });
+      if (result.contentLength != null) res.set('Content-Length', String(result.contentLength));
+      const body = result.open();
+      if (req.method === 'HEAD') {
+        body.destroy();
+        return res.end();
+      }
+      body.once('error', (error) => {
+        logger.warn?.('proxy.komga.page.stream', { bookId: req.params.bookId, page: req.params.page, error: error?.message || String(error) });
+        if (res.headersSent) res.destroy(error);
+        else unavailable();
+      });
+      res.once('close', () => body.destroy());
+      return body.pipe(res);
+    }
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': cacheControl, 'X-Page-Width': String(result.width) });
+    if (result.kind === 'hit') {
+      res.set({ 'Content-Length': String(result.resource.size), 'X-Cache': 'HIT' });
+      return result.resource.open().pipe(res);
+    }
+    res.set({ 'Content-Length': result.artifact.length, 'X-Cache': 'MISS' });
     return res.send(result.artifact);
   }));
 

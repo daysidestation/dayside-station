@@ -2100,6 +2100,13 @@ Returns a snapshot of the remote surface's current session state.
 }
 ```
 
+**A paged document.** While a paged document is open the snapshot carries its place:
+`reading: { page, pages, pageCount, range, zoom, fit, layout }`. `page` is the first page on
+screen and `pages` is every page on screen, counted from 1. `range` is the first and last page
+of the article, or null. `fit` is `page` or `width`; `layout` is what is drawn, `single` or
+`double`. The field is absent for anything else. The state is `paused` and the position stays 0.
+The same field comes through for a session a native player reports.
+
 **Consistency requirement.** The returned snapshot MUST reflect state
 already broadcast on `device-state:<id>` (§7) within 500ms.
 
@@ -2201,6 +2208,35 @@ gamepad press (screen-framework.md, "Remote input from another device") and acks
 **400** a bad action/direction. `home` is Back repeated until the screen's root view, in
 one press (screen-framework.md, "Home"). One press, one request; senders never retry (a late OK
 on a menu is worse than none).
+
+### 4.6a `POST /api/v1/device/:id/reading`
+
+A command for the document a screen is showing. The body is one action with its own field,
+a `commandId`, and an optional `origin`:
+
+| `action` | Field |
+|---|---|
+| `turn` | `to`: `next`, `prev` |
+| `goTo` | `page`: a page number from 1 |
+| `zoom` | `to`: `in`, `out`, `reset` |
+| `fit` | `to`: `page`, `width` |
+| `pan` | `direction`: `up`, `down`, `left`, `right` |
+| `layout` | `to`: `auto`, `single`, `double` |
+| `close` | none |
+
+Example: `{ "action": "turn", "to": "next", "commandId": "<uuid>" }`. Any other field in the body
+is dropped. The command goes out as a `reading` CommandEnvelope (§6.2.8) and the answers are those
+of `/input`: **200** when the screen acked it, **400** for a command the contract refuses, **409**
+when the screen is offline, **422** `UNSUPPORTED` for an action the screen does not advertise and
+for a speaker, **502** when the screen refused it or sent no ack (`NO_DOCUMENT` when no document is
+open). Nothing is kept for a screen that is off.
+
+The permission is `device.write`, as for `/input`: a signed-in person whose role holds it, or an
+enrolled device with a grant for that screen. A shared screen's own pairing gives neither operation.
+
+**Verified by:**
+- `__backend/src/4_api/v1/routers/device.reading.test.mjs`: validation and answers, compared with `/input`
+- `__backend/src/3_applications/devices/services/SessionControlService.reading.test.mjs`, `DeviceSessionApiService.reading.test.mjs`
 
 ### 4.5 Session configuration setters
 
@@ -2319,6 +2355,21 @@ failure with `error` and the hub's `cause`): `deviceId`, `kind`, `action`, `ok`,
 - `__backend/src/3_applications/devices/services/RoutingSessionControl.test.mjs`
 - `__backend/src/4_api/v1/routers/device.speaker-session.test.mjs` — 422 mapping and the router → hub round trip
 
+### 4.6b Browser screens
+
+A `browser:<token>` screen is an app or a page that announces itself: the Mac app's reader, or an
+ad-hoc screen page. It is not in the configured devices, so `GET /device/:id/load` gives it one thing,
+a `display`. Nothing is switched on and no address is loaded. The screen takes the command now, or the
+answer is `ok: false` with `failedStep: "load"` and nothing is kept for later. A document is confirmed
+when the screen reports `reading` for it within 30 seconds. Any other load to a browser screen is 404.
+
+The screen list carries the capabilities such a screen advertises, under its own id. The Media app steers a
+browser screen that advertises some through the device routes, like any screen. The others are tabs of the
+app and are steered tab to tab.
+
+**Verified by:** `WakeAndLoadService.document.test.mjs`, `ScreenSignalsReader.test.mjs`,
+`browser/peek/PeekProvider.test.jsx`, `browser/cast/DispatchTargetPicker.test.jsx`
+
 ### 4.7 `POST /api/v1/device/:id/load` (amended)
 
 **Request (existing, supported):** query params as documented in §2.3.
@@ -2339,6 +2390,26 @@ Content-Type: application/json
 `"mode": "adopt"` tells the target to adopt the provided snapshot.
 
 **Response (200):** same as existing dispatch response + `"adopted": true`.
+
+**A paged document (GET form).** `load?display=<contentId>&page=125&range=125-128` opens a
+document. `page` is where it opens and `range` is the article within it; each is optional. A page
+that is not a whole number from 1, a range that is not `first-last` in that order, or either one
+without `display` is a 400 `VALIDATION`, and nothing is sent.
+
+- **What counts as a document.** A `display` with a `page` or a `range`, or any load whose id belongs
+  to a source that gives page manifests. The content catalog answers the second from its table of
+  sources (`createPagedDocumentPolicy`), so the item is never read. A Starter Library book shares its
+  source with other content, so it counts only when the load names a page or a range.
+- **Which screens take one.** A screen that advertised capabilities with no `reading` actions is refused
+  before it is switched on: 422, `code: "UNSUPPORTED"`, `failedStep: "load"`, "This device does not show
+  documents". A screen whose capabilities are unknown is not refused.
+- **Delivery.** A warm screen gets a `display` command with `page` and `range`. Otherwise the page address
+  carries them, with the `dispatchId` to answer. A picture (`display=art:…`) still goes by page address.
+- **Started.** A document never plays, so its start is confirmed when the screen reports `reading` for it
+  (`basis` and `matchedBy` are `document`). If the same document was already open in that session, the
+  screen's ack is needed too.
+
+A signed device credential cannot send `display` through this route: it is refused with 403.
 
 **Idempotency (C9.8).** Repeating a dispatch with the same `dispatchId`
 within 60s MUST be a no-op.
@@ -2440,6 +2511,7 @@ status appends the reason to its error, for example "The screen did not
 confirm playback (the screen reported nothing after the start)".
 
 **Verified by:**
+- `__backend/src/4_api/v1/routers/device.loadDocument.test.mjs`, `__backend/src/3_applications/devices/services/WakeAndLoadService.document.test.mjs`: a document's page and range, the refusal, delivery and the confirmed start
 - `tests/isolated/application/devices/WakeAndLoadService.program-dispatch.test.mjs` — prewarm deadline (default and injected), late result/rejection isolation, program confirmation by resolved candidate / queue overlap / fresh-owned-playing fallback (which still requires the ack), unresolved program that never plays still times out
 - `tests/isolated/application/devices/WakeAndLoadService.watchdog.test.mjs`, `…playback-watchdog.test.mjs`, `…addOnly.test.mjs` — owner/ack correlation, Add, item actions
 - `tests/isolated/application/devices/WakeAndLoadService.coldUrlConfirm.test.mjs` — the 2026-12-09 cold URL load replayed (playing before the URL-ack wait ends reads `started`), confirmation without an ack from content-proven states, the arming snapshot check, `snapshot`/`ledger` second sources, and the timeout's last-seen fields
@@ -2787,6 +2859,39 @@ the ack publisher's dispatch-time list (an optimistic ack would win the 60 s
 dedupe and swallow the failure); the epoch bump happens inside the adopt handler. The
 backend adopt load carries `autoplay: false` for a paused snapshot.
 
+**A document on a screen** (`shell/ReadingControls.jsx`). While a screen's
+snapshot carries `reading`, its Remote shows the reading controls in place of
+the seek bar and the transport row, and the state word reads "Reading"; both
+rows return when `reading` goes. `<ReadingControls deviceId hotkeys />` draws
+nothing with no document open, so any page inside `FleetProvider` and
+`PeekProvider` can mount it by device id. `hotkeys` (off by default, on in the
+Remote) binds Left and Right to the pages and `+` / `-` to the zoom. Each
+control is drawn only if its word is in the `reading` list of the screen's
+`capabilities` (the household screen list); a screen that has said nothing
+gets them all. The pan pad shows while `reading.zoom` is above 1 or
+`reading.fit` is `width`. The place reads "126 / 128", with "2 of 9" above it
+inside an article's `range`.
+
+`RemoteSessionController.reading` (`turn`, `zoom`, `fit`, `layout`, `pan`,
+`close`) sends `POST /api/v1/device/:id/reading`. All but `pan` are intents
+(`reading:page`, `reading:zoom`, `reading:fit`, `reading:layout`,
+`reading:close` in `peek/intentControls.js`):
+
+- Every turn and zoom press is sent, and a second press steps from the first.
+  The pages of the next spread are a guess, because a wide page stands alone.
+  A report settles the turn when it holds the page asked for, or has moved at
+  least one page per press in that direction. Zoom settles on any change in
+  its direction.
+- Fit and layout send only the newest press. A change of fit ends an open zoom.
+- The snapshot's `layout` is what is drawn and never `auto`, so any report
+  settles Auto and the control then marks the layout drawn.
+- `pan` has no value in the snapshot. It is a plain command, and a refusal
+  shows on the same line as the others.
+- A new item, or the document going, ends the open ones with no words.
+
+Another browser (`browser:<clientId>`) has no reading commands, so its Remote
+keeps the transport row.
+
 **Lock screen** (`session/useMediaSession.js`). Local playback publishes
 `navigator.mediaSession` metadata (title, show/album or artist, artwork),
 `playbackState`, `setPositionState` (≤ every 5 s) and play / pause / stop /
@@ -2925,7 +3030,7 @@ shape consumed by `useScreenCommands`):
   "targetDevice": "<deviceId>",
   "targetScreen": "<screenId>",
   "commandId": "<uuid>",
-  "command": "transport" | "queue" | "config" | "adopt-snapshot" | "system" | "display" | "handoff" | "session",
+  "command": "transport" | "queue" | "config" | "adopt-snapshot" | "system" | "display" | "handoff" | "session" | "input" | "stage" | "reading",
   "params": { /* command-specific */ },
   "origin": { /* optional, §6.2.7 */ },
   "ts": "<ISO-8601>"
@@ -3058,6 +3163,24 @@ that screen ("<item> stopped making progress on <screen> · Now playing
 <next>"), once per `at`. A live item publishes `isLive: true` and no
 `duration` in `currentItem` (STEER.4a/AC3), so any Remote shows LIVE and Go to
 live instead of a position.
+
+
+#### 6.2.8 `command: "reading"`
+What a controller does to the document a screen is showing. Validated by
+`validateReadingParams` in `shared/contracts/media/reading.mjs`.
+```json
+{ "action": "turn", "to": "next" | "prev" }
+{ "action": "goTo", "page": <positive integer> }
+{ "action": "zoom", "to": "in" | "out" | "reset" }
+{ "action": "fit", "to": "page" | "width" }
+{ "action": "pan", "direction": "up" | "down" | "left" | "right" }
+{ "action": "layout", "to": "auto" | "single" | "double" }
+{ "action": "close" }
+```
+`pan` names a direction and the receiver chooses the distance, so a D-pad and a
+touch controller send the same thing; scrolling is `pan` up or down. A screen
+lists the actions it takes in the `reading` group of its capabilities (§
+"Receiver capabilities").
 
 ### 6.3 Published topic — device acks
 
@@ -4285,7 +4408,7 @@ All 4xx/5xx JSON responses from the APIs defined in §2 and §4 MUST use:
 ### Receiver capabilities (remote-control protocol step 3)
 
 A command handler's `command-handler-presence:<id>` frame may carry
-`capabilities: { transport, queue, config, input, load }`, five lists of words
+`capabilities: { transport, queue, config, input, load, reading }`, six lists of words
 (contract: `shared/contracts/media/capabilities.mjs`):
 
 | Group | Words | Matches a command |
@@ -4295,6 +4418,7 @@ A command handler's `command-handler-presence:<id>` frame may carry
 | `config` | `params.setting` (`volume`, `fit`, `shuffle`, ...) | `config` |
 | `input` | `params.action` (`navigate`, `select`, `escape`, `home`) | `input` |
 | `load` | the queue ops that put content on the screen (`play-now`, `play-next`, `add-up-next`, `add`) and `display` | `queue` (those ops, or none = `play-now`), `display` |
+| `reading` | `params.action` (`turn`, `goTo`, `zoom`, `fit`, `pan`, `layout`, `close`; contract: `shared/contracts/media/reading.mjs`) | `reading` |
 
 `system`, `session`, `handoff` and `adopt-snapshot` are not listed and never refused. The latest frame wins:
 a frame without capabilities (an older receiver) means *unknown*, not "as before", and a frame whose lists are
@@ -4312,7 +4436,7 @@ what `useScreenCommands` handles; the fitness kiosk's `useFitnessCastReceiver` a
 
 `DeviceCommandReceiver` (`__capabilities/screen-host/browser/commands/DeviceCommandReceiver.jsx`, exported from
 `commands.mjs`) is the receiver a surface mounts to be controlled from a phone. It takes a `deviceId` and a handler
-table (`{ transport, queue, config, input, load, other }`, each group a map of word to handler; `other` holds the
+table (`{ transport, queue, config, input, load, reading, other }`, each group a map of word to handler; `other` holds the
 commands the contract does not list: system, session, handoff, adopt-snapshot) and:
 
 - subscribes to the exact topic `screen:<deviceId>`, plus the compatibility shim `homeline:<deviceId>` (below) and

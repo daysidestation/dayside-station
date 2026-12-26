@@ -110,30 +110,32 @@ public class DeviceSurfaceTest {
     /** The rug pull: a face that is not up keeps its height (INVISIBLE), never GONE, so the switch stays put. */
     @Test public void aScreensFacesAreNeverGoneSoTheZoneKeepsItsHeight() {
         final int visible = android.view.View.VISIBLE, invisible = android.view.View.INVISIBLE, gone = android.view.View.GONE;
-        assertArrayEquals(new int[] { visible, invisible }, DeviceSurface.faces(true, false));
-        assertArrayEquals(new int[] { invisible, visible }, DeviceSurface.faces(true, true));
+        assertArrayEquals(new int[] { visible, invisible, gone }, DeviceSurface.faces(true, false, false, false));
+        assertArrayEquals(new int[] { invisible, visible, gone }, DeviceSurface.faces(true, true, false, false));
         for (boolean up : new boolean[] { false, true }) {
-            int[] f = DeviceSurface.faces(true, up);
+            int[] f = DeviceSurface.faces(true, up, false, false);
             assertNotEquals(gone, f[0]);
             assertNotEquals(gone, f[1]);
             assertEquals("exactly one face is up", 1, (f[0] == visible ? 1 : 0) + (f[1] == visible ? 1 : 0));
         }
         // No D-pad (this phone, a speaker): the pad takes no room; the player face is the zone.
-        assertArrayEquals(new int[] { visible, gone }, DeviceSurface.faces(false, false));
-        assertArrayEquals(new int[] { visible, gone }, DeviceSurface.faces(false, true));
+        assertArrayEquals(new int[] { visible, gone, gone }, DeviceSurface.faces(false, false, false, false));
+        assertArrayEquals(new int[] { visible, gone, gone }, DeviceSurface.faces(false, true, false, false));
     }
 
     /**
      * The zone's height with each face up, as a FrameLayout measures it: every child that is not GONE counts.
      * The same both ways, so the rail and switch under it are at the same place in both modes.
      */
-    @Test public void theZoneIsAsTallAsItsTallerFaceWhicheverIsUp() {
-        int playerFace = 236, padFace = 188;
-        for (int[] heights : new int[][] { { playerFace, padFace }, { padFace, playerFace } }) {
-            int playerUp = zone(DeviceSurface.faces(true, false), heights);
-            int padUp = zone(DeviceSurface.faces(true, true), heights);
+    @Test public void theZoneIsAsTallAsItsTallestFaceWhicheverIsUp() {
+        int playerFace = 236, padFace = 188, readingFace = 244;
+        for (int[] heights : new int[][] { { playerFace, padFace, readingFace }, { padFace, readingFace, playerFace }, { readingFace, playerFace, padFace } }) {
+            int playerUp = zone(DeviceSurface.faces(true, false, true, false), heights);
+            int padUp = zone(DeviceSurface.faces(true, true, true, false), heights);
+            int readingUp = zone(DeviceSurface.faces(true, false, true, true), heights);
             assertEquals(playerUp, padUp);
-            assertEquals(Math.max(heights[0], heights[1]), padUp);
+            assertEquals(playerUp, readingUp);
+            assertEquals(readingFace, readingUp);
         }
     }
 
@@ -365,6 +367,10 @@ public class DeviceSurfaceTest {
         assertNull(DeviceSurface.Capabilities.parse(""));
         assertNull("junk is unknown, not an empty set", DeviceSurface.Capabilities.parse("not json"));
         assertNull("all lists empty is unknown too", DeviceSurface.Capabilities.parse("{\"transport\":[],\"input\":[]}"));
+        DeviceSurface.Capabilities reader = DeviceSurface.Capabilities.parse("{\"reading\":[\"turn\",\"zoom\"]}");
+        assertNotNull("a screen that takes only reading words said something", reader);
+        assertTrue(reader.has("reading", "turn"));
+        assertFalse(reader.has("reading", "pan"));
     }
 
     @Test public void theDpadDrawsOnlyTheKeysTheScreenAdvertises() {
@@ -400,5 +406,113 @@ public class DeviceSurfaceTest {
     @Test public void capabilitiesNeverGiveASpeakerOrThisPhoneAPad() {
         assertFalse(DeviceSurface.controls(DeviceSurface.Kind.SPEAKER, "", false, null, DeviceSurface.Capabilities.parse(FULL_PAD_CAPS)).pad);
         assertFalse(DeviceSurface.controls(DeviceSurface.Kind.PHONE, "", false, null, DeviceSurface.Capabilities.parse(FULL_PAD_CAPS)).pad);
+    }
+
+    // ── the reading face: a document open on the screen ──
+
+    private static final String READING_SNAP = "{\"reading\":{\"page\":126,\"pages\":[126,127],\"pageCount\":128,"
+            + "\"range\":null,\"zoom\":1,\"fit\":\"page\",\"layout\":\"double\"}}";
+
+    private static DeviceSurface.Reading reading(String snapshot) throws Exception {
+        return DeviceSurface.Reading.of(new org.json.JSONObject(snapshot));
+    }
+
+    private static DeviceSurface.Controls screen(String caps) {
+        return DeviceSurface.controls(DeviceSurface.Kind.SCREEN, "", false, null, DeviceSurface.Capabilities.parse(caps));
+    }
+
+    @Test public void aSessionWithReadingSelectsTheReadingFace() throws Exception {
+        DeviceSurface.Reading open = reading(READING_SNAP);
+        assertEquals(126, open.page);
+        assertEquals(128, open.pageCount);
+        assertEquals("126 / 128", open.pageLine());
+        DeviceSurface.Controls unknown = screen(null);
+        assertEquals(DeviceSurface.Face.READING, DeviceSurface.face(unknown, false, open));
+        assertEquals("the document takes the zone from a pad that was up too", DeviceSurface.Face.READING, DeviceSurface.face(unknown, true, open));
+    }
+
+    @Test public void withoutReadingTheFaceIsTheExistingChoice() throws Exception {
+        assertNull(reading("{\"state\":\"playing\"}"));
+        assertNull(DeviceSurface.Reading.of(null));
+        assertNull("a page that is no page is no document", reading("{\"reading\":{\"page\":0,\"pageCount\":3}}"));
+        DeviceSurface.Controls unknown = screen(null);
+        assertEquals(DeviceSurface.Face.PLAYER, DeviceSurface.face(unknown, false, null));
+        assertEquals(DeviceSurface.Face.PAD, DeviceSurface.face(unknown, true, null));
+        DeviceSurface.Controls noPad = screen("{\"transport\":[\"play\"],\"input\":[]}");
+        assertEquals(DeviceSurface.Face.PLAYER, DeviceSurface.face(noPad, true, null));
+        DeviceSurface.Controls speaker = DeviceSurface.controls(DeviceSurface.Kind.SPEAKER, "", false, null, null);
+        assertEquals("a speaker shows no document", DeviceSurface.Face.PLAYER, DeviceSurface.face(speaker, false, reading(READING_SNAP)));
+    }
+
+    @Test public void aScreenThatSaidNothingShowsEveryReadingControl() {
+        DeviceSurface.ReadingKeys keys = screen(null).reading;
+        assertTrue(keys.turn && keys.zoom && keys.fit && keys.pan && keys.close);
+        assertFalse(DeviceSurface.controls(DeviceSurface.Kind.SPEAKER, "", false, null, null).reading.any());
+        assertFalse(DeviceSurface.controls(DeviceSurface.Kind.PHONE, "", false, null, null).reading.any());
+    }
+
+    @Test public void withOnlyTurnAdvertisedOnlyThePageControlsArePresent() throws Exception {
+        DeviceSurface.Controls turner = screen("{\"transport\":[\"play\"],\"reading\":[\"turn\"]}");
+        assertTrue(turner.reading.turn);
+        assertFalse(turner.reading.zoom || turner.reading.fit || turner.reading.pan || turner.reading.close);
+        assertEquals(DeviceSurface.Face.READING, DeviceSurface.face(turner, false, reading(READING_SNAP)));
+        DeviceSurface.Controls none = screen("{\"transport\":[\"play\"],\"input\":[\"navigate\"]}");
+        assertFalse(none.reading.any());
+        assertEquals("a screen that said it takes no reading command has no reading face",
+                DeviceSurface.Face.PAD, DeviceSurface.face(none, true, reading(READING_SNAP)));
+    }
+
+    @Test public void theFaceThatIsNotUpKeepsItsPlaceInTheZone() {
+        final int visible = 0, invisible = 4, gone = 8;
+        assertArrayEquals(new int[] { invisible, invisible, visible }, DeviceSurface.faces(true, false, true, true));
+        assertArrayEquals(new int[] { invisible, invisible, visible }, DeviceSurface.faces(true, true, true, true));
+        assertArrayEquals(new int[] { visible, invisible, invisible }, DeviceSurface.faces(true, false, true, false));
+        assertArrayEquals(new int[] { invisible, visible, invisible }, DeviceSurface.faces(true, true, true, false));
+        assertArrayEquals(new int[] { invisible, gone, visible }, DeviceSurface.faces(false, false, true, true));
+        assertArrayEquals("no reading face: the two faces as before", new int[] { visible, gone, gone }, DeviceSurface.faces(false, false, false, false));
+        assertArrayEquals(new int[] { invisible, visible, gone }, DeviceSurface.faces(true, true, false, false));
+    }
+
+    @Test public void theRingTurnsThePageAtZoomOneAndPansWhenZoomedIn() throws Exception {
+        DeviceSurface.ReadingKeys all = screen(null).reading;
+        DeviceSurface.Reading whole = reading(READING_SNAP);
+        assertArrayEquals(new String[] { "turn", "to", "prev" }, DeviceSurface.ringPress("left", whole, all));
+        assertArrayEquals(new String[] { "turn", "to", "next" }, DeviceSurface.ringPress("right", whole, all));
+        assertArrayEquals("up and down scroll a page fitted to its width", new String[] { "pan", "direction", "up" }, DeviceSurface.ringPress("up", whole, all));
+        DeviceSurface.Reading zoomed = reading("{\"reading\":{\"page\":3,\"pageCount\":9,\"zoom\":1.5,\"fit\":\"width\"}}");
+        assertTrue(zoomed.zoomed());
+        assertArrayEquals(new String[] { "pan", "direction", "left" }, DeviceSurface.ringPress("left", zoomed, all));
+        assertArrayEquals(new String[] { "pan", "direction", "down" }, DeviceSurface.ringPress("down", zoomed, all));
+        DeviceSurface.ReadingKeys turnOnly = screen("{\"reading\":[\"turn\"]}").reading;
+        assertArrayEquals("no pan to send: left still turns", new String[] { "turn", "to", "prev" }, DeviceSurface.ringPress("left", zoomed, turnOnly));
+        assertNull(DeviceSurface.ringPress("up", zoomed, turnOnly));
+        DeviceSurface.ReadingKeys panOnly = screen("{\"reading\":[\"pan\"]}").reading;
+        assertArrayEquals(new String[] { "pan", "direction", "right" }, DeviceSurface.ringPress("right", whole, panOnly));
+        assertNull(DeviceSurface.ringPress("sideways", whole, all));
+        assertEquals("Previous page", DeviceSurface.ringSaid(DeviceSurface.ringPress("left", whole, all)));
+        assertEquals("Next page", DeviceSurface.ringSaid(DeviceSurface.ringPress("right", whole, all)));
+        assertEquals("Pan left", DeviceSurface.ringSaid(DeviceSurface.ringPress("left", zoomed, all)));
+    }
+
+    @Test public void theFitKeyNamesTheFitItGoesTo() throws Exception {
+        DeviceSurface.Reading page = reading(READING_SNAP);
+        assertEquals("width", page.nextFit());
+        assertEquals("Fit to width", page.fitSaid());
+        DeviceSurface.Reading width = reading("{\"reading\":{\"page\":3,\"pageCount\":9,\"zoom\":1,\"fit\":\"width\"}}");
+        assertEquals("page", width.nextFit());
+        assertEquals("Fit to page", width.fitSaid());
+    }
+
+    @Test public void aDocumentRidesTheSessionExtrasAndBack() throws Exception {
+        DeviceSurface.Reading back = DeviceSurface.Reading.decode(reading(READING_SNAP).encode());
+        assertEquals(126, back.page);
+        assertEquals(128, back.pageCount);
+        assertEquals(1f, back.zoom, 0.001f);
+        assertEquals("page", back.fit);
+        assertNull(DeviceSurface.Reading.decode(""));
+        assertNull(DeviceSurface.Reading.decode(null));
+        assertNull(DeviceSurface.Reading.decode("junk"));
+        assertEquals("", DeviceSurface.Reading.encode(null));
+        assertEquals("a count the screen did not say is left out", "7", reading("{\"reading\":{\"page\":7}}").pageLine());
     }
 }

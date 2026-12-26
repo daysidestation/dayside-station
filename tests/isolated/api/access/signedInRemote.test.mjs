@@ -8,7 +8,7 @@ import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
 
 const routes = ['GET /device', 'GET /device/config', 'GET /device/playing', 'GET /device/activities', 'GET /device/self/input', 'GET /device/:deviceId',
-  'GET /device/:deviceId/session', 'POST /device/:deviceId/session/transport', 'POST /device/:deviceId/session/queue/:op', 'POST /device/:deviceId/session/handoff',
+  'GET /device/:deviceId/session', 'POST /device/:deviceId/input', 'POST /device/:deviceId/reading', 'POST /device/:deviceId/session/transport', 'POST /device/:deviceId/session/queue/:op', 'POST /device/:deviceId/session/handoff',
   'GET /device/:deviceId/load', 'POST /device/:deviceId/load', 'GET /device/:deviceId/off', 'GET /device/:deviceId/volume/:level', 'GET /device/:deviceId/mix',
   'PUT /device/:deviceId/mix', 'GET /device/:deviceId/keeps', 'POST /device/:deviceId/keeps', 'POST /device/:deviceId/keep', 'POST /device/:deviceId/presence',
   'POST /device/:deviceId/activities', 'POST /device/:deviceId/excursion', 'POST /device/:deviceId/commands', 'POST /device/:deviceId/unreviewed'];
@@ -58,7 +58,7 @@ it('lets a person with the device permissions find, watch and control a screen',
   for (const path of ['', '/config', '/playing', '/tv', '/tv/session', '/tv/load?play=plex:1', '/tv/off', '/tv/volume/20', '/tv/mix', '/browser:abc123/session']) {
     await call('get', path).expect(200);
   }
-  for (const path of ['/tv/session/transport', '/tv/session/queue/add', '/tv/session/handoff', '/tv/load']) await call('post', path).expect(200);
+  for (const path of ['/tv/input', '/tv/reading', '/tv/session/transport', '/tv/session/queue/add', '/tv/session/handoff', '/tv/load']) await call('post', path).expect(200);
   await call('put', '/tv/mix').expect(200);
   await call('get', '/activities').expect(200, { tv: true, other: false });
 });
@@ -67,7 +67,7 @@ it('separates looking from controlling, and gives nothing without a role', async
   allowed = ['device.read', 'device.control.read'];
   await call('get', '/tv/session').expect(200);
   for (const path of ['/tv/off', '/tv/load', '/tv/volume/20']) await call('get', path).expect(403);
-  await call('post', '/tv/session/transport').expect(403);
+  for (const path of ['/tv/session/transport', '/tv/input', '/tv/reading']) await call('post', path).expect(403);
   allowed = [];
   await call('get', '/tv/session').expect(403);
   person = null;

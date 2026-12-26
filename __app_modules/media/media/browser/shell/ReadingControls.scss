@@ -1,0 +1,97 @@
+// The controls for a document open on another screen. The buttons take the
+// player's own chrome (NowPlaying.scss); this sheet only places them. It
+// stands alone so the strip looks the same outside a screen's Remote.
+.reading-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.reading-controls__pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mantine-spacing-md);
+}
+
+// A press the screen has not reported yet, on the buttons that are words (the
+// round ones have theirs in NowPlaying.scss).
+.reading-controls .np-go-live,
+.reading-controls__set {
+  &[data-intent='pending'],
+  &[data-intent='catching-up'] {
+    outline: 2px dashed var(--mantine-color-dark-2);
+    outline-offset: 2px;
+    border-radius: 22px;
+  }
+  &[data-intent='lost'] { color: var(--mantine-color-dark-3); }
+}
+
+// The two in constant use: twice the width of the rest.
+.np-icon-btn.reading-controls__turn {
+  width: 88px;
+  height: 56px;
+  border-radius: 28px;
+}
+
+.reading-controls__place {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 104px;
+  font-variant-numeric: tabular-nums;
+}
+
+.reading-controls__article {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--mantine-color-dark-0);
+}
+
+.reading-controls__of {
+  font-size: 13px;
+  color: var(--mantine-color-dark-1);
+}
+
+.reading-controls__view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+}
+
+.reading-controls__set {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.reading-controls__zoom {
+  min-width: 48px;
+  text-align: center;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mantine-color-dark-0);
+}
+
+.np-go-live.reading-controls__layout {
+  background: transparent;
+
+  &:hover:not(:disabled) { background: var(--mantine-color-dark-5); }
+  &[aria-pressed='true'] { background: var(--mantine-color-dark-4); }
+}
+
+.reading-controls__pan {
+  display: grid;
+  grid-template-areas: '. up .' 'left . right' '. down .';
+  gap: 4px;
+  align-self: center;
+}
+
+.reading-controls__pan-up { grid-area: up; }
+.reading-controls__pan-down { grid-area: down; }
+.reading-controls__pan-left { grid-area: left; }
+.reading-controls__pan-right { grid-area: right; }

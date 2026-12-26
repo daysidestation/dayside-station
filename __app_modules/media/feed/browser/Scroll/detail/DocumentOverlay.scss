@@ -1,0 +1,21 @@
+.feed-document-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--feed-ink);
+  outline: none;
+  overscroll-behavior: contain;
+}
+
+.feed-document-overlay__close {
+  position: absolute;
+  inset-block-start: calc(0.5rem + env(safe-area-inset-top, 0px));
+  inset-inline-end: 0.5rem;
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--feed-ink) 55%, transparent);
+  color: var(--feed-pure-white);
+}

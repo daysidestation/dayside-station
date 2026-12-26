@@ -106,7 +106,7 @@ export class CommandHandlerLivenessService {
   /**
    * What the device's command handler said it takes (presence frame `capabilities`), or null when it said none
    * or is not fresh. Never an empty set.
-   * @returns {{transport: string[], queue: string[], config: string[], input: string[], load: string[]}|null}
+   * @returns {{transport: string[], queue: string[], config: string[], input: string[], load: string[], reading: string[]}|null}
    */
   capabilitiesOf(deviceId) {
     return this.isFresh(deviceId) ? (this.#capabilities.get(deviceId) ?? null) : null;

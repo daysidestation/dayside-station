@@ -11,7 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import { buildCommandEnvelope } from '#shared-contracts/media/envelopes.mjs';
 import { decodeItemAction } from '#shared-contracts/media/item-action.mjs';
-import { displayParams, isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
+import { displayParams, parseDisplayRange, isLoadContentQueueOp } from '#shared-contracts/media/commands.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { IContentControl } from '#apps/devices/ports/IContentControl.mjs';
 import { CONTENT_ID_KEYS, resolveContentId } from '#apps/devices/ports/contentControlQuery.mjs';
@@ -80,12 +80,13 @@ export class WebSocketContentAdapter extends IContentControl {
     // broadcast a `display` command the screen routes to display:content.
     if (typeof query.display === 'string' && query.display.length > 0) {
       try {
-        const commandId = randomUUID();
+        // The dispatch waits for the answer to its own id, as for a queue command below.
+        const commandId = typeof query.dispatchId === 'string' && query.dispatchId ? query.dispatchId : randomUUID();
         const envelope = buildCommandEnvelope({
           targetDevice: this.#deviceId,
           command: 'display',
           commandId,
-          params: displayParams(query.display, query),
+          params: displayParams(query.display, { ...query, range: parseDisplayRange(query.range) }),
         });
         await this.#wsBus.broadcast(this.#topic, envelope);
         this.#logger.info?.('websocket.load.display', {

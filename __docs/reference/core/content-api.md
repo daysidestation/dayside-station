@@ -102,6 +102,29 @@ List contents of a container.
 
 Get item metadata.
 
+### GET /api/content/manifest/:source/*
+
+The page manifest of a paged readable item (a Komga book). The paged reader fetches the
+`manifestUrl` named by the play answer. Shape and validator:
+`shared/contracts/reading/pageManifest.mjs`.
+
+```json
+{
+  "title": "August 2010",
+  "totalPages": 128,
+  "readingDirection": "ltr",
+  "pages": [
+    { "index": 1, "url": "/api/v1/proxy/komga/page/BOOKID/1", "width": 3200, "height": 4810,
+      "label": "Page 1", "description": "Scanned page 1 of 128" }
+  ],
+  "credits": []
+}
+```
+
+`width` and `height` are left out when the source does not know them. Answers 404 for an
+unknown source or one without page manifests, and 502 (`code: manifest_unavailable`) when the
+source cannot be read or lists no usable pages.
+
 ### GET /api/content/list/:source/*
 
 Browse container (alias for /api/list).

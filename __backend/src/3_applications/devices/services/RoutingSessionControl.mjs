@@ -37,6 +37,16 @@ export class RoutingSessionControl {
       if (typeof screens[name] !== 'function') continue;
       this[name] = (deviceId, ...args) => this.#for(deviceId, name)[name](deviceId, ...args);
     }
+    // A speaker shows no document. Its control has no reading(), so it is handed the
+    // envelope and refuses it in its own words, instead of the screen bus timing out.
+    if (typeof screens.reading === 'function') {
+      this.reading = (deviceId, command = {}) => {
+        const target = this.#for(deviceId, 'reading');
+        if (target !== this.#screens || !this.#speakers || !this.#isSpeaker(deviceId)) return target.reading(deviceId, command);
+        const { commandId, origin, ...params } = command;
+        return this.#speakers.sendCommand({ targetDevice: deviceId, command: 'reading', commandId, params, ...(origin ? { origin } : {}) });
+      };
+    }
   }
 
   #for(deviceId, method) {

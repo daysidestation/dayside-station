@@ -15,7 +15,9 @@ function logger() {
  * Answered by OUTCOME: transport, seek, go-live and skip (`media:playback-applied`, from the owner's own result),
  * every queue op including play-now / play-next (`media:queue-op-applied` or `command-handler-error`: the Player holds
  * the item, or the typed reason it does not), config, session controls, moves, and a remote input press
- * (`remote:input-delivered`, refused when it reached nothing). `system` commands are answered by the receiver itself.
+ * (`remote:input-delivered`, refused when it reached nothing), and a reading command (`reading:handled`, from the
+ * open reader; refused NO_DOCUMENT by the receiver when none is open). `system` commands are answered by the
+ * receiver itself.
  */
 const ACKED_COMMAND_EVENTS = Object.freeze([
   'display:applied',
@@ -76,6 +78,15 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
         return;
       }
       publishAck({ commandId, ok: true });
+    };
+
+    // A reading command, answered by the open reader: ok when the document changed, refused when it could not
+    // (a turn past the last page, a reader still loading).
+    const readingHandledHandler = (payload) => {
+      const commandId = payload?.commandId;
+      if (!commandId) return;
+      if (payload.ok === true) publishAck({ commandId, ok: true });
+      else publishAck({ commandId, ok: false, code: 'NOT_APPLIED', error: 'The document did not take the command' });
     };
 
     // Transport, seek, go-live, skip and retry: the playback owner's result (or the screen's refusal), from
@@ -153,6 +164,7 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
     }
     unsubs.push(bus.subscribe('media:playback-applied', playbackAppliedHandler));
     unsubs.push(bus.subscribe('remote:input-delivered', inputDeliveredHandler));
+    unsubs.push(bus.subscribe('reading:handled', readingHandledHandler));
     unsubs.push(bus.subscribe('media:queue-op-applied', queueOpAppliedHandler));
     unsubs.push(bus.subscribe('media:session-control-applied', sessionControlAppliedHandler));
     unsubs.push(bus.subscribe('media:handoff', handoffUnsupportedHandler));

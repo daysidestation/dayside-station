@@ -3,6 +3,10 @@ import { cpSync, copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, w
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { JSDOM } from 'jsdom'
+import { normalizeCapabilities } from '../../../shared/contracts/media/capabilities.mjs'
+import { validateCommandAck, validateDeviceStateBroadcast } from '../../../shared/contracts/media/envelopes.mjs'
+import { READING_ACTIONS } from '../../../shared/contracts/media/reading.mjs'
 import { appProfile, buildApp, selectApp } from '../../../tools/device/macosApp.mjs'
 
 const examples = '__platforms/macos/examples'
@@ -33,9 +37,19 @@ it('keeps the server and account optional', () => {
 it('gives each example only the owners it selects', () => {
   const names = id => selectApp(id, examples).selection.modules.map(m => m.module).sort()
   expect(names('links')).toEqual(['DesktopLinks', 'DesktopShell'])
-  expect(names('companion')).toEqual(['DesktopApp', 'DesktopCore', 'DesktopLinks', 'DesktopShell', 'FoodCapture', 'JournalCapture'])
+  expect(names('companion')).toEqual(['DesktopApp', 'DesktopCore', 'DesktopLinks', 'DesktopShell', 'FoodCapture', 'JournalCapture', 'Reader'])
   expect(selectApp('companion', examples).profile.capabilities.sort())
-    .toEqual(['food-reminders', 'journal-capture', 'links', 'meal-capture', 'tracker-status'])
+    .toEqual(['food-reminders', 'journal-capture', 'links', 'meal-capture', 'reader', 'tracker-status'])
+})
+
+it('adds the reader only to a profile that lists it', ctx => {
+  const dir = folder(ctx)
+  const names = capabilities => {
+    writeFileSync(join(dir, 'sample.yml'), JSON.stringify({ ...record, capabilities }))
+    return selectApp('sample', dir).selection.modules.map(m => m.module).sort()
+  }
+  expect(names(['links', 'reader'])).toEqual(['DesktopCore', 'DesktopLinks', 'DesktopShell', 'Reader'])
+  expect(names(['links'])).not.toContain('Reader')
 })
 
 it('refuses a feature no owner declares', ctx => {
@@ -60,7 +74,7 @@ it('keeps food in Health, journal in Journalist and shortcuts in the shell', () 
 it.runIf(mac)('builds a links app with no capture code and a companion with both', async ctx => {
   const out = folder(ctx)
   for (const [id, capture] of [['links', false], ['companion', true]]) {
-    const { path } = await buildApp(id, examples, out)
+    const { path, modules } = await buildApp(id, examples, out)
     const app = join(dirname(path), 'StationMenu.app')
     const info = JSON.parse(run('plutil', ['-convert', 'json', '-o', '-', join(app, 'Contents/Info.plist')]))
     expect(info.CFBundleIdentifier).toBe('dev.daysidestation.desktop.' + id)
@@ -69,10 +83,54 @@ it.runIf(mac)('builds a links app with no capture code and a companion with both
     run('codesign', ['--verify', '--strict', app])
     const text = run('strings', [join(app, 'Contents/MacOS/StationMenu')])
     for (const route of ['journalist/text', 'nutrition/input']) expect(text.includes(route)).toBe(capture)
+    // The reader is in the companion example only, and the builder reports it.
+    expect(modules.includes('capability/playback/Reader')).toBe(capture)
+    expect(text.includes('reader.announced')).toBe(capture)
+    // The reading controls. Swift keeps strings under 16 bytes in the code, where `strings` cannot see them.
+    expect(text.includes('reading.not_sent')).toBe(capture)
   }
 }, 600000)
 
-it.runIf(mac)('passes the Swift checks for sign-in, capture, retry and reminders', ctx => {
+/** What the Mac said in the Swift checks, held against the contracts the station reads it with. */
+function checkFrames(frames) {
+  const of = topic => frames.filter(frame => frame.topic === topic)
+  const states = of('device-state')
+  expect(states.length).toBeGreaterThan(1)
+  for (const frame of states) expect(validateDeviceStateBroadcast(frame)).toMatchObject({ valid: true })
+  const acks = of('device-ack')
+  expect(acks.map(ack => [ack.ok, ack.code])).toEqual([[false, 'NO_DOCUMENT'], [true, undefined]])
+  for (const frame of acks) expect(validateCommandAck(frame)).toMatchObject({ valid: true })
+  const presence = of('command-handler-presence:' + states[0].deviceId)
+  expect(normalizeCapabilities(presence[0].capabilities)).toMatchObject({ load: ['display'], reading: [...READING_ACTIONS], transport: [] })
+  expect(presence.at(-1)).toMatchObject({ online: false })
+}
+
+/** The script the Mac gives the page: one `open`, no `close` while one document replaces another, one `close`. */
+async function checkPageScript(script) {
+  const { window } = new JSDOM('<body></body>', { url: 'https://test.example/screen', runScripts: 'outside-only' })
+  const said = []
+  window.webkit = { messageHandlers: { reader: { postMessage: body => said.push(body.type) } } }
+  window.eval(script)
+  expect(window.localStorage.getItem('ds_device_id')).toBe('a1b2c3d4e5f60718')
+  const body = window.document.body
+  const wait = ms => new Promise(done => setTimeout(done, ms))
+  body.innerHTML = '<div class="screen-overlay--fullscreen"></div>'
+  await wait(20)
+  body.innerHTML = '<div class="screen-overlay--fullscreen"><section class="document-reader"></section></div>'
+  await wait(20)
+  expect(said).toEqual(['open'])
+  body.innerHTML = ''
+  await wait(50)
+  body.innerHTML = '<div class="screen-overlay--fullscreen"></div>'
+  await wait(500)
+  expect(said).toEqual(['open'])
+  body.innerHTML = ''
+  await wait(500)
+  expect(said).toEqual(['open', 'close'])
+  window.close()
+}
+
+it.runIf(mac)('passes the Swift checks for sign-in, capture, retry, reminders and the reader', async ctx => {
   const dir = folder(ctx)
   const { selection, adapter } = selectApp('companion', examples)
   adapter.generate(selection, dir)
@@ -81,7 +139,7 @@ it.runIf(mac)('passes the Swift checks for sign-in, capture, retry and reminders
   copyFileSync('tests/native/macos/KeychainStandIn.swift', join(dir, 'Sources/DesktopApp/KeychainStandIn.swift'))
   const manifest = join(dir, 'Package.swift')
   writeFileSync(manifest, readFileSync(manifest, 'utf8').replace('\n])', `,
-    .executableTarget(name: "Checks", dependencies: ["DesktopShell", "DesktopCore", "DesktopApp", "JournalCapture", "FoodCapture"],
+    .executableTarget(name: "Checks", dependencies: ["DesktopShell", "DesktopCore", "DesktopApp", "JournalCapture", "FoodCapture", "Reader"],
       path: "Tests/DesktopCoreTests", exclude: ["reminders.json"])
 ])`))
   const env = { ...process.env, CLANG_MODULE_CACHE_PATH: join(dir, '.clang') }
@@ -89,5 +147,9 @@ it.runIf(mac)('passes the Swift checks for sign-in, capture, retry and reminders
   const checks = join(dir, '.build/debug/Checks')
   // Prove the stand-ins are linked before running anything that saves a session.
   expect(run('nm', [checks])).not.toMatch(/ U _SecItem(Update|Add)$/m)
-  expect(run(checks, [], { cwd: dir, env })).toContain('Desktop core checks passed')
+  const record = join(dir, 'reader.json')
+  expect(run(checks, [], { cwd: dir, env: { ...env, READER_FRAMES: record } })).toContain('Desktop core checks passed')
+  const { frames, script } = JSON.parse(readFileSync(record, 'utf8'))
+  checkFrames(frames)
+  await checkPageScript(script)
 }, 600000)

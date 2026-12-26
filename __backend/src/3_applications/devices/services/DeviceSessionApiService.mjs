@@ -88,6 +88,12 @@ export class DeviceSessionApiService {
     return this.#sessions.sendCommand({ targetDevice: deviceId, command: 'input', commandId,
       params: { action, ...(action === 'navigate' ? { direction } : {}) }, ...(origin ? { origin } : {}) });
   }
+  /** A command for the document a screen is showing. Logged at debug: a held pan or page turn repeats. */
+  reading(deviceId, { commandId, origin, ...params }) {
+    this.#logger.debug?.('device.router.reading', { deviceId, action: params.action, commandId, originKind: origin?.kind ?? null });
+    if (typeof this.#sessions.reading === 'function') return this.#sessions.reading(deviceId, { ...params, commandId, origin });
+    return this.#sessions.sendCommand({ targetDevice: deviceId, command: 'reading', commandId, params, ...(origin ? { origin } : {}) });
+  }
   queue(deviceId, commandId, params, origin) {
     this.#logger.info?.('device.router.session.queue', { deviceId, op: params.op, commandId, originKind: origin?.kind ?? null, ...(params.moveId ? { moveId: params.moveId } : {}) });
     if (typeof this.#sessions.queue === 'function') return this.#sessions.queue(deviceId, commandId, params, origin);

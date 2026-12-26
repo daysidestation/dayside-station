@@ -67,6 +67,7 @@ export function PeekProvider({ children }) {
   useEffect(() => () => intentStore.destroy(), [intentStore]);
 
   const controllersRef = useRef(new Map()); // deviceId -> controller
+  const tabControllers = useRef(new WeakSet()); // those steered tab to tab
   useEffect(() => {
     if (!clientId) {
       setRegistration(null);
@@ -121,12 +122,22 @@ export function PeekProvider({ children }) {
     controllersRef.current.clear();
   }, []);
 
+  // A browser that says what commands it takes is a screen (the Mac app's reader, an ad-hoc screen page) and is
+  // steered like any screen, through the server. The others are tabs of this app, steered tab to tab.
+  const commandedBrowsers = (fleet.registry?.screens ?? [])
+    .filter((screen) => screen.id?.startsWith('browser:') && screen.capabilities).map((screen) => screen.id).sort().join(' ');
+
   const getController = useCallback((deviceId) => {
     if (typeof deviceId !== 'string' || !deviceId) return null;
-    if (deviceId.startsWith('browser:') && (!clientId || registration?.clientId !== clientId)) return null;
+    const isTab = deviceId.startsWith('browser:') && !commandedBrowsers.split(' ').includes(deviceId);
+    if (isTab && (!clientId || registration?.clientId !== clientId)) return null;
     let ctl = controllersRef.current.get(deviceId);
+    if (ctl && tabControllers.current.has(ctl) !== isTab) {
+      ctl.destroy?.();
+      ctl = null;
+    }
     if (!ctl) {
-      ctl = deviceId.startsWith('browser:')
+      ctl = isTab
         ? createBrowserSessionController({
           deviceId, callerDeviceId: fleet.identity?.deviceId,
           fleetStore, correlator: registration.correlator, intentStore,
@@ -135,10 +146,11 @@ export function PeekProvider({ children }) {
           deviceId, fleetStore, ackRouter, onSteeringActivity: recordSteeringActivity, intentStore,
           origin: originRef.current.id ? commandOrigin : null,
         });
+      if (isTab) tabControllers.current.add(ctl);
       controllersRef.current.set(deviceId, ctl);
     }
     return ctl;
-  }, [fleetStore, ackRouter, recordSteeringActivity, fleet.identity?.deviceId, commandOrigin, clientId, registration, intentStore]);
+  }, [fleetStore, ackRouter, recordSteeringActivity, fleet.identity?.deviceId, commandOrigin, clientId, registration, intentStore, commandedBrowsers]);
 
   const enterPeek = useCallback((deviceId) => {
     mediaLog.peekEntered({ deviceId });

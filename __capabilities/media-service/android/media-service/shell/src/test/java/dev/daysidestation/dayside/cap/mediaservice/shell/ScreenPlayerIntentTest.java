@@ -23,6 +23,17 @@ public class ScreenPlayerIntentTest {
         assertEquals("Automation", ScreenPlayer.overriddenBy(with("replaced", "Replaced by Automation")));
     }
 
+    /** A screen that is off still sends its last snapshot: the document in it is not on show, so no reading face. */
+    @Test public void aDocumentIsOpenOnlyInAnAnswerFromAScreenThatIsOn() throws Exception {
+        String snapshot = "\"snapshot\":{\"state\":\"paused\",\"reading\":{\"page\":3,\"pageCount\":9,\"zoom\":1.5,\"fit\":\"page\"}}}";
+        DeviceSurface.Reading open = ScreenPlayer.readingOf(new JSONObject("{\"ok\":true,\"status\":200," + snapshot));
+        assertEquals("3 / 9", open.pageLine());
+        assertNull(ScreenPlayer.readingOf(new JSONObject("{\"ok\":true,\"status\":503," + snapshot)));
+        assertNull(ScreenPlayer.readingOf(new JSONObject("{\"ok\":true,\"status\":200,\"snapshot\":{\"state\":\"playing\"}}")));
+        assertNull(ScreenPlayer.readingOf(new JSONObject("{\"ok\":true,\"status\":204}")));
+        assertNull(ScreenPlayer.readingOf(null));
+    }
+
     @Test public void everyIntentsCueIsSaidOncePerGap() {
         assertEquals("Starting", SeekCue.announcement("", "Starting…"));
         assertEquals("Office is still paused", SeekCue.announcement("Starting…", "Office is still paused"));

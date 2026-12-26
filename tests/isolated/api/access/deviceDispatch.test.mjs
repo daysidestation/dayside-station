@@ -86,7 +86,7 @@ it('recognizes only the embedded phone and station proof handlers at their exact
 });
 
 it('separates self reports from delegated session control and requires dedicated handoff grants', () => {
-  for (const [suffix, kind] of [['presence', 'self'], ['session/transport', 'fleet'], ['session/handoff', 'handoff']]) {
+  for (const [suffix, kind] of [['presence', 'self'], ['session/transport', 'fleet'], ['input', 'fleet'], ['reading', 'fleet'], ['session/handoff', 'handoff']]) {
     const path = prefix + suffix;
     expect(deviceBinding(path, policyForHttp('POST', path))).toBe(kind);
   }

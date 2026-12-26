@@ -7,6 +7,8 @@ import SwiftUI
         package let id: String
         package let label: String
         package var path: String? = nil
+        /// Run on a press, for an action whose feature handles it. Others go to `perform` on the menu.
+        package var run: (@MainActor () -> Void)? = nil
     }
 
     struct BindingValue: Codable, Equatable {
@@ -45,10 +47,10 @@ import SwiftUI
     private var handler: EventHandlerRef?
     private var nextID: UInt32 = 0
     private let defaults: UserDefaults
-    private static var contributions: [Action] = []
+    package private(set) static var contributions: [Action] = []
     private static var suggestions: [String: BindingValue] = [:]
-    package static func contribute(id: String, label: String, key: Int? = nil) {
-        contributions.append(Action(id: id, label: label))
+    package static func contribute(id: String, label: String, key: Int? = nil, run: (@MainActor () -> Void)? = nil) {
+        contributions.append(Action(id: id, label: label, run: run))
         if let key { suggestions[id] = BindingValue(key: key) }
     }
 
@@ -118,7 +120,9 @@ import SwiftUI
     private func dispatch(_ id: UInt32, pressed: Bool) {
         guard let registered = registrations.first(where: { $0.value.id == id }),
               let action = actions.first(where: { $0.id == registered.key }) else { return }
-        if pressed { perform?(action) }
+        if let run = action.run {
+            if pressed { run() }
+        } else if pressed { perform?(action) }
         else { release?(action) }
     }
 

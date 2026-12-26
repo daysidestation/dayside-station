@@ -88,6 +88,8 @@ final class ScreenPlayer extends SimpleBasePlayer {
     /** Where the screen is, as a sentence says it ("in office"; ScreenSnapshot.place), "" until the screens list says. */
     private String place = "";
     private ScreenSnapshot snap = ScreenSnapshot.unreachable();
+    /** The document open on the screen, read with {@link #snap}; null when none is. */
+    private DeviceSurface.Reading document;
     private long snapAt;
     /** The screen says it plays but its position has not moved between two answers. */
     private boolean stalled;
@@ -174,6 +176,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
         this.name = name == null || name.isEmpty() ? String.valueOf(device) : name;
         boolean seeded = seed != null && !seed.failed();
         snap = seeded ? seed : ScreenSnapshot.unreachable();
+        document = null;
         snapAt = seeded ? seedAt : SystemClock.elapsedRealtime();
         unconfirmed = seeded;
         reading = false;
@@ -220,7 +223,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
         final long gen = generation;
         final String target = device;
         reads.execute(() -> {
-            ScreenSnapshot answer = read(target);
+            Answer answer = read(target);
             main.post(() -> {
                 if (gen != generation) return;
                 reading = false;
@@ -229,17 +232,34 @@ final class ScreenPlayer extends SimpleBasePlayer {
         });
     }
 
-    private ScreenSnapshot read(String target) {
-        try {
-            return ScreenSnapshot.parse(link.session(target));
-        } catch (dev.daysidestation.dayside.api.PayloadPort.NotReadyException starting) {
-            return ScreenSnapshot.unreachable("Starting up…");
-        } catch (Exception unreachable) {
-            return ScreenSnapshot.unreachable();
+    /** One read of the screen: its session, and the document open on it (null for none). */
+    private static final class Answer {
+        final ScreenSnapshot snapshot;
+        final DeviceSurface.Reading document;
+        Answer(ScreenSnapshot snapshot, DeviceSurface.Reading document) {
+            this.snapshot = snapshot;
+            this.document = document;
         }
     }
 
-    private void apply(ScreenSnapshot answer) {
+    private Answer read(String target) {
+        try {
+            JSONObject reply = link.session(target);
+            return new Answer(ScreenSnapshot.parse(reply), readingOf(reply));
+        } catch (dev.daysidestation.dayside.api.PayloadPort.NotReadyException starting) {
+            return new Answer(ScreenSnapshot.unreachable("Starting up…"), null);
+        } catch (Exception unreachable) {
+            return new Answer(ScreenSnapshot.unreachable(), null);
+        }
+    }
+
+    /** The document a session answer says is open: only a screen that is on (200) shows one. */
+    static DeviceSurface.Reading readingOf(JSONObject reply) {
+        return reply == null || reply.optInt("status", 0) != 200 ? null : DeviceSurface.Reading.of(reply.optJSONObject("snapshot"));
+    }
+
+    private void apply(Answer read) {
+        ScreenSnapshot answer = read.snapshot;
         if (unconfirmed) {
             // The remembered answer was a stand-in: whatever the screen says now replaces it.
             unconfirmed = false;
@@ -268,6 +288,7 @@ final class ScreenPlayer extends SimpleBasePlayer {
         boolean repeat = ScreenSnapshot.sameReport(snap, answer);
         long nowMs = SystemClock.elapsedRealtime();
         snap = answer;
+        document = read.document;
         if (!repeat) snapAt = nowMs;
         pendingSeek.onSnapshot(answer.positionMs, answer.state, nowMs);
         reportIntents(answer, nowMs, false);
@@ -381,6 +402,12 @@ final class ScreenPlayer extends SimpleBasePlayer {
 
     /** The picture report last published with the line. */
     private String shownDisplay = "";
+
+    /** The document open on the screen, for the session extras; "" for none (DeviceSurface.Reading.decode). */
+    String readingWords() { return DeviceSurface.Reading.encode(document); }
+
+    /** The document last published with the line. */
+    private String shownDocument = "";
     /** Whether Play anyway was on offer when the line was last published. */
     private boolean shownOffer;
 
@@ -400,15 +427,16 @@ final class ScreenPlayer extends SimpleBasePlayer {
                 : !commandLine.isEmpty() && SystemClock.elapsedRealtime() - commandLineAt < COMMAND_LINE_MS
                 ? commandLine : snap.statusLine(name, startedHere(), place);
         boolean offer = playAnywayOffered(), nextSong = nextSongOffered();
-        String locked = lockedWords(), reach = reach().name(), context = contextWords(), rate = rateWords(), display = displayWords();
+        String locked = lockedWords(), reach = reach().name(), context = contextWords(), rate = rateWords(), display = displayWords(), open = readingWords();
         // The reach rides with the line (Now playing's header reads it): a ready screen's line is the same
         // before and after its first answer, so a change of reach alone is published too. So does the item's
         // show and season (View season / View show), which change with the item and not the line.
         if (line.equals(shownLine) && locked.equals(shownLocked) && reach.equals(shownReach) && context.equals(shownContext)
-                && rate.equals(shownRate) && display.equals(shownDisplay) && offer == shownOffer && nextSong == shownNextSong) return;
+                && rate.equals(shownRate) && display.equals(shownDisplay) && open.equals(shownDocument) && offer == shownOffer && nextSong == shownNextSong) return;
         shownNextSong = nextSong;
         shownRate = rate;
         shownDisplay = display;
+        shownDocument = open;
         shownOffer = offer;
         shownLine = line;
         shownLocked = locked;
@@ -888,10 +916,10 @@ final class ScreenPlayer extends SimpleBasePlayer {
      */
     private void settle(CommandSettle want, long gen, String target, long answeredAt, SettableFuture<Void> done) {
         reads.execute(() -> {
-            ScreenSnapshot after = read(target);
+            Answer after = read(target);
             main.post(() -> {
                 if (gen != generation) { done.set(null); return; }
-                if (want.again(after, SystemClock.elapsedRealtime() - answeredAt)) {
+                if (want.again(after.snapshot, SystemClock.elapsedRealtime() - answeredAt)) {
                     main.postDelayed(() -> settle(want, gen, target, answeredAt, done), CommandSettle.READ_EVERY_MS);
                     return;
                 }

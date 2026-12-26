@@ -9,6 +9,9 @@ export const COMMAND_KINDS = Object.freeze([
   // A live event run from a phone: puts a card, a score or a song on the piano
   // tablet (piano reference: "The stage command"). Only the piano takes it.
   'stage',
+  // What a controller does to the document a screen is showing (turn the page, zoom,
+  // pan, close). Params are validated by `validateReadingParams` in reading.mjs.
+  'reading',
 ]);
 
 /** What a `stage` command puts on the piano tablet. */
@@ -20,8 +23,27 @@ export const STAGE_PERSON_ACTIONS = Object.freeze(['up-next', 'applause', 'score
  * `show` also closes what is open now; `under` leaves that alone and changes only what is underneath.
  */
 export const isDisplayStay = (v) => v === 'show' || v === 'under';
-/** The params of a `display` command from a load query. `silent`: the picture without its music, for a second room. */
-export const displayParams = (contentId, { stay, silent } = {}) => ({ contentId, ...(stay ? { stay } : {}), ...(silent ? { silent: true } : {}) });
+/** A `display` command's `page`: the page a document opens at, counted from 1. */
+export const isDisplayPage = (v) => Number.isSafeInteger(v) && v > 0;
+/** A `display` command's `range`: the first and last page of the article being read, in that order. */
+export const isDisplayRange = (v) => Array.isArray(v) && v.length === 2 && v.every(isDisplayPage) && v[0] <= v[1];
+/** A range as a load address spells it: `125-128`. Null for anything that is not one. */
+export const parseDisplayRange = (v) => {
+  const parts = typeof v === 'string' ? /^(\d+)-(\d+)$/.exec(v) : null;
+  const range = parts && [Number(parts[1]), Number(parts[2])];
+  return isDisplayRange(range) ? range : null;
+};
+export const formatDisplayRange = ([first, last]) => `${first}-${last}`;
+/**
+ * The params of a `display` command from a load query. `silent`: the picture without its music, for a second room.
+ * `page` and `range` are for a paged document: where it opens, and the article within it.
+ */
+export const displayParams = (contentId, { stay, silent, page, range } = {}) => ({
+  contentId,
+  ...(stay ? { stay } : {}), ...(silent ? { silent: true } : {}),
+  ...(isDisplayPage(page) ? { page } : {}),
+  ...(isDisplayRange(range) ? { range: [range[0], range[1]] } : {}),
+});
 export const isStageAction = (v) => STAGE_ACTIONS.includes(v);
 
 /** The presses an `input` command carries: a TV remote's D-pad, OK and Back. */

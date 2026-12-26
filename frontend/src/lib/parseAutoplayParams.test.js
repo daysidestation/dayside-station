@@ -101,3 +101,15 @@ it('preserves the dispatch correlator on a cold art display', () => {
   const action = autoplayToAction(parseAutoplayParams('?display=art%3Aquiet&dispatchId=scene-1',AUTOPLAY_ACTIONS));
   expect(action).toEqual({event:'display:content',payload:{id:'art:quiet',commandId:'scene-1'}});
 });
+
+describe('a document opened at a place', () => {
+  const at = (query) => autoplayToAction(parseAutoplayParams(query, AUTOPLAY_ACTIONS))?.payload;
+  it('carries the page, the article range and the dispatch id', () => {
+    expect(at('?display=komga%3Ab&page=125&range=125-128&dispatchId=d-1'))
+      .toEqual({ id: 'komga:b', page: 125, range: [125, 128], commandId: 'd-1' });
+  });
+  it('leaves out a page or a range that is not one', () => {
+    expect(at('?display=komga%3Ab&page=0&range=9-3')).toEqual({ id: 'komga:b' });
+    expect(at('?display=komga%3Ab&page=1.5&range=5')).toEqual({ id: 'komga:b' });
+  });
+});

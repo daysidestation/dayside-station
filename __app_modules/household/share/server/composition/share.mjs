@@ -48,5 +48,5 @@ export function createShare({ configService, householdId = null, dataService, ha
   // Each target's household device, so a client that speaks devices offers only screens a share reaches.
   const targets = shareTargetsView(policy, (id) => !!configService.getDeviceConfig?.(id, householdId));
   return { router: createShareRouter({ endpoints, policy, router, targets, logger,
-    sorter: new SortSharedText({ decisionGateway: decisionGateway?.scoped?.({ app: 'share', feature: 'sort' }) ?? decisionGateway, logger }) }), policy };
+    sorter: new SortSharedText({ decisionGateway, logger }) }), policy };
 }

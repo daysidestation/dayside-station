@@ -1,6 +1,6 @@
 # Mac app
 
-Dayside Station for Mac lives in the menu bar. It logs food and journal entries, shows what needs attention today and opens station pages in the browser. A links-only build does just the last part. Open the web app to inspect or edit in detail.
+Dayside Station for Mac lives in the menu bar. It logs food and journal entries, shows what needs attention today, opens station pages in the browser and shows documents sent to it on a reading monitor. A links-only build does just the last part. Open the web app to inspect or edit in detail.
 
 The app is assembled like every other device. Owners hold the features and this platform holds the build.
 
@@ -9,6 +9,7 @@ The app is assembled like every other device. Owners hold the features and this 
 | Menu, links, shortcuts, sign-in, Keychain and logs | `__capabilities/desktop/macos/` |
 | Food capture, voice notes, reminders and budget | `__app_modules/wellness/health/macos/` |
 | Journal capture | `__app_modules/personal/journalist/macos/` |
+| Document reader | `__capabilities/playback/macos/` |
 | Package generation and examples | `__platforms/macos/` |
 | Builder | `tools/device/macosApp.mjs` |
 
@@ -22,13 +23,13 @@ node tools/device/macosApp.mjs companion --profiles __platforms/macos/examples -
 
 Keep `OUT` in a private folder outside Git. The command prints the finished `StationMenu.app` and its features.
 
-To make your own app, copy an example to a private folder as `<id>.yml`. The filename must match its `id`. List the features you want: `links`, `journal-capture`, `meal-capture`, `food-reminders` and `tracker-status`. Optional `serverURL` and `username` prefill setup. The bundle ID is `dev.daysidestation.desktop.<id>`, so apps with different IDs run side by side. Never put a password or token in a profile.
+To make your own app, copy an example to a private folder as `<id>.yml`. The filename must match its `id`. List the features you want: `links`, `journal-capture`, `meal-capture`, `food-reminders`, `tracker-status` and `reader`. Optional `serverURL` and `username` prefill setup. The bundle ID is `dev.daysidestation.desktop.<id>`, so apps with different IDs run side by side. Never put a password or token in a profile.
 
 Builds are ad hoc signed. macOS can ask for Keychain and microphone access again after a rebuild. To keep those grants, sign the app with your own persistent code-signing identity before you install it. This tool does not install.
 
 ## Add a feature
 
-Add a profile under the owner's `device-profiles/macos/` and a flat folder of Swift files at `macos/<Target>/`, with a `Module.swift`. The target name starts with an uppercase letter. `Module.swift` exports a public enum named `Registration` with a static `install()`. Give the profile a `constraints.feature` name so app profiles can select it. Use profile dependencies for Swift imports. A feature can declare a shortcut in its defaults and request the microphone with `constraints.microphone`. Exactly one selected profile sets `constraints.shell` to true, and its `Registration` also exports `run()`.
+Add a profile under the owner's `device-profiles/macos/` and a flat folder of Swift files at `macos/<Target>/`, with a `Module.swift`. The target name starts with an uppercase letter. `Module.swift` exports a public enum named `Registration` with a static `install()`. Give the profile a `constraints.feature` name so app profiles can select it. Use profile dependencies for Swift imports. A feature that needs the account watches `SessionWatch` in `DesktopCore`, and adds to the popover from `DesktopShell`: `HeaderMenu.contribute` for a settings command, `HomeSection.contribute` for a row on Home and `DesktopShortcuts.contribute` for an assignable action. A feature can declare a shortcut in its defaults and request the microphone with `constraints.microphone`. Exactly one selected profile sets `constraints.shell` to true, and its `Registration` also exports `run()`.
 
 ## Connect and use
 
@@ -46,11 +47,38 @@ Open **Reminder Settings** from the menu bar popover to enable macOS notificatio
 
 The seven-day strip above Today shows logged intake by household date. Select a past date to view its budget and logged entries. **Log Intake** beside that date opens a dated text or voice draft and returns to the same day after saving. The chevrons step one day at a time, including across week boundaries. **Today** returns to the current budget. F19 and food reminders still address Today.
 
+## Read documents on this Mac
+
+A build with `reader` makes the Mac one of the household's screens. While the app runs and you are signed in, the Mac appears in the screen list under its computer name. Rename it in the Media app like any other screen. The reader needs a profile that signs in, so list it beside `meal-capture`.
+
+Send a document to the Mac from the phone or the web. It opens at the page it was sent with, full screen on the reading monitor in a borderless window. Only that display is covered, and no Space moves. The keyboard and trackpad work in it at once. Escape or Command-W closes it and returns focus to the app you were in.
+
+Choose the display in **… → Reading Monitor…**. The default is **Automatic (tallest)**: the tallest portrait display, or the main display when none is portrait. The choice follows the display itself, so it survives replugging and rearranging. If the chosen display is not connected, the document opens on the automatic choice with the line "Reading monitor not connected. Showing here." If the display is unplugged while you read, the window moves the same way.
+
+How it stays in step with the station:
+
+- The app holds the connection itself, so nothing depends on a hidden page. It reports to the screen list every minute, says what it takes every ten seconds and sends its state every five. It takes documents and reading commands, and refuses video, music and everything else. With no document open it refuses reading commands too.
+- When a document arrives, the window loads the station's screen page (`/screen?display=<id>&page=125&range=125-128`) under the Mac's own screen identity. That page is the screen until the window closes, so page turns and other reading commands go to the page. The app answers again as soon as the window closes.
+- The page is signed in with the app's session, placed in the web view's cookie store before the page loads. The store is in memory only. The session is never part of an address or a log line.
+- Quit the app or let the Mac sleep and it tells the station that it is gone. A send then fails at once on the sender's side. Nothing is kept to open later, and a command more than a minute old is dropped on arrival.
+- After a wake or a network change the app reconnects at once. After a lost connection it retries after 1, 2 and 5 seconds, then every 15.
+- Signing out closes the reader window, tells the station the screen is gone and stops the connection.
+
+The Mac's screen identity is saved per build profile, so a rebuild or relaunch brings back the same screen.
+
+### Control a document on any screen
+
+While a household screen shows a document, Home has a row with its title, the screen it is on and the page, such as "126 / 128". The row has the controls that screen takes: previous and next page, zoom out, zoom in and close. It works for this Mac and for any other screen. If two screens are reading, it stays with the one it has, then prefers this Mac.
+
+The app looks for a document when the popover opens and every four seconds until it closes. Each press sends one command and is never repeated. The row says so when the screen does not take it.
+
+**Next page**, **Previous page**, **Zoom in**, **Zoom out** and **Close document** are also in the shortcut editor, with no key assigned. They act on the same screen as the row, from any app and with the popover closed.
+
 ## Keyboard shortcuts
 
 Open the menu bar popover and choose **… → Keyboard Shortcuts**. Select an action’s binding and press F1–F20 with optional modifiers. Press Escape to cancel or use the clear button to remove the assignment. macOS may reserve some keys. The editor reports registration conflicts and leaves the old assignment available. Mappings are saved per build profile.
 
-Actions cover opening the menu, logging intake, writing a journal entry and opening each configured link.
+Actions cover opening the menu, logging intake, writing a journal entry and opening each configured link. A build with `reader` adds five for [the document being read](#control-a-document-on-any-screen).
 
 See [the design notes](DESIGN.md).
 
@@ -65,6 +93,18 @@ Use the menu bar to send intake or a journal entry and get confirmation without 
 | **Journal Entry** in Today or its shortcut | The text composer uses the same draft and retry flow and returns to Today with a brief **Journal sent** receipt. |
 
 The manual **Log Intake** composer accepts text or a recording you can play back before choosing **Log Recording**. On first use, grant macOS microphone access, then start a new recording. Holds under two seconds are discarded. Escape cancels an in-progress voice capture. Closing an editor keeps its text draft in memory. If delivery is unconfirmed, **Retry** checks delivery with the original operation ID. An unrelated overdue tracker stays visible when fresh food data clears the food alert. Choose **Open Health** or another browser link when you want to navigate away.
+
+### Reader smoke checks
+
+On a Mac with a `reader` build signed in to a test backend:
+
+1. Launch the app. Within ten seconds the Mac is in the screen list. Quit it and the screen shows as not connected. Relaunch and the same entry returns, with no second one.
+2. Choose a portrait display in **Reading Monitor…** and send a document. It fills that display. Arrow keys and the trackpad work without a click. Escape closes it and the app you were in has focus again.
+3. Unplug that display and send again. The document opens on another display with the notice.
+4. Quit the app and send: the sender reports the Mac as not connected. Sleep the Mac, send, then wake it: nothing opens. Wait fifteen seconds after waking and send: it opens.
+5. Sign out while a document is open. The window closes.
+6. With a document open on this Mac or another screen, open the popover. The row shows the title, screen and page. Next, zoom and Close work on that screen, and the row goes after Close.
+7. Assign F15 to **Next page**. In another app, with the popover closed, press F15: the page turns once and the other app keeps focus.
 
 ### Keyboard and display smoke checks
 
@@ -92,4 +132,4 @@ Logs describe meaningful Dayside actions and outcomes. They cover launch, popove
 npm run test:file -- tests/unit/device/macosApp.test.mjs
 ```
 
-On a Mac this builds both examples and runs the [Swift checks](../../tests/native/macos/Checks.swift) against made-up servers and a stand-in Keychain. Elsewhere it runs only the profile and ownership checks. Real sign-in, microphone, notifications and global shortcuts need a person at a Mac.
+On a Mac this builds both examples and runs the [Swift checks](../../tests/native/macos/Checks.swift) against made-up servers and a stand-in Keychain. Elsewhere it runs only the profile and ownership checks. The reader checks cover the display choice, the screen identity, the frames sent to the station, stale and repeated commands, the reconnect schedule, sleep, sign-out and the reading controls. The frames are also held against the shared media contracts. Real sign-in, microphone, notifications, global shortcuts and the reader window need a person at a Mac.

@@ -42,3 +42,15 @@ describe('buildDispatchUrl installId (phone inbox)', () => {
     expect(buildDispatchUrl({ deviceId: 'phone', play: 'plex:1', dispatchId: 'd', installId: 'x y' })).not.toContain('installId');
   });
 });
+
+describe('buildDispatchUrl document', () => {
+  it('opens a document at its page, with the article within it', () => {
+    const url = new URL(buildDispatchUrl({
+      deviceId: 'office-tv', dispatchId: 'd', document: { contentId: 'komga:b1', page: 125, range: [125, 128] },
+    }), 'http://x/');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ display: 'komga:b1', page: '125', range: '125-128', dispatchId: 'd' });
+  });
+  it('needs neither a page nor a range', () => {
+    expect(buildDispatchUrl({ deviceId: 'tv', dispatchId: 'd', document: { contentId: 'komga:b1' } })).not.toMatch(/[?&](page|range|play|queue)=/);
+  });
+});

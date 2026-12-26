@@ -204,11 +204,14 @@ Connects to a Komga comics/manga server. Produces paged readable content with su
 
 - **Protocol**: Remote HTTP API
 - **Formats produced**: `readable_paged` (comics, manga, PDFs)
-- **Capabilities**: `readable`, `listable`, `searchable`
+- **Capabilities**: `readable`, `listable`
 - **Multi-instance**: Yes
 - **Config**: host, API key
 - **Reading directions**: `ltr` (Western comics), `rtl` (manga), `ttb` (webtoon/vertical scroll)
-- **Status**: Adapter exists but is currently unregistered (no manifest). Needs manifest + bootstrap registration.
+- **Registration**: registered when the `komga` service has a host and the household has a Komga key. The image proxy uses the same host and key.
+- **Reader**: each book names a page manifest (`/api/v1/content/manifest/komga/<bookId>`) and opens in the paged reader. See [Paged documents](content-playback.md#paged-documents).
+- **Page images**: `/api/v1/proxy/komga/page/<bookId>/<page>?w=<pixels>`, resized and kept on disk.
+- **Saved place**: a page number in the station's progress store, namespace `komga`. Komga's own read progress is not written.
 
 ### filesystem
 

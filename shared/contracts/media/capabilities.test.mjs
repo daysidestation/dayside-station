@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { CAPABILITY_GROUPS, normalizeCapabilities, capabilityOfCommand, commandAllowed } from './capabilities.mjs';
 
 describe('normalizeCapabilities', () => {
-  it('keeps the five groups as lists of words, in order, without duplicates', () => {
+  it('keeps the groups as lists of words, in order, without duplicates', () => {
     expect(normalizeCapabilities({ transport: ['play', 'play', 'pause'], queue: [], config: ['volume'], input: ['home'], load: ['play-now'] }))
-      .toEqual({ transport: ['play', 'pause'], queue: [], config: ['volume'], input: ['home'], load: ['play-now'] });
-    expect(CAPABILITY_GROUPS).toEqual(['transport', 'queue', 'config', 'input', 'load']);
+      .toEqual({ transport: ['play', 'pause'], queue: [], config: ['volume'], input: ['home'], load: ['play-now'], reading: [] });
+    expect(CAPABILITY_GROUPS).toEqual(['transport', 'queue', 'config', 'input', 'load', 'reading']);
   });
   it('is null (unknown) for anything a receiver did not say: nothing, a non-object, junk, or only empty lists', () => {
     for (const raw of [undefined, null, 'x', 7, [], {}, { transport: [] }, { transport: 'play' }, { other: ['a'] }, { transport: [1, null, ''] }]) {
@@ -14,7 +14,7 @@ describe('normalizeCapabilities', () => {
   });
   it('drops non-string and over-long words and unknown groups; a missing group is an empty list', () => {
     expect(normalizeCapabilities({ transport: ['play', 3, 'x'.repeat(65)], bogus: ['a'] }))
-      .toEqual({ transport: ['play'], queue: [], config: [], input: [], load: [] });
+      .toEqual({ transport: ['play'], queue: [], config: [], input: [], load: [], reading: [] });
   });
 });
 
@@ -50,5 +50,17 @@ describe('commandAllowed', () => {
   it('allows listed words and kinds nobody lists', () => {
     expect(commandAllowed(caps, { command: 'transport', params: { action: 'play' } })).toEqual({ allowed: true });
     expect(commandAllowed(caps, { command: 'system', params: { action: 'sleep' } })).toEqual({ allowed: true });
+  });
+});
+
+describe('reading', () => {
+  it('is a capability group', () => {
+    expect(CAPABILITY_GROUPS).toContain('reading');
+    expect(normalizeCapabilities({ reading: ['turn', 'zoom'] }))
+      .toEqual({ transport: [], queue: [], config: [], input: [], load: [], reading: ['turn', 'zoom'] });
+  });
+  it('a reading command is advertised under its action', () => {
+    expect(capabilityOfCommand({ command: 'reading', params: { action: 'turn', to: 'next' } }))
+      .toEqual({ group: 'reading', word: 'turn' });
   });
 });

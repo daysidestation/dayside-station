@@ -39,7 +39,7 @@ function snapshotForRetry(snapshot) {
   return snapshot == null ? snapshot : JSON.parse(JSON.stringify(snapshot));
 }
 
-function buildDedupKey({ targetIds, play, queue, mode, shader, volume, shuffle, snapshot, itemAction }) {
+function buildDedupKey({ targetIds, play, queue, document = null, mode, shader, volume, shuffle, snapshot, itemAction }) {
   const common = {
     targetIds: [...targetIds].sort(),
     mode: mode ?? 'transfer',
@@ -59,8 +59,9 @@ function buildDedupKey({ targetIds, play, queue, mode, shader, volume, shuffle, 
     ...common,
     request: {
       method: 'GET',
-      verb: play ? 'play' : 'queue',
-      contentId: play || queue,
+      verb: document ? 'display' : play ? 'play' : 'queue',
+      contentId: document?.contentId ?? (play || queue),
+      ...(document ? { page: document.page ?? null, range: document.range ?? null } : {}),
       shader: shader || null,
       volume: typeof volume === 'number' && Number.isFinite(volume) ? volume : null,
       shuffle: !!shuffle,
@@ -187,7 +188,7 @@ export function DispatchProvider({ children }) {
     });
   };
 
-  const dispatchToTarget = useCallback(async ({ targetIds, play, queue, mode, shader, volume, shuffle, snapshot, title, itemAction, startOver = false, resumedFrom = null, brief = false, onConfirmed = null }, { bypassDedupe = false } = {}) => {
+  const dispatchToTarget = useCallback(async ({ targetIds, play, queue, document = null, mode, shader, volume, shuffle, snapshot, title, itemAction, startOver = false, resumedFrom = null, brief = false, onConfirmed = null }, { bypassDedupe = false } = {}) => {
     if (!Array.isArray(targetIds) || targetIds.length === 0) return [];
     // Standalone Cast / one-shot pickers bypass useContentDispatch. Capture
     // selected intent here too; Retry must replay its original frozen command.
@@ -203,14 +204,14 @@ export function DispatchProvider({ children }) {
     if (mode === 'transfer') {
       mediaLog.dispatchFailed({
         deviceId: targetIds[0] ?? null,
-        contentId: play ?? queue ?? snapshot?.currentItem?.contentId ?? null,
+        contentId: document?.contentId ?? play ?? queue ?? snapshot?.currentItem?.contentId ?? null,
         error: 'move-unsupported',
       });
       return [];
     }
 
     const key = buildDedupKey({
-      targetIds, play, queue, mode, shader, volume, shuffle, snapshot, itemAction,
+      targetIds, play, queue, document, mode, shader, volume, shuffle, snapshot, itemAction,
     }) + (brief ? '|brief' : '');
     const inFlight = inFlightRef.current.get(key);
     const cached = dedupCacheRef.current.get(key);
@@ -221,7 +222,7 @@ export function DispatchProvider({ children }) {
       const firstDispatchIds = inFlight?.size ? [...inFlight] : cached.dispatchIds;
       mediaLog.dispatchDeduplicated({
         targetIds,
-        contentId: play ?? queue ?? 'adopt',
+        contentId: document?.contentId ?? play ?? queue ?? 'adopt',
         mode: mode ?? 'transfer',
         reason: inFlight?.size ? 'in-flight' : 'window',
         windowMs: TIMING.DISPATCH_DEDUPE_WINDOW_MS,
@@ -247,7 +248,7 @@ export function DispatchProvider({ children }) {
     } : null;
 
     const isAdopt = !!snapshot;
-    const contentId = play ?? queue ?? (isAdopt ? (snapshot?.currentItem?.contentId ?? 'adopt-snapshot') : null);
+    const contentId = document?.contentId ?? play ?? queue ?? (isAdopt ? (snapshot?.currentItem?.contentId ?? 'adopt-snapshot') : null);
     // Human content title for the tray (additive — callers that don't pass
     // one degrade to no title, never to a raw content id in the UI).
     const contentTitle = title ?? snapshot?.currentItem?.title ?? null;
@@ -271,24 +272,25 @@ export function DispatchProvider({ children }) {
       // CONFIRMS playing — never on the mere acceptance of the request.
       if (typeof onConfirmed === 'function') followUpsRef.current.set(dispatchId, { run: onConfirmed, deviceId });
       attemptsRef.current.set(dispatchId, {
-        targetIds: [targetId], play, queue, mode, shader, volume, shuffle, snapshot: retrySnapshot, title, itemAction,
+        targetIds: [targetId], play, queue, document, mode, shader, volume, shuffle, snapshot: retrySnapshot, title, itemAction,
         ...(brief ? { brief: true } : {}),
       });
       retainHomelineAttempt(dispatchId, deviceId);
       dispatch({
         type: 'INITIATED', dispatchId, deviceId, contentId, title: contentTitle,
         mode: mode ?? 'transfer', operation: queue ? 'add' : 'play-now',
-        command: { targetIds: [targetId], play, queue, mode, shader, volume, shuffle, snapshot: retrySnapshot, title, itemAction },
+        ...(document ? { kind: 'read' } : {}),
+        command: { targetIds: [targetId], play, queue, document, mode, shader, volume, shuffle, snapshot: retrySnapshot, title, itemAction },
         snapshot: retrySnapshot,
         undo,
         ...(startOver ? { startOver: true, resumedFrom } : {}),
       });
       mediaLog.dispatchInitiated({ dispatchId, deviceId, contentId, mode });
-      mediaLog.outcomeRecorded({ attemptId: dispatchId, targetId: deviceId, kind: queue ? 'add' : (isAdopt ? 'move' : 'play'), phase: 'running', contentId });
+      mediaLog.outcomeRecorded({ attemptId: dispatchId, targetId: deviceId, kind: document ? 'read' : queue ? 'add' : (isAdopt ? 'move' : 'play'), phase: 'running', contentId });
 
       const httpPromise = isAdopt
         ? DaysideAPI(`api/v1/device/${deviceId}/load`, { dispatchId, snapshot, mode: 'adopt' }, 'POST')
-        : DaysideAPI(buildDispatchUrl({ deviceId, play, queue, dispatchId, shader, volume, shuffle, itemAction, brief, title: brief ? contentTitle : null, manualRetryOnly: true, installId }));
+        : DaysideAPI(buildDispatchUrl({ deviceId, play, queue, document, dispatchId, shader, volume, shuffle, itemAction, brief, title: brief ? contentTitle : null, manualRetryOnly: true, installId }));
       httpPromise
         .then((res) => {
           settle(dispatchId);
@@ -346,7 +348,7 @@ export function DispatchProvider({ children }) {
     }
     const attempt = attemptsRef.current.get(attemptId);
     if (!attempt) return [];
-    mediaLog.outcomeRetried({ attemptId, targetId: attempt.targetIds?.[0] ?? null, contentId: attempt.play ?? attempt.queue ?? null });
+    mediaLog.outcomeRetried({ attemptId, targetId: attempt.targetIds?.[0] ?? null, contentId: attempt.document?.contentId ?? attempt.play ?? attempt.queue ?? null });
     const replay = dispatchToTarget(attempt, { bypassDedupe: true });
     // Retire the record Retry replayed once the new attempt is initiated.
     retireAttempt(attemptId);

@@ -40,4 +40,12 @@ describe('ScreenSignalsReader', () => {
     expect(out['fleet:screen-a'].capabilities).toEqual(caps);
     expect(out['fleet:screen-b']).not.toHaveProperty('capabilities');
   });
+  it('files a browser screen under its own id', async () => {
+    const reader = new ScreenSignalsReader({ capabilitiesOf: () => ({ reading: ['turn'] }), livenessService: {
+      knownDeviceIds: () => ['browser:0123'], getLastSnapshot: () => ({ lastSeenAt: '2026-10-03T11:59:00.000Z', online: true }),
+    } });
+    expect(await reader.read()).toEqual({
+      'browser:0123': { lastSeen: '2026-10-03T11:59:00.000Z', online: true, capabilities: { reading: ['turn'] } },
+    });
+  });
 });

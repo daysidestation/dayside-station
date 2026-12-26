@@ -12,6 +12,7 @@ import { logIntentEvent } from "./intentLog.js";
 import {
   CONTROL_SPECS, createSerializer, playStateOf, itemOf, itemTarget, stepItemTarget,
   queueOf, queueEditTarget, tracksAsked, putBackSpec, PUT_BACK_PREFIX, createSeekControls, elsewhereNotes, selfOriginIds,
+  READING_CONTROLS, readingTurnTarget, nextReadingZoom,
 } from "./intentControls.js";
 import { playbackRateLabel } from "../shell/stateCopy.js";
 import { addResultFromSnapshot } from "../session/queueOps.js";
@@ -39,7 +40,9 @@ const QUEUE_PUBLICATION_WINDOW_MS = 5_500;
 // Undo window, and how long an edit stays in the log its Undo is shown from.
 const UNDO_WINDOW_MS = 10_000;
 // Intents that belong to the item playing, reset when it changes.
-const ITEM_SCOPED_CONTROLS = ['seek', 'tracks', 'quality'];
+const ITEM_SCOPED_CONTROLS = ['seek', 'tracks', 'quality', ...READING_CONTROLS];
+// Those that need the document to stay open; Close is met by its going.
+const OPEN_DOCUMENT_CONTROLS = READING_CONTROLS.filter((control) => control !== 'reading:close');
 
 export function createRemoteSessionController({
   deviceId,
@@ -140,6 +143,7 @@ export function createRemoteSessionController({
       for (const control of ITEM_SCOPED_CONTROLS) store.reset(deviceId, control);
     }
     lastItemKey = itemKey;
+    if (!snap.reading) for (const control of OPEN_DOCUMENT_CONTROLS) store.reset(deviceId, control);
     if (typeof snap.position !== 'number' || !Number.isFinite(snap.position)) return;
     const rate = rateOf(snap);
     const playing = snap.state === PLAYING;
@@ -469,6 +473,43 @@ export function createRemoteSessionController({
       undone,
       log: [...editLog.slice(0, index), ...later],
     };
+  };
+
+  // The document open on the screen (shared/contracts/media/reading.mjs).
+  // Page turns and zooms are steps, so every press is sent and a second one
+  // steps from the first; fit and layout send only the newest. Pan has no
+  // place in the snapshot, so it is a plain command.
+  const readingPost = (action, params) => {
+    logCommand(`reading.${action}`, params?.to ?? params?.direction);
+    return send('POST', `api/v1/device/${deviceId}/reading`, { action, ...params }, `reading.${action}`)
+      .catch((error) => {
+        // The server's own refusal carries its code in the body.
+        if (error && !error.code && typeof error.body?.code === 'string') error.code = error.body.code;
+        throw error;
+      });
+  };
+  const openReading = (control, value, post) => store.open(deviceId, control, { ...CONTROL_SPECS[control], value, send: post });
+  const reading = {
+    turn: (to) => {
+      const post = () => readingPost('turn', { to });
+      const target = readingTurnTarget(snapshot(), store.valueOr(deviceId, 'reading:page', null), to);
+      return target ? openReading('reading:page', target, post) : post();
+    },
+    zoom: (to) => {
+      const post = () => readingPost('zoom', { to });
+      // A change of fit starts again at 1.
+      const from = store.valueOr(deviceId, 'reading:zoom', null)?.zoom
+        ?? (store.view(deviceId, 'reading:fit').showIntent ? 1 : snapshot()?.reading?.zoom);
+      const zoom = Number.isFinite(from) ? nextReadingZoom(from, to) : null;
+      return zoom == null ? post() : openReading('reading:zoom', { zoom, from, to }, post);
+    },
+    fit: (to) => {
+      store.reset(deviceId, 'reading:zoom');
+      return setIntent('reading:fit', to, () => readingPost('fit', { to }));
+    },
+    layout: (to) => setIntent('reading:layout', to, () => readingPost('layout', { to })),
+    pan: (direction) => readingPost('pan', { direction }),
+    close: () => openReading('reading:close', true, () => readingPost('close')),
   };
 
   const observeQueueAdd = (input) => {
@@ -820,6 +861,9 @@ export function createRemoteSessionController({
       },
       asked: () => store.valueOr(deviceId, 'quality', null),
     },
+
+    // The document open on this screen (`snapshot.reading`).
+    reading,
 
     lifecycle: {
       reset: () => {}, // remote sessions are reset on the device, not from here

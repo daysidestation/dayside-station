@@ -198,6 +198,7 @@ public class NowPlayingActivity extends Activity {
         remoteContext = ShowContext.decode(extras.getString(RemoteControlService.EXTRA_CONTEXT, ""));
         remoteRate = SpeedChip.decode(extras.getString(RemoteControlService.EXTRA_RATE, ""));
         remoteDisplay = DisplayReport.decode(extras.getString(RemoteControlService.EXTRA_DISPLAY, ""));
+        remoteReading = DeviceSurface.Reading.decode(extras.getString(RemoteControlService.EXTRA_READING, ""));
         boolean offer = offersPlayAnyway(extras.getString(RemoteControlService.EXTRA_PLAY_ANYWAY, ""));
         if (offer && !playAnywayShown) offerPlayAnyway();
         playAnywayShown = offer;
@@ -554,6 +555,8 @@ public class NowPlayingActivity extends Activity {
     private ImageButton fullscreenKey;
     /** The screen's picture as it last reported it (RemoteControlService.EXTRA_DISPLAY). */
     private DisplayReport remoteDisplay = DisplayReport.decode("");
+    /** The document open on the screen (RemoteControlService.EXTRA_READING); null for none, and then no reading face. */
+    private DeviceSurface.Reading remoteReading;
     /** What this phone last set a screen's fullscreen to, shown until the screen reports its own. */
     private final java.util.Map<String, Boolean> fullscreenByScreen = new java.util.concurrent.ConcurrentHashMap<>();
     /** The header's D-pad toggle ("D-pad", or "Player" while the pad is up), in search's place for a screen. */
@@ -567,12 +570,12 @@ public class NowPlayingActivity extends Activity {
     private TextView speedLine;
     private FrameLayout leftEdgeBox, rightEdgeBox;
     private FrameLayout stageBox;
-    private LinearLayout player, pad;
+    private LinearLayout player, pad, readingFace;
     /** Under the stage: the names, the status line and the control zone (gone while the queue is open). */
     private LinearLayout deck;
     /**
      * The control zone, last in the deck: the player face (seek row, transport, icon row) and, for a screen, the
-     * D-pad face in the same box. The face that is not up is INVISIBLE, so the zone keeps the taller face's height
+     * D-pad face and the reading face in the same box. A face that is not up is INVISIBLE, so the zone keeps the tallest face's height
      * and the rail and switch under it never move (DeviceSurface.faces).
      */
     private FrameLayout controlZone;
@@ -1084,7 +1087,7 @@ public class NowPlayingActivity extends Activity {
     /** The drawer as it stands: the zone, or the handle in its place. */
     private void applyDrawer() {
         if (controlZone == null || padHandle == null) return;
-        boolean tucked = padTucked && padShown && remote() && wasBare;
+        boolean tucked = padTucked && padShown && remote() && wasBare && !readingUp();
         int zone = tucked ? View.GONE : View.VISIBLE, handle = tucked ? View.VISIBLE : View.GONE;
         if (controlZone.getVisibility() != zone) controlZone.setVisibility(zone);
         if (padHandle.getVisibility() != handle) padHandle.setVisibility(handle);
@@ -1192,7 +1195,7 @@ public class NowPlayingActivity extends Activity {
 
     /** Whether a touch here may become a sideways flip: on the zone of a target with a D-pad, off every key and control. */
     private boolean zoneMayStart(int x, int y) {
-        boolean twoFaces = remote() && deck.isShown() && zoneControls().pad;
+        boolean twoFaces = remote() && deck.isShown() && zoneControls().pad && !readingUp();
         if (!twoFaces) return false;
         List<View> under = viewsAt(root, x, y, new ArrayList<>());
         boolean onZone = under.contains(controlZone), onControl = false;
@@ -1605,6 +1608,7 @@ public class NowPlayingActivity extends Activity {
         remoteLocked = "";
         remoteNextSong = false;
         remoteDisplay = DisplayReport.decode("");
+        remoteReading = null;
         remoteRate = SpeedChip.decode("");
         rememberedFor = "";
         rememberedRate = -1f;
@@ -6928,7 +6932,8 @@ public class NowPlayingActivity extends Activity {
         boolean chrome = !layoutMode.hidesAllChrome() && !layoutMode.overlaysControls();
         if (!controls.pad && padShown) showPad(false);
         // A screen's D-pad toggle in the header, beside More (search is More's on every device).
-        boolean toggle = controls.pad && chrome;
+        // Not while a document has the zone: there is no other face to switch to until it closes.
+        boolean toggle = controls.pad && chrome && !readingUp();
         padToggle.setVisibility(toggle ? View.VISIBLE : View.GONE);
         // Power is ⋮'s "Turn off <screen>…" (it asks first), never a bare button. Vol − / Vol + only with the pad up.
         paintPadToggle();
@@ -6938,6 +6943,7 @@ public class NowPlayingActivity extends Activity {
         String name = targetName;
         volumeDownButton.setContentDescription("Volume down, " + name);
         volumeUpButton.setContentDescription("Volume up, " + name);
+        paintReading(controls.reading);
         syncFaces(false);
     }
 
@@ -7861,19 +7867,30 @@ public class NowPlayingActivity extends Activity {
     /** One crossfade between the faces, the same both ways. */
     private static final long FACE_MS = 120;
     /** The visibility each face was last sent to (-1: not yet), so a render never restarts a running fade. */
-    private int playerWant = -1, padWant = -1;
+    private int playerWant = -1, padWant = -1, readingWant = -1;
+
+    /** The control zone is on the page, not laid over a picture in fullscreen or left out of a small window. */
+    private boolean zoneOnPage() { return !layoutMode.hidesAllChrome() && !layoutMode.overlaysControls(); }
+
+    /** A document is open on the screen and has the zone (DeviceSurface.face). */
+    private boolean readingUp() {
+        return remote() && zoneOnPage() && DeviceSurface.face(zoneControls(), padShown, remoteReading) == DeviceSurface.Face.READING;
+    }
 
     /**
-     * The zone's faces as DeviceSurface.faces says: the one not up is INVISIBLE (a screen) or the pad GONE
-     * (no D-pad, or the controls laid over a picture). {@code animate}: crossfade, else set at once.
+     * The zone's faces as DeviceSurface.faces says: one not up is INVISIBLE (a screen), one the target does not
+     * have GONE (or the controls laid over a picture). {@code animate}: crossfade, else set at once. The reading
+     * face always crossfades: it comes and goes with the document, not with a tap here.
      */
     private void syncFaces(boolean animate) {
         if (controlZone == null) return;
-        boolean chrome = !layoutMode.hidesAllChrome() && !layoutMode.overlaysControls();
-        boolean hasPad = remote() && chrome && zoneControls().pad;
-        int[] vis = DeviceSurface.faces(hasPad, hasPad && padShown);
-        playerWant = fade(playerFace, playerWant, vis[0], animate);
-        padWant = fade(pad, padWant, vis[1], animate);
+        boolean here = remote() && zoneOnPage();
+        DeviceSurface.Controls controls = zoneControls();
+        int[] vis = DeviceSurface.faces(here && controls.pad, padShown, here && controls.reading.any(), readingUp());
+        boolean document = readingWant != -1 && (readingWant == View.VISIBLE) != (vis[2] == View.VISIBLE);
+        playerWant = fade(playerFace, playerWant, vis[0], animate || document);
+        padWant = fade(pad, padWant, vis[1], animate || document);
+        readingWant = fade(readingFace, readingWant, vis[2], animate || document);
         applyDrawer();
     }
 
@@ -7886,7 +7903,7 @@ public class NowPlayingActivity extends Activity {
             else face.setAlpha(1f);
         } else if (animate && was == View.VISIBLE) {
             face.animate().alpha(0f).setDuration(FACE_MS).withEndAction(() -> {
-                if ((face == pad ? padWant : playerWant) == want) face.setVisibility(want);
+                if ((face == pad ? padWant : face == readingFace ? readingWant : playerWant) == want) face.setVisibility(want);
             }).start();
         } else {
             face.setAlpha(0f);
@@ -8334,30 +8351,35 @@ public class NowPlayingActivity extends Activity {
      * that waited over PAD_STALE_MS is dropped. Never retried. The answer is the screen's
      * own: delivered (200), off (409), no answer (502).
      */
-    private void press(String action, String direction) {
+    private void press(String action, String direction) { send("input", action, "direction", direction); }
+
+    /** One change to the document open on the screen, sent and answered as a D-pad press is. */
+    private void read(String action, String key, String value) { send("reading", action, key, value); }
+
+    private void send(String command, String action, String key, String value) {
         if (!remote()) return;
         final String device = target, name = targetName;
         final long queuedAt = SystemClock.elapsedRealtime();
-        final String what = action + (direction == null ? "" : " " + direction);
+        final String what = command + " " + action + (value == null ? "" : " " + value);
         padIo.execute(() -> {
             if (SystemClock.elapsedRealtime() - queuedAt > PAD_STALE_MS) {
-                Log.i(TAG, "remote input " + what + " not sent: waited too long");
+                Log.i(TAG, "remote " + what + " not sent: waited too long");
                 main.post(() -> padLine("Too slow to send; try again"));
                 return;
             }
             JSONObject reply;
             try {
                 JSONObject request = new JSONObject().put("op", "screen-command").put("device", device)
-                        .put("command", "input").put("action", action);
-                if (direction != null) request.put("direction", direction);
+                        .put("command", command).put("action", action);
+                if (value != null) request.put(key, value);
                 reply = new JSONObject(media.screenCommand(request, 4000));
             } catch (Exception unreachable) {
                 reply = null;
             }
             JSONObject answered = reply;
-            Log.i(TAG, "remote input " + what + " -> " + (answered == null ? "unreachable"
+            Log.i(TAG, "remote " + what + " -> " + (answered == null ? "unreachable"
                     : (answered.optInt("status", 0) + " " + answered.optString("code", "")).trim()));
-            note("remote.input", "action", action, "direction", direction == null ? "" : direction,
+            note("remote." + command, "action", action, key == null ? "to" : key, value == null ? "" : value,
                     "status", answered == null ? 0 : answered.optInt("status", 0));
             main.post(() -> {
                 if (!device.equals(target)) return;
@@ -8491,7 +8513,6 @@ public class NowPlayingActivity extends Activity {
     private final List<View> ringKeys = new ArrayList<>();
 
     /** A direction: pressed on touch-down, repeated while held (R6), like a gamepad's D-pad. */
-    @android.annotation.SuppressLint("ClickableViewAccessibility")
     private View padKey(int icon, float rotation, String description, String action, String direction) {
         ImageButton b = new ImageButton(this);
         b.setImageResource(icon);
@@ -8500,15 +8521,25 @@ public class NowPlayingActivity extends Activity {
         b.setPadding(dp(16), dp(16), dp(16), dp(16));
         b.setContentDescription(description);
         padSurfaces.add(b);
-        final Runnable[] repeat = new Runnable[1];
-        repeat[0] = () -> { press(action, direction); main.postDelayed(repeat[0], PAD_REPEAT_MS); };
+        hold(b, () -> { press(action, direction); return () -> press(action, direction); });
+        return b;
+    }
+
+    /**
+     * A key that acts on touch-down. {@code pressed} does it and gives what to do again while the key is held;
+     * null for once a touch.
+     */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private void hold(View b, java.util.function.Supplier<Runnable> pressed) {
+        final Runnable[] repeat = new Runnable[1], again = new Runnable[1];
+        repeat[0] = () -> { again[0].run(); main.postDelayed(repeat[0], PAD_REPEAT_MS); };
         b.setOnTouchListener((v, e) -> {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     v.setPressed(true);
                     tick(v);
-                    press(action, direction);
-                    main.postDelayed(repeat[0], PAD_REPEAT_FIRST_MS);
+                    again[0] = pressed.get();
+                    if (again[0] != null) main.postDelayed(repeat[0], PAD_REPEAT_FIRST_MS);
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
@@ -8520,8 +8551,149 @@ public class NowPlayingActivity extends Activity {
             }
         });
         // TalkBack and switch access activate with a click, not a touch.
-        b.setOnClickListener(v -> press(action, direction));
+        b.setOnClickListener(v -> pressed.get());
+    }
+
+    // ── the reading face: a document open on the screen ──────────────────────
+
+    private TextView readingPage, readingZoomLine, readingFit;
+    private LinearLayout readingZoomBox;
+    private ImageButton readingPrev, readingNext, readingOut, readingIn, readingClose;
+    private View readingRing;
+    /** The ring's arrows, in the order of RING_DIRS. */
+    private final List<ImageButton> readingArrows = new ArrayList<>();
+    private static final String[] RING_DIRS = { "up", "left", "right", "down" };
+
+    /**
+     * The zone's third face. On top: Fit, the zoom pill (out, the zoom now, in) and Close. Under it the two tall
+     * page keys, the largest targets here, with the ring between them and the page number in its middle. The ring's
+     * arrows pan or turn the page (DeviceSurface.ringPress). No taller than the player face, so a screen's zone is
+     * as tall as it was before it had this face.
+     */
+    private LinearLayout buildReading() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        int target = dp(NowPlayingFrame.TARGET_DP);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        readingFit = new TextView(this);
+        readingFit.setGravity(Gravity.CENTER);
+        readingFit.setSingleLine(true);
+        readingFit.setEllipsize(TextUtils.TruncateAt.END);
+        readingFit.setPadding(dp(Space.S), 0, dp(Space.S), 0);
+        readingFit.setOnClickListener(v -> {
+            if (remoteReading == null) return;
+            tick(v);
+            read("fit", "to", remoteReading.nextFit());
+        });
+        UiTelemetry.tag(readingFit, "device.reading.fit");
+        FrameLayout fitSide = new FrameLayout(this), closeSide = new FrameLayout(this);
+        fitSide.addView(readingFit, new FrameLayout.LayoutParams(-2, target, Gravity.START));
+        readingOut = railButton(R.drawable.dayside_np_minus, "Zoom out", "device.reading.zoom-out", v -> { tick(v); read("zoom", "to", "out"); });
+        readingIn = railButton(R.drawable.dayside_np_plus, "Zoom in", "device.reading.zoom-in", v -> { tick(v); read("zoom", "to", "in"); });
+        readingZoomLine = new TextView(this);
+        readingZoomLine.setGravity(Gravity.CENTER);
+        readingZoomLine.setSingleLine(true);
+        readingZoomBox = new LinearLayout(this);
+        readingZoomBox.setGravity(Gravity.CENTER_VERTICAL);
+        readingZoomBox.addView(readingOut, new LinearLayout.LayoutParams(target, target));
+        readingZoomBox.addView(readingZoomLine, new LinearLayout.LayoutParams(dp(44), -2));
+        readingZoomBox.addView(readingIn, new LinearLayout.LayoutParams(target, target));
+        readingClose = railButton(R.drawable.dayside_np_remove, "Close document", "device.reading.close", v -> { tick(v); read("close", null, null); });
+        closeSide.addView(readingClose, new FrameLayout.LayoutParams(target, target, Gravity.END));
+        // Equal sides, so the zoom pill is over the ring whatever the Fit key's word.
+        top.addView(fitSide, new LinearLayout.LayoutParams(0, target, 1));
+        top.addView(readingZoomBox, new LinearLayout.LayoutParams(-2, target));
+        top.addView(closeSide, new LinearLayout.LayoutParams(0, target, 1));
+        LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-1, target);
+        topLp.bottomMargin = dp(Space.M);
+        box.addView(top, topLp);
+
+        // The ring is the D-pad's size and its arrows are in the same places.
+        int ring = Math.min(dp(184), getResources().getDisplayMetrics().widthPixels - dp(176));
+        int arrow = ring * 30 / 100;
+        FrameLayout wheel = new FrameLayout(this);
+        readingRing = wheel;
+        int[][] at = { { Gravity.TOP | Gravity.CENTER_HORIZONTAL, 180 }, { Gravity.START | Gravity.CENTER_VERTICAL, 90 },
+                { Gravity.END | Gravity.CENTER_VERTICAL, -90 }, { Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0 } };
+        for (int i = 0; i < RING_DIRS.length; i++) {
+            final String direction = RING_DIRS[i];
+            ImageButton b = new ImageButton(this);
+            b.setImageResource(R.drawable.dayside_np_expand);
+            b.setRotation(at[i][1]);
+            b.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            b.setPadding(dp(16), dp(16), dp(16), dp(16));
+            hold(b, () -> readingArrow(direction));
+            UiTelemetry.tag(b, "device.reading.ring-" + direction);
+            readingArrows.add(b);
+            wheel.addView(b, new FrameLayout.LayoutParams(arrow, arrow, at[i][0]));
+        }
+        readingPage = new TextView(this);
+        readingPage.setGravity(Gravity.CENTER);
+        readingPage.setMaxLines(1);
+        readingPage.setFontFeatureSettings("tnum");
+        wheel.addView(readingPage, new FrameLayout.LayoutParams(ring * 40 / 100, ring * 40 / 100, Gravity.CENTER));
+
+        LinearLayout pages = new LinearLayout(this);
+        pages.setGravity(Gravity.CENTER_VERTICAL);
+        readingPrev = pageKey(R.drawable.dayside_np_page_previous, "Previous page", "device.reading.previous", "prev");
+        readingNext = pageKey(R.drawable.dayside_np_page_next, "Next page", "device.reading.next", "next");
+        pages.addView(readingPrev, new LinearLayout.LayoutParams(0, ring, 1));
+        LinearLayout.LayoutParams wheelLp = new LinearLayout.LayoutParams(ring, ring);
+        wheelLp.setMargins(dp(Space.S), 0, dp(Space.S), 0);
+        pages.addView(wheel, wheelLp);
+        pages.addView(readingNext, new LinearLayout.LayoutParams(0, ring, 1));
+        box.addView(pages, new LinearLayout.LayoutParams(-1, -2));
+        return box;
+    }
+
+    /** Previous or Next page: a key like the pad's (padSurfaces styles it), one press, one page. */
+    private ImageButton pageKey(int icon, String description, String tag, String to) {
+        ImageButton b = new ImageButton(this);
+        b.setImageResource(icon);
+        b.setScaleType(ImageView.ScaleType.CENTER);
+        b.setContentDescription(description);
+        b.setOnClickListener(v -> { tick(v); read("turn", "to", to); });
+        UiTelemetry.tag(b, tag);
+        padSurfaces.add(b);
         return b;
+    }
+
+    /**
+     * An arrow of the reading ring. What it does is settled at the touch: a held pan goes on panning, and a page
+     * turn is one page however long the key is held.
+     */
+    private Runnable readingArrow(String direction) {
+        if (remoteReading == null) return null;
+        String[] p = DeviceSurface.ringPress(direction, remoteReading, zoneControls().reading);
+        if (p == null) return null;
+        read(p[0], p[1], p[2]);
+        return "pan".equals(p[0]) ? () -> read(p[0], p[1], p[2]) : null;
+    }
+
+    /** The reading face as the document stands: its page and zoom, and only the keys the screen takes. */
+    private void paintReading(DeviceSurface.ReadingKeys keys) {
+        if (readingFace == null || remoteReading == null) return;
+        DeviceSurface.Reading open = remoteReading;
+        if (!open.pageLine().contentEquals(readingPage.getText())) readingPage.setText(open.pageLine());
+        readingPage.setContentDescription(open.pageSaid());
+        readingPrev.setVisibility(keys.turn ? View.VISIBLE : View.INVISIBLE);
+        readingNext.setVisibility(keys.turn ? View.VISIBLE : View.INVISIBLE);
+        readingZoomBox.setVisibility(keys.zoom ? View.VISIBLE : View.INVISIBLE);
+        if (!open.zoomLine().contentEquals(readingZoomLine.getText())) readingZoomLine.setText(open.zoomLine());
+        vis(readingFit, keys.fit);
+        String fit = "Fit " + open.nextFit();
+        if (!fit.contentEquals(readingFit.getText())) readingFit.setText(fit);
+        readingFit.setContentDescription(open.fitSaid());
+        vis(readingClose, keys.close);
+        for (int i = 0; i < RING_DIRS.length; i++) {
+            String[] p = DeviceSurface.ringPress(RING_DIRS[i], open, keys);
+            ImageButton arrow = readingArrows.get(i);
+            arrow.setVisibility(p == null ? View.INVISIBLE : View.VISIBLE);
+            if (p != null) arrow.setContentDescription(DeviceSurface.ringSaid(p));
+        }
     }
 
     /** Back: a key like the arrows (padSurfaces styles it), one press, no repeat. */
@@ -8863,7 +9035,7 @@ public class NowPlayingActivity extends Activity {
         deck.setElevation(dp(2));
         player.setClipChildren(false);
         player.setClipToPadding(false);
-        // The control zone: the player face and, for a screen, the D-pad face over it (DeviceSurface.faces).
+        // The control zone: the player face and, for a screen, the D-pad and reading faces over it (DeviceSurface.faces).
         controlZone = new FrameLayout(this);
         controlZone.setClipChildren(false);
         playerFace = new LinearLayout(this);
@@ -9125,6 +9297,11 @@ public class NowPlayingActivity extends Activity {
         pad.setTag(R.id.dayside_np_own_drag, Boolean.TRUE);
         pad.setVisibility(View.GONE);
         controlZone.addView(pad, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        readingFace = buildReading();
+        // A finger that slides off a held arrow never drags the page closed.
+        readingFace.setTag(R.id.dayside_np_own_drag, Boolean.TRUE);
+        readingFace.setVisibility(View.GONE);
+        controlZone.addView(readingFace, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         // An episode's leftover (phone 370): under its block, so the context line sits 12 dp under the media.
         leftoverBelow = new FrameLayout(this) {
             // Its height is its weight's, never its content's: the description's lines follow it (fitDescription).
@@ -9586,8 +9763,11 @@ public class NowPlayingActivity extends Activity {
             ringDisc.setShape(android.graphics.drawable.GradientDrawable.OVAL);
             ringDisc.setColor(t.surfaceVariant);
             padRing.setBackground(ringDisc);
+            readingRing.setBackground(ringDisc.getConstantState().newDrawable().mutate());
         }
-        for (View k : ringKeys) {
+        List<View> arrows = new ArrayList<>(ringKeys);
+        arrows.addAll(readingArrows);
+        for (View k : arrows) {
             k.setBackground(t.pressable(DaysideTheme.round(0x00000000, dp(48))));
             ((ImageButton) k).setImageTintList(ColorStateList.valueOf(t.ink));
         }
@@ -9595,8 +9775,21 @@ public class NowPlayingActivity extends Activity {
             t.style(okKey, Type.TITLE, t.onPrimary, true);
             okKey.setBackground(t.pressable(DaysideTheme.round(t.primary, dp(48))));
         }
+        // The reading face: the remote cluster's outlines, the page number in the ring's middle.
+        if (readingFace != null) {
+            npStyle(readingPage, NowPlayingFrame.SECONDARY_SP, t.ink, true);
+            readingPage.setAutoSizeTextTypeUniformWithConfiguration(9, NowPlayingFrame.SECONDARY_SP, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            npStyle(readingZoomLine, NowPlayingFrame.META_SP, t.ink, false);
+            npStyle(readingFit, NowPlayingFrame.LABEL_SP, t.ink, true);
+            for (View v : new View[] { readingFit, readingClose, readingZoomBox }) {
+                android.graphics.drawable.GradientDrawable outline = DaysideTheme.round(0x00000000, dp(NowPlayingFrame.TARGET_DP / 2));
+                outline.setStroke(dp(1), t.inkMuted);
+                v.setBackground(v == readingZoomBox ? outline : t.pressable(outline));
+            }
+            readingClose.setImageTintList(ColorStateList.valueOf(t.ink));
+        }
         // The rail: plain icons on the page, like the icon row's.
-        for (ImageButton b : new ImageButton[] { volumeDownButton, volumeUpButton }) {
+        for (ImageButton b : new ImageButton[] { volumeDownButton, volumeUpButton, readingOut, readingIn }) {
             if (b == null) continue;
             b.setImageTintList(ColorStateList.valueOf(t.ink));
             b.setBackground(t.pressable(DaysideTheme.round(0x00000000, dp(24))));

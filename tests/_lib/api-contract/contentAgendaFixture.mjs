@@ -48,6 +48,14 @@ import { installRooms } from '../../../__capabilities/learning/server/compositio
 import { checkApiContracts } from '../../../scripts/access/check-api-contracts.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
+// The page manifest route: one book that answers, one whose source is down.
+const pageManifestFixture = async (source, localId) => localId === 'down'
+  ? { kind: 'failed', source, localId }
+  : { kind: 'found', source, localId, manifest: {
+    title: 'Fixture book', totalPages: 1, readingDirection: 'ltr', credits: [],
+    pages: [{ index: 1, url: '/api/v1/proxy/komga/page/' + localId + '/1', width: 1200, height: 1800, label: 'Page 1', description: 'Scanned page 1 of 1' }],
+  } };
+
 export const contentOwner = '__capabilities/content-catalog';
 export const learningOwner = '__capabilities/learning';
 export const agendaOwner = '__app_modules/household/agenda';
@@ -172,7 +180,7 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
         'participant-launches/rooms': rooms.router,
         'admin/content/segments': createAdminContentSegmentsRouter({ writer: {} }),
         catalog: createCatalogRouter({ generateCatalog() {}, contentExpression: { fromQuery() {} } }),
-        content: createContentRouter({ contentDiscovery: {}, updateContentProgress, composePresentationUseCase }),
+        content: createContentRouter({ contentDiscovery: { getPageManifest: pageManifestFixture }, updateContentProgress, composePresentationUseCase }),
         display: createDisplayRouter({}),
         info: createInfoRouter({}),
         library: createLibraryRouter({ libraryService: {} }),
@@ -206,7 +214,7 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
   const observations = inventory({ mounted: capture.mounted, registrations: catalog.inventory() });
   expect(observations.issues).toEqual([]);
   const rows = observations.rows.filter(row => row.observed && [contentOwner, agendaOwner, learningOwner, mediaOwner].includes(row.sourceOwner));
-  expect(rows.filter(row => row.sourceOwner === contentOwner)).toHaveLength(118);
+  expect(rows.filter(row => row.sourceOwner === contentOwner)).toHaveLength(120);
   expect(rows.filter(row => row.sourceOwner === agendaOwner)).toHaveLength(19);
   expect(rows.filter(row => row.sourceOwner === learningOwner)).toHaveLength(41);
   expect(rows.filter(row => row.sourceOwner === mediaOwner)).toHaveLength(152);

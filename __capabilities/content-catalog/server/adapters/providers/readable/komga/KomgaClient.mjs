@@ -126,6 +126,20 @@ export class KomgaClient {
   }
 
   /**
+   * List a book's pages, in Komga's own shape.
+   * @param {string} bookId - Book ID
+   * @returns {Promise<Array<{number: number, fileName: string, mediaType: string, width: ?number, height: ?number}>>}
+   *   `number` is 1-based; `width` and `height` can be null.
+   */
+  async getBookPages(bookId) {
+    const response = await this.#httpClient.get(
+      `${this.#host}/api/v1/books/${bookId}/pages`,
+      { headers: this.#getHeaders() }
+    );
+    return response.data;
+  }
+
+  /**
    * Get a single series by ID
    * @param {string} seriesId - Series ID
    * @returns {Promise<Object>}

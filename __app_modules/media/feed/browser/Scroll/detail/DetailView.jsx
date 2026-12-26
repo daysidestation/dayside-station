@@ -8,13 +8,24 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { formatAge, proxyIcon, proxyImage, colorFromLabel, safeImage, cardExcerpt } from "../cards/utils.js";
 import { renderSection } from "./sections/index.jsx";
 import { feedLog } from "../feedLog.js";
-import { FeedVideo } from "../../players/FeedPlayback.jsx";
+import { FeedReadOn, FeedVideo } from "../../players/FeedPlayback.jsx";
 import { feedMedia, youtubeVideoId } from "../../players/feedMedia.js";
 import AnnotationPanel from "../../Annotations/AnnotationPanel.jsx";
 import OfflineEditionButton from "../../offline/OfflineEditionButton.jsx";
 import { webLink, frameableLink } from "../../../shared/webLink.mjs";
 import "./DetailView.scss";
 import { Button } from '@/lib/ui/Button.jsx';
+import DocumentOverlay from "./DocumentOverlay.jsx";
+
+/** What a section says to open in the document reader: a content id (never a URL) and a page. */
+function readingTarget(sections) {
+  for (const section of sections || []) {
+    const target = section?.data?.reading;
+    if (target && typeof target === 'object' && /^[a-z][a-z0-9-]*:[^/\s]+$/i.test(target.contentId || '')
+      && !/^https?:/i.test(target.contentId) && Number.isSafeInteger(target.page) && target.page > 0) return target;
+  }
+  return null;
+}
 
 function isEditableTarget(target) {
   return target?.isContentEditable || target?.closest?.('input, textarea, select, [role="textbox"], [role="slider"]');
@@ -48,6 +59,8 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
   const showIframe = !loading && !hasContentSections && !!iframeSrc && !isYouTube;
   const dateStr = validTimestamp?.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) ?? null;
 
+  const reading = loading ? null : readingTarget(sections);
+  const [readingOpen, setReadingOpen] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imagePhase, setImagePhase] = useState('original'); // original → proxy → hidden
   const contentRef = useRef(null);
@@ -196,7 +209,7 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
 
   // Window Escape fallback: never prevents or stops the event.
   useHotkey('escape', () => {
-    if (inModal || usesDismissStack) return false;
+    if (inModal || usesDismissStack || readingOpen) return false;
     onBack();
     return undefined;
   }, { target: 'window', allowModifiers: true, allowRepeat: true, preventDefault: false });
@@ -246,7 +259,7 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
   const handleTouchCancel = useCallback(() => { touchRef.current = null; }, []);
 
   const article = (
-    <div className="detail-view" onKeyDown={inModal ? undefined : handleArticleArrows} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} onTouchCancel={handleTouchCancel}>
+    <div className="detail-view" onKeyDown={inModal || readingOpen ? undefined : handleArticleArrows} onTouchStart={readingOpen ? undefined : handleTouchStart} onTouchEnd={readingOpen ? undefined : handleTouchEnd} onTouchCancel={handleTouchCancel}>
       <Button bare type="button" ref={backRef} className="detail-close ds-touch-target" onClick={onBack} aria-label="Back to feed"
         aria-hidden={stickyVisible || undefined} data-autofocus={inModal && !stickyVisible || undefined}>
         <UiIcon name="back" size={20} />
@@ -318,12 +331,23 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
           {!hasArticle && subtitle && <p className="detail-subtitle">{subtitle}</p>}
           <div className="detail-state-actions">
             {/* The one main action leads; the state toggles follow as plain text. */}
+            {reading && (
+              <Button bare type="button" className="detail-open-link" onClick={() => {
+                feedLog.interaction('read', { id: item.id, source: item.source, page: reading.page });
+                setReadingOpen(true);
+              }}>
+                <UiIcon name="notebook" size={16} />
+                Read
+              </Button>
+            )}
+            {reading && <FeedReadOn reading={reading} title={item.title}
+              onOpen={() => feedLog.interaction('read-on', { id: item.id, source: item.source, page: reading.page })} />}
             {openUrl && (
               <a
                 href={openUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="detail-open-link"
+                className={reading ? 'detail-open-link detail-open-link--second' : 'detail-open-link'}
                 onClick={() => {
                   feedLog.interaction('external-link', {
                     id: item.id,
@@ -346,6 +370,7 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
             <OfflineEditionButton variant="plain" density="compact" tone="muted" item={item} detail={{ sections, ogImage, ogDescription }} announce={inModal} />
           </div>
           {item.link && !openUrl && <span className="detail-link-text">{item.link}</span>}
+          {reading && readingOpen && <DocumentOverlay reading={reading} title={item.title} onClose={() => setReadingOpen(false)} />}
         </div>
 
         {loading && (
@@ -396,7 +421,8 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
       </div>
     </div>
   );
-  return renderDialog ? renderDialog(article, handleArticleArrows) : article;
+  // React events cross the document overlay's portal: the article takes no keys or swipes while it is open.
+  return renderDialog ? renderDialog(article, readingOpen ? undefined : handleArticleArrows) : article;
 }
 
 function YouTubeHero({ item, heroImage, activeMedia, onPlay }) {

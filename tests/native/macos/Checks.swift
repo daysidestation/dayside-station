@@ -57,6 +57,7 @@ struct CoreChecks {
         try await checkAccountAndCapture()
         try await checkFirstRun()
         try await checkKeychainSave()
+        try await ReaderChecks.run()
         print("Desktop core checks passed")
     }
 

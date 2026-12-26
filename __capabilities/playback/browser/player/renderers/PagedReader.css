@@ -92,3 +92,115 @@
 .paged-reader__credits a {
   color: #f9d396;
 }
+
+/* Documents from a page manifest: the page fills the box, controls sit over its foot. */
+.document-reader {
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: hidden;
+  background: #17130f;
+  color: #fff5e1;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+.document-reader__stage {
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.document-reader__stage[data-dragging] .document-reader__spread {
+  transition: none;
+}
+
+/* The pages carry their own size; the spread is as large as they are, centred on the stage. */
+.document-reader__spread {
+  display: flex;
+  inline-size: max-content;
+  transform-origin: center;
+  transition: transform 150ms ease-out;
+  will-change: transform;
+}
+
+.document-reader__spread img {
+  display: block;
+  flex: none;
+}
+
+.document-reader__missing {
+  margin: 0;
+  padding: 2rem;
+}
+
+.document-reader__controls {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem 5% calc(0.5rem + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(to top, rgb(0 0 0 / 0.75), transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+.document-reader--awake .document-reader__controls,
+.document-reader__controls:has(:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Across the room there is no pointer: only the place is shown, inside the edges a television may crop. */
+.document-reader--far .document-reader__controls {
+  justify-content: flex-end;
+  padding: 0 5% 5%;
+  background: none;
+  font-size: 1.5rem;
+}
+
+.document-reader--far .document-reader__controls button {
+  display: none;
+}
+
+.document-reader--far .document-reader__controls output {
+  padding: 0.25rem 0.75rem;
+  border-radius: 0.35rem;
+  background: rgb(0 0 0 / 0.7);
+}
+
+.document-reader__controls button {
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #b7a68e;
+  border-radius: 0.35rem;
+  background: #42352a;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.document-reader__controls button:disabled {
+  color: #c1b2a1;
+  cursor: default;
+}
+
+.document-reader :focus-visible {
+  outline: 2px solid #fff5e1;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .document-reader__spread,
+  .document-reader__controls { transition: none; }
+}

@@ -39,6 +39,9 @@ final class ScreenRemote {
     /** How the picture meets the screen: fit (whole picture), zoom (fills, edges cropped), fill (stretched). */
     private static final Pattern FIT = Pattern.compile("fit|zoom|fill");
     private static final Pattern DIRECTION = Pattern.compile("up|down|left|right");
+    /** The reading actions that take a {@code to}, and their choices (shared/contracts/media/reading.mjs). */
+    private static final Pattern PAGE_TURN = Pattern.compile("next|prev"), PAGE_ZOOM = Pattern.compile("in|out|reset"),
+            PAGE_FIT = Pattern.compile("page|width"), PAGE_LAYOUT = Pattern.compile("auto|single|double");
     /** A sound-mix channel (shared/contracts/audio-mix/channels.mjs); anything else is a bug here, not a request. */
     static final Pattern MIX_CHANNEL = Pattern.compile("master|video|music|background|effects|games|instrument|voice");
     /** A Move's one id (a UUID), on the hand-off load to the target and the pause to the source, so every surface logs it. */
@@ -216,7 +219,7 @@ final class ScreenRemote {
     }
 
     /** The capability groups home's screen list names (shared/contracts/media/capabilities.mjs); others are dropped. */
-    static final String[] CAPABILITY_GROUPS = { "transport", "queue", "config", "input", "load" };
+    static final String[] CAPABILITY_GROUPS = { "transport", "queue", "config", "input", "load", "reading" };
 
     /**
      * A screen's advertised capabilities as lists of short words, or null when it said none (home's {@code null}) or
@@ -676,10 +679,33 @@ final class ScreenRemote {
                 path = "/input";
                 break;
             }
+            case "reading": {
+                // One change to the document open on the screen. Each action has at most one param, flat in the body.
+                String action = request.optString("action", "");
+                body.put("action", action);
+                switch (action) {
+                    case "turn": body.put("to", choice(request, "to", PAGE_TURN)); break;
+                    case "zoom": body.put("to", choice(request, "to", PAGE_ZOOM)); break;
+                    case "fit": body.put("to", choice(request, "to", PAGE_FIT)); break;
+                    case "layout": body.put("to", choice(request, "to", PAGE_LAYOUT)); break;
+                    case "pan": body.put("direction", choice(request, "direction", DIRECTION)); break;
+                    case "goTo": {
+                        int page = pageNumber(request.opt("page"));
+                        if (page < 1) throw new IllegalArgumentException("page");
+                        body.put("page", page);
+                        break;
+                    }
+                    case "close": break;
+                    default: throw new IllegalArgumentException("reading action");
+                }
+                path = "/reading";
+                break;
+            }
             default:
                 throw new IllegalArgumentException("command");
         }
-        String target = url.apply((kind.equals("input") ? "/api/v1/device/" + checked(device) : base(device)) + path);
+        boolean onDevice = kind.equals("input") || kind.equals("reading");
+        String target = url.apply((onDevice ? "/api/v1/device/" + checked(device) : base(device)) + path);
         Http.Reply r;
         try {
             r = put ? http.putJson(target, body.toString()) : http.postJson(target, body.toString());
@@ -920,7 +946,47 @@ final class ScreenRemote {
             absolute(songs.optJSONObject(i));
             media(songs.optJSONObject(i), true);
         }
+        JSONObject document = document(snapshot.optJSONObject("reading"));
+        snapshot.remove("reading");
+        if (document != null) snapshot.put("reading", document);
         return snapshot;
+    }
+
+    /**
+     * The document open on the screen (shared/contracts/media/shapes.mjs, {@code reading}), only the fields the
+     * contract names and only with values it allows. Null when there is none, or it does not say its page.
+     */
+    private static JSONObject document(JSONObject said) throws Exception {
+        int page = said == null ? 0 : pageNumber(said.opt("page"));
+        if (page < 1) return null;
+        JSONObject out = new JSONObject().put("page", page);
+        int count = pageNumber(said.opt("pageCount"));
+        if (count > 0) out.put("pageCount", count);
+        for (String key : new String[] { "pages", "range" }) {
+            JSONArray list = said.optJSONArray(key), kept = new JSONArray();
+            for (int i = 0; list != null && i < list.length(); i++) {
+                int n = pageNumber(list.opt(i));
+                if (n > 0) kept.put(n);
+            }
+            if (kept.length() > 0) out.put(key, kept);
+        }
+        double zoom = said.opt("zoom") instanceof Number ? said.optDouble("zoom") : 1;
+        out.put("zoom", zoom > 0 && !Double.isInfinite(zoom) ? zoom : 1);
+        if (PAGE_FIT.matcher(said.optString("fit", "")).matches()) out.put("fit", said.getString("fit"));
+        if (PAGE_LAYOUT.matcher(said.optString("layout", "")).matches()) out.put("layout", said.getString("layout"));
+        return out;
+    }
+
+    /** A page number as JSON carries it: a positive whole number; 0 for anything else. */
+    private static int pageNumber(Object said) {
+        double n = said instanceof Number ? ((Number) said).doubleValue() : 0;
+        return n >= 1 && n <= Integer.MAX_VALUE && n == Math.rint(n) ? (int) n : 0;
+    }
+
+    private static String choice(JSONObject request, String key, Pattern allowed) {
+        String said = request.optString(key, "");
+        if (!allowed.matcher(said).matches()) throw new IllegalArgumentException(key);
+        return said;
     }
 
     /**

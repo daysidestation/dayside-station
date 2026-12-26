@@ -4,6 +4,7 @@ import {
   fileExists,
   getFileStats,
   writeBinaryAsync,
+  writeBinaryAtomic,
 } from '#system/utils/FileIO.mjs';
 import { IProxyAssetCache } from "../../../../__capabilities/content-catalog/server/application/proxy/ports/IProxyAssetCache.mjs";
 
@@ -35,6 +36,17 @@ export class FilesystemProxyAssetCache extends IProxyAssetCache {
     if (filePath) await writeBinaryAsync(filePath, artifact);
   }
 
+  async findPageRendition({ bookId, page, width }) {
+    const filePath = this.#pageRenditionPath(bookId, page, width);
+    return filePath && fileExists(filePath) ? resource(filePath, 'image/jpeg') : null;
+  }
+
+  // Staged and renamed, so a request that arrives mid-write never reads half a page.
+  async storePageRendition({ bookId, page, width }, artifact) {
+    const filePath = this.#pageRenditionPath(bookId, page, width);
+    if (filePath) writeBinaryAtomic(filePath, artifact);
+  }
+
   async findThumbnail(thumbnailId) {
     const filePath = this.#thumbnailPath(thumbnailId);
     if (!filePath || !fileExists(filePath)) return null;
@@ -51,6 +63,12 @@ export class FilesystemProxyAssetCache extends IProxyAssetCache {
   #compositePath(id, page) {
     return this.#mediaBasePath
       ? path.join(this.#mediaBasePath, 'img', 'komga', 'hero', `${id}-${page}.jpg`)
+      : null;
+  }
+
+  #pageRenditionPath(id, page, width) {
+    return this.#mediaBasePath
+      ? path.join(this.#mediaBasePath, 'img', 'komga', 'pages', String(id), `${page}-${width}.jpg`)
       : null;
   }
 

@@ -754,3 +754,16 @@ it('a display command may say that its picture stays, and that it makes no sound
   expect([{}, { stay: 'show' }, { stay: 'under', silent: true }].map(display)).toEqual([true, true, true]);
   expect([{ stay: 'on' }, { silent: 'yes' }].map(display)).toEqual([false, false]);
 });
+
+// A screen showing a document takes `reading` commands (reading.mjs holds the words).
+describe('reading command envelope', () => {
+  const reading = (params) => validateCommandEnvelope(buildCommandEnvelope({ targetDevice: 'tv-1', command: 'reading', params, commandId: 'cmd-r' }));
+  it('accepts a page turn', () => {
+    expect(reading({ action: 'turn', to: 'next' })).toEqual({ valid: true, errors: [] });
+  });
+  it('reports a turn that does not say which way under params.to', () => {
+    const r = reading({ action: 'turn' });
+    expect(r.valid).toBe(false);
+    expect(r.errors.some((e) => e.startsWith('params.to: '))).toBe(true);
+  });
+});

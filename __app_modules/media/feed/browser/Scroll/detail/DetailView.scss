@@ -268,6 +268,13 @@
   }
 }
 
+// Beside a Read button the browser link is the second choice, not the main action.
+.detail-open-link--second {
+  border-color: var(--feed-border-strong);
+  background: var(--feed-surface-2);
+  color: var(--feed-text-1);
+}
+
 .detail-link-text {
   display: block;
   margin-bottom: 0.5rem;

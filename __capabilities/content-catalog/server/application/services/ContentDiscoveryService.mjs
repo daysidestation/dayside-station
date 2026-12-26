@@ -1,3 +1,5 @@
+import { validatePageManifest } from '#shared/contracts/reading/pageManifest.mjs';
+
 /** Semantic read facade over registered content sources. */
 export class ContentDiscoveryService {
   constructor({ contentCatalog, logger = console }) {
@@ -14,6 +16,32 @@ export class ContentDiscoveryService {
     return item
       ? { kind: 'found', item, localId: resolvedLocalId }
       : { kind: 'not_found', localId: resolvedLocalId };
+  }
+
+  /**
+   * The page manifest of a paged readable item. Only a manifest the source gave and the
+   * shared contract accepts is `found`; a source that fails, or answers something else,
+   * is `failed`.
+   */
+  async getPageManifest(source, localId) {
+    const resolved = this.contentCatalog.resolveSource(source, localId);
+    if (!resolved) return { kind: 'unknown_source' };
+    const at = { source: resolved.source ?? source, localId: resolved.localId };
+    if (typeof this.contentCatalog.pageManifest !== 'function') return { kind: 'unsupported', ...at };
+    let manifest;
+    try {
+      manifest = await this.contentCatalog.pageManifest(resolved);
+    } catch (error) {
+      this.logger.warn?.('content.manifest.failed', { ...at, error: error?.message });
+      return { kind: 'failed', ...at };
+    }
+    if (manifest == null) return { kind: 'unsupported', ...at };
+    const { valid, errors } = validatePageManifest(manifest);
+    if (!valid) {
+      this.logger.warn?.('content.manifest.invalid', { ...at, errors: errors.slice(0, 5) });
+      return { kind: 'failed', ...at };
+    }
+    return { kind: 'found', manifest, ...at };
   }
 
   getSources() {

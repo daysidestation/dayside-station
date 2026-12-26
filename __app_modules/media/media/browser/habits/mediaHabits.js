@@ -28,7 +28,7 @@ const MAX_SCREEN_CHOICES = 6;
 const VIDEO_TYPES = new Set(['movie', 'episode', 'show', 'season', 'series', 'clip', 'video', 'trailer', 'film', 'channel']);
 const AUDIO_TYPES = new Set(['track', 'album', 'artist', 'song', 'audiobook', 'book', 'podcast', 'audio', 'music']);
 
-/** 'video' | 'audio' | null — what kind of thing an item is, for screens. */
+/** 'video' | 'audio' | 'document' | null — what kind of thing an item is, for screens. */
 export function itemKind(item) {
   if (!item) return null;
   // `format` is the queue input's name for the same fact (resultToQueueInput).
@@ -36,6 +36,7 @@ export function itemKind(item) {
   // Player formats name the transport too: hls_video, dash_video.
   if (mediaType === 'video' || mediaType.endsWith('_video')) return 'video';
   if (mediaType === 'audio' || mediaType.endsWith('_audio')) return 'audio';
+  if (mediaType === 'document') return 'document';
   const type = String(item.type ?? item.metadata?.type ?? '').toLowerCase();
   if (VIDEO_TYPES.has(type)) return 'video';
   if (AUDIO_TYPES.has(type)) return 'audio';
@@ -186,7 +187,7 @@ export function createHabitsStore({ getStorage = () => localStorage, now = () =>
 
     /** A deliberate play of a `kind` item went to `targetIds` ([] = this device). */
     recordScreen(kind, targetIds) {
-      if (kind !== 'video' && kind !== 'audio') return false;
+      if (kind !== 'video' && kind !== 'audio' && kind !== 'document') return false;
       current();
       const ids = Array.isArray(targetIds) ? [...new Set(targetIds.filter(id => typeof id === 'string' && id))].sort() : [];
       const key = ids.join(',');

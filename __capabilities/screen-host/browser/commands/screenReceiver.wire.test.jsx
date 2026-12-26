@@ -95,6 +95,13 @@ describe('screen framework receiver on the wire', () => {
     unmount();
   });
 
+  it('carries a document\'s page and range from a display command to display:content', () => {
+    const { unmount } = mount(configured);
+    act(() => { wsService._dispatch(onWire(CONFIGURED, { command: 'display', commandId: 'd-1', params: { contentId: 'komga:book', page: 125, range: [125, 128] } })); });
+    expect(bus.emit).toHaveBeenCalledWith('display:content', { id: 'komga:book', commandId: 'd-1', page: 125, range: [125, 128] });
+    unmount();
+  });
+
   it('hears an envelope on a topic it was not told of only when it is exactly screen:<id> or homeline:<id>', () => {
     const { unmount } = mount();
     act(() => { wsService._dispatch(onWire('office', { command: 'display', commandId: 'x-1', params: { contentId: 'plex:3' } })); });

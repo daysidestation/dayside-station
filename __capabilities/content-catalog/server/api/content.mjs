@@ -13,6 +13,7 @@ import { presentPublicResources } from "#api/v1/presenters/publicResourceRefs.mj
  *
  * Endpoints:
  * - GET /api/content/item/:source/* - Get single item info
+ * - GET /api/content/manifest/:source/* - Page manifest of a paged readable item
  * - GET /api/content/playables/:source/* - Resolve to playable items (DEPRECATED: use /api/v1/queue)
  * - POST /api/content/progress/:source/* - Update watch progress
  * - GET /api/content/search - Search across content sources (IMediaSearchable)
@@ -64,6 +65,34 @@ export function createContentRouter(options = {}) {
       return res.status(404).json({ error: 'Item not found', source, localId: result.localId });
     }
     res.json(presentPublicResources(result.item));
+  }));
+
+  /**
+   * GET /api/content/manifest/:source/*
+   *
+   * The page manifest of a paged readable item (a Komga book): what the paged
+   * reader needs to lay out and fetch every page. Shape:
+   * #shared/contracts/reading/pageManifest.mjs.
+   *
+   *   404 unknown source, or a source that has no page manifests
+   *   502 the source could not be read or answered no usable page list
+   */
+  router.get('/manifest/:source{/*splat}', asyncHandler(async (req, res) => {
+    const { source } = req.params;
+    const { source: parsedSource, localId } = parseActionRouteId({ source, path: splatPath(req) });
+
+    const result = await contentDiscovery.getPageManifest(parsedSource || source, localId);
+    res.set('Cache-Control', 'no-store');
+    if (result.kind === 'unknown_source') {
+      return res.status(404).json({ error: `Unknown source: ${parsedSource || source}` });
+    }
+    if (result.kind === 'unsupported') {
+      return res.status(404).json({ error: 'No page manifest for this item', code: 'no_manifest', source: result.source, localId: result.localId });
+    }
+    if (result.kind === 'failed') {
+      return res.status(502).json({ error: 'Page manifest unavailable', code: 'manifest_unavailable', source: result.source, localId: result.localId });
+    }
+    res.json(result.manifest);
   }));
 
   /**
