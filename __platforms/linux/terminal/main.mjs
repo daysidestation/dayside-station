@@ -164,7 +164,7 @@ function start() {
   // Tell the station how this display is, and take its commands from there.
   function report(files) {
     if (!env.DAYSIDE_RELEASE) return
-    const here = machine({ release: env.DAYSIDE_RELEASE, healthFiles: (env.KIOSK_HEALTH_FILES ?? '').split(' ').filter(Boolean) })
+    const here = machine({ release: env.DAYSIDE_RELEASE })
     const startedAt = new Date().toISOString()
     const pending = join(files, 'restart.json')
     const calls = reporter({ origin: new URL(config.start).origin, bearer: identity.bearer, log,

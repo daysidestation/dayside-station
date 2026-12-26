@@ -9,7 +9,7 @@ import { registry } from '../../../tools/device/registry.mjs'
 import { resolve } from '../../../tools/device/resolve.mjs'
 
 const all = ['fitness/sensor-bridge', 'screen-host/kiosk', 'screen-host/display-x11', 'hid-input/keypad']
-const office = ['screen-host/kiosk', 'screen-host/display-sway', 'screen-host/mirror', 'audio-guard/playback-check']
+const office = ['screen-host/kiosk', 'screen-host/display-sway', 'screen-host/mirror', 'screen-host/tv-link', 'audio-guard/playback-check']
 const select = (profiles, settings = {}) => resolve({ id: 'garage', platform: 'linux', buildable: true, profiles,
   include: [], exclude: [], settings }, discover('.', 'linux'), new Map(), [])
 const planned = profiles => plan(select(profiles), readYaml)
@@ -65,7 +65,7 @@ it('builds one kiosk for X11 or for Sway, never without a display or with both',
   expect(planned(all).host.units).toEqual(['dayside-display-guard.service', 'dayside-keypad.service', 'dayside-kiosk.service', 'dayside-sensor-bridge.service'])
   const { host } = planned(office)
   expect(host.units).toEqual(['dayside-display-guard.service', 'dayside-kiosk.service', 'dayside-mirror.service',
-    'dayside-playback-check.service', 'dayside-playback-check.timer'])
+    'dayside-playback-check.service', 'dayside-playback-check.timer', 'dayside-tv-link.service', 'dayside-tv-link.timer'])
   expect(host.packages).toEqual(['curl', 'grim', 'jq', 'libjpeg-turbo-progs', 'pipewire-bin', 'sway', 'unzip', 'wl-mirror'])
   expect(registry.get('linux').adapter.validate(select(office))).toEqual([])
   expect(() => planned(['screen-host/kiosk'])).toThrow('Needs one display module')

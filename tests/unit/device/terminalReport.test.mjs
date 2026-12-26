@@ -77,9 +77,11 @@ it('passes on what another check found, and says when it is old or gone', ctx =>
   const dir = folder(ctx), file = join(dir, 'link.json')
   const health = { id: 'tv-link', state: 'failed', detail: 'the adapter does not answer' }
   writeFileSync(file, JSON.stringify({ checked_at: '2026-01-01T00:00:00Z', health }))
-  expect(findings([file], Date.parse('2026-01-01T00:01:00Z'))).toEqual([health])
-  expect(findings([file], Date.parse('2026-01-01T01:00:00Z'))[0]).toMatchObject({ id: 'tv-link', state: 'warn' })
-  expect(findings([join(dir, 'none.json')])).toEqual([{ id: 'none', state: 'warn', detail: 'no answer from its check' }])
+  expect(findings(dir, Date.parse('2026-01-01T00:01:00Z'))).toEqual([health])
+  expect(findings(dir, Date.parse('2026-01-01T01:00:00Z'))[0]).toMatchObject({ id: 'tv-link', state: 'warn' })
+  writeFileSync(file, 'half')
+  expect(findings(dir)).toEqual([{ id: 'link', state: 'warn', detail: 'no answer from its check' }])
+  expect(findings(join(dir, 'none'))).toEqual([])
 })
 
 it('names the package it was started from, reads its units, and takes the real screen', async ctx => {
@@ -93,7 +95,7 @@ it('names the package it was started from, reads its units, and takes the real s
     if (command !== 'systemctl') return 'one\ntwo\n'
     return `Id=${args.at(-1)}\nType=simple\nActiveState=active\nResult=success\nNRestarts=0\n`
   })
-  const here = machine({ release: join(dir, 'current'), run })
+  const here = machine({ release: join(dir, 'current'), health: join(dir, 'none'), run })
   expect(here.build).toEqual({ form: 'linux', target: 'den', id: '0123456789abcdef' })
   expect(await here.health()).toEqual([{ id: 'a', state: 'ok' }, { id: 'b', state: 'ok' }])
   expect(await here.logs(2)).toEqual(['one', 'two'])
