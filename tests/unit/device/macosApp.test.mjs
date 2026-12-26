@@ -58,6 +58,13 @@ it('refuses a feature no owner declares', ctx => {
   expect(() => selectApp('sample', dir)).toThrow()
 })
 
+it('never shows an exclamation mark icon', () => {
+  const sources = execFileSync('git', ['ls-files', '*.swift'], { cwd: join(import.meta.dirname, '../../..'), encoding: 'utf8' })
+    .split('\n').filter(file => file && !file.startsWith('tests/'))
+  expect(sources.length).toBeGreaterThan(20)
+  expect(sources.filter(file => readFileSync(join(import.meta.dirname, '../../..', file), 'utf8').includes('exclamationmark'))).toEqual([])
+})
+
 it('keeps food in Health, journal in Journalist and shortcuts in the shell', () => {
   const holders = { shortcuts: new Set(), food: new Set(), journal: new Set() }
   for (const { entry, module } of selectApp('companion', examples).selection.modules) {

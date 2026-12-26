@@ -36,14 +36,16 @@ const review = () => within(screen.getByRole('region', { name: 'Review the chang
 const tick = name => screen.getByRole('checkbox', { name });
 const filter = value => fireEvent.change(screen.getByRole('searchbox', { name: 'Filter permissions' }), { target: { value } });
 
-it('says on every row whether it is in force today or waits for Enforce, and shows no control until Edit', async () => {
+it('marks each row that is in force today, says once in the header what the saved policy does, and shows no control until Edit', async () => {
   person('adult-three');
-  // Reading, each row says its own standing and no paragraph says it again.
   expect(how().queryByRole('note')).toBeNull();
   const profile = how().getByText('Profile roles').closest('li');
   expect(profile.querySelector('.access__run').textContent).toBe('member');
   expect(within(profile).getByText('in force today')).toBeTruthy();
-  expect(within(how().getByRole('link', { name: 'helper' }).closest('li')).getByText('from Enforce on')).toBeTruthy();
+  // A role from the saved policy does not say it is in force; the header says what it does, and nothing repeats it.
+  expect(within(how().getByRole('link', { name: 'helper' }).closest('li')).queryByText('in force today')).toBeNull();
+  expect(document.body.textContent.split('It is enforced only when Enforce is on.').length - 1).toBe(1);
+  expect(document.querySelector('.access-head__summary').textContent).toMatch(/Warnings count it now\. It is enforced only when Enforce is on\.$/);
   expect(within(how().getByText('Member').closest('li')).getByText('in force today')).toBeTruthy();
   // Reading the page, nothing can be changed by a stray click.
   expect(how().queryByRole('button')).toBeNull();
@@ -437,7 +439,7 @@ it('summarizes a preview from what the server answered, and invents nothing', ()
       { subject: { kind: 'person', id: 'p1' }, action: 'y.read', before: { effect: 'allow' }, after: { effect: 'allow' } },
       { subject: { kind: 'person', id: 'p2' }, action: 'y.read', before: { effect: 'allow' }, after: { effect: 'allow' } },
     ] }, policy.roles);
-  expect(moved.lines).toEqual([{ text: 'Give the role “unknown-role” to the group policy.staff.', detail: 'Only on device d1.' }]);
+  expect(moved.lines).toEqual([{ text: 'Give the role “unknown-role” to the group Staff.', detail: 'Only on device d1.' }]);
   expect(moved.people).toEqual([{ id: 'p1', kind: 'person', gains: ['x.read'], loses: [], cannotUse: true }]);
   expect(moved.nobody).toBe(false);
 });

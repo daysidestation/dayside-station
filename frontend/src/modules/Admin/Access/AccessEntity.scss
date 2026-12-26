@@ -53,6 +53,8 @@
 .access-through__new { font-size: 0.875rem; }
 .access__group--settings { margin-top: 10px; }
 @container (max-width: 640px) {
+  // The count goes under the name, and wraps, where the two do not fit on a line.
+  .access__group--settings > summary { flex-wrap: wrap; .access__group-name { flex: 1 0 auto; } .access__group-count { margin-left: 18px; white-space: normal; } }
   .access-through, .access-through--holds { display: block; }
   .access-through__row { display: flex; flex-wrap: wrap; gap: 2px 12px; }
   .access-through__label { flex: 1 0 100%; }
@@ -68,6 +70,8 @@
 // ---- The tree, as what something is given and as the picker of a role --------
 // The middle column holds a count on a branch and the effects on a leaf: wide enough for the longest run of effects.
 .access-tree--given { --tree-columns: minmax(0, 1.1fr) 200px minmax(0, 1fr); margin-top: 8px; }
+// Beside another part the names have the room first: an id breaks only after a dot, and most need no break.
+.access__beside .access-tree--given { --tree-columns: minmax(0, 1.8fr) 124px minmax(0, 0.8fr); }
 .access-tree--pick { --tree-columns: 26px minmax(0, 1.1fr) 200px minmax(0, 1fr); }
 .access-tree--given .access-tree__effect, .access-tree--pick .access-tree__effect { white-space: normal; }
 // The count and the effects start where the names end, not at the far side of their column. Figures still line up at the right.

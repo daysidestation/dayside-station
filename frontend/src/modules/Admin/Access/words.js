@@ -48,9 +48,11 @@ export const areaLevel = act => (act ? AREA_LEVEL.use : AREA_LEVEL.look);
 /** The other fixed words. */
 export const WORD = {
   callList: 'Call list', notCovered: 'Not covered', oldChecks: 'the old checks',
-  inForce: 'in force today', fromEnforce: 'from Enforce on',
+  inForce: 'in force today',
   setInCode: 'Set in code', comesWithPlace: 'comes with the place',
 };
+/** What a role or setting in the saved policy does now, while the older checks still answer. Where the mode is not known, only what is sure. */
+export const savedNow = mode => [{ warn: 'Warnings count it now.', off: 'It is not used while the station is in Off.' }[mode], 'It is enforced only when Enforce is on.'].filter(Boolean).join(' ');
 
 /**
  * What a warning is, by what would stop it: the four classes the Warnings page
@@ -359,6 +361,7 @@ export const HISTORY = {
   place: 'Place', revision: number => `Revision ${number}`, current: 'current',
   earlier: count => `${count.toLocaleString()} earlier ${count === 1 ? 'one is' : 'ones are'} in the History.`,
   noneFor: {
+    group: 'No saved revision has changed this group.',
     person: 'No saved change is recorded for this person.', role: 'No saved revision has changed this role.', screen: 'No saved change is recorded for this screen.',
     permission: 'No saved revision has changed who can use this.', operation: 'No saved revision has changed who can use this.', other: 'No saved change is recorded here.',
   },
@@ -499,6 +502,55 @@ export const COMMON = {
   thing: { model: 'the access model', policy: 'the access policy', catalog: 'the permission list', permissions: 'the permissions', history: 'the policy history' },
 };
 
+/** Household groups: the part of People, the page of one, and the making of one. */
+export const GROUP = {
+  one: 'Group', many: 'Groups', new: 'New group',
+  job: 'People who are given roles together. Whoever is in a group has every role the group is given.',
+  none: 'No group has been made yet.', nobodyIn: 'nobody', noRoles: 'no role',
+  unread: COMMON.unreadNow('The groups'),
+  // Groups the policy holds that were not made on these pages.
+  others: 'Other groups', othersJob: 'These were not made here, so each is known by its id alone.',
+  column: { group: 'Group', people: 'People', roles: 'Roles' },
+  // The head of a group's page.
+  people: count => counted(count, 'person', 'people'),
+  summary: (people, roles, covers) => (!roles.length ? 'It is given no role, so being in it gives nothing.'
+    : `Whoever is in it has ${roles.length === 1 ? 'the role' : 'the roles'} ${andList(roles)}: ${counted(covers, 'permission')} today.${people ? '' : ' Nobody is in it yet.'}`),
+  // Made of.
+  name: 'Name', nameOnce: 'A group’s name is set once, when it is made.', notMadeHere: 'It was not made here, and is known by its id.',
+  roleToGive: 'Role to give to the group', giveRole: 'Give a role', noOtherRole: 'No other role to give',
+  removeRole: role => `Take the role ${role} from this group`,
+  editNote: 'Edit changes the saved policy. Warnings use it, and it refuses nothing until Enforce is on.', editNoteEnforce: 'Edit changes the access policy. A change is in force as soon as it is published.',
+  youAreIn: 'You are in this group, so you cannot change which roles it has: that would change your own access. Another administrator can.',
+  someoneCannot: 'Somebody in this group cannot sign in as an adult, so it can be given no role. Take them out first.',
+  // Who is in it.
+  gives: 'It has no role, so it gives nothing yet.', nobody: 'Nobody is in it.',
+  idle: 'cannot use it as things stand', choose: 'Choose people', noneCan: 'Nobody in the household can be put in a group from this sign-in.',
+  cannotTitle: 'Cannot be chosen', cannotLine: (people, why) => `${andList(people)}: ${why}`,
+  cannot: { self: 'this is the sign-in you are using, and nobody changes their own access', noAccount: 'no account', notAdult: 'not an adult', either: 'not an adult with an account' },
+  onlyAdults: 'Only an adult with an account can be in a group.', inAlready: 'in it now, and can be taken out',
+  kept: 'The policy was changed somewhere else while this was open, so nothing was published. It has been read again. What you chose is still here: review it again.',
+  changesUnread: COMMON.unreadNow('The changes to this group'),
+  unknown: 'It was never saved, or a restore took it out. The groups there are now are listed under People.',
+  // The making of one.
+  newJob: 'Name it, choose who is in it and, if you want, a role for it. All of it is reviewed before anything is saved.',
+  nameHint: 'What these people are called together.', namePlaceholder: 'Weekend helpers', shownAs: name => `It will be shown as ${quoted(name)}, with the id`, cannotRename: 'It cannot be renamed later.',
+  role: 'Role', roleHint: 'Everybody in the group gets what the role gives. It can also be given later.', noRole: 'No role yet',
+  needsName: 'Give the group a name with letters a to z or figures.', needsAnother: 'Choose another name.', aNew: 'A new group',
+  taken: { group: 'There is a group with this name already. Choose another name, or open that group to change it.', other: 'This id is in use for something else in the household. Choose another name.' },
+  twoSteps: 'The group is saved first and its role right after, as two revisions.',
+  made: name => `The group ${quoted(name)} is made.`, madeWith: (name, role) => `The group ${quoted(name)} is made, and has the role ${quoted(role)}.`,
+  open: 'Open the group', another: 'Make another',
+  notMade: `The server did not answer, so the policy was read again: the group is not in it. ${UNCHANGED} You can review it again.`,
+  unsure: name => `The server did not answer, and the policy cannot be read, so it is not known whether the group ${quoted(name)} was saved. Check before making it again.`, check: 'Check now',
+  half: name => `The group ${quoted(name)} is saved, and it gives nothing.`, giveNow: 'Give the role now',
+  halfWhy: (role, why) => `The role ${quoted(role)} was not given: ${{
+    differs: 'it would now change something other than what you reviewed', stale: 'the policy was changed somewhere else at the same moment',
+    refused: 'the server refused it', signedOut: 'the sign-in has ended', off: 'the station is in Off now', contracts: 'a contract file cannot be read',
+    unreachable: 'the server could not be reached',
+  }[why] ?? 'the server could not check or save it just now'}.`,
+  halfUnsure: (name, role) => `The group ${quoted(name)} is saved. The server did not answer about the role ${quoted(role)}, so it is not known whether it was given. The group’s page shows it.`,
+};
+
 /** The mode switch on the Overview. */
 export const MODE = {
   group: 'Access mode', label: 'Mode',
@@ -541,8 +593,9 @@ export const REVIEW = {
   andMore: count => `and ${count.toLocaleString()} more`,
   // What changes, one line each.
   restoreTitle: number => `Restore revision ${number}`,
-  restores: number => `Roles, assignments and personal settings return to what revision ${number} held. It is saved as a new revision, so this can be undone too.`,
+  restores: number => `Roles, groups, assignments and personal settings return to what revision ${number} held. It is saved as a new revision, so this can be undone too.`,
   group: id => `the group ${id}`,
+  createGroupTitle: 'Create a group', createGroup: name => `Create the group ${quoted(name)}.`, inIt: people => `In it: ${andList(people)}.`, nobodyInIt: 'Nobody is in it yet.',
   giveRole: (role, who) => `Give the role ${quoted(role)} to ${who}.`,
   takeRole: (role, who) => `Take the role ${quoted(role)} away from ${who}.`,
   onlyOn: resource => `Only on ${resource.type} ${resource.id}.`,
@@ -567,6 +620,7 @@ export const REVIEW = {
   inApps: (count, apps) => `${counted(count, 'permission')} in ${apps}`, appCount: (app, count) => `${app} (${count})`,
   shownChanges: roles => `what they are shown changes, through the role ${roles.join(', ')}`,
   cannotUse: 'This person cannot sign in as an adult, so they cannot use it for now.',
+  noChange: (people, held) => `No change for ${andList(people)}${held ? `, who already ${people.length === 1 ? 'has' : 'have'} all of it` : ''}.`,
   nobody: 'Nobody’s access changes with this.', nobodyLimits: 'No permission moves, and nobody has a role whose limits change.',
   // When.
   savedAfter: number => `Saved as a new revision after revision ${number}.`,
@@ -859,6 +913,12 @@ export const REFUSAL = {
       unchecked: period => `Nothing was checked in the household in ${period}, so this says nothing about the people with this role.`,
       lowRows: 'The household’s warning log could not be read whole, so some of these may be missing.',
       listFull: 'The household’s list of warnings filled up in this period, so some of these may be missing.' },
+    group: { what: 'people in this group asked for', from: 'from people in this group',
+      note: 'They are in the group now. It is not necessarily the cause.',
+      missing: 'The server does not know this group yet, so it cannot say what the people in it asked for.',
+      unchecked: period => `Nothing was checked in the household in ${period}, so this says nothing about the people in this group.`,
+      lowRows: 'The household’s warning log could not be read whole, so some of these may be missing.',
+      listFull: 'The household’s list of warnings filled up in this period, so some of these may be missing.' },
   },
   published: (revision, at) => `Revision ${revision} was published at ${at}. Warnings logged before then stay listed until they leave the period. One that has stopped keeps a last seen time before then. This list is read again twice in the next 70 seconds.`,
   noWarnings: period => `No warnings in ${period}.`,
@@ -897,7 +957,7 @@ export const PRINCIPAL = {
   listed: { apps: 'apps', routes: 'routes', lines: 'lines', topics: 'topics' },
   person: {
     comes: (count, through) => `${counted(count, 'permission')}${through.length ? `, through ${andList(through)}` : ''}.`,
-    canUse: comes => `Can use ${comes}`, fromEnforce: comes => `${capital(WORD.fromEnforce)}: ${comes}`,
+    canUse: comes => `Can use ${comes}`, saved: (comes, mode) => `The saved policy gives ${comes} ${savedNow(mode)}`,
     noAccount: 'No account. This person can sign in nowhere, so they can use nothing.',
     nothing: 'Can use nothing: no role or personal setting gives a permission.',
     aSetting: 'a personal setting', group: id => `group ${id}`,

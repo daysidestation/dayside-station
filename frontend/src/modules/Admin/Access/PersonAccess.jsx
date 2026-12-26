@@ -6,9 +6,9 @@ import { COMMON, HEADING, KIND, PART, PERSON, ROLE_EDIT, WORD } from './words.js
 import { MODE_PATH, NEW_ROLE_PATH } from './accessLinks.js';
 import { EditingLock } from './ChangeReview.jsx';
 import PlaceRow from './Membership.jsx';
+import { roleChoices } from './groups.js';
+import { newAssignmentId } from './usePolicyEditing.js';
 
-const BUILT_IN = ['owner', 'admin', 'member'];
-const newAssignmentId = () => 'assignment.' + (globalThis.crypto?.randomUUID?.() ?? (Date.now() + '.' + Math.random().toString(36).slice(2)));
 
 /**
  * Which rules answer this person's requests today, and so what the roles and
@@ -16,8 +16,8 @@ const newAssignmentId = () => 'assignment.' + (globalThis.crypto?.randomUUID?.()
  * Enforce on. Said once, above the rows it is about.
  */
 export const decidesText = (decidedBy, mode) => PERSON.decides(decidedBy, mode);
-/** Whether a row from the policy is in force today, or waits for Enforce. */
-export const standingOf = decidedBy => (decidedBy === 'policy' ? WORD.inForce : decidedBy === 'profile' ? WORD.fromEnforce : null);
+/** What a row from the policy says of itself: that it is in force today, or nothing. What it does until Enforce is on is said once, in the page's header. */
+const standingOf = decidedBy => (decidedBy === 'policy' ? WORD.inForce : null);
 
 /**
  * The roles this person has in the policy. With the policy read, assignments
@@ -61,11 +61,7 @@ function GiveRole({ data, editing }) {
   const { policy } = editing;
   const held = new Set(rolesOf(data, policy).map(row => row.id));
   const reason = cannotGive(data, policy);
-  const household = new Set(policy?.householdRoles ?? []);
-  const empty = role => !role.direct?.length && !role.inherited?.length && !role.future?.length;
-  const options = (policy?.roles ?? []).filter(role => !BUILT_IN.includes(role.id) && !held.has(role.id))
-    .map(role => ({ value: role.id, disabled: !household.has(role.id), bound: !household.has(role.id) && !empty(role),
-      label: household.has(role.id) ? role.name : empty(role) ? PERSON.roleEmpty(role.name) : PERSON.roleBound(role.name) }));
+  const options = roleChoices(policy, held);
   const blocked = Boolean(editing.lock) || Boolean(reason) || editing.held;
   const bound = options.some(option => option.bound);
   return <li className="access-through__row access-through__row--add">
@@ -119,7 +115,7 @@ export default function PersonAccess({ data, model, editing = null, membership =
   const blocked = Boolean(editing?.lock) || Boolean(editing?.held);
   return <Section title={HEADING.arrives} id={PART.getsAccess}>
     {editing && <EditingLock editing={editing} />}
-    {/* What is in force is on each row. What Edit changes, against what answers today, is said once, here. */}
+    {/* What is in force says so on its row. What Edit changes, against what answers today, is said once, here. */}
     {edit && <p className="access__edit-note">{PERSON.editNote(data.decidedBy)}{data.decidedBy !== 'policy' && <> <Link to={MODE_PATH}>{PERSON.modeLink}</Link></>}</p>}
     <ul className={`access-through${edit ? ' access-through--edit' : ''}`}>
       <PlaceRow data={data} editing={membership} edit={edit} />
@@ -135,7 +131,7 @@ export default function PersonAccess({ data, model, editing = null, membership =
       {roles.map(row => <li key={[row.id, row.through, row.assignmentId ?? ''].join(':')} className="access-through__row">
         <span className="access-through__label">{row.through === 'membership' ? PERSON.place : KIND.role.one}</span>
         <span className="access-through__value"><EntityLink kind="role" id={row.id} />
-          <span className="access-through__note">{row.through === 'group' ? <>{PERSON.throughGroup} <span className="access__id">{row.groupId}</span></> : THROUGH[row.through] ?? row.through}
+          <span className="access-through__note">{row.through === 'group' ? <>{PERSON.throughGroup} <EntityLink kind="group" id={row.groupId} /></> : THROUGH[row.through] ?? row.through}
             {row.resource && <> {PERSON.onlyOn(row.resource)}</>}</span></span>
         <span className="access-through__state">{row.through === 'membership' ? WORD.inForce : row.through === 'idle' ? null : standing}</span>
         {edit && <span className="access-through__control">

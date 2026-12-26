@@ -24,6 +24,7 @@ import OperationPage from '../modules/Admin/Access/OperationPage.jsx';
 import PermissionPage from '../modules/Admin/Access/PermissionPage.jsx';
 import RolePage from '../modules/Admin/Access/RolePage.jsx';
 import { NewRolePage } from '../modules/Admin/Access/RoleEditing.jsx';
+import GroupPage, { NewGroupPage } from '../modules/Admin/Access/GroupPage.jsx';
 import PolicyHistory from '../modules/Admin/Access/PolicyHistory.jsx';
 import SystemPage from '../modules/Admin/Access/SystemPage.jsx';
 import AccessNotFound from '../modules/Admin/Access/AccessNotFound.jsx';
@@ -144,6 +145,8 @@ function AdminApp() {
                 <Route path="access/services" element={<IndexPage key="service" kind="service" />} />
                 <Route path="access/roles" element={<IndexPage key="role" kind="role" />} />
                 <Route path="access/roles/new" element={<NewRolePage />} />
+                <Route path="access/groups" element={<ToList kind="group" />} />
+                <Route path="access/groups/new" element={<NewGroupPage />} />
                 <Route path="access/permissions" element={<CatalogPage key="permission" kind="permission" />} />
                 <Route path="access/apis" element={<CatalogPage key="operation" kind="operation" />} />
                 <Route path="access/views" element={<CatalogPage key="view" kind="view" />} />
@@ -153,6 +156,7 @@ function AdminApp() {
                 <Route path="access/operation/:id" element={<OperationPage />} />
                 <Route path="access/permission/:id" element={<PermissionPage />} />
                 <Route path="access/role/:id" element={<RolePage />} />
+                <Route path="access/group/:id" element={<GroupPage />} />
                 <Route path="access/person/:id" element={<PrincipalPage key="person" kind="person" />} />
                 <Route path="access/screen/:id" element={<PrincipalPage key="screen" kind="screen" />} />
                 <Route path="access/service/:id" element={<PrincipalPage key="service" kind="service" />} />
@@ -162,6 +166,7 @@ function AdminApp() {
                 <Route path="access/person" element={<ToList kind="person" />} />
                 <Route path="access/screen" element={<ToList kind="screen" />} />
                 <Route path="access/service" element={<ToList kind="service" />} />
+                <Route path="access/group" element={<ToList kind="group" />} />
                 <Route path="access/new-role" element={<Navigate to="/admin/access/roles/new" replace />} />
                 <Route path="access/*" element={<AccessNotFound />} />
               </Route>

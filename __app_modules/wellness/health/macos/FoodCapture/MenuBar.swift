@@ -197,7 +197,7 @@ struct PopoverRequest: Equatable {
         let symbol: String
         let label: String
         if case let .due(food, redTrackerCount) = model.attention {
-            symbol = "exclamationmark.circle.fill"
+            symbol = "sun.max.fill"
             var reasons: [String] = []
             if food != nil { reasons.append("Food logging needs attention") }
             if redTrackerCount == 1 { reasons.append("1 red tracker") }
