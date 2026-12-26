@@ -89,7 +89,8 @@ describe('the report of what enforcement would refuse', () => {
   it.each([
     ['anonymous', 'sign_in_required', 'GET /private', 'identity_missing', /sign in/i],
     ['program', 'needs_enrolled_device_or_service', 'GET /inbox', 'identity_missing', /credential/i],
-    ['anonymous', 'sign_in_or_enrolled_device_required', 'WS connect', 'identity_missing', /reconnect/i],
+    ['anonymous', 'sign_in_or_enrolled_device_required', 'WS connect', 'identity_missing', /who asked.*reconnect/i],
+    ['program', 'sign_in_or_enrolled_device_required', 'GET /private', 'identity_missing', /who asked.*sign-in session/i],
     ['anonymous', 'no_rule_for_route', 'GET /private', 'wrong_declaration', /contract/i],
     ['person', 'assignment_role_unavailable', 'GET /api/v1/admin/access/targets', 'real_refusal', /role.*installed/i],
     ['person', 'meeting_device_grant_required', 'GET /api/v1/device/:deviceId/meetings/zoom', 'real_refusal', /grant.*device/i],
@@ -97,14 +98,16 @@ describe('the report of what enforcement would refuse', () => {
     ['screen', 'not_open_to_this_screen', 'GET /build.txt', 'noise', /public/i],
     ['screen', 'rules_unavailable', 'GET /build.txt', 'real_refusal', /rules/i],
     ['service', 'not_on_the_service_list', 'GET /api/v1/weather', 'real_refusal', /service/i],
+    ['screen', 'not_open_to_this_screen', 'GET /private', 'real_refusal', /shared screen/i],
     ['anonymous', 'sign_in_required', 'WS subscribe *', 'real_refusal', /exact topic/i],
-    ['person', 'sign_in_required', 'GET /private', 'real_refusal', /review/i],
-    ['anonymous', 'unrecognized', 'GET /private', 'real_refusal', /review/i],
+    ['person', 'sign_in_required', 'GET /private', 'real_refusal', /review who asked/i],
+    ['anonymous', 'unrecognized', 'GET /private', 'real_refusal', /review who asked/i],
   ])('suggests a safe next step for %s, %s on %s', (callerKind, reason, route, classification, hint) => {
     const row = { at: at('10:00:00'), callerKind, reason, route, device: 'untrusted-name', app: 'untrusted-app' };
     const [item] = buildReport({ rows: [row] }).kinds;
     expect(item).toMatchObject({ classification, nextStep: expect.stringMatching(hint) });
     expect(item.nextStep).not.toContain('untrusted');
+    expect(item.nextStep).not.toMatch(/\bcaller\b/i);
   });
 
   it('distinguishes the old phone declaration from the same call after its correction', () => {
