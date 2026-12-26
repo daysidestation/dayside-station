@@ -100,9 +100,24 @@ describe('EquationStrip — macros', () => {
     expect(fill(fat)).toBe(100);
   });
 
-  it('unknown macros read as a dash', () => {
-    strip({ budget });
-    expect(screen.getByLabelText(/^Protein/)).toHaveTextContent('— g');
+  it('uses a compact line without target tracks', () => {
+    strip({ budget, macroCoverage: coverage(82, 127, 41), goals: {} });
+    expect(document.querySelector('.health-nutrition-line')).toBeTruthy();
+    expect(document.querySelectorAll('.health-macro-meter__track')).toHaveLength(0);
+  });
+
+  it('collapses the line when no grams or targets are available', () => {
+    strip({ budget, macroCoverage: coverage(null, null, null) });
+    expect(document.querySelector('.health-nutrition-line')).toBeNull();
+    expect(screen.queryByLabelText(/^Protein/)).toBeNull();
+  });
+
+  it('keeps known zero grams and shows unknown grams only for a positive target', () => {
+    strip({ budget, macroCoverage: coverage(null, 0, null), goals: { macroGoals: { proteinG: 140, carbsG: 0, fatG: -1 } } });
+    expect(screen.getByLabelText(/^Protein/)).toHaveTextContent('— / 140 g');
+    expect(screen.getByLabelText(/^Carbs/)).toHaveTextContent('0 g');
+    expect(screen.queryByLabelText(/^Fat/)).toBeNull();
+    expect(document.querySelectorAll('.health-macro-meter__track')).toHaveLength(1);
   });
 });
 

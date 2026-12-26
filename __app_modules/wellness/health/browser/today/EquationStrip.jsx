@@ -231,7 +231,18 @@ function MacroMeter({ label, tone, value, partial, target }) {
   );
 }
 
-/** Today's summary: the calorie budget as a bar, macros beside it. */
+function NutritionLine({ macroCoverage, macroGoals }) {
+  const meters = MACROS.map(m => {
+    const coverage = macroCoverage?.[m.key];
+    const target = Number(macroGoals[m.goalKey]) || 0;
+    if (coverage?.value == null && target <= 0) return null;
+    return <MacroMeter key={m.key} label={m.label} tone={m.key} value={coverage?.value ?? null}
+      partial={coverage?.value != null && coverage.covered < coverage.total}
+      target={target} />;
+  }).filter(Boolean);
+  return meters.length ? <div className="health-nutrition-line">{meters}</div> : null;
+}
+
 export function EquationStrip({ budget, baseline = null, budgetError, macroCoverage, goals, date, today, onSetupGoals }) {
   const macroGoals = goals?.macroGoals || budget?.goals?.macroGoals || {};
   return (
@@ -241,14 +252,7 @@ export function EquationStrip({ budget, baseline = null, budgetError, macroCover
       {budget ? (
         <div className="health-equation__math" aria-label="Daily nutrition summary">
           <BudgetBar budget={budget} baseline={baseline} date={date} today={today} />
-          <div className="health-equation__macros">
-            {MACROS.map(m => {
-              const coverage = macroCoverage?.[m.key];
-              return <MacroMeter key={m.key} label={m.label} tone={m.key} value={coverage?.value ?? null}
-                partial={coverage?.value != null && coverage.covered < coverage.total}
-                target={Number(macroGoals[m.goalKey]) || 0} />;
-            })}
-          </div>
+          <NutritionLine macroCoverage={macroCoverage} macroGoals={macroGoals} />
         </div>
       ) : budgetError?.status === 409 ? (
         <Button size="xs" variant="light" onClick={onSetupGoals}>Set up goals</Button>
