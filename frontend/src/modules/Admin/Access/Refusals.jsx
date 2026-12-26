@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Button, NativeSelect, SegmentedControl, UnstyledButton } from '@mantine/core';
 import { EntityLink, Figure, Figures, PagedRows, Pager, Section, soft } from './EntityPage.jsx';
 import { Link } from 'react-router-dom';
-import { ACCESS_API, MODE_PATH } from './accessLinks.js';
+import { ACCESS_API, MODE_PATH, linkTo } from './accessLinks.js';
 import { COMMON, HEADING, KIND, LOG_NAME, REFUSAL, WARN, WARNING_CLASS, WARNING_CLASS_ORDER, WORD, capital, sinceWords, momentWords } from './words.js';
 import { useAccessRead } from './useAccessModel.js';
 import { useNameOf } from './accessShell.js';
@@ -333,7 +333,30 @@ export function RefusalsOverview({ model, resource, since, onSince, filter = nul
 const NOT_COVERED = REFUSAL.never;
 
 /** The period's own figures for what was not judged, inside the Overview's "Not checked". */
+/** A figure that opens the list of what it counted, kept beside it under `id`. */
+export function Opens({ id, count, open, onToggle, one = null }) {
+  return <UnstyledButton className="access__figure access__figure--opens" aria-expanded={open === id} aria-controls={id} onClick={() => onToggle(open === id ? null : id)}>
+    {count.toLocaleString()}{one && <span className="access__figure-unit">{REFUSAL.unit(count)}</span>}</UnstyledButton>;
+}
+
+/**
+ * APIs the server listed behind a count: each opens its page when it has one, with how many requests where that is
+ * what was counted. `more` is how many the list leaves out; `unlisted` is how many requests no API could be named for.
+ */
+export function ApiList({ id, label, rows, more = 0, unlisted = 0 }) {
+  return <div className="access-apilist" id={id}>
+    <ul className="access__rows access__rows--tally" aria-label={label}>{rows.map(row => <li key={`${row.id ?? ''} ${row.method} ${row.path}`}>
+      <span className="access__row-main">{row.id ? <Link className="access__id" to={linkTo({ kind: 'operation', id: row.id })}>{row.method} {row.path}</Link>
+        : <span className="access__id" title={WARN.noPage}>{row.method} {row.path}</span>}</span>
+      {row.count != null && <span className="access__row-why"><Figure count={row.count} one={REFUSAL.request} /></span>}
+    </li>)}</ul>
+    {more > 0 && <p className="access__row-note">{WARN.moreApis(more)}</p>}
+    {unlisted > 0 && <p className="access__row-note">{WARN.unlisted(unlisted)}</p>}
+  </div>;
+}
+
 export function PeriodNotJudged({ resource, since }) {
+  const [open, setOpen] = useState(null);
   const report = resource?.data;
   if (!report) return null;
   if (report.available === false) {
@@ -344,17 +367,28 @@ export function PeriodNotJudged({ resource, since }) {
   if (!notJudged) return null;
   // With no summary in the period nothing was counted, so there is no figure to show for the rest.
   const judged = notJudged.summaries > 0;
+  // The APIs behind a total, where the server lists them; an older server gives the total alone and the sentence stays.
+  const listOf = (rows, total) => (judged && total > 0 && Array.isArray(rows) && rows.length ? rows : null);
+  const refusedRows = listOf(notJudged.alreadyRefusedRoutes, notJudged.alreadyRefused);
+  const failedRows = listOf(notJudged.failedRoutes, notJudged.failed);
+  const opens = (id, count) => <Opens id={id} count={count} one open={open} onToggle={setOpen} />;
   return <div>
     <h3>{REFUSAL.inPeriodFromLog(periodWords(since))}</h3>
-    {judged && notJudged.unchecked > 0 && <Figures rows={[
+    {judged && (notJudged.unchecked > 0 || refusedRows || failedRows) && <Figures rows={[
+      refusedRows && [WARN.alreadyRefused, opens('already-refused', notJudged.alreadyRefused)],
+      failedRows && [WARN.failed, opens('warnings-broke', notJudged.failed)],
+      notJudged.unchecked > 0 &&
       [REFUSAL.onNotCovered, notJudged.uncheckedRoutes?.length
         ? <a className="access__figure-link" href="#not-covered-requests"><Figure count={notJudged.unchecked} one={REFUSAL.request} /></a> : <Figure count={notJudged.unchecked} one={REFUSAL.request} />],
-    ]} />}
+    ].filter(Boolean)} />}
+    {open === 'already-refused' && <><p className="access__job">{WARN.alreadyRefusedMeans}</p>
+      <ApiList id="already-refused" label={WARN.alreadyRefused} rows={refusedRows} unlisted={notJudged.alreadyRefusedUnlisted ?? 0} /></>}
+    {open === 'warnings-broke' && <ApiList id="warnings-broke" label={WARN.failed} rows={failedRows} unlisted={notJudged.failedUnlisted ?? 0} />}
     {/* Totals the log keeps without saying which APIs: each a sentence, so no figure stands with nothing behind it. */}
     <ul className="access-gaps">
       {!judged && <li>{REFUSAL.noSummaryLogged}</li>}
-      {judged && <li>{notJudged.alreadyRefused == null ? WARN.gap.alreadyRefusedUnknown : WARN.gap.alreadyRefused(notJudged.alreadyRefused)}</li>}
-      {judged && <li>{notJudged.failed ? WARN.gap.failed(notJudged.failed) : WARN.gap.failedNone}</li>}
+      {judged && !refusedRows && <li>{notJudged.alreadyRefused == null ? WARN.gap.alreadyRefusedUnknown : WARN.gap.alreadyRefused(notJudged.alreadyRefused)}</li>}
+      {judged && !failedRows && <li>{notJudged.failed ? WARN.gap.failed(notJudged.failed) : WARN.gap.failedNone}</li>}
       {judged && <li>{WARN.gap.summaries(notJudged.summaries)}{notJudged.gaps?.length > 0 && <> {REFUSAL.stretches} <span className="access__run">{notJudged.gaps.map(gap => <span key={gap.from}>{REFUSAL.span(when(gap.from), when(gap.to))}</span>)}</span></>}</li>}
       {notJudged.listWasFull && <li>{REFUSAL.listFull}</li>}
       {notJudged.complete === false && <li>{REFUSAL.lowRows}</li>}

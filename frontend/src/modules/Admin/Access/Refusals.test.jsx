@@ -392,3 +392,30 @@ it('filters the warnings by who asked, by API and by class, from the address, an
   expect(block().querySelector('.access-classes')).toBeNull();
   expect(block().querySelector('[role=status]').textContent).toMatch(/requests? in \d+ warnings? match\.$/);
 });
+
+it('opens the APIs behind the other Not covered counts when the server lists them, and never links one without a page', async () => {
+  const report = refusalsFixture({ notJudged: { alreadyRefused: 9, alreadyRefusedRoutes: [{ id: 'status.ping', method: 'GET', path: '/api/v1/ping', count: 7 }], alreadyRefusedUnlisted: 2,
+    failed: 2, failedRoutes: [{ id: null, method: 'POST', path: '/api/v1/unlisted', count: 2 }], failedUnlisted: 0 } });
+  open(<WarningsPage />, '/admin/access/warnings', '/admin/access/warnings', {
+    [REFUSALS]: report,
+    'api/v1/admin/access/model': { ...fixtureModel, unchecked: { ...fixtureModel.unchecked, withoutRule: 3, withoutRuleRoutes: [{ id: 'status.ping', method: 'GET', path: '/api/v1/ping' }],
+      undeclared: 1, undeclaredRoutes: [{ id: null, method: 'GET', path: '/api/v1/nowhere' }] } },
+  });
+  const part = within(screen.getByRole('region', { name: 'Not covered' }));
+  const figureOf = label => part.getByText(label).nextSibling.querySelector('button');
+  // A count the server lists is a figure that opens the list; the sentence that stood for it is gone.
+  expect(part.queryByText(/keeps no list of them/)).toBeNull();
+  await click(figureOf('APIs with no reviewed rule'));
+  const noRule = within(part.getByRole('list', { name: 'APIs with no reviewed rule' }));
+  expect(noRule.getByRole('link', { name: 'GET /api/v1/ping' }).getAttribute('href')).toBe('/admin/access/operation/status.ping');
+  expect(part.getByText('2 more APIs are not listed.')).toBeTruthy();
+  await click(figureOf('APIs missing from the contracts'));
+  const missing = within(part.getByRole('list', { name: 'APIs missing from the contracts' }));
+  expect(missing.getByText('GET /api/v1/nowhere')).toBeTruthy();
+  expect(missing.queryByRole('link')).toBeNull();
+  await click(figureOf('Already refused by a route'));
+  expect(within(part.getByRole('list', { name: 'Already refused by a route' })).getByRole('link', { name: 'GET /api/v1/ping' })).toBeTruthy();
+  expect(part.getByText(/^2 requests could not be put to an API/)).toBeTruthy();
+  await click(figureOf('Warnings broke on'));
+  expect(within(part.getByRole('list', { name: 'Warnings broke on' })).queryByRole('link')).toBeNull();
+});

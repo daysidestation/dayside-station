@@ -372,3 +372,5 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 :root { --access-attention: var(--mantine-color-yellow-4); }
 :root[data-mantine-color-scheme='light'] { --access-attention: color-mix(in srgb, var(--mantine-color-yellow-9) 55%, var(--ds-text-high)); }
 .access .mantine-InputWrapper-required { color: var(--ds-danger, var(--access-attention)); }
+.access-apilist { margin-top: 10px; max-width: 62ch; }
+.access__figure-unit { font-size: 0.8125rem; font-weight: 400; }

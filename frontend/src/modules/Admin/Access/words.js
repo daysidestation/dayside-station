@@ -434,6 +434,13 @@ export const WARN = {
   filtered: (requests, warnings) => `${counted(requests, 'request')} in ${counted(warnings, 'warning')} match.`,
   filteredNone: 'No warning matches these filters in this period.',
   // What is counted and cannot be listed: said in a sentence, never as a bare figure, with what its list would take.
+  // Figures that open a list of APIs, where the server gives the list.
+  noRule: 'APIs with no reviewed rule', undeclared: 'APIs missing from the contracts', alreadyRefused: 'Already refused by a route', failed: 'Warnings broke on',
+  undeclaredNone: 'No API is missing from the contracts.',
+  alreadyRefusedMeans: 'Answered 400 or above by the route itself, so warnings did not check them.',
+  moreApis: count => `${counted(count, 'more API is', 'more APIs are')} not listed.`,
+  unlisted: count => `${counted(count, 'request')} could not be put to an API: counted before the log kept which, or not sent over HTTP.`,
+  noPage: 'no page',
   gap: {
     noRuleNone: 'Every API has a reviewed rule.',
     noRule: count => `${counted(count, 'API has', 'APIs have')} no reviewed rule. The server counts them when it starts and keeps no list of them.`,
@@ -746,6 +753,7 @@ const UNPAIRED = 'Nobody was signed in and the screen is not paired.';
 
 /** What Enforce would refuse, read back from the warning log: on the Warnings page and on the page of one thing. */
 export const REFUSAL = {
+  unit: count => (count === 1 ? ' request' : ' requests'),
   title: WOULD_REFUSE, periodLabel: 'Period',
   period: {
     '24h': { label: '24 hours', words: 'the last 24 hours' },
