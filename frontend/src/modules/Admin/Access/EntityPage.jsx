@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Button, TextInput } from '@mantine/core';
 import { LoadingState, StateMessage } from '@/lib/ui';
 import { ACCESS_HOME, KIND_WORD, channelWord, kindOfOperation, linkTo } from './accessLinks.js';
-import { ACCESS_STATE, VERB } from './words.js';
+import { ACCESS_STATE, COMMON, HEADING, PROBLEM, TREE, VERB, WORD, quoted } from './words.js';
 import { useNameOf } from './accessShell.js';
 import { describeAccessError, useAccessModel } from './useAccessModel.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
@@ -19,8 +19,8 @@ export function AccessProblem({ error, what, onRetry }) {
     title={problem.title} detail={problem.detail}>
     <div className="access__actions">
       {problem.kind !== 'missing' && problem.kind !== 'refused' && onRetry
-        && <Button size="xs" variant="default" onClick={onRetry}>Retry</Button>}
-      {problem.kind !== 'refused' && <Link to={ACCESS_HOME}>Access overview</Link>}
+        && <Button size="xs" variant="default" onClick={onRetry}>{COMMON.retry}</Button>}
+      {problem.kind !== 'refused' && <Link to={ACCESS_HOME}>{PROBLEM.overview}</Link>}
     </div>
   </StateMessage>;
 }
@@ -35,7 +35,7 @@ export function Section({ title, count, job, id, width = null, aside = null, chi
   const part = useRef(null);
   const { hash } = useLocation();
   useEffect(() => { if (id && hash === `#${id}`) part.current?.scrollIntoView?.({ block: 'start' }); }, [id, hash]);
-  return <section ref={part} className={`access__section${width ? ` access__section--${width}` : ''}`} aria-label={title} id={id}>
+  return <section ref={part} className={'access__section' + (width ? ' access__section--' + width : '')} aria-label={title} id={id}>
     <div className="access__section-head"><h2>{title}{count != null && <span className="access__count">{count}</span>}</h2>{aside}</div>
     {job && <p className="access__job">{job}</p>}
     {children}
@@ -67,7 +67,7 @@ export function Figures({ rows }) {
 
 /** A path with a place to break after each slash, so a long one wraps between its parts and not inside a word. */
 export const soft = text => (typeof text === 'string'
-  ? text.split('/').flatMap((part, index, parts) => [index ? <wbr key={index} /> : null, index < parts.length - 1 ? `${part}/` : part])
+  ? text.split('/').flatMap((part, index, parts) => [index ? <wbr key={index} /> : null, parts.length - 1 > index ? `${part}/` : part])
   : text);
 
 /**
@@ -82,7 +82,7 @@ export function EntityLink({ kind, id, children, mono = true, bare = false }) {
 }
 
 /** A comma-free run of neighbour links, or the word for none. */
-export function LinkRun({ kind, ids, none = 'none' }) {
+export function LinkRun({ kind, ids, none = COMMON.none }) {
   if (!ids?.length) return <span className="access__none">{none}</span>;
   return <span className="access__run">{ids.map(id => <EntityLink key={id} kind={kind} id={id} />)}</span>;
 }
@@ -92,7 +92,7 @@ export function LinkRun({ kind, ids, none = 'none' }) {
  * the list is longer than a page. `renderList` draws a page that is not a
  * plain list of rows (services that each open, say).
  */
-export function PagedRows({ rows, renderRow, textOf, label, none = 'none', pageSize = PAGE_SIZE, className = '', renderList = null }) {
+export function PagedRows({ rows, renderRow, textOf, label, none = COMMON.none, pageSize = PAGE_SIZE, className = '', renderList = null }) {
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(0);
   const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -104,11 +104,11 @@ export function PagedRows({ rows, renderRow, textOf, label, none = 'none', pageS
   const current = Math.min(page, pages - 1);
   const slice = shown.slice(current * pageSize, (current + 1) * pageSize);
   return <div className="access__paged">
-    {rows.length > pageSize && <TextInput size="xs" className="access__filter" aria-label={`Filter ${label}`}
-      placeholder={`Filter ${rows.length.toLocaleString()} ${label}`} value={filter}
+    {rows.length > pageSize && <TextInput size="xs" className="access__filter" aria-label={TREE.filter(label)}
+      placeholder={COMMON.filterCount(rows.length, label)} value={filter}
       onChange={event => { setFilter(event.currentTarget.value); setPage(0); }} />}
     {slice.length ? (renderList ? renderList(slice) : <ul className={`access__rows${className ? ' ' + className : ''}`}>{slice.map(renderRow)}</ul>)
-      : <p className="access__none">Nothing matches “{filter}”.</p>}
+      : <p className="access__none">{TREE.nothingMatches(filter)}</p>}
     <Pager page={current} pages={pages} total={shown.length} pageSize={pageSize} onPage={setPage} label={label} />
   </div>;
 }
@@ -118,9 +118,9 @@ export function Pager({ page, pages, total, pageSize, onPage, label }) {
   const first = page * pageSize + 1;
   const last = Math.min(total, (page + 1) * pageSize);
   return <div className="access__pager">
-    <span>{first.toLocaleString()} to {last.toLocaleString()} of {total.toLocaleString()} {label}</span>
-    <Button size="xs" variant="subtle" disabled={page === 0} onClick={() => onPage(page - 1)}>Previous</Button>
-    <Button size="xs" variant="subtle" disabled={page >= pages - 1} onClick={() => onPage(page + 1)}>Next</Button>
+    <span>{COMMON.range(first, last, total, label)}</span>
+    <Button size="xs" variant="subtle" disabled={page === 0} onClick={() => onPage(page - 1)}>{COMMON.previous}</Button>
+    <Button size="xs" variant="subtle" disabled={page >= pages - 1} onClick={() => onPage(page + 1)}>{COMMON.next}</Button>
   </div>;
 }
 
@@ -134,11 +134,11 @@ export function OperationRow({ row, reason = null, showPermission = false }) {
       <EntityLink kind={kindOfOperation(row)} id={row.id}>{soft(row.operation)}</EntityLink>
       <span className="access__row-note">{channelWord(row.channel)}
         {flag && <em className={`access__flag access__flag--${row.access}`}>{flag}</em>}
-        {row.unchecked && <em className="access__flag access__flag--unchecked">not covered</em>}
+        {row.unchecked && <em className="access__flag access__flag--unchecked">{WORD.notCovered.toLowerCase()}</em>}
       </span>
     </span>
     {showPermission && <span className="access__row-why">{row.action
-      ? <>needs <EntityLink kind="permission" id={row.action} /></> : 'no permission'}</span>}
+      ? <>{HEADING.needs.toLowerCase()} <EntityLink kind="permission" id={row.action} /></> : TREE.noPermission}</span>}
     {reason && <span className="access__row-why">{reason}</span>}
   </li>;
 }
@@ -152,7 +152,7 @@ export function OperationRow({ row, reason = null, showPermission = false }) {
 export function EditSlot({ can = false, on = false, onEdit, onCancel, reason = null, done = null, busy = false }) {
   return <div className="access-head__edit">
     {done && <span className="access-head__done" role="status">{done.text}
-      {done.onUndo && <Button size="compact-xs" variant="subtle" disabled={busy} onClick={done.onUndo}>Undo</Button>}{done.extra}</span>}
+      {done.onUndo && <Button size="compact-xs" variant="subtle" disabled={busy} onClick={done.onUndo}>{COMMON.undo}</Button>}{done.extra}</span>}
     {can ? <Button size="xs" variant={on ? 'subtle' : 'default'} onClick={on ? onCancel : onEdit}>{on ? VERB.cancel : VERB.edit}</Button>
       : reason && <span className="access-head__fixed">{reason}</span>}
   </div>;
@@ -184,13 +184,16 @@ export default function EntityPage({ kind, id, resource, title, head = null, pub
   const name = parts.name ?? nameOf(linkKind, id) ?? (data?.name && data.name !== id ? data.name : null) ?? (data?.label && data.label !== id ? data.label : null);
   const shown = title && data ? title(data) : id;
   // The entity's crumb reads as its name; the crumb before it is the list of its kind.
-  useBreadcrumbLabel(`${ACCESS_HOME}/${linkKind}/${encodeURIComponent(id)}`, name ?? shown);
+  useBreadcrumbLabel([ACCESS_HOME, linkKind, encodeURIComponent(id)].join('/'), name ?? shown);
+  const reading = loading && !data;
+  const failed = !reading && Boolean(error || !data);
   return <div className="access access--entity">
-    {loading && !data ? <LoadingState label={id} />
-      : error || !data ? <>
-        <h1 className="access__name">{id}</h1>
-        <AccessProblem error={error} what={`“${id}”`} onRetry={reload} />
-      </> : <div className="access__page">
+    {reading && <LoadingState label={id} />}
+    {failed && <>
+      <h1 className="access__name">{id}</h1>
+      <AccessProblem error={error} what={quoted(id)} onRetry={reload} />
+    </>}
+    {!reading && !failed && <div className="access__page">
         <header className="access__head access-head">
           <p className="access__kind">{word}</p>
           <div className="access-head__top">

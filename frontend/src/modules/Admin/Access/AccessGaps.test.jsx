@@ -68,7 +68,7 @@ it('shows a role’s content limits with where each comes from, and that they hi
   expect(made.getByText(/saved with the role and hide nothing yet\. They apply once Enforce is on, and warnings do not look at them\./)).toBeTruthy();
   cleanup();
   role('tutor');
-  expect(part('Made of').getByText('none: people with the role are shown whatever their permissions reach')).toBeTruthy();
+  expect(part('Made of').getByText('None. People with the role are shown everything their permissions reach.')).toBeTruthy();
   cleanup();
   // A built-in role has none, and a policy that cannot be read claims nothing about them.
   role('admin');

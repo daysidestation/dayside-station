@@ -82,7 +82,7 @@ it('a filter keeps what matches with the rows above it, opens them, and counts o
   expect(container.querySelectorAll('.access-tree__row--leaf')).toHaveLength(5);
   cleanup();
   open({ query: 'no-such-thing' });
-  expect(screen.getByText(/No permission matches “no-such-thing”/)).toBeTruthy();
+  expect(screen.getByText(/Nothing matches “no-such-thing”/)).toBeTruthy();
 });
 
 it('remembers what was open for the visit, so coming back shows the same tree', () => {

@@ -8,7 +8,8 @@ import { AccessProblem, PAGE_SIZE, Pager } from './EntityPage.jsx';
 import { useAccessShell, useNameOf, useWide } from './accessShell.js';
 import { BranchPage, TreePane } from './TreePage.jsx';
 import { reasonText, useAccessModel, useAccessRead } from './useAccessModel.js';
-import { CHANNEL_MANY, INDEX, KIND, PART, PLACE, TREE, areaLevel, counted, sinceWords } from './words.js';
+import { CHANNEL_MANY, COMMON, INDEX, LOG_NAME, capital, KIND, PART, PLACE, ROLE_EDIT, SYSTEM, TREE, VERB, areaLevel, counted, sinceWords } from './words.js';
+import { AREAS } from '../Household/ScreensIndex.jsx';
 
 const COUNT = { person: 'people', screen: 'screens', service: 'services', role: 'roles' };
 const lower = word => word.replace(/^(?!APIs)./, letter => letter.toLowerCase());
@@ -53,7 +54,7 @@ const PLACES = ['owner', 'admin', 'member'];
  */
 export function indexFacts(kind, row, policy) {
   if (kind === 'screen') return { paired: Boolean(row.paired), areas: row.areas ?? null, lastSeenAt: row.lastSeenAt, seenKnown: 'lastSeenAt' in row };
-  if (kind === 'service') return { apiCount: row.apiCount ?? null, lastCalledAt: row.lastCalledAt, seenKnown: 'lastCalledAt' in row };
+  if (kind === 'service') return { apiCount: row.apiCount ?? null, calls: row.calls ?? null, lastCalledAt: row.lastCalledAt, seenKnown: 'lastCalledAt' in row };
   if (kind === 'person') {
     const source = policy?.membershipSources?.find(entry => entry.personId === row.id);
     const given = (policy?.assignments ?? []).filter(entry => entry.subject?.kind === 'person' && entry.subject.id === row.id).map(entry => entry.roleId);
@@ -99,27 +100,36 @@ const COLUMNS = {
     { key: 'lastSeen', label: INDEX.column.lastSeen, text: (facts, now) => seen(facts.lastSeenAt, facts.seenKnown, now), order: facts => -(facts.lastSeenAt ?? 0), quiet: facts => facts.lastSeenAt == null },
   ],
   service: [
-    { key: 'apis', label: INDEX.column.apis, number: true, text: facts => (facts.apiCount == null ? null : String(facts.apiCount)), order: facts => -(facts.apiCount ?? 0) },
+    // The call list itself, where it could be read: it is all a service can use. Without it, how long it is.
+    { key: 'calls', label: INDEX.column.calls, text: facts => (facts.calls?.length ? facts.calls.map(call => call.entry).join(' ') : null), order: facts => -(facts.calls?.length ?? 0),
+      cell: facts => <ul className="access-system__calls">{facts.calls.map(call => <li key={call.entry}><span className="access__id">{call.entry}</span>{call.conditional && <em>{SYSTEM.conditional}</em>}</li>)}</ul> },
+    { key: 'apis', label: INDEX.column.apis, number: true, text: facts => (facts.calls?.length || facts.apiCount == null ? null : String(facts.apiCount)), order: facts => -(facts.apiCount ?? 0) },
     { key: 'lastCall', label: INDEX.column.lastCall, pane: true, text: (facts, now) => seen(facts.lastCalledAt, facts.seenKnown, now), order: facts => -(facts.lastCalledAt ?? 0), needs: facts => facts.seenKnown && facts.lastCalledAt == null },
   ],
   role: [
     { key: 'kind', label: INDEX.column.kind, pane: true, text: facts => (facts.builtIn ? INDEX.builtIn : INDEX.custom), order: facts => (facts.builtIn ? 0 : 1) },
-    { key: 'people', label: INDEX.column.people, text: facts => (facts.people == null ? null : facts.people ? counted(facts.people, 'person', 'people') : INDEX.nobody), order: facts => -(facts.people ?? 0), needs: facts => !facts.builtIn && facts.unused },
+    { key: 'people', label: INDEX.column.people, text: facts => (facts.people == null ? null : facts.people ? counted(facts.people, 'person', 'people') : COMMON.nobody), order: facts => -(facts.people ?? 0), needs: facts => !facts.builtIn && facts.unused },
     { key: 'screens', label: INDEX.column.screens, wide: true, number: true, text: facts => (facts.screens ? String(facts.screens) : null), order: facts => -(facts.screens ?? 0) },
     { key: 'patterns', label: INDEX.column.patterns, wide: true, number: true, text: facts => (facts.patterns == null ? null : String(facts.patterns)), order: facts => -(facts.patterns ?? 0), quiet: facts => !facts.patterns },
     { key: 'gives', label: INDEX.column.gives, wide: true, text: facts => (facts.gives == null ? null : INDEX.permissions(facts.gives)), order: facts => -(facts.gives ?? 0) },
   ],
 };
 
+// What a row's page lets somebody change: a person's access, a paired screen's areas, a role that was made here.
+const CAN_EDIT = { person: () => true, screen: facts => facts.paired, role: facts => !facts.builtIn };
+
 function useIndex(kind, model) {
   // The saved policy fills in what an older summary does not say, and names the roles a person has.
-  const policy = useAccessRead(model && (kind === 'person' || kind === 'role') ? ACCESS_API : null, 'access policy');
+  const policy = useAccessRead(model && (kind === 'person' || kind === 'role') ? ACCESS_API : null, LOG_NAME.policy);
+  // A service's call list is in the answer about what runs without a person.
+  const system = useAccessRead(model && kind === 'service' ? `${ACCESS_API}/system` : null, LOG_NAME.system);
   const nameOf = useNameOf();
   return useMemo(() => {
     const given = id => (kind === 'role' ? policy.data?.roles?.find(role => role.id === id)?.name : null);
+    const calls = id => (kind === 'service' ? system.data?.services?.find(entry => entry.id === id)?.calls ?? null : null);
     return (model?.index?.[COUNT[kind]] ?? []).map(row => ({ ...row, name: [nameOf(kind, row.id), given(row.id), row.label].find(name => name && name !== row.id) ?? null,
-      facts: indexFacts(kind, row, policy.data ?? null) }));
-  }, [kind, model, policy.data, nameOf]);
+      facts: indexFacts(kind, { ...row, ...(calls(row.id) ? { calls: calls(row.id) } : {}) }, policy.data ?? null) }));
+  }, [kind, model, policy.data, system.data, nameOf]);
 }
 const rowText = (kind, row, now) => `${row.id} ${row.name ?? ''} ${COLUMNS[kind].map(column => column.text(row.facts, now) ?? '').join(' ')}`.toLowerCase();
 const matching = (kind, rows, words, now) => rows.filter(row => { const text = rowText(kind, row, now); return words.every(word => text.includes(word)); });
@@ -132,7 +142,7 @@ function IndexRows({ kind, rows, words }) {
   const [sort, setSort] = useState(null);
   const now = Date.now();
   const found = matching(kind, rows, words, now);
-  if (!found.length) return <p className="access__none">{rows.length ? INDEX.nothingMatches : INDEX.none}</p>;
+  if (!found.length) return <p className="access__none">{rows.length ? INDEX.nothingMatches : COMMON.none}</p>;
   // A column nobody has a value for is not drawn.
   const columns = COLUMNS[kind].filter(column => found.some(row => column.text(row.facts, now) != null));
   const by = sort && (sort.key === 'name' ? { order: null } : columns.find(column => column.key === sort.key));
@@ -142,6 +152,7 @@ function IndexRows({ kind, rows, words }) {
   });
   const pages = Math.ceil(ordered.length / PAGE_SIZE);
   const current = Math.min(page, pages - 1);
+  const editable = Boolean(CAN_EDIT[kind]) && found.some(row => CAN_EDIT[kind](row.facts));
   const head = (key, label, className) => {
     const on = sort?.key === key;
     return <th key={key} role="columnheader" scope="col" className={className} aria-sort={on ? (sort.down ? 'descending' : 'ascending') : 'none'}>
@@ -153,7 +164,8 @@ function IndexRows({ kind, rows, words }) {
   return <>
     <table role="table" className={`access-index access-index--${kind}`}>
       <thead role="rowgroup"><tr role="row">{head('name', KIND[kind].one)}
-        {columns.map(column => head(column.key, column.label, `${column.number ? 'access-index__number' : ''}${column.wide ? ' access-index__wide' : ''}`.trim() || undefined))}</tr></thead>
+        {columns.map(column => head(column.key, column.label, `${column.number ? 'access-index__number' : ''}${column.wide ? ' access-index__wide' : ''}`.trim() || undefined))}
+        {editable && <td role="cell" className="access-index__edit" />}</tr></thead>
       <tbody role="rowgroup">{ordered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(row => <tr key={row.id} role="row">
         <th role="rowheader" scope="row"><Link className={row.name ? 'access-index__name' : 'access-index__name access__id'} to={linkTo({ kind, id: row.id })}>{shownName(row)}</Link>
           {row.name && <span className="access__id access-index__id">{row.id}</span>}</th>
@@ -163,9 +175,12 @@ function IndexRows({ kind, rows, words }) {
           const classes = [column.number && 'access-index__number', column.wide && 'access-index__wide', text == null && 'access-index__blank',
             marked && 'access-index__needs', text != null && column.quiet?.(row.facts) && 'access-index__quiet'].filter(Boolean).join(' ');
           // A fact a row does not have is an empty cell. A count that is a part of the row's page opens that part.
-          return <td key={column.key} role="cell" aria-label={text ? `${column.label}: ${text}` : undefined} className={classes || undefined}>
-            {text != null && column.part ? <Link to={`${linkTo({ kind, id: row.id })}#${column.part}`}>{text}</Link> : text}</td>;
+          return <td key={column.key} role="cell" aria-label={text && !column.cell ? `${column.label}: ${text}` : undefined} className={classes || undefined}>
+            {text != null && column.cell ? column.cell(row.facts) : text != null && column.part ? <Link to={`${linkTo({ kind, id: row.id })}#${column.part}`}>{text}</Link> : text}</td>;
         })}
+        {/* What can be changed opens already in Edit: one step fewer on the way to a change. */}
+        {editable && <td role="cell" className="access-index__edit">{CAN_EDIT[kind](row.facts)
+          && <Link to={`${linkTo({ kind, id: row.id })}?edit=1`} aria-label={INDEX.edit(shownName(row))}>{VERB.edit}</Link>}</td>}
       </tr>)}</tbody>
     </table>
     <Pager page={current} pages={pages} total={ordered.length} pageSize={PAGE_SIZE} onPage={setPage} label={lower(KIND[kind].many)} />
@@ -223,6 +238,32 @@ function KindSummary({ kind, rows }) {
 }
 
 /**
+ * The screens the other way round: each area, and the screens it is open on.
+ * Areas are what a screen is paired for, so this is where to see which screens share one.
+ */
+function AreasOf({ rows }) {
+  const areas = new Map();
+  for (const row of rows) for (const area of row.facts.paired ? row.facts.areas ?? [] : []) {
+    const entry = areas.get(area.id) ?? areas.set(area.id, { use: [], look: [] }).get(area.id);
+    entry[area.act ? 'use' : 'look'].push(row);
+  }
+  if (!areas.size) return null;
+  const links = list => (list.length ? list.map((row, index) => <React.Fragment key={row.id}>{index > 0 && ', '}<Link to={linkTo({ kind: 'screen', id: row.id })}>{shownName(row)}</Link></React.Fragment>) : null);
+  return <section className="access-index__areas" aria-label={INDEX.areas.title}>
+    <h2>{INDEX.areas.title}<span className="access__count">{areas.size}</span></h2>
+    <p className="access__job">{INDEX.areas.job}</p>
+    <table className="access-index">
+      <thead><tr><th scope="col">{INDEX.areas.area}</th><th scope="col">{INDEX.areas.use}</th><th scope="col">{INDEX.areas.look}</th></tr></thead>
+      <tbody>{[...areas].sort(([a], [b]) => (AREAS[a]?.label ?? a).localeCompare(AREAS[b]?.label ?? b)).map(([id, entry]) => <tr key={id}>
+        <th scope="row"><span className="access-index__name">{AREAS[id]?.label ?? id}</span>{AREAS[id] && AREAS[id].label !== id && <span className="access__id access-index__id">{id}</span>}</th>
+        <td className={entry.use.length ? undefined : 'access-index__blank'}>{links(entry.use)}</td>
+        <td className={entry.look.length ? undefined : 'access-index__blank'}>{links(entry.look)}</td>
+      </tr>)}</tbody>
+    </table>
+  </section>;
+}
+
+/**
  * The list of a kind standing beside the page that is open: the same rows,
  * each with its first fact, the open one marked. It is drawn only where there
  * is room for both; on a narrower screen the list is its own page.
@@ -240,11 +281,11 @@ export function IndexPane({ kind, current }) {
     <div className="access-pane__head">
       <Link className="access-pane__title" to={LIST_PATH[kind]}>{word}</Link>
       <span className="access__count">{rows.length.toLocaleString()}</span>
-      {kind === 'role' && <Link className="access-pane__new" to={NEW_ROLE_PATH} aria-current={current == null ? 'page' : undefined}>{INDEX.newRole}</Link>}
+      {kind === 'role' && <Link className="access-pane__new" to={NEW_ROLE_PATH} aria-current={current == null ? 'page' : undefined}>{ROLE_EDIT.newRole}</Link>}
     </div>
     {rows.length > 12 && <TextInput className="access-pane__filter" size="xs" type="search" aria-label={INDEX.filter(kind)} placeholder={INDEX.filter(kind)}
       leftSection={<IconSearch size={14} stroke={1.75} />} value={text} onChange={event => setText(event.currentTarget.value)} />}
-    {!found.length ? <p className="access__none">{rows.length ? INDEX.nothingMatches : model ? INDEX.none : ''}</p>
+    {!found.length ? <p className="access__none">{rows.length ? INDEX.nothingMatches : model ? COMMON.none : ''}</p>
       : <ul className="access-pane__rows">{found.map(row => <li key={row.id}>
         <Link to={linkTo({ kind, id: row.id })} aria-current={row.id === current ? 'page' : undefined}>
           <span className={row.name ? 'access-pane__name' : 'access-pane__name access__id'}>{shownName(row)}</span>
@@ -266,13 +307,14 @@ export function IndexPage({ kind }) {
       <h1 className="access__title">{word}</h1>
       {listed && <span className="access__count access-list__count">{rows.length.toLocaleString()}</span>}
       {rows.length > 12 && <FilterBox label={INDEX.filter(kind)} filter={filter} />}
-      {kind === 'role' && <Link className="access-list__new" to={NEW_ROLE_PATH}>{INDEX.newRole}</Link>}
+      {kind === 'role' && <Link className="access-list__new" to={NEW_ROLE_PATH}>{ROLE_EDIT.newRole}</Link>}
     </header>
-    {loading && !model ? <LoadingState label={lower(word)} rows={5} />
-      : error || !model ? <AccessProblem error={error} what="The access model" onRetry={reload} />
-        : unknown ? <p className="access__none" role="status">{INDEX.cannotList(kind, reasonText(model.reasons?.[COUNT[kind]]))}</p>
-          : <div className="access-index__frame">
-            <div className="access-index__table"><IndexRows kind={kind} rows={rows} words={wordsOf(filter.query)} /></div>
+    {loading && !model && <LoadingState label={lower(word)} rows={5} />}
+    {!(loading && !model) && Boolean(error || !model) && <AccessProblem error={error} what={capital(COMMON.thing.model)} onRetry={reload} />}
+    {!error && Boolean(unknown) && <p className="access__none" role="status">{INDEX.cannotList(kind, reasonText(model.reasons?.[COUNT[kind]]))}</p>}
+    {Boolean(model) && !error && !unknown && <div className="access-index__frame">
+            <div className="access-index__table"><IndexRows kind={kind} rows={rows} words={wordsOf(filter.query)} />
+              {kind === 'screen' && <AreasOf rows={rows} />}</div>
             {rows.length > 0 && <KindSummary kind={kind} rows={rows} />}
           </div>}
   </div>;
@@ -287,7 +329,7 @@ export function CatalogPage({ kind }) {
   const wide = useWide();
   const filter = useFilter();
   const word = KIND[kind].many;
-  if (wide || filter.params.get('at')) return <BranchPage kind={kind} back={!wide} />;
+  if (wide || filter.params.get('at') || (kind !== 'permission' && filter.params.get('show'))) return <BranchPage kind={kind} back={!wide} />;
   // On a narrow screen the tree is the page: one line a row, a name opening its own page.
   return <div className="access access--list access--catalog">
     <header className="access-list__head"><h1 className="access__title">{word}</h1></header>

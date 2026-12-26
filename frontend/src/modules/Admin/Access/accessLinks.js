@@ -18,7 +18,7 @@ export const KIND_WORD = Object.fromEntries(Object.entries(KIND).map(([kind, wor
 export function linkTo({ kind, id }) {
   const page = PAGE_KIND[kind];
   if (!page || typeof id !== 'string' || !id) return ACCESS_HOME;
-  return `${ACCESS_HOME}/${page}/${encodeURIComponent(id)}`;
+  return [ACCESS_HOME, page, encodeURIComponent(id)].join('/');
 }
 
 /** The projection route that answers for one entity. */
@@ -27,7 +27,7 @@ export function apiPathFor({ kind, id }) {
   if (kind === 'operation' || kind === 'view') return `${ACCESS_API}/operations/${part}`;
   if (kind === 'permission') return `${ACCESS_API}/permissions/${part}`;
   if (kind === 'role') return `${ACCESS_API}/roles/${part}`;
-  return `${ACCESS_API}/principals/${kind}/${part}`;
+  return [ACCESS_API, 'principals', kind, part].join('/');
 }
 
 export const channelWord = channel => CHANNEL[channel] ?? CHANNEL.http;
@@ -57,7 +57,7 @@ export function listTo(kind, { q = '', type = null } = {}) {
   if (q) query.set('q', q);
   if (kind === 'operation' && type && type !== 'http') query.set('type', type);
   const tail = query.toString();
-  return `${LIST_PATH[kind] ?? ACCESS_HOME}${tail ? `?${tail}` : ''}`;
+  return (LIST_PATH[kind] ?? ACCESS_HOME) + (tail ? '?' + tail : '');
 }
 
 /**

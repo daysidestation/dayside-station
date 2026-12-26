@@ -63,13 +63,7 @@ it('keeps one word for each thing', () => {
 // How many strings each file still puts on screen from its own source, counted 2026-12-26. The glossary is where copy
 // belongs; these are what was written before that was the rule. A number here only ever goes down: move the string to
 // words.js and lower it. A file that is not listed has none.
-const OWN_COPY = {
-  'AccessHome.jsx': 16, 'AccessLayout.jsx': 12, 'AccessLists.jsx': 4, 'AccessNotFound.jsx': 3, 'AccessTree.jsx': 37,
-  'EntityPage.jsx': 12,
-  'PrincipalPage.jsx': 24, 'Refusals.jsx': 115, 'RolePage.jsx': 44,
-  'SystemPage.jsx': 2, 'TreePage.jsx': 10, 'WarningsPage.jsx': 16, 'accessLinks.js': 4,
-  'accessShell.js': 1, 'useAccessModel.js': 23,
-};
+const OWN_COPY = {};
 
 it('puts no new copy anywhere but the glossary', () => {
   const over = [];

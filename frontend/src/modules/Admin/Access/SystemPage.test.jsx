@@ -13,14 +13,13 @@ afterEach(() => { cleanup(); resource.mockReset(); });
 const open = overrides => { resource.mockImplementation(fixtureResource(overrides)); return render(inAccess(SYSTEM_PATH)); };
 const part = name => screen.getByRole('heading', { level: 2, name: new RegExp(`^${name}`) }).closest('section');
 
-it('shows what runs without a person: each service with its call list, the jobs, and the test roles, with nothing to edit', () => {
+it('shows what runs on a timetable and the test roles, with nothing to edit, and sends services to their own page', () => {
   open();
   const system = systemFixture();
   expect(screen.getByRole('heading', { level: 1, name: 'System and test' })).toBeTruthy();
-  const services = within(part('Services'));
-  expect(services.getByRole('link', { name: 'Sensor relay' }).getAttribute('href')).toBe(linkTo({ kind: 'service', id: 'relay-one' }));
-  for (const call of system.services[0].calls) expect(services.getByText(call.entry)).toBeTruthy();
-  expect(services.getAllByText('when its condition holds')).toHaveLength(system.services.flatMap(row => row.calls).filter(call => call.conditional).length);
+  // A service and its call list are on the Services page, once.
+  expect(screen.queryByRole('heading', { level: 2, name: /^Services/ })).toBeNull();
+  expect(within(document.querySelector('.access-system__lede')).getByRole('link', { name: 'Services' }).getAttribute('href')).toBe('/admin/access/services');
   expect(part('Scheduled jobs').querySelectorAll('tbody tr')).toHaveLength(system.jobs.length);
   expect(within(part('Test roles')).getByText(/They exist in test installations only and cannot be given in a household/)).toBeTruthy();
   expect(part('Test roles').querySelectorAll('tbody tr')).toHaveLength(system.harnessRoles.length);
@@ -31,7 +30,7 @@ it('shows what runs without a person: each service with its call list, the jobs,
 
 it('says so when the server cannot say, and when a part is empty', () => {
   open({ 'api/v1/admin/access/system': { readOnly: true, services: [], jobs: [], harnessRoles: [] } });
-  expect(screen.getAllByText('none')).toHaveLength(3);
+  expect(screen.getAllByText('none')).toHaveLength(2);
   cleanup();
   open({ 'api/v1/admin/access/system': 500 });
   expect(screen.getByRole('alert')).toBeTruthy();

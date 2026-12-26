@@ -83,7 +83,7 @@ it('reads another period when the switch is used, for the block and for Not chec
   expect(within(block()).getAllByText(/Last checked against revision 3\. The policy is now revision 4\./).length).toBe(2);
   const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
   expect(notChecked.getByText('In the last 3 days, from the warning log')).toBeTruthy();
-  expect(notChecked.getByText('Summaries read').nextSibling.textContent).toMatch(/^\d+$/);
+  expect(notChecked.getByText(/^Read from \d+ summaries of the warning log\./)).toBeTruthy();
 });
 
 it('says the warning log cannot be asked and why, and the rest of the page works', () => {
@@ -138,9 +138,10 @@ it('names what makes a period’s counts low, and shows “?” for a figure the
   expect(cautions(null)).toEqual([]);
   home({ [REFUSALS]: refusalsFixture({ notJudged: { alreadyRefused: null, listWasFull: true } }) });
   const notChecked = within(screen.getByRole('region', { name: 'Not covered' }));
-  expect(notChecked.getByText('Already refused by a route today').nextSibling.textContent).toBe('? not counted in this period');
-  expect(notChecked.getByText('List of warnings').nextSibling.textContent).toMatch(/^It filled up/);
-  expect(notChecked.getByText('Stretches with no summary').nextSibling.textContent).toMatch(/ to /);
+  // What the period did not count is said in words, never as a figure.
+  expect(notChecked.getByText('How many requests a route had already refused was not counted in this period.')).toBeTruthy();
+  expect(notChecked.getByText(/^The list of warnings filled up in this period/)).toBeTruthy();
+  expect(notChecked.getByText(/Stretches with no summary:/).textContent).toMatch(/ to /);
 });
 
 it('says in Off that warnings are not being produced', () => {
@@ -329,20 +330,23 @@ it('takes a role away from a whole group on the role’s page', async () => {
 it('opens the list behind every figure under Not covered that has one, and names the ones that have none', async () => {
   open(<WarningsPage />);
   const part = within(screen.getByRole('region', { name: 'Not covered' }));
-  // Every figure in the part, by its label: what it opens, or the reason it opens nothing.
+  // A figure stands in the part only when it opens the list of what it counted.
   const opens = Object.fromEntries([...screen.getByRole('region', { name: 'Not covered' }).querySelectorAll('dl.access__facts--figures > div')].map(row => {
     const way = row.querySelector('dd a, dd button');
     return [row.querySelector('dt').textContent, way ? way.getAttribute('href') ?? way.getAttribute('aria-controls') : null];
   }));
   expect(opens).toEqual({
     'APIs that check for themselves': 'self-checked',
-    // Counted by the contract check; no answer of the server lists them.
-    'APIs with no reviewed rule': null, 'APIs missing from the contracts': null,
     'APIs with a contract error': '#contract-errors',
-    // Totals of requests, which are not kept one by one.
-    'Summaries read': null, 'Already refused by a route today': null, 'Warnings broke on': null,
     'On APIs that are not covered': '#not-covered-requests',
   });
+  // What is counted without a list is a sentence that says so, never a bare figure.
+  const said = [...screen.getByRole('region', { name: 'Not covered' }).querySelectorAll('.access-gaps li')].map(row => row.textContent);
+  expect(said.some(line => /have no reviewed rule\. The server counts them when it starts and keeps no list of them\.$/.test(line))).toBe(true);
+  expect(said.some(line => /^APIs missing from the contracts are found by the contract check/.test(line))).toBe(true);
+  expect(said.some(line => /already refused by a route .* The log keeps the total, not which APIs\.$/.test(line))).toBe(true);
+  expect(said.some(line => /^Warnings broke on 2 requests, which were not checked\./.test(line))).toBe(true);
+  expect(said.some(line => /^Read from 143 summaries of the warning log\./.test(line))).toBe(true);
   expect(document.getElementById('contract-errors')).toBeTruthy();
   expect(document.getElementById('not-covered-requests')).toBeTruthy();
   // The list is read only when it is asked for, and every API in it opens its page.
@@ -367,4 +371,22 @@ it('states no figure twice on the Warnings page or the Overview', () => {
   expect(new Set(pairs).size).toBe(pairs.length);
   // The mode is the Overview's to explain.
   expect(container.textContent).not.toMatch(/answered by the old checks/);
+});
+
+it('filters the warnings by who asked, by API and by class, from the address, and asks the log for that scope', async () => {
+  setWarningClasses(true);
+  open(<WarningsPage />, '/admin/access/warnings?who=screen:tablet-b', '/admin/access/warnings');
+  expect(asked().some(path => /callerKind=screen&callerId=tablet-b/.test(path))).toBe(true);
+  const filters = within(screen.getByRole('group', { name: 'Filter warnings' }));
+  expect(filters.getByRole('combobox', { name: 'Who asked' }).value).toBe('screen:tablet-b');
+  // A filtered page is the warnings themselves, each with why.
+  expect(block().querySelectorAll('.access__rows--refusals > li').length).toBeGreaterThan(0);
+  expect(block().querySelector('.access-classes')).toBeNull();
+  // Clearing returns to the classes.
+  await click(filters.getByRole('button', { name: 'Clear filters' }));
+  expect(block().querySelector('.access-classes')).toBeTruthy();
+  // A class alone narrows what is already read.
+  await act(async () => { fireEvent.change(within(screen.getByRole('group', { name: 'Filter warnings' })).getByRole('combobox', { name: 'Class' }), { target: { value: 'real_refusal' } }); });
+  expect(block().querySelector('.access-classes')).toBeNull();
+  expect(block().querySelector('[role=status]').textContent).toMatch(/requests? in \d+ warnings? match\.$/);
 });
