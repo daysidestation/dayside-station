@@ -17,6 +17,7 @@ import {
   TRANSPORT_OVERRIDES,
   isPlaybackRate,
 } from './commands.mjs';
+import { validateReadingParams } from './reading.mjs';
 import { validateSessionActionParams, isEndOfQueueMode, END_OF_QUEUE_MODES, ORIGIN_NAME_MAX_LENGTH } from './sessionControls.mjs';
 import { validateSessionSnapshot, validatePlayableItem } from './shapes.mjs';
 import { validateHandoffParams, validateHandoffResult } from './handoff.mjs';
@@ -262,6 +263,12 @@ function validateCommandParams(command, params, errors) {
 
   if (command === 'session') {
     const checked = validateSessionActionParams(p);
+    if (!checked.valid) errors.push(...checked.errors.map((error) => `params.${error}`));
+    return;
+  }
+
+  if (command === 'reading') {
+    const checked = validateReadingParams(p);
     if (!checked.valid) errors.push(...checked.errors.map((error) => `params.${error}`));
     return;
   }

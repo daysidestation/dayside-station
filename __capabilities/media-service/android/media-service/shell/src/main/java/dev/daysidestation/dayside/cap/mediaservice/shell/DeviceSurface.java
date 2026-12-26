@@ -128,8 +128,8 @@ final class DeviceSurface {
     static final String INPUT = "input";
 
     /**
-     * What a screen's command handler says it takes (home's screen list {@code capabilities}: five lists of words,
-     * transport, queue, config, input, load; shared/contracts/media/capabilities.mjs). Null from {@link #parse} means
+     * What a screen's command handler says it takes (home's screen list {@code capabilities}: six lists of words,
+     * transport, queue, config, input, load, reading; shared/contracts/media/capabilities.mjs). Null from {@link #parse} means
      * unknown (nothing said): the phone then draws what the device type suggests.
      */
     static final class Capabilities {
@@ -141,7 +141,7 @@ final class DeviceSurface {
             if (json == null || json.isEmpty()) return null;
             try {
                 org.json.JSONObject o = new org.json.JSONObject(json);
-                for (String group : new String[] { "transport", "queue", "config", "input", "load" }) {
+                for (String group : new String[] { "transport", "queue", "config", "input", "load", "reading" }) {
                     org.json.JSONArray list = o.optJSONArray(group);
                     if (list != null && list.length() > 0) return new Capabilities(o);
                 }

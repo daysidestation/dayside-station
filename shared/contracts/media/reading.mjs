@@ -1,0 +1,29 @@
+import { INPUT_DIRECTIONS } from './commands.mjs';
+
+/** What a `reading` command does to the document a screen is showing. Also the words a screen advertises. */
+export const READING_ACTIONS = Object.freeze(['turn', 'goTo', 'zoom', 'fit', 'pan', 'layout', 'close']);
+/** The choices of the actions that take a `to`. */
+export const READING_CHOICES = Object.freeze({
+  turn: Object.freeze(['next', 'prev']),
+  zoom: Object.freeze(['in', 'out', 'reset']),
+  fit: Object.freeze(['page', 'width']),
+  layout: Object.freeze(['auto', 'single', 'double']),
+});
+export const isReadingAction = (v) => READING_ACTIONS.includes(v);
+
+/**
+ * `pan` is by direction and the receiver chooses the distance, so a D-pad and a touch
+ * controller send the same thing. Scrolling is `pan` up or down.
+ * @returns {{valid: boolean, errors: string[]}}
+ */
+export function validateReadingParams(p) {
+  if (!p || typeof p !== 'object' || !isReadingAction(p.action)) {
+    return { valid: false, errors: [`action: required reading action (${READING_ACTIONS.join(', ')})`] };
+  }
+  const errors = [];
+  const choices = READING_CHOICES[p.action];
+  if (choices && !choices.includes(p.to)) errors.push(`to: required for ${p.action} (${choices.join(', ')})`);
+  if (p.action === 'goTo' && !(Number.isSafeInteger(p.page) && p.page > 0)) errors.push('page: required positive integer for goTo');
+  if (p.action === 'pan' && !INPUT_DIRECTIONS.includes(p.direction)) errors.push(`direction: required for pan (${INPUT_DIRECTIONS.join(', ')})`);
+  return { valid: errors.length === 0, errors };
+}

@@ -17,7 +17,7 @@ import { validateCommandEnvelope } from './envelopes.mjs';
 
 describe('command enums', () => {
   it('lists every command kind', () => {
-    expect(COMMAND_KINDS).toEqual(['transport', 'queue', 'config', 'adopt-snapshot', 'system', 'display', 'handoff', 'session', 'input', 'stage']);
+    expect(COMMAND_KINDS).toEqual(['transport', 'queue', 'config', 'adopt-snapshot', 'system', 'display', 'handoff', 'session', 'input', 'stage', 'reading']);
   });
   it('lists every transport action', () => {
     expect(TRANSPORT_ACTIONS).toEqual(

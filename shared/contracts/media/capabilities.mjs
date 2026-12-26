@@ -2,26 +2,27 @@
  * Receiver capabilities: what a command handler says it takes, so a sender draws and sends only that.
  *
  * A receiver's presence frame (`command-handler-presence:<id>`) may carry
- * `capabilities: { transport, queue, config, input, load }`, five lists of words:
+ * `capabilities: { transport, queue, config, input, load, reading }`, six lists of words:
  *   transport  the `action`s of a transport command   (play, pause, seekRel, ...)
  *   queue      the queue-EDIT `op`s                   (reorder, remove, jump, clear, item-action, undo)
  *   config     the `setting`s of a config command     (volume, fit, shuffle, ...)
  *   input      the `action`s of an input command      (navigate, select, escape, home)
  *   load       what puts content on the screen        (the queue ops play-now / play-next / add-up-next / add, and `display`)
+ *   reading    the `action`s of a reading command     (turn, goTo, zoom, fit, pan, layout, close)
  * No capabilities (an older receiver, or none sent) means UNKNOWN: nothing is refused on its account.
  * Never an empty set: a frame whose lists are all empty is unknown too.
  */
 import { LOAD_CONTENT_QUEUE_OPS } from './commands.mjs';
 
-export const CAPABILITY_GROUPS = Object.freeze(['transport', 'queue', 'config', 'input', 'load']);
+export const CAPABILITY_GROUPS = Object.freeze(['transport', 'queue', 'config', 'input', 'load', 'reading']);
 
 const MAX_WORDS = 64;
 const MAX_WORD_LENGTH = 64;
 
 /**
- * A presence frame's `capabilities` as the five lists, or null when it said nothing usable.
+ * A presence frame's `capabilities` as the six lists, or null when it said nothing usable.
  * @param {unknown} raw
- * @returns {{transport: string[], queue: string[], config: string[], input: string[], load: string[]}|null}
+ * @returns {{transport: string[], queue: string[], config: string[], input: string[], load: string[], reading: string[]}|null}
  */
 export function normalizeCapabilities(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -51,6 +52,7 @@ export function capabilityOfCommand(envelope) {
     case 'transport': return { group: 'transport', word: String(params.action) };
     case 'input': return { group: 'input', word: String(params.action) };
     case 'config': return { group: 'config', word: String(params.setting) };
+    case 'reading': return { group: 'reading', word: String(params.action) };
     case 'display': return { group: 'load', word: 'display' };
     case 'queue': {
       const op = params.op ?? 'play-now';

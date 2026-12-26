@@ -9,6 +9,9 @@ export const COMMAND_KINDS = Object.freeze([
   // A live event run from a phone: puts a card, a score or a song on the piano
   // tablet (piano reference: "The stage command"). Only the piano takes it.
   'stage',
+  // What a controller does to the document a screen is showing (turn the page, zoom,
+  // pan, close). Params are validated by `validateReadingParams` in reading.mjs.
+  'reading',
 ]);
 
 /** What a `stage` command puts on the piano tablet. */

@@ -365,6 +365,10 @@ public class DeviceSurfaceTest {
         assertNull(DeviceSurface.Capabilities.parse(""));
         assertNull("junk is unknown, not an empty set", DeviceSurface.Capabilities.parse("not json"));
         assertNull("all lists empty is unknown too", DeviceSurface.Capabilities.parse("{\"transport\":[],\"input\":[]}"));
+        DeviceSurface.Capabilities reader = DeviceSurface.Capabilities.parse("{\"reading\":[\"turn\",\"zoom\"]}");
+        assertNotNull("a screen that takes only reading words said something", reader);
+        assertTrue(reader.has("reading", "turn"));
+        assertFalse(reader.has("reading", "pan"));
     }
 
     @Test public void theDpadDrawsOnlyTheKeysTheScreenAdvertises() {

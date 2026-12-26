@@ -2925,7 +2925,7 @@ shape consumed by `useScreenCommands`):
   "targetDevice": "<deviceId>",
   "targetScreen": "<screenId>",
   "commandId": "<uuid>",
-  "command": "transport" | "queue" | "config" | "adopt-snapshot" | "system" | "display" | "handoff" | "session",
+  "command": "transport" | "queue" | "config" | "adopt-snapshot" | "system" | "display" | "handoff" | "session" | "input" | "stage" | "reading",
   "params": { /* command-specific */ },
   "origin": { /* optional, §6.2.7 */ },
   "ts": "<ISO-8601>"
@@ -3058,6 +3058,24 @@ that screen ("<item> stopped making progress on <screen> · Now playing
 <next>"), once per `at`. A live item publishes `isLive: true` and no
 `duration` in `currentItem` (STEER.4a/AC3), so any Remote shows LIVE and Go to
 live instead of a position.
+
+
+#### 6.2.8 `command: "reading"`
+What a controller does to the document a screen is showing. Validated by
+`validateReadingParams` in `shared/contracts/media/reading.mjs`.
+```json
+{ "action": "turn", "to": "next" | "prev" }
+{ "action": "goTo", "page": <positive integer> }
+{ "action": "zoom", "to": "in" | "out" | "reset" }
+{ "action": "fit", "to": "page" | "width" }
+{ "action": "pan", "direction": "up" | "down" | "left" | "right" }
+{ "action": "layout", "to": "auto" | "single" | "double" }
+{ "action": "close" }
+```
+`pan` names a direction and the receiver chooses the distance, so a D-pad and a
+touch controller send the same thing; scrolling is `pan` up or down. A screen
+lists the actions it takes in the `reading` group of its capabilities (§
+"Receiver capabilities").
 
 ### 6.3 Published topic — device acks
 
@@ -4285,7 +4303,7 @@ All 4xx/5xx JSON responses from the APIs defined in §2 and §4 MUST use:
 ### Receiver capabilities (remote-control protocol step 3)
 
 A command handler's `command-handler-presence:<id>` frame may carry
-`capabilities: { transport, queue, config, input, load }`, five lists of words
+`capabilities: { transport, queue, config, input, load, reading }`, six lists of words
 (contract: `shared/contracts/media/capabilities.mjs`):
 
 | Group | Words | Matches a command |
@@ -4295,6 +4313,7 @@ A command handler's `command-handler-presence:<id>` frame may carry
 | `config` | `params.setting` (`volume`, `fit`, `shuffle`, ...) | `config` |
 | `input` | `params.action` (`navigate`, `select`, `escape`, `home`) | `input` |
 | `load` | the queue ops that put content on the screen (`play-now`, `play-next`, `add-up-next`, `add`) and `display` | `queue` (those ops, or none = `play-now`), `display` |
+| `reading` | `params.action` (`turn`, `goTo`, `zoom`, `fit`, `pan`, `layout`, `close`; contract: `shared/contracts/media/reading.mjs`) | `reading` |
 
 `system`, `session`, `handoff` and `adopt-snapshot` are not listed and never refused. The latest frame wins:
 a frame without capabilities (an older receiver) means *unknown*, not "as before", and a frame whose lists are
@@ -4312,7 +4331,7 @@ what `useScreenCommands` handles; the fitness kiosk's `useFitnessCastReceiver` a
 
 `DeviceCommandReceiver` (`__capabilities/screen-host/browser/commands/DeviceCommandReceiver.jsx`, exported from
 `commands.mjs`) is the receiver a surface mounts to be controlled from a phone. It takes a `deviceId` and a handler
-table (`{ transport, queue, config, input, load, other }`, each group a map of word to handler; `other` holds the
+table (`{ transport, queue, config, input, load, reading, other }`, each group a map of word to handler; `other` holds the
 commands the contract does not list: system, session, handoff, adopt-snapshot) and:
 
 - subscribes to the exact topic `screen:<deviceId>`, plus the compatibility shim `homeline:<deviceId>` (below) and

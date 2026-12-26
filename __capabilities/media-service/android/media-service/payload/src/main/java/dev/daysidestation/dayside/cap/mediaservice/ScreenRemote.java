@@ -216,7 +216,7 @@ final class ScreenRemote {
     }
 
     /** The capability groups home's screen list names (shared/contracts/media/capabilities.mjs); others are dropped. */
-    static final String[] CAPABILITY_GROUPS = { "transport", "queue", "config", "input", "load" };
+    static final String[] CAPABILITY_GROUPS = { "transport", "queue", "config", "input", "load", "reading" };
 
     /**
      * A screen's advertised capabilities as lists of short words, or null when it said none (home's {@code null}) or

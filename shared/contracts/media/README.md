@@ -8,3 +8,11 @@ definitions, §6.2 for the command envelope, §7 for topic layout.
 
 Both backend and frontend resolve this directory via import alias.
 Do not duplicate these shapes in consumer code.
+
+## Reading commands
+
+`reading.mjs` holds what a `reading` command may say to a screen that is showing a
+document: `turn`, `goTo`, `zoom`, `fit`, `pan`, `layout` and `close`
+(`validateReadingParams`). `pan` names a direction and the receiver chooses the
+distance; scrolling is `pan` up or down. The same words are the `reading` list a
+screen advertises in its capabilities (`capabilities.mjs`).

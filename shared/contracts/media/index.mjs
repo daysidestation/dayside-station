@@ -5,5 +5,6 @@ export * from './envelopes.mjs';
 export * from './errors.mjs';
 export * from './capabilities.mjs';
 export * from './sessionControls.mjs';
+export * from './reading.mjs';
 export * from './playerFeatures.mjs';
 export * from './volumeBounds.mjs';

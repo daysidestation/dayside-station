@@ -359,7 +359,7 @@ public class ScreenRemoteTest {
             @Override public Reply get(String url) {
                 if (url.endsWith("/api/v1/device/config")) return new Reply(200, "{\"devices\":{\"garage-tv\":{\"fleet\":true},\"office-tv\":{\"fleet\":true},\"den-tv\":{\"fleet\":true}}}");
                 if (url.endsWith("/api/v1/media/screens")) return new Reply(200, "{\"screens\":["
-                        + "{\"id\":\"fleet:garage-tv\",\"screenId\":\"garage-tv\",\"wakeable\":false,\"capabilities\":{\"transport\":[\"play\",7],\"queue\":[],\"config\":[\"volume\"],\"input\":[\"home\",\"escape\"],\"load\":[\"play-now\"],\"bogus\":[\"x\"]}},"
+                        + "{\"id\":\"fleet:garage-tv\",\"screenId\":\"garage-tv\",\"wakeable\":false,\"capabilities\":{\"transport\":[\"play\",7],\"queue\":[],\"config\":[\"volume\"],\"input\":[\"home\",\"escape\"],\"load\":[\"play-now\"],\"reading\":[\"turn\",\"zoom\",3],\"bogus\":[\"x\"]}},"
                         + "{\"id\":\"fleet:office-tv\",\"screenId\":\"office-tv\",\"wakeable\":false,\"capabilities\":null},"
                         + "{\"id\":\"fleet:den-tv\",\"screenId\":\"den-tv\",\"wakeable\":false}]}");
                 return new Reply(404, "");
@@ -375,6 +375,7 @@ public class ScreenRemoteTest {
         assertEquals(0, caps.getJSONArray("queue").length());
         assertEquals("[\"home\",\"escape\"]", caps.getJSONArray("input").toString());
         assertEquals("[\"play-now\"]", caps.getJSONArray("load").toString());
+        assertEquals("the reading words a screen takes", "[\"turn\",\"zoom\"]", caps.getJSONArray("reading").toString());
         assertFalse("an unknown group is dropped", caps.has("bogus"));
         assertFalse("a receiver that said none: no key, the phone keeps its guess", byId.get("office-tv").has("capabilities"));
         assertFalse(byId.get("den-tv").has("capabilities"));

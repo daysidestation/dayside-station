@@ -2,7 +2,7 @@ import { CAPABILITY_GROUPS } from '@shared-contracts/media/capabilities.mjs';
 
 const isFn = (v) => typeof v === 'function';
 
-/** The five capability lists of a handler table: the keys of each group, in table order. */
+/** The capability lists of a handler table, one per group of CAPABILITY_GROUPS: the keys of each group, in table order. */
 export function deriveCapabilities(handlers) {
   const out = {};
   for (const group of CAPABILITY_GROUPS) {
