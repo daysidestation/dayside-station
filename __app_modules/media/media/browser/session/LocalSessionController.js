@@ -1306,6 +1306,14 @@ export function createLocalSessionController({
       if (consultNaturalEnd()) return;
       advance('item-ended', { playerDriven: true });
     },
+    onLookupFailure: (contentId) => {
+      const failed = snap().currentItem;
+      if (!failed || failed.contentId !== contentId) return;
+      // There is no decoder yet for a renderer retry. Retire this visit so
+      // the outcome tray can issue a fresh Play, even for the same id.
+      controller.transport.stop();
+      raiseProblem(failed, 'lookup-failed');
+    },
     onPlayerHeld: (event) => holdFailure(event),
     onPlayerError: ({ message, code } = {}) => {
       if (holdFailure({ reason: code ?? 'playback-failed' })) {

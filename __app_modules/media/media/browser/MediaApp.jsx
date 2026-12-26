@@ -1,3 +1,4 @@
+import { MediaPlaybackProvider } from "./MediaPlaybackProvider.jsx";
 // frontend/src/Apps/MediaApp.jsx
 // The household's universal content front door + universal remote.
 // Design source-of-truth: __docs/reference/media/media-app.md
@@ -8,15 +9,7 @@ import { configure as configureLogger } from "../../../../frontend/src/lib/loggi
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import { MEDIA_PACK } from "./theme/mediaTheme.js";
 import { MediaAppShell } from "./shell/MediaAppShell.jsx";
-import { ClientIdentityProvider } from "./identity/ClientIdentityProvider.jsx";
-import { LocalSessionProvider } from "./session/LocalSessionProvider.jsx";
 import { SearchProvider } from "./search/SearchProvider.jsx";
-import { FleetProvider } from "./fleet/FleetProvider.jsx";
-import { PeekProvider } from "./peek/PeekProvider.jsx";
-import { CastTargetProvider } from "./cast/CastTargetProvider.jsx";
-import { DispatchProvider } from "./cast/DispatchProvider.jsx";
-import { PhoneKeepsProvider } from "./cast/usePhoneKeeps.jsx";
-import { PlaybackQualityProvider } from "./quality/PlaybackQualityProvider.jsx";
 import mediaLog from "./logging/mediaLog.js";
 import { wsService } from "../../../../frontend/src/services/WebSocketService.js";
 import { RouteActivity } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
@@ -66,28 +59,13 @@ export default function MediaApp() {
 
   return (
     <AppThemeProvider pack={MEDIA_PACK} forceColorScheme="dark">
-      <ClientIdentityProvider>
-        <PlaybackQualityProvider>
-        <LocalSessionProvider>
-          <MediaActivity />
-          <FleetProvider>
-            <PeekProvider>
-              <CastTargetProvider>
-                <DispatchProvider>
-                  <PhoneKeepsProvider>
-                    <SearchProvider>
-                      <div className="media-app">
-                        <MediaAppShell />
-                      </div>
-                    </SearchProvider>
-                  </PhoneKeepsProvider>
-                </DispatchProvider>
-              </CastTargetProvider>
-            </PeekProvider>
-          </FleetProvider>
-        </LocalSessionProvider>
-        </PlaybackQualityProvider>
-      </ClientIdentityProvider>
+      <MediaPlaybackProvider activity={<MediaActivity />}>
+        <SearchProvider>
+          <div className="media-app">
+            <MediaAppShell />
+          </div>
+        </SearchProvider>
+      </MediaPlaybackProvider>
     </AppThemeProvider>
   );
 }

@@ -89,7 +89,7 @@ export function ScreenView({ data, model, state = null, edit = false }) {
     <Section title={HEADING.arrives} count={state?.areas?.length ?? data.areas.length}>
       {state ? <ScreenAreas state={state} edit={edit} /> : null}
     </Section>
-    <Section title={HEADING.canUse} count={data.services.length ? PRINCIPAL.apisInApps(operationsOf(data), data.services.length) : null}>
+    <Section title={HEADING.canUse}>
       <OperationGroups services={data.services} reason={screenReason} />
       {data.undeclared?.length > 0 && <>
         <h3>{PRINCIPAL.screen.undeclared}<span className="access__count">{data.undeclared.length}</span></h3>
@@ -131,7 +131,7 @@ export function ServiceView({ data, model }) {
           </li>} />
       </>}
     </Section>
-    <Section title={HEADING.canUse} count={data.services.length ? PRINCIPAL.apisInApps(operationsOf(data), data.services.length) : null}>
+    <Section title={HEADING.canUse}>
       <OperationGroups services={data.services} reason={serviceReason} />
     </Section>
     <RefusalsFor kind="service" id={data.id} model={model} />

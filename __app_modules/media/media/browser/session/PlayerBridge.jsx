@@ -39,7 +39,7 @@ const VOLUME_REAPPLY_EVENTS = ['loadedmetadata', 'loadeddata', 'canplay'];
 export const MEDIA_SOURCE_UNAVAILABLE_MAX_MS = 60_000;
 const MEDIA_RESILIENCE_CONFIG = Object.freeze({ monitor: Object.freeze({ sourceUnavailableMaxMs: MEDIA_SOURCE_UNAVAILABLE_MAX_MS }) });
 
-export function PlayerBridge() {
+export function PlayerBridge({ reportLookupFailure = false }) {
   const ctx = useContext(LocalSessionContext);
   if (!ctx) throw new Error('PlayerBridge must be inside LocalSessionProvider');
   const { controller } = ctx;
@@ -638,6 +638,9 @@ export function PlayerBridge() {
       play={playProp}
       clear={onClear}
       onProgress={onProgress}
+      onMediaInfoError={reportLookupFailure ? () => {
+        if (playbackGenerationRef.current === playbackGeneration) controller.onLookupFailure(contentId);
+      } : undefined}
       onResilienceEvent={onPlayerError}
       onSkipHeldPlayback={() => controller.transport.skipNext()}
       mediaResilienceConfig={MEDIA_RESILIENCE_CONFIG}

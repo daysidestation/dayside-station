@@ -1,0 +1,54 @@
+// What can go to a screen, and who sends it. A kind of link says whether it
+// takes the text, which screens it can reach, and does the sending. Share and
+// Media search only ask here: neither knows what a link is or how it opens.
+//
+//   find({ url, text, words })  -> { url } | { problem } | null
+//   open({ url, devices, nameOf, controllerFor, signal })
+//        -> { title, subtitle?, thumbnail?, actions?, hint?, none, remember, screens } | null
+//   screens[].send({ action, onStatus, signal }) -> { ok, message, final? }
+import { useContext, useEffect, useRef, useState } from 'react';
+import { deviceName } from '../../fleet/deviceDisplay.js';
+import { FleetContext } from '../../fleet/FleetProvider.jsx';
+import { PeekContext } from '../../peek/PeekContext.js';
+import mediaLink from './mediaLink.js';
+import zoomLink from './zoomLink.js';
+
+// The household's screens arrive one at a time; looking again for each would repeat a slow lookup.
+const SETTLE_MS = 150;
+
+// First match wins. A kind that must see the text before anything is looked up comes first.
+const kinds = [zoomLink, mediaLink];
+
+export function findLink({ url = '', text = '', words = text }) {
+  for (const kind of kinds) {
+    const found = kind.find({ url, text, words });
+    if (found) return { ...found, kind };
+  }
+  return null;
+}
+
+/** `{ state: 'idle'|'checking'|'ready'|'none'|'failed', offer }` for one link. Looking sends nothing to a screen. */
+export function useScreenSender(url) {
+  const fleet = useContext(FleetContext);
+  const peek = useContext(PeekContext);
+  const [found, setFound] = useState({});
+  const live = useRef({});
+  live.current = { devices: fleet?.devices ?? [], peek };
+  const loading = Boolean(fleet?.loading);
+  const known = live.current.devices.map(device => device.id).join('\n');
+
+  useEffect(() => {
+    if (!url || loading) return undefined;
+    const ctrl = new AbortController();
+    const { signal } = ctrl;
+    const settle = next => { if (!signal.aborted) setFound({ url, ...next }); };
+    const timer = setTimeout(() => findLink({ url, text: url }).kind.open({
+      url, signal, devices: live.current.devices, nameOf: device => deviceName(device),
+      controllerFor: id => live.current.peek.getController(id),
+    }).then(offer => settle({ state: offer ? 'ready' : 'none', offer }), () => settle({ state: 'failed' })), SETTLE_MS);
+    return () => { clearTimeout(timer); ctrl.abort(); };
+  }, [url, loading, known]);
+
+  if (!url) return { state: 'idle' };
+  return found.url === url ? found : { state: 'checking' };
+}

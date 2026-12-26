@@ -1,0 +1,56 @@
+import { useEffect, useMemo } from 'react';
+import { useSessionController } from './controller/useSessionController.js';
+import { useDevice } from './fleet/useDevice.js';
+import { deviceName } from './fleet/deviceDisplay.js';
+import { usePeek } from './peek/usePeek.js';
+import { NavContext } from './shell/navContext.js';
+import { LocalPlaybackOutcomes } from './shell/LocalPlaybackOutcomes.jsx';
+import { DispatchProgressTray } from './cast/DispatchProgressTray.jsx';
+import { TransportBar } from './shell/TransportBar.jsx';
+import { SoloRepeat } from './shell/QueuePanel.jsx';
+import { SeekBar } from './shell/SeekBar.jsx';
+import { ReadingControls } from './shell/ReadingControls.jsx';
+import { Button } from '@/lib/ui/Button.jsx';
+
+function RemoteControls({ deviceId, onClose }) {
+  const { device, entry } = useDevice(deviceId);
+  const { enterPeek, exitPeek } = usePeek();
+  useEffect(() => {
+    enterPeek(deviceId);
+    return () => exitPeek(deviceId);
+  }, [deviceId, enterPeek, exitPeek]);
+  const target = useMemo(() => ({ deviceId }), [deviceId]);
+  const { snapshot } = useSessionController(target);
+  const name = deviceName(device, deviceId);
+  return (
+    <section className="embedded-remote" aria-label={`Remote for ${name}`}>
+      <div className="embedded-remote-title">
+        <strong>{name}</strong>
+        <span>{snapshot?.currentItem?.title ?? 'Waiting for playback'}</span>
+        <Button variant="plain" density="compact" onClick={onClose}>Hide remote</Button>
+      </div>
+      {/* A document has pages in place of a clock, so its own controls stand in for the transport. */}
+      {snapshot?.reading && <ReadingControls deviceId={deviceId} />}
+      {snapshot?.currentItem && !snapshot.reading && <>
+        <SeekBar target={target} />
+        <TransportBar target={target} targetLabel={name} />
+        <SoloRepeat target={target} available={!entry?.offline && !entry?.isStale} />
+      </>}
+    </section>
+  );
+}
+
+export function EmbeddedPlaybackStatus({ target, setTarget }) {
+  const nav = useMemo(() => ({
+    push(view, params) { if (view === 'peek') setTarget(params.deviceId); },
+  }), [setTarget]);
+  return (
+    <NavContext.Provider value={nav}>
+      <LocalPlaybackOutcomes />
+      <div className="embedded-playback-status">
+        {target && <RemoteControls key={target} deviceId={target} onClose={() => setTarget(null)} />}
+        <DispatchProgressTray />
+      </div>
+    </NavContext.Provider>
+  );
+}

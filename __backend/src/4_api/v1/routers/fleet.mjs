@@ -15,7 +15,8 @@ import express from 'express';
  * The log events come from the household log store through this server; the
  * phone never reaches the store itself.
  */
-const STATUS = { in_use: 409, offline: 409, unsupported: 422, failed: 502, no_answer: 504 };
+// Not 502 or 504: a proxy in front may put its own page in place of the answer, and the reason with it.
+const STATUS = { in_use: 409, offline: 409, unsupported: 422, failed: 424, no_answer: 424 };
 
 export function createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands = null, operatorOf = async () => null }) {
   const router = express.Router();

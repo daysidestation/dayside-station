@@ -12,7 +12,7 @@ import { DispatchTargetPicker } from "../cast/DispatchTargetPicker.jsx";
 import { pickerHeading } from "../actions/ItemDestinationPicker.jsx";
 import mediaLog from "../logging/mediaLog.js";
 
-export function PlayOnButton({ getSnapshot, title = null }) {
+export function PlayOnButton({ getSnapshot, onComplete, item, title = null }) {
   const [open, setOpen] = useState(false);
   const show = () => {
     setOpen(true);
@@ -39,10 +39,10 @@ export function PlayOnButton({ getSnapshot, title = null }) {
         {open && (
           <div data-testid="handoff-section">
             <DispatchTargetPicker
-              source={{ getSnapshot, title }}
+              source={{ getSnapshot, title, item }}
               verb="Play"
               autoFocus
-              onComplete={() => setOpen(false)}
+              onComplete={result => { setOpen(false); onComplete?.(result); }}
             />
           </div>
         )}

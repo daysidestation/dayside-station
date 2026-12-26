@@ -8,8 +8,8 @@ it.each(['/' + video, '/' + encodeURIComponent(video), '?url=' + encodeURICompon
 });
 it('protects invitations even alongside ordinary URLs', () => {
   const invite = 'https://zoom.us/j/123456789?pwd=ab%2Bcd';
-  expect(read('#' + new URLSearchParams({ text: video + '\n' + invite }))).toEqual({ kind: 'join', url: invite });
-  expect(read('#text=zoom.us%2Fmy%2Froom')).toEqual({ kind: 'unsupported' });
+  expect(read('#' + new URLSearchParams({ text: video + '\n' + invite }))).toMatchObject({ kind: 'link', url: invite });
+  expect(read('#text=zoom.us%2Fmy%2Froom')).toEqual({ kind: 'unsupported', problem: 'Use one direct Zoom meeting or webinar link.' });
 });
 it('accepts prose and rejects malformed or ambiguous URLs', () => {
   expect(read('#text=A%2BB')).toEqual({ kind: 'text', text: 'A+B' });

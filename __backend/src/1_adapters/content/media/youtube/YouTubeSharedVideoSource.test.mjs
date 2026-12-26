@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { youtubeVideoIdFrom, youtubeLinkFrom, isRealPlaylistId, YouTubeSharedVideoSource, safeThumbnail, isPrivateHost, ytimgThumbnail } from './YouTubeSharedVideoSource.mjs';
+import { youtubeListRef } from './YouTubeContentSource.mjs';
 
 describe('youtubeVideoIdFrom', () => {
   it.each([
@@ -504,6 +505,26 @@ describe('YouTube playlist links', () => {
     const failing = new YouTubeSharedVideoSource({ fetcher: { fetch: vi.fn() }, metadata: { ytdlp: { describePlaylist: async () => { throw new Error('private'); } } }, logger: { info() {}, warn() {}, debug() {} } });
     expect(await failing.playlist(PL)).toBeNull();
     expect(await source.playlist('RDabc')).toBeNull();
+  });
+
+  it.each([
+    ['https://www.youtube.com/@example.maker', 'channel-example.maker', 'https://www.youtube.com/@example.maker/videos'],
+    ['https://www.youtube.com/@example_maker/videos?view=0', 'channel-example_maker', 'https://www.youtube.com/@example_maker/videos'],
+    ['https://m.youtube.com/channel/UCabcdefghijklmnopqrstuv/shorts', 'UCabcdefghijklmnopqrstuv', 'https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv/videos'],
+  ])('a channel page is its newest videos, as a list: %s', async (url, playlistId, read) => {
+    const describePlaylist = vi.fn(async () => ({ title: 'Example - Videos', channel: 'Example', count: null, items: [{ id: 'dQw4w9WgXcQ', title: 'Newest', duration: 200 }] }));
+    const source = new YouTubeSharedVideoSource({ fetcher: { fetch: vi.fn() }, metadata: { ytdlp: { describePlaylist } }, logger: { info() {}, warn() {}, debug() {} } });
+    expect(source.recognize(url)).toEqual({ provider: 'youtube', sourceId: null, playlistId });
+    expect(await source.playlist(playlistId)).toMatchObject({ title: 'Example - Videos', count: 1 });
+    expect(describePlaylist.mock.calls[0][0]).toBe(read);
+    expect(source.listContentIdFor(playlistId)).toBe('youtube:list/' + playlistId);
+    expect(youtubeListRef('youtube:list/' + playlistId)).toEqual({ listId: playlistId, from: null });
+  });
+
+  it('takes no other YouTube page for a channel', () => {
+    for (const path of ['', 'feed/subscriptions', '@', '@a%2Fb', 'channel/', 'channel/PLr7z7yWqxWRDOwwLppQfiQBjc9k7h9utW', 'results?search_query=x'])
+      expect(youtubeLinkFrom('https://www.youtube.com/' + path), path).toBeNull();
+    expect(youtubeLinkFrom('https://evil.example/@example')).toBeNull();
   });
 
   it('names its own untitled video and the hosts its stills come from (no one else knows them)', () => {

@@ -29,9 +29,9 @@ describe('createMediaShare', () => {
       expect(wired.handler.kind).toBe('media');
       expect(wired.handler.matches('https://youtu.be/dQw4w9WgXcQ')).toBe(true);
       expect(wired.handler.matches('https://example.com/x')).toBe(false);
-      expect(registered).toHaveLength(1);
-      expect(registered[0].source.source).toBe('share');
-      expect(registered[0].meta).toEqual({ category: 'media', provider: 'share' });
+      expect(wired.handler.matches('https://archive.org/details/example')).toBe(true);
+      expect(registered.map(({ source, meta }) => [source.source, meta])).toEqual([
+        ['archive', { category: 'media', provider: 'archive' }], ['share', { category: 'media', provider: 'share' }]]);
       expect(typeof wired.handler.retry).toBe('function');
     } finally { wired.stop(); }
   });

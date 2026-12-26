@@ -70,7 +70,8 @@ export function formatLeft(playhead, duration) {
   if (!Number.isFinite(duration) || duration <= 0) return null;
   const left = Math.max(0, duration - (Number.isFinite(playhead) ? playhead : 0));
   const minutes = Math.round(left / 60);
-  if (minutes < 1) return 'almost done';
+  // A short clip can have under a minute left and most of itself to go.
+  if (minutes < 1) return left > duration * 0.1 ? 'under a minute left' : 'almost done';
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   if (h === 0) return `${m} min left`;

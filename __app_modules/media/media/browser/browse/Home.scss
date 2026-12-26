@@ -343,13 +343,17 @@
   .home-now-actions:has(.mantine-Button-root) { margin-top: var(--mantine-spacing-xs); }
 
   @include tablet-up {
-    grid-template-columns: 112px minmax(0, 1fr) auto;
-    grid-template-areas: "picture body actions";
+    // The buttons sit under the words, never beside them: beside, four of
+    // them took the row and left the title a column a few letters wide.
+    grid-template-columns: 160px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "picture body more"
+      "picture actions actions";
+    column-gap: var(--mantine-spacing-md);
   }
 }
 
 .home-now-actions:not(:has(.mantine-Button-root)) { grid-area: more; }
-@include tablet-up { .home-now-actions:not(:has(.mantine-Button-root)) { grid-area: actions; } }
 
 .home-now-picture {
   grid-area: picture;
@@ -696,7 +700,10 @@
   .home-tile-picture { border-radius: var(--mantine-radius-md); }
   .home-tile-badge { top: 6px; right: 6px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; font-size: 0.75rem; }
   .home-tile-title { font-size: 1.125rem; font-weight: 600; }
-  .home-tile-head .home-tile-body { margin-right: 12px; }
+  // Beside the button only while the title keeps a readable width; else the
+  // button drops under the words.
+  .home-tile-head { flex-wrap: wrap; row-gap: 10px; }
+  .home-tile-head .home-tile-body { flex: 1 1 200px; margin-right: 12px; }
 
   .home-tile-play {
     width: auto;

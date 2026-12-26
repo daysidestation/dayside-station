@@ -2452,7 +2452,8 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
       (executionOrder.length > 1 && executionOrder[0] === executionOrder[1])
       || (repeatMode === 'all' && queueSnapshot.items.length === 1 && executionOrder.length === 1)
     );
-    if (isQueue && repeatMode === 'one') {
+    // Repeat one also holds for an item sent on its own, not only in a queue.
+    if (repeatMode === 'one') {
       restartNativeVisit(mediaKey);
     } else if (isQueue) {
       advance();
@@ -3583,6 +3584,7 @@ const Player = forwardRef(function PlayerImpl(props, ref) {
     ignoreKeys,
     keyboardOverrides,
     onProgress: props.onProgress,
+    onMediaInfoError: props.onMediaInfoError,
     onMediaRef: rendererRegistration.onMediaRef,
     onController: rendererRegistration.onController,
     onResolvedMeta: handleResolvedMeta,
@@ -3795,6 +3797,7 @@ Player.propTypes = {
   }),
   mediaResilienceConfig: PropTypes.object,
   onResilienceState: PropTypes.func,
+  onMediaInfoError: PropTypes.func,
   onResilienceEvent: PropTypes.func,
   mediaResilienceRef: PropTypes.shape({ current: PropTypes.any }),
   onProgress: PropTypes.func,

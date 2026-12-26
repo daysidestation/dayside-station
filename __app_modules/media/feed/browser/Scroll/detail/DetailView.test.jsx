@@ -5,6 +5,10 @@ import DetailView from "./DetailView.jsx";
 vi.mock("../../Annotations/AnnotationPanel.jsx", () => ({ default: () => <div>Annotations</div> }));
 vi.mock("../../offline/OfflineEditionButton.jsx", () => ({ default: () => <button>Download</button> }));
 vi.mock("./sections/index.jsx", () => ({ renderSection: () => null }));
+vi.mock("../../players/FeedPlayback.jsx", () => ({
+  FeedVideo: () => null,
+  FeedReadOn: ({ reading, title }) => <button data-reading={JSON.stringify(reading)}>Read {title} on…</button>,
+}));
 vi.mock("./DocumentOverlay.jsx", () => ({
   default: ({ reading, title, onClose }) => <div role="dialog" aria-label={title}>
     <output>{JSON.stringify(reading)}</output><button onClick={onClose}>Close reader</button>
@@ -63,6 +67,13 @@ describe('DetailView: reading a page-based document', () => {
   test('an item with nothing to read in the reader gets no Read button', () => {
     render(<DetailView item={article} sections={[{ type: 'media', data: { images: [] } }]} loading={false} onBack={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Read' })).toBeNull();
+  });
+
+  test('offers to read the same pages on a screen, and only for a document', () => {
+    const { rerender } = render(<DetailView item={magazine} sections={pages} loading={false} onBack={vi.fn()} />);
+    expect(JSON.parse(screen.getByRole('button', { name: 'Read Kaziranga on…' }).dataset.reading)).toEqual(reading);
+    rerender(<DetailView item={magazine} sections={[]} loading={false} onBack={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /on…$/ })).toBeNull();
   });
 
   test('ignores a reading target that is not a content id with a page', () => {
@@ -181,10 +192,12 @@ describe('DetailView recovery and navigation', () => {
     }
   });
 
-  test('falls back to a YouTube embed when loading finishes without sections', () => {
+  test('starts the shared player even without detail sections', () => {
     const video = { ...article, id: 'youtube:abc', title: 'Video', contentType: 'youtube', meta: { videoId: 'abc' } };
-    render(<DetailView item={video} sections={[]} loading={false} onBack={vi.fn()} />);
+    const onPlay = vi.fn();
+    render(<DetailView item={video} onPlay={onPlay} sections={[]} loading={false} onBack={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Play video' }));
-    expect(screen.getByTitle('Video')).toHaveAttribute('src', expect.stringContaining('youtube.com/embed/abc'));
+    expect(onPlay).toHaveBeenCalledWith(video, 'youtube:abc');
+    expect(document.querySelector('iframe')).toBeNull();
   });
 });

@@ -9,6 +9,9 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import WebSocket from 'ws';
 import { expect, it, onTestFinished } from 'vitest';
+import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
+import { hashPassword } from '#system/auth/password.mjs';
+import yaml from 'js-yaml';
 import { install, withServer } from '../../../../scripts/access/preflight/install.mjs';
 import { setBrowserPolicy, setWarningMode } from '../../../../tools/cli/iam-rollout.mjs';
 
@@ -38,6 +41,16 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   const password = 'p'.repeat(24);
   const env = await install(root, { bridgePassword: password, firstPort });
   const data = env.DAYSIDE_DATA_PATH;
+  // A signed-in household member has a session but no Admin app grant.
+  const roster = join(data, 'household/household.yml');
+  const home = yaml.load(readFileSync(roster, 'utf8'));
+  writeFileSync(roster, yaml.dump({ ...home, users: [...home.users, 'resident'] }));
+  const memberDir = join(data, 'users/resident');
+  mkdirSync(join(memberDir, 'account'), { recursive: true });
+  writeFileSync(join(memberDir, 'profile.yml'), yaml.dump({
+    username: 'resident', household_id: 'default', type: 'user', birthyear: 1985, roles: ['member'],
+  }));
+  writeFileSync(join(memberDir, 'account/login.yml'), yaml.dump({ password_hash: await hashPassword(password) }));
   // Warnings leave the protection setting alone, whichever way it is set.
   for (const policy of ['off', 'on']) {
     setBrowserPolicy(policy, data);
@@ -46,10 +59,14 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
       expect(setBrowserPolicy('status', data)).toBe(policy);
     }
   }
-  // A key made before enforcement, with the command an operator runs.
-  const keyFile = join(root, 'worker.key');
-  await promisify(execFile)(process.execPath, ['tools/cli/service-key.cli.mjs', 'issue', 'content-filter-worker', '--out', keyFile], { env });
-  const key = readFileSync(keyFile, 'utf8').trim();
+  // Issue service keys before enforcement with the command an operator runs.
+  const issue = async id => {
+    const file = join(root, id + '.key');
+    await promisify(execFile)(process.execPath, ['tools/cli/service-key.cli.mjs', 'issue', id, '--out', file], { env });
+    return readFileSync(file, 'utf8').trim();
+  };
+  const key = await issue('content-filter-worker');
+  const operator = await issue('device-operator');
   const atStation = { origin: 'https://' + host, 'x-forwarded-proto': 'https' };
   writeFileSync(join(data, 'household/hardware/devices.yml'), 'devices:\n  den: {type: screen, fleet: true}\n'
     + '  pocket: {type: phone, fleet: true, content_control: {provider: phone-inbox}}\n');
@@ -67,6 +84,10 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     }
     const { cookie } = await call('/auth/token', { body: { username: 'admin', password } });
     expect(cookie).toBeTruthy();
+    const member = await call('/auth/token', { body: { username: 'resident', password } });
+    expect(member.status).toBe(200);
+    expect(JSON.parse((await call('/auth/context', { cookie: member.cookie })).raw).user)
+      .toMatchObject({ sub: 'resident', roles: ['member'] });
     const access = files(data).filter(path => /access|membership|iam|audit/.test(path));
     for (const path of ['/device/config', '/health/day', '/calendar/events', '/admin/features', '/finance/accounts']) {
       // Admin and Finance are already behind a sign-in here, and stay there.
@@ -101,6 +122,21 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     const { credential } = await ask('session', { challenge, signature: sign('sha256', Buffer.from(challenge), privateKey).toString('base64') });
     const { origin: _origin, ...page } = atStation;
     const screen = { cookie: '__Host-dayside_station=' + credential, headers: page };
+    // In Warn the network grants sysadmin to the loopback peer. That grant, the
+    // screen's pairing and an ordinary user's sign-in must all stop at the router.
+    const command = options => call('/fleet/den/commands', { ...options, body: { action: 'reload', interrupt: true } });
+    for (const caller of [{}, { cookie: member.cookie }, screen, { key: credential }, { key }]) {
+      const reply = await command(caller);
+      expect(reply.status).toBe(401);
+      expect(JSON.parse(reply.raw)).toEqual({ ok: false, error: 'operator_required' });
+    }
+    // Only an operator reaches the device capability check. This invented
+    // screen has no command transport, so nothing is sent.
+    for (const caller of [{ cookie }, { key: operator }]) {
+      const permitted = await command(caller);
+      expect(permitted.status).toBe(422);
+      expect(JSON.parse(permitted.raw).state).toBe('unsupported');
+    }
     for (const path of ['/home/weather', '/health/day']) expect((await call(path, screen)).status, path).toBeLessThan(400);
     // Its owner, signed in on it, is judged as themselves.
     expect((await call('/home/events', { headers: page, cookie: screen.cookie + '; ' + cookie })).status).toBeLessThan(400);
@@ -133,7 +169,7 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     const model = await read('/model');
     expect(model).toMatchObject({
       mode: 'warn', live: 'on', liveState: 'judged', policyRevision: 1, policySaved: true, rosterSaved: false, invalid: 0, invalidContracts: [], reasons: {},
-      counts: { people: 1, screens: 1, services: 7, roles: 3 },
+      counts: { people: 2, screens: 1, services: Object.keys(BACKGROUND_SERVICES).length, roles: 3 },
       unchecked: { routes: expect.any(Number), withoutRule: expect.any(Number), undeclared: expect.any(Number), reasons: {} },
     });
     expect(model.unchecked.withoutRuleRoutes).toHaveLength(Math.min(100, model.unchecked.withoutRule));
@@ -153,6 +189,9 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     const claim = (await read('/operations?query=' + encodeURIComponent('POST /api/v1/content-filter/jobs/claim'))).items[0];
     expect((await read('/operations/' + encodeURIComponent(claim.id))).callers.services)
       .toEqual([{ id: 'content-filter-worker', via: { entry: 'POST /content-filter/jobs/claim' } }]);
+    const fleet = (await read('/operations?query=' + encodeURIComponent('POST /api/v1/fleet/:id/commands'))).items[0];
+    expect((await read('/operations/' + encodeURIComponent(fleet.id))).callers.services)
+      .toEqual([{ id: 'device-operator', via: { entry: 'POST /fleet/:id/commands' } }]);
     // Admin's policy routes read that saved policy, for the owner and nobody else.
     const policyFile = join(data, 'household/auth/access.yml');
     expect(access).toContain(policyFile);
@@ -171,7 +210,7 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   }, undefined, { stdio: ['ignore', out, out] });
 
   const rows = log();
-  expect(rows[0]).toMatchObject({ event: 'iam.warning.started', policy: 'ready', members: 1 });
+  expect(rows[0]).toMatchObject({ event: 'iam.warning.started', policy: 'ready', members: 2 });
   const refused = rows.filter(entry => entry.event === 'iam.warning.would_refuse');
   const about = (route, caller) => refused.find(entry => entry.route === route && entry.caller === caller);
   for (const [route, permission] of [['GET /api/v1/health/day', 'nutrition.history'], ['GET /api/v1/calendar/events', 'calendar.read']]) {
@@ -192,6 +231,7 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
   expect(refused.filter(entry => entry.caller === 'screen').map(({ route, reason, device }) => [route, reason, device ?? null])).toEqual([
     ['GET /api/v1/health/day', 'not_open_to_this_screen', 'den']]);
   expect(JSON.stringify(rows)).not.toContain(key);
+  expect(JSON.stringify(rows)).not.toContain(operator);
   expect(JSON.stringify(rows)).not.toContain(token);
   expect(refused.filter(entry => entry.device === 'fleet:pocket').map(({ route, reason }) => [route, reason]).sort()).toEqual([
     ['GET /api/v1/device/:deviceId/commands', 'needs_enrolled_device_or_service'],

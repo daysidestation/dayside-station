@@ -8,6 +8,8 @@
 # wrappers, tiny synthetic fixtures (several "binaries" below are 8-byte text stubs).
 keep:
   - frontend/public/fonts/surround/*.woff2
+  - '__platforms/chromium/shell/*.woff2'
+  - '__platforms/chromium/shell/icon-*.png'
   - frontend/public/fonts/ui/*.woff2
   - frontend/public/fonts/atkinson-hyperlegible-next/*.woff2
   - frontend/public/fonts/kongtext.ttf

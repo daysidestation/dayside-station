@@ -3791,7 +3791,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       endpoint: () => v1Routers.journalist?.quickInputTextEndpoint ?? null,
       logger: rootLogger.child({ module: 'share-journal' }),
     });
-    const share = createShare({ configService, householdId, dataService, handlers: [mediaShare.handler], destinations: [journalDestination], rootLogger });
+    const share = createShare({ configService, householdId, dataService, handlers: [mediaShare.handler], destinations: [journalDestination], decisionGateway: scopedGateway(decisionGateway, { app: 'share', feature: 'sort' }), rootLogger });
     v1Routers.share = share.router;
     if (householdId === mediaOwner) shareTargets = share.policy.targets;
   } catch (err) {

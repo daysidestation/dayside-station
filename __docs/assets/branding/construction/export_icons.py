@@ -8,6 +8,7 @@ DaysideStation (this repo)
   frontend/src/assets/brand/lockup-on-dark.svg, lockup-on-light.svg   (the Admin sidebar)
   __platforms/android/shell/.../drawable/ic_dayside_mark.xml, ic_dayside_mark_monochrome.xml
   __platforms/android/shell-kit/.../drawable/ic_dayside_small.xml
+  __platforms/chromium/shell/icon-16.png, icon-32.png, icon-48.png, icon-128.png   (the browser extension)
   __docs/assets/household-floorplan.svg   (the small embedded Dayside mark)
 
 dayside-site (sibling repo, the marketing site)
@@ -28,6 +29,7 @@ REPO = os.path.abspath(os.path.join(BRAND, "..", "..", ".."))
 SITE = os.path.abspath(os.path.join(REPO, "..", "dayside-site"))
 PUBLIC = os.path.join(REPO, "frontend", "public")
 ANDROID = os.path.join(REPO, "__platforms", "android")
+CHROMIUM = os.path.join(REPO, "__platforms", "chromium", "shell")
 FAVICON_GAP = 2.5          # u. The master gap (1.25u) is under a pixel at 16 px.
 
 
@@ -153,6 +155,15 @@ def swap_floorplan(path, old_b64, new_b64):
     write(path, s)
 
 
+def chromium_icons():
+    """Toolbar sizes use the favicon mark. 128 is for the extensions page, where the master gap shows."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for n in (16, 32, 48, 128):
+            src = os.path.join(tmp, f"{n}.svg")
+            write(src, tight_mark_svg(b.GAP if n == 128 else FAVICON_GAP))
+            svg_to_png(src, os.path.join(CHROMIUM, f"icon-{n}.png"), n)
+
+
 def main():
     mark = os.path.join(BRAND, "logo-sun-earth-constructed-D.svg")
     lock = os.path.join(BRAND, "logo-lockup-dayside.svg")
@@ -187,6 +198,9 @@ def main():
     write(os.path.join(ANDROID, "shell", "src", "main", "res", "drawable", "ic_dayside_mark.xml"), full)
     write(os.path.join(ANDROID, "shell", "src", "main", "res", "drawable", "ic_dayside_mark_monochrome.xml"), mono)
     write(os.path.join(ANDROID, "shell-kit", "src", "main", "res", "drawable", "ic_dayside_small.xml"), small)
+
+    # --- browser extension
+    chromium_icons()
 
     # --- floorplan (both repos)
     p64 = os.path.join(tmp, "m64.png")

@@ -16,13 +16,14 @@
  *   https://www.youtube.com/watch?v=<id>     (also m., music.; any extra params)
  *   https://youtu.be/<id>
  *   https://www.youtube.com/shorts/<id> | /live/<id> | /embed/<id> | /v/<id>
+ *   https://www.youtube.com/@<handle>[/any tab] | /channel/UC…   the channel's newest videos, as a list
  *
  * Reference: __docs/reference/core/share.md
  */
 import { YouTubeVideoId } from "../../../../../../__capabilities/content-catalog/server/domain/value-objects/YouTubeVideoId.mjs";
 import { ISharedMediaSource } from "../../../../../../__app_modules/media/media/server/application/share/ports/ISharedMediaSource.mjs";
 import { isPrivateHost } from '#system/utils/privateHost.mjs';
-import { youtubeListContentId, isRealPlaylistId } from './YouTubeContentSource.mjs';
+import { youtubeListContentId, youtubeListUrl, isRealPlaylistId, isYouTubeListId } from './YouTubeContentSource.mjs';
 
 /** The provider id the scene's logo and accent are looked up by (provenance config). */
 export const YOUTUBE_PROVIDER = 'youtube';
@@ -80,7 +81,16 @@ export function youtubeLinkFrom(url) {
   if (HOSTS.has(host) && parsed.pathname.split('/').filter(Boolean)[0] === 'playlist') {
     return playlistId ? { videoId: null, playlistId } : null;
   }
-  return videoId ? { videoId, playlistId } : null;
+  if (videoId) return { videoId, playlistId };
+  const channel = HOSTS.has(host) ? channelListFrom(parsed) : null;
+  return channel ? { videoId: null, playlistId: channel } : null;
+}
+
+/** `/@handle` (any of its tabs) or `/channel/UC…` as a list id, or null. */
+function channelListFrom({ pathname }) {
+  const [first = '', second = ''] = pathname.split('/').filter(Boolean);
+  const id = first.startsWith('@') ? `channel-${first.slice(1)}` : first === 'channel' ? second : '';
+  return isYouTubeListId(id) && !isRealPlaylistId(id) ? id : null;
 }
 
 /** The whole preview lookup (every rung together) gets this long. */
@@ -406,7 +416,7 @@ export class YouTubeSharedVideoSource extends ISharedMediaSource {
    * items with their lengths. null when it cannot be read (private, removed, no yt-dlp) within its budget.
    */
   async playlist(listId, { limit = 50, timeoutMs = 8000 } = {}) {
-    if (!isRealPlaylistId(listId) || !this.#ytdlp?.describePlaylist) return null;
+    if (!isYouTubeListId(listId) || !this.#ytdlp?.describePlaylist) return null;
     const key = `${listId}:${limit}`;
     const hit = this.#lists.get(key);
     if (hit?.promise) return hit.promise;
@@ -424,7 +434,7 @@ export class YouTubeSharedVideoSource extends ISharedMediaSource {
 
   async #readPlaylist(listId, { limit, timeoutMs }) {
     try {
-      const out = await this.#ytdlp.describePlaylist(`https://www.youtube.com/playlist?list=${listId}`, { limit, timeoutMs });
+      const out = await this.#ytdlp.describePlaylist(youtubeListUrl(listId), { limit, timeoutMs });
       const items = (out?.items ?? []).map((i) => ({
         sourceId: i.id, url: i.id ? `https://www.youtube.com/watch?v=${i.id}` : null,
         title: clean(i.title), durationSec: seconds(i.duration), thumbnail: i.id ? ytimgThumbnail(i.id) : null,
@@ -473,7 +483,7 @@ export class YouTubeSharedVideoSource extends ISharedMediaSource {
 
   /** A shared playlist's own id: `youtube:list/<listId>`, or `youtube:list/<listId>/<videoId>` from that video on. */
   listContentIdFor(listId, { from = null } = {}) {
-    if (!isRealPlaylistId(listId)) return null;
+    if (!isYouTubeListId(listId)) return null;
     return youtubeListContentId(listId, idOrNull(from)?.value ?? null);
   }
 }

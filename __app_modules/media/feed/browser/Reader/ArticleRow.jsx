@@ -1,12 +1,11 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import DOMPurify from 'dompurify';
 import { formatAge, safeImage } from "../Scroll/cards/utils.js";
-import FeedPlayer from "../players/FeedPlayer.jsx";
+import { FeedVideo } from "../players/FeedPlayback.jsx";
 import { useFeedPlayer } from "../players/FeedPlayerContext.jsx";
-import { inlineYouTubeDetailPath, useInlineYouTubeDetail } from "../players/useInlineYouTubeDetail.js";
+import { feedMedia, youtubeVideoId } from "../players/feedMedia.js";
 import AnnotationPanel from "../Annotations/AnnotationPanel.jsx";
 import OfflineEditionButton from "../offline/OfflineEditionButton.jsx";
-import FeedLoadingIndicator from "../FeedLoadingIndicator.jsx";
 import { webLink } from "../../shared/webLink.mjs";
 import { Button } from '@/lib/ui/Button.jsx';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
@@ -99,8 +98,7 @@ export default function ArticleRow({ article, isNew = false, initiallyExpanded =
   const cleanPreview = decodeEntities(article.preview || '').replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, '').replace(/\s+/g, ' ').trim();
 
   const faviconUrl = safeImage(article.iconUrl);
-  const videoId = article.contentType === 'youtube' && article.meta?.videoId;
-  const detailPath = videoId && inlineYouTubeDetailPath(`youtube:${videoId}`, videoId);
+  const videoId = youtubeVideoId(article);
 
   return (
     <div ref={rowRef} className={`article-row ${expanded ? 'expanded' : ''} ${isRead ? 'read' : 'unread'}`}>
@@ -137,9 +135,9 @@ export default function ArticleRow({ article, isNew = false, initiallyExpanded =
               }} />
             </div>
           </div>
-          {detailPath ? (
+          {videoId ? (
             <>
-              <ReaderYouTubePlayer key={detailPath} article={article} detailPath={detailPath} />
+              <ReaderYouTubePlayer key={videoId} article={article} />
               {article.preview && (
                 <p className="article-content">{decodeEntities(article.preview)}</p>
               )}
@@ -204,78 +202,19 @@ function decodeEntities(text) {
   return new DOMParser().parseFromString(text, 'text/html').documentElement.textContent || '';
 }
 
-function ReaderYouTubePlayer({ article, detailPath }) {
-  const { play } = useFeedPlayer();
-  const { playerData, loading } = useInlineYouTubeDetail(detailPath);
-  const [useEmbed, setUseEmbed] = useState(false);
-  const articleRef = useRef(article);
-  articleRef.current = article;
-
-  // Notify FeedPlayerContext when native playback resolves (preemption system)
+function ReaderYouTubePlayer({ article }) {
+  const { activeMedia, play } = useFeedPlayer();
+  const { contentId } = feedMedia(article);
+  const active = activeMedia?.contentId === contentId;
+  // Expanding a row starts its video once. A metadata refresh or another
+  // player taking over must never restart an already expanded row.
+  const opened = useRef(false);
   useEffect(() => {
-    if (playerData) {
-      const current = articleRef.current;
-      play({ ...current, id: `youtube:${current.meta.videoId}` });
-    }
-  }, [play, playerData]);
+    if (!opened.current && !active) play(article, contentId);
+    opened.current = true;
+  }, [active, article, contentId, play]);
 
-  const handleStreamError = useCallback(() => {
-    setUseEmbed(true);
-  }, []);
-
-  const isPortrait = article.meta?.imageWidth && article.meta?.imageHeight && article.meta.imageHeight > article.meta.imageWidth;
-
-  const wrapperStyle = isPortrait ? {
-    paddingBottom: 0,
-    aspectRatio: `${article.meta.imageWidth} / ${article.meta.imageHeight}`,
-    maxHeight: '80vh',
-    width: '100%',
-  } : undefined;
-
-  // Loading — don't show iframe yet
-  if (loading) {
-    return (
-      <div style={isPortrait ? { maxWidth: '360px' } : undefined}>
-        <div className="youtube-embed-wrapper" style={wrapperStyle}>
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--feed-ink)' }}>
-            <FeedLoadingIndicator label="Loading video…" />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Native playback via Piped
-  if (playerData && !useEmbed && (playerData.videoUrl || playerData.url)) {
-    const ar = (article.meta?.imageWidth && article.meta?.imageHeight)
-      ? `${article.meta.imageWidth} / ${article.meta.imageHeight}`
-      : '16 / 9';
-    return (
-      <div style={isPortrait ? { maxWidth: '360px' } : undefined}>
-        <FeedPlayer
-          playerData={playerData}
-          onError={handleStreamError}
-          aspectRatio={ar}
-        />
-      </div>
-    );
-  }
-
-  // Embed fallback
-  return (
-    <div style={isPortrait ? { maxWidth: '360px' } : undefined}>
-      <div className="youtube-embed-wrapper" style={wrapperStyle}>
-        <iframe
-          src={`https://www.youtube.com/embed/${article.meta.videoId}?rel=0`}
-          title={article.title}
-          allow="autoplay; encrypted-media; picture-in-picture"
-          allowFullScreen
-          loading="lazy"
-          referrerPolicy="strict-origin-when-cross-origin"
-          sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
-          className="youtube-embed"
-        />
-      </div>
-    </div>
+  return active ? <FeedVideo active /> : (
+    <Button onClick={() => play(article, contentId)}>Play video</Button>
   );
 }

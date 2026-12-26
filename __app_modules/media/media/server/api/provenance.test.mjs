@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { Readable } from 'stream';
+import { Readable } from 'node:stream';
 import { createProvenanceRouter } from './provenance.mjs';
 import { DescribePlayStart } from '../application/provenance/DescribePlayStart.mjs';
 

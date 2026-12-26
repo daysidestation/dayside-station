@@ -3,7 +3,8 @@
 ## Share from a browser
 
 Open `/share` to paste a link, an invitation or text. The page offers a bookmarklet
-for the current station. When the installed Dayside web app supports the operating
+for the current station, and the extension's Settings has the same one to drag to the bookmarks bar. It opens a
+440 by 680 pixel window in the middle of the screen the browser is on. When the installed Dayside web app supports the operating
 system's share sheet, its service worker receives the form POST and redirects
 locally to the same chooser. A web app manifest cannot change a site's own
 sharing menu.
@@ -25,8 +26,10 @@ Use the target's `current.json` under OUT to locate the verified `extension.zip`
 Compare its SHA-256 with the printed digest. Extract it to an empty folder.
 Open `chrome://extensions`, enable Developer mode, choose
 **Load unpacked**, and select that folder. Enter the HTTPS origin of your station
-in the extension options. Reload any already-open YouTube tab. **Share this page** in the toolbar popup shares
-the current URL. The context menu shares a link, selected text or the page.
+in the extension options. Reload any already-open YouTube tab. The toolbar button opens the share view
+for the current page in a popout under the button (Chrome asks once to allow the station's address there), or in a
+separate window when the person prefers that in Settings. Typing `ds`, a space and any text in the address bar opens the same view
+with that text. The context menu shares a link, selected text or the page. Nothing is sent or saved until the person confirms.
 YouTube's custom menu button reads the copy field when clicked, including a
 checked **Start at**. If YouTube changes its markup, use the toolbar or context
 menu instead. The extension stores only the station origin.
@@ -39,20 +42,41 @@ menu instead. The extension stores only the station origin.
 - For **public links only**, `/share?url=<encoded URL>` and
   `/share/https://youtu.be/amlOe66kYTw` also work. Paths and queries can appear
   in web server logs. Never put invitations, credentials or private text there.
-- Opening the page only proposes actions. The client checks for Zoom first and
-  keeps unsupported invitations out of Notes and media preview. For other links,
-  `POST /api/v1/share/preview` accepts JSON `{ "url": "…" }`. The `queue` feature
-  in `X-Dayside-Share-Features` requests the source's content ID when available.
-  Legacy GET preview remains available.
-- **Play now** uses `POST /api/v1/share/link` with the selected share target.
-  A single YouTube video passes its timestamp to the screen as `startSeconds`.
-  **Play next** and **Add to queue** use the existing Media session controller
-  with the fleet device ID. They queue the individual video from its beginning.
-- **New note**, **Read later** and **Journal note** open editable Notes drafts.
-  A unique top-level Inbox, Read Later or Journal notebook is selected when
-  available. Otherwise choose a notebook before saving. The browser cannot
-  submit as a phone to the device-bound Journalist intake. To write a journal entry
-  as the signed-in person, use the [capture page](quick-input.md#the-capture-page).
+- Opening the page only proposes. It shows a tab for each place the share can go:
+  **Screen** when something can open the link, then **Note**, **Journal** and **Food**.
+  One tab is already chosen, the person can take another, and the text goes with them.
+  Tapping a screen sends; Enter or **Save** saves.
+- The share page does not know what a link is. It asks
+  `search/link/screenSender.js` which screens can take the link, and hands it to the
+  one tapped. Each kind of link (`mediaLink.js`, `zoomLink.js`) finds itself in the
+  text, lists its screens and does its own sending, with its own permission. To
+  support a new kind, add one there. Media search uses the same sender.
+- A media link is described by `POST /api/v1/share/preview` with JSON `{ "url": "…" }`.
+  The `queue` feature in `X-Dayside-Share-Features` requests the source's content ID
+  when available. Legacy GET preview remains available. **Play now** uses
+  `POST /api/v1/share/link` with the selected share target. A single YouTube video passes
+  its timestamp to the screen as `startSeconds`. **Play next** and **Add to queue** use the
+  existing Media session controller with the fleet device ID. They queue the individual
+  video from its beginning.
+- A Zoom invitation is never previewed, sorted or kept in the recent list. Joining keeps its
+  [own route and grants](../iam/devices.md#zoom-on-a-room-screen); permission to share does
+  not open a meeting.
+- Words with no link are sorted by `POST /api/v1/share/sort` with JSON `{ "text": "…" }`,
+  which answers `{ "destination": "note" | "journal" | "food" | null }`. The start of the text
+  (2,000 characters) goes to the household's typed-decision model, an outside service, before
+  the person confirms. The answer only picks the first tab. With no model, no sign-in, an
+  error or a slow answer, the tab is **Note**. The words are never logged.
+- Each place that keeps words is a module in its own app (`browser/capture.js`), joined in
+  `frontend/src/composition/share.jsx`. It saves as the person signed in to that browser, and
+  the page asks for sign-in at the save when there is none.
+
+  | Tab | Route | Notes |
+  |---|---|---|
+  | Note | `POST /api/v1/notes` | In the top-level **Inbox**, made on first use. Notes has no id for one attempt, so an unconfirmed save says to check Notes first. |
+  | Journal | `POST /api/v1/journalist/text` | Sends the session token. A station with cookie-only (scoped) sign-in has none to send, so the route answers `device_not_allowed` and the page says so. |
+  | Food | `POST /api/v1/health/nutrition/input` | Checks `/api/v1/auth/sessions` first, because this route logs to the default person when the sign-in has ended. |
+
+  Trying a failed Journal or Food save again sends the same id, so it is one entry.
 - For automation, use the existing authenticated commands below or the
   [Zoom API](../iam/devices.md#zoom-on-a-room-screen). The chooser ignores
   caller-provided destinations and actions.
@@ -230,6 +254,20 @@ Names differ by shape, on purpose: the job keeps `duration`, `status()` says
 
 **The thumbnail relay.** The `share:` item's `thumbnail` is the backend path `/api/v1/share/jobs/<job>/thumbnail`, because the phone takes only backend-origin art for its lock screen, notification and mini player; the status and `/preview` keep the original URL for the share sheet. The route fetches ONLY the URL the job stored (never one from the client): `https`, a public host on the allow-list (the hosts each shared-video source names as its `imageHosts`, plus the configured Piped host and its subdomains; the relay itself names no service and with no hosts fetches nothing: a thumbnail from any other host is not relayed, and the item then has no art), no redirects, an image content type (when the stored thumbnail's host is not allowed, or its fetch fails, the source's own `https://i.ytimg.com/vi/<id>/hqdefault.jpg` is relayed instead; a Piped proxy thumbnail is stored as that ytimg still to begin with), 2 MB at most (enforced while reading, so a body with no length is cut off at the cap), 3 s. An answer is kept 10 minutes, a failure 60 s, and concurrent requests for one job share one fetch.
 
+## The media sites
+
+`__app_modules/media/media/server/composition/shareSources.mjs` lists every site a shared link plays from, in the order
+they are asked. A link one of them takes opens the share page on Screen, before anything is guessed about it. Any other
+link is a note. The browser and the extension keep no list of their own: they ask `/preview`.
+
+| Site | Links | How it plays |
+|---|---|---|
+| YouTube | videos, playlists, channels | the fetched file, or its stream (below) |
+| Internet Archive | `archive.org/details/<item>[/<file>]`, `/embed/`, `/download/` | `archive:<item>`, streamed from archive.org through the stream proxy; nothing is fetched, so the job goes to `streaming` at once. An item with no mp4 (a concert, a book) has no preview and is a note |
+| The household's Immich | `<web address>/…/photos/<asset>` (`webUrl` under `immich` in `adapters.yml`) | `immich:<asset>`, the id Media plays. Albums are not taken yet |
+
+To add a site, write an `ISharedMediaSource` and add one line to the list.
+
 ## YouTube playlists
 
 | Link | What is shared |
@@ -237,6 +275,7 @@ Names differ by shape, on purpose: the job keeps `duration`, `status()` says
 | `youtube.com/playlist?list=<id>` | the playlist: the first 50 items ("Playing the first 50" in `note` when it is longer; `total` keeps the real count) |
 | `watch?v=X&list=<id>` (also `youtu.be/X?list=`) | the WHOLE playlist from X on (the default); the preview is the video with a `playlist: { id, title, count, capped }` beside it |
 | the same without `list=` | "Just this video": the PHONE sends the link with `list` (and `index`) removed (the intake body is the shared text, so there is no `scope` field) and it is a single share as before |
+| a channel (`/@handle` on any tab, or `/channel/UC…`) | the channel's newest videos, newest first, as a playlist: `youtube:list/channel-<handle>` or `youtube:list/UC…` |
 | a Mix or radio (`list=RD…`), uploads/auto lists (`UL…`, `UU…`), liked or watch-later (`LL`, `WL`) | only the video (a REAL playlist id starts `PL` or `OLAK5uy_`) |
 | a playlist that is private, removed or unreadable | the video when the link has one, else `{ kind: 'playlist', failure: 'playlist-unavailable' }` (no 422: a plain 200 with the failure) |
 

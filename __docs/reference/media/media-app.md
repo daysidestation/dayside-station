@@ -976,7 +976,7 @@ with no picture shows the sign for its kind, never a letter. From the top:
    `/static/img/users/<id>` with their names (the screen's own audience, else
    the play's recorded `audience`, named only for members of this household),
    and a progress bar with the time left from
-   the screen's live snapshot. Then **Pause** / **Resume** and **Stop** (on
+   the screen's live snapshot. Under the words, never beside them: **Pause** / **Resume** and **Stop** (on
    that screen, through its session controls; Stop asks "Keep the music?" for
    a slideshow with music behind), **Remote** (that screen's remote), **Move
    here** (when this device can adopt it) and the ⋯ verbs. An **app play**
@@ -2992,9 +2992,10 @@ when on). An empty queue says "The queue is empty." (on this device, "Add
 something from Search or Browse." follows). A row opens the item's info
 view; its ⋯ holds Play Now, Move up / down, Remove from queue and Open detail
 (`actions/itemMenuTable.js` surface `queue`). A queue holding only what plays
-now lists nothing (peek UX, 2026-11-27): its one row, count and Shuffle /
-Repeat / Clear repeated the player above, so `queue-panel` holds just the end
-choice and Played earlier until a second item is queued. "When the queue ends" is one
+now lists nothing (peek UX, 2026-11-27): its one row, count, Shuffle and
+Clear repeated the player above, so until a second item is queued
+`queue-panel` holds **Repeat this** (on or off; on asks for `one`, so a single
+clip loops), the end choice (not while it repeats) and Played earlier. "When the queue ends" is one
 compact segmented control under the queue. Capability differences do not remove controls;
 the control stays visible and states the receiver-provided reason it is
 unavailable. Stop retains the queue and Clear remains a separate action.

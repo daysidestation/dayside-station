@@ -66,6 +66,16 @@
   color: var(--mantine-color-dark-2);
 }
 
+// Repeat for an item playing alone (no toolbar): as wide as its words.
+.queue-tool--solo {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 var(--mantine-spacing-sm);
+  color: var(--mantine-color-dark-1);
+  font-weight: 500;
+  &[data-variant='light'] { color: var(--mantine-color-dark-0); }
+}
+
 // End of queue: ONE compact segmented control under the queue showing the
 // current choice (STEER.13a; Now Playing ruling 2026-11-27).
 .queue-end-choice {

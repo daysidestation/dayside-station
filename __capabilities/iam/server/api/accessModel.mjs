@@ -30,9 +30,16 @@ export function createAccessModelRouter({ model, authorize, refusals = null, log
   router.get('/refusals', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const since = word(req.query.since) || '24h';
+    let matchesCaller = null;
     try {
       const { allowed, status = 403, code = 'forbidden' } = await authorize(req) ?? {};
       if (allowed !== true) return res.status(status).json({ code });
+      if (Object.hasOwn(req.query, 'role')) {
+        const { role } = req.query;
+        if (typeof role !== 'string' || !role.trim() || role.length > 200) return res.status(400).json({ code: 'invalid_role' });
+        matchesCaller = (await model()).roleScope(role);
+        if (!matchesCaller) return res.status(404).json({ code: 'not_found' });
+      }
     } catch (error) {
       logger?.error?.('access.model.unavailable', { error: error.message });
       return res.status(503).json({ code: 'access_model_unavailable' });
@@ -41,7 +48,7 @@ export function createAccessModelRouter({ model, authorize, refusals = null, log
     if (!refusals) return res.json(nothing('log_store_not_configured'));
     try {
       const { query } = req;
-      const found = await refusals({ since, callerKind: word(query.callerKind) || null, callerId: word(query.callerId) || null,
+      const found = await refusals({ since, matchesCaller, callerKind: word(query.callerKind) || null, callerId: word(query.callerId) || null,
         operationId: word(query.operation) || null, permission: word(query.permission) || null, limit: word(query.limit) || undefined });
       return found?.invalid ? res.status(400).json({ code: found.invalid }) : res.json(found);
     } catch (error) {

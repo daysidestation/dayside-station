@@ -208,3 +208,16 @@ it('counts for a branch what each built-in role gives the same way in the tree, 
   if (expected[2] === 0) expect(roles.queryByRole('link', { name: 'Member' })).toBeNull();
   else expect(said('Member')).toBe(`${expected[2]} of ${under.length}`);
 });
+
+it('goes to the branch above on Left from a row the page keeps open, instead of swallowing the key', () => {
+  open(linkTo({ kind: 'permission', id: 'finance.reports.read' }));
+  // The rows that lead to the permission whose page is shown stay open whatever was closed by hand.
+  const held = pane('Permissions').getByRole('button', { name: 'reports' });
+  expect(held.getAttribute('aria-expanded')).toBe('true');
+  const above = held.closest('ul').closest('li').querySelector(':scope > .access-tree__row > .access-tree__name');
+  expect(above.textContent).toMatch(/^finance/);
+  held.focus();
+  fireEvent.keyDown(held, { key: 'ArrowLeft' });
+  expect(held.getAttribute('aria-expanded')).toBe('true');
+  expect(document.activeElement).toBe(above);
+});

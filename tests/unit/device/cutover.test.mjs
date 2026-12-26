@@ -46,7 +46,7 @@ it('rejects live references to retired roots and source aliases', () => {
       expect(name).not.toMatch(/(?:^|\/)(?:_extensions|__platforms|satellites)(?:\/|$)|(?:__app_modules\/[^/]+\/[^/]+|__capabilities\/[^/]+)\/(?:services|integrations|esp32|android|chromium|macos)(?:\/|$)/)
     }
   }
-})
+}, 60_000) // Searches every tracked file: seconds on a busy computer.
 
 it('packages only the fitness simulation process and the shared receiver protocol from independent services', () => {
   // The service rules use a subset of globs shared by Docker and git.
@@ -60,4 +60,14 @@ it('packages only the fitness simulation process and the shared receiver protoco
     '__app_modules/wellness/fitness/services/fitness-controller/src/receiverSocket.mjs',
     '__app_modules/wellness/fitness/services/fitness-controller/src/recordingSampleProjection.mjs',
   ])
+})
+
+it('the image holds every file its pages take from a device package', () => {
+  const git = (...args) => { try { return execFileSync('git', args, {encoding: 'utf8', maxBuffer: 1 << 28}) } catch (error) { if (error.status === 1) return ''; throw error } }
+  const excluded = new Set(git('ls-files', '-z', '--cached', '--ignored', '--exclude-from=tools/docker/Dockerfile.dockerignore').split('\0'))
+  const imports = git('grep', '-E', "(from|import) *\\(?'\\.[^']*/(chromium|android|macos|esp32)/[^']*'", '--', '__app_modules', '__capabilities', '__backend/src', 'frontend/src', 'shared')
+  const missing = imports.split('\n').filter(Boolean).map(line => [line.slice(0, line.indexOf(':')), line.match(/'(\.[^']*)'/)[1]])
+    .filter(([from]) => !excluded.has(from) && !/\.test\.[a-z]+$/.test(from))
+    .map(([from, to]) => [from, join(dirname(from), to)]).filter(([, to]) => excluded.has(to))
+  expect(missing).toEqual([])
 })

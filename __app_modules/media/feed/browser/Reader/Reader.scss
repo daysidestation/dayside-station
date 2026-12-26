@@ -632,28 +632,6 @@ img.article-favicon { background: color-mix(in srgb, var(--feed-pure-white) 92%,
   &:hover { text-decoration: underline; }
 }
 
-// ---- YouTube content plugin (embed only) ----
-
-.youtube-embed-wrapper {
-  position: relative;
-  width: 100%;
-  padding-bottom: 56.25%; // 16:9
-  max-height: 80vh;
-  margin-bottom: 0.75rem;
-  border-radius: var(--feed-radius-md);
-  overflow: hidden;
-  background: var(--feed-ink);
-}
-
-.youtube-embed {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  border: none;
-}
-
 // ---- Utility ----
 
 .reader-sentinel {

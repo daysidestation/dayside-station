@@ -15,6 +15,7 @@ vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
 }));
 
 import Player from './Player.jsx';
+import { getPlayerQueueOpRegistry } from './lib/queueOpRegistry.js';
 import { setNaturalEndPolicy } from './lib/naturalEndPolicy.js';
 
 const latest = () => frames.at(-1);
@@ -122,5 +123,23 @@ describe('Player natural-end policy seam (screen end-of-queue / countdown / slee
     act(() => { latest().advance(); }); // the same item reached its end again
     expect(policy).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(latest()?.contentId).toBe('plex:2'));
+  });
+});
+
+describe('Repeat one for an item sent on its own', () => {
+  it('starts the item again instead of clearing the screen, and does not ask the end-of-queue policy', async () => {
+    const policy = vi.fn(() => true);
+    unregister = setNaturalEndPolicy(policy, { isOwner: () => true });
+    const clear = vi.fn();
+    render(<Player play={{ contentId: 'plex:620707' }} clear={clear} />);
+    await waitFor(() => expect(latest()?.advance).toBeTypeOf('function'));
+    await act(async () => {
+      getPlayerQueueOpRegistry().dispatch({ op: 'set-config', setting: 'repeat', value: 'one', commandId: 'r-1' });
+      await Promise.resolve();
+    });
+    act(() => { latest().advance(); });
+    expect(clear).not.toHaveBeenCalled();
+    expect(policy).not.toHaveBeenCalled();
+    expect(latest().contentId).toBe('plex:620707');
   });
 });

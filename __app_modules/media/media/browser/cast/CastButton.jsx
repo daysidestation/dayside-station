@@ -59,9 +59,9 @@ export function CastButton({ contentId, queue, title, item, onAction }) {
   source.itemAction = { kind: contentId ? 'playNow' : 'add', item: { ...item, contentId: id, title },
     clearRest: !!contentId && isContainer(item ?? {}) };
 
-  const onComplete = () => {
+  const onComplete = result => {
     closeToTrigger();
-    onAction?.();
+    onAction?.(result);
   };
 
   return (
@@ -82,6 +82,7 @@ export function CastButton({ contentId, queue, title, item, onAction }) {
           ref={popoverRef}
           role="dialog"
           aria-label="Cast to a device"
+          onClick={event => event.stopPropagation()}
           tabIndex={-1}
           data-testid={`cast-button-popover-${id}`}
           className="media-app-portal cast-button-popover-portal"

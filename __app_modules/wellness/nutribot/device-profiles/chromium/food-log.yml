@@ -1,4 +1,0 @@
-schema: 1
-id: food-log
-module: food-log
-constraints: { target: extension }

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, existsSync, readdirSync, utimesSync } from 'fs';
 import os from 'os';
 import path from 'path';
-import { Readable } from 'stream';
+import { Readable } from 'node:stream';
 import { ContentFilterClips } from './ContentFilterClips.mjs';
 import { FilesystemReviewClipStore } from '../../../adapters/persistence/FilesystemReviewClipStore.mjs';
 

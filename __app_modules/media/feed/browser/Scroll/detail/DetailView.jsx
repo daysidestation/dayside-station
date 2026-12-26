@@ -8,8 +8,8 @@ import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { formatAge, proxyIcon, proxyImage, colorFromLabel, safeImage, cardExcerpt } from "../cards/utils.js";
 import { renderSection } from "./sections/index.jsx";
 import { feedLog } from "../feedLog.js";
-import FeedPlayer from "../../players/FeedPlayer.jsx";
-import FeedLoadingIndicator from "../../FeedLoadingIndicator.jsx";
+import { FeedReadOn, FeedVideo } from "../../players/FeedPlayback.jsx";
+import { feedMedia, youtubeVideoId } from "../../players/feedMedia.js";
 import AnnotationPanel from "../../Annotations/AnnotationPanel.jsx";
 import OfflineEditionButton from "../../offline/OfflineEditionButton.jsx";
 import { webLink, frameableLink } from "../../../shared/webLink.mjs";
@@ -41,10 +41,11 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
   const validTimestamp = timestampDate && Number.isFinite(timestampDate.getTime()) ? timestampDate : null;
   const age = validTimestamp ? formatAge(validTimestamp) : null;
   const heroImage = safeImage(item.image) || safeImage(ogImage);
-  const isYouTube = item.contentType === 'youtube' && item.meta?.videoId;
+  const isYouTube = youtubeVideoId(item);
   // A YouTube watch page has no article: what extraction returns is the site
   // footer. The video is the content; its description stands in under the title.
-  const shownSections = isYouTube ? sections.filter(section => section.type !== 'article') : sections;
+  const shownSections = isYouTube ? sections.filter(section =>
+    !['player', 'embed'].includes(section.type) && !(section.type === 'article' && item.contentType === 'youtube')) : sections;
   const subtitle = cardExcerpt(item.body || ogDescription, item.title);
   const hasArticle = shownSections.length > 0 && !loading;
   const CONTENT_TYPES = new Set(['body', 'article', 'player', 'embed', 'gallery', 'media', 'comments', 'scripture', 'timeline']);
@@ -283,8 +284,7 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
           <YouTubeHero
             item={item}
             heroImage={heroImage}
-            sections={sections}
-            loading={loading}
+            activeMedia={activeMedia}
             onPlay={onPlay}
           />
         ) : heroImage && imagePhase !== 'hidden' && !sections.some(s => s.type === 'player' || s.type === 'embed') && (() => {
@@ -340,6 +340,8 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
                 Read
               </Button>
             )}
+            {reading && <FeedReadOn reading={reading} title={item.title}
+              onOpen={() => feedLog.interaction('read-on', { id: item.id, source: item.source, page: reading.page })} />}
             {openUrl && (
               <a
                 href={openUrl}
@@ -423,106 +425,21 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
   return renderDialog ? renderDialog(article, readingOpen ? undefined : handleArticleArrows) : article;
 }
 
-function YouTubeHero({ item, heroImage, sections, loading, onPlay }) {
-  const [ytPlaying, setYtPlaying] = useState(false);
-  const [useEmbed, setUseEmbed] = useState(false);
-
-  // Reset on item change
-  useEffect(() => {
-    setYtPlaying(false);
-    setUseEmbed(false);
-  }, [item.id]);
-
-  // Check if backend provided a native player section
-  const playerSection = sections.find(
-    s => s.type === 'player' && s.data?.provider === 'youtube'
-  );
-  const embedSection = sections.find(
-    s => s.type === 'embed' && s.data?.provider === 'youtube'
-  );
-  const embedFallback = playerSection?.data?.embedFallback
-    || embedSection?.data?.url
-    || `https://www.youtube.com/embed/${item.meta.videoId}?autoplay=1&rel=0`;
-
-  const handleStreamError = useCallback(() => {
-    feedLog.resolution('detail-embed-fallback', { videoId: item.meta?.videoId, reason: 'stream-error' });
-    setUseEmbed(true);
-  }, [item.meta?.videoId]);
+function YouTubeHero({ item, heroImage, activeMedia, onPlay }) {
+  const { contentId } = feedMedia(item);
+  if (activeMedia?.contentId === contentId) return <FeedVideo active />;
 
   const aspectRatio = (item.meta?.imageWidth && item.meta?.imageHeight)
     ? `${item.meta.imageWidth} / ${item.meta.imageHeight}`
     : '16 / 9';
 
-  // Not playing yet — show thumbnail + play button
-  if (!ytPlaying) {
-    return (
-      <div className="detail-hero" style={{ aspectRatio }}>
-        {heroImage && <img src={heroImage} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-        <Button bare
-          onClick={() => {
-            feedLog.interaction('youtube-play', { id: item.id, videoId: item.meta?.videoId });
-            onPlay?.(item);
-            setYtPlaying(true);
-          }}
-          style={{
-            position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
-            width: '64px', height: '64px', borderRadius: '50%',
-            background: 'color-mix(in srgb, var(--feed-ink) 60%, transparent)', border: 'none',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            cursor: 'pointer', padding: 0,
-          }}
-          aria-label="Play video"
-        >
-          <UiIcon name="play" size={28} style={{ color: 'var(--feed-pure-white)' }} />
-        </Button>
-      </div>
-    );
-  }
-
-  // Sections still loading — show loading state, not iframe
-  if (loading) {
-    return (
-      <div className="detail-hero" style={{ aspectRatio }}>
-        {heroImage && <img src={heroImage} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.4 }} />}
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <FeedLoadingIndicator label="Loading video…" />
-        </div>
-      </div>
-    );
-  }
-
-  // Playing: try native player, fall back to embed
-  if (playerSection && !useEmbed) {
-    const data = playerSection.data;
-    if (data.videoUrl || data.url) {
-      feedLog.resolution('detail-native-render', {
-        videoId: item.meta?.videoId,
-        mode: (data.videoUrl && data.audioUrl) ? 'split' : 'combined',
-      });
-      return (
-        <FeedPlayer
-          playerData={data}
-          onError={handleStreamError}
-          aspectRatio={aspectRatio}
-        />
-      );
-    }
-  }
-
-  // Embed fallback (always works)
-  feedLog.resolution('detail-embed-render', { videoId: item.meta?.videoId, useEmbed, hasPlayerSection: !!playerSection });
   return (
     <div className="detail-hero" style={{ aspectRatio }}>
-      <iframe
-        src={embedFallback}
-        title={item.title}
-        allow="autoplay; encrypted-media; picture-in-picture"
-        allowFullScreen
-        loading="lazy"
-        referrerPolicy="strict-origin-when-cross-origin"
-        sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
-        style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 'none' }}
-      />
+      {heroImage && <img src={heroImage} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+      <Button bare className="feed-card__play" aria-label="Play video"
+        onClick={() => onPlay?.(item, contentId)}>
+        <UiIcon name="play" size={28} />
+      </Button>
     </div>
   );
 }

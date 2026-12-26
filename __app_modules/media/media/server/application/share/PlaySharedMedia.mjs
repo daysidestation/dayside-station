@@ -129,7 +129,7 @@ export class PlaySharedMedia {
   #displayName;
   #playlists = new Map();
   #readCache = new Map();
-  #readsRunning = 0;
+  #reads = new Map(); // list id -> the read under way
   #maxFetches; #quickstartMinSec; #quickFetching = new Set(); #fetchActive = 0; #fetchQueue = []; #queued = new Map(); #fetching = new Set(); #notify; #presentation; #logger; #maxHeight; #failureHoldMs; #stallMs; #schedule; #clock;
   #sourceOf = new Map();
   #fileIndex;
@@ -853,11 +853,23 @@ export class PlaySharedMedia {
     const key = found.playlistId;
     const hit = this.#readCache.get(key);
     if (hit && this.#clock() - hit.at < PLAYLIST_READ_TTL_MS) return hit.value;
-    if (this.#readsRunning >= PLAYLIST_MAX_READS) {
+    // The same list asked for again while it is being read is one read.
+    const running = this.#reads.get(key);
+    if (running) return running;
+    if (this.#reads.size >= PLAYLIST_MAX_READS) {
       this.#logger.warn?.('share.playlist.read-busy', {});
       return null;
     }
-    this.#readsRunning += 1;
+    const read = this.#readPlaylistOnce(found, key);
+    this.#reads.set(key, read);
+    try {
+      return await read;
+    } finally {
+      this.#reads.delete(key);
+    }
+  }
+
+  async #readPlaylistOnce(found, key) {
     try {
       const value = (await found.source.playlist(key, { limit: SHARE_PLAYLIST_MAX_ITEMS })) || null;
       if (value) {
@@ -868,8 +880,6 @@ export class PlaySharedMedia {
     } catch (error) {
       this.#logger.warn?.('share.playlist.read-failed', { error: String(error.message).slice(0, 80) });
       return null;
-    } finally {
-      this.#readsRunning -= 1;
     }
   }
 

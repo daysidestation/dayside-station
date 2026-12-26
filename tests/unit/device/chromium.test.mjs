@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { registry } from '../../../tools/device/registry.mjs'
 import { build } from '../../../tools/device/build.mjs'
@@ -48,31 +48,40 @@ it('removes optional files and registration on rebuild and detects a changed wor
   expect(() => adapter.inspectArtifact(reduced.path)).toThrow(/Invalid extension file/)
 })
 
-const every = ['share/youtube', 'notes/capture', 'journalist/entry', 'nutribot/food-log', 'computer-activity/browser']
+const icons = { 16: 'icon-16.png', 32: 'icon-32.png', 48: 'icon-48.png', 128: 'icon-128.png' }
+
+it('ships the mark at each size it names', () => {
+  for (const [size, file] of Object.entries(icons)) {
+    const png = readFileSync('__platforms/chromium/shell/' + file)
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([Number(size), Number(size)])
+  }
+})
+
+const every = ['share/youtube', 'notes/capture', 'computer-activity/browser']
 const compose = profiles => extensionManifest(resolve({ id: 'browser', platform: 'chromium', buildable: true,
   profiles, include: [], exclude: [], settings: {} }, discover('.', 'chromium'), new Map(), []))
 
 it.each(every)('gives %s alone the same extension, plus only the access it names', profile => {
   const { optional_permissions, content_scripts, ...shell } = compose([profile])
-  expect(shell).toEqual({ manifest_version: 3, name: 'Dayside Dispatch', version: '2.0.0',
-    description: expect.any(String), permissions: ['activeTab', 'contextMenus', 'storage'], incognito: 'not_allowed',
-    action: { default_title: 'Dayside Dispatch', default_popup: 'popup.html' }, omnibox: { keyword: 'ds' },
+  expect(shell).toEqual({ manifest_version: 3, name: 'Dayside Dispatch', version: '0.0.2',
+    description: expect.any(String), permissions: ['activeTab', 'contextMenus', 'declarativeNetRequestWithHostAccess', 'storage'],
+    optional_host_permissions: ['https://*/*'], incognito: 'not_allowed',
+    icons, action: { default_icon: icons, default_title: 'Dayside Dispatch', default_popup: 'popup.html' }, omnibox: { keyword: 'ds' },
     background: { service_worker: 'shell-worker.js' }, options_page: 'options.html' })
   expect(Boolean(content_scripts)).toBe(profile === 'share/youtube')
   expect(optional_permissions).toEqual(profile === 'computer-activity/browser' ? ['history', 'idle', 'tabs'] : undefined)
 })
 
-it('composes every feature in one extension with distinct ids and codes', async () => {
+it('composes every feature in one extension with distinct ids, one button and one place for typed text', async () => {
   const manifest = compose(every)
   expect(manifest.optional_permissions).toEqual(['history', 'idle', 'tabs'])
   expect(manifest.content_scripts).toHaveLength(1)
   const features = await Promise.all([
     '__app_modules/household/share/chromium/share/index.js', '__app_modules/household/share/chromium/youtube/youtube-worker.js',
-    '__app_modules/personal/notes/chromium/capture/index.js', '__app_modules/personal/journalist/chromium/entry/index.js',
-    '__app_modules/wellness/nutribot/chromium/food-log/index.js', '__capabilities/computer-activity/chromium/browser/index.js',
+    '__app_modules/personal/notes/chromium/capture/index.js', '__capabilities/computer-activity/chromium/browser/index.js',
   ].map(async path => (await import('../../../' + path)).default))
-  for (const values of [features.map(f => f.id), features.flatMap(f => (f.commands ?? []).map(c => c.code))])
-    expect(new Set(values).size).toBe(values.length)
+  expect(new Set(features.map(f => f.id)).size).toBe(features.length)
+  for (const once of ['button', 'typed']) expect(features.filter(f => f[once]).map(f => f.id), once).toEqual(['share'])
 })
 
 it('refuses a feature that sets the identity or a file the shell owns', () => {
@@ -80,6 +89,6 @@ it('refuses a feature that sets the identity or a file the shell owns', () => {
     path => Buffer.from(path === 'a/index.json' ? JSON.stringify(part) : ''))
   expect(() => pack({ entry: 'a.js', manifest: { name: 'Mine' } })).toThrow(/cannot set name/)
   expect(() => pack({ entry: 'a.js', manifest: { host_permissions: ['<all_urls>'] } })).toThrow(/cannot set/)
-  expect(() => pack({ entry: 'popup.js' })).toThrow(/duplicate/)
+  expect(() => pack({ entry: 'unsent.js' })).toThrow(/duplicate/)
   expect(pack({ entry: 'a.js' }).has('features.js')).toBe(true)
 })

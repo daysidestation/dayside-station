@@ -3,100 +3,216 @@ import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
+import { clearToken, setToken } from '@/lib/auth.js';
+import { PublicAuthContext } from '@/modules/Auth/PublicAuthContext.jsx';
 import { FleetContext } from '../fleet/FleetProvider.jsx';
 import { PeekContext } from '../peek/PeekContext.js';
+import { joinZoom, zoomAvailability } from '../meetings/zoomApi.js';
 import { describeShare, fetchShareTargets, playLinkOn } from '../search/link/shareLinkApi.js';
-import { zoomAvailability, joinZoom } from '../meetings/zoomApi.js';
 import { shareProposal } from './shareInput.js';
-import SharePage, { ShareContent } from './SharePage.jsx';
+import { ShareTabs } from './ShareTabs.jsx';
+import { sortShare } from './shareSortApi.js';
+import SharePage from './SharePage.jsx';
 
 vi.mock('../search/link/shareLinkApi.js', () => ({ describeShare: vi.fn(), fetchLinkPreview: vi.fn(), fetchShareTargets: vi.fn(), playLinkOn: vi.fn() }));
 vi.mock('../meetings/zoomApi.js', () => ({ zoomAvailability: vi.fn(), joinZoom: vi.fn() }));
+vi.mock('./shareSortApi.js', () => ({ sortShare: vi.fn() }));
+vi.mock('@/modules/Auth/LoginScreen.jsx', () => ({ default: ({ onLogin }) => <button onClick={onLogin}>Sign in</button> }));
+
 const devices = [{ id: 'tv', name: 'Living Room TV' }];
 const url = 'https://youtu.be/amlOe66kYTw?t=62';
 const queue = { playNext: vi.fn(), add: vi.fn() };
 const getController = vi.fn(() => ({ queue }));
-const onDraft = vi.fn();
-const mount = proposal => render(<MantineProvider><FleetContext.Provider value={{ devices }}>
-  <PeekContext.Provider value={{ getController }}><ShareContent proposal={proposal} onDraft={onDraft} /></PeekContext.Provider>
-</FleetContext.Provider></MantineProvider>);
+const onSent = vi.fn();
+const keep = (label, extra) => ({ label, title: label + ' text', placeholder: '', saved: `Saved in ${label}.`, save: vi.fn(async () => null), ...extra });
+let destinations;
+const mount = (input, auth = null) => render(<PublicAuthContext.Provider value={auth}><MantineProvider><FleetContext.Provider value={{ devices }}>
+  <PeekContext.Provider value={{ getController }}><ShareTabs proposal={shareProposal(input)} destinations={destinations} onSent={onSent} /></PeekContext.Provider>
+</FleetContext.Provider></MantineProvider></PublicAuthContext.Provider>);
+const selected = () => screen.getAllByRole('tab').find(tab => tab.getAttribute('aria-selected') === 'true').textContent;
+const tabs = () => screen.getAllByRole('tab').map(tab => tab.textContent);
+const open = label => fireEvent.click(screen.getByRole('tab', { name: label }));
+const enter = field => fireEvent.keyDown(field, { key: 'Enter' });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
+  setToken('synthetic-token');
+  destinations = { note: keep('Note', { unconfirmed: 'Check Notes first.' }), journal: keep('Journal'), food: keep('Food') };
   describeShare.mockResolvedValue({ kind: 'video', title: 'Overture', contentId: 'youtube:amlOe66kYTw', startSeconds: 62 });
   fetchShareTargets.mockResolvedValue({ targets: [{ id: 'living', device: 'tv' }, { id: 'ghost', device: 'unknown' }] });
   playLinkOn.mockResolvedValue({ ok: true });
+  sortShare.mockResolvedValue(null);
 });
 
 it.each([['Play now', 'play'], ['Play next', 'playNext'], ['Add to queue', 'add']])('one tap on a screen sends with the chosen action: %s', async (label, action) => {
-  mount(shareProposal({ url }));
-  const screenButton = await screen.findByText('Living Room TV');
+  mount({ url });
+  const button = await screen.findByText('Living Room TV');
   expect(screen.queryByText('ghost')).toBeNull();
   expect(playLinkOn).not.toHaveBeenCalled();
   expect(getController).not.toHaveBeenCalled();
   fireEvent.click(screen.getByLabelText(label));
-  fireEvent.click(screenButton);
+  fireEvent.click(button);
   if (action === 'play') expect(playLinkOn).toHaveBeenCalledWith(url, 'living');
   else {
     expect(getController).toHaveBeenCalledWith('tv');
     expect(queue[action]).toHaveBeenCalledWith({ contentId: 'youtube:amlOe66kYTw' });
     expect(playLinkOn).not.toHaveBeenCalled();
   }
-  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Living Room TV'));
+  await waitFor(() => expect(onSent).toHaveBeenCalledWith(expect.objectContaining({ url, screen: 'Living Room TV', action, title: 'Overture' })));
+  expect(screen.getByRole('status').textContent).toContain('Living Room TV');
 });
 
-it('plays on the first tap by default, and can send to a second screen', async () => {
-  fetchShareTargets.mockResolvedValue({ targets: [{ id: 'living', device: 'tv' }, { id: 'office', device: 'office' }] });
-  mount(shareProposal({ url }));
+it('says when a link was refused, and records nothing', async () => {
+  playLinkOn.mockResolvedValue({ ok: false });
+  mount({ url });
   fireEvent.click(await screen.findByText('Living Room TV'));
-  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Sent to Living Room TV'));
-  expect(playLinkOn).toHaveBeenCalledTimes(1);
+  await screen.findByText(/could not be played/);
+  expect(onSent).not.toHaveBeenCalled();
 });
 
-it('remembers a sent link and lets it be shared again from the history', async () => {
-  localStorage.clear();
-  const onSent = vi.fn();
-  render(<MantineProvider><FleetContext.Provider value={{ devices }}>
-    <PeekContext.Provider value={{ getController }}><ShareContent proposal={shareProposal({ url })} onDraft={onDraft} onSent={onSent} /></PeekContext.Provider>
-  </FleetContext.Provider></MantineProvider>);
-  fireEvent.click(await screen.findByText('Living Room TV'));
-  await waitFor(() => expect(onSent).toHaveBeenCalledWith(expect.objectContaining({ url, screen: 'Living Room TV', action: 'play', title: 'Overture' })));
-});
-
-it('never previews, saves or auto-joins invitations', async () => {
+it('treats a meeting as one more link: same tabs, no preview, no sorting, no history, no launch unasked', async () => {
   zoomAvailability.mockResolvedValue({ available: true });
-  mount(shareProposal({ text: 'Join https://zoom.us/j/123456789?pwd=secret' }));
-  await screen.findByText('Join on Living Room TV');
+  joinZoom.mockResolvedValue({ status: 'launched', observedInFront: true });
+  mount({ text: 'Join https://zoom.us/j/123456789?pwd=secret' });
+  const join = await screen.findByText('Join on Living Room TV');
+  expect(tabs()).toEqual(['Screen', 'Note', 'Journal', 'Food']);
   expect(document.body.textContent).not.toContain('secret');
-  expect(screen.queryByText('New note')).toBeNull();
   expect(describeShare).not.toHaveBeenCalled();
+  expect(sortShare).not.toHaveBeenCalled();
   expect(joinZoom).not.toHaveBeenCalled();
+  fireEvent.click(join);
+  await screen.findByText('Zoom opened on Living Room TV');
+  expect(onSent).not.toHaveBeenCalled();
+  expect(join.closest('button').disabled).toBe(true);
 });
 
-it('keeps an article in memory for a Read Later draft', async () => {
+it('opens a page nothing can play as a note, title first, with no Screen tab', async () => {
   describeShare.mockResolvedValue(null);
-  mount(shareProposal({ url: 'https://example.org/story' }));
-  fireEvent.click(await screen.findByText('Read later'));
-  expect(onDraft).toHaveBeenCalledWith({ text: 'https://example.org/story', collection: 'Read Later' });
+  mount({ url: 'https://example.org/story', title: 'A story' });
+  expect((await screen.findByLabelText('Note text')).value).toBe('A story\nhttps://example.org/story');
+  expect(tabs()).toEqual(['Note', 'Journal', 'Food']);
+  expect(fetchShareTargets).not.toHaveBeenCalled();
+  expect(sortShare).not.toHaveBeenCalled();
 });
 
-it('offers an editable journal note for text without sending it to preview', () => {
-  const Notes = ({ capture }) => <div>{capture.collection} / {capture.text}</div>;
-  render(<MemoryRouter><MantineProvider><SharePage takeEntry={() => 'https://home/share#text=Good+morning'} Notes={Notes} /></MantineProvider></MemoryRouter>);
-  fireEvent.click(screen.getByText('Journal note'));
-  expect(screen.getByText('Journal / Good morning')).toBeTruthy();
-  expect(describeShare).not.toHaveBeenCalled();
+it('keeps the Screen tab and says so when the check fails', async () => {
+  describeShare.mockRejectedValue(new Error('offline'));
+  mount({ url });
+  await screen.findByRole('alert');
+  expect(selected()).toBe('Screen');
+  open('Note');
+  expect(screen.getByLabelText('Note text').value).toBe(url);
+});
+
+it('opens on the suggested tab and saves only when asked', async () => {
+  sortShare.mockResolvedValue('food');
+  mount({ text: 'two eggs' });
+  await waitFor(() => expect(selected()).toBe('Food'));
+  expect(destinations.food.save).not.toHaveBeenCalled();
+  const field = screen.getByLabelText('Food text');
+  fireEvent.keyDown(field, { key: 'Enter', shiftKey: true });
+  expect(destinations.food.save).not.toHaveBeenCalled();
+  enter(field);
+  await screen.findByText('Saved in Food.');
+  expect(destinations.food.save).toHaveBeenCalledWith('two eggs', expect.stringMatching(/^[0-9a-f-]{36}$/));
+  expect(destinations.note.save).not.toHaveBeenCalled();
+});
+
+it('holds Save while it decides, and never moves a tab the person picked', async () => {
+  let answer;
+  sortShare.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+  mount({ text: 'dinner with Sam' });
+  expect(selected()).toBe('Note');
+  enter(screen.getByLabelText('Note text'));
+  expect(destinations.note.save).not.toHaveBeenCalled();
+  open('Journal');
+  fireEvent.change(screen.getByLabelText('Journal text'), { target: { value: 'Dinner with Sam!' } });
+  answer('food');
+  await Promise.resolve();
+  expect(selected()).toBe('Journal');
+  open('Note');
+  expect(screen.getByLabelText('Note text').value).toBe('Dinner with Sam!');
+});
+
+it.each([null, 'constructor', 'gone'])('falls back to a note when the suggestion is %s', async answer => {
+  sortShare.mockResolvedValue(answer);
+  mount({ text: 'hello' });
+  await waitFor(() => expect(screen.getByText('Save').closest('button').disabled).toBe(false));
+  expect(selected()).toBe('Note');
+});
+
+it('repeats a failed save as the same entry, and an edited one as new', async () => {
+  sortShare.mockResolvedValue('journal');
+  const { save } = destinations.journal;
+  save.mockRejectedValue(new Error('offline'));
+  mount({ text: 'One' });
+  await waitFor(() => expect(selected()).toBe('Journal'));
+  const field = screen.getByLabelText('Journal text');
+  for (const times of [1, 2]) {
+    enter(field);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(times));
+    await screen.findByText(/will not be added twice/);
+  }
+  fireEvent.change(field, { target: { value: 'Two' } });
+  enter(field);
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(3));
+  const ids = save.mock.calls.map(([, id]) => id);
+  expect(ids[0]).toBe(ids[1]);
+  expect(ids[2]).not.toBe(ids[0]);
+});
+
+it('does not promise a single copy where a repeat could make two', async () => {
+  destinations.note.save.mockRejectedValue(new Error('offline'));
+  mount({ text: 'One' });
+  await waitFor(() => expect(screen.getByText('Save').closest('button').disabled).toBe(false));
+  enter(screen.getByLabelText('Note text'));
+  expect((await screen.findByRole('alert')).textContent).toBe('Check Notes first.');
+});
+
+it('asks for sign-in at the save, and again when it has ended, keeping the text and tab', async () => {
+  clearToken();
+  sortShare.mockResolvedValue('food');
+  mount({ text: 'Keep me' });
+  await waitFor(() => expect(selected()).toBe('Food'));
+  enter(screen.getByLabelText('Food text'));
+  expect(destinations.food.save).not.toHaveBeenCalled();
+  setToken('synthetic-token');
+  fireEvent.click(await screen.findByText('Sign in'));
+  destinations.food.save.mockRejectedValueOnce(Object.assign(new Error('ended'), { status: 401 }));
+  enter(await screen.findByLabelText('Food text'));
+  fireEvent.click(await screen.findByText('Sign in'));
+  expect((await screen.findByLabelText('Food text')).value).toBe('Keep me');
+});
+
+it('leaves a cookie-only session to the server, and shows a refusal', async () => {
+  clearToken();
+  destinations.note.save.mockResolvedValue('These notes belong to another user');
+  mount({ text: 'Hi' }, { data: { sessionMode: 'scoped' } });
+  await waitFor(() => expect(screen.getByText('Save').closest('button').disabled).toBe(false));
+  enter(screen.getByLabelText('Note text'));
+  expect((await screen.findByRole('alert')).textContent).toBe('These notes belong to another user');
 });
 
 it('keeps a link share in the address, follows back/forward, and lists recent shares', async () => {
-  localStorage.clear();
   localStorage.setItem('dayside.share.history', JSON.stringify([{ url: 'https://video.example/old', title: 'Old one', screen: 'Living Room TV', action: 'play', at: Date.now() }]));
   const href = 'http://localhost/share#url=' + encodeURIComponent(url);
-  render(<MantineProvider><MemoryRouter><SharePage takeEntry={() => href} Notes={() => null} /></MemoryRouter></MantineProvider>);
+  render(<MantineProvider><MemoryRouter><SharePage takeEntry={() => href} destinations={destinations} /></MemoryRouter></MantineProvider>);
   await waitFor(() => expect(location.hash).toBe('#url=' + encodeURIComponent(url)));
   fireEvent.click(await screen.findByLabelText('Share again: Old one'));
   await waitFor(() => expect(location.hash).toBe('#url=' + encodeURIComponent('https://video.example/old')));
   fireEvent.click(screen.getByText('Clear'));
   await waitFor(() => expect(location.hash).toBe(''));
   expect(screen.getByLabelText('Share again: Old one')).toBeTruthy();
+});
+
+it('looks a link up once while the household\'s screens are still arriving', async () => {
+  const all = ['tv', 'a', 'b', 'c', 'd'].map(id => ({ id, name: id === 'tv' ? 'Living Room TV' : id }));
+  const page = count => <PublicAuthContext.Provider value={null}><MantineProvider><FleetContext.Provider value={{ devices: all.slice(0, count) }}>
+    <PeekContext.Provider value={{ getController }}><ShareTabs proposal={shareProposal({ url })} destinations={destinations} onSent={onSent} /></PeekContext.Provider>
+  </FleetContext.Provider></MantineProvider></PublicAuthContext.Provider>;
+  const view = render(page(1));
+  for (const count of [2, 3, 4, 5]) view.rerender(page(count));
+  await screen.findByText('Living Room TV');
+  expect(describeShare).toHaveBeenCalledTimes(1);
 });

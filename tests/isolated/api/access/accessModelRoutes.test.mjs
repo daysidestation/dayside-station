@@ -91,7 +91,7 @@ function fixture(config, { networkRoles = [] } = {}) {
 
 const routes = ['/model', '/operations', '/operations?query=thing&limit=1', '/operations/thing.list', '/permissions/thing.read', '/roles/admin',
   '/principals/person/adult-a', '/principals/screen/screen-a', '/principals/service/thing-worker', '/search?query=thing',
-  '/system', '/refusals', '/refusals?since=3d&callerKind=person&callerId=adult-b',
+  '/system', '/refusals', '/refusals?since=3d&callerKind=person&callerId=adult-b', '/refusals?role=admin',
   '/permission-tree', '/operation-tree', '/operation-tree?channel=spa&query=thing', '/operation-tree?rows=1&group=services&service=thing'];
 
 it('opts into compact person sources only for the exact branch query', async () => {
@@ -237,6 +237,67 @@ describe('the access model routes', () => {
     for (const query of ['?since=forever', '?since=30d', '?callerKind=role']) {
       await client.get('/admin/access/refusals' + query).set('Cookie', administrator).expect(400);
     }
+  });
+
+  it('selects current role holders before counting, including a group and a paired screen, and shares only the raw events', async () => {
+    const policy = { ...inputs.policy, roles: [{ id: 'teacher', name: 'Teacher', direct: ['thing.read'], parents: [] }],
+      groups: [{ id: 'helpers', personIds: ['adult-b'] }],
+      assignments: [['group', 'helpers'], ['device', 'screen-a'], ['device', 'unpaired']].map(([kind, id]) =>
+        ({ id: 'assignment-' + id, roleId: 'teacher', subject: { kind, id }, resource: null })) };
+    const row = (callerKind, callerId, count, roles) => ({ at: 1000, callerKind, callerId, count, roles,
+      route: 'GET /api/v1/thing', operationId: 'thing.list', permission: 'thing.read', reason: 'not_permitted' });
+    const read = vi.fn(async () => ({ rows: [
+      row('person', 'adult-a', 9, 'teacher'), row('service', 'adult-b', 8), row('screen', 'unpaired', 7),
+      row('person', 'adult-b', 3, 'member'), row('screen', 'screen-a', 2), row('person', 'screen-a', 1),
+    ], summaries: [{ at: 1000, checked: 50 }] }));
+    const app = express();
+    let screens = inputs.screens;
+    app.use(createAccessModelRouter({ model: () => createAccessModel({ ...inputs, policy, screens }),
+      authorize: () => ({ allowed: true }), refusals: createRefusalsReader({ source: { read } }) }));
+    const get = async query => {
+      const { body } = await request(app).get('/refusals' + query).expect(200);
+      expect(validReport(body), JSON.stringify(validReport.errors)).toBe(true);
+      return body;
+    };
+    const all = await get('');
+    const selected = await get('?role=teacher&limit=1');
+    expect(selected).toMatchObject({ total: 2, refusals: 5, kinds: [{ callerKind: 'person', callerId: 'adult-b' }],
+      routes: [{ count: 5, kinds: 2 }], notJudged: all.notJudged });
+    expect(selected.classTotals.reduce((sum, item) => sum + item.count, 0)).toBe(5);
+    expect((await get('?role=teacher&operation=thing.list&permission=thing.read&callerKind=screen')).callers)
+      .toEqual([{ callerKind: 'screen', callerId: 'screen-a', count: 2, kinds: 1 }]);
+    for (const query of ['role=owner', 'role=teacher&callerId=adult-a', 'role=teacher&operation=other', 'role=teacher&permission=other']) {
+      expect(await get('?' + query)).toMatchObject({ total: 0, refusals: 0, kinds: [], callers: [], routes: [] });
+    }
+    expect((await get('?role=admin')).callers).toEqual([{ callerKind: 'person', callerId: 'adult-a', count: 9, kinds: 1 }]);
+    policy.groups[0].personIds = [];
+    expect((await get('?role=teacher')).refusals).toBe(2);
+    screens = null;
+    await request(app).get('/refusals?role=teacher').expect(503, { code: 'access_model_unavailable' });
+    expect((await get('?role=admin')).refusals).toBe(9);
+    expect(await get('')).toEqual(all);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('never widens an invalid, unknown or unavailable role scope to the whole house', async () => {
+    const refusals = vi.fn();
+    const app = express();
+    let source = inputs;
+    app.use(createAccessModelRouter({ model: () => createAccessModel(source), authorize: () => ({ allowed: true }), refusals }));
+    for (const query of ['', '%20', 'member&role=admin', 'a'.repeat(201)]) {
+      await request(app).get('/refusals?role=' + query).expect(400, { code: 'invalid_role' });
+    }
+    for (const [method, id] of [['get', 'iam.model.refusals'], ['head', 'iam.model.refusals.head']]) {
+      const { parameters, responses } = operations.find(row => row.operationId === id).http;
+      expect(parameters).toContainEqual({ name: 'role', in: 'query', required: false, schema: { type: 'string', minLength: 1, maxLength: 200 } });
+      expect(responses[404]).toBeDefined();
+      await request(app)[method]('/refusals?role=unknown').expect(404);
+    }
+    for (const missing of ['roster', 'policy']) {
+      source = { ...inputs, [missing]: null };
+      await request(app).get('/refusals?role=member').expect(503, { code: 'access_model_unavailable' });
+    }
+    expect(refusals).not.toHaveBeenCalled();
   });
 
   it('with no log store set up, or a report that breaks, the answer still says why', async () => {
