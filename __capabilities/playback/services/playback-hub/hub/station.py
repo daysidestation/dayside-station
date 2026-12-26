@@ -62,10 +62,15 @@ class Station:
         for address in addresses:
             try:
                 return use(address)
-            except (OSError, ValueError, HTTPException) as problem:
+            except error.HTTPError as problem:
+                # The station answered. Repeating a refusal or an unreadable
+                # source on the LAN would make the same request without the key.
+                problem.close()
+                raise Unavailable(str(problem)) from None
+            except ValueError as problem:
+                raise Unavailable(str(problem)) from None
+            except (OSError, HTTPException) as problem:
                 failure = str(problem)
-                if isinstance(problem, error.HTTPError):
-                    problem.close()
         raise Unavailable(failure)
 
     def _copy(self, response, write, seconds):

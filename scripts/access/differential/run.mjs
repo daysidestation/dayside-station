@@ -108,12 +108,12 @@ async function sendAll({ installation, mode, set }) {
   const file = env.DAYSIDE_DIFFERENTIAL_VERDICTS;
   const fresh = verdictReader(() => readFileSync(file, 'utf8'));
   const rows = [];
-  for (const { id, as, method, path, body } of set) {
+  for (const { id, as, method, path, body, replayBody = body } of set) {
     const headers = { ...await headersFor(as), referer: `https://default.test/${TAG}${id}` };
     fresh();
     let status, code;
     try {
-      const answer = await send(port, { method, path: '/api/v1' + path, headers, body });
+      const answer = await send(port, { method, path: '/api/v1' + path, headers, body: mode === 'legacy' ? body : replayBody });
       status = answer.status;
       // The refusal's own word, when it gave one. It explains a difference and decides nothing.
       const word = answer.value?.code ?? answer.value?.error ?? answer.value?.reason;

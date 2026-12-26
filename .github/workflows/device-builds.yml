@@ -68,15 +68,7 @@ jobs:
       - run: |
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends jq socat curl ffmpeg mpv lua5.4 python3-yaml python3-evdev
-      # Two of these tests race a live mpv and a lock on a loaded runner
-      # (test_repeat.sh, test_lockfd_inheritance.sh: three failed runs on
-      # 2026-12-25, each green on the next push). One more attempt, with a
-      # warning on the run so the flake stays visible; a real fault fails twice.
-      - run: |
-          suite=__capabilities/playback/services/playback-hub/tests/run_tests.sh
-          PATH="/usr/bin:$PATH" bash "$suite" && exit 0
-          echo "::warning title=playback-hub tests::The first attempt failed; running the suite once more."
-          PATH="/usr/bin:$PATH" bash "$suite"
+      - run: PATH="/usr/bin:$PATH" bash __capabilities/playback/services/playback-hub/tests/run_tests.sh
 
   build:
     needs: select

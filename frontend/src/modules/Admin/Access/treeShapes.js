@@ -2,6 +2,8 @@
 // computed from the projection's answer: no list of apps or domains is kept in
 // the browser.
 
+import { pathOf } from './rolePatterns.js';
+
 const ROLES = ['owner', 'admin', 'member'];
 
 /** The semantic effects, in the order the access matrix reads them. An effect outside the list follows, by name. */
@@ -55,7 +57,7 @@ function nest(rows, partsOf, { joiner, root, tally, sort = false }) {
       return { key: `${root}=${row.id}`, leaf: row, stats };
     });
     const branches = [...at.children.values()].map(child => finish(child, at.parts.length));
-    if (sort) branches.sort((a, b) => (a.label ?? a.leaf.id.slice(path.length + 1)).localeCompare(b.label ?? b.leaf.id.slice(path.length + 1)));
+    if (sort) branches.sort((a, b) => (a.label ?? pathOf(a.leaf).slice(path.length + 1)).localeCompare(b.label ?? pathOf(b.leaf).slice(path.length + 1)));
     if (!branches.length && leaves.length === 1) return leaves[0];
     const stats = emptyStats();
     const children = [...leaves, ...branches];
@@ -68,7 +70,7 @@ function nest(rows, partsOf, { joiner, root, tally, sort = false }) {
     return { key: `${root}=${row.id}`, leaf: row, stats };
   });
   const first = [...top.children.values()].map(child => finish(child, 0));
-  if (sort) first.sort((a, b) => (a.label ?? a.leaf.id).localeCompare(b.label ?? b.leaf.id));
+  if (sort) first.sort((a, b) => (a.label ?? pathOf(a.leaf)).localeCompare(b.label ?? pathOf(b.leaf)));
   return [...loose, ...first];
 }
 
@@ -86,7 +88,8 @@ export function buildPermissionTree({ groups = [], permissions = [] } = {}, word
   return groups.flatMap(group => {
     const rows = kept.filter(row => row.group === group.id);
     if (!rows.length) return [];
-    const children = nest(rows, row => row.id.split('.'), { joiner: '.', root: group.id, tally: count, sort: true });
+    // Nested by path, the service that declares a permission first: every row above a permission is a pattern a role can hold.
+    const children = nest(rows, row => pathOf(row).split('.'), { joiner: '.', root: group.id, tally: count, sort: true });
     const stats = emptyStats();
     for (const row of rows) count(stats, row);
     return [{ key: group.id, label: group.label, group: true, kind: group.kind, path: '',

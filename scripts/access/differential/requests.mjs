@@ -155,6 +155,20 @@ const phone = ['phone-token', 'phone-no-token'].flatMap(as => [
   one('phone', as, 'GET', '/finance/accounts'),
 ]);
 
+// The same installation keeps the first pass's revisions. Advance them on the second pass.
+const observedAt = Date.now();
+const fact = { assertionId: 'sample-one', claimTypeId: 'sample.finished', subject: { kind: 'learner', id: CHILD },
+  period: { kind: 'occurrence', id: 'sample', startsAt: observedAt }, observedAt, value: true };
+const stateGates = [
+  one('state-gates', 'owner', 'POST', '/admin/state-gates/policy/activate'),
+  one('state-gates', 'owner', 'GET', '/admin/state-gates/policy'),
+  one('state-gates', 'owner', 'GET', '/admin/state-gates/assertions'),
+  { ...one('state-gates', 'owner', 'POST', '/state-gates/attestations', { ...fact, sourceRevision: 1 }),
+    replayBody: { ...fact, sourceRevision: 3 } },
+  { ...one('state-gates', 'owner', 'DELETE', '/state-gates/attestations/sample-one', { sourceRevision: 2 }),
+    replayBody: { sourceRevision: 4 } },
+];
+
 // Administration of access itself, and the areas that refuse non-administrators in every mode.
 const administration = ['owner', 'admin', 'member', 'child', 'anonymous', 'screen-home', 'service-outside'].flatMap(as => [
   one('administration', as, 'GET', '/auth/sessions'),
@@ -169,7 +183,7 @@ const administration = ['owner', 'admin', 'member', 'child', 'anonymous', 'scree
 const elsewhere = ['/auth/sessions', '/calendar/events', '/admin/people', '/finance/accounts'].map(path => one('elsewhere', 'owner-elsewhere', 'GET', path));
 
 export const requests = [...byService, ...byArea, ...ownScreen, ...meantRefused, ...stillOpen, ...byBackgroundService, ...outside, ...phone,
-  ...administration, ...elsewhere];
+  ...administration, ...stateGates, ...elsewhere];
 
 const seen = new Set();
 for (const { id } of requests) {

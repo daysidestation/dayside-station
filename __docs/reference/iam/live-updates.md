@@ -36,7 +36,9 @@ The code is [`liveSwitch.mjs`](../../../__backend/src/5_composition/access/liveS
 
 A connection is a [paired screen](shared-screens.md), a signed-in person, a
 [background service](background-services.md) with its key, or nobody. It stays
-what it was when it opened.
+what it was when it opened. After a verified browser sign-in or a change to the stored token, the page
+opens a fresh connection with its current cookie. It subscribes to its ordinary topics again. Commands
+queued under the previous session and credentials for individual calls do not follow it.
 
 | In the table | Paired screen | Signed-in adult |
 | --- | --- | --- |

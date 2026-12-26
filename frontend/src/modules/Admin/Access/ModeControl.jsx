@@ -8,15 +8,15 @@ import { useAccessRead } from './useAccessModel.js';
 const MODE_PATH = `${ACCESS_API}/mode`;
 
 const MEANS = {
-  off: 'Requests are answered by today\u2019s checks. Nothing is logged.',
-  warn: 'Requests are answered by today\u2019s checks. What the access rules would refuse is logged as a warning.',
+  off: 'Requests are answered by the old checks. Nothing is logged.',
+  warn: 'Requests are answered by the old checks. What the saved policy would refuse is logged as a warning.',
   enforce: 'The access rules decide. A request the policy does not allow is refused.',
 };
 // Switching to Warn takes nothing away, so its confirmation is plain. Switching to Off stops the log, so it is a caution.
 const CONFIRM = {
   off: { title: 'Switch to Off', message: 'Warnings will stop being logged.', color: 'yellow',
     impact: 'While the station is in Off nothing records what the access rules would refuse, and the policy cannot be edited.' },
-  warn: { title: 'Switch to Warn', message: 'Requests will be judged and would-be refusals logged; nothing is blocked.', color: null },
+  warn: { title: 'Switch to Warn', message: 'Requests are checked against the policy and what it would refuse is logged. Nothing is refused.', color: null },
 };
 const REFUSALS = {
   administrator_required: 'This station lets the house network into Admin, and that is not enough to change the mode. Sign in as an administrator.',
@@ -72,24 +72,31 @@ export default function ModeControl({ fallbackMode, onChanged }) {
       aria-pressed={current} disabled={readOnly || current || busy} onClick={() => setAsking(name)}>{label}</UnstyledButton>;
   };
 
+  // The steps as the server words them, without the config key each ends in: those are in the runbook.
+  const steps = missing.map(item => item.replace(/\s*\([^)]*\)(?=\.?$)/, ''));
+  const RUNBOOK = 'Enforce is turned on by the activation procedure in the rollout runbook, not from here.';
+
   return <div className="access-mode" role="group" aria-label="Access mode">
-    <div className="access-mode__track">
-      {part('off', 'Off')}
-      {part('warn', 'Warn')}
-      <span className={`access-mode__part access-mode__part--state${mode === 'enforce' ? ' access-mode__part--current' : ''}`}
-        aria-current={mode === 'enforce' ? 'true' : undefined}>
-        Enforce{mode !== 'enforce' && data && <small>{data.enforce?.ready ? 'Ready to activate' : 'Needs activation'}</small>}
-      </span>
+    <div className="access-mode__row">
+      <span className="access-mode__label">Mode</span>
+      <div className="access-mode__track">
+        {part('off', 'Off')}
+        {part('warn', 'Warn')}
+        {mode === 'enforce' && <span className="access-mode__part access-mode__part--current" aria-current="true">Enforce</span>}
+      </div>
+      <p className="access-mode__means">{mode ? MEANS[mode] : 'The mode could not be read.'}</p>
     </div>
-    <p className="access-mode__means">{mode ? MEANS[mode] : 'The mode could not be read.'}</p>
     {error && <p className="access-mode__notice access-mode__notice--problem" role="alert">
       {error.status === 401 || error.status === 403 ? 'Only an administrator can read or change the mode.'
         : 'The mode switch could not be read just now, so it cannot be changed from here.'}</p>}
     {notice && <p className={`access-mode__notice access-mode__notice--${notice.tone}`} role={notice.tone === 'problem' ? 'alert' : 'status'}>{notice.text}</p>}
-    {data && mode !== 'enforce' && <div className="access-mode__enforce">
-      <p>Enforce is not switched on from here. {missing.length ? 'The activation procedure still needs:' : 'Nothing is missing; the activation procedure turns it on.'}</p>
-      {missing.length > 0 && <ul>{missing.map(item => <li key={item}>{item}</li>)}</ul>}
-      {data.enforce?.procedure && <p>Procedure: <span className="access__id">{data.enforce.procedure}</span></p>}
+    {data && mode !== 'enforce' && <div className="access-mode__row">
+      <span className="access-mode__label">Enforce</span>
+      {steps.length > 0 ? <details className="access-mode__enforce">
+        <summary>{steps.length === 1 ? '1 step left' : `${steps.length} steps left`}</summary>
+        <ul>{steps.map(item => <li key={item}>{item}</li>)}</ul>
+        <p>{RUNBOOK}</p>
+      </details> : <p className="access-mode__enforce">Ready. {RUNBOOK}</p>}
     </div>}
     <ConfirmModal opened={Boolean(asking)} onClose={() => setAsking(null)} onConfirm={change} loading={busy}
       title={CONFIRM[asking]?.title ?? 'Switch mode'} message={CONFIRM[asking]?.message}

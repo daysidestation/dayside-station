@@ -17,6 +17,9 @@ const roles = { member: ['member'], other: ['member'], admin: ['admin'], owner: 
  * `owned(row)` selects the rows this owner declares and `count` pins how many.
  * Use `partial` when the owner's manifest also covers routers not mounted here.
  * No grants exist at first: call `grant(action)` to allow an account.
+ * An administrator and the owner hold every household permission by membership,
+ * so here each of theirs starts denied by name and `grant` lifts the denial: the
+ * question these tests ask is whether a route checks its own permission.
  * `state.current = false` ends the session; `state.installationOwner = false`
  * removes installation authority from the `owner` account.
  * `people` names other accounts and the roles each one holds.
@@ -32,7 +35,12 @@ export async function routerFixture({ owner, count, owned, mount, json = true, p
     sessionStore: { resolve: () => state.current },
     accessService: new AccessService({ catalog, memberships: directory, clock: () => 1, audit: () => true,
       installationAuthority: { rolesFor: id => id === 'owner' && state.installationOwner ? ['installation-owner', 'installation-admin'] : [] },
-      policies: { read: scope => ({ householdId: scope, revision: 1, grants }) } }) };
+      policies: { read: scope => ({ householdId: scope, revision: 1, grants: [...grants, ...withheld()] }) } }) };
+  const byMembership = members.filter(row => row.roles.includes('admin') || row.roles.includes('owner'));
+  const withheld = () => byMembership.flatMap(row => catalog.inventory().actions.filter(action => action.scope === 'household'
+    && !grants.some(grant => grant.action === action.id && grant.grantee.id === row.accountId))
+    .map(action => ({ id: 'withheld.' + action.id + '.' + row.accountId, action: action.id, effect: 'deny', scope: 'household',
+      grantee: { kind: 'account', id: row.accountId } })));
   const capture = await captureExpressAssembly({ Router: express.Router, catalog,
     policyRuntime: () => ({ runtime, primary: 'home', enforce: true }),
     async assemble() {

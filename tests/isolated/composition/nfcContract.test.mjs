@@ -459,8 +459,8 @@ it.each([false, true])('preserves NFC rollout modes and rechecks exact permissio
     expect(saved.mapping.contentId).toBe('plex:111');
     expect((await web({op:'remove',uid,revision:saved.revision}).expect(200)).body.admin.state).toBe('unmapped');
     const discovery = (await adminApi('/catalog').expect(200)).body.permissions;
-    for (const id of householdActions) expect(discovery.find(p => p.id === id)).toEqual(compiled.permissions.find(p => p.id === id));
-    expect(discovery.find(p => p.id === read.id)).toEqual(read);
+    for (const id of householdActions) expect(discovery.find(p => p.id === id)).toEqual({ ...compiled.permissions.find(p => p.id === id), path: id });
+    expect(discovery.find(p => p.id === read.id)).toEqual({ ...read, path: read.id });
   }
   const beforeCustom = runtime.policies.read('home');
   const customRoles = [

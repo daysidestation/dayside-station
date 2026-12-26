@@ -63,7 +63,11 @@ function fixture(record, { seeded = record?.warn === true, networkRoles = [], su
 
 const helper = { householdId: 'home', kind: 'saveRole', role: { id: 'helper', name: 'Helper', direct: ['calendar.read'], parents: [] } };
 const giveHelper = { householdId: 'home', kind: 'assign', assignment: { id: 'adult-b.helper', roleId: 'helper', subject: { kind: 'person', id: 'adult-b' }, resource: null } };
-const writes = [['post', '/preview', { revision: 1, candidate: helper }], ['post', '/activate', { revision: 1, digest: 'none' }]];
+// A role as it is written now: it holds patterns.
+const teacher = { householdId: 'home', kind: 'saveRole', role: { id: 'teacher', name: 'Teacher', direct: [], parents: [], patterns: ['school.*'] } };
+const everything = { householdId: 'home', kind: 'saveRole', role: { id: 'everything', name: 'Everything', direct: [], parents: [], patterns: ['*'] } };
+const writes = [['post', '/preview', { revision: 1, candidate: helper }], ['post', '/preview', { revision: 1, candidate: teacher }],
+  ['post', '/preview', { revision: 1, candidate: everything }], ['post', '/activate', { revision: 1, digest: 'none' }]];
 const reads = [['get', ''], ['get', '/catalog'], ['get', '/targets?roleId=helper'],
   ['post', '/effective', { revision: 1, subject: { kind: 'person', id: 'adult-b' }, action: 'calendar.read', resource: { type: 'router', id: 'calendar' } }]];
 
@@ -173,6 +177,106 @@ describe('the policy routes in warn', () => {
     await request(room).post('/camera/sample/move').set({ Host: 'home.example', 'X-Forwarded-Proto': 'https', Origin: 'https://home.example' }).expect(403);
   });
 
+  it('a role that holds a pattern covers everything beneath it for the person given it, and the judge stops warning', async () => {
+    const { administrator, judge, state, saved } = fixture(on);
+    const identity = () => ({ ...judge.identityFor({ user: { sub: 'adult-b' } }), surface: 'browser', membership: judge.directory.member('home', 'adult-b') });
+    const decide = async (action, type = 'router', id = action.split('.')[0]) => (await judge.accessService.authorize(identity(), action, { type, id, householdId: 'home' })).effect;
+    const verdict = createJudge({ runtime: judge, appRoutes: { admin: ['admin/*'] },
+      rules: { ruleFor: () => ({ action: 'camera.read', isRoom: true, policy: { callerKinds: ['account'] } }), authorize: (_rule, _req, _res, next) => next() } });
+    const asked = () => verdict({ layer: {}, row: { operation: 'GET /api/v1/camera' }, params: {},
+      req: { method: 'GET', originalUrl: '/api/v1/camera', path: '/camera', headers: {}, get: () => undefined, user: { sub: 'adult-b' } } });
+    expect(await asked()).toMatchObject({ effect: 'refuse', reason: 'not_permitted', memberId: 'adult-b' });
+    expect([await decide('camera.read'), await decide('school.read'), await decide('school.write')]).toEqual(['deny', 'deny', 'deny']);
+
+    const role = { id: 'teacher', name: 'Teacher', direct: [], parents: [], patterns: ['school.*', 'camera.*'] };
+    const preview = await publish(administrator, { householdId: 'home', kind: 'saveRole', role }, 1);
+    const [change] = preview.diff.roleChanges;
+    // The review says what each pattern covers today, by service, and that it covers what comes later.
+    expect(change.addedPatterns.map(row => row.pattern)).toEqual(['school.*', 'camera.*']);
+    expect(change.addedPatterns[0]).toMatchObject({ label: 'school.*', future: true, covers: { services: [{ serviceId: 'school', count: change.addedPatterns[0].covers.total }] } });
+    expect(change.addedPatterns[0].covers.total).toBeGreaterThanOrEqual(3);
+    expect(change.addedPatterns[0].covers.sensitive).toBeGreaterThan(0);
+    // A blanket is a blanket: it hands over what only administrators could do in school, and the review says how much.
+    expect(change.addedPatterns[0].covers.administratorLevel).toBe(2);
+    expect(change.addedPatterns[0].text).toMatch(/^Adds school\.\*: covers \d+ permissions today \(school \d+\), including 2 things only administrators can do today; \d+ of them sensitive\. It will also cover every permission added under school later\.$/);
+    expect(change.added).toEqual(expect.arrayContaining(['school.teacher.read', 'school.teacher.write']));
+    expect(change.added).toEqual(expect.arrayContaining(['school.read', 'school.write', 'camera.read']));
+    // Stored as the few patterns, never as the list they expand to.
+    expect(saved().roles).toEqual([role]);
+    await publish(administrator, { householdId: 'home', kind: 'assign',
+      assignment: { id: 'adult-b.teacher', roleId: 'teacher', subject: { kind: 'person', id: 'adult-b' }, resource: null } }, 2);
+    state.now += 6000;
+    expect(await asked()).toMatchObject({ effect: 'allow' });
+    expect([await decide('camera.read'), await decide('school.read'), await decide('school.write')]).toEqual(['allow', 'allow', 'allow']);
+    // The teacher routes' own permissions are the role's now, and the judge says so for a route that needs one.
+    expect([await decide('school.teacher.read'), await decide('school.teacher.write')]).toEqual(['allow', 'allow']);
+    const teaching = createJudge({ runtime: judge, appRoutes: { admin: ['admin/*'] },
+      rules: { ruleFor: () => ({ action: 'school.teacher.write', policy: { callerKinds: ['account'] } }), authorize: (_rule, _req, _res, next) => next() } });
+    const taught = sub => teaching({ layer: {}, row: { operation: 'POST /api/v1/school/teacher/sample' }, params: {},
+      req: { method: 'POST', originalUrl: '/api/v1/school/teacher/sample', path: '/school/teacher/sample', headers: {}, get: () => undefined, user: { sub } } });
+    expect(await taught('adult-b')).toMatchObject({ effect: 'allow' });
+    // It makes nobody an administrator. Outside the two paths every administrator-level permission is still refused,
+    // and so are entering Admin, reading or changing the policy, and another service.
+    const outside = judge.catalog.permissions().filter(row => row.scope === 'household' && (row.authority || row.id.startsWith('admin.'))
+      && !['school', 'camera'].includes(row.serviceId));
+    expect(outside.length).toBeGreaterThan(50);
+    for (const row of outside) expect([row.id, await decide(row.id, row.resourceType, 'sample')]).toEqual([row.id, 'deny']);
+    expect([await decide('admin.enter', 'app', 'admin'), await decide('access.policy.read'), await decide('access.policy.write'), await decide('calendar.read')])
+      .toEqual(['deny', 'deny', 'deny', 'deny']);
+    expect(judge.directory.member('home', 'adult-b').roles).not.toContain('admin');
+    // A child given the same role by a hand-edited policy gets none of the administrator-level part.
+    const edited = saved();
+    judge.savedPolicies.activate('home', edited.revision, { ...edited, assignments: [...edited.assignments,
+      { id: 'child-c.teacher', roleId: 'teacher', subject: { kind: 'person', id: 'child-c' }, resource: null }] });
+    state.now += 6000;
+    const child = { ...judge.identityFor({ user: { sub: 'child-c' } }), surface: 'browser', membership: judge.directory.member('home', 'child-c') };
+    expect((await judge.accessService.authorize(child, 'school.teacher.write', { type: 'router', id: 'school', householdId: 'home' })).effect).toBe('deny');
+    // A personal deny still beats the pattern.
+    const denied = saved();
+    judge.savedPolicies.activate('home', denied.revision, { ...denied, grants: [...denied.grants,
+      { id: 'no-camera', action: 'camera.read', effect: 'deny', mandatory: false, scope: 'household', grantee: { kind: 'person', id: 'adult-b' } }] });
+    state.now += 6000;
+    expect([await decide('camera.read'), await decide('school.read')]).toEqual(['deny', 'allow']);
+    expect(await asked()).toMatchObject({ effect: 'refuse' });
+  });
+
+  it('nobody hands on a role whose pattern covers something they are denied themselves', async () => {
+    const { administrator, judge, saved } = fixture(on);
+    await publish(administrator, teacher, 1);
+    const give = { householdId: 'home', kind: 'assign', assignment: { id: 'adult-b.teacher', roleId: 'teacher', subject: { kind: 'person', id: 'adult-b' }, resource: null } };
+    const current = saved();
+    judge.savedPolicies.activate('home', current.revision, { ...current, grants: [...current.grants,
+      { id: 'no-teaching', action: 'school.teacher.write', effect: 'deny', mandatory: false, scope: 'household', grantee: { kind: 'person', id: 'adult-a' } }] });
+    expect((await administrator.post('/preview', { revision: 3, candidate: give })).status).toBe(403);
+    // Without the denial the review lists what the person gains, the administrator-level permissions among them.
+    judge.savedPolicies.activate('home', 3, current);
+    const preview = await administrator.post('/preview', { revision: 4, candidate: give });
+    expect(preview.status).toBe(200);
+    expect(preview.body.changes.map(row => row.action)).toEqual(expect.arrayContaining(['school.read', 'school.teacher.read', 'school.teacher.write']));
+  });
+
+  it('only the owner gives *, and nobody a pattern to a role they hold themselves', async () => {
+    const { administrator, saved, judge } = fixture(on);
+    // The owner may: `*` on a role a household makes is everything a role can hold, and no more.
+    const preview = await publish(administrator, everything, 1);
+    const [{ addedPatterns: [all], added }] = preview.diff.roleChanges;
+    expect(all).toMatchObject({ pattern: '*', label: '*', future: true });
+    expect(all.text).toMatch(/It will also cover every permission a role can hold that is added later\.$/);
+    for (const id of added) {
+      expect(id.startsWith('admin.') || id.startsWith('access.policy.') || id.startsWith('harness.') || id.startsWith('installation.') || id === 'explorer.assume', id).toBe(false);
+      expect(judge.catalog.action(id).authority === 'owner', id).toBe(false);
+    }
+    expect(saved().roles[0].patterns).toEqual(['*']);
+    for (const candidate of [
+      { householdId: 'home', kind: 'assign', assignment: { id: 'self.everything', roleId: 'everything', subject: { kind: 'person', id: 'adult-a' }, resource: null } },
+      { householdId: 'home', kind: 'saveRole', role: { id: 'loop', name: 'Loop', direct: [], parents: ['loop'], patterns: ['school.*'] } },
+      { householdId: 'home', kind: 'saveRole', role: { id: 'opusDei', name: 'All', direct: [], parents: [], patterns: ['*'] } },
+      { householdId: 'home', kind: 'saveRole', role: { id: 'member', name: 'Member', direct: [], parents: [], patterns: ['*'] } },
+      { householdId: 'other', kind: 'saveRole', role: everything.role },
+    ]) expect([candidate, (await administrator.post('/preview', { revision: 2, candidate })).status]).toEqual([candidate, 403]);
+    expect(saved().revision).toBe(2);
+  });
+
   it('a personal allow and deny go through the same preview and publish, and reach the judge', async () => {
     const { administrator, saved, judge, state } = fixture(on);
     const decide = async () => (await judge.accessService.authorize({ ...judge.identityFor({ user: { sub: 'adult-b' } }), surface: 'browser' },
@@ -204,17 +308,25 @@ describe('the policy routes in warn', () => {
     expect((await member.post('/preview', { revision: 1, candidate })).status).toBe(403);
     const preview = await publish(administrator, candidate, 1);
     const [change] = preview.diff.roleChanges;
+    // A selection of the older kind is read as the pattern with the same coverage, and written as one.
+    const pattern = { pattern: 'calendar.*', effects: ['read'], ordinary: true };
+    const { selectors: _selectors, ...stored } = { ...role, patterns: [pattern] };
     expect(change).toMatchObject({ roleId: 'helper', before: null, after: { content: role.content },
-      addedFuture: [{ path: ['helper'], serviceId: 'calendar', effects: ['read'], includeFuture: true }], removedFuture: [] });
-    expect(saved().roles).toEqual([role]);
+      addedFuture: [{ path: ['helper'], ...pattern, actions: [] }], removedFuture: [],
+      addedPatterns: [{ ...pattern, label: 'calendar.* (read; ordinary only)', covers: { total: 0, sensitive: 0, services: [] }, future: true,
+        text: expect.stringMatching(/^Adds calendar\.\* \(read; ordinary only\): covers nothing today\. It will also cover every permission added under calendar later\. Ordinary permissions only/) }] });
+    expect(saved().roles).toEqual([stored]);
     // The policy read gives the editors the stored definition and the limits in force.
     expect((await administrator.get('')).body.roles.find(row => row.id === 'helper')).toMatchObject({
-      canChange: true, content: role.content, definition: role, future: [{ path: ['helper'], serviceId: 'calendar', effects: ['read'] }] });
+      canChange: true, content: role.content, definition: stored, future: [{ path: ['helper'], ...pattern }] });
     for (const wrong of [
       { ...role, content: { maxRating: 'X' } }, { ...role, content: {} }, { ...role, content: { unrestricted: true, maxRating: 'G' } },
       { ...role, selectors: [{ serviceId: 'no-such-service', effects: ['read'], includeFuture: true }] },
       { ...role, selectors: [{ serviceId: 'calendar', effects: ['delete'], includeFuture: true }] },
       { ...role, selectors: [{ serviceId: 'calendar', effects: [], includeFuture: true }] },
+      { ...role, patterns: ['no-such-service.*'] }, { ...role, patterns: ['*.read'] }, { ...role, patterns: ['admin.*'] },
+      { ...role, patterns: ['calendar.*', 'calendar.*'] }, { ...role, patterns: [{ pattern: 'calendar.*', effects: ['inject'] }] },
+      { ...role, patterns: ['admin.enter'] }, { ...role, patterns: ['GET /api/v1/calendar'] }, { ...role, id: 'oculusDei', patterns: ['*'] },
     ]) {
       const refused = await administrator.post('/preview', { revision: 2, candidate: { ...candidate, role: wrong } });
       expect([refused.status, refused.body]).toEqual([403, { status: 403 }]);

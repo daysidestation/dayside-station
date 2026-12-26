@@ -31,7 +31,7 @@ export function describeAccessError(error, what = 'This page') {
   if (status === 403) return { kind: 'refused', title: 'Only an administrator can read the access model',
     detail: 'This sign-in does not open it. Nothing here is shown to anyone else.' };
   if (status === 404) return { kind: 'missing', title: `${what} is not in the access model`,
-    detail: 'It may have been renamed or removed. Search for it from the Access overview.' };
+    detail: 'It may have been renamed or removed. Search for it in the bar above.' };
   if (status === 503) return { kind: 'unavailable', title: 'The access model could not be built',
     detail: 'The server could not read the contracts, the policy or the pairings just now. Nothing was changed.' };
   return { kind: 'failed', title: `${what} failed to load`, detail: 'Check the connection, then try again.' };
@@ -39,8 +39,8 @@ export function describeAccessError(error, what = 'This page') {
 
 /** A word the server gives for a count it could not compute, in plain language. */
 const REASONS = {
-  member_list_unreadable: 'the member list could not be read',
-  member_list_unavailable: 'the member list is not available',
+  member_list_unreadable: 'the household’s people could not be read',
+  member_list_unavailable: 'the household’s people are not available',
   pairing_unavailable: 'pairing is not set up on this station',
   pairings_unavailable: 'pairing is not set up on this station',
   pairing_records_unreadable: 'the pairing records could not be read',

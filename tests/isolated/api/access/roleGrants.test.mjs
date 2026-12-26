@@ -106,7 +106,10 @@ describe('role expansion', () => {
     expect(summaries.get('ancestor').direct).toEqual([ownerOnly.id]);
     expect(summaries.get('ancestor').futureActions).toEqual([map.id, read.id]);
     expect(summaries.get('child').futureActions).toEqual([read.id, map.id]);
-    expect(summaries.get('owner').futureActions).toEqual([map.id, read.id, ownerOnly.id]);
+    // The owner holds `*`: every household permission, declared with a default or without.
+    expect(summaries.get('owner').futureActions).toEqual([map.id, read.id, fixed.id, ownerOnly.id]);
+    expect(summaries.get('admin').futureActions).toEqual([map.id, read.id, fixed.id, ownerOnly.id]);
+    expect(summaries.get('member').futureActions).toEqual([]);
   });
 
   it('honors fixed selectors, safe inheritance and restricted permissions', () => {
@@ -134,7 +137,9 @@ describe('role expansion', () => {
     expect(actions({ ...named, assignments: [] }, catalog, pat)).not.toContain(calendar.id);
     const automatic = { ...named, roles: [role('helper', [], ['admin'], [{ serviceId: 'calendar', effects: '*', includeFuture: true }])] };
     expect(actions(automatic, catalog, pat)).not.toContain(calendar.id);
-    expect(actions(named, catalog, ada)).not.toContain(calendar.id);
+    // An administrator holds it as one: `*`, from verified membership and from nowhere else.
+    expect(actions(named, catalog, ada)).toContain(calendar.id);
+    expect(actions(named, catalog, { ...ada, membership: { ...ada.membership, ageClass: 'child' } })).not.toContain(calendar.id);
     for (const [id, overrides] of [['camera.view', { authority: 'admin' }], ['health.history', { scope: 'person' }], ['installation.config.read', { scope: 'system' }],
       ['admin.roster.read', {}], ['explorer.assume', {}], ['grants.change', {}]]) {
       expect(isDelegableRolePermission(permission(id, 'x', 'router', ['read'], { sensitive: true, ...overrides })), id).toBe(false);

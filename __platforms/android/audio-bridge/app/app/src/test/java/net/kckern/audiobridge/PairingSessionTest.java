@@ -3,6 +3,13 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 import org.json.JSONObject;
 public class PairingSessionTest {
+ @Test public void systemKeepsUnsupportedPrompts() {
+  assertTrue(PairingSession.canAnswer(0,true,false));
+  assertFalse(PairingSession.canAnswer(0,false,true));
+  assertFalse(PairingSession.canAnswer(2,true,false));
+  assertTrue(PairingSession.canAnswer(3,false,true));
+  assertFalse(PairingSession.canAnswer(6,true,true));
+ }
  @Test public void answeredPromptKeepsSelectedDeviceUntilBondEndsOrDeadlineExpires() throws Exception {
   PairingSession session=new PairingSession();session.begin("AA:BB:CC:DD:EE:FF",1000);
   session.showPrompt(new JSONObject().put("variant","pin"));session.replyAccepted();

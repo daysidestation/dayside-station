@@ -194,12 +194,16 @@ public final class GamepadBluetoothPort implements BluetoothController.Port {
                     if (d != null && BluetoothDevice.ACTION_PAIRING_REQUEST.equals(intent.getAction()) &&
                             pairing.owns(d.getAddress(), System.currentTimeMillis())) {
                         int variant = intent.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT, -1);
-                        pairing.showPrompt(new JSONObject().put("address", d.getAddress()).put("expiresAtMs", pairing.expiresAt())
-                                .put("variant", variant == 0 ? "pin" : "confirm"));
-                        // Keep the explicit request in our UX, never open Android Settings.
-                        if (isOrderedBroadcast()) abortBroadcast();
-                        if (variant != 0 && ctx.checkSelfPermission("android.permission.BLUETOOTH_PRIVILEGED") != PackageManager.PERMISSION_GRANTED)
-                            fail("Pairing confirmation is restricted on this device");
+                        boolean privileged = ctx.checkSelfPermission("android.permission.BLUETOOTH_PRIVILEGED")
+                                == PackageManager.PERMISSION_GRANTED;
+                        if (SystemPairingPolicy.gamepadHandlesPrompt(variant, deviceMethod("setPin", byte[].class), privileged)) {
+                            pairing.showPrompt(new JSONObject().put("address", d.getAddress()).put("expiresAtMs", pairing.expiresAt())
+                                    .put("variant", variant == 0 ? "pin" : "confirm"));
+                            if (isOrderedBroadcast()) abortBroadcast();
+                        } else {
+                            // Android owns confirmation for any prompt the bridge cannot answer.
+                            pairing.showPrompt(null);
+                        }
                     }
                     if (d != null && BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(intent.getAction()) && d.getAddress().equals(pairing.address())
                             && d.getBondState() != BluetoothDevice.BOND_BONDING) clearPairing(false);

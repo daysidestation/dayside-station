@@ -6,10 +6,9 @@ const resource = vi.hoisted(() => vi.fn());
 const respond = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
 vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: respond }));
-import AccessHome from './AccessHome.jsx';
+import AccessHome, { attention, lastChange } from './AccessHome.jsx';
 import { fixtureModel, fixtureMode } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAdmin } from './accessTestKit.jsx';
-import { linkTo } from './accessLinks.js';
 
 afterEach(() => { cleanup(); vi.useRealTimers(); respond.mockReset(); });
 const open = (overrides, at = '/admin/access') => {
@@ -18,56 +17,52 @@ const open = (overrides, at = '/admin/access') => {
 };
 const model = changes => ({ 'api/v1/admin/access/model': { ...fixtureModel, ...changes } });
 
-it('shows computed counts, and “?” with the reason for one that could not be computed', () => {
-  open(model({ counts: { ...fixtureModel.counts, apis: null, people: null }, reasons: { apis: 'contracts_unreadable', people: 'member_list_unreadable' } }));
-  const ledger = within(screen.getByRole('group', { name: 'Browse by kind' }));
-  expect(ledger.getByRole('button', { name: /APIs/ }).textContent).toBe('?APIs');
-  expect(ledger.getByRole('button', { name: /Permissions/ }).textContent).toBe(`${fixtureModel.counts.permissions}Permissions`);
-  expect(screen.getByText('APIs shows “?” because contracts unreadable.')).toBeTruthy();
-  expect(screen.getByText('People shows “?” because the member list could not be read.')).toBeTruthy();
-});
+const attn = () => within(screen.getByRole('region', { name: 'Needs attention' }));
 
-it('does not list a kind whose count could not be computed as if there were none', () => {
-  open(model({ counts: { ...fixtureModel.counts, screens: null }, reasons: { screens: 'pairing_records_unreadable' }, index: { ...fixtureModel.index, screens: [] } }), '/admin/access?kind=screen');
-  const results = within(screen.getByRole('region', { name: 'Results' }));
-  expect(results.getByRole('status').textContent).toBe('Shared screens cannot be listed: the pairing records could not be read.');
-  expect(results.queryByText('none')).toBeNull();
-});
-
-it('pages mixed results past the first fifty, with the total the server counted', () => {
-  open(undefined, '/admin/access?q=read');
-  const results = screen.getByRole('region', { name: 'Results' });
-  expect(results.querySelectorAll('.access__rows > li').length).toBe(50);
-  fireEvent.click(within(results).getByRole('button', { name: 'Next' }));
-  expect(resource.mock.calls.some(([path]) => path === 'api/v1/admin/access/search?query=read&limit=50&offset=50')).toBe(true);
-});
-
-it('opens the permission tree for an older address that names a page of permissions', () => {
-  open(undefined, '/admin/access?kind=permission&page=2');
-  const results = within(screen.getByRole('region', { name: 'Results' }));
-  expect(results.getByRole('status').textContent).toBe(`${fixtureModel.counts.permissions} permissions in 6 groups`);
-  expect(results.queryByRole('button', { name: 'Next' })).toBeNull();
-  expect(results.getAllByRole('button', { expanded: false })).toHaveLength(6);
-  expect(resource.mock.calls.some(([path]) => path === 'api/v1/admin/access/permission-tree')).toBe(true);
-  expect(resource.mock.calls.some(([path]) => String(path).includes('search?kind=permission'))).toBe(false);
-  expect(screen.getByRole('searchbox').getAttribute('placeholder')).toBe('Filter permissions');
-});
-
-it('names the saved revision once the policy is saved, and links to its history', () => {
+it('says the mode, how far Enforce is, what needs attention and the last change, and nothing else', () => {
   const { container } = open(model({ policySaved: true, policyRevision: 4 }));
-  expect(screen.getByRole('note').textContent).toBe('Warnings judge requests by the saved policy, revision 4, and log what it would refuse. Nothing is blocked.');
-  expect(screen.queryByText(/proposed/i)).toBeNull();
-  expect(screen.getByText(/Saved, revision 4/)).toBeTruthy();
-  expect(hrefs(container)).toContain('/admin/access/history');
-  expect(hrefs(container)).toContain('/admin/access/new-role');
+  expect([...container.querySelectorAll('h2')].map(heading => heading.textContent)).toEqual(['Needs attention', 'Last change']);
+  expect(screen.getByRole('button', { name: 'Warn' }).getAttribute('aria-pressed')).toBe('true');
+  // Each row is one sentence that opens the page listing what it counted.
+  const rows = attn().getAllByRole('listitem').map(row => [row.querySelector('a').textContent, row.querySelector('a').getAttribute('href')]);
+  expect(rows).toEqual([
+    [expect.stringMatching(/^[\d,]+ requests would be refused by Enforce$/), '/admin/access/warnings'],
+    [expect.stringMatching(/^\d+ APIs are not covered by warnings$/), '/admin/access/warnings#not-covered'],
+    ['1 app has a contract error', '/admin/access/warnings#not-covered'],
+    ['1 screen is not paired', '/admin/access/screens'],
+  ]);
+  const last = within(screen.getByRole('region', { name: 'Last change' }));
+  expect(last.getByText(/^Revision \d+$/)).toBeTruthy();
+  expect(last.getByRole('link', { name: 'History' }).getAttribute('href')).toBe('/admin/access/history');
+  // Nothing is set apart as a note, no table of facts, and the mode is said once.
+  expect(screen.queryByRole('note')).toBeNull();
+  expect(container.querySelector('dl')).toBeNull();
+  expect(container.textContent.match(/answered by the old checks/g)).toHaveLength(1);
+  expect(container.textContent).not.toMatch(/Live connections|Saved, revision|auth\.iam|__docs/);
+});
+
+it('lists at most five things, each only while it is true, the most pressing first', () => {
+  const report = { refusals: 9, classTotals: [{ classification: 'real_refusal', kinds: 2, count: 7 }, { classification: 'identity_missing', kinds: 1, count: 1 }] };
+  const all = { ...fixtureModel, policySaved: false };
+  expect(attention(all, report).map(row => row.key)).toEqual(['policy', 'refused', 'unidentified', 'uncovered', 'contracts']);
+  expect(attention(all, report).find(row => row.key === 'unidentified').text).toBe('1 request did not say who or what sent it');
+  // Without the server's classes the whole count is what would be refused.
+  expect(attention({ ...all, policySaved: true }, { refusals: 9 })[0].text).toBe('9 requests would be refused by Enforce');
+  // In Off no warnings are produced, so none are counted.
+  expect(attention({ ...all, mode: 'off', policySaved: true }, report).map(row => row.key)).toEqual(['uncovered', 'contracts', 'screens']);
+  const quiet = { mode: 'warn', policySaved: true, unchecked: { routes: 0, withoutRule: null }, invalidContracts: [], index: { screens: [{ id: 'a', paired: true }] } };
+  expect(attention(quiet, { refusals: 0 })).toEqual([]);
+  open({ 'api/v1/admin/access/model': { ...fixtureModel, ...quiet }, 'api/v1/admin/access/refusals': { refusals: 0, total: 0, kinds: [], callers: [], routes: [] } });
+  expect(attn().getByText('Nothing needs attention.')).toBeTruthy();
+  expect(lastChange({ history: [] })).toBeNull();
+  expect(lastChange({ history: [{ kind: 'published', newRevision: 2, at: 5, affectedCount: 1 }, { kind: 'membership', change: 'role', person: 'b', actor: 'a', to: 'admin', at: 9 }] }))
+    .toEqual({ what: 'Place', at: 9, text: 'b made an administrator by a.' });
 });
 
 it('shows a signed-in person who is not an administrator a refused page, and nothing of the model', () => {
   const { container } = open({ 'api/v1/admin/access': 403 });
   expect(screen.getByRole('alert').textContent).toMatch(/Only an administrator can read the access model.*Nothing here is shown to anyone else/);
   expect(screen.queryByRole('group', { name: 'Access mode' })).toBeNull();
-  expect(screen.queryByRole('searchbox')).toBeNull();
-  expect(screen.queryByRole('group', { name: 'Browse by kind' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   expect(hrefs(container)).toEqual([]);
 });
@@ -86,22 +81,24 @@ it('confirms Warn plainly and Off as a caution, never as a destructive action', 
   expect(screen.getByText(/nothing records what the access rules would refuse/)).toBeTruthy();
 });
 
-it('says what the mode is, that the policy is proposed, and what is not checked', () => {
+it('says that no policy is saved yet as the first thing that needs attention', () => {
   open();
   expect(screen.getByRole('button', { name: 'Warn' }).getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByText('Proposed. No policy has been saved yet.')).toBeTruthy();
-  expect(screen.getByRole('note').textContent).toMatch(/proposed policy/);
-  const unchecked = within(screen.getByRole('region', { name: 'Not checked' }));
-  expect(unchecked.getByText('measured by the contract check, not while the server runs')).toBeTruthy();
-  expect(unchecked.getByText('__app_modules/widgets')).toBeTruthy();
-  expect(unchecked.getByText('operations[1].access must be one of protected, public, refused')).toBeTruthy();
+  expect(attn().getByRole('link', { name: 'No policy is saved yet' })).toBeTruthy();
+  // The lists, the search, the warnings and what they do not cover are other places of the view, not parts of this page.
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Not covered' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'What Enforce would refuse' })).toBeNull();
 });
 
-it('shows Enforce as a state with what is missing, never as a button', () => {
+it('shows how far Enforce is as one line that opens the steps, never as a button or a part of the switch', () => {
   open();
   expect(screen.queryByRole('button', { name: /Enforce/ })).toBeNull();
-  expect(screen.getByText('Needs activation')).toBeTruthy();
-  for (const item of fixtureMode.enforce.missing) expect(screen.getByText(item)).toBeTruthy();
+  expect(screen.getByText('2 steps left').closest('details').open).toBe(false);
+  // The steps are said in words; the config key each one names is in the runbook.
+  expect(screen.getByText('No release is pinned.')).toBeTruthy();
+  expect(screen.getByText('Household home does not use scoped sessions.')).toBeTruthy();
+  expect(screen.getByText(/turned on by the activation procedure in the rollout runbook, not from here/)).toBeTruthy();
 });
 
 it('switches Warn to Off only after a confirmation, and says when it takes effect', async () => {
@@ -123,7 +120,7 @@ it.each([
   respond.mockResolvedValue(new Response(JSON.stringify({ code }), { status }));
   open({ 'api/v1/admin/access/mode': { ...fixtureMode, mode: 'off' }, ...model({ mode: 'off' }) });
   fireEvent.click(screen.getByRole('button', { name: 'Warn' }));
-  expect(await screen.findByText('Requests will be judged and would-be refusals logged; nothing is blocked.')).toBeTruthy();
+  expect(await screen.findByText('Requests are checked against the policy and what it would refuse is logged. Nothing is refused.')).toBeTruthy();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Switch to Warn' })); });
   expect((await screen.findByRole('alert')).textContent).toMatch(text);
 });
@@ -133,44 +130,13 @@ it('keeps the page readable when the mode route cannot be read', () => {
   expect(screen.getByRole('button', { name: 'Warn' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('button', { name: 'Off' }).disabled).toBe(true);
   expect(screen.getByRole('alert').textContent).toMatch(/cannot be changed from here/);
-  expect(screen.getByRole('group', { name: 'Browse by kind' })).toBeTruthy();
-});
-
-it('browses APIs and UI views as a tree, the kind of API kept in the address, and people a page at a time', () => {
-  open(undefined, '/admin/access?kind=operation&channel=job&page=3');
-  let results = within(screen.getByRole('region', { name: 'Results' }));
-  expect(results.getByRole('status').textContent).toBe('6 scheduled jobs, in 6 groups');
-  expect(results.queryByRole('button', { name: 'Next' })).toBeNull();
-  expect(resource.mock.calls.some(([path]) => path === 'api/v1/admin/access/operation-tree?channel=job')).toBe(true);
-  cleanup();
-  open(undefined, '/admin/access?kind=view');
-  results = within(screen.getByRole('region', { name: 'Results' }));
-  expect(results.getByRole('status').textContent).toMatch(/^\d+ UI views, in 6 groups$/);
-  expect(screen.queryByRole('combobox', { name: 'Kind of API' })).toBeNull();
-  cleanup();
-  open(undefined, '/admin/access?kind=person');
-  expect(screen.getByRole('region', { name: 'Results' }).querySelectorAll('.access__rows > li').length).toBe(fixtureModel.counts.people);
-});
-
-it('searches across every kind and links each result to its page', () => {
-  const { container } = open(undefined, '/admin/access?q=screen');
-  const results = within(screen.getByRole('region', { name: 'Results' }));
-  expect(results.getByRole('link', { name: 'Shared screen A' }).getAttribute('href')).toBe(linkTo({ kind: 'screen', id: 'screen-a' }));
-  expect(results.getAllByText('Shared screen').length).toBeGreaterThan(0);
-  expect(hrefs(container)).toContain(linkTo({ kind: 'screen', id: 'screen-a' }));
-});
-
-it('lists people, screens, services and roles from the summary without another request', () => {
-  open(undefined, '/admin/access?kind=screen');
-  const results = within(screen.getByRole('region', { name: 'Results' }));
-  expect(results.getByRole('link', { name: 'panel-c' })).toBeTruthy();
-  expect(results.getByText('not paired')).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Needs attention' })).toBeTruthy();
 });
 
 it.each([[403, /Only an administrator/], [401, /Sign in/], [503, /could not be built/]])('gives an honest state when the model answers %i', (status, text) => {
   open({ 'api/v1/admin/access/model': status });
   expect(screen.getByRole('alert').textContent).toMatch(text);
-  expect(screen.queryByRole('group', { name: 'Browse by kind' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Mode' })).toBeNull();
   // A page that refused does not offer itself as the way out.
-  expect(screen.queryByRole('link', { name: 'Search the access model' }) === null).toBe(status !== 503);
+  expect(screen.queryByRole('link', { name: 'Access overview' }) === null).toBe(status !== 503);
 });

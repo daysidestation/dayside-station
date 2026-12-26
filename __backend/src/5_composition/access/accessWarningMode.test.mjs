@@ -1,11 +1,29 @@
 import { EventEmitter } from 'node:events';
 import { expect, it, vi } from 'vitest';
 import { AccessWarnings } from '#apps/auth/AccessWarnings.mjs';
+import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { inheritHttp } from './inheritedHttp.mjs';
 import { appOf, createJudge, createWarningMode, routesWithoutContract, watchRoutes } from './accessWarningMode.mjs';
 import { routeOperationIds } from './warningOperations.mjs';
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const row = { operation: 'GET /api/v1/things', surfaceId: 'http.things' };
+
+it('identifies an unreadable credential store without logging the household or the key', async () => {
+  const layer = { handle: (_req, _res, next) => next() };
+  const warnings = { record: vi.fn() }, logger = { error: vi.fn() };
+  const operation = 'GET /api/v1/ping';
+  const problem = Object.assign(new Error('Household credential store is unavailable'), {
+    code: 'store_unreadable', context: { householdId: 'private-canary', credentialId: 'secret-canary' },
+  });
+  watchRoutes({ routes: new Map([[layer, [{ operation, surfaceId: 'http.platform' }]]]), warnings, logger,
+    judge: async () => { throw problem; } });
+  await request(layer);
+  expect(logger.error).toHaveBeenCalledWith('iam.warning.judge_failed', {
+    route: operation, code: 'store_unreadable', error: 'Household credential store is unavailable',
+  });
+  expect(warnings.record).toHaveBeenCalledWith({ effect: 'failed' });
+});
 
 function request(layer, statusCode = 200) {
   const req = { method: 'GET', params: { id: 'one' }, get: () => undefined };
@@ -92,6 +110,40 @@ const asked = (operation, headers = {}) => {
   const req = { method, originalUrl: path, path, headers, get: name => headers[name] };
   return { layer: {}, row: { operation, surfaceId: 'http.sample' }, req, params: {} };
 };
+
+function pairedJudge() {
+  const runtime = { primary: 'home', identityFor: () => null, catalog: createFoundationActionCatalog(),
+    routes: { enabledFor: () => true } };
+  const rules = inheritHttp({ runtime, primary: 'home', enforce: true }, []);
+  const verifyStation = vi.fn(async () => ({ kind: 'device', householdId: 'home', id: 'panel', grants: [] }));
+  const judge = createJudge({ runtime, rules, stations: { registry: { verifyStation } }, appRoutes: {} });
+  const check = (operation, surfaceId) => {
+    const sample = asked(operation, { Cookie: '__Host-dayside_station=sample', Host: 'example.test' });
+    sample.req.secure = true;
+    sample.row = surfaceId ? { channel: 'http', surfaceId, operation }
+      : rules.classify(sample.req.method, sample.req.path, sample.layer, false);
+    return judge(sample);
+  };
+  return { check, verifyStation };
+}
+
+it.each(['GET', 'HEAD'])('honours the public %s build route before the screen filter', async method => {
+  const { check, verifyStation } = pairedJudge();
+  expect(await check(method + ' /build.txt')).toMatchObject({ effect: 'allow', permission: null });
+  expect(verifyStation).not.toHaveBeenCalled();
+});
+
+it('retains the screen check for routes inside the API where the middleware actually runs', async () => {
+  const { check } = pairedJudge();
+  expect(await check('GET /api/v1/ping')).toMatchObject({ effect: 'refuse', reason: 'not_open_to_this_screen' });
+});
+
+it('attributes a paired screen refusal to the same finance permission as a browser', async () => {
+  const { check } = pairedJudge();
+  expect(await check('GET /api/v1/finance/data/daytoday', 'finance-household')).toMatchObject({
+    effect: 'refuse', reason: 'not_open_to_this_screen', caller: 'screen', permission: 'finance.daytoday.read', needs: ['account'],
+  });
+});
 
 it('refuses a route that no contract will cover, as enforcement does', async () => {
   const route = 'GET /api/v1/sample-approvals/screens';

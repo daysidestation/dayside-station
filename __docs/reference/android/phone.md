@@ -1476,9 +1476,12 @@ needs none):
   was handed paused), with its position from 5 s before the handed-off start to 5 s past it plus the time since
   the tap (`MoveState.confirms`; a start under 1 s, when no `startSeconds` went, is not checked for place). The
   Move's frame goes and the line clears in place. A report after a timeout still lands it.
-- **Timed out** 20 s after the send with no confirmation (`MoveState.TIMEOUT_MS`), or at once when home
-  refuses the load: **Tablet didn't start · Try again · Back to Office** ("Back to this phone" from this
-  phone), the two actions links in the line. **Try again** sends the same load again with the same move id
+- **Waiting for confirmation.** After 20 seconds without confirmation, or if the request gets no answer,
+  the phone shows **Tablet unconfirmed · Try again · Back to Office**. While the Move is visible, it checks
+  the target's start status at most every two seconds until one minute after sending. A matching
+  `started` clears the message. A retry needs its own dispatch ID because it shares the original Move ID.
+  An explicit refusal shows **Tablet didn't start** and the same two actions.
+  **Try again** sends the same load again with the same move id
   and a new 20 s. **Back to …** plays the source on from its paused place (this phone's player, or a screen's
   `play` with the move id) and the view goes back to it. The source stays paused the whole time, so nothing
   is lost.
@@ -2557,7 +2560,7 @@ and the screen remote.
     show's queue (`ShelfTiles.mediaId`: `p:<episode>|<show>`, sent as `load queue=<show>
     startItem=<episode>`), so the screen resumes that episode at its saved place and goes on
     through the show into the later seasons; it is never a one-item play of the episode. An
-    album or playlist, or a show with no last episode, plays as a queue; a film as one item. A long press pins it or takes the pin off (`screen-pin`, a
+    album or playlist, or a show with no last episode, plays as a queue; a film as one item. The top-right menu offers **Pin** or **Unpin**. A long press still toggles the pin (`screen-pin`, a
     household favourite scoped to the player; a pinned tile wears a pin).
   - **Other:** the household's own hardware and services, from `GET /api/v1/fleet/status` (the
     payload's `fleet` op; backend [device registry](../devices/registry.md)): the home server (uptime), the playback

@@ -28,6 +28,9 @@ import PolicyHistory from '../modules/Admin/Access/PolicyHistory.jsx';
 import AccessNotFound from '../modules/Admin/Access/AccessNotFound.jsx';
 import PrincipalPage from '../modules/Admin/Access/PrincipalPage.jsx';
 import LegacyAccessRoute from '../modules/Admin/Access/LegacyAccessRoute.jsx';
+import AccessLayout, { ToList } from '../modules/Admin/Access/AccessLayout.jsx';
+import { CatalogPage, IndexPage } from '../modules/Admin/Access/AccessLists.jsx';
+import WarningsPage from '../modules/Admin/Access/WarningsPage.jsx';
 import FeaturesIndex from '../modules/Admin/Household/FeaturesIndex.jsx';
 import AppSetup from '../modules/Admin/Household/AppSetup.jsx';
 import StarterLibrary from '../modules/Admin/Household/StarterLibrary.jsx';
@@ -132,16 +135,34 @@ function AdminApp() {
               <Route path="apps/:appId" element={<AppConfigEditor />} />
 
               {/* Household */}
-              <Route path="access" element={<AccessHome />} />
-              <Route path="access/operation/:id" element={<OperationPage />} />
-              <Route path="access/permission/:id" element={<PermissionPage />} />
-              <Route path="access/role/:id" element={<RolePage />} />
-              <Route path="access/person/:id" element={<PrincipalPage key="person" kind="person" />} />
-              <Route path="access/screen/:id" element={<PrincipalPage key="screen" kind="screen" />} />
-              <Route path="access/service/:id" element={<PrincipalPage key="service" kind="service" />} />
-              <Route path="access/new-role" element={<NewRolePage />} />
-              <Route path="access/history" element={<PolicyHistory />} />
-              <Route path="access/*" element={<AccessNotFound />} />
+              {/* Every Access page sits in one frame: the bar with the ten places, the search and the mode. */}
+              <Route element={<AccessLayout />}>
+                <Route path="access" element={<AccessHome />} />
+                <Route path="access/people" element={<IndexPage key="person" kind="person" />} />
+                <Route path="access/screens" element={<IndexPage key="screen" kind="screen" />} />
+                <Route path="access/services" element={<IndexPage key="service" kind="service" />} />
+                <Route path="access/roles" element={<IndexPage key="role" kind="role" />} />
+                <Route path="access/roles/new" element={<NewRolePage />} />
+                <Route path="access/permissions" element={<CatalogPage key="permission" kind="permission" />} />
+                <Route path="access/apis" element={<CatalogPage key="operation" kind="operation" />} />
+                <Route path="access/views" element={<CatalogPage key="view" kind="view" />} />
+                <Route path="access/warnings" element={<WarningsPage />} />
+                <Route path="access/history" element={<PolicyHistory />} />
+                <Route path="access/operation/:id" element={<OperationPage />} />
+                <Route path="access/permission/:id" element={<PermissionPage />} />
+                <Route path="access/role/:id" element={<RolePage />} />
+                <Route path="access/person/:id" element={<PrincipalPage key="person" kind="person" />} />
+                <Route path="access/screen/:id" element={<PrincipalPage key="screen" kind="screen" />} />
+                <Route path="access/service/:id" element={<PrincipalPage key="service" kind="service" />} />
+                <Route path="access/operation" element={<ToList kind="operation" />} />
+                <Route path="access/permission" element={<ToList kind="permission" />} />
+                <Route path="access/role" element={<ToList kind="role" />} />
+                <Route path="access/person" element={<ToList kind="person" />} />
+                <Route path="access/screen" element={<ToList kind="screen" />} />
+                <Route path="access/service" element={<ToList kind="service" />} />
+                <Route path="access/new-role" element={<Navigate to="/admin/access/roles/new" replace />} />
+                <Route path="access/*" element={<AccessNotFound />} />
+              </Route>
               <Route path="household/access" element={<LegacyAccessRoute><AccessSettings /></LegacyAccessRoute>} />
               <Route path="household/access/:section" element={<LegacyAccessRoute><AccessSettings /></LegacyAccessRoute>} />
               <Route path="household/features" element={<FeaturesIndex />} />

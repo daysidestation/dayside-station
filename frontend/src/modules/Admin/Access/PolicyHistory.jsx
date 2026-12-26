@@ -2,11 +2,11 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
-import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
-import { ACCESS_HOME } from './accessLinks.js';
-import { AccessProblem, EntityLink, PagedRows, policyNote } from './EntityPage.jsx';
-import ChangeReview, { EditingLock } from './ChangeReview.jsx';
-import { useAccessModel } from './useAccessModel.js';
+import { ACCESS_API, HISTORY_PATH } from './accessLinks.js';
+import { AccessProblem, EditSlot, EntityLink, PagedRows, Section } from './EntityPage.jsx';
+import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
+import { HEADING, VERB } from './words.js';
+import { useAccessModel, useAccessRead } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 import './Access.scss';
 
@@ -14,7 +14,7 @@ const SHOWN = 4;
 const NOTES = {
   'seeded from profiles and declared defaults': 'Saved when Warn was switched on, from the member profiles and each permission’s default roles.',
 };
-const when = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export const whenSaved = at => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const people = count => `${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}`;
 
 /** What one saved revision was, from what the history records about it. */
@@ -27,7 +27,7 @@ export function describeRevision(row) {
     return `${what}.`;
   }
   if (row.kind !== 'published') return 'A change was authorized here. No revision was recorded with it.';
-  if (row.sourceRevision !== undefined) return `Went back to revision ${row.sourceRevision}.`;
+  if (row.sourceRevision !== undefined) return `Restored revision ${row.sourceRevision}.`;
   if (row.note) return NOTES[row.note] ?? row.note;
   return row.affectedCount ? `Changed access for ${people(row.affectedCount)}.` : 'Changed the policy. Nobody’s access changed.';
 }
@@ -45,9 +45,9 @@ export function HistoryRows({ editing }) {
       const actions = row.actions ?? [];
       return <li key={row.receipt}>
         <span className="access__row-main">
-          <span className="access__revision">{row.kind === 'membership' ? 'Membership' : `Revision ${number}`}</span>
+          <span className="access__revision">{row.kind === 'membership' ? 'Place' : `Revision ${number}`}</span>
+          <span className="access__row-note">{whenSaved(row.at)}</span>
           {current && <em className="access__flag">current</em>}
-          <span className="access__row-note">{when(row.at)}</span>
         </span>
         <span className="access__row-why">{describeRevision(row)}
           {actions.length > 0 && <span className="access__history-actions">
@@ -56,35 +56,68 @@ export function HistoryRows({ editing }) {
           </span>}
         </span>
         {row.kind === 'published' && !current
-          ? <Button size="compact-xs" variant="subtle" disabled={Boolean(editing.lock) || editing.held}
-            onClick={() => editing.review({ kind: 'restore', sourceRevision: number })}>Go back to this</Button>
+          ? <Button size="compact-xs" variant="subtle" color="gray" disabled={Boolean(editing.lock) || editing.held}
+            onClick={() => editing.review({ kind: 'restore', sourceRevision: number })}>{VERB.restore}</Button>
           : <span />}
       </li>;
     }} />;
+}
+
+/** The rows of the history that are about one entity, as far as the history records it. */
+export function changesFor(kind, id, history = [], { permission = null } = {}) {
+  const about = kind === 'person' ? row => row.kind === 'membership' && (row.person === id || row.actor === id && row.change === 'handover')
+    : kind === 'permission' ? row => (row.actions ?? []).includes(id)
+      : kind === 'operation' && permission ? row => (row.actions ?? []).includes(permission) : () => false;
+  return [...history].filter(about).sort((a, b) => b.at - a.at);
+}
+
+const CHANGES_SHOWN = 5;
+
+/**
+ * "Changes", the last part of a page whose entity the history can speak for (a
+ * person, a permission, an API, a view): the saved changes that touched it,
+ * newest first, and the way to all of it. A role, a screen and a service have
+ * no such part, because the history records nothing by them.
+ */
+export function EntityChanges({ kind, id, history = undefined, permission = null }) {
+  // Pages without an editor read the history for themselves; one that has it passes it in.
+  const own = useAccessRead(history === undefined && (kind === 'permission' || kind === 'operation') ? ACCESS_API : null, 'access policy');
+  const rows = changesFor(kind, id, history ?? own.data?.history ?? [], { permission });
+  const none = kind === 'permission' || kind === 'operation' ? 'No saved revision has changed who can use this.'
+    : kind === 'person' ? 'No change of place is recorded for this person.' : null;
+  return <Section title={HEADING.changes} aside={<Link className="access__section-link" to={HISTORY_PATH}>History</Link>}>
+    {rows.length > 0 && <ul className="access__rows access__rows--changes">{rows.slice(0, CHANGES_SHOWN).map(row => <li key={row.receipt}>
+      <span className="access__row-main"><span className="access__revision">{row.kind === 'membership' ? 'Place' : `Revision ${row.newRevision ?? row.revision}`}</span>
+        <span className="access__row-note">{whenSaved(row.at)}</span></span>
+      <span className="access__row-why">{describeRevision(row)}</span>
+    </li>)}</ul>}
+    {rows.length > CHANGES_SHOWN && <p className="access__row-note">{(rows.length - CHANGES_SHOWN).toLocaleString()} earlier ones are in the History.</p>}
+    {!rows.length && none && <p className="access__none">{none}</p>}
+  </Section>;
 }
 
 /** `/admin/access/history`: every saved revision of the policy, and the way back to one. */
 export default function PolicyHistory() {
   const model = useAccessModel();
   const editing = usePolicyEditing({ onPublished: model.reload });
-  useBreadcrumbLabel(`${ACCESS_HOME}/history`, 'History');
   const { policy } = editing;
-  const note = policyNote(model.data);
-  return <div className="access access--entity">
-    <header className="access__head">
-      <p className="access__kind">Access policy</p>
-      <h1 className="access__title">History</h1>
-      <p className="access__lede">The saved revisions of the access policy and every change of owner or administrator, newest first. Going back to a revision is itself previewed and published as a new revision.</p>
+  const change = policyChange(editing);
+  return <div className="access access--history">
+    <header className="access__head access-head">
+      <div className="access-head__top">
+        <h1 className="access__title">History</h1>
+        <EditSlot done={change.done} busy={Boolean(change.dock)} />
+      </div>
+      <p className="access-head__summary">Every saved revision of the access policy and every change of owner or administrator, newest first.</p>
     </header>
-    {note && <p className="access__note" role="note">{note}</p>}
     {editing.loading ? <LoadingState label="the policy history" rows={4} />
       : !policy ? (editing.lock?.reason === 'refused'
         ? <AccessProblem error={{ status: 403 }} what="The policy history" />
-        : <><EditingLock editing={editing} /><p className="access__related"><Link to={ACCESS_HOME}>Back to Access</Link></p></>)
+        : <EditingLock editing={editing} />)
         : <>
           <EditingLock editing={editing} />
-          <ChangeReview editing={editing} roles={policy.roles} />
           <div className="access__history"><HistoryRows editing={editing} /></div>
+          <ReviewDock change={change.dock} />
         </>}
   </div>;
 }

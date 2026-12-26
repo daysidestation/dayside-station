@@ -51,8 +51,14 @@ export function decideAccess(ctx, action, resource, policy, evaluator, resolveGr
     && (!membership?.active || membership.householdId !== ctx.householdId || membership.accountId !== actor.id)) {
     return decision('deny', 'forbidden');
   }
-  if ((action.authority === 'admin' || action.id.startsWith('admin.'))
-    && (actor.kind !== 'account' || !adultAdmin(membership))) return decision('deny', 'forbidden');
+  if ((action.authority === 'admin' || action.id.startsWith('admin.')) && (actor.kind !== 'account' || !adultAdmin(membership))) {
+    // An administrator-level permission is an adult administrator's. The one other way
+    // to it is a household role holding a pattern that covers it: the role carries that
+    // permission to an adult of the household, and makes them an administrator of nothing.
+    const usable = actor.kind === 'account' && membership?.ageClass === 'adult' && Array.isArray(policy?.grants)
+      && (!Object.hasOwn(policy, 'householdId') || policy.householdId === resource.householdId);
+    if (!usable || resolveGrants(ctx, action, resource, policy, evaluator).delegated !== true) return decision('deny', 'forbidden');
+  }
   if (action.authority === 'owner' && (actor.kind !== 'account' || !adultAdmin(membership)
     || !membership.roles.includes('owner'))) return decision('deny', 'forbidden');
   if (action.relationship === 'subject' && resource.ownerId !== membership?.personId

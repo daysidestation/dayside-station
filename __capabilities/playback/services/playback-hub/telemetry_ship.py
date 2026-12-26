@@ -16,9 +16,9 @@ every few seconds with --once, sends those lines to the backend's
   3. A non-zero dropped count is sent first, as one `playback-hub.telemetry.dropped`
      warn event; the count resets when it is accepted.
   4. Events go out in batches of at most MAX_EVENTS events and MAX_BATCH_BYTES
-     bytes. A connection failure retries the batch once against the LAN
-     fallback base (PLAYBACK_HUB_API_FALLBACK); once the fallback answers it is
-     used for the rest of the run. 413 splits the batch; a single event still
+     bytes. Only a hub without a key can retry against the LAN fallback base
+     (PLAYBACK_HUB_API_FALLBACK). With a key, keep the batch until the station
+     answers over HTTPS. 413 splits the batch; a single event still
      refused is dropped and counted.
   5. Everything sent: the sending files are deleted. A network failure, a 5xx
      or a 429: the unsent events go back AHEAD of anything appended to the live
@@ -72,7 +72,7 @@ def log(msg):
 
 # --------------------------------------------------------------------- config
 
-def load_bases(base_dir, env=None):
+def load_bases(base_dir, env=None, *, keyed=False):
     """(primary, fallback) API bases. Primary from the runtime config's
     dayside_station.base_url; fallback from PLAYBACK_HUB_API_FALLBACK."""
     env = os.environ if env is None else env
@@ -84,6 +84,10 @@ def load_bases(base_dir, env=None):
         primary = ""
     fallback = str(env.get("PLAYBACK_HUB_API_FALLBACK", "") or "")
     primary, fallback = primary.rstrip("/"), fallback.rstrip("/")
+    if keyed:
+        # A fallback is neither a place to send the key nor a way to send
+        # logs anonymously. The next run can deliver the same batch.
+        return (primary if primary.startswith("https://") else ""), ""
     if not primary:
         primary, fallback = fallback, ""
     if fallback == primary:
@@ -105,7 +109,7 @@ def authorization(env=None):
     return {"Authorization": value.strip()} if name.lower() == "authorization" and value.strip() else {}
 
 
-def http_send(base, events, timeout=TIMEOUT_SEC):
+def http_send(base, events, timeout=TIMEOUT_SEC, *, headers=None):
     """POST one batch. Returns the HTTP status for 2xx/4xx. Raises
     ConnectError when nothing answered, SendError on 5xx/429."""
     body = json.dumps({"source": SOURCE, "events": events}, separators=(",", ":")).encode()
@@ -116,7 +120,7 @@ def http_send(base, events, timeout=TIMEOUT_SEC):
                  "User-Agent": "playback-hub-telemetry/1"})
     if base.startswith("https://"):
         # Not repeated to another host if the station redirects.
-        for name, value in authorization().items():
+        for name, value in (authorization() if headers is None else headers).items():
             req.add_unredirected_header(name, value)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -271,10 +275,11 @@ def batches(events, max_events=MAX_EVENTS, max_bytes=MAX_BATCH_BYTES):
 # ---------------------------------------------------------------------- run
 
 class Shipper:
-    def __init__(self, base_dir, send=http_send, env=None):
+    def __init__(self, base_dir, send=None, env=None):
         self.spool = Spool(base_dir)
-        self.send = send
-        self.primary, self.fallback = load_bases(base_dir, env)
+        headers = authorization(env)
+        self.send = send or (lambda base, events: http_send(base, events, headers=headers))
+        self.primary, self.fallback = load_bases(base_dir, env, keyed=bool(headers))
         self.base = self.primary
         self.fallback_tried = False
         self.refused = 0   # single events a 413 would not take
@@ -381,7 +386,7 @@ def report(spool, result, now=None):
             log(f"sent {result['sent']} via {result.get('base')}{extra}")
         return
     if status == "no-base" and now - st.get("last_print", 0) >= FAIL_REPEAT_SEC:
-        log("no dayside_station.base_url and no PLAYBACK_HUB_API_FALLBACK: events stay in the spool")
+        log("no usable station address (a keyed hub needs HTTPS): events stay in the spool")
         spool.set_state({**st, "last_print": now})
 
 

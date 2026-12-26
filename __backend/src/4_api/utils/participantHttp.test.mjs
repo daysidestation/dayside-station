@@ -11,11 +11,14 @@ describe('screens never sign in; only declared screens and signed-in people are 
     expect(screenOrUserViewerFor({ screen: { id: 'livingroom-tv' }, roles: ['sysadmin'] }, 'default'))
       .toEqual({ role: 'host', participant_id: 'screen:livingroom-tv', householdId: 'default' });
   });
-  it.each(['owner', 'admin'])('recognizes a signed-in %s as a participant host', role => {
+  it.each(['owner', 'admin'])('recognizes a scoped %s without changing legacy host authority', role => {
     const user = { sub: 'person', hid: 'home', roles: [role] };
-    expect(viewerFor({ user }, 'home', true).role).toBe('host');
-    expect(() => viewerFor({ user }, 'other', true)).toThrow('Household scope mismatch');
-    expect(screenOrUserViewerFor({ user, screen: { id: 'display' } }, 'home'))
+    const authIdentity = { householdId: 'home', membership: { personId: 'person', roles: [role] } };
+    expect(() => viewerFor({ user }, 'home', true)).toThrow('Host authority required');
+    expect(viewerFor({ user, roles: ['parent'] }, 'home', true).role).toBe('host');
+    expect(viewerFor({ user, authIdentity }, 'home', true).role).toBe('host');
+    expect(() => viewerFor({ user, authIdentity }, 'other', true)).toThrow('Household scope mismatch');
+    expect(screenOrUserViewerFor({ user, authIdentity, screen: { id: 'display' } }, 'home'))
       .toEqual({ role: 'host', participant_id: 'person', householdId: 'home' });
   });
   it.each(['owner', 'admin'])('does not give a screen host privileges from a network %s role', role => {

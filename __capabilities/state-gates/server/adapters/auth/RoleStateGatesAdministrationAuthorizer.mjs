@@ -5,7 +5,7 @@ export class RoleStateGatesAdministrationAuthorizer extends IStateGatesAdministr
   async authorize(actor, action) {
     if (!actor?.id) return { allowed: false };
     const permission = ['attest', 'retract_attestation'].includes(action) ? 'state-gates.attest' : 'state-gates.administer';
-    return { allowed: rolesAllow(actor.roles, permission) };
+    return { allowed: rolesAllow(actor.roles, permission, { scoped: actor.scoped === true }) };
   }
 }
 export default RoleStateGatesAdministrationAuthorizer;

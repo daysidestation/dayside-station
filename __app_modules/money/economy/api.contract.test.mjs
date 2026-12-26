@@ -276,11 +276,11 @@ it('keeps parent proofs, grant ownership and admin draft/correction effects inde
   const patch = { area: 'money-movement', patch: { transfers: { enabled: false } } };
   await f.invoke('post', admin + '/settings/draft', admin + '/settings/draft', patch);
   const draft = f.rt.settings.get().draft;
-  const index = f.grants.findIndex(g => g.id === 'admin.economy.writeparent');
-  const [removed] = f.grants.splice(index, 1);
+  // An administrator holds the action by membership; an explicit denial still stops it.
+  f.grants.push({ id: 'deny.save', action: 'admin.economy.write', effect: 'deny', scope: 'household', grantee: { kind: 'account', id: 'parent' } });
   await f.call.post(admin + '/settings/save').expect(403);
   expect(f.rt.settings.get().draft).toEqual(draft);
-  f.grants.push(removed);
+  f.grants.pop();
   await f.invoke('post', admin + '/settings/save');
   expect(f.rt.settings.get().draft).toBeNull();
   const batch = await f.invoke('post', admin + '/corrections/plan', admin + '/corrections/plan', { kind: 'adjust', person: 'kid', currency: 'silver', delta: 2 });

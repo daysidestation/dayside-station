@@ -1,6 +1,6 @@
 import { describeContent } from '../Household/ContentLimits.jsx';
 
-// A custom role's whole-service selections and content limits, in the words
+// A role's whole-app selections and content limits, in the words
 // the role page, the role form and the review share. The server decides what a
 // selection gives and whether limits are valid; what is here says it before
 // anybody asks, and the preview says it for certain.

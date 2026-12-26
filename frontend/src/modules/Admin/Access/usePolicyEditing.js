@@ -17,7 +17,7 @@ export function lockOf({ data, error }) {
     return { reason: 'unavailable', retry: true, text: 'The access policy could not be read just now, so it cannot be changed from here. Nothing was changed.' };
   }
   if (!data) return null;
-  if (data.mode === 'off') return { reason: 'off', text: 'The station is in Off, so the policy is shown and cannot be changed. Switch to Warn on the Access overview to edit it.' };
+  if (data.mode === 'off') return { reason: 'off', text: 'The station is in Off, so the policy is shown and cannot be changed. Switch to Warn on the Overview to edit it.' };
   if (data.mode === 'warn' && data.policySaved === false) return { reason: 'unsaved',
     text: 'Warn has not saved the policy yet. It does so within 15 seconds of being switched on, and nothing can be published until then.' };
   if (data.canChange !== true) return { reason: 'not_allowed', text: 'This sign-in can read the access policy and cannot change it.' };
@@ -28,7 +28,7 @@ const FAILURES = {
   stale: 'The policy was changed somewhere else while this was open. It has been read again and nothing was published. Make the change again.',
   off: 'The station is in Off now, so the policy cannot be changed. Nothing was published.',
   signedOut: 'The sign-in has ended. Sign in again to change the policy. Nothing was published.',
-  refused: 'The server refused this change, and nothing was saved. Among the things it refuses: a change to an administrator’s own access, a permission this sign-in may not hand on, a permission bound to one device, and content limits or a whole-service selection it does not accept.',
+  refused: 'The server refused this change, and nothing was saved. Among the things it refuses: a change to an administrator’s own access, a permission this sign-in may not hand on, a permission bound to one machine, and content limits or a whole-app selection it does not accept.',
   contracts: 'A contract file cannot be read, so publishing is paused: the permissions it declares would be dropped. Nothing was saved. The Access overview names the file.',
   unavailable: 'The server could not check or save this change just now. Nothing was changed.',
   unreachable: 'The server could not be reached. Nothing was changed.',
@@ -111,7 +111,8 @@ export function usePolicyEditing({ enabled = true, onPublished = null } = {}) {
       const result = await send('activate', { revision: current.revision, digest: current.digest });
       if (!result) return;
       setPreview(null);
-      setPublished({ revision: result.revision, candidate: current.candidate });
+      // `from` is the revision the change was made on: what Undo restores.
+      setPublished({ revision: result.revision, candidate: current.candidate, from: current.revision });
       reload();
       notify.current?.();
       clearTimeout(later.current);

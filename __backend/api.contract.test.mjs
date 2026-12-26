@@ -450,7 +450,10 @@ it('retains the mounted fleet, cooldown and signed room seat checks after compil
   expect(calls).toHaveLength(effects);
   const shutdown = '/api/v1/admin/household/shutdown';
   const admin = { admin: true };
+  // An administrator holds the action by membership; a denial by name still stops it.
+  f.grants.push({ id: 'withheld', action: 'admin.shutdown.read', scope: 'household', effect: 'deny', grantee: f.account });
   await f.send('GET', shutdown + '/status', undefined, admin).expect(403);
+  f.grants.pop();
   f.grant('admin.shutdown.read', 'router', 'household', f.account);
   f.grant('admin.shutdown.write', 'device', 'screen-a', f.account);
   for (const suffix of ['/status', '/cooldowns']) {
@@ -663,7 +666,9 @@ it('retains live device and admin dispatch for the mounted command, inbox, stora
   const initial = effects.length;
   await f.send('POST', target + '/session/transport', { action: 'pause', commandId: 'c1' }).expect(403);
   await f.send('POST', target + '/session/transport', { action: 'pause', commandId: 'c1' }, { proof: false }).expect(403);
+  f.grants.push({ id: 'withheld', action: 'device.manage.write', scope: 'household', effect: 'deny', grantee: f.account });
   await f.send('POST', target + '/reboot', undefined, { admin: true }).expect(403);
+  f.grants.pop();
   expect(effects).toHaveLength(initial);
   for (const type of ['device', 'device-storage', 'device-media', 'device-queue', 'device-ambient', 'device-handoff']) f.grant('device.write', type, 'screen-a');
   f.grant('device.manage.write', 'device', 'screen-a', f.account);
@@ -785,7 +790,8 @@ it('retains live device and admin dispatch for the mounted command, inbox, stora
   f.policyAvailable(true);
   await f.send('POST', base + '/foreign/session/transport', { action: 'pause', commandId: 'c2' }).expect(403);
   await f.send('POST', target + '/session/transport', { action: 'pause', commandId: 'c2', origin: { kind: 'device', id: 'other' } }).expect(403);
-  await f.send('POST', base + '/foreign/reboot', undefined, { admin: true }).expect(403);
+  // An administrator's reach is every device of the household, so one that does not exist is simply not found.
+  await f.send('POST', base + '/foreign/reboot', undefined, { admin: true }).expect(404);
   const invalid = { commandId: 'bad', level: -1 };
   const schema = f.compiled.openApi.paths[base + '/{deviceId}/session/volume'].put.requestBody.content['application/json'].schema;
   expect(validateApiPayload(schema, invalid, f.compiled.openApi)).not.toEqual([]);

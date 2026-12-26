@@ -57,7 +57,7 @@ Modes and the Admin view:
 
 The rules:
 
-- [Permission matrix](permission-matrix.md) explains inheritance, service selectors and device restrictions.
+- [Permission matrix](permission-matrix.md) explains patterns, inheritance, the built-in roles and device restrictions.
 - [Content limits](content-limits.md) covers limits on which films, shows and photos a role's holders see.
 - [Shared screens](shared-screens.md) covers what an enrolled screen shows with nobody signed in.
 - [Background services](background-services.md) covers keys for programs that call the station with nobody signed in.

@@ -133,7 +133,8 @@ it('refuses to broaden a scoped grant or delegate over a target-specific denial'
   change({ grants: [...current().grants, { id: 'deny.target', action: read, scope: 'resource', effect: 'deny',
     grantee: { kind: 'person', id: 'ada' }, resource: { type: 'device', id: 'B' } }] });
   await preview(candidate(role('scoped', [read]))).expect(403);
-  // A new action without an administrator default is only authorized for A.
+  // An administrator holds every household permission that is not the owner's alone, so one
+  // declared with no default is theirs to give, whatever a grant for one target says.
   const fixed = { ...leaves[0], id: 'nfc.fixed', defaultRoles: [] };
   const previous = catalog.action;
   catalog.action = id => id === fixed.id ? { ...descriptors[0], id } : previous(id);
@@ -141,7 +142,7 @@ it('refuses to broaden a scoped grant or delegate over a target-specific denial'
   try {
     change({ grants: [...current().grants, { id: 'allow.target', action: fixed.id, scope: 'resource', effect: 'allow',
       grantee: { kind: 'person', id: 'ada' }, resource: { type: 'device', id: 'A' } }] });
-    await preview(candidate(role('scoped', [fixed.id]))).expect(403);
+    await preview(candidate(role('scoped', [fixed.id]))).expect(200);
   } finally { leaves.pop(); }
 });
 
@@ -177,15 +178,18 @@ it('authorizes and explains only the changed future selector paths, including fi
     assignments: [assignment('staff', 'child', { kind: 'group', id: 'Staff' })] });
   denyRead();
   const added = await preview(candidate({ ...current().roles[0], selectors: [sameReadSelector, writeSelector] })).expect(200);
+  // A selection of the older kind is read, and from here on written, as the pattern with the same coverage.
+  const writePattern = { pattern: 'nfc.*', effects: ['write'], ordinary: true };
   expect(added.body.diff.roleChanges).toContainEqual(expect.objectContaining({ roleId: 'child', added: [],
-    addedFuture: [{ path: ['child', 'teacher'], ...writeSelector, actions: [map] }] }));
+    addedFuture: [{ path: ['child', 'teacher'], ...writePattern, actions: [map] }] }));
   expect(added.body.changes.map(change => change.action)).toEqual([map]);
   await publish(added).expect(200);
-  expect(current().roles[0].selectors).toEqual([sameReadSelector, writeSelector]);
-  const removed = await preview(candidate({ ...current().roles[0], selectors: [readSelector] })).expect(200);
+  expect(current().roles[0]).not.toHaveProperty('selectors');
+  expect(current().roles[0].patterns).toEqual([{ pattern: 'nfc.*', effects: ['read', 'execute'], ordinary: true }, writePattern]);
+  const removed = await preview(candidate({ ...current().roles[0], patterns: [current().roles[0].patterns[0]] })).expect(200);
   expect(removed.body.changes.map(change => change.action)).toEqual([map]);
   expect(removed.body.diff.roleChanges).toContainEqual(expect.objectContaining({ roleId: 'child', removed: [],
-    removedFuture: [{ path: ['child', 'teacher'], ...writeSelector, actions: [map] }] }));
+    removedFuture: [{ path: ['child', 'teacher'], ...writePattern, actions: [map] }] }));
   await publish(removed).expect(200);
   expect(current().changes[0].actions).toEqual([map]);
 });
@@ -195,4 +199,85 @@ it('refuses adding a future selector that overlaps an already fixed denied actio
   denyRead();
   const future = { serviceId: 'nfc', effects: ['read'], includeFuture: true };
   await preview(candidate({ ...current().roles[0], selectors: [future] })).expect(403);
+});
+
+// Patterns: a role holds a prefix and everything beneath it.
+const asOwner = () => { identity = { ...identity, actor: { kind: 'account', id: 'ola' }, membership: runtime.directory.member(householdId, 'ola') }; };
+const holding = (id, patterns, parents = []) => ({ ...role(id, [], parents), patterns });
+
+it('reviews a pattern in words: what it covers today by service, and that it covers what is added later', async () => {
+  const prepared = await preview(candidate(holding('reader', ['nfc.*']))).expect(200);
+  const [change] = prepared.body.diff.roleChanges;
+  expect(change).toMatchObject({ roleId: 'reader', added: [map, read], addedFuture: [{ path: ['reader'], pattern: 'nfc.*', actions: [map, read] }],
+    addedPatterns: [{ pattern: 'nfc.*', label: 'nfc.*', future: true, covers: { total: 2, sensitive: 0, services: [{ serviceId: 'nfc', count: 2 }] },
+      text: 'Adds nfc.*: covers 2 permissions today (nfc 2). It will also cover every permission added under nfc later.' }], removedPatterns: [] });
+  await publish(prepared).expect(200);
+  expect(current().roles.find(row => row.id === 'reader')).toEqual(holding('reader', ['nfc.*']));
+  // Narrowed to an effect, and taken away again.
+  const narrowed = await preview(candidate(holding('reader', [{ pattern: 'nfc.*', effects: ['read'] }]))).expect(200);
+  expect(narrowed.body.diff.roleChanges[0]).toMatchObject({ removed: [map],
+    addedPatterns: [{ pattern: 'nfc.*', effects: ['read'], label: 'nfc.* (read)', covers: { total: 1 } }],
+    removedPatterns: [{ pattern: 'nfc.*', text: 'Removes nfc.*: the role no longer covers 2 permissions (nfc 2) through it, or anything added under it later.' }] });
+});
+
+it('a permission declared later under a held prefix is covered with no new revision', async () => {
+  change({ roles: [holding('reader', ['nfc.*'])], assignments: [assignment('pat', 'reader', { kind: 'account', id: 'pat' })] });
+  const revision = current().revision;
+  const later = { ...leaves[0], id: 'nfc.tags.label', effects: ['write'], defaultRoles: [], sensitive: true };
+  const previous = catalog.action;
+  const ctx = { householdId, actor: { kind: 'account', id: 'pat' }, surface: 'browser', evidence: [{ kind: 'session', expiresAt: Date.now() + 60000 }] };
+  const decide = () => runtime.accessService.authorize(ctx, later.id, { type: 'device', id: 'A', householdId });
+  expect((await decide()).reason).toBe('unknown_action');
+  catalog.action = id => id === later.id ? { ...descriptors[0], id } : previous(id);
+  leaves.push(later);
+  try {
+    expect((await decide()).effect).toBe('allow');
+    expect((await runtime.accessService.authorize(ctx, later.id, { type: 'device', id: 'B', householdId })).effect).toBe('deny');
+    expect(current().revision).toBe(revision);
+  } finally { leaves.pop(); catalog.action = previous; }
+});
+
+it('lets only the owner give *, and nobody more than they hold', async () => {
+  // An administrator holds `*` without the owner-only actions, so `*` itself is more than they hold.
+  await preview(candidate(holding('everything', ['*']))).expect(403);
+  await preview(candidate(holding('everything', ['nfc.*', '*']))).expect(403);
+  await preview(candidate(holding('reader', ['nfc.*']))).expect(200);
+  // Denied one permission under the prefix, the administrator cannot give the prefix.
+  denyRead();
+  await preview(candidate(holding('reader', ['nfc.*']))).expect(403);
+  await preview(candidate(holding('writer', [{ pattern: 'nfc.*', effects: ['write'] }]))).expect(200);
+  asOwner();
+  const prepared = await preview(candidate(holding('everything', ['*']))).expect(200);
+  await publish(prepared).expect(200);
+  // Once it is there, an administrator may rename the role but not put `*` on another, or restore a revision that adds it.
+  identity = { ...identity, actor: { kind: 'account', id: 'ada' }, membership: runtime.directory.member(householdId, 'ada') };
+  change({ grants: current().grants.filter(row => row.id !== 'deny.read') });
+  await preview(candidate({ ...holding('everything', ['*']), name: 'All of it' })).expect(200);
+  await preview(candidate(holding('second', [], ['everything']))).expect(403);
+  // Nor hand the role to anyone, directly or by adding someone to a group that holds it.
+  const give = (id, subject) => ({ householdId, kind: 'assign', assignment: assignment(id, 'everything', subject) });
+  await preview(give('pat', { kind: 'person', id: 'pat' })).expect(403);
+  change({ groups: [{ id: 'policy.all', personIds: [] }], assignments: [{ ...assignment('all', 'everything', { kind: 'group', id: 'policy.all' }), subjectMembers: [] }] });
+  await preview({ householdId, kind: 'saveGroup', group: { id: 'policy.all', personIds: ['pat'] } }).expect(403);
+  asOwner();
+  await preview(give('pat', { kind: 'person', id: 'pat' })).expect(200);
+  await preview({ householdId, kind: 'saveGroup', group: { id: 'policy.all', personIds: ['pat'] } }).expect(200);
+});
+
+it('refuses a pattern that would raise the editor, a cycle, a harness name and a pattern nobody could mean', async () => {
+  change({ roles: [role('staff'), role('lead', [], ['staff'])], groups: [{ id: 'Staff', personIds: ['ada'] }],
+    assignments: [assignment('staff', 'lead', { kind: 'group', id: 'Staff' })] });
+  // The role reaches the editor through a parent and a group: a pattern on it would be self-elevation.
+  await preview(candidate(holding('staff', ['nfc.*']))).expect(403);
+  await preview(candidate(holding('lead', ['nfc.*'], ['staff']))).expect(403);
+  change({ assignments: [], groups: [], roles: [holding('a', ['nfc.*'])] });
+  await preview(candidate(holding('a', ['nfc.*'], ['a']))).expect(403);
+  await publish(await preview(candidate(holding('b', [], ['a']))).expect(200)).expect(200);
+  await preview(candidate(holding('a', ['nfc.*'], ['b']))).expect(403);
+  for (const wrong of [holding('oculusDei', ['nfc.*']), holding('opusDei', ['*']), holding('x', ['*.read']), holding('x', ['admin.*']),
+    holding('x', ['nfc..*']), holding('x', ['nfc.*', 'nfc.*']), holding('x', ['admin.enter']), holding('x', ['grants.change']),
+    holding('x', [{ pattern: 'nfc.*', effects: ['provision'] }]), holding('x', 'nfc.*'), { ...holding('x', ['nfc.*']), householdId: 'other' }]) {
+    await preview(candidate(wrong)).expect(403);
+  }
+  await preview({ ...candidate(holding('x', ['nfc.*'])), householdId: 'other' }).expect(403);
 });

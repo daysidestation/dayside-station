@@ -129,6 +129,24 @@ with tempfile.TemporaryDirectory() as td:
 
 # --- connection failure -> LAN fallback ---------------------------------------
 with tempfile.TemporaryDirectory() as td:
+    base = setup(td, [ev(1)], base_url="https://station.test")
+    key = base / "hub.key"
+    key.write_text("Authorization: Bearer synthetic\n")
+    for fallback in ("http://lan:3111", "https://other.test"):
+        env = {"PLAYBACK_HUB_API_FALLBACK": fallback, "PLAYBACK_HUB_KEY_FILE": str(key)}
+        s = Sender(fail_base="https://station.test")
+        r = ts.Shipper(base, send=s, env=env).run_once()
+        check(r["status"] == "failed" and spooled(base) == [ev(1)], "keep the batch for the authenticated station")
+        check([url for url, _ in s.calls] == ["https://station.test"], "no anonymous retry or key sent elsewhere")
+    s = Sender()
+    r = ts.Shipper(base, send=s, env=env).run_once()
+    check(r["sent"] == 1 and len(s.calls) == 1 and not spooled(base), "ship the retained batch once on recovery")
+    (base / ".devices.runtime.json").unlink()
+    base = setup(td, [ev(2)], base_url=None)
+    r = ts.Shipper(base, send=s, env=env).run_once()
+    check(r["status"] == "no-base" and spooled(base) == [ev(2)], "a fallback alone is not a trusted station")
+
+with tempfile.TemporaryDirectory() as td:
     base = setup(td, [ev(i) for i in range(250)])
     s = Sender(fail_base="http://primary")
     r = ts.Shipper(base, send=s, env={"PLAYBACK_HUB_API_FALLBACK": "http://lan:3111/"}).run_once()
@@ -245,6 +263,10 @@ try:
             hdr = {k.lower(): v for k, v in captured["headers"].items()}
             check(hdr.get("authorization") == sent, f"key over {base}: {hdr.get('authorization')}")
         del os.environ["PLAYBACK_HUB_KEY_FILE"]
+        base = setup(keys, [ev(2)], base_url="https://station.test")
+        r = ts.Shipper(base, env={"PLAYBACK_HUB_KEY_FILE": str(key)}).run_once()
+        hdr = {k.lower(): v for k, v in captured["headers"].items()}
+        check(r["sent"] == 1 and hdr.get("authorization") == "Bearer synthetic", "the selected key goes to the station")
     captured["mode"] = "413"
     check(ts.http_send("http://h", [ev(1)]) == 413, "413 returned, not raised")
     for mode, exc in (("503", ts.SendError), ("down", ts.ConnectError)):

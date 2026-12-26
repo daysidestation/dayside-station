@@ -155,10 +155,13 @@ it('requires explicit management authority and rejects a competing persisted rev
     }], rows: [...fixture.rows, ...entries], resolvers: browserEntryResolvers });
     expect(compiled.issues).toEqual([]);
     const afterFinance = (await api.inspect(actor)).permissions.filter(row => row.action.startsWith('finance.'));
-    expect(afterFinance.map(({ serviceId, effects, ...row }) => row)).toEqual(
-      beforeFinance.map(({ serviceId, effects, ...row }) => row));
+    // Declaring the permissions changes nothing for a member. The administrator holds a household permission from the moment it is declared.
+    const others = rows => rows.filter(row => row.personId !== 'alice').map(({ serviceId, effects, ...row }) => row);
+    expect(others(afterFinance)).toEqual(others(beforeFinance));
+    expect(beforeFinance.find(row => row.personId === 'alice' && row.action === 'finance.enter').access).toBe('denied');
+    expect(afterFinance.find(row => row.personId === 'alice' && row.action === 'finance.enter').access).toBe('allowed');
     const compiledPage = await api.inspect(actor, { catalogAvailable: true });
-    expect(compiledPage.roleActions.filter(action => action.startsWith('finance.'))).toEqual([]);
+    expect(compiledPage.roleActions.filter(action => action.startsWith('finance.'))).toContain('finance.enter');
     expect(compiledPage.permissions.find(row => row.personId === 'bob' && row.action === 'finance.enter').editable).toBe(true);
     expect(compiledPage.permissions.find(row => row.personId === 'bob' && row.action === 'finance.overview.read').editable).toBe(true);
     expect(compiledPage.permissions.find(row => row.personId === 'bob' && row.action === 'finance.transaction.write').editable).toBe(false);

@@ -3,21 +3,14 @@ import { Link } from 'react-router-dom';
 import { Button, TextInput } from '@mantine/core';
 import { LoadingState, StateMessage } from '@/lib/ui';
 import { ACCESS_HOME, KIND_WORD, channelWord, kindOfOperation, linkTo } from './accessLinks.js';
+import { ACCESS_STATE, VERB } from './words.js';
+import { useNameOf } from './accessShell.js';
 import { describeAccessError, useAccessModel } from './useAccessModel.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import './Access.scss';
+import './AccessEntity.scss';
 
 export const PAGE_SIZE = 25;
-
-/** What the policy shown is, in the current mode. Null when the access rules decide. */
-export function policyNote(model) {
-  if (!model || model.mode === 'enforce') return null;
-  const saved = model.policySaved && model.policyRevision != null ? `the saved policy, revision ${model.policyRevision}` : null;
-  if (model.mode === 'off') return saved ? `This is ${saved}. It is not used while the station is in Off, and nothing is enforced.`
-    : 'This is the policy WARN would save. Nothing is enforced.';
-  if (!saved) return 'This is a proposed policy: the one warnings judge by until a policy is saved. Nothing is enforced.';
-  return `Warnings judge requests by ${saved}, and log what it would refuse. Nothing is blocked.`;
-}
 
 /** A failed read, said plainly, with the next step. */
 export function AccessProblem({ error, what, onRetry }) {
@@ -27,15 +20,19 @@ export function AccessProblem({ error, what, onRetry }) {
     <div className="access__actions">
       {problem.kind !== 'missing' && problem.kind !== 'refused' && onRetry
         && <Button size="xs" variant="default" onClick={onRetry}>Retry</Button>}
-      {problem.kind !== 'refused' && <Link to={ACCESS_HOME}>Search the access model</Link>}
+      {problem.kind !== 'refused' && <Link to={ACCESS_HOME}>Access overview</Link>}
     </div>
   </StateMessage>;
 }
 
-/** A titled part of a page. `job` says what the part answers. */
-export function Section({ title, count, job, id, children }) {
-  return <section className="access__section" aria-label={title} id={id}>
-    <h2>{title}{count != null && <span className="access__count">{count}</span>}</h2>
+/**
+ * A titled part of a page. Entity pages take `title` from HEADING, so every
+ * page has the same parts in the same order. `count` sits beside the heading;
+ * `aside` at its right (a period switch, say). `job` is one muted line under it.
+ */
+export function Section({ title, count, job, id, width = null, aside = null, children }) {
+  return <section className={`access__section${width ? ` access__section--${width}` : ''}`} aria-label={title} id={id}>
+    <div className="access__section-head"><h2>{title}{count != null && <span className="access__count">{count}</span>}</h2>{aside}</div>
     {job && <p className="access__job">{job}</p>}
     {children}
   </section>;
@@ -50,9 +47,34 @@ export function Facts({ rows }) {
   </dl>;
 }
 
-/** A neighbour, always through linkTo. */
-export function EntityLink({ kind, id, children, mono = true }) {
-  return <Link className={mono ? 'access__id' : undefined} to={linkTo({ kind, id })}>{children ?? id}</Link>;
+/** A count with what it counts: the number carries the weight, the words say of what. */
+export function Figure({ count, one, many = one + 's', children }) {
+  return <><b className="access__figure">{Number(count).toLocaleString()}</b> {count === 1 ? one : many}{children}</>;
+}
+
+/** Label and value pairs that are counts: each a figure with its label under it, several to a line. */
+export function Figures({ rows }) {
+  return <dl className="access__facts access__facts--figures">
+    {rows.filter(row => row && row[1] != null && row[1] !== false).map(([label, value]) => <div key={label}>
+      <dt>{label}</dt><dd>{value}</dd>
+    </div>)}
+  </dl>;
+}
+
+/** A path with a place to break after each slash, so a long one wraps between its parts and not inside a word. */
+export const soft = text => (typeof text === 'string'
+  ? text.split('/').flatMap((part, index, parts) => [index ? <wbr key={index} /> : null, index < parts.length - 1 ? `${part}/` : part])
+  : text);
+
+/**
+ * A neighbour, always through linkTo. A person, a screen, a service or a role
+ * is shown by its name with the id muted beside it; anything without a name is
+ * its id. `bare` leaves the id out where the row already says it.
+ */
+export function EntityLink({ kind, id, children, mono = true, bare = false }) {
+  const name = useNameOf()(kind, id);
+  if (children != null || !name) return <Link className={mono ? 'access__id' : undefined} to={linkTo({ kind, id })}>{children ?? id}</Link>;
+  return <span className="access__named"><Link to={linkTo({ kind, id })}>{name}</Link>{!bare && <span className="access__id access__named-id">{id}</span>}</span>;
 }
 
 /** A comma-free run of neighbour links, or the word for none. */
@@ -63,9 +85,10 @@ export function LinkRun({ kind, ids, none = 'none' }) {
 
 /**
  * A list that never renders more than one page of rows. A filter appears once
- * the list is longer than a page.
+ * the list is longer than a page. `renderList` draws a page that is not a
+ * plain list of rows (services that each open, say).
  */
-export function PagedRows({ rows, renderRow, textOf, label, none = 'none', pageSize = PAGE_SIZE, className = '' }) {
+export function PagedRows({ rows, renderRow, textOf, label, none = 'none', pageSize = PAGE_SIZE, className = '', renderList = null }) {
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(0);
   const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -80,7 +103,7 @@ export function PagedRows({ rows, renderRow, textOf, label, none = 'none', pageS
     {rows.length > pageSize && <TextInput size="xs" className="access__filter" aria-label={`Filter ${label}`}
       placeholder={`Filter ${rows.length.toLocaleString()} ${label}`} value={filter}
       onChange={event => { setFilter(event.currentTarget.value); setPage(0); }} />}
-    {slice.length ? <ul className={`access__rows${className ? ' ' + className : ''}`}>{slice.map(renderRow)}</ul>
+    {slice.length ? (renderList ? renderList(slice) : <ul className={`access__rows${className ? ' ' + className : ''}`}>{slice.map(renderRow)}</ul>)
       : <p className="access__none">Nothing matches “{filter}”.</p>}
     <Pager page={current} pages={pages} total={shown.length} pageSize={pageSize} onPage={setPage} label={label} />
   </div>;
@@ -97,17 +120,17 @@ export function Pager({ page, pages, total, pageSize, onPage, label }) {
   </div>;
 }
 
-export const ACCESS_WORD = { protected: null, public: 'open to anyone', refused: 'closed to everyone', invalid: 'contract error' };
+export const ACCESS_WORD = ACCESS_STATE;
 
 /** One operation as a row: what it is, what it needs, and anything odd about it. */
 export function OperationRow({ row, reason = null, showPermission = false }) {
   const flag = ACCESS_WORD[row.access];
   return <li>
     <span className="access__row-main">
-      <EntityLink kind={kindOfOperation(row)} id={row.id}>{row.operation}</EntityLink>
+      <EntityLink kind={kindOfOperation(row)} id={row.id}>{soft(row.operation)}</EntityLink>
       <span className="access__row-note">{channelWord(row.channel)}
         {flag && <em className={`access__flag access__flag--${row.access}`}>{flag}</em>}
-        {row.unchecked && <em className="access__flag access__flag--unchecked">not judged</em>}
+        {row.unchecked && <em className="access__flag access__flag--unchecked">not covered</em>}
       </span>
     </span>
     {showPermission && <span className="access__row-why">{row.action
@@ -117,13 +140,33 @@ export function OperationRow({ row, reason = null, showPermission = false }) {
 }
 
 /**
- * The frame every entity page shares: what kind of thing this is, its name,
- * what the policy shown means in the current mode, and honest states.
+ * Where a page is edited from, or why it is not: always the same spot, at the
+ * right of the name. `can` shows Edit (Cancel while editing, which leaves
+ * without publishing); otherwise `reason` is said in two or three words.
+ * `done` is what the last publish did, with the way to undo it.
+ */
+export function EditSlot({ can = false, on = false, onEdit, onCancel, reason = null, done = null, busy = false }) {
+  return <div className="access-head__edit">
+    {done && <span className="access-head__done" role="status">{done.text}
+      {done.onUndo && <Button size="compact-xs" variant="subtle" disabled={busy} onClick={done.onUndo}>Undo</Button>}{done.extra}</span>}
+    {can ? <Button size="xs" variant={on ? 'subtle' : 'default'} onClick={on ? onCancel : onEdit}>{on ? VERB.cancel : VERB.edit}</Button>
+      : reason && <span className="access-head__fixed">{reason}</span>}
+  </div>;
+}
+
+/**
+ * The frame every entity page shares. The header carries identity and state:
+ * the kind, the name, then the id and two or three words of state, then one
+ * sentence written from the data. Under it the page's parts, which take their
+ * headings from HEADING, and the review that every edit ends in.
+ *
+ * `head(data, model)` gives `{ name, states, summary, edit }`.
  */
 const MODEL_KEPT_MS = 5500;
-export default function EntityPage({ kind, id, resource, title, published = null, children }) {
+export default function EntityPage({ kind, id, resource, title, head = null, published = null, dock = null, children }) {
   const { data, loading, error, reload } = resource;
   const model = useAccessModel();
+  const nameOf = useNameOf();
   // `published` is the revision an editor on the page just saved: the summary is read again, and once more when the server's copy has caught up.
   useEffect(() => {
     if (published == null) return undefined;
@@ -132,23 +175,32 @@ export default function EntityPage({ kind, id, resource, title, published = null
     return () => clearTimeout(later);
   }, [published]); // eslint-disable-line react-hooks/exhaustive-deps
   const word = typeof kind === 'function' ? (data ? kind(data) : null) : KIND_WORD[kind];
-  // The crumb for the kind has no page of its own; the entity's crumb reads as its id.
-  const base = `${ACCESS_HOME}/${typeof kind === 'function' ? 'operation' : kind}`;
-  useBreadcrumbLabel(base, null);
-  useBreadcrumbLabel(`${base}/${encodeURIComponent(id)}`, id);
-  const note = policyNote(model.data);
+  const linkKind = typeof kind === 'function' ? 'operation' : kind;
+  const parts = data && head ? head(data, model.data) : {};
+  const name = parts.name ?? nameOf(linkKind, id) ?? (data?.name && data.name !== id ? data.name : null) ?? (data?.label && data.label !== id ? data.label : null);
+  const shown = title && data ? title(data) : id;
+  // The entity's crumb reads as its name; the crumb before it is the list of its kind.
+  useBreadcrumbLabel(`${ACCESS_HOME}/${linkKind}/${encodeURIComponent(id)}`, name ?? shown);
   return <div className="access access--entity">
     {loading && !data ? <LoadingState label={id} />
       : error || !data ? <>
         <h1 className="access__name">{id}</h1>
         <AccessProblem error={error} what={`“${id}”`} onRetry={reload} />
-      </> : <>
-        <header className="access__head">
+      </> : <div className="access__page">
+        <header className="access__head access-head">
           <p className="access__kind">{word}</p>
-          <h1 className="access__name">{title ? title(data) : id}</h1>
+          <div className="access-head__top">
+            <h1 className={name ? 'access__name access__name--words' : 'access__name'}>{name ?? soft(shown)}</h1>
+            {parts.edit}
+          </div>
+          <p className="access-head__state">
+            {(name || title) && <span className="access__id">{id}</span>}
+            {(parts.states ?? []).filter(Boolean).map((state, index) => <span key={index}>{state}</span>)}
+          </p>
+          {parts.summary && <p className="access-head__summary">{parts.summary}</p>}
         </header>
-        {note && <p className="access__note" role="note">{note}</p>}
         {children(data, model.data)}
-      </>}
+        {dock}
+      </div>}
   </div>;
 }
