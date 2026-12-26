@@ -1,3 +1,5 @@
+import { bookmarkletSettings } from './bookmarklet.js';
+
 // The fragment never reaches a server log. The web app removes it before startup.
 export function sharePath({ url, text, title }) {
   const value = text || url;
@@ -17,6 +19,7 @@ export default {
   button: (tab, context) => context.open(sharePath(tab) ?? '/share', { panel: true }),
   // `ds` and anything after it. The station suggests where it belongs; the person confirms.
   typed: (text, context) => openShare({ text }, context),
+  settings: bookmarkletSettings,
   menus: [{
     id: 'send', label: 'Share to Dayside', contexts: ['link', 'page', 'selection'],
     run: ({ selection, link, url, title }, context) =>

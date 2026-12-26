@@ -7,6 +7,7 @@ import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { ClientIdentityProvider } from '../identity/ClientIdentityProvider.jsx';
 import { FleetProvider } from '../fleet/FleetProvider.jsx';
 import { PeekProvider } from '../peek/PeekProvider.jsx';
+import { bookmarklet } from '../../../../household/share/chromium/share/bookmarklet.js';
 import { ShareTabs } from './ShareTabs.jsx';
 import { readShare, shareProposal } from './shareInput.js';
 import { clearHistory, forgetShare, readHistory, recordShare } from './shareHistory.js';
@@ -51,7 +52,7 @@ function ManualEntry({ onSubmit }) {
       <summary>Share from your bookmarks bar</summary>
       <Text size="sm" mt="xs">Create a bookmark named Share to Dayside and paste this code into its URL field. Open it on a page to review the link here.</Text>
       <Textarea mt="xs" label="Bookmark URL" readOnly autosize onFocus={event => event.target.select()}
-        value={`javascript:void(window.open('${location.origin}/share#url='+encodeURIComponent(location.href),'_blank','noopener,noreferrer'))`} />
+        value={bookmarklet(location.origin)} />
     </details>
   </Stack>;
 }

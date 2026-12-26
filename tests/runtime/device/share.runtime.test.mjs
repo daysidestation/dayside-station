@@ -195,6 +195,23 @@ test('one extension carries every feature, and the build decides which', async (
     await page.getByLabel('Station address').fill(origin)
     await page.getByText('Save station').click()
     await expect(page.getByRole('status')).toHaveText('Saved.')
+    // The bookmark, run on a page as the browser would run it.
+    const code = await page.getByRole('link', { name: 'Share to Dayside' }).getAttribute('href')
+    const place = await context.newPage()
+    await place.goto(origin + '/plain')
+    const [asked, screen] = await place.evaluate(href => {
+      let asked
+      window.open = (...args) => { asked = args }
+      ;(0, eval)(href.slice('javascript:'.length))
+      const { availLeft, availTop, availWidth, availHeight } = window.screen
+      return [asked, { availLeft, availTop, availWidth, availHeight }]
+    }, code)
+    expect(asked[0]).toBe(origin + '/share#url=' + encodeURIComponent(origin + '/plain') + '&title=')
+    const at = Object.fromEntries(asked[2].split(',').map(part => part.split('=')))
+    expect([at.width, at.height]).toEqual(['440', '680'])
+    expect(Number(at.left) + 220).toBe(Math.round(screen.availLeft + screen.availWidth / 2))
+    expect(Number(at.top) + 340).toBe(Math.round(screen.availTop + screen.availHeight / 2))
+    await place.close()
     await worker.evaluate(() => chrome.storage.local.set({ surface: 'window' }))
     await page.screenshot({ path: info.outputPath('settings.png'), fullPage: true })
     const type = text => worker.evaluate(value => chrome.omnibox.onInputEntered.dispatch(value, 'currentTab'), text)

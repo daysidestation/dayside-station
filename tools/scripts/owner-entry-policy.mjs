@@ -286,6 +286,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/money/economy/server/composition/economyApi.mjs': 'composition',
   '__app_modules/household/donow/server/composition/donow.mjs': 'composition',
   '__app_modules/household/share/server/composition/share.mjs': 'composition',
+  '__app_modules/household/share/chromium/share/bookmarklet.js': null,
   '__app_modules/household/showrunner/server/composition/showrunner.mjs': 'composition',
   '__app_modules/media/media/server/composition/playback-hub.mjs': 'composition',
   '__app_modules/media/media/server/composition/intake.mjs': 'composition',
