@@ -84,7 +84,9 @@ describe('HistoryView', () => {
     expect(headings[1]).toBe('Yesterday');
     expect(headings[2]).not.toMatch(/Today|Yesterday/);
     expect(headings).toHaveLength(3);
-    expect(mediaLog.historyShown).toHaveBeenCalledWith(expect.objectContaining({ sittings: 3, days: 3, degraded: false }));
+    // The log is written in an effect, which can land after the rows are in the page.
+    await waitFor(() => expect(mediaLog.historyShown)
+      .toHaveBeenCalledWith(expect.objectContaining({ sittings: 3, days: 3, degraded: false })));
   });
 
   it('twenty car songs are one row that opens to its songs', async () => {

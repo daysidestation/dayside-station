@@ -16,4 +16,10 @@ describe('browse source rows', () => {
     expect(out.filter((r) => r.id.endsWith(':'))).toHaveLength(out.filter((r) => /^[\w-]+:$/.test(r.id)).length);
     expect(out.filter((r) => r.title === 'Same')).toHaveLength(2);
   });
+  it('keeps live TV beside the film and show library, with its own icon', () => {
+    const rows = [{ id: 'plex:', title: 'plex' }, { id: 'plex-live:', title: 'plex-live' }];
+    expect(dedupeSourceRows(rows).map((r) => r.id)).toEqual(['plex:', 'plex-live:']);
+    expect(sourceIconComponent({ id: 'plex-live:' })).not.toBe(sourceIconComponent({ id: 'plex:' }));
+    expect(sourceIconComponent({ id: 'plex-live:' })).not.toBe(sourceIconComponent({ id: 'files:' }));
+  });
 });

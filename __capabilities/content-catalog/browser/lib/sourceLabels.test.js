@@ -25,6 +25,10 @@ describe('sourceLabel', () => {
     expect(sourceLabel('plex-main')).toBe('Movies & TV');
   });
 
+  it('names live TV by itself, not as a second "Movies & TV"', () => {
+    expect(sourceLabel('plex-live')).toBe('Live TV');
+  });
+
   it('prettifies unknown ids instead of leaking raw slugs', () => {
     expect(sourceLabel('some-new-source')).toBe('Some new source');
   });

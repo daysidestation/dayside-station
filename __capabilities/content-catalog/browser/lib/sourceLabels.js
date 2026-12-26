@@ -9,6 +9,9 @@
 
 export const SOURCE_LABELS = Object.freeze({
   plex: 'Movies & TV',
+  // Named outright: the suffix fallback below would call it "Movies & TV" too,
+  // and Browse keeps only one of two source roots that read the same.
+  'plex-live': 'Live TV',
   abs: 'Audiobooks',
   singalong: 'Sing-along',
   files: 'Local files',
