@@ -7,12 +7,20 @@
 const TAB_WINDOW_MS = 1000;
 let lastTabAt = -Infinity;
 let installed = false;
+// Whether the last input was a key (false until one is pressed), and the
+// rings focusOnArrival is holding back until one is.
+let keyboardLast = false;
+const held = new Set();
 
 function install() {
   if (installed || typeof document === 'undefined') return;
   installed = true;
-  document.addEventListener('keydown', (event) => { lastTabAt = event.key === 'Tab' ? Date.now() : -Infinity; }, true);
-  document.addEventListener('pointerdown', () => { lastTabAt = -Infinity; }, true);
+  document.addEventListener('keydown', (event) => {
+    lastTabAt = event.key === 'Tab' ? Date.now() : -Infinity;
+    keyboardLast = true;
+    for (const release of [...held]) release();
+  }, true);
+  document.addEventListener('pointerdown', () => { lastTabAt = -Infinity; keyboardLast = false; }, true);
 }
 
 /** Call once early (e.g. module scope of a consumer) so the first Tab is seen. */
@@ -22,4 +30,36 @@ export function trackKeyboardModality() { install(); }
 export function focusCameFromTab() {
   install();
   return Date.now() - lastTabAt < TAB_WINDOW_MS;
+}
+
+/** The attribute a stylesheet reads to hold a focus ring back (`[data-arrival-focus]:focus-visible`). */
+export const ARRIVAL_FOCUS_ATTR = 'data-arrival-focus';
+
+/**
+ * Focus a control for a person who has just arrived on a page (its Play, so
+ * Enter plays). A browser draws the keyboard's ring on focus a page sets
+ * whenever no pointer has been used yet, so a person who opened the page by
+ * its address saw a ring round a button they had not gone to. With a key as
+ * the last input the ring shows at once; otherwise the node carries
+ * ARRIVAL_FOCUS_ATTR until the first key press or until focus leaves it, and
+ * the page's stylesheet holds the ring back while it does.
+ * @param {HTMLElement} node
+ * @returns {boolean} whether the ring was held back
+ */
+export function focusOnArrival(node) {
+  if (!node) return false;
+  install();
+  const hold = !keyboardLast;
+  if (hold) {
+    node.setAttribute(ARRIVAL_FOCUS_ATTR, '');
+    const release = () => {
+      held.delete(release);
+      node.removeAttribute(ARRIVAL_FOCUS_ATTR);
+      node.removeEventListener('blur', release);
+    };
+    held.add(release);
+    node.addEventListener('blur', release);
+  }
+  node.focus({ preventScroll: true });
+  return hold;
 }

@@ -1692,6 +1692,39 @@ remain generic filesystem media.
     stays in view while the list scrolls, and the row it shows is tinted.
     Nothing in it plays. A handful of rows, a two-column numbered list and an
     index page have no such column.
+  - **A library with letters has a jump index** (`browse/letterIndex.js`,
+    `browse/LetterIndex.jsx`). The letters are the library's own
+    (`GET /api/v1/list/plex/library/sections/<n>/firstCharacter?take=50`, read
+    and kept like a shelf summary), in its order, so "#" and any letter of
+    another script it files titles under are there. From 1200px with a pointer
+    they are a column between the rows and the look that stays in view while
+    the list scrolls, and the letter being read (the letter of the row the
+    look shows) is in the text colour; elsewhere they are lines of letters
+    under **All (k)**, nine to a line on a phone and each 44px tall for a
+    finger, all in view (one line that scrolled sideways read as an alphabet
+    that stopped at H). A wide page with too few rows
+    for a look (a letter with a handful of titles) keeps the column beside
+    its rows. A letter opens its own
+    page (`…/firstCharacter/<letter>`, a list like any other: the header, then
+    **M (271)** over the letter's titles, the index still there with its
+    letter marked, the breadcrumb Home / Movies / M). From the whole library
+    it is a new history entry; from one letter to the next it replaces the
+    entry, so Back returns to the whole library in one step. In the whole
+    list each letter is named, over a rule, above its first row
+    (`letterStarts`: a leading The, A or An is set aside, a digit or a mark
+    is "#", and a letter only moves forward, so a title the server files by
+    its own sort name stays under the letter around it). A library with letters and
+    nothing recent has **All (k)** over its list too. Resting the pointer on a
+    letter, or focusing it, reads its page ahead (`prefetchBrowse`), so the
+    jump paints at once. A letter is written
+    into the path encoded twice (`letterPathOf`): the server's id for "#" is
+    `plex:%23`, and sent bare it is read as a fragment. Logs:
+    `browse.letter-opened`.
+  - **A picture that will not load leaves the icon of its kind in its place**
+    (`sourceIconFor`), in the row at the picture's size and in the look,
+    never the browser's broken-image mark or a blank tile
+    (`browse.row-picture-failed`). A picture still on its way
+    (a large poster can take seconds) shows its tile, never a gap.
 - **Every container page has a header** (`browse/BrowseHeader.jsx`), also one
   whose info says only that it lists (a hymnbook opened by its address).
   A library has no picture (the server's stock drawing of its kind is not
@@ -1740,7 +1773,13 @@ remain generic filesystem media.
   has a header and lists the poems. A talk's page has no such chip.
 - **Focus on arrival**: Back returns to the row you left, scrolled where you
   left it; otherwise a container page puts focus on its PLAY (unless you are
-  typing).
+  typing). The focus ring is the keyboard's: a browser draws it on focus a
+  page sets whenever no pointer has been used yet, so a page opened by its
+  address showed a ring round PLAY that nobody had gone to. The ring now
+  waits for the first key press unless the last input was a key
+  (`focusOnArrival` in `lib/ui/keyboardModality.js`; a pointer never drew it). Going Back to a row
+  clears the page's memory of having focused PLAY, so the next page opened
+  from there focuses its own.
 - **Eager, without outside effects**: resting the pointer on (or focusing) a
   container row, a breadcrumb or the parent chip reads that page's first list
   page and info into the shared resource cache (`browse/prefetchBrowse.js`,
