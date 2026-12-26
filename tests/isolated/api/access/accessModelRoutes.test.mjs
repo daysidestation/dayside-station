@@ -14,9 +14,13 @@ import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 import { signToken } from '#system/auth/jwt.mjs';
 import { createAccessModel, createAccessModelRouter } from '../../../../__capabilities/iam/server/public.mjs';
 
-const refusals = yaml.load(readFileSync('__capabilities/iam/api.contract.yml', 'utf8')).operations
-  .find(row => row.operationId === 'iam.model.refusals');
-const validReport = new Ajv2020().compile(refusals.http.responses[200].content['application/json'].schema);
+const { operations, components } = yaml.load(readFileSync('__capabilities/iam/api.contract.yml', 'utf8'));
+function responseSchema(id) {
+  const operation = operations.find(row => row.operationId === id);
+  return new Ajv2020().addKeyword('components').compile({ components, ...operation.http.responses[200].content['application/json'].schema });
+}
+const validReport = responseSchema('iam.model.refusals');
+const validModel = responseSchema('iam.model.model');
 
 // An invented household on the Admin parent as it is mounted without scoped sign-in
 // and without installed contracts: the live browser policy, the permission gate, then Admin.
@@ -116,6 +120,8 @@ describe.each([
       expect(response.headers['cache-control']).toBe('no-store');
     }
     const summary = (await client.get('/admin/access/model').set('Cookie', administrator)).body;
+    expect(validModel(summary), JSON.stringify(validModel.errors)).toBe(true);
+    expect(validModel({ ...summary, unchecked: { ...summary.unchecked, withoutRuleRoutes: [{ path: '/x' }] } })).toBe(false);
     expect(summary).toMatchObject({ mode, policyRevision: 1, counts: { people: 2, screens: 1, services: 1, roles: 3, permissions: 1, apis: 1, views: 1 }, invalid: 0 });
   });
 
@@ -195,17 +201,21 @@ describe('the access model routes', () => {
       // From before warnings said for whom: the older caller label, and no operation id.
       line('iam.warning.would_refuse', '2030-01-01T11:00:00Z', { route: 'GET /api/v1/thing', reason: 'not_open_to_this_screen', caller: 'screen', device: 'screen-a', count: 1 }),
       line('iam.warning.unchecked', '2030-01-01T11:10:00Z', { route: 'POST /api/v1/thing/pair', count: 3, total: 3 }),
-      line('iam.warning.summary', '2030-01-01T11:10:00Z', { checked: 40, wouldRefuse: 6, unchecked: 3, failed: 0, alreadyRefused: 7, live: 'on', policyRevision: 2 }),
+      line('iam.warning.summary', '2030-01-01T11:10:00Z', { checked: 40, wouldRefuse: 6, unchecked: 3, failed: 0, alreadyRefused: 7, live: 'on', policyRevision: 2,
+        alreadyRefusedRoutes: JSON.stringify([{ id: 'thing.list', method: 'GET', path: '/api/v1/thing', count: 5 }]) }),
     ].join('\n') : '') });
     const get = async query => (await client.get('/admin/access/refusals' + query).set('Cookie', administrator).expect(200)).body;
     const all = await get('');
     expect(validReport(all)).toBe(true);
+    expect(validReport({ ...all, notJudged: { ...all.notJudged, failedRoutes: [{ count: -1 }] } })).toBe(false);
     expect(validReport({ ...all, classTotals: undefined })).toBe(false);
     expect(validReport({ ...all, kinds: [{ ...all.kinds[0], classification: 'made_up' }] })).toBe(false);
     expect(all).toMatchObject({ available: true, since: '24h', from: '2030-01-01T00:00:00.000Z', until: '2030-01-02T00:00:00.000Z', total: 2, refusals: 6,
       callers: [{ callerKind: 'person', callerId: 'adult-b', count: 5, kinds: 1 }, { callerKind: 'screen', callerId: 'screen-a', count: 1, kinds: 1 }],
       routes: [{ route: 'GET /api/v1/thing', operationId: 'thing.list', count: 6, kinds: 2 }],
       notJudged: { checked: 40, unchecked: 3, alreadyRefused: 7, failed: 0, live: 'on', complete: true,
+        alreadyRefusedRoutes: [{ id: 'thing.list', method: 'GET', path: '/api/v1/thing', count: 5 }], alreadyRefusedUnlisted: 2,
+        failedRoutes: [], failedUnlisted: 0,
         uncheckedRoutes: [{ route: 'POST /api/v1/thing/pair', operationId: null, count: 3 }] } });
     expect(all.kinds[0]).toEqual({ count: 5, callerKind: 'person', callerId: 'adult-b', roles: 'member', route: 'GET /api/v1/thing', operationId: 'thing.list',
       permission: 'thing.read', reason: 'not_permitted', screenArea: null, needs: null, apps: [], claimedDevices: [], policyRevision: 2,

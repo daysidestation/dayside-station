@@ -426,7 +426,7 @@ export const deviceOperations = new Map([
       ['/__app_modules/learning/school/esp32/ticalc/test/native/test_schoolcalc_relay_session.cpp', '1d9f94a2f94ce80664df5e4b4648bf5367d2f68a773efa5ea646fe4358a85aa0'],
       ['gen-config.test.mjs', '8c0a7e16bfda1a295066eede436f21f49cb5dd730fcc498b96166487385b8a36'],
       '/package.json',
-      ['/tests/_infrastructure/config/vitest.config.mjs', 'fc54573bd7fe7e4821270bc20efcf3a0baad65d93d4f386b8040b85c1b24b3dd'],
+      ['/tests/_infrastructure/config/vitest.config.mjs', '6654c881e7291f62e101158931bca475a80944cb4f84f6215c3eeaef9955f1b1'],
     ],
     sites: [
       [8, 'path', '__app_modules/learning/school/esp32/ticalc', 'host', 'indexed compiler and harness inputs'],
@@ -691,7 +691,7 @@ export const deviceOperations = new Map([
     inputs: [
       '../gradlew',
       ['roadmap-capabilities.test.mjs', 'dda620a1642fbe04bfc4a8859ebf24dd96fae83e9e5cf811770c9dbad04cc871'],
-      ['/tests/_infrastructure/config/vitest.config.mjs', 'fc54573bd7fe7e4821270bc20efcf3a0baad65d93d4f386b8040b85c1b24b3dd'],
+      ['/tests/_infrastructure/config/vitest.config.mjs', '6654c881e7291f62e101158931bca475a80944cb4f84f6215c3eeaef9955f1b1'],
       ['/__backend/src/1_adapters/devices/OrderedLockdownWire.test.mjs', '1317c5717af5e93de9400dc6daa55140e7f66270af0e53ac75e517a863d10456'],
       ['/__app_modules/learning/piano/browser/PianoKiosk/usePianoBridgeNotes.test.js', 'b97a6fa30ef5ce69e1f496466fd11555b2253d9c3c0200e9848811261b4d3e7d'],
       ['/__app_modules/personal/weekly-review/browser/hooks/useAudioRecorder.test.js', '4f29f0e09af17bfa53f0d9399f6c3394257199e53c80ecb543af191cf5cfaca8'],

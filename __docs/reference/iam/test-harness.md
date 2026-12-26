@@ -61,6 +61,17 @@ The [runner](../../../scripts/harness/installations.mjs) builds each installatio
 - **Effects** are written down and stopped: notifications, connections, datagrams and helper programs. Read them with `run.call('GET', 'effects')`.
 - **`enforceAccess`** starts the server once to list its routes, publishes that list as the reviewed release and gives owners the proposed first policy. It adds about 35 seconds.
 
+### Run the installed Access tests
+
+The `installed-access` Vitest project runs the harness, decision trace and
+warning mode tests in separate processes. Each installer sets its file
+creation mask before creating the stores. Node worker threads cannot change
+that mask. The usual test command selects the right pool automatically.
+
+```bash
+npm run test:file -- --project installed-access --maxWorkers=1 --no-file-parallelism
+```
+
 ## Time
 
 `advance` walks through the time it skips. Timers and jobs that fall due on the way run in order, each at its own moment. It stops after 200,000 steps, which is about four months with the one-minute approvals check. `set` and `freeze` with a time jump there without running what was skipped. Elapsed-time measures never jump. Logs carry both the real and the simulated time.

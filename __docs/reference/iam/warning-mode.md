@@ -75,7 +75,7 @@ keys of background services are not touched.
 | `iam.warning.would_refuse` | The first of a kind. Kinds differ by route, operation, permission, reason, caller, roles, device and app. |
 | `iam.warning.repeated` | Every ten minutes, how often a known kind came back. |
 | `iam.warning.unchecked` | Every ten minutes, each route the judge could not speak for, by name, and how often it was asked for. |
-| `iam.warning.summary` | Every ten minutes, even with no refusals: what was judged and what was not. |
+| `iam.warning.summary` | Every ten minutes, counts since the preceding summary, including intervals without refusals. Each available HTTP breakdown travels with its count. |
 | `iam.warning.kinds_capped` | Once, when 2,000 kinds are listed. Later kinds are counted in the summary and not listed. |
 | `iam.warning.judge_failed` | A request could not be judged. It was still answered normally. |
 | `iam.warning.unavailable` | The judge could not start. The house runs as with `off`. |
@@ -83,6 +83,19 @@ keys of background services are not touched.
 | `iam.policy.seed_failed` | The policy could not be saved. The judge uses the proposed one and tries again. |
 | `iam.policy.defaults_added` | A build declared new permissions and their default grants were added to the saved policy. Gives the new revision and the number of grants. |
 | `iam.policy.retired_grants_ignored` | The saved policy holds grants for permissions this build does not declare. |
+
+Each summary can include `alreadyRefusedRoutes` and `failedRoutes` as JSON
+strings. Each encodes up to 100 rows within 16 KiB, drawn from the first 500
+distinct HTTP patterns seen for that outcome during the interval. The fields
+carry only the operation ID when known, method, mounted pattern and count.
+Requests contribute to the totals even when the pattern is unavailable or
+the list is full. Counters reset with each summary. A request URL, parameter
+value or caller identity has no place in these fields.
+
+The [Admin report](access-model.md) adds these counts across the selected
+period. A missing or malformed breakdown leaves its requests in the unlisted
+count. A lost summary can lower the total itself. Check the report's gaps
+and completeness before interpreting a quiet period.
 
 | Reason | What fixes it |
 |---|---|

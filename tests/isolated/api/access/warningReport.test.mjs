@@ -11,6 +11,37 @@ const nobody = { route: 'GET /api/v1/things', permission: 'things.read', reason:
 const summary = (time, values) => ({ at: at(time), checked: '10', wouldRefuse: '1', unchecked: '0', failed: '0', kinds: '2', listIsFull: 'false', ...values });
 
 describe('the report of what enforcement would refuse', () => {
+  it('keeps the full not-judged totals across old summaries, named deltas, live failures and invalid detail', () => {
+    const route = { id: 'thing.list~one', method: 'GET', path: '/things/:id', count: 2 };
+    const failed = { id: null, method: 'POST', path: '/thing', count: 1 };
+    const { notJudged } = buildReport({ filter: { callerKind: 'screen' }, summaries: [
+      summary('10:00:00', { alreadyRefused: '3', failed: '2' }),
+      summary('10:10:00', { alreadyRefused: '2', alreadyRefusedRoutes: JSON.stringify([route]),
+        failed: '2', failedRoutes: JSON.stringify([failed]) }),
+      summary('10:20:00', { alreadyRefused: '3', alreadyRefusedRoutes: JSON.stringify([route, { ...route, path: '/?token=secret' }]),
+        failed: '1', failedRoutes: 'broken' }),
+    ] });
+    expect(notJudged).toMatchObject({
+      alreadyRefused: 8, alreadyRefusedRoutes: [{ ...route, count: 4 }], alreadyRefusedUnlisted: 4,
+      failed: 5, failedRoutes: [failed], failedUnlisted: 4,
+    });
+    expect(JSON.stringify(notJudged)).not.toContain('secret');
+    expect(buildReport({ summaries: [summary('10:10:00', {})] }).notJudged)
+      .toMatchObject({ alreadyRefusedRoutes: [], alreadyRefusedUnlisted: null });
+  });
+
+  it('keeps at most 100 APIs by count and never attributes more requests than the summary counted', () => {
+    const one = { id: null, method: 'GET', path: '/api', count: 2 };
+    const summaries = Array.from({ length: 102 }, (_, index) => summary('10:00:00', {
+      failed: '1', failedRoutes: JSON.stringify([one]),
+      alreadyRefused: String(index + 1), alreadyRefusedRoutes: JSON.stringify([{ ...one, path: '/api/' + index, count: index + 1 }]),
+    }));
+    const { notJudged } = buildReport({ summaries });
+    expect(notJudged.alreadyRefusedRoutes).toHaveLength(100);
+    expect(notJudged.alreadyRefusedRoutes[0]).toEqual({ ...one, path: '/api/101', count: 102 });
+    expect(notJudged).toMatchObject({ alreadyRefusedUnlisted: 3, failedRoutes: [], failedUnlisted: 102 });
+  });
+
   it('sums the first of a kind and its repeats, and says for whom and where', () => {
     const report = buildReport({ rows: [
       { at: at('10:00:00'), ...screen, count: '1', policyRevision: '1' },
@@ -111,6 +142,7 @@ describe('the report of what enforcement would refuse', () => {
         { at: at('10:20:00'), route: 'POST /api/v1/things/pair', operationId: 'things.pair', count: '3' }, { at: at('10:20:00'), count: '1' }] });
     expect(notJudged).toEqual({
       checked: 40, unchecked: 6, failed: 1, alreadyRefused: 9, live: null, policyRevision: null, listWasFull: true,
+      alreadyRefusedRoutes: [], alreadyRefusedUnlisted: 9, failedRoutes: [], failedUnlisted: 1,
       uncheckedRoutes: [{ route: 'POST /api/v1/things/pair', operationId: 'things.pair', count: 5 }, { route: null, operationId: null, count: 1 }],
       summaries: 4, firstSummary: '2030-01-01T10:00:00.000Z', lastSummary: '2030-01-01T11:30:00.000Z',
       gaps: [{ from: '2030-01-01T10:20:00.000Z', to: '2030-01-01T11:30:00.000Z' }], notCovered: [...NOT_COVERED], complete: false,

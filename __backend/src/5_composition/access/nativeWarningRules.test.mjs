@@ -85,7 +85,7 @@ describe('declared household NFC warning permissions', () => {
     }));
     expect(accessService.runAuthorized).not.toHaveBeenCalled();
     expect(rules.authorize).not.toHaveBeenCalled();
-    expect(coverage).toEqual({ routes: 0, operations: [], withoutRule: 0 });
+    expect(coverage).toMatchObject({ routes: 0, operations: [], withoutRule: 0, withoutRuleRoutes: [] });
   });
 
   it.each(['map', 'remove'])('rejects %s when the extra read grant is missing', async op => {

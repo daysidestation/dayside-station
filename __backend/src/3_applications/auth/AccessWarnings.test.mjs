@@ -148,3 +148,42 @@ it('says what was not judged: requests already refused, and each unchecked route
   expect(logger.info.mock.calls.map(([event]) => event)).toEqual(['iam.warning.summary']);
   expect(logger.info).toHaveBeenLastCalledWith('iam.warning.summary', expect.objectContaining({ alreadyRefused: 0, unchecked: 0 }));
 });
+
+it('bounds the two HTTP breakdowns independently and clears their deltas with each summary', () => {
+  const { logger, warnings } = setup({ uncheckedLimit: 1, operationIdOf: route => route === refusal.route ? 'things.read~item' : null });
+  warnings.skipped(refusal.route);
+  warnings.skipped('GET /overflow');
+  warnings.skipped(refusal.route);
+  warnings.record({ effect: 'failed', route: 'WS connect' });
+  warnings.record({ effect: 'failed', route: 'POST /private?token=never-record' });
+  warnings.record({ effect: 'failed', route: 'POST /save' });
+  warnings.summarize();
+  const first = logger.info.mock.calls.at(-1)[1];
+  expect(first).toMatchObject({ alreadyRefused: 3, failed: 3 });
+  expect(JSON.parse(first.alreadyRefusedRoutes)).toEqual([{ id: 'things.read~item', method: 'GET', path: '/api/v1/things/:id', count: 2 }]);
+  expect(JSON.parse(first.failedRoutes)).toEqual([{ id: null, method: 'POST', path: '/save', count: 1 }]);
+  expect(JSON.stringify(logger.info.mock.calls)).not.toMatch(/never-record|WS connect|overflow/);
+  warnings.skipped('GET /overflow');
+  warnings.summarize();
+  const next = logger.info.mock.calls.at(-1)[1];
+  expect(next).toMatchObject({ alreadyRefused: 1, failed: 0 });
+  expect(next.failedRoutes).toBeUndefined();
+  expect(JSON.parse(next.alreadyRefusedRoutes)).toEqual([{ id: null, method: 'GET', path: '/overflow', count: 1 }]);
+});
+
+it('keeps full totals when row or UTF-8 byte limits cut off the quieter routes', () => {
+  const { logger, warnings } = setup();
+  for (let i = 0; i <= 100; i += 1) warnings.skipped('GET /items/' + i);
+  warnings.skipped('GET /items/100');
+  for (let i = 0; i < 64; i += 1) warnings.record({ effect: 'failed', route: 'POST /' + 'é'.repeat(200) + '/' + i });
+  warnings.summarize();
+  const summary = logger.info.mock.calls.at(-1)[1];
+  expect(summary).toMatchObject({ alreadyRefused: 102, failed: 64 });
+  const refused = JSON.parse(summary.alreadyRefusedRoutes);
+  expect(refused).toHaveLength(100);
+  expect(refused[0]).toMatchObject({ path: '/items/100', count: 2 });
+  expect(Buffer.byteLength(summary.failedRoutes)).toBeLessThanOrEqual(16_384);
+  const failed = JSON.parse(summary.failedRoutes);
+  expect(failed.length).toBeGreaterThan(0);
+  expect(failed.length).toBeLessThan(64);
+});

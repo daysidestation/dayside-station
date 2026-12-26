@@ -15,6 +15,12 @@ const CANARY = 'canary-7f3a';
 let house;
 const seen = {};
 
+async function record(run, name, response) {
+  const events = (await run.call('GET', 'logs', { event: 'iam' })).body.entries
+    .filter(entry => entry.data?.requestId === response.headers['x-request-id']);
+  seen[name] = { response, events };
+}
+
 function health(events) {
   const { status, stdout } = spawnSync(process.execPath, ['scripts/access/iam-health.mjs'],
     { input: events.map(event => JSON.stringify(event)).join('\n'), encoding: 'utf8' });
@@ -35,18 +41,29 @@ beforeAll(async () => {
       return { revision, digest: body.digest };
     };
     const change = async candidate => send(access + '/activate', await prepare(candidate));
-    const events = async response => (await run.call('GET', 'logs', { event: 'iam' })).body.entries
-      .filter(entry => entry.data?.requestId === response.headers['x-request-id']);
-
     await change({ kind: 'saveRole', role: { id: 'mechanic', name: 'Mechanic', direct: ['automotive.read'], parents: [] } });
     const catalog = await client.app(explorer + '/catalog', { token: admin });
     const operation = catalog.body.openApi.paths[vehicles].get;
     seen.operationId = operation['x-dayside-iam'].registeredOperationId ?? operation.operationId;
-    const step = async (name, response) => { seen[name] = { response, events: await events(response) }; };
+    const step = (name, response) => record(run, name, response);
+    // Use the very same signed-in owner for all three observations. A different
+    // person's proof, or an assumed role, would describe a different request.
+    const { revision, effectiveSubjects } = (await client.app(access, { token: admin })).body;
+    const target = { subject: { kind: 'person', id: 'admin' }, action: 'automotive.read', revision,
+      resource: { type: 'router', id: 'automotive', householdId: 'default' } };
+    seen.choices = effectiveSubjects.find(row => row.kind === target.subject.kind && row.id === target.subject.id)
+      ?.actions.find(row => row.id === target.action)?.resources;
+    seen.revision = revision;
+    seen.matrix = await send(access + '/effective', target);
+    await step('explained', await send(explorer + '/explain', { operationId: seen.operationId, variant: '', params: {} }));
+    // Two simultaneous visits to the same operation must keep their own decisions.
+    const [dispatched, denied] = await Promise.all([client.app(vehicles, { token: admin }), read()]);
+    await step('dispatched', dispatched);
+    await step('denied', denied);
+    seen.foreign = await send(access + '/effective', { ...target, resource: { ...target.resource, householdId: 'elsewhere' } });
     await step('simulated', await send(explorer + '/explain', { operationId: seen.operationId, variant: '', params: {}, roleId: 'mechanic' }));
     const [, one] = Object.entries(catalog.body.openApi.paths).find(([path, item]) => path.startsWith('/api/v1/automotive/') && path.includes('{') && item.delete);
     seen.named = await send(explorer + '/explain', { operationId: one.delete['x-dayside-iam'].registeredOperationId ?? one.delete.operationId, variant: '', params: {} });
-    await step('denied', await read());
     await change({ kind: 'assign', assignment: { id: 'm1', roleId: 'mechanic', subject: { kind: 'person', id: 'parent' }, resource: null } });
     await step('allowed', await read());
     await change({ kind: 'revoke', assignmentId: 'm1' });
@@ -65,13 +82,46 @@ beforeAll(async () => {
     await step('outage', refused);
     await step('recovered', await change(candidate));
   });
+  // Reuse the same stored policy after a cold start and a fresh sign-in.
+  await withInstallation(house, async client => {
+    const run = client.run(mintRunToken(house, { roles: ['opusDei'], principal: 'suite' }).token);
+    const parent = (await run.persona('parent')).body.token;
+    if (!parent) throw new Error('The returning member could not sign in');
+    await record(run, 'afterRestart', await client.app(vehicles, { token: parent }));
+  });
 }, 420_000);
 afterAll(() => { if (house) removeInstallation(house); });
 
-const outcome = name => seen[name].events.find(entry => entry.event === 'iam.outcome' && entry.data.operationId)?.data;
+const outcome = name => seen[name].events.find(entry => entry.event === 'iam.outcome' && entry.data.operationId === seen.operationId)?.data;
+
+it('reports the same decision for the same owner in Admin, Explorer and dispatch', () => {
+  expect(seen.choices).toEqual([{ type: 'router', id: 'automotive', label: 'automotive' }]);
+  expect(seen.matrix.status).toBe(200);
+  expect(seen.explained.response.status).toBe(200);
+  expect(seen.dispatched.response.status).toBe(200);
+  const decision = outcome('dispatched');
+  expect(decision).toMatchObject({ operationId: seen.operationId, effect: 'allow', mode: 'live', policyRevision: seen.revision });
+  const expected = { effect: decision.effect, reason: decision.reason, policyRevision: seen.revision };
+  expect(seen.matrix.body).toMatchObject({ ...expected, conditional: false });
+  expect(seen.explained.response.body).toMatchObject({ ...expected, conditional: false, mode: 'simulation' });
+  expect(outcome('explained')).toMatchObject({ ...expected, mode: 'simulation', catalogVersion: decision.catalogVersion });
+  expect(seen.foreign.status).toBe(403);
+});
+
+it('keeps opposite decisions separate when the same operation is requested concurrently', () => {
+  expect(seen.denied.response.headers['x-request-id']).not.toBe(seen.dispatched.response.headers['x-request-id']);
+  for (const [name, effect] of [['denied', 'deny'], ['dispatched', 'allow']]) {
+    const matching = seen[name].events.filter(entry => entry.data.operationId === seen.operationId);
+    expect(new Set(matching.map(entry => entry.event))).toEqual(new Set(['iam.decision', 'iam.outcome']));
+    for (const row of matching) expect(row.data).toMatchObject({ mode: 'live', policyRevision: seen.revision, effect });
+  }
+});
 
 it('answers the simulated, denied, allowed and revoked request as the policy says', () => {
   expect(['simulated', 'denied', 'allowed', 'revoked'].map(name => seen[name].response.status)).toEqual([200, 403, 200, 403]);
+  expect(seen.afterRestart.response.status).toBe(403);
+  expect(outcome('afterRestart')).toMatchObject({ effect: 'deny', mode: 'live', reason: outcome('revoked').reason });
+  expect(outcome('afterRestart').policyRevision).toBeGreaterThanOrEqual(outcome('revoked').policyRevision);
   expect(seen.simulated.response.body).toMatchObject({ mode: 'simulation', effect: 'allow', conditional: false, unmetConditions: [] });
 });
 it('says what it cannot know yet when an operation names a target', () => {

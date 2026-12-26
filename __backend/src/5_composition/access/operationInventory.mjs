@@ -2,6 +2,7 @@ import { matchesRegisteredDispatch } from './registeredDispatch.mjs';
 import { matchesBrowserRegistration } from './browserEntryContract.mjs';
 
 const key = row => JSON.stringify([row.surfaceId, row.channel, row.operation, row.variant ?? '']);
+export { key as operationKey };
 const compare = (a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en');
 
 export function inventory(capture) {
