@@ -12,6 +12,7 @@ vi.mock('../../../../../../__capabilities/audio-mix/browser/public.js', async (i
 }));
 vi.mock('@/modules/Feedback/FeedbackOverlay.jsx', () => ({ default: ({ open, onClose }) => open ? <div role="dialog" aria-label="Feedback"><button onClick={onClose}>Close feedback</button></div> : null }));
 import FitnessSidebarMenu from './FitnessSidebarMenu.jsx';
+import { getPlaybackFit, setPlaybackFit } from '../../../../../../__capabilities/playback/browser/playback-fit.mjs';
 const props = () => { video.set = vi.fn(); video.setTrim = vi.fn(); return { onClose: vi.fn(), visibility: {}, onToggleVisibility: vi.fn(), playerRef: { current: { getMediaElement: () => ({}) } }, activeSessionId: 'session', onEndSession: vi.fn() }; };
 afterEach(() => { vi.useRealTimers(); ctx.value = {}; video.content = null; });
 describe('Settings primary controls and interaction', () => {
@@ -24,6 +25,7 @@ describe('Settings primary controls and interaction', () => {
       screen.getByRole('button', { name: /Hard-reload/ }),
       screen.getByRole('checkbox', { name: 'Sidebar Webcam' }),
       screen.getByRole('checkbox', { name: 'Treasure Box' }),
+      screen.getByRole('group', { name: 'Picture' }),
       screen.getByRole('group', { name: 'Video volume' }),
       screen.getByRole('group', { name: 'Boost' }),
       screen.getByRole('button', { name: 'Close settings' }),
@@ -35,6 +37,24 @@ describe('Settings primary controls and interaction', () => {
     expect(screen.queryByText('More')).toBeNull();
     expect(container.querySelector('.sidebar-menu-footer .close-btn')).toBeTruthy();
     expect(container.querySelectorAll('#settings-video-volume-label')).toHaveLength(1);
+  });
+  it('Picture sets the screen\'s fit: the saved mode is pressed, a tap changes it, and a change from the phone shows here', () => {
+    setPlaybackFit('fit');
+    render(<FitnessSidebarMenu {...props()} />);
+    const fit = screen.getByRole('button', { name: /^Picture Fit/ });
+    const zoom = screen.getByRole('button', { name: /^Picture Zoom/ });
+    expect(fit.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(zoom);
+    expect(getPlaybackFit()).toBe('zoom');
+    expect(document.documentElement.getAttribute('data-playback-fit')).toBe('zoom');
+    expect(zoom.getAttribute('aria-pressed')).toBe('true');
+    act(() => { setPlaybackFit('fill'); });
+    expect(screen.getByRole('button', { name: /^Picture Fill/ }).getAttribute('aria-pressed')).toBe('true');
+    setPlaybackFit('fit');
+  });
+  it('Picture is offered only while a show is playing', () => {
+    render(<FitnessSidebarMenu {...props()} appMode="browse" />);
+    expect(screen.queryByRole('group', { name: 'Picture' })).toBeNull();
   });
   it('Tools is one row of three: each button stacks its glyph over a short label', () => {
     render(<FitnessSidebarMenu {...props()} />);
@@ -73,9 +93,14 @@ describe('Settings primary controls and interaction', () => {
     fireEvent.keyDown(document.activeElement, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Mixer' }));
     fireEvent.keyDown(document.activeElement, { key: 'ArrowUp' });
+    // The Picture row is one stop, on its pressed mode.
+    expect(document.activeElement.getAttribute('aria-label')).toMatch(/^Picture /);
+    expect(document.activeElement.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.keyDown(document.activeElement, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Background music' }));
     fireEvent.keyDown(document.activeElement, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Treasure Box' }));
+    fireEvent.keyDown(document.activeElement, { key: 'ArrowDown' });
     fireEvent.keyDown(document.activeElement, { key: 'ArrowDown' });
     fireEvent.keyDown(document.activeElement, { key: 'ArrowDown' });
     fireEvent.keyDown(document.activeElement, { key: 'ArrowDown' });

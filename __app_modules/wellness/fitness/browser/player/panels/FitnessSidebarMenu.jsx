@@ -4,6 +4,7 @@ import { DaysideMediaPath } from '@/lib/api.mjs';
 import { TouchVolumeButtons } from "../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
 import { touchLevelOfLoudness } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
 import { useContentLevel, MixerHold, MixerButton } from "../../../../../../__capabilities/audio-mix/browser/public.js";
+import { FIT_MODES, getPlaybackFit, setPlaybackFit, subscribePlaybackFit } from "../../../../../../__capabilities/playback/browser/playback-fit.mjs";
 import { buildGuestOptions, nextGenericGuestName, zonesMapToArray } from "../../lib/guestOptionsBuilder.js";
 import { genericGuestImageId } from "../../lib/guestPlaceholders.js";
 import FeedbackOverlay from '@/modules/Feedback/FeedbackOverlay.jsx';
@@ -20,6 +21,9 @@ import getLogger from '@/lib/logging/Logger.js';
  */
 const VIDEO_BOOSTS = [{ times: 1, db: 0 }, { times: 2, db: 6 }, { times: 5, db: 14 }, { times: 10, db: 20 }];
 /** The boost a trim is at, if it is one of the steps (a trim set elsewhere is none). */
+/** The screen's picture fit, as the menu words it. The phone's remote sets the same value. */
+const FIT_LABELS = { fit: 'Fit', zoom: 'Zoom', fill: 'Fill' };
+const FIT_HINTS = { fit: 'whole picture, with bars', zoom: 'fills the screen, edges cropped', fill: 'stretched to the screen' };
 const boostOfTrim = (db) => (db === null ? null : VIDEO_BOOSTS.find((b) => Math.abs(b.db - Number(db)) < 0.05)?.times ?? null);
 
 
@@ -212,6 +216,12 @@ const FitnessSidebarMenu = ({
     void videoVolume.setTrim?.(boost.db);
     ackSelection(`boost-${boost.times}`);
   }, [videoVolume, ackSelection]);
+
+  // One value per screen (playbackFit.js), shared with the phone's remote.
+  const pictureFit = React.useSyncExternalStore(subscribePlaybackFit, getPlaybackFit, getPlaybackFit);
+  const handleFitSelect = React.useCallback((fitMode) => {
+    if (setPlaybackFit(fitMode)) ackSelection(`fit-${fitMode}`);
+  }, [ackSelection]);
 
   const handleMixerOpenChange = React.useCallback((open) => {
     mixerOpenRef.current = open;
@@ -415,6 +425,23 @@ const FitnessSidebarMenu = ({
           </label>
         )}
       </section>
+      {appMode === 'player' && (
+        <section className="menu-section" aria-label="Workout picture">
+          <div className="menu-item boost-item" role="group" aria-labelledby="settings-picture-fit-label">
+            <span className="mix-label" id="settings-picture-fit-label">Picture</span>
+            <div className="volume-boost-controls">
+              {FIT_MODES.map((fitMode) => (
+                <button key={fitMode} type="button"
+                  className={`boost-btn${pictureFit === fitMode ? ' active' : ''}${flashingId === `fit-${fitMode}` ? ' is-ack-flash' : ''}`}
+                  onClick={() => handleFitSelect(fitMode)}
+                  aria-label={`Picture ${FIT_LABELS[fitMode]}: ${FIT_HINTS[fitMode]}`} aria-pressed={pictureFit === fitMode}>
+                  {FIT_LABELS[fitMode]}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
       {appMode === 'player' && (
         <section className="menu-section" aria-label="Workout audio">
           <div className="menu-item touch-volume-item">

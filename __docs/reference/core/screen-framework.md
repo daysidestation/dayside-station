@@ -608,6 +608,10 @@ does the rest, so a Player needs no prop. The phone's ⋮ sheet has a Picture ro
 screen showing a video: each tap goes to the next mode and the phone remembers it per
 screen, so a Move carries it to the next one.
 
+The garage fitness player also sets it from its own settings menu: a Picture row with
+Fit, Zoom and Fill (`FitnessSidebarMenu`), shown while a show is playing. It writes the
+same value, so the phone and the screen agree.
+
 The phone's remote shows Fit and Fullscreen beside the volume pill, each only where the
 screen list's `controls` names it (devices.yml `remote_controls`; a screen takes `fit` by
 default). Picture stays a ⋮ row only when the list does not say (an older home).
