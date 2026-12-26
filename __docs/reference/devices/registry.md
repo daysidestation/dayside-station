@@ -17,7 +17,7 @@ All three need the installation owner's `installation.fleet.read`.
 | Part | Comes from |
 |---|---|
 | Name, type, place, icon | The household's `hardware/devices.yml` |
-| Connection, vitals, build | The device's sources: board frames, screen heartbeats, an Android app's status, the playback hub, Home Assistant, a panel's telemetry |
+| Connection, vitals, build | The device's sources: a Linux terminal's report, board frames, screen heartbeats, an Android app's status, the playback hub, Home Assistant, a panel's telemetry |
 | Newest build | The household's `hardware/device-builds.yml`, by target |
 
 A device can have several sources. The garage screen and its sensor bridge are one box, so they share one record. A
@@ -57,7 +57,8 @@ itself. Only `deviceId` and `build` are required. Readings out of range are drop
 missing. Linux terminals send it, and take their [commands](commands.md) the same way. The other sources above read what
 devices already send, through the same build and vitals rules.
 
-`health` lists what a device checks on itself: its page, its sound, its services. `use` says when somebody last touched
+`health` lists what a device checks on itself: its page, its sound, its services, the link to its television. Each entry is
+`ok`, `warn` or `failed`, with a reason. `use` says when somebody last touched
 it and whether it is making sound.
 
 ## The Devices page

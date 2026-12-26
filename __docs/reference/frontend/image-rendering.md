@@ -15,6 +15,7 @@ Device pixels = CSS pixels x the screen's scale. The image has to cover device p
 | Screen | Scale | Notes |
 | --- | --- | --- |
 | Garage gym box (Dayside Terminal, Electron) | 1.4 | `KIOSK_SCALE` in `/etc/dayside/kiosk.env`, passed as `force-device-scale-factor`. Panel is 1920x1080 |
+| Sway terminal with a 1280x720 page | 1.5 | The output's `scale` in Sway's settings, not `KIOSK_SCALE`. Output is 1920x1080 |
 | Living-room Shield (Android app WebView) | 2 | Page is 960x539 CSS pixels |
 | Phones and tablets | 2 to 3 | Treat anything above 2 as 2 |
 | Desktop browsers | 1 or 2 | |
@@ -45,13 +46,13 @@ Any new grid or list of Plex artwork should use it. An `<img>` whose `src` is th
 - **Canvas:** set the backing size to CSS size x `devicePixelRatio` and scale the context, or everything on it is drawn at scale 1 and stretched.
 - **Enlarging with `transform: scale()`:** the image is stretched from the pixels it already has. Load it at the enlarged size if it stays enlarged.
 
-## What was ruled out on the garage box (2026-12-25)
+## What was ruled out on an X11 terminal (2026-12-25)
 
 The fitness program grid showed stair-stepped poster lettering. The terminal's GPU settings were not the cause: its control socket (`GET /status` on `/run/dayside-kiosk/control.sock`) reported GPU rasterization and compositing both enabled. The posters were originals from 225 to 1125 px wide, drawn 286 device pixels wide. Asking Plex for 320x480 fixed the source of the problem; no Electron switch was changed.
 
 ## How to check a screen
 
-1. Take a lossless capture of the real screen. On a Linux device: `scrot` to a `.png` as the desktop user. The kiosk's own screenshots are JPEG and add their own artifacts, so do not judge edges from them.
+1. Take a lossless capture of the real screen. On a Linux device, as the desktop user: `scrot` to a `.png` on X11, or `grim -o OUTPUT` to a `.png` on Sway. The kiosk's own screenshots are JPEG and add their own artifacts, so do not judge edges from them.
 2. Zoom into lettering or a diagonal edge. Stair steps of more than one pixel mean the image was shrunk on the device.
 3. In the page, compare the image's `naturalWidth` with its drawn width times `devicePixelRatio`. Between 1x and 2x is good. Above 2x, ask for a smaller file. Below 1x, ask for a larger one.
 4. If the ratio is right and edges are still rough, then look at the display: output resolution matching the panel (`KIOSK_MODE`), and the GPU status above.

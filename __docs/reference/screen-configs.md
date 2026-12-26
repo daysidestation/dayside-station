@@ -213,6 +213,11 @@ scales it — the box is centred in the viewport and clipped. So `resolution` mu
 match the device's real CSS viewport, not its physical panel: a 1080p kiosk at
 `devicePixelRatio: 2` reports a 960x540 CSS viewport and must declare 960x540.
 
+Choose the box for how far away people sit: a smaller box makes everything larger. Then set the device's scale so that
+box times scale is exactly the output's mode, and the mode is the panel's own where the hardware allows. 1280x720 at 1.5
+fills 1920x1080 pixel for pixel, and at 3 it fills 3840x2160. The layout stays the same and only gets sharper. Never
+make a page fit with a CSS `transform`.
+
 This value is load-bearing for type size. Everything in the Player and
 ContentScroller is sized in `rem` against an unmodified 16px root, so how large
 text *looks* is a pure function of how many CSS px wide the box is — 2rem type
