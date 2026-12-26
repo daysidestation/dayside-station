@@ -74,5 +74,6 @@
   background: var(--ds-surface);
   padding: .6rem;
   border-radius: .5rem;
+  > small { display: block; }
   strong { display: block; font-size: 1rem; }
 }

@@ -1,0 +1,160 @@
+// @vitest-environment node
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { chromium } from '@playwright/test';
+
+let browser, routes;
+beforeAll(async () => {
+  routes = await buildHealthFixture();
+  browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+});
+afterAll(async () => { await browser?.close(); });
+
+it.each([320, 390, 768, 1024, 1280, 1440])('keeps the populated diary editable at %ipx', async width => {
+  const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width < 600 });
+  try {
+    await routes(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.locator('main, .health-today').evaluateAll(nodes =>
+      nodes.every(e => e.scrollWidth <= e.clientWidth))).toBe(true);
+    const week = page.locator('.health-weekstrip__days');
+    expect(await week.locator('button').count()).toBe(7);
+    expect(await week.evaluate(e => e.scrollWidth <= e.clientWidth && e.clientWidth <= 576)).toBe(true);
+    expect(await page.getByRole('group', { name: 'Daily allowances' }).isVisible()).toBe(true);
+    expect(await page.getByRole('button', { name: /inspect weight/i }).count()).toBe(1);
+    const surplus = week.getByText('+2300', { exact: true });
+    await surplus.waitFor();
+    expect(await surplus.evaluate(el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
+    const diary = page.locator('.health-day-input__row');
+    if (width === 390) {
+      const tabs = await page.locator('.ds-chrome__tab').first().boundingBox();
+      const { y, height } = await diary.boundingBox();
+      expect(y + height).toBeLessThanOrEqual(tabs.y);
+    }
+    const name = page.locator('.health-row-name').first();
+    expect((await name.boundingBox()).width).toBeGreaterThan(100);
+    expect(await name.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+  } finally { await page.close(); }
+});
+
+// Bundle the actual lazy routes without starting a dev server or touching a real account.
+async function buildHealthFixture() {
+  const { build } = await import('vite');
+  const { resolve } = await import('node:path');
+  const root = resolve('frontend');
+  const entry = resolve(root, 'health-fixture.jsx');
+  const app = resolve('__app_modules/wellness/health/browser/HealthApp.jsx');
+  const { output } = await build({
+    root, configFile: false, logLevel: 'error', publicDir: false,
+    resolve: {
+      alias: { '@': resolve(root, 'src'), '@shared-contracts': resolve('shared/contracts'),
+        '@shared-interaction': resolve('shared/interaction'), '@shared-music': resolve('shared/music') },
+      dedupe: Object.keys((await import('../../../../../frontend/package.json')).default.dependencies),
+    },
+    define: { 'process.env.NODE_ENV': '"production"' },
+    esbuild: { jsxDev: false, jsx: 'automatic' },
+    plugins: [{ name: 'fixture', resolveId: id => id === entry ? entry : null,
+      load: id => id === entry ? `
+        import { createRoot } from 'react-dom/client';
+        import { BrowserRouter, Routes, Route } from 'react-router-dom';
+        import HealthApp from '${app}';
+        createRoot(document.getElementById('root')).render(
+          <BrowserRouter><Routes><Route path='/health/*' element={<HealthApp/>}/></Routes></BrowserRouter>);
+      ` : null }],
+    build: { write: false, minify: false, cssCodeSplit: false, rollupOptions: { input: entry } },
+  });
+  const js = output.find(file => file.isEntry).fileName;
+  const css = output.find(file => file.fileName.endsWith('.css')).fileName;
+  const today = '2026-12-26';
+  const budget = { date: today, budget: 1600, range: { floor: 1200, top: 1600 }, maintenance: 2000,
+    food: 1450, exercise: 300, sessions: [], complete: true, loggingStatus: 'logged', zone: 'in-range' };
+  const items = Array.from({ length: 8 }, (_, i) => ({
+    uuid: String(i + 1), date: today, kind: 'item', amount: 1, unit: 'serving', status: 'accepted',
+    mealTime: ['morning', 'afternoon', 'evening', 'night'][Math.floor(i / 2)],
+    name: i ? 'Red grapes' : 'Toasted whole-grain sourdough with avocado and roasted tomatoes',
+    calories: i < 2 ? 182 : 181, version: 1,
+  }));
+  return async page => {
+    page.setDefaultTimeout(5000);
+    await page.clock.setFixedTime(new Date('2026-12-26T12:00:00'));
+    await page.route('**/*', route => {
+      const path = new URL(route.request().url()).pathname;
+      const asset = output.find(file => '/' + file.fileName === path);
+      if (asset) return route.fulfill(asset.type === 'chunk'
+        ? { contentType: 'text/javascript', body: asset.code }
+        : { contentType: 'text/css', body: asset.source });
+      if (path === '/health/') return route.fulfill({ contentType: 'text/html',
+        body: `<!doctype html><link rel='stylesheet' href='/${css}'><div id='root'></div><script type='module' src='/${js}'></script>` });
+      if (path.endsWith('/nutrition/input')) return route.fulfill({ status: 400, json: { error: 'Fixture failure' } });
+      const data = {
+        context: { userId: 'fixture' }, day: { items, budget, dayStatus: { today, minCalories: 1200 } },
+        range: { through: today, days: [{ ...budget, date: '2026-12-24', declared: 'done', food: 4600 }, budget] },
+        weight: [{ date: today, measurement: 180, lbs_adjusted_average: 180 }],
+        suggest: { items: items.map(item => ({ id: item.uuid, name: item.name, nutrients: { calories: item.calories } })) },
+        observations: { observations: [] }, dashboard: { today: { coaching: [] } },
+      };
+      return route.fulfill({ json: data[path.split('/').at(-1)] || {} });
+    });
+    await page.goto('https://fixture.invalid/health/');
+    await page.locator('.health-row-name').first().waitFor({ timeout: 4000 });
+  };
+}
+
+it('keeps the failure and Retry above fixed tabs and clear of suggestions', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    await routes(page);
+    const input = page.getByPlaceholder('Add to Breakfast');
+    await input.fill('eggs');
+    await page.getByRole('option').first().waitFor();
+    const popup = await page.locator('.health-suggest__popup').boundingBox();
+    const tabs = await page.locator('.ds-chrome__tab').first().boundingBox();
+    expect(popup.y).toBeGreaterThanOrEqual(0);
+    expect(popup.y + popup.height).toBeLessThanOrEqual(tabs.y);
+    await input.press('Enter');
+    const retry = page.getByRole('button', { name: 'Retry', exact: true });
+    await retry.waitFor();
+    expect(await page.locator('.health-suggest__popup').count()).toBe(0);
+    expect(await retry.evaluate(button => {
+      const r = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })).toBe(true);
+    await input.fill('toast');
+    await page.getByRole('listbox').waitFor();
+  } finally { await page.close(); }
+});
+
+it('updates the live chart, then restores the selected day and draft on Back', async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    await routes(page);
+    const button = name => page.getByRole('button', { name, exact: true });
+    const trend = button('Inspect weight').locator('path');
+    await trend.waitFor({ state: 'attached' });
+    const stroke = () => trend.evaluate(path => getComputedStyle(path).stroke);
+    const dark = await stroke();
+    await button('Appearance').click();
+    const light = page.getByRole('menuitem', { name: 'Light' });
+    await light.click();
+    expect(await stroke()).not.toBe(dark);
+    const input = page.getByPlaceholder('Add to Breakfast');
+    await input.fill('draft');
+    await button('Inspect weight').tap();
+    const slider = page.getByRole('slider', { name: 'History period' });
+    await slider.press('End');
+    await slider.press('ArrowLeft');
+    expect(await slider.getAttribute('aria-valuetext')).toContain('2026-12-25');
+    const readout = page.locator('[aria-label="Selected period"]');
+    expect(await readout.innerText()).toMatch(/\sEstimates use current goals/);
+    await button('Compare previous').click();
+    await button('Open day').click();
+    await page.waitForURL(/date=2026-12-25/);
+    expect(await input.inputValue()).toBe('');
+    await page.goBack();
+    await page.locator('[role=slider]:focus').waitFor();
+    expect(await page.locator('[aria-label="Comparison"]').isVisible()).toBe(true);
+    expect(await page.locator('[role=tooltip], .health-suggest__popup, [role=menu]').count()).toBe(0);
+    expect(await input.inputValue()).toBe('draft');
+    await button('Close history').click();
+    expect(await button('Inspect weight').evaluate(el => el === document.activeElement)).toBe(true);
+  } finally { await page.close(); }
+});

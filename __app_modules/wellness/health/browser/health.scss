@@ -245,7 +245,7 @@
 .health-diary-overview {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 0.5rem; border-bottom: 1px solid var(--ds-border);
-  .health-weekstrip { grid-column: 1 / -1; min-width: 0; }
+  .health-weekstrip { grid-column: 1 / -1; width: min(100%, 36rem); justify-self: center; min-width: 0; }
   &__trend {
     min-width: 0; padding: 0.35rem; font-size: 0.8rem; line-height: 1.25;
     color: var(--ds-text-mid); font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
@@ -255,7 +255,7 @@
     &:enabled:hover { background: var(--ds-surface-alt); }
     &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
   }
-  @media (min-width: 56rem) {
+  @media (min-width: 48rem) {
     grid-template-columns: minmax(0, 36rem) repeat(2, minmax(10rem, 1fr));
     .health-weekstrip { grid-column: auto; }
     &__trend { border-inline-start: 1px solid var(--ds-border); padding-inline: 0.8rem; }
@@ -328,7 +328,7 @@
     &__paging { flex-basis: 100%; }
     &__jump { margin-inline: auto; }
     &__jump input { width: 7.5rem; }
-    &__kcal { white-space: normal; overflow-wrap: anywhere; }
+    &__kcal { margin-inline: -2px; white-space: normal; overflow-wrap: anywhere; }
   }
 }
 
@@ -765,7 +765,7 @@
 .health-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; min-height: 44px; gap: 0.5rem;
   &__identity { min-width: 0; }
-  &__description { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  &__description { display: block; min-width: 0; white-space: normal; }
   &__name { overflow-wrap: anywhere; color: var(--ds-text-high); font-size: 0.86rem; }
   &__portion { color: var(--ds-text-mid); font-size: 0.8rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
   &__kcal { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.86rem; small { font-size: 0.65rem; color: var(--ds-text-mid); } }
@@ -954,19 +954,13 @@
   }
   .health-meal__header { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .health-meal__header-right { margin-left: auto; }
-  .health-row-name .health-row__description { display: block; white-space: normal; }
   .health-meal__add-row .health-suggest__field { gap: 8px; }
   // The saved check shares the menu's footprint without moving its hit area.
   .health-row__action { position: relative; }
   .health-row__verified { position: absolute; left: 0; pointer-events: none; }
-  // Indented ingredients need the second line sooner than plain food rows.
-  @media (max-width: 430px) {
-    .health-row-line--child:not(.health-meal-selection-row *) {
-      .health-row-identity { grid-column: 2 / -1; }
-      .health-row__branch { grid-row: 1 / 3; }
-    }
-  }
-  @media (max-width: 389px) {
+  // On phones reserve the first line for the name. A classic scrollbar
+  // leaves as little as 45px for it alongside all the controls at 390px.
+  @media (max-width: 450px) {
     .health-meal__add-row { --health-name-inset: 0px; }
     .health-row-line:not(.health-meal-selection-row *) .health-row-identity { grid-column: 2 / -1; }
     .health-row-line:not(.health-meal-selection-row *) .health-row__branch { grid-row: 1 / 3; }

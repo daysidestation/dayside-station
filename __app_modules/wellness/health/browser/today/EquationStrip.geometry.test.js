@@ -42,7 +42,7 @@ const diary = renderToStaticMarkup(h(MantineProvider, null,
       macroCoverage: { protein: { value: 999, covered: 1, total: 2 }, carbs: { value: 1200 }, fat: { value: 999 } },
       goals: { macroGoals: { proteinG: 1400, carbsG: 1800, fatG: 700 } } }))));
 
-for (const width of [320, 390, 800, 1024, 1280, 1440]) {
+for (const width of [320, 390, 768, 800, 1024, 1280, 1440]) {
   it(`fits the week, allowances, clustered markers and macros at ${width}px`, async () => {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     try {
@@ -98,7 +98,7 @@ for (const width of [320, 390, 800, 1024, 1280, 1440]) {
       expect(geometry.baselineCursorAboveBonus).toBe(true);
       expect(geometry.barWidth).toBeGreaterThan(geometry.mathWidth * 0.5);
       expect(geometry.macroBelowBar).toBe(true);
-      if (width < 800) expect((await page.locator('summary').boundingBox()).height).toBeGreaterThanOrEqual(44);
+      if (width < 768) expect((await page.locator('summary').boundingBox()).height).toBeGreaterThanOrEqual(44);
     } finally { await page.close(); }
   });
 }

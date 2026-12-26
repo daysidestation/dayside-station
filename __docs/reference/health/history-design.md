@@ -28,3 +28,22 @@ The study used synthetic records, a simplified ruler and simulated capture. Fire
 The private response contains `through` and ascending `days`. Each recorded day contains `date`, `food`, `exercise`, `maintenance`, `range`, `complete`, `declared`, `fastedMeals`, `loggingStatus`, `goalBasis` and `stale`. Estimates use current goals. A missing usable weight yields only `date` and `error: "NO_WEIGHT_DATA"`. A confirmed fast can have zero food. Missing calendar dates have no entry.
 
 Food includes active and archived entries. The first dated food, closure or weight bounds the workout lookup. Weight-only dates stay in the independently authorized `/api/v1/health/weight` response. The browser aligns both histories by date.
+
+## Routed browser acceptance
+
+The routed Health app uses the same synthetic 8- and 40-food diaries as the prototype. The test adapter supplies 15 years of weight and budget history and a failed food submission without contacting a server. The tracked Chromium test bundles HealthApp in memory and uses a shorter, deterministic history. Run it with the EquationStrip geometry suite and a 90-second hook timeout.
+
+| CSS width | Week width | First food name width | Fully visible food rows, ordinary / dense |
+| --- | --- | --- | --- |
+| 320 | 273 | 199 | 0 / 0 |
+| 390 | 343 | 269 | 0 / 0 |
+| 768 | 385 | 330 | 2 / 7 |
+| 1024 | 576 | 433 | 4 / 9 |
+| 1280 | 576 | 217 | 7 / 17 |
+| 1440 | 576 | 281 | 8 / 18 |
+
+These Chromium results use a classic scrollbar and 844px height. Both Firefox and Chromium kept all seven dates, the allowances and the whole-day input above the tabs at 390px. Scroll to reach breakfast entry on phones. The real app includes the date stepper, accounting details, meal actions and fixed tabs omitted from the simplified prototype. Allowing the full name to wrap costs one visible row at 1280px. The previous 390px name slot was only 45px wide.
+
+Neither theme showed page or week overflow, clipped food names or overlapping ruler labels. The additional 640 × 450 test at double device scale approximates 200% zoom on a 1280 × 900 display. It does not test the browser zoom command or a software keyboard. Live appearance switching changed the chart color and the menu appeared inside the themed portal. A failed sentence closed the suggestion popup without blurring the input. Retry remained reachable. Returning from a dated log restored the draft, comparison and focused period.
+
+Six alternating Chromium trials per version at 390px measured median navigation to diary focus at 331ms before and 343ms after. The initial fixture API request count rose from 33 to 35 for recent balances and weights. Both versions made four further requests on entry to Progress, where the median time to the goals control rose from 227ms to 278ms. Inline inspection added one archive request. Its median time to the slider across the Chromium matrix was 142ms. These are local fixture observations with concurrent test activity. They do not estimate production latency.
