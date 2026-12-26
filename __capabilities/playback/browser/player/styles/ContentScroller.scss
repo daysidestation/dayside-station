@@ -151,6 +151,8 @@
     justify-content: flex-end;
     align-items: center;
     z-index: 0;
+    // Near the start the fill is narrower than the time inside it, which was cut off at the screen's edge.
+    min-width: max-content;
     transition: width 0.1s linear;
 
     .current-time {
