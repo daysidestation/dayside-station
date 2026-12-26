@@ -13,6 +13,14 @@ import java.util.List;
 import java.util.Map;
 
 public class ScreenRemoteTest {
+    @Test public void startStatusReadsOnlySuccessfulDeviceReplies() throws Exception {
+        body = "{\"ok\":true,\"status\":{\"phase\":\"started\"}}";
+        assertEquals("started", remote.startStatus("tablet").getJSONObject("status").getString("phase"));
+        assertEquals("GET https://home.example/api/v1/device/tablet/start-status", calls.get(0));
+        status = 503;
+        assertFalse(remote.startStatus("tablet").has("status"));
+    }
+
     private final List<String> calls = new ArrayList<>();
     private int status = 200;
     private String body = "{\"ok\":true}";

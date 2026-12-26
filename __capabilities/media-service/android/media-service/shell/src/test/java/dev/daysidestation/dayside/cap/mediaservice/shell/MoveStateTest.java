@@ -15,6 +15,52 @@ import org.junit.Test;
  * Try again (the same id) or Back. The clock is a counter, so 20 s pass in a line.
  */
 public class MoveStateTest {
+    @Test public void lateStartMustBelongToThisMoveAndAttempt() {
+        MoveState m = officeToTablet(0, false);
+        m.sending();
+        m.sent(true, "", "first");
+        now += MoveState.TIMEOUT_MS;
+        assertTrue(m.tick());
+        assertTrue(m.canPollStatus());
+        assertFalse(m.reportStart("other", "first", "started"));
+        assertFalse(m.reportStart(m.moveId, "first", "delivered"));
+        assertTrue(m.retry());
+        assertFalse(m.acceptsReply(m.moveId, 1));
+        assertFalse(m.acceptsReply("other", 2));
+        assertTrue(m.acceptsReply(m.moveId, 2));
+        m.sent(true, "", "second");
+        now += MoveState.TIMEOUT_MS;
+        assertTrue(m.tick());
+        assertFalse(m.reportStart(m.moveId, "first", "started"));
+        assertFalse(m.reportStart(m.moveId, "", "started"));
+        assertTrue(m.reportStart(m.moveId, "second", "started"));
+        assertFalse(m.canPollStatus());
+        assertFalse(m.reportStart(m.moveId, "second", "started"));
+    }
+
+    @Test public void missingLoadReplyCanStillLandButOnlyForABoundedTime() {
+        MoveState m = officeToTablet(0, false);
+        m.sending();
+        now += MoveState.TIMEOUT_MS;
+        m.tick();
+        assertTrue(m.canPollStatus());
+        now += 41_000;
+        assertFalse(m.canPollStatus());
+        assertFalse(m.reportStart(m.moveId, "", "started"));
+    }
+
+    @Test public void aRefusalDoesNotPollAndBackEndsALateStart() {
+        MoveState m = officeToTablet(0, false);
+        m.sending();
+        m.sent(false, "refused", "one");
+        assertFalse(m.canPollStatus());
+        assertTrue(m.retry());
+        m.sent(false, "no_answer", "two");
+        assertTrue(m.canPollStatus());
+        assertTrue(m.back());
+        assertFalse(m.reportStart(m.moveId, "two", "started"));
+    }
+
     private long now = 1_000_000;
     private final MoveState.Clock clock = () -> now;
 
@@ -58,7 +104,7 @@ public class MoveStateTest {
         assertEquals("timeout", m.why());
         assertTrue("the frame stays, with its two ways out", m.holdsFrame());
         assertFalse(m.moving());
-        assertEquals("Tablet didn't start · Try again · Back to Office", m.line());
+        assertEquals("Tablet unconfirmed · Try again · Back to Office", m.line());
     }
 
     @Test public void aRefusalEndsItAtOnce() {

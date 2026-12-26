@@ -55,7 +55,7 @@
         capability/screen-host/terminal: __capabilities/screen-host/android/webview-host/payload/build.gradle
         capability/screen-host/shell: __capabilities/screen-host/android/webview-host/shell/build.gradle
   baseline:
-    source: 5a4c7da8ca9e1d2c1d8aed16a9bf2e3c27885f10d7a77a47a8a5837fef57f3e9
+    source: fd9382d60e19168a941120c3091f133ca47398e8e69566bf5a368bfe13057bd3
     permissions:
       phone: 9173d03e7de4923a83fe615649e9b24bcc1ba700f369d857e3daf98047ce6fd3
       piano: d7318340b082c227ed73290950f2f8f623c4cc434f42f4829aa8574df3c28168
@@ -81,7 +81,7 @@
       piano: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       portal: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       shield: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
-    commands: 8e1351f989dcc763c83b89c4a66ea144b5d6adceb492481f13ef92554a4d8929
+    commands: 2c066fe713074f55665a843c9d9da755ce254a147813c8b931b1fb8ba1189bfd
     recipe: 724af22de4144ea68de57ee43bd6b165b6deab73febe89f5f46105a8a872b8dd
     registration:
       phone: e33e67eadeff049907bd52d896bad39566aa612aa2dceb104e28ba1437a66aab
@@ -103,7 +103,7 @@
     common:
       capability/playback/audio-bridge: app/app/build.gradle
   baseline:
-    source: 10459976c7d0d3aa8cc23f7489d5a10c2a2525e72093e86f99e20c696e339384
+    source: a8385653911267fe2d61f2dcac23a6c4155493a5dacad11a6015fff081958ee0
     permissions:
       net.kckern.audiobridge: beff9eb516b2f398a20795b35c718195282c291a64cf634faec93d8da755a840
     activities:
@@ -112,7 +112,7 @@
       net.kckern.audiobridge: 1d3dd199feb5ecba50f4d50e6176276f58bbc5f8da81afe672b43011455fe66e
     receivers:
       net.kckern.audiobridge: beded4d7928e1953bb3e097df24e24e36f81d46aba6643be803c63e670fb54f0
-    commands: b642febade472692fab3f764b4b0255dbb0a1293a836075be12944bb89541e1f
+    commands: e9e6a7e7b3783dacd6d5bd31ba8f35ac265c84348113a321f757b1718d5587a0
     recipe: d8daa9282f8855c011c68b26c52caf1afdd34b6e1df69a8f084605eee189058f
     registration:
       net.kckern.audiobridge: f1c1eea73b65d2ee3240008d2fcc58dff8dc30a3b6552ff4d40ad8948adc2fc2

@@ -22,6 +22,8 @@ public class ShelfTilesTest {
         List<ShelfTiles.Tile> tiles = ShelfTiles.of(shelf);
         assertEquals(2, tiles.size());
         assertTrue(tiles.get(0).pinned);
+        assertEquals("Unpin", tiles.get(0).pinAction());
+        assertEquals("Pin", tiles.get(1).pinAction());
         assertEquals("plex:2", tiles.get(1).id);
     }
 

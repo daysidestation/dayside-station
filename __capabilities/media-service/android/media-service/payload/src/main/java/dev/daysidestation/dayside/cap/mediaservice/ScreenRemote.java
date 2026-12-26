@@ -949,6 +949,11 @@ final class ScreenRemote {
         return origin;
     }
 
+    JSONObject startStatus(String device) throws Exception {
+        Http.Reply r = http.get(url.apply("/api/v1/device/" + checked(device) + "/start-status"));
+        return r.status == 200 ? new JSONObject(r.body) : Replies.ok();
+    }
+
     private static String base(String device) {
         return "/api/v1/device/" + checked(device) + "/session";
     }

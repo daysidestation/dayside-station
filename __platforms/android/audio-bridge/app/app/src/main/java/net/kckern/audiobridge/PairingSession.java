@@ -11,6 +11,9 @@ final class PairingSession {
     long expiresAt() { return expiresAt; }
     JSONObject prompt() { return prompt; }
     boolean owns(String candidate, long now) { return BluetoothController.ownsPairingRequest(address, expiresAt, candidate, now); }
+    static boolean canAnswer(int variant, boolean pinSupported, boolean privileged) {
+        return variant == 0 && pinSupported || (variant == 2 || variant == 3) && privileged;
+    }
     void showPrompt(JSONObject value) { prompt = value; }
     void replyAccepted() { prompt = null; }
     void clear() { address = null; expiresAt = 0; prompt = null; }

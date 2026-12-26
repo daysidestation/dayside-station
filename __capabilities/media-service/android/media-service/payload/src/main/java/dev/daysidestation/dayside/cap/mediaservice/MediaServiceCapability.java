@@ -1210,6 +1210,7 @@ public final class MediaServiceCapability implements Capability {
                     Json.str(request, "q"), request.optInt("hours", 24)));
             // A screen's sound mix (read only; a change is a screen-command "mix", under the command guard).
             if ("screen-mix".equals(op)) return new Outcome(200, screens.mix(Json.str(request, "device")));
+            if ("screen-start-status".equals(op)) return new Outcome(200, screens.startStatus(Json.str(request, "device")));
             if ("screen-session".equals(op)) return new Outcome(200, ScreenThumbs.absolutize(screens.session(Json.str(request, "device")), ref -> backend.absolute(ref)));
             // A screen is the household's: an emulator not opted in drives none (EmulatorProgress).
             if ("screen-shelf".equals(op)) return new Outcome(200, ScreenThumbs.absolutizeLists(
