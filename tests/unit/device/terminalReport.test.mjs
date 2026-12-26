@@ -60,6 +60,35 @@ it('says nothing while it is not paired, and waits longer the longer the station
   expect(log).toHaveBeenCalledOnce()
 })
 
+it('says what it was last told, and passes on what it hears', async () => {
+  const heard = vi.fn()
+  const bodies = []
+  const answers = [{ commands: [], lead: true, displays: [{ id: 'tv', state: 'on' }] }, { commands: [] }]
+  const { at } = make({ heard, fetch: async (_url, { body }) => {
+    bodies.push(JSON.parse(body))
+    if (!answers.length) throw new Error('away')
+    return Response.json(answers.shift())
+  }, pause: async () => { throw new Error('enough') } })
+  await at.turn()
+  await at.turn()
+  await expect(at.keep()).rejects.toThrow('enough')
+  expect(bodies.map(({ seen }) => seen)).toEqual([{ lead: null, displays: [] }, { lead: true, displays: [{ id: 'tv', state: 'on' }] }, { lead: null, displays: [] }])
+  expect(heard.mock.calls).toEqual([[{ lead: true, displays: [{ id: 'tv', state: 'on' }] }], [{ lead: null, displays: [] }], [null]])
+})
+
+it('says whether its television is connected, and nothing when it cannot tell', ctx => {
+  const dir = folder(ctx)
+  writeFileSync(join(dir, 'selection.json'), JSON.stringify({ target: { id: 'den' }, units: [], userUnits: [] }))
+  mkdirSync(join(dir, 'card1-DP-9'))
+  const here = machine({ release: dir, ports: dir })
+  const status = text => { writeFileSync(join(dir, 'card1-DP-9/status'), text); return here.displays({ TV_DISPLAY: 'tv', TV_OUTPUT: 'DP-9' }) }
+  expect(status('connected\n')).toEqual([{ id: 'tv', connected: true }])
+  expect(status('disconnected\n')).toEqual([{ id: 'tv', connected: false }])
+  expect(status('unknown\n')).toEqual([{ id: 'tv' }])
+  expect(here.displays({ TV_DISPLAY: 'tv', TV_OUTPUT: 'DP-1' })).toEqual([{ id: 'tv' }])
+  expect(here.displays({ TV_OUTPUT: 'DP-9' })).toBeUndefined()
+})
+
 it('tells a stopped service from a one-shot between runs', () => {
   const unit = fields => Object.entries(fields).map(row => row.join('=')).join('\n')
   expect(unitHealth([
@@ -89,7 +118,7 @@ it('names the package it was started from, reads its units, and takes the real s
   mkdirSync(join(dir, 'releases/0123456789abcdef/display'), { recursive: true })
   mkdirSync(join(dir, 'releases/ffff'), { recursive: true })
   writeFileSync(join(dir, 'releases/0123456789abcdef/selection.json'), JSON.stringify({ target: { id: 'den' }, units: ['a.service'], userUnits: ['b.service'] }))
-  writeFileSync(join(dir, 'releases/0123456789abcdef/display/display.sh'), 'display_capture() { printf picture > "$1"; }')
+  writeFileSync(join(dir, 'releases/0123456789abcdef/display/display.sh'), 'display_capture() { printf "picture $KIOSK_OUTPUT" > "$1"; }')
   symlinkSync('releases/0123456789abcdef', join(dir, 'current'))
   const run = vi.fn(async (command, args) => {
     if (command !== 'systemctl') return 'one\ntwo\n'
@@ -103,8 +132,8 @@ it('names the package it was started from, reads its units, and takes the real s
   expect(here.vitals()).toMatchObject({ memoryPercent: expect.any(Number), diskPercent: expect.any(Number) })
   run.mockRejectedValue(new Error('no bus'))
   expect(await here.health()).toEqual([{ id: 'services', state: 'warn', detail: 'could not be read' }])
-  const shot = await machine({ release: join(dir, 'current') }).screenshot()
-  expect(Buffer.from(shot.data, 'base64').toString()).toBe('picture')
+  const shot = await machine({ release: join(dir, 'current') }).screenshot('DP-9')
+  expect(Buffer.from(shot.data, 'base64').toString()).toBe('picture DP-9')
 })
 
 it('gives the program its own package folder', () => {

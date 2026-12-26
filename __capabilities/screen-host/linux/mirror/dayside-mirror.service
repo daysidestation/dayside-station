@@ -8,7 +8,7 @@ User=@DEVICE_USER@
 EnvironmentFile=/etc/dayside/kiosk.env
 EnvironmentFile=/etc/dayside/mirror.env
 Environment=HOME=@DEVICE_HOME@ XDG_RUNTIME_DIR=/run/user/@DEVICE_UID@
-ExecStart=/bin/bash @RELEASE@/mirror/mirror.sh
+ExecStart=/bin/bash @RELEASE@/second-output/mirror.sh
 Restart=always
 RestartSec=5
 

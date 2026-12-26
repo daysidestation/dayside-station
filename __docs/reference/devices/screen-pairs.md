@@ -1,0 +1,47 @@
+# Two screens in one room
+
+A TV and a monitor fed by the same machine can be two screens, each with its own page, size and device id. One of them
+is in charge at a time: it has the sound, the keys and the piano. The other goes with it.
+
+## Setting up a pair
+
+The TV's record in the household's `hardware/devices.yml` names the other screen. Both need a record of their own.
+
+```yaml
+den-tv:
+  pair: { with: den-monitor, display: tv }   # `display` is one of its own device_control.displays
+```
+
+A pair that names a device or display that is not there is ignored.
+
+## Who is in charge
+
+| The TV is | Because | In charge |
+|---|---|---|
+| `on` | The house says it has power, and its machine says it is connected | The TV |
+| `off` | The house says so | The monitor |
+| `no-picture` | It has power and its machine does not see it | The monitor |
+| `unknown` | One of the two has not said lately | Whoever was |
+
+- A change counts after four seconds, so a flicker does nothing.
+- An exercise, a game or a recording on the monitor cannot move. The TV waits until it ends.
+- The power is read every three seconds, only while one of the two machines reports.
+
+The rules are in [screenPair.mjs](../../../__backend/src/2_domains/devices/screenPair.mjs).
+
+## What is playing goes along
+
+The old screen pauses, the charge changes, the new screen takes the session at the same place, and the old one stops.
+Something paused stays paused. If the TV does not take it, the monitor keeps it, paused, and stays in charge; the next
+try is after the TV has been switched off and on. All of it carries one `moveId`, and the log lines start with
+`screen-pair.`.
+
+## How a screen hears about it
+
+| Who | How |
+|---|---|
+| The terminal | `lead` and `displays` in the answer to its [report](registry.md#the-report-format). It sends back what it last heard as `seen`, so a change is never missed |
+| The page | `GET /api/v1/device/:id/pair`, then `screen-pair:<id>` on the socket |
+
+`lead` is null while the station does not know yet, just after it starts. A screen then stays as it was.
+`dscli device status <tv>` shows the TV's state under `displays`.

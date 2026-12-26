@@ -21,8 +21,8 @@ while true; do
       wl-mirror --fullscreen-output "$MIRROR_TO" --fullscreen "$KIOSK_OUTPUT" & pid=$!
       sleep 2
       swaymsg "[app_id=\"at.yrlf.wl_mirror\"] move to output $MIRROR_TO, fullscreen enable" >/dev/null
-      # Keys go to the focused window, which must be the page.
-      swaymsg '[app_id="dayside-terminal"] focus' >/dev/null
+      # Keys go to the focused window, which must be the page being copied.
+      display_focus dayside-main
     fi
   else
     stop

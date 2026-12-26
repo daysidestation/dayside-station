@@ -2,3 +2,4 @@ schema: 1
 id: mirror
 module: mirror
 depends: [capability/screen-host/display-sway]
+claims: [second-output]

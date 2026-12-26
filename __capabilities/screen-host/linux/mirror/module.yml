@@ -1,4 +1,5 @@
 # Shows one output on another, such as a desk monitor's picture on a television.
+provides: second-output
 uses: [display]
 packages: [jq, wl-mirror]
 units: [dayside-mirror.service]

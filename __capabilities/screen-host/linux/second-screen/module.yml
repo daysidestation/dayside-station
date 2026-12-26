@@ -1,0 +1,8 @@
+# A page of its own on a second output, beside the television. The terminal
+# shows it, and starts the mirror program when that page asks for a copy.
+provides: second-output
+uses: [display]
+packages: [jq, wl-mirror]
+units: [dayside-second-screen.service]
+needs: [kiosk.env, second-screen.env]
+copy: { mirror.sh: linux/mirror/mirror.sh }

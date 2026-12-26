@@ -88,7 +88,7 @@ case "$*" in *get_outputs*) cat "$ROOT/outputs";; *get_version*) ;; *) echo "$@"
   for (const file of [socket, socket + '.live', join(root, 'wayland-1')]) writeFileSync(file, '')
   const outputs = tv => writeFileSync(join(root, 'outputs'), JSON.stringify([{ name: 'DESK', active: true }, { name: 'TV', active: tv }]))
   outputs(false)
-  const run = spawn('bash', ['mirror/mirror.sh'], { cwd: layout(root), stdio: 'ignore',
+  const run = spawn('bash', ['second-output/mirror.sh'], { cwd: layout(root), stdio: 'ignore',
     env: { ...env, XDG_RUNTIME_DIR: root, KIOSK_OUTPUT: 'DESK', MIRROR_TO: 'TV' } })
   onTestFinished(() => { run.kill('SIGKILL') })
   const ended = new Promise(done => run.on('exit', done))
@@ -96,7 +96,7 @@ case "$*" in *get_outputs*) cat "$ROOT/outputs";; *get_version*) ;; *) echo "$@"
   expect(calls()).toEqual([])
   outputs(true)
   await expect.poll(calls, { timeout: 4000 }).toEqual(['mirror --fullscreen-output TV --fullscreen DESK',
-    '[app_id="at.yrlf.wl_mirror"] move to output TV, fullscreen enable', '[app_id="dayside-terminal"] focus'])
+    '[app_id="at.yrlf.wl_mirror"] move to output TV, fullscreen enable', '[title="^dayside-main$"] focus'])
   outputs(false)
   await expect.poll(() => calls().at(-1), { timeout: 4000 }).toBe('gone')
   outputs(true)
@@ -105,10 +105,41 @@ case "$*" in *get_outputs*) cat "$ROOT/outputs";; *get_version*) ;; *) echo "$@"
   expect(await ended).toBe(1)
 })
 
-/** The two parts side by side, as they are in a package. */
-function layout(root) {
+it('places, focuses and sleeps by title and output, and fails for an output that is not there', () => {
+  const { env, calls } = box({ swaymsg: 'echo "$@" >> "$ROOT/calls"; case "$*" in *NONE*) exit 2;; esac' })
+  const run = (...args) => spawnSync('bash', ['-c', '. "$1"; shift; "$@"', '_', '__capabilities/screen-host/linux/display-sway/display.sh', ...args], { env }).status
+  expect(run('display_place', 'dayside-second', 'DESK')).toBe(0)
+  expect(run('display_focus', 'dayside-second')).toBe(0)
+  expect(run('display_power', 'DESK', 'off')).toBe(0)
+  expect(calls()).toEqual(['[title="^dayside-second$"] move to output DESK, fullscreen enable', '[title="^dayside-second$"] focus', 'output DESK power off'])
+  expect(run('display_place', 'dayside-second', 'NONE')).not.toBe(0)
+  expect(run('display_power', 'NONE', 'on')).not.toBe(0)
+})
+
+it.each([[true, 'https://station.test/desk'], [false, '']])('opens a second window only in a build with that part: %s', (built, url) => {
+  const { root, env } = box({ ip: 'echo default', 'pw-dump': `echo '"Audio/Sink"'`, install: '', 'xdg-user-dir': 'echo /nowhere' })
+  const release = layout(root, built)
+  mkdirSync(join(release, 'kiosk/electron'), { recursive: true })
+  writeFileSync(join(release, 'kiosk/start.sh'), readFileSync('__capabilities/screen-host/linux/kiosk/start.sh'))
+  writeFileSync(join(release, 'display/display.sh'), 'DISPLAY_FLAGS=(--a); display_env() { :; }; display_wait() { :; }; display_prepare() { :; }')
+  writeFileSync(join(release, 'kiosk/electron/electron'), '#!/bin/bash\necho "url=${KIOSK_SECOND_URL:-}"', { mode: 0o755 })
+  const { stdout } = spawnSync('bash', ['kiosk/start.sh'], { cwd: release, encoding: 'utf8',
+    env: { ...env, KIOSK_URL: 'https://station.test/tv', KIOSK_SECOND_URL: 'https://station.test/desk' } })
+  expect(stdout.trim()).toBe('url=' + url)
+})
+
+it('wakes the second output when the terminal stops', () => {
+  const { root, env, calls } = box({ timeout: 'shift; exec "$@"', swaymsg: 'case "$*" in *get_version*) ;; *) echo "$@" >> "$ROOT/calls";; esac' })
+  for (const file of ['sway-ipc.1.sock', 'wayland-1']) writeFileSync(join(root, file), '')
+  const { status } = spawnSync('bash', ['second-output/wake.sh'], { cwd: layout(root), env: { ...env, XDG_RUNTIME_DIR: root, KIOSK_SECOND_OUTPUT: 'DESK' } })
+  expect(status).toBe(0)
+  expect(calls()).toEqual(['output DESK power on'])
+})
+
+/** The parts side by side, as they are in a package. */
+function layout(root, second = true) {
   const release = join(root, 'release')
-  for (const [to, from] of [['mirror/mirror.sh', 'mirror/mirror.sh'], ['display/display.sh', 'display-sway/display.sh']]) {
+  for (const [to, from] of [['second-output/mirror.sh', 'mirror/mirror.sh'], ...(second ? [['second-output/wake.sh', 'second-screen/wake.sh']] : []), ['display/display.sh', 'display-sway/display.sh']]) {
     mkdirSync(join(release, to, '..'), { recursive: true })
     writeFileSync(join(release, to), readFileSync('__capabilities/screen-host/linux/' + from))
   }
