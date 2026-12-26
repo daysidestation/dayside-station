@@ -343,6 +343,7 @@ through the [policy operations](administration.md#policy-operations).
 | `/admin/access/person/<id>`, `/screen/<id>`, `/service/<id>` | How that caller gets access in its own terms, what Enforce would refuse it, and what it can do by service |
 | `/admin/access/roles/new` | A new custom role: name, parent roles, the patterns it holds and content limits |
 | `/admin/access/history` | Every saved revision of the policy, and the way back to one |
+| `/admin/access/system` | What runs without a person, read-only: the services' call lists, the scheduled jobs and the test roles |
 | Any other address under `/admin/access/` | A not-found state inside the view, with a link to the search |
 
 Ids are URL-encoded whole. Every neighbour is a link built by `linkTo` in

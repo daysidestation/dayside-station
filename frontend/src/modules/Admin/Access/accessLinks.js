@@ -41,6 +41,8 @@ export const LIST_PATH = {
 export const WARNINGS_PATH = `${ACCESS_HOME}/warnings`;
 export const HISTORY_PATH = `${ACCESS_HOME}/history`;
 export const NEW_ROLE_PATH = `${ACCESS_HOME}/roles/new`;
+/** What runs without a person: the services' call lists, the jobs and the roles of a test installation. */
+export const SYSTEM_PATH = `${ACCESS_HOME}/system`;
 /** The part of the Overview that holds the mode. */
 export const MODE_PATH = `${ACCESS_HOME}#mode`;
 

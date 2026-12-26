@@ -25,6 +25,7 @@ import PermissionPage from '../modules/Admin/Access/PermissionPage.jsx';
 import RolePage from '../modules/Admin/Access/RolePage.jsx';
 import { NewRolePage } from '../modules/Admin/Access/RoleEditing.jsx';
 import PolicyHistory from '../modules/Admin/Access/PolicyHistory.jsx';
+import SystemPage from '../modules/Admin/Access/SystemPage.jsx';
 import AccessNotFound from '../modules/Admin/Access/AccessNotFound.jsx';
 import PrincipalPage from '../modules/Admin/Access/PrincipalPage.jsx';
 import LegacyAccessRoute from '../modules/Admin/Access/LegacyAccessRoute.jsx';
@@ -148,6 +149,7 @@ function AdminApp() {
                 <Route path="access/views" element={<CatalogPage key="view" kind="view" />} />
                 <Route path="access/warnings" element={<WarningsPage />} />
                 <Route path="access/history" element={<PolicyHistory />} />
+                <Route path="access/system" element={<SystemPage />} />
                 <Route path="access/operation/:id" element={<OperationPage />} />
                 <Route path="access/permission/:id" element={<PermissionPage />} />
                 <Route path="access/role/:id" element={<RolePage />} />

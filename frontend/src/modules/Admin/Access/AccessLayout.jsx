@@ -36,7 +36,7 @@ export function destinationOf(pathname) {
   const [first] = rest.split('/');
   const kind = ENTITY_SEGMENT[first];
   return FLAT.find(entry => entry.to === `${ACCESS_HOME}/${first}`) ?? (kind ? FLAT.find(entry => entry.kind === kind) : null)
-    ?? (first === 'new-role' ? FLAT.find(entry => entry.kind === 'role') : null);
+    ?? (first === 'new-role' || first === 'system' ? FLAT.find(entry => entry.kind === 'role') : null);
 }
 
 function useNames(model) {

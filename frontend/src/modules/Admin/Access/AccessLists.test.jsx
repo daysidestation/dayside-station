@@ -5,12 +5,12 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 const resource = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: resource }));
 vi.mock('../../../lib/api.mjs', () => ({ daysideApiResponse: async () => new Response('', { status: 503 }) }));
-import { fixtureModel } from './accessFixtures.js';
+import { FIXTURE_NOW, fixtureModel } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAccess } from './accessTestKit.jsx';
-import { linkTo } from './accessLinks.js';
+import { SYSTEM_PATH, linkTo } from './accessLinks.js';
 import { besideOf } from './AccessLayout.jsx';
 
-afterEach(() => { cleanup(); resource.mockReset(); });
+afterEach(() => { cleanup(); resource.mockReset(); vi.useRealTimers(); });
 const open = (at, overrides) => {
   resource.mockImplementation(fixtureResource(overrides));
   return render(inAccess(at));
@@ -22,39 +22,108 @@ const asked = () => resource.mock.calls.map(([path]) => path);
 it('lists people, screens, services and roles from the summary without another request', () => {
   open('/admin/access/screens');
   expect(screen.getByRole('heading', { level: 1, name: 'Screens' })).toBeTruthy();
-  expect(within(page()).getByRole('link', { name: 'Panel C' }).getAttribute('href')).toBe(linkTo({ kind: 'screen', id: 'panel-c' }));
-  expect(within(page()).getByText('not paired')).toBeTruthy();
+  expect(within(table()).getByRole('link', { name: 'Panel C' }).getAttribute('href')).toBe(linkTo({ kind: 'screen', id: 'panel-c' }));
+  expect(within(table()).getByText('not paired')).toBeTruthy();
   expect(asked().some(path => String(path).includes('/search?'))).toBe(false);
   cleanup();
   open('/admin/access/people');
   expect(page().querySelectorAll('.access-index tbody tr').length).toBe(fixtureModel.counts.people);
 });
 
-const cells = name => [...within(page()).getByRole('link', { name }).closest('tr').children].map(cell => cell.textContent);
+const table = () => page().querySelector('.access-index');
+const heads = () => [...page().querySelectorAll('.access-index thead th')].map(cell => cell.textContent);
+const cells = name => [...within(table()).getByRole('link', { name }).closest('tr').children].map(cell => cell.textContent);
+const names = () => [...page().querySelectorAll('.access-index tbody th a')].map(link => link.textContent);
+// A server from before the summary's index carried the facts: each row is an id and little else.
+const olderIndex = { people: fixtureModel.index.people.map(({ id, signIn }) => ({ id, signIn })), screens: fixtureModel.index.screens.map(({ id, label, paired }) => ({ id, label, paired })),
+  services: fixtureModel.index.services.map(({ id, label }) => ({ id, label })), roles: fixtureModel.index.roles.map(({ id, builtIn }) => ({ id, builtIn })) };
 
-it('tells the rows of a list apart by a few facts, in columns, with the id muted beside the name', () => {
+it('tells the rows of a list apart by the facts the summary carries, in columns, with the id muted beside the name', () => {
+  vi.useFakeTimers({ now: FIXTURE_NOW, toFake: ['Date'] });
   open('/admin/access/people');
-  expect([...page().querySelectorAll('.access-index thead th')].map(cell => cell.textContent)).toEqual(['Person', 'Place', 'Roles', 'Sign-in']);
-  expect(cells('adult-three')).toEqual(['adult-three', 'Member', 'Helper', 'can sign in']);
-  expect(cells('adult-one')).toEqual(['adult-one', 'Owner', '–', 'can sign in']);
+  expect(heads()).toEqual(['Person', 'Place', 'Roles', 'Personal settings', 'Sign-in']);
+  expect(cells('adult-three')).toEqual(['adult-three', 'Member', 'Helper', '1', 'can sign in']);
+  expect(cells('adult-one')).toEqual(['adult-one', 'Owner', '–', '–', 'can sign in']);
   // No box around a row, and nothing to open but the name.
-  expect(page().querySelectorAll('tbody a').length).toBe(fixtureModel.counts.people);
+  expect(table().querySelectorAll('tbody a').length).toBe(fixtureModel.counts.people);
   cleanup();
   open('/admin/access/roles');
-  expect(cells('Helper')).toEqual(['Helperhelper', 'custom', '2 people', expect.stringMatching(/^\d+ permissions$/)]);
+  expect(heads()).toEqual(['Role', 'Kind', 'People', 'Patterns', 'Gives']);
+  expect(cells('Helper')).toEqual(['Helperhelper', 'made here', '2 people', expect.stringMatching(/^\d+$/), expect.stringMatching(/^\d+ permissions$/)]);
   expect(cells('Member')[1]).toBe('built in');
   expect(cells('Tutor')[2]).toBe('nobody');
   cleanup();
   open('/admin/access/screens');
-  expect(cells('Panel C')).toEqual(['Panel Cpanel-c', 'not paired']);
-});
-
-it('leaves out the columns it cannot fill when the saved policy cannot be read, and guesses nothing', () => {
-  open('/admin/access/people', { '=api/v1/admin/access': 403 });
-  expect([...page().querySelectorAll('.access-index thead th')].map(cell => cell.textContent)).toEqual(['Person', 'Sign-in']);
+  expect(heads()).toEqual(['Screen', 'Pairing', 'Areas', 'Last seen']);
+  expect(cells('Display A')).toEqual(['Display Ascreen-a', 'paired', 'media use, school look', '4 min ago']);
+  expect(cells('Panel C')).toEqual(['Panel Cpanel-c', 'not paired', '–', 'not since the server started']);
   cleanup();
   open('/admin/access/services');
-  expect([...page().querySelectorAll('.access-index thead th')].map(cell => cell.textContent)).toEqual(['Service']);
+  expect(heads()).toEqual(['Service', 'APIs on its call list', 'Last call']);
+  expect(cells('Scheduler').at(-1)).toBe('not since the server started');
+  vi.useRealTimers();
+});
+
+it('marks what wants somebody’s eye in the table: a screen not paired, a role nobody has, a person with personal settings, a service not seen', () => {
+  const marked = () => [...table().querySelectorAll('td.access-index__needs')].map(cell => `${cell.closest('tr').querySelector('a').textContent}: ${cell.textContent}`);
+  open('/admin/access/screens');
+  expect(marked()).toEqual(['Panel C: not paired']);
+  cleanup();
+  open('/admin/access/roles');
+  expect(marked()).toEqual(['Tutor: nobody', 'Tag keeper: nobody', 'Coach: nobody', 'Older reader: nobody']);
+  cleanup();
+  open('/admin/access/people');
+  expect(marked()).toEqual(['adult-three: 1', 'teen-one: 1', 'child-one: 1', 'child-two: no account']);
+  cleanup();
+  open('/admin/access/services');
+  expect(marked()).toEqual(['Scheduler: not since the server started']);
+});
+
+it('sorts by a column when its heading is pressed, the other way when pressed again, and as listed the third time', () => {
+  open('/admin/access/people');
+  const listed = names();
+  const head = within(table()).getByRole('button', { name: 'Sort by personal settings' });
+  fireEvent.click(head);
+  expect(head.closest('th').getAttribute('aria-sort')).toBe('ascending');
+  expect(names().slice(0, 3).sort()).toEqual(['adult-three', 'child-one', 'teen-one']);
+  fireEvent.click(head);
+  expect(head.closest('th').getAttribute('aria-sort')).toBe('descending');
+  expect(names().slice(-3).sort()).toEqual(['adult-three', 'child-one', 'teen-one']);
+  fireEvent.click(head);
+  expect(head.closest('th').getAttribute('aria-sort')).toBe('none');
+  expect(names()).toEqual(listed);
+});
+
+it('says beside the list what the kind comes to: what these are, how many in each state, the few that need attention, where one is made', () => {
+  vi.useFakeTimers({ now: FIXTURE_NOW, toFake: ['Date'] });
+  open('/admin/access/screens');
+  const about = within(screen.getByRole('complementary', { name: 'About screens' }));
+  expect(about.getByText(/^The displays around the house\./)).toBeTruthy();
+  expect([...document.querySelectorAll('.access-about__states div')].map(row => row.textContent)).toEqual(['Paired2', 'Seen in the last day1']);
+  expect(document.querySelector('.access-about__needs').textContent).toBe('Panel CIs not paired, so opens nothing');
+  expect(about.getByRole('link', { name: 'Panel C' }).getAttribute('href')).toBe(linkTo({ kind: 'screen', id: 'panel-c' }));
+  expect(about.getByRole('link', { name: 'Screens' }).getAttribute('href')).toBe('/admin/household/screens');
+  cleanup();
+  open('/admin/access/roles');
+  expect(within(screen.getByRole('complementary', { name: 'About roles' })).getByRole('link', { name: 'System and test' }).getAttribute('href')).toBe(SYSTEM_PATH);
+  expect(document.querySelector('.access-about__needs').textContent).toMatch(/^Tutor, Tag keeper, Coach and 1 moreGiven to nobody/);
+});
+
+it('falls back to the saved policy for a server whose summary carries no facts, and leaves out what neither says', () => {
+  open('/admin/access/people', model({ index: olderIndex }));
+  expect(heads()).toEqual(['Person', 'Place', 'Roles', 'Sign-in']);
+  expect(cells('adult-three')).toEqual(['adult-three', 'Member', 'Helper', 'can sign in']);
+  cleanup();
+  open('/admin/access/screens', model({ index: olderIndex }));
+  expect(heads()).toEqual(['Screen', 'Pairing']);
+  cleanup();
+  open('/admin/access/people', { ...model({ index: olderIndex }), '=api/v1/admin/access': 403 });
+  expect(heads()).toEqual(['Person', 'Sign-in']);
+  cleanup();
+  open('/admin/access/services', model({ index: olderIndex }));
+  expect(heads()).toEqual(['Service']);
+  expect(screen.queryByText('Needs attention')).toBeTruthy();
+  expect(screen.getByText('Nothing here needs attention.')).toBeTruthy();
 });
 
 it('keeps the list of a kind beside the page that is open, the open one marked, and beside no other kind of page', () => {

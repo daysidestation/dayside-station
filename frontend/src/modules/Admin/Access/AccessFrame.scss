@@ -90,33 +90,79 @@
 .access-list__filter { flex: 0 1 260px; min-width: 160px; }
 .access-list__new { font-weight: 600; white-space: nowrap; }
 
-// ---- An index: one kind as dense rows, a name and the facts that tell rows apart ----
+// ---- An index: one kind as a table, a name and the facts that tell rows apart ----
+// The table takes the room there is and what the kind comes to stands beside it,
+// so a list of seven does not leave a wide screen empty.
+.access.access--index { max-width: 1240px; }
+.access-index__frame { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px 48px; align-items: start; }
+@container (min-width: 900px) {
+  .access-index__frame { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
+}
 .access-index {
-  width: auto; min-width: min(100%, 560px); border-collapse: collapse;
+  width: 100%; border-collapse: collapse;
   font-size: 0.875rem; line-height: 1.35;
-  th, td { padding: 7px 40px 7px 0; text-align: left; vertical-align: baseline; font-weight: 400; }
+  th, td { padding: 8px 28px 8px 0; text-align: left; vertical-align: baseline; font-weight: 400; }
   th:last-child, td:last-child { padding-right: 0; }
-  thead th { padding-bottom: 6px; color: var(--ds-text-low); font-size: 0.8125rem; border-bottom: 1px solid var(--ds-border); }
-  tbody tr { border-bottom: 1px solid var(--ds-border); }
+  thead th { padding: 0 28px 6px 0; color: var(--ds-text-low); font-size: 0.8125rem; border-bottom: 1px solid var(--ds-border); white-space: nowrap; }
+  tbody tr { border-bottom: 1px solid color-mix(in srgb, var(--ds-border) 55%, transparent); }
+  tbody tr:hover { background: color-mix(in srgb, var(--ds-text-high) 3%, transparent); }
   tbody th { white-space: nowrap; }
   td { color: var(--ds-text-mid); font-variant-numeric: tabular-nums; }
+  // Figures line up at the right of their column, under a heading that does the same.
+  .access-index__number { text-align: right; width: 1%; white-space: nowrap; padding-right: 44px; }
 }
+.access-index__sort {
+  display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit;
+  &:hover { color: var(--ds-text-high); }
+  svg { color: var(--ds-accent); }
+}
+th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .access-index__sort { color: var(--ds-text-high); }
 .access-index__name { font-weight: 600; text-decoration: none; &:hover { text-decoration: underline; } }
 .access-index__id { margin-left: 10px; color: var(--ds-text-low); }
-.access-index__blank { color: var(--ds-text-low); }
+.access-index td.access-index__blank, .access-index td.access-index__quiet { color: var(--ds-text-low); }
+// What wants somebody's eye is marked where it is said: a dot and brighter words, no badge.
+.access-index td.access-index__needs, .access-pane__fact--needs {
+  color: var(--mantine-color-yellow-4);
+}
 
-// On a phone a row is the name, then its facts on one line under it.
+// What the kind comes to, beside the table.
+.access-about {
+  font-size: 0.875rem; line-height: 1.5;
+  h2 { margin: 22px 0 6px; font-size: 0.8125rem; font-weight: 600; color: var(--ds-text-high); }
+  a { font-weight: 600; }
+}
+.access-about__means { color: var(--ds-text-mid); max-width: 44ch; }
+.access-about__states {
+  margin-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0;
+  div { display: contents; }
+  dt, dd { padding: 5px 0; border-top: 1px solid color-mix(in srgb, var(--ds-border) 55%, transparent); }
+  dt { color: var(--ds-text-mid); }
+  dd { color: var(--ds-text-high); font-variant-numeric: tabular-nums; text-align: right; }
+}
+.access-about__needs {
+  li { padding: 4px 0; }
+  li + li { margin-top: 4px; }
+}
+.access-about__who { display: block; color: var(--ds-text-high); }
+.access-about__what { display: block; color: var(--ds-text-mid); }
+.access-about__made { margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--ds-border); color: var(--ds-text-low); max-width: 44ch; }
+
+// Under about nine hundred pixels the summary follows the table, and the columns a phone has no room for go.
+@container (max-width: 700px) {
+  .access-index .access-index__wide { display: none; }
+}
 @container (max-width: 560px) {
-  .access-index { display: block; min-width: 0; width: 100%;
+  .access-index { display: block;
     thead { display: none; }
     tbody { display: block; }
-    // One line a row: the name, then its facts at the right. No rule between rows, so the list is not a stack of boxes.
-    tbody tr { display: flex; align-items: baseline; gap: 0 10px; padding: 9px 0; border-bottom: 0; }
+    // One line a row: the name, then its facts at the right.
+    tbody tr { display: flex; align-items: baseline; gap: 0 14px; padding: 10px 0; }
     tbody th { flex: 1 1 auto; min-width: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    td { flex: none; padding: 0; font-size: 0.8125rem; color: var(--ds-text-low); }
-    td + td::before { content: '· '; }
+    td { flex: none; padding: 0; font-size: 0.8125rem; color: var(--ds-text-low); width: auto; }
+    .access-index__number { width: auto; padding-right: 0; }
   }
-  .access-index__blank, .access-index__id { display: none; }
+  .access-index td.access-index__blank, .access-index__id { display: none; }
+  .access-index__frame { gap: 20px; }
 }
 
 // ---- Two panes: the list of a kind beside the page that is open ----------------
@@ -150,3 +196,19 @@
 }
 .access-pane__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .access-pane__fact { margin-left: auto; flex: none; color: var(--ds-text-low); font-size: 0.8125rem; }
+
+// ---- System and test: what runs without a person, read-only ------------------
+.access.access--system { max-width: 1240px; }
+.access-system__lede { max-width: 70ch; margin-bottom: 26px; }
+.access-system__parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px 56px; align-items: start; }
+@container (min-width: 1000px) {
+  .access-system__parts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  // The long list of jobs has the right column to itself; the services and the test roles share the left.
+  .access-system__part:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
+}
+.access-system__part {
+  h2 { font-size: 1rem; font-weight: 600; color: var(--ds-text-high); .access__count { margin-left: 8px; font-weight: 400; } }
+}
+.access-system__job { margin: 2px 0 10px; font-size: 0.875rem; color: var(--ds-text-low); max-width: 60ch; }
+.access-system__table td { white-space: normal; }
+.access-system__calls { li { padding: 1px 0; } em { margin-left: 10px; font-style: normal; color: var(--ds-text-low); font-size: 0.8125rem; } }
