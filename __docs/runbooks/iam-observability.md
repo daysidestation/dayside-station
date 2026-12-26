@@ -95,6 +95,9 @@ The [rollout requirements](identity-access-rollout.md) still apply, including th
 observation period and checks on actual devices. This command cannot change modes.
 
 On a nonzero exit, read `failures`, run the named step on its own to diagnose it,
-then repeat the complete run. If you rename a required test, update its title in
+then repeat the complete run. The report checks each installed scenario by name
+before reporting a count. If the rehearsal changes, review the names in
+`requiredScenarios` and the expected outcomes in `iamRollout7.test.mjs`.
+If you rename a required test, update its title in
 [`requiredChecks`](../../scripts/access/api-iam-acceptance.mjs) so the report can
 still verify that the case ran.

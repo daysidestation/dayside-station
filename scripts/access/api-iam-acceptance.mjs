@@ -40,6 +40,10 @@ export const requiredDocs = [
   '__docs/runbooks/api-contract-playbook.md', '__docs/runbooks/iam-observability.md',
   '__docs/reference/iam/administration.md', '__docs/reference/iam/test-harness.md',
 ];
+const requiredScenarios = [
+  'meal-capture', 'shared-tv', 'shared-screen', 'visiting-child', 'idle-piano',
+  'sole-owner-repair', 'on-off-on', 'post-revocation-delivery', 'bridge-parity',
+];
 
 export function proofResults(suites) {
   return Object.fromEntries(Object.entries(requiredChecks).map(([id, [file, title]]) => {
@@ -66,7 +70,8 @@ export function assessRelease(evidence) {
       || !count(coverage.unchecked) || !count(coverage.other) || coverage.unchecked + coverage.other > coverage.comparison
       || coverage.issues !== 0 || coverage.unknown !== 0) failures.push('coverage');
   if (!exact(journeys, ['build', 'scenarios', 'passed', 'restart', 'anonymousChanges'])
-      || !positive(journeys.scenarios) || journeys.passed !== true || journeys.restart !== true
+      || !exact(journeys.scenarios, requiredScenarios) || requiredScenarios.some(id => journeys.scenarios[id] !== true)
+      || journeys.passed !== true || journeys.restart !== true
       || journeys.anonymousChanges !== 0) failures.push('rehearsal');
   const checks = Object.keys(requiredChecks);
   if (!exact(observations, ['build', 'checks']) || !exact(observations.checks, checks)) failures.push('observations');
@@ -77,7 +82,7 @@ export function assessRelease(evidence) {
   // Never forward arbitrary input, request records or test failure messages.
   const { operations, owners, tests, comparison, unchecked, other } = coverage;
   return { ready: true, failures, summary: { build, operations, owners, tests, comparison, unchecked, other,
-    scenarios: journeys.scenarios, checks, docs: requiredDocs } };
+    scenarios: requiredScenarios.length, checks, docs: requiredDocs } };
 }
 
 function collect() {
@@ -120,7 +125,7 @@ function collect() {
       coverage: { build: comparison.build, operations: inventory.rows.length, owners: owners.length, issues,
         tests: owners.reduce((total, row) => total + row.tests.passed, 0), comparison: comparison.sent,
         unknown: comparison.unknown, unchecked: comparison.byKind.unchecked, other: comparison.byKind.other },
-      journeys: { build: rehearsal.build, scenarios: Object.keys(rehearsal.scenarios).length,
+      journeys: { build: rehearsal.build, scenarios: rehearsal.scenarios,
         passed: rehearsal.scenariosPassed, restart: rehearsal.restartVerified, anonymousChanges: rehearsal.anonymousChangedEntries },
       observations: { build: installedBuild(), checks: proofResults(results.testResults) },
       docs: requiredDocs.filter(file => existsSync(file)),

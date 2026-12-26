@@ -6,7 +6,10 @@ function evidence() {
   return {
     build,
     coverage: { build, operations: 7, owners: 2, tests: 12, issues: 0, comparison: 18, unknown: 0, unchecked: 3, other: 1 },
-    journeys: { build, scenarios: 9, passed: true, restart: true, anonymousChanges: 0 },
+    journeys: { build, scenarios: {
+      'meal-capture': true, 'shared-tv': true, 'shared-screen': true, 'visiting-child': true, 'idle-piano': true,
+      'sole-owner-repair': true, 'on-off-on': true, 'post-revocation-delivery': true, 'bridge-parity': true,
+    }, passed: true, restart: true, anonymousChanges: 0 },
     observations: { build, checks: Object.fromEntries(Object.keys(requiredChecks).map(id => [id, true])) },
     docs: [...requiredDocs],
   };
@@ -16,6 +19,18 @@ it('reports only the evidence for a single reviewed candidate', () => {
   const clean = assessRelease(evidence());
   expect(clean).toMatchObject({ ready: true, failures: [], summary: { build, operations: 7, unchecked: 3, scenarios: 9 } });
   expect(clean.summary.docs).toEqual(requiredDocs);
+});
+
+it('rejects a partial or substituted rehearsal even when the aggregate says it passed', () => {
+  for (const scenarios of [1, 9, { 'meal-capture': true }, { ...evidence().journeys.scenarios, 'shared-tv': false }]) {
+    const row = evidence();
+    row.journeys.scenarios = scenarios;
+    expect(assessRelease(row)).toEqual({ ready: false, failures: ['rehearsal'], summary: null });
+  }
+  const row = evidence();
+  delete row.journeys.scenarios['post-revocation-delivery'];
+  row.journeys.scenarios.CANARY = true;
+  expect(assessRelease(row)).toEqual({ ready: false, failures: ['rehearsal'], summary: null });
 });
 
 it('incomplete or unsafe evidence blocks closure', () => {
