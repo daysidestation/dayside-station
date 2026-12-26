@@ -116,7 +116,7 @@ async function sendAll({ installation, mode, set }) {
       const answer = await send(port, { method, path: '/api/v1' + path, headers, body });
       status = answer.status;
       // The refusal's own word, when it gave one. It explains a difference and decides nothing.
-      const word = answer.value?.code ?? answer.value?.error;
+      const word = answer.value?.code ?? answer.value?.error ?? answer.value?.reason;
       code = status >= 400 && typeof word === 'string' ? word.slice(0, 60) : null;
     } catch (error) {
       rows.push({ id, status: 599, verdict: 'unchecked', reason: 'no_answer_' + (error.code ?? error.name) });

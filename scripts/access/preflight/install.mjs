@@ -16,6 +16,9 @@ const SHIPPED_JOBS = ['archive-rotation', 'budget', 'calendar-reminders', 'camer
 export const jobsFor = ids => [...SHIPPED_JOBS, ...ids].map(id => ({ id, schedule: '0 3 * * *', enabled: false }));
 
 export async function install(root, { bridgePassword, ownerPassword, firstPort = 23113, broker = true, brokerHouseholds } = {}) {
+  // The installation is the same on every host: a group-writable umask (0002) makes directories the
+  // server's own stores refuse as unsafe, so its answers would differ from a hosted run's.
+  process.umask(0o022);
   const [appPort, serverPort, operatorPort, logPort] = [0, 1, 2, 3].map(offset => firstPort + offset);
   for (const port of [appPort, serverPort, operatorPort, logPort]) {
     const listener = createServer().listen(port, '127.0.0.1');
