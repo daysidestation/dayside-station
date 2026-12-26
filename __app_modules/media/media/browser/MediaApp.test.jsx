@@ -1,7 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, cleanup } from '@testing-library/react';
-import { notifications } from '@mantine/notifications';
 
 vi.mock("../../../../__capabilities/playback/browser/player/Player.jsx", () => ({
   default: ({ play }) => <div data-testid="player-stub">Player: {play?.contentId ?? 'none'}</div>,
@@ -37,7 +36,7 @@ import { writePersistedSession } from "./session/persistence.js";
 
 describe('MediaApp', () => {
   beforeEach(() => { localStorage.clear(); });
-  afterEach(() => { cleanup(); notifications.clean(); });
+  afterEach(() => { cleanup(); });
 
   it('reports a queue edit through the one outcome tray, with Undo outside the mini-player controls', async () => {
     const controller = createLocalSessionController({ clientId: 'notice-layout' });
@@ -61,6 +60,12 @@ describe('MediaApp', () => {
     render(<MediaApp />);
     expect(screen.getByTestId('media-dock')).toBeInTheDocument();
     expect(screen.getByTestId('media-canvas')).toBeInTheDocument();
+  });
+
+  it('mounts no Mantine notification root: feedback goes through the outcome tray', () => {
+    render(<MediaApp />);
+    expect(document.querySelector('[class*="mantine-Notification"]')).toBeNull();
+    expect(screen.getByTestId('media-outcome-anchor')).toBeInTheDocument();
   });
 
   it('removes the legacy local recents key on mount', () => {

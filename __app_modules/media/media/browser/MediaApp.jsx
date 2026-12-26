@@ -2,9 +2,7 @@
 // The household's universal content front door + universal remote.
 // Design source-of-truth: __docs/reference/media/media-app.md
 import React, { useEffect } from 'react';
-import { Notifications } from '@mantine/notifications';
 import '@mantine/core/styles.css';
-import '@mantine/notifications/styles.css';
 import { AppThemeProvider } from '@/lib/ui';
 import { configure as configureLogger } from "../../../../frontend/src/lib/logging/Logger.js";
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
@@ -68,14 +66,6 @@ export default function MediaApp() {
 
   return (
     <AppThemeProvider pack={MEDIA_PACK} forceColorScheme="dark">
-      <Notifications
-        position="top-center"
-        data-safe-area-center
-        autoClose={3000}
-        style={{ pointerEvents: 'none' }}
-        classNames={{ notification: 'media-app-notification' }}
-        styles={{ notification: { pointerEvents: 'none' } }}
-      />
       <ClientIdentityProvider>
         <PlaybackQualityProvider>
         <LocalSessionProvider>
