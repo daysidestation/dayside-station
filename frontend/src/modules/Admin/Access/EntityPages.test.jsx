@@ -32,8 +32,19 @@ it('links every API, role and person of a permission to its own page', () => {
   for (const row of data.holders.people) expect(links).toContain(linkTo({ kind: 'person', id: row.id }));
   for (const row of data.holders.screens) expect(links).toContain(linkTo({ kind: 'screen', id: row.id }));
   expect(data.holders.screens.length).toBeGreaterThan(0);
-  expect(within(screen.getByRole('region', { name: 'Roles that give it' })).getAllByText('by default').length).toBe(data.roles.length);
-  expect(container.querySelector('.access-head__summary').textContent).toMatch(/^Opens \d+ APIs and views\. \d+ people can use it\.$/);
+  // The summary names the roles the list below it names, and a built-in role's row says the pattern that covers the permission.
+  const gives = screen.getByRole('region', { name: 'Roles that give it' });
+  expect(data.roles.map(row => row.id)).toEqual(expect.arrayContaining(['owner', 'admin']));
+  expect(within(gives).queryByText('by default')).toBeNull();
+  for (const row of data.roles.filter(role => role.pattern)) expect(within(gives).getAllByText(row.pattern).length).toBeGreaterThan(0);
+  expect(data.roles.find(row => row.id === 'owner').pattern).toBe('*');
+  const said = container.querySelector('.access-head__summary').textContent;
+  // The same words the list's own links show for each role.
+  const shown = [...gives.querySelectorAll('li a')].map(link => link.textContent);
+  expect(shown.length).toBe(data.roles.length);
+  expect(said).toMatch(/^Opens \d+ APIs and views\. .+ give it; \d+ people can use it\.$/);
+  expect(said).not.toMatch(/by default/);
+  for (const name of shown) expect(said).toContain(name);
 });
 
 it('shows an API with what it needs, and who can use it in people, screens and services', () => {

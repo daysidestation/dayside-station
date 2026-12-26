@@ -6,15 +6,16 @@ import CallersList from './CallersList.jsx';
 import RefusalsFor from './Refusals.jsx';
 import { COMMON, HEADING, PERMISSION_PAGE, TREE, WORD } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
+import { useNameOf } from './accessShell.js';
 
 const HOW = PERMISSION_PAGE.how;
 
-export function permissionHead(data) {
+export function permissionHead(data, nameOf = () => null) {
   const people = data.holders?.people?.length ?? 0;
   return {
     states: [data.serviceId, data.effects?.length ? data.effects.join(', ') : null, data.sensitive ? TREE.sensitiveWord : null, data.scope && data.scope !== 'household' ? PERMISSION_PAGE.scope(data.scope) : null,
       data.path && data.path !== data.id ? <>{PERMISSION_PAGE.path} <span className="access__id">{data.path}</span></> : null],
-    summary: PERMISSION_PAGE.summary(data.operations.length, people, data.sensitive),
+    summary: PERMISSION_PAGE.summary(data.operations.length, people, (data.roles ?? []).map(row => nameOf('role', row.id) ?? row.id)),
   };
 }
 
@@ -46,8 +47,9 @@ export function PermissionView({ data, model }) {
 export default function PermissionPage() {
   const { id } = useParams();
   const resource = useAccessEntity('permission', id);
+  const nameOf = useNameOf();
   return <EntityPage kind="permission" id={id} resource={resource}
-    head={data => ({ ...permissionHead(data), edit: <EditSlot reason={WORD.setInCode} /> })}>
+    head={data => ({ ...permissionHead(data, nameOf), edit: <EditSlot reason={WORD.setInCode} /> })}>
     {(data, model) => <PermissionView data={data} model={model} />}
   </EntityPage>;
 }

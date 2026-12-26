@@ -1,14 +1,15 @@
 # Device inventory and audit
 
-`dscli device` answers two questions from a terminal: what do we have, and is each device ours and trusted? It only
-reads. The list is the [device registry](registry.md), the same answer as the Devices page.
+`dscli device` answers two questions from a terminal: what do we have, and is each device ours and trusted? These
+commands only read. [Working a screen](commands.md) has the others. The list is the [device registry](registry.md), the same answer as the Devices page.
 
 | Command | Answers |
 |---|---|
 | `dscli device list [--role ROLE]` | Every device: what it is, what it can do, its connection and build |
 | `dscli device peripherals` | What is attached to the relays, hubs and terminals |
 | `dscli device show ID` | Everything the registry knows about one |
-| `dscli device logs ID [--q WORDS] [--hours N]` | Its newest log events, for devices that report by themselves |
+| `dscli device status [ID]` | How each one is, and what is wrong with it |
+| `dscli device logs ID [--q WORDS] [--hours N] [--lines N]` | Its newest log events, or a terminal's own service log |
 | `dscli device keys [ID]` | Which screens are paired, and each phone's keys |
 | `dscli device audit [ID] [--hours N]` | Whether each one passes, and why not |
 

@@ -29,10 +29,10 @@ it('starts with every group closed, each saying what is under it', () => {
   expect(screen.getAllByRole('button', { expanded: false }).map(button => button.querySelector('.access-tree__group-name').textContent))
     .toEqual(['Learning', 'Media', 'Money', 'Wellness', 'Shared services', 'Station core']);
   expect(hrefs(container)).toEqual([]);
-  // Money: twelve nouns, read and write. Writes are sensitive and no role gets them by default.
+  // Money: twelve nouns, read and write. The owner and the administrator give all of it by their rule; a member none.
   // Each effect is counted by its own name, and one that does not occur has no column.
   expect(figures(rowOf(branch(/Money/)))).toEqual(['24 permissions', '24 read', '12 write', '12 sensitive',
-    '12 owner', '12 admin', '0 member', '88 APIs and views']);
+    '24 owner', '24 admin', '0 member', '88 APIs and views']);
   expect(container.querySelector('.access-tree__head-span--effects').textContent).toBe('EffectsReadWrite');
   expect(branch(/Money/).querySelector('.access-tree__names').textContent).toBe('finance');
   expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
@@ -43,7 +43,7 @@ it('opens a group to the parts of the id, then to the permission with its own fa
   fireEvent.click(branch(/Money/));
   expect(branch(/Money/).getAttribute('aria-expanded')).toBe('true');
   fireEvent.click(branch('finance'));
-  expect(figures(rowOf(branch('reports')))).toEqual(['2 permissions', '2 read', '1 write', '1 sensitive', '1 owner', '1 admin', '0 member', '7 APIs and views']);
+  expect(figures(rowOf(branch('reports')))).toEqual(['2 permissions', '2 read', '1 write', '1 sensitive', '2 owner', '2 admin', '0 member', '7 APIs and views']);
   fireEvent.click(branch('reports'));
   const leaf = container.querySelector(`a[href="${linkTo({ kind: 'permission', id: 'finance.reports.read' })}"]`);
   expect(leaf.textContent).toBe('finance.reports.read');
@@ -51,13 +51,14 @@ it('opens a group to the parts of the id, then to the permission with its own fa
   const row = within(rowOf(leaf));
   const effectsOf = row => [...row.querySelectorAll('.access-tree__effect')].map(cell => cell.textContent);
   expect(effectsOf(rowOf(leaf))).toEqual(['read']);
-  expect(row.getByText('owner, admin')).toBeTruthy();
+  expect(row.getByText('Owner, Admin')).toBeTruthy();
   expect(figures(rowOf(leaf))).toEqual(['2 APIs and views']);
   // Two administrators by role and two people by a personal grant.
   expect(rowOf(leaf).querySelector('.access-tree__held').textContent).toBe('4 people');
   const write = rowOf(container.querySelector(`a[href="${linkTo({ kind: 'permission', id: 'finance.reports.write' })}"]`));
   expect(within(write).getByText('sensitive')).toBeTruthy();
-  expect(within(write).getByText('no role')).toBeTruthy();
+  // Sensitive, and still given by the owner and the administrator: their rule covers it.
+  expect(within(write).getByText('Owner, Admin')).toBeTruthy();
   expect(effectsOf(write)).toEqual(['read', 'write']);
 });
 

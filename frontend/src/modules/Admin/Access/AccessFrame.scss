@@ -388,3 +388,29 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 }
 // Every permission of a pattern, listed: the names are read down the column, so they are not all in bold.
 .access-branch__table--whole tbody th a, .access-branch__table--whole tbody th .access__id { font-weight: 400; }
+
+// ---- Long columns read down ------------------------------------------------------
+// A column of ids that each open a page is read down, not clicked across: the accent comes with the pointer or the
+// keyboard, with an underline, and is otherwise kept for what does something.
+.access .access-tree-about__list a, .access .access__rows .access__row-main > a.access__id, .access .access__rows--refusals a.access__id {
+  color: var(--ds-text-mid); &:hover, &:focus-visible { color: var(--ds-accent); text-decoration: underline; }
+}
+// In a table of parts the name is the row; what stands beside it is quieter. A figure that opens a list keeps its link colour.
+.access-branch__table tbody td { color: var(--ds-text-low); }
+// Sixty job names are for looking one up, under a heading that says what they are.
+.access-system__names { color: var(--ds-text-low); }
+
+// On a phone the facts of a list stand in columns, as they do with room. Laid out a row at a time, the same fact
+// stood at a different place in every row.
+@container (max-width: 560px) {
+  .access-index.access-index--person, .access-index.access-index--role, .access-index.access-index--screen {
+    display: table;
+    tbody { display: table-row-group; }
+    tbody tr { display: table-row; }
+    tbody th { display: table-cell; width: 100%; max-width: 0; padding: 10px 12px 10px 0; }
+    td { display: table-cell; padding: 10px 0 10px 12px; white-space: nowrap; }
+    td.access-index__blank { display: table-cell; }
+    td.access-index__wide { display: none; }
+    td.access-index__edit { padding-left: 12px; }
+  }
+}

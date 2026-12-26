@@ -1,16 +1,16 @@
 import { expect, it } from 'vitest';
 import { buildOperationTree, buildPermissionTree, effectsIn, openableKeys, shownRows, wordsOf } from './treeShapes.js';
 
-const permission = (id, group, extra = {}) => ({ id, group, serviceId: id.split('.')[0], effects: ['read'], sensitive: false, defaultRoles: [], operations: 1,
+const permission = (id, group, extra = {}) => ({ id, group, serviceId: id.split('.')[0], effects: ['read'], sensitive: false, defaultRoles: [], givenBy: [], operations: 1,
   holders: { people: 0, screens: 0, services: 0 }, ...extra });
 const data = {
   groups: [{ id: 'wellness', label: 'Wellness', kind: 'apps', permissions: 6 }, { id: 'core', label: 'Station core', kind: 'shared', permissions: 2 }],
   permissions: [
-    permission('fitness.sessions.read', 'wellness', { defaultRoles: ['admin', 'owner'], operations: 3 }),
+    permission('fitness.sessions.read', 'wellness', { givenBy: ['owner', 'admin'], operations: 3 }),
     permission('fitness.sessions.write', 'wellness', { effects: ['read', 'write'], sensitive: true }),
     permission('fitness.sessions.write.all', 'wellness', { effects: ['write'] }),
     permission('fitness.zones.config.read', 'wellness'),
-    permission('health.coach.plan.read', 'wellness', { defaultRoles: ['member', 'admin', 'owner'] }),
+    permission('health.coach.plan.read', 'wellness', { givenBy: ['owner', 'admin', 'member'] }),
     permission('nutrition.log', 'wellness', { effects: ['execute'] }),
     permission('admin.config.read', 'core'),
     permission('admin.config.write', 'core', { effects: ['read', 'write', 'execute'] }),
@@ -112,4 +112,11 @@ it('files commands by their words and jobs by their name', () => {
   expect(buildOperationTree(commands, 'x').map(node => [node.label, node.stats.permissions])).toEqual([['fleet', 5], ['health', 5]]);
   const jobs = Array.from({ length: 10 }, (_, index) => op(`j${index}`, index < 9 ? `fitness:sweep${index}` : 'ambient', 'job'));
   expect(buildOperationTree(jobs, 'x').map(node => (node.leaf ? node.leaf.operation : [node.label, node.stats.permissions]))).toEqual(['ambient', ['fitness', 9]]);
+});
+
+it('gives no figure for a built-in role when what the roles give could not be read', () => {
+  const unread = { groups: data.groups, permissions: data.permissions.map(row => ({ ...row, givenBy: null })) };
+  const [wellness] = buildPermissionTree(unread);
+  expect(wellness.stats).toMatchObject({ permissions: 6, owner: null, admin: null, member: null });
+  expect(wellness.children[0].stats.owner).toBeNull();
 });

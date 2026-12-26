@@ -1,0 +1,69 @@
+// @vitest-environment node
+import express from 'express';
+import request from 'supertest';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
+import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
+import { createOperatorCheck } from '#composition/modules/deviceCommands.mjs';
+import { createDeviceUseLog } from '#adapters/logging/deviceUseLog.mjs';
+import { stationRouter } from './device.mjs';
+import { createFleetRouter } from './fleet.mjs';
+
+const report = { protocol: 'device-report.v1', build: { id: 'b1' } };
+let app, reports, deviceCommands;
+
+beforeEach(() => {
+  reports = new DeviceReportService({ scheduler: new NodeApplicationScheduler() });
+  deviceCommands = { run: vi.fn(async () => ({ state: 'done', result: 1 })) };
+  const registry = {
+    verifyStation: async (credential, householdId) => (credential === 'dss1~den' ? { kind: 'device', id: 'den-tv', householdId } : null),
+    verify: async ({ credential }) => ({ 'dlsc1~op': { kind: 'service', id: 'device-operator' }, 'dlsc1~hub': { kind: 'service', id: 'playback-hub' } })[credential] ?? null,
+  };
+  app = express();
+  app.use(express.json(), (req, _res, next) => { req.householdId = 'home'; next(); });
+  app.use('/api/v1/device/station', stationRouter(registry, { reports }));
+  app.use('/api/v1/fleet', createFleetRouter({ deviceRegistry: {}, hardwareChecks: {}, deviceCommands,
+    operatorOf: createOperatorCheck({ registry, householdId: 'home', identify: req => (req.get('test-admin') ? { actor: { id: 'a1' } } : null) }) }));
+});
+const say = (credential, body) => request(app).post('/api/v1/device/station/report').set('Authorization', `Bearer ${credential}`).send(body);
+
+it('takes a report from the screen whose session it is, and hands it its commands', async () => {
+  await request(app).post('/api/v1/device/station/report').send({ report }).expect(401);
+  await request(app).post('/api/v1/device/station/report').set('Cookie', '__Host-dayside_station=dss1~den').send({ report }).expect(401);
+  await say('dss1~other', { report }).expect(401);
+  await say('dss1~den', { report: { ...report, deviceId: 'gym' } }).expect(400, { ok: false, error: 'another_device' });
+  await say('dss1~den', { report, wait: 0 }).expect(200, { commands: [] });
+  expect(reports.latest('den-tv').report.build.id).toBe('b1');
+  const answer = reports.send('den-tv', 'sound');
+  const { body: { commands: [{ id, action }] } } = await say('dss1~den', { report, wait: 0 }).expect(200);
+  expect(action).toBe('sound');
+  await say('dss1~den', { report, wait: 0, results: [{ id, ok: true, result: { state: 'ok' } }] }).expect(200);
+  expect(await answer).toEqual({ state: 'done', result: { state: 'ok' } });
+});
+
+it('takes commands only from an administrator or the operator key', async () => {
+  const tell = (headers = {}) => request(app).post('/api/v1/fleet/den-tv/commands').set(headers).send({ action: 'reload' });
+  await tell().expect(401, { ok: false, error: 'operator_required' });
+  await tell({ Authorization: 'Bearer dlsc1~hub' }).expect(401);
+  await tell({ Authorization: 'Bearer dlsc1~op' }).expect(200, { ok: true, state: 'done', result: 1 });
+  await tell({ 'test-admin': '1' }).expect(200);
+  expect(deviceCommands.run.mock.calls.map(([{ by, interrupt }]) => [by, interrupt])).toEqual([['service:device-operator', false], ['account:a1', false]]);
+  deviceCommands.run.mockResolvedValue({ state: 'in_use', reason: 'It is playing a film' });
+  await tell({ 'test-admin': '1' }).expect(409, { ok: false, state: 'in_use', reason: 'It is playing a film' });
+});
+
+it('reads use from the page log, for a real device id only', async () => {
+  const rows = [{ _msg: 'piano.exercise-observation' }];
+  const query = vi.fn(async () => rows);
+  const lastUse = createDeviceUseLog(query);
+  expect(await lastUse('den-tv', 300_000)).toBe('piano');
+  expect(query.mock.calls[0][0]).toContain('_time:300s "context.deviceId":="den-tv"');
+  rows[0] = { _msg: 'chord.identify' };
+  expect(await lastUse('den-tv', 1)).toBe('piano');
+  expect(query.mock.calls[1][0]).toContain('chord[.]identify');
+  rows[0] = { _msg: 'numpad.key' };
+  expect(await lastUse('den-tv', 1)).toBe('the keypad or remote');
+  rows.length = 0;
+  expect(await lastUse('den-tv', 1)).toBeNull();
+  await expect(lastUse('a" or *', 1)).rejects.toThrow();
+});

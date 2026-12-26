@@ -1,0 +1,64 @@
+# Working a screen from a terminal
+
+`dscli device` sees and works every screen through the station. It never contacts a device, so nobody needs to sign in
+to one or know its address.
+
+```sh
+dscli device status                             # every device, with what is wrong
+dscli device status den-tv                      # one: its page, sound, services and vitals
+dscli device logs den-tv --lines 50
+dscli device screenshot den-tv --out den.jpg    # never replaces a file
+dscli device sound den-tv                       # does its sound still play? Makes no noise
+dscli device reload den-tv --allow-write
+dscli device restart den-tv --allow-write
+dscli device show-page den-tv --allow-write
+dscli device volume den-tv 40 --allow-write
+```
+
+`commands` in `status` lists what a device takes. A Linux terminal takes all of them. An Android screen takes `reload`,
+`restart`, `show-page` and `screenshot`.
+
+## Nobody's screen is restarted under them
+
+`reload` and `restart` are refused with `in_use`, and say why, when any of these is true:
+
+- the screen is making sound, or something is playing on it
+- somebody touched it in the last five minutes
+- its page logged piano playing, keypad presses, playback or a workout in the last five minutes
+- the station cannot tell
+
+`--interrupt` does it anyway.
+
+## What an answer means
+
+| Answer | Means |
+|---|---|
+| done | The device did it. After `reload` and `restart`, its page works again |
+| `failed` | It tried and says why |
+| `no_answer` | Nothing came back. It may have happened. A command is given once and never again by itself |
+| `offline` | The device is not in touch now, so nothing was sent |
+| `unsupported` | This device does not take that command |
+
+The station logs who asked, for what and how it ended, as `device.command.answered` and `device.command.refused`.
+
+## The key
+
+A screenshot and a log are not for everyone on the home network, so commands need a signed-in administrator or the
+`device-operator` [service key](../iam/background-services.md). Put it on your computer once:
+
+1. On the server: `node tools/cli/service-key.cli.mjs issue device-operator --out NEW_FILE`
+2. Move the file to `~/.config/dayside/keys/device-operator.key`, readable only by you, or name it in `DSCLI_KEY_FILE`.
+3. Set `DSCLI_BACKEND_URL` to the station's `https` address. The key is never sent over plain `http`, except to the
+   computer itself.
+
+## How it works
+
+A paired terminal calls `POST /api/v1/device/station/report` with its [station session](../iam/shared-screens.md), as a
+bearer. The call carries a [report](registry.md#the-report-format) and the results of earlier commands. The station
+holds it for up to 25 seconds and answers as soon as there is a command. So a terminal has no open port, and a page on
+it, which has only the cookie, cannot speak for it.
+
+`POST /api/v1/fleet/:id/commands` gives the command and waits for the result.
+[DeviceCommandService](../../../__backend/src/3_applications/devices/services/DeviceCommandService.mjs) decides, and
+[DeviceReportService](../../../__backend/src/3_applications/devices/services/DeviceReportService.mjs) carries it. Reports
+are kept in memory: after a server restart each terminal reports again within a minute.

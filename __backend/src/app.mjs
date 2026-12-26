@@ -473,6 +473,8 @@ import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { createDeviceRegistry } from '#composition/modules/deviceRegistry.mjs';
+import { createDeviceCommands, createOperatorCheck } from '#composition/modules/deviceCommands.mjs';
+import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
 import { createHardwareChecks } from '#composition/modules/hardwareChecks.mjs';
 
 import { createFeedbackRouter } from "./4_api/v1/routers/feedback.mjs";
@@ -919,6 +921,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     dataService, householdId: configService.getDefaultHouseholdId(), clock: installationClock.epoch,
     roles: authConfig?.roles, sealWith: grantSecret, logger: rootLogger.child({ module: 'workloads' }),
   });
+  // What paired screens say about themselves, and what they are told to do.
+  const deviceReports = new DeviceReportService({ scheduler: new NodeApplicationScheduler(), logger: rootLogger.child({ module: 'device-reports' }) });
   const jobDispatch = createJobDispatch({
     registry: workloads, householdId: configService.getDefaultHouseholdId(), runtime: scopedAuthRuntime,
     bindings: configService.getSystemAuth('dayside', 'jobs'), legacyHousehold,
@@ -941,12 +945,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       runAuthorized: scopedAuthRuntime.accessService.runAuthorized.bind(scopedAuthRuntime.accessService),
       record: body => contentServices.recordPlaybackProgress.execute(body),
     }));
-    app.use('/api/v1/device/station', stationIngress(), stationRouter(workloads));
+    app.use('/api/v1/device/station', stationIngress(), stationRouter(workloads, { reports: deviceReports }));
     app.use('/api/v1', markHttpMiddleware(workloadResolver(workloads, workloadScope)), markHttpMiddleware(installedDispatch({
       runtime: scopedAuthRuntime, dataService, householdId: configService.getDefaultHouseholdId(),
     })));
   } else if (pairAhead) {
-    app.use('/api/v1/device/station', stationIngress(), stationRouter(pairAhead.registry));
+    app.use('/api/v1/device/station', stationIngress(), stationRouter(pairAhead.registry, { reports: deviceReports }));
   }
 
   // 2. networkTrustResolver assigns household roles for LAN requests
@@ -5268,16 +5272,20 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   v1Routers.household = createHouseholdRouter({ userService });
   // The one device registry: every device, what it runs and whether it can be heard
   // (composition: deviceRegistry). The admin page and the phone's Devices tab read it.
+  const readScreen = (deviceId) => deviceLivenessService.getLastSnapshot(deviceId);
+  const deviceCommands = createDeviceCommands({ reports: deviceReports, configService, readScreen,
+    android: () => deviceRemoteAdministrationService, logger: rootLogger.child({ module: 'device-commands' }) });
   const deviceRegistry = createDeviceRegistry({
     eventBus, playbackHubContainer, dataService, configService, checkoutDirectory: __dirname, logger: rootLogger,
     haGateway: householdAdapters?.has?.('home_automation') ? householdAdapters.get('home_automation') : null,
-    readScreen: (deviceId) => deviceLivenessService.getLastSnapshot(deviceId),
+    readScreen, readReport: (deviceId) => deviceReports.latest(deviceId), readCommands: (deviceId) => deviceCommands.commands(deviceId),
     isPhonePresent: (deviceId) => getPhoneInboxService().isPresent(deviceId),
     // Built further down with the admin services; only asked once the server is up.
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),
     readLock: (deviceId) => kioskLockWatch.describe(deviceId),
   });
-  v1Routers.fleet = createFleetRouter({ deviceRegistry,
+  v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands,
+    operatorOf: createOperatorCheck({ registry: pairAhead?.registry ?? workloads, householdId: configService.getDefaultHouseholdId(), identify: pairAhead?.identify }),
     hardwareChecks: createHardwareChecks({ eventBus, logDispatcher: getDispatcher(), dataService, logger: rootLogger.child?.({ module: 'hardware-checks' }) ?? rootLogger }) });
   agentsServices?.scheduler?.registerTask('hardware:device-registry', '*/5 * * * *', () => deviceRegistry.refresh());
 

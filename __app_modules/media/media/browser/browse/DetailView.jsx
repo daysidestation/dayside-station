@@ -24,6 +24,7 @@ import { IconPlayerPlayFilled, IconPlayerPauseFilled, IconDeviceRemote } from '@
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { EmptyState } from '@/lib/ui/states.jsx';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
+import { focusOnArrival, trackKeyboardModality } from '@/lib/ui/keyboardModality.js';
 import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
 import { useContentInfo } from "./useContentInfo.js";
 import { useNav } from "../shell/NavProvider.jsx";
@@ -47,6 +48,8 @@ import { goToOf, pathFor, placeLine } from "./browseHeaderModel.js";
 import { DetailContents, DetailFacts } from "./DetailAside.jsx";
 import { detailFacts } from "./detailFacts.js";
 import "./Browse.scss";
+
+trackKeyboardModality();
 
 // `focusPlay`: opened from search — PLAY takes focus once it can be pressed,
 // so a second Enter plays by that button's own activation (no key handler
@@ -84,7 +87,8 @@ export function DetailView({ contentId, focusPlay = false }) {
     const el = playRef.current;
     if (!el || el.disabled) return;
     playFocusedRef.current = true;
-    el.focus({ preventScroll: true });
+    // The ring waits for a key unless the person came by one (lib/ui/keyboardModality.js).
+    focusOnArrival(el);
   }, [focusPlay, playReady, pendingResume]);
   const back = (
     <Button variant="subtle" color="gray" data-testid="detail-back" className="detail-back" onClick={() => pop()}>

@@ -146,7 +146,10 @@ const selectedBy = selector => (selector.includeFuture ? permissions.filter(row 
   && row.serviceId === selector.serviceId && (selector.effects === '*' || row.effects.every(effect => selector.effects.includes(effect)))).map(row => row.id) : []);
 const patternsOf = role => [...(role.patterns ?? []), ...selectorPatterns(role.selectors)];
 const coveredBy = entry => permissions.filter(row => patternCovers(parsePattern(entry), row)).map(row => row.id);
-const roleSelected = role => role.builtIn ? permissions.filter(row => row.defaultRoles.includes(role.id)).map(row => row.id)
+// A built-in role as the server expands it: its reviewed defaults, and for the owner and the administrator every
+// household permission besides (the administrator without the owner's own).
+const roleSelected = role => role.builtIn ? permissions.filter(row => row.defaultRoles.includes(role.id)
+  || (role.id !== 'member' && (row.scope ?? 'household') === 'household' && (role.id === 'owner' || row.authority !== 'owner'))).map(row => row.id)
   : [...new Set(patternsOf(role).flatMap(coveredBy))];
 // What `roles/:id` says a role holds: its own patterns, then each parent's with the parent named.
 const heldPatterns = (role, top = true, seen = new Set()) => (seen.has(role.id) ? [] : (seen.add(role.id), [
@@ -261,7 +264,8 @@ export function entity(kind, id) {
     const row = permission(id);
     if (!row) return null;
     const needing = operations.filter(entry => entry.action === id);
-    return { ...row, operations: needing, roles: roles.flatMap(role => roleHolds(role, id) ? [{ id: role.id, how: roleHolds(role, id) }] : []),
+    return { ...row, operations: needing, roles: roles.flatMap(role => { const how = roleHolds(role, id); const [held] = role.builtIn && how && how !== 'direct' ? heldPatterns(role) : [];
+      return how ? [{ id: role.id, how, ...(held ? { pattern: held.label } : {}) }] : []; }),
       holders: { people: peopleHolding(id), screens: unique(needing.flatMap(screensCalling)), services: unique(needing.flatMap(servicesCalling)) } };
   }
   if (kind === 'roles') {

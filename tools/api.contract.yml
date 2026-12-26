@@ -189,6 +189,105 @@ permissions:
   callerKinds: [service]
   surfaces: [service]
   proof: [service]
+- id: cli.device.off
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.on
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.reload
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.restart
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.screenshot
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.show-page
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.sound
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.status
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.volume
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
 - id: cli.finance.accounts
   serviceId: finance
   resourceType: operator-command
@@ -926,6 +1025,123 @@ operations:
     owner: device
     kind: data
     projectionId: cli.device.show.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.off
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device off'
+  variant: ''
+  access: protected
+  action: cli.device.off
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.off
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.on
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device on'
+  variant: ''
+  access: protected
+  action: cli.device.on
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.on
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.reload
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device reload'
+  variant: ''
+  access: protected
+  action: cli.device.reload
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.reload
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.restart
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device restart'
+  variant: ''
+  access: protected
+  action: cli.device.restart
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.restart
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.screenshot
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device screenshot'
+  variant: ''
+  access: protected
+  action: cli.device.screenshot
+  registeredDispatch:
+    owner: device
+    kind: data
+    projectionId: cli.device.screenshot.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.show-page
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device show-page'
+  variant: ''
+  access: protected
+  action: cli.device.show-page
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.show-page
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.sound
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device sound'
+  variant: ''
+  access: protected
+  action: cli.device.sound
+  registeredDispatch:
+    owner: device
+    kind: data
+    projectionId: cli.device.sound.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.status
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device status'
+  variant: ''
+  access: protected
+  action: cli.device.status
+  registeredDispatch:
+    owner: device
+    kind: data
+    projectionId: cli.device.status.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+- operationId: cli.device.volume
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device volume'
+  variant: ''
+  access: protected
+  action: cli.device.volume
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.volume
     workloadAuthority: delegated-cli
     source: tools/cli/commands/device.mjs
 - operationId: cli.finance.accounts

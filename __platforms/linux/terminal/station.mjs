@@ -18,6 +18,9 @@ export function station({ origin, file, setCookie, fetch = globalThis.fetch, clo
   }
   const publicHalf = key => createPublicKey(createPrivateKey(key)).export({ type: 'spki', format: 'der' }).toString('base64')
 
+  // The session as last given, for this program's own calls. Pages use the cookie.
+  let session = null
+
   async function post(action, body) {
     const response = await fetch(`${origin}/api/v1/device/station/${action}`, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
@@ -33,6 +36,7 @@ export function station({ origin, file, setCookie, fetch = globalThis.fetch, clo
     if (!challenge.startsWith(`dayside.station.session.v1~${householdId}~${credentialId}~`)) throw new Error('unexpected challenge')
     const signature = sign('sha256', Buffer.from(challenge), createPrivateKey(key)).toString('base64')
     const { credential, expiresAt } = await post('session', { challenge, signature })
+    session = { credential, until: Math.min(expiresAt, clock() + 300_000) }
     await setCookie({ url: origin + '/', name: COOKIE, value: credential, path: '/', secure: true, httpOnly: true,
       sameSite: 'strict', expirationDate: Math.min(expiresAt, clock() + 300_000) / 1000 })
   }
@@ -47,6 +51,13 @@ export function station({ origin, file, setCookie, fetch = globalThis.fetch, clo
         throw error
       }
       return { paired: true }
+    },
+    /** This display's session, made new when it is about to end. Null when it is not paired. */
+    async bearer() {
+      const { paired } = read()
+      if (!paired) return null
+      if (!session || session.until - clock() < 60_000) await signIn(paired)
+      return session.credential
     },
     /** The same key is offered until it is used, so an interrupted install can start again. */
     offer() {

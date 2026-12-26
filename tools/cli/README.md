@@ -42,7 +42,11 @@ dscli concierge transcripts --days 3
 dscli concierge transcripts --satellite office
 dscli concierge transcript <id>
 
-# Devices (read-only): __docs/reference/devices/audit.md
+# Devices: __docs/reference/devices/audit.md and commands.md
+dscli device status                      # how each one is, and what is wrong
+dscli device logs den-tv --lines 50
+dscli device screenshot den-tv --out den.jpg
+dscli device reload den-tv --allow-write # refused while somebody is using it
 dscli device list --role relay
 dscli device peripherals
 dscli device audit                       # our build, trusted, and whose is it?

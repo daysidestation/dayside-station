@@ -25,6 +25,8 @@
   > h2 { font-size: 1.0625rem; font-weight: 600; color: var(--ds-text-high); }
 }
 .access__section-link { font-size: 0.875rem; }
+// The heading's rule is the list's top rule: a list straight under it draws none of its own.
+.access__section-head + .access__rows, .access__section-head + .access__paged > .access__rows:first-child { border-top: 0; }
 .access__named { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
 .access .access__named-id { color: var(--ds-text-low); font-size: 0.8125em; }
 

@@ -7,6 +7,7 @@ import { ACCESS_API, API_TYPES, LIST_PATH, NEW_ROLE_PATH, kindOfOperation, linkT
 import PermissionTree, { OperationTree, holdersText } from './AccessTree.jsx';
 import { AccessProblem, EntityLink, Section } from './EntityPage.jsx';
 import { buildPermissionTree } from './treeShapes.js';
+import { useBuiltInGives } from './builtInGives.js';
 import { draftOf, heldBy, parsePattern, pathOf, reachable } from './rolePatterns.js';
 import { useAccessEntity, useAccessRead } from './useAccessModel.js';
 import { useAccessShell, useSettled } from './accessShell.js';
@@ -128,13 +129,14 @@ const wholeRows = (node, depth = 0) => node.children.flatMap(child => (child.lea
 function PermissionBranch({ at }) {
   const { data, error, reload } = useAccessRead(`${ACCESS_API}/permission-tree`, LOG_NAME.permissions);
   const policy = useAccessRead(ACCESS_API, LOG_NAME.policy);
-  const tree = useMemo(() => (data ? buildPermissionTree(data) : []), [data]);
+  const given = useBuiltInGives(data);
+  const tree = useMemo(() => (given ? buildPermissionTree(given) : []), [given]);
   const node = useMemo(() => find(tree, at), [tree, at]);
   const leaves = useMemo(() => (node ? leavesOf(node) : []), [node]);
   const giving = useMemo(() => rolesGiving(policy.data?.roles, leaves), [policy.data, leaves]);
   const { model } = useAccessShell();
   if (error) return <AccessProblem error={error} what={capital(COMMON.thing.permissions)} onRetry={reload} />;
-  if (!data) return <LoadingState label={LOG_NAME.permissions} rows={6} />;
+  if (!given) return <LoadingState label={LOG_NAME.permissions} rows={6} />;
   if (!node || node.leaf) return <p className="access__none" role="status">{TREE.noBranch}</p>;
   // A group that holds one app is that app's pattern; one that holds several is given a part at a time.
   const path = node.group ? (node.children.length === 1 && !node.children[0].leaf ? node.children[0].path : null) : node.path;
@@ -142,7 +144,7 @@ function PermissionBranch({ at }) {
   const effects = Object.entries(stats.effects).filter(([, count]) => count);
   const allSensitive = stats.sensitive === stats.permissions;
   // A column is drawn only when some row has something to say in it.
-  const rolesOf = child => (child.leaf ? ROLE_ORDER.filter(role => child.leaf.defaultRoles?.includes(role)) : ROLE_ORDER.filter(role => child.stats[role] > 0));
+  const rolesOf = child => (child.leaf ? child.leaf.givenBy ?? [] : ROLE_ORDER.filter(role => child.stats[role] > 0));
   const show = {
     count: node.children.some(child => !child.leaf),
     sensitive: stats.sensitive > 0 && !allSensitive,
@@ -174,7 +176,7 @@ function PermissionBranch({ at }) {
     {leaves.length <= WHOLE_UP_TO && node.children.some(child => !child.leaf) ? <Section title={TREE.contains} count={leaves.length}>
       <table className="access-index access-branch__table access-branch__table--whole">
         <thead><tr><th scope="col">{TREE.column.permission}</th><th scope="col">{TREE.column.effects}</th>
-          {show.sensitive && <th scope="col">{TREE.column.sensitive}</th>}{show.roles && <th scope="col">{TREE.column.byDefault}</th>}<th scope="col">{TREE.whoCount}</th></tr></thead>
+          {show.sensitive && <th scope="col">{TREE.column.sensitive}</th>}{show.roles && <th scope="col" className="access-index__wide">{TREE.rolesThatGive}</th>}<th scope="col">{TREE.whoCount}</th></tr></thead>
         <tbody>{wholeRows(node).map(({ child, depth }) => {
           const row = child.leaf;
           if (!row) return <tr key={child.key} className="access-branch__under"><th scope="row" colSpan={3 + (show.sensitive ? 1 : 0) + (show.roles ? 1 : 0)} style={{ '--depth': depth }}>
@@ -184,7 +186,7 @@ function PermissionBranch({ at }) {
             <th scope="row" style={{ '--depth': depth }}><Link className="access-index__name access__id" to={linkTo({ kind: 'permission', id: row.id })}>{row.id}</Link></th>
             <td>{(row.effects ?? []).join(', ')}</td>
             {show.sensitive && <td>{row.sensitive ? TREE.sensitiveWord : ''}</td>}
-            {show.roles && <td>{rolesOf(child).map(role => PLACE[role]).join(', ')}</td>}
+            {show.roles && <td className="access-index__wide">{rolesOf(child).map(role => PLACE[role]).join(', ')}</td>}
             <td className={quiet ? 'access-index__quiet' : undefined}>{quiet ? COMMON.nobody : row.holders ? holdersText(row.holders) : ''}</td>
           </tr>;
         })}</tbody>
@@ -192,7 +194,7 @@ function PermissionBranch({ at }) {
     </Section> : <Section title={TREE.contains} count={node.children.length}>
       <table className="access-index access-branch__table">
         <thead><tr><th scope="col">{TREE.column.part}</th>{show.count && <th scope="col" className="access-index__number">{TREE.column.permissions}</th>}<th scope="col">{TREE.column.effects}</th>
-          {show.sensitive && <th scope="col">{TREE.column.sensitive}</th>}{show.roles && <th scope="col">{TREE.column.byDefault}</th>}</tr></thead>
+          {show.sensitive && <th scope="col">{TREE.column.sensitive}</th>}{show.roles && <th scope="col" className="access-index__wide">{TREE.rolesThatGive}</th>}</tr></thead>
         <tbody>{node.children.map(child => {
           const row = child.leaf;
           const roles = rolesOf(child);
@@ -202,7 +204,7 @@ function PermissionBranch({ at }) {
             {show.count && <td className="access-index__number">{row ? '' : child.stats.permissions.toLocaleString()}</td>}
             <td>{(row ? row.effects ?? [] : Object.entries(child.stats.effects).filter(([, count]) => count).map(([effect]) => effect)).join(', ')}</td>
             {show.sensitive && <td>{row ? (row.sensitive ? TREE.sensitiveWord : '') : child.stats.sensitive ? TREE.sensitiveOf(child.stats.sensitive, child.stats.permissions) : ''}</td>}
-            {show.roles && <td>{roles.map(role => PLACE[role]).join(', ')}</td>}
+            {show.roles && <td className="access-index__wide">{roles.map(role => PLACE[role]).join(', ')}</td>}
           </tr>;
         })}</tbody>
       </table>
@@ -324,13 +326,14 @@ const FEW_SHOWN = 12;
 function TreeSummary({ kind, channel }) {
   const permissions = useAccessRead(kind === 'permission' ? `${ACCESS_API}/permission-tree` : null, LOG_NAME.permissions);
   const operations = useAccessRead(kind === 'permission' ? null : treePath({ channel }), 'operations');
-  const tree = useMemo(() => (permissions.data ? buildPermissionTree(permissions.data) : []), [permissions.data]);
+  const given = useBuiltInGives(permissions.data);
+  const tree = useMemo(() => (given ? buildPermissionTree(given) : []), [given]);
   const type = kind === 'operation' ? API_TYPES.find(entry => entry.channel === channel)?.type : null;
   const groups = useMemo(() => operations.data?.groups ?? [], [operations.data]);
   const { rows, readers } = useGroupRows(channel, groups);
   const error = permissions.error ?? operations.error;
   if (error) return <AccessProblem error={error} what={TREE.theList} onRetry={permissions.error ? permissions.reload : operations.reload} />;
-  const number = value => <td className={`access-index__number${value ? '' : ' access-index__quiet'}`}>{value.toLocaleString()}</td>;
+  const number = value => <td className={`access-index__number${value ? '' : ' access-index__quiet'}`}>{value == null ? '…' : value.toLocaleString()}</td>;
   // How many of each group stand in each state, each count the way to its list. Counted from the rows, a group at a time.
   const state = (group, show) => {
     const read = rows[group.id];

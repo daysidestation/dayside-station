@@ -52,12 +52,77 @@
     "authority": null
   },
   {
+    "id": "cli.device.off",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device off","variant":"","operationId":"cli.device.off"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.on",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device on","variant":"","operationId":"cli.device.on"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
     "id": "cli.device.peripherals",
     "resourceType": "operator-command",
     "scope": "system",
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device peripherals","variant":"","operationId":"cli.device.peripherals"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.reload",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device reload","variant":"","operationId":"cli.device.reload"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.restart",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device restart","variant":"","operationId":"cli.device.restart"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.screenshot",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device screenshot","variant":"","operationId":"cli.device.screenshot"}
     ],
     "sensitive": true,
     "effects": ["read"],
@@ -74,6 +139,58 @@
     ],
     "sensitive": true,
     "effects": ["read"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.show-page",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device show-page","variant":"","operationId":"cli.device.show-page"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.sound",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device sound","variant":"","operationId":"cli.device.sound"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.status",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device status","variant":"","operationId":"cli.device.status"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.volume",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device volume","variant":"","operationId":"cli.device.volume"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
     "serviceId": "fleet",
     "authority": null
   },
@@ -104,7 +221,8 @@
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"http.fleet","channel":"http","operation":"POST /api/v1/fleet/checks/start","variant":"","operationId":"fleet.checks.start"},
-      {"surfaceId":"http.fleet","channel":"http","operation":"POST /api/v1/fleet/checks/:id","variant":"","operationId":"fleet.checks.answer"}
+      {"surfaceId":"http.fleet","channel":"http","operation":"POST /api/v1/fleet/checks/:id","variant":"","operationId":"fleet.checks.answer"},
+      {"surfaceId":"http.fleet","channel":"http","operation":"POST /api/v1/fleet/:id/commands","variant":"","operationId":"fleet.commands.run"}
     ],
     "sensitive": true,
     "effects": ["read","write"],

@@ -109,3 +109,60 @@ it('says when the station cannot be reached', async () => {
   const { exitCode, err } = await run('list', { fetch: async () => { throw new Error('refused'); } });
   expect([exitCode, err.error]).toEqual([4, 'backend_unreachable']);
 });
+
+const TV = row('den-tv', 'linux-pc', 'unlisted', { commands: ['reload', 'logs', 'screenshot'], vitals: {}, attached: [],
+  health: [{ id: 'page', state: 'ok' }, { id: 'tv-link', state: 'failed', detail: 'no answer' }] });
+/** A station that answers commands with `answer`, and what it was sent. */
+function terminal(answer, status = 200) {
+  const sent = [];
+  return { sent, fetch: async (url, { method = 'GET', headers = {}, body } = {}) => {
+    const { pathname } = new URL(url);
+    sent.push({ path: `${method} ${pathname}`, key: headers.Authorization ?? null, body: body && JSON.parse(body) });
+    if (method === 'POST') return Response.json(answer, { status });
+    if (pathname === '/api/v1/fleet/devices') return Response.json({ ok: true, at: 'now', devices: [TV] });
+    return Response.json({ ok: false, error: 'not_a_member' }, { status: 404 });
+  }, readFile: () => 'Authorization: Bearer dlsc1~key\n' };
+}
+
+it('says how each screen is, with what is wrong first', async () => {
+  const { out } = await run('status', terminal());
+  expect(out.devices[0]).toMatchObject({ id: 'den-tv', problems: [{ id: 'tv-link', state: 'failed', detail: 'no answer' }] });
+  expect((await run('status den-tv', terminal())).out.health).toHaveLength(2);
+  expect((await run('status nobody', terminal())).err.error).toBe('not_found');
+});
+
+it('works a screen through the station, and says why when it cannot', async () => {
+  const done = terminal({ ok: true, state: 'done', result: { healthy: true } });
+  expect((await run('reload den-tv --allow-write', { ...done, allowWrite: true })).out).toEqual({ id: 'den-tv', done: 'reload', result: { healthy: true } });
+  expect(done.sent).toEqual([{ path: 'POST /api/v1/fleet/den-tv/commands', key: 'Bearer dlsc1~key', body: { action: 'reload', interrupt: false } }]);
+  expect((await run('reload den-tv')).err.error).toBe('allow_write_required');
+  const busy = terminal({ ok: false, state: 'in_use', reason: 'It is playing A film' }, 409);
+  const refused = await run('restart den-tv --allow-write', { ...busy, allowWrite: true });
+  expect(refused).toMatchObject({ exitCode: 1, err: { error: 'in_use', reason: 'It is playing A film' } });
+  await run('restart den-tv --allow-write --interrupt', { ...busy, allowWrite: true });
+  expect(busy.sent.at(-1).body.interrupt).toBe(true);
+  expect((await run('sound den-tv', terminal({ ok: false, error: 'operator_required' }, 401))).err.error).toBe('operator_required');
+  for (const line of ['volume den-tv', 'volume den-tv loud', 'volume den-tv 101', 'reload', 'screenshot den-tv']) {
+    expect((await run(line, { allowWrite: true })).exitCode).toBe(2);
+  }
+});
+
+it('sends the key only over https or to this computer', async () => {
+  const keyAt = async (base) => {
+    vi.stubEnv('DSCLI_BACKEND_URL', base);
+    const there = terminal({ ok: true, state: 'done', result: { state: 'ok' } });
+    await run('sound den-tv', there);
+    return there.sent[0].key;
+  };
+  expect(await keyAt('http://192.0.2.1:3111')).toBeNull();
+  expect(await keyAt('https://station.example')).toBe('Bearer dlsc1~key');
+});
+
+it('writes a screenshot to a new file, and reads a terminal\'s own log', async () => {
+  const writeFile = vi.fn();
+  const shot = terminal({ ok: true, state: 'done', result: { type: 'image/jpeg', data: Buffer.from('pic').toString('base64') } });
+  expect((await run('screenshot den-tv --out a.jpg', { ...shot, writeFile })).out).toEqual({ id: 'den-tv', type: 'image/jpeg', bytes: 3, out: 'a.jpg' });
+  expect(writeFile).toHaveBeenCalledWith('a.jpg', Buffer.from('pic'), { flag: 'wx' });
+  const log = terminal({ ok: true, state: 'done', result: ['page is ready', 'asked to reload'] });
+  expect((await run('logs den-tv --q READY', log)).out.lines).toEqual(['page is ready']);
+});

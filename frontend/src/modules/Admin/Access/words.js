@@ -189,7 +189,7 @@ export const TREE = {
   sensitiveOf: (count, of) => (count === of ? 'all' : `${count.toLocaleString()} of ${of.toLocaleString()}`),
   opens: count => `opens ${counted(count, 'API or view', 'APIs and views')}`,
   contains: 'Contains',
-  column: { part: 'Part', permission: 'Permission', permissions: 'Permissions', effects: 'Effects', sensitive: 'Sensitive', byDefault: 'Given by default to', whoCanUse: 'Who can use it',
+  column: { part: 'Part', permission: 'Permission', permissions: 'Permissions', effects: 'Effects', sensitive: 'Sensitive', whoCanUse: 'Who can use it',
     role: 'Role', holds: 'Holds', by: 'By', people: 'People', opensCount: 'APIs and views', services: 'Services', service: 'Service', apis: 'APIs', views: 'Views', needs: 'Needs the permission', api: 'API', view: 'View', distinct: 'Permissions needed' },
   noRole: 'no role',
   rolesThatGive: 'Roles that give it',
@@ -494,7 +494,7 @@ export const COMMON = {
   onlyAdmin: what => `Only an administrator can ${what}.`,
   unread: (what, so) => `${what} could not be read just now, so ${so}.`,
   unreadNow: what => `${what} could not be read just now.`,
-  nobodyCanUse: 'Nobody can use it', noRoleByDefault: 'no role has it by default',
+  nobodyCanUse: 'Nobody can use it', onlyByNameOrPattern: 'a role gives it only by name or by a pattern',
   // What is being read, for the line that says it is loading or could not be read.
   thing: { model: 'the access model', policy: 'the access policy', catalog: 'the permission list', permissions: 'the permissions', history: 'the policy history' },
 };
@@ -709,7 +709,7 @@ export const API_PAGE = {
   undeclared: 'Needs a permission, and none is declared for it.', noneDeclared: 'none declared',
   people: count => counted(count, 'person', 'people'), screens: count => counted(count, 'screen'), services: count => counted(count, 'service'),
   summary: (permission, who) => `Needs ${permission}. ${who.length ? `${who.join(', ')} can use it` : COMMON.nobodyCanUse}.`,
-  sensitive: `sensitive: ${COMMON.noRoleByDefault}`,
+  sensitive: `sensitive: ${COMMON.onlyByNameOrPattern}`,
   alsoNeeds: 'Also needs', inAdmin: 'it is inside the administration area',
   request: 'Request', ownProof: 'Its handler checks its own proof, so warnings say nothing about it.',
   tryIt: 'Try it', openExplorer: 'Open this request in the API Explorer',
@@ -718,11 +718,12 @@ export const API_PAGE = {
 /** The page of one permission. */
 export const PERMISSION_PAGE = {
   scope: scope => `${scope} scope`, path: 'path',
-  summary: (opens, people, sensitive) => `Opens ${counted(opens, 'API or view', 'APIs and views')}. ${people ? `${counted(people, 'person', 'people')} can use it` : COMMON.nobodyCanUse}${
-    sensitive ? `; ${COMMON.noRoleByDefault}.` : '.'}`,
+  summary: (opens, people, roles) => `Opens ${counted(opens, 'API or view', 'APIs and views')}. ${
+    roles.length ? `${andList(roles)} ${roles.length === 1 ? 'gives' : 'give'} it` : 'No role gives it'}; ${
+    people ? `${counted(people, 'person', 'people')} can use it` : 'nobody can use it'}.`,
   opens: 'APIs and views', nothingAsks: 'Nothing asks for this permission.',
   roles: 'roles', noRole: 'No role gives it. It reaches a person only through a personal setting.',
-  how: { direct: 'by name', default: 'by default', inherited: ROLE_EDIT.limitFrom.parent },
+  how: { direct: 'by name', default: 'as a declared default', inherited: ROLE_EDIT.limitFrom.parent },
   alsoDefault: 'also its default',
 };
 

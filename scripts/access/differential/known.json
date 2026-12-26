@@ -171,6 +171,7 @@
   {"id":"open.anonymous.get.school-reading-session","kind":"unchecked","enforcing":403,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},
   {"id":"service-key.service-content-filter-worker.post.content-filter-jobs-claim","kind":"unchecked","enforcing":400,"reason":"Today's handler answers 400 to this sample (it names something the disposable installation does not have), so the judge is not asked. Enforcement answers 400."},
   {"id":"service-key.service-content-filter-worker.get.finance-accounts","kind":"unchecked","enforcing":403,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},
+  {"id":"service-key.service-device-operator.get.finance-accounts","kind":"unchecked","enforcing":403,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},
   {"id":"service-key.service-playback-hub.get.finance-accounts","kind":"unchecked","enforcing":403,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},
   {"id":"service-key.service-garage-sensors.get.finance-accounts","kind":"unchecked","enforcing":403,"reason":"Refused today as well, so the judge is not asked. Enforcement refuses it too."},
   {"id":"service-key.service-garage-keypad.post.fitness-kiosk-screenshot","kind":"unchecked","enforcing":400,"reason":"Today's handler answers 400 to this sample (it names something the disposable installation does not have), so the judge is not asked. Enforcement answers 400."},

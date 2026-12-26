@@ -22,6 +22,7 @@
  * and, for the admin Devices page only (the phone lists screens and speakers itself):
  *   Screens           the page's own device-state heartbeats
  *   Android devices   the app's status, asked for at most once a minute
+ *   Linux terminals   their own reports (DeviceReportService)
  *   Phones            their inbox, present while the app is asking it for commands
  *   Speakers          their lane on the playback hub
  */
@@ -67,8 +68,20 @@ function androidRead(deviceId, readAndroidStatus) {
   };
 }
 
+/** A terminal's last report as a reading. */
+function reportRead(deviceId, readReport) {
+  return () => {
+    const heard = readReport(deviceId);
+    if (!heard) return { state: 'unknown' };
+    const { build, bootedAt, startedAt, vitals, health = [], attached = [] } = heard.report;
+    const wrong = health.filter(({ state }) => state !== 'ok').map(({ id, detail }) => (detail ? `${id}: ${detail}` : id));
+    return { state: heard.online ? 'online' : 'offline', lastSeenAt: heard.at, build, bootedAt, startedAt, vitals, health, attached,
+      detail: heard.online ? wrong.join(' · ') : 'Stopped reporting' };
+  };
+}
+
 /** What a player's last heartbeat says is on, or null when nothing is. */
-function nowPlaying(last) {
+export function nowPlaying(last) {
   const { state, currentItem: item, position } = last?.online ? last.snapshot ?? {} : {};
   if (!item || !['playing', 'paused', 'buffering'].includes(state)) return null;
   const number = (value) => (Number.isFinite(value) && value >= 0 ? value : null);
@@ -79,10 +92,11 @@ function nowPlaying(last) {
 
 /**
  * Builds the registry with every source. `readAndroidStatus(deviceId)`, `readScreen(deviceId)` (the last
- * device-state heartbeat, or null), `isPhonePresent(deviceId)` and `readLock(deviceId)` (the lock watch) are asked when the registry is read, so they may be set up later than this.
+ * device-state heartbeat, or null), `isPhonePresent(deviceId)` and `readLock(deviceId)` (the lock watch),
+ * `readReport(deviceId)` (a terminal's last report) and `readCommands(deviceId)` are asked when the registry is read, so they may be set up later than this.
  */
 export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway, dataService, configService, checkoutDirectory, logger,
-  readAndroidStatus = null, readScreen = () => null, isPhonePresent = null, readLock }) {
+  readAndroidStatus = null, readScreen = () => null, isPhonePresent = null, readLock, readReport = null, readCommands }) {
   const sink = configService?.get?.('logging.remoteSink');
   const logBase = sink?.enabled ? logStoreBaseFromSinkUrl(sink.url) : null;
   const queryLogs = logBase ? createLogStoreQuery({ baseUrl: logBase, limit: 200 }) : null;
@@ -300,6 +314,12 @@ export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway
       sources.push({ id: `${id}:app`, device: id, name: device.name || id, kind: device.type, listed: false, ours: true,
         read: androidRead(id, readAndroidStatus) });
     }
+    // Any other screen may be a terminal, and is ours once it has said so.
+    if (readReport && !['phone-inbox', 'dayside-android'].includes(device?.content_control?.provider)
+        && (device?.screen_path || device?.content_control || device?.fleet)) {
+      sources.push({ id: `${id}:terminal`, device: id, name: device.name || id, kind: device.type, listed: false,
+        get ours() { return readReport(id) !== null; }, read: reportRead(id, readReport) });
+    }
     if (device?.screen_path || device?.content_control || device?.fleet) {
       sources.push({ id: `${id}:screen`, device: id, name: device.name || id, kind: device.type, listed: false, keepalive: false,
         read: () => {
@@ -310,7 +330,7 @@ export function createDeviceRegistry({ eventBus, playbackHubContainer, haGateway
   }
 
   logger?.info?.('devices.registry.sources', { count: sources.length, logStore: Boolean(queryLogs) });
-  return new DeviceRegistryService({ sources, queryLogs, logger, scheduler: new NodeApplicationScheduler(), readDevices, readLock,
+  return new DeviceRegistryService({ sources, queryLogs, logger, scheduler: new NodeApplicationScheduler(), readDevices, readLock, readCommands,
     readBuilds: () => readHousehold(dataService, 'hardware/device-builds')?.targets,
     store: new YamlDeviceHeardStore({ dataService }) });
 }
