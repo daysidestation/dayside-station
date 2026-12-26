@@ -1820,10 +1820,10 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
   Now playing on that device with the item starting there (`starting.play`, as Play on… does
   for a picked screen); pages opened from a scoped Browse keep the scope. On this phone ⋮'s
   **Search** opens the ordinary search.
-- **The control zone.** Under the names and the status line, one box (`controlZone`) with two
-  faces: the player face (the seek row, the transport and the icon row) and, for a screen, the
-  D-pad face. The face that is not up is `INVISIBLE`, never `GONE` (`DeviceSurface.faces`), so
-  the zone is as tall as the taller face whichever is up, and nothing around it moves. The faces crossfade over 120 ms, the same both ways. This phone and a speaker
+- **The control zone.** Under the names and the status line, one box (`controlZone`) with up to
+  three faces: the player face (the seek row, the transport and the icon row) and, for a screen, the
+  D-pad face and the reading face (below). A face that is not up is `INVISIBLE`, never `GONE` (`DeviceSurface.faces`), so
+  the zone is as tall as the tallest face whichever is up, and nothing around it moves. The faces crossfade over 120 ms, the same both ways. This phone and a speaker
   have only the player face; with nothing loaded their empty rows give their height to the
   start panel. A screen's zone keeps its height with nothing loaded: when it goes off or idle
   with nothing loaded, the zone turns to the D-pad by itself (`DeviceSurface.autoFace`), and
@@ -1890,6 +1890,28 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
   `home`, which the screen side takes in a separate change).
   TalkBack: "Home on <screen's short name>"; telemetry `device.pad.home`. The colour keys and a
   screen's input are not on the pad.
+- **The reading face.** While a document is open on the screen its session carries `reading` (its
+  page, the page count, the zoom and the fit), and `DeviceSurface.face` gives the zone to the reading face, from
+  the player or the D-pad. When the session no longer carries it, the face that was up comes back.
+  The D-pad toggle and the sideways swipe are off meanwhile. A screen that is off shows no reading
+  face, even when its last snapshot had a document in it (`ScreenPlayer.readingOf`).
+  - On top: the fit key (it names the fit it goes to), the zoom pill (out, the zoom now, in) and
+    Close. Under them the two tallest keys, Previous and Next page, on either side of a ring with
+    "126 / 128" in its middle.
+  - The ring's arrows (`DeviceSurface.ringPress`): zoomed in, all four pan, and repeat while held.
+    At zoom 1, left and right turn the page, once a touch, and up and down still pan, because a page
+    fitted to its width is taller than the screen. A screen that takes only `turn` or only `pan`
+    gets that one.
+  - Only the keys in the screen's `reading` list are drawn (`turn`, `zoom`, `fit`, `pan`, `close`).
+    A screen that said nothing gets them all. One that sent its lists without any of these words has
+    no reading face. `goTo` and `layout` can be sent (`ScreenRemote`) but have no key.
+  - A press goes the D-pad's way, one at a time in order, never retried: the payload's `reading`
+    command, `POST /api/v1/device/<id>/reading` with `{commandId, action}` and the action's one
+    param. A refusal is said on the status line. The page and the zoom come from the screen's next
+    session read (every second while Now playing is open), never from the press.
+  - TalkBack: "Previous page", "Next page", "Zoom in", "Zoom out", "Fit to page" / "Fit to width",
+    "Close document"; an arrow says what it does now ("Pan left", "Next page"). Telemetry:
+    `device.reading.*` for the keys, `remote.reading` for each answer. The volume keys are unchanged.
 
 There is no separate remote-control mode, no **Browse on <screen>** row on the idle panel and
 no **Play on** button in the icon row any more. The idle panel's own rows (**Play on another

@@ -46,7 +46,10 @@ final class DeviceSurface {
     static final class Controls {
         final boolean pad, power, volume, volumeKeys, rail;
         final VolumePath volumePath;
-        Controls(boolean pad, boolean power, VolumePath volumePath, boolean volumeKeys) {
+        /** The keys of the reading face, drawn while a document is open on the screen ({@link #face}). */
+        final ReadingKeys reading;
+        Controls(boolean pad, boolean power, VolumePath volumePath, boolean volumeKeys, ReadingKeys reading) {
+            this.reading = reading;
             this.pad = pad;
             this.power = power;
             this.volumePath = volumePath;
@@ -104,28 +107,28 @@ final class DeviceSurface {
 
     /**
      * What a screen's command handler said it takes ({@code caps}, from home's screen list; null when it said none:
-     * an older receiver, or none mounted). A screen that advertises no input at all has no D-pad face. Everything
-     * else is as the guess above: the capabilities narrow what is drawn, they never add a control the type did not.
+     * an older receiver, or none mounted). A screen that advertises no input at all has no D-pad face, and the
+     * reading face has only the keys it advertised. Everything else is as the guess above: the capabilities narrow what is drawn, they never add a control the type did not.
      */
     static Controls controls(Kind kind, String power, boolean homeVolume, MixAdvert mix, Capabilities caps) {
         Controls guess = guessedControls(kind, power, homeVolume, mix);
-        if (kind != Kind.SCREEN || caps == null || caps.has(INPUT, "navigate") || caps.has(INPUT, "select")
-                || caps.has(INPUT, "escape") || caps.has(INPUT, "home")) return guess;
-        return new Controls(false, guess.power, guess.volumePath, guess.volumeKeys);
+        if (kind != Kind.SCREEN || caps == null) return guess;
+        boolean pad = caps.has(INPUT, "navigate") || caps.has(INPUT, "select") || caps.has(INPUT, "escape") || caps.has(INPUT, "home");
+        return new Controls(pad, guess.power, guess.volumePath, guess.volumeKeys, ReadingKeys.advertised(caps));
     }
 
     private static Controls guessedControls(Kind kind, String power, boolean homeVolume, MixAdvert mix) {
         if (kind == Kind.SCREEN && mix != null && MixAdvert.MASTER.equals(mix.phoneVolume)) {
-            return new Controls(true, powerKnown(power), VolumePath.MIX_MASTER, true);
+            return new Controls(true, powerKnown(power), VolumePath.MIX_MASTER, true, ReadingKeys.ALL);
         }
         switch (kind) {
-            case SCREEN: return new Controls(true, powerKnown(power), homeVolume ? VolumePath.HOME_STEP : VolumePath.NONE, true);
-            case SPEAKER: return new Controls(false, false, VolumePath.SESSION, true);
-            default: return new Controls(false, false, VolumePath.NONE, false);
+            case SCREEN: return new Controls(true, powerKnown(power), homeVolume ? VolumePath.HOME_STEP : VolumePath.NONE, true, ReadingKeys.ALL);
+            case SPEAKER: return new Controls(false, false, VolumePath.SESSION, true, ReadingKeys.NONE);
+            default: return new Controls(false, false, VolumePath.NONE, false, ReadingKeys.NONE);
         }
     }
 
-    static final String INPUT = "input";
+    static final String INPUT = "input", READING = "reading";
 
     /**
      * What a screen's command handler says it takes (home's screen list {@code capabilities}: six lists of words,
@@ -308,16 +311,127 @@ final class DeviceSurface {
         return "device".equals(power) || "screen".equals(power);
     }
 
+    /** The control zone's faces: the player, the D-pad, and the reading face for a document open on the screen. */
+    enum Face { PLAYER, PAD, READING }
+
     /**
-     * Which faces the control zone holds, as View visibilities {player, pad}. With a D-pad the face that is
-     * not up is INVISIBLE, never GONE: it keeps its share of the zone's height, so the zone is as tall as the
-     * taller face whichever is up and nothing under it (the rail, the switch) moves. Without one the pad is
-     * GONE and the zone is the player face.
+     * The face that is up. A document open on the screen ({@code reading}, null for none) takes the zone from
+     * either of the others, and gives it back when it closes. Without one, or on a screen that takes no reading
+     * command, it is the pad when that is chosen and the target has one, else the player.
      */
-    static int[] faces(boolean hasPad, boolean padUp) {
+    static Face face(Controls controls, boolean padUp, Reading reading) {
+        if (reading != null && controls.reading.any()) return Face.READING;
+        return controls.pad && padUp ? Face.PAD : Face.PLAYER;
+    }
+
+    /**
+     * Which faces the control zone holds, as View visibilities {player, pad, reading}. A face the target has that
+     * is not up is INVISIBLE, never GONE: it keeps its share of the zone's height, so the zone is as tall as the
+     * tallest face whichever is up and nothing around it moves. A face the target does not have is GONE.
+     */
+    static int[] faces(boolean hasPad, boolean padUp, boolean hasReading, boolean readingUp) {
         final int visible = 0, invisible = 4, gone = 8;   // View.VISIBLE, INVISIBLE, GONE
-        if (!hasPad) return new int[] { visible, gone };
-        return padUp ? new int[] { invisible, visible } : new int[] { visible, invisible };
+        boolean reading = hasReading && readingUp, pad = !reading && hasPad && padUp;
+        return new int[] { reading || pad ? invisible : visible,
+                pad ? visible : hasPad ? invisible : gone,
+                reading ? visible : hasReading ? invisible : gone };
+    }
+
+    /** Which keys of the reading face are drawn: Previous and Next page, the zoom pair, Fit, the ring's pan, Close. */
+    static final class ReadingKeys {
+        static final ReadingKeys ALL = new ReadingKeys(true, true, true, true, true);
+        static final ReadingKeys NONE = new ReadingKeys(false, false, false, false, false);
+        final boolean turn, zoom, fit, pan, close;
+        private ReadingKeys(boolean turn, boolean zoom, boolean fit, boolean pan, boolean close) {
+            this.turn = turn; this.zoom = zoom; this.fit = fit; this.pan = pan; this.close = close;
+        }
+
+        private static ReadingKeys advertised(Capabilities caps) {
+            return new ReadingKeys(caps.has(READING, "turn"), caps.has(READING, "zoom"), caps.has(READING, "fit"),
+                    caps.has(READING, "pan"), caps.has(READING, "close"));
+        }
+
+        boolean any() { return turn || zoom || fit || pan || close; }
+    }
+
+    /**
+     * The document open on a screen (its session's {@code reading}; shared/contracts/media/shapes.mjs): the page it
+     * shows, how many there are (0 when not said), its zoom (1 is the whole fit) and its fit ("page", "width", "").
+     */
+    static final class Reading {
+        final int page, pageCount;
+        final float zoom;
+        final String fit;
+
+        private Reading(int page, int pageCount, float zoom, String fit) {
+            this.page = page;
+            this.pageCount = pageCount;
+            this.zoom = zoom;
+            this.fit = fit;
+        }
+
+        /** The document in a session snapshot; null when none is open. */
+        static Reading of(org.json.JSONObject snapshot) {
+            return parse(snapshot == null ? null : snapshot.optJSONObject("reading"));
+        }
+
+        private static Reading parse(org.json.JSONObject o) {
+            int page = o == null ? 0 : o.optInt("page", 0);
+            if (page < 1) return null;
+            double zoom = o.optDouble("zoom", 1);
+            String fit = o.optString("fit", "");
+            return new Reading(page, Math.max(0, o.optInt("pageCount", 0)),
+                    zoom > 0 && !Double.isInfinite(zoom) ? (float) zoom : 1f,
+                    fit.equals("page") || fit.equals("width") ? fit : "");
+        }
+
+        /** The document as one session extra, "" for none ({@link #decode} reads it back). */
+        static String encode(Reading reading) { return reading == null ? "" : reading.encode(); }
+
+        String encode() {
+            return "{\"page\":" + page + ",\"pageCount\":" + pageCount + ",\"zoom\":" + zoom + ",\"fit\":\"" + fit + "\"}";
+        }
+
+        static Reading decode(String words) {
+            if (words == null || words.isEmpty()) return null;
+            try { return parse(new org.json.JSONObject(words)); } catch (Exception unreadable) { return null; }
+        }
+
+        /** "126 / 128"; the page alone when the screen did not say how many there are. */
+        String pageLine() { return pageCount > 0 ? page + " / " + pageCount : String.valueOf(page); }
+
+        /** The same for TalkBack: "Page 126 of 128". */
+        String pageSaid() { return pageCount > 0 ? "Page " + page + " of " + pageCount : "Page " + page; }
+
+        /** Zoomed in: the page is larger than its fit, so there is something to pan to on every side. */
+        boolean zoomed() { return zoom > 1.001f; }
+
+        /** "150%". */
+        String zoomLine() { return Math.round(zoom * 100) + "%"; }
+
+        /** The fit the Fit key asks for: the other one. */
+        String nextFit() { return fit.equals("width") ? "page" : "width"; }
+
+        /** What the Fit key says to TalkBack. */
+        String fitSaid() { return "Fit to " + nextFit(); }
+    }
+
+    /**
+     * What an arrow of the reading face's ring sends, as {action, key, value}; null when the screen takes nothing
+     * for it. Zoomed in, all four pan. At the page's own fit, left and right turn the page, and up and down still
+     * pan: a page fitted to its width is taller than the screen. A screen that takes only one of the two gets that.
+     */
+    static String[] ringPress(String direction, Reading reading, ReadingKeys keys) {
+        boolean left = "left".equals(direction), right = "right".equals(direction);
+        if (!left && !right && !"up".equals(direction) && !"down".equals(direction)) return null;
+        if ((left || right) && keys.turn && !(keys.pan && reading.zoomed())) return new String[] { "turn", "to", left ? "prev" : "next" };
+        return keys.pan ? new String[] { "pan", "direction", direction } : null;
+    }
+
+    /** What an arrow of that ring says to TalkBack: what its press does now. */
+    static String ringSaid(String[] press) {
+        if ("pan".equals(press[0])) return "Pan " + press[2];
+        return "prev".equals(press[2]) ? "Previous page" : "Next page";
     }
 
     /**

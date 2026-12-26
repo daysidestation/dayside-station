@@ -907,4 +907,91 @@ public class ScreenRemoteTest {
                 .put("play", "plex:1").put("askIfBusy", true).put("replaceOk", true));
         assertEquals("GET https://home.example/api/v1/device/office-tv/load?play=plex%3A1&dispatchId=cmd-1&deferredRetry=0&ifBusy=ask&replaceOk=1", calls.get(0));
     }
+
+    // ── a document on a screen: reading commands and the session's reading block ──
+
+    @Test public void nextBuildsAPostToTheScreensReadingRouteWithItsCommandId() throws Exception {
+        JSONObject reply = remote.command(new JSONObject().put("device", "office-tv").put("command", "reading").put("action", "turn").put("to", "next"));
+        assertTrue(calls.get(0), calls.get(0).startsWith("POST https://home.example/api/v1/device/office-tv/reading "));
+        JSONObject sent = new JSONObject(calls.get(0).substring(calls.get(0).indexOf('{')));
+        assertEquals("turn", sent.getString("action"));
+        assertEquals("next", sent.getString("to"));
+        assertEquals("cmd-1", sent.getString("commandId"));
+        assertEquals("the params sit flat beside the id, and nothing else does", 3, sent.length());
+        assertTrue(reply.getBoolean("accepted"));
+        assertEquals("cmd-1", reply.getString("commandId"));
+    }
+
+    @Test public void eachReadingActionCarriesOnlyItsOwnParam() throws Exception {
+        String[][] good = { {"turn", "to", "prev"}, {"zoom", "to", "in"}, {"zoom", "to", "out"}, {"zoom", "to", "reset"},
+                {"fit", "to", "width"}, {"fit", "to", "page"}, {"layout", "to", "double"}, {"pan", "direction", "down"} };
+        for (String[] g : good) {
+            calls.clear();
+            remote.command(new JSONObject().put("device", "office-tv").put("command", "reading").put("action", g[0])
+                    .put(g[1], g[2]).put("page", 4).put("stray", "x"));
+            JSONObject sent = new JSONObject(calls.get(0).substring(calls.get(0).indexOf('{')));
+            assertEquals(g[0], g[2], sent.getString(g[1]));
+            assertEquals(g[0], 3, sent.length());
+        }
+        calls.clear();
+        remote.command(new JSONObject().put("device", "office-tv").put("command", "reading").put("action", "goTo").put("page", 12));
+        remote.command(new JSONObject().put("device", "browser:abcd1234ef").put("command", "reading").put("action", "close").put("to", "next"));
+        assertEquals(12, new JSONObject(calls.get(0).substring(calls.get(0).indexOf('{'))).getInt("page"));
+        assertTrue(calls.get(1), calls.get(1).startsWith("POST https://home.example/api/v1/device/browser%3Aabcd1234ef/reading "));
+        assertEquals("close takes nothing", 2, new JSONObject(calls.get(1).substring(calls.get(1).indexOf('{'))).length());
+    }
+
+    @Test public void aReadingCommandOutsideTheContractIsRefusedBeforeSending() throws Exception {
+        JSONObject[] bad = {
+                new JSONObject().put("action", "flip"),
+                new JSONObject().put("action", "turn"),
+                new JSONObject().put("action", "turn").put("to", "last"),
+                new JSONObject().put("action", "zoom").put("to", "page"),
+                new JSONObject().put("action", "fit").put("to", "in"),
+                new JSONObject().put("action", "pan").put("direction", "north"),
+                new JSONObject().put("action", "goTo").put("page", 0),
+                new JSONObject().put("action", "goTo").put("page", 1.5),
+                new JSONObject().put("action", "goTo"),
+        };
+        for (JSONObject b : bad) {
+            try { remote.command(b.put("device", "office-tv").put("command", "reading")); fail(b.toString()); }
+            catch (IllegalArgumentException expected) { }
+        }
+        assertEquals(0, calls.size());
+    }
+
+    @Test public void aRefusedReadingCommandCarriesHomesCode() throws Exception {
+        status = 409; body = "{\"ok\":false,\"code\":\"DEVICE_OFFLINE\",\"error\":\"offline\"}";
+        JSONObject reply = remote.command(new JSONObject().put("device", "office-tv").put("command", "reading").put("action", "close"));
+        assertFalse(reply.getBoolean("accepted"));
+        assertEquals(409, reply.getInt("status"));
+        assertEquals("DEVICE_OFFLINE", reply.getString("code"));
+    }
+
+    @Test public void theSessionsReadingBlockIsReadAsThePageTheCountAndTheZoom() throws Exception {
+        body = "{\"state\":\"paused\",\"reading\":{\"page\":126,\"pages\":[126,127],\"pageCount\":128,\"range\":[125,128],"
+                + "\"zoom\":1.5,\"fit\":\"width\",\"layout\":\"double\",\"stray\":{\"x\":1}}}";
+        JSONObject reading = remote.session("office-tv").getJSONObject("snapshot").getJSONObject("reading");
+        assertEquals(126, reading.getInt("page"));
+        assertEquals(128, reading.getInt("pageCount"));
+        assertEquals(1.5, reading.getDouble("zoom"), 0.001);
+        assertEquals("width", reading.getString("fit"));
+        assertEquals("double", reading.getString("layout"));
+        assertEquals("[126,127]", reading.getJSONArray("pages").toString());
+        assertEquals("[125,128]", reading.getJSONArray("range").toString());
+        assertFalse("only what the contract names leaves the payload", reading.has("stray"));
+    }
+
+    @Test public void aReadingBlockWithoutAPageIsNoDocument() throws Exception {
+        for (String junk : new String[] { "{\"pageCount\":3}", "{\"page\":0,\"pageCount\":3}", "{\"page\":\"two\"}", "\"open\"", "null" }) {
+            body = "{\"state\":\"paused\",\"reading\":" + junk + "}";
+            assertFalse(junk, remote.session("office-tv").getJSONObject("snapshot").has("reading"));
+        }
+        body = "{\"state\":\"paused\",\"reading\":{\"page\":2,\"zoom\":\"big\",\"fit\":\"stretch\",\"pageCount\":-4}}";
+        JSONObject reading = remote.session("office-tv").getJSONObject("snapshot").getJSONObject("reading");
+        assertEquals(2, reading.getInt("page"));
+        assertEquals("a zoom that is no number reads as 1", 1.0, reading.getDouble("zoom"), 0.001);
+        assertFalse(reading.has("fit"));
+        assertFalse(reading.has("pageCount"));
+    }
 }
