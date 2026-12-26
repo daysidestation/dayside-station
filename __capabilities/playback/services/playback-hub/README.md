@@ -1045,7 +1045,9 @@ no HA power switch cannot satisfy it.
 
 The hub reaches Home Assistant only through the backend: `POST
 /api/v1/home-automation/ha/call` (body `{domain, service, data}`) switches
-things, and `GET /api/v1/home-automation/ha/state/:entityId` reads one entity,
+things (one `entity_id` per call, of the call's own domain, with a service the
+route lists for that domain; `notify` takes a `message` and a `title` only;
+anything else answers 403), and `GET /api/v1/home-automation/ha/state/:entityId` reads one entity,
 answering `{ok: true, entityId, state}` (`state: null` for an unknown entity, 400
 for an id that is not `domain.object_id`, 503 when Home Assistant is not
 configured). The read lets a cast learn whether a speaker's light was already on

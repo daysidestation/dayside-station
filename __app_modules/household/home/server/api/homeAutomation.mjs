@@ -13,6 +13,45 @@
 import express from 'express';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 
+// What /ha/call passes on to Home Assistant. A caller names ONE entity and one
+// of the services listed for its domain; `notify` carries a message and a title
+// and nothing else. Anything outside this (locks, alarms, system and shell
+// services, areas, "all", several entities at once) is refused here, whatever
+// the caller's permission. Add a row when the house gains a use for one.
+const SWITCHING = ['turn_on', 'turn_off', 'toggle'];
+const HA_CALL_SERVICES = new Map(Object.entries({
+  light: SWITCHING,
+  switch: SWITCHING,
+  fan: SWITCHING,
+  input_boolean: SWITCHING,
+  siren: SWITCHING,
+  humidifier: SWITCHING,
+  cover: ['open_cover', 'close_cover', 'stop_cover'],
+  script: ['turn_on'],
+}));
+const HA_CALL_FIELDS = new Set(['entity_id', 'brightness', 'brightness_pct', 'color_temp', 'color_temp_kelvin',
+  'rgb_color', 'transition', 'position']);
+const HA_NOTIFY_FIELDS = new Set(['message', 'title']);
+const HA_ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
+const HA_SCRIPT_ID = /^script\.[a-z0-9_]+$/;
+const HA_NOTIFY_SERVICE = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** Whether /ha/call may pass this on: see HA_CALL_SERVICES. */
+export function isAllowedHomeAssistantCall(domain, service, data) {
+  if (typeof domain !== 'string' || typeof service !== 'string') return false;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  const fields = Object.keys(data);
+  if (domain === 'notify') {
+    return HA_NOTIFY_SERVICE.test(service) && typeof data.message === 'string' && Boolean(data.message.trim())
+      && (data.title === undefined || typeof data.title === 'string')
+      && fields.every(field => HA_NOTIFY_FIELDS.has(field));
+  }
+  const entityId = data.entity_id;
+  return typeof entityId === 'string' && HA_ENTITY_ID.test(entityId) && entityId.split('.')[0] === domain
+    && Boolean(HA_CALL_SERVICES.get(domain)?.includes(service))
+    && fields.every(field => HA_CALL_FIELDS.has(field));
+}
+
 /**
  * Create home automation router
  * @param {Object} config
@@ -304,6 +343,11 @@ export function createHomeAutomationRouter(config) {
 
     const { scriptId } = req.params;
     const entityId = scriptId.startsWith('script.') ? scriptId : `script.${scriptId}`;
+    // One script, by its plain id: never a list, a template or another domain.
+    if (!HA_SCRIPT_ID.test(entityId)) {
+      logger.warn?.('homeAutomation.ha.script.refused', { scriptId: String(scriptId).slice(0, 80) });
+      return res.status(403).json({ ok: false, error: 'Not a script id' });
+    }
 
     logger.info?.('homeAutomation.ha.script.running', { entityId });
 
@@ -323,7 +367,8 @@ export function createHomeAutomationRouter(config) {
    * POST /home-automation/ha/call
    * Generic Home Assistant service-call wrapper. Body: { domain, service, data }.
    * Used by playback-hub to fire switch.turn_on / notify.* without each caller
-   * needing to know HA tokens or write its own HA client.
+   * needing to know HA tokens or write its own HA client. Passes on only what
+   * `isAllowedHomeAssistantCall` accepts; anything else answers 403.
    *
    * Delegates to the `CallHomeAssistantService` use case (DDD layering — the
    * router does not reach into the adapter layer directly).
@@ -336,10 +381,18 @@ export function createHomeAutomationRouter(config) {
     if (!domain || !service) {
       return res.status(400).json({ ok: false, error: 'domain and service required' });
     }
+    if (!isAllowedHomeAssistantCall(domain, service, data)) {
+      logger.warn?.('homeAutomation.ha.call.refused', {
+        domain: String(domain).slice(0, 40),
+        service: String(service).slice(0, 80),
+        fields: data && typeof data === 'object' ? Object.keys(data).slice(0, 12) : null,
+      });
+      return res.status(403).json({ ok: false, error: 'This Home Assistant call is not allowed here' });
+    }
     const useCaseResult = await callHomeAssistantService.execute({
       domain,
       service,
-      data: data || {},
+      data,
     });
     res.json({
       ok: true,

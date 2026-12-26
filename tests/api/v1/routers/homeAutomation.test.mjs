@@ -81,7 +81,7 @@ describe('POST /api/v1/home/ha/call (delegates to CallHomeAssistantService)', ()
 
     await request(app)
       .post('/api/v1/home/ha/call')
-      .send({ domain: 'switch', service: 'turn_on' });
+      .send({ domain: 'switch', service: 'turn_on', data: { entity_id: 'switch.fixture_plug' } });
 
     expect(gatewayCallService).not.toHaveBeenCalled();
     expect(execute).toHaveBeenCalledOnce();
@@ -130,6 +130,85 @@ describe('POST /api/v1/home/ha/script/:scriptId (delegates to CallHomeAssistantS
       service: 'turn_on',
       data: { entity_id: 'script.notify_dinner' },
     });
+  });
+});
+
+// A caller holding `home.control` could ask Home Assistant for any service in
+// any domain with any data. The two routes now pass on only what the house
+// uses them for: one named entity switched or run, or a plain notification.
+describe('what /ha/call and /ha/script pass on to Home Assistant', () => {
+  const echo = () => vi.fn(async (input) => ({ ...input, result: { ok: true } }));
+  const call = (app, body) => request(app).post('/api/v1/home/ha/call').send(body);
+
+  it.each([
+    ['switch', 'turn_on', { entity_id: 'switch.fixture_plug' }],
+    ['switch', 'turn_off', { entity_id: 'switch.fixture_plug' }],
+    ['light', 'turn_on', { entity_id: 'light.fixture_lamp', brightness_pct: 40, transition: 2 }],
+    ['light', 'toggle', { entity_id: 'light.fixture_lamp' }],
+    ['fan', 'turn_off', { entity_id: 'fan.fixture_fan' }],
+    ['input_boolean', 'turn_on', { entity_id: 'input_boolean.fixture_flag' }],
+    ['cover', 'open_cover', { entity_id: 'cover.fixture_door' }],
+    ['script', 'turn_on', { entity_id: 'script.fixture_scene_1' }],
+    ['notify', 'fixture_phone', { message: 'hello' }],
+    ['notify', 'fixture_phone', { message: 'hello', title: 'Station' }],
+  ])('passes %s.%s on', async (domain, service, data) => {
+    const execute = echo();
+    const res = await call(buildApp({ callHomeAssistantService: { execute } }), { domain, service, data });
+    expect(res.status).toBe(200);
+    expect(execute).toHaveBeenCalledWith({ domain, service, data });
+  });
+
+  it.each([
+    ['a domain outside the list', { domain: 'lock', service: 'unlock', data: { entity_id: 'lock.fixture_door' } }],
+    ['a service outside the list', { domain: 'switch', service: 'reload', data: { entity_id: 'switch.fixture_plug' } }],
+    ['a system service', { domain: 'homeassistant', service: 'restart', data: {} }],
+    ['a shell command', { domain: 'shell_command', service: 'fixture', data: {} }],
+    ['no entity', { domain: 'light', service: 'turn_off', data: {} }],
+    ['no data at all', { domain: 'switch', service: 'turn_on' }],
+    ['data that is a list', { domain: 'switch', service: 'turn_on', data: ['switch.fixture_plug'] }],
+    ['every entity', { domain: 'light', service: 'turn_off', data: { entity_id: 'all' } }],
+    ['several entities in a list', { domain: 'light', service: 'turn_on', data: { entity_id: ['light.fixture_lamp', 'light.fixture_other'] } }],
+    ['several entities in one string', { domain: 'light', service: 'turn_on', data: { entity_id: 'light.fixture_lamp,light.fixture_other' } }],
+    ['an entity of another domain', { domain: 'switch', service: 'turn_on', data: { entity_id: 'lock.fixture_door' } }],
+    ['an area instead of an entity', { domain: 'light', service: 'turn_on', data: { entity_id: 'light.fixture_lamp', area_id: 'fixture_area' } }],
+    ['a field outside the list', { domain: 'script', service: 'turn_on', data: { entity_id: 'script.fixture_scene_1', variables: { any: 'thing' } } }],
+    ['a notification with no message', { domain: 'notify', service: 'fixture_phone', data: { title: 'Station' } }],
+    ['a notification with an empty message', { domain: 'notify', service: 'fixture_phone', data: { message: '  ' } }],
+    ['a notification with extra data', { domain: 'notify', service: 'fixture_phone', data: { message: 'hello', data: { push: {} } } }],
+    ['a notification service that is not a plain name', { domain: 'notify', service: 'fixture/phone', data: { message: 'hello' } }],
+    ['a domain that is not text', { domain: { $ne: 1 }, service: 'turn_on', data: { entity_id: 'switch.fixture_plug' } }],
+  ])('refuses %s and calls nothing', async (_what, body) => {
+    const execute = echo();
+    const res = await call(buildApp({ callHomeAssistantService: { execute } }), body);
+    expect(res.status).toBe(403);
+    expect(res.body.ok).toBe(false);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('still answers 400 when domain or service is missing', async () => {
+    const execute = echo();
+    const res = await call(buildApp({ callHomeAssistantService: { execute } }), { data: { entity_id: 'switch.fixture_plug' } });
+    expect(res.status).toBe(400);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['get', 'fixture_scene_1'], ['post', 'fixture_scene_1'], ['post', 'script.fixture_scene_1'],
+  ])('runs a script by its plain id (%s %s)', async (method, id) => {
+    const execute = echo();
+    const res = await request(buildApp({ callHomeAssistantService: { execute } }))[method](`/api/v1/home/ha/script/${id}`);
+    expect(res.status).toBe(200);
+    expect(execute).toHaveBeenCalledWith({ domain: 'script', service: 'turn_on', data: { entity_id: 'script.fixture_scene_1' } });
+  });
+
+  it.each([
+    ['get', 'fixture_scene_1,fixture_scene_2'], ['post', 'fixture_scene_1,script.fixture_scene_2'],
+    ['post', 'script.fixture.nested'], ['post', 'Fixture%20Scene'], ['get', 'script.'],
+  ])('refuses a script id that is not one plain id (%s %s)', async (method, id) => {
+    const execute = echo();
+    const res = await request(buildApp({ callHomeAssistantService: { execute } }))[method](`/api/v1/home/ha/script/${id}`);
+    expect(res.status).toBe(403);
+    expect(execute).not.toHaveBeenCalled();
   });
 });
 
