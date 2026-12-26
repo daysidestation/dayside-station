@@ -262,6 +262,7 @@ const steps = {
     const control = page.getByRole('group', { name: 'Access mode' });
     await control.getByRole('button', { name: 'Off', exact: true }).click();
     await page.getByRole('dialog').waitFor({ timeout: 30000 });
+    await delay(600); // the dialog fades in
     await shot(page, '05a-confirm-off');
     await page.getByRole('dialog').getByRole('button', { name: 'Switch to Off' }).click();
     await control.getByRole('status').waitFor({ timeout: 30000 });
