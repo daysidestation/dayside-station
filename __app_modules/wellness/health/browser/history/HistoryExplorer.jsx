@@ -5,15 +5,13 @@ import { isISODate } from '../../portable/contracts/health/isoDate.mjs';
 import { massLabel } from '../../portable/contracts/health/mass.mjs';
 import { balanceStatus, dailyBalance } from '../dailyBalance.js';
 import { useHealthDisplayPreferences } from '../display/HealthDisplayPreferences.jsx';
-import { buildPeriods, comparePeriods, summarizePeriod } from './periods.js';
+import { buildPeriods, summarizePeriod } from './periods.js';
 import { HistoryPlot } from './HistoryPlot.jsx';
+import { PeriodInspector, Values } from './PeriodInspector.jsx';
 import './history.scss';
 
 const bounds = p => p.from === p.to ? p.from : `${p.from} – ${p.to}`;
 const same = (p, q) => p.from === q?.from && p.to === q?.to;
-const signed = (v, precision = 0) => v == null ? '—' :
-  (v < 0 ? '−' : v > 0 ? '+' : '') + Math.abs(v).toFixed(precision);
-
 function label(p) {
   if (p.unit === 'year' && p.from.endsWith('-01-01') && p.to.endsWith('-12-31')) return p.from.slice(0, 4);
   if (p.unit === 'month' && p.from.endsWith('-01') && shift(p.to, 1).endsWith('-01')) {
@@ -88,20 +86,6 @@ function pathTo(root, date, unit) {
   return { path, target };
 }
 
-function Values({ period: p, unit }) {
-  const t = p.tones;
-  return <>
-    <strong>{bounds(p)}</strong>
-    <div>{p.count}/{p.span} usable days · {p.measured} weighed</div>
-    <div>Balance <b>{signed(p.mean)} kcal/day</b> · {signed(p.total)} kcal total</div>
-    <div>Food {p.foodMean ?? '—'} kcal/day · Exercise {p.exerciseMean ?? '—'} kcal/day</div>
-    <div>{p.measured ? `Last weigh-in ${p.lastMass.toFixed(1)} ${unit}` : 'No weigh-ins'}
-      {' · '}Trend {p.trend?.toFixed(1) ?? '—'} {unit}</div>
-    <div>Weight change {signed(p.massChange, 1)} {unit}</div>
-    <small>{p.status ?? `${t.green} within goal · ${t.yellow} over goal in deficit · ${t.red} surplus · ${t.blue} incomplete or confirmed low/fast · ${t.neutral} even or unavailable`}</small>
-  </>;
-}
-
 function CustomRanges({ a, b, today, apply }) {
   const [error, setError] = useState(false);
   function submit(event) {
@@ -158,7 +142,7 @@ export function HistoryExplorer({ days, weights, today, state, dispatch, onOpenD
   const current = periods[hover] ?? chosen;
   const index = periods.indexOf(current);
   const reference = compare && summarize(compare);
-  const delta = reference && comparePeriods(current, reference);
+
   function clearFocus() {
     for (let i = 0; i < state.stack.length; i++) dispatch({ type: 'wider' });
   }
@@ -203,36 +187,20 @@ export function HistoryExplorer({ days, weights, today, state, dispatch, onOpenD
         </div>
         <HistoryPlot periods={periods} selected={index} onInspect={inspect}
           onActivate={i => activate(periods[i])} onEscape={wider} />
-      </div>
-      <div>
-        <div className="history-values" aria-label="Selected period" aria-live="polite">
-          <Values period={current} unit={unit} />
-          <small>Estimates use current goals.</small>
-        </div>
-        <div className="history-actions">
-          <UnstyledButton disabled={current.from <= root[0]?.from} onClick={() => inspect(index - 1)}>Previous</UnstyledButton>
-          <UnstyledButton disabled={current.to >= today} onClick={() => inspect(index + 1)}>Next</UnstyledButton>
-          <UnstyledButton onClick={() => activate(chosen)}>{chosen.span === 1 ? 'Open day' : 'Zoom in'}</UnstyledButton>
+        <div className="history-scale">
           <UnstyledButton disabled={!focus} onClick={wider}>Wider</UnstyledButton>
           <UnstyledButton onClick={() => dispatch({ type: 'reset' })}>Reset</UnstyledButton>
         </div>
-        <div className="history-actions">
-          <UnstyledButton onClick={() => compareTo({ from: shift(chosen.from, -chosen.span), to: shift(chosen.from, -1) })}>Compare previous</UnstyledButton>
-          <UnstyledButton onClick={() => compareTo({ from: lastYear(chosen.from), to: lastYear(chosen.to) })}>Last year</UnstyledButton>
-        </div>
-        {reference && <div className="history-values" aria-label="Comparison">
-          <Values period={reference} unit={unit} />
-          {delta ? <div>Selected minus comparison · Balance {signed(delta.mean)} kcal/day · Food {signed(delta.foodMean)} kcal/day
-            {' · '}Exercise {signed(delta.exerciseMean)} kcal/day · Weight change {signed(delta.massChange, 1)} {unit}</div>
-            : <div>No comparable values</div>}
-          <UnstyledButton onClick={() => compareTo(null)}>Clear comparison</UnstyledButton>
-        </div>}
-        <details>
-          <summary>Custom comparison</summary>
-          <CustomRanges key={bounds(chosen) + (compare ? bounds(compare) : '')} a={chosen} b={compare ?? chosen}
-            today={today} apply={applyRanges} />
-        </details>
       </div>
+      <PeriodInspector current={current} reference={reference} unit={unit}
+        previous={current.from > root[0]?.from ? () => inspect(index - 1) : null}
+        next={current.to < today ? () => inspect(index + 1) : null}
+        activate={() => activate(current)} compareTo={compareTo}
+        earlier={{ from: shift(current.from, -current.span), to: shift(current.from, -1) }}
+        yearAgo={{ from: lastYear(current.from), to: lastYear(current.to) }}>
+        <CustomRanges key={bounds(chosen) + (compare ? bounds(compare) : '')} a={chosen} b={compare ?? chosen}
+          today={today} apply={applyRanges} />
+      </PeriodInspector>
     </div>
     {children?.(chosen)}
     <details>

@@ -3,7 +3,7 @@
 // color overrides) and carries a direction statement so drift is a visible
 // decision (spec: anti-slop Tier 3). The base contract owns everything else.
 
-import { DAYSIDE as brand, mixHex } from './tokens.mjs';
+import { DAYSIDE as brand, DS_TOKENS, mixHex } from './tokens.mjs';
 
 // The unbranded provider historically used Health's original dark blue accent.
 export const DEFAULT_PACK = Object.freeze({ primaryColor: 'blue', accent: '#4dabf7' });
@@ -38,24 +38,24 @@ export const PACKS = Object.freeze({
   }),
   health: Object.freeze({
     name: 'health',
-    character: 'Paper and Ink frame the diary. Sky identifies information and Field Green marks the goal.',
+    character: 'Slate and Paper frame the diary. Sky identifies information and Field Green marks the goal.',
     primaryColor: 'blue',
     accent: brand.sky,
     localPortals: true,
     colorRamps: Object.freeze({ blue: healthBlue }),
     colors: Object.freeze({
-      background: brand.ink, surface: '#282B26', surfaceAlt: '#141613', border: '#82897C',
-      textHigh: brand.paper, textMid: '#D7DAD1', textLow: '#BEC3B7',
+      ...DS_TOKENS.colors,
+      border: '#647689', textLow: '#8A9AAF', textMid: '#A1B2C6',
     }),
     status: Object.freeze({
-      ...healthFills, success: mixHex(brand.field, brand.paper, .53), info: brand.sky, warning: brand.amber,
-      danger: mixHex(brand.sun, brand.paper, .49), live: '#FFAF99', rose: '#F2A0B5',
+      ...healthFills, success: mixHex(brand.field, brand.paper, .38), info: brand.sky, warning: brand.amber,
+      danger: mixHex(brand.sun, brand.paper, .41), live: '#FFAF99', rose: '#F2A0B5',
     }),
     light: Object.freeze({
       accent: skyText,
       colors: Object.freeze({
         background: brand.paper, surface: '#FFFFFF', surfaceAlt: '#EEEDE6', border: '#818579',
-        textHigh: brand.ink, textMid: '#3E443C', textLow: '#51574E',
+        textHigh: brand.ink, textMid: '#485563', textLow: '#5B6874',
       }),
       status: Object.freeze({
         ...healthFills, success: brand.deep, info: skyText, warning: '#744600',

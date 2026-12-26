@@ -36,7 +36,11 @@ export function HistoryPanel({ history, today, state, dispatch, onOpenDay, retur
         {days.length > 0 && <p>Recent balances only · {days[0].date} – {days.at(-1).date}</p>}
       </>}
     {unavailableError(weights) && <ErrorState error={weights.error} onRetry={retry} label="Weight history" />}
-    {timeline.loading || (loading && !days.length && !entries.length) ? <LoadingState label="history" rows={3} />
+    {timeline.loading || (loading && !days.length && !entries.length) ? (
+      <div className="history-loading">
+        <LoadingState label="history" rows={3} />
+      </div>
+    )
       : <HistoryExplorer days={days} weights={entries} today={today} state={state} dispatch={dispatch} onOpenDay={onOpenDay}>
         {children && (period => children({ period, days, entries }))}
       </HistoryExplorer>}

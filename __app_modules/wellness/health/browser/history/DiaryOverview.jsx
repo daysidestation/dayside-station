@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react';
+import { lazy, Suspense, useId, useMemo } from 'react';
 import { UnstyledButton } from '@mantine/core';
 import { massLabel } from '../../portable/contracts/health/mass.mjs';
 import { dailyBalance } from '../dailyBalance.js';
@@ -13,50 +13,18 @@ const signed = (value, digits = 0) => {
   return Number(magnitude) === 0 ? magnitude : (value < 0 ? '−' : '+') + magnitude;
 };
 
-// Both plots reserve the same horizontal slot for each calendar date.
-const x = i => i * 6 + 3;
+const DiaryChart = lazy(() => import('./DiaryCharts.jsx'));
 
-function WeightPlot({ rows }) {
-  const values = rows.flatMap(row => [row?.measurement, row?.avg]).filter(Number.isFinite);
-  if (!values.length) return null;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const y = value => 20 - (value - (min + max) / 2) * 34 / Math.max(max - min, 0.5);
-  const trend = rows.map((row, i) => {
-    if (row?.avg == null) return '';
-    return `${rows[i - 1]?.avg == null ? 'M' : 'L'}${x(i)} ${y(row.avg)}`;
-  }).join(' ');
-  return (
-    <svg viewBox="0 0 180 40" preserveAspectRatio="none" aria-hidden="true">
-      <path d={trend} fill="none" stroke="var(--ds-accent)" strokeWidth="2" />
-      {rows.map((row, i) => row?.measurement != null &&
-        <circle key={row.date} cx={x(i)} cy={y(row.measurement)} r="2" fill="currentColor" />)}
-    </svg>
-  );
-}
-
-function BalancePlot({ rows }) {
-  const scale = 18 / Math.max(1, ...rows.map(row => Math.abs(row.signed)));
-  return (
-    <svg viewBox="0 0 180 40" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M0 20H180" stroke="var(--ds-border)" />
-      {rows.map(({ date, tone, signed: value }, i) => {
-        if (value == null) return null;
-        const height = Math.max(2, Math.abs(value) * scale);
-        return <rect key={date} x={x(i) - 2} width="4" height={height}
-          y={value > 0 ? 20 - height : value === 0 ? 19 : 20}
-          fill="currentColor" className={`health-weekstrip__kcal--${tone}`} />;
-      })}
-    </svg>
-  );
-}
-
-function Trend({ metric, onInspect, children }) {
+function Trend({ metric, onInspect, title, value, detail, note, busy, children }) {
   const id = useId();
   return (
     <UnstyledButton className="health-diary-overview__trend" aria-label={`Inspect ${metric}`}
-      aria-describedby={id} disabled={!onInspect} onClick={event => onInspect(metric, event.currentTarget)}>
-      <span id={id}>{children}</span>
+      aria-describedby={id} aria-busy={busy} disabled={!onInspect} onClick={event => onInspect(metric, event.currentTarget)}>
+      <span id={id}>
+        <span className="health-trend-heading"><span>{title}</span><strong>{value}</strong></span>
+        <span className="health-trend-plot"><Suspense fallback={null}>{children}</Suspense></span>
+        <span className="health-trend-note"><span>{detail}</span><span>{note}</span></span>
+      </span>
     </UnstyledButton>
   );
 }
@@ -65,36 +33,42 @@ export function DiaryOverview({ date, today, active, recent, weights, onInspect,
   const { massUnit } = useHealthDisplayPreferences();
   const unit = massLabel(massUnit);
   const from = addDays(date, -29);
-  const entries = useMemo(() => normalizeWeightEntries(weights.data, { unit: massUnit })
-    .filter(row => row.date >= from && row.date <= date), [weights.data, massUnit, from, date]);
-  const byDate = new Map(entries.map(row => [row.date, row]));
+  const weightFrom = addDays(date, -83);
+  const readings = useMemo(() => normalizeWeightEntries(weights.data, { unit: massUnit }), [weights.data, massUnit]);
+  const entries = useMemo(() => readings.filter(row => row.date >= weightFrom && row.date <= date),
+    [readings, weightFrom, date]);
+  const byDate = useMemo(() => new Map(entries.map(row => [row.date, row])), [entries]);
   const latest = entries.findLast(row => row.measurement != null);
   const current = byDate.get(date)?.avg;
   const prior = byDate.get(addDays(date, -7))?.avg;
   const delta = current != null && prior != null ? signed(current - prior, 1) + ' ' + unit : '—';
   const { count, mean, span } = summarizePeriod({ from, to: date }, recent.days, entries, today);
-  const dates = Array.from({ length: span }, (_, i) => addDays(from, i));
+  const weightRows = useMemo(() => {
+    return Array.from({ length: 84 }, (_, i) => {
+      const day = addDays(weightFrom, i);
+      return byDate.get(day) ?? { date: day, avg: null, measurement: null };
+    });
+  }, [byDate, weightFrom]);
+  const balances = useMemo(() => Array.from({ length: span }, (_, i) => {
+    const day = addDays(from, i);
+    return dailyBalance(recent.byDate.get(day) ?? { date: day }, today);
+  }), [from, span, recent.byDate, today]);
 
   return (
     <div className="health-diary-overview">
-      <WeekStrip date={date} today={today} enabled={active} {...navigation} />
-      <Trend metric="weight" onInspect={onInspect}>
-        <span>Weight · 30 days</span>
-        {weights.error ? <strong>Weight unavailable</strong> : weights.loading ? 'Loading weight…' : <>
-          <strong>{latest ? `${latest.measurement.toFixed(1)} ${unit}` : 'No weigh-ins'}</strong>
-          {latest && <time dateTime={latest.date}>{shortDate(latest.date)}</time>}
-          <WeightPlot rows={dates.map(d => byDate.get(d))} />
-          <span>7d trend {delta}</span>
-        </>}
+      <WeekStrip recent={recent} date={date} today={today} enabled={active} {...navigation} />
+      <Trend metric="weight" title="Weight · 12 weeks" onInspect={onInspect} busy={weights.loading}
+        value={latest ? `${latest.measurement.toFixed(1)} ${unit}` : '—'}
+        detail={weights.error ? 'Weight unavailable' : latest ? <time dateTime={latest.date}>{shortDate(latest.date)}</time> :
+          weights.loading ? 'Loading weight…' : 'No weigh-ins'}
+        note={`7d trend ${delta}`}>
+        <DiaryChart rows={weightRows} unit={unit} />
       </Trend>
-      <Trend metric="balance" onInspect={onInspect}>
-        <span>Balance · 30d avg</span>
-        {recent.error ? <strong>Balance unavailable</strong> : recent.loading ? 'Loading balance…' : <>
-          <strong>{mean == null ? '—' : signed(mean)} kcal/day</strong>
-          <span>{shortDate(from)} – {shortDate(date)}</span>
-          <BalancePlot rows={dates.map(d => dailyBalance(recent.byDate.get(d) ?? { date: d }, today))} />
-          <span>{count}/{span} usable days</span>
-        </>}
+      <Trend metric="balance" title="Balance · 30d avg" onInspect={onInspect} busy={recent.loading}
+        value={`${mean == null ? '—' : signed(mean)} kcal/day`}
+        detail={`${shortDate(from)} – ${shortDate(date)}`}
+        note={recent.error ? 'Balance unavailable' : recent.loading ? 'Loading balance…' : `${count}/${span} usable days`}>
+        {!!count && <DiaryChart rows={balances} />}
       </Trend>
     </div>
   );

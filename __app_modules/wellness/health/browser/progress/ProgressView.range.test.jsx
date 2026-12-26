@@ -123,7 +123,7 @@ describe('committed Health writes', () => {
     primeApiResource(unrelated, {});
     await act(async () => save.resolve());
     expect(await screen.findByText(/Target 160 lb/)).toBeVisible();
-    expect(rangeReads()).toBe(before + 2);
+    expect(rangeReads()).toBe(before + 1);
     expect(isApiResourceFresh(dayPath)).toBe(false);
     expect(isApiResourceFresh(unrelated)).toBe(true);
   });
@@ -134,13 +134,13 @@ describe('ProgressView network shape', () => {
     render(<MantineProvider><ProgressView /></MantineProvider>);
     await waitFor(() => {
       const ranges = apiMock.mock.calls.map(([p]) => p).filter((p) => p.includes('budget/range'));
-      expect(ranges).toHaveLength(2);
+      expect(ranges).toHaveLength(1);
     });
     const paths = apiMock.mock.calls.map(([p]) => p);
     // The fan-out this task removed. Fourteen of these is the regression.
     expect(paths.filter((p) => /health\/budget\?date=/.test(p))).toHaveLength(0);
     expect(paths.filter(p => p.includes('view=timeline'))).toHaveLength(1);
-    expect(paths.filter(p => p.includes('range?from='))).toHaveLength(1);
+    expect(paths.filter(p => p.includes('range?from='))).toHaveLength(0);
   });
 });
 describe('a household set to kilograms', () => {
@@ -192,13 +192,13 @@ it('links one timeline to the selected interval and opens exact dated logs', asy
   expect(screen.getAllByRole('slider')).toHaveLength(1);
   expect(screen.queryByTestId('hc')).toBeNull();
   const detail = screen.getByLabelText('Daily breakdown');
-  expect(detail).toHaveTextContent('2012-01-01 – 2012-12-31');
+  expect(detail).toHaveTextContent(/Jan 1.+7, 2012/);
   const button = within(detail).getByRole('button', { name: /2012-01-03/ });
-  expect(button).toHaveTextContent('Food 1500');
-  expect(button).toHaveTextContent('Exercise 300');
+  expect(button).toHaveAccessibleName(/Food 1500 kcal/);
+  expect(button).toHaveAccessibleName(/Exercise 300 kcal/);
   fireEvent.click(button);
   expect(onSelectDay).toHaveBeenCalledWith('2012-01-03');
-  expect(screen.getByLabelText('Selected period')).toHaveTextContent('2012-12-31');
+  expect(screen.getByLabelText('Selected period').querySelector('[title]')).toHaveAttribute('title', '2012-01-01 – 2012-12-31');
 });
 
 it('retries the failed archive once while keeping the recent chart', async () => {
@@ -278,7 +278,7 @@ it.each([500, 409])('replaces retained archive totals on a failed refresh (%i)',
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   } else {
     expect(screen.getByText(/Recent balances only/)).toBeVisible();
-    expect(screen.getByLabelText('Daily breakdown')).toHaveTextContent('Food 1500');
+    expect(within(screen.getByLabelText('Daily breakdown')).getByRole('button', { name: /Food 1500 kcal/ })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Inspect 2012')).toBeInTheDocument();
   }

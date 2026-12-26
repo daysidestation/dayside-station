@@ -1,0 +1,21 @@
+// Health's local composition rules. Palette, type and controls inherit the app pack.
+$reading-width: 1360px;
+$week-width: 36rem;
+$chart-height: 9.5rem;
+$compact-chart-height: 6.75rem;
+
+@mixin data-view {
+  max-width: $reading-width;
+  margin-inline: auto;
+  padding-bottom: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@mixin roles {
+  // Rules partition rows. Essential marks and control edges use the stronger ds-border.
+  --health-rule: color-mix(in srgb, var(--ds-border) 38%, transparent);
+  --health-grid: color-mix(in srgb, var(--ds-border) 68%, transparent);
+  --health-figure: var(--ds-text-high);
+  --health-label: var(--ds-text-mid);
+  --health-meta: var(--ds-text-low);
+}

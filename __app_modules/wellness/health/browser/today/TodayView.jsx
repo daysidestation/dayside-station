@@ -165,7 +165,6 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   const date = isISODate(dateParam) && dateParam <= todayISO() ? dateParam : todayISO();
   const setDate = (value) => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('date', value); next.set('week', weekEnd(value)); return next; });
   const location = useLocation();
-  const history = useHistory({ active, expanded: historyState.expanded, today: todayISO(), asOf: date });
   const drafts = useRef(new Map());
   const inspection = useRef(null);
   const inlineReturn = useRef(null);
@@ -214,6 +213,7 @@ export function TodayView({ historyState = initialHistory, dispatchHistory, acti
   const weekParam = searchParams.get('week');
   const viewportEnd = isISODate(weekParam) && weekParam <= weekEnd(todayISO()) ? weekEnd(weekParam) : weekEnd(date);
   const day = useHealthDay(date, { enabled: active });
+  const history = useHistory({ active, expanded: historyState.expanded, today: todayISO(), asOf: date, week: weekEnd(date) });
   const setDayStatus = (submittedDate, status, reloadDay) => dayStatusSubmission.run(submittedDate, async () => {
     setDayStatusErrors(previous => {
       const updated = new Map(previous);

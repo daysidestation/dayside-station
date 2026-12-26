@@ -37,7 +37,7 @@ for (const scheme of ['light', 'dark']) {
       <MealAddRow bucket="morning" label="Breakfast" date={today} onVoiceCapture={() => {}} />
       <div className="health-coach"><CoachChat /></div>
       <DayInputBar date={today} today={today} entries={[{ uuid: 'egg', date: today, name: 'Egg' }]} />
-      <HistoryExplorer days={[{ date: today }]} weights={[]} today={today} state={initialHistory} />
+      <HistoryExplorer days={[{ date: today }]} weights={[]} today={today} state={{ ...initialHistory, compare: { from: today, to: today } }} />
       <form className="ds-control-row">
         <TextInput label="Unit" /><NumberInput label="Value" hideControls />
         <Select size="xs" label="Filter" data={['Any']} />

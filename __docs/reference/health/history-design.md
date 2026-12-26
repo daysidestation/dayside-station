@@ -47,3 +47,18 @@ These Chromium results use a classic scrollbar and 844px height. Both Firefox an
 Neither theme showed page or week overflow, clipped food names or overlapping ruler labels. The additional 640 × 450 test at double device scale approximates 200% zoom on a 1280 × 900 display. It does not test the browser zoom command or a software keyboard. Live appearance switching changed the chart color and the menu appeared inside the themed portal. A failed sentence closed the suggestion popup without blurring the input. Retry remained reachable. Returning from a dated log restored the draft, comparison and focused period.
 
 Six alternating Chromium trials per version at 390px measured median navigation to diary focus at 331ms before and 343ms after. The initial fixture API request count rose from 33 to 35 for recent balances and weights. Both versions made four further requests on entry to Progress, where the median time to the goals control rose from 227ms to 278ms. Inline inspection added one archive request. Its median time to the slider across the Chromium matrix was 142ms. These are local fixture observations with concurrent test activity. They do not estimate production latency.
+
+## Health design contract
+
+The Health pack in `frontend/src/lib/theme/packs.mjs` owns the palette. The shared control mixin in `frontend/src/lib/ui/_controls.scss` aligns form fields and actions. Health-specific page geometry and role mappings live in `browser/_healthDesign.scss`.
+
+| Decision | Implementation | Check |
+| --- | --- | --- |
+| Keep Today and Progress aligned | One centered 1360px column and a stable scrollbar gutter | Check both edges at 390 and 1680px with classic scrollbars |
+| Separate numbers, labels and context | High emphasis for results, medium for labels, low for metadata. Soft separators differ from input edges. | Check both themes and the contrast between text roles |
+| Preserve the weight chart | Use the shared Highcharts weight options for 12 weeks through the selected date. Show adjusted average as an area, measured weights as diamonds, and weight less recorded water as a hairline. | Test units, calendar ticks, missing measurements and missing water independently. Inspect the rendered chart alongside Weight.jsx |
+| Lead with daily balance | A signed kcal/day value, coverage and net, followed by aligned Food, Exercise and Weight rows. Keep status counts in the disclosure. | Check a day, a partially logged week and a surplus |
+| Make comparison local | Compare opens the previous equal-length period in one step. A and B share metric rows and a difference column. | Check previous, last year, custom ranges and missing values |
+| Hold the diary in place | Keep the week and plots sized before their data arrives. Reserve the budget and keep submission controls stationary. | Delay range and weight independently of the diary. Measure input positions before and after data arrives |
+
+Use `history/History.geometry.test.jsx`, `history/Appearance.geometry.test.jsx`, `today/EquationStrip.geometry.test.js` and `frontend/src/lib/theme/tokens.test.mjs` for regression checks. Review real rendered screens at phone and desktop widths before acceptance. A passing geometry test alone cannot establish visual quality.

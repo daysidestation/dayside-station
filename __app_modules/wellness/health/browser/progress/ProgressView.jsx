@@ -36,7 +36,7 @@ const emptyGoals = () => ({ sex: 'male', targetWeightLbs: '', weeklyRateLbs: '',
 
 export function ProgressView({ onSelectDay, historyState = initialHistory, dispatchHistory, progressReturn }) {
   const today = localTodayISO();
-  const history = useHistory({ active: true, expanded: true, asOf: today, today });
+  const history = useHistory({ active: true, expanded: true, archiveOnly: true, asOf: today, today });
   const weightRes = history.weights;
   const goalsRes = useApiResource(goalsPath, { label: 'goals', logger });
   const goalsError = unavailableError(goalsRes);

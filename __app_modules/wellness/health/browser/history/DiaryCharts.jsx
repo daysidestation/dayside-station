@@ -1,0 +1,78 @@
+import { useMemo, useRef } from 'react';
+import Highcharts from 'highcharts';
+import HighchartsReact from 'highcharts-react-official';
+import { useChartThemeTokens } from '@/lib/theme/useChartThemeTokens.js';
+import { massLabel } from '../../portable/contracts/health/mass.mjs';
+import { at, buildWeightChartOptions, monthBoundaries } from '../progress/weightChart.js';
+
+const tones = { green: 'success', yellow: 'warning', blue: 'info', red: 'danger', neutral: 'text-mid' };
+
+function balanceOptions(rows, tokens) {
+  return {
+    chart: { backgroundColor: 'transparent' },
+    title: { text: null }, credits: { enabled: false },
+    xAxis: { type: 'datetime', plotLines: monthBoundaries(rows, tokens.textLow) },
+    yAxis: {
+      opposite: true, title: { text: null },
+      plotLines: [{ value: 0, color: tokens.textMid, width: 1, zIndex: 4 }],
+      labels: { formatter() { return this.value > 0 ? '+' + this.value : this.value; } },
+    },
+    tooltip: {
+      backgroundColor: tokens.surface, borderColor: tokens.border, style: { color: tokens.textHigh },
+      xDateFormat: '%b %e', valueSuffix: ' kcal',
+    },
+    series: [{
+      type: 'column', name: 'Balance', borderWidth: 0, borderRadius: 1,
+      groupPadding: .09, pointPadding: .06, minPointLength: 2, pointRange: 86400000,
+      data: rows.map(row => ({
+        x: at(row.date), y: row.signed, color: 'var(--ds-' + tones[row.tone] + ')',
+      })),
+    }],
+  };
+}
+
+export default function DiaryChart({ rows, unit }) {
+  const host = useRef(null);
+  const tokens = useChartThemeTokens(host);
+  const options = useMemo(() => {
+    if (!tokens) return null;
+    const base = unit ? buildWeightChartOptions({ entries: rows, unit, tokens }) : balanceOptions(rows, tokens);
+    if (!base) return null;
+    const first = at(rows[0].date);
+    const last = at(rows.at(-1).date);
+    const week = 7 * 86400000;
+    const ticks = [];
+    for (let t = last - 2 * 86400000; t > first + week * .6; t -= week) ticks.unshift(t);
+    return {
+      ...base, accessibility: { enabled: false },
+      chart: { ...base.chart, height: null, animation: false, spacing: [6, 1, 1, 4], style: { fontFamily: 'inherit' } },
+      legend: { enabled: false },
+      plotOptions: { ...base.plotOptions, series: { animation: false } },
+      xAxis: {
+        ...base.xAxis, min: first, max: last, tickPositions: ticks,
+        gridLineWidth: 1, gridLineColor: 'var(--health-rule)', lineColor: tokens.textMid,
+        tickLength: 0, crosshair: { color: tokens.textMid },
+        plotLines: base.xAxis.plotLines.map(({ value }) => ({ value, color: tokens.border, width: 2 })),
+        labels: { rotation: -35, format: '{value:%b %e}', style: { color: tokens.textMid, fontSize: '11px', fontWeight: '600' } },
+      },
+      yAxis: {
+        ...base.yAxis, offset: 0, gridLineColor: 'var(--health-grid)', tickPixelInterval: 24,
+        labels: {
+          ...base.yAxis.labels, x: 5, style: { color: tokens.textMid, fontSize: '11px' },
+          ...(unit && { format: '{value}\u00a0' + massLabel(unit, { plural: true }) }),
+        },
+      },
+      responsive: { rules: [{
+        condition: { maxWidth: 260 },
+        chartOptions: {
+          xAxis: { tickPositions: [ticks[1], ticks.at(-1)], labels: { rotation: 0, style: { fontSize: '10px' } } },
+          yAxis: { labels: { style: { width: '48px', fontSize: '10px', textOverflow: 'none' } },
+            tickPixelInterval: 32, ...(unit && { tickInterval: Math.ceil((base.yAxis.max - base.yAxis.min) / 3) }) },
+        },
+      }] },
+    };
+  }, [rows, unit, tokens]);
+  return <span ref={host} className="health-diary-chart" aria-hidden="true">
+    {options && <HighchartsReact containerProps={{ style: { width: '100%', height: '100%' } }} highcharts={Highcharts} options={options} />}
+  </span>;
+}

@@ -81,7 +81,7 @@ const baseApi = (overrides = {}) => async (path) => {
   return {};
 };
 
-it('requests only the visible week and selected 30 days on a wide screen after the day settles', async () => {
+it('reuses the trailing window for a visible week and keeps it stable across adjacent days', async () => {
   resetApiResourceCache();
   apiMock.mockReset().mockImplementation(baseApi());
   const media = window.matchMedia;
@@ -96,8 +96,7 @@ it('requests only the visible week and selected 30 days on a wide screen after t
     await waitFor(() => expect(apiMock.mock.calls.some(([path]) => path.endsWith('/health/dashboard'))).toBe(true));
     expect(screen.getAllByRole('group', { name: 'Week navigator' })).toHaveLength(1);
     expect(apiMock.mock.calls.map(([path]) => path).filter(path => path.includes('budget/range')).sort()).toEqual([
-      'api/v1/health/budget/range?from=2020-12-06&to=2021-01-04',
-      'api/v1/health/budget/range?from=2020-12-28&to=2021-01-03',
+      'api/v1/health/budget/range?from=2020-12-06&to=2021-01-10',
     ]);
     expect(screen.queryByText('Weight history')).toBeNull();
   } finally { window.matchMedia = media; }

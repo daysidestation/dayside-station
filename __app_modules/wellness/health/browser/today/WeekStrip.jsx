@@ -41,7 +41,7 @@ function outcome(value, grouped = false) {
   return `${grouped ? Math.abs(value).toLocaleString('en-US') : Math.abs(value)} kcal ${value < 0 ? 'deficit' : 'surplus'}`;
 }
 
-export function WeekStrip({ date, today, onDateChange, viewportEnd, onViewportChange, enabled = true }) {
+export function WeekStrip({ date, today, recent, onDateChange, viewportEnd, onViewportChange, enabled = true }) {
   // Selection and viewport are separate state. The old strip used `date` as
   // its right edge, so selecting Tuesday made the entire week jump left and
   // looked like an accidental scroll. A click inside this window now changes
@@ -49,7 +49,9 @@ export function WeekStrip({ date, today, onDateChange, viewportEnd, onViewportCh
   const [localEnd, setEnd] = useState(() => weekEnd(earlier(date, today)));
   const end = viewportEnd || localEnd;
   const from = addDays(end, -6);
-  const { days, byDate, loading, error } = useBudgetRange(from, end, { enabled });
+  const covered = recent && recent.from <= from && recent.to >= earlier(end, today);
+  const separate = useBudgetRange(from, end, { enabled: enabled && !covered });
+  const { days, byDate, loading, error } = covered ? recent : separate;
   const dates = Array.from({ length: 7 }, (_, i) => addDays(end, -6 + i));
   const balances = dates.map(d => dailyBalance(byDate.get(d) ?? { date: d }, today));
   const { count, mean, total } = summarizePeriod({ from, to: end }, days, [], today);

@@ -131,10 +131,17 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
    * @param {string} userId
    */
   async loadObservations(userId) {
-    this.#logger.debug?.('health.store.loadObservations', { userId });
+    return this.#readObservations(userId, { measurements: true });
+  }
+
+  async #readObservations(userId, { measurements: includeMeasurements }) {
+    this.#logger.debug?.('health.store.loadObservations', { userId, includeMeasurements });
     return Promise.all(this.#observationSources.map(async (source) => {
       try {
-        const [workouts, measurements] = await Promise.all([source.workoutsByDate(userId), source.measurementsByDate(userId)]);
+        const [workouts, measurements] = await Promise.all([
+          source.workoutsByDate(userId),
+          includeMeasurements ? source.measurementsByDate(userId) : null,
+        ]);
         return { source: source.id, workouts: workouts || {}, measurements: measurements || {} };
       } catch (err) {
         this.#logger.warn?.('health.store.observation_source_unreadable', { userId, source: source.id, error: err.message });
@@ -375,6 +382,15 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
     return data[date] || null;
   }
 
+  // Budget reads only need workouts. Reading watch measurements here would
+  // load the same fitness file a second time for every day and range.
+  #workoutSources(userId, startDate, endDate) {
+    return Promise.all([
+      this.#readObservations(userId, { measurements: false }),
+      this.#homeSessionsByDate(userId, startDate, endDate),
+    ]);
+  }
+
   /**
    * Get all workouts for a specific date
    * @param {string} userId
@@ -382,8 +398,7 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
    * @returns {Promise<Object>} { ledgers: [rows, ...] (one list per source, in order of trust), home: [] }
    */
   async getWorkoutsForDate(userId, date) {
-    const observations = await this.loadObservations(userId);
-    const home = await this.#homeSessionsByDate(userId, date, date);
+    const [observations, home] = await this.#workoutSources(userId, date, date);
     return {
       ledgers: observations.map(({ workouts }) => workouts[date] || []),
       home: home[date] || [],
@@ -441,9 +456,7 @@ export class YamlHealthDatastore extends IHealthDataDatastore {
    * @returns {Promise<Object>} { [date]: { ledgers: [rows, ...], home: [] } }
    */
   async getWorkoutsForRange(userId, startDate, endDate) {
-    const observations = await this.loadObservations(userId);
-
-    const home = await this.#homeSessionsByDate(userId, startDate, endDate);
+    const [observations, home] = await this.#workoutSources(userId, startDate, endDate);
     const out = {};
     const slot = (date) => {
       if (date < startDate || date > endDate) return null;

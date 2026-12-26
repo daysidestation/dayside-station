@@ -6,6 +6,12 @@ import { HealthDisplayPreferencesProvider } from '../display/HealthDisplayPrefer
 import { useHistory } from './useHistory.js';
 import { DiaryOverview } from './DiaryOverview.jsx';
 
+vi.mock('./DiaryCharts.jsx', () => ({
+  default: ({ rows, unit }) => <span data-testid={unit ? 'measurement' : 'balance'}>
+    {rows.filter(row => (unit ? row.measurement : row.signed) != null).length} of {rows.length}
+  </span>,
+}));
+
 const api = vi.fn();
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => api(...args) }));
 
@@ -47,7 +53,7 @@ it.each([['lb', '180.0 lb', '−2.0 lb'], ['kg', '81.6 kg', '−0.9 kg']])(
     expect(weight).toHaveTextContent('Sep 4');
     expect(weight).toHaveTextContent(change);
     expect(weight).toHaveTextContent('7d');
-    expect(weight.querySelectorAll('circle')).toHaveLength(1);
+    expect(await screen.findByTestId('measurement')).toHaveTextContent('1 of 84');
   },
 );
 
@@ -56,7 +62,7 @@ it('includes fasting and even days, excludes open days and keeps missing weight 
   expect(await screen.findByText('−600 kcal/day')).toBeVisible();
   const balance = screen.getByRole('button', { name: 'Inspect balance' });
   expect(balance).toHaveTextContent('3/30 usable days');
-  expect(balance.querySelectorAll('rect')).toHaveLength(3);
+  expect(await screen.findByTestId('balance')).toHaveTextContent('3 of 30');
   const weight = screen.getByRole('button', { name: 'Inspect weight' });
   expect(weight).toHaveTextContent('No weigh-ins');
   fireEvent.click(weight);
