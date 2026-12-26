@@ -149,7 +149,8 @@ describe('DetailView parent chip (browse headers 2026-11-27)', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(toggle).toHaveTextContent('Less');
+    expect(toggle).toHaveTextContent('DetailsLess');
+    expect(toggle).not.toHaveTextContent('Example Films');
     expect(screen.getByTestId('detail-facts-table').closest('.detail-facts')).toHaveAttribute('data-open');
   });
 });

@@ -36,7 +36,9 @@ export function DetailFacts({ item, table = false }) {
       {table && <Text component="h2" className="detail-contents__title detail-facts__title">Details</Text>}
       <PlainButton className="detail-facts__toggle" data-testid="detail-facts-toggle"
         aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
-        <span className="detail-facts__brief">{open ? '' : briefFacts(facts)}</span>
+        {open
+          ? <span className="detail-facts__brief detail-facts__brief--open">{table ? 'Details' : ''}</span>
+          : <span className="detail-facts__brief">{briefFacts(facts)}</span>}
         <span className="detail-facts__more">
           {open ? 'Less' : 'Details'}
           {open ? <IconChevronUp size={16} aria-hidden /> : <IconChevronDown size={16} aria-hidden />}

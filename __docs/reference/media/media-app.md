@@ -1738,7 +1738,9 @@ browse-section-<kind>`, `browse-other-sources` when the Other sources line is fo
   rows. There the facts fold into one line: up to three values that need no
   label ("1080p · 9.1 out of 10 · TS Productions", `detailFacts.briefFacts`)
   with **Details** beside it, which opens the pairs in place (**Less** folds
-  them).
+  them). A single item's line, opened, reads **Details** as a heading with
+  Less at its right, and its facts sit two to a line, each label over its
+  value, without rules; a collection's stay pairs set like words.
 - **Row 1's Play is dark ink on amber** (`$on-accent`, 8:1; white on it was
   2.2:1). More ⋯ is words and a mark, without a box.
 

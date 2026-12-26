@@ -561,6 +561,19 @@ $support: 0.82;
     // The fold line says "Details": the table's own heading is for the wide page.
     .detail-facts__title { display: none; }
     .detail-layout:has(.detail-facts--table) { grid-template-areas: "art head" "act act" "aside aside"; }
+    // A single item's facts, opened: the fold line is the heading and the facts
+    // sit two to a line, each label over its value, without rules.
+    .detail-facts__brief--open { color: var(--media-text); font-size: 1rem; font-weight: 600; }
+    .detail-facts--table .detail-facts-table {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+      padding-top: 4px;
+      .detail-fact { display: block; min-width: 0; }
+      dt, dd { padding: 0; border-top: 0; }
+      dt { font-size: 0.8125rem; }
+      dd { color: var(--media-text); opacity: 0.86; }
+    }
     .detail-facts:not([data-open]) .detail-facts-table { display: none; }
     .detail-facts[data-open] .detail-facts-table { padding-bottom: var(--mantine-spacing-sm); }
     .detail-aside { grid-area: aside; gap: var(--mantine-spacing-lg); }
