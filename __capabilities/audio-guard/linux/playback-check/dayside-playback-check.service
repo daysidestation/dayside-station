@@ -1,0 +1,9 @@
+[Unit]
+Description=Dayside playback check
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/dayside/device.env
+StateDirectory=dayside-playback-check
+ExecStart=/bin/bash @RELEASE@/playback-check/check.sh
+TimeoutStartSec=90

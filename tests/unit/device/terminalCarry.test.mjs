@@ -1,9 +1,9 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { expect, it, onTestFinished } from 'vitest'
-import { carryOver } from '../../../__platforms/linux/terminal/carry.mjs'
+import { bringIn, carryOver } from '../../../__platforms/linux/terminal/carry.mjs'
 
 const from = 'https://old.example/fitness', to = 'https://new.example/fitness'
 
@@ -44,4 +44,16 @@ it('does nothing without a move, and tries again when the old address did not an
   expect(visits).toEqual([])
   await expect(carryOver({ from, to, file, run })).rejects.toThrow('not reached')
   expect(existsSync(file)).toBe(false)
+})
+
+it('reads an exported file once, replaces nothing, and tries again after a failure', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'carry-'))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+  const file = join(root, 'import.json')
+  writeFileSync(file, JSON.stringify([['volume', '40'], ['at', '12']]))
+  await expect(bringIn({ file, to, run: async () => { throw new Error('offline') } })).rejects.toThrow('offline')
+  const { storage, run } = browser({ 'https://new.example': { volume: '70' } })
+  expect(await bringIn({ file, to, run })).toBe(true)
+  expect({ ...storage['https://new.example'] }).toEqual({ volume: '70', at: '12' })
+  expect(await bringIn({ file, to, run })).toBe(false)
 })

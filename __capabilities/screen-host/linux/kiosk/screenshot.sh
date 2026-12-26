@@ -7,8 +7,9 @@ DIR=/var/tmp/kiosk-screenshots
 HOME_DIR=$(getent passwd "$DEVICE_USER" | cut -d: -f6)
 install -d -m 0750 -o "$DEVICE_USER" -g "$DEVICE_USER" "$DIR"
 FILE=$DIR/$(date +%Y%m%d-%H%M%S).jpg
-runuser -u "$DEVICE_USER" -- env DISPLAY=:0 XAUTHORITY="$HOME_DIR/.Xauthority" \
-  scrot --overwrite --quality 85 "$FILE" || { echo "capture failed"; exit 1; }
+HERE=$(dirname "$(readlink -f "$0")")
+runuser -u "$DEVICE_USER" -- env HOME="$HOME_DIR" XDG_RUNTIME_DIR="/run/user/$(id -u "$DEVICE_USER")" \
+  bash -c '. "$1/../display/display.sh"; display_env; display_capture "$2"' _ "$HERE" "$FILE" || { echo "capture failed"; exit 1; }
 echo "captured $FILE"
 find "$DIR" -name '*.jpg' -mtime +14 -delete
 [ -n "${SCREENSHOT_URL:-}" ] || exit 0

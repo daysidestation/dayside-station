@@ -1,0 +1,13 @@
+[Unit]
+Description=Dayside desktop session guard
+After=graphical.target
+StartLimitIntervalSec=0
+
+[Service]
+Environment=XDG_RUNTIME_DIR=/run/user/@DEVICE_UID@
+ExecStart=/bin/bash @RELEASE@/display/display-guard.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target

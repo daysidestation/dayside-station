@@ -1,4 +1,5 @@
 schema: 1
 id: kiosk
 module: kiosk
-claims: [display]
+overrides:
+  scale: { type: number, min: 0.5, max: 4 }

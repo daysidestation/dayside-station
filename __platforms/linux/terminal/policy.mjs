@@ -16,6 +16,9 @@ export function policy({ url, ready = 'body > *', timeout = 30000, scale = 1 }) 
   }
 }
 
+/** The scale to force on the page, or null to use the desktop's own. */
+export const pageScale = env => env.KIOSK_SCALE || (env.XDG_SESSION_TYPE === 'wayland' ? null : '1')
+
 // What a page here may use. Everything else is refused.
 const granted = new Set(['media', 'fullscreen', 'screen-wake-lock', 'speaker-selection'])
 export const mayUse = (config, permission, origin) => {

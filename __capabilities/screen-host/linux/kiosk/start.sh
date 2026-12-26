@@ -4,9 +4,11 @@
 set -u
 : "${KIOSK_URL:?}"
 
-for _ in $(seq 1 100); do xset -q >/dev/null 2>&1 && break; sleep 0.1; done
-xset -q >/dev/null 2>&1 || echo "display is not answering after 10s; continuing"
-xrandr --output "${KIOSK_OUTPUT:-HDMI-1}" --mode "${KIOSK_MODE:-1920x1080}"
+HERE=$(dirname "$0")
+. "$HERE/../display/display.sh"
+display_env
+display_wait
+display_prepare
 
 # Only the network, never a name: the terminal finds the station with no DNS, and keeps trying.
 network() { ip -4 route show default 2>/dev/null | grep -q .; }
@@ -21,7 +23,6 @@ for _ in $(seq 1 20); do sound && break; sleep 1; done
 sound || echo "no sound output after 20s; starting anyway"
 
 # The launcher: in the menu, for the taskbar, and on the desktop.
-HERE=$(dirname "$0")
 ENTRY=dayside-terminal.desktop
 DESKTOP=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
 install -D -m 0644 "$HERE/dayside-terminal.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/dayside-terminal.svg"
@@ -32,4 +33,4 @@ if [ -d "$DESKTOP" ] && install -m 0755 "$HERE/$ENTRY" "$DESKTOP/$ENTRY"; then
 fi
 
 unset ELECTRON_RUN_AS_NODE NODE_OPTIONS
-exec "$HERE/electron/electron"
+exec "$HERE/electron/electron" "${DISPLAY_FLAGS[@]}"

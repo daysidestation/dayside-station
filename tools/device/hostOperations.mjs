@@ -496,17 +496,17 @@ export const operations = new Map([
     sites: ['process:61'],
     targets: ['__platforms/android/gradlew'],
     callers: {
-      'tests/_fixtures/device/selections/ci.mjs': 'cef698e433110fe2e164f61bac458b4722225b5e02ab50711aaac28429c69325',
-      'tools/device/adapters/linux.mjs': '0c36cc2aed3d70140056d790412d4a99e504d370729804ace46834ef3454b355',
+      'tests/_fixtures/device/selections/ci.mjs': '7b4528fa10b82312d8423d84e2010a65de19ef084f8b31652af19a756ddd8cb6',
+      'tools/device/adapters/linux.mjs': 'bce4dcfc3001737d1577af2457fe15e206ab75a4b14faf1fb0bc459c7aa99880',
       'tools/device/adapters/macos.mjs': 'daec08a664ed11a68464446e75082795c1367393ebfa3357b7fde1cade305f8b',
       'tools/device/adapters/chromium.mjs': 'd35456a743fdcb1717520551bf88a9c51a642b1664dc2faddc15874271a12a31',
       'tools/device/adapters/android.mjs': 'ba38956cd63fb99c6e0fe69ec42b2679ac6634ad303e0b7eb030da7f3d284ab0',
     },
   }],
   ['tests/_fixtures/device/selections/ci.mjs', {
-    digest: 'cef698e433110fe2e164f61bac458b4722225b5e02ab50711aaac28429c69325',
+    digest: '7b4528fa10b82312d8423d84e2010a65de19ef084f8b31652af19a756ddd8cb6',
     type: 'toolchain', purpose: 'Read changed paths from stdin and prime the public Android selection before offline inspection',
-    sites: ['read:68'],
+    sites: ['read:69'],
     targets: ['__platforms/android/gradlew'],
   }],
   ['tests/_fixtures/device/recovery.mjs', {

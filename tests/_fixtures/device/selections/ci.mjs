@@ -37,7 +37,8 @@ function fixtures(mac) {
   })) add('macos', id, profiles.map(name => 'screen-host/' + name))
   for (const id of ['share', 'youtube']) add('chromium', id, ['share/' + id], { variant: 'extension' })
 
-  add('linux', 'gym', ['fitness/sensor-bridge', 'screen-host/kiosk', 'hid-input/keypad'])
+  add('linux', 'gym', ['fitness/sensor-bridge', 'screen-host/kiosk', 'screen-host/display-x11', 'hid-input/keypad'])
+  add('linux', 'office', ['screen-host/kiosk', 'screen-host/display-sway', 'screen-host/mirror', 'audio-guard/playback-check'])
   add('linux', 'keypad', ['hid-input/keypad'])
   add('linux', 'speakers', ['playback/hub'])
 

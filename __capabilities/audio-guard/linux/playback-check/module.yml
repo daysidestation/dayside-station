@@ -1,0 +1,5 @@
+# Recovers sound that starts but never advances: the terminal is started again,
+# then the sound server.
+packages: [curl, jq]
+units: [dayside-playback-check.service, dayside-playback-check.timer]
+needs: [device.env]

@@ -8,9 +8,10 @@ import { discover, readYaml } from '../../../tools/device/discover.mjs'
 import { registry } from '../../../tools/device/registry.mjs'
 import { resolve } from '../../../tools/device/resolve.mjs'
 
-const all = ['fitness/sensor-bridge', 'screen-host/kiosk', 'hid-input/keypad']
-const select = profiles => resolve({ id: 'garage', platform: 'linux', buildable: true, profiles,
-  include: [], exclude: [], settings: {} }, discover('.', 'linux'), new Map(), [])
+const all = ['fitness/sensor-bridge', 'screen-host/kiosk', 'screen-host/display-x11', 'hid-input/keypad']
+const office = ['screen-host/kiosk', 'screen-host/display-sway', 'screen-host/mirror', 'audio-guard/playback-check']
+const select = (profiles, settings = {}) => resolve({ id: 'garage', platform: 'linux', buildable: true, profiles,
+  include: [], exclude: [], settings }, discover('.', 'linux'), new Map(), [])
 const planned = profiles => plan(select(profiles), readYaml)
 
 function scratch(ctx) {
@@ -43,6 +44,44 @@ it.each([
   { sources: [{ to: 'a', url: 'http://example.test/a', sha256: 'a'.repeat(64) }] },
 ])('refuses an unsafe module %j', extra => {
   expect(() => readModule({ units: ['dayside-a.service'], ...extra })).toThrow('Invalid Linux module')
+})
+
+const part = (id, extra) => [id, { units: ['dayside-' + id + '.service'], ...extra }]
+const fit = (...parts) => {
+  const data = Object.fromEntries(parts)
+  return plan({ target: { id: 'den', platform: 'linux' }, profiles: [], settings: {},
+    modules: Object.keys(data).map(id => ({ id: 'capability/x/' + id, module: id, entry: '__capabilities/x/linux/' + id + '/module.yml' })) },
+  entry => data[entry.split('/').at(-2)])
+}
+
+it('needs exactly one module in each used slot', () => {
+  const user = part('kiosk', { uses: ['display'] }), a = part('a', { provides: 'display' }), b = part('b', { provides: 'display' })
+  expect(fit(user, a).modules.map(m => m.folder)).toEqual(['kiosk', 'display'])
+  expect(() => fit(user)).toThrow('Needs one display module')
+  for (const clash of [[user, a, b], [part('display'), a], [part('units')]]) expect(() => fit(...clash)).toThrow('Two modules use one folder')
+})
+
+it('builds one kiosk for X11 or for Sway, never without a display or with both', () => {
+  expect(planned(all).host.units).toEqual(['dayside-display-guard.service', 'dayside-keypad.service', 'dayside-kiosk.service', 'dayside-sensor-bridge.service'])
+  const { host } = planned(office)
+  expect(host.units).toEqual(['dayside-display-guard.service', 'dayside-kiosk.service', 'dayside-mirror.service',
+    'dayside-playback-check.service', 'dayside-playback-check.timer'])
+  expect(host.packages).toEqual(['curl', 'grim', 'jq', 'pulseaudio-utils', 'sway', 'unzip', 'wl-mirror'])
+  expect(registry.get('linux').adapter.validate(select(office))).toEqual([])
+  expect(() => planned(['screen-host/kiosk'])).toThrow('Needs one display module')
+  expect(() => planned([...office, 'screen-host/display-x11'])).toThrow('claim display')
+})
+
+it('asks for Node only when a module runs on it', () => {
+  expect(planned(office).host.runtime).toEqual({ arch: 'x86_64', python: '3.12' })
+  expect(planned(all).host.runtime.node).toBe(18)
+})
+
+it('hands the build file settings to the part', () => {
+  const kiosk = scale => plan(select(all, { 'screen-host/kiosk': { scale } }), readYaml).modules.find(m => m.module === 'kiosk')
+  expect(kiosk(1.4).env).toBe('KIOSK_SCALE=1.4\n')
+  expect(() => kiosk(9)).toThrow('Invalid setting override')
+  expect(planned(all).modules.every(m => m.env === '')).toBe(true)
 })
 
 it('runs the speaker hub in the device account and leaves its tests out', async ctx => {

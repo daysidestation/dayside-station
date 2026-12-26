@@ -1,0 +1,4 @@
+schema: 1
+id: playback-check
+module: playback-check
+depends: [capability/screen-host/kiosk]

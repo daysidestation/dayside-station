@@ -1,8 +1,9 @@
 import { app, BrowserWindow, Menu, session } from 'electron'
 import { control } from './control.mjs'
-import { hold, lock, mayUse, policy, watchdog } from './policy.mjs'
+import { hold, lock, mayUse, pageScale, policy, watchdog } from './policy.mjs'
 import { station } from './station.mjs'
-import { carryOver } from './carry.mjs'
+import { bringIn, carryOver } from './carry.mjs'
+import { judge, PROBE } from './sound.mjs'
 import { carrier, directions, routable, whereabouts } from './address.mjs'
 import { join } from 'node:path'
 
@@ -16,10 +17,10 @@ const log = (...parts) => console.log('[terminal]', ...parts)
 
 for (const [name, value] of Object.entries({
   'autoplay-policy': 'no-user-gesture-required',
-  'force-device-scale-factor': String(config.scale),
   'overscroll-history-navigation': '0',
   'enable-features': 'AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL,VaapiIgnoreDriverChecks',
 })) app.commandLine.appendSwitch(name, value)
+if (pageScale(env)) app.commandLine.appendSwitch('force-device-scale-factor', pageScale(env))
 app.commandLine.appendSwitch('ignore-gpu-blocklist')
 app.enableSandbox()
 
@@ -133,6 +134,8 @@ function start() {
       shown = healthy = false
       old?.destroy()
     },
+    // Whether sound still advances. Skipped while the page is not ready.
+    sound: async () => win && healthy ? judge(await win.webContents.executeJavaScript(PROBE, true)) : { state: 'skipped' },
     // Pairing, for an installer on this machine. Shown pages pick it up when they load again.
     ...(secure && { 'station/check': identity.check, 'station/offer': identity.offer, 'station/accept': identity.accept }),
   }
@@ -144,9 +147,12 @@ function start() {
   }
 
   control(env.KIOSK_SOCKET, actions).on('error', error => { log(error.message); app.exit(1) })
+  const files = app.getPath('userData')
   // The page asks for household information as soon as it opens, so sign in first.
   if (secure) route(store).catch(error => log('using DNS:', error.message))
-    .then(() => carryOver({ from: env.KIOSK_PREVIOUS_URL, to: config.start, file: join(app.getPath('userData'), 'carried.json'), run: aside, log }))
+    .then(() => bringIn({ file: join(files, 'import.json'), to: config.start, run: aside, log }))
+    .catch(error => log('settings not imported:', error.message))
+    .then(() => carryOver({ from: env.KIOSK_PREVIOUS_URL, to: config.start, file: join(files, 'carried.json'), run: aside, log }))
     .catch(error => log('saved settings not copied:', error.message))
     .then(() => identity.keep()).catch(error => log(error.message)).finally(open)
   else open()

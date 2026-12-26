@@ -1,0 +1,4 @@
+schema: 1
+id: display-sway
+module: display-sway
+claims: [display]

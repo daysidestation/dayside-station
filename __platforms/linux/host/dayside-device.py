@@ -90,13 +90,14 @@ class Host:
             found.append('needs a %s machine' % runtime['arch'])
         if '%d.%d' % sys.version_info[:2] != runtime['python']:
             found.append('needs Python %s, found %s' % (runtime['python'], platform.python_version()))
-        try:
-            node = subprocess.run(['node', '--version'], capture_output=True, text=True).stdout.strip()
-        except FileNotFoundError:
-            node = ''
-        match = re.match(r'v(\d+)', node)
-        if not match or int(match.group(1)) < runtime['node']:
-            found.append('needs Node %s or later, found %s' % (runtime['node'], node or 'none'))
+        if 'node' in runtime:
+            try:
+                node = subprocess.run(['node', '--version'], capture_output=True, text=True).stdout.strip()
+            except FileNotFoundError:
+                node = ''
+            match = re.match(r'v(\d+)', node)
+            if not match or int(match.group(1)) < runtime['node']:
+                found.append('needs Node %s or later, found %s' % (runtime['node'], node or 'none'))
         missing = [name for name in selection['packages'] if subprocess.run(
             ['dpkg-query', '-W', '-f=${Status}', name], capture_output=True, text=True
         ).stdout != 'install ok installed']

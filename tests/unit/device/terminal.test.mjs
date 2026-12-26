@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { hold, lock, mayUse, policy, watchdog } from '../../../__platforms/linux/terminal/policy.mjs'
+import { hold, lock, mayUse, pageScale, policy, watchdog } from '../../../__platforms/linux/terminal/policy.mjs'
 
 const url = 'https://station.test/fitness?device=fixture-1'
 
@@ -69,4 +69,10 @@ it('recovers a page that stops being healthy', () => {
   watch.tick(59000)
   watch.failed(60000)
   expect(recover).toHaveBeenCalledTimes(2)
+})
+
+it('leaves the scale to a Wayland desktop unless one is set', () => {
+  expect(pageScale({ XDG_SESSION_TYPE: 'wayland' })).toBeNull()
+  expect(pageScale({ XDG_SESSION_TYPE: 'wayland', KIOSK_SCALE: '1.2' })).toBe('1.2')
+  expect(pageScale({})).toBe('1')
 })
