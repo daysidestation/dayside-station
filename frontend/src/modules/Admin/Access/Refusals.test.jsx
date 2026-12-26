@@ -307,7 +307,7 @@ it('takes a person out of a group that gives them a role, through the same previ
   await click(screen.getByRole('button', { name: 'Edit' }));
   await click(how.getByRole('button', { name: 'Leave group policy.helpers, which gives role tutor' }));
   expect(sent()).toEqual([{ kind: 'saveGroup', group: { id: GROUP.id, personIds: ['adult-two'] }, householdId: 'home' }]);
-  expect(screen.getByText('Change the group policy.helpers.')).toBeTruthy();
+  expect(screen.getByText('Change the group Helpers.')).toBeTruthy();
   expect(screen.getByText('Removes adult-three.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Publish' })).toBeTruthy();
 });
@@ -321,7 +321,7 @@ it('takes a role away from a whole group on the role’s page', async () => {
   for (const id of GROUP.personIds) expect(hrefs(container)).toContain(linkTo({ kind: 'person', id }));
   await click(groups.getByRole('button', { name: 'Take the role from group policy.helpers' }));
   expect(sent()).toEqual([{ kind: 'revoke', assignmentId: GROUP_ROW.id, householdId: 'home' }]);
-  expect(screen.getByText('Take the role “Tutor” away from the group policy.helpers.')).toBeTruthy();
+  expect(screen.getByText('Take the role “Tutor” away from the group Helpers.')).toBeTruthy();
   cleanup();
   // A role given to no group has no such row.
   page(<RolePage />, 'role', 'helper');

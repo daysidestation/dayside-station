@@ -133,7 +133,7 @@ it('shows a person by place, roles and personal settings, then what that comes t
   expect(hrefs(container)).toContain(linkTo({ kind: 'permission', id: 'finance.reports.read' }));
   expect(hrefs(container)).toContain('/admin/household/members');
   // The header says what the saved policy comes to, and that it is not what answers today.
-  expect(container.querySelector('.access-head__summary').textContent).toMatch(/^From Enforce on: \d+ permissions, through Member and Helper\.$/);
+  expect(container.querySelector('.access-head__summary').textContent).toMatch(/^The saved policy gives \d+ permissions, through Member and Helper\. Warnings count it now\. It is enforced only when Enforce is on\.$/);
   // What they can use is the tree, by app, closed until asked for, each row with how it arrives.
   const can = within(screen.getByRole('region', { name: 'Can use' }));
   expect(can.getAllByRole('button', { expanded: false }).length).toBeGreaterThan(1);
@@ -145,10 +145,10 @@ it('does not claim which rules decide for a person when the server does not say'
   const person = answer('api/v1/admin/access/principals/person/teen-one').body;
   open(<PrincipalPage kind="person" />, 'person', 'teen-one', { 'api/v1/admin/access/model': 503,
     'api/v1/admin/access/principals/person/teen-one': { ...person, decidedBy: undefined, profileRoles: null } });
-  expect(document.querySelector('.access-head__summary').textContent).not.toMatch(/old checks answer|From Enforce on/);
+  expect(document.querySelector('.access-head__summary').textContent).not.toMatch(/old checks answer|Warnings count|only when Enforce/);
   expect(screen.getByText('the profile could not be read')).toBeTruthy();
   // The place is in force whatever decides the rest; nothing from the policy is said to be.
-  expect(screen.queryByText('from Enforce on')).toBeNull();
+  expect(screen.queryByText(/only when Enforce is on/)).toBeNull();
 });
 
 // ---- The one skeleton --------------------------------------------------------

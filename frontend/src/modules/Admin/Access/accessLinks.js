@@ -1,7 +1,7 @@
 // Addresses inside the Access view. Every neighbour on every page is rendered
 // through linkTo, so a page and the pages around it always agree on a path.
 
-import { CHANNEL, KIND } from './words.js';
+import { CHANNEL, GROUP, KIND } from './words.js';
 
 export const ACCESS_HOME = '/admin/access';
 export const ACCESS_API = 'api/v1/admin/access';
@@ -9,10 +9,10 @@ export const ACCESS_API = 'api/v1/admin/access';
 /** The kinds a page exists for. A view is an entry whose channel is `spa`. */
 const PAGE_KIND = {
   operation: 'operation', view: 'operation', permission: 'permission', role: 'role',
-  person: 'person', screen: 'screen', service: 'service',
+  person: 'person', screen: 'screen', service: 'service', group: 'group',
 };
 
-export const KIND_WORD = Object.fromEntries(Object.entries(KIND).map(([kind, word]) => [kind, word.one]));
+export const KIND_WORD = { ...Object.fromEntries(Object.entries(KIND).map(([kind, word]) => [kind, word.one])), group: GROUP.one };
 
 /** Ids are encoded whole: an operation id has dots and may have slashes. */
 export function linkTo({ kind, id }) {
@@ -41,6 +41,9 @@ export const LIST_PATH = {
 export const WARNINGS_PATH = `${ACCESS_HOME}/warnings`;
 export const HISTORY_PATH = `${ACCESS_HOME}/history`;
 export const NEW_ROLE_PATH = `${ACCESS_HOME}/roles/new`;
+/** The household's groups: a part of the page of people. */
+export const GROUPS_PATH = `${LIST_PATH.person}#groups`;
+export const NEW_GROUP_PATH = `${ACCESS_HOME}/groups/new`;
 /** What runs without a person: the services' call lists, the jobs and the roles of a test installation. */
 export const SYSTEM_PATH = `${ACCESS_HOME}/system`;
 /** The part of the Overview that holds the mode. */

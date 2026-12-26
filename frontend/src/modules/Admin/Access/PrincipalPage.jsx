@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import EntityPage, { EditSlot, EntityLink, OperationRow, PagedRows, Section } from './EntityPage.jsx';
 import { personReason, screenReason, serviceReason } from './CallersList.jsx';
-import PersonAccess, { rolesOf, standingOf } from './PersonAccess.jsx';
+import PersonAccess, { rolesOf } from './PersonAccess.jsx';
 import ScreenAreas, { areasChange, useScreenAreas } from './ScreenAreas.jsx';
 import { placeChange, placeOf } from './Membership.jsx';
 import { ReviewDock, lockWord, policyChange } from './ChangeReview.jsx';
@@ -42,7 +42,7 @@ const permissionsOf = data => data.services.flatMap(group => group.permissions
 const operationsOf = data => data.services.reduce((sum, group) => sum + group.operations.length, 0);
 
 /** What the header says of a person: who they are in two or three words, and what their access comes to. */
-export function personHead(data, { membership = null, policy = null, nameOf = () => null } = {}) {
+export function personHead(data, { membership = null, policy = null, nameOf = () => null, mode = null } = {}) {
   const place = placeOf(data, membership) ?? data.roles.find(row => row.through === 'membership')?.id ?? null;
   const all = permissionsOf(data);
   const named = id => PLACE[id] ?? policy?.roles?.find(role => role.id === id)?.name ?? nameOf('role', id) ?? id;
@@ -52,7 +52,7 @@ export function personHead(data, { membership = null, policy = null, nameOf = ()
     states: [data.ageClass, data.signIn ? INDEX.canSignIn : INDEX.noAccount, place ? PLACE[place] ?? place : null],
     summary: !data.signIn ? PRINCIPAL.person.noAccount
       : !all.length ? PRINCIPAL.person.nothing
-        : data.decidedBy === 'policy' ? PRINCIPAL.person.canUse(comes) : data.decidedBy === 'profile' ? PRINCIPAL.person.fromEnforce(comes) : PERSON.savedOnly(comes),
+        : data.decidedBy === 'policy' ? PRINCIPAL.person.canUse(comes) : data.decidedBy === 'profile' ? PRINCIPAL.person.saved(comes, mode) : PERSON.savedOnly(comes),
   };
 }
 
@@ -65,10 +65,9 @@ export function PersonView({ data, model, editing = null, membership = null, edi
     const word = row.via?.kind === 'role' ? nameOf('role', row.via.id) ?? editing?.policy?.roles?.find(role => role.id === row.via.id)?.name ?? row.via.id : row.via?.kind === 'exception' ? PRINCIPAL.person.aSetting : row.via?.kind === 'group' ? PRINCIPAL.person.group(row.via.id) : null;
     return { word, node: personReason(row.via, row.own), also: row.own ? PERSON.ownOnly : null };
   };
-  const standing = standingOf(data.decidedBy);
   return <>
     <PersonAccess data={data} model={model} editing={editing} membership={membership} edit={edit} />
-    <Section title={HEADING.canUse} count={standing === WORD.fromEnforce ? standing : null}>
+    <Section title={HEADING.canUse}>
       <GivenTree name={`person.${data.id}`} ids={[...via.keys()]} through={through} none={COMMON.nothing} />
     </Section>
     <RefusalsFor kind="person" id={data.id} model={model} published={editing?.published?.revision ?? null} />
@@ -184,7 +183,7 @@ export default function PrincipalPage({ kind }) {
     reason={kind === 'service' ? WORD.setInCode : person ? lockWord(editing.lock) : !data.paired ? capital(INDEX.notPaired) : areas?.lock ? REVIEW.lockWord.other : null} />;
   return <EntityPage kind={kind} id={id} resource={resource} published={editing.published?.revision ?? null}
     dock={<ReviewDock change={shown.dock} />}
-    head={data => ({ ...(person ? personHead(data, { membership, policy: editing.policy, nameOf })
+    head={data => ({ ...(person ? personHead(data, { membership, policy: editing.policy, nameOf, mode })
       : screen ? screenHead(areas?.areas ? { ...data, areas: areas.areas } : data) : serviceHead(data)), edit: slot(data) })}>
     {(data, model) => <>
       {person && <PersonView data={data} model={model} editing={editing} membership={membership} edit={edit} />}

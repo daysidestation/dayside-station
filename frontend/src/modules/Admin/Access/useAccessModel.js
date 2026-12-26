@@ -29,7 +29,7 @@ export function describeAccessError(error, what = PROBLEM.thisPage) {
   const status = error?.status;
   if (status === 401) return { kind: 'refused', ...PROBLEM.signIn };
   if (status === 403) return { kind: 'refused', ...PROBLEM.notAdmin };
-  if (status === 404) return { kind: 'missing', title: PROBLEM.missing.title(what), detail: PROBLEM.missing.detail };
+  if (status === 404) return { kind: 'missing', title: PROBLEM.missing.title(what), detail: error.why ?? PROBLEM.missing.detail };
   if (status === 503) return { kind: 'unavailable', ...PROBLEM.unavailable };
   return { kind: 'failed', title: PROBLEM.failed.title(what), detail: PROBLEM.failed.detail };
 }

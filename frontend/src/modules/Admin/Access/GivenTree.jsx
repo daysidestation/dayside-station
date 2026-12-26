@@ -4,12 +4,12 @@ import { Checkbox, TextInput } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, linkTo } from './accessLinks.js';
-import { AccessProblem } from './EntityPage.jsx';
+import { AccessProblem, softId } from './EntityPage.jsx';
 import { TreeControls, TreeRows, useOpenRows } from './AccessTree.jsx';
 import { buildPermissionTree, openableKeys, wordsOf } from './treeShapes.js';
 import { useAccessRead } from './useAccessModel.js';
 import { pathOf } from './rolePatterns.js';
-import { COMMON, LOG_NAME, ROLE_EDIT, TREE, WHO, capital } from './words.js';
+import { COMMON, KIND, LOG_NAME, ROLE_EDIT, TREE, WHO, capital, counted } from './words.js';
 
 const leavesUnder = node => (node.leaf ? [node.leaf.id] : node.children.flatMap(leavesUnder));
 // A tree this short is read open; a longer one opens by its groups.
@@ -40,8 +40,10 @@ export function tickState(ids, ticked) {
  *   pick.blanket(path) the label of the role's own pattern on that row, or null
  *   pick.onPaths(paths, on)   a tick on a row: its path, or an app's few paths
  *   pick.onId(id, on)         a tick on one permission
+ *
+ * `plain` counts the permissions alone, for the page of a household group: there "groups" are people.
  */
-export default function GivenTree({ name, ids, through = () => null, pick = null, none = COMMON.none, label = 'permissions' }) {
+export default function GivenTree({ name, ids, through = () => null, pick = null, none = COMMON.none, label = 'permissions', plain = false }) {
   const { data, error, reload } = useAccessRead(`${ACCESS_API}/permission-tree`, LOG_NAME.permissions);
   const [query, setQuery] = useState('');
   const words = useMemo(() => wordsOf(query), [query]);
@@ -96,7 +98,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
       const paths = pick ? pathsOf(node) : [];
       const own = paths.length > 0 && paths.every(path => pick.blanket(path)) ? paths.map(path => pick.blanket(path)).join(', ') : null;
       return <>
-        <span className="access-tree__figure" data-label={pick ? ROLE_EDIT.held : label}>
+        <span className="access-tree__figure" data-label={pick ? ROLE_EDIT.held : TREE.figure.permissions(under.length)}>
           {pick ? TREE.some(under.filter(id => ticked.has(id)).length, under.length) : under.length.toLocaleString()}</span>
         <span className="access-tree__through">{pick ? (own ? <><span className="access__id">{own}</span>, {ROLE_EDIT.later}</> : null) : wordsOfNode(node)}</span>
       </>;
@@ -114,8 +116,8 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
           : <Checkbox size="xs" className="access-tree__tick" aria-label={row.id} data-state={ticked.has(row.id) ? 'all' : 'none'}
             checked={ticked.has(row.id)} disabled={pick.disabled || Boolean(locked) || Boolean(covered)}
             onChange={() => pick.onId(row.id, !held?.named)} />)}
-        <Link className="access-tree__leaf-name access__id" to={linkTo({ kind: 'permission', id: row.id })}>
-          {prefix && <span className="access-tree__prefix">{prefix}</span>}{row.id.slice(prefix.length)}</Link>
+        <Link className="access-tree__leaf-name access__id" to={linkTo({ kind: 'permission', id: row.id })} aria-label={row.id}>
+          {prefix && <><span className="access-tree__prefix">{softId(under)}.</span><wbr /></>}{softId(row.id.slice(prefix.length))}</Link>
         <span className="access-tree__effect">{(row.effects ?? []).join(', ')}{row.sensitive ? `, ${TREE.sensitiveWord}` : ''}</span>
         <span className="access-tree__through">{pick ? locked ?? covered ?? (cannot ? (pick.reach.has(row.id) ? null : ROLE_EDIT.neverThroughRole)
           : held?.named ? ROLE_EDIT.named : null) : quiet.has(row.id) ? through(row.id)?.also ?? null : through(row.id)?.node ?? null}</span>
@@ -125,7 +127,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
     <TreeControls onOpenAll={() => openRows.openAll(keys)} onCloseAll={() => openRows.closeAll(keys)}
       summary={pick ? ROLE_EDIT.heldOf(ticked.size, total)
         : words.length ? WHO.match(total, rows.length, label)
-          : WHO.inGroups(rows.length, groups)} />
+          : plain ? counted(rows.length, KIND.permission.one.toLowerCase()) : WHO.inGroups(rows.length, groups)} />
     {rows.length > OPEN_UP_TO && <TextInput className="access-tree__filter" size="xs" type="search" aria-label={TREE.filter(label)} placeholder={TREE.filter(label)}
       leftSection={<IconSearch size={14} stroke={1.75} />} value={query} onChange={event => setQuery(event.currentTarget.value)} />}
     {total ? <TreeRows nodes={pick ? tree.map(group => ({ ...group, names: pathsOf(group).map(path => `${path}.*`) })) : tree} rows={treeRows} /> : <p className="access__none">{TREE.nothingMatches(query)}</p>}
