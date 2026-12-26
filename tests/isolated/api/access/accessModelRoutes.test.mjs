@@ -90,6 +90,18 @@ const routes = ['/model', '/operations', '/operations?query=thing&limit=1', '/op
   '/system', '/refusals', '/refusals?since=3d&callerKind=person&callerId=adult-b',
   '/permission-tree', '/operation-tree', '/operation-tree?channel=spa&query=thing', '/operation-tree?rows=1&group=services&service=thing'];
 
+it('opts into compact person sources only for the exact branch query', async () => {
+  const { client, administrator, member } = fixture({ enabled: true });
+  const path = '/admin/access/principals/person/adult-a';
+  const get = async query => (await client.get(path + query).set('Cookie', administrator).expect(200)).body;
+  const flat = await get('');
+  expect(await get('?sources=other')).toEqual(flat);
+  const grouped = await get('?sources=branch');
+  const [{ via }] = flat.services[0].permissions;
+  expect(grouped.services).toEqual([{ serviceId: 'thing', operations: 2, branches: [{ via, permissions: [{ id: 'thing.read' }] }] }]);
+  await client.get(path + '?sources=branch').set('Cookie', member).expect(403);
+});
+
 describe.each([
   ['the switch on and warnings off', { enabled: true, warn: false }, 'off'],
   ['the switch on and warnings on', { enabled: true, warn: true }, 'warn'],

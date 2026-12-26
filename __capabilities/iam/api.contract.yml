@@ -57,7 +57,7 @@ operations:
     http:
       description: "View the household's access policy, roles and assignments. Without scoped sign-in it shows the saved policy warning mode judges by, or the proposed one until warn saves it, and says so in mode and policySaved."
       security: [{"session": []}, {"sessionCookie": []}]
-      responses: {"200": {"description": "Household policy, eligible subjects and role assignments. Credential identifiers and secrets are never included.", "content": {"application/json": {"schema": {"type": "object", "required": ["householdId", "revision", "canChange", "catalogAvailable"], "properties": {"householdId": {"type": "string"}, "revision": {"type": "integer"}, "canChange": {"type": "boolean"}, "catalogAvailable": {"type": "boolean"}, "mode": {"enum": ["off", "warn"]}, "policySaved": {"type": "boolean"}, "roles": {"type": "array", "items": {"type": "object"}}, "roleActions": {"type": "array", "items": {"type": "string"}}, "subjects": {"type": "array", "items": {"type": "object"}}, "assignments": {"type": "array", "items": {"type": "object"}}, "groups": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"householdId": "home", "revision": 3, "canChange": true, "catalogAvailable": true}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Administrator access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": 403}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
+      responses: {"200": {"description": "Household policy, eligible subjects and role assignments. Credential identifiers and secrets are never included.", "content": {"application/json": {"schema": {"type": "object", "required": ["householdId", "revision", "canChange", "catalogAvailable", "history"], "properties": {"history": {"$ref": "#/components/schemas/IamAccessHistory"}, "householdId": {"type": "string"}, "revision": {"type": "integer"}, "canChange": {"type": "boolean"}, "catalogAvailable": {"type": "boolean"}, "mode": {"enum": ["off", "warn"]}, "policySaved": {"type": "boolean"}, "roles": {"type": "array", "items": {"type": "object"}}, "roleActions": {"type": "array", "items": {"type": "string"}}, "subjects": {"type": "array", "items": {"type": "object"}}, "assignments": {"type": "array", "items": {"type": "object"}}, "groups": {"type": "array", "items": {"type": "object"}}}}, "examples": {"sample": {"value": {"history": [], "householdId": "home", "revision": 3, "canChange": true, "catalogAvailable": true}}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Administrator access refused", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": 403}}}}}}, "503": {"description": "Policy storage unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "integer"}, "code": {"enum": ["policy_unavailable"]}}}, "examples": {"sample": {"value": {"status": 503}}}}}}}
   - surfaceId: http.access
     channel: http
     operation: HEAD /api/v1/admin/access
@@ -70,6 +70,78 @@ operations:
       description: "View the household's access policy, roles and assignments."
       security: [{"session": []}, {"sessionCookie": []}]
       responses: {"200": {"description": "Household policy, eligible subjects and role assignments. Credential identifiers and secrets are never included."}, "401": {"description": "Current session required"}, "403": {"description": "Administrator access refused"}, "503": {"description": "Policy storage unavailable"}}
+  - surfaceId: http.access
+    channel: http
+    operation: GET /api/v1/admin/access/history
+    variant: ''
+    action: access.policy.read
+    operationId: iam.policy.history
+    access: protected
+    registeredDispatch: {owner: access, kind: data, projectionId: access.policy.read.response}
+    http:
+      summary: Read the household change history
+      description: "The same administrator-only history as the policy read, newest first. Pass kind and id together for one entity or omit both for all rows. A permission matches the recorded actions. Other kinds match the entities changed."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters:
+        - {name: kind, in: query, schema: {enum: [person, role, screen, permission]}, description: Required with id}
+        - {name: id, in: query, schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$'}, description: Exact entity id required with kind}
+      responses:
+        '200':
+          description: Household policy revision and filtered history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, history]
+                additionalProperties: false
+                properties:
+                  revision: {type: integer}
+                  history: {$ref: '#/components/schemas/IamAccessHistory'}
+              examples:
+                oneRole:
+                  value:
+                    revision: 2
+                    history:
+                      - kind: published
+                        receipt: publish-2
+                        at: 1780000000000
+                        oldRevision: 1
+                        newRevision: 2
+                        actions: []
+                        affectedCount: 0
+                        entities: [{kind: role, id: reader, label: Reader}]
+                        sentence: Changed access for Reader (reader).
+        '400':
+          description: Partial, repeated or invalid entity filter
+          content:
+            application/json:
+              schema: {type: object, required: [code], properties: {code: {enum: [invalid_history_filter]}}}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: Policy or history unavailable}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/history
+    variant: ''
+    action: access.policy.read
+    operationId: iam.policy.history.head
+    access: protected
+    registeredDispatch: {owner: access, kind: data, projectionId: access.policy.read.response}
+    http:
+      summary: Check access to the household change history
+      description: "The same administrator-only history as the policy read, newest first. Pass kind and id together for one entity or omit both for all rows. A permission matches the recorded actions. Other kinds match the entities changed."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters:
+        - {name: kind, in: query, schema: {enum: [person, role, screen, permission]}, description: Required with id}
+        - {name: id, in: query, schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,121}$'}, description: Exact entity id required with kind}
+      responses:
+        '200':
+          description: Household policy revision and filtered history
+        '400':
+          description: Partial, repeated or invalid entity filter
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: Policy or history unavailable}
   - surfaceId: http.access
     channel: http
     operation: GET /api/v1/admin/access/mode
@@ -491,7 +563,7 @@ operations:
           description: Read the access model summary
           content:
             application/json:
-              schema: {type: object, required: [mode, live, liveState, policyRevision, policySaved, counts, reasons, unchecked, invalid], properties: {mode: {type: string, enum: [off, warn, enforce]}, live: {type: string, enum: ['on', 'off']}, liveState: {type: string, enum: [enforced, judged, open]}, policyRevision: {type: [integer, 'null']}, policySaved: {type: boolean}, rosterSaved: {type: boolean}, counts: {type: object}, reasons: {type: object}, unchecked: {type: object}, invalid: {type: integer}, invalidContracts: {type: array, items: {type: object}}, apps: {type: array, items: {type: object, required: [app, prefixes, grantable]}}, index: {type: object}}}
+              schema: {type: object, required: [mode, live, liveState, policyRevision, policySaved, counts, reasons, unchecked, invalid, index], properties: {mode: {type: string, enum: [off, warn, enforce]}, live: {type: string, enum: ['on', 'off']}, liveState: {type: string, enum: [enforced, judged, open]}, policyRevision: {type: [integer, 'null']}, policySaved: {type: boolean}, rosterSaved: {type: boolean}, counts: {type: object}, reasons: {type: object}, unchecked: {type: object}, invalid: {type: integer}, invalidContracts: {type: array, items: {type: object}}, apps: {type: array, items: {type: object, required: [app, prefixes, grantable]}}, index: {$ref: '#/components/schemas/IamAccessIndex'}}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '503': {description: The access model could not be read}
@@ -825,15 +897,25 @@ operations:
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
     http:
       summary: Read one person, screen or service
-      description: "How one person, shared screen or background service gets access, and what it can do, by service. `kind` is person, screen or service. Read-only, and answered in every mode."
+      description: "How one person, shared screen or background service gets access, and what it can do, by service. `kind` is person, screen or service. For a person, sources=branch places the winning role, pattern or other grant source once above its permissions within each service. Omit it for the original per-permission sources."
       security: [{session: []}, {sessionCookie: []}]
-      parameters: [{name: kind, in: path, required: true, schema: {type: string}}, {name: id, in: path, required: true, schema: {type: string}}]
+      parameters: [{name: kind, in: path, required: true, schema: {type: string}}, {name: id, in: path, required: true, schema: {type: string}}, {name: sources, in: query, schema: {enum: [branch]}}]
       responses:
         '200':
           description: Read one person, screen or service
           content:
             application/json:
-              schema: {type: object, required: [kind, id, services], properties: {kind: {type: string, enum: [person, screen, service]}, id: {type: string}, services: {type: array, items: {type: object}}}}
+              schema:
+                type: object
+                required: [kind, id, services]
+                properties:
+                  kind: {enum: [person, screen, service]}
+                  id: {type: string}
+                  services: {type: array, items: {type: object}}
+                if: {properties: {kind: {const: person}}}
+                then:
+                  properties:
+                    services: {type: array, items: {$ref: '#/components/schemas/IamPersonService'}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '404': {description: Nothing has this id}
@@ -848,9 +930,9 @@ operations:
     registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
     http:
       summary: Read one person, screen or service
-      description: "How one person, shared screen or background service gets access, and what it can do, by service. `kind` is person, screen or service. Read-only, and answered in every mode."
+      description: "How one person, shared screen or background service gets access, and what it can do, by service. `kind` is person, screen or service. For a person, sources=branch places the winning role, pattern or other grant source once above its permissions within each service. Omit it for the original per-permission sources."
       security: [{session: []}, {sessionCookie: []}]
-      parameters: [{name: kind, in: path, required: true, schema: {type: string}}, {name: id, in: path, required: true, schema: {type: string}}]
+      parameters: [{name: kind, in: path, required: true, schema: {type: string}}, {name: id, in: path, required: true, schema: {type: string}}, {name: sources, in: query, schema: {enum: [branch]}}]
       responses:
         '200':
           description: Read one person, screen or service
@@ -981,6 +1063,144 @@ operations:
         '503': {description: The access model could not be read}
 components:
   schemas:
+    IamAccessHistory:
+      type: array
+      items:
+        type: object
+        required: [kind, receipt, at, sentence, entities]
+        additionalProperties: false
+        properties:
+          kind: {enum: [published, authorization, membership]}
+          receipt: {type: string}
+          at: {type: integer, description: Epoch milliseconds}
+          sentence: {type: string, minLength: 1}
+          entities:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [kind, id, label]
+              properties:
+                kind: {enum: [person, role, screen]}
+                id: {type: string}
+                label: {type: string, minLength: 1}
+          revision: {type: integer}
+          oldRevision: {type: integer}
+          newRevision: {type: integer}
+          sourceRevision: {type: integer}
+          actions: {type: array, items: {type: string}}
+          affectedCount: {type: integer, minimum: 0}
+          note: {type: string}
+          change: {enum: [role, handover]}
+          actor: {type: string}
+          person: {type: string}
+          from: {enum: [owner, admin, member]}
+          to: {enum: [owner, admin, member]}
+          failed: {type: boolean}
+          incomplete: {type: boolean}
+        allOf:
+          - if: {properties: {kind: {const: published}}}
+            then: {required: [oldRevision, newRevision, actions, affectedCount]}
+          - if: {properties: {kind: {const: authorization}}}
+            then: {required: [revision]}
+          - if: {properties: {kind: {const: membership}}}
+            then: {required: [change, actor, person, from, to]}
+    IamAccessIndex:
+      type: object
+      required: [people, screens, services, roles]
+      properties:
+        people:
+          type: array
+          items:
+            type: object
+            required: [id, signIn, place, roleCount, personalSettingCount]
+            properties:
+              id: {type: string}
+              signIn: {type: boolean}
+              place: {enum: [owner, admin, member, null]}
+              roleCount: {type: [integer, 'null'], minimum: 0, description: Distinct assigned roles apart from the household place}
+              personalSettingCount: {type: [integer, 'null'], minimum: 0, description: Distinct permissions with personal settings}
+        screens:
+          type: array
+          items:
+            type: object
+            required: [id, label, paired, areas, lastSeenAt]
+            properties:
+              id: {type: string}
+              label: {type: string}
+              paired: {type: boolean}
+              lastSeenAt: {type: [integer, 'null'], description: Latest paired sign-in in this process in epoch milliseconds or null}
+              areas:
+                type: array
+                items:
+                  type: object
+                  required: [id, act]
+                  properties:
+                    id: {type: string}
+                    act: {type: boolean, description: True for use and false for look}
+        services:
+          type: array
+          items:
+            type: object
+            required: [id, label, apiCount, lastCalledAt]
+            properties:
+              id: {type: string}
+              label: {type: string}
+              apiCount: {type: [integer, 'null'], minimum: 0, description: Distinct declared HTTP operations matching the call list}
+              lastCalledAt: {type: [integer, 'null'], description: Last completed verified call on the list in this process in epoch milliseconds or null}
+        roles:
+          type: array
+          items:
+            type: object
+            required: [id, builtIn, peopleCount, screenCount, patternCount]
+            properties:
+              id: {type: string}
+              builtIn: {type: boolean}
+              peopleCount: {type: [integer, 'null'], minimum: 0}
+              screenCount: {type: [integer, 'null'], minimum: 0}
+              patternCount: {type: [integer, 'null'], minimum: 0, description: Includes inherited patterns}
+    IamGrantSource:
+      type: object
+      required: [kind, id]
+      properties:
+        kind: {enum: [role, group, exception]}
+        id: {type: string}
+        pattern: {type: string}
+        from: {type: string}
+    IamPersonService:
+      type: object
+      required: [serviceId, operations]
+      properties:
+        serviceId: {type: string}
+        operations: {type: integer, minimum: 0}
+        permissions:
+          type: array
+          items:
+            type: object
+            required: [id, via]
+            properties:
+              id: {type: string}
+              own: {type: boolean}
+              via: {$ref: '#/components/schemas/IamGrantSource'}
+        branches:
+          type: array
+          items:
+            type: object
+            required: [via, permissions]
+            properties:
+              via: {$ref: '#/components/schemas/IamGrantSource'}
+              permissions:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id]
+                  properties:
+                    id: {type: string}
+                    own: {type: boolean}
+      oneOf:
+        - required: [permissions]
+        - required: [branches]
     IamPermission:
       type: object
       required: [id, serviceId, resourceType, scope, defaultRoles, sensitive, effects, operations, authority]

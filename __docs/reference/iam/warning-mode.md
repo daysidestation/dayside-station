@@ -242,8 +242,11 @@ follow the [rollout runbook](../../runbooks/identity-access-rollout.md).
 ## What warnings cannot tell you
 
 `npm run access:differential` measures the judge against the enforcing stack. It builds
-a disposable installation with invented data, sends 709 requests on today's checks with
-warnings on, restarts the same data with access enforced, sends them again and compares.
+a disposable installation with invented data and sends the
+[request set](../../../scripts/access/differential/requests.mjs) with warnings on.
+It restarts with the same data and access enforced, then repeats the requests and
+compares results. Both the owner and an administrator read the Access index,
+filter History to a role and inspect a person's permissions grouped by source.
 The school screen pairs with the school area and presents a supervised kiosk session.
 It acknowledges the browser command and waits for a permit before reading the roster
 or requesting a quiz. It has a separate supervision scope so the earlier stop request

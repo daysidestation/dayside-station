@@ -8,6 +8,7 @@ import { AccessProblem, Section } from './EntityPage.jsx';
 import { describeRevision, whenSaved } from './PolicyHistory.jsx';
 import { useRefusals } from './Refusals.jsx';
 import { useAccessModel, useAccessRead } from './useAccessModel.js';
+import { HISTORY, KIND, OVERVIEW } from './words.js';
 import './Access.scss';
 
 const MOST = 5;
@@ -39,16 +40,29 @@ export function attention(model, report = null, { unread = false } = {}) {
   return rows.slice(0, MOST);
 }
 
+const newestFirst = policy => [...(policy?.history ?? [])].sort((a, b) => b.at - a.at || (b.newRevision ?? b.revision ?? 0) - (a.newRevision ?? a.revision ?? 0));
+const labelOf = row => (row.kind === 'membership' ? HISTORY.place : HISTORY.revision(row.kind === 'published' ? row.newRevision : row.revision));
+
 /** The newest thing the history records, or null when there is none to show. */
 export function lastChange(policy) {
-  const [row] = [...(policy?.history ?? [])].sort((a, b) => b.at - a.at || (b.newRevision ?? b.revision ?? 0) - (a.newRevision ?? a.revision ?? 0));
+  const [row] = newestFirst(policy);
   if (!row) return null;
-  return { what: row.kind === 'membership' ? 'Place' : `Revision ${row.kind === 'published' ? row.newRevision : row.revision}`, at: row.at, text: describeRevision(row) };
+  return { what: labelOf(row), at: row.at, text: row.sentence ?? describeRevision(row) };
+}
+
+const RECENT = 5;
+/** How many there are of each kind, each count the way into its list. A count the server did not give is left out. */
+export function kindCounts(model) {
+  const counts = model?.counts ?? {};
+  return [['person', counts.people], ['screen', model?.index?.screens?.length ?? counts.screens], ['service', counts.services], ['role', counts.roles],
+    ['permission', counts.permissions], ['operation', counts.apis], ['view', counts.views]]
+    .filter(([, value]) => Number.isFinite(value)).map(([kind, value]) => ({ kind, label: KIND[kind].many, value, to: LIST_PATH[kind] }));
 }
 
 /**
- * The Access overview: what state access is in now, and what needs attention
- * next. Search, the lists, the warnings and the history are places in the bar.
+ * The Access overview, one composed screen: the mode and how far Enforce is,
+ * what needs somebody next and the last few changes, with how many there are
+ * of each kind beside them. Each line opens the page behind it.
  */
 export default function AccessHome() {
   const { data: model, loading, error, reload } = useAccessModel();
@@ -56,25 +70,36 @@ export default function AccessHome() {
   const refusals = useRefusals({ limit: 1 }, '24h', Boolean(model) && model.mode !== 'off');
   const policy = useAccessRead(model ? ACCESS_API : null, 'access policy');
   const rows = attention(model, refusals.data, { unread: Boolean(refusals.error) });
-  const last = lastChange(policy.data);
+  const recent = newestFirst(policy.data).slice(0, RECENT);
+  const kinds = kindCounts(model);
   return <div className="access access--overview">
     <header className="access__head"><h1 className="access__title">Access</h1></header>
     {loading && !model ? <LoadingState label="the access model" rows={5} />
       : error || !model ? <AccessProblem error={error} what="The access model" onRetry={reload} />
-        : <>
-          <section className="access-over__mode" aria-label="Mode" id="mode">
-            <ModeControl fallbackMode={model.mode} onChanged={() => { reload(); shell.reloadModel(); }} />
-          </section>
-          <Section title="Needs attention">
-            {rows.length ? <ul className="access-over__rows">{rows.map(row => <li key={row.key}>
-              <Link to={row.to}>{row.text}</Link>{row.note && <span className="access-over__note">{row.note}</span>}
-            </li>)}</ul> : <p className="access__none">Nothing needs attention.</p>}
-          </Section>
-          {policy.data && <Section title="Last change">
-            {last ? <p className="access-over__last"><b>{last.what}</b><span className="access-over__note">{whenSaved(last.at)}</span>
-              <span>{last.text}</span><Link to={HISTORY_PATH}>History</Link></p>
-              : <p className="access__none">Nothing has been published yet.</p>}
-          </Section>}
-        </>}
+        : <div className="access-over">
+          <div className="access-over__main">
+            <section className="access-over__mode" aria-label="Mode" id="mode">
+              <ModeControl fallbackMode={model.mode} onChanged={() => { reload(); shell.reloadModel(); }} />
+            </section>
+            <Section title={OVERVIEW.attention}>
+              {rows.length ? <ul className="access-over__rows">{rows.map(row => <li key={row.key}>
+                <Link to={row.to}>{row.text}</Link>{row.note && <span className="access-over__note">{row.note}</span>}
+              </li>)}</ul> : <p className="access__none">{OVERVIEW.nothing}</p>}
+            </Section>
+            {policy.data && <Section title={OVERVIEW.recent} aside={recent.length ? <Link className="access__section-link" to={HISTORY_PATH}>{HISTORY.title}</Link> : null}>
+              {recent.length ? <ol className="access-over__changes">{recent.map(row => <li key={row.receipt ?? row.at}>
+                <Link to={`${HISTORY_PATH}?rev=${encodeURIComponent(row.receipt ?? '')}`}>
+                  <span className="access-over__note">{whenSaved(row.at)}</span>
+                  <span className="access-over__label">{labelOf(row)}</span>
+                  <span className="access-over__words">{row.sentence ?? describeRevision(row)}</span>
+                </Link>
+              </li>)}</ol> : <p className="access__none">{OVERVIEW.unpublished}</p>}
+            </Section>}
+          </div>
+          {kinds.length > 0 && <nav className="access-over__kinds" aria-label={OVERVIEW.kinds}>
+            <h2>{OVERVIEW.kinds}</h2>
+            <ul>{kinds.map(row => <li key={row.kind}><Link to={row.to}><span>{row.label}</span><b>{row.value.toLocaleString()}</b></Link></li>)}</ul>
+          </nav>}
+        </div>}
   </div>;
 }

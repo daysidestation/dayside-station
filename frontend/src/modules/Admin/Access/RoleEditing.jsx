@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, MultiSelect, TextInput } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
 import { blank, nextId, parentChoices } from '../Household/RoleEditor.jsx';
@@ -9,7 +9,7 @@ import { EditingLock, ReviewDock, policyChange } from './ChangeReview.jsx';
 import GivenTree from './GivenTree.jsx';
 import { useAccessRead } from './useAccessModel.js';
 import { MODEL_KEPT_MS, usePolicyEditing } from './usePolicyEditing.js';
-import { LimitsField } from './RoleLimits.jsx';
+import { LimitsField, ParentsDisagree } from './RoleLimits.jsx';
 import { parentsDisagree } from './roleSelections.js';
 import { blanketAt, draftOf, dropPattern, heldBy, narrowPattern, parsePattern, patternKey, patternLabel, reachable, sameHoldings, tickId, tickPath } from './rolePatterns.js';
 import { HEADING, KIND } from './words.js';
@@ -51,14 +51,33 @@ export function useRoleDraft(editing, roleId) {
   const { policy } = editing;
   const role = policy?.roles?.find(row => row.id === roleId) ?? null;
   const stored = useMemo(() => (role?.definition ? draftOf(role.definition) : null), [role?.definition]);
-  useEffect(() => { setDraft(null); }, [policy?.revision, roleId]);
+  // A draft is made from the role as it is saved. Another publish on the page (a group, a person's role) leaves that as it was,
+  // so the draft stays. When the role itself is saved differently the draft no longer fits: it goes, and the page says how much went.
+  const storedKey = role?.definition ? JSON.stringify(role.definition) : null;
+  const was = useRef({ roleId, storedKey, stored, revision: policy?.revision });
+  const [dropped, setDropped] = useState(0);
+  const [kept, setKept] = useState(false);
+  useEffect(() => {
+    const before = was.current;
+    was.current = { roleId, storedKey, stored, revision: policy?.revision };
+    if (before.roleId !== roleId) { setDraft(null); setDropped(0); setKept(false); return; }
+    if (before.storedKey === storedKey) {
+      if (before.revision != null && before.revision !== policy?.revision && changesIn(draft, stored) > 0) setKept(true);
+      return;
+    }
+    const mine = ['saveRole', 'retireRole'].includes(editing.published?.candidate?.kind);
+    const lost = before.storedKey && !mine ? changesIn(draft, before.stored) : 0;
+    setDraft(null);
+    setKept(false);
+    setDropped(lost);
+  }, [policy?.revision, roleId, storedKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const count = changesIn(draft, stored);
   const disagree = draft ? parentsDisagree(draft, policy?.roles ?? []) : [];
   const stuck = role?.definition ? cannotRetire(role, policy) : null;
   return {
-    draft, setDraft, role, stored, count, stuck,
+    draft, setDraft, role, stored, count, stuck, dropped, kept,
     can: Boolean(stored && policy && !editing.lock),
-    start() { setDraft(stored); },
+    start() { setDraft(stored); setDropped(0); setKept(false); },
     leave() { setDraft(null); editing.cancel(); },
     blocked: !draft ? null : !draft.name.trim() ? 'Give the role a name.' : disagree.length ? `The parent roles disagree about ${disagree.join(' and ')}.` : null,
     review() { editing.review({ kind: 'saveRole', role: { ...draft, name: draft.name.trim() } }); },
@@ -75,7 +94,7 @@ export function draftChange(state, editing, { creating = false } = {}) {
     onReview: state.review, onCancel: creating ? state.leave : () => state.setDraft(state.stored) } };
 }
 
-/** Name, parent roles and content limits of the role being edited. */
+/** Name and parent roles of the role being edited. Its content limits are under the picker. */
 export function MadeOfFields({ draft, onChange, policy, creating = false, disabled = false }) {
   const parents = parentChoices(policy.roles ?? [], draft.id);
   return <div className="access__form access__form--role">
@@ -85,7 +104,7 @@ export function MadeOfFields({ draft, onChange, policy, creating = false, disabl
     <MultiSelect label="Parent roles" description="The role also gets everything these roles give." disabled={disabled}
       data={parents.map(role => ({ value: role.id, label: role.name }))} value={draft.parents} placeholder={draft.parents.length ? undefined : 'none'}
       onChange={value => onChange({ ...draft, parents: value })} comboboxProps={{ withinPortal: true }} />
-    <LimitsField draft={draft} onChange={onChange} roles={policy.roles ?? []} mode={policy.mode} disabled={disabled} />
+    <ParentsDisagree draft={draft} roles={policy.roles ?? []} />
   </div>;
 }
 
@@ -162,6 +181,7 @@ export function GivesEditing({ draft, onChange, policy, disabled = false }) {
           : <GivenTree name={`role.pick.${draft.id || 'new'}`} ids={[...pick.held.keys()]} pick={pick}
             none="No permission can be put in a role from this sign-in." />}
     </div>
+    <LimitsField draft={draft} onChange={onChange} roles={policy.roles ?? []} mode={policy.mode} disabled={disabled} />
   </Section>;
 }
 
@@ -169,7 +189,9 @@ export function GivesEditing({ draft, onChange, policy, disabled = false }) {
 export function NewRolePage() {
   const editing = usePolicyEditing();
   const navigate = useNavigate();
-  const [draft, setDraft] = useState(() => draftOf(blank('', '')));
+  // Sent here from a branch of the permissions (`?give=<path>`): the new role starts with that pattern.
+  const [params] = useSearchParams();
+  const [draft, setDraft] = useState(() => { const empty = draftOf(blank('', '')); const give = params.get('give'); return give ? tickPath(empty, give, true) : empty; });
   const opening = useRef(null);
   const { policy, published } = editing;
   const madeId = published?.candidate?.role?.id ?? null;

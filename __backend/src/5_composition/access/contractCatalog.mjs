@@ -221,6 +221,33 @@ function mountedDeclaration(declarations, isObserved, absent) {
     permissions: row.permissions.filter(permission => !unused.has(permission.id)) })) };
 }
 
+// Installed compilation and the fast review of a Git tree must attach exactly
+// the same operations, including imports that belong to another owner.
+export function attachPermissionOperations(permissions, entry, conditionalPolicy, report) {
+  if (entry.access !== 'protected') return;
+  const { owner, surfaceId, channel, operation, variant, operationId } = entry;
+  const permission = permissions.get(entry.action);
+  if (!matchesPermissionReference(entry, permission) && !browserPermissionReference(entry, permission)) {
+    report(entry.permissionRef || permission?.sharedWith ? 'invalid_permission_reference' : 'unknown_action', entry, entry.action);
+  } else permission.operations.push({
+    ...(permission.sharedWith || permission.browserEntryOwners && owner !== permission.owner ? { owner } : {}),
+    ...(conditionalPolicy ? { conditionalPolicy } : {}),
+    surfaceId, channel, operation, variant, operationId,
+  });
+  for (const id of entry.additionalActions ?? []) {
+    const additional = permissions.get(id);
+    if (!additional || additional.resolver === registeredResolver || additional.owner !== owner || id === entry.action) report('unknown_additional_action', entry, id);
+    else additional.operations.push({ surfaceId, channel, operation, variant, operationId, conditional: true });
+  }
+}
+
+export function permissionRecord(permission, authority) {
+  const { id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, owner, sharedWith, browserEntryOwners } = permission;
+  return { id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, authority,
+    ...(browserEntryOwners ? { owner, browserEntryOwners } : {}),
+    ...(sharedWith ? { owner, sharedWith: [...sharedWith].sort() } : {}) };
+}
+
 export function compileContracts({ catalog, manifests, rows, resolvers = {}, httpAdapters = {}, absent = 'report' }) {
   const issues = [];
   const report = (code, row, detail) => issues.push({
@@ -334,23 +361,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
           if (binding.conditionalPolicy) conditional.set(key(entry), binding.conditionalPolicy);
         }
       } else if (permission?.resolver === registeredResolver) report('invalid_registered_dispatch', entry);
-      if (entry.access === 'protected') {
-        if (!matchesPermissionReference(entry, permission) && !browserPermissionReference(entry, permission)) {
-          report(entry.permissionRef || permission?.sharedWith ? 'invalid_permission_reference' : 'unknown_action', entry, entry.action);
-        } else permission.operations.push({
-          ...(permission.sharedWith || permission.browserEntryOwners && owner !== permission.owner ? { owner } : {}),
-          ...(conditional.has(key(entry)) ? { conditionalPolicy: conditional.get(key(entry)) } : {}),
-          surfaceId: entry.surfaceId, channel: entry.channel, operation: entry.operation, variant: entry.variant, operationId: entry.operationId,
-        });
-        for (const id of entry.additionalActions ?? []) {
-          const additional = permissions.get(id);
-          if (!additional || additional.resolver === registeredResolver || additional.owner !== owner || id === entry.action) report('unknown_additional_action', entry, id);
-          else additional.operations.push({
-            surfaceId: entry.surfaceId, channel: entry.channel, operation: entry.operation, variant: entry.variant,
-            operationId: entry.operationId, conditional: true,
-          });
-        }
-      }
+      attachPermissionOperations(permissions, entry, conditional.get(key(entry)), report);
 
       const identity = entry.channel === 'http' ? JSON.stringify(['http', entry.operation]) : parentKey(entry);
       if (operationIds.has(entry.operationId) && operationIds.get(entry.operationId) !== identity) {
@@ -492,10 +503,7 @@ export function compileContracts({ catalog, manifests, rows, resolvers = {}, htt
         scope: permission.scope, resolver: permission.resolver } : {}),
     };
   });
-  const permissionDTOs = [...permissions.values()].map(({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, owner, sharedWith, browserEntryOwners }) =>
-    ({ id, resourceType, scope, defaultRoles, operations, sensitive, effects, serviceId, authority: actions.get(id).authority,
-      ...(browserEntryOwners ? { owner, browserEntryOwners } : {}),
-      ...(sharedWith ? { owner, sharedWith: [...sharedWith].sort() } : {}) }));
+  const permissionDTOs = [...permissions.values()].map(permission => permissionRecord(permission, actions.get(permission.id).authority));
   const legacy = [...observed.values()].flatMap(row => {
     // Scoped socket effects require a reviewed join after compilation. A
     // removed declaration must not reactivate its original registration.

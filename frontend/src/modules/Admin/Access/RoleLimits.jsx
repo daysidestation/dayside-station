@@ -1,8 +1,9 @@
-import React from 'react';
-import { Checkbox, Select, TagsInput } from '@mantine/core';
+import React, { useState } from 'react';
+import { Button, Checkbox, Select, TagsInput } from '@mantine/core';
 import { lists, ratings, sameRating } from '../Household/ContentLimits.jsx';
 import { EntityLink } from './EntityPage.jsx';
 import { limitWords, parentsDisagree } from './roleSelections.js';
+import { ROLE_EDIT } from './words.js';
 
 /** When limits are saved and not yet applied, the page says so wherever they are shown or set. */
 export const limitsNotApplied = mode => (mode === 'off' || mode === 'warn'
@@ -10,11 +11,29 @@ export const limitsNotApplied = mode => (mode === 'off' || mode === 'warn'
 
 const clean = values => [...new Set(values.map(value => value.trim()).filter(Boolean))];
 
-/** What holders of the role being edited may be shown. An empty form places no limit. */
+/** Said beside the parent roles, where the disagreement was made: the server refuses the role until it is settled. */
+export function ParentsDisagree({ draft, roles }) {
+  const disagree = parentsDisagree(draft, roles);
+  return disagree.length ? <p className="access__lock access__lock--problem" role="alert">{ROLE_EDIT.disagree(disagree)}</p> : null;
+}
+
+/**
+ * What holders of the role being edited may be shown, under the picker. An
+ * empty form places no limit, and a role with none and none to inherit has
+ * one line that says so until somebody sets one.
+ */
 export function LimitsField({ draft, onChange, roles, mode, disabled }) {
   const content = draft.content;
   const fromParents = (draft.parents ?? []).map(id => roles.find(role => role.id === id)).filter(role => role?.content);
   const disagree = parentsDisagree(draft, roles);
+  const [opened, setOpened] = useState(false);
+  if (!content && !fromParents.length && !disagree.length && !opened) {
+    return <div className="access__limits access__limits--none" role="group" aria-label={ROLE_EDIT.limits}>
+      <span className="access__form-label">{ROLE_EDIT.limits}</span>
+      <span className="access__row-note">{ROLE_EDIT.noLimits}</span>
+      <Button size="compact-xs" variant="default" disabled={disabled} onClick={() => setOpened(true)}>{ROLE_EDIT.setLimits}</Button>
+    </div>;
+  }
   const lifted = content?.unrestricted === true;
   const put = next => {
     const { content: _was, ...rest } = draft;
@@ -28,14 +47,12 @@ export function LimitsField({ draft, onChange, roles, mode, disabled }) {
     put(next);
   };
   const note = limitsNotApplied(mode);
-  return <div className="access__limits">
-    <p className="access__form-label">Content limits</p>
+  return <div className="access__limits" role="group" aria-label={ROLE_EDIT.limits}>
+    <p className="access__form-label">{ROLE_EDIT.limits}</p>
     <p className="access__row-note">Permissions decide which apps a person can use. These decide which films, shows and photos those apps show them. Leave it empty for no limit.{note ? ` ${note}` : ''}</p>
     {fromParents.length > 0 && <p className="access__row-note">{fromParents.map(role => <span key={role.id} className="access__limits-parent">
       From <EntityLink kind="role" id={role.id} mono={false}>{role.name}</EntityLink>: {limitWords(role.content)} </span>)}
       A limit set here replaces the parent’s. Tags always hidden add up.</p>}
-    {disagree.length > 0 && <p className="access__lock access__lock--problem" role="alert">The parent roles disagree about {disagree.join(' and ')}.
-      Set {disagree.length > 1 ? 'them' : 'it'} here, or change the parent roles. The server refuses the role as it stands.</p>}
     {(fromParents.length > 0 || lifted) && <Checkbox size="sm" label="Lift the limits from parent roles" disabled={disabled}
       description="People with the role are shown everything their permissions reach, apart from tags that are always hidden."
       checked={lifted} onChange={event => put(event.currentTarget.checked

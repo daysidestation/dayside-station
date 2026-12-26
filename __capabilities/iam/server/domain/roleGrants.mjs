@@ -248,6 +248,26 @@ function assignedTo(subject, actor, member, groupMap) {
   return subject.kind === 'group' && groupMap.get(subject.id)?.personIds.includes(member.personId);
 }
 
+function membershipRoles(member) {
+  return (member?.roles ?? []).filter(id => builtIns.includes(id) && (id === 'member' || member.ageClass === 'adult'));
+}
+
+/** The index and grant expansion must agree on which assignments still belong to this caller. */
+export function roleAssignmentMatches(assignment, actor, member, groupMap) {
+  if (!assignedTo(assignment.subject, actor, member, groupMap)) return false;
+  if (assignment.subject.kind === 'group' && assignment.targetBinding && !assignment.subjectMembers) return false;
+  if (assignment.subjectMembers && !assignment.subjectMembers.some(pin =>
+    pin.personId === member?.personId && pin.accountId === member?.accountId)) return false;
+  if (assignment.subjectPersonId && assignment.subjectPersonId !== member?.personId) return false;
+  if (assignment.subjectHomeId && assignment.subjectHomeId !== member?.householdId) return false;
+  if (assignment.subjectAccountId && member?.accountId !== assignment.subjectAccountId) return false;
+  // Reviewed bundles contain ordinary permissions only. Keep the behavior
+  // of legacy unpinned built-in rows and require adults for verified grants.
+  const pinned = assignment.subjectAccountId || assignment.subjectPersonId || assignment.subjectMembers;
+  if (pinned) return member?.ageClass === 'adult';
+  return !builtIns.includes(assignment.roleId) || membershipRoles(member).includes(assignment.roleId);
+}
+
 const sourceId = (source, action) => 'role.' + createHash('sha256').update(JSON.stringify([source, action])).digest('hex');
 
 export function expandRoleGrants(policy, permissions, ctx, simulatedRole = null) {
@@ -308,22 +328,9 @@ export function expandRoleGrants(policy, permissions, ctx, simulatedRole = null)
       }
       return;
     }
-    const verifiedRoles = (member?.roles ?? []).filter(id => builtIns.includes(id)
-      && (id === 'member' || member.ageClass === 'adult'));
-    for (const id of verifiedRoles) add(id, { kind: 'membership', id }, actor, null, true);
+    for (const id of membershipRoles(member)) add(id, { kind: 'membership', id }, actor, null, true);
     for (const assignment of assignments) {
-      if (!assignedTo(assignment.subject, actor, member, groupMap)) continue;
-      if (assignment.subject.kind === 'group' && assignment.targetBinding && !assignment.subjectMembers) continue;
-      if (assignment.subjectMembers && !assignment.subjectMembers.some(pin =>
-        pin.personId === member?.personId && pin.accountId === member?.accountId)) continue;
-      if (assignment.subjectPersonId && assignment.subjectPersonId !== member?.personId) continue;
-      if (assignment.subjectHomeId && assignment.subjectHomeId !== member?.householdId) continue;
-      if (assignment.subjectAccountId && member?.accountId !== assignment.subjectAccountId) continue;
-      // Reviewed bundles contain ordinary permissions only. Keep the behavior
-      // of legacy unpinned built-in rows and require adults for verified grants.
-      const pinned = assignment.subjectAccountId || assignment.subjectPersonId || assignment.subjectMembers;
-      if (pinned && member?.ageClass !== 'adult') continue;
-      if (builtIns.includes(assignment.roleId) && !pinned && !verifiedRoles.includes(assignment.roleId)) continue;
+      if (!roleAssignmentMatches(assignment, actor, member, groupMap)) continue;
       add(assignment.roleId, { kind: 'assignment', id: assignment.id }, actor, assignment.resource, false, assignment.targetBinding,
         assignment.subject.kind === 'group' ? assignment.subject.id : undefined, assignment);
     }

@@ -251,7 +251,7 @@ export const fixtureMode = {
     procedure: '__docs/runbooks/identity-access-rollout.md' },
 };
 
-function entity(kind, id) {
+export function entity(kind, id) {
   if (kind === 'operations') {
     const row = byId(operations, id);
     return row && { ...row, permission: row.action ? { id: row.action, serviceId: permission(row.action).serviceId, sensitive: permission(row.action).sensitive } : null,

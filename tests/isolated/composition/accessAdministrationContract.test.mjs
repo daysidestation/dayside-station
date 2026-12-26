@@ -92,7 +92,7 @@ it('keeps household policy and installation credentials behind their separate ad
   const observed = inventory({ mounted: capture.mounted, registrations: runtime.catalog.inventory() });
   // Only the access routers are mounted here; the installed capture covers every other surface.
   expect(observed.issues.filter(row => row.surfaceId === 'http.access' || row.code !== 'unmounted')).toEqual([]);
-  const manifests = loadContractManifests(['__capabilities/iam', '__backend']).map(manifest => ({ version: manifest.version, owner: manifest.owner,
+  const manifests = loadContractManifests(['__capabilities/iam', '__backend']).map(manifest => ({ version: manifest.version, owner: manifest.owner, components: manifest.components,
     permissions: manifest.permissions.filter(row => actions.includes(row.id)),
     operations: manifest.operations.filter(row => actions.includes(row.action)) }));
   // Membership changes are mounted only before scoped sign-in (membershipChanges.test.mjs).
@@ -101,8 +101,8 @@ it('keeps household policy and installation credentials behind their separate ad
     'iam.membership.activate', 'iam.membership.check', 'iam.membership.preview', 'iam.membership.read',
   ]);
   for (const manifest of manifests) manifest.operations = manifest.operations.filter(row => !unscoped.includes(row));
-  // Fifteen policy, mode and credential operations, and the model's eleven routes with their HEAD forms.
-  expect(manifests.flatMap(row => row.operations)).toHaveLength(37);
+  // Seventeen policy, history, mode and credential operations and eleven model routes with HEAD forms.
+  expect(manifests.flatMap(row => row.operations)).toHaveLength(39);
   const compiled = compileContracts({ catalog: runtime.catalog, manifests, rows: observed.rows });
   expect(compiled.issues).toEqual([]);
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
@@ -125,10 +125,13 @@ it('keeps household policy and installation credentials behind their separate ad
   // Household policy: an administrator who is not denied it, never an ordinary member.
   await as(null, 'get', path).expect(401);
   await as('ada', 'get', path).expect(403);
+  await as('ada', 'get', path + '/history').expect(403);
+  await as('ada', 'head', path + '/history').expect(403);
   withhold();
   await as('pat', 'get', path).expect(403);
   // The read-only model sits behind the same permission, and each answer fits its declaration.
   const model = { '/model': '/model', '/operations': '/operations?query=thing', '/operations/{id}': '/operations/thing.list',
+    '/history': '/history?kind=role&id=admin',
     '/permissions/{id}': '/permissions/thing.read', '/roles/{id}': '/roles/admin', '/principals/{kind}/{id}': '/principals/person/ada',
     '/search': '/search?query=thing', '/refusals': '/refusals?since=1d', '/system': '/system' };
   for (const [declared, route] of Object.entries(model)) {
@@ -140,6 +143,24 @@ it('keeps household policy and installation credentials behind their separate ad
     await as('ada', 'head', path + route).expect(200);
   }
   for (const route of ['/principals/screen/den', '/principals/service/agent']) valid('get', path + '/principals/{kind}/{id}', await as('ada', 'get', path + route).expect(200));
+  valid('get', path + '/principals/{kind}/{id}', await as('ada', 'get', path + '/principals/person/ada?sources=branch').expect(200));
+  valid('get', path + '/history', await as('ada', 'get', path + '/history?kind=person').expect(400));
+  const responseSchema = route => compiled.openApi.paths[path + route].get.responses[200].content['application/json'].schema;
+  const summary = (await as('ada', 'get', path + '/model').expect(200)).body;
+  expect(summary.index.people.length).toBeGreaterThan(0);
+  delete summary.index.people[0].roleCount;
+  expect(validateApiPayload(responseSchema('/model'), summary, compiled.openApi)).not.toEqual([]);
+  const changeRow = { kind: 'published', receipt: 'revision-1', at: 1, entities: [{ kind: 'role', id: 'reader', label: 'Reader' }],
+    oldRevision: 0, newRevision: 1, actions: ['thing.read'], affectedCount: 0, sentence: 'Changed access for Reader (reader).' };
+  const payload = { revision: 1, history: [changeRow] };
+  expect(validateApiPayload(responseSchema('/history'), payload, compiled.openApi)).toEqual([]);
+  delete changeRow.entities[0].label;
+  expect(validateApiPayload(responseSchema('/history'), payload, compiled.openApi)).not.toEqual([]);
+  const compact = { kind: 'person', id: 'ada', services: [{ serviceId: 'thing', operations: 1,
+    branches: [{ via: { kind: 'role', id: 'admin', pattern: '*' }, permissions: [{ id: 'thing.read' }] }] }] };
+  expect(validateApiPayload(responseSchema('/principals/{kind}/{id}'), compact, compiled.openApi)).toEqual([]);
+  delete compact.services[0].branches[0].via;
+  expect(validateApiPayload(responseSchema('/principals/{kind}/{id}'), compact, compiled.openApi)).not.toEqual([]);
   expect((await as('ada', 'get', path + '/permissions/access.policy.read').expect(404)).body).toEqual({ code: 'not_found' });
   withhold('access.policy.read');
   await as('ada', 'get', path + '/model').expect(403);

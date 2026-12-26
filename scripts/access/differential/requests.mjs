@@ -179,11 +179,18 @@ const administration = ['owner', 'admin', 'member', 'child', 'anonymous', 'scree
   one('administration', as, 'GET', '/admin/access/targets'),
 ]);
 
+// The three reads used to browse Access as either household administrator.
+const projection = ['owner', 'admin'].flatMap(as => [
+  one('administration', as, 'GET', '/admin/access/model'),
+  one('administration', as, 'GET', '/admin/access/history?kind=role&id=member'),
+  one('administration', as, 'GET', '/admin/access/principals/person/admin?sources=branch'),
+]);
+
 // The owner's session, sent to an address that is not this household's.
 const elsewhere = ['/auth/sessions', '/calendar/events', '/admin/people', '/finance/accounts'].map(path => one('elsewhere', 'owner-elsewhere', 'GET', path));
 
 export const requests = [...byService, ...byArea, ...ownScreen, ...meantRefused, ...stillOpen, ...byBackgroundService, ...outside, ...phone,
-  ...administration, ...stateGates, ...elsewhere];
+  ...administration, ...projection, ...stateGates, ...elsewhere];
 
 const seen = new Set();
 for (const { id } of requests) {

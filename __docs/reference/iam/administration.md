@@ -37,6 +37,7 @@ With scoped sign-in, the older role editors at `/admin/household/access` and the
 | Operation | Mounted HTTP interface |
 | --- | --- |
 | Read the policy, roles, assignments, people and history | `GET /api/v1/admin/access` |
+| Read all [change history](#change-history) or filter by entity | `GET /api/v1/admin/access/history` with optional `?kind=role&id=reader` |
 | List the declared permissions | `GET /api/v1/admin/access/catalog` |
 | List what a role can be given on | `GET /api/v1/admin/access/targets?roleId=` |
 | Explain one decision | `POST /api/v1/admin/access/effective` with `{ revision, subject, action, resource }` |
@@ -83,6 +84,36 @@ The read-only [access model](access-model.md) is mounted on the same parent at `
 The Access view and the older role editors both use the mounted operations above. Preview returns a diff and digest without changing the stored revision. Activation rechecks the current identity, policy revision, pending digest and recent proof before saving. A consumed digest cannot activate the same revision again.
 
 The separate workload-management routes under `/api/v1/admin/access/workloads` manage workload credentials. Device authentication and eligibility, household routing, transport checks and operation-specific proof remain at their own boundaries because each verifies a different part of the invocation. Household grant changes cannot confer device identity or satisfy a proof challenge.
+
+## Change history
+
+An administrator can read the same history through either the policy or
+`GET /api/v1/admin/access/history`. The dedicated read returns
+`{ revision, history }`, newest first, without building the permission matrix.
+GET and HEAD require `access.policy.read` under the same household and session
+checks as the policy read. Both use `Cache-Control: no-store`.
+
+Omit the query for the full list. Supply only `kind` and `id` together
+for one person, role, screen or permission. Partial, unknown, invalid or repeated filters
+return HTTP 400 with `invalid_history_filter`. An exact id with no matching
+change gives an empty list. An operation page can pass `kind=permission` and
+the permission id to find rows that name it in `actions`.
+
+Each row has a `sentence` and an `entities` list of `{ kind, id, label }`.
+The sentence puts names beside ids. A missing name gets a descriptive label.
+The reader compares the stored snapshots immediately before and after a
+publication. This identifies changes such as editing an unused role, as well
+as assignments, group membership changes and personal settings. A restored
+revision retains `sourceRevision`. If an adjacent snapshot is unavailable,
+only recorded subjects and targets can identify the change.
+
+Only devices known as household screens are identified as screens. Pairing
+and area edits outside the policy store do not create policy revisions.
+A change of place belongs to the person whose place changed. A handover
+belongs to both people. Failed and incomplete attempts remain marked.
+The legacy audit kept up to 50 authorizations. An authorization without a
+published revision has no changed entities.
+The response excludes recovery snapshots, credentials and publishing account ids.
 
 ## Owner, administrator and member
 

@@ -7,7 +7,7 @@
 //   node scripts/access/api-inventory.mjs --capture CAPTURE.json --out INVENTORY.json
 //   node scripts/access/update-api-contract-baseline.mjs INVENTORY.json
 import { readFileSync } from 'node:fs';
-import { compileInventory } from './check-api-contracts.mjs';
+import { changedPermissionFields, compileInventory } from './check-api-contracts.mjs';
 import { readBaseline, writeBaseline } from './contract-baseline.mjs';
 if (!process.argv[2]) { console.error('Usage: update-api-contract-baseline.mjs INVENTORY.json'); process.exit(2); }
 const base = readBaseline();
@@ -24,12 +24,7 @@ for (const p of c.permissions) {
   const ops = x => new Set((x?.operations ?? []).map(o => o.variant ? `${o.operation} (${o.variant})` : o.operation));
   const a = ops(old), b = ops(next);
   const added = [...b].filter(x => !a.has(x)), removed = [...a].filter(x => !b.has(x));
-  // A changed default role, scope or sensitivity needs review as much as a
-  // changed operation does.
-  const fields = ['defaultRoles', 'sensitive', 'scope', 'effects', 'authority', 'resourceType']
-    // Two selectors on one URL differ only by variant, and an operation can gain a condition.
-    .concat(['operations'])
-    .filter(key => JSON.stringify(old?.[key] ?? null) !== JSON.stringify(next[key] ?? null));
+  const fields = changedPermissionFields(old, next);
   if (old && !added.length && !removed.length && !fields.length) continue;
   console.log(old ? 'changed' : 'new', p.id, 'roles', JSON.stringify(p.defaultRoles), 'added', added, 'removed', removed,
     ...(old && fields.length ? ['fields', fields.map(key => key === 'operations' ? 'operations: details changed' : `${key}: ${JSON.stringify(old[key] ?? null)} -> ${JSON.stringify(next[key] ?? null)}`)] : []));

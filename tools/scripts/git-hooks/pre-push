@@ -63,6 +63,21 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   fi
   [ "$local_sha" = "$ZERO" ] && continue          # branch deletion — nothing to scan
 
+  # Compare the exact candidate and destination before any worktree-based
+  # tests. Do not let a checker consume the next ref on the hook's stdin.
+  case "$_remote_ref" in
+    refs/heads/*)
+      if git cat-file -e "$local_sha:scripts/access/api-contract-baseline" 2>/dev/null ||
+         git cat-file -e "$remote_sha:scripts/access/api-contract-baseline" 2>/dev/null ||
+         git ls-tree -r --name-only "$local_sha" | grep -q '/api\.contract\.yml$'; then
+        if ! nice -n 10 node "$HOOK_ROOT/scripts/access/check-contract-baseline.mjs" \
+            --ref "$local_sha" --base "$remote_sha" </dev/null; then
+          printf '\nPUSH BLOCKED — API contract baseline check failed for %s.\n' "$_remote_ref" >&2
+          exit 1
+        fi
+      fi ;;
+  esac
+
   if [ "$remote_sha" = "$ZERO" ]; then
     # New branch: scan only what this branch adds beyond anything already published,
     # not its entire ancestry.

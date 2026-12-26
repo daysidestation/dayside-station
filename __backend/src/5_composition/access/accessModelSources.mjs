@@ -144,9 +144,22 @@ export function profileRolesOf(runtime, roster) {
   return roles;
 }
 
+// One slot per listed service for this installation, shared by Warn and enforcement.
+export function createAccessActivity({ householdId, clock }) {
+  const calls = new Map();
+  return {
+    record(home, id) {
+      if (home !== householdId || !Object.hasOwn(BACKGROUND_SERVICES, id)) return;
+      const at = clock();
+      if (Number.isSafeInteger(at) && at >= 0) calls.set(id, at);
+    },
+    lastCalledAt: (home, id) => home === householdId ? calls.get(id) ?? null : null,
+  };
+}
+
 export function createAccessModelSources({
   configService, dataService, clock = Date.now, stations = null, readMode = () => ({ mode: 'off', live: 'on' }), liveEnforced = () => false,
-  appRoutes = {}, logger = null, keepMs = 5000,
+  appRoutes = {}, logger = null, keepMs = 5000, activity = null,
 }) {
   let advise = null;
   let fixed = null;
@@ -177,7 +190,9 @@ export function createAccessModelSources({
       const found = await stations.registry.stations({ householdId, ids: known.map(row => row.id) });
       return { paired: found.map((row, index) => {
         const grants = row.credentialId ? row.grants ?? [] : null;
+        const at = row.signedIn?.at;
         return { id: row.id, label: known[index].name, paired: grants !== null,
+          lastSeenAt: grants && Number.isSafeInteger(at) && at >= 0 ? at : null,
           areas: grants ? sharedScreenAreas(grants) : [], opens: grants ? sharedScreenOpens(grants) : [] };
       }) };
     } catch (error) {
@@ -209,7 +224,8 @@ export function createAccessModelSources({
     const roster = attempt('member_list', 'people', () => runtime.directory.snapshot(primary));
     const installationPolicy = attempt('installation_policy', 'installation', () => runtime.policies.read(null));
     return {
-      manifests, policy, roster, services, unchecked, reasons,
+      manifests, policy, roster, unchecked, reasons,
+      services: services.map(row => ({ ...row, lastCalledAt: activity?.lastCalledAt(primary, row.id) ?? null })),
       profileRoles: roster ? attempt('profile', 'profileRoles', () => profileRolesOf(runtime, roster)) : null,
       screens: await pairedScreens(primary, reasons),
       policySaved: Boolean(policy) && attempt('policy', 'roles', () => runtime.policySaved(primary)) === true,

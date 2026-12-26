@@ -158,11 +158,135 @@ describe('what a role holds, as patterns', () => {
     permission('admin.school.read', 'school', { authority: 'admin', sensitive: true, defaultRoles: [] }),
     permission('admin.roster.write', 'household', { effects: ['write'], authority: 'owner', sensitive: true, defaultRoles: [] }),
   ], operations: [operation('school.list', 'GET /api/v1/school', 'school.read'), operation('school.nightly', 'school nightly', 'school.reports.send', { channel: 'job', surfaceId: 'jobs' })] };
-  const withRoles = (roles, extra = {}) => model({ manifests: [...manifests, school], policy: policy([], { roles,
+  const withRoles = (roles, extra = {}, members = roster.members) => model({ manifests: [...manifests, school], policy: policy([], { roles,
     assignments: [{ id: 'assign', roleId: roles.at(-1).id, subject: { kind: 'person', id: 'adult-b' }, resource: null }], ...extra }),
-  roster: { householdId: 'home', members: [...roster.members, member('adult-o', ['member', 'owner'])] } });
+  roster: { householdId: 'home', members: [...members, member('adult-o', ['member', 'owner'])] } });
   const teacher = { id: 'teacher', name: 'Teacher', direct: [], parents: [], patterns: ['school.*'] };
   const lead = { id: 'lead', name: 'Lead', direct: ['media.read'], parents: ['teacher'], patterns: [{ pattern: 'media.*', effects: ['write'] }] };
+
+  it('matches assignment pins to local members in the index and both details', () => {
+    const assignments = [
+      { subject: { kind: 'account', id: 'account-adult-a' }, subjectHomeId: 'elsewhere', subjectPersonId: 'adult-a' },
+      { subject: { kind: 'account', id: 'account-adult-a' }, subjectPersonId: 'former-person' },
+      { subject: { kind: 'person', id: 'adult-a' }, subjectAccountId: 'former-account' },
+      { subject: { kind: 'group', id: 'helpers' }, subjectMembers: [
+        { personId: 'adult-a', accountId: 'former-account' }, { personId: 'adult-b', accountId: 'account-adult-b' },
+      ] },
+    ].map((row, index) => ({ id: 'assignment-' + index, roleId: 'lead', resource: null, ...row }));
+    const view = withRoles([teacher, lead], { assignments, groups: [{ id: 'helpers', personIds: ['adult-a', 'adult-b'] }] });
+    const index = view.summary().index;
+    expect(index.roles.find(row => row.id === 'lead').peopleCount).toBe(1);
+    expect(view.role('lead').holders).toEqual([{ kind: 'person', id: 'adult-b', through: 'assignment' }]);
+    for (const id of ['adult-a', 'adult-b']) {
+      const count = id === 'adult-b' ? 1 : 0;
+      expect(index.people.find(row => row.id === id).roleCount).toBe(count);
+      expect(view.principal('person', id).roles.filter(row => row.id === 'lead')).toHaveLength(count);
+    }
+  });
+
+  it.each(['person', 'account', 'group'])('excludes a child from a pinned %s assignment just as grant expansion does', kind => {
+    const child = member('child', ['member'], { ageClass: 'child' });
+    const subject = {
+      person: { subject: { kind, id: child.personId }, subjectAccountId: child.accountId },
+      account: { subject: { kind, id: child.accountId }, subjectPersonId: child.personId },
+      group: { subject: { kind, id: 'helpers' }, subjectMembers: [{ personId: child.personId, accountId: child.accountId }] },
+    }[kind];
+    const view = model({ roster: { householdId: 'home', members: [child] }, policy: policy([], {
+      roles: [teacher, lead], groups: [{ id: 'helpers', personIds: [child.personId] }],
+      assignments: [{ id: 'assignment', roleId: 'lead', resource: null, ...subject }],
+    }) });
+    const index = view.summary().index;
+    expect(index.people[0].roleCount).toBe(0);
+    expect(index.roles.find(row => row.id === 'lead').peopleCount).toBe(0);
+    expect(view.role('lead').holders).toEqual([]);
+    expect(view.principal('person', child.personId).roles.map(row => row.id)).not.toContain('lead');
+  });
+
+  it('matches personal settings by kind even when account and person IDs overlap', () => {
+    const view = model({ policy: policy([
+      allow('person-setting', 'media.read', { kind: 'person', id: 'adult-b' }),
+      allow('account-setting', 'media.read', { kind: 'account', id: 'account-adult-b' }),
+      allow('other-account', 'media.enter', { kind: 'account', id: 'adult-b' }),
+      allow('other-person', 'media.queue.write', { kind: 'person', id: 'account-adult-b' }),
+    ]) });
+    expect(view.summary().index.people.find(row => row.id === 'adult-b').personalSettingCount).toBe(1);
+    expect(view.principal('person', 'adult-b').exceptions.map(row => row.id)).toEqual(['person-setting', 'account-setting']);
+  });
+
+  it('counts distinct assignments, personal settings, paired screens and inherited patterns', () => {
+    const assignments = [
+      ['person', 'adult-b'], ['account', 'account-adult-b'], ['group', 'helpers'],
+      ['device', 'screen-a'], ['device', 'screen-c'], ['device', 'other-device'],
+    ].map(([kind, id], index) => ({ id: 'assignment-' + index, roleId: 'lead', subject: { kind, id }, resource: null }));
+    const view = model({
+      policy: policy([
+        allow('one', 'media.read', { kind: 'person', id: 'adult-b' }),
+        allow('two', 'media.read', { kind: 'account', id: 'account-adult-b' }),
+        allow('three', 'media.enter', { kind: 'account', id: 'adult-b' }),
+        allow('four', 'media.queue.write', { kind: 'person', id: 'account-adult-b' }),
+      ], { roles: [teacher, lead], assignments, groups: [{ id: 'helpers', personIds: ['adult-b'] }] }),
+      screens: { paired: [{ ...screens.paired[0], lastSeenAt: 100, areas: [{ id: 'media', act: true, extra: 1 }] }, ...screens.paired.slice(1)] },
+      services: [{ ...services[0], lastCalledAt: 200, calls: [...services[0].calls, ...services[0].calls, { operation: '/media' }] }, services[1]],
+    });
+    const index = view.summary().index;
+    expect(index.people).toEqual([
+      { id: 'adult-a', signIn: true, place: 'admin', roleCount: 0, personalSettingCount: 0 },
+      { id: 'adult-b', signIn: true, place: 'member', roleCount: 1, personalSettingCount: 1 },
+      { id: 'child-a', signIn: false, place: 'member', roleCount: 0, personalSettingCount: 0 },
+    ]);
+    expect(index.roles).toContainEqual({ id: 'lead', builtIn: false, peopleCount: 1, screenCount: 1, patternCount: 2 });
+    expect(index.roles).toContainEqual({ id: 'teacher', builtIn: false, peopleCount: 0, screenCount: 0, patternCount: 1 });
+    expect(index.screens[0]).toEqual({ id: 'screen-a', label: 'Screen A', paired: true, areas: [{ id: 'media', act: true }], lastSeenAt: 100 });
+    expect(index.services).toEqual([
+      { id: 'other-worker', label: 'Other worker', apiCount: 0, lastCalledAt: null },
+      { id: 'queue-worker', label: 'Queue worker', apiCount: 1, lastCalledAt: 200 },
+    ]);
+  });
+
+  it('keeps unavailable counts and observations distinct from measured zeros', () => {
+    const index = model({ policy: null }).summary().index;
+    expect(index.people[0]).toMatchObject({ place: 'admin', roleCount: null, personalSettingCount: null });
+    expect(index.screens[0].lastSeenAt).toBeNull();
+    expect(index.roles.find(row => row.id === 'member')).toMatchObject({ peopleCount: null, screenCount: null, patternCount: 0 });
+    expect(model({ roster: null, screens: null }).summary().index.roles[0]).toMatchObject({ peopleCount: null, screenCount: null });
+    const partial = model({ policy: null, roster: { ...roster, members: [member('adult', ['member', 'reader'])] } });
+    expect(partial.summary().index.roles.find(row => row.id === 'reader').patternCount).toBeNull();
+  });
+
+  it('keeps directly named permissions inherited from different parent roles on separate branches', () => {
+    const editor = { id: 'editor', name: 'Editor', parents: [], direct: ['media.queue.write'] };
+    const reader = { id: 'reader', name: 'Reader', parents: [], direct: ['media.read'] };
+    const lead = { id: 'lead', name: 'Lead', direct: [], parents: ['editor', 'reader'] };
+    const view = withRoles([editor, reader, lead]);
+    const detail = view.principal('person', 'adult-b', { sources: 'branch' });
+    expect(detail.services.find(row => row.serviceId === 'media').branches).toEqual([
+      { via: { kind: 'role', id: 'lead', from: 'editor' }, permissions: [{ id: 'media.queue.write' }] },
+      { via: { kind: 'role', id: 'lead', from: 'reader' }, permissions: [{ id: 'media.read' }] },
+    ]);
+    const flat = view.principal('person', 'adult-b').services.find(row => row.serviceId === 'media');
+    expect(flat.permissions.map(entry => entry.via)).toEqual([editor, reader].map(() => ({ kind: 'role', id: 'lead' })));
+  });
+
+  it('groups permissions by the complete winning source and keeps own on individual permissions', () => {
+    const view = withRoles([teacher, lead], { grants: [
+      allow('group.read', 'media.enter', { kind: 'group', id: 'helpers' }),
+      allow('personal.read', 'school.participant.read', { kind: 'person', id: 'adult-b' }, { scope: 'self' }),
+    ] }, roster.members.map(row => row.personId === 'adult-b' ? { ...row, groups: ['helpers'] } : row));
+    const grouped = view.principal('person', 'adult-b', { sources: 'branch' });
+    const flat = view.principal('person', 'adult-b');
+    expect(grouped.services).toEqual([
+      { serviceId: 'media', operations: 5, branches: [
+        { via: { kind: 'role', id: 'lead', pattern: 'media.* (write)' }, permissions: [{ id: 'media.queue.write' }] },
+        { via: { kind: 'role', id: 'lead' }, permissions: [{ id: 'media.read' }] },
+        { via: { kind: 'group', id: 'helpers' }, permissions: [{ id: 'media.enter' }] },
+      ] },
+      { serviceId: 'school', operations: 2, branches: [
+        { via: { kind: 'role', id: 'lead', pattern: 'school.*', from: 'teacher' }, permissions: [{ id: 'school.read' }, { id: 'school.reports.send' }, { id: 'school.teacher.write' }] },
+        { via: { kind: 'exception', id: 'personal.read' }, permissions: [{ id: 'school.participant.read', own: true }] },
+      ] },
+    ]);
+    expect({ ...grouped, services: flat.services }).toEqual(flat);
+  });
 
   it('shows the few patterns, its parents\' with the parent named, and what they cover today by app', () => {
     const view = withRoles([teacher, lead]);

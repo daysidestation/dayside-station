@@ -59,10 +59,19 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
   const ticked = pick ? new Set([...pick.held.keys(), ...rows.filter(row => pick.locked(row.id)).map(row => row.id)]) : null;
   const apps = new Set(rows.map(row => row.group)).size;
   const total = tree.reduce((sum, group) => sum + group.stats.permissions, 0);
-  const wordsOfNode = node => {
-    const said = [...new Set(leavesUnder(node).map(id => through(id)?.word).filter(Boolean))];
-    return !said.length ? null : said.length <= 3 ? `through ${said.join(', ')}` : `through ${said.length} ways`;
+  // Why each permission is there is said once: on the highest row whose permissions all come the same way.
+  // Under that row nothing repeats it; a row whose permissions come several ways leaves it to the rows below.
+  const says = new Map();
+  const quiet = new Set();
+  const settle = (node, covered) => {
+    if (node.leaf) { if (covered) quiet.add(node.leaf.id); return; }
+    const ways = [...new Set(leavesUnder(node).map(id => through(id)?.word ?? ''))];
+    const one = !covered && ways.length === 1 && ways[0] ? ways[0] : null;
+    if (one) says.set(node.key, `through ${one}`);
+    node.children.forEach(child => settle(child, covered || Boolean(one)));
   };
+  if (!pick) tree.forEach(node => settle(node, false));
+  const wordsOfNode = node => says.get(node.key) ?? null;
   const leafRows = node => (node.leaf ? [node.leaf] : node.children.flatMap(leafRows));
   // An app is the few services under it: its tick holds each of them whole.
   const pathsOf = node => (node.group ? [...new Set(leafRows(node).filter(row => !pick || pick.reach.has(row.id)).map(row => pathOf(row).split('.')[0]))] : [node.path]);
@@ -109,7 +118,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
           {prefix && <span className="access-tree__prefix">{prefix}</span>}{row.id.slice(prefix.length)}</Link>
         <span className="access-tree__effect">{(row.effects ?? []).join(', ')}{row.sensitive ? ', sensitive' : ''}</span>
         <span className="access-tree__through">{pick ? locked ?? covered ?? (cannot ? (pick.reach.has(row.id) ? null : 'never through a role')
-          : held?.named ? 'named' : null) : through(row.id)?.node ?? null}</span>
+          : held?.named ? 'named' : null) : quiet.has(row.id) ? through(row.id)?.also ?? null : through(row.id)?.node ?? null}</span>
       </>;
     } };
   return <div className={`access-tree access-tree--given${pick ? ' access-tree--pick' : ''}`}>

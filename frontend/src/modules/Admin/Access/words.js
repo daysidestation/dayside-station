@@ -109,7 +109,7 @@ export const INDEX = {
     place: 'Place', roles: 'Roles', personal: 'Personal settings', signIn: 'Sign-in',
     pairing: 'Pairing', areas: 'Areas', lastSeen: 'Last seen',
     apis: 'APIs on its call list', lastCall: 'Last call',
-    kind: 'Kind', people: 'People', patterns: 'Patterns', gives: 'Gives',
+    kind: 'Kind', people: 'People', screens: 'Screens', patterns: 'Patterns', gives: 'Gives',
   },
   canSignIn: 'can sign in', noAccount: 'no account',
   paired: 'paired', notPaired: 'not paired', noAreas: 'no area',
@@ -141,32 +141,136 @@ export const INDEX = {
     person: { owner: 'Owner', admin: 'Administrators', member: 'Members', none: 'No place', signIn: 'Can sign in', noAccount: 'No account' },
     screen: { paired: 'Paired', notPaired: 'Not paired', seen: 'Seen in the last day' },
     service: { seen: 'Called since the server started', quiet: 'Not called since then' },
-    role: { builtIn: 'Come with a place', custom: 'Made here', held: 'Given to somebody' },
+    role: { builtIn: 'Come with a place', custom: 'Made here', held: 'In use' },
   },
   needs: {
     personal: names => `${names.length === 1 ? 'Has' : 'Have'} personal settings`,
     noAccount: names => `${names.length === 1 ? 'Has' : 'Have'} no account, so can use nothing`,
     notPaired: names => `${names.length === 1 ? 'Is' : 'Are'} not paired, so ${names.length === 1 ? 'opens' : 'open'} nothing`,
     notCalled: names => `${names.length === 1 ? 'Has' : 'Have'} not called since the server started`,
-    nobodyHas: names => `Given to nobody`,
+    nobodyHas: () => 'Given to nobody and to no screen',
     noPattern: names => `${names.length === 1 ? 'Holds' : 'Hold'} nothing yet`,
   },
 };
 
-/** The trees: Permissions, APIs, Views. */
+/** The trees: Permissions, APIs, Views, and the page of a branch. */
 export const TREE = {
   expandAll: 'Expand all', collapseAll: 'Collapse all', expandGroups: 'Expand groups',
+  filter: what => `Filter ${what}`,
+  typeOfApi: 'Type of API', overHttp: 'Over HTTP',
+  none: 'none', nothingMatches: query => `Nothing matches “${query}”.`,
+  back: kind => `All ${KIND[kind].many.replace(/^(?!APIs)./, letter => letter.toLowerCase())}`,
+  noBranch: 'There is nothing at this place in the tree. It may have been renamed.',
+  kindOf: { group: 'Group', branch: 'Pattern', service: 'Service' },
+  // A branch of the permissions.
+  permissions: count => counted(count, 'permission'),
+  sensitive: count => `${count.toLocaleString()} sensitive`, allSensitive: 'all sensitive', sensitiveWord: 'sensitive',
+  sensitiveOf: (count, of) => (count === of ? 'all' : `${count.toLocaleString()} of ${of.toLocaleString()}`),
+  opens: count => `opens ${counted(count, 'API or view', 'APIs and views')}`,
+  contains: 'Contains',
+  column: { part: 'Part', permission: 'Permission', permissions: 'Permissions', effects: 'Effects', sensitive: 'Sensitive', byDefault: 'Given by default to', whoCanUse: 'Who can use it',
+    role: 'Role', holds: 'Holds', by: 'By', people: 'People', opensCount: 'APIs and views', services: 'Services', service: 'Service', apis: 'APIs', views: 'Views', needs: 'Needs the permission', api: 'API', view: 'View', distinct: 'Permissions needed' },
+  noRole: 'no role', nobody: 'nobody',
+  rolesThatGive: 'Roles that give it',
+  rolesJob: 'A role that holds the pattern gets what is added under it later; a role that names permissions one by one does not.',
+  noRoleGives: 'No role gives any of it.',
+  all: count => (count === 1 ? 'it' : `all ${count.toLocaleString()}`),
+  some: (held, count) => `${held.toLocaleString()} of ${count.toLocaleString()}`,
+  byPattern: label => `the pattern ${label}`, oneByOne: 'named one by one', throughParent: 'through a parent role', byPlace: 'comes with the place',
+  give: 'Give this to a role',
+  giveJob: path => `The role will hold ${path}.*: everything here now, and what is added under it later. It opens in the role’s Edit for review; nothing is saved until you publish.`,
+  giveRole: 'Role', giveOpen: 'Open in the role editor', giveNew: 'New role with this',
+  giveNone: 'No role can be given this: it is kept for the owner, the administrators or the system.',
+  giveParts: 'A role is given one part at a time. Open a part to give it.',
+  giveUnreadable: 'Roles cannot be read with this sign-in.',
+  needs: 'Permissions these need', needsJob: 'A caller with the permission may use every API here that needs it.',
+  noPermission: 'no permission',
+  // What stands beside a tree when nothing in it is chosen.
+  about: {
+    permission: 'A permission is one thing a caller may do. They are filed by app, then by the parts of their id. Every row above a permission is a pattern a role can hold.',
+    operation: 'An API is one request the server answers. Each needs one permission. They are filed by app, then by service, then by path.',
+    view: 'A view is one page of an app. Opening it needs one permission. They are filed by app, then by service.',
+  },
+  choose: 'Choose a row in the tree to see what it contains and which roles give it.',
+  groups: 'Groups', perGroup: { permission: 'Permissions', operation: 'APIs', view: 'Views' },
 };
 
 /** The System and test page: what runs without a person. */
 export const SYSTEM = {
   title: 'System and test',
   lede: 'What runs without a person. None of it is given by a role, and none of it is changed here: it is set in code.',
-  services: 'Background services', servicesJob: 'Each service can use the calls on its list and nothing else.',
+  services: 'Services', servicesJob: 'Each service can use the calls on its list and nothing else.',
   jobs: 'Scheduled jobs', jobsJob: 'Each job runs as its service and needs one permission.',
   roles: 'Test roles', rolesJob: 'For automated checks. They exist in test installations only and cannot be given in a household.',
   column: { service: 'Service', calls: 'Call list', job: 'Job', runsAs: 'Runs as', needs: 'Needs', role: 'Role', stands: 'Stands for', use: 'What it is for' },
   conditional: 'when its condition holds', noCalls: 'no calls', none: 'none',
   testOnly: 'test installations only',
   what: 'What runs without a person',
+};
+
+/** A person's page. */
+export const PERSON = {
+  // What Edit changes, against what answers today. Said once, at the top of Edit.
+  editNote: (decidedBy, mode) => (decidedBy === 'policy' ? 'Edit changes the access policy, which answers for this person today. A change is in force as soon as it is published.'
+    : decidedBy === 'profile' ? (mode === 'off' ? 'Edit changes the saved policy. The old checks answer for this person today, from their place and the roles on their profile, and the saved policy is not used until warnings are on.'
+      : 'Edit changes the saved policy. The old checks answer for this person today, from their place and the roles on their profile: what is published here shows in warnings and refuses nothing until Enforce is on.')
+      : 'It could not be read which rules answer for this person today. Edit changes the saved policy.'),
+  // The server did not say which rules answer today, so the page claims neither.
+  savedOnly: comes => `In the saved policy: ${comes}`,
+  ownOnly: 'their own records only',
+  fromParent: 'from its parent role',
+  byPattern: 'by',
+};
+
+/** The role editor. */
+export const ROLE_EDIT = {
+  limits: 'Content limits', setLimits: 'Set limits',
+  noLimits: 'None. People with the role are shown everything their permissions reach.',
+  disagree: about => `The parent roles disagree about ${about.join(' and ')}. Set ${about.length > 1 ? 'them' : 'it'} under Content limits, or change the parent roles. The server refuses the role as it stands.`,
+  dropped: count => `This role was changed somewhere else while Edit was open, so ${count === 1 ? 'the 1 change' : `the ${count} changes`} not yet reviewed ${count === 1 ? 'was' : 'were'} dropped. The page shows the role as it is now: make the changes again.`,
+  kept: 'The policy was published while Edit was open. The changes not yet reviewed are still here.',
+};
+
+/** The History, and the Changes part of an entity's page. */
+export const HISTORY = {
+  title: 'History',
+  lede: 'Every saved revision of the access policy and every change of owner or administrator, newest first.',
+  place: 'Place', revision: number => `Revision ${number}`, current: 'current',
+  earlier: count => `${count.toLocaleString()} earlier ${count === 1 ? 'one is' : 'ones are'} in the History.`,
+  noneFor: {
+    person: 'No saved change is recorded for this person.', role: 'No saved revision has changed this role.', screen: 'No saved change is recorded for this screen.',
+    permission: 'No saved revision has changed who can use this.', operation: 'No saved revision has changed who can use this.', other: 'No saved change is recorded here.',
+  },
+  none: 'No revision has been saved yet.', nothingMatches: 'No saved change matches.',
+  filterKind: 'Changes to', filterEntity: 'Which one', any: 'Everything', anyOf: kind => `Any ${kind}`,
+  kinds: { person: 'People', role: 'Roles', screen: 'Screens', place: 'Places' },
+  today: 'Today', yesterday: 'Yesterday',
+  changed: 'Permissions it changed', changedNone: 'It named no permission.',
+  about: 'What it changed', whoFor: count => (count ? `Access changed for ${count.toLocaleString()} ${count === 1 ? 'person' : 'people'}.` : 'Nobody’s access changed.'),
+  restoreJob: number => `Restoring makes a new revision with the policy as it was at revision ${number}. It is reviewed before it is published.`,
+  isCurrent: 'This is the policy in use now.',
+  placeNote: 'A change of place is not a revision of the policy, so there is nothing to restore. It is changed on the person’s page.',
+  choose: 'Choose a change to see what it did.',
+  back: 'All changes',
+  shown: (count, total) => (count === total ? `${total.toLocaleString()} ${total === 1 ? 'change' : 'changes'}` : `${count.toLocaleString()} of ${total.toLocaleString()} changes`),
+};
+
+/** The parts of a page a link can open at (`#…`). */
+export const PART = { getsAccess: 'gets-access' };
+
+/** The Access overview. */
+export const OVERVIEW = {
+  attention: 'Needs attention', nothing: 'Nothing needs attention.',
+  recent: 'Recent changes', unpublished: 'Nothing has been published yet.',
+  kinds: 'In this household',
+  stepsLeft: count => (count === 1 ? '1 step left' : `${count} steps left`),
+};
+
+/** The Warnings page's "Not covered" part. */
+export const WARN = {
+  selfChecked: 'APIs that check for themselves', summariesRead: 'Summaries read',
+  someNotCovered: 'Some more reached APIs that are not covered, so a quiet list does not vouch for them.', contractErrors: 'Contract errors',
+  listUnread: 'The list of APIs could not be read just now.', loading: 'the APIs', none: 'None',
+  groupUnread: group => `The APIs of ${group} could not be read just now.`,
+  groupCut: count => `Only the first ${count.toLocaleString()} APIs of this group were looked through.`,
 };

@@ -107,7 +107,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
       && /^\/api\/v1\/device\/:deviceId\/(?:nfc\/(?:admin|taps)|otp\/enroll|tablet-escape)$/.test(path)
       && runtime.contractHttpAdapters?.[contractParentKey({ surfaceId: 'http.device', channel: 'http', operation })];
     const administration = owner === 'access' && (catalogDiscovery
-      || /^\/api\/v1\/admin\/access(?:\/(?:preview|activate|mode))?$/.test(path)
+      || /^\/api\/v1\/admin\/access(?:\/(?:history|preview|activate|mode))?$/.test(path)
       // Before scoped sign-in, membership has its own administrator and owner checks.
       || /^\/api\/v1\/admin\/access\/membership(?:\/(?:preview|activate))?$/.test(path)
       // The read-only access model asks again, in every mode, whether the caller is an administrator.

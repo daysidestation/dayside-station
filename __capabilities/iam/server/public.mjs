@@ -9,6 +9,7 @@ export { mountAccessMode } from './api/accessMode.mjs';
 export { createHouseholdMembership } from './application/HouseholdMembership.mjs';
 export { mountMembership } from './api/membership.mjs';
 export { createAccessModel } from './application/AccessModel.mjs';
+export { projectAccessHistory } from './application/AccessHistory.mjs';
 export { createAccessModelRouter } from './api/accessModel.mjs';
 export { workloadScope } from './application/WorkloadScope.mjs';
 export { contentRulesFor } from './domain/roleGrants.mjs';
