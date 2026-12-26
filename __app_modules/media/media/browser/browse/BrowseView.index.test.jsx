@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The Browse index pages: the root lists the featured source's libraries by
-// kind, says what each shelf holds, names the other sources on one line, and
-// folds the sources with nothing to show.
+// kind, says what each shelf holds, and names the other sources on one line
+// that leads to their own page; that page ends with the sources that list nothing.
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -24,11 +24,12 @@ vi.mock("../cast/DispatchTargetPicker.jsx", () => ({ DispatchTargetPicker: () =>
 const library = (n, title, type) => ({ id: `plex:library/sections/${n}/all`, title, type, itemType: 'container', sourceType: 'librarySection' });
 const LIBRARIES = [library(6, 'Movies', 'movie'), library(8, 'TV Shows', 'show')];
 const ANSWERS = {
-  'api/v1/list/?take=50': { items: [{ id: 'files:', title: 'files', itemType: 'container' }, { id: 'app:', title: 'app', itemType: 'container' }, { id: 'plex:', title: 'plex', itemType: 'container' }], total: 3 },
+  'api/v1/list/?take=50': { items: [{ id: 'files:', title: 'files', itemType: 'container' }, { id: 'app:', title: 'app', itemType: 'container' }, { id: 'singalong:', title: 'singalong', itemType: 'container' }, { id: 'plex:', title: 'plex', itemType: 'container' }], total: 4 },
   'api/v1/list/plex?take=50': { items: LIBRARIES, total: 2 },
   'api/v1/list/plex?take=3': { items: LIBRARIES, total: 2 },
   'api/v1/list/app?take=3': { items: [{ title: 'Webcam', itemType: 'item' }, { title: 'Video Call', itemType: 'item' }], total: 15 },
   'api/v1/list/files?take=3': { items: [], total: 0 },
+  'api/v1/list/singalong?take=3': { items: [{ id: 'singalong:hymn', title: 'Hymns', itemType: 'container' }, { id: 'singalong:primary', title: 'Primary Songs', itemType: 'container' }], total: 2 },
   'api/v1/list/plex/library/sections/6/all?take=3': { items: [{ title: 'Abe', thumbnail: '/abe.jpg' }, { title: 'About Time', thumbnail: '/about-time.jpg' }], total: 3656 },
   'api/v1/list/plex/library/sections/8/all?take=3': { items: [{ title: 'Adolescence' }], total: 247 },
 };
@@ -65,76 +66,100 @@ describe('Browse index pages', () => {
     expect(screen.getByTestId('browse-open-plex:library/sections/6/all')).toHaveTextContent('Abe, About Time');
   });
 
-  it('the general library of a kind leads it: a larger row with pictures of its first titles and its count', async () => {
+  it('the general library of a kind leads it: a larger row of words, its count and its first titles, with no pictures', async () => {
     show({ path: 'plex', label: 'Movies & TV' });
     const row = await screen.findByTestId('browse-row-plex:library/sections/6/all');
     expect(row).toHaveClass('browse-row--lead');
-    await waitFor(() => expect(row.querySelectorAll('.browse-lead-art img')).toHaveLength(2));
-    expect(row.querySelector('.browse-lead-art img')).toHaveAttribute('src', '/abe.jpg');
     // The count and the first titles are part of the row's own link.
     const open = screen.getByTestId('browse-open-plex:library/sections/6/all');
-    expect(within(open).getByTestId('browse-row-count-plex:library/sections/6/all')).toHaveTextContent('3,656');
+    await waitFor(() => expect(within(open).getByTestId('browse-row-count-plex:library/sections/6/all')).toHaveTextContent('3,656'));
     expect(open).toHaveTextContent('Abe, About Time');
+    expect(row.querySelector('img')).toBeNull();
   });
 
-  it('the other sources wait behind one line that names them; opened, each says what it holds', async () => {
+  it('the other sources wait behind one line that names the ones that hold something; it leads to their page', async () => {
     show({ path: '' });
-    const line = await screen.findByTestId('browse-sources-toggle');
-    await waitFor(() => expect(line).toHaveTextContent('Other sources' + 'Apps'));
-    expect(line).toHaveAttribute('aria-expanded', 'false');
+    const line = await screen.findByTestId('browse-sources-open');
+    await waitFor(() => expect(line).toHaveTextContent('Other sources' + 'Sing-along, Apps'));
+    // No source is a row of the root itself.
     expect(screen.queryByTestId('browse-open-app:')).toBeNull();
     fireEvent.click(line);
-    expect(line).toHaveAttribute('aria-expanded', 'true');
-    expect(line).not.toHaveTextContent('Apps');
-    expect(screen.getByTestId('browse-row-count-app:')).toHaveTextContent('15 apps');
+    expect(new URLSearchParams(window.location.search).get('path')).toBe('sources');
+  });
+
+  it('Back from the other sources returns focus to their line', async () => {
+    show({ path: '', focusedId: 'other-sources' });
+    const line = await screen.findByTestId('browse-sources-open');
+    await waitFor(() => expect(line).toHaveFocus());
+  });
+
+  it('the other sources page: a table by use, each source with its count and first titles', async () => {
+    show({ path: 'sources' });
+    expect(await screen.findByTestId('browse-page-title')).toHaveTextContent('Other sources');
+    expect(screen.getByTestId('browse-crumb-parent-0')).toHaveTextContent('Library');
+    const apps = await screen.findByTestId('browse-source-group-play');
+    expect(apps).toHaveTextContent('Games and apps');
+    await waitFor(() => expect(screen.getByTestId('browse-row-count-app:')).toHaveTextContent('15 apps'));
     expect(screen.getByTestId('browse-open-app:')).toHaveTextContent('Webcam, Video Call');
+    // The featured source is the root's own; it is not listed again.
+    expect(screen.queryByTestId('browse-open-plex:')).toBeNull();
+    // The row keeps its menu.
+    expect(screen.getByTestId('result-more-app:')).toBeInTheDocument();
   });
 
-  it('the line stays as it was left on this device', async () => {
-    const first = show({ path: '' });
-    fireEvent.click(await screen.findByTestId('browse-sources-toggle'));
-    first.unmount();
-    resetShelfSummaries();
-    show({ path: '' });
-    expect(await screen.findByTestId('browse-open-app:')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('browse-sources-toggle'));
-    expect(screen.queryByTestId('browse-open-app:')).toBeNull();
-    expect(localStorage.getItem('media-app.browse-other-sources-open')).toBeNull();
+  it('a source small enough to list whole has its folders as links; a larger one does not', async () => {
+    show({ path: 'sources' });
+    const hymns = await screen.findByTestId('browse-first-singalong:hymn');
+    expect(hymns).toHaveTextContent('Hymns');
+    expect(screen.getByTestId('browse-first-singalong:primary')).toHaveTextContent('Primary Songs');
+    await waitFor(() => expect(screen.getByTestId('browse-row-count-app:')).toHaveTextContent('15 apps'));
+    expect(screen.queryByText('Webcam', { selector: '.browse-source-first__link' })).toBeNull();
+    fireEvent.click(hymns);
+    expect(new URLSearchParams(window.location.search).get('path')).toBe('singalong/hymn');
   });
 
-  it('Back to one of the other sources finds the line open', async () => {
-    show({ path: '', focusedId: 'app:' });
-    expect(await screen.findByTestId('browse-open-app:')).toBeInTheDocument();
+  it('a source with nothing ends the page as a name, still a link', async () => {
+    show({ path: 'sources' });
+    const empty = await screen.findByTestId('browse-empty-shelves');
+    expect(empty).toHaveTextContent('Connected, nothing listed');
+    expect(within(empty).getByTestId('browse-open-files:')).toHaveTextContent('Local files');
+    expect(within(empty).queryByTestId('browse-open-app:')).toBeNull();
   });
 
-  it('a source with nothing folds into a line at the end of the others, which opens on request', async () => {
-    show({ path: '' });
-    fireEvent.click(await screen.findByTestId('browse-sources-toggle'));
-    const toggle = await screen.findByTestId('browse-empty-shelves-toggle');
-    expect(toggle).toHaveTextContent('1 source with nothing to show');
-    expect(screen.queryByTestId('browse-open-files:')).toBeNull();
-    fireEvent.click(toggle);
-    expect(screen.getByTestId('browse-open-files:')).toHaveTextContent('Local files');
+  it('a source that does not answer is named there too, and still opens', async () => {
+    DaysideAPI.mockImplementation(async (url) => {
+      if (url === 'api/v1/list/app?take=3') throw new Error('500');
+      return ANSWERS[url];
+    });
+    show({ path: 'sources' });
+    const empty = await screen.findByTestId('browse-empty-shelves');
+    const app = await within(empty).findByTestId('browse-open-app:');
+    fireEvent.click(app);
+    expect(new URLSearchParams(window.location.search).get('path')).toBe('app/');
   });
 
-  it('a source whose rows are libraries lists them by kind under its own title', async () => {
+  it('a source whose rows are libraries lists them by kind under its own title, and ends with the line to the other sources', async () => {
     show({ path: 'plex', label: 'Movies & TV' });
     expect(await screen.findByTestId('browse-page-title')).toHaveTextContent('Movies & TV');
     expect(await screen.findByTestId('browse-group-films')).toHaveTextContent('Films');
     expect(screen.getByTestId('browse-group-series')).toHaveTextContent('TV Shows');
     // The row keeps its play and its menu.
     expect(screen.getByTestId('result-more-plex:library/sections/6/all')).toBeInTheDocument();
+    const line = await screen.findByTestId('browse-sources-open');
+    await waitFor(() => expect(line).toHaveTextContent('Sing-along, Apps'));
+    fireEvent.click(line);
+    expect(new URLSearchParams(window.location.search).get('path')).toBe('sources');
   });
 
-  it('a source that does not answer is folded too, and still opens; with no other source left the line stands alone', async () => {
+  it('with no featured source the root is the sources table itself, with no line to open', async () => {
     DaysideAPI.mockImplementation(async (url) => {
-      if (url === 'api/v1/list/app?take=3') throw new Error('500');
+      if (url === 'api/v1/list/?take=50') return { items: ANSWERS[url].items.filter((row) => row.id !== 'plex:'), total: 3 };
       return ANSWERS[url];
     });
     show({ path: '' });
-    const toggle = await screen.findByTestId('browse-empty-shelves-toggle');
-    await waitFor(() => expect(toggle).toHaveTextContent('2 sources with nothing to show'));
-    fireEvent.click(toggle);
-    expect(screen.getByTestId('browse-open-app:')).toBeInTheDocument();
+    expect(await screen.findByTestId('browse-source-groups')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('browse-row-count-app:')).toHaveTextContent('15 apps'));
+    expect(screen.queryByTestId('browse-sources-open')).toBeNull();
+    expect(await screen.findByTestId('browse-empty-shelves')).toHaveTextContent('Local files');
   });
 });

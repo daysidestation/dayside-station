@@ -35,13 +35,28 @@ const UNITS = {
 
 // A library's rows by kind, in the order the groups are shown.
 // `lead`: the general library of its kind ("Movies" among the film libraries)
-// is shown first and larger, with pictures of its first titles; the
-// specialised ones follow as one line each. No library by such a name: the
-// first in the server's order leads.
+// is shown first and larger; the specialised ones follow as one line each.
+// No library by such a name: the first in the server's order leads.
 const GROUPS = [
   { key: 'films', label: 'Films', types: ['movie', 'film'], lead: /^(movies|films?)$/i },
   { key: 'series', label: 'Series', types: ['show', 'series'], lead: /^(tv( shows| series)?|shows|series|television)$/i },
-  { key: 'audio', label: 'Audio', types: ['artist', 'album', 'track'], lead: /^music$/i, square: true },
+  { key: 'audio', label: 'Audio', types: ['artist', 'album', 'track'], lead: /^music$/i },
+];
+
+/**
+ * The page of the sources after the featured one ("Other sources"). It is a
+ * Browse path of its own, so it has an address and Back leaves it; no source
+ * goes by this name.
+ */
+export const OTHER_SOURCES_PATH = 'sources';
+
+// The other sources by what a person does with them, in the order shown. A
+// source with no entry here goes under "More".
+const SOURCE_GROUPS = [
+  { key: 'listen', label: 'Watch and listen', sources: ['plex-live', 'abs'] },
+  { key: 'together', label: 'Sing and read', sources: ['singalong', 'readalong'] },
+  { key: 'pictures', label: 'Pictures', sources: ['immich', 'familyphotos', 'canvas-filesystem', 'art'] },
+  { key: 'play', label: 'Games and apps', sources: ['retroarch', 'app'] },
 ];
 
 const idOf = (row) => String(row?.id ?? row?.itemId ?? '');
@@ -97,6 +112,19 @@ export function groupLibraries(rows) {
   return filled.length === 1 ? [{ ...filled[0], label: null }] : filled;
 }
 
+/**
+ * Source rows by what they are for ("Watch and listen", "Pictures", …), then
+ * anything else under "More". The rows keep the order they came in.
+ */
+export function groupSources(rows) {
+  const groups = SOURCE_GROUPS.map((group) => ({ ...group, items: [] }));
+  const rest = { key: 'more', label: 'More', items: [] };
+  for (const row of rows ?? []) {
+    (groups.find((group) => group.sources.includes(sourceOf(row))) ?? rest).items.push(row);
+  }
+  return [...groups, rest].filter((group) => group.items.length > 0).map(({ sources, ...group }) => group);
+}
+
 /** The featured source's own first page: the same read its Browse page makes. */
 export function featuredUrl(row) {
   const id = idOf(row);
@@ -146,9 +174,16 @@ export function sampleLine(summary) {
   return summary?.samples?.length ? summary.samples.join(', ') : null;
 }
 
-/** Pictures of the shelf's first titles (SAMPLES at most), for the library that leads its kind. */
-export function sampleArt(summary) {
-  return (summary?.items ?? []).map((item) => item?.thumbnail).filter(Boolean).slice(0, SAMPLES);
+/**
+ * Every row of a shelf small enough that its first page is all of it, each
+ * with the name it is shown by: `[{ item, name }]`. Empty for a larger shelf
+ * (its first rows are only a sample) and when a row has no name worth showing.
+ */
+export function wholeShelf(summary) {
+  const items = summary?.items ?? [];
+  if (!items.length || summary.total > items.length) return [];
+  const rows = items.map((item) => ({ item, name: sampleName(item?.title ?? item?.label) }));
+  return rows.every(({ item, name }) => name && (item?.id ?? item?.itemId)) ? rows : [];
 }
 
 /** A source that holds nothing, or whose read failed (`failed`): it has nothing to show. */

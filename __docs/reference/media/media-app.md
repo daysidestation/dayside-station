@@ -1534,43 +1534,56 @@ remain generic filesystem media.
   the section's label (its name, then "22 libraries"), then a band per kind,
   **Films**, **Series** and **Audio**, each with the kind's name above its
   table. On a wide screen the bands fill two columns, so the whole library is
-  on one screen; on a tablet and a phone they follow one another. Under them
-  one line, **Other sources**, names the sources that hold something ("Live
-  TV, Audiobooks, Sing-along, …", in the curated order of
-  `shelfModel.ROOT_ORDER`). Pressed, it opens to one table of those sources,
-  each with its icon, count and first titles; it stays as it was left on that
-  device (`localStorage` `media-app.browse-other-sources-open`) and is open
-  already when Back returns to one of its rows. A source with nothing in it,
-  or whose list could not be read, is not a row: they fold into one line at
-  the end of that table, **N sources with nothing to show**, which opens to a
-  link for each (open already when Back returns to one of them). When every
-  other source is empty that line stands alone; a household with no featured
-  source gets the sources as the page, with no line to open. On a phone the
+  on one screen; on a tablet and a phone they follow one another. Each kind
+  opens with its lead library (Movies, TV Shows, Music): a larger name with
+  its count beside it, over its first titles. A library is words only, with no
+  pictures. Under the bands one line, **Other sources**, names the sources
+  that hold something ("Live TV, Audiobooks, Sing-along, …", in the curated
+  order of `shelfModel.ROOT_ORDER`). It is a link to their page; Back from
+  that page returns focus to the line. A household with no featured source
+  gets that page's table as the root, with no line to open. On a phone the
   root has no breadcrumb (it would be the one word "Home", which the tab bar
   has).
+- **Other sources is a page of its own** (`/media?view=browse&path=sources`;
+  `shelfModel.OTHER_SOURCES_PATH`, a path no source goes by), under Home /
+  Library, titled "Other sources" with how many there are. It reads the root's
+  list and leaves the featured source out. It is one table in bands by what a
+  source is for (`shelfModel.groupSources`): **Watch and listen** (Live TV,
+  Audiobooks), **Sing and read**, **Pictures**, **Games and apps**, and
+  **More** for a source the list does not know. A row is the source's icon,
+  name, count ("704 channels", "3 folders") and first titles. A source small
+  enough that its first page is all of it (`shelfModel.wholeShelf`: Sing-along's
+  three folders) has those folders in place of the titles, each a link
+  straight to that folder (`browse-first-<id>`; the breadcrumb then goes
+  through the source). On a phone the folders are rows under the source's
+  name. A source with nothing in it, or whose list could not be read, is not
+  a row: they end the page as one sentence, **Connected, nothing listed:**
+  and their names, each still a link to its page. Nothing on this page folds.
 - **A source whose rows are all libraries** (Movies & TV) lists them the same
-  way, a band per kind, under its own title and count ("22 libraries"): one
-  table the width of the page, the kind's name at its left (above it on a
-  tablet and a phone).
+  way as the root does, a band per kind in two columns on a wide screen, under
+  its own title and count ("22 libraries") and one rule the width of the page.
+  The featured source's page ends with the same **Other sources** line as the
+  root.
 - **An index row is a line of a table**: the shelf's name, its count (a bare
   "3,656" for a library, "704 channels" or "3 folders" for a source), then its
   first three titles. Names share one edge, counts the next, and the titles
-  run on from there. In the root's narrower columns the line holds as many
+  run on from there. A library's line holds as many
   whole titles as it has room for (one that does not fit is left out with
   its comma; the full line is the row's tooltip). The count and the titles come from one small read per
   shelf (`GET /api/v1/list/<path>?take=3`, six at a time, kept five minutes:
   `browse/shelfSummaries.js`); a row shows without them until they arrive. A
   library row has no picture or icon; a source row leads with its icon, unboxed.
   An index row has no chevron. On a phone a library is its name and its count
-  (no titles); a source keeps its titles under its name.
+  (no titles; the lead keeps its line of titles); a source keeps its titles
+  under its name.
 - **One library leads each kind** (`shelfModel.groupLibraries`): the general
   one ("Movies" among the film libraries, "TV Shows" among the series, "Music"
   among the audio; without a library by such a name, the first in the server's
-  order). It is the kind's first row, with a larger name and, before its first
-  titles, their pictures (2:3, square for audio). The other libraries follow
-  in the server's order. On a phone, and in the wide root's columns, the
-  pictures sit at the left with the name and the count beside them (in the
-  wide root the first titles are a third line there).
+  order). It is the kind's first row: a larger name with its count beside it
+  (at the row's end on a phone) over a line of its first titles. It has no
+  pictures: a strip of first posters read as a grid of cards and told a person
+  nothing the titles do not. The other libraries follow in the server's
+  order.
 - **An index row's ▶ and ⋮ wait for the pointer.** With a mouse or a keyboard
   they lie over the row's end and show when the row is pointed at or holds
   focus. On touch a source's ⋮ stays in the row, muted, and there is no ▶:
@@ -1648,8 +1661,7 @@ remain generic filesystem media.
 Logs: `browse.header-shown`, `browse.parent-opened`, `browse.crumb-opened`,
 `browse.sole-season`, `browse.summary-expanded`, `browse.prefetched` (debug),
 `browse.shelf-summary-failed` (warn), `list.more-expanded` (`surface:
-browse-section-<kind>`, `browse-other-sources` for the Other sources line, or
-`browse-empty-sources` for the folded sources).
+browse-section-<kind>`, `browse-other-sources` when the Other sources line is followed to its page).
 
 ### The info view's layout (2026-12-25)
 
