@@ -1,6 +1,6 @@
 import React from 'react';
 import { readNavFromSearch } from '../lib/urlParams.js';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -37,7 +37,7 @@ vi.mock("../controller/useSessionController.js", () => ({
     capabilities: { seekable: true, acked: true },
   }),
 }));
-vi.mock("../household/PlayedEarlier.jsx", () => ({ PlayedEarlier: () => null }));
+vi.mock("../household/PlayedEarlier.jsx", () => ({ PlayedEarlier: () => <div data-testid="mock-played-earlier" /> }));
 vi.mock("../peek/usePeek.js", () => ({ usePeek: () => ({ enterPeek, exitPeek }) }));
 vi.mock("../fleet/useDevice.js", () => ({ useDevice: () => ({ device: { id: 'tv-1', name: 'Living Room TV' }, entry: state.entry }) }));
 vi.mock("../fleet/deviceDisplay.js", () => ({
@@ -457,5 +457,42 @@ describe('Peek Zoom destination', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Join Zoom' })).toBeNull();
     expect(joinZoom).not.toHaveBeenCalled();
+  });
+});
+
+describe('PeekPanel: Played earlier on a phone', () => {
+  function windowIs(phone) {
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      matches: phone, media: query, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    }));
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it('waits under one line while there is a queue to steer, and opens from it', () => {
+    windowIs(true);
+    renderPeekPanel();
+    const toggle = screen.getByTestId('peek-history-toggle');
+    expect(toggle).toHaveTextContent('Played earlier');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('mock-played-earlier')).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('mock-played-earlier')).toBeInTheDocument();
+  });
+
+  it('stays open with nothing queued: it is the page\'s list', () => {
+    windowIs(true);
+    state.snapshot = { state: 'idle', currentItem: null, queue: { items: [], currentIndex: -1, upNextCount: 0 }, config: { shuffle: false, repeat: 'off', volume: 70 } };
+    renderPeekPanel();
+    expect(screen.queryByTestId('peek-history-toggle')).toBeNull();
+    expect(screen.getByTestId('mock-played-earlier')).toBeInTheDocument();
+  });
+
+  it('is always open on a wide window, in its own column', () => {
+    windowIs(false);
+    renderPeekPanel();
+    expect(screen.queryByTestId('peek-history-toggle')).toBeNull();
+    expect(screen.getByTestId('mock-played-earlier')).toBeInTheDocument();
   });
 });

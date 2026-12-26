@@ -44,6 +44,10 @@ vi.mock("../fleet/FleetPlayPicker.jsx", () => ({
   ),
 }));
 
+// What a screen last played is the Remote's read (shell/PeekLastOn.jsx); here it is a value.
+const lastPlayed = { byId: {} };
+vi.mock("./PeekLastOn.jsx", () => ({ useLastPlayed: (deviceId) => (deviceId ? lastPlayed.byId[deviceId] ?? null : null) }));
+
 import { FleetView } from "./FleetView.jsx";
 
 function renderFleet() {
@@ -60,6 +64,7 @@ beforeEach(() => {
     { id: 'office-tv', name: 'Office TV', type: 'linux-pc' },
   ];
   fleet.entries = {};
+  lastPlayed.byId = {};
   fleet.error = null;
   fleet.connected = true;
   refresh.mockClear();
@@ -275,7 +280,60 @@ describe('FleetView: what is on leads, the rest are lines by room', () => {
     ];
     renderFleet();
     expect(screen.getByTestId('fleet-summary')).toHaveTextContent('Nothing is playing');
-    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Living Room', 'Bedroom', 'Not in a room']);
+    // The first screen people watch leads, large; the rest are lines by room.
+    expect(within(screen.getByTestId('fleet-first')).getByTestId('fleet-card-livingroom-tv')).toHaveClass('fleet-card--now');
+    expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual(['Bedroom', 'Not in a room']);
+  });
+
+  it('the screen that leads a house with nothing on says what it last played; a line does not', () => {
+    fleet.devices = [
+      { id: 'speaker-a', name: 'Bedroom Speaker', type: 'speaker', location: 'Bedroom', state: 'idle', displayState: 'idle' },
+      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room', state: 'idle', displayState: 'idle' },
+    ];
+    lastPlayed.byId = {
+      'livingroom-tv': { contentId: 'plex:1', title: 'Arrival', startedAt: new Date().toISOString() },
+      'speaker-a': { contentId: 'plex:2', title: 'Lullabies', startedAt: new Date().toISOString() },
+    };
+    renderFleet();
+    expect(screen.getByTestId('fleet-last-on-livingroom-tv')).toHaveTextContent(/Last on\s*Arrival\s*Today/);
+    expect(screen.queryByTestId('fleet-last-on-speaker-a')).toBeNull();
+  });
+
+  it('keeps one filled button: Play something… while nothing plays, then the first playing screen\'s Pause', () => {
+    fleet.devices = [
+      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room', state: 'idle', displayState: 'idle' },
+      { id: 'office-tv', name: 'Office TV', type: 'linux-pc', location: 'Office', state: 'idle', displayState: 'idle' },
+    ];
+    const view = renderFleet();
+    expect(screen.getByTestId('fleet-play-something')).toHaveClass('fleet-act--main');
+    view.unmount();
+
+    fleet.devices = fleet.devices.map(d => ({ ...d, state: 'playing', displayState: 'playing' }));
+    fleet.entries = {
+      'livingroom-tv': { snapshot: { state: 'playing', currentItem: { title: 'Arrival', contentId: 'plex:1' } } },
+      'office-tv': { snapshot: { state: 'playing', currentItem: { title: 'Dune', contentId: 'plex:2' } } },
+    };
+    renderFleet();
+    expect(screen.getByTestId('fleet-play-something')).not.toHaveClass('fleet-act--main');
+    expect(screen.getByTestId('fleet-pause-livingroom-tv')).toHaveClass('fleet-act--main');
+    expect(screen.getByTestId('fleet-pause-office-tv')).toHaveClass('fleet-act--second');
+    expect(screen.getByTestId('fleet-pause-office-tv')).not.toHaveClass('fleet-act--main');
+  });
+
+  it('Play something… asks which screen, the ones that are on first, and opens the picker for the one chosen', async () => {
+    fleet.devices = [
+      { id: 'den-tv', name: 'Den TV', type: 'shield-tv', location: 'Den', state: 'off', displayState: 'off' },
+      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', location: 'Living Room', state: 'idle', displayState: 'idle' },
+      { id: 'office-tv', name: 'Office TV', type: 'linux-pc', location: 'Office', state: 'idle', displayState: 'idle' },
+    ];
+    renderFleet();
+    fireEvent.click(screen.getByTestId('fleet-play-something'));
+    const menu = await screen.findByTestId('fleet-play-menu');
+    expect(within(menu).getAllByRole('menuitem').map(i => i.textContent)).toEqual(['Living Room TV · Living Room', 'Office TV · Office', 'Den TV · Den']);
+    fireEvent.click(within(menu).getByTestId('fleet-play-on-office-tv'));
+    expect(within(screen.getByTestId('fleet-top-picker')).getByTestId('mock-play-picker-office-tv')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('mock-play-picker-close-office-tv'));
+    expect(screen.queryByTestId('fleet-top-picker')).toBeNull();
   });
 
   it('the name of a device opens its Remote', () => {

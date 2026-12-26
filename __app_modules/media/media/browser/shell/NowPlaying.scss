@@ -1051,6 +1051,19 @@ $np-amber-ink: $on-accent;
     font-size: var(--mantine-font-size-sm);
     color: var(--mantine-color-dark-1);
   }
+  // On a phone with a queue the list waits under this line, which is then its heading.
+  .peek-history-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    font-size: var(--mantine-font-size-sm);
+    font-weight: 600;
+    color: var(--mantine-color-dark-1);
+    svg { color: var(--mantine-color-dark-2); transition: transform var(--ds-motion-fast) ease; }
+    &[aria-expanded='true'] svg { transform: rotate(180deg); }
+  }
+  .peek-history--folded .played-earlier-title { display: none; }
   .peek-history .played-earlier-row .mantine-ActionIcon-root { color: var(--mantine-color-dark-2); }
   .peek-history .played-earlier-meta { color: var(--mantine-color-dark-2); }
   .peek-add .cast-aim-label { font-size: 13px; color: var(--mantine-color-dark-1); }

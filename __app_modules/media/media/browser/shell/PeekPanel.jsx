@@ -10,7 +10,8 @@ import { PlainButton } from "../shared/PlainButton.jsx";
 import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
 import { useLastPlayed, PeekLastOnArt, PeekLastOnLine } from "./PeekLastOn.jsx";
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
-import { IconPlaylistAdd, IconSwitchHorizontal } from '@tabler/icons-react';
+import { IconPlaylistAdd, IconSwitchHorizontal, IconChevronDown } from '@tabler/icons-react';
+import { useMediaQuery } from '@mantine/hooks';
 import { UiIcon } from '@/lib/ui/UiIcon.jsx';
 import { useSessionController } from "../controller/useSessionController.js";
 import { usePeek } from "../peek/usePeek.js";
@@ -186,6 +187,13 @@ export function PeekPanel({ deviceId }) {
   // What this screen played earlier has its own column beside the queue (a
   // wide screen) or follows it (a phone); the queue panel does not repeat it.
   const liveOnly = snap?.currentItem?.isLive === true && (snap?.queue?.items?.length ?? 0) <= 1;
+  // On a phone with a queue to steer, what played earlier waits under one
+  // line: the queue is the list in use. With nothing queued it is the page's
+  // list and stays open, as it does in its own column on a wide window.
+  const phone = useMediaQuery('(max-width: 767px)') === true;
+  const foldHistory = phone && hasQueue && !liveOnly;
+  const [historyOpen, setHistoryOpen] = useState(false);
+  useEffect(() => { setHistoryOpen(false); }, [deviceId]);
 
   return (
     <div data-testid="peek-panel" className={`peek-panel${hasQueue && !liveOnly ? '' : ' peek-panel--noqueue'}`}>
@@ -341,8 +349,24 @@ export function PeekPanel({ deviceId }) {
       </section>
       </SessionControlFrame>
 
-      <section className="peek-history" aria-label="Played earlier">
-        <PlayedEarlier key={deviceId} screenId={deviceId} currentContentId={snap?.currentItem?.contentId ?? null} />
+      <section className={`peek-history${foldHistory ? ' peek-history--folded' : ''}`} aria-label="Played earlier">
+        {foldHistory && (
+          <PlainButton
+            data-testid="peek-history-toggle"
+            className="peek-history-toggle"
+            aria-expanded={historyOpen}
+            onClick={() => {
+              if (!historyOpen) mediaLog.listMoreExpanded({ surface: 'peek-played-earlier', shown: 0, hidden: null });
+              setHistoryOpen(open => !open);
+            }}
+          >
+            Played earlier
+            <IconChevronDown size={16} aria-hidden />
+          </PlainButton>
+        )}
+        {(!foldHistory || historyOpen) && (
+          <PlayedEarlier key={deviceId} screenId={deviceId} currentContentId={snap?.currentItem?.contentId ?? null} />
+        )}
       </section>
       </div>
     </div>
