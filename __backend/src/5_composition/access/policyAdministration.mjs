@@ -6,7 +6,7 @@ import { pairableScreens } from '#apps/auth/sharedScreen.mjs';
 import { YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { workloadEnrollmentGrants } from '#apps/auth/ServiceCredentialRegistry.mjs';
 import { nfcDeviceBinding } from './deviceDispatch.mjs';
-import { registeredResolver } from './registeredDispatch.mjs';
+import { registeredResolver, routerServesHousehold } from './registeredDispatch.mjs';
 import { membershipHistory } from './householdMembership.mjs';
 
 const targetsPath = '/api/v1/admin/access/targets';
@@ -52,7 +52,16 @@ export const iamContracts = Object.freeze({
   ]))),
 });
 
-function householdActions(catalog, browserCutover, householdId, services) {
+// Both Admin and Explorer can name the household router that dispatch checks.
+// Its own records and the proof needed to use them remain up to the handler.
+function registeredRouterTarget(ctx, rule, primary) {
+  if (rule?.resolver !== registeredResolver || rule.scope !== 'household' || rule.resourceType !== 'router'
+      || !rule.registeredDispatch?.owner || !ctx.householdId
+      || !routerServesHousehold(rule.registeredDispatch.owner, ctx.householdId, primary)) return null;
+  return { type: 'router', id: rule.registeredDispatch.owner, householdId: ctx.householdId };
+}
+
+function householdActions(catalog, browserCutover, householdId, services, primary) {
   const finance = browserCutover.surface('finance-household');
   const enabled = finance.enabledFor({ householdId }) && finance.revisionFor(householdId) !== null;
   const { actions, surfaces } = catalog.inventory();
@@ -77,12 +86,29 @@ function householdActions(catalog, browserCutover, householdId, services) {
       continue;
     }
     if (permission) {
+      const descriptor = { ...action, serviceId: permission.serviceId, effects: permission.effects,
+        resource: { type: permission.resourceType, id: null, householdId }, editable: false };
+      if (permission.scope === 'household' && permission.resourceType === 'router') {
+        const targets = new Map();
+        for (const key of permission.operations) {
+          const rule = catalog.contractOperation(key);
+          if (rule?.action !== permission.id) continue;
+          const target = registeredRouterTarget({ householdId }, rule, primary);
+          if (target) targets.set(target.id, target);
+        }
+        // A permission shared across routers has no single default target.
+        // Keep each choice for the matrix without changing assignment scope.
+        if (targets.size) {
+          const resourceOptions = [...targets.values()];
+          rows.push({ ...descriptor, resourceOptions, resource: resourceOptions.length === 1 ? resourceOptions[0] : descriptor.resource });
+          continue;
+        }
+      }
       const binding = catalog.contractOperation(permission.operations[0]);
       const requirement = binding?.action === permission.id
         ? binding : binding?.additionalPermissions?.find(row => row.action === permission.id);
       const resolver = catalog.contractResolver(requirement?.resolver);
-      rows.push({ ...action, serviceId: permission.serviceId, effects: permission.effects,
-        resource: { type: permission.resourceType, id: null, householdId }, editable: false,
+      rows.push({ ...descriptor,
         async resolveResource(ctx) {
           try {
             const resolved = await resolver(ctx, {});
@@ -120,6 +146,7 @@ function householdActions(catalog, browserCutover, householdId, services) {
 }
 
 export function createPolicyAdministration({ runtime, dataService, browserCutover, configService }) {
+  const primary = configService?.getDefaultHouseholdId?.();
   function enrolledWorkloads(householdId) {
     const permissions = new Map(rolePermissions(runtime.catalog).filter(isDelegableRolePermission).map(entry => [entry.id, entry]));
     if (!permissions.size) return [];
@@ -352,7 +379,7 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
     catalogVersion: () => runtime.catalog.inventory(),
     current,
     actions(id, services) {
-      return householdActions(runtime.catalog, browserCutover, id, services);
+      return householdActions(runtime.catalog, browserCutover, id, services, primary);
     },
     services(id) {
       const ceilings = dataService.system.readStrict('config/auth')?.iam?.integrationCeilings ?? {};
@@ -380,10 +407,8 @@ export function createPolicyAdministration({ runtime, dataService, browserCutove
       .filter(target => target.ownerId === ctx.membership.personId);
   }
   async function resolveTarget(ctx, rule, params) {
-    // The same resource the installed dispatcher checks for a household-wide operation.
-    if (rule.resolver === registeredResolver && rule.scope === 'household' && rule.resourceType === 'router' && rule.registeredDispatch) {
-      return { type: 'router', id: rule.registeredDispatch.owner, householdId: ctx.householdId };
-    }
+    const router = registeredRouterTarget(ctx, rule, primary);
+    if (router) return router;
     const resolver = runtime.catalog.contractResolver(rule.resolver);
     if (!resolver) return null;
     if (rule.resolver === 'nfc.device') {

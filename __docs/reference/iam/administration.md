@@ -44,6 +44,16 @@ With scoped sign-in, the older role editors at `/admin/household/access` and the
 | Preview a change | `POST /api/v1/admin/access/preview` with `{ revision, candidate }` |
 | Publish a previewed change | `POST /api/v1/admin/access/activate` with `{ revision, digest }` from a successful preview |
 
+For installed catalog operations, choose a subject and one of that subject's
+listed resources from `effectiveSubjects`. For household permissions on a
+registered router, Admin and API Explorer use the owner recorded by the
+dispatcher. If one permission covers several routers, each appears once.
+Only the primary household can select installation-bound routers. Calendar
+can serve each household separately, so it is also available to other households.
+The decision applies to the selected router. A request for a particular
+record can still need proof or a check by the service. Another household
+or an unlisted target is refused.
+
 A `candidate` always carries `householdId` and is one of:
 
 | Change | Candidate |

@@ -188,7 +188,8 @@ export function createAdministration({ hash, policies, directory, accessService,
     const targets = role ? await eligibleTargets(identity, role) : [];
     if (member) {
       const resource = await memberResource(identity, member, descriptor);
-      return [...(resource.id ? [resource] : []), ...targets].map(resource => ({ resource, ctx: memberContext(identity, member) }));
+      const options = descriptor.resourceOptions ?? (resource.id ? [resource] : []);
+      return [...options, ...targets].map(resource => ({ resource, ctx: memberContext(identity, member) }));
     }
     if (subject.kind !== 'account' || !role || !externalSubjects(identity).some(row => row.kind === subject.kind && row.id === subject.id)) return [];
     const external = [];

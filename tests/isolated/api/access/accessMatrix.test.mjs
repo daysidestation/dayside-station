@@ -8,6 +8,7 @@ import request from 'supertest';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { createAccessFoundation } from '#composition/access/foundation.mjs';
 import { createPolicyAdministration } from '#composition/access/policyAdministration.mjs';
+import { permissionRecord } from '#composition/access/contractCatalog.mjs';
 import { withRequestContext } from '#system/http/middleware/requestContext.mjs';
 import { mountAdministration } from '../../../../__capabilities/iam/server/public.mjs';
 
@@ -46,8 +47,9 @@ beforeEach(() => {
   runtime.routes = { isCurrent: () => true };
   runtime.eligibilityConflicts = () => false;
   runtime.sessionStore = { resolve: () => identity.session };
-  api = createPolicyAdministration({ runtime, dataService, browserCutover: { surface: () => ({ enabledFor: () => true, revisionFor: () => 1 }) } });
-  app = express().use(express.json(), withRequestContext((req, _res, next) => { req.authIdentity = identity; req.householdId = householdId; next(); }));
+  api = createPolicyAdministration({ runtime, dataService, configService: { ...configService, getDefaultHouseholdId: () => householdId },
+    browserCutover: { surface: () => ({ enabledFor: () => true, revisionFor: () => 1 }) } });
+  app = express().use(express.json(), withRequestContext((req, _res, next) => { req.authIdentity = identity; req.householdId = identity.householdId; next(); }));
   app.use(path, mountAdministration(express.Router(), api));
   app.use('/off', mountAdministration(express.Router(), api, { includeCatalog: false }));
 });
@@ -107,6 +109,55 @@ it('same context same outcome across matrix, preview and live decisions', async 
   const limit = await matrix(query({ kind: 'person', id: 'ada' })).expect(200);
   expect(limit.body).toMatchObject({ effect: 'deny', reason: 'explicit_denial', conditional: false,
     mandatoryLimits: [{ id: 'installation-limit', effect: 'deny' }] });
+});
+
+function registerRouters(owners) {
+  const { catalog } = runtime;
+  const id = 'documents.read';
+  const permission = { id, serviceId: 'documents', scope: 'household', resourceType: 'router', resolver: 'registered.dispatch',
+    effects: ['read'], sensitive: false, defaultRoles: [], callerKinds: ['account'], surfaces: ['browser'], proof: ['session'] };
+  catalog.registerAction(permission);
+  const operations = owners.map(owner => ({ ...permission, action: id, registeredDispatch: { owner },
+    channel: 'http', surfaceId: 'http.' + owner, operation: 'GET /' + owner }));
+  catalog.permissions = () => [permissionRecord({ ...permission, operations }, null)];
+  catalog.contractOperation = key => operations.find(row => row.operation === key.operation);
+  catalog.contractResolver = () => () => null;
+  return id;
+}
+
+it('checks each registered router for a shared permission without accepting an arbitrary target', async () => {
+  const id = registerRouters(['library', 'archive']);
+  const current = runtime.policies.read(householdId);
+  runtime.policies.activate(householdId, current.revision, { ...current, grants: [...current.grants, {
+    id: 'library-exception', action: id, scope: 'resource', resource: { type: 'router', id: 'library' },
+    effect: 'deny', grantee: { kind: 'person', id: 'ada' },
+  }] });
+  const check = target => matrix({ revision: revision(), subject: { kind: 'person', id: 'ada' }, action: id,
+    resource: { type: 'router', id: target, householdId } });
+  expect((await check('archive').expect(200)).body).toMatchObject({ effect: 'allow', conditional: false });
+  expect((await check('library').expect(200)).body).toMatchObject({ effect: 'deny', reason: 'explicit_denial', conditional: false });
+  await check('other').expect(403);
+  runtime.policies.activate(null, 0, { grants: [{ id: 'archive-limit', action: id, scope: 'system',
+    effect: 'deny', mandatory: true, grantee: { kind: 'account', id: 'ada' } }] });
+  expect((await check('archive').expect(200)).body).toMatchObject({ effect: 'deny', reason: 'explicit_denial',
+    mandatoryLimits: [{ id: 'archive-limit', effect: 'deny' }] });
+});
+
+it('only offers routers that serve this household, even for the other household’s owner', async () => {
+  const id = registerRouters(['primary-only', 'calendar']);
+  const subject = { kind: 'person', id: 'stranger' };
+  identity = { ...identity, householdId: 'other', membership: runtime.directory.member('other', subject.id),
+    actor: { kind: 'account', id: subject.id }, session: { ...identity.session, id: 'other-session' } };
+  runtime.policies.activate('other', 0, { grants: ['admin.enter', id].map(action => ({
+    id: action, action, scope: 'household', effect: 'allow', grantee: { kind: 'role', id: 'owner' },
+  })) });
+  const { body } = await request(app).get(path).expect(200);
+  const choices = body.effectiveSubjects.find(row => row.id === subject.id).actions.find(row => row.id === id);
+  expect(choices.resources).toEqual([{ type: 'router', id: 'calendar', label: 'calendar' }]);
+  const check = target => matrix({ revision: body.revision, subject, action: id,
+    resource: { type: 'router', id: target, householdId: 'other' } });
+  await check('primary-only').expect(403);
+  expect((await check('calendar').expect(200)).body).toMatchObject({ effect: 'allow' });
 });
 
 it('refuses stale revisions, unverified principals, foreign resources and supplied invocation evidence', async () => {
