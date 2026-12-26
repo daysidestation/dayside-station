@@ -652,6 +652,19 @@ describe('HomeView: a section opened whole', () => {
     expect(screen.getByTestId('home-surprise')).toBeInTheDocument();
   });
 
+  it('an opened pick says its kind over its name; on the start page it does not', async () => {
+    const opened = renderHome({ section: 'picks' });
+    await screen.findByTestId('home-grid-picks');
+    const kinds = screen.getAllByTestId(/^home-tile-picks-.*-context$/);
+    expect(kinds.length).toBeGreaterThan(0);
+    for (const kind of kinds) expect(kind.textContent).toMatch(/^(Film|TV Show|Album|Song|Episode|Book|Playlist|Collection)$/);
+    opened.unmount();
+    renderHome();
+    await screen.findByTestId('home-view');
+    await screen.findByTestId('home-row-picks');
+    expect(screen.queryAllByTestId(/^home-tile-picks-.*-context$/)).toHaveLength(0);
+  });
+
   it('Favourites with nothing saved says how one is made and offers what has been playing, one step from a favourite', async () => {
     routes({ [SUGGESTIONS]: { deviceId: 'browser:me', generatedAt: 'g9', empty: false, rows: [
       { id: 'carry-on', title: 'Carry on', items: [
