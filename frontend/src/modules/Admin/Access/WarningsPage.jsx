@@ -40,6 +40,8 @@ function SelfChecked() {
   if (!outline.data) return <LoadingState label={WARN.loading} rows={2} />;
   return <ul className="access-selfcheck" id="self-checked" aria-label={WARN.selfChecked}>
     {(outline.data.groups ?? []).map(group => <SelfCheckedOf key={group.id} group={group} />)}
+    {/* A server that marks none of them leaves the count without its list: say so, never an empty space. */}
+    <li className="access-selfcheck__none">{WARN.listNone}</li>
   </ul>;
 }
 

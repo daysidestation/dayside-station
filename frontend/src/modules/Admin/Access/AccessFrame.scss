@@ -325,3 +325,11 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-pane--tree .access-pane__type { max-width: 200px; }
 
 .access-system__all { font-size: 0.875rem; > summary { cursor: pointer; color: var(--ds-accent); padding: 4px 0; } &[open] > summary { margin-bottom: 6px; } }
+
+// A button that is a link keeps the button's own label colour.
+.access .access-give a.mantine-Button-root { color: var(--mantine-color-white); }
+// Said only when no group listed any: the line is hidden as soon as one does.
+.access-selfcheck__none { color: var(--ds-text-low); }
+.access-selfcheck > li:not(.access-selfcheck__none) ~ .access-selfcheck__none { display: none; }
+// Without their column heads on a narrow screen, bare counts say nothing: they go with the heads.
+@container (max-width: 560px) { .access-branch__table .access-index__number { display: none; } }

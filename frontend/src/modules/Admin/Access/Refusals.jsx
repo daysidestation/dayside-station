@@ -58,6 +58,7 @@ const UNAVAILABLE = {
 
 /** A reason in a few words, for a line that sums up several. */
 const SHORT = {
+  ...WARN.reasons,
   sign_in_required: 'not signed in',
   sign_in_or_enrolled_device_required: 'not signed in, and the screen is not paired',
   needs_enrolled_device_or_service: 'no credential of its own',

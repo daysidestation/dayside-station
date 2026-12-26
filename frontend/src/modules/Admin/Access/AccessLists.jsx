@@ -71,7 +71,8 @@ export function indexFacts(kind, row, policy) {
   ]).size : null;
   // A count the server could not read is null: unknown, never nobody.
   const peopleCount = 'peopleCount' in row ? row.peopleCount : people;
-  const screenCount = 'screenCount' in row ? row.screenCount : 0;
+  // An older server does not count screens: unknown, so the role is not called unused on people alone.
+  const screenCount = 'screenCount' in row ? row.screenCount : null;
   return { builtIn: Boolean(row.builtIn), people: peopleCount, screens: screenCount, unused: peopleCount === 0 && screenCount === 0, patterns: row.patternCount ?? null,
     gives: summary ? new Set([...(summary.direct ?? []), ...(summary.inherited ?? []).map(entry => entry.action)]).size : null };
 }

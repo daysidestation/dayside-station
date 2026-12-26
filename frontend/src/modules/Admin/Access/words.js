@@ -192,6 +192,7 @@ export const TREE = {
     view: 'A view is one page of an app. Opening it needs one permission. They are filed by app, then by service.',
   },
   choose: 'Choose a row in the tree to see what it contains and which roles give it.',
+  chooseApi: 'Choose a row in the tree to see what it contains and the permissions it needs.',
   groups: 'Groups', perGroup: { permission: 'Permissions', operation: 'APIs', view: 'Views' },
 };
 
@@ -270,9 +271,14 @@ export const OVERVIEW = {
 
 /** The Warnings page's "Not covered" part. */
 export const WARN = {
+  // Why a request would be refused, for the reasons added after the list in Refusals.jsx was written.
+  reasons: {
+    assignment_role_unavailable: 'the role asked for cannot be given here, or is missing',
+    meeting_device_grant_required: 'allowed, but not yet given for that screen',
+  },
   selfChecked: 'APIs that check for themselves', summariesRead: 'Summaries read',
   someNotCovered: 'Some more reached APIs that are not covered, so a quiet list does not vouch for them.', contractErrors: 'Contract errors',
-  listUnread: 'The list of APIs could not be read just now.', loading: 'the APIs', none: 'None',
+  listUnread: 'The list of APIs could not be read just now.', listNone: 'The server did not say which they are.', loading: 'the APIs', none: 'None',
   groupUnread: group => `The APIs of ${group} could not be read just now.`,
   groupCut: count => `Only the first ${count.toLocaleString()} APIs of this group were looked through.`,
 };

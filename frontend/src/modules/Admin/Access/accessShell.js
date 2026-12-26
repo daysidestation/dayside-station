@@ -21,3 +21,10 @@ export function useWide() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return wide;
 }
+
+/** A value once it has stopped changing for a moment: what a tree is asked for while somebody types. */
+export function useSettled(value, ms = 250) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => { const timer = setTimeout(() => setSettled(value), ms); return () => clearTimeout(timer); }, [value, ms]);
+  return settled;
+}

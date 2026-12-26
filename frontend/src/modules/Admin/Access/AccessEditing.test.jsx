@@ -49,7 +49,7 @@ it('says on every row whether it is in force today or waits for Enforce, and sho
   expect(how().queryByRole('button')).toBeNull();
   await edit();
   // What Edit changes, against what answers today, is said once, at the top of Edit.
-  expect(how().getByRole('note').textContent).toBe('Edit changes the saved policy. The old checks answer for this person today, from their place and the roles on their profile: what is published here shows in warnings and refuses nothing until Enforce is on.');
+  expect(document.querySelector('.access__edit-note').textContent).toBe('Edit changes the saved policy. The old checks answer for this person today, from their place and the roles on their profile: what is published here shows in warnings and refuses nothing until Enforce is on.');
   // Member comes with the place, with nothing to remove; Helper is given in the policy, removable.
   expect(how().getByRole('button', { name: 'Remove role helper' }).disabled).toBe(false);
   expect(how().queryByRole('button', { name: 'Remove role member' })).toBeNull();

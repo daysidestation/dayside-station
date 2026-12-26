@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, NativeSelect, SegmentedControl, TextInput } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
@@ -9,8 +9,8 @@ import { AccessProblem, EntityLink, Section } from './EntityPage.jsx';
 import { buildPermissionTree } from './treeShapes.js';
 import { draftOf, heldBy, parsePattern, pathOf, reachable } from './rolePatterns.js';
 import { useAccessEntity, useAccessRead } from './useAccessModel.js';
-import { useAccessShell } from './accessShell.js';
-import { CHANNEL_MANY, KIND, PLACE, TREE } from './words.js';
+import { useAccessShell, useSettled } from './accessShell.js';
+import { CHANNEL_MANY, KIND, PLACE, TREE, WARN } from './words.js';
 
 const lower = word => word.replace(/^(?!APIs)./, letter => letter.toLowerCase());
 const leavesOf = node => (node.leaf ? [node.leaf] : node.children.flatMap(leavesOf));
@@ -30,6 +30,10 @@ export function TreePane({ kind, leaf = null, page = false }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [text, setText] = useState(params.get('q') ?? '');
+  // The address can name what to look for (the bar's "see all"): the box follows it. The tree is asked once typing pauses.
+  const asked = params.get('q') ?? '';
+  useEffect(() => { setText(asked); }, [asked]);
+  const sought = useSettled(text.trim());
   // An API's own page does not say its type in the address: the API does.
   const entity = useAccessEntity('operation', kind === 'permission' ? null : leaf);
   const onList = pathname.replace(/\/+$/, '') === LIST_PATH[kind];
@@ -48,8 +52,8 @@ export function TreePane({ kind, leaf = null, page = false }) {
     {kind === 'operation' && <NativeSelect className="access-pane__type" size="xs" aria-label={TREE.typeOfApi} value={type}
       data={API_TYPES.map(entry => ({ value: entry.type, label: entry.channel === 'http' ? TREE.overHttp : CHANNEL_MANY[entry.channel] }))}
       onChange={event => { const next = event.currentTarget.value; setChosen(next); navigate(`${LIST_PATH.operation}${next === 'http' ? '' : `?type=${next}`}`); }} />}
-    {kind === 'permission' ? <PermissionTree query={text.trim()} pane={pane} />
-      : (!leaf || entity.data || entity.error) && <OperationTree key={channel} channel={channel} query={text.trim()} pane={pane} />}
+    {kind === 'permission' ? <PermissionTree query={sought} pane={pane} />
+      : (!leaf || entity.data || entity.error) && <OperationTree key={channel} channel={channel} query={sought} pane={pane} />}
   </nav>;
 }
 
@@ -188,6 +192,7 @@ function OperationBranch({ at, channel, kind }) {
         <tbody>{needs.map(([id, count]) => <tr key={id}><th scope="row"><EntityLink kind="permission" id={id} /></th><td className="access-index__number">{count.toLocaleString()}</td></tr>)}</tbody>
       </table> : <p className="access__none">{TREE.none}</p>}
     </Section>
+    {rows.data.total > items.length && <p className="access__row-note">{WARN.groupCut(items.length)}</p>}
     {service ? <Section title={TREE.contains} count={rows.data.total}>
       <table className="access-index access-branch__table">
         <thead><tr><th scope="col">{one}</th><th scope="col">{TREE.column.needs}</th></tr></thead>
@@ -220,7 +225,7 @@ function TreeSummary({ kind, channel }) {
   const number = value => <td className={`access-index__number${value ? '' : ' access-index__quiet'}`}>{value.toLocaleString()}</td>;
   return <div className="access__page access-tree-about">
     <p className="access-tree-about__means">{TREE.about[kind]}</p>
-    <p className="access__job">{TREE.choose}</p>
+    <p className="access__job">{kind === 'permission' ? TREE.choose : TREE.chooseApi}</p>
     {kind === 'permission' ? tree.length > 0 && <table className="access-index access-branch__table">
       <thead><tr><th scope="col">{TREE.groups}</th><th scope="col" className="access-index__number">{TREE.perGroup.permission}</th>
         <th scope="col" className="access-index__number">{TREE.column.sensitive}</th>{ROLE_ORDER.map(role => <th key={role} scope="col" className="access-index__number">{PLACE[role]}</th>)}
