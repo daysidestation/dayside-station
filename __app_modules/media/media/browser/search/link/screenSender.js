@@ -4,9 +4,10 @@
 //
 //   find({ url, text, words })  -> { url } | { problem } | null
 //   open({ url, sent, tabTitle, devices, nameOf, controllerFor, signal })     sent: what a site mapping read (shareInput.js)
-//        -> { title, subtitle?, thumbnail?, actions?, hint?, none, remember, screens, later? }
+//        -> { title, subtitle?, thumbnail?, actions?, hint?, none, remember, screens, later?, is? }
 //         | { title, choices: [{ url, title, cover }] } | null
 //           later: a promise of what was still being looked up (a cover); the screens do not wait for it
+//           is(item): whether what a screen reports playing is this, which gives that screen a remote
 //   screens[].send({ action, onStatus, signal }) -> { ok, message, final? }
 //   screens[].deviceId: the screen whose own reports say whether what was sent plays
 import { useContext, useEffect, useRef, useState } from 'react';

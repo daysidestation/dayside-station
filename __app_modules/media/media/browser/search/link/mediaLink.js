@@ -31,6 +31,7 @@ export default {
       subtitle: [new URL(url).hostname, card?.channel, formatLength(card?.durationSec),
         !playlist && startSeconds && 'Starts at ' + formatLength(startSeconds)].filter(Boolean).join(' · '),
       remember: true,
+      is: item => Boolean(contentId && item.contentId === contentId) || Boolean(item.title) && item.title === (card?.title || answer.title),
       ...(missed > 0 && { missed }),
       ...(later && { later }),
       none: 'No screens available.',

@@ -10,6 +10,7 @@
 // ---- Picker ---------------------------------------------------------------
 @use "../theme/ink" as *;
 @use "../theme/motion" as *;
+@use "../shared/SrOnly";
 
 // The picker is a plain list on whatever surface holds it (the Play on…
 // dialog, the Cast popover, Now Playing). No card inside a card, no fill per
@@ -396,22 +397,6 @@
 
 .cast-tray-icon--quiet { color: var(--mantine-color-dark-2); flex-shrink: 0; }
 
-// Screen-reader-only live region for outcome announcements (RQ-RELY-13).
-.media-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-  // Spoken, never copied: a selection of the page used to carry every hidden
-  // label ("Plays on Office Screen", "Office Screen", "100%") as if it were
-  // on screen (peek UX 2026-11-27). Screen readers still read it.
-  user-select: none;
-}
 
 .cast-tray-text {
   display: flex;
