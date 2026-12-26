@@ -742,6 +742,22 @@ describe('BudgetService.getBudgetTimeline', () => {
     expect(findByDate).not.toHaveBeenCalled();
   });
 
+  it.each([null, '', '   ', 0, -1, '0', '-1'])('keeps a gap when the latest reading is %j', async value => {
+    const svc = makeService({
+      healthStore: {
+        loadWeightData: async () => ({
+          '2026-08-30': { lbs_adjusted_average: 200 },
+          '2026-09-01': { lbs_adjusted_average: value },
+        }),
+      },
+    });
+    const date = '2026-09-02';
+    const gap = [{ date, error: 'NO_WEIGHT_DATA' }];
+    const timeline = await svc.getBudgetTimeline('u', date);
+    const range = await svc.getBudgetRange('u', date, date);
+    expect({ timeline: timeline.days, range }).toEqual({ timeline: gap, range: gap });
+  });
+
   it('skips session scans without a recorded start', async () => {
     const getWorkoutsForRange = vi.fn();
     const svc = makeService({ healthStore: { loadWeightData: async () => ({}), getWorkoutsForRange } });

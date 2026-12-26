@@ -226,7 +226,8 @@ export class BudgetService {
     }
     const latestDate = sortedWeightDates[low - 1];
     const weightLbs = latestDate ? Number(weightData[latestDate]?.lbs_adjusted_average) : NaN;
-    if (!Number.isFinite(weightLbs)) {
+    // Number(null) and Number(blank) both yield zero, which is never a usable reading.
+    if (!Number.isFinite(weightLbs) || weightLbs <= 0) {
       const err = new Error('NO_WEIGHT_DATA: no usable weight reading for budget');
       err.code = 'NO_WEIGHT_DATA';
       throw err;
