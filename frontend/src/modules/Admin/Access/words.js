@@ -109,7 +109,7 @@ export const INDEX = {
     place: 'Place', roles: 'Roles', personal: 'Personal settings', signIn: 'Sign-in',
     pairing: 'Pairing', areas: 'Areas', lastSeen: 'Last seen',
     apis: 'APIs on its call list', lastCall: 'Last call',
-    kind: 'Kind', people: 'People', patterns: 'Patterns', gives: 'Gives',
+    kind: 'Kind', people: 'People', screens: 'Screens', patterns: 'Patterns', gives: 'Gives',
   },
   canSignIn: 'can sign in', noAccount: 'no account',
   paired: 'paired', notPaired: 'not paired', noAreas: 'no area',
@@ -141,28 +141,64 @@ export const INDEX = {
     person: { owner: 'Owner', admin: 'Administrators', member: 'Members', none: 'No place', signIn: 'Can sign in', noAccount: 'No account' },
     screen: { paired: 'Paired', notPaired: 'Not paired', seen: 'Seen in the last day' },
     service: { seen: 'Called since the server started', quiet: 'Not called since then' },
-    role: { builtIn: 'Come with a place', custom: 'Made here', held: 'Given to somebody' },
+    role: { builtIn: 'Come with a place', custom: 'Made here', held: 'In use' },
   },
   needs: {
     personal: names => `${names.length === 1 ? 'Has' : 'Have'} personal settings`,
     noAccount: names => `${names.length === 1 ? 'Has' : 'Have'} no account, so can use nothing`,
     notPaired: names => `${names.length === 1 ? 'Is' : 'Are'} not paired, so ${names.length === 1 ? 'opens' : 'open'} nothing`,
     notCalled: names => `${names.length === 1 ? 'Has' : 'Have'} not called since the server started`,
-    nobodyHas: names => `Given to nobody`,
+    nobodyHas: () => 'Given to nobody and to no screen',
     noPattern: names => `${names.length === 1 ? 'Holds' : 'Hold'} nothing yet`,
   },
 };
 
-/** The trees: Permissions, APIs, Views. */
+/** The trees: Permissions, APIs, Views, and the page of a branch. */
 export const TREE = {
   expandAll: 'Expand all', collapseAll: 'Collapse all', expandGroups: 'Expand groups',
+  filter: what => `Filter ${what}`,
+  typeOfApi: 'Type of API', overHttp: 'Over HTTP',
+  none: 'none', nothingMatches: query => `Nothing matches “${query}”.`,
+  back: kind => `All ${KIND[kind].many.replace(/^(?!APIs)./, letter => letter.toLowerCase())}`,
+  noBranch: 'There is nothing at this place in the tree. It may have been renamed.',
+  kindOf: { group: 'Group', branch: 'Pattern', service: 'Service' },
+  // A branch of the permissions.
+  permissions: count => counted(count, 'permission'),
+  sensitive: count => `${count.toLocaleString()} sensitive`,
+  opens: count => `opens ${counted(count, 'API or view', 'APIs and views')}`,
+  contains: 'Contains',
+  column: { part: 'Part', permission: 'Permission', permissions: 'Permissions', effects: 'Effects', sensitive: 'Sensitive', byDefault: 'Given by default to', whoCanUse: 'Who can use it',
+    role: 'Role', holds: 'Holds', by: 'By', opensCount: 'APIs and views', services: 'Services', service: 'Service', apis: 'APIs', views: 'Views', needs: 'Needs the permission', api: 'API', view: 'View', distinct: 'Permissions needed' },
+  noRole: 'no role', nobody: 'nobody',
+  rolesThatGive: 'Roles that give it',
+  rolesJob: 'A role that holds the pattern gets what is added under it later; a role that names permissions one by one does not.',
+  noRoleGives: 'No role gives any of it.',
+  all: count => (count === 1 ? 'it' : `all ${count.toLocaleString()}`),
+  some: (held, count) => `${held.toLocaleString()} of ${count.toLocaleString()}`,
+  byPattern: label => `the pattern ${label}`, oneByOne: 'named one by one', throughParent: 'through a parent role', byPlace: 'comes with the place',
+  give: 'Give this to a role',
+  giveJob: path => `The role will hold ${path}.*: everything here now, and what is added under it later. It opens in the role’s Edit for review; nothing is saved until you publish.`,
+  giveRole: 'Role', giveOpen: 'Open in the role editor', giveNew: 'New role with this',
+  giveNone: 'No role can be given this: it is kept for the owner, the administrators or the system.',
+  giveParts: 'A role is given one part at a time. Open a part to give it.',
+  giveUnreadable: 'Roles cannot be read with this sign-in.',
+  needs: 'Permissions these need', needsJob: 'A caller with the permission may use every API here that needs it.',
+  noPermission: 'no permission',
+  // What stands beside a tree when nothing in it is chosen.
+  about: {
+    permission: 'A permission is one thing a caller may do. They are filed by app, then by the parts of their id. Every row above a permission is a pattern a role can hold.',
+    operation: 'An API is one request the server answers. Each needs one permission. They are filed by app, then by service, then by path.',
+    view: 'A view is one page of an app. Opening it needs one permission. They are filed by app, then by service.',
+  },
+  choose: 'Choose a row in the tree to see what it contains and which roles give it.',
+  groups: 'Groups', perGroup: { permission: 'Permissions', operation: 'APIs', view: 'Views' },
 };
 
 /** The System and test page: what runs without a person. */
 export const SYSTEM = {
   title: 'System and test',
   lede: 'What runs without a person. None of it is given by a role, and none of it is changed here: it is set in code.',
-  services: 'Background services', servicesJob: 'Each service can use the calls on its list and nothing else.',
+  services: 'Services', servicesJob: 'Each service can use the calls on its list and nothing else.',
   jobs: 'Scheduled jobs', jobsJob: 'Each job runs as its service and needs one permission.',
   roles: 'Test roles', rolesJob: 'For automated checks. They exist in test installations only and cannot be given in a household.',
   column: { service: 'Service', calls: 'Call list', job: 'Job', runsAs: 'Runs as', needs: 'Needs', role: 'Role', stands: 'Stands for', use: 'What it is for' },

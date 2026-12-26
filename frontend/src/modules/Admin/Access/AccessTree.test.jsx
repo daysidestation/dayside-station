@@ -9,7 +9,9 @@ import { permissionTreeFixture } from './accessFixtures.js';
 import { fixtureResource, hrefs, inAdmin } from './accessTestKit.jsx';
 import { linkTo } from './accessLinks.js';
 
-beforeEach(() => window.sessionStorage.clear());
+// These specs start from a tree somebody has closed: what a first visit shows has its own spec below.
+const closeAll = () => { for (const name of ['permission', 'operation.http', 'operation.spa', 'operation.job', 'operation.ws', 'operation.cli']) window.sessionStorage.setItem(`access.tree.open.${name}`, '[]'); };
+beforeEach(() => { window.sessionStorage.clear(); closeAll(); });
 afterEach(cleanup);
 const TREE = 'api/v1/admin/access/permission-tree';
 const open = ({ query = '', overrides } = {}) => {
@@ -210,4 +212,40 @@ it('"Expand groups" leaves an opened service open', () => {
   expect(service().getAttribute('aria-expanded')).toBe('true');
   fireEvent.click(screen.getByRole('button', { name: 'Expand groups' }));
   expect(service().getAttribute('aria-expanded')).toBe('true');
+});
+
+it('stands open to the first level under each group on a first visit, and as it was left after that', () => {
+  window.sessionStorage.clear();
+  resource.mockImplementation(fixtureResource());
+  const first = render(inAdmin(<PermissionTree />));
+  expect(screen.getAllByRole('button', { expanded: true }).map(button => button.querySelector('.access-tree__group-name')?.textContent))
+    .toEqual(['Learning', 'Media', 'Money', 'Wellness', 'Shared services', 'Station core']);
+  expect(screen.getByRole('button', { name: 'finance' }).getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(screen.getByRole('button', { name: /Money/ }));
+  first.unmount();
+  render(inAdmin(<PermissionTree />));
+  expect(screen.getByRole('button', { name: /Money/ }).getAttribute('aria-expanded')).toBe('false');
+  expect(screen.getByRole('button', { name: /Media/ }).getAttribute('aria-expanded')).toBe('true');
+  cleanup();
+  window.sessionStorage.clear();
+  render(inAdmin(<OperationTree channel="http" />));
+  expect(screen.getAllByRole('button', { expanded: true }).length).toBeGreaterThan(0);
+});
+
+it('beside a page shows names and one count, marks what is chosen, and tells the page which branch was picked', () => {
+  const picked = [];
+  resource.mockImplementation(fixtureResource());
+  const { container } = render(inAdmin(<PermissionTree pane={{ at: 'money', leaf: null, onPick: node => { picked.push(node.key); return false; } }} />));
+  expect(container.querySelector('.access-tree--pane')).toBeTruthy();
+  expect(container.querySelector('.access-tree__head')).toBeNull();
+  const money = screen.getByRole('button', { name: /Money/ });
+  expect(money.getAttribute('aria-current')).toBe('true');
+  expect([...money.closest('.access-tree__row').querySelectorAll('.access-tree__figure')].map(cell => cell.textContent)).toEqual(['24']);
+  // Closed and picked: it opens. Open and picked: it stays open, the page changes.
+  fireEvent.click(money);
+  expect(money.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'finance' }));
+  fireEvent.click(screen.getByRole('button', { name: 'finance' }));
+  expect(screen.getByRole('button', { name: 'finance' }).getAttribute('aria-expanded')).toBe('true');
+  expect(picked).toEqual(['money', 'money/finance', 'money/finance']);
 });

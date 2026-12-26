@@ -106,7 +106,7 @@ it('says beside the list what the kind comes to: what these are, how many in eac
   cleanup();
   open('/admin/access/roles');
   expect(within(screen.getByRole('complementary', { name: 'About roles' })).getByRole('link', { name: 'System and test' }).getAttribute('href')).toBe(SYSTEM_PATH);
-  expect(document.querySelector('.access-about__needs').textContent).toMatch(/^Tutor, Tag keeper, Coach and 1 moreGiven to nobody/);
+  expect(document.querySelector('.access-about__needs').textContent).toMatch(/^Tutor, Tag keeper, Coach and 1 moreGiven to nobody and to no screen/);
 });
 
 it('falls back to the saved policy for a server whose summary carries no facts, and leaves out what neither says', () => {
@@ -182,4 +182,18 @@ it('shows the APIs as a tree of one type at a time, the type kept in the address
   open('/admin/access/views');
   expect(within(page()).getByRole('status').textContent).toMatch(/^\d+ views, in 6 groups$/);
   expect(within(page()).queryByRole('radiogroup', { name: 'Type of API' })).toBeNull();
+});
+
+it('shows the server’s count of roles when it names none of them, and never calls a role unused on a count it could not read', () => {
+  const index = { ...fixtureModel.index,
+    people: fixtureModel.index.people.map(row => (row.id === 'adult-one' ? { ...row, roleCount: 2 } : row)),
+    roles: fixtureModel.index.roles.map(row => (row.id === 'tutor' ? { ...row, peopleCount: 0, screenCount: 1 } : row.id === 'coach' ? { ...row, peopleCount: null } : row.id === 'tag-keeper' ? { ...row, screenCount: null } : row)) };
+  open('/admin/access/people', model({ index }));
+  expect(cells('adult-one')[2]).toBe('2 roles');
+  cleanup();
+  open('/admin/access/roles', model({ index }));
+  const marked = [...table().querySelectorAll('td.access-index__needs')].map(cell => cell.closest('tr').querySelector('a').textContent);
+  expect(marked).toEqual(['Older reader']);
+  expect(cells('Tutor').slice(2, 4)).toEqual(['nobody', '1']);
+  expect(cells('Coach')[2]).toBe('–');
 });

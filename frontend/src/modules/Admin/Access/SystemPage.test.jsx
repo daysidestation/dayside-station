@@ -17,7 +17,7 @@ it('shows what runs without a person: each service with its call list, the jobs,
   open();
   const system = systemFixture();
   expect(screen.getByRole('heading', { level: 1, name: 'System and test' })).toBeTruthy();
-  const services = within(part('Background services'));
+  const services = within(part('Services'));
   expect(services.getByRole('link', { name: 'Sensor relay' }).getAttribute('href')).toBe(linkTo({ kind: 'service', id: 'relay-one' }));
   for (const call of system.services[0].calls) expect(services.getByText(call.entry)).toBeTruthy();
   expect(services.getAllByText('when its condition holds')).toHaveLength(system.services.flatMap(row => row.calls).filter(call => call.conditional).length);

@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { SegmentedControl, TextInput, UnstyledButton } from '@mantine/core';
+import { TextInput, UnstyledButton } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconSearch } from '@tabler/icons-react';
 import { LoadingState } from '@/lib/ui';
 import { ACCESS_API, API_TYPES, LIST_PATH, NEW_ROLE_PATH, SYSTEM_PATH, linkTo } from './accessLinks.js';
 import PermissionTree, { OperationTree } from './AccessTree.jsx';
 import { AccessProblem, PAGE_SIZE, Pager } from './EntityPage.jsx';
-import { useAccessShell, useNameOf } from './accessShell.js';
+import { useAccessShell, useNameOf, useWide } from './accessShell.js';
+import { ApiTypeSwitch, BranchPage } from './TreePage.jsx';
 import { reasonText, useAccessModel, useAccessRead } from './useAccessModel.js';
-import { CHANNEL_MANY, INDEX, KIND, PLACE, areaLevel, counted, sinceWords } from './words.js';
+import { CHANNEL_MANY, INDEX, KIND, PLACE, TREE, areaLevel, counted, sinceWords } from './words.js';
 
 const COUNT = { person: 'people', screen: 'screens', service: 'services', role: 'roles' };
 const lower = word => word.replace(/^(?!APIs)./, letter => letter.toLowerCase());
@@ -61,7 +62,7 @@ export function indexFacts(kind, row, policy) {
       && policy.groups?.find(group => group.id === entry.subject.id)?.personIds?.includes(row.id)).map(entry => entry.roleId);
     const names = policy ? [...new Set([...given, ...viaGroup])].map(id => policy.roles?.find(role => role.id === id)?.name ?? id) : null;
     return { place: 'place' in row ? row.place : PLACES.find(id => source?.roles?.includes(id)) ?? null, placeKnown: 'place' in row || Boolean(policy),
-      roleNames: names, roleCount: row.roleCount ?? names?.length ?? null, personal: row.personalSettingCount ?? null, signIn: Boolean(row.signIn) };
+      roleNames: names, roleCount: 'roleCount' in row ? row.roleCount : names?.length ?? null, personal: row.personalSettingCount ?? null, signIn: Boolean(row.signIn) };
   }
   const summary = policy?.roles?.find(role => role.id === row.id);
   const people = policy ? new Set([
@@ -69,7 +70,10 @@ export function indexFacts(kind, row, policy) {
     ...(policy.assignments ?? []).filter(entry => entry.roleId === row.id).flatMap(entry => (entry.subject?.kind === 'group'
       ? policy.groups?.find(group => group.id === entry.subject.id)?.personIds ?? [] : [entry.subject?.id])),
   ]).size : null;
-  return { builtIn: Boolean(row.builtIn), people: row.peopleCount ?? people, patterns: row.patternCount ?? null,
+  // A count the server could not read is null: unknown, never nobody.
+  const peopleCount = 'peopleCount' in row ? row.peopleCount : people;
+  const screenCount = 'screenCount' in row ? row.screenCount : 0;
+  return { builtIn: Boolean(row.builtIn), people: peopleCount, screens: screenCount, unused: peopleCount === 0 && screenCount === 0, patterns: row.patternCount ?? null,
     gives: summary ? new Set([...(summary.direct ?? []), ...(summary.inherited ?? []).map(entry => entry.action)]).size : null };
 }
 
@@ -85,7 +89,7 @@ const areasText = areas => (!areas ? null : areas.length ? areas.map(area => `${
 const COLUMNS = {
   person: [
     { key: 'place', label: INDEX.column.place, pane: true, text: facts => (facts.place ? PLACE[facts.place] ?? facts.place : null), order: facts => (PLACES.indexOf(facts.place) + 1) || 9 },
-    { key: 'roles', label: INDEX.column.roles, wide: true, text: facts => (facts.roleNames?.length ? facts.roleNames.join(', ') : facts.roleNames ? null : facts.roleCount ? INDEX.roles(facts.roleCount) : null), order: facts => -(facts.roleCount ?? 0) },
+    { key: 'roles', label: INDEX.column.roles, wide: true, text: facts => (facts.roleNames?.length && !(facts.roleCount > facts.roleNames.length) ? facts.roleNames.join(', ') : facts.roleCount ? INDEX.roles(facts.roleCount) : null), order: facts => -(facts.roleCount ?? 0) },
     { key: 'personal', label: INDEX.column.personal, wide: true, number: true, text: facts => (facts.personal ? String(facts.personal) : null), order: facts => -(facts.personal ?? 0), needs: facts => facts.personal > 0 },
     { key: 'signIn', label: INDEX.column.signIn, text: facts => (facts.signIn ? INDEX.canSignIn : INDEX.noAccount), order: facts => (facts.signIn ? 0 : 1), needs: facts => !facts.signIn },
   ],
@@ -100,7 +104,8 @@ const COLUMNS = {
   ],
   role: [
     { key: 'kind', label: INDEX.column.kind, pane: true, text: facts => (facts.builtIn ? INDEX.builtIn : INDEX.custom), order: facts => (facts.builtIn ? 0 : 1) },
-    { key: 'people', label: INDEX.column.people, text: facts => (facts.people == null ? null : facts.people ? counted(facts.people, 'person', 'people') : INDEX.nobody), order: facts => -(facts.people ?? 0), needs: facts => !facts.builtIn && facts.people === 0 },
+    { key: 'people', label: INDEX.column.people, text: facts => (facts.people == null ? null : facts.people ? counted(facts.people, 'person', 'people') : INDEX.nobody), order: facts => -(facts.people ?? 0), needs: facts => !facts.builtIn && facts.unused },
+    { key: 'screens', label: INDEX.column.screens, wide: true, number: true, text: facts => (facts.screens ? String(facts.screens) : null), order: facts => -(facts.screens ?? 0) },
     { key: 'patterns', label: INDEX.column.patterns, wide: true, number: true, text: facts => (facts.patterns == null ? null : String(facts.patterns)), order: facts => -(facts.patterns ?? 0), quiet: facts => !facts.patterns },
     { key: 'gives', label: INDEX.column.gives, wide: true, text: facts => (facts.gives == null ? null : INDEX.permissions(facts.gives)), order: facts => -(facts.gives ?? 0) },
   ],
@@ -186,8 +191,8 @@ export function summaryOf(kind, rows, now = Date.now()) {
   };
   return {
     states: [[word.builtIn, facts.filter(row => row.builtIn).length], [word.custom, facts.filter(row => !row.builtIn).length],
-      [word.held, facts.some(row => row.people != null) ? facts.filter(row => !row.builtIn && row.people > 0).length : null]].filter(([, value]) => value != null),
-    needs: [[INDEX.needs.nobodyHas, names(row => !row.builtIn && row.people === 0)], [INDEX.needs.noPattern, names(row => !row.builtIn && row.patterns === 0 && row.gives === 0)]],
+      [word.held, facts.some(row => row.people != null) ? facts.filter(row => !row.builtIn && (row.people > 0 || row.screens > 0)).length : null]].filter(([, value]) => value != null),
+    needs: [[INDEX.needs.nobodyHas, names(row => !row.builtIn && row.unused)], [INDEX.needs.noPattern, names(row => !row.builtIn && row.patterns === 0 && row.gives === 0)]],
   };
 }
 
@@ -271,18 +276,22 @@ export function IndexPage({ kind }) {
   </div>;
 }
 
-/** `/admin/access/permissions`, `/apis` and `/views`: one tree each. The APIs are one type at a time, kept in the address. */
+/**
+ * `/admin/access/permissions`, `/apis` and `/views`. With room, the frame keeps
+ * the tree at the left and this is the page of what is chosen in it. Without,
+ * this is the tree, and a branch chosen in it (`?at=`) is its own page.
+ */
 export function CatalogPage({ kind }) {
+  const wide = useWide();
   const filter = useFilter();
   const word = KIND[kind].many;
   const type = API_TYPES.find(entry => entry.type === filter.params.get('type')) ?? API_TYPES[0];
+  if (wide || filter.params.get('at')) return <BranchPage kind={kind} back={!wide} />;
   return <div className="access access--list access--catalog">
     <header className="access-list__head">
       <h1 className="access__title">{word}</h1>
-      <FilterBox label={`Filter ${lower(kind === 'operation' ? CHANNEL_MANY[type.channel] : word)}`} filter={filter} />
-      {kind === 'operation' && <SegmentedControl size="xs" aria-label="Type of API" value={type.type}
-        data={API_TYPES.map(entry => ({ value: entry.type, label: entry.channel === 'http' ? 'Over HTTP' : CHANNEL_MANY[entry.channel] }))}
-        onChange={value => filter.set({ type: value === 'http' ? null : value })} />}
+      <FilterBox label={TREE.filter(lower(kind === 'operation' ? CHANNEL_MANY[type.channel] : word))} filter={filter} />
+      {kind === 'operation' && <ApiTypeSwitch value={type.type} onChange={value => filter.set({ type: value === 'http' ? null : value })} />}
     </header>
     {kind === 'permission' ? <PermissionTree query={filter.query} />
       : <OperationTree key={`${kind}:${type.channel}`} channel={kind === 'view' ? 'spa' : type.channel} query={filter.query} />}

@@ -6,9 +6,10 @@ import { IconChevronDown, IconSearch } from '@tabler/icons-react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import { ACCESS_API, ACCESS_HOME, HISTORY_PATH, LIST_PATH, MODE_PATH, NEW_ROLE_PATH, WARNINGS_PATH, legacyTarget, linkTo, listTo } from './accessLinks.js';
-import { useAccessModel, useAccessRead } from './useAccessModel.js';
+import { useAccessEntity, useAccessModel, useAccessRead } from './useAccessModel.js';
 import { KIND, PLACE } from './words.js';
-import { Shell, useNameOf } from './accessShell.js';
+import { Shell, useNameOf, useWide } from './accessShell.js';
+import { TreePane } from './TreePage.jsx';
 import { IndexPane } from './AccessLists.jsx';
 
 export { useAccessShell, useNameOf } from './accessShell.js';
@@ -149,6 +150,15 @@ export function AccessBar({ model }) {
 }
 
 const LISTED = ['person', 'screen', 'service', 'role'];
+const TREED = { permissions: 'permission', apis: 'operation', views: 'view' };
+/** The tree an address belongs beside, where there is room: the tree's own page, or the page of a permission, an API or a view. */
+export function treeBesideOf(pathname) {
+  const [first, ...rest] = pathname.replace(/\/+$/, '').slice(ACCESS_HOME.length + 1).split('/');
+  if (TREED[first] && !rest.length) return { kind: TREED[first], leaf: null };
+  if (first === 'permission' && rest.length) return { kind: 'permission', leaf: decodeURIComponent(rest.join('/')) };
+  if (first === 'operation' && rest.length) return { kind: 'operation', leaf: decodeURIComponent(rest.join('/')) };
+  return null;
+}
 /** The list an open page belongs beside: a person, screen, service or role, and the new role being made. */
 export function besideOf(pathname) {
   const [first, ...rest] = pathname.replace(/\/+$/, '').slice(ACCESS_HOME.length + 1).split('/');
@@ -179,19 +189,29 @@ export default function AccessLayout() {
   const nameOf = useNames(model.data);
   useCrumbs();
   const shell = useMemo(() => ({ model: model.data ?? null, reloadModel: model.reload, nameOf }), [model.data, model.reload, nameOf]);
+  const wide = useWide();
   const moved = location.pathname.replace(/\/+$/, '') === ACCESS_HOME ? legacyTarget(location.search, location.hash) : null;
   if (moved) return <Navigate to={moved} replace />;
   const beside = besideOf(location.pathname);
+  const treed = wide ? treeBesideOf(location.pathname) : null;
   return <Shell.Provider value={shell}>
     <div className="access-shell">
       <AccessBar model={model.data} />
       {/* With room for both, the list of a kind stays beside whichever of its pages is open. */}
-      <div className={`access-shell__body${beside ? ' access-shell__body--panes' : ''}`}>
+      <div className={`access-shell__body${beside ? ' access-shell__body--panes' : ''}${treed ? ' access-shell__body--tree' : ''}`}>
         {beside && <IndexPane key={beside.kind} kind={beside.kind} current={beside.id} />}
+        {treed && <TreePaneFor treed={treed} />}
         <div className="access-shell__page"><Outlet /></div>
       </div>
     </div>
   </Shell.Provider>;
+}
+
+/** The tree beside a page. A view's own page is an operation's address, so the tree is the views' once the page says it is one. */
+function TreePaneFor({ treed }) {
+  const entity = useAccessEntity('operation', treed.kind === 'operation' ? treed.leaf : null);
+  const kind = treed.kind === 'operation' && entity.data?.channel === 'spa' ? 'view' : treed.kind;
+  return <TreePane key={kind} kind={kind} leaf={treed.leaf} />;
 }
 
 /** An entity address without an id (the kind crumb) opens the list of that kind. */

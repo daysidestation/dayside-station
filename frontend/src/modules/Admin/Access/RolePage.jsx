@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Button } from '@mantine/core';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import EntityPage, { EditSlot, EntityLink, LinkRun, PagedRows, Section } from './EntityPage.jsx';
 import { EditingLock, ReviewDock, lockWord } from './ChangeReview.jsx';
 import { GivesEditing, MadeOfFields, draftChange, useRoleDraft } from './RoleEditing.jsx';
 import { limitsNotApplied } from './RoleLimits.jsx';
 import { limitLines } from './roleSelections.js';
-import { parsePattern, pathOf, patternLabel, selectorPatterns } from './rolePatterns.js';
+import { parsePattern, pathOf, patternLabel, selectorPatterns, tickPath } from './rolePatterns.js';
 import GivenTree from './GivenTree.jsx';
 import { useNameOf } from './accessShell.js';
 import { HEADING, WORD } from './words.js';
@@ -162,6 +162,16 @@ export default function RolePage() {
   const state = useRoleDraft(editing, id);
   const [edit, setEdit] = useState(false);
   useEffect(() => { setEdit(false); }, [id, editing.policy?.revision]);
+  // Sent here from a branch of the permissions (`?give=<path>`): Edit opens with that pattern ticked, for review like any other change.
+  const [params, setParams] = useSearchParams();
+  const give = params.get('give');
+  const ready = Boolean(give && state.can && resource.data && !resource.data.builtIn);
+  useEffect(() => {
+    if (!ready) return;
+    setEdit(true);
+    state.setDraft(tickPath(state.stored, give, true));
+    setParams(previous => { const next = new URLSearchParams(previous); next.delete('give'); return next; }, { replace: true });
+  }, [ready, give]); // eslint-disable-line react-hooks/exhaustive-deps
   const change = draftChange(state, editing);
   const groups = (editing.policy?.assignments ?? []).some(row => row.roleId === id && row.subject?.kind === 'group');
   return <EntityPage kind="role" id={id} resource={resource} published={editing.published?.revision ?? null}

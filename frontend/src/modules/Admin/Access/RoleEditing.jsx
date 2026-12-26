@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, MultiSelect, TextInput } from '@mantine/core';
 import { LoadingState } from '@/lib/ui';
 import { blank, nextId, parentChoices } from '../Household/RoleEditor.jsx';
@@ -169,7 +169,9 @@ export function GivesEditing({ draft, onChange, policy, disabled = false }) {
 export function NewRolePage() {
   const editing = usePolicyEditing();
   const navigate = useNavigate();
-  const [draft, setDraft] = useState(() => draftOf(blank('', '')));
+  // Sent here from a branch of the permissions (`?give=<path>`): the new role starts with that pattern.
+  const [params] = useSearchParams();
+  const [draft, setDraft] = useState(() => { const empty = draftOf(blank('', '')); const give = params.get('give'); return give ? tickPath(empty, give, true) : empty; });
   const opening = useRef(null);
   const { policy, published } = editing;
   const madeId = published?.candidate?.role?.id ?? null;
