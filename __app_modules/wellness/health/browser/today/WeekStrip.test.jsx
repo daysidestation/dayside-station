@@ -43,6 +43,20 @@ beforeEach(() => {
 const strip = (props = {}) => r(<WeekStrip date="2026-09-06" today="2026-09-06" onDateChange={() => {}} {...props} />);
 
 describe('WeekStrip', () => {
+  it('nets all completed outcomes including the surplus', async () => {
+    strip();
+    expect(await screen.findByText('4,400 kcal deficit')).toBeVisible();
+    expect(screen.getByText(/−1100 kcal.*4 usable days/)).toBeVisible();
+    expect(apiMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('distinguishes an unavailable week from break-even', async () => {
+    apiMock.mockResolvedValueOnce({ days: [] });
+    strip();
+    expect(await screen.findByText('Net —')).toBeVisible();
+    expect(screen.getByText(/0 usable days/)).toBeVisible();
+  });
+
   it('makes ONE range request for the whole strip, not one per day', async () => {
     strip();
     await waitFor(() => expect(document.querySelectorAll('.health-weekstrip__cell').length).toBe(7));
@@ -59,6 +73,7 @@ describe('WeekStrip', () => {
     expect(screen.getByText('Fasted').closest('button')).toHaveTextContent('−2300');
     expect(screen.getByRole('button', { name: /Confirmed below floor/ })).toHaveTextContent('−1400');
     expect(screen.getByText('In progress')).toBeVisible();
+    expect(screen.getByRole('button', { current: 'date' })).toHaveTextContent('Open');
     expect(screen.getByText('Unlogged')).toBeVisible();
     expect(screen.getByText('No weight')).toBeVisible();
   });
@@ -68,8 +83,10 @@ describe('WeekStrip', () => {
       dayFor('2026-08-31'), { ...dayFor('2026-09-01'), food: 2100 }, dayFor('2026-09-05'),
     ] });
     strip();
-    for (const label of ['Within goal', 'Over goal', 'Confirmed below floor']) {
-      expect(await screen.findByRole('button', { name: new RegExp(label) })).toHaveTextContent(label);
+    for (const [label, compact] of [['Within goal', 'Goal'], ['Over goal', 'Over'], ['Confirmed below floor', 'Low']]) {
+      const cell = await screen.findByRole('button', { name: new RegExp(label) });
+      expect(cell).toHaveTextContent(label);
+      expect(cell.querySelector('.health-weekstrip__short')).toHaveTextContent(compact);
     }
   });
 

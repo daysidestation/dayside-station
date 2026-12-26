@@ -1,28 +1,24 @@
-import { useMemo, useRef, useState } from 'react';
-import HighchartsReact from 'highcharts-react-official';
-import Highcharts from 'highcharts';
+import { useMemo, useState } from 'react';
 import { Button, NumberInput, SegmentedControl, Stack, Text } from '@mantine/core';
-import { SectionCard, StatCard, Sheet, LoadingState, EmptyState, ErrorState, useRetryRegion } from '@/lib/ui';
+import { SectionCard, StatCard, Sheet, LoadingState, ErrorState, useRetryRegion } from '@/lib/ui';
 import { invalidateApiResources, useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { unavailableError } from "../healthResources.js";
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { localTodayISO } from "../today/mealBuckets.js";
 import { MACRO_GOAL_FIELDS, WATCH_MICRO_FIELDS, setMacroGoal, setWatchMicro, watchFor } from "./goalFields.js";
-import { useBudgetRange } from "../today/useBudgetRange.js";
-import { MonthBlock } from "../today/MonthBlock.jsx";
+import { useHistory } from '../history/useHistory.js';
+import { initialHistory } from '../history/historyState.js';
+import { HistoryPanel } from '../history/HistoryPanel.jsx';
 import { DailyBalanceChart } from "./DailyBalanceChart.jsx";
-import { IntakeBurnChart } from "./IntakeBurnChart.jsx";
 import { goalSaveMessage } from "./goalSaveError.js";
-import { addCalendarDays as addDays } from "../../../../../frontend/src/lib/calendarDay.js";
-import { useChartThemeTokens } from '@/lib/theme/useChartThemeTokens.js';
-import { normalizeWeightEntries, buildWeightSeries, fmtDelta, fmtLbs, TREND_ARROWS } from "../today/weightSeries.js";
+import { buildWeightSeries, fmtDelta, fmtLbs, TREND_ARROWS } from "../today/weightSeries.js";
 import { useHealthDisplayPreferences } from "../display/HealthDisplayPreferences.jsx";
 import { fromPounds, toPounds, massLabel } from "../../portable/contracts/health/mass.mjs";
-import { buildWeightChartOptions, daysToGoal, goalDate, DEFAULT_TARGET_BODY_FAT_PCT } from "./weightChart.js";
+import { daysToGoal, goalDate, DEFAULT_TARGET_BODY_FAT_PCT } from "./weightChart.js";
 
 // A household with no goals has no budget to chart. That is not a failure.
-const needsGoals = resource => unavailableError(resource)?.status === 409;
+const needsGoals = resource => resource.error?.status === 409;
 
 const goalsPath = 'api/v1/health/goals';
 const logger = createAppLogger('health').child('progress');
@@ -38,13 +34,10 @@ const PROJECTION_BLOCKED = {
 const emptyGoals = () => ({ sex: 'male', targetWeightLbs: '', weeklyRateLbs: '',
   activityBaseline: 1.2, budgetFloor: '', heightIn: '', birthYear: '', targetBodyFatPct: '' });
 
-export function ProgressView({ onSelectDay }) {
-  const containerRef = useRef(null);
-  const tokens = useChartThemeTokens(containerRef);
-
-  const weightRes = useApiResource('api/v1/health/weight', { label: 'weight', logger });
-  const weightError = unavailableError(weightRes);
-  const { regionProps: weightRegion, retry: retryWeight } = useRetryRegion(weightRes.reload, weightRes.loading || weightRes.revalidating);
+export function ProgressView({ onSelectDay, historyState = initialHistory, dispatchHistory, progressReturn }) {
+  const today = localTodayISO();
+  const history = useHistory({ active: true, expanded: true, asOf: today, today });
+  const weightRes = history.weights;
   const goalsRes = useApiResource(goalsPath, { label: 'goals', logger });
   const goalsError = unavailableError(goalsRes);
   const { regionProps: goalsRegion, retry: retryGoals } = useRetryRegion(goalsRes.reload, goalsRes.loading || goalsRes.revalidating);
@@ -53,32 +46,15 @@ export function ProgressView({ onSelectDay }) {
   const [saveError, setSaveError] = useState(null);
   const [editingGoals, setEditingGoals] = useState(false);
 
-  // ONE request for the whole window. This used to be 14 parallel
-  // `GET /budget?date=` calls fired from an effect — the same fan-out the week
-  // strip had, on a page that is often opened right after Today.
-  const today = localTodayISO();
-  const adherence = useBudgetRange(addDays(today, -13), today);
-  // 30 days of intake vs burn, its own range because it is a different window.
-  const intakeBurn = useBudgetRange(addDays(today, -29), today);
-  const { regionProps: adherenceRegion, retry: retryAdherence } = useRetryRegion(adherence.reload, adherence.loading || adherence.revalidating);
-  const { regionProps: intakeBurnRegion, retry: retryIntakeBurn } = useRetryRegion(intakeBurn.reload, intakeBurn.loading || intakeBurn.revalidating);
-
   // Stored values are pounds. The screen reads and types in the household's unit.
   const { massUnit } = useHealthDisplayPreferences();
   const unitLabel = massLabel(massUnit);
   const shown = (pounds, digits = 1) => { const v = fromPounds(typeof pounds === 'number' ? pounds : Number(pounds), massUnit); return pounds === '' || pounds == null || v == null ? null : Math.round(v * 10 ** digits) / 10 ** digits; };
   const typed = (value) => (value === '' || value == null ? '' : toPounds(Number(value), massUnit));
-  const entries = useMemo(() => normalizeWeightEntries(weightRes.data, { unit: massUnit }), [weightRes.data, massUnit]);
-
-  const latest = entries[entries.length - 1] || null;
-  const weightTrend = useMemo(() => buildWeightSeries(weightRes.data, { unit: massUnit }), [weightRes.data, massUnit]);
-
+  const weightTrend = useMemo(() => buildWeightSeries(weightRes.data, { unit: massUnit, asOf: today }),
+    [weightRes.data, massUnit, today]);
+  const latest = weightTrend.latest;
   const displayedGoals = editingGoals ? form : goalsRes.data?.goals;
-  const goalLbs = shown(displayedGoals?.targetWeightLbs);
-  const chartOptions = useMemo(
-    () => buildWeightChartOptions({ entries, tokens, goalLbs: goalLbs || null, unit: massUnit }),
-    [tokens, entries, goalLbs, massUnit],
-  );
 
   // The projection rides on the DERIVED delta the trend cell shows, never the
   // stored `..._7day_trend` field, so the two cells cannot print different
@@ -117,7 +93,7 @@ export function ProgressView({ onSelectDay }) {
     }
   };
 
-  const setupFirst = needsGoals(intakeBurn) || needsGoals(adherence) || (goalsRes.data && !goalsRes.data.goals);
+  const setupFirst = needsGoals(history.timeline) || needsGoals(history.recent) || (goalsRes.data && !goalsRes.data.goals);
   const goalsCard = (
     <SectionCard title="Goals">
       <section {...goalsRegion} aria-label="Goals">
@@ -132,29 +108,26 @@ export function ProgressView({ onSelectDay }) {
   );
 
   return (
-    <div className="health-progress" ref={containerRef}>
+    <div className="health-progress">
       {setupFirst && goalsCard}
-      <section aria-label="Daily calorie balance" {...intakeBurnRegion}>
-        <SectionCard title="Daily calorie balance">
-          {needsGoals(intakeBurn) ? <EmptyState title="No daily budget yet" hint="Set your goals above to see this chart." />
-            : unavailableError(intakeBurn) ? <ErrorState error={intakeBurn.error} onRetry={retryIntakeBurn} label="Daily calorie balance" />
-              : intakeBurn.loading ? <LoadingState label="daily calorie balance" rows={3} />
-                : <DailyBalanceChart days={intakeBurn.days} today={today} onSelect={onSelectDay} />}
-        </SectionCard>
-      </section>
-      <section {...weightRegion} aria-label="Weight history">
-        {weightError ? <ErrorState error={weightError} onRetry={retryWeight} label="Weight history" />
-          : weightRes.loading && weightRes.data == null ? <LoadingState label="weight history" rows={5} /> : (
+      <HistoryPanel history={history} today={today} state={historyState} dispatch={dispatchHistory}
+        returnTo={progressReturn} onOpenDay={onSelectDay}>
+        {({ period, days, entries }) => <DailyBalanceChart key={period.from + period.to} period={period}
+          page={historyState.breakdown} onPage={start => dispatchHistory?.({ type: 'breakdown', range: period, start })}
+          days={days} weights={entries} unit={unitLabel} today={today} onSelect={onSelectDay} />}
+      </HistoryPanel>
+      <div className="health-progress__support">
+        {!setupFirst && goalsCard}
+        {!unavailableError(weightRes) && !weightRes.loading && (
             <SectionCard title="Weight">
               {!latest ? <Text size="sm" c="dimmed">No weigh-ins recorded yet.</Text> : (
                 <>
-                  {chartOptions ? <HighchartsReact highcharts={Highcharts} options={chartOptions} /> : null}
                   <div className="health-progress__stats">
                     <StatCard label={`Weight · as of ${latest.date}`}
                       value={fmtLbs(latest.avg ?? latest.lbs)} unit={massLabel(massUnit, { plural: true })} emphasis />
                     <StatCard label="Composition"
                       value={latest.fatPct != null ? Math.round(latest.fatPct * 10) / 10 : '—'} unit="%" />
-                    <StatCard label={`Trend · ${weightTrend.trendDays ?? 7} days`}
+                    <StatCard label={`Trend · ${weightTrend.trendFrom ? weightTrend.trendFrom + " – " + latest.date : "7 days"}`}
                       value={weightTrend.deltaLbs == null ? 'no trend yet' : (
                         <span className={`health-progress__trend health-progress__trend--${weightTrend.direction}`}>
                           <span aria-hidden="true">{TREND_ARROWS[weightTrend.direction]}</span> {fmtDelta(weightTrend.deltaLbs)}
@@ -173,28 +146,7 @@ export function ProgressView({ onSelectDay }) {
               )}
             </SectionCard>
           )}
-      </section>
-
-      {/* MonthBlock is the same bar block the Today sidebar draws — one
-          component, one arithmetic, one honesty rule (a hole is hollow), rather
-          than a second local copy that can drift from it. */}
-      <SectionCard title="Logged intake — last 14 days · current goals">
-        <section {...adherenceRegion} aria-label="Logged intake">
-          {needsGoals(adherence) ? <EmptyState title="No daily budget yet" hint="Set your goals above to see this chart." />
-            : unavailableError(adherence) ? <ErrorState error={adherence.error} onRetry={retryAdherence} label="Logged intake" />
-            : adherence.loading ? <LoadingState label="adherence" rows={2} /> : (
-              <MonthBlock days={adherence.days} loading={adherence.loading} title={null} />
-            )}
-        </section>
-      </SectionCard>
-
-      {!unavailableError(intakeBurn) && !intakeBurn.loading && (
-        <SectionCard title="Food vs exercise — last 30 days" aria-label="Intake vs burn">
-          <IntakeBurnChart days={intakeBurn.days} title={null} />
-        </SectionCard>
-      )}
-
-      {!setupFirst && goalsCard}
+      </div>
 
       <Sheet open={editingGoals} onClose={() => { if (!saving) { setEditingGoals(false); setForm(goalsRes.data?.goals || null); } }} title="Edit goals">
         {form && (

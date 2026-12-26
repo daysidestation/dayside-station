@@ -4,6 +4,12 @@
 // Everything else consumes them via Mantine theme vars or --ds-* CSS vars.
 // Values adopted from HealthApp.theme.js / LifeApp.theme.js (identical ramps).
 
+// Construction palette. Small text needs deeper shades on Paper and lighter ones on Ink.
+export const DAYSIDE = Object.freeze({
+  paper: '#FAF8F3', ink: '#1D1F1C', field: '#2F8A4E', deep: '#1E6B3A',
+  sky: '#8FCDF4', amber: '#FFAE1A', sun: '#E4481C',
+});
+
 export const DS_TOKENS = Object.freeze({
   colors: Object.freeze({
     background: '#0f1419',
@@ -20,6 +26,10 @@ export const DS_TOKENS = Object.freeze({
     danger:  '#f85149',
     info:    '#58a6ff',
     live:    '#ff6b6b',
+    // Filled controls carry white text, unlike status text on panels.
+    'danger-fill': '#A12D29',
+    'success-fill': DAYSIDE.deep,
+    rose: '#F2A0B5',
   }),
   // The same roles on a light page. A pack offers light mode by naming a `light` set (packs.mjs).
   light: Object.freeze({
@@ -42,6 +52,7 @@ export const DS_TOKENS = Object.freeze({
   spacing: Object.freeze({ sm: '0.5rem', md: '0.75rem', lg: '1rem', xl: '1.25rem', xxl: '1.5rem' }),
   type: Object.freeze({ caption: '0.7rem', label: '0.8125rem', detail: '0.85rem', heading: '1rem' }),
   controls: Object.freeze({
+    'control-height': 'var(--control-row-height, var(--ds-control-compact-height))',
     'control-compact-height': '36px',
     'control-touch-target': '44px',
     'control-compact-radius': '9px',

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { setColorSchemePreference } from '@/lib/theme/colorScheme.js';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 
 // Route-level test only — each tab's own module (TodayView, ProgressView,
@@ -7,8 +8,10 @@ import { MemoryRouter, Routes, Route, useNavigate, useLocation } from 'react-rou
 // keeps this suite focused on HealthApp's own job: mapping /health/* paths
 // to tabs and back, per the LifeApp `/life/*` precedent.
 vi.mock("./today/TodayView.jsx", () => ({ TodayView: ({ active }) => <div>TodayStub<input aria-label="Today draft" disabled={!active} /></div> }));
-vi.mock("./progress/ProgressView.jsx", () => ({ ProgressView: ({ onSelectDay }) => (
-  <div>ProgressStub<button onClick={() => onSelectDay('2026-12-21')}>Open day</button></div>
+vi.mock("./progress/ProgressView.jsx", () => ({ ProgressView: ({ onSelectDay, historyState, dispatchHistory }) => (
+  <div>ProgressStub<button onClick={() => onSelectDay('2026-12-21')}>Open day</button>
+    <button onClick={() => dispatchHistory({ type: 'compare', range: { from: '2025-12-01', to: '2025-12-31' } })}>Compare Decembers</button>
+    <output aria-label="Comparison">{historyState?.compare?.from}</output></div>
 ) }));
 vi.mock("./medical/MedicalView.jsx", () => ({ MedicalView: () => <div>MedicalStub</div> }));
 vi.mock("./auditor/AuditorPage.jsx", () => ({ AuditorPage: () => <div>AuditorStub</div> }));
@@ -152,4 +155,30 @@ it('pushes the selected log and its week while preserving other parameters and B
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   await screen.findByText('ProgressStub');
   expect(lastPath).toBe('/health/progress');
+});
+
+it('keeps the comparison when opening a log and returning via Progress', async () => {
+  renderApp('/health?unit=lb');
+  const draft = await screen.findByLabelText('Today draft');
+  fireEvent.change(draft, { target: { value: 'apple' } });
+  fireEvent.click(screen.getByRole('link', { name: 'Progress' }));
+  fireEvent.click(await screen.findByText('Compare Decembers'));
+  fireEvent.click(screen.getByText('Open day'));
+  expect(draft).toHaveValue('apple');
+  expect(screen.getByRole('link', { name: 'Progress' }).getAttribute('href')).toContain('date=2026-12-21');
+  fireEvent.click(screen.getByRole('link', { name: 'Progress' }));
+  expect(await screen.findByLabelText('Comparison')).toHaveTextContent('2025-12-01');
+});
+
+it('offers all shared appearance preferences without unloading the diary', async ({ onTestFinished }) => {
+  onTestFinished(() => act(() => setColorSchemePreference('dark')));
+  renderApp('/health');
+  const draft = await screen.findByLabelText('Today draft');
+  fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+  const light = await screen.findByRole('menuitem', { name: 'Light' });
+  expect(screen.getByRole('menuitem', { name: 'Dark' })).toBeTruthy();
+  expect(screen.getByRole('menuitem', { name: 'Match this device' })).toBeTruthy();
+  fireEvent.click(light);
+  expect(document.documentElement.dataset.mantineColorScheme).toBe('light');
+  expect(screen.getByLabelText('Today draft')).toBe(draft);
 });
