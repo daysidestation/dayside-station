@@ -1,4 +1,4 @@
-import { callerOf } from './AccessWarnings.mjs';
+import { API_LIST_LIMIT, SUMMARY_DETAIL_LIMIT, callerOf, httpApi } from './AccessWarnings.mjs';
 
 /**
  * What enforcement would refuse, and what nobody judged, from the warning
@@ -71,6 +71,39 @@ function triage({ reason, route, permission, operationId, callerKind, screenArea
     ? 'Review the screen’s assigned areas and whether it needs this request.'
     : 'Check whether this request belongs on a shared screen or needs a signed-in person.');
   return review('Review the caller and the requested access. Leave the refusal in place if it is intended.');
+}
+
+// Older summaries, live failures and overflow contribute to the total even
+// when no API can be named. Reject detail that exceeds its own summary.
+function apiBreakdown(summaries, field, total) {
+  const counts = new Map();
+  for (const summary of summaries) {
+    const raw = summary[field + 'Routes'];
+    if (typeof raw !== 'string' || raw.length > SUMMARY_DETAIL_LIMIT) continue;
+    let rows;
+    try { rows = JSON.parse(raw); } catch { continue; }
+    if (!Array.isArray(rows) || rows.length > API_LIST_LIMIT) continue;
+    const valid = [];
+    let named = 0;
+    for (const row of rows) {
+      if (!Number.isSafeInteger(row?.count) || row.count < 1 || typeof row.method !== 'string' || typeof row.path !== 'string') continue;
+      const api = httpApi(row.method + ' ' + row.path, row.id);
+      if (!api || api.method !== row.method || api.path !== row.path) continue;
+      named += row.count;
+      valid.push({ ...api, count: row.count });
+    }
+    if (named > number(summary[field])) continue;
+    for (const row of valid) {
+      const key = JSON.stringify([row.id, row.method, row.path]);
+      const known = counts.get(key);
+      if (known) known.count += row.count;
+      else counts.set(key, row);
+    }
+  }
+  const listed = [...counts.values()].sort((a, b) => b.count - a.count || a.path.localeCompare(b.path) || a.method.localeCompare(b.method))
+    .slice(0, API_LIST_LIMIT);
+  const unlisted = total === null ? null : total - listed.reduce((sum, row) => sum + row.count, 0);
+  return { [field + 'Routes']: listed, [field + 'Unlisted']: unlisted };
 }
 
 function kindOf(row, operationIdOf) {
@@ -156,6 +189,8 @@ export function buildReport({ rows = [], summaries = [], unchecked = [], truncat
     callers, routes, classTotals,
     notJudged: {
       checked: sum('checked'), unchecked: sum('unchecked'), failed: sum('failed'), alreadyRefused: counted('alreadyRefused'),
+      ...apiBreakdown(ordered, 'alreadyRefused', counted('alreadyRefused')),
+      ...apiBreakdown(ordered, 'failed', counted('failed')),
       // The live switch as the latest summary read it; `off` leaves live connections outside the rules.
       live: text(latest?.live), policyRevision: latest && latest.policyRevision !== undefined && latest.policyRevision !== null && latest.policyRevision !== ''
         ? number(latest.policyRevision) : null,

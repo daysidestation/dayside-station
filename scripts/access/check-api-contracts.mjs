@@ -9,6 +9,7 @@ import { describeRoles } from '../../__capabilities/iam/server/domain/roleGrants
 import { ActionCatalog, stationBootstrapPolicy } from '#apps/auth/ActionCatalog.mjs';
 import { isContractOwnerPath, loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { compileContracts } from '#composition/access/contractCatalog.mjs';
+import { operationKey } from '#composition/access/operationInventory.mjs';
 import { matchesPermissionReference, matchesRegisteredDispatch, matchesStationObservation, matchesSocketObservation, matchesWorkloadObservation, registeredResolver } from '#composition/access/registeredDispatch.mjs';
 import { matchesBrowserRegistration, browserPermissionReference } from '#composition/access/browserEntryContract.mjs';
 import { installedContracts } from '#composition/access/foundation.mjs';
@@ -17,7 +18,6 @@ import { resolveApiReference } from '#system/http/apiDocumentTraversal.mjs';
 import { BASELINE_DIR, readBaseline, readBaselineAt } from './contract-baseline.mjs';
 
 const sort = values => [...values].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en'));
-const operationKey = row => JSON.stringify([row.surfaceId, row.channel, row.operation, row.variant ?? '']);
 const tuple = row => [row.owner ?? null, row.surfaceId ?? null, row.channel ?? null, row.operation ?? row.mountedOperation ?? row.parentPath ?? null,
   row.variant ?? '', row.action ?? row.inheritedPolicy?.action ?? null, row.source ?? null];
 export const gapKey = issue => JSON.stringify([issue.code, ...tuple(issue), issue.reason ?? null]);

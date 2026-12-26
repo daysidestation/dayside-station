@@ -30,9 +30,22 @@ export function callerOf({ caller, device = null, memberId = null, app = null },
 
 const quietly = read => { try { return read(); } catch { return null; } };
 
+export const API_LIST_LIMIT = 100;
+export const SUMMARY_DETAIL_LIMIT = 16_384;
+
+/** Only a registered HTTP pattern. An optional path parameter can end in '?'. */
+export function httpApi(route, id) {
+  if (typeof route !== 'string' || route.length > 512) return null;
+  const match = /^([A-Z][A-Z-]{0,15}|\*) (\/[^\s#]*)$/.exec(route);
+  if (!match || /\?(?!\/|$)/.test(match[2])) return null;
+  return { id: operationLabel(id), method: match[1], path: match[2] };
+}
+
 export class AccessWarnings {
   #rows = new Map();
   #unchecked = new Map();
+  #alreadyRefused = new Map();
+  #failed = new Map();
   #totals = { checked: 0, wouldRefuse: 0, unchecked: 0, failed: 0, alreadyRefused: 0 };
   #reported = { ...this.#totals };
   #capped = false;
@@ -56,8 +69,30 @@ export class AccessWarnings {
   }
 
   /** A request today's checks had already answered 400 or above. It is counted and not judged. */
-  skipped() {
+  skipped(route) {
     this.#totals.alreadyRefused += 1;
+    this.#countApi(this.#alreadyRefused, route);
+  }
+
+  #countApi(counts, route) {
+    if (counts.has(route)) counts.set(route, counts.get(route) + 1);
+    else if (counts.size < this.uncheckedLimit && httpApi(route)) counts.set(route, 1);
+  }
+
+  // Keep each delta with its summary, including across restarts and time-range
+  // boundaries. A single bounded JSON field survives the log store's flattening.
+  #apiDeltas(counts) {
+    if (!counts.size) return undefined;
+    const rows = [];
+    let bytes = 2;
+    for (const [route, count] of [...counts].sort((a, b) => b[1] - a[1])) {
+      const row = JSON.stringify({ ...httpApi(route, this.#operationId(route)), count });
+      bytes += Buffer.byteLength(row) + 1;
+      if (bytes > SUMMARY_DETAIL_LIMIT || rows.length >= API_LIST_LIMIT) break;
+      rows.push(row);
+    }
+    counts.clear();
+    return '[' + rows.join(',') + ']';
   }
 
   #uncheckedRoute(route) {
@@ -73,7 +108,10 @@ export class AccessWarnings {
       this.#totals.unchecked += 1;
       this.#uncheckedRoute(outcome.route);
     }
-    if (outcome.effect === 'failed') this.#totals.failed += 1;
+    if (outcome.effect === 'failed') {
+      this.#totals.failed += 1;
+      this.#countApi(this.#failed, outcome.route);
+    }
     if (outcome.effect !== 'refuse') return;
     this.#totals.wouldRefuse += 1;
     const row = {
@@ -121,7 +159,10 @@ export class AccessWarnings {
     }
     const since = Object.fromEntries(Object.entries(this.#totals).map(([name, total]) => [name, total - this.#reported[name]]));
     this.#reported = { ...this.#totals };
+    const alreadyRefusedRoutes = this.#apiDeltas(this.#alreadyRefused);
+    const failedRoutes = this.#apiDeltas(this.#failed);
     this.logger?.info?.('iam.warning.summary', { ...since, kinds: this.#rows.size, listIsFull: this.#rows.size >= this.limit,
+      ...(alreadyRefusedRoutes && { alreadyRefusedRoutes }), ...(failedRoutes && { failedRoutes }),
       live: label(quietly(() => this.live())), policyRevision: this.#revision() });
   }
 

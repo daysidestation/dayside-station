@@ -563,7 +563,7 @@ operations:
           description: Read the access model summary
           content:
             application/json:
-              schema: {type: object, required: [mode, live, liveState, policyRevision, policySaved, counts, reasons, unchecked, invalid, index], properties: {mode: {type: string, enum: [off, warn, enforce]}, live: {type: string, enum: ['on', 'off']}, liveState: {type: string, enum: [enforced, judged, open]}, policyRevision: {type: [integer, 'null']}, policySaved: {type: boolean}, rosterSaved: {type: boolean}, counts: {type: object}, reasons: {type: object}, unchecked: {type: object}, invalid: {type: integer}, invalidContracts: {type: array, items: {type: object}}, apps: {type: array, items: {type: object, required: [app, prefixes, grantable]}}, index: {$ref: '#/components/schemas/IamAccessIndex'}}}
+              schema: {type: object, required: [mode, live, liveState, policyRevision, policySaved, counts, reasons, unchecked, invalid, index], properties: {mode: {type: string, enum: [off, warn, enforce]}, live: {type: string, enum: ['on', 'off']}, liveState: {type: string, enum: [enforced, judged, open]}, policyRevision: {type: [integer, 'null']}, policySaved: {type: boolean}, rosterSaved: {type: boolean}, counts: {type: object}, reasons: {type: object}, unchecked: {$ref: '#/components/schemas/IamUnchecked'}, invalid: {type: integer}, invalidContracts: {type: array, items: {type: object}}, apps: {type: array, items: {type: object, required: [app, prefixes, grantable]}}, index: {$ref: '#/components/schemas/IamAccessIndex'}}}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
         '503': {description: The access model could not be read}
@@ -692,7 +692,17 @@ operations:
                         lastSeen: {type: string}
                   callers: {type: array, items: {type: object}}
                   routes: {type: array, items: {type: object}}
-                  notJudged: {type: [object, 'null']}
+                  notJudged:
+                    type: [object, 'null']
+                    description: Totals for the whole period. Each unlisted count includes requests without an attributable HTTP pattern and rows beyond the limit.
+                    required: [alreadyRefused, failed, alreadyRefusedRoutes, failedRoutes, alreadyRefusedUnlisted, failedUnlisted]
+                    properties:
+                      alreadyRefused: {type: [integer, 'null'], minimum: 0}
+                      failed: {type: integer, minimum: 0}
+                      alreadyRefusedRoutes: {$ref: '#/components/schemas/IamCountedApis'}
+                      failedRoutes: {$ref: '#/components/schemas/IamCountedApis'}
+                      alreadyRefusedUnlisted: {type: [integer, 'null'], minimum: 0}
+                      failedUnlisted: {type: [integer, 'null'], minimum: 0}
         '400': {description: Not a period or a kind of caller}
         '401': {description: Current session required}
         '403': {description: Administrator access refused}
@@ -1063,6 +1073,33 @@ operations:
         '503': {description: The access model could not be read}
 components:
   schemas:
+    IamWarningApi:
+      type: object
+      required: [id, method, path]
+      properties:
+        id: {type: [string, 'null'], maxLength: 160, description: Operation page ID when known}
+        method: {type: string, pattern: '^([A-Z][A-Z-]{0,15}|\*)$'}
+        path: {type: string, pattern: '^/', maxLength: 512, description: Mounted HTTP route pattern}
+    IamCountedApis:
+      type: array
+      maxItems: 100
+      items:
+        type: object
+        allOf: [{$ref: '#/components/schemas/IamWarningApi'}]
+        required: [count]
+        properties:
+          count: {type: integer, minimum: 1}
+    IamUnchecked:
+      type: object
+      required: [routes, withoutRule, withoutRuleRoutes, undeclared, undeclaredRoutes, live, reasons]
+      properties:
+        routes: {type: [integer, 'null'], minimum: 0}
+        withoutRule: {type: [integer, 'null'], minimum: 0, description: Distinct unattributed HTTP routes with no reviewed rule}
+        withoutRuleRoutes: {type: [array, 'null'], maxItems: 100, items: {$ref: '#/components/schemas/IamWarningApi'}}
+        undeclared: {type: [integer, 'null'], minimum: 0, description: Distinct mounted HTTP routes missing at least one contract declaration}
+        undeclaredRoutes: {type: [array, 'null'], maxItems: 100, items: {$ref: '#/components/schemas/IamWarningApi'}}
+        live: {type: boolean}
+        reasons: {type: object, additionalProperties: {type: string}}
     IamAccessHistory:
       type: array
       items:

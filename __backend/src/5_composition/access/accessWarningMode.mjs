@@ -430,11 +430,12 @@ export function watchRoutes({ routes, judge, warnings, logger, activity = null }
   async function judged(req, res) {
     const { layer, row, params, evidence } = latest.get(req);
     latest.delete(req);
+    const route = row.mountedOperation ?? row.operation;
     // A failed request never contributes a live warning or service activity.
     // The disposable comparison can collect a separate verdict on a matched
     // authorization challenge. Earlier middleware refusals have no layer here.
     if (res.statusCode >= 400) {
-      warnings.skipped?.();
+      warnings.skipped?.(route);
       if (![401, 403].includes(res.statusCode) || !warnings.sampleRefusal) return;
       try {
         const app = appOf(req);
@@ -454,9 +455,9 @@ export function watchRoutes({ routes, judge, warnings, logger, activity = null }
       const outcome = await runWithRequestContext({}, () => judge({ layer, row, req, params, observeService }));
       if (outcome) warnings.record({ ...outcome, app: appOf(req) });
     } catch (error) {
-      if (!complained) judgeFailure(logger, row.operation, error);
+      if (!complained) judgeFailure(logger, route, error);
       complained = true;
-      warnings.record({ effect: 'failed' });
+      warnings.record({ effect: 'failed', route });
     }
   }
   for (const [layer, rows] of routes) {

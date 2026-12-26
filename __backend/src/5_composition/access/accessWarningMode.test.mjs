@@ -22,7 +22,7 @@ it('identifies an unreadable credential store without logging the household or t
   expect(logger.error).toHaveBeenCalledWith('iam.warning.judge_failed', {
     route: operation, code: 'store_unreadable', error: 'Household credential store is unavailable',
   });
-  expect(warnings.record).toHaveBeenCalledWith({ effect: 'failed' });
+  expect(warnings.record).toHaveBeenCalledWith({ effect: 'failed', route: operation });
 });
 
 function request(layer, statusCode = 200) {
@@ -53,6 +53,7 @@ it('runs the route first, unchanged, and judges it once the answer is out', asyn
   watchRoutes({ routes: new Map([[other, [row]]]), judge, warnings: counted });
   await request(other, 404);
   expect(counted.skipped).toHaveBeenCalledTimes(1);
+  expect(counted.skipped).toHaveBeenCalledWith(row.operation);
   expect(counted.record).not.toHaveBeenCalled();
   stop();
   expect(layer.handle).toBe(original);
@@ -101,7 +102,19 @@ it('a judge that breaks is reported once and never reaches the request', async (
   await request(layer);
   expect(layer.handle.mock === undefined).toBe(true);
   expect(logger.error).toHaveBeenCalledTimes(1);
-  expect(warnings.record.mock.calls).toEqual([[{ effect: 'failed' }], [{ effect: 'failed' }]]);
+  expect(warnings.record.mock.calls).toEqual([[{ effect: 'failed', route: row.operation }], [{ effect: 'failed', route: row.operation }]]);
+});
+
+it('reports the mounted pattern for a refusal and a judge failure without the concrete URL', async () => {
+  const layer = { handle: vi.fn() };
+  const warnings = { record: vi.fn(), skipped: vi.fn() };
+  const mountedOperation = 'GET /api/v1/things/:id';
+  watchRoutes({ routes: new Map([[layer, [{ ...row, operation: 'GET /things/:id', mountedOperation }]]]),
+    warnings, judge: () => { throw new Error('private'); } });
+  await request(layer, 401);
+  await request(layer);
+  expect(warnings.skipped).toHaveBeenCalledWith(mountedOperation);
+  expect(warnings.record).toHaveBeenCalledWith({ effect: 'failed', route: mountedOperation });
 });
 
 it('a switch that cannot be read, or a judge that cannot be built, leaves the house running', () => {

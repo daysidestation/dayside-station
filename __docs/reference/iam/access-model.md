@@ -141,7 +141,7 @@ operations and the administration of access, which no pattern gives.
 { mode, live, liveState, policyRevision, policySaved, rosterSaved,
   counts:  { people, screens, services, roles, permissions, apis, views },
   reasons: { people?, screens?, roles? },
-  unchecked: { routes, withoutRule, undeclared, live, reasons },
+  unchecked: { routes, withoutRule, withoutRuleRoutes, undeclared, undeclaredRoutes, live, reasons },
   invalid, invalidContracts: [{ owner, operations, errors }],
   apps: [{ app, grantable, prefixes: [{ pattern, serviceId, declared, grantable, administratorLevel, alsoIn? }] }],
   index: { people: [{ id, signIn, place, roleCount, personalSettingCount }],
@@ -180,10 +180,34 @@ memory. It excludes failed HTTP responses, preview checks and live sockets.
 handler's proof for at least one caller. The operation list can show multiple
 commands for a single pair. Meeting routes remain on the list because the
 account preview cannot verify a device credential. See [warning coverage](warning-coverage.md).
-`unchecked.withoutRule` counts routes with no reviewed rule. `unchecked.live`
-is true while `liveState` is `open`.
-`unchecked.undeclared` is always `null`: routes missing from the contracts are
-measured by the [contract check](api-contracts.md), not while the server runs.
+`unchecked.live` is true while `liveState` is `open`.
+
+| Count | List | What the running server can establish |
+|---|---|---|
+| `unchecked.withoutRule` | `withoutRuleRoutes` | Unattributed HTTP routes for which the survey found no reviewed rule. |
+| `unchecked.undeclared` | `undeclaredRoutes` | Mounted HTTP routes missing at least one declaration in the owner contracts. |
+
+Each list contains up to 100 `{ id, method, path }` rows ordered by method and
+path. A method and mounted path count once. The path is a registered pattern.
+Use `id` to open an operation page only when it is present. A missing
+declaration has no operation ID. Compare the full count with the list length
+to see how many rows are omitted.
+
+The declaration check matches surface, channel, mounted operation and selector
+variant using the same inventory as the [contract check](api-contracts.md).
+It reads all owner declarations, including those awaiting activation. The
+contract check also covers static source changes and other channels.
+The active server and the scoped contract-check installation can mount
+different routes. For example, an unscoped provider or webhook forwarder can
+handle a whole prefix. The survey counts every HTTP method the listener
+accepts at that pattern, even when forwarding is idle. A scoped provider
+registers the root and the nested paths separately. A declaration for one
+of those paths does not cover the unscoped prefix. These counts measure
+registrations. They say nothing about how often a route was used.
+
+An unavailable survey leaves the counts and lists null. An incomplete HTTP
+capture or unreadable contract leaves the declaration count and list null.
+`unchecked.reasons` explains an unknown count. A measured zero has an empty list.
 
 ### One person, screen or service
 
@@ -257,6 +281,8 @@ It is the report the `iam-rollout.mjs report` command prints.
   routes:  [{ route, operationId, permission, count, kinds }],
   notJudged: { checked, unchecked, failed, alreadyRefused, live, policyRevision, listWasFull,
                uncheckedRoutes: [{ route, operationId, count }],
+               alreadyRefusedRoutes: [{ id, method, path, count }], alreadyRefusedUnlisted,
+               failedRoutes: [{ id, method, path, count }], failedUnlisted,
                summaries, firstSummary, lastSummary, gaps: [{ from, to }],
                notCovered: [..], complete } }
 ```
@@ -273,6 +299,14 @@ in `nextStep`. The four `classTotals` rows always appear in the order `identity_
 `wrong_declaration`, `real_refusal`, `noise`, including zeroes. They cover all matching
 kinds before the list limit. Their `kinds` add up to `total` and their `count` to `refusals`.
 For example, a single listed kind with seven repeats counts as one kind and eight requests.
+
+`alreadyRefusedRoutes` reports requests a matched route answered with HTTP
+400 or higher. `failedRoutes` reports errors in the access judge. Both list
+up to 100 HTTP patterns with the largest recorded counts first. The matching
+`Unlisted` field counts all requests outside that list, including old summaries
+without API details, live failures and overflow. It is null if no summary
+counted that outcome. A refusal before a route is reached remains outside
+these figures. See [warning mode](warning-mode.md).
 
 `notJudged` always covers the whole house for the period, whatever is kept. Its counts are
 summed over the period's summaries; `live` and `policyRevision` are the latest summary's.

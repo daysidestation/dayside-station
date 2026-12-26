@@ -133,7 +133,15 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     const model = await read('/model');
     expect(model).toMatchObject({
       mode: 'warn', live: 'on', liveState: 'judged', policyRevision: 1, policySaved: true, rosterSaved: false, invalid: 0, invalidContracts: [], reasons: {},
-      counts: { people: 1, screens: 1, services: 7, roles: 3 }, unchecked: { routes: expect.any(Number), withoutRule: expect.any(Number) },
+      counts: { people: 1, screens: 1, services: 7, roles: 3 },
+      unchecked: { routes: expect.any(Number), withoutRule: expect.any(Number), undeclared: expect.any(Number), reasons: {} },
+    });
+    expect(model.unchecked.withoutRuleRoutes).toHaveLength(Math.min(100, model.unchecked.withoutRule));
+    // This installation has unbound provider and webhook prefixes. Counts
+    // describe its mounted methods, not those of the scoped CI installation.
+    expect(model.unchecked.undeclaredRoutes).toHaveLength(Math.min(100, model.unchecked.undeclared));
+    expect(model.unchecked.undeclaredRoutes).toContainEqual({
+      id: null, method: 'ACL', path: '/api/v1/proxy/plex{/*splat}',
     });
     expect(model.counts.views).toBeGreaterThan(100);
     expect(model.counts.apis).toBeGreaterThan(1000);

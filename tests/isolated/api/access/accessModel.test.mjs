@@ -526,7 +526,49 @@ describe('what the judge cannot speak for', () => {
       ]),
       rules: { ruleFor: layer => rules.get(layer) ?? null },
     };
-    expect(uncheckedRoutes(survey)).toEqual({ routes: 2, withoutRule: 1, operations: ['GET /api/v1/mounted/b', 'POST /api/v1/a'] });
+    expect(uncheckedRoutes(survey)).toMatchObject({ routes: 2, withoutRule: 1, operations: ['GET /api/v1/mounted/b', 'POST /api/v1/a'],
+      withoutRuleRoutes: [{ id: null, method: 'GET', path: '/api/v1/d' }], undeclared: null, undeclaredRoutes: null });
     expect(uncheckedRoutes(null)).toEqual({ routes: null, withoutRule: null, operations: [], reason: 'routes_not_surveyed' });
+  });
+
+  it('matches mounted methods, surfaces and selector variants against declarations, independent of rule coverage', () => {
+    const named = { channel: 'http', surfaceId: 'unattributed-http', operation: 'GET /thing', mountedOperation: 'GET /api/v1/thing' };
+    const select = { channel: 'http', surfaceId: 'http.media', operation: 'POST /choose', variants: ['one', 'two'] };
+    const mounted = [named, select, { ...named, mountedOperation: 'HEAD /api/v1/thing' },
+      { ...select, variants: undefined, operation: 'POST /other' }, { channel: 'ws', operation: 'subscribe' }];
+    const survey = { mounted, opaque: [], routes: new Map([[{}, [named, named]], [{}, [mounted[2]]]]), rules: { ruleFor: () => null } };
+    const declarations = [{ operations: [
+      { ...named, operation: named.mountedOperation, operationId: 'thing.read' },
+      { ...select, variant: 'one', operationId: 'media.choose' },
+      { ...select, surfaceId: 'different', variant: 'two', operationId: 'elsewhere.choose' },
+      { ...select, operation: 'POST /unmounted', operationId: 'media.unmounted' },
+    ] }];
+    const unchecked = uncheckedRoutes(survey, null, declarations);
+    const result = model({ unchecked }).summary().unchecked;
+    expect(result.withoutRule).toBe(2);
+    expect(result.withoutRuleRoutes).toEqual([{ id: 'thing.read', method: 'GET', path: '/api/v1/thing' },
+      { id: null, method: 'HEAD', path: '/api/v1/thing' }]);
+    expect(result.undeclared).toBe(3);
+    expect(result.undeclaredRoutes).toEqual([{ id: null, method: 'HEAD', path: '/api/v1/thing' },
+      { id: null, method: 'POST', path: '/choose' }, { id: null, method: 'POST', path: '/other' }]);
+    expect(result.reasons).not.toHaveProperty('undeclared');
+    for (const partial of [uncheckedRoutes({ ...survey, opaque: [{ reason: 'unknown' }] }, null, declarations),
+      uncheckedRoutes(survey, null, [{ invalid: true }])]) {
+      expect(model({ unchecked: partial }).summary().unchecked).toMatchObject({
+        withoutRule: 2, undeclared: null, undeclaredRoutes: null, reasons: { undeclared: expect.any(String) },
+      });
+    }
+    expect(model().summary().unchecked).toMatchObject({ withoutRuleRoutes: null, undeclaredRoutes: null });
+  });
+
+  it('bounds the lists independently of the full totals and distinguishes a measured zero', () => {
+    const mounted = Array.from({ length: 102 }, (_, n) => ({ surfaceId: 'unattributed-http', channel: 'http', operation: 'M-SEARCH /items/' + n }));
+    const survey = { mounted, opaque: [], routes: new Map([[{}, mounted]]), rules: { ruleFor: () => null } };
+    const unchecked = uncheckedRoutes(survey, null, []);
+    expect(unchecked.withoutRule).toBe(102);
+    expect(unchecked.undeclared).toBe(102);
+    expect(unchecked.withoutRuleRoutes).toHaveLength(100);
+    expect(unchecked.undeclaredRoutes).toHaveLength(100);
+    expect(uncheckedRoutes(survey, null, [{ operations: mounted }])).toMatchObject({ undeclared: 0, undeclaredRoutes: [] });
   });
 });
