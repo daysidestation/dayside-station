@@ -40,7 +40,7 @@ export class PagedMediaTocToolFactory extends ToolFactory {
     // ---------------------------------------------------------------
     const scanTocCache = createTool({
       name: 'scan_toc_cache',
-      description: 'Scan the TOC cache and return a list of books that need TOC extraction. Returns books with empty articles arrays that have not been previously scanned (no tocScanned flag). Also returns books whose cached articles mostly match redflags patterns from the query config (junk PDF bookmarks). Fetches the full book list from the media server for all configured series to find books not yet cached.',
+      description: 'Scan the TOC cache. Returns booksToProcess (books that need TOC extraction) and booksToLocate (books whose contents are fine but were saved before each article had its PDF page: call locate_cached_toc for each). Returns books with empty articles arrays that have not been previously scanned (no tocScanned flag). Also returns books whose cached articles mostly match redflags patterns from the query config (junk PDF bookmarks). Fetches the full book list from the media server for all configured series to find books not yet cached.',
       parameters: {
         type: 'object',
         properties: {},
@@ -56,6 +56,8 @@ export class PagedMediaTocToolFactory extends ToolFactory {
         const recentCount = config.params.recent_issues || 6;
         const redflags = (config.params.redflags || []).map(p => new RegExp(p, 'i'));
         const booksToProcess = [];
+        // Books whose contents were written before pages were located per article.
+        const booksToLocate = [];
 
         for (const series of seriesList) {
           let books;
@@ -68,16 +70,18 @@ export class PagedMediaTocToolFactory extends ToolFactory {
 
           for (const book of books) {
             const cached = tocCacheDatastore.readCache(book.id);
-            if (cached?.tocScanned) continue;
+            const entry = { bookId: book.id, seriesId: series.id, seriesLabel: series.label, issueTitle: book.title, pageCount: book.pageCount };
+            const keep = () => { if (cached?.articles?.length > 0 && !cached.located) booksToLocate.push(entry); };
+            if (cached?.tocScanned) { keep(); continue; }
 
             // If articles exist, check whether they're junk (match redflags)
             if (cached?.articles?.length > 0) {
-              if (redflags.length === 0) continue;
+              if (redflags.length === 0) { keep(); continue; }
               const junkCount = cached.articles.filter(a =>
                 redflags.some(rx => rx.test(a.title))
               ).length;
               // Skip if less than half the articles are junk
-              if (junkCount < cached.articles.length / 2) continue;
+              if (junkCount < cached.articles.length / 2) { keep(); continue; }
             }
 
             booksToProcess.push({
@@ -94,6 +98,8 @@ export class PagedMediaTocToolFactory extends ToolFactory {
           totalConfiguredSeries: seriesList.length,
           booksToProcess,
           count: booksToProcess.length,
+          booksToLocate,
+          locateCount: booksToLocate.length,
         };
       },
     });
@@ -296,7 +302,53 @@ export class PagedMediaTocToolFactory extends ToolFactory {
     });
 
     // ---------------------------------------------------------------
-    // Tool 6: write_toc_cache
+    // Tool 6: locate_cached_toc
+    // ---------------------------------------------------------------
+    const locateCachedToc = createTool({
+      name: 'locate_cached_toc',
+      description: 'Add the PDF page of each article to a contents file that was saved without them, and mark it located. Contents read from a TOC page are located by reading printed page numbers; contents from PDF bookmarks are already PDF pages and need no reading. Changes nothing else in the file. Call once per book in booksToLocate.',
+      parameters: {
+        type: 'object',
+        properties: {
+          bookId: { type: 'string', description: 'Book ID' },
+        },
+        required: ['bookId'],
+      },
+      execute: async ({ bookId }) => {
+        const cached = tocCacheDatastore.readCache(bookId);
+        if (!cached) return { bookId, skipped: 'no_contents_file' };
+        if (cached.located) return { bookId, skipped: 'already_located' };
+        if (!cached.articles?.length) return { bookId, skipped: 'no_articles' };
+        const pageCount = cached.pages || 0;
+        if (pageCount <= 0) return { bookId, skipped: 'no_page_count' };
+
+        let located;
+        let reads = 0;
+        if (cached.tocScanned) {
+          if (!aiGateway?.isConfigured?.()) return { error: 'AI gateway not configured' };
+          located = await locateArticles({
+            articles: cached.articles,
+            offset: cached.tocPageOffset || 0,
+            pageCount,
+            read: (pdfPage) => { reads += 1; return readPrintedPage(bookId, pdfPage); },
+          });
+        } else {
+          // PDF bookmarks point at PDF pages already.
+          located = cached.articles
+            .filter(a => a.page >= 1 && a.page <= pageCount)
+            .map(a => ({ ...a, pdfPage: a.page, verified: true }));
+        }
+        if (located.length === 0) return { bookId, skipped: 'no_articles_inside_the_book' };
+
+        const verified = located.filter(a => a.verified).length;
+        tocCacheDatastore.writeCache(bookId, { ...cached, located: true, articles: located });
+        logger.info?.('paged-media-toc.locate.cached', { bookId, articles: located.length, verified, unverified: located.length - verified, reads });
+        return { bookId, articles: located.length, verified, unverified: located.length - verified, reads };
+      },
+    });
+
+    // ---------------------------------------------------------------
+    // Tool 7: write_toc_cache
     // ---------------------------------------------------------------
     const writeTocCache = createTool({
       name: 'write_toc_cache',
@@ -364,6 +416,6 @@ export class PagedMediaTocToolFactory extends ToolFactory {
       },
     });
 
-    return [scanTocCache, scanPageForToc, extractTocFromPage, detectPageOffset, locateArticlePages, writeTocCache];
+    return [scanTocCache, scanPageForToc, extractTocFromPage, detectPageOffset, locateArticlePages, locateCachedToc, writeTocCache];
   }
 }

@@ -329,4 +329,70 @@ describe('KomgaFeedAdapter', () => {
       expect(sections[0].data.images.map((i) => i.url)).toEqual(urls(119, 124));
     });
   });
+
+  describe('located contents files', () => {
+    const book = { id: 'book-abc', name: 'Issue 42', metadata: { title: 'Issue 42' }, media: { pagesCount: 128 } };
+    const query = { tier: 'library', priority: 5, limit: 5, params: { series: [{ id: 'series-1', label: 'Test Series' }], recent_issues: 1 } };
+    const make = () => new KomgaFeedAdapter({ client: mockClient, apiKey: 'k', dataService: mockDataService, logger });
+    const urls = (from, to) => Array.from({ length: to - from + 1 },
+      (_, i) => `/api/v1/proxy/komga/api/v1/books/book-abc/pages/${from + i}`);
+
+    test('a card uses the PDF page recorded for its article, not the issue offset', async () => {
+      mockClient.getBooks.mockResolvedValue({ content: [book] });
+      mockDataService.content.read.mockReturnValue({
+        bookId: 'book-abc', pages: 128, tocPageOffset: 5, located: true,
+        articles: [{ title: 'Kaziranga', page: 120, pdfPage: 85, verified: true }],
+      });
+      const items = await make().fetchItems(query, 'testuser');
+      expect(items).toHaveLength(1);
+      expect(items[0].id).toBe('komga:book-abc:85');
+      expect(items[0].image).toBe('/api/v1/proxy/komga/composite/book-abc/85');
+      expect(items[0].meta.page).toBe(85);
+    });
+
+    test('an article whose page could not be verified is not offered', async () => {
+      mockClient.getBooks.mockResolvedValue({ content: [book] });
+      mockDataService.content.read.mockReturnValue({
+        bookId: 'book-abc', pages: 128, tocPageOffset: 5, located: true,
+        articles: [
+          { title: 'Found', page: 20, pdfPage: 25, verified: true },
+          { title: 'Lost', page: 120, pdfPage: 125, verified: false },
+        ],
+      });
+      const items = await make().fetchItems(query, 'testuser');
+      expect(items.map((i) => i.title)).toEqual(['Found']);
+    });
+
+    test('a located file with nothing verified offers no cards', async () => {
+      mockClient.getBooks.mockResolvedValue({ content: [book] });
+      mockDataService.content.read.mockReturnValue({
+        bookId: 'book-abc', pages: 128, tocPageOffset: 5, located: true,
+        articles: [{ title: 'Lost', page: 120, pdfPage: 125, verified: false }],
+      });
+      expect(await make().fetchItems(query, 'testuser')).toEqual([]);
+    });
+
+    test('an article ends one page before the next article\'s PDF page', async () => {
+      mockDataService.content.read.mockReturnValue({
+        bookId: 'book-abc', pages: 128, tocPageOffset: 5, located: true,
+        articles: [
+          { title: 'Kaziranga', page: 120, pdfPage: 85, verified: true },
+          { title: 'Next', page: 140, pdfPage: 99, verified: true },
+          { title: 'Lost', page: 130, pdfPage: 90, verified: false },
+        ],
+      });
+      const { sections } = await make().getDetail('book-abc:85', { pageCount: 128 });
+      expect(sections[0].data.images.map((i) => i.url)).toEqual(urls(85, 98));
+    });
+
+    test('a card never points past the end of the PDF', async () => {
+      mockClient.getBooks.mockResolvedValue({ content: [book] });
+      mockDataService.content.read.mockReturnValue({
+        bookId: 'book-abc', pages: 128, tocPageOffset: 5,
+        articles: [{ title: 'Past the end', page: 126 }, { title: 'Inside', page: 20 }],
+      });
+      const items = await make().fetchItems(query, 'testuser');
+      expect(items.map((i) => i.title)).toEqual(['Inside']);
+    });
+  });
 });

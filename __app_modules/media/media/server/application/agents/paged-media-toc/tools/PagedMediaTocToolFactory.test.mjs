@@ -91,4 +91,60 @@ describe('PagedMediaTocToolFactory', () => {
       articles: [{ title: 'Early', page: 20 }],
     });
   });
+
+  describe('contents files written before pages were located', () => {
+    const series = { params: { series: [{ id: 's1', label: 'Series' }], recent_issues: 6 } };
+    const caches = {
+      scanned: { bookId: 'scanned', pages: 128, tocScanned: true, tocPage: 3, tocPageOffset: 5, articles: [{ title: 'Early', page: 20 }, { title: 'Late', page: 60 }] },
+      bookmarks: { bookId: 'bookmarks', pages: 90, articles: [{ title: 'Chapter', page: 12 }, { title: 'Outside', page: 200 }] },
+      located: { bookId: 'located', pages: 128, tocScanned: true, tocPageOffset: 5, located: true, articles: [{ title: 'Done', page: 20, pdfPage: 25, verified: true }] },
+      empty: { bookId: 'empty', pages: 40, tocScanned: true, tocPage: null, tocPageOffset: 0, articles: [] },
+    };
+    const setup = () => {
+      const built = build();
+      built.deps.tocCacheDatastore.readQueryConfig.mockReturnValue(series);
+      built.deps.tocCacheDatastore.readCache.mockImplementation((id) => caches[id] ?? null);
+      built.deps.pagedMediaGateway.getRecentBooks.mockResolvedValue(
+        ['scanned', 'bookmarks', 'located', 'empty', 'fresh'].map((id) => ({ id, title: id, pageCount: 128 })));
+      return built;
+    };
+
+    test('scan_toc_cache lists them to locate, apart from the books to process', async () => {
+      const { tools } = setup();
+      const result = await tools.scan_toc_cache.execute({});
+      expect(result.booksToProcess.map((b) => b.bookId)).toEqual(['fresh']);
+      expect(result.booksToLocate.map((b) => b.bookId)).toEqual(['scanned', 'bookmarks']);
+      expect(result.locateCount).toBe(2);
+    });
+
+    test('locate_cached_toc finds the pages of a scanned file and keeps the rest of it', async () => {
+      const { tools, written } = setup();
+      const result = await tools.locate_cached_toc.execute({ bookId: 'scanned' });
+      expect(result).toMatchObject({ bookId: 'scanned', verified: 2, unverified: 0 });
+      expect(written).toEqual([{ id: 'scanned', data: {
+        ...caches.scanned, located: true,
+        articles: [
+          { title: 'Early', page: 20, pdfPage: 25, verified: true },
+          { title: 'Late', page: 60, pdfPage: 61, verified: true },
+        ],
+      } }]);
+    });
+
+    test('locate_cached_toc trusts PDF bookmarks as they are and reads no page', async () => {
+      const { tools, written, deps } = setup();
+      await tools.locate_cached_toc.execute({ bookId: 'bookmarks' });
+      expect(deps.aiGateway.chatWithImage).not.toHaveBeenCalled();
+      expect(written[0].data.located).toBe(true);
+      expect(written[0].data.articles).toEqual([{ title: 'Chapter', page: 12, pdfPage: 12, verified: true }]);
+    });
+
+    test('locate_cached_toc leaves a located file, an empty one and a missing one alone', async () => {
+      const { tools, written, deps } = setup();
+      for (const bookId of ['located', 'empty', 'fresh']) {
+        expect((await tools.locate_cached_toc.execute({ bookId })).skipped).toBeTruthy();
+      }
+      expect(written).toEqual([]);
+      expect(deps.aiGateway.chatWithImage).not.toHaveBeenCalled();
+    });
+  });
 });

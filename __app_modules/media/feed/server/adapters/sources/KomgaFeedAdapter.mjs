@@ -14,6 +14,19 @@
 import { IFeedSourceAdapter, CONTENT_TYPES } from "../../application/ports/IFeedSourceAdapter.mjs";
 import { HttpClient } from '#system/services/HttpClient.mjs';
 
+/**
+ * The PDF page that holds an article. A contents file the agent has located
+ * records it per article (`pdfPage`); an older file has only the printed page
+ * and one offset for the whole issue.
+ */
+const pdfPageOf = (article, offset) => (Number.isSafeInteger(article.pdfPage) ? article.pdfPage : article.page + offset);
+
+/** The articles a contents file can vouch for: in a located file, only those whose page was verified. */
+const trustedArticles = (toc) => {
+  const articles = toc?.articles || [];
+  return toc?.located ? articles.filter(a => a.verified === true) : articles;
+};
+
 export class KomgaFeedAdapter extends IFeedSourceAdapter {
   #client;
   #apiKey;
@@ -145,8 +158,9 @@ export class KomgaFeedAdapter extends IFeedSourceAdapter {
 
       for (const article of goodArticles) {
         if (items.length >= count) break;
-        const offset = toc.tocPageOffset || 0;
-        const pageNum = article.page + offset;
+        const pageNum = pdfPageOf(article, toc.tocPageOffset || 0);
+        // A page outside the PDF has no article on it.
+        if (pageNum < 1 || (pageCount > 0 && pageNum > pageCount)) continue;
         items.push({
           id: `komga:${bookId}:${pageNum}`,
           tier: query.tier || 'library',
@@ -190,26 +204,17 @@ export class KomgaFeedAdapter extends IFeedSourceAdapter {
     const vendorPage = colonIdx > 0 ? parseInt(localId.slice(colonIdx + 1), 10) || 1 : 1;
     const sections = [];
 
-    // Read TOC for offset and article boundaries
+    // Read TOC for article boundaries
     const cachePath = `komga/toc/${bookId}.yml`;
     const toc = this.#dataService.content.read(cachePath);
-    const offset = toc?.tocPageOffset || 0;
-
-    // Convert vendor page back to printed page for boundary lookup
-    const printedPage = vendorPage - offset;
 
     // The book's page count, in PDF pages. A cold deep link has no meta, so the
     // contents file supplies it.
     const pdfPages = meta?.pageCount || toc?.pages || 0;
 
-    // Determine article page range from TOC (in printed page numbers)
-    const printedEndPage = this.#getArticleEndPage(bookId, printedPage, pdfPages);
-
-    // Convert back to vendor pages for image URLs. The last article's end is the
-    // page count, which is already a PDF page: never run past the end of the PDF.
-    const vendorStartPage = printedPage + offset;
-    const uncapped = printedEndPage + offset;
-    const vendorEndPage = pdfPages > 0 ? Math.min(uncapped, pdfPages) : uncapped;
+    // The article runs to the page before the next article, all in PDF pages.
+    const vendorStartPage = vendorPage;
+    const vendorEndPage = this.#getArticleEndPage(toc, vendorStartPage, pdfPages);
     const articlePageCount = Math.max(0, vendorEndPage - vendorStartPage + 1);
 
     // All article page images (vertically stacked in detail view)
@@ -230,36 +235,30 @@ export class KomgaFeedAdapter extends IFeedSourceAdapter {
   }
 
   /**
-   * Determine the last page of an article by finding the next TOC entry.
+   * The last PDF page of the article that starts on `startPage`: the page
+   * before the next article, or the last page of the book. Never past the
+   * end of the PDF.
    *
-   * @param {string} bookId
-   * @param {number} startPage - 1-indexed start page of this article
-   * @param {number} totalPages - Total pages in the book
-   * @returns {number} Last page of the article (inclusive)
+   * @param {Object|null} toc - Contents file
+   * @param {number} startPage - 1-indexed PDF page the article starts on
+   * @param {number} pdfPages - PDF pages in the book (0 when unknown)
+   * @returns {number} Last PDF page of the article (inclusive)
    */
-  #getArticleEndPage(bookId, startPage, totalPages) {
-    const cachePath = `komga/toc/${bookId}.yml`;
-    const toc = this.#dataService.content.read(cachePath);
+  #getArticleEndPage(toc, startPage, pdfPages) {
+    const cap = (page) => (pdfPages > 0 ? Math.min(page, pdfPages) : page);
+    const offset = toc?.tocPageOffset || 0;
+    const starts = trustedArticles(toc).map(a => pdfPageOf(a, offset)).sort((a, b) => a - b);
 
-    if (!toc?.articles?.length) {
+    if (starts.length === 0) {
       // No TOC — show a reasonable number of pages (up to 8)
-      return Math.min(startPage + 7, totalPages || startPage);
+      return Math.min(startPage + 7, pdfPages || startPage);
     }
 
-    // Sort articles by page number
-    const sorted = [...toc.articles]
-      .map(a => a.page)
-      .sort((a, b) => a - b);
-
-    // Find the next article's start page after this one
-    const nextPage = sorted.find(p => p > startPage);
-
-    if (nextPage) {
-      return nextPage - 1;
-    }
+    const nextStart = starts.find(p => p > startPage);
+    if (nextStart) return cap(nextStart - 1);
 
     // Last article in the book — go to end of book
-    return totalPages || startPage;
+    return pdfPages || startPage;
   }
 
   // ---------------------------------------------------------------------------
@@ -433,14 +432,17 @@ export class KomgaFeedAdapter extends IFeedSourceAdapter {
    * @returns {Array<{title: string, page: number}>}
    */
   #getGoodArticles(toc, pageCount, redflags = []) {
-    const articles = toc?.articles || [];
+    const articles = trustedArticles(toc);
+    // A located file with nothing verified has no article it can vouch for;
+    // a random page would be offered under a title that is not on it.
+    if (toc?.located && articles.length === 0) return [];
     if (articles.length > 0) {
       const good = redflags.length > 0
         ? articles.filter(a => !redflags.some(rx => rx.test(a.title)))
         : articles;
       if (good.length > 0) return good;
       // All articles are junk — page indices are still useful
-      return articles.map(a => ({ title: `p. ${a.page}`, page: a.page }));
+      return articles.map(a => ({ ...a, title: `p. ${a.page}` }));
     }
     // No TOC — generate a handful of random pages from the middle 70%
     if (pageCount <= 0) return [];

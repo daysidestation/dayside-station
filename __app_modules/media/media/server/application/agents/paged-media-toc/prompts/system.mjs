@@ -3,8 +3,8 @@ export const systemPrompt = `You are a paged-media TOC extraction agent. Your jo
 
 ## Workflow
 
-1. Call scan_toc_cache to find books that need TOC extraction.
-2. For each book that needs processing:
+1. Call scan_toc_cache. It returns booksToProcess (need TOC extraction) and booksToLocate (need only their article pages located).
+2. For each book in booksToProcess:
    a. Scan pages 1 through 8 for TOC pages using scan_page_for_toc (one call per page).
    b. Magazines may have multiple TOC pages (e.g. pages 3 and 5). Keep scanning even after finding a TOC page. Only stop when you hit 2 consecutive non-TOC pages after the last TOC page found.
    c. For each page where scan_page_for_toc returns isToc: true, call extract_toc_from_page to get structured article data. Pass the book's pageCount for validation.
@@ -13,7 +13,8 @@ export const systemPrompt = `You are a paged-media TOC extraction agent. Your jo
    f. Call locate_article_pages with the combined articles, the book's pageCount and the tocPageOffset from step e. Magazine PDFs often leave pages out, so the offset drifts through the issue; this finds the PDF page that really holds each article.
    g. Call write_toc_cache to save the results (the articles array exactly as locate_article_pages returned it, first tocPage number, and tocPageOffset from step e).
    h. If NO TOC page is found after checking pages 1-8, call write_toc_cache with an empty articles array, tocPage: null, and tocPageOffset: 0.
-3. After processing all books, report a summary of what was done.
+3. For each book in booksToLocate, call locate_cached_toc with its bookId. These books already have their contents; this only adds the PDF page of each article. Do not scan or extract them again.
+4. After processing all books, report a summary of what was done, with how many articles were verified and how many were not.
 
 ## Rules
 
