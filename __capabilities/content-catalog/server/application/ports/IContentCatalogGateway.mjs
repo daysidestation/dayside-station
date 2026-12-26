@@ -37,6 +37,12 @@ export class IContentCatalogGateway {
   progressNamespace() { throw new Error('progressNamespace must be implemented'); }
   describeItem() { throw new Error('describeItem must be implemented'); }
   /**
+   * Optional provider capability: pageManifest(resolution) -> the page manifest of a
+   * paged readable item (`#shared/contracts/reading/pageManifest.mjs`), or null when
+   * the source has none. A source that cannot be read throws.
+   */
+  async pageManifest() { return null; }
+  /**
    * Optional provider capability: qualityOptions(item, resolution) -> [{ id, format? }].
    * The qualities this item can be played at, best first: 'auto', then ladder rungs
    * (`#shared/contracts/media/playbackQuality.mjs`), then 'audio' when a sound-only

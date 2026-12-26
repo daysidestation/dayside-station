@@ -229,6 +229,13 @@ export class RegistryContentCatalogGateway extends IContentCatalogGateway {
   }
   supports(resolution, capability) { return typeof this.#source(resolution)?.[capability] === 'function'; }
 
+  /** A paged item's page manifest, or null when the source has none to give. Source errors pass through. */
+  async pageManifest(resolution, contentRef = null) {
+    const source = this.#source(resolution);
+    if (typeof source?.getPageManifest !== 'function') return null;
+    return source.getPageManifest(contentRef ?? resolution.localId);
+  }
+
   describeItem(item, resolution, session = null, quality = {}) {
     const source = this.#source(resolution);
     return {

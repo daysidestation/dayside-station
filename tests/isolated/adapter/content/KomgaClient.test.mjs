@@ -272,4 +272,23 @@ describe('KomgaClient', () => {
       expect(result.completed).toBe(true);
     });
   });
+  describe('getBookPages', () => {
+    test('fetches the page list of a book', async () => {
+      mockHttpClient.get.mockResolvedValue({
+        data: [{ number: 1, fileName: 'p1.jpg', mediaType: 'image/jpeg', width: 800, height: 1200 }]
+      });
+      const client = new KomgaClient(
+        { host: 'http://localhost:25600', apiKey: 'test-key' },
+        { httpClient: mockHttpClient }
+      );
+
+      const result = await client.getBookPages('book-1');
+
+      expect(mockHttpClient.get).toHaveBeenCalledWith(
+        'http://localhost:25600/api/v1/books/book-1/pages',
+        expect.objectContaining({ headers: expect.objectContaining({ 'X-API-Key': 'test-key' }) })
+      );
+      expect(result).toEqual([{ number: 1, fileName: 'p1.jpg', mediaType: 'image/jpeg', width: 800, height: 1200 }]);
+    });
+  });
 });

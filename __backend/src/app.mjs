@@ -1544,8 +1544,14 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'starter-library' }),
   }) : null;
 
+  // Komga (magazines, comics): one host and key for the catalog source and the image proxy.
+  const komgaProxyAuth = configService.getHouseholdAuth('komga', householdId);
+  const komgaProxyHost = configService.resolveServiceUrl('komga');
+  const komgaConfig = komgaProxyHost ? { host: komgaProxyHost, apiKey: komgaProxyAuth?.token } : null;
+
   const { registry: contentRegistry, savedQueryService, sequenceStore } = createContentRegistry({
     starterLibrary: starterLibrary?.installedLibrary,
+    komga: komgaConfig,  // Page-based documents (readable_paged)
     mediaBasePath,
     plex: mediaLibConfig,  // Bootstrap key stays 'plex' for now
     immich: immichConfig,  // Gallery source (photos/videos)
@@ -1573,8 +1579,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
 
   // Create proxy service for content domain (used for media library passthrough)
-  const komgaProxyAuth = configService.getHouseholdAuth('komga', householdId);
-  const komgaProxyHost = configService.resolveServiceUrl('komga');
   // Released stream sessions (spec S4): written by the release route, read by the Plex
   // proxy (410 for a released session), so one store serves both.
   const releasedStreamSessions = new InMemoryReleasedStreamSessions();
@@ -1583,7 +1587,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     immich: immichConfig,  // Photo/video gallery
     immichInstances,
     audiobookshelf: audiobookshelfConfig,  // Ebooks/audiobooks
-    komga: komgaProxyHost ? { host: komgaProxyHost, apiKey: komgaProxyAuth?.token } : null,
+    komga: komgaConfig,
     releasedStreamSessions,
     logger: rootLogger.child({ module: 'content-proxy' })
   });

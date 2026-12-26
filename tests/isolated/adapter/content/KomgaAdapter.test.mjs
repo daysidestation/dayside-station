@@ -1,6 +1,8 @@
 import { vi, describe, test, expect, beforeEach } from 'vitest';
 import { KomgaAdapter } from "../../../../__capabilities/content-catalog/server/adapters/providers/readable/komga/KomgaAdapter.mjs";
 
+import { validatePageManifest } from '#shared/contracts/reading/pageManifest.mjs';
+
 describe('KomgaAdapter', () => {
   const mockHttpClient = {
     get: vi.fn(),
@@ -254,5 +256,77 @@ describe('KomgaAdapter', () => {
       const result = await adapter.getStoragePath();
       expect(result).toBe('komga');
     });
+  });
+  describe('page manifest', () => {
+    const book = {
+      id: 'book-123', name: 'August 2010', seriesId: 'series-1',
+      media: { pagesCount: 3, mediaProfile: 'PDF' },
+      metadata: { title: 'August 2010', readingDirection: 'RIGHT_TO_LEFT' },
+    };
+    const pages = [
+      { number: 1, fileName: 'p1.jpg', mediaType: 'image/jpeg', width: 3200, height: 4810 },
+      { number: 2, fileName: 'p2.jpg', mediaType: 'image/jpeg', width: 6400, height: 4810 },
+      { number: 3, fileName: 'p3.jpg', mediaType: 'image/jpeg', width: null, height: null },
+    ];
+    const adapterWith = (answers) => {
+      mockHttpClient.get.mockImplementation(async (url) => {
+        const answer = url.endsWith('/pages') ? answers.pages : answers.book;
+        if (answer instanceof Error) throw answer;
+        return { data: answer };
+      });
+      return new KomgaAdapter(
+        { host: 'http://localhost:25600', apiKey: 'test-key' },
+        { httpClient: mockHttpClient }
+      );
+    };
+
+    test('a book item names its manifest and resolves to the paged reader', async () => {
+      const item = await adapterWith({ book, pages }).getItem('komga:book-123');
+
+      expect(item.manifestUrl).toBe('/api/v1/content/manifest/komga/book-123');
+      expect(item.totalPages).toBe(3);
+      expect(item.contentType).toBe('paged');
+      expect(item.metadata.contentFormat).toBe('readable_paged');
+    });
+
+    test('three Komga pages become a valid manifest', async () => {
+      const manifest = await adapterWith({ book, pages }).getPageManifest('komga:book-123');
+
+      expect(validatePageManifest(manifest)).toEqual({ valid: true, errors: [] });
+      expect(manifest).toEqual({
+        title: 'August 2010',
+        totalPages: 3,
+        readingDirection: 'rtl',
+        pages: [
+          { index: 1, url: '/api/v1/proxy/komga/page/book-123/1', width: 3200, height: 4810, label: 'Page 1', description: 'Scanned page 1 of 3' },
+          { index: 2, url: '/api/v1/proxy/komga/page/book-123/2', width: 6400, height: 4810, label: 'Page 2', description: 'Scanned page 2 of 3' },
+          { index: 3, url: '/api/v1/proxy/komga/page/book-123/3', label: 'Page 3', description: 'Scanned page 3 of 3' },
+        ],
+        credits: [],
+      });
+    });
+
+    test('pages are ordered by number and a vertical book reads left to right', async () => {
+      const manifest = await adapterWith({
+        book: { ...book, metadata: { title: 'Strip', readingDirection: 'WEBTOON' } },
+        pages: [pages[2], pages[0], pages[1]],
+      }).getPageManifest('book-123');
+
+      expect(manifest.readingDirection).toBe('ltr');
+      expect(manifest.pages.map(page => page.url.split('/').pop())).toEqual(['1', '2', '3']);
+      expect(validatePageManifest(manifest).valid).toBe(true);
+    });
+
+    test('a Komga failure is thrown, never answered with a made-up manifest', async () => {
+      await expect(adapterWith({ book, pages: new Error('ECONNREFUSED') }).getPageManifest('komga:book-123'))
+        .rejects.toThrow('ECONNREFUSED');
+      await expect(adapterWith({ book: new Error('timeout'), pages }).getPageManifest('komga:book-123'))
+        .rejects.toThrow('timeout');
+    });
+
+    test.each([[[]], [null], [{ content: [] }], [[{ fileName: 'p1.jpg' }]], [[pages[0], pages[0]]]])(
+      'an unusable page list %j is an error', async (answer) => {
+        await expect(adapterWith({ book, pages: answer }).getPageManifest('komga:book-123')).rejects.toThrow();
+      });
   });
 });

@@ -169,6 +169,8 @@
       {"surfaceId":"http.content","channel":"http","operation":"HEAD /api/v1/content/item/:source{/*splat}","variant":"","operationId":"content-catalog.content.item.source.splat.head"},
       {"surfaceId":"http.content","channel":"http","operation":"GET /api/v1/content/launch-targets/:source","variant":"","operationId":"content-catalog.content.launch.targets.source.get"},
       {"surfaceId":"http.content","channel":"http","operation":"HEAD /api/v1/content/launch-targets/:source","variant":"","operationId":"content-catalog.content.launch.targets.source.head"},
+      {"surfaceId":"http.content","channel":"http","operation":"GET /api/v1/content/manifest/:source{/*splat}","variant":"","operationId":"content-catalog.content.manifest.source.splat.get"},
+      {"surfaceId":"http.content","channel":"http","operation":"HEAD /api/v1/content/manifest/:source{/*splat}","variant":"","operationId":"content-catalog.content.manifest.source.splat.head"},
       {"surfaceId":"http.content","channel":"http","operation":"GET /api/v1/content/playables/:source{/*splat}","variant":"","operationId":"content-catalog.content.playables.source.splat.get"},
       {"surfaceId":"http.content","channel":"http","operation":"HEAD /api/v1/content/playables/:source{/*splat}","variant":"","operationId":"content-catalog.content.playables.source.splat.head"},
       {"surfaceId":"http.content","channel":"http","operation":"GET /api/v1/content/query/list","variant":"","operationId":"content-catalog.content.query.list.get"},

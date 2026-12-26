@@ -5,6 +5,16 @@ import { ReadableItem } from "../../../../domain/capabilities/Readable.mjs";
 import { KomgaClient } from "./KomgaClient.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 
+/** The catalog's page manifest route for this source (content.mjs: GET /manifest/:source/*). */
+const MANIFEST_PATH = '/api/v1/content/manifest/komga';
+
+const isSize = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+const unusable = (message, bookId) => new InfrastructureError(message, {
+  code: 'KOMGA_PAGES_UNUSABLE',
+  bookId
+});
+
 /**
  * Komga content source adapter.
  * Implements IContentSource for accessing Komga comic/manga server.
@@ -96,6 +106,25 @@ export class KomgaAdapter {
   }
 
   /**
+   * Where the reader fetches a book's page manifest.
+   * @param {string} bookId
+   * @returns {string}
+   */
+  #manifestUrl(bookId) {
+    return `${MANIFEST_PATH}/${encodeURIComponent(bookId)}`;
+  }
+
+  /**
+   * One page image, resized by the proxy (it takes an optional ?w=<pixels>).
+   * @param {string} bookId
+   * @param {number} pageNumber - Komga's 1-based page number
+   * @returns {string}
+   */
+  #sizedPageUrl(bookId, pageNumber) {
+    return `${this.#proxyPath}/page/${encodeURIComponent(bookId)}/${pageNumber}`;
+  }
+
+  /**
    * Normalize format from Komga media profile
    * @param {string} mediaProfile - CBZ, CBR, PDF, etc.
    * @returns {string}
@@ -137,6 +166,51 @@ export class KomgaAdapter {
       console.error('[KomgaAdapter] getItem error:', err.message);
       return null;
     }
+  }
+
+  /**
+   * The page manifest of a book (#shared/contracts/reading/pageManifest.mjs).
+   *
+   * Throws when Komga cannot be read or lists no usable pages: the caller
+   * answers an error, and a reader never gets a manifest Komga did not give.
+   *
+   * @param {string} id - Compound ID (komga:book-123) or the bare book ID
+   * @returns {Promise<Object>}
+   */
+  async getPageManifest(id) {
+    const bookId = this.#stripPrefix(id);
+    const [book, listed] = await Promise.all([
+      this.#client.getBook(bookId),
+      this.#client.getBookPages(bookId),
+    ]);
+    if (!book) throw unusable('Komga returned no book', bookId);
+    if (!Array.isArray(listed) || listed.length === 0) throw unusable('Komga listed no pages', bookId);
+
+    const numbers = new Set();
+    for (const page of listed) {
+      if (!Number.isSafeInteger(page?.number) || page.number < 1 || numbers.has(page.number)) {
+        throw unusable('Komga listed a page without a usable number', bookId);
+      }
+      numbers.add(page.number);
+    }
+    const ordered = [...listed].sort((a, b) => a.number - b.number);
+    const total = ordered.length;
+    const direction = this.#normalizeDirection(book.metadata?.readingDirection);
+
+    return {
+      title: book.metadata?.title || book.name || `Book ${bookId}`,
+      totalPages: total,
+      // The manifest knows two directions; a vertical strip turns its pages left to right.
+      readingDirection: direction === 'rtl' ? 'rtl' : 'ltr',
+      pages: ordered.map((page, offset) => ({
+        index: offset + 1,
+        url: this.#sizedPageUrl(bookId, page.number),
+        ...(isSize(page.width) && isSize(page.height) ? { width: page.width, height: page.height } : {}),
+        label: `Page ${offset + 1}`,
+        description: `Scanned page ${offset + 1} of ${total}`,
+      })),
+      credits: [],
+    };
   }
 
   /**
@@ -249,6 +323,7 @@ export class KomgaAdapter {
       pageLayout: 'single',
       readingDirection: this.#normalizeDirection(metadata.readingDirection),
       _getPageUrl: this.#createGetPageUrl(book.id),
+      manifestUrl: this.#manifestUrl(book.id),
       resumable: true,
       resumePosition: readProgress.page || null,
       thumbnail: this.#thumbnailUrl(book.id),
@@ -258,7 +333,9 @@ export class KomgaAdapter {
         number: metadata.number,
         releaseDate: metadata.releaseDate,
         publisher: metadata.publisher,
-        completed: readProgress.completed || false
+        completed: readProgress.completed || false,
+        // The format the play and info answers name, so the browser picks the paged reader.
+        contentFormat: 'readable_paged'
       }
     });
   }

@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { expect, it } from 'vitest';
 import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
+import { validatePageManifest } from '#shared/contracts/reading/pageManifest.mjs';
 import { validateParticipantLaunchRef } from './portable/participant-launch.mjs';
 import { contentAgendaFixture, contentOwner } from '../../tests/_lib/api-contract/contentAgendaFixture.mjs';
 
@@ -77,6 +78,15 @@ it('reconciles content mounts and only persists authorized list changes', async 
       expect.soft(validateApiPayload(media.schema, body, compiled.openApi)).not.toEqual([]);
     }
   }
+  const manifestRoute = 'content/manifest/{source}/{splat}';
+  const manifest = await auth(call.get('/api/v1/content/manifest/komga/book-1')).expect(200);
+  validate('get', manifestRoute, null, manifest);
+  expect(validatePageManifest(manifest.body)).toEqual({ valid: true, errors: [] });
+  const down = await auth(call.get('/api/v1/content/manifest/komga/down')).expect(502);
+  validate('get', manifestRoute, null, down);
+  expect(down.body.pages).toBeUndefined();
+  await call.get('/api/v1/content/manifest/komga/book-1').expect(401);
+  await auth(call.get('/api/v1/content/manifest/komga/book-1?household=foreign')).expect(403);
   const before = structuredClone(lists);
   await call.post('/api/v1/' + route + '/fixture/items').send(added).expect(401);
   await auth(call.post('/api/v1/' + route + '/fixture/items?household=foreign')).send(added).expect(403);
