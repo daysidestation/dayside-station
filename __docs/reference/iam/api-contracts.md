@@ -55,19 +55,32 @@ A signed-in parent needs `supervision.parent.read` or `supervision.parent.write`
 
 ## Verification at merge
 
-On December 20, 2026, commit `717f60c7f8` passed 46 focused tests and 17 composition checks. The disposable capture verified disabled startup, IAM-only startup and reviewed NFC startup with an empty fleet. The reviewed capture contained 2,570 mounted entries. The manual strict comparison against `b15d3d2489` exited 1.
+On December 25, 2026, the strict comparison (`check-api-contracts.mjs --mode ci`) exited 0 against the contracts and reviewed permissions at `9f4641bd67`. The inventory came from a disposable capture taken earlier the same day, 88 commits before that commit, so a route mounted in between is not counted.
 
-| Diagnostic | New errors | Total observations including known gaps |
+| Measure | Count |
+| --- | ---: |
+| Mounted operations | 3,565 |
+| Declared operations | 3,565 |
+| HTTP | 3,301 |
+| Browser entries (127 in `frontend`, 3 in `__capabilities/iam`) | 130 |
+| CLI commands | 64 |
+| Scheduled jobs | 60 |
+| Live topics | 10 |
+| Protected / public / refused | 3,007 / 96 / 462 |
+| Reviewed permissions, covering 3,012 operations | 452 |
+| Owners with a contract file | 55 |
+| Contract tests passed / failed | 317 / 0 |
+
+| Diagnostic | New errors | Total including known gaps |
 | --- | ---: | ---: |
-| Missing declaration | 31 | 2,567 |
-| Pending enforcement | 5 | 10 |
-| Unverified source | 2 | 2 |
-| Unmapped | 5 | 52 |
-| Opaque | 0 | 41 |
-| Unmounted | 0 | 42 |
-| **Total** | **43** | **2,714** |
+| Missing declaration | 0 | 0 |
+| Pending enforcement | 0 | 0 |
+| Unverified source | 0 | 0 |
+| Unmapped | 0 | 0 |
+| Opaque | 0 | 0 |
+| Unmounted | 0 | 0 |
 
-A route can produce several findings. Known gaps remain warnings in CI. The 43 errors require reconciliation before enabling a passing drift gate. A clean comparison still requires separate [installed scenario evidence](enforcement.md) before household rollout. The December 16 rehearsal used an earlier inventory.
+No gap is allowed: `scripts/access/api-contract-baseline/` has no `_gaps.json`, and its 120 files hold the reviewed permissions, one line per operation. The `api-contracts` job in CI is skipped until the repository variable `DAYSIDE_IAM_CONTRACTS` is `1`, so nothing yet stops a new route from merging without a declaration. A clean comparison still requires separate [installed scenario evidence](enforcement.md) before household rollout.
 
 ## Adding or changing an operation
 
