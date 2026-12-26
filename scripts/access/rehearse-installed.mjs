@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { randomBytes } from 'node:crypto';
 import { configureMeal, prepareMeal } from './preflight/meal.mjs';
+import { captureProfileMembership } from './preflight/membership.mjs';
 import { configureEverything } from './preflight/configured.mjs';
 import { prepareStations } from './preflight/stations.mjs';
 import { prepareScoped, exerciseScoped } from './preflight/scoped.mjs';
@@ -39,7 +40,7 @@ export function command(env, ...args) {
 
 // Capture only from the same outbound-fenced, disposable installation as
 // rehearsal. Exercise the starter, a reviewed NFC rollout, and a household that
-// has set everything up: only the last one mounts every route.
+// has set everything up. The profile membership router is exclusive to unscoped sign-in.
 async function captureInstalled(out) {
   if (existsSync('.env') || process.platform !== 'linux' || !existsSync('frontend/dist/index.html')) {
     throw new Error('Capture requires a clean Linux checkout and built frontend');
@@ -80,9 +81,14 @@ async function captureInstalled(out) {
   const everything = new Set(configured.mounted.map(operation));
   const lost = reviewed.mounted.map(operation).filter(row => !everything.has(row));
   if (lost.length) throw new Error('Setting features up removed operations: ' + lost.slice(0, 5).join(', '));
+  const profiles = await captureProfileMembership();
+  configured.mounted.push(...profiles.mounted);
+  configured.opaque.push(...profiles.opaque);
+  configured.registrations.surfaces.push(...profiles.registrations.surfaces);
+  configured.registrations.contracts.push(...profiles.registrations.contracts);
   writeFileSync(out, JSON.stringify(configured, null, 2) + '\n');
   process.stdout.write(JSON.stringify({ starter: owners(starter), reviewed: owners(reviewed), configured: owners(configured),
-    mounted: configured.mounted.length, onlyWhenConfigured: configured.mounted.length - reviewed.mounted.length }) + '\n');
+    mounted: configured.mounted.length, profileMembership: profiles.mounted.length, onlyWhenConfigured: configured.mounted.length - reviewed.mounted.length - profiles.mounted.length }) + '\n');
 }
 
 async function installed() {

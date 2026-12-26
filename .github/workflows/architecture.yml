@@ -82,7 +82,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
         run: npm run build --prefix frontend
       - name: Check contract drift tests
-        run: npm run test:file -- scripts/access/check-api-contracts.test.mjs scripts/access/api-inventory.test.mjs
+        run: npm run test:file -- scripts/access/check-api-contracts.test.mjs scripts/access/api-inventory.test.mjs scripts/access/differential/compare.test.mjs
       - name: Capture disposable installed operations
         run: |
           node scripts/access/rehearse-installed.mjs --capture-only /tmp/api-contract-capture.json

@@ -30,6 +30,7 @@ import { install, withBackend, withServer } from '../preflight/install.mjs';
 import { command } from '../rehearse-installed.mjs';
 import { enrolFactors, factorSettings, provisionCallers, send, signIn } from './callers.mjs';
 import { compare, exitCode, unusedKnown } from './compare.mjs';
+import { verdictReader } from './verdicts.mjs';
 import { requests } from './requests.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -105,13 +106,7 @@ async function sendAll({ installation, mode, set }) {
   const { port, secrets, env } = installation;
   const headersFor = await signIn({ mode, port, secrets });
   const file = env.DAYSIDE_DIFFERENTIAL_VERDICTS;
-  let read = 0;
-  const fresh = () => {
-    const lines = readFileSync(file, 'utf8').split('\n').filter(Boolean);
-    const rows = lines.slice(read).map(line => JSON.parse(line));
-    read = lines.length;
-    return rows;
-  };
+  const fresh = verdictReader(() => readFileSync(file, 'utf8'));
   const rows = [];
   for (const { id, as, method, path, body } of set) {
     const headers = { ...await headersFor(as), referer: `https://default.test/${TAG}${id}` };

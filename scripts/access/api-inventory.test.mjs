@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
 import express from 'express';
+import { captureProfileMembership } from './preflight/membership.mjs';
 import { METHODS } from 'node:http';
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
 import { createRequire } from 'node:module';
@@ -331,4 +332,15 @@ it('keeps the journalist legacy job refusal ahead of both actual routes', async 
   await request(capture.result).get('/journalist/trigger?chatId=chat').expect(200);
   await request(capture.result).get('/journalist/morning?user=person&date=2026-01-01').expect(200);
   expect(effects).toEqual([{ chatId: 'chat' }, { requestedUsername: 'person', date: '2026-01-01' }]);
+});
+
+it('captures the membership editor that only mounts before scoped sign-in', async () => {
+  const { mounted, opaque, registrations } = await captureProfileMembership();
+  expect(opaque).toEqual([]);
+  expect(mounted.map(row => row.operation).sort()).toEqual([
+    'GET /api/v1/admin/access/membership', 'HEAD /api/v1/admin/access/membership',
+    'POST /api/v1/admin/access/membership/activate', 'POST /api/v1/admin/access/membership/preview',
+  ]);
+  expect(registrations.contracts.map(row => row.operation).sort()).toEqual(mounted.map(row => row.operation).sort());
+  for (const row of mounted) expect(row.mountedBinding?.action).toBe(row.operation.startsWith('POST') ? 'access.policy.write' : 'access.policy.read');
 });

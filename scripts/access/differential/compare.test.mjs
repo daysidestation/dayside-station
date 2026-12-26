@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { verdictReader } from './verdicts.mjs';
 import { compare, exitCode, unusedKnown } from './compare.mjs';
 
 const legacy = (id, verdict, status = 200, reason = null) => ({ id, status, verdict, reason });
@@ -96,4 +97,17 @@ describe('compare', () => {
     const result = one('allow', 200, { known: [{ id: 'sample', kind: 'other', reason: 'sample' }, { id: 'gone', kind: 'other', reason: 'sample' }] });
     expect(unusedKnown(result, [{ id: 'sample' }, { id: 'gone' }])).toEqual(['sample', 'gone']);
   });
+});
+
+it('reads a concurrent append only once its newline arrives and rejects malformed records', () => {
+  let text = '{"effect":"allow"}\n{"effect":"ref';
+  const read = verdictReader(() => text);
+  expect(read()).toEqual([{ effect: 'allow' }]);
+  text += 'use"}';
+  expect(read()).toEqual([]);
+  text += '\n';
+  expect(read()).toEqual([{ effect: 'refuse' }]);
+  expect(read()).toEqual([]);
+  text += '{broken}\n';
+  expect(read).toThrow(SyntaxError);
 });
