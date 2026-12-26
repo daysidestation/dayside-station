@@ -71,17 +71,13 @@ export function changesFor(kind, id, history = [], { permission = null } = {}) {
   return [...history].filter(about).sort((a, b) => b.at - a.at);
 }
 
-const CANNOT_TELL = {
-  person: 'The history records a change of place by person, and a revision of the policy by how many people it changed, not who.',
-  role: 'The history does not record which roles a revision changed.',
-  screen: 'A screen’s areas are kept in its pairing record, which keeps no history.',
-  service: 'A service’s call list is set in code, so it changes with a release.',
-};
 const CHANGES_SHOWN = 5;
 
 /**
- * "Changes", the last part of every entity page: the saved changes that touched
- * this entity, newest first, where the history says so; and the way to all of it.
+ * "Changes", the last part of a page whose entity the history can speak for (a
+ * person, a permission, an API, a view): the saved changes that touched it,
+ * newest first, and the way to all of it. A role, a screen and a service have
+ * no such part, because the history records nothing by them.
  */
 export function EntityChanges({ kind, id, history = undefined, permission = null }) {
   // Pages without an editor read the history for themselves; one that has it passes it in.
@@ -97,7 +93,6 @@ export function EntityChanges({ kind, id, history = undefined, permission = null
     </li>)}</ul>}
     {rows.length > CHANGES_SHOWN && <p className="access__row-note">{(rows.length - CHANGES_SHOWN).toLocaleString()} earlier ones are in the History.</p>}
     {!rows.length && none && <p className="access__none">{none}</p>}
-    {CANNOT_TELL[kind] && <p className="access__none">{CANNOT_TELL[kind]}</p>}
   </Section>;
 }
 

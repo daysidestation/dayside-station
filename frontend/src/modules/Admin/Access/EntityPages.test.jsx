@@ -156,11 +156,15 @@ it.each(PAGES)('gives a %s the one skeleton: identity and state in the header, t
   // Where the page is edited from, or the two words that say why it is not: always the same spot.
   const slot = head.querySelector('.access-head__top > .access-head__edit');
   expect(slot.textContent).toMatch(/^(Edit|Set in code|Built in|Read only|Not paired)/);
-  // The parts are the glossary's headings, in the glossary's order, and every page ends in Warnings then Changes.
+  // The parts are the glossary's headings, in the glossary's order, ending in Warnings then Changes.
   const parts = [...container.querySelectorAll('.access__section-head > h2')].map(heading => heading.firstChild.textContent);
   expect(parts.every(part => HEADING_ORDER.includes(part))).toBe(true);
   expect(parts).toEqual([...parts].sort((a, b) => HEADING_ORDER.indexOf(a) - HEADING_ORDER.indexOf(b)));
-  expect(parts.slice(-2)).toEqual(['Warnings', 'Changes']);
+  // A part is there only where it can ever have something in it: the history records nothing by role, screen or service,
+  // and warnings are counted by who asked, not by role.
+  expect(parts.slice(-2).filter(part => ['Warnings', 'Changes'].includes(part)))
+    .toEqual({ role: [], screen: ['Warnings'], service: ['Warnings'] }[kind] ?? ['Warnings', 'Changes']);
+  expect(container.textContent).not.toMatch(/does not record|keeps no history|counted by who asked/);
   expect(new Set(parts).size).toBe(parts.length);
   // Nothing is set apart as a note, and nothing is a box of label and value pairs.
   expect(screen.queryByRole('note')).toBeNull();

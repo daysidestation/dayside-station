@@ -8,9 +8,7 @@ import { limitsNotApplied } from './RoleLimits.jsx';
 import { limitLines } from './roleSelections.js';
 import { parsePattern, patternCovers, patternLabel, selectorPatterns } from './rolePatterns.js';
 import GivenTree from './GivenTree.jsx';
-import { EntityChanges } from './PolicyHistory.jsx';
 import { useNameOf } from './accessShell.js';
-import { WARNINGS_PATH } from './accessLinks.js';
 import { HEADING, WORD } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
@@ -151,10 +149,6 @@ export function RoleView({ data, editing = null, state = null, edit = false }) {
           <span className="access__row-why">{THROUGH[row.through] ?? row.through}</span>
         </li>} />
     </Section>
-    <Section title={HEADING.warnings}>
-      <p className="access__none">Warnings are counted by who asked, not by role. Each person with this role has their own, and <Link to={WARNINGS_PATH}>Warnings</Link> has them all.</p>
-    </Section>
-    <EntityChanges kind="role" id={data.id} />
   </>;
 }
 

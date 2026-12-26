@@ -91,10 +91,17 @@ export function MadeOfFields({ draft, onChange, policy, creating = false, disabl
 
 const LATER = 'and whatever is added under it later';
 /** What the role being edited holds: its patterns, each with the way to narrow or drop it, and how many permissions it names. */
-function HoldsEditing({ draft, onChange, disabled }) {
+function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
   const patterns = draft.patterns ?? [];
   return <div role="group" aria-label="Holds">
     <h3>Holds<span className="access__count">{patterns.length + (draft.direct.length ? 1 : 0)}</span></h3>
+    {/* What the role names and may no longer: said once, here, with the one way out. */}
+    {stuck.length > 0 && <div className="access__stuck">
+      <p>{stuck.length === 1 ? 'One permission named here can' : `${stuck.length.toLocaleString()} permissions named here can`} no longer be named in a role:{' '}
+        <span className="access__run">{stuck.map(id => <span key={id} className="access__id">{id}</span>)}</span></p>
+      <Button size="compact-xs" variant="default" disabled={disabled} onClick={() => onChange(stuck.reduce((next, id) => tickId(next, id, false), draft))}>
+        {stuck.length === 1 ? 'Remove it' : 'Remove them'}</Button>
+    </div>}
     {!patterns.length && !draft.direct.length && <p className="access__none">Nothing yet. Tick an app, a row under it or one permission below.</p>}
     <ul className="access-through access-through--holds">
       {patterns.map(entry => {
@@ -146,17 +153,14 @@ export function GivesEditing({ draft, onChange, policy, disabled = false }) {
   }, [rows, draft, policy, disabled]); // eslint-disable-line react-hooks/exhaustive-deps
   const stuck = draft.direct.filter(id => rows && !(policy.roleActions ?? []).includes(id));
   return <Section title={HEADING.gives}>
-    <HoldsEditing draft={draft} onChange={onChange} disabled={disabled} />
+    <HoldsEditing draft={draft} onChange={onChange} disabled={disabled} stuck={stuck} />
     <div role="group" aria-label="Covers today">
       <h3>Covers today<span className="access__count">{pick ? pick.held.size : null}</span></h3>
+      <p className="access__job">A tick holds everything under that row, and whatever is declared there later. A permission with no box is held only that way.</p>
       {error ? <AccessProblem error={error} what="The permission list" onRetry={reload} />
         : !pick ? <LoadingState label="the permission list" rows={3} />
           : <GivenTree name={`role.pick.${draft.id || 'new'}`} ids={[...pick.held.keys()]} pick={pick}
             none="No permission can be put in a role from this sign-in." />}
-      {stuck.map(id => <p key={id} className="access__row-note"><span className="access__id">{id}</span> cannot be named in a role any more.{' '}
-        <Button size="compact-xs" variant="subtle" disabled={disabled} onClick={() => onChange(tickId(draft, id, false))}>Remove it</Button></p>)}
-      <p className="access__row-note">A tick on an app or a row holds everything under it, and whatever is declared there later. The review says exactly what it covers.
-        The administration of access, a person’s own records and the installation are never a role’s.</p>
     </div>
   </Section>;
 }

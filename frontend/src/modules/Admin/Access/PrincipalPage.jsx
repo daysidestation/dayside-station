@@ -98,7 +98,6 @@ export function ScreenView({ data, model, state = null, edit = false }) {
       </>}
     </Section>
     <RefusalsFor kind="screen" id={data.id} model={model} />
-    <EntityChanges kind="screen" id={data.id} />
   </>;
 }
 
@@ -136,7 +135,6 @@ export function ServiceView({ data, model }) {
       <OperationGroups services={data.services} reason={serviceReason} />
     </Section>
     <RefusalsFor kind="service" id={data.id} model={model} />
-    <EntityChanges kind="service" id={data.id} />
   </>;
 }
 

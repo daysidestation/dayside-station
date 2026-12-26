@@ -256,8 +256,10 @@ it('ticks the tree with three states, and a tick above a permission holds a patt
   expect(holds.getByText('finance.reports.*')).toBeTruthy();
   // A sensitive permission cannot be named one by one from here, only held through a row above it.
   filter('finance.drafts.write');
-  expect(tick('finance.drafts.write').disabled).toBe(true);
-  expect(tick('finance.drafts.write').closest('li').textContent).toMatch(/only through a pattern above it/);
+  // It has no box at all, and the editor says why once, under the heading, not on every such row.
+  expect(screen.queryByRole('checkbox', { name: 'finance.drafts.write' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'finance.drafts.write' }).closest('li').textContent).not.toMatch(/pattern/);
+  expect(screen.getAllByText('A tick holds everything under that row, and whatever is declared there later. A permission with no box is held only that way.')).toHaveLength(1);
   await click(within(screen.getByRole('group', { name: 'Changes not yet published' })).getByRole('button', { name: 'Review' }));
   expect(sent('preview')[0].candidate.role).toEqual({ id: 'tutor', name: 'Tutor', parents: [], direct: [], patterns: ['school.*', 'finance.reports.*'] });
   // The review says a pattern in the server's own words.
@@ -289,6 +291,21 @@ it('narrows a pattern to reads, drops one, and keeps what a parent role gives ti
   expect(tick('school.items.read').checked).toBe(true);
   expect(tick('school.items.read').disabled).toBe(true);
   expect(tick('school.items.read').closest('li').textContent).toMatch(/from Member/);
+});
+
+it('says once, beside what the role holds, which named permissions it may no longer name, with one way out, and names what a tick on an app will write', async () => {
+  const policy = policyNow();
+  role('tutor', { [POLICY]: { ...policy, roleActions: policy.roleActions.filter(id => !id.startsWith('school.')) } });
+  await edit();
+  const holds = within(screen.getByRole('group', { name: 'Holds' }));
+  expect(holds.getByText(/^2 permissions named here can no longer be named in a role:/).textContent).toMatch(/school\.items\.write.*school\.notes\.write/);
+  expect(screen.getAllByRole('button', { name: /^Remove/ })).toHaveLength(1);
+  // A closed app says the pattern its tick writes, not the name of its service.
+  expect(tick('Everything in Media').closest('li').textContent).toMatch(/media\.\*/);
+  await click(holds.getByRole('button', { name: 'Remove them' }));
+  expect(holds.queryByText(/can no longer be named/)).toBeNull();
+  await click(within(screen.getByRole('group', { name: 'Changes not yet published' })).getByRole('button', { name: 'Review' }));
+  expect(sent('preview')[0].candidate.role).toMatchObject({ id: 'tutor', direct: [], patterns: [] });
 });
 
 it('retires a custom role nobody has, through the same review, and says why one that is given cannot be', async () => {

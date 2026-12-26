@@ -98,13 +98,15 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
       const covered = held?.by && !held.named ? <>through <span className="access__id">{held.by}</span></> : null;
       const cannot = pick && !pick.nameable.has(row.id) && !held && !locked;
       return <>
-        {pick && <Checkbox size="xs" className="access-tree__tick" aria-label={row.id} data-state={ticked.has(row.id) ? 'all' : 'none'}
-          checked={ticked.has(row.id)} disabled={pick.disabled || Boolean(locked) || Boolean(covered) || cannot}
-          onChange={() => pick.onId(row.id, !held?.named)} />}
+        {/* A permission that is held only through a row above it has no box of its own: the editor says so once. */}
+        {pick && (cannot ? <span className="access-tree__tick access-tree__tick--none" data-state="none" aria-hidden="true" />
+          : <Checkbox size="xs" className="access-tree__tick" aria-label={row.id} data-state={ticked.has(row.id) ? 'all' : 'none'}
+            checked={ticked.has(row.id)} disabled={pick.disabled || Boolean(locked) || Boolean(covered)}
+            onChange={() => pick.onId(row.id, !held?.named)} />)}
         <Link className="access-tree__leaf-name access__id" to={linkTo({ kind: 'permission', id: row.id })}>
           {prefix && <span className="access-tree__prefix">{prefix}</span>}{row.id.slice(prefix.length)}</Link>
         <span className="access-tree__effect">{(row.effects ?? []).join(', ')}{row.sensitive ? ', sensitive' : ''}</span>
-        <span className="access-tree__through">{pick ? locked ?? covered ?? (cannot ? (pick.reach.has(row.id) ? 'only through a pattern above it' : 'never through a role')
+        <span className="access-tree__through">{pick ? locked ?? covered ?? (cannot ? (pick.reach.has(row.id) ? null : 'never through a role')
           : held?.named ? 'named' : null) : through(row.id)?.node ?? null}</span>
       </>;
     } };
@@ -115,7 +117,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
           : `${plural(rows.length, 'permission')} in ${plural(apps, 'app')}`} />
     {rows.length > OPEN_UP_TO && <TextInput className="access-tree__filter" size="xs" type="search" aria-label={`Filter ${label}`} placeholder={`Filter ${label}`}
       leftSection={<IconSearch size={14} stroke={1.75} />} value={query} onChange={event => setQuery(event.currentTarget.value)} />}
-    {total ? <TreeRows nodes={tree} rows={treeRows} /> : <p className="access__none">Nothing matches “{query}”.</p>}
+    {total ? <TreeRows nodes={pick ? tree.map(group => ({ ...group, names: pathsOf(group).map(path => `${path}.*`) })) : tree} rows={treeRows} /> : <p className="access__none">Nothing matches “{query}”.</p>}
     {undeclared.length > 0 && <p className="access__row-note">Not declared by any contract now: <span className="access__run">{undeclared.map(id => <span key={id} className="access__id">{id}</span>)}</span></p>}
   </div>;
 }

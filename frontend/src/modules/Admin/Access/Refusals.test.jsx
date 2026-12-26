@@ -187,7 +187,8 @@ it('shows an operation and a permission who would be refused, with a caller that
   expect(within(warn()).queryByText(/^No warnings in/)).toBeNull();
   cleanup();
   page(<OperationPage />, 'operation', 'status.ping');
-  expect(within(warn()).getByText(/^None: no permission is asked for here/)).toBeTruthy();
+  // Nothing is asked for there, so there is nothing to refuse and no part that says so.
+  expect(screen.queryByRole('region', { name: 'Warnings' })).toBeNull();
   expect(asked().some(path => path.includes('operation=status.ping'))).toBe(false);
   cleanup();
   page(<PermissionPage />, 'permission', 'fitness.history.read');

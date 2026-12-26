@@ -59,12 +59,24 @@
 .access__retire { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 10px; }
 
 // ---- The tree, as what something is given and as the picker of a role --------
-.access-tree--given { --tree-columns: minmax(0, 1.1fr) 104px minmax(0, 1fr); margin-top: 8px; }
-.access-tree--pick { --tree-columns: 26px minmax(0, 1.1fr) 104px minmax(0, 1fr); }
+// The middle column holds a count on a branch and the effects on a leaf: wide enough for the longest run of effects.
+.access-tree--given { --tree-columns: minmax(0, 1.1fr) 200px minmax(0, 1fr); margin-top: 8px; }
+.access-tree--pick { --tree-columns: 26px minmax(0, 1.1fr) 200px minmax(0, 1fr); }
+.access-tree--given .access-tree__effect, .access-tree--pick .access-tree__effect { white-space: normal; }
 .access-tree--given .access-tree__rows:first-of-type { border-top: 1px solid var(--ds-border); }
 .access-tree--given .access-tree__rows .access-tree__rows { border-top: 0; }
 .access-tree__through { padding-left: 18px; min-width: 0; font-size: 0.8125rem; color: var(--ds-text-mid); overflow-wrap: anywhere; }
 .access-tree__tick { align-self: center; }
+.access-tree__tick--none { display: block; }
+// What the role names and may no longer: the one thing in the editor set apart, with its one way out.
+.access__stuck {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+  margin: 0 0 10px; padding: 8px 12px; max-width: 760px;
+  border: 1px solid var(--ds-border); border-left: 3px solid var(--ds-warning, var(--ds-accent)); border-radius: 4px;
+  font-size: 0.875rem;
+  p { margin: 0; flex: 1 1 320px; }
+  button { flex: none; }
+}
 .access-tree--pick .access-tree__row--leaf { align-items: center; }
 .access-tree--pick .access-tree__row[aria-disabled] { color: var(--ds-text-low); }
 .access-tree__filter { max-width: 320px; margin: 0 0 8px; }

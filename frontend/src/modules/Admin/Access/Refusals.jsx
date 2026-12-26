@@ -414,7 +414,8 @@ export default function RefusalsFor({ kind, id, model, published = null, unjudge
   const nothingJudged = notJudged && (!notJudged.summaries || !notJudged.checked);
   const classes = classesOf(report);
   // A page that warnings never look at says so in one line and asks the log nothing more of the reader.
-  if (quiet) return <Section title={HEADING.warnings}><p className="access__none">None: no permission is asked for here, so there is nothing for Enforce to refuse.</p></Section>;
+  // Where no permission is asked for there is nothing for Enforce to refuse, and no part to say so.
+  if (quiet) return null;
   return <Section title={HEADING.warnings} count={report?.total || null}
     aside={<PeriodSwitch since={since} onSince={setSince} loading={resource.loading && Boolean(report)} />}>
     {saved && <p className="access__refusals-after">Revision {saved.revision} was published at {when(saved.at)}. Warnings logged before then stay listed until they leave the period.
