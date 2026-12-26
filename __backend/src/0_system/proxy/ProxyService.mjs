@@ -37,6 +37,23 @@ function clientOf(req) {
 /** How many fallback paths an adapter may chain for one request (ProxyService#proxyWithRetry). */
 const MAX_FALLBACK_HOPS = 2;
 
+/**
+ * The headers of a client request that may travel upstream: everything except
+ * the host and the caller's own credentials. The session cookie, the station
+ * cookie and an Authorization header sign the caller into THIS server; an
+ * upstream is signed into with the adapter's credentials (getAuthHeaders /
+ * getAuthParams), which are added after this and are never the caller's.
+ * Node lower-cases incoming header names, so these keys are exact.
+ */
+function upstreamHeadersOf(requestHeaders) {
+  const headers = { ...requestHeaders };
+  delete headers.host;
+  delete headers.cookie;
+  delete headers.authorization;
+  delete headers['proxy-authorization'];
+  return headers;
+}
+
 export class ProxyService {
   #adapters = new Map();
   #logger;
@@ -273,8 +290,7 @@ export class ProxyService {
     }
 
     // Build headers
-    const headers = { ...req.headers };
-    delete headers.host; // Don't forward host header
+    const headers = upstreamHeadersOf(req.headers);
 
     // A body the adapter rewrites must arrive as plain text: ask the upstream
     // not to compress it rather than decoding every encoding here.
@@ -596,8 +612,7 @@ export class ProxyService {
     const serviceName = adapter.getServiceName();
     const targetUrl = new URL(location, adapter.getBaseUrl());
 
-    const headers = { ...reqHeaders };
-    delete headers.host;
+    const headers = upstreamHeadersOf(reqHeaders);
     const authHeaders = adapter.getAuthHeaders?.();
     if (authHeaders) Object.assign(headers, authHeaders);
 
