@@ -31,8 +31,9 @@ export function attention(model, report = null, { unread = false } = {}) {
     const unknown = classes.get('identity_missing') ?? 0;
     if (unknown) rows.push({ key: 'unidentified', text: NEED.unidentified(unknown), note: NEED.lastDay, to: WARNINGS_PATH });
   }
-  const uncovered = (model.unchecked?.routes ?? 0) + (model.unchecked?.withoutRule ?? 0);
-  if (uncovered) rows.push({ key: 'uncovered', text: NEED.uncovered(uncovered), to: `${WARNINGS_PATH}#not-covered` });
+  // Each figure is one that Not covered shows, so the row and the part it opens say the same numbers.
+  const [selfChecked, noRule] = [model.unchecked?.routes ?? 0, model.unchecked?.withoutRule ?? 0];
+  if (selfChecked || noRule) rows.push({ key: 'uncovered', text: NEED.uncovered(selfChecked, noRule), to: `${WARNINGS_PATH}#not-covered` });
   const broken = model.invalidContracts?.length ?? 0;
   if (broken) rows.push({ key: 'contracts', text: NEED.contracts(broken), to: `${WARNINGS_PATH}#not-covered` });
   const unpaired = (model.index?.screens ?? []).filter(row => !row.paired).length;

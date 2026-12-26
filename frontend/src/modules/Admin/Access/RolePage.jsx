@@ -26,11 +26,10 @@ export function holdsOf(data, stored = null) {
 
 export function roleHead(data, nameOf = () => null) {
   const total = data.covers?.total ?? allOf(data).length;
-  const apps = data.covers?.apps ? new Set(data.covers.apps.map(row => row.app)).size : null;
   const people = data.holders.length;
   return {
     states: [data.builtIn ? INDEX.builtIn : INDEX.custom, people ? ROLE_PAGE.people(people) : ROLE_PAGE.nobodyHas],
-    summary: !total ? ROLE_PAGE.givesNothing : [ROLE_PAGE.summary(total, apps, people),
+    summary: !total ? ROLE_PAGE.givesNothing : [ROLE_PAGE.summary(total, people),
       data.inherited?.length && data.parents?.length ? ROLE_PAGE.sources(total - data.inherited.length, data.inherited.length, data.parents.map(parent => nameOf('role', parent) ?? PLACE[parent] ?? parent)) : null].filter(Boolean).join(' '),
   };
 }
@@ -188,13 +187,15 @@ export default function RolePage() {
     setParams(previous => { const next = new URLSearchParams(previous); next.delete('give'); return next; }, { replace: true });
   }, [ready, give]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sent here to change the role (`?edit=1`, from the list's Edit): Edit opens as soon as the role may be edited.
-  const asked = params.get('edit') === '1' && Boolean(state.can && resource.data && !resource.data.builtIn);
+  const wanted = params.get('edit') === '1';
+  const asked = wanted && Boolean(state.can && resource.data && !resource.data.builtIn);
+  // A role that cannot be edited (it is locked, or it comes with a place) drops the request, so Edit never opens later unasked.
+  const refused = wanted && Boolean(resource.data && (resource.data.builtIn || editing.lock || (editing.policy && !state.stored)));
   useEffect(() => {
-    if (!asked) return;
-    setEdit(true);
-    state.start();
+    if (!asked && !refused) return;
+    if (asked) { setEdit(true); state.start(); }
     setParams(previous => { const next = new URLSearchParams(previous); next.delete('edit'); return next; }, { replace: true });
-  }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [asked, refused]); // eslint-disable-line react-hooks/exhaustive-deps
   const nameOf = useNameOf();
   const change = draftChange(state, editing);
   const groups = (editing.policy?.assignments ?? []).some(row => row.roleId === id && row.subject?.kind === 'group');

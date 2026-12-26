@@ -50,6 +50,9 @@ it('runs the public matrix with both graphs and falls back when the base is unav
   expect(full.filter(row => row.platform === 'esp32')).toHaveLength(25)
   expect(full.filter(row => row.platform === 'chromium').map(row => row.id).sort())
     .toEqual(['share', 'youtube'])
+  expect(full.filter(row => row.platform === 'android')).toEqual([
+    { id: 'capture combined display notifications', platform: 'android' },
+  ])
   // One job, one Mac, every Mac target.
   expect(full.filter(row => row.platform === 'macos')).toEqual([{ id: 'food journal links personal', platform: 'macos' }])
   const graph = run(['graph'])
@@ -59,7 +62,7 @@ it('runs the public matrix with both graphs and falls back when the base is unav
   expect(matrix(adminView + '\0__platforms/android/settings.gradle\0').filter(row => row.platform === 'android'))
     .toEqual(full.filter(row => row.platform === 'android'))
   expect(matrix('__capabilities/notifications/android/changed.kt\0').map(row => row.id))
-    .toEqual(['capture', 'combined', 'notifications'])
+    .toEqual(['capture combined notifications'])
   expect(matrix('__platforms/chromium/shell/package.mjs\0')).toHaveLength(2)
   expect(matrix('tools/device/discover.mjs\0')).toEqual(full)
   // A file outside every selection builds everything except the Macs, which GitHub
@@ -175,8 +178,32 @@ it.for([
   const result = spawnSync(process.execPath, [cli, 'build', 'display'], {
     encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'true', FIXTURE_ERROR: reason, PATH: dir + ':' + process.env.PATH },
   })
-  expect(result.status).toBe(1)
+  expect(result.status).toBe(category.endsWith('rate limited') ? 75 : 1)
   expect(result.stdout).toBe('')
   const failure = category === 'unsafe' ? 'tool output' : 'Android preparation (bash gradlew, exit 17, ' + category + ')'
   expect(result.stderr.trim()).toBe('Public device display failed during ' + failure)
+})
+
+it.for([
+  ['75 75 0', 0, ['60', '120']],
+  ['75 75 75', 1, ['60', '120']],
+  ['1 1', 1, ['20']],
+])('backs off for rate limits and preserves failures for %s', ([codes, status, delays]) => {
+  const workflow = parse(readFileSync('.github/workflows/device-builds.yml', 'utf8'))
+  const step = workflow.jobs.build.steps.find(s => s.name === 'Build and inspect public selection')
+  const result = spawnSync('bash', ['-e', '-c', `
+    set -- ${codes}
+    node() {
+      if [[ "$3" = display ]]; then echo display; return 0; fi
+      local code=\${answers[i++]}
+      return "$code"
+    }
+    answers=("$@")
+    i=0
+    sleep() { echo "wait $1"; }
+    ${step.run}
+  `], { encoding: 'utf8', env: { TARGETS: 'capture display', FIXTURES: 'stub' } })
+  expect(result.status).toBe(status)
+  expect(result.stdout.split('\n').filter(line => /^(wait |display)/.test(line)))
+    .toEqual([...delays.map(delay => 'wait ' + delay), 'display'])
 })

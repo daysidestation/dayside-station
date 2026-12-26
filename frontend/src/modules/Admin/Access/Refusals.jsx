@@ -283,6 +283,21 @@ export function WarningFilters({ filter }) {
  * The Overview's block: totals for the period, then the callers and the routes,
  * each opening to its kinds. What was not judged is in "Not checked" below it.
  */
+/**
+ * A figure of the headline that the filters list: pressing it opens the choice that holds what it counted.
+ * Where there are no filters (the Overview) it is the figure alone.
+ */
+function Lists({ filter, label, count, children }) {
+  if (!filter) return <b>{children}</b>;
+  const show = () => {
+    const choice = document.querySelector(`.access-filters select[aria-label="${label}"]`);
+    choice?.focus();
+    // Not every browser opens a choice from code; the focus alone still puts the list one key away.
+    try { choice?.showPicker?.(); } catch { /* Focused, which is enough. */ }
+  };
+  return <UnstyledButton className="access__figure-link" aria-label={WARN.figureOf(label, count)} onClick={show}><b>{children}</b></UnstyledButton>;
+}
+
 export function RefusalsOverview({ model, resource, since, onSince, filter = null }) {
   const report = resource.data;
   const filtered = Boolean(filter && (filter.who || filter.api || filter.kind));
@@ -306,7 +321,7 @@ export function RefusalsOverview({ model, resource, since, onSince, filter = nul
       {model?.mode === 'off' && OFF_NOTE}
       {report.total > 0 ? <p className="access__refusals-total">
         {/* With the server's classes only one of them is what Enforce would really refuse: the total is what was logged. */}
-        <b>{REFUSAL.requests(report.refusals)}</b> {classesOf(report) ? REFUSAL.raised : REFUSAL.wouldRefuse} {REFUSAL.inPeriodIn(periodWords(since))} <b>{REFUSAL.warnings(report.total)}</b>, {REFUSAL.from} <b>{report.callers.length.toLocaleString()}</b> {REFUSAL.whoAskedOn} <b>{REFUSAL.apis(report.routes.length)}</b>.
+        <b>{REFUSAL.requests(report.refusals)}</b> {classesOf(report) ? REFUSAL.raised : REFUSAL.wouldRefuse} {REFUSAL.inPeriodIn(periodWords(since))} <b>{REFUSAL.warnings(report.total)}</b>, {REFUSAL.from} <Lists filter={filter} label={FILTER.who} count={report.callers.length}>{report.callers.length.toLocaleString()}</Lists> {REFUSAL.whoAskedOn} <Lists filter={filter} label={FILTER.api} count={report.routes.length}>{REFUSAL.apis(report.routes.length)}</Lists>.
       </p> : !nothingJudged && <p className="access__refusals-total">{REFUSAL.nothingRefused(periodWords(since))}</p>}
       <p className={nothingJudged && !report.total ? 'access__refusals-total' : 'access__refusals-judged'}>{judgedLine(notJudged, since, report.total)}
         {/* How many is said once, under Not covered, with the list of them. */}
@@ -336,8 +351,8 @@ const NOT_COVERED = REFUSAL.never;
 
 /** The period's own figures for what was not judged, inside the Overview's "Not checked". */
 /** A figure that opens the list of what it counted, kept beside it under `id`. */
-export function Opens({ id, count, open, onToggle, one = null }) {
-  return <UnstyledButton className="access__figure access__figure--opens" aria-expanded={open === id} aria-controls={id} onClick={() => onToggle(open === id ? null : id)}>
+export function Opens({ id, count, open, onToggle, one = null, label = null }) {
+  return <UnstyledButton className="access__figure access__figure--opens" aria-expanded={open === id} aria-controls={id} aria-label={label ? WARN.figureOf(label, count) : undefined} onClick={() => onToggle(open === id ? null : id)}>
     {count.toLocaleString()}{one && <span className="access__figure-unit">{REFUSAL.unit(count)}</span>}</UnstyledButton>;
 }
 
@@ -375,12 +390,12 @@ export function PeriodNotJudged({ resource, since }) {
   const listOf = (rows, total) => (judged && total > 0 && Array.isArray(rows) && rows.length ? rows : null);
   const refusedRows = listOf(notJudged.alreadyRefusedRoutes, notJudged.alreadyRefused);
   const failedRows = listOf(notJudged.failedRoutes, notJudged.failed);
-  const opens = (id, count) => <Opens id={id} count={count} one open={open} onToggle={setOpen} />;
+  const opens = (id, count, label) => <Opens id={id} count={count} label={label} one open={open} onToggle={setOpen} />;
   return <div>
     <h3>{REFUSAL.inPeriodFromLog(periodWords(since))}</h3>
     {judged && (notJudged.unchecked > 0 || refusedRows || failedRows) && <Figures rows={[
-      refusedRows && [WARN.alreadyRefused, opens('already-refused', notJudged.alreadyRefused)],
-      failedRows && [WARN.failed, opens('warnings-broke', notJudged.failed)],
+      refusedRows && [WARN.alreadyRefused, opens('already-refused', notJudged.alreadyRefused, WARN.alreadyRefused)],
+      failedRows && [WARN.failed, opens('warnings-broke', notJudged.failed, WARN.failed)],
       notJudged.unchecked > 0 &&
       [REFUSAL.onNotCovered, notJudged.uncheckedRoutes?.length
         ? <a className="access__figure-link" href="#not-covered-requests"><Figure count={notJudged.unchecked} one={REFUSAL.request} /></a> : <Figure count={notJudged.unchecked} one={REFUSAL.request} />],
@@ -412,7 +427,7 @@ export function PeriodRoutes({ resource, since }) {
         <PagedRows rows={routes} label={KIND.operation.many} pageSize={GROUP_PAGE} className="access__rows--tally" textOf={row => `${row.route} ${row.operationId ?? ''}`}
           renderRow={row => <li key={`${row.route ?? 'unnamed'}:${row.operationId ?? ''}`}>
             <span className="access__row-main"><Route kind={row} /></span>
-            <span className="access__row-why"><Figure count={row.count} one={REFUSAL.request} /></span>
+            {row.count != null && <span className="access__row-why"><Figure count={row.count} one={REFUSAL.request} /></span>}
           </li>} />
       </div>}
       {notJudged.notCovered?.length > 0 && <div>
@@ -456,6 +471,8 @@ export default function RefusalsFor({ kind, id, model, published = null, unjudge
   const notJudged = report?.notJudged;
   const nothingJudged = notJudged && (!notJudged.summaries || !notJudged.checked);
   const classes = classesOf(report);
+  // Only one class is what Enforce would really refuse: with any other in the count, what is counted is what was logged.
+  const mixed = Boolean(classes?.some(row => row.count > 0 && row.classification !== 'real_refusal'));
   // A page that warnings never look at says so in one line and asks the log nothing more of the reader.
   // Where no permission is asked for there is nothing for Enforce to refuse, and no part to say so.
   if (quiet) return null;
@@ -465,7 +482,7 @@ export default function RefusalsFor({ kind, id, model, published = null, unjudge
     {blocked ?? <>
       {model?.mode === 'off' && OFF_NOTE}
       {report.total > 0 ? <>
-        <p className="access__refusals-total"><b>{REFUSAL.requests(report.refusals)}</b> {said.what} {REFUSAL.wouldRefuse} {REFUSAL.inPeriodIn(periodWords(since))} <b>{REFUSAL.warnings(report.total)}</b>
+        <p className="access__refusals-total"><b>{REFUSAL.requests(report.refusals)}</b> {said.what} {mixed ? REFUSAL.raised : REFUSAL.wouldRefuse} {REFUSAL.inPeriodIn(periodWords(since))} <b>{REFUSAL.warnings(report.total)}</b>
           {/* The split is said only when there is one: all of one class is what the sentence already says. */}
           {classes && classes.filter(row => row.count > 0).length > 1 ? <>: {classes.filter(row => row.count > 0).map(row => `${row.count.toLocaleString()} ${classWord(row.classification).toLowerCase()}`).join(', ')}</> : null}.</p>
         <KindRows kinds={report.kinds} show={SHOW[kind]} until={report.until} revision={model?.policyRevision} />

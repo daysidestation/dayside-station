@@ -10,6 +10,7 @@ import { fixtureResource, inAccess } from './accessTestKit.jsx';
 import { linkTo } from './accessLinks.js';
 import { treeBesideOf } from './AccessLayout.jsx';
 import { branchTo, rolesGiving } from './TreePage.jsx';
+import { TREE } from './words.js';
 
 const media = window.matchMedia;
 // A window with room for two panes, or without.
@@ -174,4 +175,8 @@ it('walks the tree from the keyboard: arrows between rows, right and left to ope
   const target = names().find((row, index) => index > 0 && row.textContent.trim().toLowerCase().startsWith('m'));
   key('m');
   expect(document.activeElement).toBe(target);
+});
+
+it('names the top rows of a tree one way: groups, in the words beside it and in its count', () => {
+  for (const kind of ['permission', 'operation', 'view']) expect(TREE.about[kind]).toMatch(/They are filed by group, then by /);
 });

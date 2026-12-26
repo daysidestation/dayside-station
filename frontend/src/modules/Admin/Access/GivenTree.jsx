@@ -57,7 +57,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
   const undeclared = ids.filter(id => !data.permissions.some(row => row.id === id));
   if (!rows.length && !undeclared.length) return <p className="access__none">{none}</p>;
   const ticked = pick ? new Set([...pick.held.keys(), ...rows.filter(row => pick.locked(row.id)).map(row => row.id)]) : null;
-  const apps = new Set(rows.map(row => row.group)).size;
+  const groups = new Set(rows.map(row => row.group)).size;
   const total = tree.reduce((sum, group) => sum + group.stats.permissions, 0);
   // Why each permission is there is said once: on the highest row whose permissions all come the same way.
   // Under that row nothing repeats it; a row whose permissions come several ways leaves it to the rows below.
@@ -125,7 +125,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
     <TreeControls onOpenAll={() => openRows.openAll(keys)} onCloseAll={() => openRows.closeAll(keys)}
       summary={pick ? ROLE_EDIT.heldOf(ticked.size, total)
         : words.length ? WHO.match(total, rows.length, label)
-          : WHO.inApps(rows.length, apps)} />
+          : WHO.inGroups(rows.length, groups)} />
     {rows.length > OPEN_UP_TO && <TextInput className="access-tree__filter" size="xs" type="search" aria-label={TREE.filter(label)} placeholder={TREE.filter(label)}
       leftSection={<IconSearch size={14} stroke={1.75} />} value={query} onChange={event => setQuery(event.currentTarget.value)} />}
     {total ? <TreeRows nodes={pick ? tree.map(group => ({ ...group, names: pathsOf(group).map(path => `${path}.*`) })) : tree} rows={treeRows} /> : <p className="access__none">{TREE.nothingMatches(query)}</p>}

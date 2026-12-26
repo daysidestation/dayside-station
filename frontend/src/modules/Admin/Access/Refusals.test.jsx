@@ -352,7 +352,7 @@ it('opens the list behind every figure under Not covered that has one, and names
   expect(document.getElementById('not-covered-requests')).toBeTruthy();
   // The list is read only when it is asked for, and every API in it opens its page.
   expect(document.getElementById('self-checked')).toBeNull();
-  await act(async () => { fireEvent.click(part.getByRole('button', { name: String(fixtureModel.unchecked.routes) })); });
+  await act(async () => { fireEvent.click(part.getByRole('button', { name: `APIs that check for themselves: ${fixtureModel.unchecked.routes}` })); });
   const list = within(screen.getByRole('list', { name: 'APIs that check for themselves' }));
   const links = list.getAllByRole('link');
   expect(links).toHaveLength(fixtureModel.unchecked.routes);
@@ -415,7 +415,7 @@ it('opens the APIs behind the other Not covered counts when the server lists the
   expect(missing.queryByRole('link')).toBeNull();
   await click(figureOf('Already refused by a route'));
   expect(within(part.getByRole('list', { name: 'Already refused by a route' })).getByRole('link', { name: 'GET /api/v1/ping' })).toBeTruthy();
-  expect(part.getByText(/^2 requests could not be put to an API/)).toBeTruthy();
+  expect(part.getByText(/^2 more requests are not in this list: on an API past the 100 it holds/)).toBeTruthy();
   await click(figureOf('Warnings broke on'));
   expect(within(part.getByRole('list', { name: 'Warnings broke on' })).queryByRole('link')).toBeNull();
 });
@@ -448,3 +448,23 @@ it.each([['no-rule', 'withoutRule'], ['undeclared', 'undeclared']])(
     rerender(inAdmin(<WarningsPage />, { at: '/admin/access/warnings', path: '/admin/access/warnings' }));
     expect(container.querySelector('#' + id)).toBeNull();
   });
+
+it('makes the headline figures that the filters list open the filter that holds them', async () => {
+  open(<WarningsPage />);
+  const total = block().querySelector('.access__refusals-total');
+  const who = within(total).getByRole('button', { name: /^Who asked: \d+$/ });
+  await click(who);
+  expect(document.activeElement).toBe(within(block()).getByRole('combobox', { name: 'Who asked' }));
+  await click(within(total).getByRole('button', { name: /^API: \d+$/ }));
+  expect(document.activeElement).toBe(within(block()).getByRole('combobox', { name: 'API' }));
+});
+
+it('says the requests of a screen raised a warning, not that all would be refused, when some are of another class', () => {
+  const report = refusalsFixture({ callerKind: 'screen', callerId: 'tablet-b', limit: 500 });
+  const mixed = { ...report, classTotals: [{ classification: 'real_refusal', kinds: 1, count: 5 }, { classification: 'noise', kinds: 1, count: 3 }] };
+  page(<PrincipalPage kind="screen" />, 'screen', 'tablet-b', { ['=' + REFUSALS + '?since=24h&callerKind=screen&callerId=tablet-b&limit=500']: mixed });
+  const said = warn().querySelector('.access__refusals-total').textContent;
+  expect(said).toMatch(/this screen asked for raised a warning in the last 24 hours/);
+  expect(said).toMatch(/: 5 would be refused, 3 noise\.$/);
+  expect(said).not.toMatch(/would have been refused/);
+});
