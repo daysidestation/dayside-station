@@ -154,10 +154,14 @@ async function promote({ env, data, secrets }, inventoryFile = null) {
   const cli = (...args) => command(env, 'tools/cli/identity-access.cli.mjs', ...args);
   const { runtime, policy, imported, owner } = await withBackend(env, cli, async preflight => {
     running = null;
-    const found = {
-      runtime: cli('surface-inventory').value, policy: cli('starter-policy').value,
-      imported: cli('import-memberships', '--source-digest', preflight.digest),
-    };
+    const runtime = cli('surface-inventory').value;
+    const policy = cli('starter-policy').value;
+    if (!runtime?.mounted?.length || !policy?.household) throw new Error('The installation could not list its routes or its first policy');
+    // Warning mode seeds grants for every declaration, including optional NFC
+    // operations. Membership import validates the policy against the installed
+    // catalog. Save this disposable household's installed proposal first.
+    writeFileSync(join(data, 'household/auth/access.yml'), yaml.dump(policy.household), { mode: 0o600 });
+    const found = { runtime, policy, imported: cli('import-memberships', '--source-digest', preflight.digest) };
     if (found.imported.exit === 0) {
       await enrolFactors({ env, cli, secrets });
       // The judge takes the household's owner for the installation's owner. Make it so.
@@ -165,8 +169,7 @@ async function promote({ env, data, secrets }, inventoryFile = null) {
     }
     return found;
   });
-  if (!runtime?.mounted?.length || !policy?.household) throw new Error('The installation could not list its routes or its first policy');
-  if (imported.exit !== 0) throw new Error('The member list could not be imported');
+  if (imported.exit !== 0) throw new Error('The member list could not be imported: ' + JSON.stringify(imported.refusal ?? null));
   if (owner.exit !== 0) throw new Error('The owner could not be made the installation\'s owner: ' + JSON.stringify(owner.refusal ?? null));
   if (inventoryFile) writeFileSync(inventoryFile, JSON.stringify(runtime));
   const capture = captureRelease({ ...runtime, build: installedBuild() });
@@ -179,8 +182,7 @@ async function promote({ env, data, secrets }, inventoryFile = null) {
   }
   const operations = runtime.registrations.actions.map(action => action.id);
   pin(publishRelease(data, { capture, baseline: operations, candidate: operations }));
-  writeFileSync(join(data, 'household/auth/access.yml'), yaml.dump({ schema: 'household-access/v1', revision: 1, ...policy.household }), { mode: 0o600 });
-  // The same first policy the judge reads until one is saved: the household's, and the installation's.
+  // The installation's own policy belongs to its newly established owner.
   const installation = join(data, 'system/auth/access.yml');
   if (existsSync(installation)) throw new Error('The installation already has a policy');
   writeFileSync(installation, yaml.dump({ schema: 'installation-access/v1', revision: 1, ...policy.installation }), { mode: 0o600 });
