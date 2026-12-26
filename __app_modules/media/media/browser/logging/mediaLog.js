@@ -71,6 +71,7 @@ export const mediaLog = {
   playbackDuplicateSkipped: info('playback.duplicate-skipped'),
   playbackNoticeReplaced: info('playback.notice-replaced'),
   unwatchedCountsFailed:  warn('browse.unwatched-counts-failed'),
+  shelfSummaryFailed:     warn('browse.shelf-summary-failed'),
   playbackRecovered:      info('playback.recovered'),
   searchIssued:           debug('search.issued'),
   searchResultChunk:      debug('search.result-chunk'),

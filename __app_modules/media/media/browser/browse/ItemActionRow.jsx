@@ -68,7 +68,7 @@ function DetailMoreMenu({ contentId, entries, qualitySummary: summary, playNextH
       onOpen={() => mediaLog.detailMoreOpened({ contentId, entries: entries.filter((e) => !e.divider).length })}
       dropdownProps={{ 'data-testid': testIds.moreMenu }}
       trigger={(
-        <Button variant="default" data-testid={testIds.more} rightSection={<IconDots size={16} />}>
+        <Button variant="subtle" color="gray" className="detail-more" data-testid={testIds.more} rightSection={<IconDots size={16} />}>
           {MENU_LABELS.more}
         </Button>
       )}
@@ -124,10 +124,12 @@ const DEFAULT_TEST_IDS = Object.freeze({
  * `browse-dispatch-*` ids); `stopPreview` runs before any verb that sends the
  * item anywhere; `entry`/`pendingResume` are the household entry for a leaf.
  * `infoPending`: `item` is the tapped row and the page's own info is on its way.
+ * `children` sit between the row and the item's chapters (the info view's summary).
  */
 export function ItemActionRow({
   item, contentId, collection = false, entry = null, pendingResume = false,
   playRef = null, stopPreview = () => {}, testIds = DEFAULT_TEST_IDS, surface = 'detail', infoPending = false,
+  children = null,
 }) {
   const chapters = useChapters(collection ? null : { ...item, contentId });
   const [oneShot, setOneShot] = useState(null);
@@ -309,6 +311,7 @@ export function ItemActionRow({
           }}
         />
       </Group>
+      {children}
       {chapters.length > 0 && <ChapterList chapters={chapters} seconds={entry?.playhead} seek={startAt => {
         stopPreview();
         const route = dispatchLeafVerb('playNow', contentId, item, { ...from, startAt });

@@ -11,7 +11,7 @@ import { sourceRootPresentation } from "../search/resultPresentation.js";
 const SOURCE_ICONS = {
   files: IconFolder, plex: IconMovie, 'plex-live': IconDeviceTv, 'local-content': IconLibrary,
   list: IconList, query: IconSearch, freshvideo: IconVideo, stream: IconBroadcast,
-  youtube: IconBrandYoutube, immich: IconPhoto, abs: IconHeadphones, 'canvas-filesystem': IconPalette,
+  youtube: IconBrandYoutube, immich: IconPhoto, familyphotos: IconPhoto, abs: IconHeadphones, 'canvas-filesystem': IconPalette,
   singalong: IconMicrophone, readalong: IconBook, app: IconApps, retroarch: IconDeviceGamepad2, art: IconPalette,
 };
 

@@ -1110,11 +1110,15 @@ $amber-ink: $on-accent;
 
 // ---- Detail ---------------------------------------------------------------------
 // Row 1 on a phone, wherever it sits (info view or Browse header).
+// The Play control takes the width; More keeps its own and sits at the right
+// end. With a Shuffle switch, Play has the line and the two follow under it.
 @media (max-width: 480px) {
-  .browse-header .detail-row-one {
+  .browse-header .detail-row-one,
+  .detail-view .detail-row-one {
     flex-wrap: wrap;
-    > .mantine-Button-root { flex: 1 1 0; min-width: 0; padding-inline: var(--mantine-spacing-xs); }
-    > .detail-play-split { flex: 1 0 100%; }
+    > .mantine-Button-root { flex: 0 0 auto; margin-left: auto; padding-inline: var(--mantine-spacing-xs); }
+    > .detail-play-split { flex: 1 1 0; }
+    &:has(.detail-shuffle-switch) > .detail-play-split { flex: 1 0 100%; }
   }
 }
 
@@ -1124,6 +1128,12 @@ $amber-ink: $on-accent;
 .detail-play-split {
   display: inline-flex;
   min-width: 0;
+
+  // Dark ink on the amber fill: white on it is 2.2:1, this is 8:1.
+  > .detail-play-primary {
+    color: $amber-ink;
+    .mantine-Loader-root { --loader-color: #{$amber-ink}; }
+  }
 
   > .detail-play-primary:first-child { flex: 1 1 auto; min-width: 0; }
 
@@ -1148,26 +1158,15 @@ $amber-ink: $on-accent;
   }
 }
 
+// More ⋯ is words and a mark beside the one filled control.
+.detail-row-one .detail-more { color: var(--media-text); }
+
 .detail-view {
-  max-width: 680px;
+  // Art, words and facts side by side (browse/Browse.scss lays them out).
+  max-width: 1280px;
+  width: 100%;
 
-  // Row 1: the Play control (with its ▾) and More ⋯. On a phone the Play
-  // control takes its own line at its normal height and More follows.
-  @media (max-width: 480px) {
-    .detail-row-one {
-      flex-wrap: wrap;
-
-      > .mantine-Button-root {
-        flex: 1 1 0;
-        min-width: 0;
-        padding-inline: var(--mantine-spacing-xs);
-      }
-
-      > .detail-play-split { flex: 1 0 100%; }
-    }
-  }
-
-  .detail-poster { max-width: 280px; }
+  .detail-poster { width: 100%; }
 
   // Preview (browse/InfoPreview.jsx) plays inside the art's own box. Its label
   // and control are neutral on purpose: amber belongs to PLAY.
@@ -1180,9 +1179,7 @@ $amber-ink: $on-accent;
 
   .detail-poster-box {
     position: relative;
-    max-width: 280px;
-
-    &[data-previewing] { max-width: 480px; width: 100%; }
+    width: 100%;
   }
 
   .detail-preview-video {

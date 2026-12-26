@@ -17,6 +17,7 @@ export const SOURCE_LABELS = Object.freeze({
   files: 'Local files',
   freshvideo: 'Fresh videos',
   immich: 'Photos',
+  familyphotos: 'Family photos',
   youtube: 'YouTube',
   readalong: 'Read-along',
   retroarch: 'Games',
