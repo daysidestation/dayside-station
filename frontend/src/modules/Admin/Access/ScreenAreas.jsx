@@ -3,8 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@mantine/core';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { AREAS, AreaChoice } from '../Household/ScreensIndex.jsx';
-import { PagedRows } from './EntityPage.jsx';
-import { VERB, areaLevel } from './words.js';
+import { areaLevel } from './words.js';
 import { MODEL_KEPT_MS } from './usePolicyEditing.js';
 
 const PAIRING = 'api/v1/admin/access/workloads/';
@@ -58,7 +57,7 @@ const FAILED = {
 /** Why the areas cannot be changed from this page, or null when they can. */
 function lockOf({ data, mode, list }) {
   if (!data.paired) return { text: 'This screen is not paired, so it has no areas. It is paired, with its areas, on the Screens page.' };
-  if (mode === 'off') return { text: 'The station is in Off, so nothing is changed from the Access view. Switch to Warn on the Access overview, or change this screen on the Screens page.' };
+  if (mode === 'off') return { text: 'The station is in Off, so nothing is changed from the Access view. Switch to Warn on the Overview, or change this screen on the Screens page.' };
   if (!list) return null;
   if (list.status === 401) return { text: 'Sign in as an administrator to change this screen’s areas.' };
   if (list.status === 403) return { text: 'This sign-in cannot change a screen’s areas. It takes an administrator who has signed in; the house network alone is not enough.' };
@@ -69,12 +68,11 @@ function lockOf({ data, mode, list }) {
 }
 
 /**
- * A screen's areas, and the control that changes them. The areas live in
- * the screen's pairing record, not in the access policy: the change goes to the
- * pairing route, after a review that says what the screen gains and loses.
+ * A screen's areas, and one change to them at a time. The areas live in the
+ * screen's pairing record, not in the access policy: the change goes to the
+ * pairing route, after the same review every other edit has.
  */
-export default function ScreenAreas({ data, model, onChanged }) {
-  const mode = model?.mode ?? null;
+export function useScreenAreas({ data, mode, onChanged, enabled = true }) {
   const [list, setList] = useState(null);
   const [draft, setDraft] = useState(null);
   const [reviewing, setReviewing] = useState(false);
@@ -83,6 +81,7 @@ export default function ScreenAreas({ data, model, onChanged }) {
   const later = useRef(null);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; clearTimeout(later.current); }, []);
+  const id = data?.id ?? null;
 
   const read = useCallback(async () => {
     let next = { status: 503 };
@@ -90,13 +89,14 @@ export default function ScreenAreas({ data, model, onChanged }) {
       const response = await daysideApiResponse(PAIRING + 'screens', { method: 'POST', data: {} });
       if (response.ok) {
         const body = await response.json();
-        next = { all: body.areas ?? [], row: (body.screens ?? []).find(row => row.id === data.id) ?? null };
+        next = { all: body.areas ?? [], row: (body.screens ?? []).find(row => row.id === id) ?? null };
       } else next = { status: response.status };
     } catch { /* Said as unreadable below. */ }
     if (alive.current) setList(next);
-  }, [data.id]);
-  const wanted = data.paired && mode !== null && mode !== 'off';
+  }, [id]);
+  const wanted = enabled && Boolean(data?.paired) && mode != null && mode !== 'off';
   useEffect(() => { if (wanted) void read(); }, [wanted, read]);
+  if (!data) return null;
 
   const lock = lockOf({ data, mode, list });
   // The pairing record answers at once; the page's own copy follows a few seconds after a change.
@@ -106,6 +106,7 @@ export default function ScreenAreas({ data, model, onChanged }) {
   async function save() {
     setBusy(true);
     let status = 0, body = null;
+    const before = areas;
     try {
       const response = await daysideApiResponse(PAIRING + 'areas', { method: 'POST', data: { screenId: data.id, areas: draft, expectedVersion: list.row.version } });
       status = response.status;
@@ -117,7 +118,7 @@ export default function ScreenAreas({ data, model, onChanged }) {
     setDraft(null);
     if (body) {
       setList(now => ({ ...now, row: { ...now.row, ...body } }));
-      setNotice({ done: true, text: `Published. ${data.label ?? data.id} may now show ${body.areas.map(row => `${labelOf(row.id)}${row.act ? '' : ' (look only)'}`).join(', ')}. The screen follows within a minute.` });
+      setNotice({ done: true, before, text: `Published. It may now show ${body.areas.map(row => `${labelOf(row.id)}${row.act ? '' : ' (look only)'}`).join(', ')}. The screen follows within a minute.` });
       onChanged?.();
       clearTimeout(later.current);
       later.current = setTimeout(() => onChanged?.(), MODEL_KEPT_MS);
@@ -126,44 +127,62 @@ export default function ScreenAreas({ data, model, onChanged }) {
     setNotice({ text: FAILED[status] ?? (status ? 'The server could not save this change just now. Nothing was changed.' : 'The server could not be reached. Nothing was changed.') });
     if (status === 409) { void read(); onChanged?.(); }
   }
+  return {
+    data, mode, list, lock, areas, draft, changes, reviewing, busy, notice,
+    /** True when the header may offer Edit: the pairing record is read and nothing stands in the way. */
+    can: Boolean(data.paired && !lock && list?.row),
+    retry() { setList(null); void read(); },
+    start() { setNotice(null); setDraft(areas); },
+    setDraft,
+    review() { setNotice(null); setReviewing(true); },
+    back() { setReviewing(false); },
+    cancel() { setReviewing(false); setDraft(null); },
+    dismiss() { setNotice(null); },
+    /** Puts the areas back as they were before the last publish, through the same review. */
+    undo() { if (notice?.before) { setDraft(notice.before); setNotice(null); setReviewing(true); } },
+    save,
+  };
+}
 
+/** A change of areas, as the review dock shows it, and what the last one did. */
+export function areasChange(state) {
+  if (!state) return { dock: null, done: null };
+  const { data, mode, draft, changes, reviewing, busy, notice } = state;
+  const done = notice?.done && !draft ? { text: notice.text, onUndo: notice.before?.length ? state.undo : null } : null;
+  if (notice && !notice.done && !reviewing) return { done, dock: { state: 'failed', text: notice.text, onDismiss: state.dismiss } };
+  if (!draft) return { done, dock: null };
+  if (!reviewing) return { done, dock: changes.length || !draft.length ? {
+    state: 'pending', count: changes.length, onReview: state.review, onCancel: state.cancel,
+    blocked: !draft.length ? 'A paired screen keeps at least one area. To take them all away, unpair it on the Screens page.' : null,
+  } : null };
+  return { done, dock: {
+    state: 'review', busy, title: `Change what ${data.label ?? data.id} may show`,
+    what: changes.map(change => changeLine(change, data, draft)),
+    who: <p>This screen, and whoever stands at it. Nobody’s roles change.</p>,
+    when: <p>At once: publishing changes the screen’s pairing record, and the screen follows within a minute. It does not need to be paired again.
+      {mode === 'warn' ? ' The old checks still answer the screen, so nothing is refused; warnings use the new areas.' : ''}</p>,
+    onCommit: state.save, onCancel: state.back,
+  } };
+}
+
+/**
+ * The rows of a screen's "Gets access through": one for each area, with what
+ * people may do in it. In Edit the rows give way to the choice of areas.
+ */
+export default function ScreenAreas({ state, edit = false }) {
+  const { data, list, lock, areas, draft, busy } = state;
   return <>
-    <PagedRows rows={areas} label="areas" none={data.paired ? 'No areas. It opens only what every paired screen opens.' : 'none'}
-      textOf={row => `${row.id} ${labelOf(row.id)}`}
-      renderRow={row => <li key={row.id}>
-        <span className="access__row-main"><span className="access__id">{row.id}</span>
-          {labelOf(row.id) !== row.id && <span className="access__row-note">{labelOf(row.id)}</span>}</span>
-        <span className="access__row-why">{areaLevel(row.act) === 'use' ? 'look and use' : 'look'}</span>
-      </li>} />
-    {notice && !reviewing && <div className={`access__review access__review--${notice.done ? 'done' : 'problem'}`} role={notice.done ? 'status' : 'alert'}>
-      <p>{notice.text}</p>
-      {notice.done ? <p className="access__row-note">The lists on this page follow within a few seconds.</p>
-        : <div className="access__actions"><Button size="xs" variant="default" onClick={() => setNotice(null)}>Close</Button></div>}
-    </div>}
-    {lock && <p className="access__lock">{lock.text}
-      {lock.retry && <> <Button size="compact-xs" variant="default" onClick={() => { setList(null); void read(); }}>Retry</Button></>}</p>}
-    {reviewing ? <section className="access__review" aria-label="Review the change">
-      <h3>Change what {data.label ?? data.id} may show</h3>
-      <ul className="access__review-lines">{changes.map(change => {
-        const line = changeLine(change, data, draft);
-        return <li key={change.id}><span>{line.text}</span>{line.detail && <span className="access__review-detail">{line.detail}</span>}</li>;
-      })}</ul>
-      <p className="access__review-after">Publishing changes the screen’s pairing record at once, and the screen follows within a minute. It does not need to be paired again.
-        {mode === 'warn' ? ' The old checks still answer the screen, so nothing is refused; warnings use the new areas.' : ''}</p>
-      <div className="access__actions">
-        <Button size="sm" loading={busy} onClick={save}>{VERB.publish}</Button>
-        <Button size="sm" variant="subtle" disabled={busy} onClick={() => setReviewing(false)}>{VERB.cancel}</Button>
-      </div>
-    </section> : draft ? <div className="access__form access__form--areas">
-      <AreaChoice areas={list.all} value={draft} onChange={setDraft} disabled={busy} />
-      {!draft.length && <p className="access__row-note">A paired screen keeps at least one area. To take them all away, unpair it on the Screens page.</p>}
-      <div className="access__actions">
-        <Button size="sm" variant="default" disabled={!draft.length || !changes.length} onClick={() => { setNotice(null); setReviewing(true); }}>{VERB.review}</Button>
-        <Button size="sm" variant="subtle" onClick={() => setDraft(null)}>{VERB.cancel}</Button>
-      </div>
-    </div> : <div className="access__actions access__actions--areas">
-      {data.paired && <Button size="xs" variant="default" disabled={Boolean(lock) || !list?.row} onClick={() => { setNotice(null); setDraft(areas); }}>Change areas</Button>}
-      <span className="access__row-note">Pairing a screen, replacing it and unpairing it are on the <Link to={SCREENS_PAGE}>Screens page</Link>.</span>
-    </div>}
+    {lock && data.paired && <p className="access__lock">{lock.text}
+      {lock.retry && <> <Button size="compact-xs" variant="default" onClick={state.retry}>Retry</Button></>}</p>}
+    {edit && draft ? <div className="access__form access__form--areas">
+      <AreaChoice areas={list.all} value={draft} onChange={state.setDraft} disabled={busy || state.reviewing} />
+    </div> : areas.length ? <ul className="access-through">{areas.map(row => <li key={row.id} className="access-through__row">
+      <span className="access-through__label">Area</span>
+      <span className="access-through__value"><b className="access-through__name">{labelOf(row.id)}</b>
+        {labelOf(row.id) !== row.id && <span className="access__id access__named-id">{row.id}</span>}</span>
+      <span className="access-through__state">{areaLevel(row.act) === 'use' ? 'look and use' : 'look'}</span>
+    </li>)}</ul> : data.paired ? <p className="access__none">No areas. It opens only what every paired screen opens.</p>
+      : <p className="access__none">Not paired, so it has no areas. It is paired, with its areas, on the <Link to={SCREENS_PAGE}>Screens page</Link>.</p>}
+    {data.paired && <p className="access__row-note">Pairing a screen again, replacing it and unpairing it are on the <Link to={SCREENS_PAGE}>Screens page</Link>.</p>}
   </>;
 }

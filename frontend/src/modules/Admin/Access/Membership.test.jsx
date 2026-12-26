@@ -26,35 +26,44 @@ function person(id, { you = 'adult-one', overrides = {}, refuse = {} } = {}) {
 }
 const sent = route => respond.mock.calls.filter(([path]) => path === `${MEMBERSHIP}/${route}`).map(([, init]) => init.data);
 const click = async element => { await act(async () => { fireEvent.click(element); }); };
-const place = () => within(screen.getByRole('region', { name: 'Place in the household' }));
-const current = () => place().getByRole('list', { name: 'Place in the household' }).querySelector('[aria-current="true"]').textContent;
+const place = () => within(document.querySelector('.access-through__row--place'));
+const current = () => document.querySelector('.access-through__row--place .access-through__name').textContent;
+const edit = () => click(screen.getByRole('button', { name: 'Edit' }));
+const review = () => within(screen.getByRole('region', { name: 'Review the change' }));
 
-it('shows the person’s place and lets the owner make a member an administrator through a review, then publish', async () => {
+it('shows the person’s place as in force today, and lets the owner make a member an administrator through the one review', async () => {
   person('adult-three');
   expect(current()).toBe('Member');
   expect(place().getByText(/A member uses the house’s apps\. Admin is for administrators/)).toBeTruthy();
+  expect(place().getByText('in force today')).toBeTruthy();
+  expect(place().queryByRole('button')).toBeNull();
+  await edit();
   await click(place().getByRole('button', { name: 'Make an administrator' }));
   expect(sent('preview')).toEqual([{ change: { kind: 'role', personId: 'adult-three', role: 'admin' } }]);
-  const review = within(place().getByRole('region', { name: 'Review the change' }));
-  expect(review.getByText('adult-three becomes an administrator, and can open Admin.')).toBeTruthy();
-  expect(review.getByText(/is signed out everywhere and signs in again for it to apply\. Their other roles are kept/)).toBeTruthy();
+  expect(review().getByText('adult-three becomes an administrator, and can open Admin.')).toBeTruthy();
+  expect(review().getByText(/is signed out everywhere and signs in again for it to apply\. Their other roles are kept/)).toBeTruthy();
+  // The page says which value the edit changes: the profile, which is what is in force.
+  expect(review().getByText(/publishing changes the person’s profile, which is what is in force today/)).toBeTruthy();
   // Nothing is saved yet, and nothing else can be started.
   expect(sent('activate')).toEqual([]);
   expect(place().queryByRole('button', { name: 'Hand over ownership' })).toBeNull();
-  await click(review.getByRole('button', { name: 'Publish' }));
+  await click(review().getByRole('button', { name: 'Publish' }));
   expect(sent('activate')).toEqual([{ digest: 'membership-1' }]);
-  expect(place().getByRole('status').textContent).toMatch(/Published\. adult-three is now an administrator\./);
+  expect(screen.getByText(/Published\. adult-three is now an administrator/)).toBeTruthy();
   expect(current()).toBe('Administrator');
-  expect(place().getByRole('button', { name: 'Make a member' })).toBeTruthy();
   expect(reload).toHaveBeenCalled();
+  // The way back is the reverse change, through the same review.
+  await click(screen.getByRole('button', { name: 'Undo' }));
+  expect(sent('preview').at(-1)).toEqual({ change: { kind: 'role', personId: 'adult-three', role: 'member' } });
 });
 
-it('reads the page again once the server’s kept member list has caught up, so the roles shown agree with the new place', async () => {
+it('reads the page again once the server’s kept list of people has caught up, so the roles shown agree with the new place', async () => {
   vi.useFakeTimers();
   try {
     person('adult-three');
+    await edit();
     await click(place().getByRole('button', { name: 'Make an administrator' }));
-    await click(within(place().getByRole('region', { name: 'Review the change' })).getByRole('button', { name: 'Publish' }));
+    await click(review().getByRole('button', { name: 'Publish' }));
     const atOnce = reload.mock.calls.length;
     expect(atOnce).toBeGreaterThan(0);
     await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
@@ -62,62 +71,67 @@ it('reads the page again once the server’s kept member list has caught up, so 
   } finally { vi.useRealTimers(); }
 });
 
-it('hands the ownership over only after a second confirmation that names the successor', async () => {
+it('hands the ownership over only after it is asked twice, both times in red and by name', async () => {
   person('adult-two');
   expect(current()).toBe('Administrator');
+  await edit();
   await click(place().getByRole('button', { name: 'Hand over ownership' }));
-  const review = within(place().getByRole('region', { name: 'Review the change' }));
-  expect(review.getByRole('heading', { name: 'Hand over ownership to adult-two' })).toBeTruthy();
-  expect(review.getByText('adult-one stops being the owner and stays an administrator.')).toBeTruthy();
-  expect(review.getByText(/adult-two also becomes the head of the household/)).toBeTruthy();
-  expect(review.queryByRole('button', { name: 'Publish' })).toBeNull();
-  await click(review.getByRole('button', { name: 'Continue' }));
+  expect(review().getByRole('heading', { name: 'Hand over ownership to adult-two' })).toBeTruthy();
+  expect(review().getByText('adult-one stops being the owner and stays an administrator.')).toBeTruthy();
+  expect(review().getByText(/adult-two also becomes the head of the household/)).toBeTruthy();
+  expect(review().queryByRole('button', { name: 'Publish' })).toBeNull();
+  expect(screen.getByRole('region', { name: 'Review the change' }).className).toMatch(/access-dock--danger/);
+  await click(review().getByRole('button', { name: 'Hand over' }));
   expect(sent('activate')).toEqual([]);
-  const confirm = within(place().getByRole('region', { name: 'Confirm the handover' }));
-  expect(confirm.getByText(/You cannot take this back yourself/)).toBeTruthy();
-  // Going back is still nothing saved.
-  await click(confirm.getByRole('button', { name: 'Go back' }));
+  expect(review().getByRole('heading', { name: 'Make adult-two the owner?' })).toBeTruthy();
+  expect(review().getByText(/You cannot take this back yourself/)).toBeTruthy();
+  // Cancel on the second step goes back to the first, and still nothing is saved.
+  await click(review().getByRole('button', { name: 'Cancel' }));
   expect(sent('activate')).toEqual([]);
-  await click(within(place().getByRole('region', { name: 'Review the change' })).getByRole('button', { name: 'Continue' }));
-  await click(within(place().getByRole('region', { name: 'Confirm the handover' })).getByRole('button', { name: 'Yes, make adult-two the owner' }));
+  await click(review().getByRole('button', { name: 'Hand over' }));
+  await click(review().getByRole('button', { name: 'Hand over' }));
   expect(sent('activate')).toEqual([{ digest: 'membership-1', confirm: 'adult-two' }]);
-  expect(place().getByRole('status').textContent).toMatch(/adult-two is now the owner, and you are an administrator\..*You have been signed out/);
+  expect(screen.getByText(/adult-two is now the owner, and you are an administrator\. You have been signed out/)).toBeTruthy();
   expect(current()).toBe('Owner');
-  expect(place().queryByRole('button')).toBeNull();
-  // The sign-in has ended: nothing is read again with it.
+  // It cannot be undone from here, and the sign-in has ended: nothing is read again with it.
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   expect(reload).not.toHaveBeenCalled();
 });
 
-it('gives an administrator who is not the owner the place to read, and no control', () => {
+it('gives an administrator who is not the owner the place to read, and says who changes it', async () => {
   person('adult-three', { you: 'adult-two' });
   expect(current()).toBe('Member');
-  expect(place().getByText(/Only the owner, .* can change this\. This sign-in is an administrator’s/)).toBeTruthy();
+  await edit();
+  expect(place().getByText(/Only the owner, .*, changes this\./)).toBeTruthy();
   expect(place().queryByRole('button')).toBeNull();
   cleanup();
   person('adult-two', { you: 'adult-two' });
+  await edit();
   expect(place().getByText(/An administrator cannot change their own place/)).toBeTruthy();
   expect(place().queryByRole('button')).toBeNull();
 });
 
-it('tells the owner on their own page that ownership is handed over, never dropped, and to whom it can go', () => {
-  const { container } = person('adult-one');
+it('tells the owner on their own page that ownership is handed over, never dropped, and to whom it can go', async () => {
+  person('adult-one');
   expect(current()).toBe('Owner');
+  await edit();
   expect(place().getByText(/You stop being the owner only by handing the ownership to another adult who can sign in/)).toBeTruthy();
   expect(place().queryByRole('button')).toBeNull();
-  expect(hrefs(container.querySelector('[aria-label="Place in the household"]') ?? container)).toEqual(expect.arrayContaining(['/admin/access/person/adult-two', '/admin/access/person/adult-three']));
-  expect(hrefs(container)).not.toContain('/admin/access/person/teen-one?');
+  expect(hrefs(document.querySelector('.access-through__row--place'))).toEqual(expect.arrayContaining(['/admin/access/person/adult-two', '/admin/access/person/adult-three']));
 });
 
-it('offers a child neither administrator nor ownership, and says why', () => {
+it('offers a child neither administrator nor ownership, and says why', async () => {
   person('teen-one');
+  await edit();
   expect(place().getByText('A child’s account cannot be an administrator or the owner.')).toBeTruthy();
   expect(place().queryByRole('button')).toBeNull();
 });
 
-it('works in Off, where the policy below is read only', async () => {
+it('works in Off, where the policy’s own rows are read only', async () => {
   person('adult-three', { overrides: { '=api/v1/admin/access': policyInOff() } });
+  await edit();
   await click(place().getByRole('button', { name: 'Make an administrator' }));
-  expect(within(place().getByRole('region', { name: 'Review the change' })).getByRole('button', { name: 'Publish' }).disabled).toBe(false);
+  expect(review().getByRole('button', { name: 'Publish' }).disabled).toBe(false);
 });
 
 it.each([
@@ -128,20 +142,21 @@ it.each([
   [[503, { code: 'membership_unavailable' }], /Open the History to see whether anything was recorded/],
 ])('says what became of a change the server did not take (%j)', async (refusal, text) => {
   person('adult-three', { refuse: { activate: refusal } });
+  await edit();
   await click(place().getByRole('button', { name: 'Make an administrator' }));
-  await click(within(place().getByRole('region', { name: 'Review the change' })).getByRole('button', { name: 'Publish' }));
-  expect(place().getByRole('alert').textContent).toMatch(text);
-  expect(place().queryByRole('region', { name: 'Review the change' })).toBeNull();
+  await click(review().getByRole('button', { name: 'Publish' }));
+  expect(screen.getByRole('alert').textContent).toMatch(text);
+  expect(screen.queryByRole('region', { name: 'Review the change' })).toBeNull();
   expect(current()).toBe('Member');
 });
 
-it('shows no control where the server has no membership route, and a reason when it could not be read', () => {
+it('shows the place from the roles where the server has no route for it, and a reason when it could not be read', () => {
   person('adult-three', { overrides: { [MEMBERSHIP]: 404 } });
-  expect(screen.queryByRole('region', { name: 'Place in the household' })).toBeNull();
+  expect(document.querySelector('.access-through__row--place')).toBeNull();
+  expect(screen.getByText('comes with the place')).toBeTruthy();
   cleanup();
   person('adult-three', { overrides: { [MEMBERSHIP]: 503 } });
-  expect(place().getByText(/could not be read just now/)).toBeTruthy();
-  expect(place().queryByRole('button')).toBeNull();
+  expect(screen.getByText(/could not be read just now, so this person’s place is not shown and cannot be changed from here/)).toBeTruthy();
 });
 
 it('lists a change of membership in the history, in plain words, with nothing to go back to', async () => {
@@ -149,8 +164,9 @@ it('lists a change of membership in the history, in plain words, with nothing to
   expect(describeRevision({ kind: 'membership', change: 'role', actor: 'adult-one', person: 'adult-three', to: 'admin' })).toBe('adult-three made an administrator by adult-one.');
   expect(describeRevision({ kind: 'membership', change: 'role', actor: 'adult-one', person: 'adult-three', to: 'member', failed: true })).toMatch(/started, and not made\. Nothing changed/);
   person('adult-three');
+  await edit();
   await click(place().getByRole('button', { name: 'Make an administrator' }));
-  await click(within(place().getByRole('region', { name: 'Review the change' })).getByRole('button', { name: 'Publish' }));
+  await click(review().getByRole('button', { name: 'Publish' }));
   cleanup();
   render(inAdmin(<PolicyHistory />, { at: '/admin/access/history', path: '/admin/access/history' }));
   const first = screen.getAllByRole('listitem')[0];

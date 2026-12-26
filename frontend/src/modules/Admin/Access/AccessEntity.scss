@@ -1,0 +1,127 @@
+// One entity page: the header that says what the thing is and how it stands,
+// the parts under it, and the review every edit ends in. Rows and thin lines,
+// as everywhere in the view; nothing here is a box.
+
+// ---- Header -------------------------------------------------------------------
+.access-head { margin-bottom: 8px; }
+.access-head__top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; }
+.access-head__top > h1 { min-width: 0; flex: 1 1 320px; }
+// A name people gave reads as words; an id or a path stays in the code face.
+.access__name--words { font-family: var(--ds-font-heading); font-size: 1.75rem; line-height: 1.15; }
+.access-head__state {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 0; margin-top: 6px;
+  font-size: 0.875rem; color: var(--ds-text-mid);
+  > span + span { margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--ds-border); }
+}
+.access-head__summary { margin-top: 10px; max-width: 72ch; font-size: 1rem; color: var(--ds-text-high); }
+.access-head__edit { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 14px; flex: none; }
+.access-head__done { display: inline-flex; align-items: center; gap: 6px; font-size: 0.875rem; color: var(--ds-text-mid); }
+.access-head__fixed { font-size: 0.875rem; color: var(--ds-text-low); }
+
+// ---- Parts --------------------------------------------------------------------
+.access__section-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px;
+  padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid var(--ds-border);
+  > h2 { font-size: 1.0625rem; font-weight: 600; color: var(--ds-text-high); }
+}
+.access__section-link { font-size: 0.875rem; }
+.access__named { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+.access .access__named-id { color: var(--ds-text-low); font-size: 0.8125em; }
+
+// What something gets its access through, or is made of: what it is, the thing, how it stands, and the way to change it.
+.access-through {
+  display: grid; grid-template-columns: fit-content(150px) fit-content(62%) minmax(0, 1fr) auto; column-gap: 20px;
+}
+.access-through--holds { grid-template-columns: fit-content(50%) minmax(0, 1fr) auto; }
+.access-through__row {
+  display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline;
+  padding: 7px 0; border-bottom: 1px solid var(--ds-border);
+}
+.access-through__label { font-size: 0.875rem; color: var(--ds-text-low); }
+.access-through__value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; color: var(--ds-text-high); overflow-wrap: anywhere; }
+.access-through__name { font-weight: 600; }
+.access-through__state { font-size: 0.875rem; color: var(--ds-text-mid); }
+.access-through__edit, .access-through__control { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; font-size: 0.875rem; }
+.access-through__row--add { border-bottom: 0; }
+.access-through__note { font-size: 0.875rem; color: var(--ds-text-mid); font-weight: 400; }
+.access-through__give { width: 220px; }
+.access-through__new { font-size: 0.875rem; }
+.access__group--settings { margin-top: 10px; }
+@container (max-width: 640px) {
+  .access-through, .access-through--holds { display: block; }
+  .access-through__row { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+  .access-through__label { flex: 1 0 100%; }
+  .access-through__edit, .access-through__control { flex: 1 0 100%; justify-content: flex-start; }
+  .access-through__control:empty { display: none; }
+}
+.access__form--role { max-width: 560px; display: grid; gap: 14px; margin: 10px 0 14px; }
+.access__form--areas { margin: 10px 0; }
+.access__retire { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 10px; }
+
+// ---- The tree, as what something is given and as the picker of a role --------
+.access-tree--given { --tree-columns: minmax(0, 1.1fr) 104px minmax(0, 1fr); margin-top: 8px; }
+.access-tree--pick { --tree-columns: 26px minmax(0, 1.1fr) 104px minmax(0, 1fr); }
+.access-tree--given .access-tree__rows:first-of-type { border-top: 1px solid var(--ds-border); }
+.access-tree--given .access-tree__rows .access-tree__rows { border-top: 0; }
+.access-tree__through { padding-left: 18px; min-width: 0; font-size: 0.8125rem; color: var(--ds-text-mid); overflow-wrap: anywhere; }
+.access-tree__tick { align-self: center; }
+.access-tree--pick .access-tree__row--leaf { align-items: center; }
+.access-tree--pick .access-tree__row[aria-disabled] { color: var(--ds-text-low); }
+.access-tree__filter { max-width: 320px; margin: 0 0 8px; }
+@container (max-width: 760px) {
+  .access-tree--pick .access-tree__row { padding-left: calc(var(--depth, 0) * var(--tree-indent)); flex-wrap: wrap; }
+  .access-tree--pick .access-tree__tick { flex: none; }
+  .access-tree--pick .access-tree__name, .access-tree--pick .access-tree__leaf-name { flex: 1 1 0; margin-left: 0; }
+  .access-tree__through:empty { display: none; }
+  .access-tree--pick .access-tree__through, .access-tree--pick .access-tree__effect, .access-tree--pick .access-tree__figure { margin-left: 30px; }
+}
+
+// ---- The review, pinned to the bottom of the pane ----------------------------
+.access-dock {
+  position: sticky; bottom: 0; z-index: 5;
+  margin-top: 28px; padding: 12px 0 14px;
+  background: var(--ds-surface, var(--mantine-color-body));
+  border-top: 1px solid var(--ds-text-low);
+}
+.access-dock--bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.access-dock__count { margin-right: auto; font-weight: 600; color: var(--ds-text-high); font-variant-numeric: tabular-nums; }
+.access-dock__blocked { font-size: 0.875rem; color: var(--ds-text-mid); }
+.access-dock--busy { color: var(--ds-text-mid); }
+.access-dock--problem { border-top-color: var(--ds-danger); color: var(--ds-text-high); > p { margin-bottom: 8px; max-width: 78ch; } }
+.access-dock--danger { border-top-color: var(--ds-danger); }
+.access-dock--review {
+  max-height: min(70vh, 640px); overflow-y: auto;
+  > h3 { font-size: 1.0625rem; font-weight: 600; color: var(--ds-text-high); }
+  > .access__actions { margin-top: 14px; }
+}
+.access-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 40px; margin-top: 8px; }
+@container (min-width: 900px) { .access-review { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr) minmax(0, 0.9fr); } }
+.access-review__part > h4 { margin: 0 0 4px; font-size: 0.8125rem; font-weight: 400; color: var(--ds-text-low); }
+.access-review__part { min-width: 0; color: var(--ds-text-high); font-size: 0.9375rem; }
+.access-review__part li + li { margin-top: 6px; }
+.access-review__move { summary { cursor: pointer; } }
+.access-review__verb { font-weight: 600; }
+
+// ---- Warnings by what would stop them ----------------------------------------
+.access-classes { margin-top: 12px; border-top: 1px solid var(--ds-border); }
+.access-classes__class {
+  border-bottom: 1px solid var(--ds-border);
+  > summary {
+    display: grid; grid-template-columns: 170px minmax(0, 1fr) 210px 110px; column-gap: 24px; align-items: baseline;
+    padding: 10px 0; cursor: pointer; list-style: none;
+    // The share of the period, drawn under the row: the heavy class is seen before it is read.
+    background: linear-gradient(var(--ds-text-low), var(--ds-text-low)) left bottom / var(--share, 0%) 2px no-repeat;
+  }
+  > summary::-webkit-details-marker { display: none; }
+  > .access__paged, > .access__none, > .access__row-note { margin: 4px 0 14px; }
+}
+.access-classes__name { font-weight: 600; color: var(--ds-text-high); }
+.access-classes__means { font-size: 0.875rem; color: var(--ds-text-mid); }
+.access-classes__count { text-align: right; font-variant-numeric: tabular-nums; }
+.access-classes__kinds { text-align: right; font-size: 0.875rem; color: var(--ds-text-low); font-variant-numeric: tabular-nums; }
+.access__refusals-next { display: block; margin-top: 2px; color: var(--ds-text-high); }
+@container (max-width: 760px) {
+  .access-classes__class > summary { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+  .access-classes__means { grid-column: 1 / -1; grid-row: 2; }
+  .access-classes__kinds { grid-column: 1 / -1; text-align: left; }
+}

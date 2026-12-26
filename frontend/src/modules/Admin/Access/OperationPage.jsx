@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useParams } from 'react-router-dom';
-import EntityPage, { EntityLink, Facts, LinkRun, Section } from './EntityPage.jsx';
+import EntityPage, { EditSlot, EntityLink, LinkRun, Section } from './EntityPage.jsx';
+import { EntityChanges } from './PolicyHistory.jsx';
 import CallersList from './CallersList.jsx';
 import { HEADING, WORD } from './words.js';
 import { channelWord } from './accessLinks.js';
@@ -17,48 +18,72 @@ const ACCESS_LINE = {
   invalid: 'Its contract file has an error, so nothing can be said about who may use it.',
 };
 
-/** Where a live request can be sent from, said honestly for this API and this station. */
-function LiveRequest({ row }) {
-  const { catalog, loading } = useExplorerCatalog();
-  if (row.channel !== 'http') return null;
-  return <Section title="Send a live request" job="Try the request as yourself, or as another role, without leaving Admin.">
-    {loading ? <p className="access__none">Checking for the API catalog…</p>
-      : catalog ? <p><Link to={`/admin/developer/api-explorer?operation=${encodeURIComponent(row.id)}`}>Open this request in the API Explorer</Link></p>
-        : <p className="access__none">Live requests need the API catalog, which is installed with scoped sign-in. This station does not have it.</p>}
-  </Section>;
+const count = (rows, one, many = one + 's') => `${rows.length.toLocaleString()} ${rows.length === 1 ? one : many}`;
+
+export function operationHead(data) {
+  const { people = [], screens = [], services = [] } = data.callers ?? {};
+  const who = [people.length && count(people, 'person', 'people'), screens.length && count(screens, 'screen'), services.length && count(services, 'service')].filter(Boolean);
+  return {
+    states: [data.serviceId, data.permission?.sensitive ? 'sensitive' : null, data.unchecked ? WORD.notCovered.toLowerCase() : null],
+    summary: data.access !== 'protected' ? ACCESS_LINE[data.access] ?? data.access
+      : !data.action ? 'Needs a permission, and none is declared for it.'
+        : `Needs ${data.action}. ${who.length ? `${who.join(', ')} can use it.` : 'Nobody can use it.'}`,
+  };
+}
+
+/** The way to try a request, where this station has the API catalog. Nothing is said where it has not. */
+function TryIt({ row }) {
+  const { catalog } = useExplorerCatalog();
+  if (row.channel !== 'http' || !catalog) return null;
+  return <li className="access-through__row">
+    <span className="access-through__label">Try it</span>
+    <span className="access-through__value"><Link to={`/admin/developer/api-explorer?operation=${encodeURIComponent(row.id)}`}>Open this request in the API Explorer</Link></span>
+  </li>;
 }
 
 export function OperationView({ data, model }) {
   const http = data.channel === 'http' ? METHOD.exec(data.operation) : null;
-  const view = data.channel === 'spa';
   return <>
-    <Facts rows={[
-      http && ['Method', <span className="access__id">{http[1]}</span>],
-      http ? ['Path', <span className="access__id">{http[2]}</span>]
-        : [view ? 'Route' : 'Name', <span className="access__id">{data.operation}</span>],
-      [WORD.app, data.serviceId],
-      ['Access', ACCESS_LINE[data.access] ?? data.access],
-      data.access === 'protected' && ['Permission', data.action
-        ? <EntityLink kind="permission" id={data.action} /> : <span className="access__none">none declared</span>],
-      data.permission?.sensitive && ['Sensitive', 'Yes. No role gets this permission by default; it is granted by name.'],
-      data.alsoNeeds?.length > 0 && ['Also needs', <><LinkRun kind="permission" ids={data.alsoNeeds} />
-        <span className="access__row-extra">it is inside the administration area</span></>],
-      data.unchecked && ['Warnings', 'Not covered. Its handler checks its own proof, so warnings cannot vouch for it.'],
-    ]} />
-    {data.access === 'protected' && <Section title={HEADING.whoCanUse}
-      job={data.channel === 'http' ? 'People through a role or a personal setting, screens through an area, services through their call list.'
-        : 'People through a role or a personal setting.'}>
+    <Section title={HEADING.needs}>
+      <ul className="access-through">
+        {data.access === 'protected' && <li className="access-through__row">
+          <span className="access-through__label">Permission</span>
+          <span className="access-through__value">{data.action ? <EntityLink kind="permission" id={data.action} /> : <span className="access__none">none declared</span>}</span>
+          <span className="access-through__state">{data.permission?.sensitive ? 'sensitive: no role has it by default' : null}</span>
+        </li>}
+        {data.access !== 'protected' && <li className="access-through__row">
+          <span className="access-through__label">Permission</span>
+          <span className="access-through__value">{ACCESS_LINE[data.access] ?? data.access}</span>
+        </li>}
+        {data.alsoNeeds?.length > 0 && <li className="access-through__row">
+          <span className="access-through__label">Also needs</span>
+          <span className="access-through__value"><LinkRun kind="permission" ids={data.alsoNeeds} /></span>
+          <span className="access-through__state">it is inside the administration area</span>
+        </li>}
+        {http && <li className="access-through__row">
+          <span className="access-through__label">Request</span>
+          <span className="access-through__value"><span className="access__id">{http[1]}</span> <span className="access__id">{http[2]}</span></span>
+        </li>}
+        {data.unchecked && <li className="access-through__row">
+          <span className="access-through__label">{WORD.notCovered}</span>
+          <span className="access-through__value">Its handler checks its own proof, so warnings say nothing about it.</span>
+        </li>}
+        <TryIt row={data} />
+      </ul>
+    </Section>
+    {data.access === 'protected' && <Section title={HEADING.whoCanUse}>
       <CallersList callers={data.callers} only={data.channel === 'http' ? null : ['people']} />
     </Section>}
-    {data.access === 'protected' && <RefusalsFor kind="operation" id={data.id} model={model} unjudged={Boolean(data.unchecked)} />}
-    <LiveRequest row={data} />
+    <RefusalsFor kind="operation" id={data.id} model={model} unjudged={Boolean(data.unchecked)} quiet={data.access !== 'protected'} />
+    <EntityChanges kind="operation" id={data.id} permission={data.action ?? null} />
   </>;
 }
 
 export default function OperationPage() {
   const { id } = useParams();
   const resource = useAccessEntity('operation', id);
-  return <EntityPage kind={data => channelWord(data.channel)} id={id} resource={resource} title={data => data.operation}>
+  return <EntityPage kind={data => channelWord(data.channel)} id={id} resource={resource} title={data => data.operation}
+    head={data => ({ ...operationHead(data), edit: <EditSlot reason={WORD.setInCode} /> })}>
     {(data, model) => <OperationView data={data} model={model} />}
   </EntityPage>;
 }

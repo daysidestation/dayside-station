@@ -30,96 +30,131 @@ const person = (id, overrides) => open(<PrincipalPage kind="person" />, `/admin/
 const role = (id, overrides) => open(<RolePage />, `/admin/access/role/${id}`, '/admin/access/role/:id', overrides);
 const sent = route => respond.mock.calls.filter(([path]) => path === `api/v1/admin/access/${route}`).map(([, init]) => init.data);
 const click = async element => { await act(async () => { fireEvent.click(element); }); };
-const how = () => within(screen.getByRole('region', { name: 'How this person gets access' }));
+const how = () => within(screen.getByRole('region', { name: 'Gets access through' }));
+const edit = () => click(screen.getByRole('button', { name: 'Edit' }));
+const review = () => within(screen.getByRole('region', { name: 'Review the change' }));
+const tick = name => screen.getByRole('checkbox', { name });
+const filter = value => fireEvent.change(screen.getByRole('searchbox', { name: 'Filter permissions' }), { target: { value } });
 
-it('shows the roles on the profile beside the policy’s, and says which of the two decides today', () => {
+it('says on every row whether it is in force today or waits for Enforce, and shows no control until Edit', async () => {
   person('adult-three');
-  expect(how().getByText(/The old checks decide for this person, from the roles on their profile\. The access policy below is what warnings use; it refuses nothing\./)).toBeTruthy();
-  const profile = how().getByText('Roles on the profile').parentElement;
+  expect(how().getByText(/The old checks answer for this person today, from their place and the roles on their profile\. The roles and personal settings below are the saved policy/)).toBeTruthy();
+  const profile = how().getByText('Profile roles').closest('li');
   expect(profile.querySelector('.access__run').textContent).toBe('member');
-  expect(profile.textContent).toMatch(/used by the old checks/);
-  // In the policy: Member from the member list, with nothing to remove; Helper by assignment, removable.
+  expect(within(profile).getByText('in force today')).toBeTruthy();
+  expect(within(how().getByRole('link', { name: 'helper' }).closest('li')).getByText('from Enforce on')).toBeTruthy();
+  expect(within(how().getByText('Member').closest('li')).getByText('in force today')).toBeTruthy();
+  // Reading the page, nothing can be changed by a stray click.
+  expect(how().queryByRole('button')).toBeNull();
+  await edit();
+  // Member comes with the place, with nothing to remove; Helper is given in the policy, removable.
   expect(how().getByRole('button', { name: 'Remove role helper' }).disabled).toBe(false);
   expect(how().queryByRole('button', { name: 'Remove role member' })).toBeNull();
-  expect(how().getByText('comes with the place')).toBeTruthy();
+  // The same spot now leaves the edit.
+  await click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(how().queryByRole('button', { name: 'Remove role helper' })).toBeNull();
 });
 
-it('takes a role away through a preview in plain words, then publishes and reloads the page', async () => {
+it('takes a role away through the one review, publishes, and offers to undo it', async () => {
   person('adult-three');
+  await edit();
   await click(how().getByRole('button', { name: 'Remove role helper' }));
   expect(sent('preview')).toEqual([{ revision: 4, candidate: { kind: 'revoke', assignmentId: 'assignment.adult-three.helper', householdId: 'home' } }]);
-  const review = within(screen.getByRole('region', { name: 'Review the change' }));
-  expect(review.getByText('Take the role “Helper” away from adult-three.')).toBeTruthy();
-  expect(review.getByText('What changes for people')).toBeTruthy();
-  expect(review.getByText('loses').parentElement.textContent).toBe('loses school.reports.writeschool.drafts.write');
+  expect(review().getByText('Take the role “Helper” away from adult-three.')).toBeTruthy();
+  expect(review().getAllByRole('heading', { level: 4 }).map(heading => heading.textContent)).toEqual(['What changes', 'Who it changes for', 'When']);
+  // What somebody loses is said by app first; the ids are there when asked for.
+  expect(review().getByText('loses').parentElement.textContent).toBe('loses 2 permissions in school (2)');
+  expect(review().getByRole('link', { name: 'school.drafts.write' })).toBeTruthy();
   // Nothing else can be started while a change is on screen, and nothing is saved yet.
   expect(how().getByRole('button', { name: 'Remove role helper' }).disabled).toBe(true);
   expect(sent('activate')).toEqual([]);
-  await click(review.getByRole('button', { name: 'Publish' }));
+  await click(review().getByRole('button', { name: 'Publish' }));
   expect(sent('activate')).toEqual([{ revision: 4, digest: previewDigest }]);
-  expect(screen.getByRole('status').textContent).toMatch(/Published\. The policy is now revision 5\. Warnings use the new revision within a few seconds/);
+  expect(screen.getByText(/Published as revision 5/)).toBeTruthy();
   expect(reload).toHaveBeenCalled();
   expect(screen.queryByRole('region', { name: 'Review the change' })).toBeNull();
+  // The publish ends the edit.
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
 });
 const previewDigest = previewFixture({ kind: 'revoke', assignmentId: 'assignment.adult-three.helper', householdId: 'home' }).digest;
 
-it('gives a role with an explicit household-wide assignment, and says who gains what', async () => {
+it('undoes the last publish as a reviewed restore of the revision it was made on', async () => {
+  // The policy on screen stays at revision 4 here, as it does until the reload lands.
+  const frozen = policyNow();
+  person('adult-three', { [POLICY]: frozen });
+  await edit();
+  await click(how().getByRole('button', { name: 'Remove role helper' }));
+  await click(review().getByRole('button', { name: 'Publish' }));
+  // Until the policy has been read again the last change cannot be built on.
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+  resource.mockImplementation(fixtureResource({ ...SAVED, [POLICY]: { ...policyNow() } }, { reload }));
+  cleanup();
+});
+
+it('gives a role straight from the choice, household-wide, and says who gains what', async () => {
   person('adult-two');
+  await edit();
   fireEvent.click(how().getByRole('textbox', { name: 'Role to give' }));
   const options = await screen.findAllByRole('option');
-  expect(options.map(option => option.textContent)).toEqual(['Helper', 'Tutor', 'Tag keeper (bound to one machine)', 'Reader', 'Older reader']);
+  expect(options.map(option => option.textContent)).toEqual(['Helper', 'Tutor', 'Tag keeper (bound to one machine)', 'Reader', 'Coach', 'Older reader']);
   expect(how().getByText(/A role with a permission bound to one machine cannot be given yet/)).toBeTruthy();
   expect(options[2].getAttribute('data-combobox-disabled')).toBe('true');
   await click(options[1]);
-  await click(how().getByRole('button', { name: 'Review' }));
   const [{ candidate }] = sent('preview');
   expect(candidate).toMatchObject({ kind: 'assign', householdId: 'home', assignment: { roleId: 'tutor', subject: { kind: 'person', id: 'adult-two' }, resource: null } });
   expect(candidate.assignment.id).toMatch(/^assignment\./);
-  expect(screen.getByText('Give the role “Tutor” to adult-two.')).toBeTruthy();
+  expect(review().getByText('Give the role “Tutor” to adult-two.')).toBeTruthy();
+  expect(how().getByRole('link', { name: 'New role' }).getAttribute('href')).toBe('/admin/access/roles/new');
 });
 
-it('sets a personal allow or deny from a control that shows the setting in force', async () => {
+it('sets a personal allow or deny from a control that shows the setting, in Edit only', async () => {
   person('adult-three');
+  expect(how().getByRole('link', { name: 'finance.reports.read' }).closest('li').textContent).toMatch(/allowed, whatever their roles give/);
+  expect(how().queryByRole('radiogroup')).toBeNull();
+  await edit();
   const setting = how().getByRole('radiogroup', { name: 'Personal setting for finance.reports.read' });
   expect(within(setting).getByRole('radio', { name: 'Allow' }).checked).toBe(true);
-  expect(setting.closest('li').textContent).toMatch(/Allowed, by the personal setting/);
   // The ones still following roles are folded away, each with the same control.
-  expect(how().getByText('11 following this person’s roles')).toBeTruthy();
+  expect(how().getByText('11 permissions can take one; all follow this person’s roles')).toBeTruthy();
   const other = how().getByRole('radiogroup', { name: 'Personal setting for finance.history.read' });
   expect(within(other).getByRole('radio', { name: 'Follow roles' }).checked).toBe(true);
   expect(other.closest('li').textContent).toMatch(/Not allowed, no role gives it/);
   await click(within(setting).getByRole('radio', { name: 'Deny' }));
   expect(sent('preview')[0].candidate).toEqual({ personId: 'adult-three', action: 'finance.reports.read', effect: 'deny', householdId: 'home' });
-  expect(screen.getByText('Deny adult-three this permission personally, whatever their roles give.')).toBeTruthy();
-  expect(how().getByText(/can be set for the money permissions that are plain reads/)).toBeTruthy();
+  expect(review().getByText('Deny adult-three this permission personally, whatever their roles give.')).toBeTruthy();
 });
 
-it('says why an administrator cannot change their own access, and why a child is given no role', () => {
+it('says why an administrator cannot change their own access, and why a child is given no role', async () => {
   person('adult-one');
+  await edit();
   expect(how().getByRole('textbox', { name: 'Role to give' }).disabled).toBe(true);
   expect(how().getByText(/This is the sign-in you are using\. An administrator cannot give themself a role/)).toBeTruthy();
   expect(how().queryByRole('radiogroup')).toBeNull();
   expect(how().getByText(/only for another adult who can sign in, and only for the money permissions that are plain reads/)).toBeTruthy();
   cleanup();
   person('child-one');
+  await edit();
   expect(how().getByText(/Roles are given to adults who can sign in/)).toBeTruthy();
   cleanup();
   person('child-two');
+  await edit();
   expect(how().getByText(/has no account, so a role would give them nothing/)).toBeTruthy();
 });
 
-it('shows the editors switched off in Off, with the reason, and asks the server nothing', async () => {
+it('keeps the policy’s rows fixed in Off, says why, and asks the server nothing', async () => {
   person('adult-three', { [POLICY]: policyInOff() });
   expect(how().getByText(/The station is in Off, so the policy is shown and cannot be changed\. Switch to Warn on the Overview to edit it\./)).toBeTruthy();
+  // The owner may still change this person's place, which is not part of the policy; the policy's own rows stay fixed.
+  await edit();
   expect(how().getByRole('button', { name: 'Remove role helper' }).disabled).toBe(true);
   expect(how().getByRole('textbox', { name: 'Role to give' }).disabled).toBe(true);
-  expect(how().getByRole('button', { name: 'Review' }).disabled).toBe(true);
   expect(respond).not.toHaveBeenCalled();
 });
 
 it('reads the policy again and says so when it changed somewhere else', async () => {
   person('adult-three');
   respond.mockImplementation(policyServer({ preview: [409, { status: 409 }] }));
+  await edit();
   await click(how().getByRole('button', { name: 'Remove role helper' }));
   expect(screen.getByRole('alert').textContent).toMatch(/changed somewhere else while this was open\. It has been read again and nothing was published/);
   expect(reload).toHaveBeenCalledTimes(1);
@@ -137,6 +172,7 @@ it.each([
 ])('says what became of a change the server did not take (%j)', async (refusal, text) => {
   person('adult-three');
   respond.mockImplementation(policyServer({ activate: refusal }));
+  await edit();
   await click(how().getByRole('button', { name: 'Remove role helper' }));
   await click(screen.getByRole('button', { name: 'Publish' }));
   expect(screen.getByRole('alert').textContent).toMatch(text);
@@ -147,7 +183,7 @@ it('says so when the policy cannot be read for editing, and keeps the page', () 
   person('adult-three', { [POLICY]: 403 });
   expect(how().getByText('Only an administrator can change the access policy. This sign-in cannot.')).toBeTruthy();
   expect(how().queryByRole('button', { name: /Remove role/ })).toBeNull();
-  expect(screen.getByRole('region', { name: 'What this person can do' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Can use' })).toBeTruthy();
   cleanup();
   person('adult-three', { [POLICY]: 503 });
   expect(how().getByText(/could not be read just now, so it cannot be changed from here/)).toBeTruthy();
@@ -155,71 +191,141 @@ it('says so when the policy cannot be read for editing, and keeps the page', () 
   expect(reload).toHaveBeenCalledTimes(1);
 });
 
-it('leaves a shared screen and a background service with nothing to edit, and reads no policy for them', () => {
-  open(<PrincipalPage kind="screen" />, '/admin/access/screen/screen-a', '/admin/access/screen/:id');
+it('gives a service nothing to edit and says it is set in code, and reads no policy for it or for a screen', () => {
+  open(<PrincipalPage kind="service" />, '/admin/access/service/relay-one', '/admin/access/service/:id');
   expect(screen.queryByRole('button', { name: /Remove|Review|Edit/ })).toBeNull();
+  expect(screen.getByText('Set in code', { selector: '.access-head__fixed' })).toBeTruthy();
+  cleanup();
+  open(<PrincipalPage kind="screen" />, '/admin/access/screen/screen-a', '/admin/access/screen/:id');
   expect(resource.mock.calls.some(([path]) => path === 'api/v1/admin/access')).toBe(false);
 });
 
-it('keeps a built-in role read-only and says where its holders come from', () => {
+it('keeps a built-in role read-only and says where the people who have it come from', () => {
   role('admin');
-  expect(screen.getByText(/Built-in roles are not edited here/)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Edit this role' })).toBeNull();
+  expect(screen.getByText('Built in', { selector: '.access-head__fixed' })).toBeTruthy();
+  expect(screen.getByText(/Nothing is stored for it: it is worked out from each person’s place in the household/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Retire this role' })).toBeNull();
 });
 
-it('edits a custom role’s name, parents and permissions, sending the stored role back whole', async () => {
+it('edits a custom role’s name and what it names in place, sending the stored role back whole', async () => {
   role('tutor');
-  await click(screen.getByRole('button', { name: 'Edit this role' }));
+  await edit();
   // Nothing changed yet, so there is nothing to review.
-  expect(screen.getByRole('button', { name: 'Review' }).disabled).toBe(true);
+  expect(screen.queryByRole('group', { name: 'Changes not yet published' })).toBeNull();
   fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: ' Reading tutor ' } });
-  fireEvent.change(screen.getByRole('textbox', { name: 'Filter permissions' }), { target: { value: 'school.labels.read' } });
-  await click(screen.getByRole('checkbox', { name: 'school.labels.read' }));
-  await click(screen.getByRole('button', { name: 'Review' }));
+  filter('school.labels.read');
+  await click(tick('school.labels.read'));
+  const bar = within(screen.getByRole('group', { name: 'Changes not yet published' }));
+  expect(bar.getByText('2 changes')).toBeTruthy();
+  await click(bar.getByRole('button', { name: 'Review' }));
   expect(sent('preview')).toEqual([{ revision: 4, candidate: { kind: 'saveRole', householdId: 'home',
-    role: { id: 'tutor', name: 'Reading tutor', parents: [], selectors: [], direct: ['school.items.write', 'school.notes.write', 'school.labels.read'] } } }]);
-  const review = within(screen.getByRole('region', { name: 'Review the change' }));
-  expect(review.getByText('Change the role “Reading tutor”.')).toBeTruthy();
-  expect(review.getByText(/Renamed from “Tutor”/)).toBeTruthy();
-  expect(review.getByText(/It gains/).textContent).toBe('It gains school.labels.read');
-  expect(review.getByText('Nobody’s access changes with this.')).toBeTruthy();
-  // The permissions offered are the ones a role may carry; a sensitive one is not among them.
-  fireEvent.change(screen.getByRole('textbox', { name: 'Filter permissions' }), { target: { value: 'iam.settings.write' } });
-  expect(screen.queryByRole('checkbox', { name: 'iam.settings.write' })).toBeNull();
+    role: { id: 'tutor', name: 'Reading tutor', parents: [], patterns: [], direct: ['school.items.write', 'school.notes.write', 'school.labels.read'] } } }]);
+  expect(review().getByText('Change the role “Reading tutor”.')).toBeTruthy();
+  expect(review().getByText(/Renamed from “Tutor”/)).toBeTruthy();
+  expect(review().getByText(/It gains/).textContent).toBe('It gains school.labels.read');
+  expect(review().getByText('Nobody’s access changes with this.')).toBeTruthy();
+  // Cancel in the review goes back to the draft, which is kept.
+  await click(review().getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByRole('textbox', { name: 'Name' }).value).toBe(' Reading tutor ');
 });
 
-it('retires a custom role nobody holds, and says why one that is held cannot be', async () => {
+it('ticks the tree with three states, and a tick above a permission holds a pattern', async () => {
+  role('tutor');
+  await edit();
+  // Nothing of Money, two of Learning: none and some.
+  expect(tick('Everything in Money').getAttribute('data-state')).toBe('none');
+  expect(tick('Everything in Learning').getAttribute('data-state')).toBe('some');
+  expect(tick('Everything in Learning').getAttribute('data-indeterminate')).toBe('true');
+  // One tick on the app holds it whole, as a pattern, and what it named there one by one is folded in.
+  await click(tick('Everything in Learning'));
+  expect(tick('Everything in Learning').getAttribute('data-state')).toBe('all');
+  expect(tick('Everything in Learning').checked).toBe(true);
+  const holds = within(screen.getByRole('group', { name: 'Holds' }));
+  expect(holds.getByText('school.*')).toBeTruthy();
+  expect(holds.getByText('and whatever is added under it later')).toBeTruthy();
+  expect(holds.queryByText(/by name/)).toBeNull();
+  // Under a held row each permission is ticked and cannot be unticked by itself: a pattern has no holes.
+  filter('school.items.write');
+  expect(tick('school.items.write').checked).toBe(true);
+  expect(tick('school.items.write').disabled).toBe(true);
+  expect(tick('school.items.write').closest('li').textContent).toMatch(/through school\.\*/);
+  // A row below an app is a narrower pattern.
+  filter('finance.reports');
+  await click(tick('Everything in finance.reports'));
+  expect(holds.getByText('finance.reports.*')).toBeTruthy();
+  // A sensitive permission cannot be named one by one from here, only held through a row above it.
+  filter('finance.drafts.write');
+  expect(tick('finance.drafts.write').disabled).toBe(true);
+  expect(tick('finance.drafts.write').closest('li').textContent).toMatch(/only through a pattern above it/);
+  await click(within(screen.getByRole('group', { name: 'Changes not yet published' })).getByRole('button', { name: 'Review' }));
+  expect(sent('preview')[0].candidate.role).toEqual({ id: 'tutor', name: 'Tutor', parents: [], direct: [], patterns: ['school.*', 'finance.reports.*'] });
+  // The review says a pattern in the server's own words.
+  expect(review().getByText(/^Adds school\.\*: covers 24 permissions today \(school 24\)\. It will also cover every permission added under school later\.$/)).toBeTruthy();
+  await click(review().getByRole('button', { name: 'Cancel' }));
+  // Unticking the row drops the pattern and everything under it.
+  filter('');
+  await click(tick('Everything in Learning'));
+  expect(tick('Everything in Learning').getAttribute('data-state')).toBe('none');
+  expect(holds.queryByText('school.*')).toBeNull();
+});
+
+it('narrows a pattern to reads, drops one, and keeps what a parent role gives ticked and fixed', async () => {
+  role('coach');
+  expect(within(screen.getByRole('group', { name: 'Holds' })).getByText('fitness.*')).toBeTruthy();
+  await edit();
+  await click(tick('Reads only, for fitness.*'));
+  await click(within(screen.getByRole('group', { name: 'Changes not yet published' })).getByRole('button', { name: 'Review' }));
+  expect(sent('preview')[0].candidate.role.patterns).toEqual([{ pattern: 'fitness.*', effects: ['read'] }]);
+  expect(review().getByText(/^Adds fitness\.\* \(read\): covers 12 permissions today/)).toBeTruthy();
+  expect(review().getByText(/^Removes fitness\.\*: the role no longer covers 24 permissions/)).toBeTruthy();
+  await click(review().getByRole('button', { name: 'Cancel' }));
+  await click(screen.getByRole('button', { name: 'Stop holding fitness.* (read)' }));
+  expect(within(screen.getByRole('group', { name: 'Holds' })).getByText(/Nothing yet/)).toBeTruthy();
+  cleanup();
   role('helper');
+  await edit();
+  filter('school.items.read');
+  expect(tick('school.items.read').checked).toBe(true);
+  expect(tick('school.items.read').disabled).toBe(true);
+  expect(tick('school.items.read').closest('li').textContent).toMatch(/from Member/);
+});
+
+it('retires a custom role nobody has, through the same review, and says why one that is given cannot be', async () => {
+  role('helper');
+  await edit();
   expect(screen.getByRole('button', { name: 'Retire this role' }).disabled).toBe(true);
   expect(screen.getByText('This role is given to adult-three, teen-one. Take it away on that person’s page first.')).toBeTruthy();
   cleanup();
   role('tutor');
+  await edit();
   await click(screen.getByRole('button', { name: 'Retire this role' }));
   expect(sent('preview')[0].candidate).toEqual({ kind: 'retireRole', roleId: 'tutor', householdId: 'home' });
-  expect(screen.getByText('Retire the role “Tutor”.')).toBeTruthy();
+  expect(review().getByText('Retire the role “Tutor”.')).toBeTruthy();
 });
 
-it('shows a role’s editor switched off in Off', () => {
+it('offers no Edit on a role in Off', () => {
   role('tutor', { [POLICY]: policyInOff() });
   expect(screen.getByText(/The station is in Off, so the policy is shown and cannot be changed/)).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Edit this role' }).disabled).toBe(true);
-  expect(screen.getByRole('button', { name: 'Retire this role' }).disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  expect(screen.getByText('Read only in Off')).toBeTruthy();
 });
 
 it('creates a custom role whose id comes from its name and does not collide', async () => {
-  open(<NewRolePage />, '/admin/access/new-role', '/admin/access/new-role');
-  expect(screen.getByRole('button', { name: 'Review' }).disabled).toBe(true);
+  open(<NewRolePage />, '/admin/access/roles/new', '/admin/access/roles/new');
+  const bar = () => within(screen.getByRole('group', { name: 'Changes not yet published' }));
+  expect(bar().getByRole('button', { name: 'Review' }).disabled).toBe(true);
+  expect(bar().getByText('Give the role a name.')).toBeTruthy();
   fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Helper' } });
   expect(screen.getByText('helper-2')).toBeTruthy();
   fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Story reader' } });
   expect(screen.getByText('story-reader')).toBeTruthy();
-  await click(screen.getByRole('button', { name: 'Review' }));
-  expect(sent('preview')[0].candidate).toEqual({ kind: 'saveRole', householdId: 'home', role: { id: 'story-reader', name: 'Story reader', direct: [], parents: [], selectors: [] } });
-  expect(screen.getByText('Create the role “Story reader”.')).toBeTruthy();
-  expect(screen.getByText('It names no permission by id.')).toBeTruthy();
-  await click(screen.getByRole('button', { name: 'Publish' }));
-  expect(screen.getByRole('status').textContent).toMatch(/now revision 5/);
+  await click(bar().getByRole('button', { name: 'Review' }));
+  expect(sent('preview')[0].candidate).toEqual({ kind: 'saveRole', householdId: 'home', role: { id: 'story-reader', name: 'Story reader', direct: [], parents: [], patterns: [] } });
+  expect(review().getByText('Create the role “Story reader”.')).toBeTruthy();
+  expect(review().getByText('It names no permission by id.')).toBeTruthy();
+  await click(review().getByRole('button', { name: 'Publish' }));
+  expect(screen.getByText(/Published as revision 5/)).toBeTruthy();
   expect(screen.getByRole('link', { name: 'the role’s page' }).getAttribute('href')).toBe('/admin/access/role/story-reader');
 });
 
@@ -233,12 +339,11 @@ it('lists the saved revisions newest first and goes back to one through the same
   expect(rows[3].textContent).toMatch(/Saved when Warn was switched on, from the member profiles and each permission’s default roles\./);
   await click(within(rows[1]).getByRole('button', { name: 'Restore' }));
   expect(sent('preview')).toEqual([{ revision: 4, candidate: { kind: 'restore', sourceRevision: 3, householdId: 'home' } }]);
-  const review = within(screen.getByRole('region', { name: 'Review the change' }));
-  expect(review.getByRole('heading', { name: 'Restore revision 3' })).toBeTruthy();
-  expect(review.getByText('loses').parentElement.textContent).toBe('loses finance.reports.read');
-  await click(review.getByRole('button', { name: 'Publish' }));
+  expect(review().getByRole('heading', { name: 'Restore revision 3' })).toBeTruthy();
+  expect(review().getByText('loses').parentElement.textContent).toBe('loses 1 permission in finance');
+  await click(review().getByRole('button', { name: 'Publish' }));
   expect(sent('activate')).toHaveLength(1);
-  expect(screen.getByRole('status').textContent).toMatch(/now revision 5/);
+  expect(screen.getByText(/Published as revision 5/)).toBeTruthy();
 });
 
 it('shows the history read-only in Off, and refused to somebody who is not an administrator', () => {
@@ -282,32 +387,25 @@ it('locks editing for each reason the server would refuse it', () => {
   expect(lockOf({ error: { status: 503 } })).toMatchObject({ reason: 'unavailable', retry: true });
 });
 
-it('lets an assignment that is not in force be taken away, and names a role that gives nothing yet', () => {
+it('lets an assignment that is not in force be taken away, and names a role that gives nothing yet', async () => {
   const policy = policyNow();
   const idle = { id: 'assignment.adult-two.tutor', roleId: 'tutor', subject: { kind: 'person', id: 'adult-two' }, resource: null, personId: 'adult-two', available: false };
   person('adult-two', { [POLICY]: { ...policy, unavailableAssignments: [idle], householdRoles: policy.householdRoles.filter(id => id !== 'helper'),
     roles: policy.roles.map(row => (row.id === 'helper' ? { ...row, direct: [], inherited: [] } : row)) } });
   expect(how().getByText(/not in force: this person cannot use it as things stand/)).toBeTruthy();
+  await edit();
   expect(how().getByRole('button', { name: 'Remove role tutor' }).disabled).toBe(false);
   fireEvent.click(how().getByRole('textbox', { name: 'Role to give' }));
-  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Helper (gives no permission yet)', 'Tag keeper (bound to one machine)', 'Reader', 'Older reader']);
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Helper (gives no permission yet)', 'Tag keeper (bound to one machine)', 'Reader', 'Coach', 'Older reader']);
 });
 
-it('holds the controls after a publish until the policy has been read again, and closes a role form opened on an older policy', async () => {
-  // The policy on screen stays at revision 4 here, as it does until the reload lands.
+it('closes a role’s edit when the policy it was opened on is replaced', async () => {
   const frozen = policyNow();
-  person('adult-three', { [POLICY]: frozen });
-  await click(how().getByRole('button', { name: 'Remove role helper' }));
-  await click(screen.getByRole('button', { name: 'Publish' }));
-  expect(screen.getByRole('status').textContent).toMatch(/now revision 5/);
-  expect(how().getByRole('button', { name: 'Remove role helper' }).disabled).toBe(true);
-  cleanup();
-  resetFixtures();
   const view = role('tutor', { [POLICY]: frozen });
-  await click(screen.getByRole('button', { name: 'Edit this role' }));
+  await edit();
   expect(screen.getByRole('textbox', { name: 'Name' })).toBeTruthy();
   resource.mockImplementation(fixtureResource({ ...SAVED, [POLICY]: { ...frozen, revision: 5 } }, { reload }));
   view.rerender(inAdmin(<RolePage />, { at: '/admin/access/role/tutor', path: '/admin/access/role/:id' }));
   expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Edit this role' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
 });

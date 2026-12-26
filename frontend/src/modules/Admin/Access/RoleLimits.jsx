@@ -1,82 +1,12 @@
-import React, { useState } from 'react';
-import { Button, Checkbox, Select, TagsInput } from '@mantine/core';
+import React from 'react';
+import { Checkbox, Select, TagsInput } from '@mantine/core';
 import { lists, ratings, sameRating } from '../Household/ContentLimits.jsx';
-import { EntityLink, Section } from './EntityPage.jsx';
-import { WORD } from './words.js';
-import { EFFECTS, effectWords, limitLines, limitWords, orderedEffects, parentsDisagree, selectableServices, selectionKey, selectionPermissions, selectionWords } from './roleSelections.js';
+import { EntityLink } from './EntityPage.jsx';
+import { limitWords, parentsDisagree } from './roleSelections.js';
 
 /** When limits are saved and not yet applied, the page says so wherever they are shown or set. */
 export const limitsNotApplied = mode => (mode === 'off' || mode === 'warn'
   ? 'Content limits are saved with the role and hide nothing yet. They apply once Enforce is on, and warnings do not look at them.' : null);
-
-/** The whole services a custom role selects, its own and its parents', on the role's page. */
-export function RoleSelections({ role }) {
-  const chosen = (role.future ?? []).filter(row => row.serviceId);
-  const fixed = (role.definition?.selectors ?? []).filter(row => row.includeFuture === false);
-  return <Section title={WORD.wholeApps} count={chosen.length + fixed.length} width="third"
-    job="A whole app gives the role every ordinary permission of the app that fits, and whatever the app adds later.">
-    {chosen.length + fixed.length === 0 ? <p className="access__none">none</p> : <ul className="access__rows">
-      {chosen.map(row => <li key={`${row.path.join('/')}:${selectionKey(row)}`}>
-        <span className="access__row-main"><span className="access__id">{row.serviceId}</span>
-          <span className="access__row-note">{row.path.length === 1 ? 'chosen on this role' : <>from <EntityLink kind="role" id={row.path.at(-1)} /></>}</span></span>
-        <span className="access__row-why">{selectionWords(row)}</span>
-      </li>)}
-      {fixed.map(row => <li key={`fixed:${selectionKey(row)}`}>
-        <span className="access__row-main"><span className="access__id">{row.serviceId}</span><span className="access__row-note">chosen on this role</span></span>
-        <span className="access__row-why">{selectionWords(row)} Its permissions are named in the role.</span>
-      </li>)}
-    </ul>}
-  </Section>;
-}
-
-/** What holders of a custom role may be shown, with where each limit comes from. */
-export function RoleContent({ role, mode }) {
-  const lines = limitLines(role.content, role.definition?.content);
-  const note = limitsNotApplied(mode);
-  return <Section title="Content limits" count={lines.length} width="third"
-    job="Permissions decide which apps a person can use. These decide which films, shows and photos those apps show them.">
-    {lines.length ? <ul className="access__rows">{lines.map(line => <li key={line.key}>
-      <span className="access__row-main">{line.text}</span>
-      <span className="access__row-why">{line.from}</span>
-    </li>)}</ul> : <p className="access__none">No limit. People with the role are shown whatever their permissions reach.</p>}
-    {note && <p className="access__decides">{note}</p>}
-  </Section>;
-}
-
-/** The whole-service selections of the role being edited: take one away, or add one. */
-export function SelectionsField({ draft, onChange, permissions, allowed, disabled }) {
-  const [serviceId, setServiceId] = useState(null);
-  const [effects, setEffects] = useState(['read']);
-  const selectors = draft.selectors ?? [];
-  const next = serviceId && effects.length ? { serviceId, effects: orderedEffects(effects), includeFuture: true } : null;
-  const gives = next ? selectionPermissions(next, permissions) : [];
-  const withheld = gives.filter(row => !allowed.has(row.id));
-  const repeated = Boolean(next && selectors.some(row => selectionKey(row) === selectionKey(next)));
-  return <div>
-    <p className="access__form-label">{WORD.wholeApps}<span className="access__count">{selectors.length}</span></p>
-    {selectors.length > 0 && <ul className="access__rows access__rows--edit">{selectors.map((row, index) => <li key={selectionKey(row)}>
-      <span className="access__row-main"><span className="access__id">{row.serviceId}</span></span>
-      <span className="access__row-why">{selectionWords(row)}
-        {row.includeFuture !== false && <span className="access__row-extra">{selectionPermissions(row, permissions).length.toLocaleString()} today</span>}</span>
-      <Button size="compact-xs" variant="subtle" disabled={disabled} aria-label={`Remove the selection of ${row.serviceId} that ${effectWords(row.effects)}`}
-        onClick={() => onChange({ ...draft, selectors: selectors.filter((_row, at) => at !== index) })}>Remove</Button>
-    </li>)}</ul>}
-    <div className="access__select-row">
-      <Select size="xs" aria-label="App to take whole" placeholder="Take a whole app" data={selectableServices(permissions)} value={serviceId}
-        onChange={setServiceId} disabled={disabled} searchable clearable comboboxProps={{ withinPortal: true }} />
-      <Checkbox.Group aria-label="What the selection covers" value={effects} onChange={setEffects}>
-        <span className="access__select-effects">{EFFECTS.map(([id, word]) => <Checkbox key={id} size="xs" value={id} label={word} disabled={disabled} />)}</span>
-      </Checkbox.Group>
-      <Button size="xs" variant="default" disabled={disabled || !next || repeated || withheld.length > 0}
-        onClick={() => { onChange({ ...draft, selectors: [...selectors, next] }); setServiceId(null); }}>Add selection</Button>
-    </div>
-    {next && <p className="access__row-note" role="status">{repeated ? 'The role already has this selection.'
-      : withheld.length ? <>This sign-in may not hand on <span className="access__id">{withheld[0].id}</span>{withheld.length > 1 ? ` and ${withheld.length - 1} more` : ''}, so the server would refuse this selection.</>
-        : `${selectionWords(next)} That is ${gives.length.toLocaleString()} ${gives.length === 1 ? 'permission' : 'permissions'} today.`}</p>}
-    <p className="access__row-note">A whole app gives every ordinary permission of the app that fits, and whatever the app adds later.
-      A permission fits when everything it does is ticked: one that reads and writes needs both. Sensitive permissions are never picked up; name those above.</p>
-  </div>;
-}
 
 const clean = values => [...new Set(values.map(value => value.trim()).filter(Boolean))];
 

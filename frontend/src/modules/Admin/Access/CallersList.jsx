@@ -29,23 +29,26 @@ const GROUPS = [
   { key: 'services', kind: 'service', title: KIND.service.many, label: 'services', reason: row => serviceReason(row.via) },
 ];
 
+const andList = words => (words.length > 1 ? `${words.slice(0, -1).join(', ')} or ${words.at(-1)}` : words[0]);
+
 /**
- * Who can call an operation, or who holds a permission: people, shared
- * screens and background services, kept apart, each row with its own reason.
+ * Who can use an API, or who has a permission: people, screens and services,
+ * in that order, each row with its own reason. The kinds with nobody are said
+ * once, in one line, and take no heading.
  */
 export default function CallersList({ callers, only = null }) {
+  const groups = GROUPS.filter(group => !only || only.includes(group.key)).map(group => ({ ...group, rows: callers?.[group.key] ?? [] }));
+  const empty = groups.filter(group => !group.rows.length);
   return <div className="access__callers">
-    {GROUPS.filter(group => !only || only.includes(group.key)).map(group => {
-      const rows = callers?.[group.key] ?? [];
-      return <div key={group.key} className="access__callers-group" role="group" aria-label={group.title}>
-        <h3>{group.title}<span className="access__count">{rows.length}</span></h3>
-        <PagedRows rows={rows} label={group.label} none="none"
-          textOf={row => `${row.id} ${row.via?.id ?? ''} ${row.via?.area ?? ''} ${row.via?.entry ?? ''}`}
-          renderRow={row => <li key={`${row.id}:${row.via?.kind ?? ''}:${row.via?.id ?? row.via?.area ?? row.via?.entry ?? ''}`}>
-            <span className="access__row-main"><EntityLink kind={group.kind} id={row.id} /></span>
-            <span className="access__row-why">{group.reason(row)}</span>
-          </li>} />
-      </div>;
-    })}
+    {groups.filter(group => group.rows.length).map(group => <div key={group.key} className="access__callers-group" role="group" aria-label={group.title}>
+      <h3>{group.title}<span className="access__count">{group.rows.length}</span></h3>
+      <PagedRows rows={group.rows} label={group.label}
+        textOf={row => `${row.id} ${row.via?.id ?? ''} ${row.via?.area ?? ''} ${row.via?.entry ?? ''}`}
+        renderRow={row => <li key={`${row.id}:${row.via?.kind ?? ''}:${row.via?.id ?? row.via?.area ?? row.via?.entry ?? ''}`}>
+          <span className="access__row-main"><EntityLink kind={group.kind} id={row.id} /></span>
+          <span className="access__row-why">{group.reason(row)}</span>
+        </li>} />
+    </div>)}
+    {empty.length > 0 && <p className="access__none">{empty.length === groups.length ? 'Nobody can use it: no' : 'No'} {andList(empty.map(group => group.label))} can use it.</p>}
   </div>;
 }

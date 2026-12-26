@@ -3,6 +3,7 @@ import { Button } from '@mantine/core';
 import { EntityLink } from './EntityPage.jsx';
 import { limitsNotApplied } from './RoleLimits.jsx';
 import { limitWords, roleHolderIds, selectionWords } from './roleSelections.js';
+import { VERB } from './words.js';
 
 const LIST_LIMIT = 12;
 const quoted = name => `\u201c${name}\u201d`;
@@ -39,6 +40,12 @@ export function summarize(preview, roles = [], policy = null) {
     const words = source => selectionWords(source).replace(/^E/, 'e');
     const dropped = source => words({ ...source, includeFuture: false }).replace(/, as it stood.*$/, '.');
     const selections = () => {
+      // A pattern is said in the server's own words: what it covers today, and that it reaches what is declared later.
+      if (Array.isArray(change.addedPatterns) || Array.isArray(change.removedPatterns)) {
+        for (const row of change.addedPatterns ?? []) lines.push({ text: row.text, pattern: row.label });
+        for (const row of change.removedPatterns ?? []) lines.push({ text: row.text, pattern: row.label });
+        return;
+      }
       for (const source of (change.addedFuture ?? []).filter(row => row.serviceId)) {
         const own = (source.path?.length ?? 1) === 1;
         lines.push({ text: own ? `Select ${words(source)}` : `Through ${quoted(nameOf(source.path.at(-1)))}, it selects ${words(source)}`,
@@ -124,58 +131,121 @@ function Ids({ ids }) {
   </span>;
 }
 
+const plural = (count, one, many = one + 's') => `${count.toLocaleString()} ${count === 1 ? one : many}`;
+/** The apps a list of permissions is in, each with how many: what a change comes to, before the ids. */
+export function byApp(ids) {
+  const apps = new Map();
+  for (const id of ids) { const app = id.split('.')[0]; apps.set(app, (apps.get(app) ?? 0) + 1); }
+  return [...apps].map(([app, count]) => (count > 1 ? `${app} (${count})` : app)).join(', ');
+}
+/** What somebody gains or loses: the apps first, the permission ids when asked for. */
+function Move({ word, ids }) {
+  return <details className="access-review__move">
+    <summary><span className="access-review__verb">{word}</span> {plural(ids.length, 'permission')} in {byApp(ids)}</summary>
+    <Ids ids={ids} />
+  </details>;
+}
+
 const AFTER = {
-  warn: 'Warnings use the new revision within a few seconds. Nothing is refused.',
-  enforce: 'The access rules use the new revision at once.',
+  warn: 'Warnings use it within a few seconds. Nothing is refused until Enforce is on.',
+  enforce: 'The access rules use it at once.',
 };
 
 /**
- * What the change on screen would do, with Publish and Cancel; or what became
- * of the last one. Renders nothing while there is nothing to say.
+ * The one review every edit in the Access view ends in, in the same place on
+ * every page: pinned to the bottom of the pane. `change` is what an adapter
+ * below made of an editor's state:
+ *
+ *   asking   the server is being asked what the change would do
+ *   pending  changes made on the page and not yet reviewed: "2 changes", Review, Cancel
+ *   review   what changes, who it changes for, when; then the commit and Cancel
+ *   failed   why nothing was changed
+ *
+ * The commit is Publish. Handing the ownership over is the one change that
+ * cannot be taken back by the person who made it: its commit is red and reads
+ * "Hand over", and it is asked twice.
  */
-export default function ChangeReview({ editing, roles = [] }) {
-  const { preview, busy, failure, published } = editing;
-  const panel = useRef(null);
-  useEffect(() => { if (preview || failure || published) panel.current?.scrollIntoView?.({ block: 'nearest' }); }, [preview, failure, published]);
-  if (failure) return <div ref={panel} className="access__review access__review--problem" role="alert">
-    <p>{failure.text}</p>
-    <div className="access__actions"><Button size="xs" variant="default" onClick={editing.dismiss}>Close</Button></div>
+export function ReviewDock({ change }) {
+  const dock = useRef(null);
+  const state = change?.state ?? null;
+  useEffect(() => { if (state === 'review' || state === 'failed') dock.current?.scrollIntoView?.({ block: 'nearest' }); }, [state, change?.step]);
+  if (!change) return null;
+  if (state === 'failed') return <div ref={dock} className="access-dock access-dock--problem" role="alert">
+    <p>{change.text}</p>
+    <div className="access__actions"><Button size="xs" variant="default" onClick={change.onDismiss}>Close</Button>{change.extra}</div>
   </div>;
-  if (published && !preview) return <div ref={panel} className="access__review access__review--done" role="status">
-    <p>Published. The policy is now revision {published.revision}. {AFTER[editing.policy?.mode] ?? ''}</p>
-    <p className="access__row-note">The lists on this page follow within a few seconds.</p>
+  if (state === 'asking') return <p ref={dock} className="access-dock access-dock--busy" role="status">Asking the server what this would change…</p>;
+  if (state === 'pending') return <div ref={dock} className="access-dock access-dock--bar" role="group" aria-label="Changes not yet published">
+    <span className="access-dock__count">{change.count != null ? plural(change.count, 'change') : change.label}</span>
+    {change.blocked && <span className="access-dock__blocked">{change.blocked}</span>}
+    <Button size="xs" disabled={Boolean(change.blocked)} onClick={change.onReview}>{VERB.review}</Button>
+    <Button size="xs" variant="subtle" onClick={change.onCancel}>{VERB.cancel}</Button>
   </div>;
-  if (!preview) return busy ? <p className="access__review access__review--busy" role="status">Asking the server what this would change…</p> : null;
-  const summary = summarize(preview, roles, editing.policy);
-  const limited = summary.lines.some(line => line.text.startsWith('Content limits for'));
-  const notApplied = limited ? limitsNotApplied(editing.policy?.mode) : null;
-  return <section ref={panel} className="access__review" aria-label="Review the change">
-    <h3>{summary.title}</h3>
-    <ul className="access__review-lines">{summary.lines.map((line, index) => <li key={index}>
-      <span>{line.text}{line.inline && line.ids ? ' ' : ''}{line.inline && line.ids && <Ids ids={line.ids} />}</span>
-      {!line.inline && line.ids?.length > 0 && <span className="access__review-detail">{line.idsLabel ? `${line.idsLabel} ` : ''}<Ids ids={line.ids} /></span>}
-      {line.detail && <span className="access__review-detail">{line.detail}</span>}
-    </li>)}</ul>
-    <h4>What changes for people</h4>
-    {summary.nobody ? <p>{limited ? 'No permission moves, and nobody has a role whose limits change.' : 'Nobody’s access changes with this.'}</p> : <ul className="access__review-people">
-      {summary.people.map(person => <li key={person.id}>
-        <EntityLink kind="person" id={person.id} />
-        <span>
-          {person.gains.length > 0 && <span className="access__review-move">gains <Ids ids={person.gains} /></span>}
-          {person.loses.length > 0 && <span className="access__review-move">loses <Ids ids={person.loses} /></span>}
-          {person.shown && <span className="access__review-move">what they are shown changes, through the role {person.shown.join(', ')}</span>}
-          {person.cannotUse && <span className="access__review-detail">This person cannot sign in as an adult, so they cannot use it for now.</span>}
-        </span>
-      </li>)}
-    </ul>}
-    {notApplied && <p className="access__review-after">{notApplied}</p>}
-    <p className="access__review-after">Publishing saves this as a new revision after revision {preview.revision}. {AFTER[editing.policy?.mode] ?? ''}</p>
+  return <section ref={dock} className={`access-dock access-dock--review${change.danger ? ' access-dock--danger' : ''}`} aria-label="Review the change">
+    <h3>{change.title}</h3>
+    <div className="access-review">
+      <div className="access-review__part">
+        <h4>What changes</h4>
+        <ul className="access__review-lines">{change.what.map((line, index) => <li key={index}>
+          <span>{line.text}{line.inline && line.ids ? ' ' : ''}{line.inline && line.ids && <Ids ids={line.ids} />}</span>
+          {!line.inline && line.ids?.length > 0 && <span className="access__review-detail">{line.idsLabel ? `${line.idsLabel} ` : ''}<Ids ids={line.ids} /></span>}
+          {line.detail && <span className="access__review-detail">{line.detail}</span>}
+        </li>)}</ul>
+      </div>
+      <div className="access-review__part">
+        <h4>Who it changes for</h4>
+        {change.who}
+      </div>
+      <div className="access-review__part">
+        <h4>When</h4>
+        {change.when}
+      </div>
+    </div>
     <div className="access__actions">
-      <Button size="sm" loading={busy} onClick={editing.publish}>Publish</Button>
-      <Button size="sm" variant="subtle" disabled={busy} onClick={editing.cancel}>Cancel</Button>
+      <Button size="sm" color={change.danger ? 'red' : undefined} loading={change.busy} onClick={change.onCommit}>{change.commit ?? VERB.publish}</Button>
+      <Button size="sm" variant="subtle" disabled={change.busy} onClick={change.onCancel}>{VERB.cancel}</Button>
     </div>
   </section>;
 }
+
+/**
+ * A change to the access policy, as the dock shows it, and what the last
+ * publish did. `extra` adds lines the server's preview does not carry.
+ */
+export function policyChange(editing, { roles = editing?.policy?.roles ?? [] } = {}) {
+  if (!editing) return { dock: null, done: null };
+  const { preview, busy, failure, published, policy } = editing;
+  const done = published && !preview ? {
+    text: `Published as revision ${published.revision}`,
+    // Undoing is a restore of the revision the change was made on, reviewed and published like any other.
+    onUndo: published.from != null && !editing.lock ? () => editing.review({ kind: 'restore', sourceRevision: published.from }) : null,
+  } : null;
+  if (failure) return { done, dock: { state: 'failed', text: failure.text, onDismiss: editing.dismiss } };
+  if (!preview) return { done, dock: busy ? { state: 'asking' } : null };
+  const summary = summarize(preview, roles, policy);
+  const limited = summary.lines.some(line => line.text.startsWith('Content limits for'));
+  const notApplied = limited ? limitsNotApplied(policy?.mode) : null;
+  return { done, dock: {
+    state: 'review', title: summary.title, what: summary.lines, busy,
+    who: summary.nobody ? <p>{limited ? 'No permission moves, and nobody has a role whose limits change.' : 'Nobody’s access changes with this.'}</p>
+      : <ul className="access__review-people">{summary.people.map(person => <li key={person.id}>
+        <EntityLink kind="person" id={person.id} />
+        <span>
+          {person.gains.length > 0 && <Move word="gains" ids={person.gains} />}
+          {person.loses.length > 0 && <Move word="loses" ids={person.loses} />}
+          {person.shown && <span className="access__review-move">what they are shown changes, through the role {person.shown.join(', ')}</span>}
+          {person.cannotUse && <span className="access__review-detail">This person cannot sign in as an adult, so they cannot use it for now.</span>}
+        </span>
+      </li>)}</ul>,
+    when: <><p>Saved as a new revision after revision {preview.revision}. {AFTER[policy?.mode] ?? ''}</p>
+      {notApplied && <p className="access__review-detail">{notApplied}</p>}</>,
+    onCommit: editing.publish, onCancel: editing.cancel,
+  } };
+}
+
+const LOCK_WORD = { off: 'Read only in Off', unsaved: 'No saved policy yet', not_allowed: 'Administrators only', refused: 'Administrators only', unavailable: 'Policy not read' };
+/** Why a page has no Edit, in two or three words, for the spot where Edit would be. */
+export const lockWord = lock => (lock ? LOCK_WORD[lock.reason] ?? 'Read only here' : null);
 
 /** The one line that says why the editors on a page are switched off. */
 export function EditingLock({ editing }) {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import CallersList from './CallersList.jsx';
 import { inAdmin } from './accessTestKit.jsx';
 import { linkTo } from './accessLinks.js';
@@ -27,9 +27,14 @@ it('keeps people, shared screens and background services apart, each row with it
   expect(screens.queryByText(/role/)).toBeNull();
 });
 
-it('says none for an empty group', () => {
+it('says the kinds with nobody in them once, in one line, with no heading', () => {
   render(inAdmin(<CallersList callers={callers} />));
-  expect(within(screen.getByRole('group', { name: 'Services' })).getByText('none')).toBeTruthy();
+  expect(screen.queryByRole('group', { name: 'Services' })).toBeNull();
+  expect(screen.getByText('No services can use it.')).toBeTruthy();
+  cleanup();
+  render(inAdmin(<CallersList callers={{ people: [], screens: [], services: [] }} />));
+  expect(screen.getByText('Nobody can use it: no people, screens or services can use it.')).toBeTruthy();
+  expect(screen.queryByRole('group')).toBeNull();
 });
 
 it('names the call-list entry for a service', () => {

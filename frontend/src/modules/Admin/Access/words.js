@@ -29,13 +29,14 @@ export const HEADING = {
   canUse: 'Can use',
   gives: 'Gives',
   opens: 'Opens',
+  rolesGive: 'Roles that give it',
   whoCanUse: 'Who can use it',
   whoHas: 'Who has it',
   warnings: 'Warnings',
   changes: 'Changes',
 };
 export const HEADING_ORDER = [HEADING.arrives, HEADING.madeOf, HEADING.needs, HEADING.canUse, HEADING.gives, HEADING.opens,
-  HEADING.whoCanUse, HEADING.whoHas, HEADING.warnings, HEADING.changes];
+  HEADING.rolesGive, HEADING.whoCanUse, HEADING.whoHas, HEADING.warnings, HEADING.changes];
 
 /** The editing verbs. Nothing else commits, and nothing else leaves an edit. */
 export const VERB = { edit: 'Edit', review: 'Review', publish: 'Publish', cancel: 'Cancel', restore: 'Restore', handOver: 'Hand over' };
@@ -52,6 +53,18 @@ export const WORD = {
   inForce: 'in force today', fromEnforce: 'from Enforce on',
   setInCode: 'Set in code', comesWithPlace: 'comes with the place',
 };
+
+/**
+ * What a warning is, by what would stop it: the four classes the Warnings page
+ * is made of, in the order they are worth reading.
+ */
+export const WARNING_CLASS = {
+  real_refusal: { word: 'Would be refused', means: 'Somebody asked for something the saved policy does not give them. Give the access, or accept the refusal.' },
+  wrong_declaration: { word: 'Wrong declaration', means: 'The contract says the wrong thing about an API. The fix is in its contract, not in anybody’s access.' },
+  identity_missing: { word: 'Not identified', means: 'The request came with nothing that says who or what sent it. The fix is in how it signs in or pairs.' },
+  noise: { word: 'Noise', means: 'Probes and strays. Nothing to fix.' },
+};
+export const WARNING_CLASS_ORDER = ['real_refusal', 'wrong_declaration', 'identity_missing', 'noise'];
 
 /** What a request met, in two or three words. */
 export const ACCESS_STATE = { protected: null, public: 'open to anyone', refused: 'refused for everyone', invalid: 'contract error' };

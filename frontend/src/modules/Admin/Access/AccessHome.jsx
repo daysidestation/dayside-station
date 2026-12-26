@@ -4,9 +4,19 @@ import { LoadingState } from '@/lib/ui';
 import { HISTORY_PATH } from './accessLinks.js';
 import { useAccessShell } from './AccessLayout.jsx';
 import ModeControl from './ModeControl.jsx';
-import { AccessProblem, Facts, policyNote } from './EntityPage.jsx';
+import { AccessProblem, Facts } from './EntityPage.jsx';
 import { reasonText, useAccessModel } from './useAccessModel.js';
 import './Access.scss';
+
+/** What the policy shown is, in the current mode. Null when the access rules decide. */
+export function policyNote(model) {
+  if (!model || model.mode === 'enforce') return null;
+  const saved = model.policySaved && model.policyRevision != null ? `the saved policy, revision ${model.policyRevision}` : null;
+  if (model.mode === 'off') return saved ? `This is ${saved}. It is not used while the station is in Off, and nothing is enforced.`
+    : 'This is the policy WARN would save. Nothing is enforced.';
+  if (!saved) return 'This is a proposed policy: the one warnings use until a policy is saved. Nothing is enforced.';
+  return `Warnings check requests against ${saved}, and log what it would refuse. Nothing is refused.`;
+}
 
 const LIVE = {
   enforced: 'Decided by the access rules.',

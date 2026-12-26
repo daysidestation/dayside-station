@@ -111,7 +111,8 @@ export function usePolicyEditing({ enabled = true, onPublished = null } = {}) {
       const result = await send('activate', { revision: current.revision, digest: current.digest });
       if (!result) return;
       setPreview(null);
-      setPublished({ revision: result.revision, candidate: current.candidate });
+      // `from` is the revision the change was made on: what Undo restores.
+      setPublished({ revision: result.revision, candidate: current.candidate, from: current.revision });
       reload();
       notify.current?.();
       clearTimeout(later.current);

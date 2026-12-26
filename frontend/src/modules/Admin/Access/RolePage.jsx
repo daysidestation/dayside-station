@@ -1,95 +1,160 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button } from '@mantine/core';
-import { useParams } from 'react-router-dom';
-import EntityPage, { EntityLink, Facts, LinkRun, PagedRows, Section } from './EntityPage.jsx';
-import ChangeReview from './ChangeReview.jsx';
-import RoleEditing from './RoleEditing.jsx';
-import { RoleContent, RoleSelections } from './RoleLimits.jsx';
+import { Link, useParams } from 'react-router-dom';
+import EntityPage, { EditSlot, EntityLink, LinkRun, PagedRows, Section } from './EntityPage.jsx';
+import { EditingLock, ReviewDock, lockWord } from './ChangeReview.jsx';
+import { GivesEditing, MadeOfFields, draftChange, useRoleDraft } from './RoleEditing.jsx';
+import { limitsNotApplied } from './RoleLimits.jsx';
+import { limitLines } from './roleSelections.js';
+import { parsePattern, patternCovers, patternLabel, selectorPatterns } from './rolePatterns.js';
+import GivenTree from './GivenTree.jsx';
+import { EntityChanges } from './PolicyHistory.jsx';
+import { useNameOf } from './AccessLayout.jsx';
+import { WARNINGS_PATH } from './accessLinks.js';
 import { HEADING, WORD } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
 import { usePolicyEditing } from './usePolicyEditing.js';
 
-const THROUGH = {
-  membership: WORD.comesWithPlace,
-  assignment: 'given in the access policy',
-};
+const plural = (count, one, many = one + 's') => `${count.toLocaleString()} ${count === 1 ? one : many}`;
+const THROUGH = { membership: WORD.comesWithPlace, assignment: 'given in the access policy' };
+const WITHHELD = { administratorOnly: 'an administrator’s alone', ownerOnly: 'the owner’s alone', personal: 'a person’s own records', installation: 'the installation’s', other: 'kept back for another reason' };
+const allOf = data => [...new Set([...data.direct, ...data.selected, ...data.inherited.map(row => row.id)])];
 
-function PermissionRows({ rows, none, why }) {
-  return <PagedRows rows={rows} label="permissions" none={none} className={why ? 'access__rows--cols' : 'access__rows--ids'}
-    textOf={row => `${row.id} ${row.from ?? ''}`}
-    renderRow={row => <li key={row.id}>
-      <span className="access__row-main"><EntityLink kind="permission" id={row.id} /></span>
-      {why && <span className="access__row-why">{why(row)}</span>}
-    </li>} />;
+/** What the role holds: the server's list when it gives one, or the stored selections read as patterns. */
+export function holdsOf(data, stored = null) {
+  if (data.patterns) return data.patterns;
+  return selectorPatterns(stored?.definition?.selectors).map(entry => ({ ...parsePattern(entry), label: patternLabel(entry), from: data.id, inherited: false }));
 }
 
-const asRows = ids => (ids ?? []).map(id => ({ id }));
+export function roleHead(data) {
+  const total = data.covers?.total ?? allOf(data).length;
+  const apps = data.covers?.apps ? new Set(data.covers.apps.map(row => row.app)).size : null;
+  const people = data.holders.length;
+  return {
+    states: [data.builtIn ? 'built in' : 'custom', people ? plural(people, 'person', 'people') : 'nobody has it'],
+    summary: total ? `Gives ${plural(total, 'permission')}${apps ? ` in ${plural(apps, 'app')}` : ''}${people ? ` to ${plural(people, 'person', 'people')}` : ''}.`
+      : 'Gives nothing: it holds no pattern and names no permission.',
+  };
+}
 
-/** The groups this role is given to in the policy. Taking it away goes through the same preview and publish. */
-export function GroupsWithRole({ roleId, editing, ownReview = false }) {
+/** "Made of": what the role is built from. Its parents, its limits and the groups it is given to. */
+function MadeOf({ data, stored, editing, state, edit }) {
   const policy = editing?.policy;
-  const rows = (policy?.assignments ?? []).filter(row => row.roleId === roleId && row.subject?.kind === 'group');
-  if (!rows.length) return null;
-  return <Section title="Given to groups" count={rows.length}
-    job="Everyone in the group has the role. A person leaves a group on their own page.">
-    {/* A built-in role has no editor above to show the review in. */}
-    {ownReview && <ChangeReview editing={editing} roles={policy.roles} />}
-    <ul className="access__rows access__rows--edit">{rows.map(row => {
-      const members = (policy.groups ?? []).find(group => group.id === row.subject.id)?.personIds ?? [];
-      return <li key={row.id}>
-        <span className="access__row-main"><span className="access__id">{row.subject.id}</span>
-          {row.resource && <span className="access__row-note">only on {row.resource.type} {row.resource.id}</span>}</span>
-        <span className="access__row-why">{members.length ? <LinkRun kind="person" ids={members} /> : 'nobody is in this group'}</span>
-        <Button size="compact-xs" variant="subtle" disabled={Boolean(editing.lock) || editing.held} aria-label={`Take the role from group ${row.subject.id}`}
-          onClick={() => editing.review({ kind: 'revoke', assignmentId: row.id })}>Remove</Button>
-      </li>;
-    })}</ul>
+  const groups = (policy?.assignments ?? []).filter(row => row.roleId === data.id && row.subject?.kind === 'group');
+  const lines = stored ? limitLines(stored.content, stored.definition?.content) : [];
+  const note = lines.length ? limitsNotApplied(policy?.mode) : null;
+  const blocked = Boolean(editing?.lock) || Boolean(editing?.held);
+  return <Section title={HEADING.madeOf}>
+    {!data.builtIn && editing && <EditingLock editing={editing} />}
+    {edit && state.draft && <MadeOfFields draft={state.draft} onChange={state.setDraft} policy={policy} disabled={blocked} />}
+    <ul className="access-through">
+      {data.builtIn && <li className="access-through__row">
+        <span className="access-through__label">Kind</span>
+        <span className="access-through__value">Built in. Nothing is stored for it: it is worked out from each person’s place in the household.</span>
+      </li>}
+      {!(edit && state.draft) && <>
+        <li className="access-through__row">
+          <span className="access-through__label">Parent roles</span>
+          <span className="access-through__value"><LinkRun kind="role" ids={data.parents} none="none" /></span>
+          <span className="access-through__state">{data.parents.length ? 'it also gives what they give' : null}</span>
+        </li>
+        {!data.builtIn && (lines.length ? lines.map(line => <li key={line.key} className="access-through__row">
+          <span className="access-through__label">Content limit</span>
+          <span className="access-through__value">{line.text}</span>
+          <span className="access-through__state">{line.from}</span>
+        </li>) : <li className="access-through__row">
+          <span className="access-through__label">Content limits</span>
+          <span className="access-through__value access__none">none: people with the role are shown whatever their permissions reach</span>
+        </li>)}
+      </>}
+      {groups.map(row => {
+        const members = (policy.groups ?? []).find(group => group.id === row.subject.id)?.personIds ?? [];
+        return <li key={row.id} className="access-through__row">
+          <span className="access-through__label">Given to group</span>
+          <span className="access-through__value"><span className="access__id">{row.subject.id}</span>
+            {row.resource && <span className="access__row-note">only on {row.resource.type} {row.resource.id}</span>}
+            {members.length ? <LinkRun kind="person" ids={members} /> : <span className="access__none">nobody is in this group</span>}</span>
+          {edit && <span className="access-through__edit"><Button size="compact-xs" variant="subtle" disabled={blocked} aria-label={`Take the role from group ${row.subject.id}`}
+            onClick={() => editing.review({ kind: 'revoke', assignmentId: row.id })}>Remove</Button></span>}
+        </li>;
+      })}
+    </ul>
+    {note && <p className="access__row-note">{note}</p>}
+    {edit && state.draft && <p className="access__retire">
+      <Button size="compact-xs" variant="subtle" color="red" disabled={blocked || Boolean(state.stuck)} onClick={state.retire}>Retire this role</Button>
+      {state.stuck && <span className="access__row-note">{state.stuck}</span>}
+    </p>}
   </Section>;
 }
 
-export function RoleView({ data, editing = null }) {
-  // Selections and limits are part of the stored role, which the policy read carries. Built-in roles have neither.
+/** "Gives": what the role holds, then what that covers today as the one tree. */
+function Gives({ data, stored }) {
+  const nameOf = useNameOf();
+  const holds = holdsOf(data, stored);
+  const ids = allOf(data);
+  const from = new Map(data.inherited.map(row => [row.id, row.from]));
+  const direct = new Set(data.direct);
+  const blankets = holds.filter(entry => !entry.inherited && String(entry.pattern).endsWith('*'));
+  const through = id => {
+    if (direct.has(id)) return { word: 'named', node: 'named on this role' };
+    if (data.selected.includes(id)) {
+      const by = blankets.length === 1 ? blankets[0] : blankets.find(entry => entry.pattern !== '*' && patternCovers(parsePattern(entry), { id, serviceId: id.split('.')[0], effects: entry.effects ?? [], scope: 'household' }));
+      const word = by?.label ?? (data.builtIn ? 'its defaults' : 'a pattern');
+      return { word, node: by ? <>through <span className="access__id">{by.label}</span></> : data.builtIn ? 'a default of this role' : 'through a pattern it holds' };
+    }
+    const parent = from.get(id);
+    return parent ? { word: nameOf('role', parent) ?? parent, node: <>from <EntityLink kind="role" id={parent} /></> } : null;
+  };
+  const kept = Object.entries(data.covers?.withheld ?? {}).filter(([, count]) => count > 0);
+  return <Section title={HEADING.gives}>
+    <div role="group" aria-label="Holds">
+      <h3>Holds<span className="access__count">{holds.length + (data.direct.length ? 1 : 0)}</span></h3>
+      {!holds.length && !data.direct.length && <p className="access__none">{data.builtIn ? 'No pattern. It gives the defaults the contracts declare for it.' : 'Nothing of its own.'}</p>}
+      <ul className="access-through access-through--holds">
+        {holds.map(entry => <li key={`${entry.from}:${entry.label}`} className="access-through__row">
+          <span className="access-through__value"><span className="access__id">{entry.label}</span></span>
+          <span className="access-through__state">{entry.pattern === '*' ? 'everything a role can hold, and whatever is declared later'
+            : String(entry.pattern).endsWith('*') ? 'and whatever is added under it later' : 'that one permission'}</span>
+          {entry.inherited && <span className="access-through__edit">from <EntityLink kind="role" id={entry.from} /></span>}
+        </li>)}
+        {data.direct.length > 0 && <li className="access-through__row">
+          <span className="access-through__value">{plural(data.direct.length, 'permission')} by name</span>
+          <span className="access-through__state">nothing is added later</span>
+        </li>}
+      </ul>
+    </div>
+    <div role="group" aria-label="Covers today">
+      <h3>Covers today<span className="access__count">{ids.length}</span></h3>
+      <GivenTree name={`role.${data.id}`} ids={ids} through={through} none="Nothing." />
+      {kept.length > 0 && <p className="access__row-note">Under its patterns by name and never a role’s: {kept.map(([reason, count]) => `${count.toLocaleString()} ${WITHHELD[reason] ?? reason}`).join(', ')}.</p>}
+    </div>
+    {data.denied?.length > 0 && <div role="group" aria-label="Denied">
+      <h3>Denied<span className="access__count">{data.denied.length}</span></h3>
+      <p className="access__job">Refused to this role, whatever else gives them.</p>
+      <LinkRun kind="permission" ids={data.denied} />
+    </div>}
+  </Section>;
+}
+
+export function RoleView({ data, editing = null, state = null, edit = false }) {
+  // Limits and older selections are part of the stored role, which the policy read carries. Built-in roles have neither.
   const stored = data.builtIn ? null : editing?.policy?.roles?.find(row => row.id === data.id) ?? null;
+  const editingNow = edit && Boolean(state?.draft);
   return <>
-    <Facts rows={[
-      ['Name', data.name && data.name !== data.id ? data.name : null],
-      ['Kind', data.builtIn ? 'Built in. Its permissions follow each permission\u2019s default roles.' : 'Custom, defined in the access policy.'],
-      ['Parent roles', <LinkRun kind="role" ids={data.parents} none="none" />],
-    ]} />
-    {editing && <RoleEditing data={data} editing={editing} />}
-    <Section title="By name" count={data.direct.length} width={stored ? 'third' : 'half'} job="Permissions the role lists by id.">
-      <PermissionRows rows={asRows(data.direct)} none="none" />
-    </Section>
-    {stored && <RoleSelections role={stored} />}
-    <Section title="By default, or through a whole app" count={data.selected.length} width={stored ? 'third' : 'half'}
-      job="Permissions the role gets because they name it as a default role, or because the role takes a whole app.">
-      <PermissionRows rows={asRows(data.selected)} none="none" />
-    </Section>
-    <Section title="From parent roles" count={data.inherited.length} job="Permissions that arrive through a role this one inherits.">
-      {!data.inherited.length && <p className="access__none">none</p>}
-      {/* One list for each parent, so the parent is said once and not on every line. */}
-      {[...new Set(data.inherited.map(row => row.from))].map(parent => {
-        const rows = data.inherited.filter(row => row.from === parent);
-        return <div key={parent} role="group" aria-label={`From ${parent}`}>
-          <h3>From <EntityLink kind="role" id={parent} /><span className="access__count">{rows.length}</span></h3>
-          <PagedRows rows={rows} label="permissions" className="access__rows--index" textOf={row => row.id}
-            renderRow={row => <li key={row.id}><span className="access__row-main"><EntityLink kind="permission" id={row.id} /></span></li>} />
-        </div>;
-      })}
-    </Section>
-    {data.denied?.length > 0 && <Section title="Denied" count={data.denied.length} width="third" job="Permissions this role is refused, whatever else grants them.">
-      <PermissionRows rows={asRows(data.denied)} none="none" />
-    </Section>}
-    {stored && <RoleContent role={stored} mode={editing.policy.mode} />}
-    {editing && <GroupsWithRole roleId={data.id} editing={editing} ownReview={Boolean(data.builtIn)} />}
-    <Section title={HEADING.whoHas} count={data.holders.length} width="third" job="The people this role is given to.">
-      <PagedRows rows={data.holders} label="people" none="Nobody has this role."
-        textOf={row => row.id}
+    <MadeOf data={data} stored={stored} editing={editing} state={state} edit={edit} />
+    {editingNow ? <GivesEditing draft={state.draft} onChange={state.setDraft} policy={editing.policy} disabled={Boolean(editing.lock) || editing.held} />
+      : <Gives data={data} stored={stored} />}
+    <Section title={HEADING.whoHas} count={data.holders.length}>
+      <PagedRows rows={data.holders} label="people" none="Nobody has this role." textOf={row => row.id}
         renderRow={row => <li key={row.id}>
           <span className="access__row-main"><EntityLink kind="person" id={row.id} /></span>
           <span className="access__row-why">{THROUGH[row.through] ?? row.through}</span>
         </li>} />
     </Section>
+    <Section title={HEADING.warnings}>
+      <p className="access__none">Warnings are counted by who asked, not by role. Each person with this role has their own, and <Link to={WARNINGS_PATH}>Warnings</Link> has them all.</p>
+    </Section>
+    <EntityChanges kind="role" id={data.id} />
   </>;
 }
 
@@ -97,7 +162,17 @@ export default function RolePage() {
   const { id } = useParams();
   const resource = useAccessEntity('role', id);
   const editing = usePolicyEditing({ onPublished: resource.reload });
-  return <EntityPage kind="role" id={id} resource={resource} published={editing.published?.revision ?? null}>
-    {data => <RoleView data={data} editing={editing} />}
+  const state = useRoleDraft(editing, id);
+  const [edit, setEdit] = useState(false);
+  useEffect(() => { setEdit(false); }, [id, editing.policy?.revision]);
+  const change = draftChange(state, editing);
+  const groups = (editing.policy?.assignments ?? []).some(row => row.roleId === id && row.subject?.kind === 'group');
+  return <EntityPage kind="role" id={id} resource={resource} published={editing.published?.revision ?? null}
+    dock={<ReviewDock change={change.dock} />}
+    head={data => ({ ...roleHead(data),
+      edit: <EditSlot can={data.builtIn ? groups && Boolean(editing.policy && !editing.lock) : state.can} on={edit} done={change.done} busy={Boolean(change.dock)}
+        onEdit={() => { setEdit(true); if (!data.builtIn) state.start(); }} onCancel={() => { setEdit(false); state.leave(); }}
+        reason={data.builtIn ? 'Built in' : lockWord(editing.lock) ?? (!state.stored && editing.policy ? 'Not in the policy' : null)} /> })}>
+    {data => <RoleView data={data} editing={editing} state={state} edit={edit} />}
   </EntityPage>;
 }

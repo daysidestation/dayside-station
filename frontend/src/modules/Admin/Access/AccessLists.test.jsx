@@ -21,7 +21,7 @@ const asked = () => resource.mock.calls.map(([path]) => path);
 it('lists people, screens, services and roles from the summary without another request', () => {
   open('/admin/access/screens');
   expect(screen.getByRole('heading', { level: 1, name: 'Screens' })).toBeTruthy();
-  expect(within(page()).getByRole('link', { name: 'panel-c' }).getAttribute('href')).toBe(linkTo({ kind: 'screen', id: 'panel-c' }));
+  expect(within(page()).getByRole('link', { name: 'Panel C' }).getAttribute('href')).toBe(linkTo({ kind: 'screen', id: 'panel-c' }));
   expect(within(page()).getByText('not paired')).toBeTruthy();
   expect(asked().some(path => String(path).includes('/search?'))).toBe(false);
   cleanup();
