@@ -62,4 +62,38 @@ describe('keyboardModality', () => {
     expect(mod.focusCameFromTab()).toBe(true);
     el.remove();
   });
+
+  describe('focusOnArrival', () => {
+    const button = () => document.body.appendChild(document.createElement('button'));
+    const point = () => document.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+
+    it('with no key pressed the control is focused and its ring is held back until a key is', () => {
+      const node = button();
+      expect(mod.focusOnArrival(node)).toBe(true);
+      expect(document.activeElement).toBe(node);
+      expect(node.hasAttribute(mod.ARRIVAL_FOCUS_ATTR)).toBe(true);
+      key('Shift');
+      expect(node.hasAttribute(mod.ARRIVAL_FOCUS_ATTR)).toBe(false);
+    });
+
+    it('a person who came by a key has the ring at once; after a pointer it is held back again', () => {
+      mod.trackKeyboardModality();
+      key('Enter');
+      const byKey = button();
+      expect(mod.focusOnArrival(byKey)).toBe(false);
+      expect(byKey.hasAttribute(mod.ARRIVAL_FOCUS_ATTR)).toBe(false);
+      point();
+      const byPointer = button();
+      expect(mod.focusOnArrival(byPointer)).toBe(true);
+      expect(byPointer.hasAttribute(mod.ARRIVAL_FOCUS_ATTR)).toBe(true);
+    });
+
+    it('the hold ends when focus leaves, and nothing is focused without a node', () => {
+      const node = button();
+      mod.focusOnArrival(node);
+      node.blur();
+      expect(node.hasAttribute(mod.ARRIVAL_FOCUS_ATTR)).toBe(false);
+      expect(mod.focusOnArrival(null)).toBe(false);
+    });
+  });
 });

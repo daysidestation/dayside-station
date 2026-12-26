@@ -30,6 +30,11 @@ $support: 0.82;
     color: var(--media-muted);
   }
 
+  // Focus the page put on its Play on arrival: the keyboard's ring waits for a
+  // key (lib/ui/keyboardModality.js). Focus a person moved there is ringed as everywhere.
+  // (Doubled attribute: this outranks the shell's ring rule in shell/MediaShell.scss.)
+  [data-arrival-focus][data-arrival-focus]:focus-visible { outline: none; }
+
   // ---- Every row: the trailing controls are marks, not boxes -------------------
   .browse-row {
     position: relative;
@@ -68,7 +73,8 @@ $support: 0.82;
     border-radius: 0;
 
     .result-row-main { gap: var(--mantine-spacing-md); }
-    .media-result-thumb { width: 44px; height: 44px; }
+    // The tile shows while a large poster is still on its way, so the row never has a gap.
+    .media-result-thumb { width: 44px; height: 44px; background: var(--media-surface); }
     .media-result-title { font-size: 0.9375rem; font-weight: 500; color: var(--media-text); }
     .media-result-subtitle { opacity: $support; }
     .browse-row-about { display: none; }
@@ -228,6 +234,62 @@ $support: 0.82;
     .browse-list--plain { max-width: none; }
     .browse-row--looked { background: var(--mantine-color-dark-5); }
   }
+  // ---- A long library's jump index (LetterIndex.jsx) --------------------------------
+  // Beside a wide listing: a column of letters between the rows and the look,
+  // in view while the list scrolls. The letter being read is in the text colour.
+  .browse-listing--indexed {
+    grid-template-columns: minmax(0, 1fr) 24px 380px;
+    column-gap: var(--mantine-spacing-xl);
+  }
+  .browse-letters--column {
+    position: sticky;
+    top: var(--mantine-spacing-md);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    // Short enough to be whole under a page's header; a low window scrolls it.
+    max-height: calc(100dvh - 104px);
+    overflow-y: auto;
+    scrollbar-width: none;
+    .browse-letters__letter { flex: 0 0 22px; }
+  }
+  // With no look beside them the rows keep their measure and the index stands next to them.
+  .browse-listing--plain { grid-template-columns: minmax(0, 760px) 24px; }
+  // Elsewhere: lines of letters over the list, all in view, each large enough for a finger.
+  .browse-letters--lines {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+    max-width: 760px;
+    padding-bottom: var(--mantine-spacing-xs);
+    .browse-letters__letter { min-height: 44px; font-size: 0.9375rem; }
+  }
+  .browse-letters__letter {
+    display: grid;
+    place-items: center;
+    color: var(--media-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1;
+    border-radius: var(--mantine-radius-sm);
+    &:hover { color: var(--media-text); background: var(--mantine-color-dark-5); }
+    &[aria-current='true'] { color: var(--media-text); font-weight: 700; }
+  }
+  // Where a letter starts in the whole list: its name over a rule.
+  .browse-letter {
+    list-style: none;
+    padding-top: var(--mantine-spacing-md);
+    &:first-child { padding-top: var(--mantine-spacing-xs); }
+  }
+  .browse-letter__name {
+    margin: 0;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--media-line);
+    color: var(--media-text);
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
   .browse-look {
     position: sticky;
     top: var(--mantine-spacing-md);
@@ -247,6 +309,7 @@ $support: 0.82;
     background: var(--media-surface);
     &--tall { aspect-ratio: 2 / 3; }
     &--landscape { width: 100%; aspect-ratio: 16 / 9; }
+    &--icon { display: grid; place-items: center; color: var(--media-muted); }
   }
   .browse-look__head { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
   .browse-look__place { color: var(--media-muted); opacity: $support; font-size: 0.8125rem; }

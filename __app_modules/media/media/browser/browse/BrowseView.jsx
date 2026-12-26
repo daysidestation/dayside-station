@@ -54,7 +54,7 @@ import { ResultRow } from "../../../../../__capabilities/content-catalog/browser
 import { useRowExtras } from "../search/useRowLabels.js";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
 import { PlayChoice } from "../search/PlayChoice.jsx";
-import { sourceIconFor, dedupeSourceRows } from "./sourceIcons.jsx";
+import { sourceIconComponent, sourceIconFor, dedupeSourceRows } from "./sourceIcons.jsx";
 import { formatDuration, sourceRootPresentation } from "../search/resultPresentation.js";
 import { useDismissLayer } from "@/lib/ui/dismiss/useDismissLayer.js";
 import { useHouseholdResultActions } from "../household/useHouseholdResultActions.js";
@@ -62,6 +62,9 @@ import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { useContentInfo } from "./useContentInfo.js";
 import { BrowseHeader } from "./BrowseHeader.jsx";
 import { BrowseLook } from "./BrowseLook.jsx";
+import { focusOnArrival, trackKeyboardModality } from '@/lib/ui/keyboardModality.js';
+import { LetterIndex } from "./LetterIndex.jsx";
+import { letterIndexPathOf, letterOfRows, letterPageOf, letterPathOf, letterStarts, lettersOf } from "./letterIndex.js";
 import { prefetchBrowse } from "./prefetchBrowse.js";
 import { ancestorsOf, contentIdFromPath, episodeSubtitle, headerSummary, isEpisodePage, onlyChildIsSelf, pathFor, sectionsFor, soleSeasonOf, unwatchedCount, watchState, watchedSubtitle } from "./browseHeaderModel.js";
 import { useUnwatchedCount, unwatchedLine } from "./unwatchedCounts.js";
@@ -72,6 +75,9 @@ import { useShelfRows, useShelfSummaries } from "./shelfSummaries.js";
 import { browseListUrl } from "./browsePath.js";
 import { LibraryGroups, OtherSourcesLink, SourceGroups, OTHER_SOURCES_FOCUS_ID } from "./ShelfIndex.jsx";
 import "./Browse.scss";
+
+// Heard from the start, so the first page a person arrives on knows whether they came by a key.
+trackKeyboardModality();
 
 // A library's page opens with this many of its most recent arrivals.
 const RECENT_SHOWN = 4;
@@ -292,7 +298,12 @@ export function BrowseView({
   // Never a raw id: the caller's label, else the page's own title, else the
   // source's name ("Movies & TV"); "…" while the title is on its way.
   const segments = splitPath(path);
-  const crumbLabel = label ?? pageInfo?.title ?? (segments.length === 0 ? 'Library'
+  // A library's jump index (letterIndex.js): the library's own letters, and the page of one of them.
+  const letterPage = letterPageOf(segments.join('/'));
+  const letterIndexPath = letterPage?.indexPath ?? letterIndexPathOf(segments.join('/'));
+  const letterShelf = useShelfRows(letterIndexPath ? browseListUrl(letterIndexPath, { take: 50 }) : null);
+  const letters = useMemo(() => lettersOf(letterShelf.items), [letterShelf.items]);
+  const crumbLabel = letterPage ? letterPage.letter : label ?? pageInfo?.title ?? (segments.length === 0 ? 'Library'
     : isSources ? 'Other sources'
     : segments.length === 1 ? (sourceLabel(segments[0]) ?? segments[0]) : '…');
 
@@ -335,6 +346,8 @@ export function BrowseView({
   const trail = breadcrumbs.length > 0
     ? breadcrumbs
     : isSources ? [{ path: '', label: 'Library' }]
+    // A letter's page opened by its address sits under its library.
+    : letterPage ? [{ path: letterPage.allPath, label: pageInfo?.title ?? 'Library' }]
     : ancestorsOf(pageInfo).map((a) => ({ path: pathFor(a.contentId), label: a.title }));
 
   useEffect(() => {
@@ -372,14 +385,17 @@ export function BrowseView({
   // the person is already typing or focused somewhere on this page.
   const playFocusedForRef = useRef(null);
   useEffect(() => {
-    if (focusedId || !isContainerView || playFocusedForRef.current === path) return;
+    // Back to a row: this page's Play was not focused, and the next page opened from here starts afresh.
+    if (focusedId) { playFocusedForRef.current = null; return; }
+    if (!isContainerView || playFocusedForRef.current === path) return;
     const play = headerPlayRef.current;
     if (!play || play.disabled) return;
     const active = document.activeElement;
     const typing = active && (active.matches?.('input, textarea, [contenteditable="true"]'));
     playFocusedForRef.current = path;
     if (typing || (active && active !== document.body && rootRef.current?.contains(active))) return;
-    play.focus({ preventScroll: true });
+    // The ring is the keyboard's: it waits for a key unless the person came by one (lib/ui/keyboardModality.js).
+    focusOnArrival(play);
   }, [focusedId, isContainerView, path, rootRef, headerItem]);
 
   useLayoutEffect(() => {
@@ -404,6 +420,24 @@ export function BrowseView({
       observer.disconnect();
     };
   }, [appendError, rawItems.length, loadMore, loading, loadingMore, rootRef, total]);
+
+  // A picture that will not load: its row (and the look) shows the icon of its kind in the picture's place.
+  const [failedPictures, setFailedPictures] = useState(() => new Set());
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    const onError = (event) => {
+      const img = event.target;
+      if (img?.tagName !== 'IMG' || !img.classList.contains('media-result-thumb')) return;
+      const src = img.getAttribute('src');
+      if (!src) return;
+      log.warn('browse.row-picture-failed', { contentId: img.closest('[data-look-id]')?.dataset.lookId ?? null });
+      setFailedPictures((was) => (was.has(src) ? was : new Set(was).add(src)));
+    };
+    // An image's error does not bubble: it is heard on its way down.
+    root.addEventListener('error', onError, true);
+    return () => root.removeEventListener('error', onError, true);
+  }, [rootRef, log]);
 
   const pushFromBrowse = (view, params, focusedId) => {
     const host = findScrollHost(rootRef.current);
@@ -447,6 +481,16 @@ export function BrowseView({
       containerItem: { ...item, id },
       breadcrumbs: [...trail, { path, label: crumbLabel }, { path: pathFor(sourceId), label: sourceRootPresentation(source).title }],
     }, id);
+  };
+
+  // A letter of the jump index: its own page. From one letter to the next the
+  // page is replaced, so Back returns to the whole library in one step.
+  const openLetter = (letter) => {
+    if (!letterIndexPath) return;
+    log.info('browse.letter-opened', { from: path, letter });
+    const params = { path: letterPathOf(letterIndexPath, letter), label: letter, modifiers };
+    if (letterPage) push('browse', { ...params, breadcrumbs: trail }, { replaceEntry: true });
+    else pushFromBrowse('browse', { ...params, breadcrumbs: [...trail, { path, label: crumbLabel, containerItem }] }, null);
   };
 
   const openCrumb = (crumb, index) => {
@@ -519,7 +563,17 @@ export function BrowseView({
     host.addEventListener('scroll', onScroll, { passive: true });
     return () => { host.removeEventListener('scroll', onScroll); if (frame) cancelAnimationFrame(frame); };
   }, [withLook, path, rootRef]);
-  // An item row's facts line: an episode's place and length, else its kind and length, with its watch state.
+  // The jump index: on a library's whole list and on a letter's page, when the library has letters.
+  const indexed = letters.length > 1 && !isIndex && !numbered && (!few || !!letterPage) && !loading && !error && items.length > 0;
+  // The whole list names each letter where it starts; the index marks the one being read.
+  const startsAt = useMemo(() => (indexed && !letterPage ? letterStarts(items, letters) : new Map()), [indexed, letterPage, items, letters]);
+  const letterUnder = useMemo(() => (indexed && !letterPage ? letterOfRows(items, letters) : new Map()), [indexed, letterPage, items, letters]);
+  const currentLetter = !indexed ? null : letterPage ? letterPage.letter : (lookedId && letterUnder.get(lookedId)) || null;
+  const letterIndex = (form) => (indexed
+    // Resting on a letter reads its page ahead, so the jump paints at once.
+    ? <LetterIndex letters={letters} current={currentLetter} form={form} onOpen={openLetter}
+        onPrefetch={(letter) => prefetchBrowse(contentIdFromPath(letterPathOf(letterIndexPath, letter)), { modifiers })} />
+    : null);
   // An item row's facts line: an episode's place and length, else its kind and length, with its watch state.
   const factsOf = (row, id) => (
     <RowSubtitle row={{ ...row, id }} base={episodeRows && String(row.type ?? row.metadata?.type) === 'episode'
@@ -559,6 +613,7 @@ export function BrowseView({
             const number = !shelf && numbered ? Number(row.itemIndex ?? row.metadata?.itemIndex) : null;
             const shape = shelf || number ? null : row.thumbnail ? (row.art?.shape ?? null) : null;
             const about = shelf ? null : aboutLine(row);
+            const pictureFailed = !!row.thumbnail && failedPictures.has(row.thumbnail);
             const watched = !shelf && watchState(row)?.kind === 'watched';
             return (
               <Tag key={id} data-testid={`browse-row-${id}`}
@@ -597,8 +652,8 @@ export function BrowseView({
                         {about && <span className="browse-row-about">{about}</span>}
                       </>
                     ))}
-                  thumbnail={row.thumbnail}
-                  leading={number ? <span className="browse-row-number">{number}</span> : row.thumbnail ? null : sourceIconFor(row)}
+                  thumbnail={pictureFailed ? null : row.thumbnail}
+                  leading={number ? <span className="browse-row-number">{number}</span> : row.thumbnail && !pictureFailed ? null : sourceIconFor(row)}
                   testId={`browse-open-${id}`}
                   focusId={id}
                   onTap={() => rowIsContainer ? openContainer(row, id) : openDetail(id)}
@@ -763,7 +818,16 @@ export function BrowseView({
           <ul className={`browse-list browse-list--items${items.some((row) => aboutLine(row)) ? '' : ' browse-list--plain'}${few ? ' browse-list--few' : ''}${numbered ? ' browse-list--numbered' : ''}${twoColumns ? ' browse-list--down' : ''}`}
             // A short numbered list reads down its first column, then its second.
             style={twoColumns ? { '--browse-list-rows': Math.ceil(items.length / 2) } : undefined}>
-            {items.map((row) => renderRow(row))}
+            {items.map((row) => {
+              const letter = startsAt.get(String(row.id ?? row.itemId));
+              if (!letter) return renderRow(row);
+              return (
+                <React.Fragment key={`letter-${letter}`}>
+                  <li className="browse-letter" data-testid={`browse-letter-${letter}`}><h3 className="browse-letter__name">{letter}</h3></li>
+                  {renderRow(row)}
+                </React.Fragment>
+              );
+            })}
           </ul>
         ));
         // A library: its latest arrivals lead, larger, then the whole of it under its count.
@@ -778,20 +842,32 @@ export function BrowseView({
               </section>
               <section className="browse-all" aria-label="All" data-testid="browse-all">
                 <Text component="h2" className="browse-section-title">{`All (${Number(total).toLocaleString('en-US')})`}</Text>
+                {!wide && letterIndex('lines')}
                 {listing}
               </section>
             </>
           );
+        } else if (indexed && !sections) {
+          // A letter's page (or a library with no latest arrivals): the list under its name and count.
+          listing = (
+            <section className="browse-all" aria-label={letterPage ? letterPage.letter : 'All'} data-testid="browse-all">
+              <Text component="h2" className="browse-section-title">{`${letterPage ? letterPage.letter : 'All'} (${Number(total).toLocaleString('en-US')})`}</Text>
+              {!wide && letterIndex('lines')}
+              {listing}
+            </section>
+          );
         }
-        if (!lookedRow) return listing;
+        // A wide page with too few rows for a look (a letter with a handful of titles) still has the index beside them.
+        if (!lookedRow) return indexed && wide ? <div className="browse-listing browse-listing--indexed browse-listing--plain"><div className="browse-listing__rows">{listing}</div>{letterIndex('column')}</div> : listing;
         const id = lookedRow.id ?? lookedRow.itemId;
         const container = lookedRow.itemType === 'container';
         return (
-          <div className="browse-listing">
+          <div className={`browse-listing${indexed ? ' browse-listing--indexed' : ''}`}>
             <div className="browse-listing__rows">{listing}</div>
+            {letterIndex('column')}
             <BrowseLook row={lookedRow} title={sourceRootPresentation(lookedRow).title}
               facts={numbered ? [lengthOf(lookedRow), noteOf(lookedRow)].filter(Boolean).join(' · ') : factsOf(lookedRow, id)}
-              place={numbered ? (lookedRow.terms?.ordinal ?? null) : null} shared={numbered} about={aboutLine(lookedRow)} container={container}
+              place={numbered ? (lookedRow.terms?.ordinal ?? null) : null} shared={numbered} Icon={sourceIconComponent(lookedRow)} about={aboutLine(lookedRow)} container={container}
               onOpen={() => (container ? openContainer(lookedRow, id) : openDetail(id))} />
           </div>
         );

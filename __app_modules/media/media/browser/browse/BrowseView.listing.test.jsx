@@ -192,6 +192,71 @@ describe('Browse item listings', () => {
     }
   });
 
+  it('a picture that will not load leaves the icon of its kind in its place, in the row and in the look', async () => {
+    show({ path: 'plex/library/sections/6/all', label: 'Movies' }, { wide: true });
+    const row = await screen.findByTestId('browse-row-plex:21');
+    expect(row.querySelector('img.media-result-thumb')).toHaveAttribute('src', '/poster-21.jpg');
+    // An image's error does not bubble: dispatch it as the browser does.
+    act(() => { row.querySelector('img.media-result-thumb').dispatchEvent(new Event('error')); });
+    expect(row.querySelector('img.media-result-thumb')).toBeNull();
+    expect(row.querySelector('.media-result-thumb--icon svg')).not.toBeNull();
+    // The row keeps the shape its poster has.
+    expect(row).toHaveClass('browse-row--tall');
+    const look = screen.getByTestId('browse-look');
+    fireEvent.error(look.querySelector('img'));
+    expect(look.querySelector('img')).toBeNull();
+    expect(within(look).getByTestId('browse-look-art-missing').querySelector('svg')).not.toBeNull();
+  });
+
+  it('a library with letters has a jump index: lines of letters over the list, and each letter named where it starts', async () => {
+    ANSWERS['api/v1/list/plex/library/sections/6/firstCharacter?take=50'] = { items: ['#', 'A', 'F'].map((title) => ({ id: `plex:${title}`, title, itemType: 'leaf' })), total: 3 };
+    try {
+      show({ path: 'plex/library/sections/6/all', label: 'Movies' });
+      const index = await screen.findByTestId('browse-letters');
+      expect(index).toHaveClass('browse-letters--lines');
+      expect(within(index).getAllByRole('button').map((b) => b.textContent)).toEqual(['#', 'A', 'F']);
+      // "Abe" starts A, "Film 3" starts F; "About Time" is under A.
+      expect(screen.getByTestId('browse-letter-A').nextElementSibling).toBe(screen.getByTestId('browse-row-plex:1'));
+      expect(screen.getByTestId('browse-letter-F').nextElementSibling).toBe(screen.getByTestId('browse-row-plex:3'));
+      expect(screen.queryByTestId('browse-letter-#')).toBeNull();
+      // Resting on a letter reads its page ahead.
+      const asked = () => DaysideAPI.mock.calls.map(([url]) => url).filter((url) => url.includes('firstCharacter/F'));
+      expect(asked()).toEqual([]);
+      fireEvent.pointerEnter(screen.getByTestId('browse-letter-link-F'));
+      expect(asked().some((url) => url.startsWith('api/v1/list/plex/library/sections/6/firstCharacter/F/expand'))).toBe(true);
+      // A letter opens its own page.
+      fireEvent.click(screen.getByTestId('browse-letter-link-F'));
+      expect(new URLSearchParams(window.location.search).get('path')).toBe('plex/library/sections/6/firstCharacter/F');
+    } finally {
+      delete ANSWERS['api/v1/list/plex/library/sections/6/firstCharacter?take=50'];
+    }
+  });
+
+  it('on a wide screen the index is a column beside the rows that marks the letter being read; a letter\'s page marks its own', async () => {
+    ANSWERS['api/v1/list/plex/library/sections/6/firstCharacter?take=50'] = { items: ['A', 'F'].map((title) => ({ id: `plex:${title}`, title, itemType: 'leaf' })), total: 2 };
+    ANSWERS['api/v1/list/plex/library/sections/6/firstCharacter/F/expand?take=50'] = { items: [3, 4, 5, 6, 7, 8, 9].map((n) => film(n, `Film ${n}`, null)), total: 7 };
+    try {
+      const all = show({ path: 'plex/library/sections/6/all', label: 'Movies' }, { wide: true });
+      const index = await screen.findByTestId('browse-letters');
+      expect(index).toHaveClass('browse-letters--column');
+      expect(index.closest('.browse-listing')).toHaveClass('browse-listing--indexed');
+      fireEvent.pointerEnter(screen.getByTestId('browse-row-plex:4'));
+      expect(screen.getByTestId('browse-letter-link-F')).toHaveAttribute('aria-current', 'true');
+      expect(screen.getByTestId('browse-letter-link-A')).not.toHaveAttribute('aria-current');
+      all.unmount();
+      show({ path: 'plex/library/sections/6/firstCharacter/F' }, { wide: true });
+      await screen.findByTestId('browse-row-plex:3');
+      expect(screen.getByTestId('browse-all')).toHaveTextContent('F (7)');
+      expect(screen.getByTestId('browse-crumb-current')).toHaveTextContent('F');
+      expect(screen.getByTestId('browse-letter-link-F')).toHaveAttribute('aria-current', 'true');
+      // One letter: no letter headings in its list.
+      expect(screen.queryByTestId('browse-letter-F')).toBeNull();
+    } finally {
+      delete ANSWERS['api/v1/list/plex/library/sections/6/firstCharacter?take=50'];
+      delete ANSWERS['api/v1/list/plex/library/sections/6/firstCharacter/F/expand?take=50'];
+    }
+  });
+
   it('a page whose info says only that it lists (a hymnbook opened by its address) has a header', async () => {
     INFO = { id: 'singalong:hymn', title: 'Hymns', capabilities: ['displayable', 'listable', 'queueable'], thumbnail: '/hymn.jpg' };
     ANSWERS['api/v1/list/singalong/hymn/expand?take=50'] = { items: [{ id: 'singalong:hymn/1', title: 'The Morning Breaks', itemType: 'leaf', itemIndex: 1, duration: 240, thumbnail: '/hymn.jpg' }, { id: 'singalong:hymn/2', title: 'The Spirit of God', itemType: 'leaf', itemIndex: 2, duration: 300, thumbnail: '/hymn.jpg' }], total: 2 };
