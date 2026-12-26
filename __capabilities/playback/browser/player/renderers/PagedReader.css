@@ -107,6 +107,7 @@
 
 .document-reader__stage {
   display: grid;
+  grid-template: 100% / 100%;
   place-items: center;
   inline-size: 100%;
   block-size: 100%;
@@ -115,13 +116,14 @@
   user-select: none;
 }
 
+.document-reader__stage[data-dragging] .document-reader__spread {
+  transition: none;
+}
+
+/* The pages carry their own size; the spread is as large as they are, centred on the stage. */
 .document-reader__spread {
   display: flex;
-  justify-content: center;
-  align-items: center;
-  block-size: 100%;
   inline-size: max-content;
-  max-inline-size: 100%;
   transform-origin: center;
   transition: transform 150ms ease-out;
   will-change: transform;
@@ -129,30 +131,7 @@
 
 .document-reader__spread img {
   display: block;
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  block-size: 100%;
-  inline-size: auto;
-  object-fit: contain;
-}
-
-.document-reader__spread--2 img {
-  max-inline-size: 50%;
-}
-
-.document-reader__spread--width {
-  align-items: flex-start;
-  block-size: auto;
-  inline-size: 100%;
-}
-
-.document-reader__spread--width img {
-  block-size: auto;
-  inline-size: 100%;
-}
-
-.document-reader__spread--width.document-reader__spread--2 img {
-  inline-size: 50%;
+  flex: none;
 }
 
 .document-reader__missing {
@@ -172,16 +151,32 @@
   padding: 0.5rem 5% calc(0.5rem + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(to top, rgb(0 0 0 / 0.75), transparent);
   opacity: 0;
+  pointer-events: none;
   transition: opacity 200ms ease;
 }
 
-.document-reader:hover .document-reader__controls,
-.document-reader__controls:focus-within {
+.document-reader--awake .document-reader__controls,
+.document-reader__controls:has(:focus-visible) {
   opacity: 1;
+  pointer-events: auto;
 }
 
-@media (hover: none) {
-  .document-reader__controls { opacity: 1; }
+/* Across the room there is no pointer: only the place is shown, inside the edges a television may crop. */
+.document-reader--far .document-reader__controls {
+  justify-content: flex-end;
+  padding: 0 5% 5%;
+  background: none;
+  font-size: 1.5rem;
+}
+
+.document-reader--far .document-reader__controls button {
+  display: none;
+}
+
+.document-reader--far .document-reader__controls output {
+  padding: 0.25rem 0.75rem;
+  border-radius: 0.35rem;
+  background: rgb(0 0 0 / 0.7);
 }
 
 .document-reader__controls button {

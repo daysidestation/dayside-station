@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DocumentReader from './DocumentReader.jsx';
 
 let box = { width: 1080, height: 1920 };
-vi.mock('./useBoxSize.js', () => ({ useBoxSize: () => box }));
+vi.mock('./useBoxSize.js', () => ({ useBoxSize: () => [() => {}, box, null] }));
 vi.mock('../../useReadingActivity.js', () => ({ useReadingActivity: vi.fn() }));
 vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockResolvedValue({}) }));
 
@@ -167,6 +167,47 @@ describe('DocumentReader', () => {
     act(() => { fireEvent.keyDown(input, { key: 'ArrowRight' }); });
     expect(shown()).toEqual([1]);
     input.remove();
+  });
+});
+
+describe('from across the room', () => {
+  const transform = () => screen.getByTestId('document-reader-spread').style.transform;
+  beforeEach(() => {
+    box = { width: 1920, height: 1080 };
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  });
+
+  it('steps in from a pair to one page as wide as the screen, at its top, and back out to the pair', async () => {
+    await mount({ page: 2 });
+    expect(shown()).toEqual([2, 3]);
+    key('+');
+    expect(shown()).toEqual([2]);
+    expect(screen.getByRole('img').style.width).toBe('1920px');
+    expect(transform()).toMatch(/^translate\((-?0)px, 9\d\d(\.\d+)?px\) scale\(1\)$/);
+    key('-');
+    expect(shown()).toEqual([2, 3]);
+  });
+
+  it('reads on with Down alone: foot of the page, then the top of the next, and Up is the reverse', async () => {
+    await mount({ page: 2 });
+    key('+');
+    const top = transform();
+    let presses = 0;
+    while (shown()[0] === 2 && presses < 12) { key('ArrowDown'); presses += 1; }
+    expect(shown()).toEqual([3]);
+    expect(presses).toBeGreaterThan(2);
+    expect(transform()).toBe(top);
+    key('ArrowUp');
+    expect(shown()).toEqual([2]);
+    expect(transform()).toMatch(/, -9\d\d(\.\d+)?px\)/);
+  });
+
+  it('leaves a laptop alone: zooming in keeps the pair', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    await mount({ page: 2 });
+    key('+');
+    expect(shown()).toEqual([2, 3]);
+    expect(transform()).toContain('scale(1.5)');
   });
 });
 

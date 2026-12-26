@@ -33,3 +33,20 @@ export function groupPages(pages, columns) {
 
 /** The position of the group that holds a page, or -1. */
 export const groupOf = (groups, index) => groups.findIndex((group) => group.includes(index));
+
+const PAGE_ASPECT = 0.7;
+/** Width over height of a page; the usual page shape when a manifest does not say. */
+export const aspectOf = (page) => (page?.width > 0 && page?.height > 0 ? page.width / page.height : PAGE_ASPECT);
+
+/**
+ * The drawn size of the pages on screen, side by side at one height: the largest
+ * that fits the box (`page`), or as wide as the box (`width`).
+ *
+ * @returns {Array<{width: number, height: number}>|null} null while the box has no size
+ */
+export function drawnSizes(aspects, box, fit) {
+  if (!(box.width > 0) || !(box.height > 0) || aspects.length === 0) return null;
+  const across = box.width / aspects.reduce((sum, aspect) => sum + aspect, 0);
+  const height = fit === 'width' ? across : Math.min(across, box.height);
+  return aspects.map((aspect) => ({ width: aspect * height, height }));
+}

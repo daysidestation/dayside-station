@@ -1,10 +1,17 @@
-import { useLayoutEffect, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 
-/** The size of an element's own box, kept current as it is resized. */
-export function useBoxSize(ref) {
-  const [size, setSize] = useState({ width: 0, height: 0 });
+const NONE = { width: 0, height: 0 };
+
+/**
+ * The size of an element's own box, kept current as it is resized.
+ * Returns `[attach, size, node]`: `attach` is a callback ref, so an element
+ * that is drawn later (after a loading message) is measured when it appears.
+ */
+export function useBoxSize() {
+  const [node, setNode] = useState(null);
+  const [size, setSize] = useState(NONE);
+  const attach = useCallback((element) => setNode(element), []);
   useLayoutEffect(() => {
-    const node = ref.current;
     if (!node) return undefined;
     const read = () => setSize((was) => {
       const next = { width: node.clientWidth, height: node.clientHeight };
@@ -15,6 +22,6 @@ export function useBoxSize(ref) {
     const observer = new ResizeObserver(read);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [ref]);
-  return size;
+  }, [node]);
+  return [attach, size, node];
 }

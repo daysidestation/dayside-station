@@ -7,7 +7,7 @@ import { validateReading } from '@shared-contracts/media/shapes.mjs';
 import PagedReader from './PagedReader.jsx';
 
 let box = { width: 1080, height: 1920 };
-vi.mock('./paged/useBoxSize.js', () => ({ useBoxSize: () => box }));
+vi.mock('./paged/useBoxSize.js', () => ({ useBoxSize: () => [() => {}, box, null] }));
 vi.mock('../useReadingActivity.js', () => ({ useReadingActivity: vi.fn() }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockResolvedValue({}) }));
 

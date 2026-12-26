@@ -571,6 +571,8 @@ A page `url` takes `?w=<pixels>`. The reader asks for the width a page is drawn 
 | Drag, two-finger scroll | Pan when zoomed |
 | Pinch, Ctrl-scroll | Zoom |
 
+On a far screen (a box at least 1600 pixels wide with no mouse and no touch) the reader works for four arrows and two buttons. The first zoom in from a pair shows one page as wide as the screen, from its top; the last zoom out returns to the pair. Down reads to the foot of the page and then starts the next one at its top, and Up is the reverse. Only the page indicator is drawn, inside the edges. On every screen the controls fade after a few seconds without input.
+
 All of them go through the reader's one `control(command)` function, which takes the reading commands of `shared/contracts/media/reading.mjs`. A remote controller sends the same commands.
 
 ### Opening at an article
