@@ -1543,9 +1543,9 @@ remain generic filesystem media.
 - **An index row is a line of a table**: the shelf's name, its count (a bare
   "3,656" for a library, "704 channels" or "3 folders" for a source), then its
   first three titles. Names share one edge, counts the next, and the titles
-  run on from there, as many whole titles as the line has room for (one that
-  does not fit is left out with its comma; the full line is the row's
-  tooltip). The count and the titles come from one small read per
+  run on from there. In the root's narrower columns the line holds as many
+  whole titles as it has room for (one that does not fit is left out with
+  its comma; the full line is the row's tooltip). The count and the titles come from one small read per
   shelf (`GET /api/v1/list/<path>?take=3`, six at a time, kept five minutes:
   `browse/shelfSummaries.js`); a row shows without them until they arrive. A
   library row has no picture or icon; a source row leads with its icon, unboxed.

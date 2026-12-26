@@ -69,21 +69,26 @@ $support: 0.82;
       font-size: 0.8125rem;
       white-space: nowrap;
     }
-    // The first titles, as many whole ones as the line has room for: a title
-    // that does not fit wraps out of sight with its comma, so the line never
-    // ends mid-word. (One too long for the line by itself is cut with an ellipsis.)
     .browse-row-samples {
       flex: 1;
       min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--media-muted);
+      opacity: $support;
+      font-size: 0.8125rem;
+    }
+    // The root's columns are narrower: as many whole titles as the line has
+    // room for. A title that does not fit wraps out of sight with its comma,
+    // so the line never ends mid-word. (One too long for the line by itself
+    // is cut with an ellipsis.)
+    .browse-row-samples--whole {
       display: flex;
       flex-wrap: wrap;
       height: 1.55em;
       line-height: 1.55;
-      overflow: hidden;
       white-space: pre;
-      color: var(--media-muted);
-      opacity: $support;
-      font-size: 0.8125rem;
       > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     }
 

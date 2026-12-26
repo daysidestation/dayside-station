@@ -411,9 +411,12 @@ export function BrowseView({
                           </span>
                         )}
                         {samples && (
-                          <span className="browse-row-samples" title={samples}>
-                            {summary.samples.map((name, at) => <span key={at}>{at ? `, ${name}` : name}</span>)}
-                          </span>
+                          // In the root's narrower columns the line holds whole titles only (Browse.scss).
+                          isRoot ? (
+                            <span className="browse-row-samples browse-row-samples--whole" title={samples}>
+                              {summary.samples.map((name, at) => <span key={at}>{at ? `, ${name}` : name}</span>)}
+                            </span>
+                          ) : <span className="browse-row-samples">{samples}</span>
                         )}
                       </>
                     ) : null)
