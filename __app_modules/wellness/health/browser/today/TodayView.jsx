@@ -16,7 +16,8 @@ import { HEALTH_DASHBOARD_PATH, pendingReviewPath, observationsPath, healthDayPa
 import { useHealthDayPrefetch } from "./useHealthDayPrefetch.js";
 import { useAddedRowHighlight } from "./addFlow.js";
 import { EquationStrip } from "./EquationStrip.jsx";
-import { WeekStrip, weekEnd } from "./WeekStrip.jsx";
+import { DiaryOverview } from '../history/DiaryOverview.jsx';
+import { weekEnd } from "./WeekStrip.jsx";
 import { MacroBarRow } from "./MacroBarRow.jsx";
 import { useAfterFirstPaint } from "./useAfterFirstPaint.js";
 import { LogTable } from "./LogTable.jsx";
@@ -815,7 +816,7 @@ export function TodayView({ active = true, followUpTarget = null, onSetupGoals, 
 
   return (
     <PortionContext.Provider value={portionControl}><div ref={pageRef} className="health-today">
-      <WeekStrip enabled={active} date={date} today={todayISO()} onDateChange={setDate} viewportEnd={viewportEnd}
+      <DiaryOverview active={active} date={date} today={todayISO()} onDateChange={setDate} viewportEnd={viewportEnd}
         onViewportChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('week', value); return next; })} />
       <div className="health-date-row">
         <DateStepper date={date} onChange={setDate} max={todayISO()}

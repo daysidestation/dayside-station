@@ -2,12 +2,17 @@ import { useEffect, useState } from 'react';
 import { UnstyledButton } from '@mantine/core';
 import { addCalendarDays as addDays } from "../../../../../frontend/src/lib/calendarDay.js";
 import { useBudgetRange } from "./useBudgetRange.js";
-import { dailyBalance, balanceStatus, balanceSummary } from '../dailyBalance.js';
+import { dailyBalance, balanceStatus } from '../dailyBalance.js';
+import { summarizePeriod } from '../history/periods.js';
 import { isISODate } from '../../portable/contracts/health/isoDate.mjs';
 
 export { addDays };
 
 const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const compactStatus = {
+  open: 'Open', confirmed: 'Low', fasting: 'Fast', gap: '—', incomplete: 'Part',
+};
 
 const earlier = (a, b) => (a < b ? a : b);
 const monthKey = (iso) => iso.slice(0, 7);
@@ -28,10 +33,10 @@ export const weekEnd = (iso) => {
 
 const signedKcal = value => value < 0 ? `−${-value}` : value > 0 ? `+${value}` : '0';
 
-function outcome(value) {
+function outcome(value, grouped = false) {
   if (value == null) return null;
   if (value === 0) return '0 kcal, break even';
-  return `${Math.abs(value)} kcal ${value < 0 ? 'deficit' : 'surplus'}`;
+  return `${grouped ? Math.abs(value).toLocaleString('en-US') : Math.abs(value)} kcal ${value < 0 ? 'deficit' : 'surplus'}`;
 }
 
 export function WeekStrip({ date, today, onDateChange, viewportEnd, onViewportChange, enabled = true }) {
@@ -42,10 +47,10 @@ export function WeekStrip({ date, today, onDateChange, viewportEnd, onViewportCh
   const [localEnd, setEnd] = useState(() => weekEnd(earlier(date, today)));
   const end = viewportEnd || localEnd;
   const from = addDays(end, -6);
-  const { byDate, loading, error } = useBudgetRange(from, end, { enabled });
+  const { days, byDate, loading, error } = useBudgetRange(from, end, { enabled });
   const dates = Array.from({ length: 7 }, (_, i) => addDays(end, -6 + i));
   const balances = dates.map(d => dailyBalance(byDate.get(d) ?? { date: d }, today));
-  const { count, mean } = balanceSummary(balances);
+  const { count, mean, total } = summarizePeriod({ from, to: end }, days, [], today);
   const select = iso => {
     if (!isISODate(iso) || iso > today) return;
     if (!viewportEnd) setEnd(weekEnd(iso));
@@ -105,7 +110,7 @@ export function WeekStrip({ date, today, onDateChange, viewportEnd, onViewportCh
               aria-current={isToday ? 'date' : undefined}
               aria-pressed={isActive}
               disabled={d > today}
-              aria-label={label}
+              aria-label={label} title={label}
               onFocus={({ currentTarget }) => {
                 if (currentTarget.matches(':focus-visible')) {
                   currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -115,12 +120,16 @@ export function WeekStrip({ date, today, onDateChange, viewportEnd, onViewportCh
               <span className="health-weekstrip__dow">{WEEKDAY_SHORT[dt.getDay()]} <span className="health-weekstrip__num">{dt.getDate()}</span></span>
               {signed != null && <span className={`health-weekstrip__kcal health-weekstrip__kcal--${tone}`}>{signedKcal(signed)}</span>}
               {status && <span className="health-weekstrip__status">{status}</span>}
+              {status && <span className="health-weekstrip__short" aria-hidden="true">
+                {status === 'Unlogged' ? '—' : compactStatus[state]}
+              </span>}
             </UnstyledButton>
           );
         })}
       </div>
       <div className="health-weekstrip__summary">
-        <span>kcal · − deficit / + surplus</span>
+        {!loading && !error && <strong>{outcome(total, true) ?? 'Net —'}</strong>}
+        <span className="health-weekstrip__key">kcal · − deficit / + surplus</span>
         <span role="status">{loading ? 'Loading week…' : error ? 'Could not load week' :
           `Average ${mean == null ? '—' : signedKcal(mean) + ' kcal'} · ${count} usable ${count === 1 ? 'day' : 'days'}`}</span>
       </div>

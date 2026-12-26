@@ -43,6 +43,20 @@ beforeEach(() => {
 const strip = (props = {}) => r(<WeekStrip date="2026-09-06" today="2026-09-06" onDateChange={() => {}} {...props} />);
 
 describe('WeekStrip', () => {
+  it('nets all completed outcomes including the surplus', async () => {
+    strip();
+    expect(await screen.findByText('4,400 kcal deficit')).toBeVisible();
+    expect(screen.getByText(/−1100 kcal.*4 usable days/)).toBeVisible();
+    expect(apiMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('distinguishes an unavailable week from break-even', async () => {
+    apiMock.mockResolvedValueOnce({ days: [] });
+    strip();
+    expect(await screen.findByText('Net —')).toBeVisible();
+    expect(screen.getByText(/0 usable days/)).toBeVisible();
+  });
+
   it('makes ONE range request for the whole strip, not one per day', async () => {
     strip();
     await waitFor(() => expect(document.querySelectorAll('.health-weekstrip__cell').length).toBe(7));
@@ -59,6 +73,7 @@ describe('WeekStrip', () => {
     expect(screen.getByText('Fasted').closest('button')).toHaveTextContent('−2300');
     expect(screen.getByRole('button', { name: /Confirmed below floor/ })).toHaveTextContent('−1400');
     expect(screen.getByText('In progress')).toBeVisible();
+    expect(screen.getByRole('button', { current: 'date' })).toHaveTextContent('Open');
     expect(screen.getByText('Unlogged')).toBeVisible();
     expect(screen.getByText('No weight')).toBeVisible();
   });

@@ -1,0 +1,59 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
+import { HealthDisplayPreferencesProvider } from '../display/HealthDisplayPreferences.jsx';
+import { DiaryOverview } from './DiaryOverview.jsx';
+
+const api = vi.fn();
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => api(...args) }));
+
+beforeEach(() => {
+  resetApiResourceCache();
+  api.mockReset();
+});
+
+function overview(weights, massUnit = 'lb') {
+  const day = { complete: true, maintenance: 2000, exercise: 0, range: { floor: 1400, top: 1800 } };
+  api.mockImplementation(async path => path.endsWith('/weight') ? weights : { days: [
+    { ...day, date: '2026-08-08', declared: 'fasting', food: 0 },
+    { ...day, date: '2026-09-04', food: 2200 },
+    { ...day, date: '2026-09-05', food: 2000 },
+    { ...day, date: '2026-09-06', food: 450 },
+  ] });
+  const inspect = vi.fn();
+  render(<MantineProvider><HealthDisplayPreferencesProvider userId="fixture" massUnit={massUnit}>
+    <DiaryOverview active date="2026-09-06" today="2026-09-06" onDateChange={vi.fn()} onInspect={inspect} />
+  </HealthDisplayPreferencesProvider></MantineProvider>);
+  return inspect;
+}
+
+it.each([['lb', '180.0 lb', '−2.0 lb'], ['kg', '81.6 kg', '−0.9 kg']])(
+  'uses the latest measurement and seven-day adjusted trend in %s', async (unit, value, change) => {
+    overview({
+      '2026-08-30': { lbs_adjusted_average: 183 },
+      '2026-09-04': { measurement: 180 },
+      '2026-09-06': { lbs: 190, lbs_adjusted_average: 181 },
+      '2026-09-07': { measurement: 200 },
+    }, unit);
+    expect(await screen.findByText(value)).toBeVisible();
+    const weight = screen.getByRole('button', { name: 'Inspect weight' });
+    expect(weight).toHaveTextContent('Sep 4');
+    expect(weight).toHaveTextContent(change);
+    expect(weight).toHaveTextContent('7d');
+    expect(weight.querySelectorAll('circle')).toHaveLength(1);
+  },
+);
+
+it('includes fasting and even days, excludes open days and keeps missing weight separate', async () => {
+  const inspect = overview({ '2026-09-06': { lbs: 180 } });
+  expect(await screen.findByText('−600 kcal/day')).toBeVisible();
+  const balance = screen.getByRole('button', { name: 'Inspect balance' });
+  expect(balance).toHaveTextContent('3/30 usable days');
+  expect(balance.querySelectorAll('rect')).toHaveLength(3);
+  const weight = screen.getByRole('button', { name: 'Inspect weight' });
+  expect(weight).toHaveTextContent('No weigh-ins');
+  fireEvent.click(weight);
+  fireEvent.click(balance);
+  expect(inspect.mock.calls).toEqual([['weight'], ['balance']]);
+});

@@ -189,19 +189,21 @@ describe('month block stylesheet', () => {
 describe('week strip stylesheet', () => {
   it('makes selection and week navigation visually explicit', () => {
     expect(rule('.health-weekstrip__paging')).toContain(
-      'grid-template-columns: 44px 1fr 44px',
+      'grid-template-columns: var(--ds-control-touch-target) 1fr var(--ds-control-touch-target)',
     );
     expect(rule('.health-weekstrip__cell--active')).toMatch(/border-color: var\(--ds-accent\)/);
     expect(rule('.health-weekstrip__cell--month-start')).toMatch(/border-left-color: var\(--ds-border\)/);
   });
 
-  it('wraps seven touch targets on narrow containers without scrolling the dates', () => {
+  it('fits seven touch targets on narrow containers without scrolling the dates', () => {
     const days = rule('.health-weekstrip__days');
     expect(days).toContain('grid-template-columns: repeat(7, minmax(0, 1fr))');
     expect(days).not.toContain('overflow-x');
-    expect(css).toContain('.health-weekstrip__days { grid-template-columns: repeat(4, minmax(0, 1fr))');
+    expect(css).not.toContain('.health-weekstrip__days { grid-template-columns: repeat(4, minmax(0, 1fr))');
     expect(rule('.health-weekstrip__cell')).toContain('min-height: 48px');
-    expect(rule('.health-weekstrip__cell')).toContain('min-width: 44px');
+    expect(rule('.health-weekstrip__cell')).toContain('min-width: 0');
+    expect(rule('.health-diary-overview')).toContain('repeat(2, minmax(0, 1fr))');
+    expect(css).toContain('minmax(0, 36rem)');
     expect(rule('.health-weekstrip__kcal')).toContain('white-space: nowrap');
   });
 });

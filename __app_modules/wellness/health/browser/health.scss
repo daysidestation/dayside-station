@@ -182,24 +182,44 @@
   button { min-width: 44px; min-height: 44px; }
 }
 
+.health-diary-overview {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 0.5rem; border-bottom: 1px solid var(--ds-border);
+  .health-weekstrip { grid-column: 1 / -1; min-width: 0; }
+  &__trend {
+    min-width: 0; padding: 0.35rem; font-size: 0.8rem; line-height: 1.25;
+    color: var(--ds-text-mid); font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+    > span { display: grid; gap: 0.15rem; }
+    strong { color: var(--ds-text-high); font-size: 1rem; }
+    svg { width: 100%; height: 2.5rem; }
+    &:enabled:hover { background: var(--ds-surface-alt); }
+    &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
+  }
+  @media (min-width: 56rem) {
+    grid-template-columns: minmax(0, 36rem) repeat(2, minmax(10rem, 1fr));
+    .health-weekstrip { grid-column: auto; }
+    &__trend { border-inline-start: 1px solid var(--ds-border); padding-inline: 0.8rem; }
+  }
+}
+
 .health-weekstrip {
   container-type: inline-size;
   display: flex; flex-direction: column; gap: 0.25rem;
-  padding-block: 0.25rem; border-bottom: 1px solid var(--ds-border);
+  padding-block: 0.25rem;
 
   &__nav, &__summary, &__jump {
     display: flex; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; flex-wrap: wrap;
   }
   &__summary, &__range { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
   &__summary { color: var(--ds-text-mid); }
-  &__paging { display: grid; align-items: center; grid-template-columns: 44px 1fr 44px; }
+  &__paging { display: grid; align-items: center; grid-template-columns: var(--ds-control-touch-target) 1fr var(--ds-control-touch-target); }
   &__range { text-align: center; font-weight: 700; color: var(--ds-text-high); }
   &__jump input {
-    min-height: 44px; color: var(--ds-text-high); background: var(--ds-surface);
+    min-height: var(--ds-control-touch-target); color: var(--ds-text-high); background: var(--ds-surface);
     border: 1px solid var(--ds-border); border-radius: 8px; padding-inline: 0.5rem;
   }
   &__jump button, &__week-btn {
-    min-height: 44px; min-width: 44px; text-align: center; border-radius: 8px;
+    min-height: var(--ds-control-touch-target); min-width: var(--ds-control-touch-target); text-align: center; border-radius: 8px;
     color: var(--ds-accent);
     &:hover { background: var(--ds-surface-alt); }
     &:disabled { color: var(--ds-text-low); }
@@ -208,7 +228,7 @@
   &__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
   &__cell {
     display: flex; flex-direction: column; align-items: center; gap: 0.1rem;
-    min-height: 48px; min-width: 44px; padding: 0.2rem 0; border: 2px solid transparent;
+    min-height: 48px; min-width: 0; padding: 0.2rem 0; border: 2px solid transparent;
     border-radius: 8px; color: var(--ds-text-mid); line-height: 1.25; text-align: center;
     &:hover { background: var(--ds-surface-alt); }
     &:disabled { color: var(--ds-text-low); }
@@ -218,6 +238,7 @@
   }
   button:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: -4px; }
   &__dow { font-size: 0.8rem; font-weight: 600; }
+  &__short { display: none; }
   &__status { font-size: 0.72rem; overflow-wrap: anywhere; }
   &__kcal {
     font-size: 0.95rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
@@ -227,9 +248,27 @@
     &--red { color: var(--ds-danger); }
   }
   @container (max-width: 34rem) {
-    &__paging, &__jump { width: 100%; }
-    &__jump { justify-content: center; }
-    &__days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    &__nav { gap: 0.25rem; }
+    &__paging { flex: 1; }
+    &__jump { gap: 0.25rem; }
+    &__summary { justify-content: center; gap: 0.1rem 0.5rem; }
+    &__key { display: none; }
+    &__kcal { font-size: clamp(0.66rem, 2.9cqi, 0.9rem); }
+  }
+  @container (max-width: 28rem) {
+    &__range { font-size: 0.72rem; }
+    &__jump input { width: 8rem; padding-inline: 0.1rem; font-size: 0.75rem; }
+    &__num { display: block; }
+    &__status { display: none; }
+    &__short { display: block; font-size: 0.65rem; }
+    &__cell { justify-content: flex-start; }
+    &__summary { font-size: 0.72rem; }
+  }
+  @container (max-width: 22rem) {
+    &__paging { flex-basis: 100%; }
+    &__jump { margin-inline: auto; }
+    &__jump input { width: 7.5rem; }
+    &__kcal { white-space: normal; overflow-wrap: anywhere; }
   }
 }
 
