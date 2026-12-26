@@ -51,6 +51,18 @@ queued under the previous session and credentials for individual calls do not fo
 
 Nobody hears a topic that has no row, and only parents may listen to everything (`*`).
 
+In browser code, use `wsService.subscribeTopic(name, callback)` for an exact topic.
+A predicate passed to `subscribe` asks the server for **every topic** and only filters
+after delivery. A direct reply such as `identify_ack` has no topic. Listen for it with
+`subscribeLocalType` and check the matching client ID and nonce.
+
+Media follows state and starts for the devices on its roster. The server replays cached
+state on each exact subscription. Commands listen for the target's acknowledgement
+before sending, and dispatch progress stays on the target's `homeline:<id>` until the
+outcome is retired. Call signaling still needs its separate authorization. After a
+client update, check Warnings for `WS subscribe *` and for refusals on the individual
+topics. A narrower subscription still needs an eligible caller.
+
 Rows marked `safety` (the emergency lock, the doorbell and the shutdown state) must arrive
 even when a permission cannot be decided. Whoever builds enforcement has to keep that.
 

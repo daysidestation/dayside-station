@@ -17,7 +17,7 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ push: vi.fn(), view: 'home' }) }));
 vi.mock("../household/PlayedEarlier.jsx", () => ({ PlayedEarlier: () => null }));
-vi.mock("../net/ws.js", () => ({ subscribeTopicKind: () => () => {}, parseDeviceTopic: () => null }));
+vi.mock("../net/ws.js", () => ({ subscribeTopic: () => () => {}, parseDeviceTopic: () => null }));
 
 import { QueuePanel } from "./QueuePanel.jsx";
 import { PeekContext } from "../peek/PeekContext.js";

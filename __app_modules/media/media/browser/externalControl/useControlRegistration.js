@@ -30,8 +30,8 @@ export function useControlRegistration(controlClientId, {
 
   useEffect(() => {
     if (!controlClientId) return undefined;
-    const unsubscribeMessage = service.subscribe(
-      (message) => message?.type === 'identify_ack',
+    const unsubscribeMessage = service.subscribeLocalType(
+      'identify_ack',
       (message) => {
         const attempt = attemptRef.current;
         if (message?.clientId !== controlClientId || !attempt || message.nonce !== attempt) return;

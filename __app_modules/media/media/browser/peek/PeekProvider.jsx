@@ -1,7 +1,7 @@
 // frontend/src/modules/Media/peek/PeekProvider.jsx
-// Owns the ack router (ONE device-ack:* subscription) and a cache of remote
-// session controllers. Multiple peeks may be active at once (C5.5); the
-// local session is never touched by anything here (C5.6).
+// Owns the ack router (exact per-device subscriptions while commands are
+// pending) and a cache of remote session controllers. Multiple peeks may be
+// active at once (C5.5); the local session is never touched here (C5.6).
 import React, { useContext, useEffect, useMemo, useRef, useCallback, useState } from 'react';
 import { PeekContext } from "./PeekContext.js";
 import { createAckRouter } from "./ackRouter.js";
@@ -12,7 +12,8 @@ import { elsewhereNotes, selfOriginIds } from "./intentControls.js";
 import { deviceName } from "../fleet/deviceDisplay.js";
 import { createBrowserSessionController } from "./BrowserSessionController.js";
 import { createClientControlCorrelator } from "../externalControl/clientControlCorrelator.js";
-import { subscribeTopicKind } from "../net/ws.js";
+import { subscribeTopic } from "../net/ws.js";
+import { DEVICE_ACK_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { wsService } from "../../../../../frontend/src/services/WebSocketService.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { ClientIdentityContext } from "../identity/ClientIdentityProvider.jsx";
@@ -40,7 +41,11 @@ export function PeekProvider({ children }) {
   const [registration, setRegistration] = useState(null);
 
   const ackRouterRef = useRef(null);
-  if (!ackRouterRef.current) ackRouterRef.current = createAckRouter();
+  if (!ackRouterRef.current) {
+    ackRouterRef.current = createAckRouter({
+      subscribeForDevice: (deviceId, callback) => subscribeTopic(DEVICE_ACK_TOPIC(deviceId), callback),
+    });
+  }
   const ackRouter = ackRouterRef.current;
 
   // One intent store for every device (peek/intent.js): Peek, the screen
@@ -109,15 +114,7 @@ export function PeekProvider({ children }) {
     recordSteeringActivity(receipt);
   }, [recordSteeringActivity]);
 
-  useEffect(() => {
-    return subscribeTopicKind('device-ack', (msg) => {
-      if (typeof msg.commandId !== 'string') return;
-      ackRouter.resolve({
-        deviceId: msg.deviceId, commandId: msg.commandId, ok: msg.ok,
-        error: msg.error, code: msg.code, appliedAt: msg.appliedAt, handoff: msg.handoff,
-      });
-    });
-  }, [ackRouter]);
+  useEffect(() => () => ackRouter.dispose(), [ackRouter]);
 
   useEffect(() => () => {
     for (const ctl of controllersRef.current.values()) ctl.destroy?.();

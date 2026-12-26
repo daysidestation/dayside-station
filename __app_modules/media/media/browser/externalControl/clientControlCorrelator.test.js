@@ -12,7 +12,7 @@ function transport() {
   let listener;
   let status;
   return {
-    subscribe: vi.fn((filter, cb) => { listener = { filter, cb }; return vi.fn(); }),
+    subscribeTopic: vi.fn((topic, cb) => { listener = { topic, cb }; return vi.fn(); }),
     onStatusChange: vi.fn((cb) => { status = cb; return vi.fn(); }),
     sendEphemeral: vi.fn(() => true),
     ack: (msg) => listener.cb(msg),
@@ -25,7 +25,8 @@ describe('client control correlator', () => {
     const ws = transport();
     const correlator = createClientControlCorrelator({ controlClientId: 'caller', service: ws, timeoutMs: 1000 });
     const pending = correlator.send({ targetControlClientId: 'target', command: { commandId: 'cmd-1', command: 'transport', params: { action: 'pause' } } });
-    expect(ws.subscribe).toHaveBeenCalledBefore(ws.sendEphemeral);
+    expect(ws.subscribeTopic).toHaveBeenCalledWith('client-ack:caller', expect.any(Function));
+    expect(ws.subscribeTopic).toHaveBeenCalledBefore(ws.sendEphemeral);
     expect(ws.sendEphemeral).toHaveBeenCalledWith(expect.objectContaining({ topic: 'client-control:target', replyToControlClientId: 'caller' }));
     ws.ack({ topic: 'client-ack:caller', clientId: 'other', commandId: 'cmd-1', ok: true });
     ws.ack({ topic: 'client-ack:caller', clientId: 'target', commandId: 'other', ok: true });

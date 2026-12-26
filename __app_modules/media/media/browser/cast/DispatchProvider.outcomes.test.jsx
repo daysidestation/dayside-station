@@ -4,15 +4,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
 const DaysideAPI = vi.fn();
-let homelineCallback = null;
+const { subscribeTopic, homelineCallbacks } = vi.hoisted(() => ({ subscribeTopic: vi.fn(), homelineCallbacks: new Map() }));
+const emitHomeline = (message) => homelineCallbacks.get(message.topic)?.(message);
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => DaysideAPI(...a) }));
 vi.mock("../net/ws.js", () => ({
-  subscribeTopicKind: (_kind, callback) => { homelineCallback = callback; return () => {}; },
-  parseDeviceTopic: (topic) => {
-    if (typeof topic !== 'string') return null;
-    const separator = topic.indexOf(':');
-    return separator < 0 ? null : { kind: topic.slice(0, separator), deviceId: topic.slice(separator + 1) };
-  },
+  subscribeTopic: (...args) => subscribeTopic(...args),
 }));
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
@@ -54,11 +50,67 @@ async function settle() {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers();
-  homelineCallback = null;
+  homelineCallbacks.clear();
+  subscribeTopic.mockImplementation((topic, callback) => {
+    homelineCallbacks.set(topic, callback);
+    return vi.fn(() => { if (homelineCallbacks.get(topic) === callback) homelineCallbacks.delete(topic); });
+  });
 });
 afterEach(() => vi.useRealTimers());
 
 describe('DispatchProvider outcomes', () => {
+  it('subscribes to the split install target topic before sending the dispatch', async () => {
+    DaysideAPI.mockReturnValue(new Promise(() => {}));
+    const { result } = harness();
+    await act(async () => {
+      await result.current.dispatchToTarget({ targetIds: ['phone#install_1234'], play: arrival.contentId, mode: 'fork' });
+    });
+    expect(subscribeTopic).toHaveBeenCalledWith('homeline:phone', expect.any(Function));
+    expect(subscribeTopic).toHaveBeenCalledBefore(DaysideAPI);
+  });
+
+  it('shares one exact target listener across concurrent dispatches and routes both attempt ids', async () => {
+    DaysideAPI.mockReturnValue(new Promise(() => {}));
+    const { result } = harness();
+    let first; let second;
+    await act(async () => { [first] = await result.current.dispatchToTarget({ targetIds: ['office'], play: arrival.contentId, mode: 'fork' }); });
+    await act(async () => { [second] = await result.current.dispatchToTarget({ targetIds: ['office'], play: disclosure.contentId, mode: 'fork' }); });
+
+    expect(first).not.toBe(second);
+    expect(subscribeTopic).toHaveBeenCalledTimes(1);
+    expect(subscribeTopic).toHaveBeenCalledWith('homeline:office', expect.any(Function));
+    act(() => emitHomeline({ topic: 'homeline:office', dispatchId: first, step: 'load', status: 'done' }));
+    act(() => emitHomeline({ topic: 'homeline:office', dispatchId: second, step: 'load', status: 'done' }));
+    expect(mediaLog.dispatchStep).toHaveBeenCalledWith(expect.objectContaining({ dispatchId: first, step: 'load' }));
+    expect(mediaLog.dispatchStep).toHaveBeenCalledWith(expect.objectContaining({ dispatchId: second, step: 'load' }));
+  });
+
+  it('keeps late responses after timeout until the attempt is removed, then releases the exact topic', async () => {
+    DaysideAPI.mockResolvedValue({ ok: true });
+    const { result } = harness();
+    let [id] = [];
+    await act(async () => { [id] = await result.current.dispatchToTarget({ targetIds: ['office'], play: arrival.contentId, mode: 'fork' }); });
+    await settle();
+    act(() => emitHomeline({ topic: 'homeline:office', dispatchId: id, step: 'playback', status: 'timeout' }));
+    const unsubscribe = subscribeTopic.mock.results[0].value;
+    act(() => emitHomeline({ topic: 'homeline:office', dispatchId: id, step: 'playback', status: 'confirmed' }));
+    expect(mediaLog.dispatchStep).toHaveBeenCalledWith(expect.objectContaining({ dispatchId: id, status: 'confirmed' }));
+    expect(unsubscribe).not.toHaveBeenCalled();
+
+    act(() => result.current.removeDispatch(id));
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(homelineCallbacks.has('homeline:office')).toBe(false);
+  });
+
+  it('releases the target listener when the provider unmounts', async () => {
+    DaysideAPI.mockReturnValue(new Promise(() => {}));
+    const { result, unmount } = harness();
+    await act(async () => { await result.current.dispatchToTarget({ targetIds: ['office'], play: arrival.contentId, mode: 'fork' }); });
+    const unsubscribe = subscribeTopic.mock.results[0].value;
+    unmount();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
   it('retries the selected failed attempt, not the latest attempt', async () => {
     DaysideAPI.mockResolvedValue({ ok: false, error: 'receiver rejected', failedStep: 'load' });
     const { result } = harness();
@@ -124,7 +176,7 @@ describe('DispatchProvider outcomes', () => {
     let id;
     await act(async () => { [id] = await result.current.dispatchToTarget({ targetIds: ['office'], play: arrival.contentId, mode: 'fork', title: arrival.title }); });
     await settle();
-    act(() => homelineCallback({ dispatchId: id, topic: 'homeline:office', step: 'playback', status: 'timeout' }));
+    act(() => emitHomeline({ dispatchId: id, topic: 'homeline:office', step: 'playback', status: 'timeout' }));
     expect(result.current.outcomes.get(id).phase).toBe('unconfirmed');
     act(() => store.receive({ deviceId: 'office', snapshot: { state: 'playing', currentItem: { contentId: arrival.contentId } } }));
     expect(result.current.outcomes.get(id).phase).toBe('confirmed');
@@ -137,7 +189,7 @@ describe('DispatchProvider outcomes', () => {
     let id;
     await act(async () => { [id] = await result.current.dispatchToTarget({ targetIds: ['office'], play: arrival.contentId, mode: 'fork' }); });
     await settle();
-    act(() => homelineCallback({ dispatchId: id, topic: 'homeline:den-tv', step: 'playback', status: 'confirmed' }));
+    act(() => emitHomeline({ dispatchId: id, topic: 'homeline:den-tv', step: 'playback', status: 'confirmed' }));
     expect(result.current.outcomes.get(id).phase).toBe('sent');
   });
 
@@ -206,10 +258,15 @@ describe('DispatchProvider outcomes', () => {
     await act(async () => { [retried] = await result.current.retry(failed); });
     expect(result.current.outcomes.has(failed)).toBe(false);
     expect(result.current.outcomes.get(retried)).toEqual(expect.objectContaining({ targetId: 'office', phase: 'running' }));
+    expect(subscribeTopic).toHaveBeenCalledTimes(1);
+    const unsubscribe = subscribeTopic.mock.results[0].value;
+    expect(unsubscribe).not.toHaveBeenCalled();
     // A second Retry on the retired id does nothing.
     DaysideAPI.mockClear();
     await act(async () => { await result.current.retry(failed); });
     expect(DaysideAPI).not.toHaveBeenCalled();
+    act(() => result.current.removeDispatch(retried));
+    expect(unsubscribe).toHaveBeenCalledOnce();
   });
 
   it('review (d): a superseded attempt cannot be replayed afterwards', async () => {
@@ -218,7 +275,7 @@ describe('DispatchProvider outcomes', () => {
     let first;
     await act(async () => { [first] = await result.current.dispatchToTarget({ targetIds: ['office'], play: arrival.contentId, mode: 'fork' }); });
     await settle();
-    act(() => homelineCallback({ dispatchId: first, topic: 'homeline:office', step: 'playback', status: 'confirmed' }));
+    act(() => emitHomeline({ dispatchId: first, topic: 'homeline:office', step: 'playback', status: 'confirmed' }));
     await act(async () => { await result.current.dispatchToTarget({ targetIds: ['office'], play: disclosure.contentId, mode: 'fork' }); });
     await settle();
     expect(result.current.outcomes.has(first)).toBe(false);

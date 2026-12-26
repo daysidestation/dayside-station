@@ -13,15 +13,83 @@ describe('ackRouter', () => {
   it('keeps the screen\'s appliedAt on an ok ack (it stamps the intent)', async () => {
     const router = createAckRouter();
     const p = router.register('cmd-1', { action: 'rate', deviceId: 'tv' });
-    router.resolve({ commandId: 'cmd-1', ok: true, appliedAt: '2026-12-02T18:36:41.300Z' });
+    router.resolve({ deviceId: 'tv', commandId: 'cmd-1', ok: true, appliedAt: '2026-12-02T18:36:41.300Z' });
     await expect(p).resolves.toEqual({ ok: true, appliedAt: '2026-12-02T18:36:41.300Z' });
   });
 
   it('resolves a registered command on ok ack', async () => {
     const router = createAckRouter();
     const p = router.register('cmd-1', { action: 'play', deviceId: 'tv' });
-    expect(router.resolve({ commandId: 'cmd-1', ok: true })).toBe(true);
+    expect(router.resolve({ deviceId: 'tv', commandId: 'cmd-1', ok: true })).toBe(true);
     await expect(p).resolves.toEqual({ ok: true });
+    expect(router.pendingCount()).toBe(0);
+  });
+
+  it('subscribes to the exact device topic before the command can dispatch and rejects another device ack', async () => {
+    const callbacks = new Map();
+    const subscribeForDevice = vi.fn((deviceId, callback) => {
+      callbacks.set(deviceId, callback);
+      return () => callbacks.delete(deviceId);
+    });
+    const router = createAckRouter({ subscribeForDevice });
+    const pending = router.register('cmd-office', { deviceId: 'office' });
+
+    expect(subscribeForDevice).toHaveBeenCalledWith('office', expect.any(Function));
+    expect(router.resolve({ deviceId: 'kitchen', commandId: 'cmd-office', ok: true })).toBe(false);
+    expect(router.pendingCount()).toBe(1);
+    expect(router.resolve({ deviceId: 'office', commandId: 'cmd-office', ok: true })).toBe(true);
+    await expect(pending).resolves.toEqual({ ok: true });
+    expect(callbacks.has('office')).toBe(false);
+  });
+
+  it('unsubscribes when the device rejects a pending command', async () => {
+    const unsubscribe = vi.fn();
+    let receiveAck;
+    const router = createAckRouter({
+      subscribeForDevice: (_deviceId, callback) => { receiveAck = callback; return unsubscribe; },
+    });
+    const pending = router.register('cmd-error', { deviceId: 'office' });
+    const assertion = expect(pending).rejects.toThrow('DEVICE_REFUSED');
+
+    receiveAck({ deviceId: 'office', commandId: 'cmd-error', ok: false, error: 'DEVICE_REFUSED' });
+    await assertion;
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(router.pendingCount()).toBe(0);
+  });
+
+  it('keeps concurrent device subscriptions independent and cleans them on timeout and dispose', async () => {
+    const callbacks = new Map();
+    const subscribeForDevice = vi.fn((deviceId, callback) => {
+      const listener = Symbol(deviceId);
+      callbacks.set(listener, { deviceId, callback });
+      return () => callbacks.delete(listener);
+    });
+    const router = createAckRouter({ subscribeForDevice });
+    const office = router.register('cmd-office', { deviceId: 'office' });
+    const kitchen = router.register('cmd-kitchen', { deviceId: 'kitchen' });
+
+    // A matching command and claimed identity on a different topic cannot finish this command.
+    const otherTopic = [...callbacks.values()].find(row => row.deviceId === 'kitchen');
+    otherTopic.callback({ deviceId: 'office', commandId: 'cmd-office', ok: true });
+    expect(router.pendingCount()).toBe(2);
+    callbacks.get([...callbacks.keys()][0]).callback({ deviceId: 'office', commandId: 'cmd-office', ok: true });
+    await expect(office).resolves.toEqual({ ok: true });
+    expect(callbacks.size).toBe(1);
+    expect([...callbacks.values()][0].deviceId).toBe('kitchen');
+    callbacks.get([...callbacks.keys()][0]).callback({ deviceId: 'kitchen', commandId: 'cmd-kitchen', ok: true });
+    await expect(kitchen).resolves.toEqual({ ok: true });
+
+    const timed = router.register('cmd-timeout', { deviceId: 'office' });
+    const timedAssertion = expect(timed).rejects.toThrow('ack-timeout:cmd-timeout');
+    vi.advanceTimersByTime(6000);
+    await timedAssertion;
+    expect(callbacks.size).toBe(0);
+
+    const disposed = router.register('cmd-dispose', { deviceId: 'living' });
+    const disposedAssertion = expect(disposed).rejects.toThrow('ack-router-disposed');
+    router.dispose();
+    await disposedAssertion;
+    expect(callbacks.size).toBe(0);
     expect(router.pendingCount()).toBe(0);
   });
 
@@ -73,6 +141,7 @@ describe('ackRouter', () => {
     duplicate.catch((error) => { duplicateError = error; });
     await Promise.resolve();
     expect(duplicateError).toMatchObject({ message: 'ack-duplicate:handoff-1' });
+    expect(router.resolve({ commandId: 'handoff-1', ok: false, handoff: { transferId: 'transfer-1', phase: 'failed', code: 'HANDOFF_UNSUPPORTED' } })).toBe(false);
     expect(router.resolve({ deviceId: 'tv-b', commandId: 'handoff-1', ok: false, handoff: { transferId: 'transfer-1', phase: 'failed', code: 'HANDOFF_UNSUPPORTED' } })).toBe(false);
     expect(router.pendingCount()).toBe(1);
     expect(router.resolve({ deviceId: 'tv-a', commandId: 'handoff-1', ok: false, handoff: { transferId: 'transfer-1', phase: 'failed', code: 'HANDOFF_UNSUPPORTED' } })).toBe(true);

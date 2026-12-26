@@ -9,7 +9,7 @@ import { MantineProvider } from '@mantine/core';
 
 const DaysideAPI = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => DaysideAPI(...a) }));
-vi.mock("../net/ws.js", () => ({ subscribeTopicKind: () => () => {}, parseDeviceTopic: () => null }));
+vi.mock("../net/ws.js", () => ({ subscribeTopic: () => () => {} }));
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
   return { default: stub, mediaLog: stub };

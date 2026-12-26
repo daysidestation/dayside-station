@@ -5,14 +5,18 @@ import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { PeekProvider } from "./PeekProvider.jsx";
 import { createClientControlCorrelator } from "../externalControl/clientControlCorrelator.js";
 import { usePeek } from "./usePeek.js";
+import { subscribeTopic } from "../net/ws.js";
 
 let steeringCallback = null;
-let deviceAckCallback = null;
 let remoteOptions = null;
 let browserOptions = null;
+let topicSubscribers = new Map();
 
 vi.mock("../net/ws.js", () => ({
-  subscribeTopicKind: vi.fn((_kind, callback) => { deviceAckCallback = callback; return () => {}; }),
+  subscribeTopic: vi.fn((topic, callback) => {
+    topicSubscribers.set(topic, callback);
+    return () => topicSubscribers.delete(topic);
+  }),
 }));
 vi.mock("./RemoteSessionController.js", () => ({
   createRemoteSessionController: vi.fn((options) => {
@@ -59,14 +63,22 @@ function DispatchProvenanceProbe({ receipt = {
 }
 
 describe('PeekProvider steering activity bridge', () => {
-  it('retains exactly one live acknowledgement listener in StrictMode and releases it on unmount', () => {
+  it('subscribes to an exact device ack topic only while a command is pending and releases it on unmount', async () => {
     createClientControlCorrelator.mockClear();
     const fleet = { store: {}, identity: { clientId: 'caller', deviceId: 'browser:caller' } };
     const { unmount } = render(<React.StrictMode><FleetContext.Provider value={fleet}><PeekProvider><Probe /></PeekProvider></FleetContext.Provider></React.StrictMode>);
     fireEvent.click(screen.getByRole('button', { name: 'open browser remote' }));
+    fireEvent.click(screen.getByRole('button', { name: 'open remote' }));
+    expect(topicSubscribers.size).toBe(0);
     const listeners = createClientControlCorrelator.mock.results.map(result => result.value);
     expect(listeners.filter(listener => !listener.dispose.mock.calls.length)).toEqual([browserOptions.correlator]);
+    const pending = remoteOptions.ackRouter.register('unmount-1', { deviceId: 'office' });
+    const pendingResult = expect(pending).rejects.toThrow('ack-router-disposed');
+    expect(topicSubscribers.has('device-ack:office')).toBe(true);
+    expect(subscribeTopic).toHaveBeenCalledWith('device-ack:office', expect.any(Function));
     unmount();
+    await pendingResult;
+    expect(topicSubscribers.size).toBe(0);
     for (const listener of listeners) expect(listener.dispose).toHaveBeenCalledTimes(1);
   });
 
@@ -182,7 +194,7 @@ describe('PeekProvider steering activity bridge', () => {
     fireEvent.click(screen.getByRole('button', { name: 'open remote' }));
     const command = { commandId: 'handoff-1', command: 'handoff', params: { version: 1, transferId: 'transfer-1', op: 'capture' } };
     const pending = remoteOptions.ackRouter.register('handoff-1', { deviceId: 'office', handoffCommand: command });
-    act(() => deviceAckCallback({
+    act(() => topicSubscribers.get('device-ack:office')({
       deviceId: 'office', commandId: 'handoff-1', ok: false, code: 'HANDOFF_UNSUPPORTED',
       appliedAt: '2026-09-14T00:00:00.000Z',
       handoff: { transferId: 'transfer-1', phase: 'failed', code: 'HANDOFF_UNSUPPORTED' },

@@ -2,14 +2,16 @@
 // What every house-view row knows beyond the screen's own state:
 // - start progress / last failure (RQ-HOUSE-04): read once per screen from
 //   GET /device/:id/start-status (a view opened after a failed start still
-//   shows it), then followed live on `device-start:*` (§9.15);
+//   shows it), then followed live on each screen's device-start topic (§9.15);
 // - how its playback started (RQ-HOUSE-07): GET /api/v1/media/started-by,
 //   re-read whenever what is playing around the house changes.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 import { useVisibleRefresh } from '../../../../../frontend/src/lib/hooks/useVisibleRefresh.js';
 import { observeSocketStatus } from '../../../../../frontend/src/services/observeSocketStatus.js';
-import { subscribeTopicKind, parseDeviceTopic, onStatus } from "../net/ws.js";
+import { DEVICE_START_TOPIC } from '@shared-contracts/media/topics.mjs';
+import { onStatus } from "../net/ws.js";
+import { useDeviceTopics } from "../net/useDeviceTopics.js";
 import { houseApi as defaultApi, screenIdFor, deviceIdForScreen } from "./houseApi.js";
 import houseLog from "./houseLog.js";
 
@@ -36,7 +38,8 @@ export function useStartStatuses(deviceIds, { api = defaultApi } = {}) {
     });
   }, []);
 
-  const key = deviceIds.filter(id => !id.startsWith('browser:')).join('|');
+  const physical = deviceIds.filter(id => !id.startsWith('browser:'));
+  const key = physical.join('|');
   const liveUpdates = useRef(new Set());
   const readStatuses = useCallback(async (isCurrent, signal) => {
     if (!key) return;
@@ -65,17 +68,12 @@ export function useStartStatuses(deviceIds, { api = defaultApi } = {}) {
   }, [key, api, put]);
   const { reload } = useRefreshableRead(readStatuses);
 
-  useEffect(() => {
-    const stopEvents = subscribeTopicKind('device-start', msg => {
-      const parsed = typeof msg?.topic === 'string' ? parseDeviceTopic(msg.topic) : null;
-      const deviceId = (parsed?.kind === 'device-start' ? parsed.deviceId : null) ?? msg?.deviceId;
-      if (typeof deviceId !== 'string' || !deviceId || !PHASES.has(msg?.phase)) return;
-      liveUpdates.current.add(deviceId);
-      houseLog.startStatus({ deviceId, phase: msg.phase, step: msg.step ?? null, replay: !!msg.replay });
-      put(deviceId, { ...msg, deviceId });
-    });
-    return stopEvents;
-  }, [put]);
+  useDeviceTopics(physical, DEVICE_START_TOPIC, (msg, deviceId) => {
+    if (!PHASES.has(msg?.phase)) return;
+    liveUpdates.current.add(deviceId);
+    houseLog.startStatus({ deviceId, phase: msg.phase, step: msg.step ?? null, replay: !!msg.replay });
+    put(deviceId, { ...msg, deviceId });
+  });
 
   useEffect(() => {
     if (!key) return;

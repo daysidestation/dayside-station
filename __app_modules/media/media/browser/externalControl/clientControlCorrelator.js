@@ -8,7 +8,7 @@ export function createClientControlCorrelator({ controlClientId, service, timeou
     for (const { reject, timer } of pending.values()) { clearTimeout(timer); reject(new Error(reason)); }
     pending.clear();
   };
-  const unsubscribe = service.subscribe((message) => message?.topic === CLIENT_ACK_TOPIC(controlClientId), (ack) => {
+  const unsubscribe = service.subscribeTopic(CLIENT_ACK_TOPIC(controlClientId), (ack) => {
     const entry = pending.get(ack?.commandId);
     if (!entry || ack.clientId !== entry.targetControlClientId) return;
     if (entry.command.command === 'handoff' && !validateHandoffCommandAck(entry.command, ack, { target: { kind: 'client', id: entry.targetControlClientId } }).valid) return;

@@ -7,7 +7,7 @@ import { PlaybackQualityProvider, usePlaybackQuality } from '../quality/Playback
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(async () => ({ ok: true })) }));
-vi.mock('../net/ws.js', () => ({ subscribeTopicKind: () => () => {}, parseDeviceTopic: () => null }));
+vi.mock('../net/ws.js', () => ({ subscribeTopic: () => () => {} }));
 const wrapper = ({ children }) => <PlaybackQualityProvider><DispatchProvider>{children}</DispatchProvider></PlaybackQualityProvider>;
 beforeEach(() => { vi.clearAllMocks(); sessionStorage.clear(); });
 afterEach(cleanup);

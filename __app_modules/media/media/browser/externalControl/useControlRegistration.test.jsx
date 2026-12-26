@@ -6,8 +6,8 @@ function service() {
   let messageListener;
   let statusListener;
   return {
-    subscribe: vi.fn((filter, callback) => {
-      messageListener = { filter, callback };
+    subscribeLocalType: vi.fn((type, callback) => {
+      messageListener = { type, callback };
       return vi.fn();
     }),
     onStatusChange: vi.fn((callback) => {
@@ -28,7 +28,8 @@ describe('useControlRegistration', () => {
     const { result } = renderHook(() => useControlRegistration('live-a', { service: ws, createNonce: () => 'nonce-1' }));
 
     act(() => ws.status({ connected: true, connecting: false }));
-    expect(ws.subscribe).toHaveBeenCalledBefore(ws.sendEphemeral);
+    expect(ws.subscribeLocalType).toHaveBeenCalledWith('identify_ack', expect.any(Function));
+    expect(ws.subscribeLocalType).toHaveBeenCalledBefore(ws.sendEphemeral);
     expect(ws.sendEphemeral).toHaveBeenCalledWith({ type: 'identify', clientId: 'live-a', nonce: 'nonce-1' });
     expect(result.current.ready).toBe(false);
 

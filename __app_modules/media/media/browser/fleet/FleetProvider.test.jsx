@@ -29,14 +29,14 @@ vi.mock("../controller/useSessionController.js", () => ({
 vi.mock("../net/ws.js", () => ({
   topics: { playbackState: 'playback_state' },
   subscribeTopic: vi.fn((topic, callback) => {
-    playbackSubscribers.push({ topic, callback });
     const unsubscribe = vi.fn();
+    if (topic.startsWith('device-state:')) {
+      deviceStateSubscribers.push({ topic, callback, unsubscribe });
+      return unsubscribe;
+    }
+    playbackSubscribers.push({ topic, callback });
     playbackUnsubscribes.push(unsubscribe);
     return unsubscribe;
-  }),
-  subscribeTopicKind: vi.fn((kind, callback) => {
-    deviceStateSubscribers.push({ kind, callback });
-    return vi.fn();
   }),
   onStatus: vi.fn((callback) => {
     statusSubscribers.push(callback);
@@ -51,6 +51,7 @@ import { houseApi } from "../house/houseApi.js";
 import { bareScreenId } from "../household/householdModel.js";
 
 afterEach(() => {
+  for (const list of [playbackSubscribers, playbackUnsubscribes, deviceStateSubscribers, statusSubscribers]) list.length = 0;
   // Always restore real timers, even if a test threw before reaching its
   // own `vi.useRealTimers()` — fake timers left active otherwise hang the
   // pool's teardown.
@@ -63,6 +64,25 @@ function Probe() {
 }
 
 describe('FleetProvider browser session feed', () => {
+  it('subscribes to the roster and releases only the devices that leave it', () => {
+    try {
+      roster = [{ id: 'panel-a' }, { id: 'panel-b' }];
+      const view = render(<FleetProvider><Probe /></FleetProvider>);
+      const [a, b] = deviceStateSubscribers;
+      expect(deviceStateSubscribers.map(row => row.topic)).toEqual(['device-state:panel-a', 'device-state:panel-b']);
+      roster = [{ id: 'panel-b' }, { id: 'panel-c' }];
+      view.rerender(<FleetProvider><Probe /></FleetProvider>);
+      expect(a.unsubscribe).toHaveBeenCalledOnce();
+      expect(b.unsubscribe).not.toHaveBeenCalled();
+      expect(deviceStateSubscribers.slice(2).map(row => row.topic)).toEqual(['device-state:panel-c']);
+      view.unmount();
+      expect(b.unsubscribe).toHaveBeenCalledOnce();
+      expect(deviceStateSubscribers.at(-1).unsubscribe).toHaveBeenCalledOnce();
+    } finally {
+      roster = defaultRoster;
+    }
+  });
+
   it('keeps one stable browser row for repeated sender state and removes its shared-topic subscription on unmount', () => {
     const { unmount } = render(<FleetProvider><Probe /></FleetProvider>);
     const feed = playbackSubscribers.find(({ topic }) => topic === 'playback_state');
@@ -119,7 +139,7 @@ describe('FleetProvider configured-device liveness re-render', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-09-22T12:00:00.000Z'));
     const { unmount } = render(<FleetProvider><Probe /></FleetProvider>);
-    const feed = [...deviceStateSubscribers].reverse().find(({ kind }) => kind === 'device-state');
+    const feed = [...deviceStateSubscribers].reverse().find(({ topic }) => topic === 'device-state:tv-1');
     expect(feed).toBeTruthy();
 
     act(() => {
@@ -146,7 +166,7 @@ describe('FleetProvider configured-device liveness re-render', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-09-22T12:00:00.000Z'));
     const { unmount } = render(<FleetProvider><Probe /></FleetProvider>);
-    const feed = [...deviceStateSubscribers].reverse().find(({ kind }) => kind === 'device-state');
+    const feed = [...deviceStateSubscribers].reverse().find(({ topic }) => topic === 'device-state:tv-1');
     act(() => {
       feed.callback({ deviceId: 'tv-1', snapshot: { state: 'playing' }, reason: 'change', ts: '2026-09-22T12:00:00.000Z' });
     });
@@ -171,7 +191,7 @@ describe('FleetProvider configured-device liveness re-render', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-09-22T12:00:00.000Z'));
     const { unmount } = render(<FleetProvider><Probe /></FleetProvider>);
-    const feed = [...deviceStateSubscribers].reverse().find(({ kind }) => kind === 'device-state');
+    const feed = [...deviceStateSubscribers].reverse().find(({ topic }) => topic === 'device-state:tv-1');
     act(() => {
       // Sender clock three minutes behind the observer.
       feed.callback({ deviceId: 'tv-1', snapshot: { state: 'playing' }, reason: 'change', ts: '2026-09-22T11:57:00.000Z' });
@@ -193,7 +213,7 @@ describe('FleetProvider configured-device liveness re-render', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-09-22T12:10:00.000Z'));
     const { unmount } = render(<FleetProvider><Probe /></FleetProvider>);
-    const feed = [...deviceStateSubscribers].reverse().find(({ kind }) => kind === 'device-state');
+    const feed = [...deviceStateSubscribers].reverse().find(({ topic }) => topic === 'device-state:tv-1');
     act(() => {
       feed.callback({ deviceId: 'tv-1', snapshot: { state: 'playing' }, reason: 'initial', ts: '2026-09-22T12:00:00.000Z', ageMs: 600_000, timestamp: '2026-09-22 05:10:00 am' });
     });
@@ -213,7 +233,7 @@ describe('FleetProvider configured-device liveness re-render', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-09-22T12:00:00.000Z'));
     const { unmount } = render(<FleetProvider><Probe /></FleetProvider>);
-    const feed = [...deviceStateSubscribers].reverse().find(({ kind }) => kind === 'device-state');
+    const feed = [...deviceStateSubscribers].reverse().find(({ topic }) => topic === 'device-state:tv-1');
     act(() => {
       feed.callback({ deviceId: 'tv-1', snapshot: { state: 'playing' }, reason: 'heartbeat', ts: '2026-09-22T11:59:40.000Z', timestamp: '2026-09-22 05:00:00 am' });
     });
@@ -365,9 +385,11 @@ describe('trusted browser aliases', () => {
       deviceId: 'browser:new', identity: { clientId: 'new' }, state, connected, sessionId: 'selected',
     });
     if (first) act(() => play());
+    await act(async () => {}); // The registry identifies each browser's current and previous IDs.
     await act(async () => {
       if (target === 'idle') feed({ deviceId: 'browser:old', identity: { clientId: 'old' }, state: 'idle', connected: true });
-      if (target === 'offline') deviceStateSubscribers.at(-1).callback({ deviceId: 'browser:old', reason: 'offline' });
+      if (target === 'offline') deviceStateSubscribers.find(row => row.topic === 'device-state:browser:old')
+        .callback({ deviceId: 'browser:old', reason: 'offline' });
       if (!first) play();
     });
     expect(devices.map(d=>d.id)).toEqual(['browser:old']);

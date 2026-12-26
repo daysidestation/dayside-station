@@ -6,7 +6,7 @@ import { useDispatch } from './useDispatch.js';
 import { LocalSessionContext } from '../session/LocalSessionContext.js';
 import { PeekContext } from '../peek/PeekContext.js';
 import { createLocalSessionController } from '../session/LocalSessionController.js';
-vi.mock('../net/ws.js', () => ({ subscribeTopicKind: () => () => {}, parseDeviceTopic: () => null }));
+vi.mock('../net/ws.js', () => ({ subscribeTopic: () => () => {} }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 function makeController() {
