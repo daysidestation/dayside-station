@@ -112,7 +112,7 @@ export function createApiRouters(config) {
 
   const { playbackReadService } = createPlaybackReadOperations({ contentCatalog, contentIdResolver, contentQueryService, playResponseService, mediaProgressMemory, configService, riskMemory: playbackRiskMemory?.riskMemory ?? null, admission: playbackRiskMemory?.admission ?? null, logger });
 
-  const { proxyLogger, proxyMediaService, mintPlaybackStream, releaseStreamSession, getSubtitleSidecar, compositeHeroService, dynamicStreamService, remoteThumbnailService } = createCatalogProxyServices({ logger, mediaBasePath, registry, proxyService, configService, retroarchProxy, releasedStreamSessions });
+  const { proxyLogger, proxyMediaService, mintPlaybackStream, releaseStreamSession, getSubtitleSidecar, compositeHeroService, pageRenditionService, dynamicStreamService, remoteThumbnailService } = createCatalogProxyServices({ logger, mediaBasePath, registry, proxyService, configService, retroarchProxy, releasedStreamSessions });
   const passthroughHandlers = createProxyPassthroughHandlers(proxyService);
   const { legacyLocalContentService } = createLegacyContentOperations({ registry, dataPath, mediaBasePath, mediaProgressMemory, logger });
   // Readalong text for the phone (blocks + timing + anchors): /api/v1/text.
@@ -130,6 +130,7 @@ export function createApiRouters(config) {
         starterAliases: config.starterAssetAliases?.proxy,
         getSubtitleSidecar,
         compositeHeroService,
+        pageRenditionService,
         remoteThumbnailService,
         dynamicStreamService,
         passthroughHandlers,

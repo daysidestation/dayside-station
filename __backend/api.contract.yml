@@ -7568,6 +7568,68 @@ operationGroups:
       kind: data
       projectionId: proxy.read.response
     http:
+      description: Fetch one page of a book as a JPEG at the requested width, or the original page when no width (or one
+        wider than the ladder) is given. A page past the end of the book is 404 and an upstream failure is 502; no
+        placeholder image is served. Uses the existing proxy.read response projection and the independent exact
+        playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyBook'}
+      - {$ref: '#/components/parameters/ProxyPage'}
+      - {$ref: '#/components/parameters/ProxyPageWidth'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyPageImage'}
+        '404': {$ref: '#/components/responses/ProxyError'}
+        '502': {$ref: '#/components/responses/ProxyError'}
+        default: {$ref: '#/components/responses/ProxyError'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
+  - {path: '/api/v1/proxy/komga/page/:bookId/:page', id: proxy.komga.page}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
+      description: Fetch one page of a book as a JPEG at the requested width, or the original page when no width (or one
+        wider than the ladder) is given. A page past the end of the book is 404 and an upstream failure is 502; no
+        placeholder image is served. Uses the existing proxy.read response projection and the independent exact
+        playback target check.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyBook'}
+      - {$ref: '#/components/parameters/ProxyPage'}
+      - {$ref: '#/components/parameters/ProxyPageWidth'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        '404': {$ref: '#/components/responses/ProxyHead'}
+        '502': {$ref: '#/components/responses/ProxyHead'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [HEAD]
+  paths:
+  - {path: '/api/v1/proxy/komga/page/:bookId/:page', id: proxy.komga.page}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: proxy.read
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: data
+      projectionId: proxy.read.response
+    http:
       description: Fetch local content or produce a cached talk audio rendition. Uses the existing proxy.read response
         projection and the independent exact playback target check.
       parameters:
@@ -8247,6 +8309,16 @@ components:
         type: string
         pattern: ^[0-9]+$
       example: '1'
+    ProxyPageWidth:
+      name: w
+      in: query
+      required: false
+      description: Width the screen needs, in pixels. Snaps up to 800, 1200, 1800 or 2600. Absent, or above 2600,
+        selects the original page.
+      schema:
+        type: string
+        pattern: ^[1-9][0-9]*$
+      example: '1200'
     ProxyRatingKey:
       name: ratingKey
       in: path
@@ -8358,6 +8430,17 @@ components:
           schema:
             type: string
           example: <svg xmlns="http://www.w3.org/2000/svg"/>
+        image/*:
+          schema:
+            type: string
+            format: binary
+    ProxyPageImage:
+      description: The page as a JPEG at a ladder width, or the original page image.
+      content:
+        image/jpeg:
+          schema:
+            type: string
+            format: binary
         image/*:
           schema:
             type: string

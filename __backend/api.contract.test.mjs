@@ -16,6 +16,7 @@ import { validateApiDocument, validateApiPayload } from '#composition/access/ope
 import { checkSurfaceCoverage } from '#composition/access/surfaceCatalog.mjs';
 import { inventory } from '../scripts/access/api-inventory.mjs';
 import { CompositeHeroService } from '../__capabilities/content-catalog/server/application/proxy/CompositeHeroService.mjs';
+import { PageRenditionService } from '../__capabilities/content-catalog/server/application/proxy/PageRenditionService.mjs';
 import { RemoteThumbnailService } from '../__capabilities/content-catalog/server/application/proxy/RemoteThumbnailService.mjs';
 import { PlaybackAudiencePolicy } from '../__app_modules/media/media/server/application/PlaybackAudiencePolicy.mjs';
 
@@ -69,6 +70,14 @@ it('compiles the installed proxy declarations and preserves every mounted delive
       cache: { findComposite: ({ bookId }) => cachedImages.get(bookId), storeComposite: ({ bookId }) => storeImage(bookId) },
       source: { loadImages: async () => ({ buffers: [artifact] }) }, render: async () => artifact,
     });
+    const pageImage = { kind: 'page', contentType: 'image/jpeg', contentLength: artifact.length,
+      read: async () => artifact, open: () => Readable.from([artifact]) };
+    const pages = new PageRenditionService({
+      cache: { findPageRendition: ({ bookId, page, width }) => cachedImages.get(`${bookId}/${page}/${width}`),
+        storePageRendition: ({ bookId, page, width }) => storeImage(`${bookId}/${page}/${width}`) },
+      source: { pageCount: async () => ({ kind: 'found', pageCount: 2 }), openPage: async () => pageImage },
+      render: async () => artifact, logger: {},
+    });
     const thumbnails = new RemoteThumbnailService({
       cache: { findThumbnail: id => cachedImages.get(id), storeThumbnail: id => storeImage(id) },
       source: { fetchThumbnail: async () => ({ artifact, contentType: 'image/jpeg' }) }, delay: async () => {}, logger: {},
@@ -84,6 +93,7 @@ it('compiles the installed proxy declarations and preserves every mounted delive
             getMediaTreeResource: hit('media', path => path ? { kind: 'file', resource } : { kind: 'missing_path' }),
           },
           compositeHeroService: { get: hit('composite', input => composite.get(input)) },
+          pageRenditionService: { get: hit('page', input => pages.get(input)) },
           getSubtitleSidecar: { execute: hit('subtitle', () => ({ kind: 'found', vtt: 'WEBVTT\n' })) },
           remoteThumbnailService: { get: hit('thumbnail', path => thumbnails.get(path)) },
           dynamicStreamService: { open: hit('stream', () => ({ kind: 'playlist', body: '#EXTM3U\n' })) },
@@ -100,16 +110,16 @@ it('compiles the installed proxy declarations and preserves every mounted delive
     const mounted = capture.mounted.filter(row => row.surfaceId === 'http.proxy');
     const observations = inventory({ mounted, registrations: catalog.inventory() });
     expect(observations.issues).toEqual([]);
-    expect(observations.rows).toHaveLength(492);
-    expect(observations.rows.filter(row => row.action)).toHaveLength(44);
+    expect(observations.rows).toHaveLength(494);
+    expect(observations.rows.filter(row => row.action)).toHaveLength(46);
     const [manifest] = loadContractManifests(['__backend']);
     const { declaration, errors } = expandContractManifest({ ...manifest, permissions: manifest.permissions.filter(p => ['media.play', 'proxy.read'].includes(p.id)), operations: [],
       operationGroups: manifest.operationGroups.filter(group => group.defaults.surfaceId === 'http.proxy') });
     expect(errors).toEqual([]);
-    expect(declaration.operations).toHaveLength(492);
+    expect(declaration.operations).toHaveLength(494);
     const compiled = compileContracts({ catalog, manifests: [declaration], rows: observations.rows });
     expect(compiled.issues).toEqual([]);
-    expect(compiled.operations).toHaveLength(492);
+    expect(compiled.operations).toHaveLength(494);
     expect(validateApiDocument(compiled.openApi)).toEqual([]);
     for (const path of ['/media', '/retroarch/thumbnail']) for (const method of ['get', 'head']) {
       const empty = compiled.openApi.paths[prefix + path][method];
@@ -125,7 +135,7 @@ it('compiles the installed proxy declarations and preserves every mounted delive
     expect(checkSurfaceCoverage({ catalog, mounted }).ok).toBe(true);
     const serialized = inventory({ mounted, registrations: catalog.inventory() });
     expect(serialized.issues).toEqual([]);
-    expect(serialized.rows).toHaveLength(492);
+    expect(serialized.rows).toHaveLength(494);
     expect(serialized.rows.filter(row => row.unavailable === true)).toHaveLength(448);
     const forbidden = compiled.openApi.components.responses.ProxyForbidden;
     expect(validateApiPayload(forbidden.content['text/plain'].schema, 'Forbidden', compiled.openApi)).toEqual([]);
@@ -166,6 +176,7 @@ it('compiles the installed proxy declarations and preserves every mounted delive
 
     const routes = [
       ['/audio/plex/item?stream=audio', 'audio'], ['/komga/composite/book/1', 'composite'],
+      ['/komga/page/book/1?w=900', 'page'],
       ['/local-content/stream/talk/item', 'local-content'], ['/media/item', 'media'],
       ['/media/stream/item', 'media.stream'], ['/plex/subtitles/123/456', 'subtitle'],
       ['/retroarch/thumbnail/item', 'thumbnail'], ['/stream?src=https%3A%2F%2Fexample.invalid%2Fvideo', 'stream'],
@@ -183,7 +194,12 @@ it('compiles the installed proxy declarations and preserves every mounted delive
       expect(effects.length).toBe(before + 1);
       expect(cacheWrites).toEqual(beforeRefusal);
     }
-    expect(cacheWrites).toEqual(['book', 'item']);
+    expect(cacheWrites).toEqual(['book', 'book/1/1200', 'item']);
+    // A page past the end of the book is an error status, with nothing written.
+    playbackTarget = '/komga/page/book/3?w=900';
+    await send('get', playbackTarget).expect(404, { error: 'Page not found', bookId: 'book', page: '3' });
+    await send('head', playbackTarget).expect(404);
+    expect(cacheWrites).toEqual(['book', 'book/1/1200', 'item']);
     for (const target of ['/media', '/retroarch/thumbnail']) {
       playbackTarget = target;
       await send('get', target).expect(400);

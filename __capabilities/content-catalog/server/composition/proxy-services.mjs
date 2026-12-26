@@ -1,5 +1,6 @@
 import { ProxyMediaService } from "../application/proxy/ProxyMediaService.mjs";
 import { CompositeHeroService } from "../application/proxy/CompositeHeroService.mjs";
+import { PageRenditionService } from "../application/proxy/PageRenditionService.mjs";
 import { RemoteThumbnailService } from "../application/proxy/RemoteThumbnailService.mjs";
 import { DynamicStreamService } from "../application/proxy/DynamicStreamService.mjs";
 import { MintPlaybackStream } from "../application/proxy/MintPlaybackStream.mjs";
@@ -10,11 +11,13 @@ import { FilesystemProxyMediaRepository } from "#adapters/proxy/FilesystemProxyM
 import { TalkAudioRendition } from "../adapters/text/TalkAudioRendition.mjs";
 import { FilesystemProxyAssetCache } from "#adapters/proxy/FilesystemProxyAssetCache.mjs";
 import { KomgaCompositeImageSource } from "#adapters/proxy/KomgaCompositeImageSource.mjs";
+import { KomgaPageImageSource } from "#adapters/proxy/KomgaPageImageSource.mjs";
 import { DeviceFileThumbnailSource } from "#adapters/proxy/DeviceFileThumbnailSource.mjs";
 import { HttpDynamicStreamGateway } from "#adapters/proxy/HttpDynamicStreamGateway.mjs";
 import { SourcePlaybackStreamGateway } from "#adapters/proxy/SourcePlaybackStreamGateway.mjs";
 import { RegistrySubtitleStreamGateway } from "#adapters/proxy/RegistrySubtitleStreamGateway.mjs";
 import { compositeHeroImage } from "#rendering/canvas/compositeHero.mjs";
+import { renderPageRendition } from "#rendering/canvas/pageRendition.mjs";
 
 export function createCatalogProxyServices({ logger, mediaBasePath, registry, proxyService, configService, retroarchProxy, releasedStreamSessions = null }) {
   const proxyLogger = logger.child?.({ module: 'proxy-api' }) || logger;
@@ -43,6 +46,14 @@ export function createCatalogProxyServices({ logger, mediaBasePath, registry, pr
     source: new KomgaCompositeImageSource({ adapter: proxyService?.getAdapter?.('komga') }),
     render: compositeHeroImage,
   });
+  // One Komga page at a screen's width. The source asks Komga directly, so a
+  // failure stays a failure (the generic Komga mount answers with a placeholder).
+  const pageRenditionService = new PageRenditionService({
+    cache: proxyAssetCache,
+    source: new KomgaPageImageSource({ adapter: proxyService?.getAdapter?.('komga') }),
+    render: renderPageRendition,
+    logger: proxyLogger,
+  });
   const dynamicStreamService = new DynamicStreamService({
     gateway: new HttpDynamicStreamGateway({
       getProfiles: () => configService?.getStreamingProfiles?.() || [],
@@ -61,7 +72,7 @@ export function createCatalogProxyServices({ logger, mediaBasePath, registry, pr
       logger: proxyLogger,
     })
     : null;
-  return { proxyLogger, proxyMediaService, mintPlaybackStream, releaseStreamSession, getSubtitleSidecar, compositeHeroService, dynamicStreamService, remoteThumbnailService };
+  return { proxyLogger, proxyMediaService, mintPlaybackStream, releaseStreamSession, getSubtitleSidecar, compositeHeroService, pageRenditionService, dynamicStreamService, remoteThumbnailService };
 }
 
 // The Plex transcode-policy version, for consumers keyed by it (playback risk

@@ -9,6 +9,8 @@
       {"surfaceId":"http.proxy","channel":"http","operation":"HEAD /api/v1/proxy/audio/:source/*splat","variant":"","operationId":"proxy.audio.head"},
       {"surfaceId":"http.proxy","channel":"http","operation":"GET /api/v1/proxy/komga/composite/:bookId/:page","variant":"","operationId":"proxy.komga.composite.get"},
       {"surfaceId":"http.proxy","channel":"http","operation":"HEAD /api/v1/proxy/komga/composite/:bookId/:page","variant":"","operationId":"proxy.komga.composite.head"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"GET /api/v1/proxy/komga/page/:bookId/:page","variant":"","operationId":"proxy.komga.page.get"},
+      {"surfaceId":"http.proxy","channel":"http","operation":"HEAD /api/v1/proxy/komga/page/:bookId/:page","variant":"","operationId":"proxy.komga.page.head"},
       {"surfaceId":"http.proxy","channel":"http","operation":"GET /api/v1/proxy/local-content/stream/:type/*splat","variant":"","operationId":"proxy.local-content.get"},
       {"surfaceId":"http.proxy","channel":"http","operation":"HEAD /api/v1/proxy/local-content/stream/:type/*splat","variant":"","operationId":"proxy.local-content.head"},
       {"surfaceId":"http.proxy","channel":"http","operation":"GET /api/v1/proxy/media{/*splat}","variant":"","operationId":"proxy.media.get"},

@@ -1,0 +1,108 @@
+/** Widths a page is rendered at. A request snaps up to the next rung. */
+export const PAGE_WIDTH_LADDER = Object.freeze([800, 1200, 1800, 2600]);
+
+/** The rung for a requested width, or null when only the original will do. */
+export function snapPageWidth(width) {
+  return PAGE_WIDTH_LADDER.find((rung) => rung >= width) ?? null;
+}
+
+const WHOLE_NUMBER = /^[1-9]\d*$/;
+const wholeNumber = (value) => (typeof value === 'string' || typeof value === 'number')
+  && WHOLE_NUMBER.test(String(value)) ? Number(value) : null;
+// A page must be a raster image. An SVG here is a placeholder or an error body.
+const isRaster = (contentType) => /^image\//i.test(contentType || '') && !/^image\/svg/i.test(contentType);
+
+/**
+ * One page of a book at the size a screen needs.
+ *
+ * Cache/source/render orchestration: a ladder rendition is cached per book, page
+ * and width; the original is streamed from the source and never cached. A page
+ * that does not exist and a source that failed are reported as such, so the
+ * caller can answer with an error status.
+ *
+ * get({ id, page, width? }) ->
+ *   { kind: 'hit', width, resource } | { kind: 'miss', width, artifact }
+ *   | { kind: 'original', contentType, contentLength, open }
+ *   | { kind: 'invalid' } | { kind: 'unconfigured' } | { kind: 'not_found' } | { kind: 'upstream_failed' }
+ */
+export class PageRenditionService {
+  #cache;
+  #source;
+  #render;
+  #logger;
+
+  constructor({ cache, source, render, logger = console } = {}) {
+    if (!cache || typeof cache.findPageRendition !== 'function' || typeof cache.storePageRendition !== 'function') {
+      throw new Error('PageRenditionService requires cache');
+    }
+    if (!source || typeof source.pageCount !== 'function' || typeof source.openPage !== 'function') {
+      throw new Error('PageRenditionService requires source');
+    }
+    if (typeof render !== 'function') throw new Error('PageRenditionService requires render');
+    this.#cache = cache;
+    this.#source = source;
+    this.#render = render;
+    this.#logger = logger;
+  }
+
+  async get({ id, page, width } = {}) {
+    const pageNumber = wholeNumber(page);
+    const absent = width === undefined || width === null || width === '';
+    const requested = absent ? null : wholeNumber(width);
+    if (typeof id !== 'string' || !/^[\w-]+$/.test(id) || pageNumber === null || (!absent && requested === null)) {
+      return { kind: 'invalid' };
+    }
+    const rung = requested === null ? null : snapPageWidth(requested);
+    const renditionId = { bookId: id, page: pageNumber, width: rung };
+
+    if (rung !== null) {
+      const cached = await this.#cache.findPageRendition(renditionId);
+      if (cached) return { kind: 'hit', width: rung, resource: cached };
+    }
+
+    let found;
+    try {
+      const book = await this.#source.pageCount(id);
+      if (book.kind === 'unconfigured' || book.kind === 'not_found') return { kind: book.kind };
+      if (book.kind !== 'found') return this.#failed(renditionId, 'page count', book.reason);
+      if (pageNumber > book.pageCount) return { kind: 'not_found' };
+      found = await this.#source.openPage(id, pageNumber);
+    } catch (error) {
+      return this.#failed(renditionId, 'source', error.message);
+    }
+    if (found.kind === 'unconfigured' || found.kind === 'not_found') return { kind: found.kind };
+    if (found.kind !== 'page') return this.#failed(renditionId, 'page', found.reason);
+    if (!isRaster(found.contentType)) {
+      return this.#failed(renditionId, 'page', `not an image: ${found.contentType || 'no content type'}`);
+    }
+
+    if (rung === null) {
+      return {
+        kind: 'original',
+        contentType: found.contentType,
+        contentLength: found.contentLength ?? null,
+        open: () => found.open(),
+      };
+    }
+
+    let artifact;
+    try {
+      artifact = await this.#render(await found.read(), rung);
+    } catch (error) {
+      return this.#failed(renditionId, 'render', error.message);
+    }
+    try {
+      await this.#cache.storePageRendition(renditionId, artifact);
+    } catch (error) {
+      this.#logger.warn?.('proxy.page-rendition.cacheWrite', { ...renditionId, error: error.message });
+    }
+    return { kind: 'miss', width: rung, artifact };
+  }
+
+  #failed(renditionId, step, reason) {
+    this.#logger.warn?.('proxy.page-rendition.failed', { ...renditionId, step, reason: reason ?? null });
+    return { kind: 'upstream_failed' };
+  }
+}
+
+export default PageRenditionService;
