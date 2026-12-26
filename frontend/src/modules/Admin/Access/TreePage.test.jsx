@@ -46,12 +46,26 @@ it('with room, keeps the tree at the left and says at the right what the groups 
 it('shows on a branch’s page what it contains, which roles give it and how, and sends giving it to the role’s Edit', () => {
   open(branchTo('permission', 'money/finance'));
   expect(document.querySelector('.access-head__state').textContent).toMatch(/^24 permissions24 read12 write12 sensitiveopens 88 APIs and views$/);
+  // Who has it and the way to give it come first; what is in it follows.
+  expect([...document.querySelectorAll('.access__section-head > h2')].map(heading => heading.firstChild.textContent)).toEqual(['Roles that give it', 'Give this to a role', 'Contains']);
   const parts = section('Contains');
   expect(parts.getByRole('link', { name: 'finance.reports.*' }).getAttribute('href')).toBe(branchTo('permission', 'money/finance.reports'));
+  // A column is there only when some row has something in it, and nothing is said down a column that the header says once.
+  // Half of these are sensitive, so the column says which; where all are, the header says it once.
+  expect(parts.getAllByRole('columnheader').map(cell => cell.textContent)).toContain('Sensitive');
+  expect(parts.queryByText('no role')).toBeNull();
+  expect(parts.queryByText('–')).toBeNull();
   const roles = section('Roles that give it');
   const row = name => [...roles.getByRole('link', { name }).closest('tr').children].map(cell => cell.textContent);
-  expect(row('Owner')).toEqual(['Owner', '12 of 24', 'comes with the place']);
+  expect(row('Owner').slice(0, 3)).toEqual(['Owner', '12 of 24', 'comes with the place']);
   expect(roles.getByRole('link', { name: 'Owner' }).getAttribute('href')).toBe(linkTo({ kind: 'role', id: 'owner' }));
+  cleanup();
+  open(branchTo('permission', 'money/finance.reports'));
+  const inside = section('Contains');
+  const sensitive = document.querySelector('.access-head__state').textContent.includes('all sensitive');
+  expect(inside.getAllByRole('columnheader').map(cell => cell.textContent).includes('Sensitive')).toBe(!sensitive);
+  cleanup();
+  open(branchTo('permission', 'money/finance'));
   const give = section('Give this to a role');
   expect(give.getByText(/^The role will hold finance\.\*: everything here now, and what is added under it later\./)).toBeTruthy();
   fireEvent.change(give.getByRole('combobox', { name: 'Role' }), { target: { value: 'tutor' } });

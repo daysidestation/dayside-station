@@ -43,9 +43,11 @@ it('tells the rows of a list apart by the facts the summary carries, in columns,
   open('/admin/access/people');
   expect(heads()).toEqual(['Person', 'Place', 'Roles', 'Personal settings', 'Sign-in']);
   expect(cells('adult-three')).toEqual(['adult-three', 'Member', 'Helper', '1', 'can sign in']);
-  expect(cells('adult-one')).toEqual(['adult-one', 'Owner', '–', '–', 'can sign in']);
-  // No box around a row, and nothing to open but the name.
-  expect(table().querySelectorAll('tbody a').length).toBe(fixtureModel.counts.people);
+  expect(cells('adult-one')).toEqual(['adult-one', 'Owner', '', '', 'can sign in']);
+  // No box around a row. The name opens the person; a count of personal settings opens that part of the page.
+  expect(table().querySelectorAll('tbody th a').length).toBe(fixtureModel.counts.people);
+  expect(within(table()).getByRole('link', { name: 'adult-three' }).closest('tr').querySelector('td a').getAttribute('href')).toBe('/admin/access/person/adult-three#gets-access');
+  expect(table().querySelector('tbody').textContent).not.toContain('–');
   cleanup();
   open('/admin/access/roles');
   expect(heads()).toEqual(['Role', 'Kind', 'People', 'Patterns', 'Gives']);
@@ -56,7 +58,7 @@ it('tells the rows of a list apart by the facts the summary carries, in columns,
   open('/admin/access/screens');
   expect(heads()).toEqual(['Screen', 'Pairing', 'Areas', 'Last seen']);
   expect(cells('Display A')).toEqual(['Display Ascreen-a', 'paired', 'media use, school look', '4 min ago']);
-  expect(cells('Panel C')).toEqual(['Panel Cpanel-c', 'not paired', '–', 'not since the server started']);
+  expect(cells('Panel C')).toEqual(['Panel Cpanel-c', 'not paired', '', 'not since the server started']);
   cleanup();
   open('/admin/access/services');
   expect(heads()).toEqual(['Service', 'APIs on its call list', 'Last call']);
@@ -195,5 +197,5 @@ it('shows the server’s count of roles when it names none of them, and never ca
   const marked = [...table().querySelectorAll('td.access-index__needs')].map(cell => cell.closest('tr').querySelector('a').textContent);
   expect(marked).toEqual(['Older reader']);
   expect(cells('Tutor').slice(2, 4)).toEqual(['nobody', '1']);
-  expect(cells('Coach')[2]).toBe('–');
+  expect(cells('Coach')[2]).toBe('');
 });

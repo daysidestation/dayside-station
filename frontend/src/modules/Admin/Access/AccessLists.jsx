@@ -9,7 +9,7 @@ import { AccessProblem, PAGE_SIZE, Pager } from './EntityPage.jsx';
 import { useAccessShell, useNameOf, useWide } from './accessShell.js';
 import { ApiTypeSwitch, BranchPage } from './TreePage.jsx';
 import { reasonText, useAccessModel, useAccessRead } from './useAccessModel.js';
-import { CHANNEL_MANY, INDEX, KIND, PLACE, TREE, areaLevel, counted, sinceWords } from './words.js';
+import { CHANNEL_MANY, INDEX, KIND, PART, PLACE, TREE, areaLevel, counted, sinceWords } from './words.js';
 
 const COUNT = { person: 'people', screen: 'screens', service: 'services', role: 'roles' };
 const lower = word => word.replace(/^(?!APIs)./, letter => letter.toLowerCase());
@@ -90,7 +90,7 @@ const COLUMNS = {
   person: [
     { key: 'place', label: INDEX.column.place, pane: true, text: facts => (facts.place ? PLACE[facts.place] ?? facts.place : null), order: facts => (PLACES.indexOf(facts.place) + 1) || 9 },
     { key: 'roles', label: INDEX.column.roles, wide: true, text: facts => (facts.roleNames?.length && !(facts.roleCount > facts.roleNames.length) ? facts.roleNames.join(', ') : facts.roleCount ? INDEX.roles(facts.roleCount) : null), order: facts => -(facts.roleCount ?? 0) },
-    { key: 'personal', label: INDEX.column.personal, wide: true, number: true, text: facts => (facts.personal ? String(facts.personal) : null), order: facts => -(facts.personal ?? 0), needs: facts => facts.personal > 0 },
+    { key: 'personal', label: INDEX.column.personal, wide: true, number: true, part: PART.getsAccess, text: facts => (facts.personal ? String(facts.personal) : null), order: facts => -(facts.personal ?? 0), needs: facts => facts.personal > 0 },
     { key: 'signIn', label: INDEX.column.signIn, text: facts => (facts.signIn ? INDEX.canSignIn : INDEX.noAccount), order: facts => (facts.signIn ? 0 : 1), needs: facts => !facts.signIn },
   ],
   screen: [
@@ -162,7 +162,9 @@ function IndexRows({ kind, rows, words }) {
           const marked = text != null && column.needs?.(row.facts);
           const classes = [column.number && 'access-index__number', column.wide && 'access-index__wide', text == null && 'access-index__blank',
             marked && 'access-index__needs', text != null && column.quiet?.(row.facts) && 'access-index__quiet'].filter(Boolean).join(' ');
-          return <td key={column.key} role="cell" aria-label={text ? `${column.label}: ${text}` : undefined} className={classes || undefined}>{text ?? <span aria-hidden="true">–</span>}</td>;
+          // A fact a row does not have is an empty cell. A count that is a part of the row's page opens that part.
+          return <td key={column.key} role="cell" aria-label={text ? `${column.label}: ${text}` : undefined} className={classes || undefined}>
+            {text != null && column.part ? <Link to={`${linkTo({ kind, id: row.id })}#${column.part}`}>{text}</Link> : text}</td>;
         })}
       </tr>)}</tbody>
     </table>

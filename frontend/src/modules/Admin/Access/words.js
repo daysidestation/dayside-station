@@ -164,11 +164,12 @@ export const TREE = {
   kindOf: { group: 'Group', branch: 'Pattern', service: 'Service' },
   // A branch of the permissions.
   permissions: count => counted(count, 'permission'),
-  sensitive: count => `${count.toLocaleString()} sensitive`,
+  sensitive: count => `${count.toLocaleString()} sensitive`, allSensitive: 'all sensitive', sensitiveWord: 'sensitive',
+  sensitiveOf: (count, of) => (count === of ? 'all' : `${count.toLocaleString()} of ${of.toLocaleString()}`),
   opens: count => `opens ${counted(count, 'API or view', 'APIs and views')}`,
   contains: 'Contains',
   column: { part: 'Part', permission: 'Permission', permissions: 'Permissions', effects: 'Effects', sensitive: 'Sensitive', byDefault: 'Given by default to', whoCanUse: 'Who can use it',
-    role: 'Role', holds: 'Holds', by: 'By', opensCount: 'APIs and views', services: 'Services', service: 'Service', apis: 'APIs', views: 'Views', needs: 'Needs the permission', api: 'API', view: 'View', distinct: 'Permissions needed' },
+    role: 'Role', holds: 'Holds', by: 'By', people: 'People', opensCount: 'APIs and views', services: 'Services', service: 'Service', apis: 'APIs', views: 'Views', needs: 'Needs the permission', api: 'API', view: 'View', distinct: 'Permissions needed' },
   noRole: 'no role', nobody: 'nobody',
   rolesThatGive: 'Roles that give it',
   rolesJob: 'A role that holds the pattern gets what is added under it later; a role that names permissions one by one does not.',
@@ -250,3 +251,6 @@ export const HISTORY = {
   back: 'All changes',
   shown: (count, total) => (count === total ? `${total.toLocaleString()} ${total === 1 ? 'change' : 'changes'}` : `${count.toLocaleString()} of ${total.toLocaleString()} changes`),
 };
+
+/** The parts of a page a link can open at (`#…`). */
+export const PART = { getsAccess: 'gets-access' };

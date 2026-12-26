@@ -9,6 +9,7 @@ import { AccessProblem, EntityLink, Section } from './EntityPage.jsx';
 import { buildPermissionTree } from './treeShapes.js';
 import { draftOf, heldBy, parsePattern, pathOf, reachable } from './rolePatterns.js';
 import { useAccessEntity, useAccessRead } from './useAccessModel.js';
+import { useAccessShell } from './accessShell.js';
 import { CHANNEL_MANY, KIND, PLACE, TREE } from './words.js';
 
 const lower = word => word.replace(/^(?!APIs)./, letter => letter.toLowerCase());
@@ -106,6 +107,7 @@ function PermissionBranch({ at }) {
   const node = useMemo(() => find(tree, at), [tree, at]);
   const leaves = useMemo(() => (node ? leavesOf(node) : []), [node]);
   const giving = useMemo(() => rolesGiving(policy.data?.roles, leaves), [policy.data, leaves]);
+  const { model } = useAccessShell();
   if (error) return <AccessProblem error={error} what="The permissions" onRetry={reload} />;
   if (!data) return <LoadingState label="permissions" rows={6} />;
   if (!node || node.leaf) return <p className="access__none" role="status">{TREE.noBranch}</p>;
@@ -113,39 +115,53 @@ function PermissionBranch({ at }) {
   const path = node.group ? (node.children.length === 1 && !node.children[0].leaf ? node.children[0].path : null) : node.path;
   const { stats } = node;
   const effects = Object.entries(stats.effects).filter(([, count]) => count);
+  const allSensitive = stats.sensitive === stats.permissions;
+  // A column is drawn only when some row has something to say in it.
+  const rolesOf = child => (child.leaf ? ROLE_ORDER.filter(role => child.leaf.defaultRoles?.includes(role)) : ROLE_ORDER.filter(role => child.stats[role] > 0));
+  const show = {
+    count: node.children.some(child => !child.leaf),
+    sensitive: stats.sensitive > 0 && !allSensitive,
+    roles: node.children.some(child => rolesOf(child).length > 0),
+  };
+  const people = new Map((model?.index?.roles ?? []).map(row => [row.id, row.peopleCount ?? null]));
+  const showPeople = giving.some(row => people.get(row.id) != null);
   return <div className="access__page">
     <Head kind={node.group ? TREE.kindOf.group : TREE.kindOf.branch} name={node.group ? node.label : `${node.path}.*`}
-      states={[TREE.permissions(stats.permissions), ...effects.map(([effect, count]) => `${count.toLocaleString()} ${effect}`), stats.sensitive ? TREE.sensitive(stats.sensitive) : null, TREE.opens(stats.operations)]} />
-    <Section title={TREE.contains} count={node.children.length}>
-      <table className="access-index access-branch__table">
-        <thead><tr><th scope="col">{TREE.column.part}</th><th scope="col" className="access-index__number">{TREE.column.permissions}</th><th scope="col">{TREE.column.effects}</th>
-          <th scope="col">{TREE.column.sensitive}</th><th scope="col">{TREE.column.byDefault}</th></tr></thead>
-        <tbody>{node.children.map(child => {
-          const row = child.leaf;
-          const roles = row ? ROLE_ORDER.filter(role => row.defaultRoles?.includes(role)) : ROLE_ORDER.filter(role => child.stats[role] > 0);
-          return <tr key={child.key}>
-            <th scope="row">{row ? <Link className="access-index__name access__id" to={linkTo({ kind: 'permission', id: row.id })}>{row.id}</Link>
-              : <Link className="access-index__name access__id" to={branchTo('permission', child.key)}>{child.path}.*</Link>}</th>
-            <td className="access-index__number">{row ? dash : child.stats.permissions.toLocaleString()}</td>
-            <td>{(row ? row.effects ?? [] : Object.entries(child.stats.effects).filter(([, count]) => count).map(([effect]) => effect)).join(', ') || dash}</td>
-            <td className={(row ? row.sensitive : child.stats.sensitive) ? undefined : 'access-index__blank'}>{row ? (row.sensitive ? 'sensitive' : dash) : child.stats.sensitive ? child.stats.sensitive.toLocaleString() : dash}</td>
-            <td className={roles.length ? undefined : 'access-index__quiet'}>{roles.length ? roles.map(role => PLACE[role]).join(', ') : TREE.noRole}</td>
-          </tr>;
-        })}</tbody>
-      </table>
-    </Section>
-    <Section title={TREE.rolesThatGive} count={policy.data ? giving.length : null} job={giving.some(row => !row.builtIn) ? TREE.rolesJob : null}>
+      states={[TREE.permissions(stats.permissions), ...effects.map(([effect, count]) => `${count.toLocaleString()} ${effect}`),
+        allSensitive ? TREE.allSensitive : stats.sensitive ? TREE.sensitive(stats.sensitive) : null, TREE.opens(stats.operations)]} />
+    {/* Who has this comes first, with the way to give it; what is in it follows. */}
+    <Section title={TREE.rolesThatGive} count={policy.data ? giving.length : null}>
       {!policy.data ? <p className="access__none">{policy.error ? TREE.giveUnreadable : ''}</p> : !giving.length ? <p className="access__none">{TREE.noRoleGives}</p>
         : <table className="access-index access-branch__table">
-          <thead><tr><th scope="col">{TREE.column.role}</th><th scope="col">{TREE.column.holds}</th><th scope="col">{TREE.column.by}</th></tr></thead>
+          <thead><tr><th scope="col">{TREE.column.role}</th><th scope="col">{TREE.column.holds}</th><th scope="col">{TREE.column.by}</th>
+            {showPeople && <th scope="col" className="access-index__number">{TREE.column.people}</th>}</tr></thead>
           <tbody>{giving.map(row => <tr key={row.id}>
             <th scope="row"><Link className="access-index__name" to={linkTo({ kind: 'role', id: row.id })}>{row.name}</Link></th>
             <td>{row.held === leaves.length ? TREE.all(leaves.length) : TREE.some(row.held, leaves.length)}</td>
             <td className={row.pattern ? 'access__id' : undefined}>{row.by}</td>
+            {showPeople && <td className={`access-index__number${people.get(row.id) ? '' : ' access-index__quiet'}`}>{people.get(row.id)?.toLocaleString() ?? ''}</td>}
           </tr>)}</tbody>
         </table>}
     </Section>
     <Section title={TREE.give}><GiveToRole path={path} leaves={leaves} policy={policy} /></Section>
+    <Section title={TREE.contains} count={node.children.length}>
+      <table className="access-index access-branch__table">
+        <thead><tr><th scope="col">{TREE.column.part}</th>{show.count && <th scope="col" className="access-index__number">{TREE.column.permissions}</th>}<th scope="col">{TREE.column.effects}</th>
+          {show.sensitive && <th scope="col">{TREE.column.sensitive}</th>}{show.roles && <th scope="col">{TREE.column.byDefault}</th>}</tr></thead>
+        <tbody>{node.children.map(child => {
+          const row = child.leaf;
+          const roles = rolesOf(child);
+          return <tr key={child.key}>
+            <th scope="row">{row ? <Link className="access-index__name access__id" to={linkTo({ kind: 'permission', id: row.id })}>{row.id}</Link>
+              : <Link className="access-index__name access__id" to={branchTo('permission', child.key)}>{child.path}.*</Link>}</th>
+            {show.count && <td className="access-index__number">{row ? '' : child.stats.permissions.toLocaleString()}</td>}
+            <td>{(row ? row.effects ?? [] : Object.entries(child.stats.effects).filter(([, count]) => count).map(([effect]) => effect)).join(', ')}</td>
+            {show.sensitive && <td>{row ? (row.sensitive ? TREE.sensitiveWord : '') : child.stats.sensitive ? TREE.sensitiveOf(child.stats.sensitive, child.stats.permissions) : ''}</td>}
+            {show.roles && <td>{roles.map(role => PLACE[role]).join(', ')}</td>}
+          </tr>;
+        })}</tbody>
+      </table>
+    </Section>
   </div>;
 }
 
