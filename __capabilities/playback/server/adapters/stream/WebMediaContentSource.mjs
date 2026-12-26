@@ -16,6 +16,8 @@ export class WebMediaContentSource {
   #lookup;
   /** Details a person sent with an address. They win over what the page says. */
   #sent = new Map();
+  /** An item of another source, by id, and the address to play when that item will not. */
+  #after = new Map();
 
   /** @param {{ lookup: import('./WebMediaLookup.mjs').WebMediaLookup }} deps */
   constructor({ lookup }) { this.#lookup = lookup; }
@@ -31,9 +33,27 @@ export class WebMediaContentSource {
    *   others: what to play, in order, when nothing at this address will
    */
   remember(address, details) {
+    // Looking at a page again sends no choices: what was sent to play on a screen stays.
+    const { others } = this.#sent.get(address) ?? {};
     this.#sent.delete(address);
-    this.#sent.set(address, details);
+    this.#sent.set(address, { ...(others && { others }), ...details });
     while (this.#sent.size > DETAILS_MAX) this.#sent.delete(this.#sent.keys().next().value);
+  }
+
+  /** The same details for an item of another source: the first of `others` is what follows it. */
+  rememberAfter(id, { others = [], ...details }) {
+    const [first, ...rest] = others.map(webMediaAddress).filter(Boolean);
+    if (!first) return;
+    this.remember(first, { ...details, others: rest.map(webMediaId) });
+    this.#after.delete(id);
+    this.#after.set(id, first);
+    while (this.#after.size > DETAILS_MAX) this.#after.delete(this.#after.keys().next().value);
+  }
+
+  /** What to play when the item with this id will not: a `url:` id that has media now, or null. */
+  async choiceAfter(id) {
+    const address = this.#after.get(id);
+    return address && await this.#media(address) ? webMediaId(address) : null;
   }
 
   /** The media at an address, or at the first of the others sent with it that has any: `{ from, found }`. */

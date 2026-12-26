@@ -36,7 +36,8 @@ export const SHARE_MAX_AGE_MS = 10 * 60_000;
 
 /** The choices after the one that was taken go with it: if it will not play on the screen, they are next. */
 function withOthers(details, { address, others }) {
-  const web = /^url:/i.test(address) ? others.filter((id) => /^(url:)?https?:/i.test(id)).map((id) => (/^url:/i.test(id) ? id : `url:${id}`)) : [];
+  // A shared link itself is the last choice: nothing comes after it.
+  const web = /^https?:/i.test(address) ? [] : others.filter((id) => /^(url:)?https?:/i.test(id)).map((id) => (/^url:/i.test(id) ? id : `url:${id}`));
   return details || web.length ? { details: { ...details, ...(web.length && { others: web }) } } : {};
 }
 

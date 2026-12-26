@@ -16,13 +16,18 @@ const NOT_ITEMS = new Set(['http', 'https', 'url', 'stream', 'share']);
 export class ContentIdSharedSource extends ISharedMediaSource {
   get label() { return 'Library item'; }
 
-  #resolveItem; #logger;
+  #resolveItem; #rememberAfter; #logger;
 
-  /** @param {{ resolveItem: (contentId: string) => Promise<object|null> }} deps */
-  constructor({ resolveItem, logger = console }) {
+  /**
+   * @param {object} deps
+   * @param {(contentId: string) => Promise<object|null>} deps.resolveItem
+   * @param {(contentId: string, details: object) => void} [deps.rememberAfter] - keeps what to play when the item will not
+   */
+  constructor({ resolveItem, rememberAfter = null, logger = console }) {
     super();
     if (typeof resolveItem !== 'function') throw new Error('ContentIdSharedSource requires resolveItem');
     this.#resolveItem = resolveItem;
+    this.#rememberAfter = rememberAfter;
     this.#logger = logger;
   }
 
@@ -47,6 +52,8 @@ export class ContentIdSharedSource extends ISharedMediaSource {
     const item = await this.#item(sourceId);
     return item && { title: item.title ?? null, channel: item.metadata?.channel ?? null, thumbnail: item.thumbnail ?? null, durationSec: item.duration ?? null };
   }
+
+  remember(sourceId, details) { this.#rememberAfter?.(sourceId, details); }
 
   /** Nothing to fetch: the use case then plays the catalog's own item. */
   async fetch(sourceId) {

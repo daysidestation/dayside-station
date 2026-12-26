@@ -19,8 +19,10 @@ export class PlaybackReadService {
    * @param {Object} [deps.admission] - capacity admission (start rung of a new encode on a
    *   busy encoder): `{ probe (IConversionLoadProbe), policy (normalizeQualityLadder),
    *   settings (normalizeAdmission) }`. Absent = never consulted.
+   * @param {(contentId: string) => Promise<string|null>} [deps.choiceAfter] - the content id to play when this one
+   *   would not: a share can send several choices. Absent = the item itself is asked again.
    */
-  constructor({ contentIdResolver, contentCatalog, contentQueryService = null, playResponseService, isOrderedWork = null, pickOrderedStart = null, riskMemory = null, admission = null, random = Math.random, now = () => new Date(), nowMs = () => Date.now(), logger = console }) {
+  constructor({ contentIdResolver, contentCatalog, contentQueryService = null, playResponseService, isOrderedWork = null, pickOrderedStart = null, riskMemory = null, admission = null, choiceAfter = null, random = Math.random, now = () => new Date(), nowMs = () => Date.now(), logger = console }) {
     this.contentIdResolver = contentIdResolver;
     this.contentCatalog = contentCatalog;
     this.contentQueryService = contentQueryService;
@@ -29,6 +31,7 @@ export class PlaybackReadService {
     this.pickOrderedStart = typeof pickOrderedStart === 'function' ? pickOrderedStart : null;
     this.riskMemory = riskMemory?.repository && riskMemory?.environmentVersion ? riskMemory : null;
     this.admission = typeof admission?.probe?.read === 'function' && admission?.policy ? admission : null;
+    this.choiceAfter = typeof choiceAfter === 'function' ? choiceAfter : null;
     this.random = random;
     this.now = now;
     this.nowMs = nowMs;
@@ -43,6 +46,12 @@ export class PlaybackReadService {
     const resolved = this.contentIdResolver.resolve(compoundId);
     if (!resolved) return { kind: 'unknown_source' };
     const { source, localId } = resolved;
+
+    const next = unplayable ? await this.choiceAfter?.(`${source}:${localId}`) : null;
+    if (next) {
+      this.logger.info?.('play.next-choice', { contentId: `${source}:${localId}`, source: next.split(':')[0] });
+      return this.resolve({ compoundId: next, resume, session, quality, reported });
+    }
 
     // The container's playables, resolved at most once per play: the ordered-work check, the ordered start
     // and the watchlist pick all read the same list. The promise itself is kept, so a

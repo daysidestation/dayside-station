@@ -15,7 +15,10 @@ it('sends the web choices after the taken one along, ending with the page', asyn
     details: { title: 'Seven', others: ['url:https://m.example/7.mp3', 'url:https://music.example/7'] },
   });
 });
-it('a plain link and a library item carry nothing extra', async () => {
+it('a library item has the web choices after it as well', async () => {
+  expect((await routed({ play: ['immich:abc', 'plex:7', 'url:https://m.example/7.mp4'] })).details)
+    .toEqual({ others: ['url:https://m.example/7.mp4', 'url:https://music.example/7'] });
+});
+it('a plain link carries nothing extra', async () => {
   expect(await routed({})).not.toHaveProperty('details');
-  expect(await routed({ play: ['immich:abc'] })).not.toHaveProperty('details');
 });

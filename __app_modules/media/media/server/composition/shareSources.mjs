@@ -19,7 +19,7 @@ const SITES = [
   { site: 'archive', create: ({ archive, logger }) => new ArchiveSharedVideoSource({ videos: archive, logger }) },
   { site: 'immich', create: ({ immichWebUrl, resolveItem, logger }) => new ImmichSharedSource({ webUrl: immichWebUrl, resolveItem, logger }) },
   // Not a site: something shared by its content id.
-  { site: 'content', create: ({ resolveItem, logger }) => new ContentIdSharedSource({ resolveItem, logger }) },
+  { site: 'content', create: ({ resolveItem, web, logger }) => new ContentIdSharedSource({ resolveItem, rememberAfter: web && ((id, details) => web.rememberAfter(id, details)), logger }) },
   // Any other address. It takes them all, so it stays last.
   { site: 'web', create: ({ web }) => web && new WebSharedSource({ lookup: web.lookup, content: web }) },
 ];
