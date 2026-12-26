@@ -1270,6 +1270,17 @@ describe('ScreenActionHandler', () => {
     spy.mockRestore();
   });
 
+  it('opens an app sent as a display, not a player, and says that it is up', async () => {
+    const applied = vi.fn();
+    const off = getActionBus().subscribe('display:applied', applied);
+    const { container, queryByTestId } = render(<ScreenOverlayProvider><ScreenActionHandler /></ScreenOverlayProvider>);
+    await act(async () => { getActionBus().emit('display:content', { id: 'app:screen-view/den-tv', commandId: 'c1' }); });
+    expect(applied).toHaveBeenCalledWith({ commandId: 'c1' });
+    expect(queryByTestId('player')).toBeNull();
+    expect(container.ownerDocument.body.innerHTML).toMatch(/overlay/);
+    off();
+  });
+
   it('shows a plain black screen for a black preset, and says that it is up', async () => {
     const spy = vi.spyOn(apiModule, 'DaysideAPI').mockResolvedValue({ black: true });
     const applied = vi.fn();

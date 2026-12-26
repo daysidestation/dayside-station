@@ -3,6 +3,16 @@ import { HOMELINE_CALL_TOPIC, HOMELINE_CALL_TOPIC_PREFIX } from '#shared/contrac
 export const HOMELINE_SETUP_TTL_MS = 180_000;
 export const HOMELINE_HEARTBEAT_STALE_MS = 20_000;
 
+/**
+ * What a lease puts on the TV. A call opens the call app and holds the TV's
+ * volume. A screen share is one way: it needs no camera, and its own sound is
+ * wanted, so the volume stays where it is.
+ */
+const KINDS = Object.freeze({
+  call: { view: deviceId => ({ open: `videocall/${deviceId}` }), holdsVolume: true, camera: true },
+  screen: { view: deviceId => ({ display: `app:screen-view/${deviceId}` }), holdsVolume: false, camera: false },
+});
+
 const TERMINAL = new Set(['ended', 'expired']);
 const SIGNAL_BY_ROLE = {
   phone: new Set(['ready', 'offer', 'candidate', 'mute-state', 'media-retry', 'hangup', 'heartbeat', 'media-verified']),
@@ -63,7 +73,8 @@ export class CallLeaseService {
     this.#volumeHold = volumeHold;
   }
 
-  async reserve({ deviceId, attemptId, phonePeerId, callerId }) {
+  async reserve({ deviceId, attemptId, phonePeerId, callerId, kind = 'call' }) {
+    if (!Object.hasOwn(KINDS, kind)) return { kind: 'invalid' };
     const device = this.#devices?.get?.(deviceId);
     if (!device) return { kind: 'not_found' };
     if (this.#restoring.has(deviceId)) {
@@ -92,7 +103,7 @@ export class CallLeaseService {
     const now = this.#clock.now();
     const callId = this.#identityIssuer.newCallId();
     const lease = {
-      callId, attemptId, dispatchId: this.#identityIssuer.newDispatchId(), deviceId, callerId, phonePeerId,
+      callId, attemptId, dispatchId: this.#identityIssuer.newDispatchId(), deviceId, callerId, phonePeerId, kind,
       tvPeerId: null, topic: HOMELINE_CALL_TOPIC(callId), state: 'reserved', priorState,
       createdAt: now, expiresAt: now + HOMELINE_SETUP_TTL_MS, hardRecoveryUsed: false,
       softRecoveryUsed: false, wakeUsed: false, hardExtensionUsed: false,
@@ -129,7 +140,7 @@ export class CallLeaseService {
     this.#event('wake.started', lease);
     const result = await this.#wake.execute(
       lease.deviceId,
-      { open: `videocall/${lease.deviceId}` },
+      KINDS[lease.kind].view(lease.deviceId),
       { dispatchId: lease.dispatchId, deferredRetry: false, isCancelled: () => TERMINAL.has(lease.state),
         correlation: { callId: lease.callId, attemptId: lease.attemptId, callerId: lease.callerId,
           phonePeerId: lease.phonePeerId, tvPeerId: lease.tvPeerId, state: lease.state } },
@@ -219,12 +230,10 @@ export class CallLeaseService {
         }
         if (TERMINAL.has(lease.state)) throw new Error('CALL_ENDED');
       }
-      const prepared = await device.prepareForContent({ skipCameraCheck: false });
+      const prepared = await device.prepareForContent({ skipCameraCheck: !KINDS[lease.kind].camera });
       if (TERMINAL.has(lease.state)) throw new Error('CALL_ENDED');
       if (prepared?.ok !== true) throw new Error(prepared?.error || 'Preparation failed');
-      const loaded = await device.loadContent(device.screenPath || '/screen/living-room', {
-        open: `videocall/${lease.deviceId}`,
-      });
+      const loaded = await device.loadContent(device.screenPath || '/screen/living-room', KINDS[lease.kind].view(lease.deviceId));
       if (loaded?.ok !== true) throw new Error(loaded?.error || 'Reload failed');
       if (TERMINAL.has(lease.state)) throw new Error('CALL_ENDED');
       lease.state = 'waiting_tv';
@@ -354,7 +363,7 @@ export class CallLeaseService {
         lease.timer?.(); this.#armParticipantStale(lease);
         // Duck the TV once both ends hear each other. Idempotent per call, so a
         // reconnect that re-verifies media keeps the first pre-call reading.
-        void this.#volumeHold?.hold({ deviceId: lease.deviceId, callId: lease.callId });
+        if (KINDS[lease.kind].holdsVolume) void this.#volumeHold?.hold({ deviceId: lease.deviceId, callId: lease.callId });
       }
     }
     if (!['candidate', 'heartbeat'].includes(message.type)) {
@@ -517,7 +526,7 @@ export class CallLeaseService {
     const previousState = lease.lastLoggedState ?? null;
     this.#logger.info?.(`homeline.${name}`, {
       callId: lease.callId, attemptId: lease.attemptId, dispatchId: lease.dispatchId,
-      deviceId: lease.deviceId, callerId: lease.callerId, phonePeerId: lease.phonePeerId,
+      deviceId: lease.deviceId, kind: lease.kind, callerId: lease.callerId, phonePeerId: lease.phonePeerId,
       tvPeerId: lease.tvPeerId, state: lease.state, previousState,
       peerRevision: Math.max(-1, ...lease.revision.values()),
       elapsedMs: this.#clock.now() - lease.createdAt, ...extra,

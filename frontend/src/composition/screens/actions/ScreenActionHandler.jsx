@@ -1221,6 +1221,16 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   const handleDisplayContent = useCallback((payload) => {
     const id = payload?.id;
     const generation = ++displayGeneration.current;
+    // An app opens as an app: nothing about it is played, resumed or kept.
+    const open = String(id ?? '').startsWith('app:') ? String(id).slice('app:'.length) : null;
+    if (open && !payload.stay && getApp(open.split('/')[0])) {
+      startEpochRef.current += 1;
+      dismissOverlay();
+      showOverlay(AppContainer, { open, clear: () => dismissOverlay() });
+      logger().info('app.open', { menuId: open, appId: open.split('/')[0] });
+      if (payload.commandId) getActionBus().emit('display:applied', { commandId: payload.commandId });
+      return;
+    }
     // Anything but a picture opens in the Player, which picks its reader or player from the item. A document
     // opens at the page and article it was sent with. Only a picture can stay.
     if (id && !String(id).startsWith('art:') && !payload.stay) {

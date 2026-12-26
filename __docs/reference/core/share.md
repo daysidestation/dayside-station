@@ -35,6 +35,14 @@ YouTube's custom menu button reads the copy field when clicked, including a
 checked **Start at**. If YouTube changes its markup, use the toolbar or context
 menu instead. The extension stores the station's address, your menu choices and any [sites you taught it](../../guides/teach-dispatch-a-site.md).
 
+### Share your screen
+
+**Share your screen instead** opens `/share/screen` in a small window of its own. Pick a household screen, then a tab,
+a window or the whole screen in the browser's own question. The picture goes straight from the computer to that screen
+over the home network, for as long as the window is open. Closing it, **Stop sharing**, the browser's own stop bar and
+Back on the screen all end it. It uses a [Home Line lease](../call/README.md#a-shared-screen). The extension needs no
+extra permission for it, and the page also works without the extension.
+
 ### Handoff contract
 
 - Prefer `/share#url=<encoded URL>` or `/share#text=<encoded text>`. Build the

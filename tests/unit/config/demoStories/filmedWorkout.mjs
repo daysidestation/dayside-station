@@ -50,10 +50,10 @@ export function filmedWorkoutStory(story) {
     return { house, fitness, studio, lines, outside, hosts, take: () => startTake({ studio, ...filming }) };
   }
 
-  /** Files that differ from `before`, by path. */
+  /** Files that differ from `before`, by path. The app builds its list of past races a few seconds after it starts, whatever is filmed. */
   function changed(house, before) {
     const after = snapshotTree(house.dataDir);
-    return Object.keys(after).filter(file => after[file] !== before[file]).sort();
+    return Object.keys(after).filter(file => after[file] !== before[file] && !file.includes('/cycle-races/_index/')).sort();
   }
 
   it('finishes the rider’s week, once, in every place that shows it', async () => {

@@ -25,7 +25,8 @@
   summary { cursor: pointer; font-size: .875rem; }
   // Times start and end on the page's edges, like everything above and below them.
   &__remote .np-seek-time { min-width: 2.5rem; text-align: right; &.np-seek-elapsed { text-align: left; } }
-  &__again.mantine-Button-root { margin-left: calc(var(--button-padding-x) * -1); }
+  &__screen.mantine-Button-root { align-self: flex-start; }
+  &__again.mantine-Button-root, &__screen.mantine-Button-root { margin-left: calc(var(--button-padding-x) * -1); }
   &__recent { border-top: 1px solid var(--mantine-color-default-border); padding-top: 1rem; }
   &__recent-row { min-height: 3rem; }
   &__recent-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: .75rem; padding-block: .25rem; text-align: left; }
