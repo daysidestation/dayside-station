@@ -128,6 +128,10 @@ screen can also act there.
 Pairing is enough for a screen to report on itself. A household `deny` on `device.write` that
 names the screen stops it.
 
+A Linux terminal also reports on the computer it runs on, and takes [commands](../devices/commands.md) in the answer. The
+terminal program sends that call with its session as a bearer. The same call from a page, which has only the cookie, is
+refused.
+
 The exact list is [`sharedScreen.mjs`](../../../__backend/src/3_applications/auth/sharedScreen.mjs).
 A route that is not listed is refused.
 

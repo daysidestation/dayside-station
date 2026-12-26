@@ -1,0 +1,10 @@
+[Unit]
+Description=Dayside television link check
+
+[Timer]
+OnActiveSec=3min
+OnUnitActiveSec=60s
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

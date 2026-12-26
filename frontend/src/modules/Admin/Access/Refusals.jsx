@@ -8,8 +8,8 @@ import { useAccessRead } from './useAccessModel.js';
 import { useNameOf } from './accessShell.js';
 
 // What Enforce would refuse, read back from the warning log: on the Overview
-// for the whole house, and on a caller's, an operation's or a permission's page
-// for that one thing. __docs/reference/iam/access-model.md
+// for the whole house, and on a caller's, an operation's, a permission's or a role's
+// page for that one thing. __docs/reference/iam/access-model.md
 
 export const PERIODS = Object.entries(REFUSAL.period).map(([value, { label, words }]) => ({ value, label, words }));
 const periodWords = since => PERIODS.find(period => period.value === since)?.words ?? REFUSAL.thePeriod;
@@ -17,10 +17,10 @@ const GROUP_PAGE = 10;
 /** The server keeps one answer for thirty seconds; a published change shows in the log after that. */
 export const REREAD_AFTER_MS = [35_000, 70_000];
 
-/** The route that answers for a scope: `{ callerKind, callerId }`, `{ operation }`, `{ permission }` or the whole house. */
+/** The route that answers for a scope: `{ callerKind, callerId }`, `{ operation }`, `{ permission }`, `{ role }` or the whole house. */
 export function refusalsPath(scope = {}, since = '24h') {
   const query = new URLSearchParams({ since });
-  for (const key of ['callerKind', 'callerId', 'operation', 'permission']) if (scope[key]) query.set(key, scope[key]);
+  for (const key of ['callerKind', 'callerId', 'operation', 'permission', 'role']) if (scope[key]) query.set(key, scope[key]);
   if (scope.limit) query.set('limit', String(scope.limit));
   return `${ACCESS_API}/refusals?${query}`;
 }
@@ -197,6 +197,11 @@ export function cautions(notJudged) {
   ].filter(Boolean);
 }
 
+/** What can make a list short, or a list of none untrue: rows or warnings that did not reach it. */
+const missed = (notJudged, said = REFUSAL) => [notJudged?.complete === false && said.lowRows, notJudged?.listWasFull && said.listFull].filter(Boolean);
+/** The notes under a list. A role's page leaves out the household's own figures and says only what may be missing. */
+const notesOf = (report, said) => (said.lowRows ? missed(report.notJudged, said) : report.total > 0 ? cautions(report.notJudged) : missed(report.notJudged));
+
 function PeriodSwitch({ since, onSince, loading }) {
   return <span className="access__period">
     {loading && <span className="access__row-note" role="status">{REFUSAL.reading}</span>}
@@ -204,9 +209,14 @@ function PeriodSwitch({ since, onSince, loading }) {
   </span>;
 }
 
-/** The states every refusals block shares before it has rows to show: null when the report can be shown, false when there is nothing to say yet. */
-function standing({ resource, mode }) {
+/** The states every refusals block shares before it has rows to show: null when the report can be shown, false when there is nothing to say yet.
+ * `missing` is what to say when the server does not know what was asked about. */
+function standing({ resource, mode, missing = null }) {
   const { data, loading, error, reload } = resource;
+  if (missing && error?.status === 404 && !data) {
+    return <p className="access__none" role="status">{missing}{' '}
+      <Button size="compact-xs" variant="default" onClick={reload}>{REFUSAL.askAgain}</Button></p>;
+  }
   if (error && !data) {
     return <p className="access__lock" role="alert">{REFUSAL.unread}{' '}
       <Button size="compact-xs" variant="default" onClick={reload}>{COMMON.retry}</Button></p>;
@@ -441,7 +451,7 @@ export function PeriodRoutes({ resource, since }) {
 
 const SCOPE = REFUSAL.scope;
 /** Which of who asked and the API the list around a row has not already said. */
-const SHOW = { person: 'route', screen: 'route', service: 'route', operation: 'caller', permission: 'both' };
+const SHOW = { person: 'route', screen: 'route', service: 'route', operation: 'caller', permission: 'both', role: 'both' };
 
 /**
  * The block on an entity's page. `kind` and `id` name the entity. `published`
@@ -451,7 +461,7 @@ const SHOW = { person: 'route', screen: 'route', service: 'route', operation: 'c
  */
 export default function RefusalsFor({ kind, id, model, published = null, unjudged = false, quiet = false }) {
   const [since, setSince] = useState('24h');
-  const scope = kind === 'operation' ? { operation: id } : kind === 'permission' ? { permission: id } : { callerKind: kind, callerId: id };
+  const scope = kind === 'operation' ? { operation: id } : kind === 'permission' ? { permission: id } : kind === 'role' ? { role: id } : { callerKind: kind, callerId: id };
   const resource = useRefusals({ ...scope, limit: 500 }, since, Boolean(model) && !quiet);
   // The editor forgets its last publish when the next change starts; the note and the re-reads outlive that.
   const [saved, setSaved] = useState(null);
@@ -467,17 +477,20 @@ export default function RefusalsFor({ kind, id, model, published = null, unjudge
   }, [published]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const report = resource.data;
-  const said = SCOPE[kind];
-  const blocked = standing({ resource, mode: model?.mode });
+  // Whose warnings these are. What the log says of itself (`notJudged`) is always the household's: a role's page says so.
+  const own = SCOPE[kind];
+  const said = own.withScreens && report?.callers?.some(row => row.callerKind === 'screen') ? { ...own, ...own.withScreens } : own;
+  const blocked = standing({ resource, mode: model?.mode, missing: said.missing });
   const notJudged = report?.notJudged;
   const nothingJudged = notJudged && (!notJudged.summaries || !notJudged.checked);
+  const uncheckedLine = !nothingJudged ? null : !said.unchecked ? judgedLine(notJudged, since, report.total) : report.total > 0 ? null : said.unchecked(periodWords(since));
   const classes = classesOf(report);
   // Only one class is what Enforce would really refuse: with any other in the count, what is counted is what was logged.
   const mixed = Boolean(classes?.some(row => row.count > 0 && row.classification !== 'real_refusal'));
   // A page that warnings never look at says so in one line and asks the log nothing more of the reader.
   // Where no permission is asked for there is nothing for Enforce to refuse, and no part to say so.
   if (quiet) return null;
-  return <Section title={HEADING.warnings} count={report?.total || null}
+  return <Section title={HEADING.warnings} tail={said.from} count={report?.total || null}
     aside={<PeriodSwitch since={since} onSince={setSince} loading={resource.loading && Boolean(report)} />}>
     {saved && <p className="access__refusals-after">{REFUSAL.published(saved.revision, when(saved.at))}</p>}
     {blocked ?? <>
@@ -485,13 +498,15 @@ export default function RefusalsFor({ kind, id, model, published = null, unjudge
       {report.total > 0 ? <>
         <p className="access__refusals-total"><b>{REFUSAL.requests(report.refusals)}</b> {said.what} {mixed ? REFUSAL.raised : REFUSAL.wouldRefuse} {REFUSAL.inPeriodIn(periodWords(since))} <b>{REFUSAL.warnings(report.total)}</b>
           {/* The split is said only when there is one: all of one class is what the sentence already says. */}
-          {classes && classes.filter(row => row.count > 0).length > 1 ? <>: {classes.filter(row => row.count > 0).map(row => `${row.count.toLocaleString()} ${classWord(row.classification).toLowerCase()}`).join(', ')}</> : null}.</p>
+          {classes && classes.filter(row => row.count > 0).length > 1 ? <>: {classes.filter(row => row.count > 0).map(row => `${row.count.toLocaleString()} ${classWord(row.classification).toLowerCase()}`).join(', ')}</> : null}.
+          {said.note && <> <span className="access__refusals-note">{said.note}</span></>}</p>
         <KindRows kinds={report.kinds} show={SHOW[kind]} until={report.until} revision={model?.policyRevision} />
         {report.total > report.kinds.length && <p className="access__row-note">{REFUSAL.notListed(report.total - report.kinds.length)}</p>}
       </> : !nothingJudged && !unjudged && <p className="access__none">{REFUSAL.noWarnings(periodWords(since))}</p>}
-      {(nothingJudged || unjudged) && <p className="access__none">{nothingJudged ? judgedLine(notJudged, since, report.total) : null}
+      {(uncheckedLine || unjudged) && <p className="access__none">{uncheckedLine}
         {unjudged && <> {REFUSAL.ownProof}</>}</p>}
-      {!nothingJudged && report.total > 0 && cautions(notJudged).map(line => <p key={line} className="access__row-note">{line}</p>)}
+      {/* With no warnings, only what could have hidden one is said. */}
+      {!nothingJudged && notesOf(report, said).map(line => <p key={line} className="access__row-note">{line}</p>)}
     </>}
   </Section>;
 

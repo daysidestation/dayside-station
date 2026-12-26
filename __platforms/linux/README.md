@@ -28,14 +28,14 @@ settings:
   screen-host/kiosk: { scale: 1.4 }
 ```
 
-The build file chooses the parts. A second machine gets its own file, not its own code. This one has a Sway desktop and shows its monitor's picture on a television too:
+The build file chooses the parts. A second machine gets its own file, not its own code. This one has a Sway desktop and shows its monitor's picture on a television too, and looks after the link to it:
 
 ```yaml
 # $WORK/devices/den.yml
 schema: 1
 id: den
 platform: linux
-profiles: [screen-host/kiosk, screen-host/display-sway, screen-host/mirror, audio-guard/playback-check]
+profiles: [screen-host/kiosk, screen-host/display-sway, screen-host/mirror, screen-host/tv-link, audio-guard/playback-check]
 ```
 
 | Part | What it does |
@@ -44,6 +44,7 @@ profiles: [screen-host/kiosk, screen-host/display-sway, screen-host/mirror, audi
 | `screen-host/display-x11` | An X11 desktop. Restores the screen mode when a television is switched off and on |
 | `screen-host/display-sway` | A Sway desktop. Starts the desktop session again when Sway is gone |
 | `screen-host/mirror` | Shows one output on another while both are on. Sway only |
+| `screen-host/tv-link` | Watches the link to a television and repairs it: the port, the output, then the television's power through Home Assistant. Then it tells you. Sway only |
 | `audio-guard/playback-check` | Finds sound that starts but never advances, and restarts the terminal, then the sound server |
 
 `settings` holds what a part allows to be set, such as the kiosk's `scale`. A setting in `/etc/dayside` wins over it. Addresses and output names are never in the build file.
@@ -63,6 +64,8 @@ These live in `/etc/dayside`. `check` names any that are missing.
 | `device.env` | `DEVICE_USER`, the account that is signed in to the desktop, or that owns the sound server on a device with no screen |
 | `kiosk.env` | `KIOSK_URL`, and optionally `KIOSK_ADDRESS`, `KIOSK_PREVIOUS_URL`, `KIOSK_SCALE`, `KIOSK_READY`, `KIOSK_TIMEOUT`, `KIOSK_OUTPUT`, `KIOSK_MODE`, `KIOSK_RATE`, `KIOSK_DEVICE`, `SCREENSHOT_URL`. See [the terminal](terminal/README.md#settings). For hardware video on Intel add `LIBVA_DRIVER_NAME=iHD` |
 | `mirror.env` | `MIRROR_TO`, the output that shows a copy of `KIOSK_OUTPUT`. Both are names such as `HDMI-A-1` |
+| `tv-link.env` | `TV_OUTPUT`, `HOME_URL` (Home Assistant), `TV_WANTED` (the entity that is `on` when the television should be), `TV_POWER_SENSOR` (watts). Optionally `TV_ON_WATTS` (above standby, 100), `TV_ON_SCRIPT`, `TV_INPUT` (passed to it as `input`), `TV_OFF_SCRIPT`, `TV_PLUG`, `TV_NAME`. A repair whose names are missing is skipped |
+| `home-assistant.key` | One line, `Authorization: Bearer <token>`, readable only by root |
 | `sensor-bridge.env` | `DAYSIDE_HOST`, `DAYSIDE_PORT`, optionally `DAYSIDE_ADDRESS` (the station's home address, for a first start with no DNS), `SERIAL_DEVICE`, `DISPLAY_DEVICE` (the Station id of the screen on that serial port), `FINGERPRINT_STORE`, TV commands, and optionally `BT_RECONNECT_EVERY_MINUTE`, the addresses of gamepads to retry every minute |
 | `sensor-bridge/` | Optional local `ble-devices.json` |
 | `playback-hub.env` | See [the playback hub](../../__capabilities/playback/services/playback-hub/README.md#deployment) |
@@ -119,6 +122,8 @@ Put `module.yml` in `<owner>/linux/<module>/` beside its code, and a profile in 
 A module needs at least one entry in `units` or `userUnits`. A timer needs a service with the same name: the timer starts it, so the installer leaves that service alone and only checks the timer.
 
 A display part has a `display.sh` that defines `DISPLAY_FLAGS` for Electron and the functions `display_env`, `display_wait`, `display_prepare` and `display_capture FILE`. The kiosk calls nothing else.
+
+A part that checks something says what it found in `/run/dayside-health/<name>.json`, as `{"checked_at": time, "health": {"id", "state": "ok", "warn" or "failed", "detail"}}`. The kiosk sends it to the station with its own report. Give its service `RuntimeDirectory=dayside-health` and `RuntimeDirectoryPreserve=yes`.
 
 Settings from the build file are in `<module>/build.env`, named after the module: `scale` of `kiosk` is `KIOSK_SCALE`. Allow each one under `overrides` in the profile, and load the file in the service.
 
