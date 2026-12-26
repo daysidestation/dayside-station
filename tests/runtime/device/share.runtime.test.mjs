@@ -281,6 +281,13 @@ test('the popout frames the station, signed in, and no other page can', async ({
     await expect(inside.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue('Hello')
     const frame = popout.frames().find(f => f.url().startsWith(origin))
     expect(await frame.evaluate(() => [localStorage.getItem('signed-in-here'), Boolean(navigator.serviceWorker.controller)])).toEqual(['yes', true])
+    // No taller than what is in it, and it follows when that changes.
+    const heights = () => popout.evaluate(() => [document.body.offsetHeight, document.querySelector('iframe').offsetHeight])
+    const content = () => frame.evaluate(() => Math.ceil(document.querySelector('.share-page__fit').getBoundingClientRect().height))
+    await expect(async () => { const tall = await content(); expect(tall).toBeLessThan(600); expect(await heights()).toEqual([tall, tall]) }).toPass({ timeout: 15_000 })
+    const [before] = await heights()
+    await frame.evaluate(() => { document.querySelector('.share-page__fit').style.paddingBottom = '90px' })
+    await expect(async () => expect((await heights())[0]).toBeGreaterThan(before)).toPass({ timeout: 15_000 })
     await popout.screenshot({ path: info.outputPath('popout.png') })
 
     // A station that moved forwards from its old address: one press takes the new one, and what was shared comes along.
