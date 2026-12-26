@@ -7,11 +7,12 @@ import { NavContext } from './shell/navContext.js';
 import { LocalPlaybackOutcomes } from './shell/LocalPlaybackOutcomes.jsx';
 import { DispatchProgressTray } from './cast/DispatchProgressTray.jsx';
 import { TransportBar } from './shell/TransportBar.jsx';
+import { SoloRepeat } from './shell/QueuePanel.jsx';
 import { SeekBar } from './shell/SeekBar.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
 
 function RemoteControls({ deviceId, onClose }) {
-  const { device } = useDevice(deviceId);
+  const { device, entry } = useDevice(deviceId);
   const { enterPeek, exitPeek } = usePeek();
   useEffect(() => {
     enterPeek(deviceId);
@@ -30,6 +31,7 @@ function RemoteControls({ deviceId, onClose }) {
       {snapshot?.currentItem && <>
         <SeekBar target={target} />
         <TransportBar target={target} targetLabel={name} />
+        <SoloRepeat target={target} available={!entry?.offline && !entry?.isStale} />
       </>}
     </section>
   );

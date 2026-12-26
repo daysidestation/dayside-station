@@ -2,6 +2,7 @@
 // THE queue component — written once against the controller interface and
 // bound to the local session (Now Playing) or a remote session (Peek). Queue
 // semantics are identical either way by design (J2 ≡ J5).
+import { singleRepeatableItem } from "../../../../../__capabilities/playback/browser/contracts.mjs";
 import React, { useContext, useEffect, useState } from 'react';
 import { ActionIcon, Button, Group, Menu, Text, Badge } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -55,6 +56,45 @@ const REPEAT_LABEL = { off: 'Repeat off', all: 'Repeat all', one: 'Repeat one' }
 // timeout; the UI's truth comes from device-state, so swallow the rejection
 // rather than leak an unhandled one. (Local ops return undefined — safe.)
 const fire = (thunk) => { try { Promise.resolve(thunk()).catch(() => {}); } catch { /* sync throw */ } };
+
+export function SoloRepeat({ target, available = true }) {
+  const { snapshot, config } = useSessionController(target);
+  const remoteId = target === 'local' ? null : target.deviceId;
+  const intents = useContext(PeekContext)?.intents;
+  const repeatIntent = useIntent(remoteId, 'repeat');
+  if (!snapshot || !singleRepeatableItem(snapshot, typeof config.setRepeat === 'function')) return null;
+
+  const reported = snapshot.config?.repeat ?? 'off';
+  const repeat = repeatIntent?.showIntent ? repeatIntent.value : reported;
+  const repeatCue = intentCue(repeatIntent);
+  const repeatWords = intentWords(repeatIntent);
+  const toggle = () => {
+    const mode = remoteId && intents ? intents.valueOr(remoteId, 'repeat', reported) : reported;
+    fire(() => config.setRepeat(mode === 'off' ? 'one' : 'off'));
+  };
+  // One item playing alone can still loop: "all" and "one" mean the same for
+  // it, so the button is on or off (on asks for "one").
+  return (
+    <>
+      <Button
+        data-testid="queue-repeat"
+        size="compact-sm"
+        className="queue-tool queue-tool--solo"
+        variant={repeat !== 'off' ? 'light' : 'subtle'}
+        color="gray"
+        aria-pressed={repeat !== 'off'}
+        data-intent={showsIntent(repeatIntent?.state) ? repeatIntent.state : undefined}
+        leftSection={<IconRepeatOnce size={16} aria-hidden />}
+        disabled={!available}
+        onClick={toggle}
+      >
+        Repeat this
+      </Button>
+      {repeatCue && <span className="media-sr-only" role="status" data-testid="queue-toggle-cue">{repeatCue}</span>}
+      {repeatWords && <Text size="xs" className="queue-toggle-words" role="status" data-testid="queue-toggle-words">{repeatWords}</Text>}
+    </>
+  );
+}
 
 export function QueuePanel({ target = 'local', availability = null, showPlayedEarlier = true }) {
   const { controller, snapshot, queue, config } = useSessionController(target);
@@ -148,28 +188,7 @@ export function QueuePanel({ target = 'local', availability = null, showPlayedEa
   const intentAttr = (v) => (showsIntent(v?.state) ? v.state : undefined);
   const repeatCue = intentCue(repeatIntent);
   const repeatWords = intentWords(repeatIntent);
-  // One item playing alone can still loop: "all" and "one" mean the same for
-  // it, so the button is on or off (on asks for "one").
-  const soloRepeat = !locked.has('repeat') && (
-    <>
-      <Button
-        data-testid="queue-repeat"
-        size="compact-sm"
-        className="queue-tool queue-tool--solo"
-        variant={repeat !== 'off' ? 'light' : 'subtle'}
-        color="gray"
-        aria-pressed={repeat !== 'off'}
-        data-intent={intentAttr(repeatIntent)}
-        leftSection={<IconRepeatOnce size={16} aria-hidden />}
-        disabled={!controlsAvailable}
-        onClick={() => dispatch(() => config.setRepeat?.(askedNow('repeat', reportedRepeat) === 'off' ? 'one' : 'off'))}
-      >
-        Repeat this
-      </Button>
-      {repeatCue && <span className="media-sr-only" role="status" data-testid="queue-toggle-cue">{repeatCue}</span>}
-      {repeatWords && <Text size="xs" className="queue-toggle-words" role="status" data-testid="queue-toggle-words">{repeatWords}</Text>}
-    </>
-  );
+  const soloRepeat = <SoloRepeat target={target} available={controlsAvailable} />;
 
   if (!q || !Array.isArray(q.items) || q.items.length === 0) {
     // A single dispatched item plays with an empty queue array (the device

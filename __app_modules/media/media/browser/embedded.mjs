@@ -10,3 +10,4 @@ export { useControllerSnapshot } from './controller/useControllerSnapshot.js';
 export { usePlaybackPosition } from './controller/usePlaybackPosition.js';
 export { usePlayerHost } from './session/usePlayerHost.js';
 export { useSessionController } from './controller/useSessionController.js';
+export { SoloRepeat } from './shell/QueuePanel.jsx';

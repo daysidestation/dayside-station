@@ -12,6 +12,8 @@ __backend/node_modules
 *.yml
 # Service API declarations are source-controlled contracts.
 !/__capabilities/**/api.contract.yml
+!/__capabilities/playback/ux.contract.yml
+!/__capabilities/playback/ux.surfaces.yml
 !/__app_modules/**/api.contract.yml
 !/__backend/**/api.contract.yml
 !/frontend/api.contract.yml
