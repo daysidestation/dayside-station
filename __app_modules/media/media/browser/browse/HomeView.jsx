@@ -128,13 +128,35 @@ export function tileContext(item) {
   return line || null;
 }
 
-/** When the household last had it on ("Today 5:31 PM"); a next episode says when the one before ended. */
-export function tileWhen(entry) {
+// The day words playedAtLabel leads with; under a day's heading they are left out.
+const DAY_WORDS = /^(Today|Yesterday) /;
+
+/**
+ * When the household last had it on ("Today 5:31 PM"); a next episode says
+ * when the one before ended. `short` leaves the day out ("5:31 PM") for a row
+ * that sits under its day's heading.
+ */
+export function tileWhen(entry, { short = false, now = new Date() } = {}) {
   if (!entry) return null;
-  const played = playedAtLabel(entry.lastPlayed);
+  const trim = (label) => (short && label ? label.replace(DAY_WORDS, '') : label);
+  const played = trim(playedAtLabel(entry.lastPlayed, now));
   if (played) return played;
-  const before = entry.reason === 'next-episode' ? playedAtLabel(entry.afterPlayedAt) : null;
+  const before = entry.reason === 'next-episode' ? trim(playedAtLabel(entry.afterPlayedAt, now)) : null;
   return before ? `Last one ${before}` : null;
+}
+
+// The opened Carry on's groups, newest first.
+export const CARRY_DAYS = Object.freeze(['Today', 'Yesterday', 'This week', 'Earlier']);
+
+/** The group a Carry on entry sits under in the opened section: the day it was last on. */
+export function tileDay(entry, now = new Date()) {
+  const label = entry
+    ? playedAtLabel(entry.lastPlayed, now) ?? (entry.reason === 'next-episode' ? playedAtLabel(entry.afterPlayedAt, now) : null)
+    : null;
+  if (!label) return 'Earlier';
+  const day = DAY_WORDS.exec(label);
+  if (day) return day[1];
+  return /\d:\d\d/.test(label) ? 'This week' : 'Earlier';
 }
 
 const PICKS_PATH = 'api/v1/media/picks';
@@ -205,7 +227,7 @@ export function HomeView({ section = null }) {
   }, [picks.error]);
 
   const playWordsFor = (item) => labelsFor(item, { verb: 'Play' }).sentence;
-  const tileFor = (rowId, raw, group = null, position = null, { large = false, quick = null } = {}) => {
+  const tileFor = (rowId, raw, group = null, position = null, { large = false, quick = null, when = 'full' } = {}) => {
     const item = toItem(raw);
     if (!item) return null;
     // Where the tap was, for the play's context (media tech doc, "The item channel").
@@ -226,7 +248,7 @@ export function HomeView({ section = null }) {
         size={large ? 'large' : 'normal'}
         layout={large ? 'lead' : 'row'}
         context={tileContext(raw) ?? tileContext(entry)}
-        when={section ? tileWhen(entry) : null}
+        when={section && when !== 'none' ? tileWhen(entry, { short: when === 'short' }) : null}
         playWords={playWordsFor(item)}
         quick={quick ? quick(item) : null}
         testId={testId}
@@ -281,28 +303,53 @@ export function HomeView({ section = null }) {
         words: 'Add', label: `Add ${item.title ?? 'this'} to favourites`, icon: IconHeartPlus,
         onClick: () => run('favourite', item, { entryPoint: { point: 'home', section: 'favourites-empty' } }),
       });
+      // Two short lists by where each came from, side by side when there is room.
+      const offers = [
+        { id: 'carry-on', title: 'You have been playing' },
+        { id: 'picks', title: 'Today’s picks' },
+      ].map(group => ({ ...group, rows: offered.map(([rowId, raw], position) => ({ rowId, raw, position })).filter(row => row.rowId === group.id) }))
+        .filter(group => group.rows.length);
       body = (
         <TileGrid id="favourites" title="Favourites" tiles={[]} onBack={back} empty={(
-          <div className="home-empty" data-testid="home-favourites-empty">
+          <div className="home-empty" data-testid="home-favourites-empty" data-offers={offers.length}>
             <Callout icon={IconHeart} className="home-empty-note"
-              action={<Button density="compact" variant="secondary" data-testid="home-favourites-browse" onClick={() => goToArea('browse')}>Browse the library</Button>}>
+              action={<Button density="compact" variant="primary" data-testid="home-favourites-browse" onClick={() => goToArea('browse')}>Browse the library</Button>}>
               <strong>No favourites yet.</strong> Open ⋯ on anything and choose Add to favourites. A favourite is kept here for the whole household.
             </Callout>
-            {offered.length > 0 && (
-              <section className="home-empty-offer" aria-labelledby="home-empty-offer-title">
-                <h2 className="home-row-title home-row-title--sub" id="home-empty-offer-title">Add from what you have been playing and today’s picks</h2>
+            {offers.map(group => (
+              <section key={group.id} className={`home-empty-offer home-empty-offer--${group.id}`} data-testid={`home-favourites-offer-${group.id}`} aria-labelledby={`home-empty-offer-${group.id}`}>
+                <h2 className="home-group-label" id={`home-empty-offer-${group.id}`}>{group.title}</h2>
                 <div className="home-grid-rows">
-                  {offered.map(([rowId, raw], position) => tileFor(rowId, raw, null, position, { quick: add }))}
+                  {group.rows.map(({ rowId, raw, position }) => tileFor(rowId, raw, null, position, { quick: add }))}
                 </div>
               </section>
-            )}
+            ))}
           </div>
         )} />
       );
     } else {
       const items = section === 'carry-on' ? carryItems : section === 'picks' ? pickItems : favouriteItems;
+      let tiles;
+      let labels = null;
+      if (section === 'carry-on') {
+        // The likeliest leads; the rest sit under the day each was last on,
+        // newest day first, in the server's order within a day.
+        const dayOf = (raw) => tileDay(carryById.get(toItem(raw)?.id) ?? null);
+        const rest = items.slice(1).map((raw, i) => ({ raw, position: i + 1, day: dayOf(raw) }))
+          .sort((a, b) => (CARRY_DAYS.indexOf(a.day) - CARRY_DAYS.indexOf(b.day)) || (a.position - b.position));
+        const built = [
+          items.length ? { tile: tileFor(section, items[0], null, 0, { large: true }), label: null } : null,
+          ...rest.map(({ raw, position, day }) => ({
+            tile: tileFor(section, raw, null, position, { when: day === 'Today' || day === 'Yesterday' ? 'short' : 'full' }), label: day,
+          })),
+        ].filter(row => row?.tile);
+        tiles = built.map(row => row.tile);
+        labels = built.map(row => row.label);
+      } else {
+        tiles = tilesFor(section, items, { firstLarge: true });
+      }
       body = (
-        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tilesFor(section, items, { firstLarge: true })} onBack={back}
+        <TileGrid id={section} title={SECTION_TITLES[section]} tiles={tiles} labels={labels} onBack={back}
           empty={(
             <StateMessage state="empty" className="home-empty-state" data-testid="home-section-empty"
               title={section === 'carry-on' ? 'Nothing to carry on' : 'No picks today'}

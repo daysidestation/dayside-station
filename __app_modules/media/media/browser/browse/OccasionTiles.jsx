@@ -15,7 +15,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Title } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
-import { IconPlayerPlayFilled, IconListDetails } from '@tabler/icons-react';
+import { IconPlayerPlayFilled, IconChevronRight } from '@tabler/icons-react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 import { contentIdToBrowsePath } from "./browsePath.js";
@@ -139,10 +139,13 @@ function OccasionTile({ occasion, preview, large, position, nameFor, run }) {
       <PlainButton
         className={`occasion-tile-action occasion-tile-action--${isStart ? 'start' : 'pick'}`}
         aria-label={isStart ? `Start ${name}${screen ? ` on ${screen}` : ''}` : `Pick from ${name}`}
+        title={isStart ? undefined : `Pick from ${name}`}
         onClick={isStart ? start : pick}
       >
-        {isStart ? <IconPlayerPlayFilled size={14} aria-hidden /> : <IconListDetails size={16} aria-hidden />}
-        {isStart ? 'Start' : 'Pick'}
+        {/* Start is the one worded action. A Pick line already says "Pick from 17":
+            its end is the sign for a list that opens. */}
+        {isStart ? <IconPlayerPlayFilled size={14} aria-hidden /> : <IconChevronRight size={18} stroke={1.6} aria-hidden />}
+        {isStart ? 'Start' : null}
       </PlainButton>
     </li>
   );

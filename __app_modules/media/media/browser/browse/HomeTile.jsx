@@ -166,7 +166,7 @@ export function HomeTile({
         <div className="home-tile-body">
           {/* The title is a second way to the same action; the picture button is
               the keyboard/AT path, so this one stays out of the tab order. */}
-          {context && <span className="home-tile-context" data-testid={`${testId}-context`}>{context}</span>}
+          {context && <span className="home-tile-context" data-testid={`${testId}-context`}>{facts(context)}</span>}
           <span className="home-tile-title" title={title} onClick={onPicture} role="presentation">{title}</span>
           {onLine && <span className="home-tile-line home-tile-line--on" data-testid={`${testId}-on`}>{onLine}</span>}
           {metaLines.map((line, i) => (

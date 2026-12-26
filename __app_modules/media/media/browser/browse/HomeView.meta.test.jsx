@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tileMeta } from "./HomeView.jsx";
+import { tileMeta, tileWhen, tileDay } from "./HomeView.jsx";
 
 describe('tileMeta', () => {
   it('a favourite names its next part', () => {
@@ -20,5 +20,28 @@ describe('tileMeta', () => {
   it('a book in Continue says its part and the time left in the whole book', () => {
     const entry = { playContentId: 'plex:902', partIndex: 2, partCount: 5, remainingSec: 11100, playhead: 900, duration: 3000 };
     expect(tileMeta('carry-on', { id: 'plex:900' }, entry, () => null)).toBe('Part 2 of 5 · 3 h 5 min left');
+  });
+});
+
+describe('tileWhen and tileDay (the opened Carry on)', () => {
+  const now = new Date(2026, 11, 25, 22, 0, 0);
+  it('a row under its day says the time alone; without a heading it says the day too', () => {
+    const entry = { lastPlayed: '2026-12-25 17:31:32' };
+    expect(tileWhen(entry, { now })).toMatch(/^Today /);
+    expect(tileWhen(entry, { short: true, now })).not.toMatch(/Today/);
+    expect(tileWhen(entry, { short: true, now })).toMatch(/5:31/);
+  });
+  it('a next episode says when the one before ended', () => {
+    const entry = { reason: 'next-episode', lastPlayed: null, afterPlayedAt: '2026-12-24 17:00:13' };
+    expect(tileWhen(entry, { now })).toMatch(/^Last one Yesterday /);
+    expect(tileWhen(entry, { short: true, now })).toMatch(/^Last one \d/);
+  });
+  it('groups by the day it was last on', () => {
+    expect(tileDay({ lastPlayed: '2026-12-25 09:00:00' }, now)).toBe('Today');
+    expect(tileDay({ lastPlayed: '2026-12-24 09:00:00' }, now)).toBe('Yesterday');
+    expect(tileDay({ lastPlayed: '2026-12-22 09:00:00' }, now)).toBe('This week');
+    expect(tileDay({ lastPlayed: '2026-11-02 09:00:00' }, now)).toBe('Earlier');
+    expect(tileDay({ reason: 'next-episode', afterPlayedAt: '2026-12-25 09:00:00' }, now)).toBe('Today');
+    expect(tileDay(null, now)).toBe('Earlier');
   });
 });

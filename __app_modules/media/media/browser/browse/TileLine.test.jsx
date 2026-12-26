@@ -84,6 +84,13 @@ describe('TileGrid', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
+  it('heads the rows with each new group name, never the lead', () => {
+    render(<MantineProvider><TileGrid id="carry-on" title="Carry on" tiles={tiles(5)} labels={[null, 'Today', 'Today', 'Yesterday', 'Yesterday']} /></MantineProvider>);
+    const rows = screen.getByTestId('home-grid-carry-on').querySelector('.home-grid-rows');
+    expect([...rows.children].map((el) => (el.matches('.home-group-label') ? el.textContent : el.dataset.testid)))
+      .toEqual(['Today', 't-1', 't-2', 'Yesterday', 't-3', 't-4']);
+  });
+
   it('with nothing in it: its empty state in place of the list', () => {
     render(<MantineProvider><TileGrid id="favourites" title="Favourites" tiles={[]} empty={<p data-testid="nothing">Nothing yet</p>} /></MantineProvider>);
     expect(screen.getByTestId('nothing')).toBeInTheDocument();
