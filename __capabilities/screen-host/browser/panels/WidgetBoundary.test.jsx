@@ -46,3 +46,14 @@ it('stops trying when the screen is gone', () => {
   unmount();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it('gives new content in the same place its chance at once', () => {
+  const place = (child) => ({ children: [{ children: [{ id: 'same', ...child }] }] });
+  const { rerender } = render(<PanelRenderer node={place({ widget: 'chart', props: { day: 1 } })} />);
+  rerender(<PanelRenderer node={place({ widget: 'clock' })} />);
+  expect(screen.getByText('Clock')).toBeTruthy();
+  rerender(<PanelRenderer node={place({ widget: 'chart', props: { day: 1 } })} />);
+  state.broken = false;
+  rerender(<PanelRenderer node={place({ widget: 'chart', props: { day: 2 } })} />);
+  expect(screen.getByText('Chart')).toBeTruthy();
+});

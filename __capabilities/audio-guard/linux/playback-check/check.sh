@@ -2,7 +2,7 @@
 # Recover sound that starts but never advances. Two stalls in a row act, one
 # step at a time: the terminal, then the sound server, then say so and stop.
 set -u -o pipefail
-FILE=${STATE_DIRECTORY:?}/stalls
+FILE=${RUNTIME_DIRECTORY:?}/stalls
 state=$(curl -sf -m 20 -X POST --unix-socket /run/dayside-kiosk/control.sock http://terminal/sound | jq -r .state) || exit 0
 case "$state" in
   ok) echo 0 > "$FILE"; exit 0 ;;

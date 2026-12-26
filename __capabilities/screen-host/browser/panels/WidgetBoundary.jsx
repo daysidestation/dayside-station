@@ -26,6 +26,14 @@ export class WidgetBoundary extends React.Component {
     this.retry = setTimeout(() => this.setState({ crashed: false }), RETRY_MS);
   }
 
+  // Other content in the same place gets its own chance at once.
+  componentDidUpdate(prev) {
+    if (this.state.crashed && (prev.widget !== this.props.widget || prev.content !== this.props.content)) {
+      clearTimeout(this.retry);
+      this.setState({ crashed: false });
+    }
+  }
+
   componentWillUnmount() {
     clearTimeout(this.retry);
   }

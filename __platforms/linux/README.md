@@ -91,7 +91,9 @@ Sway's own settings hold each output's mode, position and scale. Leave the kiosk
 for_window [app_id="dayside-terminal"] move to output HDMI-A-1, fullscreen enable, focus
 ```
 
-Remove any line that starts another browser or `wl-mirror`.
+Remove any line that starts another browser or `wl-mirror`. `KIOSK_OUTPUT` is required on Sway.
+
+Reloading Sway's settings sets every output up again, and some display adapters do not come back from that until they are unplugged. Reload only when somebody is there.
 
 ## Add a feature
 

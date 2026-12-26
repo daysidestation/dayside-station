@@ -59,7 +59,7 @@ function WidgetNode({ node, fullPanel }) {
 
   return (
     <div className={className} style={{ ...flexItemStyle(node), ...theme }}>
-      <WidgetBoundary widget={node.widget}>
+      <WidgetBoundary widget={node.widget} content={node.props}>
         <Component {...(node.props || {})} />
       </WidgetBoundary>
     </div>

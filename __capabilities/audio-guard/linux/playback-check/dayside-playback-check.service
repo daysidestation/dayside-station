@@ -4,6 +4,8 @@ Description=Dayside playback check
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/dayside/device.env
-StateDirectory=dayside-playback-check
+# Forgotten at a restart of the machine, which is a repair too.
+RuntimeDirectory=dayside-playback-check
+RuntimeDirectoryPreserve=yes
 ExecStart=/bin/bash @RELEASE@/playback-check/check.sh
-TimeoutStartSec=90
+TimeoutStartSec=300

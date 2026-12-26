@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
-import { judge } from '../../../__platforms/linux/terminal/sound.mjs'
+import { judge, PROBE } from '../../../__platforms/linux/terminal/sound.mjs'
 
 function box(commands) {
   const root = mkdtempSync(join(tmpdir(), 'box-'))
@@ -24,7 +24,7 @@ it('repairs stalled sound one step at a time, then says so once', () => {
   const check = state => {
     writeFileSync(join(root, 'answer'), state && JSON.stringify({ state }))
     return spawnSync('bash', ['__capabilities/audio-guard/linux/playback-check/check.sh'],
-      { encoding: 'utf8', env: { ...env, STATE_DIRECTORY: root, DEVICE_USER: 'den' } })
+      { encoding: 'utf8', env: { ...env, RUNTIME_DIRECTORY: root, DEVICE_USER: 'den' } })
   }
   const kiosk = 'restart dayside-kiosk.service'
   check('stalled'); check('ok'); check('stalled'); check('skipped')
@@ -39,6 +39,41 @@ it('repairs stalled sound one step at a time, then says so once', () => {
   expect(calls()).toHaveLength(3)
   expect(judge(0.3)).toEqual({ state: 'ok' })
   expect(judge(0)).toEqual({ state: 'stalled' })
+})
+
+it('listens to the real output, and waits for one that was asleep', async () => {
+  class Audio {
+    constructor() { this.volume = 1; this.reads = 0 }
+    get currentTime() { return ++this.reads > Audio.asleep ? 0.3 : 0 }
+    play() { Audio.played = this.volume; return Promise.resolve() }
+    pause() {}
+  }
+  const probe = asleep => {
+    Audio.asleep = asleep
+    return new Function('Audio', 'URL', 'setTimeout', 'return ' + PROBE)(
+      Audio, { createObjectURL: () => 'blob:', revokeObjectURL() {} }, done => done())
+  }
+  expect(judge(await probe(10))).toEqual({ state: 'ok' })
+  expect(Audio.played).toBe(1)
+  expect(judge(await probe(Infinity))).toEqual({ state: 'stalled' })
+})
+
+it.each([
+  ['Sway is gone and the login screen shows', 'greeter', false, 1],
+  ['Sway hangs', 'user', true, 1],
+  ['somebody uses another desktop', 'user', false, 0],
+])('when %s, the guard restarts the login screen %#', async (_, session, process, restarts) => {
+  const { root, env, calls } = box({
+    timeout: 'shift; exec "$@"', swaymsg: 'exit 1', pgrep: `[ "$2" = "$(basename "$ROOT")" ] && exit ${process ? 0 : 1}; exit 1`,
+    loginctl: `case "$*" in *Class*) echo ${session};; *) echo 2;; esac`,
+    systemctl: 'echo "$@" >> "$ROOT/calls"',
+    // The second long pause is the one after a restart.
+    sleep: 'echo x >> "$ROOT/sleeps"; [ "$(wc -l < "$ROOT/sleeps")" -lt 9 ] || kill $PPID; /bin/sleep 0.01',
+  })
+  writeFileSync(join(root, 'sway-ipc.1.sock'), '')
+  spawnSync('bash', ['__capabilities/screen-host/linux/display-sway/display-guard.sh'],
+    { env: { ...env, XDG_RUNTIME_DIR: root }, timeout: 8000 })
+  expect(calls()).toEqual(Array(restarts).fill('restart display-manager.service'))
 })
 
 it('mirrors only while both screens are on, gives the page the keys, and starts afresh with a new Sway', async () => {
