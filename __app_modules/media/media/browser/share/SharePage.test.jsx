@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
@@ -69,6 +69,27 @@ it('says when a link was refused, and records nothing', async () => {
   fireEvent.click(await screen.findByText('Living Room TV'));
   await screen.findByText(/could not be played/);
   expect(onSent).not.toHaveBeenCalled();
+});
+
+it('says so when the screen it was sent to gives up on it, and takes it back when it plays', async () => {
+  playLinkOn.mockResolvedValue({ ok: true });
+  const [{ id }] = devices;
+  let problem = { kind: 'failed', at: 1 };
+  const listeners = new Set();
+  const store = { getEntry: which => which === id ? { snapshot: { meta: { problem } } } : null, subscribeAll: fn => { listeners.add(fn); return () => listeners.delete(fn); } };
+  const report = next => act(() => { problem = next; listeners.forEach(fn => fn()); });
+  const page = render(<PublicAuthContext.Provider value={null}><MantineProvider><FleetContext.Provider value={{ devices, store }}>
+    <PeekContext.Provider value={{ getController }}><ShareTabs proposal={shareProposal({ url })} destinations={destinations} /></PeekContext.Provider>
+  </FleetContext.Provider></MantineProvider></PublicAuthContext.Provider>);
+  fireEvent.click(await screen.findByText('Living Room TV'));
+  // The problem it had before the send says nothing about this.
+  await screen.findByText('Sent to Living Room TV');
+  report({ kind: 'waiting', at: 2, reason: 'media-error-unplayable' });
+  await screen.findByText(/Living Room TV couldn’t play this/);
+  report(null);
+  await screen.findByText('Sent to Living Room TV');
+  page.unmount();
+  expect(listeners.size).toBe(0);
 });
 
 it('treats a meeting as one more link: same tabs, no preview, no sorting, no history, no launch unasked', async () => {
