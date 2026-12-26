@@ -69,15 +69,22 @@ $support: 0.82;
       font-size: 0.8125rem;
       white-space: nowrap;
     }
+    // The first titles, as many whole ones as the line has room for: a title
+    // that does not fit wraps out of sight with its comma, so the line never
+    // ends mid-word. (One too long for the line by itself is cut with an ellipsis.)
     .browse-row-samples {
       flex: 1;
       min-width: 0;
+      display: flex;
+      flex-wrap: wrap;
+      height: 1.45em;
+      line-height: 1.45;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      white-space: pre;
       color: var(--media-muted);
       opacity: $support;
       font-size: 0.8125rem;
+      > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     }
 
     // With a pointer or a keyboard the row's play and menu wait for it: they
@@ -147,8 +154,9 @@ $support: 0.82;
 
   // ---- Index layout ---------------------------------------------------------------
   // The root reads top to bottom: the featured source's libraries, a band per
-  // kind (the kind's name beside its table), then the other sources as a
-  // table of their own on the same edges.
+  // kind (two columns of bands on a wide screen), then one line that names
+  // the other sources and opens to their table. A source's own page of
+  // libraries is one table, the kind's name beside each band.
   .browse-index {
     display: flex;
     flex-direction: column;
@@ -182,15 +190,6 @@ $support: 0.82;
     .browse-group-title { padding-top: 9px; }
   }
 
-  // Wide: the other sources are set in by the column of the kinds' names, so
-  // their names start on the libraries' edge with the icon just before.
-  @media (min-width: 1001px) {
-    .browse-featured ~ .browse-sources .browse-row--source {
-      padding-left: calc(#{$label} + var(--mantine-spacing-md) - 24px - var(--mantine-spacing-sm));
-      .media-result-title { flex-basis: 200px; }
-    }
-  }
-
   // The featured source's own row heads its section: its name, and its count at the end.
   .browse-featured > .browse-row.browse-row {
     margin-bottom: var(--mantine-spacing-xs);
@@ -211,36 +210,18 @@ $support: 0.82;
     color: var(--media-text);
   }
 
-  // A tablet: the kind's name above its table.
-  @media (max-width: 1000px) {
-    .browse-group { grid-template-columns: minmax(0, 1fr); }
-    .browse-group-title.browse-group-title { padding-top: 0; }
-  }
-  // A phone: a library is its name and its count; a source keeps its first
-  // titles under its name. The lead keeps its pictures, with the name and the
-  // count beside them.
-  @media (max-width: 600px) {
+  // A library as a name with its count at the row's end, and the lead as its
+  // pictures with the name and the count beside them: a phone, and the
+  // columns of the wide root.
+  @mixin narrow-shelves {
     .browse-row--library.browse-row--library {
       .media-result-title { flex: 1 1 auto; }
       .browse-row-count { flex: 0 0 auto; }
       .browse-row-samples { display: none; }
     }
-    .browse-row--source.browse-row--source {
-      min-height: 56px;
-      .media-result-text {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas: "name count" "samples count";
-        column-gap: var(--mantine-spacing-sm);
-        row-gap: 0;
-      }
-      .media-result-title { grid-area: name; font-size: 1rem; }
-      .browse-row-samples { grid-area: samples; }
-      .browse-row-count { grid-area: count; align-self: center; text-align: right; }
-    }
-    .browse-featured > .browse-row.browse-row .media-result-text { display: flex; }
-    .browse-group { padding-block: 6px; }
-    .browse-group-title.browse-group-title { padding-top: 4px; padding-bottom: 6px; }
+    @include lead-beside-art;
+  }
+  @mixin lead-beside-art {
     .browse-row--lead.browse-row--lead {
       .result-row-main { padding-block: 4px; }
       .media-result-text {
@@ -252,10 +233,101 @@ $support: 0.82;
         align-items: center;
         &:not(:has(.browse-lead-art)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "count"; }
       }
-      .browse-lead-art { grid-area: art; img { width: 60px; height: 90px; } &--square img { height: 60px; } }
+      .browse-lead-art { grid-area: art; }
       .media-result-title { grid-area: name; align-self: end; font-size: 1.5rem; }
       .browse-row-count { grid-area: count; align-self: start; text-align: left; }
     }
+  }
+  // A source as a name over its first titles, with its count at the end.
+  @mixin narrow-source {
+    .media-result-text {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: var(--mantine-spacing-sm);
+      row-gap: 0;
+    }
+    .media-result-title { grid-area: name; }
+    .browse-row-samples { grid-area: samples; }
+    .browse-row-count { grid-area: count; text-align: right; }
+  }
+
+  // A tablet: the kind's name above its table.
+  @media (max-width: 1000px) {
+    .browse-group { grid-template-columns: minmax(0, 1fr); }
+    .browse-group-title.browse-group-title { padding-top: 0; }
+  }
+  // A phone: a library is its name and its count; a source keeps its first
+  // titles under its name. The lead keeps its pictures, with the name and the
+  // count beside them.
+  @media (max-width: 600px) {
+    @include narrow-shelves;
+    .browse-row--source.browse-row--source {
+      min-height: 56px;
+      @include narrow-source;
+      .media-result-text { grid-template-areas: "name count" "samples count"; }
+      .media-result-title { font-size: 1rem; }
+      .browse-row-count { align-self: center; }
+    }
+    .browse-featured > .browse-row.browse-row .media-result-text { display: flex; }
+    .browse-group { padding-block: 6px; }
+    .browse-group-title.browse-group-title { padding-top: 4px; padding-bottom: 6px; }
+  }
+
+  // ---- The wide root: the whole library on one screen ----------------------------------
+  // The kinds fill two columns, each a table of its own under its lead (the
+  // lead's pictures with its name and count beside them).
+  @media (min-width: 1001px) {
+    .browse-index--featured { gap: var(--mantine-spacing-lg); }
+    .browse-featured {
+      @include lead-beside-art;
+      .browse-groups { display: block; column-count: 2; column-gap: calc(var(--mantine-spacing-xl) * 2); }
+      .browse-group { grid-template-columns: minmax(0, 1fr); break-inside: avoid; padding-block: var(--mantine-spacing-xs); }
+      .browse-group-title.browse-group-title { padding-top: 2px; padding-bottom: 4px; }
+      .browse-row--library.browse-row--library:not(.browse-row--lead) .media-result-title { flex-basis: 176px; }
+      // The lead's first titles are a third line beside its pictures.
+      .browse-row--lead.browse-row--lead {
+        .media-result-text { grid-template-areas: "art name" "art count" "art samples"; row-gap: 0; &:not(:has(.browse-lead-art)) { grid-template-areas: "name" "count" "samples"; } }
+        .browse-row-samples { grid-area: samples; align-self: start; }
+      }
+    }
+  }
+
+  // ---- The other sources: one line that names them, opened on request ----------------
+  .browse-sources--folding { border-top: 1px solid var(--media-line); }
+  .browse-sources-heading { margin: 0; font: inherit; }
+  .browse-sources__toggle {
+    display: flex;
+    align-items: baseline;
+    gap: var(--mantine-spacing-md);
+    width: 100%;
+    min-height: 44px;
+    padding-block: var(--mantine-spacing-sm);
+    text-align: left;
+    color: var(--media-muted);
+    svg { flex-shrink: 0; align-self: center; }
+    &:hover { color: var(--media-text); }
+    .browse-sources-title { flex-shrink: 0; padding: 0; }
+  }
+  .browse-sources__names {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.8125rem;
+    opacity: $support;
+  }
+  .browse-sources--folding .browse-list--sources { border-top: 0; padding-top: 0; }
+  .browse-sources--folding .browse-empty-shelves { margin-top: var(--mantine-spacing-xs); }
+  @media (max-width: 600px) {
+    // The tab bar has Home; the root's own trail would be that one word.
+    .browse-breadcrumb--root { display: none; }
+    // The root's bands sit closer than a source page's, so the page ends on the screen it starts on.
+    .browse-index--featured { gap: var(--mantine-spacing-xs); }
+    .browse-featured > .browse-row.browse-row { min-height: 44px; margin-bottom: 4px; }
+    .browse-featured .browse-group { padding-block: 4px; }
+    .browse-featured .browse-row--lead.browse-row--lead .result-row-main { padding-block: 2px; }
+    .browse-featured .browse-group-title.browse-group-title { padding-top: 2px; padding-bottom: 4px; }
   }
 
   // ---- Sources with nothing to show: one line, opened on request ---------------

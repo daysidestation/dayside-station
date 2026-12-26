@@ -65,7 +65,7 @@ import { useUnwatchedCount, unwatchedLine } from "./unwatchedCounts.js";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import { FEATURED_SOURCE, countLabel, featuredUrl, groupLibraries, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleArt, sampleLine, sourceOf } from "./shelfModel.js";
 import { useShelfRows, useShelfSummaries } from "./shelfSummaries.js";
-import { LibraryGroups, EmptyShelves } from "./ShelfIndex.jsx";
+import { LibraryGroups, EmptyShelves, OtherSources } from "./ShelfIndex.jsx";
 import "./Browse.scss";
 
 // A person page shows this many of each kind before "More (k)".
@@ -410,7 +410,11 @@ export function BrowseView({
                             {art.map((src) => <img key={src} src={src} alt="" loading="lazy" />)}
                           </span>
                         )}
-                        {samples && <span className="browse-row-samples">{samples}</span>}
+                        {samples && (
+                          <span className="browse-row-samples" title={samples}>
+                            {summary.samples.map((name, at) => <span key={at}>{at ? `, ${name}` : name}</span>)}
+                          </span>
+                        )}
                       </>
                     ) : null)
                     ?? (shelf ? null : <RowSubtitle row={{ ...row, id }} base={episodeRows && String(row.type ?? row.metadata?.type) === 'episode'
@@ -445,7 +449,7 @@ export function BrowseView({
   return (
     <Stack role="region" aria-label="Browse results" {...regionProps} data-testid="browse-view" className="browse-view" gap="md">
       {/* A page with its own title line (the root, a source) does not repeat its name in the trail. */}
-      <nav className={`browse-breadcrumb${!isContainerView && segments.length < 2 ? ' browse-breadcrumb--titled' : ''}`} aria-label="Breadcrumb">
+      <nav className={`browse-breadcrumb${!isContainerView && segments.length < 2 ? ' browse-breadcrumb--titled' : ''}${isRoot ? ' browse-breadcrumb--root' : ''}`} aria-label="Breadcrumb">
         <PlainButton
           data-testid="browse-crumb-home"
           className="browse-crumb browse-crumb--home"
@@ -533,6 +537,11 @@ export function BrowseView({
           const rest = items.filter((row) => !(featured && row === featuredRow));
           const empty = rest.filter((row) => isEmptyShelf(summaries[String(row.id ?? row.itemId)]));
           const held = rest.filter((row) => !empty.includes(row));
+          const folded = (
+            <EmptyShelves rows={empty} titleOf={(row) => sourceRootPresentation(row).title} openFor={focusedId}
+              onToggle={(open, count) => { if (open) mediaLog.listMoreExpanded({ surface: 'browse-empty-sources', shown: 0, hidden: count }); }}
+              onOpen={(row) => openContainer(row, row.id ?? row.itemId)} />
+          );
           return (
             <>
               <div className={`browse-index${featured ? ' browse-index--featured' : ''}`}>
@@ -548,18 +557,27 @@ export function BrowseView({
                     )}
                   </section>
                 )}
-                {held.length > 0 && (
-                  <section className="browse-sources" aria-label={featured ? 'Other sources' : 'Sources'}>
-                    {featured && <Text component="h2" className="browse-sources-title">Other sources</Text>}
+                {/* With a featured source the others wait behind one line that names them; the ones with nothing to show end that section. */}
+                {featured && held.length > 0 && (
+                  <OtherSources ids={rest.map((row) => row.id ?? row.itemId)} openFor={focusedId}
+                    names={held.filter((row) => summaries[String(row.id ?? row.itemId)]).map((row) => sourceRootPresentation(row).title)}
+                    onToggle={(open, count) => { if (open) mediaLog.listMoreExpanded({ surface: 'browse-other-sources', shown: 0, hidden: count }); }}>
+                    <ul className="browse-list browse-list--sources">
+                      {held.map((row) => renderRow(row))}
+                    </ul>
+                    {folded}
+                  </OtherSources>
+                )}
+                {!featured && held.length > 0 && (
+                  <section className="browse-sources" aria-label="Sources">
                     <ul className="browse-list browse-list--sources">
                       {held.map((row) => renderRow(row))}
                     </ul>
                   </section>
                 )}
+                {/* Nothing but empty sources (or no featured one): their line stands alone. */}
+                {!(featured && held.length > 0) && folded}
               </div>
-              <EmptyShelves rows={empty} titleOf={(row) => sourceRootPresentation(row).title} openFor={focusedId}
-                onToggle={(open, count) => { if (open) mediaLog.listMoreExpanded({ surface: 'browse-empty-sources', shown: 0, hidden: count }); }}
-                onOpen={(row) => openContainer(row, row.id ?? row.itemId)} />
             </>
           );
         })()

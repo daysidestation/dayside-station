@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The Browse index pages: the root lists the featured source's libraries by
-// kind, says what each shelf holds, and folds the sources with nothing to show.
+// kind, says what each shelf holds, names the other sources on one line, and
+// folds the sources with nothing to show.
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -76,10 +77,39 @@ describe('Browse index pages', () => {
     expect(open).toHaveTextContent('Abe, About Time');
   });
 
-  it('a source says what it holds; one with nothing folds into a line that opens on request', async () => {
+  it('the other sources wait behind one line that names them; opened, each says what it holds', async () => {
     show({ path: '' });
-    await waitFor(() => expect(screen.getByTestId('browse-row-count-app:')).toHaveTextContent('15 apps'));
+    const line = await screen.findByTestId('browse-sources-toggle');
+    await waitFor(() => expect(line).toHaveTextContent('Other sources' + 'Apps'));
+    expect(line).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('browse-open-app:')).toBeNull();
+    fireEvent.click(line);
+    expect(line).toHaveAttribute('aria-expanded', 'true');
+    expect(line).not.toHaveTextContent('Apps');
+    expect(screen.getByTestId('browse-row-count-app:')).toHaveTextContent('15 apps');
     expect(screen.getByTestId('browse-open-app:')).toHaveTextContent('Webcam, Video Call');
+  });
+
+  it('the line stays as it was left on this device', async () => {
+    const first = show({ path: '' });
+    fireEvent.click(await screen.findByTestId('browse-sources-toggle'));
+    first.unmount();
+    resetShelfSummaries();
+    show({ path: '' });
+    expect(await screen.findByTestId('browse-open-app:')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('browse-sources-toggle'));
+    expect(screen.queryByTestId('browse-open-app:')).toBeNull();
+    expect(localStorage.getItem('media-app.browse-other-sources-open')).toBeNull();
+  });
+
+  it('Back to one of the other sources finds the line open', async () => {
+    show({ path: '', focusedId: 'app:' });
+    expect(await screen.findByTestId('browse-open-app:')).toBeInTheDocument();
+  });
+
+  it('a source with nothing folds into a line at the end of the others, which opens on request', async () => {
+    show({ path: '' });
+    fireEvent.click(await screen.findByTestId('browse-sources-toggle'));
     const toggle = await screen.findByTestId('browse-empty-shelves-toggle');
     expect(toggle).toHaveTextContent('1 source with nothing to show');
     expect(screen.queryByTestId('browse-open-files:')).toBeNull();
@@ -96,7 +126,7 @@ describe('Browse index pages', () => {
     expect(screen.getByTestId('result-more-plex:library/sections/6/all')).toBeInTheDocument();
   });
 
-  it('a source that does not answer is folded too, and still opens', async () => {
+  it('a source that does not answer is folded too, and still opens; with no other source left the line stands alone', async () => {
     DaysideAPI.mockImplementation(async (url) => {
       if (url === 'api/v1/list/app?take=3') throw new Error('500');
       return ANSWERS[url];
