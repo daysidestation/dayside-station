@@ -1042,7 +1042,7 @@ describe('the band, measured against the shipped stylesheet', () => {
     page = await browser.newPage({ deviceScaleFactor: 1 });
   }, 120000);
 
-  afterAll(async () => { await browser?.close(); });
+  afterAll(async () => { await browser?.close(); }, 120000);
 
   /**
    * THE LAW THE `overflow: hidden` HIDES. Every box in the ticker clips, so an
@@ -3002,7 +3002,7 @@ describe('the lyric rail, measured', () => {
     const { chromium } = await import('playwright');
     browser = await chromium.launch();
   }, 120000);
-  afterAll(async () => { await browser?.close(); });
+  afterAll(async () => { await browser?.close(); }, 120000);
 
   /** Messiah's shape: a definition with a lyric slot, and segments with words. */
   const SUNG = Object.freeze({
@@ -3180,7 +3180,7 @@ describe('a corpus-declared 4:3 picture, measured', () => {
     browser = await chromium.launch();
   }, 120000);
 
-  afterAll(async () => { await browser?.close(); });
+  afterAll(async () => { await browser?.close(); }, 120000);
 
   /** The Eroica in Academy ratio — the one-field change described above. */
   const ACADEMY = Object.freeze({
@@ -3286,7 +3286,7 @@ describe('the rail-carried layout, measured', () => {
     browser = await chromium.launch();
   }, 120000);
 
-  afterAll(async () => { await browser?.close(); });
+  afterAll(async () => { await browser?.close(); }, 120000);
 
   const RAIL_DEFINITION = Object.freeze({
     theme: 'classical',
