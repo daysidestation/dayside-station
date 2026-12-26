@@ -13,7 +13,7 @@ const day = (date, food, exercise = 0) => ({
 function renderExplorer({ first = '2011-01-01', today = '2026-12-26' } = {}) {
   const open = vi.fn();
   const days = [day(first, 1600), day('2016-05-01', 1800), day('2026-12-20', 0),
-    day('2026-12-22', 2300, 300), day('2026-12-24', 4450, 150)];
+    day('2026-12-22', 2300, 300), { ...day('2026-12-23', 800), complete: false, declared: null }, day('2026-12-24', 4450, 150)];
   const weights = [{ date: '2026-12-24', measurement: 180, avg: 181 },
     { date: '2026-12-25', measurement: null, avg: 180.5 }];
   function Harness() {
@@ -137,4 +137,70 @@ it('keeps a touch scrub in the chart and only opens a day on a fresh tap', () =>
   touch('pointerup', 25);
   fireEvent.click(plot, { clientX: 25, detail: 1 });
   expect(open).toHaveBeenCalledExactlyOnceWith('2026-12-17');
+});
+
+it('marks incomplete daily coverage blue without attributing usable calories', () => {
+  renderExplorer({ first: '2026-12-16' });
+  click('Inspect 2026-12-23');
+  expect(selected()).toHaveTextContent('Incomplete');
+  expect(selected()).toHaveTextContent('0/1 usable');
+  const columns = screen.getByRole('slider').querySelectorAll('svg > g');
+  expect(columns[7].querySelector('rect')).toHaveAttribute('fill', 'var(--ds-info)');
+  expect(columns[1].querySelector('rect')).toHaveAttribute('fill', 'var(--ds-border)');
+});
+
+it('pans across a leap month boundary with both buttons and arrows', () => {
+  renderExplorer();
+  click('Inspect 2012');
+  click('Zoom in');
+  click('Inspect February 2012');
+  click('Zoom in');
+  click('Zoom in');
+  click('Last year');
+  click('Next');
+  expect(selected()).toHaveTextContent('2012-03-01');
+  fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowLeft' });
+  expect(selected()).toHaveTextContent('2012-02-29');
+  expect(comparison()).toHaveTextContent('2011-02-28');
+  click('Wider');
+  expect(selected()).toHaveTextContent('2012-02-27 – 2012-02-29');
+});
+
+it('aligns Enter and Open day with a custom selection outside the zoom window', () => {
+  const open = renderExplorer();
+  click('Inspect 2012');
+  click('Zoom in');
+  click('Inspect February 2012');
+  click('Zoom in');
+  enter('A from', '2026-12-24');
+  enter('A to', '2026-12-24');
+  click('Compare ranges');
+  expect(selected()).toHaveTextContent('2026-12-24');
+  const plot = screen.getByRole('slider');
+  expect(plot).toHaveAttribute('aria-valuetext', '2026-12-24 to 2026-12-24');
+  fireEvent.keyDown(plot, { key: 'Enter' });
+  click('Open day');
+  expect(open.mock.calls).toEqual([['2026-12-24'], ['2026-12-24']]);
+});
+
+it('gives a custom day inside a year an exact activation target', () => {
+  const open = renderExplorer();
+  enter('A from', '2012-02-29');
+  enter('A to', '2012-02-29');
+  click('Compare ranges');
+  const plot = screen.getByRole('slider');
+  expect(plot).toHaveAttribute('aria-valuetext', '2012-02-29 to 2012-02-29');
+  fireEvent.keyDown(plot, { key: 'Enter' });
+  expect(open).toHaveBeenCalledExactlyOnceWith('2012-02-29');
+});
+
+it('allows zooming after setting A to the entire focus range', () => {
+  renderExplorer();
+  click('Inspect 2012');
+  click('Zoom in');
+  enter('A from', '2012-01-01');
+  enter('A to', '2012-12-31');
+  click('Compare ranges');
+  click('Zoom in');
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuemax', '12');
 });

@@ -55,6 +55,39 @@ function visiblePeriods(root, focus) {
   return refine(focus, parent?.unit === 'month' || span > 7 ? 'week' : 'day');
 }
 
+// Split the boundary columns around an arbitrary custom selection. Keep
+// every other date once and give the selected range its own activation target.
+function includePin(ranges, pinned) {
+  if (!pinned || ranges.some(p => same(p, pinned))) return ranges;
+  const left = [];
+  const right = [];
+  for (const p of ranges) {
+    if (p.to < pinned.from) left.push(p);
+    else if (p.from > pinned.to) right.push(p);
+    else {
+      if (p.from < pinned.from) left.push({ ...p, to: shift(pinned.from, -1) });
+      if (p.to > pinned.to) right.push({ ...p, from: shift(pinned.to, 1) });
+    }
+  }
+  return [...left, { ...pinned, unit: pinned.from === pinned.to ? 'day' : 'custom' }, ...right];
+}
+
+const levels = ['year', 'half', 'month', 'week', 'day'];
+
+// Rebuild the path to the neighboring date, stopping at the same resolution
+// or a finer adaptive band. This keeps Wider aligned with the new parent.
+function pathTo(root, date, unit) {
+  const path = [];
+  let periods = root;
+  let target = periods.find(p => p.from <= date && date <= p.to);
+  while (target && target.from !== target.to && levels.indexOf(target.unit) < levels.indexOf(unit)) {
+    path.push(target);
+    periods = visiblePeriods(root, target);
+    target = periods.find(p => p.from <= date && date <= p.to);
+  }
+  return { path, target };
+}
+
 function Values({ period: p, unit }) {
   const t = p.tones;
   return <>
@@ -114,26 +147,44 @@ export function HistoryExplorer({ days, weights, today, state, dispatch, onOpenD
       return { ...range, ...summary, status };
     };
   }, [days, weights, today]);
-  const periods = useMemo(() => visiblePeriods(root, focus).map(summarize), [root, focus, summarize]);
+  const ranges = useMemo(() => visiblePeriods(root, focus), [root, focus]);
+  const columns = useMemo(() => includePin(ranges, pinned), [ranges, pinned]);
+  const periods = useMemo(() => columns.map(summarize), [columns, summarize]);
   if (!periods.length) return <p>No dated history yet.</p>;
 
   const pin = range => dispatch({ type: 'pin', range });
   const compareTo = range => dispatch({ type: 'compare', range });
-  const chosen = periods.find(p => same(p, pinned)) ?? (pinned ? summarize(pinned) : periods.at(-1));
+  const chosen = periods.find(p => same(p, pinned)) ?? periods.at(-1);
   const current = periods[hover] ?? chosen;
-  const selected = periods.findIndex(p => p.to >= current.to);
-  const index = selected < 0 ? periods.length - 1 : selected;
+  const index = periods.indexOf(current);
   const reference = compare && summarize(compare);
   const delta = reference && comparePeriods(current, reference);
+  function clearFocus() {
+    for (let i = 0; i < state.stack.length; i++) dispatch({ type: 'wider' });
+  }
   function inspect(i, preview = false) {
     setHover(preview ? i : null);
-    if (!preview) pin(periods[i]);
+    if (preview) return;
+    if (periods[i]) return pin(periods[i]);
+    const date = i < 0 ? shift(current.from, -1) : shift(current.to, 1);
+    const { path, target } = pathTo(root, date, current.unit);
+    if (!target) return;
+    clearFocus();
+    for (const range of path) dispatch({ type: 'focus', range });
+    pin(target);
+  }
+  function applyRanges(a, b) {
+    if (focus && (a.from < focus.from || a.to > focus.to)) clearFocus();
+    pin(a);
+    compareTo(b);
   }
   function activate(p) {
     setHover(null);
     if (p.span === 1) {
       pin(p);
       onOpenDay(p.from);
+    } else if (same(p, focus)) {
+      pin(null);
     } else {
       dispatch({ type: 'focus', range: p });
     }
@@ -159,8 +210,8 @@ export function HistoryExplorer({ days, weights, today, state, dispatch, onOpenD
           <small>Estimates use current goals.</small>
         </div>
         <div className="history-actions">
-          <UnstyledButton disabled={!index} onClick={() => inspect(index - 1)}>Previous</UnstyledButton>
-          <UnstyledButton disabled={index === periods.length - 1} onClick={() => inspect(index + 1)}>Next</UnstyledButton>
+          <UnstyledButton disabled={current.from <= root[0]?.from} onClick={() => inspect(index - 1)}>Previous</UnstyledButton>
+          <UnstyledButton disabled={current.to >= today} onClick={() => inspect(index + 1)}>Next</UnstyledButton>
           <UnstyledButton onClick={() => activate(chosen)}>{chosen.span === 1 ? 'Open day' : 'Zoom in'}</UnstyledButton>
           <UnstyledButton disabled={!focus} onClick={wider}>Wider</UnstyledButton>
           <UnstyledButton onClick={() => dispatch({ type: 'reset' })}>Reset</UnstyledButton>
@@ -179,7 +230,7 @@ export function HistoryExplorer({ days, weights, today, state, dispatch, onOpenD
         <details>
           <summary>Custom comparison</summary>
           <CustomRanges key={bounds(chosen) + (compare ? bounds(compare) : '')} a={chosen} b={compare ?? chosen}
-            today={today} apply={(a, b) => { pin(a); compareTo(b); }} />
+            today={today} apply={applyRanges} />
         </details>
       </div>
     </div>

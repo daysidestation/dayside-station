@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 const colors = { green: 'success', blue: 'info', yellow: 'warning', red: 'danger', neutral: 'text-mid' };
-const bands = { year: 'Years', half: 'Halves', month: 'Months', week: 'Weeks', day: 'Days' };
+const bands = { custom: 'Range', year: 'Years', half: 'Halves', month: 'Months', week: 'Weeks', day: 'Days' };
 
 export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape }) {
   const plot = useRef(null);
@@ -35,9 +35,9 @@ export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape
   const keyDown = event => {
     switch (event.key) {
       case 'ArrowLeft':
-      case 'ArrowDown': onInspect(Math.max(0, selected - 1)); break;
+      case 'ArrowDown': onInspect(selected - 1); break;
       case 'ArrowRight':
-      case 'ArrowUp': onInspect(Math.min(size - 1, selected + 1)); break;
+      case 'ArrowUp': onInspect(selected + 1); break;
       case 'Home': onInspect(0); break;
       case 'End': onInspect(size - 1); break;
       case 'Enter': if (!event.repeat) onActivate(selected); break;
@@ -49,7 +49,7 @@ export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape
 
   return <>
     <div className="history-bands">
-      {groups.map(({ unit, start }, i) => <span key={unit}
+      {groups.map(({ unit, start }, i) => <span key={start}
         style={{ flexGrow: (groups[i + 1]?.start ?? size) - start }}>{bands[unit]}</span>)}
     </div>
     <div className="history-tracks">
@@ -74,7 +74,7 @@ export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape
           gesture.current = null;
         }}>
         <svg viewBox={`0 0 ${width} 270`} preserveAspectRatio="none" aria-hidden="true">
-          {groups.map(({ start, unit }, i) => <rect key={unit} x={start * step}
+          {groups.map(({ start, unit }, i) => <rect key={start} x={start * step}
             width={((groups[i + 1]?.start ?? size) - start) * step} height="270"
             fill="currentColor" opacity={i % 2 ? .08 : .03} />)}
           <rect x={selected * step} width={step} height="270" fill="var(--ds-accent)" opacity=".17" />
@@ -95,7 +95,8 @@ export function HistoryPlot({ periods, selected, onInspect, onActivate, onEscape
               {p.exerciseMean != null && <rect x={x(i) - bar / 2} width={bar} height={credited}
                 y={232 - credited} fill="var(--ds-info)" />}
               <rect x={x(i) - bar / 2} width={bar} height="12" y="248"
-                fill={p.count ? color : 'var(--ds-border)'} opacity={p.count ? .3 + .7 * p.count / p.span : .55} />
+                fill={p.count || (p.span === 1 && p.tones.blue) ? color : 'var(--ds-border)'}
+                opacity={p.count ? .3 + .7 * p.count / p.span : 1} />
             </g>;
           })}
           <path d={`M${x(selected)} 0V270`} stroke="currentColor" strokeDasharray="3 3" />
