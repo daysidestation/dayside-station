@@ -71,25 +71,40 @@ export function GoToLinks({ links = [], person = null, onOpen, onPrefetch = null
   );
 }
 
+// A summary that runs past its clamp by this many lines or fewer is shown
+// whole: folding two lines behind a button saves nothing.
+const SPARE_LINES = 3;
+
 /**
  * The summary, clamped to `lines`; More shows the rest in place and Less
- * folds it again. More appears only when the text actually overflows.
+ * folds it again. More appears only when the text overflows by more than
+ * SPARE_LINES lines; a text that runs over by less is shown whole.
  */
 export function ClampedSummary({ text, lines = 3, testId = 'summary', contentId = null }) {
   const [open, setOpen] = useState(false);
   const [overflows, setOverflows] = useState(false);
+  // The text that turned out to be only a little long, shown whole.
+  const [wholeText, setWholeText] = useState(null);
+  const whole = wholeText === text;
   const ref = useRef(null);
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || open) return;
+    if (!el || open || whole) return;
     // jsdom has no layout: a long text is treated as overflowing there.
     const measured = el.scrollHeight > 0 || el.clientHeight > 0;
-    setOverflows(measured ? el.scrollHeight > el.clientHeight + 1 : String(text).length > 240);
-  }, [text, open, lines]);
+    const over = measured ? el.scrollHeight - el.clientHeight : 0;
+    const lineHeight = measured ? parseFloat(getComputedStyle(el).lineHeight) || 0 : 0;
+    if (over > 1 && lineHeight > 0 && over <= lineHeight * SPARE_LINES + 1) {
+      setOverflows(false);
+      setWholeText(text);
+      return;
+    }
+    setOverflows(measured ? over > 1 : String(text).length > 240);
+  }, [text, open, lines, whole]);
   if (!text) return null;
   return (
     <div className="media-summary" data-testid={testId}>
-      <Text ref={ref} c="dimmed" lineClamp={open ? undefined : lines} data-open={open || undefined}>{text}</Text>
+      <Text ref={ref} c="dimmed" lineClamp={open || whole ? undefined : lines} data-open={open || undefined}>{text}</Text>
       {(overflows || open) && (
         <Button variant="subtle" size="compact-sm" data-testid={`${testId}-more`} aria-expanded={open}
           onClick={() => {

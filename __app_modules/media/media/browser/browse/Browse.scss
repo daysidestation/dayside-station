@@ -18,12 +18,12 @@ $support: 0.82;
     flex-wrap: wrap;
     gap: 2px var(--mantine-spacing-sm);
   }
-  .browse-page-title { font-size: 1.75rem; line-height: 1.2; }
+  .browse-page-title { font-size: 2.25rem; line-height: 1.2; }
+  @media (max-width: 600px) { .browse-page-title { font-size: 1.75rem; } }
   .browse-page-count { color: var(--media-muted); font-size: 0.875rem; }
 
   .browse-group-title {
     margin: 0;
-    padding-bottom: var(--mantine-spacing-xs);
     font-size: 0.8125rem;
     font-weight: 400;
     line-height: 1.4;
@@ -45,32 +45,44 @@ $support: 0.82;
   }
   .browse-row-chevron { flex-shrink: 0; margin-right: 4px; color: var(--media-muted); opacity: $support; }
 
-  // ---- Index rows: a shelf, what is on it, how much -----------------------------
-  .browse-list.browse-list--single { display: block; }
-
-  .browse-row--shelf {
+  // ---- Index rows: a shelf, how much is on it, what is on it ----------------------
+  // A shelf (a library, a source) is a line of a table: its name, its count,
+  // its first titles. The names share one edge, the counts the next, and the
+  // titles run on from there, so nothing is read across the whole page.
+  // (Doubled class: these outrank the shared row rules in shell/MediaShell.scss.)
+  .browse-row--shelf.browse-row--shelf {
     gap: var(--mantine-spacing-xs);
+    min-height: 44px;
     border-radius: 0;
-    border-top: 1px solid var(--media-line);
 
-    .media-result-thumb--icon { width: 24px; height: 44px; background: none; }
-    .media-result-text { display: flex; flex-direction: column; min-width: 0; }
-    .media-result-title { font-size: 1rem; }
-
+    .result-row-main { min-height: 44px; padding-block: 2px; }
+    .media-result-thumb--icon { width: 24px; height: 40px; background: none; }
+    .media-result-text { flex-direction: row; align-items: center; gap: var(--mantine-spacing-md); }
+    .media-result-title { flex: 0 0 200px; font-size: 0.9375rem; font-weight: 500; }
+    // The subtitle's parts are cells of the row.
+    .media-result-subtitle { display: contents; }
     .browse-row-count {
-      order: 1;
-      flex-shrink: 0;
-      padding-right: 2px;
+      flex: 0 0 52px;
+      text-align: right;
       color: var(--media-muted);
       opacity: $support;
       font-size: 0.8125rem;
       white-space: nowrap;
     }
+    .browse-row-samples {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--media-muted);
+      opacity: $support;
+      font-size: 0.8125rem;
+    }
 
     // With a pointer or a keyboard the row's play and menu wait for it: they
-    // lie over the count, and show when the row is pointed at or holds focus.
+    // lie over the row's end, and show when the row is pointed at or holds focus.
     .media-result-actions {
-      order: 2;
       position: absolute;
       inset: 0 0 0 auto;
       z-index: 1;
@@ -85,14 +97,9 @@ $support: 0.82;
       opacity: 1;
       pointer-events: auto;
     }
-    // The count gives way to them (it is a layer of its own, so it would show through).
-    @media (hover: hover) {
-      &:hover .browse-row-count,
-      &:focus-within .browse-row-count { visibility: hidden; }
-    }
 
-    // Touch has no hover: the menu stays in the row, muted, after the count.
-    // A shelf's play is the menu's first entry there.
+    // Touch has no hover: a source keeps its menu in the row, muted, at the
+    // end (playing the whole shelf is its first entry).
     @media (hover: none) {
       .media-result-actions {
         position: static;
@@ -102,67 +109,153 @@ $support: 0.82;
         pointer-events: auto;
       }
       .media-result-actions .result-play-label { display: none; }
+      .media-result-actions .mantine-ActionIcon-root { color: var(--media-muted); opacity: $support; }
+      // A library's page opens with Play, Shuffle and More: its row here is the name and the count.
+      &.browse-row--library .media-result-actions { display: none; }
     }
   }
 
-  // A library is a name, not a picture. Under its kind's heading the rows are
-  // set apart by space alone: one rule under the heading, none between rows.
-  .browse-row--shelf .media-result-subtitle { opacity: $support; }
-  .browse-row--library {
-    .media-result-thumb { display: none; }
-    .media-result-title { font-weight: 500; }
+  // A library is a name, not a picture.
+  .browse-row--library .media-result-thumb { display: none; }
+
+  // A source leads with its icon, unboxed; its count is words ("704 channels").
+  .browse-row--source.browse-row--source {
+    .media-result-title { flex-basis: 164px; }
+    .browse-row-count { flex-basis: 104px; text-align: left; }
   }
-  .browse-groups {
-    .browse-group-title { margin-bottom: 4px; border-bottom: 1px solid var(--media-line); }
-    .browse-row--library {
-      min-height: 48px;
-      border-top: 0;
-      .result-row-main { min-height: 48px; padding-block: 2px; }
+
+  // The library that leads its kind: a larger name, and pictures of its first titles.
+  .browse-row--lead.browse-row--lead {
+    .result-row-main { padding-block: var(--mantine-spacing-xs); }
+    .media-result-title { font-size: 1.5rem; font-weight: 600; line-height: 1.25; }
+    .browse-row-count { opacity: 1; font-size: 0.875rem; }
+    .browse-lead-art {
+      display: flex;
+      flex-shrink: 0;
+      gap: 4px;
+      img {
+        display: block;
+        width: 56px;
+        height: 84px;
+        object-fit: cover;
+        border-radius: var(--mantine-radius-sm);
+        background: var(--media-surface);
+      }
+      &--square img { height: 56px; }
     }
   }
 
   // ---- Index layout ---------------------------------------------------------------
-  // The root reads top to bottom: the featured source's libraries by kind,
-  // then the other sources across the same three columns.
+  // The root reads top to bottom: the featured source's libraries, a band per
+  // kind (the kind's name beside its table), then the other sources as a
+  // table of their own on the same edges.
   .browse-index {
     display: flex;
     flex-direction: column;
     gap: var(--mantine-spacing-xl);
   }
 
-  .browse-groups,
-  .browse-list.browse-list--sources {
+  $label: 88px;
+  .browse-groups { display: flex; flex-direction: column; }
+  .browse-group {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: var(--mantine-spacing-xl);
+    grid-template-columns: $label minmax(0, 1fr);
+    column-gap: var(--mantine-spacing-md);
     align-items: start;
+    padding-block: var(--mantine-spacing-sm);
+    border-top: 1px solid var(--media-line);
+    &:not(:has(.browse-group-title)) { grid-template-columns: minmax(0, 1fr); }
+  }
+  .browse-group-title { padding-top: 13px; }
+  .browse-group:has(.browse-row--lead) .browse-group-title.browse-group-title { padding-top: 22px; }
+  .browse-list.browse-group-list,
+  .browse-list.browse-list--sources { display: block; }
+  .browse-list--sources { padding-top: var(--mantine-spacing-xs); border-top: 1px solid var(--media-line); }
+
+  // A pointer needs less height than a finger.
+  @media (hover: hover) and (min-width: 601px) {
+    .browse-row--shelf.browse-row--shelf:not(.browse-row--lead) {
+      min-height: 36px;
+      .result-row-main { min-height: 36px; }
+      .media-result-thumb--icon { height: 32px; }
+    }
+    .browse-group-title { padding-top: 9px; }
   }
 
-  // The featured source's own row heads its section.
-  .browse-featured > .browse-row {
-    border-top: 0;
+  // Wide: the other sources are set in by the column of the kinds' names, so
+  // their names start on the libraries' edge with the icon just before.
+  @media (min-width: 1001px) {
+    .browse-featured ~ .browse-sources .browse-row--source {
+      padding-left: calc(#{$label} + var(--mantine-spacing-md) - 24px - var(--mantine-spacing-sm));
+      .media-result-title { flex-basis: 200px; }
+    }
+  }
+
+  // The featured source's own row heads its section: its name, and its count at the end.
+  .browse-featured > .browse-row.browse-row {
     margin-bottom: var(--mantine-spacing-xs);
-    .media-result-title { font-size: 1.25rem; }
+    // A section's name is a label: smaller than the libraries that lead its kinds.
+    .media-result-title { flex: 0 1 auto; font-size: 1rem; font-weight: 600; }
+    .browse-row-count { flex: 1 1 auto; }
+    @media (hover: hover) {
+      &:hover .browse-row-count,
+      &:focus-within .browse-row-count { visibility: hidden; }
+    }
   }
   .browse-sources-title {
     margin: 0;
     padding-bottom: var(--mantine-spacing-sm);
-    font-size: 1.25rem;
+    font-size: 1rem;
     font-weight: 600;
     line-height: 1.3;
     color: var(--media-text);
   }
 
+  // A tablet: the kind's name above its table.
   @media (max-width: 1000px) {
-    .browse-groups,
-    .browse-list.browse-list--sources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .browse-group { grid-template-columns: minmax(0, 1fr); }
+    .browse-group-title.browse-group-title { padding-top: 0; }
   }
-  // A phone: one column, each kind under its heading.
+  // A phone: a library is its name and its count; a source keeps its first
+  // titles under its name. The lead keeps its pictures, with the name and the
+  // count beside them.
   @media (max-width: 600px) {
-    .browse-groups,
-    .browse-list.browse-list--sources { grid-template-columns: minmax(0, 1fr); }
-    .browse-groups { row-gap: var(--mantine-spacing-lg); }
-    .browse-groups .browse-row--library { min-height: 52px; .result-row-main { min-height: 52px; } }
+    .browse-row--library.browse-row--library {
+      .media-result-title { flex: 1 1 auto; }
+      .browse-row-count { flex: 0 0 auto; }
+      .browse-row-samples { display: none; }
+    }
+    .browse-row--source.browse-row--source {
+      min-height: 56px;
+      .media-result-text {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: "name count" "samples count";
+        column-gap: var(--mantine-spacing-sm);
+        row-gap: 0;
+      }
+      .media-result-title { grid-area: name; font-size: 1rem; }
+      .browse-row-samples { grid-area: samples; }
+      .browse-row-count { grid-area: count; align-self: center; text-align: right; }
+    }
+    .browse-featured > .browse-row.browse-row .media-result-text { display: flex; }
+    .browse-group { padding-block: 6px; }
+    .browse-group-title.browse-group-title { padding-top: 4px; padding-bottom: 6px; }
+    .browse-row--lead.browse-row--lead {
+      .result-row-main { padding-block: 4px; }
+      .media-result-text {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-areas: "art name" "art count";
+        column-gap: var(--mantine-spacing-md);
+        row-gap: 2px;
+        align-items: center;
+        &:not(:has(.browse-lead-art)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "count"; }
+      }
+      .browse-lead-art { grid-area: art; img { width: 60px; height: 90px; } &--square img { height: 60px; } }
+      .media-result-title { grid-area: name; align-self: end; font-size: 1.5rem; }
+      .browse-row-count { grid-area: count; align-self: start; text-align: left; }
+    }
   }
 
   // ---- Sources with nothing to show: one line, opened on request ---------------
@@ -213,11 +306,11 @@ $support: 0.82;
 
   .detail-layout {
     display: grid;
-    grid-template-columns: 340px minmax(0, 640px) minmax(220px, 300px);
+    grid-template-columns: 380px minmax(0, 680px) minmax(220px, 300px);
     column-gap: var(--mantine-spacing-xl);
     row-gap: var(--mantine-spacing-lg);
     align-items: start;
-    justify-content: space-between;
+    justify-content: start;
   }
 
   .detail-art { min-width: 0; }
@@ -245,16 +338,23 @@ $support: 0.82;
   }
   .detail-tagline { color: var(--media-text); font-size: 1.0625rem; line-height: 1.4; }
 
-  // Facts: a label column and a value column.
-  .detail-facts-table {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
-    margin: 0;
+  // Facts: label and value pairs, set like words. A pair stays together and
+  // the line breaks between pairs. The fold line is for a phone (below).
+  .detail-facts {
+    padding-top: var(--mantine-spacing-sm);
+    border-top: 1px solid var(--media-line);
     font-size: 0.875rem;
     line-height: 1.4;
+  }
+  .detail-facts__toggle { display: none; }
+  .detail-facts-table {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--mantine-spacing-xs) var(--mantine-spacing-lg);
+    margin: 0;
 
-    dt { color: var(--media-muted); opacity: $support; }
+    .detail-fact { display: flex; gap: 0.4em; min-width: 0; }
+    dt { flex-shrink: 0; color: var(--media-muted); opacity: $support; }
     dd { margin: 0; color: var(--media-muted); overflow-wrap: anywhere; }
   }
 
@@ -298,7 +398,7 @@ $support: 0.82;
   .detail-contents__chevron { flex-shrink: 0; color: var(--media-muted); opacity: $support; }
 
   // A preview plays wider than the poster: the art takes the room it needs.
-  .detail-layout:has(.detail-poster-box[data-previewing]) { grid-template-columns: minmax(340px, 480px) minmax(0, 1fr); }
+  .detail-layout:has(.detail-poster-box[data-previewing]) { grid-template-columns: minmax(380px, 480px) minmax(0, 1fr); }
   .detail-layout:has(.detail-poster-box[data-previewing]) .detail-aside { grid-column: 1 / -1; }
 
   // Two columns: the facts and the rows go under the words.
@@ -311,18 +411,35 @@ $support: 0.82;
   @media (max-width: 700px) {
     .detail-layout {
       grid-template-columns: 112px minmax(0, 1fr);
-      grid-template-areas: "art head" "act act" "aside aside";
+      grid-template-areas: "art head" "act act" "facts facts" "aside aside";
       column-gap: var(--mantine-spacing-md);
       row-gap: var(--mantine-spacing-md);
     }
     .detail-layout:has(.detail-poster-box[data-previewing]) {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: "art" "head" "act" "aside";
+      grid-template-areas: "art" "head" "act" "facts" "aside";
     }
     .detail-art { grid-area: art; }
     .detail-main { display: contents; }
     .detail-head { grid-area: head; }
     .detail-act { grid-area: act; }
+    // The facts fold into one line: what needs no label, and Details.
+    .detail-facts { grid-area: facts; padding-top: 0; }
+    .detail-facts__toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--mantine-spacing-sm);
+      width: 100%;
+      min-height: 44px;
+      color: var(--media-muted);
+      font-size: inherit;
+      text-align: left;
+    }
+    .detail-facts__brief { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .detail-facts__more { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; color: var(--media-text); font-weight: 600; }
+    .detail-facts:not([data-open]) .detail-facts-table { display: none; }
+    .detail-facts[data-open] .detail-facts-table { padding-bottom: var(--mantine-spacing-sm); }
     .detail-aside { grid-area: aside; gap: var(--mantine-spacing-lg); }
     .detail-title { font-size: 1.5rem; }
     .detail-preview-toggle { align-self: stretch; }

@@ -27,8 +27,9 @@
 // never pass a containerItem, so the header stays absent there — nothing
 // single to play.
 //
-// Index pages (2026-12-25): the root is "Library" — the featured source's
-// libraries by kind, the other sources beside them with what each holds, and
+// Index pages (2026-12-26): the root is "Library" — the featured source's
+// libraries as a table per kind (the kind's lead library first, larger, with
+// pictures of its first titles), the other sources as a table under them, and
 // the sources that hold nothing folded into one line. A source whose rows are
 // libraries lists them by kind too. See shelfModel.js.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -62,7 +63,7 @@ import { prefetchBrowse } from "./prefetchBrowse.js";
 import { ancestorsOf, contentIdFromPath, episodeSubtitle, headerSummary, isEpisodePage, onlyChildIsSelf, pathFor, sectionsFor, soleSeasonOf, unwatchedCount, watchState, watchedSubtitle } from "./browseHeaderModel.js";
 import { useUnwatchedCount, unwatchedLine } from "./unwatchedCounts.js";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
-import { FEATURED_SOURCE, countLabel, featuredUrl, groupLibraries, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleLine, sourceOf } from "./shelfModel.js";
+import { FEATURED_SOURCE, countLabel, featuredUrl, groupLibraries, isEmptyShelf, isLibraryIndex, isShelfRow, orderSources, sampleArt, sampleLine, sourceOf } from "./shelfModel.js";
 import { useShelfRows, useShelfSummaries } from "./shelfSummaries.js";
 import { LibraryGroups, EmptyShelves } from "./ShelfIndex.jsx";
 import "./Browse.scss";
@@ -371,7 +372,9 @@ export function BrowseView({
   }, [items, total]);
 
   // `tag`: the featured source's own row heads its section, so it is not a list item.
-  const renderRow = (row, { tag: Tag = 'li', summary: summaryOverride } = {}) => {
+  // `lead`: the library that leads its kind: a larger name, and pictures of its
+  // first titles (`square` for an audio library) before their names.
+  const renderRow = (row, { tag: Tag = 'li', summary: summaryOverride, lead = false, square = false } = {}) => {
             const id = row.id ?? row.itemId;
             if (!id) return null;
             // An index row: what the shelf holds in place of its kind, a count
@@ -381,6 +384,8 @@ export function BrowseView({
             const summary = shelf ? (summaryOverride ?? summaries[String(id)] ?? null) : null;
             const held = shelf ? countLabel(row, summary) : null;
             const samples = shelf ? sampleLine(summary) : null;
+            const art = lead ? sampleArt(summary) : [];
+            const count = held && <span className="browse-row-count" data-testid={`browse-row-count-${id}`}>{held}</span>;
             // Where the tap was, and the container page it was on, for the
             // play's context (media tech doc, "The item channel").
             const from = { entry: { point: 'browse' }, ...(isContainerView ? { launchedFrom: containerLaunch(containerId, headerItem) } : {}) };
@@ -389,14 +394,25 @@ export function BrowseView({
             const isSourceRow = rowIsContainer && /^[\w-]+:$/.test(String(id));
             return (
               <Tag key={id} data-testid={`browse-row-${id}`}
-                className={`browse-row result-row${shelf ? ' browse-row--shelf' : ''}${library ? ' browse-row--library' : ''}`}
+                className={`browse-row result-row${shelf ? ' browse-row--shelf' : ''}${library ? ' browse-row--library' : ''}${shelf && !library ? ' browse-row--source' : ''}${lead ? ' browse-row--lead' : ''}`}
                 onPointerEnter={rowIsContainer && !isSourceRow ? () => prefetchBrowse(id, { modifiers }) : undefined}
                 onFocus={rowIsContainer && !isSourceRow ? () => prefetchBrowse(id, { modifiers }) : undefined}>
                 <ResultRow
                   item={{ ...row, id }}
                   title={sourceRootPresentation(row).title}
                   subtitle={(isSourceRow ? null : rowExtrasFor({ ...row, id }).playingOn?.onLine)
-                    ?? (shelf ? (samples ? <span className="browse-row-samples">{samples}</span> : null) : null)
+                    // A shelf: its count, then (the lead library) pictures of its first titles, then their names.
+                    ?? (shelf && (count || samples) ? (
+                      <>
+                        {count}
+                        {art.length > 0 && (
+                          <span className={`browse-lead-art${square ? ' browse-lead-art--square' : ''}`} aria-hidden="true">
+                            {art.map((src) => <img key={src} src={src} alt="" loading="lazy" />)}
+                          </span>
+                        )}
+                        {samples && <span className="browse-row-samples">{samples}</span>}
+                      </>
+                    ) : null)
                     ?? (shelf ? null : <RowSubtitle row={{ ...row, id }} base={episodeRows && String(row.type ?? row.metadata?.type) === 'episode'
                       ? episodeSubtitle(row)
                       : watchedSubtitle(sourceRootPresentation(episodeRows ? withoutLibrary(row) : inLibraryOf(row, headerItem)).subtitle, watchState(row))} />)}
@@ -421,7 +437,6 @@ export function BrowseView({
                   else if (dispatchLeafVerb(action.kind, id, row, from) === 'ask') setOneShot({ kind: 'playOn', item: { ...row, id }, ...from });
                   }}
                 />
-                {held && <span className="browse-row-count" data-testid={`browse-row-count-${id}`}>{held}</span>}
                 {rowIsContainer && !shelf && <IconChevronRight size={18} aria-hidden className="browse-row-chevron" />}
               </Tag>
             );

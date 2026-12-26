@@ -1470,28 +1470,39 @@ the `readalong:` content id and its text renderer; ordinary `files/...` paths
 remain generic filesystem media.
 
 - **The root is "Library"** (`browse/shelfModel.js`, `browse/ShelfIndex.jsx`,
-  2026-12-25). It opens with the featured source (Movies & TV): its own row as
-  the section's heading, then its libraries by kind under **Films**, **Series**
-  and **Audio** (the server's order inside a kind), three columns on a wide
-  screen, two on a tablet, one on a phone. Under it **Other sources**, in the
-  curated order of `shelfModel.ROOT_ORDER`, across the same columns. A source
-  with nothing in it, or whose list could not be read, is not a row: they fold
+  2026-12-26). It opens with the featured source (Movies & TV): its own row as
+  the section's label (its name, then "22 libraries"), then a band per kind,
+  **Films**, **Series** and **Audio**: the kind's name at the left and its
+  libraries as one table beside it (on a tablet and a phone the name is above
+  the table). Under it **Other sources**, one table in the curated order of
+  `shelfModel.ROOT_ORDER`, its names on the libraries' edge. A source with
+  nothing in it, or whose list could not be read, is not a row: they fold
   into one line, **N sources with nothing to show**, which opens to a link for
   each (open already when Back returns to one of them).
 - **A source whose rows are all libraries** (Movies & TV) lists them the same
-  way, by kind, under its own title and count ("22 libraries").
-- **An index row says what the shelf holds**: under the name its first three
-  titles, at the row's end a count ("704 channels", "3 folders", a bare
-  "3,656" for a library). Both come from one small read per shelf
-  (`GET /api/v1/list/<path>?take=3`, six at a time, kept five minutes:
+  way, a band per kind, under its own title and count ("22 libraries").
+- **An index row is a line of a table**: the shelf's name, its count (a bare
+  "3,656" for a library, "704 channels" or "3 folders" for a source), then its
+  first three titles. Names share one edge, counts the next, and the titles
+  run on from there. The count and the titles come from one small read per
+  shelf (`GET /api/v1/list/<path>?take=3`, six at a time, kept five minutes:
   `browse/shelfSummaries.js`); a row shows without them until they arrive. A
   library row has no picture or icon; a source row leads with its icon, unboxed.
-  An index row has no chevron.
+  An index row has no chevron. On a phone a library is its name and its count
+  (no titles); a source keeps its titles under its name.
+- **One library leads each kind** (`shelfModel.groupLibraries`): the general
+  one ("Movies" among the film libraries, "TV Shows" among the series, "Music"
+  among the audio; without a library by such a name, the first in the server's
+  order). It is the kind's first row, with a larger name and, before its first
+  titles, their pictures (2:3, square for audio). The other libraries follow
+  in the server's order. On a phone the pictures sit at the left with the name
+  and the count beside them.
 - **An index row's ▶ and ⋮ wait for the pointer.** With a mouse or a keyboard
-  they lie over the count and show when the row is pointed at or holds focus.
-  On touch the ⋮ stays in the row, muted, and there is no ▶: playing a whole
-  shelf is the menu's first entry. Every other Browse row keeps its ▶ and ⋮ in
-  view, as plain marks without a box.
+  they lie over the row's end and show when the row is pointed at or holds
+  focus. On touch a source's ⋮ stays in the row, muted, and there is no ▶:
+  playing a whole source is the menu's first entry. A library's row has no
+  menu on touch: its own page opens with Play, Shuffle and More. Every other
+  Browse row keeps its ▶ and ⋮ in view, as plain marks without a box.
 - **Every container page has a header** (`browse/BrowseHeader.jsx`): picture
   (round for an author or artist, square for an album or book, 2:3 for a show
   or season), the name, the parent as a linked chip with its picture (a book's
@@ -1553,7 +1564,8 @@ remain generic filesystem media.
 - **A one-file book** (its single track is the book itself) shows only its
   header, no list of itself.
 - **Width**: Browse runs to 1280px on a wide screen, with its rows in two
-  columns from 1200px (index pages: three); header text keeps a ~760px measure.
+  columns from 1200px (index pages: one table per kind); header text keeps a
+  ~760px measure.
 - **Kinds are named by library** (`content-catalog/browser/lib/kindLabel.js`,
   shared by the search rows, result subtitles and the headers): an audiobook
   library's track is an **Audiobook**, its album a **Book**, its artist an
@@ -1568,24 +1580,30 @@ browse-section-<kind>`, or `browse-empty-sources` for the folded sources).
 
 `browse/DetailView.jsx`, styles in `browse/Browse.scss`.
 
-- **Wide**: three columns. The art (340px); beside it the title, one line of
-  place and facts, the links, where it stands (progress, kept on a phone,
-  starting, already on a screen), row 1, then the tagline and the summary
-  (six lines, then **Show more**), then the chapters; in the third column the
-  facts as a table and, for a collection, its first rows.
-- **The facts table** (`browse/detailFacts.js`) has a row only for what the
-  info carries: Genres, Rated, Audio ("Français 5.1, English commentary"),
-  Subtitles, Picture ("1080p"), Score ("9.1 out of 10"), Studio, Collection,
-  Added.
+- **Wide**: the art (380px); beside it the title, one line of place and
+  facts, the links, where it stands (progress, kept on a phone, starting,
+  already on a screen), row 1, then the tagline and the summary, then the
+  chapters, then the facts under a hairline; in a third column, for a
+  collection, its first rows.
+- **The summary** is clamped to six lines with **Show more**. A summary that
+  runs over by three lines or fewer is shown whole instead
+  (`HeaderParts.ClampedSummary`, also in the Browse header).
+- **The facts** (`browse/detailFacts.js`) are label and value pairs that wrap
+  like words, a pair only for what the info carries: Genres, Rated, Audio
+  ("Français 5.1, English commentary"), Subtitles, Picture ("1080p"), Score
+  ("9.1 out of 10"), Studio, Collection, Added.
 - **A collection's first rows** (`browse/DetailAside.jsx`): five of them under
   what they are ("Seasons", "Episodes"), each a link to its own page, and
   **See all N** to the collection's Browse page. It reads the same first page
   Browse does and plays nothing.
-- **Under 1180px** the table and the rows go under the words. **On a phone**
-  the art is small beside the title; row 1 follows across the width (Play
-  takes the room, More ⋯ keeps its own width at the right; with a Shuffle
-  switch Play has the line and the switch and More follow), then the words,
-  the table and the rows.
+- **Under 1180px** the rows go under the words. **On a phone** the art is
+  small beside the title; row 1 follows across the width (Play takes the room,
+  More ⋯ keeps its own width at the right; with a Shuffle switch Play has the
+  line and the switch and More follow), then the words, the facts and the
+  rows. There the facts fold into one line: up to three values that need no
+  label ("1080p · 9.1 out of 10 · TS Productions", `detailFacts.briefFacts`)
+  with **Details** beside it, which opens the pairs in place (**Less** folds
+  them).
 - **Row 1's Play is dark ink on amber** (`$on-accent`, 8:1; white on it was
   2.2:1). More ⋯ is words and a mark, without a box.
 

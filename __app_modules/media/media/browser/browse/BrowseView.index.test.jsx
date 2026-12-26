@@ -28,7 +28,7 @@ const ANSWERS = {
   'api/v1/list/plex?take=3': { items: LIBRARIES, total: 2 },
   'api/v1/list/app?take=3': { items: [{ title: 'Webcam', itemType: 'item' }, { title: 'Video Call', itemType: 'item' }], total: 15 },
   'api/v1/list/files?take=3': { items: [], total: 0 },
-  'api/v1/list/plex/library/sections/6/all?take=3': { items: [{ title: 'Abe' }, { title: 'About Time' }], total: 3656 },
+  'api/v1/list/plex/library/sections/6/all?take=3': { items: [{ title: 'Abe', thumbnail: '/abe.jpg' }, { title: 'About Time', thumbnail: '/about-time.jpg' }], total: 3656 },
   'api/v1/list/plex/library/sections/8/all?take=3': { items: [{ title: 'Adolescence' }], total: 247 },
 };
 
@@ -62,6 +62,18 @@ describe('Browse index pages', () => {
     expect(within(screen.getByTestId('browse-group-series')).getByTestId('browse-open-plex:library/sections/8/all')).toHaveTextContent('TV Shows');
     await waitFor(() => expect(screen.getByTestId('browse-row-count-plex:library/sections/6/all')).toHaveTextContent('3,656'));
     expect(screen.getByTestId('browse-open-plex:library/sections/6/all')).toHaveTextContent('Abe, About Time');
+  });
+
+  it('the general library of a kind leads it: a larger row with pictures of its first titles and its count', async () => {
+    show({ path: 'plex', label: 'Movies & TV' });
+    const row = await screen.findByTestId('browse-row-plex:library/sections/6/all');
+    expect(row).toHaveClass('browse-row--lead');
+    await waitFor(() => expect(row.querySelectorAll('.browse-lead-art img')).toHaveLength(2));
+    expect(row.querySelector('.browse-lead-art img')).toHaveAttribute('src', '/abe.jpg');
+    // The count and the first titles are part of the row's own link.
+    const open = screen.getByTestId('browse-open-plex:library/sections/6/all');
+    expect(within(open).getByTestId('browse-row-count-plex:library/sections/6/all')).toHaveTextContent('3,656');
+    expect(open).toHaveTextContent('Abe, About Time');
   });
 
   it('a source says what it holds; one with nothing folds into a line that opens on request', async () => {
