@@ -18,7 +18,8 @@ export function recordEmbeddedAuthority(router, family, operations) {
 
 export function hasEmbeddedAuthority(layer, path) {
   const proof = checks.get(layer);
-  return !!proof && proof.path === path && Object.keys(layer.route.methods).length === 1
+  const canonicalPath = typeof path === 'string' ? path.replace(/\/+$/, '') : path;
+  return !!proof && proof.path === canonicalPath && Object.keys(layer.route.methods).length === 1
     && layer.route.methods[proof.method] === true && proof.handlers.length === layer.route.stack.length
     && proof.handlers.every((handle, i) => layer.route.stack[i].handle === handle);
 }

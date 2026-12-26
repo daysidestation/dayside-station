@@ -26,7 +26,8 @@ const fleet = new Set([
 ].map(name => '/api/v1/device/:deviceId' + (name ? '/' + name : '')));
 
 export function deviceBinding(path, policy, layer) {
-  if (hasEmbeddedAuthority(layer, path)) {
+  const canonicalPath = typeof path === 'string' ? path.replace(/\/+$/, '') : path;
+  if (hasEmbeddedAuthority(layer, canonicalPath)) {
     switch (policy.owner) {
       case 'device': return 'phone';
       case 'home-assistant': return 'pairing';
@@ -38,7 +39,7 @@ export function deviceBinding(path, policy, layer) {
     }
   }
   if (path === '/api/v1/homebot/health' && policy.id === 'homebot.read') return 'homebot';
-  if (path === '/api/v1/client-log' && policy.id === 'client-log.write') return hasEmbeddedAuthority(layer, path) ? 'device-log' : 'client-log';
+  if (canonicalPath === '/api/v1/client-log' && policy.id === 'client-log.write') return hasEmbeddedAuthority(layer, canonicalPath) ? 'device-log' : 'client-log';
   if (policy.id === 'camera.event.write' && path === '/api/v1/camera/:id/event') return 'camera';
   if (policy.id === 'admin.shutdown.write' && path === '/api/v1/admin/household/shutdown/cooldowns/:deviceId/release') return 'admin';
   if (policy.owner !== 'device') return false;
