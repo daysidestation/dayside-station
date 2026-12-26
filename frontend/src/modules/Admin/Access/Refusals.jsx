@@ -292,7 +292,8 @@ export function RefusalsOverview({ model, resource, since, onSince }) {
     {blocked ?? <>
       {model?.mode === 'off' && OFF_NOTE}
       {report.total > 0 ? <p className="access__refusals-total">
-        <b>{plural(report.refusals, 'request')}</b> would have been refused in {periodWords(since)}, in <b>{plural(report.total, 'warning')}</b>,
+        {/* With the server's classes only one of them is what Enforce would really refuse: the total is what was logged. */}
+        <b>{plural(report.refusals, 'request')}</b> {classesOf(report) ? 'raised a warning' : 'would have been refused'} in {periodWords(since)}, in <b>{plural(report.total, 'warning')}</b>,
         from <b>{report.callers.length.toLocaleString()}</b> who asked, on <b>{plural(report.routes.length, 'API')}</b>.
       </p> : !nothingJudged && <p className="access__refusals-total">Nothing would have been refused in {periodWords(since)}.</p>}
       <p className={nothingJudged && !report.total ? 'access__refusals-total' : 'access__refusals-judged'}>{judgedLine(notJudged, since, report.total)}

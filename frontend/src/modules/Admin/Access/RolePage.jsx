@@ -6,7 +6,7 @@ import { EditingLock, ReviewDock, lockWord } from './ChangeReview.jsx';
 import { GivesEditing, MadeOfFields, draftChange, useRoleDraft } from './RoleEditing.jsx';
 import { limitsNotApplied } from './RoleLimits.jsx';
 import { limitLines } from './roleSelections.js';
-import { parsePattern, patternCovers, patternLabel, selectorPatterns } from './rolePatterns.js';
+import { parsePattern, pathOf, patternLabel, selectorPatterns } from './rolePatterns.js';
 import GivenTree from './GivenTree.jsx';
 import { useNameOf } from './accessShell.js';
 import { HEADING, WORD } from './words.js';
@@ -96,7 +96,10 @@ function Gives({ data, stored }) {
   const through = id => {
     if (direct.has(id)) return { word: 'named', node: 'named on this role' };
     if (data.selected.includes(id)) {
-      const by = blankets.length === 1 ? blankets[0] : blankets.find(entry => entry.pattern !== '*' && patternCovers(parsePattern(entry), { id, serviceId: id.split('.')[0], effects: entry.effects ?? [], scope: 'household' }));
+      // The role says which permissions it covers; which of its patterns does it is read from the path, the narrowest first.
+      const path = pathOf({ id, serviceId: id.split('.')[0] }).split('.');
+      const by = blankets.length === 1 ? blankets[0] : blankets.filter(entry => entry.pattern !== '*').map(entry => [entry, parsePattern(entry).prefix ?? []])
+        .filter(([, prefix]) => prefix.every((part, index) => path[index] === part)).sort((a, b) => b[1].length - a[1].length)[0]?.[0];
       const word = by?.label ?? (data.builtIn ? 'its defaults' : 'a pattern');
       return { word, node: by ? <>through <span className="access__id">{by.label}</span></> : data.builtIn ? 'a default of this role' : 'through a pattern it holds' };
     }

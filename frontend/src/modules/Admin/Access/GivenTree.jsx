@@ -74,10 +74,12 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
     // Held from above: a wider pattern of the role's, or a parent role, covers the whole row.
     const above = !own && under.every(id => pick.locked(id) || (pick.held.get(id)?.by && !pick.held.get(id).named));
     const can = under.some(id => pick.reach.has(id) && !pick.locked(id));
-    const state = own ? 'all' : tickState(under.filter(id => pick.reach.has(id) || ticked.has(id)), ticked);
+    // The box says what is held under the row today: a pattern narrowed to reads is "some", not "all".
+    const counted = tickState(under.filter(id => pick.reach.has(id) || ticked.has(id)), ticked);
+    const state = own && counted === 'none' ? 'all' : counted;
     return <Checkbox size="xs" className="access-tree__tick" aria-label={`Everything in ${node.label}`} data-state={state}
       checked={state === 'all'} indeterminate={state === 'some'} disabled={pick.disabled || !can || above}
-      onChange={() => pick.onPaths(paths, !own)} />;
+      onChange={() => pick.onPaths(paths, state !== 'all')} />;
   };
   const treeRows = { ...openRows, lead: tick,
     branchCells: node => {

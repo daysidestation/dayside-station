@@ -27,7 +27,7 @@ export const DESTINATIONS = [
 const FLAT = DESTINATIONS.flat();
 const MODE_WORD = { off: 'Off', warn: 'Warn', enforce: 'Enforce' };
 // An entity's address names its kind in the singular; its place in the bar is the list of that kind.
-const ENTITY_SEGMENT = { person: 'person', screen: 'screen', service: 'service', role: 'role', permission: 'permission', operation: 'operation' };
+const ENTITY_SEGMENT = { person: 'person', screen: 'screen', service: 'service', role: 'role', permission: 'permission', operation: 'operation', view: 'view' };
 
 /** Which destination an address belongs to: its own list, or the list of the entity it shows. */
 export function destinationOf(pathname) {
@@ -165,6 +165,7 @@ function useCrumbs() {
   useBreadcrumbLabel(`${ACCESS_HOME}/permission`, KIND.permission.many);
   useBreadcrumbLabel(`${ACCESS_HOME}/operation`, KIND.operation.many);
   useBreadcrumbLabel(LIST_PATH.operation, KIND.operation.many);
+  useBreadcrumbLabel(`${ACCESS_HOME}/view`, KIND.view.many);
   useBreadcrumbLabel(NEW_ROLE_PATH, 'New role');
 }
 

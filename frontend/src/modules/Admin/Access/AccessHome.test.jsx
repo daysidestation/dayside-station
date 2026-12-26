@@ -50,6 +50,8 @@ it('lists at most five things, each only while it is true, the most pressing fir
   expect(attention({ ...all, policySaved: true }, { refusals: 9 })[0].text).toBe('9 requests would be refused by Enforce');
   // In Off no warnings are produced, so none are counted.
   expect(attention({ ...all, mode: 'off', policySaved: true }, report).map(row => row.key)).toEqual(['uncovered', 'contracts', 'screens']);
+  // A warning log that cannot be read is said, never passed over as nothing to do.
+  expect(attention({ ...all, policySaved: true }, null, { unread: true })[0]).toMatchObject({ key: 'unread', to: '/admin/access/warnings' });
   const quiet = { mode: 'warn', policySaved: true, unchecked: { routes: 0, withoutRule: null }, invalidContracts: [], index: { screens: [{ id: 'a', paired: true }] } };
   expect(attention(quiet, { refusals: 0 })).toEqual([]);
   open({ 'api/v1/admin/access/model': { ...fixtureModel, ...quiet }, 'api/v1/admin/access/refusals': { refusals: 0, total: 0, kinds: [], callers: [], routes: [] } });

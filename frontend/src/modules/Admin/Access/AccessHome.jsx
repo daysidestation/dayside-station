@@ -17,10 +17,12 @@ const count = (value, one, many = one + 's') => `${value.toLocaleString()} ${val
  * What needs somebody next, most pressing first and at most five: each row is
  * there only while it is true, and each opens the page that lists what it counted.
  */
-export function attention(model, report = null) {
+export function attention(model, report = null, { unread = false } = {}) {
   const rows = [];
   if (!model) return rows;
-  if (!model.policySaved) rows.push({ key: 'policy', text: 'No policy is saved yet', note: 'warnings use a proposed one until a change is published', to: LIST_PATH.role });
+  if (!model.policySaved) rows.push({ key: 'policy', text: 'No policy is saved yet', note: 'warnings use a proposed one until one is saved', to: HISTORY_PATH });
+  // A log that cannot be read is not a quiet one.
+  if (model.mode !== 'off' && unread) rows.push({ key: 'unread', text: 'The warning log could not be read', note: 'so what Enforce would refuse is not known', to: WARNINGS_PATH });
   if (model.mode !== 'off' && report) {
     const classes = new Map((report.classTotals ?? []).map(row => [row.classification, row.count]));
     const refused = report.classTotals ? classes.get('real_refusal') ?? 0 : report.refusals ?? 0;
@@ -53,7 +55,7 @@ export default function AccessHome() {
   const shell = useAccessShell();
   const refusals = useRefusals({ limit: 1 }, '24h', Boolean(model) && model.mode !== 'off');
   const policy = useAccessRead(model ? ACCESS_API : null, 'access policy');
-  const rows = attention(model, refusals.data);
+  const rows = attention(model, refusals.data, { unread: Boolean(refusals.error) });
   const last = lastChange(policy.data);
   return <div className="access access--overview">
     <header className="access__head"><h1 className="access__title">Access</h1></header>

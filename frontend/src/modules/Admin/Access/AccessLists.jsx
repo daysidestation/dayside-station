@@ -111,13 +111,14 @@ function IndexRows({ kind, rows, words }) {
   // A column nobody has a value for is not drawn.
   const columns = COLUMNS[kind].filter(([key]) => found.some(row => factText(key, row.facts[key]) != null));
   return <>
-    <table className={`access-index access-index--${kind}`}>
-      <thead><tr><th scope="col">{KIND[kind].one}</th>{columns.map(([key, label]) => <th key={key} scope="col">{label}</th>)}</tr></thead>
-      <tbody>{found.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(row => <tr key={row.id}>
-        <th scope="row"><Link className={row.name ? 'access-index__name' : 'access-index__name access__id'} to={linkTo({ kind, id: row.id })}>{row.name ?? row.id}</Link>
+    {/* The roles are said outright: on a phone the rows are laid out as lines, which would otherwise drop them. */}
+    <table role="table" className={`access-index access-index--${kind}`}>
+      <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">{KIND[kind].one}</th>{columns.map(([key, label]) => <th key={key} role="columnheader" scope="col">{label}</th>)}</tr></thead>
+      <tbody role="rowgroup">{found.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(row => <tr key={row.id} role="row">
+        <th role="rowheader" scope="row"><Link className={row.name ? 'access-index__name' : 'access-index__name access__id'} to={linkTo({ kind, id: row.id })}>{row.name ?? row.id}</Link>
           {row.name && <span className="access__id access-index__id">{row.id}</span>}</th>
         {columns.map(([key, label]) => { const text = factText(key, row.facts[key]);
-          return <td key={key} data-label={label} className={text ? undefined : 'access-index__blank'}>{text ?? <span aria-hidden="true">–</span>}</td>; })}
+          return <td key={key} role="cell" aria-label={text ? `${label}: ${text}` : undefined} className={text ? undefined : 'access-index__blank'}>{text ?? <span aria-hidden="true">–</span>}</td>; })}
       </tr>)}</tbody>
     </table>
     <Pager page={current} pages={pages} total={found.length} pageSize={PAGE_SIZE} onPage={setPage} label={lower(KIND[kind].many)} />
