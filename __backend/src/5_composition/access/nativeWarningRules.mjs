@@ -65,7 +65,7 @@ export async function previewNativePermission({ runtime, req, selected, adminDen
   const { primary, accessService } = runtime;
   const identity = req.authIdentity;
   const refuse = (permission = entry.action, reason = 'not_permitted') => ({ permission, effect: 'refuse', reason });
-  if (meeting && req.headers.authorization) return identity?.session ? refuse() : { effect: 'unchecked' };
+  if (meeting && req.headers.authorization) return identity?.session ? refuse() : { effect: 'unchecked', reason: 'route_check' };
   if (!identity?.session) return refuse(entry.action, 'sign_in_required');
   if (!primary || req.householdId !== primary || identity.householdId !== primary || identity.actor?.kind !== 'account') return refuse();
   if (!meeting && (!householdNfcRequestMatches(req, primary) || !householdNfcAdmin(req) || await adminDenied(req))) return refuse();

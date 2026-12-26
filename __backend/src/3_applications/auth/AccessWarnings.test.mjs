@@ -130,6 +130,32 @@ it('keeps at most its limit of kinds, says so once, and goes on counting', () =>
   expect(logger.info).toHaveBeenLastCalledWith('iam.warning.summary', expect.objectContaining({ wouldRefuse: 5, kinds: 2, listIsFull: true }));
 });
 
+it('counts unchecked reasons independently, retaining the missed start even when the detail list fills', () => {
+  const { logger, warnings } = setup({ uncheckedLimit: 2 });
+  const route = 'POST /api/v1/sample/pair';
+  const record = (reason, route) => warnings.record({ effect: 'unchecked', reason, route, callerId: 'private-user', device: 'private-screen' });
+  record('route_check', route);
+  record('private-text', route);
+  record('connection_check', 'WS send homeline-call:private-topic');
+  record('missed_start');
+  record('missed_start');
+  warnings.summarize();
+  const rows = () => logger.info.mock.calls.filter(([name]) => name === 'iam.warning.unchecked').map(([, row]) => row);
+  expect(rows()).toEqual([
+    { route, operationId: null, reason: 'route_check', count: 1, total: 1 },
+    { route, operationId: null, reason: 'unknown', count: 1, total: 1 },
+    { route: null, operationId: null, reason: 'connection_check', count: 1, total: 1 },
+    { route: null, operationId: null, reason: 'missed_start', count: 2, total: 2 },
+  ]);
+  expect(logger.info.mock.calls.at(-1)[1]).toMatchObject({ checked: 5, unchecked: 5, failed: 0, wouldRefuse: 0 });
+  expect(JSON.stringify(logger.info.mock.calls)).not.toContain('private-');
+  logger.info.mockClear();
+  record('missed_start');
+  warnings.summarize();
+  expect(rows()).toEqual([{ route: null, operationId: null, reason: 'missed_start', count: 1, total: 3 }]);
+  expect(logger.info.mock.calls.at(-1)[1]).toMatchObject({ checked: 1, unchecked: 1 });
+});
+
 it('says what was not judged: requests already refused, and each unchecked route by name', () => {
   const { logger, warnings } = setup({ operationIdOf: () => 'sample.pair', uncheckedLimit: 2 });
   warnings.skipped();
@@ -140,8 +166,8 @@ it('says what was not judged: requests already refused, and each unchecked route
   warnings.record({ effect: 'unchecked', route: 'POST /api/v1/sample/more' });
   warnings.summarize();
   const unchecked = logger.info.mock.calls.filter(([event]) => event === 'iam.warning.unchecked').map(([, row]) => row);
-  expect(unchecked).toEqual([{ route: 'POST /api/v1/sample/pair', operationId: 'sample.pair', count: 2, total: 2 },
-    { route: null, operationId: 'sample.pair', count: 1, total: 1 }]);
+  expect(unchecked).toEqual([{ route: 'POST /api/v1/sample/pair', operationId: 'sample.pair', reason: 'unknown', count: 2, total: 2 },
+    { route: null, operationId: null, reason: 'unknown', count: 1, total: 1 }]);
   expect(logger.info).toHaveBeenLastCalledWith('iam.warning.summary', expect.objectContaining({ checked: 4, unchecked: 4, alreadyRefused: 2 }));
   logger.info.mockClear();
   warnings.summarize();

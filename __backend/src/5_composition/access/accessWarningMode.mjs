@@ -325,7 +325,7 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
       const refuse = reason => ({ ...known, effect: 'refuse', reason, screenArea: sharedScreenArea(row.mountedOperation ?? row.operation) });
       if (door) return refuse(door >= 500 ? 'rules_unavailable' : 'not_open_to_this_screen');
       if (!rule) return { ...known, effect: 'allow' };
-      if (rule.nativeContract || rule.deviceBinding === 'embedded' || rule.stationEffect || rule.stationActivity) return { ...known, effect: 'unchecked' };
+      if (rule.nativeContract || rule.deviceBinding === 'embedded' || rule.stationEffect || rule.stationActivity) return { ...known, effect: 'unchecked', reason: 'route_check' };
       return await passes((res, next) => rules.authorize(rule, copy, res, next, () => next(), true)) ? refuse('not_open_to_this_screen')
         : { ...known, effect: 'allow' };
     }
@@ -350,7 +350,7 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
     if (!rule) return row.surfaceId === 'unattributed-http' ? { ...about, effect: 'refuse', reason: 'no_rule_for_route' } : { ...about, effect: 'allow' };
     if (selected) return { ...about, ...await previewNativePermission({ runtime, req: copy, selected, adminDenied }) };
     // These carry a proof of their own, which only their handler can check.
-    if (rule.nativeContract || rule.deviceBinding === 'embedded' || rule.deviceBinding === 'provider') return { ...about, effect: 'unchecked' };
+    if (rule.nativeContract || rule.deviceBinding === 'embedded' || rule.deviceBinding === 'provider') return { ...about, effect: 'unchecked', reason: 'route_check' };
     // The handler checks the phone's own key or signature. It has answered, so what the
     // phone showed was right. An inbox request with no key, or with the token of a phone
     // that was never enrolled, is let in only until enforcement.
@@ -505,7 +505,7 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null, serv
     return { kind: user ? 'member without an account' : 'nobody signed in', ...(user?.sub && { memberId: runtime.memberIdOf?.(user.sub) ?? null }) };
   }
   const nobody = Object.freeze({ kind: 'nobody signed in' });
-  const note = (reason, row) => warnings.record(reason === null ? { effect: 'allow' } : reason === 'unchecked' ? { effect: 'unchecked' }
+  const note = (reason, row) => warnings.record(reason === null ? { effect: 'allow' } : reason === 'unchecked' ? { effect: 'unchecked', reason: 'connection_check' }
     : { ...about, effect: 'refuse', reason, ...row });
   return {
     async connected(id, { headers }) {
@@ -523,7 +523,7 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null, serv
     },
     async subscribed(id, names) {
       // Opened before warning mode started, so nobody looked at who it was.
-      if (!callers.has(id)) return names.forEach(() => warnings.record({ effect: 'unchecked' }));
+      if (!callers.has(id)) return names.forEach(() => warnings.record({ effect: 'unchecked', reason: 'missed_start' }));
       const { kind, device = null, member, memberId = null, screen, service } = await callers.get(id);
       for (const name of names) {
         const reason = liveTopicRefusal(name, { member, screen, service });
@@ -533,7 +533,7 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null, serv
     },
     /** What a client sends. Only its name is kept, never what it says. */
     async sent(id, message) {
-      if (!callers.has(id)) return warnings.record({ effect: 'unchecked' });
+      if (!callers.has(id)) return warnings.record({ effect: 'unchecked', reason: 'missed_start' });
       const { kind, device = null, member, memberId = null, screen, service } = await callers.get(id);
       note(liveSendRefusal(message, { member, screen, service }), { caller: kind, device, memberId, roles: member?.roles ?? null,
         route: 'WS send ' + safeName(liveSend(message).name) });
