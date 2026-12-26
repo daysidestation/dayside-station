@@ -69,7 +69,7 @@ it('lists nobody for an API that is open to anyone, and says why', () => {
 
 it('shows a role by what it is made of, what it holds and what that covers today', () => {
   const { container } = open(<RolePage />, 'role', 'helper');
-  expect([...container.querySelectorAll('.access-head__state > span')].map(node => node.textContent)).toEqual(['helper', 'custom', '2 people']);
+  expect([...container.querySelectorAll('.access-head__state > span')].map(node => node.textContent)).toEqual(['helper', 'made here', '2 people']);
   expect(within(screen.getByRole('region', { name: 'Made of' })).getByRole('link', { name: 'member' }).getAttribute('href')).toBe(linkTo({ kind: 'role', id: 'member' }));
   // "Holds" comes before "Covers today": what the role is given, then what that comes to.
   const gives = screen.getByRole('region', { name: 'Gives' });
@@ -119,7 +119,7 @@ it('shows a person by place, roles and personal settings, then what that comes t
   expect(hrefs(container)).toContain(linkTo({ kind: 'permission', id: 'finance.reports.read' }));
   expect(hrefs(container)).toContain('/admin/household/members');
   // The header says what the saved policy comes to, and that it is not what answers today.
-  expect(container.querySelector('.access-head__summary').textContent).toMatch(/^From Enforce on: \d+ permissions, through Member and Helper\. Until then the old checks answer\.$/);
+  expect(container.querySelector('.access-head__summary').textContent).toMatch(/^From Enforce on: \d+ permissions, through Member and Helper\.$/);
   // What they can use is the tree, by app, closed until asked for, each row with how it arrives.
   const can = within(screen.getByRole('region', { name: 'Can use' }));
   expect(can.getAllByRole('button', { expanded: false }).length).toBeGreaterThan(1);

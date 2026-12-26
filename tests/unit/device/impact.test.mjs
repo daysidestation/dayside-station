@@ -160,3 +160,23 @@ it.for([1, 2, 'artifact'])('rejects ZIP tool leaks in %s without echoing them fr
   expect(result.stdout + result.stderr).not.toContain(secret)
   expect(result.stderr).toContain('share failed during ' + (fd === 'artifact' ? 'artifact' : 'tool output'))
 })
+
+it.for([
+  { category: 'wrapper download, timeout', reason: 'Downloading from https://private-text/gradle.zip failed: timeout\n at org.gradle.wrapper.Download.downloadInternal(Download.java:1)' },
+  { category: 'dependency resolution, rate limited', reason: 'Could not GET https://private-text. Received status code 429 from server' },
+  { category: 'dependency resolution, DNS', reason: 'Could not GET https://private-text.\njava.net.UnknownHostException: private-text' },
+  { category: 'daemon', reason: 'Gradle build daemon disappeared unexpectedly (private-text)' },
+  { category: 'task', reason: "Execution failed for task ':private-text'." },
+  { category: 'unknown', reason: 'unrecognised private-text' },
+  { category: 'unsafe', reason: secret + ' Could not GET https://private-text' },
+])('reports only the Gradle failure category $category', ({ reason, category }, ctx) => {
+  const dir = scratch(ctx)
+  writeFileSync(join(dir, 'bash'), '#!/bin/sh\nprintf "%s\\n" "$FIXTURE_ERROR" >&2\nexit 17\n', { mode: 0o700 })
+  const result = spawnSync(process.execPath, [cli, 'build', 'display'], {
+    encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'true', FIXTURE_ERROR: reason, PATH: dir + ':' + process.env.PATH },
+  })
+  expect(result.status).toBe(1)
+  expect(result.stdout).toBe('')
+  const failure = category === 'unsafe' ? 'tool output' : 'Android preparation (bash gradlew, exit 17, ' + category + ')'
+  expect(result.stderr.trim()).toBe('Public device display failed during ' + failure)
+})

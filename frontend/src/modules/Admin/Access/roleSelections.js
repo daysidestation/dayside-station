@@ -1,12 +1,13 @@
 import { describeContent } from '../Household/ContentLimits.jsx';
+import { ROLE_EDIT, orList } from './words.js';
 
 // A role's whole-app selections and content limits, in the words
 // the role page, the role form and the review share. The server decides what a
 // selection gives and whether limits are valid; what is here says it before
 // anybody asks, and the preview says it for certain.
 
-export const EFFECTS = [['read', 'reads'], ['write', 'writes'], ['execute', 'runs things']];
-const ORDER = EFFECTS.map(([id]) => id);
+const ORDER = ['read', 'write', 'execute'];
+export const EFFECTS = ORDER.map(id => [id, ROLE_EDIT.effect[id]]);
 const AUTHORITY = ['grants.change', 'household.assign', 'installation.assign', 'access.invite.manage', 'access.sessions.manage', 'explorer.assume'];
 
 /** The effects of a selection, in the order they are offered. `*` stays `*`. */
@@ -14,16 +15,13 @@ export const orderedEffects = effects => (effects === '*' ? '*' : ORDER.filter(i
 
 /** "reads or writes", or "does anything ordinary" for every effect. */
 export function effectWords(effects) {
-  if (effects === '*' || ORDER.every(id => effects.includes(id))) return 'does anything ordinary';
+  if (effects === '*' || ORDER.every(id => effects.includes(id))) return ROLE_EDIT.anyEffect;
   const words = EFFECTS.filter(([id]) => effects.includes(id)).map(([, word]) => word);
-  return words.length > 1 ? `${words.slice(0, -1).join(', ')} or ${words.at(-1)}` : words[0] ?? 'does nothing';
+  return words.length ? orList(words) : ROLE_EDIT.noEffect;
 }
 
 /** One selection as a sentence about the service. */
-export function selectionWords(selector) {
-  const what = `Everything in ${selector.serviceId} that ${effectWords(selector.effects)}`;
-  return selector.includeFuture === false ? `${what}, as it stood when chosen. Nothing is added later.` : `${what}, and whatever is added there later.`;
-}
+export const selectionWords = selector => ROLE_EDIT.selection(selector.serviceId, effectWords(selector.effects), selector.includeFuture !== false);
 
 export const selectionKey = selector => JSON.stringify([selector.serviceId, selector.effects === '*' ? '*' : orderedEffects(selector.effects), selector.includeFuture !== false]);
 
@@ -47,7 +45,6 @@ export function selectionPermissions(selector, permissions) {
 }
 
 const LIMIT_KEYS = ['unrestricted', 'maxRating', 'libraries', 'labels', 'people', 'items'];
-const LIMIT_WORD = { unrestricted: 'whether limits are lifted', maxRating: 'the highest rating', libraries: 'the libraries', labels: 'the tags shown', people: 'the people in photos', items: 'the items always allowed' };
 
 /**
  * The limits two chosen parent roles set differently and the role does not set
@@ -56,23 +53,21 @@ const LIMIT_WORD = { unrestricted: 'whether limits are lifted', maxRating: 'the 
 export function parentsDisagree(draft, roles) {
   const inherited = (draft.parents ?? []).map(id => roles.find(role => role.id === id)?.content).filter(Boolean);
   return LIMIT_KEYS.filter(key => !(draft.content && key in draft.content)
-    && new Set(inherited.filter(row => key in row).map(row => JSON.stringify(row[key]))).size > 1).map(key => LIMIT_WORD[key]);
+    && new Set(inherited.filter(row => key in row).map(row => JSON.stringify(row[key]))).size > 1).map(key => ROLE_EDIT.limitWord[key]);
 }
 
 /** The limits in force on a role, one line each, with where each comes from. */
 export function limitLines(content, own) {
   if (!content) return [];
   return describeContent(content).map(text => {
-    const key = text.startsWith('Lifts') ? 'unrestricted' : text.startsWith('Rated') ? 'maxRating'
-      : text.startsWith('Always hide') ? 'blockLabels' : text.startsWith('Show only items') ? 'labels' : text.startsWith('Show only these') ? 'libraries'
-        : text.startsWith('Show only photos') ? 'people' : 'items';
+    const key = ROLE_EDIT.limitStarts.find(([start]) => text.startsWith(start))?.[1] ?? 'items';
     const here = Boolean(own && key in own);
     const added = key === 'blockLabels' && here && content.blockLabels.length > own.blockLabels.length;
-    return { key, text, from: added ? 'set on this role, with those of its parent roles' : here ? 'set on this role' : 'from a parent role' };
+    return { key, text, from: added ? ROLE_EDIT.limitFrom.both : here ? ROLE_EDIT.limitFrom.own : ROLE_EDIT.limitFrom.parent };
   });
 }
 
-export const limitWords = content => (content ? describeContent(content).join('. ') + '.' : 'No limit.');
+export const limitWords = content => (content ? describeContent(content).join('. ') + '.' : ROLE_EDIT.noLimit);
 
 /** The people who hold a role in the policy, directly or through a group. */
 export function roleHolderIds(roleId, policy) {

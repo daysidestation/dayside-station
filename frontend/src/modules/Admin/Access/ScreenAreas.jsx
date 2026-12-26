@@ -3,13 +3,12 @@ import { Link } from 'react-router-dom';
 import { Button } from '@mantine/core';
 import { daysideApiResponse } from '../../../lib/api.mjs';
 import { AREAS, AreaChoice } from '../Household/ScreensIndex.jsx';
-import { areaLevel } from './words.js';
+import { COMMON, SCREEN } from './words.js';
 import { MODEL_KEPT_MS } from './usePolicyEditing.js';
 
 const PAIRING = 'api/v1/admin/access/workloads/';
 const SCREENS_PAGE = '/admin/household/screens';
 const labelOf = id => AREAS[id]?.label ?? id;
-const plural = (count, one) => `${count.toLocaleString()} ${count === 1 ? one : one + 's'}`;
 
 /**
  * What a new choice of areas does to a screen, one entry for each area that
@@ -39,31 +38,24 @@ export function taken(data, change, after = []) {
 function changeLine(change, data, after) {
   const { look, act } = AREAS[change.id] ?? {};
   const lost = taken(data, change, after);
-  const stops = lost ? `${plural(lost, 'API')} it can call today will be closed to it.` : null;
-  if (change.kind === 'gains') return { text: `It gains ${labelOf(change.id)}, ${change.act ? 'to look at and to use' : 'to look at only'}.`, detail: [look, change.act ? act : null].filter(Boolean).join('. ') };
-  if (change.kind === 'loses') return { text: `It loses ${labelOf(change.id)}.`, detail: stops };
-  if (change.kind === 'more') return { text: `People can use ${labelOf(change.id)} on it, where they could only look.`, detail: act };
-  return { text: `${labelOf(change.id)} becomes look only.`, detail: stops };
+  const stops = lost ? SCREEN.closes(lost) : null;
+  if (change.kind === 'gains') return { text: SCREEN.gains(labelOf(change.id), change.act), detail: [look, change.act ? act : null].filter(Boolean).join('. ') };
+  if (change.kind === 'loses') return { text: SCREEN.loses(labelOf(change.id)), detail: stops };
+  if (change.kind === 'more') return { text: SCREEN.more(labelOf(change.id)), detail: act };
+  return { text: SCREEN.less(labelOf(change.id)), detail: stops };
 }
 
-const REFUSED = 'The server refused this change, and nothing was saved. Changing a screen takes an administrator’s own sign-in; once Enforce is on, the installation owner’s, from the last five minutes. It is also refused when the screen is no longer paired.';
-const FAILED = {
-  400: 'The server did not accept these areas. Nothing was saved.',
-  401: 'The sign-in has ended. Sign in again to change this screen. Nothing was saved.',
-  403: REFUSED,
-  409: 'This screen was changed somewhere else while this was open. Its areas have been read again and nothing was saved. Make the change again.',
-};
 
 /** Why the areas cannot be changed from this page, or null when they can. */
 function lockOf({ data, mode, list }) {
-  if (!data.paired) return { text: 'This screen is not paired, so it has no areas. It is paired, with its areas, on the Screens page.' };
-  if (mode === 'off') return { text: 'The station is in Off, so nothing is changed from the Access view. Switch to Warn on the Overview, or change this screen on the Screens page.' };
+  if (!data.paired) return { text: SCREEN.lock.notPaired };
+  if (mode === 'off') return { text: SCREEN.lock.off };
   if (!list) return null;
-  if (list.status === 401) return { text: 'Sign in as an administrator to change this screen’s areas.' };
-  if (list.status === 403) return { text: 'This sign-in cannot change a screen’s areas. It takes an administrator who has signed in; the house network alone is not enough.' };
-  if (list.status === 404) return { text: 'This station does not offer its pairing records to Admin, so the areas cannot be changed from here.' };
-  if (list.status) return { retry: true, text: 'The pairing record could not be read just now, so the areas cannot be changed from here. Nothing was changed.' };
-  if (!list.row?.paired) return { retry: true, text: 'The pairing record does not list this screen as paired, so its areas cannot be changed from here.' };
+  if (list.status === 401) return { text: SCREEN.lock.signIn };
+  if (list.status === 403) return { text: SCREEN.lock.notAdmin };
+  if (list.status === 404) return { text: SCREEN.lock.notOffered };
+  if (list.status) return { retry: true, text: SCREEN.lock.unread };
+  if (!list.row?.paired) return { retry: true, text: SCREEN.lock.notListed };
   return null;
 }
 
@@ -118,13 +110,13 @@ export function useScreenAreas({ data, mode, onChanged, enabled = true }) {
     setDraft(null);
     if (body) {
       setList(now => ({ ...now, row: { ...now.row, ...body } }));
-      setNotice({ done: true, before, text: `Published. It may now show ${body.areas.map(row => `${labelOf(row.id)}${row.act ? '' : ' (look only)'}`).join(', ')}. The screen follows within a minute.` });
+      setNotice({ done: true, before, text: SCREEN.published(body.areas.map(row => (row.act ? labelOf(row.id) : SCREEN.lookOnly(labelOf(row.id))))) });
       onChanged?.();
       clearTimeout(later.current);
       later.current = setTimeout(() => onChanged?.(), MODEL_KEPT_MS);
       return;
     }
-    setNotice({ text: FAILED[status] ?? (status ? 'The server could not save this change just now. Nothing was changed.' : 'The server could not be reached. Nothing was changed.') });
+    setNotice({ text: SCREEN.failed[status] ?? (status ? COMMON.notSavedUnchanged : COMMON.unreachableUnchanged) });
     if (status === 409) { void read(); onChanged?.(); }
   }
   return {
@@ -153,15 +145,14 @@ export function areasChange(state) {
   if (!draft) return { done, dock: null };
   if (!reviewing) return { done, dock: changes.length || !draft.length ? {
     state: 'pending', count: changes.length, onReview: state.review, onCancel: state.cancel,
-    blocked: !draft.length ? 'A paired screen keeps at least one area. To take them all away, unpair it on the Screens page.' : null,
+    blocked: !draft.length ? SCREEN.keepsOne : null,
   } : null };
+  const who = <p>{SCREEN.who}</p>;
+  const when = <p>{SCREEN.when}{mode === 'warn' ? ` ${SCREEN.whenWarn}` : ''}</p>;
   return { done, dock: {
-    state: 'review', busy, title: `Change what ${data.label ?? data.id} may show`,
+    state: 'review', busy, title: SCREEN.title(data.label ?? data.id),
     what: changes.map(change => changeLine(change, data, draft)),
-    who: <p>This screen, and whoever stands at it. Nobody’s roles change.</p>,
-    when: <p>At once: publishing changes the screen’s pairing record, and the screen follows within a minute. It does not need to be paired again.
-      {mode === 'warn' ? ' The old checks still answer the screen, so nothing is refused; warnings use the new areas.' : ''}</p>,
-    onCommit: state.save, onCancel: state.back,
+    who, when, onCommit: state.save, onCancel: state.back,
   } };
 }
 
@@ -173,16 +164,18 @@ export default function ScreenAreas({ state, edit = false }) {
   const { data, list, lock, areas, draft, busy } = state;
   return <>
     {lock && data.paired && <p className="access__lock">{lock.text}
-      {lock.retry && <> <Button size="compact-xs" variant="default" onClick={state.retry}>Retry</Button></>}</p>}
-    {edit && draft ? <div className="access__form access__form--areas">
+      {lock.retry && <> <Button size="compact-xs" variant="default" onClick={state.retry}>{COMMON.retry}</Button></>}</p>}
+    {edit && draft && <div className="access__form access__form--areas">
       <AreaChoice areas={list.all} value={draft} onChange={state.setDraft} disabled={busy || state.reviewing} />
-    </div> : areas.length ? <ul className="access-through">{areas.map(row => <li key={row.id} className="access-through__row">
-      <span className="access-through__label">Area</span>
+    </div>}
+    {!(edit && draft) && areas.length > 0 && <ul className="access-through">{areas.map(row => <li key={row.id} className="access-through__row">
+      <span className="access-through__label">{SCREEN.area}</span>
       <span className="access-through__value"><b className="access-through__name">{labelOf(row.id)}</b>
         {labelOf(row.id) !== row.id && <span className="access__id access__named-id">{row.id}</span>}</span>
-      <span className="access-through__state">{areaLevel(row.act) === 'use' ? 'look and use' : 'look'}</span>
-    </li>)}</ul> : data.paired ? <p className="access__none">No areas. It opens only what every paired screen opens.</p>
-      : <p className="access__none">Not paired, so it has no areas. It is paired, with its areas, on the <Link to={SCREENS_PAGE}>Screens page</Link>.</p>}
-    {data.paired && <p className="access__row-note">Pairing a screen again, replacing it and unpairing it are on the <Link to={SCREENS_PAGE}>Screens page</Link>.</p>}
+      <span className="access-through__state">{SCREEN.level(row.act)}</span>
+    </li>)}</ul>}
+    {!(edit && draft) && !areas.length && data.paired && <p className="access__none">{SCREEN.noAreas}</p>}
+    {!(edit && draft) && !areas.length && !data.paired && <p className="access__none">{SCREEN.notPaired} {SCREEN.pairedOn} <Link to={SCREENS_PAGE}>{SCREEN.screensPage}</Link>.</p>}
+    {data.paired && <p className="access__row-note">{SCREEN.pairingOn} <Link to={SCREENS_PAGE}>{SCREEN.screensPage}</Link>.</p>}
   </>;
 }

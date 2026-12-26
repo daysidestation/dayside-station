@@ -122,7 +122,7 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-index td.access-index__blank, .access-index td.access-index__quiet { color: var(--ds-text-low); }
 // What wants somebody's eye is marked where it is said: a dot and brighter words, no badge.
 .access-index td.access-index__needs, .access-pane__fact--needs {
-  color: var(--mantine-color-yellow-4);
+  color: var(--access-attention);
 }
 
 // What the kind comes to, beside the table.
@@ -333,3 +333,42 @@ th[aria-sort='ascending'] .access-index__sort, th[aria-sort='descending'] .acces
 .access-selfcheck > li:not(.access-selfcheck__none) ~ .access-selfcheck__none { display: none; }
 // Without their column heads on a narrow screen, bare counts say nothing: they go with the heads.
 @container (max-width: 560px) { .access-branch__table .access-index__number { display: none; } }
+
+// ---- Round 4 -----------------------------------------------------------------
+// The two ways a tree of APIs is narrowed share one line; one alone stays short.
+.access-pane__narrow { display: flex; gap: 8px; margin-bottom: 8px; > * { flex: 1 1 0; min-width: 0; max-width: 220px; margin: 0; } }
+// The rows of a tree in one state, under the group each is filed in.
+.access-shown { margin-top: 16px; }
+.access-shown__group th { padding-top: 18px; font-weight: 600; color: var(--ds-text-high); a { color: inherit; } }
+.access-shown tbody:first-of-type .access-shown__group th { padding-top: 10px; }
+.access-shown td:last-child { width: 1%; white-space: nowrap; }
+.access-tree-about tfoot th, .access-tree-about tfoot td { border-top: 1px solid var(--ds-border); border-bottom: 0; color: var(--ds-text-mid); font-weight: 400; }
+.access-tree-about__few { margin-top: 8px; }
+.access-tree-about__list li { padding: 5px 0; border-bottom: 1px solid var(--ds-border); }
+// A pattern shown whole: a part that opens further heads the permissions it holds.
+.access-branch__table--whole th[scope=row] { padding-left: calc(var(--depth, 0) * 16px); }
+.access-branch__under th { padding-top: 14px; color: var(--ds-text-mid); font-weight: 400; }
+// The filters of the Warnings page: three short choices on one line.
+.access-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 12px 0 4px; > .mantine-NativeSelect-root { flex: 0 1 220px; min-width: 0; } }
+.access-filters__clear { font-size: 0.8125rem; color: var(--ds-accent); padding: 4px 2px; }
+@container (max-width: 560px) { .access-filters > .mantine-NativeSelect-root { flex: 1 1 140px; } }
+// The way into Edit from a list: the last cell of a row, as quiet as the row's facts.
+.access-index .access-index__edit { width: 1%; text-align: right; white-space: nowrap; padding-left: 16px; a { font-size: 0.8125rem; } }
+// What is counted and cannot be listed: sentences under the figures that do open a list.
+.access-gaps { margin-top: 10px; max-width: 62ch; color: var(--ds-text-mid); font-size: 0.875rem; li { padding: 6px 0; border-top: 1px solid var(--ds-border); } li:first-child { border-top: 0; } }
+.access__facts--figures + .access-gaps li:first-child { border-top: 1px solid var(--ds-border); }
+// The screens by area, under the table of screens.
+.access-index__areas { margin-top: 36px; h2 { font-size: 1rem; font-weight: 600; color: var(--ds-text-high); } .access__job { margin: 2px 0 8px; } td { white-space: normal; } }
+// What runs without a person: the long list of jobs has the width, the test roles stand beside it.
+.access--system .access-system__parts { grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 900px) { .access--system .access-system__parts { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.access-index--service td { white-space: normal; vertical-align: top; }
+// On a phone the tree is the page: a closed group says under its name what it holds, so ten rows are not ten bare words.
+.access-pane.access-pane--page .access-tree--pane {
+  .access-tree__row--group .access-tree__name { flex-wrap: wrap; row-gap: 0; }
+  .access-tree__names { display: block; flex: 1 0 100%; margin-left: 20px; font-size: 0.75rem; }
+}
+// Words that want somebody's eye. The yellow that reads on the dark theme is 1.3:1 on white, so the light theme darkens it.
+:root { --access-attention: var(--mantine-color-yellow-4); }
+:root[data-mantine-color-scheme='light'] { --access-attention: color-mix(in srgb, var(--mantine-color-yellow-9) 55%, var(--ds-text-high)); }
+.access .mantine-InputWrapper-required { color: var(--ds-danger, var(--access-attention)); }

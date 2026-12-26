@@ -96,7 +96,7 @@
 .access__split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 48px; }
 @container (min-width: 900px) { .access__split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .access__run { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }
-.access__unknown-figure { font-weight: 600; color: var(--mantine-color-yellow-5); }
+.access__unknown-figure { font-weight: 600; color: var(--access-attention); }
 
 // ---- Sections -----------------------------------------------------------------
 .access__section {
@@ -150,7 +150,7 @@
 .access__flag {
   margin-left: 8px; padding: 0 6px; border-radius: 3px; font-style: normal;
   background: color-mix(in srgb, var(--ds-text-high) 9%, transparent); color: var(--ds-text-mid);
-  &--invalid, &--unchecked { background: color-mix(in srgb, var(--mantine-color-yellow-6) 16%, transparent); color: var(--mantine-color-yellow-4); }
+  &--invalid, &--unchecked { background: color-mix(in srgb, var(--mantine-color-yellow-6) 16%, transparent); color: var(--access-attention); }
 }
 .access__filter { max-width: 320px; margin: 6px 0 8px; }
 .access__pager {
@@ -391,7 +391,7 @@ button.access-mode__part--current:disabled, button.access-mode__part--current[da
 .access__refusals-route { .access__row-note { margin-left: 12px; } &--own-line { flex-basis: 100%; } }
 .access__refusals-who { color: var(--ds-text-high); }
 .access__refusals-needs { display: block; font-size: 0.8125rem; color: var(--ds-text-low); }
-.access__refusals-stale { display: block; font-size: 0.8125rem; color: var(--mantine-color-yellow-4); }
+.access__refusals-stale { display: block; font-size: 0.8125rem; color: var(--access-attention); }
 .access__refusals-after {
   margin: 4px 0 10px; padding: 8px 14px; max-width: 110ch;
   border-left: 3px solid var(--ds-success, var(--ds-accent));

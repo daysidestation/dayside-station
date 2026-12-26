@@ -8,11 +8,11 @@ import { AccessProblem, Section } from './EntityPage.jsx';
 import { describeRevision, whenSaved } from './PolicyHistory.jsx';
 import { useRefusals } from './Refusals.jsx';
 import { useAccessModel, useAccessRead } from './useAccessModel.js';
-import { HISTORY, KIND, OVERVIEW } from './words.js';
+import { COMMON, HISTORY, KIND, LOG_NAME, MODE, OVERVIEW, capital } from './words.js';
 import './Access.scss';
 
 const MOST = 5;
-const count = (value, one, many = one + 's') => `${value.toLocaleString()} ${value === 1 ? one : many}`;
+const NEED = OVERVIEW.need;
 
 /**
  * What needs somebody next, most pressing first and at most five: each row is
@@ -21,22 +21,22 @@ const count = (value, one, many = one + 's') => `${value.toLocaleString()} ${val
 export function attention(model, report = null, { unread = false } = {}) {
   const rows = [];
   if (!model) return rows;
-  if (!model.policySaved) rows.push({ key: 'policy', text: 'No policy is saved yet', note: 'warnings use a proposed one until one is saved', to: HISTORY_PATH });
+  if (!model.policySaved) rows.push({ key: 'policy', text: NEED.noPolicy, note: NEED.noPolicyNote, to: HISTORY_PATH });
   // A log that cannot be read is not a quiet one.
-  if (model.mode !== 'off' && unread) rows.push({ key: 'unread', text: 'The warning log could not be read', note: 'so what Enforce would refuse is not known', to: WARNINGS_PATH });
+  if (model.mode !== 'off' && unread) rows.push({ key: 'unread', text: NEED.unread, note: NEED.unreadNote, to: WARNINGS_PATH });
   if (model.mode !== 'off' && report) {
     const classes = new Map((report.classTotals ?? []).map(row => [row.classification, row.count]));
     const refused = report.classTotals ? classes.get('real_refusal') ?? 0 : report.refusals ?? 0;
-    if (refused) rows.push({ key: 'refused', text: `${count(refused, 'request')} would be refused by Enforce`, note: 'last 24 hours', to: WARNINGS_PATH });
+    if (refused) rows.push({ key: 'refused', text: NEED.refused(refused), note: NEED.lastDay, to: WARNINGS_PATH });
     const unknown = classes.get('identity_missing') ?? 0;
-    if (unknown) rows.push({ key: 'unidentified', text: `${count(unknown, 'request')} did not say who or what sent ${unknown === 1 ? 'it' : 'them'}`, note: 'last 24 hours', to: WARNINGS_PATH });
+    if (unknown) rows.push({ key: 'unidentified', text: NEED.unidentified(unknown), note: NEED.lastDay, to: WARNINGS_PATH });
   }
   const uncovered = (model.unchecked?.routes ?? 0) + (model.unchecked?.withoutRule ?? 0);
-  if (uncovered) rows.push({ key: 'uncovered', text: `${count(uncovered, 'API')} ${uncovered === 1 ? 'is' : 'are'} not covered by warnings`, to: `${WARNINGS_PATH}#not-covered` });
+  if (uncovered) rows.push({ key: 'uncovered', text: NEED.uncovered(uncovered), to: `${WARNINGS_PATH}#not-covered` });
   const broken = model.invalidContracts?.length ?? 0;
-  if (broken) rows.push({ key: 'contracts', text: `${count(broken, 'app')} ${broken === 1 ? 'has' : 'have'} a contract error`, to: `${WARNINGS_PATH}#not-covered` });
+  if (broken) rows.push({ key: 'contracts', text: NEED.contracts(broken), to: `${WARNINGS_PATH}#not-covered` });
   const unpaired = (model.index?.screens ?? []).filter(row => !row.paired).length;
-  if (unpaired) rows.push({ key: 'screens', text: `${count(unpaired, 'screen')} ${unpaired === 1 ? 'is' : 'are'} not paired`, to: LIST_PATH.screen });
+  if (unpaired) rows.push({ key: 'screens', text: NEED.unpaired(unpaired), to: LIST_PATH.screen });
   return rows.slice(0, MOST);
 }
 
@@ -68,17 +68,19 @@ export default function AccessHome() {
   const { data: model, loading, error, reload } = useAccessModel();
   const shell = useAccessShell();
   const refusals = useRefusals({ limit: 1 }, '24h', Boolean(model) && model.mode !== 'off');
-  const policy = useAccessRead(model ? ACCESS_API : null, 'access policy');
+  const policy = useAccessRead(model ? ACCESS_API : null, LOG_NAME.policy);
   const rows = attention(model, refusals.data, { unread: Boolean(refusals.error) });
   const recent = newestFirst(policy.data).slice(0, RECENT);
   const kinds = kindCounts(model);
+  const reading = loading && !model;
+  const failed = !reading && Boolean(error || !model);
   return <div className="access access--overview">
-    <header className="access__head"><h1 className="access__title">Access</h1></header>
-    {loading && !model ? <LoadingState label="the access model" rows={5} />
-      : error || !model ? <AccessProblem error={error} what="The access model" onRetry={reload} />
-        : <div className="access-over">
+    <header className="access__head"><h1 className="access__title">{OVERVIEW.title}</h1></header>
+    {reading && <LoadingState label={COMMON.thing.model} rows={5} />}
+    {failed && <AccessProblem error={error} what={capital(COMMON.thing.model)} onRetry={reload} />}
+    {!reading && !failed && <div className="access-over">
           <div className="access-over__main">
-            <section className="access-over__mode" aria-label="Mode" id="mode">
+            <section className="access-over__mode" aria-label={MODE.label} id="mode">
               <ModeControl fallbackMode={model.mode} onChanged={() => { reload(); shell.reloadModel(); }} />
             </section>
             <Section title={OVERVIEW.attention}>

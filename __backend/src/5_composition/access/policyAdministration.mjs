@@ -1,7 +1,7 @@
 import { currentRequestContext } from '#system/runtime/requestContext.mjs';
 import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
 import { contractParentKey, supportsExplorerAssumption } from './contractDispatch.mjs';
-import { createAdministration, bindCatalogDispatch, takeCatalogDispatch, describeRoles, rolePermissions, isDelegableRolePermission, ExplorerAssumption, projectAccessHistory } from '../../../../__capabilities/iam/server/public.mjs';
+import { assignmentRole, createAdministration, bindCatalogDispatch, takeCatalogDispatch, describeRoles, rolePermissions, isDelegableRolePermission, ExplorerAssumption, projectAccessHistory } from '../../../../__capabilities/iam/server/public.mjs';
 import { pairableScreens } from '#apps/auth/sharedScreen.mjs';
 import { YamlServiceCredentialStore } from '#adapters/auth/YamlServiceCredentialStore.mjs';
 import { workloadEnrollmentGrants } from '#apps/auth/ServiceCredentialRegistry.mjs';
@@ -9,7 +9,9 @@ import { nfcDeviceBinding } from './deviceDispatch.mjs';
 import { registeredResolver } from './registeredDispatch.mjs';
 import { membershipHistory } from './householdMembership.mjs';
 
-const catalogPaths = ['/api/v1/admin/access/catalog', '/api/v1/admin/access/targets', '/api/v1/admin/api-explorer/catalog'];
+const targetsPath = '/api/v1/admin/access/targets';
+export const listsAssignmentTargets = operation => operation === 'GET ' + targetsPath || operation === 'HEAD ' + targetsPath;
+const catalogPaths = ['/api/v1/admin/access/catalog', targetsPath, '/api/v1/admin/api-explorer/catalog'];
 const catalogOperations = [...catalogPaths.flatMap(path => ['GET', 'HEAD'].map(method => [method, path])), ['POST', '/api/v1/admin/access/effective'], ['POST', '/api/v1/admin/api-explorer/explain'], ['POST', '/api/v1/admin/api-explorer/assumption'], ['DELETE', '/api/v1/admin/api-explorer/assumption']];
 const adminResource = ctx => ctx?.householdId ? { type: 'app', id: 'admin', householdId: ctx.householdId } : null;
 
@@ -21,6 +23,10 @@ function householdPermissions(catalog) {
       const callerKinds = permission.callerKinds ?? catalog.action(permission.id)?.callerKinds;
       return callerKinds ? { ...permission, callerKinds: [...callerKinds] } : permission;
     });
+}
+
+export function targetRoleExists(catalog, policy, roleId) {
+  return Boolean(assignmentRole(policy, householdPermissions(catalog), roleId));
 }
 
 // Registered routes keep their router policy until the full reviewed assembly is

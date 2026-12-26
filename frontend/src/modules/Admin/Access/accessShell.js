@@ -7,7 +7,7 @@ export const useAccessShell = () => useContext(Shell);
 export const useNameOf = () => useContext(Shell).nameOf;
 
 // Two panes need about this much window: the Admin sidebar, a tree and a page beside it.
-const WIDE = '(min-width: 1280px)';
+const WIDE = '(min-width:1280px)';
 /** Whether the window has room for a tree with the page of what is chosen beside it. */
 export function useWide() {
   const query = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(WIDE) : null;

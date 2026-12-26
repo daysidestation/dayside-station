@@ -16,6 +16,36 @@ function verified(req) {
   return req.authIdentity?.actor?.kind === 'account' ? req.authIdentity : null;
 }
 
+// Resolve the question without accessing a session store or issuing an invite.
+// The warning reader asks it after the legacy handler has finished.
+function sessionsAccess(identity, scope) {
+  const household = scope === 'household';
+  if (scope !== undefined && !household) return null;
+  const { householdId, actor, membership } = identity;
+  const selector = { householdId, ...(household ? {} : { accountId: actor.id }) };
+  const action = household ? 'access.sessions.manage' : 'access.sessions.self';
+  const resource = { type: 'sessions', id: householdId, householdId, ownerId: household ? null : membership.personId };
+  return { selector, authorization: { action, resource, ctx: { ...identity, surface: 'browser' } } };
+}
+
+function inviteAccess(identity) {
+  const { householdId } = identity;
+  return { authorization: {
+    action: 'access.invite.manage', ctx: { ...identity, surface: 'browser' },
+    resource: { type: 'enrollment', id: householdId, householdId },
+  } };
+}
+
+export function scopedAccountAccess(operation) {
+  switch (operation) {
+    case 'GET /api/v1/auth/sessions':
+    case 'HEAD /api/v1/auth/sessions':
+    case 'DELETE /api/v1/auth/sessions/:id': return sessionsAccess;
+    case 'POST /api/v1/auth/invite': return inviteAccess;
+    default: return null;
+  }
+}
+
 const unavailable = res => res.status(503).json({ code: 'policy_adapter_unavailable' });
 const unauthorized = res => res.status(401).json({ code: 'unauthenticated' });
 const validLogin = (username, password) => typeof username === 'string' && username.length > 0 && username.length <= 128
@@ -197,15 +227,9 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
   const sessionScope = async (req, res, operation) => {
     const identity = verified(req);
     if (!identity) return unauthorized(res);
-    const household = req.query.scope === 'household';
-    if (req.query.scope !== undefined && !household) return res.status(400).json({ code: 'invalid_scope' });
-    const { householdId, actor, membership } = identity;
-    const selector = { householdId, ...(household ? {} : { accountId: actor.id }) };
-    const action = household ? 'access.sessions.manage' : 'access.sessions.self';
-    const resource = { type: 'sessions', id: householdId, householdId, ownerId: household ? null : membership.personId };
-    return scopedAuth.accessService.runAuthorized({
-      action, resource, ctx: { ...identity, surface: 'browser' },
-    }, () => operation(identity, selector));
+    const access = sessionsAccess(identity, req.query.scope);
+    if (!access) return res.status(400).json({ code: 'invalid_scope' });
+    return scopedAuth.accessService.runAuthorized(access.authorization, () => operation(identity, access.selector));
   };
 
   router.get('/sessions', (req, res) => sessionScope(req, res, (identity, scope) => {
@@ -226,10 +250,8 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
     if (!scopedAuth.enrollment) return unavailable(res);
     const householdId = identity.householdId;
     const { username } = req.body ?? {};
-    const result = await scopedAuth.accessService.runAuthorized({
-      action: 'access.invite.manage', ctx: { ...identity, surface: 'browser' },
-      resource: { type: 'enrollment', id: householdId, householdId },
-    }, () => scopedAuth.enrollment.issueInvite({ householdId, loginName: username, invitedBy: identity.actor.id }));
+    const result = await scopedAuth.accessService.runAuthorized(inviteAccess(identity).authorization,
+      () => scopedAuth.enrollment.issueInvite({ householdId, loginName: username, invitedBy: identity.actor.id }));
     res.json({ inviteUrl: `/invite/${result.secret}`, recipientCode: result.recipientCode });
   });
   router.get('/invite/:token', async (req, res) => {

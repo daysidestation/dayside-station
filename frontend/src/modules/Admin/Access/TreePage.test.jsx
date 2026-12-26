@@ -124,3 +124,54 @@ it('says so when the place in the tree is not there', () => {
   open(branchTo('permission', 'money/no-such-part'));
   expect(screen.getByText('There is nothing at this place in the tree. It may have been renamed.')).toBeTruthy();
 });
+
+it('answers which APIs are open to anyone: a choice beside the tree lists them under their groups, and the groups count them', () => {
+  open('/admin/access/apis');
+  const show = pane('APIs').getByRole('combobox', { name: 'Show' });
+  expect([...show.options].map(option => option.textContent)).toEqual(['All APIs', 'Open to anyone', 'Refused for everyone', 'Not covered']);
+  // Each group says how many of its APIs stand in each state, the count the way to them.
+  expect([...document.querySelectorAll('.access-tree-about thead th')].map(cell => cell.textContent).slice(-3)).toEqual(['Open to anyone', 'Refused for everyone', 'Not covered']);
+  fireEvent.change(show, { target: { value: 'open' } });
+  expect(address()).toBe('/admin/access/apis?show=open');
+  expect(screen.getByRole('heading', { level: 1, name: 'Open to anyone' })).toBeTruthy();
+  const listed = [...document.querySelectorAll('.access-shown tbody tr:not(.access-shown__group) th a')];
+  expect(listed.map(link => link.textContent)).toContain('GET /api/v1/ping');
+  expect(listed.find(link => link.textContent === 'GET /api/v1/ping').getAttribute('href')).toBe(linkTo({ kind: 'operation', id: 'status.ping' }));
+});
+
+it('lists every permission of a short pattern on its page, with who can use each', () => {
+  open('/admin/access/permissions?at=money%2Ffinance');
+  const contains = section('Contains');
+  expect(contains.getByRole('columnheader', { name: 'Who can use it' })).toBeTruthy();
+  expect(contains.getAllByRole('link').some(link => /^\/admin\/access\/permission\//.test(link.getAttribute('href')))).toBe(true);
+});
+
+it('walks the tree from the keyboard: arrows between rows, right and left to open and close, a letter to the next name', () => {
+  open('/admin/access/permissions');
+  const tree = document.querySelector('.access-pane--tree .access-tree__rows');
+  const names = () => [...tree.querySelectorAll('.access-tree__name')];
+  const key = name => fireEvent.keyDown(document.activeElement, { key: name });
+  fireEvent.click(pane('Permissions').getByRole('button', { name: 'Collapse all' }));
+  names()[0].focus();
+  key('ArrowDown');
+  expect(document.activeElement).toBe(names()[1]);
+  key('ArrowUp');
+  expect(document.activeElement).toBe(names()[0]);
+  key('End');
+  expect(document.activeElement).toBe(names().at(-1));
+  key('Home');
+  // Right opens a closed group and then steps into it; left steps out and closes it.
+  expect(names()[0].getAttribute('aria-expanded')).toBe('false');
+  key('ArrowRight');
+  expect(names()[0].getAttribute('aria-expanded')).toBe('true');
+  key('ArrowRight');
+  expect(document.activeElement).toBe(names()[1]);
+  key('ArrowLeft');
+  expect(document.activeElement).toBe(names()[0]);
+  key('ArrowLeft');
+  expect(names()[0].getAttribute('aria-expanded')).toBe('false');
+  // A letter goes to the next row whose name starts with it.
+  const target = names().find((row, index) => index > 0 && row.textContent.trim().toLowerCase().startsWith('m'));
+  key('m');
+  expect(document.activeElement).toBe(target);
+});

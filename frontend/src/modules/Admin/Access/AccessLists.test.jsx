@@ -42,8 +42,8 @@ it('tells the rows of a list apart by the facts the summary carries, in columns,
   vi.useFakeTimers({ now: FIXTURE_NOW, toFake: ['Date'] });
   open('/admin/access/people');
   expect(heads()).toEqual(['Person', 'Place', 'Roles', 'Personal settings', 'Sign-in']);
-  expect(cells('adult-three')).toEqual(['adult-three', 'Member', 'Helper', '1', 'can sign in']);
-  expect(cells('adult-one')).toEqual(['adult-one', 'Owner', '', '', 'can sign in']);
+  expect(cells('adult-three')).toEqual(['adult-three', 'Member', 'Helper', '1', 'can sign in', 'Edit']);
+  expect(cells('adult-one')).toEqual(['adult-one', 'Owner', '', '', 'can sign in', 'Edit']);
   // No box around a row. The name opens the person; a count of personal settings opens that part of the page.
   expect(table().querySelectorAll('tbody th a').length).toBe(fixtureModel.counts.people);
   expect(within(table()).getByRole('link', { name: 'adult-three' }).closest('tr').querySelector('td a').getAttribute('href')).toBe('/admin/access/person/adult-three#gets-access');
@@ -51,17 +51,17 @@ it('tells the rows of a list apart by the facts the summary carries, in columns,
   cleanup();
   open('/admin/access/roles');
   expect(heads()).toEqual(['Role', 'Kind', 'People', 'Patterns', 'Gives']);
-  expect(cells('Helper')).toEqual(['Helperhelper', 'made here', '2 people', expect.stringMatching(/^\d+$/), expect.stringMatching(/^\d+ permissions$/)]);
+  expect(cells('Helper')).toEqual(['Helperhelper', 'made here', '2 people', expect.stringMatching(/^\d+$/), expect.stringMatching(/^\d+ permissions$/), 'Edit']);
   expect(cells('Member')[1]).toBe('built in');
   expect(cells('Tutor')[2]).toBe('nobody');
   cleanup();
   open('/admin/access/screens');
-  expect(heads()).toEqual(['Screen', 'Pairing', 'Areas', 'Last seen']);
-  expect(cells('Display A')).toEqual(['Display Ascreen-a', 'paired', 'media use, school look', '4 min ago']);
-  expect(cells('Panel C')).toEqual(['Panel Cpanel-c', 'not paired', '', 'not since the server started']);
+  expect(heads().slice(0, 4)).toEqual(['Screen', 'Pairing', 'Areas', 'Last seen']);
+  expect(cells('Display A')).toEqual(['Display Ascreen-a', 'paired', 'media use, school look', '4 min ago', 'Edit']);
+  expect(cells('Panel C')).toEqual(['Panel Cpanel-c', 'not paired', '', 'not since the server started', '']);
   cleanup();
   open('/admin/access/services');
-  expect(heads()).toEqual(['Service', 'APIs on its call list', 'Last call']);
+  expect(heads()).toEqual(['Service', 'Call list', 'Last call']);
   expect(cells('Scheduler').at(-1)).toBe('not since the server started');
   vi.useRealTimers();
 });
@@ -114,7 +114,7 @@ it('says beside the list what the kind comes to: what these are, how many in eac
 it('falls back to the saved policy for a server whose summary carries no facts, and leaves out what neither says', () => {
   open('/admin/access/people', model({ index: olderIndex }));
   expect(heads()).toEqual(['Person', 'Place', 'Roles', 'Sign-in']);
-  expect(cells('adult-three')).toEqual(['adult-three', 'Member', 'Helper', 'can sign in']);
+  expect(cells('adult-three')).toEqual(['adult-three', 'Member', 'Helper', 'can sign in', 'Edit']);
   cleanup();
   open('/admin/access/screens', model({ index: olderIndex }));
   expect(heads()).toEqual(['Screen', 'Pairing']);
@@ -123,7 +123,7 @@ it('falls back to the saved policy for a server whose summary carries no facts, 
   expect(heads()).toEqual(['Person', 'Sign-in']);
   cleanup();
   open('/admin/access/services', model({ index: olderIndex }));
-  expect(heads()).toEqual(['Service']);
+  expect(heads()).toEqual(['Service', 'Call list']);
   expect(screen.queryByText('Needs attention')).toBeTruthy();
   expect(screen.getByText('Nothing here needs attention.')).toBeTruthy();
 });
@@ -199,4 +199,33 @@ it('shows the server’s count of roles when it names none of them, and never ca
   expect(marked).toEqual(['Older reader']);
   expect(cells('Tutor').slice(2, 4)).toEqual(['nobody', '1']);
   expect(cells('Coach')[2]).toBe('');
+});
+
+it('opens what can be changed already in Edit from its row, and offers that for nothing that cannot be', () => {
+  open('/admin/access/screens');
+  expect(screen.getByRole('link', { name: 'Edit Display A' }).getAttribute('href')).toBe('/admin/access/screen/screen-a?edit=1');
+  expect(screen.queryByRole('link', { name: 'Edit Panel C' })).toBeNull();
+  cleanup();
+  open('/admin/access/roles');
+  expect(screen.getByRole('link', { name: 'Edit Helper' }).getAttribute('href')).toBe('/admin/access/role/helper?edit=1');
+  expect(screen.queryByRole('link', { name: 'Edit Member' })).toBeNull();
+  cleanup();
+  open('/admin/access/services');
+  expect(screen.queryByRole('link', { name: /^Edit / })).toBeNull();
+});
+
+it('lists the screens the other way round, by the area each is paired for', () => {
+  open('/admin/access/screens');
+  const areas = within(screen.getByRole('region', { name: 'By area' }));
+  const media = areas.getByText('Media').closest('tr');
+  expect(within(media).getByRole('link', { name: 'Display A' }).getAttribute('href')).toBe('/admin/access/screen/screen-a');
+  // A screen that is not paired is open in no area.
+  expect(areas.queryByRole('link', { name: 'Panel C' })).toBeNull();
+});
+
+it('shows each service with its call list, which is all it can use', () => {
+  open('/admin/access/services');
+  const relay = screen.getByRole('link', { name: 'Sensor relay' }).closest('tr');
+  expect(within(relay).getByText('POST /api/v1/fitness/sessions')).toBeTruthy();
+  expect(within(relay).getByText('when its condition holds')).toBeTruthy();
 });

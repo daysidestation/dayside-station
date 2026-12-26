@@ -49,7 +49,9 @@ it('says on every row whether it is in force today or waits for Enforce, and sho
   expect(how().queryByRole('button')).toBeNull();
   await edit();
   // What Edit changes, against what answers today, is said once, at the top of Edit.
-  expect(document.querySelector('.access__edit-note').textContent).toBe('Edit changes the saved policy. The old checks answer for this person today, from their place and the roles on their profile: what is published here shows in warnings and refuses nothing until Enforce is on.');
+  expect(document.querySelector('.access__edit-note').textContent).toBe('Edit changes the saved policy, which is not in force for this person yet. What the mode means');
+  // The mode is explained on the Overview only: here it is a link to it.
+  expect(document.querySelector('.access__edit-note a').getAttribute('href')).toBe('/admin/access#mode');
   // Member comes with the place, with nothing to remove; Helper is given in the policy, removable.
   expect(how().getByRole('button', { name: 'Remove role helper' }).disabled).toBe(false);
   expect(how().queryByRole('button', { name: 'Remove role member' })).toBeNull();
@@ -159,7 +161,7 @@ it('reads the policy again and says so when it changed somewhere else', async ()
   respond.mockImplementation(policyServer({ preview: [409, { status: 409 }] }));
   await edit();
   await click(how().getByRole('button', { name: 'Remove role helper' }));
-  expect(screen.getByRole('alert').textContent).toMatch(/changed somewhere else while this was open\. It has been read again and nothing was published/);
+  expect(screen.getByRole('alert').textContent).toMatch(/changed somewhere else while this was open\. It has been read again\. Nothing was changed\. Make the change again\./);
   expect(reload).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('region', { name: 'Review the change' })).toBeNull();
   await click(within(screen.getByRole('alert')).getByRole('button', { name: 'Close' }));
@@ -168,7 +170,7 @@ it('reads the policy again and says so when it changed somewhere else', async ()
 
 it.each([
   [[409, { code: 'read_only_in_off' }], /The station is in Off now/],
-  [[403, { status: 403 }], /The server refused this change, and nothing was saved/],
+  [[403, { status: 403 }], /The server refused this change\. Nothing was changed\./],
   [[401, { code: 'unauthenticated' }], /Sign in again/],
   [[503, { code: 'contracts_invalid' }], /A contract file cannot be read, so publishing is paused/],
   [[503, { code: 'policy_unavailable' }], /could not check or save this change just now\. Nothing was changed/],

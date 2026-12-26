@@ -519,6 +519,17 @@ export const nfcContracts = Object.freeze({
   ]))}),
 });
 
+export const meetingAction = method => method === 'POST' ? 'device.meetings.join' : 'device.meetings.read';
+
+export function hasMeetingGrant({ grants, action, deviceId, identity }) {
+  // A household-wide entitlement alone cannot authorize a particular screen.
+  const has = (kind, id) => grants.some(g => g.action === action && g.effect === 'allow'
+    && g.scope === 'resource' && g.resource?.type === 'device' && g.resource.id === deviceId
+    && g.grantee.kind === kind && g.grantee.id === id);
+  return (has('person', identity.membership.personId) || has('account', identity.membership.accountId))
+    && (identity.actor.kind === 'account' || has('device', identity.actor.id));
+}
+
 // Dispatch a short authorization check each time. Never retain an IAM write
 // lock while a screen wakes, so a revocation can take effect before launch.
 async function meetingAdapter({ req, res, runtime, primary, dispatch, invoke }) {
@@ -527,7 +538,7 @@ async function meetingAdapter({ req, res, runtime, primary, dispatch, invoke }) 
   if (!primary || req.householdId !== primary || req.screen) return res.status(403).json({ status: 'forbidden' });
   const identity = req.authIdentity;
   const target = { type: 'device', id: deviceId, householdId: primary };
-  const action = req.method === 'POST' ? 'device.meetings.join' : 'device.meetings.read';
+  const action = meetingAction(req.method);
   let ctx, revalidate, verifyPermission, principalId;
   if (identity?.session) {
     if (identity.actor?.kind !== 'account' || identity.householdId !== primary || req.headers.authorization) {
@@ -565,13 +576,8 @@ async function meetingAdapter({ req, res, runtime, primary, dispatch, invoke }) 
       return await dispatch({ ctx, input: { deviceId }, verifyPermission: verifyPermission?.(phone), revalidate,
         invoke: ({ ctx: current }) => {
           if (res.destroyed || res.writableEnded || !runtime.routes.enabledFor(req)) return false;
-          // A household-wide entitlement alone cannot authorize a particular screen.
           const { grants } = runtime.policies.readForDecision(primary);
-          const has = (kind, id) => grants.some(g => g.action === action && g.effect === 'allow'
-            && g.scope === 'resource' && g.resource?.type === 'device' && g.resource.id === deviceId
-            && g.grantee.kind === kind && g.grantee.id === id);
-          return (has('person', current.membership.personId) || has('account', current.membership.accountId))
-            && (current.actor.kind === 'account' || has('device', current.actor.id));
+          return hasMeetingGrant({ grants, action, deviceId, identity: current });
         },
       });
     } catch (error) {

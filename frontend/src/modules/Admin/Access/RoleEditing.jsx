@@ -12,7 +12,7 @@ import { MODEL_KEPT_MS, usePolicyEditing } from './usePolicyEditing.js';
 import { LimitsField, ParentsDisagree } from './RoleLimits.jsx';
 import { parentsDisagree } from './roleSelections.js';
 import { blanketAt, draftOf, dropPattern, heldBy, narrowPattern, parsePattern, patternKey, patternLabel, reachable, sameHoldings, tickId, tickPath } from './rolePatterns.js';
-import { HEADING, KIND } from './words.js';
+import { COMMON, HEADING, KIND, LOG_NAME, ROLE_EDIT, capital } from './words.js';
 import './Access.scss';
 
 const slug = name => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
@@ -23,10 +23,10 @@ const limits = content => JSON.stringify(Object.keys(content ?? {}).sort().map(k
 export function cannotRetire(role, policy) {
   const given = (policy?.assignments ?? []).filter(row => row.roleId === role.id);
   const group = given.find(row => row.subject?.kind === 'group');
-  if (group) return `The group ${group.subject.id} is given this role. Take it away under “${HEADING.madeOf}” first.`;
-  if (given.length) return `This role is given to ${[...new Set(given.map(row => row.subject?.id))].join(', ')}. Take it away on that person’s page first.`;
+  if (group) return ROLE_EDIT.retireGroup(group.subject.id);
+  if (given.length) return ROLE_EDIT.retireGiven([...new Set(given.map(row => row.subject?.id))]);
   const child = (policy?.roles ?? []).find(row => row.parents?.includes(role.id));
-  if (child) return `The role ${child.name} inherits from this one. Change its parent roles first.`;
+  if (child) return ROLE_EDIT.retireChild(child.name);
   return null;
 }
 
@@ -79,7 +79,7 @@ export function useRoleDraft(editing, roleId) {
     can: Boolean(stored && policy && !editing.lock),
     start() { setDraft(stored); setDropped(0); setKept(false); },
     leave() { setDraft(null); editing.cancel(); },
-    blocked: !draft ? null : !draft.name.trim() ? 'Give the role a name.' : disagree.length ? `The parent roles disagree about ${disagree.join(' and ')}.` : null,
+    blocked: !draft ? null : !draft.name.trim() ? ROLE_EDIT.needsName : disagree.length ? ROLE_EDIT.disagreeShort(disagree) : null,
     review() { editing.review({ kind: 'saveRole', role: { ...draft, name: draft.name.trim() } }); },
     retire() { editing.review({ kind: 'retireRole', roleId }); },
   };
@@ -90,7 +90,7 @@ export function draftChange(state, editing, { creating = false } = {}) {
   const policy = policyChange(editing);
   if (policy.dock || !state.draft) return policy;
   if (!creating && !state.count) return policy;
-  return { done: policy.done, dock: { state: 'pending', ...(creating ? { label: 'A new role' } : { count: state.count }), blocked: state.blocked,
+  return { done: policy.done, dock: { state: 'pending', ...(creating ? { label: ROLE_EDIT.aNewRole } : { count: state.count }), blocked: state.blocked,
     onReview: state.review, onCancel: creating ? state.leave : () => state.setDraft(state.stored) } };
 }
 
@@ -98,46 +98,45 @@ export function draftChange(state, editing, { creating = false } = {}) {
 export function MadeOfFields({ draft, onChange, policy, creating = false, disabled = false }) {
   const parents = parentChoices(policy.roles ?? [], draft.id);
   return <div className="access__form access__form--role">
-    <TextInput label="Name" value={draft.name} disabled={disabled} required
-      description={creating ? (draft.id ? <>Its id will be <span className="access__id">{draft.id}</span>, and stays the same if the name changes later.</> : 'The id is made from the name.') : null}
+    <TextInput label={ROLE_EDIT.name} value={draft.name} disabled={disabled} required
+      description={creating ? (draft.id ? <>{ROLE_EDIT.idWillBe} <span className="access__id">{draft.id}</span>{ROLE_EDIT.idStays}</> : ROLE_EDIT.idFromName) : null}
       onChange={event => onChange({ ...draft, name: event.currentTarget.value })} />
-    <MultiSelect label="Parent roles" description="The role also gets everything these roles give." disabled={disabled}
-      data={parents.map(role => ({ value: role.id, label: role.name }))} value={draft.parents} placeholder={draft.parents.length ? undefined : 'none'}
+    <MultiSelect label={ROLE_EDIT.parents} description={ROLE_EDIT.parentsJob} disabled={disabled}
+      data={parents.map(role => ({ value: role.id, label: role.name }))} value={draft.parents} placeholder={draft.parents.length ? undefined : COMMON.none}
       onChange={value => onChange({ ...draft, parents: value })} comboboxProps={{ withinPortal: true }} />
     <ParentsDisagree draft={draft} roles={policy.roles ?? []} />
   </div>;
 }
 
-const LATER = 'and whatever is added under it later';
 /** What the role being edited holds: its patterns, each with the way to narrow or drop it, and how many permissions it names. */
 function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
   const patterns = draft.patterns ?? [];
-  return <div role="group" aria-label="Holds">
-    <h3>Holds<span className="access__count">{patterns.length + (draft.direct.length ? 1 : 0)}</span></h3>
+  return <div role="group" aria-label={ROLE_EDIT.holds}>
+    <h3>{ROLE_EDIT.holds}<span className="access__count">{patterns.length + (draft.direct.length ? 1 : 0)}</span></h3>
     {/* What the role names and may no longer: said once, here, with the one way out. */}
     {stuck.length > 0 && <div className="access__stuck">
-      <p>{stuck.length === 1 ? 'One permission named here can' : `${stuck.length.toLocaleString()} permissions named here can`} no longer be named in a role:{' '}
+      <p>{ROLE_EDIT.stuck(stuck.length)}{' '}
         <span className="access__run">{stuck.map(id => <span key={id} className="access__id">{id}</span>)}</span></p>
       <Button size="compact-xs" variant="default" disabled={disabled} onClick={() => onChange(stuck.reduce((next, id) => tickId(next, id, false), draft))}>
-        {stuck.length === 1 ? 'Remove it' : 'Remove them'}</Button>
+        {ROLE_EDIT.removeStuck(stuck.length)}</Button>
     </div>}
-    {!patterns.length && !draft.direct.length && <p className="access__none">Nothing yet. Tick an app, a row under it or one permission below.</p>}
+    {!patterns.length && !draft.direct.length && <p className="access__none">{ROLE_EDIT.nothingYet}</p>}
     <ul className="access-through access-through--holds">
       {patterns.map(entry => {
         const parsed = parsePattern(entry);
         return <li key={patternKey(entry)} className="access-through__row">
           <span className="access-through__value"><span className="access__id">{patternLabel(entry)}</span></span>
-          <span className="access-through__state">{parsed.blanket ? LATER : 'that one permission'}</span>
+          <span className="access-through__state">{parsed.blanket ? ROLE_EDIT.later : ROLE_EDIT.onePermission}</span>
           <span className="access-through__edit">
-            {parsed.blanket && !parsed.ordinary && <Checkbox size="xs" label="Reads only" disabled={disabled} checked={same(parsed.effects ?? [], ['read'])}
-              aria-label={`Reads only, for ${parsed.pattern}`} onChange={event => onChange(narrowPattern(draft, entry, event.currentTarget.checked))} />}
-            <Button size="compact-xs" variant="subtle" disabled={disabled} aria-label={`Stop holding ${patternLabel(entry)}`} onClick={() => onChange(dropPattern(draft, entry))}>Remove</Button>
+            {parsed.blanket && !parsed.ordinary && <Checkbox size="xs" label={ROLE_EDIT.readsOnly} disabled={disabled} checked={same(parsed.effects ?? [], ['read'])}
+              aria-label={ROLE_EDIT.readsOnlyFor(parsed.pattern)} onChange={event => onChange(narrowPattern(draft, entry, event.currentTarget.checked))} />}
+            <Button size="compact-xs" variant="subtle" disabled={disabled} aria-label={ROLE_EDIT.stopHolding(patternLabel(entry))} onClick={() => onChange(dropPattern(draft, entry))}>{COMMON.remove}</Button>
           </span>
         </li>;
       })}
       {draft.direct.length > 0 && <li className="access-through__row">
-        <span className="access-through__value">{draft.direct.length.toLocaleString()} {draft.direct.length === 1 ? 'permission' : 'permissions'} by name</span>
-        <span className="access-through__state">nothing is added later</span>
+        <span className="access-through__value">{ROLE_EDIT.byName(draft.direct.length)}</span>
+        <span className="access-through__state">{ROLE_EDIT.nothingLater}</span>
       </li>}
     </ul>
   </div>;
@@ -149,7 +148,7 @@ function HoldsEditing({ draft, onChange, disabled, stuck = [] }) {
  * permission names it.
  */
 export function GivesEditing({ draft, onChange, policy, disabled = false }) {
-  const { data: catalog, error, reload } = useAccessRead(`${ACCESS_API}/catalog`, 'permission list');
+  const { data: catalog, error, reload } = useAccessRead(`${ACCESS_API}/catalog`, LOG_NAME.catalog);
   const rows = catalog?.permissions;
   const pick = useMemo(() => {
     if (!rows) return null;
@@ -164,7 +163,7 @@ export function GivesEditing({ draft, onChange, policy, disabled = false }) {
     }
     return {
       shown: new Set([...nameable, ...reach, ...held.keys(), ...from.keys()]), held, nameable, reach, disabled,
-      locked: id => (from.has(id) && !held.has(id) ? `from ${from.get(id)}` : null),
+      locked: id => (from.has(id) && !held.has(id) ? ROLE_EDIT.fromRole(from.get(id)) : null),
       blanket: path => { const entry = blanketAt(draft, path); return entry ? patternLabel(entry) : null; },
       onPaths: (paths, on) => onChange(paths.reduce((next, path) => tickPath(next, path, on, rows), draft)),
       onId: (id, on) => onChange(tickId(draft, id, on)),
@@ -173,13 +172,13 @@ export function GivesEditing({ draft, onChange, policy, disabled = false }) {
   const stuck = draft.direct.filter(id => rows && !(policy.roleActions ?? []).includes(id));
   return <Section title={HEADING.gives}>
     <HoldsEditing draft={draft} onChange={onChange} disabled={disabled} stuck={stuck} />
-    <div role="group" aria-label="Covers today">
-      <h3>Covers today<span className="access__count">{pick ? pick.held.size : null}</span></h3>
-      <p className="access__job">A tick holds everything under that row, and whatever is declared there later. A permission with no box is held only that way.</p>
-      {error ? <AccessProblem error={error} what="The permission list" onRetry={reload} />
-        : !pick ? <LoadingState label="the permission list" rows={3} />
-          : <GivenTree name={`role.pick.${draft.id || 'new'}`} ids={[...pick.held.keys()]} pick={pick}
-            none="No permission can be put in a role from this sign-in." />}
+    <div role="group" aria-label={ROLE_EDIT.coversToday}>
+      <h3>{ROLE_EDIT.coversToday}<span className="access__count">{pick ? pick.held.size : null}</span></h3>
+      <p className="access__job">{ROLE_EDIT.coversJob}</p>
+      {error && <AccessProblem error={error} what={capital(COMMON.thing.catalog)} onRetry={reload} />}
+      {!error && !pick && <LoadingState label={COMMON.thing.catalog} rows={3} />}
+      {!error && pick && <GivenTree name={`role.pick.${draft.id || 'new'}`} ids={[...pick.held.keys()]} pick={pick}
+        none={ROLE_EDIT.nonePickable} />}
     </div>
     <LimitsField draft={draft} onChange={onChange} roles={policy.roles ?? []} mode={policy.mode} disabled={disabled} />
   </Section>;
@@ -208,7 +207,7 @@ export function NewRolePage() {
   const blocked = Boolean(editing.lock) || editing.held;
   const change = draftChange({
     draft: madeId ? null : draft, count: 1, setDraft, stored: null,
-    blocked: !draft.name.trim() || !draft.id ? 'Give the role a name.' : disagree.length ? `The parent roles disagree about ${disagree.join(' and ')}.` : null,
+    blocked: !draft.name.trim() || !draft.id ? ROLE_EDIT.needsName : disagree.length ? ROLE_EDIT.disagreeShort(disagree) : null,
     review: () => editing.review({ kind: 'saveRole', role: { ...draft, name: draft.name.trim() } }),
     leave: () => navigate(LIST_PATH.role),
   }, editing, { creating: true });
@@ -218,14 +217,14 @@ export function NewRolePage() {
       <header className="access__head access-head">
         <p className="access__kind">{KIND.role.one}</p>
         <div className="access-head__top">
-          <h1 className="access__name access__name--words">New role</h1>
+          <h1 className="access__name access__name--words">{ROLE_EDIT.newRole}</h1>
           <EditSlot done={change.done} />
         </div>
-        <p className="access-head__summary">It gives nothing until it is given to a person, on that person’s page.</p>
+        <p className="access-head__summary">{ROLE_EDIT.newJob}</p>
       </header>
-      {editing.loading ? <LoadingState label="the access policy" rows={4} /> : <>
+      {editing.loading ? <LoadingState label={COMMON.thing.policy} rows={4} /> : <>
         <EditingLock editing={editing} />
-        {madeId ? <p className="access__decides">Opening <Link to={linkTo({ kind: 'role', id: madeId })}>the role’s page</Link> once the server lists it.</p>
+        {madeId ? <p className="access__decides">{ROLE_EDIT.opening} <Link to={linkTo({ kind: 'role', id: madeId })}>{ROLE_EDIT.rolePage}</Link> {ROLE_EDIT.onceListed}</p>
           : policy && !editing.lock && <>
             <Section title={HEADING.madeOf}><MadeOfFields creating draft={draft} policy={policy} disabled={blocked} onChange={put} /></Section>
             <GivesEditing draft={draft} policy={policy} disabled={blocked} onChange={put} />

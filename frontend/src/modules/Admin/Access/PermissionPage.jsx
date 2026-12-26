@@ -4,24 +4,17 @@ import EntityPage, { EditSlot, EntityLink, OperationRow, PagedRows, Section } fr
 import { EntityChanges } from './PolicyHistory.jsx';
 import CallersList from './CallersList.jsx';
 import RefusalsFor from './Refusals.jsx';
-import { HEADING, WORD } from './words.js';
+import { COMMON, HEADING, PERMISSION_PAGE, TREE, WORD } from './words.js';
 import { useAccessEntity } from './useAccessModel.js';
 
-const HOW = {
-  direct: 'by name',
-  default: 'by default',
-  inherited: 'from a parent role',
-};
-
-const count = (n, one, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+const HOW = PERMISSION_PAGE.how;
 
 export function permissionHead(data) {
   const people = data.holders?.people?.length ?? 0;
   return {
-    states: [data.serviceId, data.effects?.length ? data.effects.join(', ') : null, data.sensitive ? 'sensitive' : null, data.scope && data.scope !== 'household' ? `${data.scope} scope` : null,
-      data.path && data.path !== data.id ? <>path <span className="access__id">{data.path}</span></> : null],
-    summary: `Opens ${count(data.operations.length, 'API or view', 'APIs and views')}. ${people ? `${count(people, 'person', 'people')} can use it` : 'Nobody has it'}${
-      data.sensitive ? '; no role has it by default.' : '.'}`,
+    states: [data.serviceId, data.effects?.length ? data.effects.join(', ') : null, data.sensitive ? TREE.sensitiveWord : null, data.scope && data.scope !== 'household' ? PERMISSION_PAGE.scope(data.scope) : null,
+      data.path && data.path !== data.id ? <>{PERMISSION_PAGE.path} <span className="access__id">{data.path}</span></> : null],
+    summary: PERMISSION_PAGE.summary(data.operations.length, people, data.sensitive),
   };
 }
 
@@ -29,17 +22,17 @@ export function PermissionView({ data, model }) {
   const defaults = new Set(data.defaultRoles ?? []);
   return <>
     <Section title={HEADING.opens} count={data.operations.length}>
-      <PagedRows rows={data.operations} label="APIs and views" none="Nothing asks for this permission."
+      <PagedRows rows={data.operations} label={PERMISSION_PAGE.opens} none={PERMISSION_PAGE.nothingAsks}
         textOf={row => `${row.operation} ${row.id} ${row.channel}`}
         renderRow={row => <OperationRow key={row.id} row={row} />} />
     </Section>
     <Section title={HEADING.rolesGive} count={data.roles.length}>
-      <PagedRows rows={data.roles} label="roles" none="No role gives it. It reaches a person only through a personal setting."
+      <PagedRows rows={data.roles} label={PERMISSION_PAGE.roles} none={PERMISSION_PAGE.noRole}
         textOf={row => row.id}
         renderRow={row => <li key={row.id}>
           <span className="access__row-main"><EntityLink kind="role" id={row.id} /></span>
-          <span className="access__row-why">{row.pattern ? <>through <span className="access__id">{row.pattern}</span></> : HOW[row.how] ?? row.how}
-            {defaults.has(row.id) && row.how !== 'default' && <span className="access__row-extra">also its default</span>}</span>
+          <span className="access__row-why">{row.pattern ? <>{COMMON.through} <span className="access__id">{row.pattern}</span></> : HOW[row.how] ?? row.how}
+            {defaults.has(row.id) && row.how !== 'default' && <span className="access__row-extra">{PERMISSION_PAGE.alsoDefault}</span>}</span>
         </li>} />
     </Section>
     <Section title={HEADING.whoCanUse}>

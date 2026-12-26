@@ -4,6 +4,8 @@
 // (__docs/reference/iam/permission-matrix.md); what is here says it before
 // anybody asks, and the review says it for certain.
 
+import { ROLE_EDIT } from './words.js';
+
 const ORDINARY = ['read', 'write', 'execute'];
 const ACCESS_ACTIONS = ['grants.change', 'household.assign', 'installation.assign', 'access.invite.manage', 'access.sessions.manage', 'explorer.assume'];
 
@@ -31,8 +33,8 @@ export const storedPattern = ({ pattern, effects, ordinary }) => (effects || ord
 /** As people read it: `school.* (read)`. */
 export function patternLabel(entry) {
   const { pattern, effects, ordinary } = parsePattern(entry);
-  const notes = [...(effects ? [effects.join(', ')] : []), ...(ordinary ? ['ordinary only'] : [])];
-  return notes.length ? `${pattern} (${notes.join('; ')})` : pattern;
+  const notes = [...(effects ? [effects.join(', ')] : []), ...(ordinary ? [ROLE_EDIT.ordinaryOnly] : [])];
+  return notes.length ? ROLE_EDIT.noted(pattern, notes) : pattern;
 }
 export const patternKey = entry => { const parsed = parsePattern(entry); return JSON.stringify([parsed.pattern, parsed.effects, parsed.ordinary]); };
 

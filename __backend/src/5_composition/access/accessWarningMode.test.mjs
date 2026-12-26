@@ -58,6 +58,40 @@ it('runs the route first, unchanged, and judges it once the answer is out', asyn
   expect(layer.handle).toBe(original);
 });
 
+it('lets a separate observer sample only terminal authorization refusals after the answer', async () => {
+  const original = vi.fn();
+  const layer = { handle: original };
+  const result = { effect: 'allow', permission: 'example.read', route: row.operation };
+  const judge = vi.fn(async ({ observeService }) => {
+    expect(observeService).toBeUndefined();
+    return result;
+  });
+  const observed = vi.fn();
+  const warnings = { record: vi.fn(), skipped: vi.fn(), sampleRefusal: vi.fn(() => observed) };
+  watchRoutes({ routes: new Map([[layer, [row]]]), judge, warnings });
+  for (const status of [400, 401, 403, 404, 409, 500]) await request(layer, status);
+  expect(original).toHaveBeenCalledTimes(6);
+  expect(warnings.skipped).toHaveBeenCalledTimes(6);
+  expect(warnings.record).not.toHaveBeenCalled();
+  expect(warnings.sampleRefusal).toHaveBeenCalledTimes(2);
+  expect(judge).toHaveBeenCalledTimes(2);
+  expect(observed).toHaveBeenCalledTimes(2);
+  // Do not manufacture agreement from the response status.
+  expect(observed).toHaveBeenCalledWith({ ...result, app: null });
+  warnings.sampleRefusal.mockReturnValue(null);
+  await request(layer, 401);
+  expect(judge).toHaveBeenCalledTimes(2);
+  // A broken harness must leave the sample missing, never surface an
+  // unhandled rejection from a response's close listener or log a live event.
+  const broken = vi.fn(() => { throw new Error('observer failed'); });
+  warnings.sampleRefusal.mockReturnValue(broken);
+  await request(layer, 403);
+  expect(broken).toHaveBeenCalledTimes(1);
+  warnings.sampleRefusal.mockImplementation(broken);
+  await request(layer, 401);
+  expect(warnings.record).not.toHaveBeenCalled();
+});
+
 it('a judge that breaks is reported once and never reaches the request', async () => {
   const layer = { handle: vi.fn() };
   const warnings = { record: vi.fn() };
