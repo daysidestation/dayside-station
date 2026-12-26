@@ -13,7 +13,8 @@ import { SchoolButton } from '../portal/SchoolButton.jsx';
  */
 import { useEffect, useRef, useState } from 'react';
 
-import { sizedPlexImage, ART_BOX } from "../plexImage.js";
+import { sizedPlexImage } from '@/lib/plexImage.js';
+import { ART_BOX } from "../artBox.js";
 
 export default function CollectionDetail({ collection, onOpenWork, initialWorkId = null }) {
   const schoolApi = useSchoolApi();

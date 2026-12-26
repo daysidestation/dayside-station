@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import getLogger from '@/lib/logging/Logger.js';
 import { createTickLerp } from '../../../../../../__capabilities/gaming/browser/platform/realtime/index.js';
-import { hrTrendRange, monotonePath, trendReady, trendTransform, zoneBands } from './hrTrend.js';
+import { hrTrendRange, trendPaths, trendReady, trendTransform, zoneBands } from './hrTrend.js';
 import { buildPrefix, sampleTrend } from './hrTrendScale.js';
 
 let _logger;
@@ -31,15 +31,15 @@ function frameAt({ chart, prevRange }, f) {
   const last = prefix.length - 1;
   if (f >= 1 || last < 1) {
     const points = sampleTrend(prefix, { head: last, lastIndex: last });
-    return { d: monotonePath(points), transform: trendTransform(range) };
+    return { ...trendPaths(points), transform: trendTransform(range) };
   }
   const points = sampleTrend(prefix, { head: last - 1 + f, lastIndex: last - 1 });
   const a = hr[last - 1];
   const b = hr[last];
   const tip = isReading(a) && isReading(b) ? lerp(a, b, f) : (isReading(b) ? b : null);
-  points.push({ x: 100, hr: tip });
+  points.push({ x: 100, hr: tip, lo: last, hi: last });
   const r = [lerp(prevRange[0], range[0], f), lerp(prevRange[1], range[1], f)];
-  return { d: monotonePath(points), transform: trendTransform(r) };
+  return { ...trendPaths(points), transform: trendTransform(r) };
 }
 
 /**
@@ -48,7 +48,8 @@ function frameAt({ chart, prevRange }, f) {
  * "Reading heart rate…" label in the same box. Then: one monotone curve on a log time axis (hrTrendScale.js), drawn in
  * (x, bpm) user space and referenced once per zone band, each copy clipped to
  * its band and stroked in the band's colour — so the colour changes exactly
- * where the line crosses a threshold.
+ * where the line crosses a threshold. A short dropout is bridged by a fainter
+ * dashed line between the readings either side of it (hrTrend.js trendPaths).
  *
  * Data recomputes only when the timeline ticks (every 5s): `tickCount` is the
  * memo key and the series is read uncloned. Between ticks a createTickLerp
@@ -84,6 +85,7 @@ const RiderHrTrend = ({ participantId, getSeries, tickCount, tickMs, zones, prof
   const clockRef = useRef(null);
   if (!clockRef.current) clockRef.current = createTickLerp({ intervalMs: tickMs || 5000 });
   const pathRef = useRef(null);
+  const bridgeRef = useRef(null);
   const plotRef = useRef(null);
   const frameRef = useRef(null);
   const lastTickRef = useRef({ tickCount: null, range: null, participantId: null, length: 0 });
@@ -95,8 +97,9 @@ const RiderHrTrend = ({ participantId, getSeries, tickCount, tickMs, zones, prof
     const t = nowMs();
     if (!force && f < 1 && t - lastWriteRef.current < TREND_FRAME_MIN_MS) return;
     lastWriteRef.current = t;
-    const { d, transform } = frameAt(state, state.animate ? f : 1);
+    const { d, bridge, transform } = frameAt(state, state.animate ? f : 1);
     pathRef.current.setAttribute('d', d);
+    bridgeRef.current?.setAttribute('d', bridge);
     plotRef.current.setAttribute('transform', transform);
   };
   const writeFrameRef = useRef(writeFrame);
@@ -160,12 +163,14 @@ const RiderHrTrend = ({ participantId, getSeries, tickCount, tickMs, zones, prof
 
   const [lo, hi] = chart.range;
   const lineId = `${uid}-line`;
+  const bridgeId = `${uid}-bridge`;
   // `d` and the plot transform are written by writeFrame, never by React, so
   // a parent re-render mid-glide cannot snap the line back to the tick state.
   return (
     <svg className="rider-hr-trend" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
       <defs>
         <path ref={pathRef} id={lineId} className="rider-hr-trend__line" fill="none" />
+        <path ref={bridgeRef} id={bridgeId} className="rider-hr-trend__line" fill="none" />
         {bands.map((band) => (
           <clipPath key={band.key} id={`${uid}-band-${band.key}`} clipPathUnits="userSpaceOnUse">
             <rect x="-1" width="102" y={band.lo} height={band.hi - band.lo} />
@@ -175,6 +180,9 @@ const RiderHrTrend = ({ participantId, getSeries, tickCount, tickMs, zones, prof
       <g ref={plotRef} className="rider-hr-trend__plot">
         {bands.slice(1).filter((b) => b.lo > lo && b.lo < hi).map((b) => (
           <line key={`g${b.key}`} className="rider-hr-trend__guide" x1="0" x2="100" y1={b.lo} y2={b.lo} />
+        ))}
+        {bands.map((band) => (
+          <use key={`b${band.key}`} className="rider-hr-trend__bridge" href={`#${bridgeId}`} clipPath={`url(#${uid}-band-${band.key})`} stroke={band.color} fill="none" />
         ))}
         {bands.map((band) => (
           <use key={band.key} href={`#${lineId}`} clipPath={`url(#${uid}-band-${band.key})`} stroke={band.color} fill="none" />

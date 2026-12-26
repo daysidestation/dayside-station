@@ -40,7 +40,8 @@ export function buildPrefix(hr) {
 // One point per non-empty screen slot, ascending x in 0..100. `head` is the
 // fractional tick index treated as now; indices past `lastIndex` are left for
 // the caller's animated tip. A slot whose ticks hold no reading is a null
-// point (a gap); a slot that covers no tick at all emits nothing.
+// point (a gap); a slot that covers no tick at all emits nothing. Each point
+// carries the ticks it covers (lo..hi), so a gap can be measured in ticks.
 export function sampleTrend(prefix, { head, lastIndex, slots = TREND_SLOTS }) {
   const last = Math.min(lastIndex, prefix.length - 1);
   if (!(last >= 0) || !Number.isFinite(head)) return [];
@@ -57,7 +58,7 @@ export function sampleTrend(prefix, { head, lastIndex, slots = TREND_SLOTS }) {
     if (hi < lo) continue;
     const n = prefix.count[hi + 1] - prefix.count[lo];
     const hr = n ? (prefix.sum[hi + 1] - prefix.sum[lo]) / n : null;
-    points.push({ x: 100 * logX(head - (lo + hi) / 2, span), hr });
+    points.push({ x: 100 * logX(head - (lo + hi) / 2, span), hr, lo, hi });
   }
   return points;
 }

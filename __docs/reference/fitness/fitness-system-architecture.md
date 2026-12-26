@@ -391,6 +391,18 @@ re-render only when their selection changes: `ImmersiveFrame`,
      └────────────────────────────┘
 ```
 
+**A short delivery gap is not an outage.** A tick is collected as usual until
+the whole pipeline has been silent for `transportHoldMs` (10s); the devices
+keep their last readings through it (`transportStallMs`, 1.2s, holds them).
+Past `transportHoldMs` collection stops, and the missed ticks are padded with
+nulls when packets return. Collection used to stop at `transportStallMs`: with
+one sensor in the room, each 1.2s radio gap that met a tick wrote a null (45 of
+398 ticks in a solo session with a weak wrist-watch radio, 2026-12-25). The
+bridge logs each such gap (`radio gap Nms` in its journal, and one
+`fitness.ant.radio_gaps` summary per sensor per minute in the log store), a
+strap that sends without counting beats (`fitness.ant.hr_beat_frozen`), and
+`fitness.ant.sensor_up` / `fitness.ant.sensor_down`.
+
 **A silent sensor pipeline is not an empty room.** When no device at all has
 delivered a packet (`DeviceManager.lastPacketAt` older than `transportStallMs`),
 every participant drops off the roster at once even though their straps are

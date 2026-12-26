@@ -24,7 +24,8 @@ import { SchoolButton } from '../portal/SchoolButton.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { schoolLog } from "../schoolLog.js";
-import { sizedPlexImage, ART_BOX } from "../plexImage.js";
+import { sizedPlexImage } from '@/lib/plexImage.js';
+import { ART_BOX } from "../artBox.js";
 
 function formatMinutes(durationMs) {
   if (durationMs == null) return null;

@@ -2,6 +2,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Alert, Text } from '@mantine/core';
 import MenuGridSkeleton, { MenuGridSkeletonCards } from './MenuGridSkeleton.jsx';
 import { DaysideAPI, normalizeImageUrl } from '@/lib/api.mjs';
+import { sizedPlexImage } from '@/lib/plexImage.js';
+
+// A grid tile in CSS px (FitnessMenu.scss: 12rem columns, 1 / 1.5). Posters
+// are asked for at this size: the originals run to 1125px wide, and the garage
+// display's GPU scales that far down with visible stair-steps on lettering.
+const POSTER_BOX = [210, 315];
 import { presentedMedia } from '@shared-contracts/media/itemMedia.mjs';
 import { bareContentId } from "../lib/contentRef.js";
 import FitnessModuleMenu from "./FitnessModuleMenu.jsx";
@@ -364,7 +370,7 @@ const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnes
                 {show.label && <div className="show-title" aria-hidden="true">{show.label}</div>}
                 {show.image && (
                   <img
-                    src={normalizeImageUrl(show.image)}
+                    src={normalizeImageUrl(sizedPlexImage(show.image, ...POSTER_BOX))}
                     alt={show.label}
                     className={`show-image ${loadedImages[getItemKey(show)] ? 'loaded' : ''}`}
                     data-testid="show-poster"

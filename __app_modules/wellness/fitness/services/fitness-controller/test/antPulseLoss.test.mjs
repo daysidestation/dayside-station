@@ -3,6 +3,9 @@ import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { ANTPlusManager } from '../src/ant.mjs';
 
+// Presence and radio-gap events have their own suite (antSignalLog.test.mjs).
+const SIGNAL_EVENTS = new Set(['fitness.ant.sensor_up', 'fitness.ant.sensor_down', 'fitness.ant.radio_gaps']);
+
 async function fixture(t) {
   const events = [];
   const validSamples = [];
@@ -10,7 +13,7 @@ async function fixture(t) {
   channel.startScanner = async () => {};
   const manager = new ANTPlusManager(packet => {
     if (Number.isFinite(packet.data.ComputedHeartRate)) validSamples.push(packet.data.ComputedHeartRate);
-  }, { logEvent: (_, name, fields) => events.push({ name, ...fields }) });
+  }, { logEvent: (_, name, fields) => { if (!SIGNAL_EVENTS.has(name)) events.push({ name, ...fields }); } });
   await manager.setupSensorScanning({ getChannel: () => channel }, 0, {});
   assert.equal(channel.listenerCount('data'), 1);
   let now = 100000;

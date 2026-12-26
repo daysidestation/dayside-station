@@ -510,7 +510,7 @@ flowchart TD
 | HTTP door | `__app_modules/learning/school/server/api/reading.mjs` (the `END_REASONS` allowlist lives here) |
 | What the door calls | `__app_modules/learning/school/server/application/ReadingApiService.mjs` (`summary`, `ack`, `end`, `events`) |
 | Launch card, shelf, slots, ceremony | `__app_modules/learning/school/browser/reading/ReadingSessionScreen.jsx` + `.scss` (`reading-slot-breathe`, `reading-slot-idle-out`) |
-| Shelf covers, sized and cached | `__app_modules/learning/school/browser/reading/bookCovers.js`, `__app_modules/learning/school/browser/plexImage.js` (`ART_BOX.readingShelf`) |
+| Shelf covers, sized and cached | `__app_modules/learning/school/browser/reading/bookCovers.js`, `__app_modules/learning/school/browser/artBox.js` (`ART_BOX.readingShelf`), `frontend/src/lib/plexImage.js` |
 | Screen state machine | `__app_modules/learning/school/browser/reading/useReadingSession.js` |
 | TV-side adoption proof | `__app_modules/learning/school/browser/reading/adoptForeignPlayback.js` |
 | Adoption ACK loop, shared by the card and orphan paths | `__app_modules/learning/school/server/application/workflows/adoptionDelivery.mjs` |

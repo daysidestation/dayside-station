@@ -57,8 +57,12 @@ const r2 = (v) => Math.round(v * 100) / 100;
 
 // Monotone cubic (Fritsch–Carlson) through each run of non-null points, so the
 // line is smooth but never overshoots a reading. A null starts a new subpath
-// (a dropout reads as a gap); a lone point is a dot under the round cap.
+// (trendPaths bridges the short ones); a lone point is a dot under the round cap.
 export function monotonePath(points) {
+  return splitRuns(points).map(runPath).join(' ');
+}
+
+function splitRuns(points) {
   const runs = [];
   let run = [];
   for (const p of points || []) {
@@ -66,7 +70,29 @@ export function monotonePath(points) {
     else if (run.length) { runs.push(run); run = []; }
   }
   if (run.length) runs.push(run);
-  return runs.map(runPath).join(' ');
+  return runs;
+}
+
+// A dropout no longer than this is bridged: 24 ticks = 2 minutes. Past it the
+// rider was away from the strap, and a line across would invent a workout.
+export const TREND_BRIDGE_MAX_TICKS = 24;
+
+// The measured line and its bridges, as two paths. `d` is monotonePath. `bridge`
+// joins the reading before a short dropout straight to the reading after it;
+// it is drawn fainter and dashed, so it reads as "not measured". A dropout
+// that has not ended yet has no far side and stays open. Points need the
+// lo/hi ticks sampleTrend gives them; without those nothing is bridged.
+export function trendPaths(points, maxBridgeTicks = TREND_BRIDGE_MAX_TICKS) {
+  const runs = splitRuns(points);
+  const bridges = [];
+  for (let i = 1; i < runs.length; i++) {
+    const a = runs[i - 1][runs[i - 1].length - 1];
+    const b = runs[i][0];
+    const missing = b.lo - a.hi - 1;
+    if (!(missing >= 0 && missing <= maxBridgeTicks)) continue;
+    bridges.push(`M${r2(a.x)},${r2(a.hr)} L${r2(b.x)},${r2(b.hr)}`);
+  }
+  return { d: runs.map(runPath).join(' '), bridge: bridges.join(' ') };
 }
 
 function runPath(run) {

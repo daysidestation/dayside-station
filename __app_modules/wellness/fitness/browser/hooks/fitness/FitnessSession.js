@@ -59,6 +59,7 @@ const FITNESS_TIMEOUTS = {
   rpmZero: 1200,  // zero RPM ~1.2s after the last cadence broadcast (silence case)
   hrStaleMs: 5000, // an HR strap with no real reading for this long reads null, even while its packets keep arriving
   transportStallMs: 1200, // MUST equal rpmZero: the stall check and the zero gate have to cross on the same prune tick, or a tick landing between them zeroes the meter and the hold then preserves that zero for the whole stall
+  transportHoldMs: 10000, // Pipeline silence before tick collection is held and the gap padded with nulls. Until then a tick records the last readings. This used transportStallMs: with one sensor, every 1.2s radio gap that met a tick wrote a null (45 of 398 ticks on 2026-12-25)
   emptySession: 60000, // 6A: Time (ms) with empty roster before auto-ending session
   emptySessionTransportHold: 180000, // Max sensor-pipeline silence during which an empty roster is NOT counted as an empty room (link outage, not departure)
   sessionEndCooldown: 600000, // 10 minutes — prevents duplicate sessions from leftover HR data
@@ -139,11 +140,12 @@ const roundValue = (key, value) => {
   return value;
 };
 
-export const setFitnessTimeouts = ({ inactive, remove, rpmZero, transportStallMs, hrStaleMs, emptySession, sessionEndCooldown } = {}) => {
+export const setFitnessTimeouts = ({ inactive, remove, rpmZero, transportStallMs, transportHoldMs, hrStaleMs, emptySession, sessionEndCooldown } = {}) => {
   if (typeof inactive === 'number' && !Number.isNaN(inactive)) FITNESS_TIMEOUTS.inactive = inactive;
   if (typeof remove === 'number' && !Number.isNaN(remove)) FITNESS_TIMEOUTS.remove = remove;
   if (typeof rpmZero === 'number' && !Number.isNaN(rpmZero)) FITNESS_TIMEOUTS.rpmZero = rpmZero;
   if (typeof transportStallMs === 'number' && !Number.isNaN(transportStallMs)) FITNESS_TIMEOUTS.transportStallMs = transportStallMs;
+  if (typeof transportHoldMs === 'number' && !Number.isNaN(transportHoldMs)) FITNESS_TIMEOUTS.transportHoldMs = transportHoldMs;
   if (typeof hrStaleMs === 'number' && !Number.isNaN(hrStaleMs)) FITNESS_TIMEOUTS.hrStaleMs = hrStaleMs;
   if (typeof emptySession === 'number' && !Number.isNaN(emptySession)) FITNESS_TIMEOUTS.emptySession = emptySession;
   if (typeof sessionEndCooldown === 'number' && !Number.isNaN(sessionEndCooldown)) FITNESS_TIMEOUTS.sessionEndCooldown = sessionEndCooldown;
@@ -770,8 +772,10 @@ export class FitnessSession {
   }
 
   get transportCollectionHeld() {
+    // transportHoldMs, not transportStallMs: a short gap in delivery keeps the
+    // last readings; only a real outage stops collection.
     return !!this.transportPause || !!this._transportGap
-      || !!this.deviceManager?.isTransportStalled?.(this._getTimeouts().transportStallMs ?? 1200);
+      || !!this.deviceManager?.isTransportStalled?.(this._getTimeouts().transportHoldMs ?? 10000);
   }
 
   _checkpointTransportPause() {

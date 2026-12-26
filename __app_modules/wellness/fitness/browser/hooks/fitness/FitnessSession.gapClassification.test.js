@@ -111,10 +111,14 @@ it('recovery', () => {
   }
   checkCredit(session);
   session.timeline.tick({ 'user:rider:rings_total': 3 }, { timestamp: base });
-  tick(1199);
+  // A short delivery gap keeps collecting: the tick records the last readings.
+  const collected = session.timeline.timebase.tickCount;
+  tick(9999);
   expect(session.transportCollectionHeld).toBe(false);
-  tick(1201);
+  expect(session.timeline.timebase.tickCount).toBe(collected + 1);
+  tick(10001);
   expect(session.transportCollectionHeld).toBe(true);
+  expect(session.timeline.timebase.tickCount).toBe(collected + 1);
   packet(72261);
   box.recordUserHeartRate('rider', 120);
   checkCredit(session);
@@ -153,21 +157,21 @@ it('aggregate', () => {
   riders.push({ userId: 'rider' });
   let ms = 0;
   for (let i = 0; i < 63; i++) {
-    tick(ms + 1201);
+    tick(ms + 10001);
     if (i === 0) session.setTransportState({ state: 'recovering', incidentId: 'known' });
-    ms += i === 62 ? 7421 : 5700;
+    ms += i === 62 ? 17421 : 15700;
     packet(ms);
   }
-  expect(ms).toBe(360821);
+  expect(ms).toBe(990821);
   riders.pop();
   tick(ms + 36137);
   tick(ms + 181151);
   tick(ms + 241159);
   const gaps = persist.mock.calls.at(-1)[0].metadata.transportGaps;
   expect(gaps).toHaveLength(64);
-  expect(gaps.reduce((sum, g) => sum + g.endedAt - g.startedAt, 0)).toBe(601980);
+  expect(gaps.reduce((sum, g) => sum + g.endedAt - g.startedAt, 0)).toBe(1231980);
   expect(info).toHaveBeenCalledWith('fitness.session.ended', expect.objectContaining({
-    rawGapMs: 601980, confirmedOutageMs: 5700
+    rawGapMs: 1231980, confirmedOutageMs: 15700
   }));
 });
 
@@ -175,12 +179,12 @@ it('preserves legacy intervals and closes an unoccupied autosave gap once', () =
   const legacy = { startedAt: base - 2000, endedAt: base - 500 };
   const room = fixture();
   room.session.transportGaps = [legacy];
-  room.tick(5000);
+  room.tick(15000);
   const restored = fixture(room.session.summary);
-  restored.packet(7500);
-  restored.packet(7500);
+  restored.packet(17500);
+  restored.packet(17500);
   expect(restored.session.summary.metadata.transportGaps).toEqual([
-    legacy, expect.objectContaining({ startedAt: base, endedAt: base + 7500, classification: 'unknown' })
+    legacy, expect.objectContaining({ startedAt: base, endedAt: base + 17500, classification: 'unknown' })
   ]);
 });
 

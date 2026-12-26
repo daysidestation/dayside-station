@@ -1896,6 +1896,12 @@
     stroke-linecap: round;
     vector-effect: non-scaling-stroke;
   }
+  // A bridged dropout: the same line, fainter and dashed, so it reads as
+  // "between two readings" and not as a measurement.
+  .rider-hr-trend use.rider-hr-trend__bridge {
+    stroke-dasharray: 2 5;
+    opacity: 0.55;
+  }
   // Collecting state: same box as the chart, a faint flat dashed baseline
   // where the line will be, and a small label above it. (A lone spinner ring
   // here read as stuck on the garage display, 2026-11-24.)

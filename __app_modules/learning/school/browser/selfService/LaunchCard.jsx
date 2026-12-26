@@ -12,7 +12,8 @@ import { useEffect, useRef, useState } from 'react';
 import ProfileAvatar from "../../../../../frontend/src/lib/identity/ProfileAvatar.jsx";
 import Icon from "../home/icons/Icon.jsx";
 import { hasIcon } from "../home/icons/iconRegistry.js";
-import { sizedPlexImage, ART_BOX } from "../plexImage.js";
+import { sizedPlexImage } from '@/lib/plexImage.js';
+import { ART_BOX } from "../artBox.js";
 import { schoolLog } from "../schoolLog.js";
 
 const PRINT_QUESTION = 'Did it print?';

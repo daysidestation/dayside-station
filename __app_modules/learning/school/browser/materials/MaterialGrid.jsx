@@ -16,7 +16,8 @@ import { SchoolButton } from '../portal/SchoolButton.jsx';
  * ship at, so it goes through sizedPlexImage() to be resampled server-side to
  * the tile's box — see plexImage.js for why the browser must not do it.
  */
-import { sizedPlexImage, ART_BOX } from "../plexImage.js";
+import { sizedPlexImage } from '@/lib/plexImage.js';
+import { ART_BOX } from "../artBox.js";
 function formatMeta(material) {
   if (material.kind === 'collection') {
     return material.unitCount != null ? `${material.unitCount} works` : '';

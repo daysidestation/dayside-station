@@ -50,12 +50,27 @@ describe('RiderHrTrend', () => {
 
   it('draws one path clipped once per zone band, coloured by band', () => {
     const { container } = render(<RiderHrTrend {...base} />);
-    const uses = [...container.querySelectorAll('use')];
+    const uses = [...container.querySelectorAll('use:not(.rider-hr-trend__bridge)')];
     expect(uses.map((u) => u.getAttribute('stroke'))).toEqual(['#6ab8ff', '#51cf66', '#ffd43b', '#ff922b', '#ff6b6b']);
-    expect(container.querySelectorAll('path.rider-hr-trend__line')).toHaveLength(1);
+    // Two paths: the measured line, and the bridge across short dropouts.
+    expect(container.querySelectorAll('path.rider-hr-trend__line')).toHaveLength(2);
     expect(new Set(uses.map((u) => u.getAttribute('clip-path'))).size).toBe(uses.length);
     expect(container.querySelectorAll('.rider-hr-trend__guide').length).toBeGreaterThan(0);
     expect(container.querySelector('.rider-hr-trend__plot').getAttribute('transform')).toMatch(/^matrix\(1 0 0 -/);
+  });
+
+  it('bridges a short dropout with a second, dashed copy per band, and leaves a long one open', () => {
+    const short = { heart_rate: [100, 104, 108, 112, 116, null, null, 124, 128, 130] };
+    const a = render(<RiderHrTrend {...base} getSeries={(_i, m) => short[m]} tickCount={10} />);
+    const bridges = [...a.container.querySelectorAll('use.rider-hr-trend__bridge')];
+    expect(bridges).toHaveLength(5);
+    const bridgePath = a.container.querySelector(bridges[0].getAttribute('href'));
+    expect(bridgePath.getAttribute('d')).toMatch(/^M[\d.]+,116 L[\d.]+,124$/);
+    a.unmount();
+    const long = { heart_rate: [100, 104, 108, 112, 116, ...Array(30).fill(null), 124, 128, 130] };
+    const b = render(<RiderHrTrend {...base} getSeries={(_i, m) => long[m]} tickCount={38} />);
+    const href = b.container.querySelector('use.rider-hr-trend__bridge').getAttribute('href');
+    expect(b.container.querySelector(href).getAttribute('d')).toBe('');
   });
 
   it('is a line, never a filled shape: the path and every copy carry fill="none"', () => {

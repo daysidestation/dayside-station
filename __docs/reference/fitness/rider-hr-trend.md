@@ -59,7 +59,14 @@ Sampling is O(slots) per frame: prefix sums over the series are built once per
 tick, and the width is cut into `TREND_SLOTS = 120` screen slots whose edges map
 back to index ranges. Each tick lands in exactly one slot, so recent ticks stay
 individual points and old ones are averaged. A slot whose ticks hold no reading
-is a gap.
+is a gap. Each point carries the ticks it covers, so a gap is measured in ticks.
+
+A gap of up to `TREND_BRIDGE_MAX_TICKS` (24 ticks, 2 minutes) is bridged:
+`trendPaths` returns the measured line and a second path of straight segments
+joining the reading before each short gap to the reading after it. The bridge is
+drawn with the same band colours, dashed and at 55% opacity, so it reads as
+"between two readings". A longer gap stays open, and so does one that has not
+ended yet (there is no far side to draw to).
 
 ## Drawing
 

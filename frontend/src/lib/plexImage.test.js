@@ -1,5 +1,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { sizedPlexImage, ART_BOX } from "./plexImage.js";
+import { sizedPlexImage } from './plexImage.js';
+
+// Boxes in CSS px, as callers name them.
+const ART_BOX = { gridPoster: [240, 360], unitThumb: [240, 135] };
 
 const POSTER = '/api/v1/proxy/plex/library/metadata/489954/thumb/1719035803';
 
@@ -36,6 +39,11 @@ describe('sizedPlexImage', () => {
     expect(parse(sizedPlexImage(POSTER, 240, 360)).params.get('width')).toBe('480');
     globalThis.devicePixelRatio = 3;
     expect(parse(sizedPlexImage(POSTER, 240, 360)).params.get('width')).toBe('480');
+  });
+
+  it('counts a fractional device scale: 1.4 needs more than the 1x step', () => {
+    globalThis.devicePixelRatio = 1.4;
+    expect(parse(sizedPlexImage(POSTER, 210, 315)).params.get('width')).toBe('320');
   });
 
   it('leaves anything that is not a proxied Plex original alone', () => {

@@ -31,7 +31,8 @@
  * screen a child is standing in front of.
  */
 
-import { sizedPlexImage, ART_BOX } from "../plexImage.js";
+import { sizedPlexImage } from '@/lib/plexImage.js';
+import { ART_BOX } from "../artBox.js";
 
 /**
  * contentId -> `{image, title}` as `/info` sent them (the UNSIZED image), or

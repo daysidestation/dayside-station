@@ -61,7 +61,8 @@ export function createHrBeatGate({
      * @param {{heartRate: number|null, beatCount: number|null|undefined, beatTime: number|null|undefined, now: number}} sample
      * @returns {{hr: number|null, openedAfterMs?: number}} hr to use (null = withheld);
      *   `openedAfterMs` is set only on the packet that opens the gate after a wake;
-     *   `resumedAfterMs` only on a packet that kept it open across a short gap.
+     *   `resumedAfterMs` only on a packet that kept it open across a short gap;
+     *   `withheld` says why a value was withheld: 'wake' or 'frozen'.
      */
     gate(deviceId, { heartRate, beatCount, beatTime, now }) {
       const hr = Number.isFinite(heartRate) ? heartRate : null;
@@ -96,7 +97,7 @@ export function createHrBeatGate({
           lastBeatChangeTs: now
         };
         state.set(deviceId, s);
-        return { hr: null };
+        return { hr: null, withheld: 'wake' };
       }
       s.lastSeen = now;
 
@@ -108,12 +109,12 @@ export function createHrBeatGate({
       }
 
       if (!s.open) {
-        if (s.advances < wakeAdvancesRequired) return { hr: null };
+        if (s.advances < wakeAdvancesRequired) return { hr: null, withheld: 'wake' };
         s.open = true;
         return { hr, openedAfterMs: now - s.wakeTs };
       }
 
-      if (now - s.lastBeatChangeTs > beatFrozenMs) return { hr: null };
+      if (now - s.lastBeatChangeTs > beatFrozenMs) return { hr: null, withheld: 'frozen' };
       return { hr };
     }
   };

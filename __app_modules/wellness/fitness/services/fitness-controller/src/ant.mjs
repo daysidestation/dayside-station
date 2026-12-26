@@ -107,16 +107,64 @@ export class ANTPlusManager {
      */
     this._presence = new Map(); // deviceId -> { lastSeen, profile }
     this._absentAfterMs = 10000;
+    /**
+     * Radio gaps: a sensor that is present but missed for a few seconds. A
+     * wrist watch with a weak radio does this dozens of times a workout
+     * (2026-12-25: 100 gaps over 2s in 35 minutes) and nothing recorded it:
+     * SENSOR DOWN needs 10s of silence, and the 1 Hz data line only shows a
+     * gap as two timestamps further apart. Each gap is a line here; the log
+     * store gets one summary per sensor per minute.
+     */
+    this._radioGapMs = 2000;
+    this._radioGaps = new Map(); // deviceId -> { start, count, totalMs, maxMs }
+    /** Beat-gate freezes in progress: deviceId -> { start, packets }. */
+    this._beatFrozen = new Map();
     this._presenceSweep = null;
   }
 
-  /** First packet from a sensor we were not hearing: say so. */
+  /** First packet from a sensor we were not hearing: say so. A late one: note the gap. */
   _notePresence(deviceId, profile, now) {
     const known = this._presence.get(deviceId);
     this._presence.set(deviceId, { lastSeen: now, profile });
+    const stamp = new Date(now).toISOString().slice(11, 19);
     if (!known) {
-      console.log(`[${new Date(now).toISOString().slice(11, 19)}] ${deviceId} ${profile}: SENSOR UP (first broadcast)`);
+      console.log(`[${stamp}] ${deviceId} ${profile}: SENSOR UP (first broadcast)`);
+      this._logEvent?.('info', 'fitness.ant.sensor_up', { deviceId, profile });
+      return;
     }
+    const gapMs = now - known.lastSeen;
+    if (gapMs < this._radioGapMs) return;
+    console.log(`[${stamp}] ${deviceId} ${profile}: radio gap ${gapMs}ms`);
+    const gaps = this._radioGaps.get(deviceId) ?? { start: now, profile, count: 0, totalMs: 0, maxMs: 0 };
+    gaps.count++;
+    gaps.totalMs += gapMs;
+    gaps.maxMs = Math.max(gaps.maxMs, gapMs);
+    this._radioGaps.set(deviceId, gaps);
+  }
+
+  _flushRadioGaps(deviceId) {
+    const gaps = this._radioGaps.get(deviceId);
+    if (!gaps) return;
+    this._radioGaps.delete(deviceId);
+    this._logEvent?.('info', 'fitness.ant.radio_gaps', {
+      deviceId, profile: gaps.profile, count: gaps.count, totalMs: gaps.totalMs, maxMs: gaps.maxMs
+    });
+  }
+
+  /** The beat gate withholding a value from a strap that is still sending. */
+  _noteBeatFrozen(deviceId, frozen, now, stamp) {
+    const spell = this._beatFrozen.get(deviceId);
+    if (frozen) {
+      if (spell) { spell.packets++; return; }
+      this._beatFrozen.set(deviceId, { start: now, packets: 1 });
+      console.log(`[${stamp}] ${deviceId} HR withheld: packets arriving, beat count not advancing`);
+      return;
+    }
+    if (!spell) return;
+    this._beatFrozen.delete(deviceId);
+    const durationMs = now - spell.start;
+    console.log(`[${stamp}] ${deviceId} HR beat count moving again after ${durationMs}ms (${spell.packets} packets withheld)`);
+    this._logEvent?.('info', 'fitness.ant.hr_beat_frozen', { deviceId, durationMs, packets: spell.packets });
   }
 
   _flushMissingPulse(deviceId, now) {
@@ -135,15 +183,22 @@ export class ANTPlusManager {
       if (!allowsHomeSample(this.allowsHome, { transport: 'ant', deviceId, profile: seen.profile })) {
         this._presence.delete(deviceId);
         this._missingPulse.delete(deviceId);
+        this._radioGaps.delete(deviceId);
+        this._beatFrozen.delete(deviceId);
         continue;
       }
       const outage = this._missingPulse.get(deviceId);
       if (outage && now - outage.start >= 60000) this._flushMissingPulse(deviceId, now);
+      const gaps = this._radioGaps.get(deviceId);
+      if (gaps && now - gaps.start >= 60000) this._flushRadioGaps(deviceId);
       if (now - seen.lastSeen < this._absentAfterMs) continue;
       this._flushMissingPulse(deviceId, now);
+      this._flushRadioGaps(deviceId);
+      this._beatFrozen.delete(deviceId);
       this._presence.delete(deviceId);
       const silentFor = Math.round((now - seen.lastSeen) / 1000);
       console.log(`[${new Date(now).toISOString().slice(11, 19)}] ${deviceId} ${seen.profile}: SENSOR DOWN (silent ${silentFor}s)`);
+      this._logEvent?.('info', 'fitness.ant.sensor_down', { deviceId, profile: seen.profile, silentMs: now - seen.lastSeen });
     }
   }
 
@@ -341,7 +396,7 @@ export class ANTPlusManager {
       discardRecordingState: keys => {
         for (const sourceKey of keys) {
           const deviceId = Number(sourceKey.slice(4));
-          for (const state of [detectedDevices, recordingCounters, this._presence, this._missingPulse]) state.delete(deviceId);
+          for (const state of [detectedDevices, recordingCounters, this._presence, this._missingPulse, this._radioGaps, this._beatFrozen]) state.delete(deviceId);
           for (const gate of [this._cadenceGate, this._hrBeatGate, this._hrSpikeGate]) gate.forget(deviceId);
           for (const cache of [this._lastBroadcast, this._lastLogTime]) {
             for (const entry of cache.keys()) if (entry.startsWith(`${deviceId}-`)) cache.delete(entry);
@@ -438,6 +493,7 @@ export class ANTPlusManager {
           if (report && beat.resumedAfterMs !== undefined) {
             console.log(`[${timestamp}] ${deviceId} HR beat-gate kept open across a ${beat.resumedAfterMs}ms gap (beats counted through it; ${packetHr} bpm)`);
           }
+          if (report) this._noteBeatFrozen(deviceId, beat.withheld === 'frozen', Date.now(), timestamp);
         }
         if (packetHr === 0) {
           const now = Date.now();
@@ -618,6 +674,9 @@ export class ANTPlusManager {
     this.stopPresenceSweep();
     for (const id of this._missingPulse.keys()) {
       if (allowsHomeSample(this.allowsHome, { transport: 'ant', deviceId: id })) this._flushMissingPulse(id, Date.now());
+    }
+    for (const id of [...this._radioGaps.keys()]) {
+      if (allowsHomeSample(this.allowsHome, { transport: 'ant', deviceId: id })) this._flushRadioGaps(id);
     }
     for (const release of this.releaseReceivers) release();
     this.releaseReceivers.clear();

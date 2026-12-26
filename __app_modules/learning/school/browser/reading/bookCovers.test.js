@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { bookCover, bookInfo, __resetBookCovers } from "./bookCovers.js";
-import { ART_BOX } from "../plexImage.js";
+import { ART_BOX } from "../artBox.js";
 
 const ok = (body) => ({ ok: true, json: async () => body });
 

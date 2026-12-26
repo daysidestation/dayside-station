@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   hrTrendRange, monotonePath, pickZoneSequence, trendReady, trendsAvailable, trendTransform, trendVisible, zoneBands, zoneBarState,
   TREND_OFF_PX, TREND_ON_PX,
-} from './hrTrend.js';
+ trendPaths } from './hrTrend.js';
 import { buildPrefix } from './hrTrendScale.js';
 
 describe('trendVisible (hysteresis on measured card height)', () => {
@@ -24,6 +24,25 @@ describe('hrTrendRange', () => {
   it('pads data-only ranges and never collapses to a flat line', () => {
     expect(hrTrendRange([{ hr: 120 }, { hr: 122 }], [])).toEqual([111, 131]);
     expect(hrTrendRange([], [])).toBeNull();
+  });
+});
+
+describe('trendPaths', () => {
+  const pt = (x, hr, tick) => ({ x, hr, lo: tick, hi: tick });
+  it('bridges a short dropout between the readings either side, and keeps the measured line unchanged', () => {
+    const points = [pt(0, 100, 0), pt(10, 110, 1), pt(20, null, 2), pt(30, null, 3), pt(40, 120, 4), pt(50, 122, 5)];
+    const { d, bridge } = trendPaths(points);
+    expect(d).toBe(monotonePath(points));
+    expect(bridge).toBe('M10,110 L40,120');
+  });
+  it('leaves a dropout longer than the limit open, and one that has not ended', () => {
+    const long = [pt(0, 100, 0), pt(10, null, 1), pt(90, 120, 40)];
+    expect(trendPaths(long).bridge).toBe('');
+    expect(trendPaths(long, 40).bridge).toBe('M0,100 L90,120');
+    expect(trendPaths([pt(0, 100, 0), pt(10, 110, 1), pt(20, null, 2)]).bridge).toBe('');
+  });
+  it('bridges nothing when the points carry no tick range', () => {
+    expect(trendPaths([{ x: 0, hr: 100 }, { x: 10, hr: null }, { x: 20, hr: 120 }]).bridge).toBe('');
   });
 });
 
