@@ -8,6 +8,11 @@
  *   owner   household.head is this person, and their profile has type `owner`
  *   admin   the profile holds one of the roles that open Admin
  *   member  neither
+ *
+ * The head is what makes one person the owner. Type `owner` alone does not: a
+ * household may give it to each parent, and other features read it (who may
+ * approve with a parent code, who supervises). So a membership change gives the
+ * type to a new owner and never takes it from anybody.
  */
 export const ADMIN_ROLES = Object.freeze(['admin', 'household-admin']);
 /** Roles that carry the household's authority. Only a membership change gives or takes them. */
@@ -37,11 +42,7 @@ const withRoles = (roles, added) => [...roles, ...added.filter(role => !roles.in
 /** The profile of somebody who is not the owner, as an administrator or as a member. Every other role is kept. */
 export function applyRole(profile, role) {
   const kept = without(rolesOf(profile), PROTECTED_ROLES);
-  return {
-    ...profile,
-    ...(profile.type === 'owner' ? { type: 'family_member' } : {}),
-    roles: role === 'admin' ? withRoles(kept, ADMIN_ROLES) : kept,
-  };
+  return { ...profile, roles: role === 'admin' ? withRoles(kept, ADMIN_ROLES) : kept };
 }
 
 /**
@@ -50,7 +51,7 @@ export function applyRole(profile, role) {
  *   1 the outgoing owner also becomes an administrator (still the owner)
  *   2 the successor's profile becomes an owner's (not yet the head)
  *   3 the household names the successor as its head    <- the handover
- *   4 the outgoing owner's profile stops being an owner's
+ *   4 the outgoing owner's profile gives up the owner's role (its type stays: see above)
  */
 export function applyHandover(household, outgoing, successor, successorId) {
   const prepared = { ...outgoing, roles: withRoles(rolesOf(outgoing), ADMIN_ROLES) };

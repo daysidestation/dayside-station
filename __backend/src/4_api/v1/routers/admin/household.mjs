@@ -86,8 +86,8 @@ export function createAdminHouseholdRouter(config) {
 
   // GET /members/:username - Read a specific user's profile
   router.get('/members/:username', asyncHandler((req, res) => {
-    const { member, authStatus } = service.getMember(req.params.username);
-    res.json({ member, authStatus });
+    const { member, authStatus, place } = service.getMember(req.params.username);
+    res.json({ member, authStatus, place });
   }));
 
   // PUT /members/:username - Update a user's profile

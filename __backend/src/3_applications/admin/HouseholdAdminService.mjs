@@ -19,7 +19,7 @@ import {
   NotFoundError,
   ConflictError
 } from '#apps/common/errors/SemanticErrors.mjs';
-import { membershipKey } from '#domains/access/services/ProfileMembership.mjs';
+import { membershipKey, membershipOf } from '#domains/access/services/ProfileMembership.mjs';
 
 const MEMBERSHIP_ELSEWHERE = 'Owner and Administrator are changed by the owner on the person\'s Access page.';
 
@@ -220,7 +220,7 @@ export class HouseholdAdminService {
     };
 
     this.logger.info?.('admin.household.member.read', { username });
-    return { member: profile, authStatus };
+    return { member: profile, authStatus, place: membershipOf(household, profile, username) };
   }
 
   /**

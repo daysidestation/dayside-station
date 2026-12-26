@@ -85,6 +85,14 @@ describe('household', () => {
     expect(readYaml('users/learner-b/profile.yml')).toMatchObject({ roles: ['admin', 'parent'], display_name: 'B', type: 'family_member' });
   });
 
+  it('tells a member page the person’s place: the head is the owner, another parent with type owner is not', () => {
+    writeYaml('users/learner-b/profile.yml', { username: 'learner-b', type: 'owner' });
+    expect(service.getMember('learner-b').place).toBe('member');
+    const head = readYaml('household/household.yml').head;
+    writeYaml(`users/${head}/profile.yml`, { ...readYaml(`users/${head}/profile.yml`), type: 'owner' });
+    expect(service.getMember(head).place).toBe('owner');
+  });
+
   it('takes roles only as a list of plain names, and leaves the owner an adult of this household', () => {
     writeYaml('users/learner-b/profile.yml', { username: 'learner-b', roles: ['member'] });
     for (const roles of [['parent', ['sysadmin']], 'sysadmin', [{ toString: 'admin' }], [null]]) {

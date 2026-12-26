@@ -4,7 +4,7 @@ import { createHouseholdMembership } from './HouseholdMembership.mjs';
 
 const year = new Date().getUTCFullYear();
 
-function setup({ failOn = null } = {}) {
+function setup({ failOn = null, reshape = () => {} } = {}) {
   const files = {
     household: { household_id: 'home', head: 'adult-a', users: ['adult-a', 'adult-b', 'adult-d', 'adult-e', 'child-c'] },
     profiles: {
@@ -16,6 +16,7 @@ function setup({ failOn = null } = {}) {
     },
     passwords: new Set(['adult-a', 'adult-b', 'adult-d']),
   };
+  reshape(files);
   const history = [];
   const ended = [];
   const writes = [];
@@ -101,6 +102,36 @@ describe('household membership', () => {
     expect(writes).toEqual([]);
   });
 
+  it('a household whose parents both have type owner has one owner, the head, and a change leaves the type alone', () => {
+    // An older household file: both parents typed owner, only the head with roles, nobody else with a roles list at all.
+    const reshape = files => {
+      files.profiles['adult-b'] = { birthyear: 1982, type: 'owner' };
+      files.profiles['adult-e'] = { birthyear: 1990, type: 'family_member' };
+      files.profiles['child-c'] = { birthyear: year - 9, type: 'family_member' };
+      files.passwords.add('adult-b');
+    };
+    const { api, files, writes, change } = setup({ reshape });
+    const read = api.read('adult-a');
+    expect(read).toMatchObject({ ownerId: 'adult-a', canChange: true });
+    expect(read.people.filter(row => row.membership === 'owner').map(row => row.id)).toEqual(['adult-a']);
+    expect(Object.fromEntries(read.people.map(row => [row.id, row.membership]))).toMatchObject({ 'adult-b': 'member', 'adult-e': 'member', 'child-c': 'member' });
+    // Reading wrote nothing, and the other parent decides nothing.
+    expect(writes).toEqual([]);
+    expect(api.preview('adult-b', { kind: 'role', personId: 'adult-d', role: 'member' })).toEqual({ status: 403, code: 'owner_only' });
+    // Administrator and back: the type that other features read is still there.
+    expect(change('adult-a', { kind: 'role', personId: 'adult-b', role: 'admin' })).toMatchObject({ done: true });
+    expect(files.profiles['adult-b']).toEqual({ birthyear: 1982, type: 'owner', roles: ['admin', 'household-admin'] });
+    expect(api.read('adult-a').ownerId).toBe('adult-a');
+    expect(change('adult-a', { kind: 'role', personId: 'adult-b', role: 'member' })).toMatchObject({ done: true });
+    expect(files.profiles['adult-b']).toEqual({ birthyear: 1982, type: 'owner', roles: [] });
+    // Handed over, there is still exactly one owner.
+    expect(change('adult-a', { kind: 'handover', personId: 'adult-b' }, 'adult-b')).toMatchObject({ done: true });
+    const after = api.read('adult-b');
+    expect(after.people.filter(row => row.membership === 'owner').map(row => row.id)).toEqual(['adult-b']);
+    expect(after.people.find(row => row.id === 'adult-a').membership).toBe('admin');
+    expect(files.profiles['adult-a']).toMatchObject({ type: 'owner', roles: ['admin', 'household-admin'] });
+  });
+
   it('a handover needs the successor named a second time, then moves the ownership and keeps the outgoing owner an administrator', () => {
     const { api, files, history, ended } = setup();
     const preview = api.preview('adult-a', { kind: 'handover', personId: 'adult-b' });
@@ -112,7 +143,8 @@ describe('household membership', () => {
     expect(api.activate('adult-a', preview.digest, 'adult-b')).toMatchObject({ done: true });
     expect(files.household.head).toBe('adult-b');
     expect(files.profiles['adult-b']).toMatchObject({ type: 'owner', roles: ['parent', 'member', 'sysadmin'] });
-    expect(files.profiles['adult-a']).toMatchObject({ type: 'family_member', roles: ['admin', 'household-admin'] });
+    // The type stays: other features read it (parent approval, supervision). The head is what moved.
+    expect(files.profiles['adult-a']).toMatchObject({ type: 'owner', roles: ['admin', 'household-admin'] });
     expect(ended.sort()).toEqual(['adult-a', 'adult-b']);
     expect(history).toMatchObject([{ change: 'handover', actor: 'adult-a', person: 'adult-b', from: 'member', to: 'owner' }]);
     // The digest is spent, and the former owner decides nothing now.

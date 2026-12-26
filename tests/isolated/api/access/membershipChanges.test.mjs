@@ -181,7 +181,7 @@ describe.each(modes)('membership routes in %s', (_name, record) => {
     const done = await change(as('adult-a'), { kind: 'handover', personId: 'adult-e' }, 'adult-e');
     expect([done.status, done.body.done]).toEqual([200, true]);
     expect(files()).toMatchObject({ household: { head: 'adult-e' }, 'adult-e': { type: 'owner', roles: ['sysadmin'] },
-      'adult-a': { type: 'family_member', roles: ['admin', 'household-admin'] } });
+      'adult-a': { type: 'owner', roles: ['admin', 'household-admin'] } });
     signInAll();
     const after = await verdicts();
     expect(moved(before, after).filter(id => !['adult-a', 'adult-e'].includes(id))).toEqual([]);

@@ -88,6 +88,14 @@ it('links to role assignments by resolved household and stable person identifier
   expect(link.getAttribute('href')).toBe('/admin/household/access/assignments?household=home&person=stable-person-id');
 });
 
+it('shows the place the server gives: a parent with type owner who is not the head is a member, not the owner', async () => {
+  DaysideAPI.mockImplementation(async path => (path === 'api/v1/admin/access' ? { catalogAvailable: true, householdId: 'home', mode: 'warn', subjects: [] }
+    : { member: { username: 'test-user', display_name: 'Test User', type: 'owner' }, authStatus: null, place: 'member' }));
+  renderEditor();
+  fireEvent.click(await screen.findByRole('tab', { name: /auth/i }));
+  expect((await screen.findByTestId('member-place')).textContent).toBe('Member');
+});
+
 it('shows Owner and Administrator as the person’s place, links to their Access page, and never offers or drops those roles', async () => {
   DaysideAPI.mockImplementation(async (path, _body, method) => (path === 'api/v1/admin/access' ? { catalogAvailable: true, householdId: 'home', mode: 'warn', subjects: [] }
     : method === 'PUT' ? { ok: true } : { member: { username: 'test-user', display_name: 'Test User', type: 'family_member', roles: ['admin', 'household-admin', 'parent'] }, authStatus: null }));

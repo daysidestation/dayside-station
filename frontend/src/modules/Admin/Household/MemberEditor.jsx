@@ -25,8 +25,10 @@ import { useAdminSessionKey } from '../shared/useAdminSessionKey.js';
 const AVAILABLE_ROLES = ['parent', 'member', 'kiosk'];
 // Owner and Administrator are not profile edits: the owner sets them on the person's Access page, and the server refuses them here.
 const MEMBERSHIP_ROLES = ['sysadmin', 'admin', 'household-admin'];
-const placeOf = profile => (profile?.type === 'owner' ? 'Owner'
-  : (profile?.roles ?? []).some(role => MEMBERSHIP_ROLES.includes(role)) ? 'Administrator' : 'Member');
+// The server says who the owner is (the household's head). A profile's type alone does not: each parent may have type owner.
+const PLACES = { owner: 'Owner', admin: 'Administrator', member: 'Member' };
+const placeOf = (profile, place) => PLACES[place]
+  ?? ((profile?.roles ?? []).some(role => MEMBERSHIP_ROLES.includes(role)) ? 'Administrator' : 'Member');
 
 function MemberEditor() {
   const { username } = useParams();
@@ -63,12 +65,12 @@ function MemberEditorSession({ username, sessionKey, householdId }) {
       reload={reload}
       back={back}
     >
-      {data?.member && <MemberDraft username={username} sessionKey={sessionKey} initialProfile={data.member} authStatus={data.authStatus} accessLink={person && '/admin/household/access/assignments?' + new URLSearchParams({ household: access.householdId, person: person.id })} />}
+      {data?.member && <MemberDraft username={username} sessionKey={sessionKey} initialProfile={data.member} authStatus={data.authStatus} place={data.place} accessLink={person && '/admin/household/access/assignments?' + new URLSearchParams({ household: access.householdId, person: person.id })} />}
     </EditorReadRegion>
   );
 }
 
-function MemberDraft({ username, sessionKey, initialProfile, authStatus, accessLink }) {
+function MemberDraft({ username, sessionKey, initialProfile, authStatus, place, accessLink }) {
   const { generateInvite } = useAdminHousehold();
 
   const draftKey = adminDraftOwnerKey('member', sessionKey, username);
@@ -229,7 +231,7 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus, accessL
                 value={getField('type') || null}
                 onChange={(val) => updateField('type', val)}
                 disabled={original?.type === 'owner'}
-                description={original?.type === 'owner' ? 'The owner. Ownership is handed over on the Access page.' : undefined}
+                description={original?.type === 'owner' ? 'Set with the household. The owner hands ownership over on the Access page.' : undefined}
                 data={[
                   { value: 'owner', label: 'Owner', disabled: true },
                   { value: 'family_member', label: 'Family Member' },
@@ -432,7 +434,7 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus, accessL
 
             {!accessLink && <SectionCard variant="form" title="Place in the household">
               <Group gap="sm">
-                <Badge variant="light" data-testid="member-place">{placeOf(original)}</Badge>
+                <Badge variant="light" data-testid="member-place">{placeOf(original, place)}</Badge>
                 <Text size="sm" c="dimmed">Owner and Administrator are set by the owner.</Text>
                 <Anchor component={GuardedLink} size="sm" to={`/admin/access/person/${encodeURIComponent(username)}`}>Change it on this person’s Access page</Anchor>
               </Group>
