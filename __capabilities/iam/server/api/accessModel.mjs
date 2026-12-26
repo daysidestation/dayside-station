@@ -6,9 +6,11 @@ import { Router } from 'express';
  *
  * `authorize(req)` is the Admin parent's own administrator check, asked again
  * for each request: `{ allowed }`, or `{ allowed: false, status, code }`.
- * `model()` gives the current model. __docs/reference/iam/access-model.md
+ * `model()` gives the current model. `refusals(question)` gives what enforcement
+ * would refuse, from the warning log: `{ available, ... }`, or `{ invalid: code }`.
+ * __docs/reference/iam/access-model.md
  */
-export function createAccessModelRouter({ model, authorize, logger = null }) {
+export function createAccessModelRouter({ model, authorize, refusals = null, logger = null }) {
   if (typeof model !== 'function' || typeof authorize !== 'function') throw new TypeError('The access model needs a model and an administrator check');
   const router = Router();
   const word = value => typeof value === 'string' ? value.slice(0, 200) : '';
@@ -24,6 +26,29 @@ export function createAccessModelRouter({ model, authorize, logger = null }) {
       return res.status(503).json({ code: 'access_model_unavailable' });
     }
   };
+  // The warning log is another machine's to answer. When it cannot, the page is told so and keeps working.
+  router.get('/refusals', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const since = word(req.query.since) || '24h';
+    try {
+      const { allowed, status = 403, code = 'forbidden' } = await authorize(req) ?? {};
+      if (allowed !== true) return res.status(status).json({ code });
+    } catch (error) {
+      logger?.error?.('access.model.unavailable', { error: error.message });
+      return res.status(503).json({ code: 'access_model_unavailable' });
+    }
+    const nothing = reason => ({ available: false, reason, since, total: 0, refusals: 0, kinds: [], callers: [], routes: [], notJudged: null });
+    if (!refusals) return res.json(nothing('log_store_not_configured'));
+    try {
+      const { query } = req;
+      const found = await refusals({ since, callerKind: word(query.callerKind) || null, callerId: word(query.callerId) || null,
+        operationId: word(query.operation) || null, permission: word(query.permission) || null, limit: word(query.limit) || undefined });
+      return found?.invalid ? res.status(400).json({ code: found.invalid }) : res.json(found);
+    } catch (error) {
+      logger?.error?.('access.refusals.failed', { error: error.message });
+      return res.json(nothing('report_failed'));
+    }
+  });
   router.get('/model', answer(view => view.summary()));
   router.get('/operations', answer((view, { query }) => view.operations({
     query: word(query.query), channel: word(query.channel) || null, limit: query.limit, offset: query.offset,

@@ -107,7 +107,7 @@ export function inheritHttp({ runtime, primary, enforce }, opaque) {
     const administration = owner === 'access' && (catalogDiscovery
       || /^\/api\/v1\/admin\/access(?:\/(?:preview|activate|mode))?$/.test(path)
       // The read-only access model asks again, in every mode, whether the caller is an administrator.
-      || /^\/api\/v1\/admin\/access\/(?:model|search|operations(?:\/:id)?|permissions\/:id|roles\/:id|principals\/:kind\/:id)$/.test(path)
+      || /^\/api\/v1\/admin\/access\/(?:model|search|refusals|operations(?:\/:id)?|permissions\/:id|roles\/:id|principals\/:kind\/:id)$/.test(path)
       || /^\/api\/v1\/admin\/access\/workloads\/(?:issue|rotate|revoke|metadata|bindOwner|screens|pair|areas)$/.test(path));
     const isPublic = owner === 'platform' && policy.proof.includes('open');
     // Special-purpose callers must keep their own identity and resource checks.

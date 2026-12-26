@@ -3,6 +3,7 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
 import { accessModelAuthority } from '#composition/access/accessModelSources.mjs';
+import { createRefusalsReader } from '#composition/access/accessWarningReport.mjs';
 import { createAdminRecheck } from '#composition/starterLibrary.mjs';
 import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
@@ -36,7 +37,11 @@ const inputs = {
 };
 
 function fixture(config, { networkRoles = [] } = {}) {
-  const state = { config, sessions: [{ id: 'session-a', username: 'adult-a' }, { id: 'session-b', username: 'adult-b' }], built: 0 };
+  const state = { config, sessions: [{ id: 'session-a', username: 'adult-a' }, { id: 'session-b', username: 'adult-b' }], built: 0, asked: 0,
+    // The log store, as this household's server would ask it. Down, unless a test says otherwise.
+    logStore: async () => { throw new Error('connect ECONNREFUSED'); } };
+  const refusals = createRefusalsReader({ baseUrl: 'http://log-store.test', fetchImpl: (...args) => { state.asked++; return state.logStore(...args); },
+    clock: () => Date.parse('2030-01-02T00:00:00Z'), operationIdOf: route => (route === 'GET /api/v1/thing' ? 'thing.list' : null) });
   const sessionStore = { list: () => state.sessions, isActive: id => state.sessions.some(row => row.id === id), touch() {} };
   const dataService = {
     system: { readStrictEntry: () => ({ found: !!state.config, value: state.config }), writeAtomic: () => true },
@@ -53,6 +58,7 @@ function fixture(config, { networkRoles = [] } = {}) {
   app.use(permissionGate({ roles, appRoutes }));
   const admin = express.Router();
   admin.use('/access', createAccessModelRouter({
+    refusals,
     model: async () => {
       state.built++;
       return createAccessModel({ ...inputs, mode: state.config?.warn === true ? 'warn' : 'off', liveState: state.config?.warn === true ? 'judged' : 'open' });
@@ -73,7 +79,8 @@ function fixture(config, { networkRoles = [] } = {}) {
 }
 
 const routes = ['/model', '/operations', '/operations?query=thing&limit=1', '/operations/thing.list', '/permissions/thing.read', '/roles/admin',
-  '/principals/person/adult-a', '/principals/screen/screen-a', '/principals/service/thing-worker', '/search?query=thing'];
+  '/principals/person/adult-a', '/principals/screen/screen-a', '/principals/service/thing-worker', '/search?query=thing',
+  '/refusals', '/refusals?since=3d&callerKind=person&callerId=adult-b'];
 
 describe.each([
   ['the switch on and warnings off', { enabled: true, warn: false }, 'off'],
@@ -99,13 +106,23 @@ describe.each([
       expect([route, (await client.get('/admin/access' + route).set('Cookie', stale)).status]).toEqual([route, 403]);
       expect([route, (await client.get('/admin/access' + route)).status]).toEqual([route, 401]);
     }
-    expect(state.built).toBe(0);
+    expect([state.built, state.asked]).toEqual([0, 0]);
   });
 
   it('refuses the house network itself, even where it opens the rest of Admin', async () => {
     const { state, client } = fixture(config, { networkRoles: ['sysadmin'] });
     for (const route of routes) expect([route, (await client.get('/admin/access' + route)).status]).toEqual([route, 401]);
-    expect(state.built).toBe(0);
+    expect([state.built, state.asked]).toEqual([0, 0]);
+  });
+
+  it('says so when the log store cannot be reached, and every other route still answers', async () => {
+    const { state, client, administrator } = fixture(config);
+    const response = await client.get('/admin/access/refusals?since=3d').set('Cookie', administrator);
+    expect([response.status, response.headers['cache-control']]).toEqual([200, 'no-store']);
+    expect(response.body).toEqual({ available: false, reason: 'log_store_unreachable', since: '3d',
+      total: 0, refusals: 0, kinds: [], callers: [], routes: [], notJudged: null });
+    expect(state.asked).toBe(1);
+    await client.get('/admin/access/model').set('Cookie', administrator).expect(200);
   });
 
   it('refuses a session that has ended', async () => {
@@ -136,6 +153,53 @@ describe('the access model routes', () => {
       .toEqual(['defaultRoles', 'effects', 'holders', 'id', 'operations', 'roles', 'scope', 'sensitive', 'serviceId']);
     expect(await get('/roles/admin')).toMatchObject({ id: 'admin', builtIn: true, direct: ['thing.read'], holders: [{ kind: 'person', id: 'adult-a' }] });
     expect(await get('/search?query=thing&kind=permission')).toEqual({ results: [{ kind: 'permission', id: 'thing.read', label: 'thing.read' }] });
+  });
+
+  it('say what enforcement would refuse, for the whole house and for one caller, operation or permission', async () => {
+    const { state, client, administrator } = fixture(on);
+    const line = (event, at, data) => JSON.stringify({ _msg: event, _time: at,
+      ...Object.fromEntries(Object.entries(data).map(([name, value]) => ['data.' + name, String(value)])) });
+    const refused = { route: 'GET /api/v1/thing', permission: 'thing.read', reason: 'not_permitted', callerKind: 'person', callerId: 'adult-b', roles: 'member' };
+    state.logStore = async (_url, { body }) => ({ ok: true, text: async () => (body.get('query').includes('2030-01-01T00:00:00.000Z,') ? [
+      line('iam.warning.would_refuse', '2030-01-01T10:00:00Z', { ...refused, operationId: 'thing.list', policyRevision: 1, count: 1 }),
+      line('iam.warning.repeated', '2030-01-01T10:10:00Z', { ...refused, operationId: 'thing.list', policyRevision: 2, count: 4, total: 5 }),
+      // From before warnings said for whom: the older caller label, and no operation id.
+      line('iam.warning.would_refuse', '2030-01-01T11:00:00Z', { route: 'GET /api/v1/thing', reason: 'not_open_to_this_screen', caller: 'screen', device: 'screen-a', count: 1 }),
+      line('iam.warning.unchecked', '2030-01-01T11:10:00Z', { route: 'POST /api/v1/thing/pair', count: 3, total: 3 }),
+      line('iam.warning.summary', '2030-01-01T11:10:00Z', { checked: 40, wouldRefuse: 6, unchecked: 3, failed: 0, alreadyRefused: 7, live: 'on', policyRevision: 2 }),
+    ].join('\n') : '') });
+    const get = async query => (await client.get('/admin/access/refusals' + query).set('Cookie', administrator).expect(200)).body;
+    const all = await get('');
+    expect(all).toMatchObject({ available: true, since: '24h', from: '2030-01-01T00:00:00.000Z', until: '2030-01-02T00:00:00.000Z', total: 2, refusals: 6,
+      callers: [{ callerKind: 'person', callerId: 'adult-b', count: 5, kinds: 1 }, { callerKind: 'screen', callerId: 'screen-a', count: 1, kinds: 1 }],
+      routes: [{ route: 'GET /api/v1/thing', operationId: 'thing.list', count: 6, kinds: 2 }],
+      notJudged: { checked: 40, unchecked: 3, alreadyRefused: 7, failed: 0, live: 'on', complete: true,
+        uncheckedRoutes: [{ route: 'POST /api/v1/thing/pair', operationId: null, count: 3 }] } });
+    expect(all.kinds[0]).toEqual({ count: 5, callerKind: 'person', callerId: 'adult-b', roles: 'member', route: 'GET /api/v1/thing', operationId: 'thing.list',
+      permission: 'thing.read', reason: 'not_permitted', screenArea: null, needs: null, apps: [], claimedDevices: [], policyRevision: 2,
+      firstSeen: '2030-01-01T10:00:00.000Z', lastSeen: '2030-01-01T10:10:00.000Z' });
+    // Each id is the one the model's own pages answer to.
+    await client.get('/admin/access/principals/person/' + all.kinds[0].callerId).set('Cookie', administrator).expect(200);
+    await client.get('/admin/access/operations/' + all.kinds[0].operationId).set('Cookie', administrator).expect(200);
+    expect((await get('?callerKind=screen&callerId=screen-a')).kinds.map(row => row.reason)).toEqual(['not_open_to_this_screen']);
+    expect((await get('?operation=thing.list')).total).toBe(2);
+    expect((await get('?permission=thing.read')).kinds.map(row => row.callerId)).toEqual(['adult-b']);
+    expect((await get('?callerKind=service&callerId=thing-worker'))).toMatchObject({ available: true, total: 0, kinds: [], notJudged: { checked: 40 } });
+    expect((await get('?limit=1'))).toMatchObject({ total: 2, kinds: [{ callerId: 'adult-b' }] });
+    for (const query of ['?since=forever', '?since=30d', '?callerKind=role']) {
+      await client.get('/admin/access/refusals' + query).set('Cookie', administrator).expect(400);
+    }
+  });
+
+  it('with no log store set up, or a report that breaks, the answer still says why', async () => {
+    const app = express();
+    const authorize = async () => ({ allowed: true });
+    app.use('/none', createAccessModelRouter({ model: async () => ({}), authorize }));
+    app.use('/unset', createAccessModelRouter({ model: async () => ({}), authorize, refusals: createRefusalsReader({ baseUrl: null }) }));
+    app.use('/broken', createAccessModelRouter({ model: async () => ({}), authorize, refusals: async () => { throw new Error('broken'); } }));
+    expect((await request(app).get('/none/refusals').expect(200)).body).toMatchObject({ available: false, reason: 'log_store_not_configured', kinds: [] });
+    expect((await request(app).get('/unset/refusals').expect(200)).body).toMatchObject({ available: false, reason: 'log_store_not_configured', kinds: [] });
+    expect((await request(app).get('/broken/refusals').expect(200)).body).toMatchObject({ available: false, reason: 'report_failed', kinds: [] });
   });
 
   it('answer 404 for an id nobody has, and leave the older routes on the parent alone', async () => {

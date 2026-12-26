@@ -73,9 +73,11 @@ keys of background services are not touched.
 | Event | Meaning |
 |---|---|
 | `iam.warning.started` | Judging began. Gives the number of routes and members. |
-| `iam.warning.would_refuse` | The first of a kind. Kinds differ by route, permission, reason, caller, roles, device and app. |
+| `iam.warning.would_refuse` | The first of a kind. Kinds differ by route, operation, permission, reason, caller, roles, device and app. |
 | `iam.warning.repeated` | Every ten minutes, how often a known kind came back. |
-| `iam.warning.summary` | Every ten minutes, even with no refusals: requests checked, would-be refusals, unchecked and failed. |
+| `iam.warning.unchecked` | Every ten minutes, each route the judge could not speak for, by name, and how often it was asked for. |
+| `iam.warning.summary` | Every ten minutes, even with no refusals: what was judged and what was not. |
+| `iam.warning.kinds_capped` | Once, when 2,000 kinds are listed. Later kinds are counted in the summary and not listed. |
 | `iam.warning.judge_failed` | A request could not be judged. It was still answered normally. |
 | `iam.warning.unavailable` | The judge could not start. The house runs as with `off`. |
 | `iam.policy.seeded` | The household's policy was saved for the first time. Gives the revision and the number of grants. |
@@ -95,19 +97,95 @@ keys of background services are not touched.
 | `no_permission_for_topic` | A live-update topic has no row in the [topic table](live-updates.md). Roles and enrollment cannot fix this: the topic needs one in code. |
 | `rules_unavailable` | The rules could not decide, and enforcement would answer 503. |
 
+### For whom
+
+Each `would_refuse` and `repeated` event says who asked and what for, in the ids the
+[access model](access-model.md) uses, so a warning leads to that caller's page and that
+operation's page in Admin.
+
+| Field | Holds |
+|---|---|
+| `callerKind` | `person`, `screen`, `service`, `program` or `anonymous` |
+| `callerId` | The member id, the paired screen's id or the service's id. Absent for `program` and `anonymous`. |
+| `roles` | A person's roles |
+| `operationId` | The route's operation id in the contracts, with its variant after `~`. Absent for a route no contract names, and for live updates. |
+| `route` | The route pattern, or `WS connect`, `WS subscribe <family>`, `WS send <name>` |
+| `permission`, `reason` | The permission asked for, and the reason from the table above |
+| `policyRevision` | The revision of the policy the request was judged by. On `repeated`, the latest. |
+
+A person is named by member id and never by display name. `WARN_WITH_MEMBER_ID` in
+`AccessWarnings.mjs` turns that off: people are then reported by their roles only. Somebody
+signed in whose profile has no account is a `person` too, and is refused everything under
+enforcement.
+
+A caller with no id is still a kind of its own and is counted like any other. `anonymous`
+is nobody signed in, including a device that only claims a name in a header: the claim is
+kept in `device` and is not an id. `program` is the same with no page behind it.
+
+A kind is the fixed list of fields above together with `needs`, `caller`, `device`, `app`
+and `screenArea`. Nothing of the request itself can make a new kind: no address with its
+values, no request id, no credential. `policyRevision` is not part of the kind, so saving
+a policy does not start every kind again. Ids come from the member list, the pairings and
+the service list, so the number of kinds is bounded by them, and the list stops at 2,000.
+
+### What the summary counts
+
+| Field | Counts, since the last summary |
+|---|---|
+| `checked` | Requests and live messages the judge looked at |
+| `wouldRefuse` | Those it would refuse |
+| `unchecked` | Those on a route whose handler checks a proof of its own |
+| `failed` | Those the judge broke on |
+| `alreadyRefused` | Requests a route answered 400 or above today. They were not judged and are not in `checked`. A request stopped before it reached any route, such as one the sign-in in front of Admin and Finance turned away, is not seen and not counted. |
+| `kinds`, `listIsFull` | How many kinds are listed, and whether the list is full |
+| `live` | The live switch, `on` or `off`. With `off`, live connections stay open to the home network under enforcement and outside the rules. |
+| `policyRevision` | The revision judged by |
+
 `screenArea` names the [shared screen area](shared-screens.md) that would allow the
 request once the screen is enrolled. `any` means every enrolled screen has it. No
 value means enrollment does not help.
 
-Entries hold route patterns, permission and role names, a device label and the app. A request made by a
-program and not a page has the kind of program there: `program:android`, `program:player`, `program:script`, or
-`browser` when a page did not say which it was.
-They never hold a person's name, an address with its values, a body or a credential.
+Entries hold route patterns, operation ids, permission and role names, the caller's id, a device label and the
+app. A request made by a program and not a page has the kind of program there: `program:android`,
+`program:player`, `program:script`, or `browser` when a page did not say which it was.
+They never hold a display name, an address with its values, a body or a credential.
 
-To see what remains, group by kind in the log store:
+## The report
+
+```sh
+node tools/cli/iam-rollout.mjs report --since 3d            # or 90m, 24h; at most 7d
+node tools/cli/iam-rollout.mjs report --since 1d --json
+node tools/cli/iam-rollout.mjs report --log-store http://HOST:9428
+```
+
+It reads the warning events back from the log store and prints every kind of would-be
+refusal under its caller, with its count, route, reason, permission, operation, and when it
+was first and last seen. Then the same counted by route. Then "Not judged":
+
+- how many requests were judged, in how many summaries, and any stretch of more than 25
+  minutes with no summary, when nobody was looking;
+- `unchecked`, `alreadyRefused` and `failed`, summed over the period, and the live switch
+  from the latest summary;
+- each unchecked route by name;
+- what warning mode never looks at, as listed under [What it does not cover](#what-it-does-not-cover).
+
+The log store is the one named by `--log-store` or `DAYSIDE_LOGSTORE`, otherwise the one
+the server ships its log to (`logging.remoteSink`). When it is not set up or cannot be
+reached the command prints why and exits 2, so a report that could not look is never read
+as nothing to fix. A period that is not one exits 1.
+
+Events from before warnings said for whom are read too: their caller comes from the older
+`caller` and `device` fields, with no member id, and their operation from the route.
+`alreadyRefused` and the unchecked routes are "not counted" for a period with only such
+events.
+
+Admin reads the same report from `GET /api/v1/admin/access/refusals`
+([access model](access-model.md#what-enforcement-would-refuse)).
+
+To ask the log store directly:
 
 ```
-_time:24h _msg:"iam.warning.would_refuse" | stats by (data.permission, data.reason, data.caller) count() n | sort by (n desc)
+_time:24h _msg:"iam.warning.would_refuse" | stats by (data.callerKind, data.callerId, data.operationId, data.reason) count() n | sort by (n desc)
 ```
 
 ## When it is safe to turn enforcement on
@@ -120,14 +198,18 @@ period. Then follow the [rollout runbook](../../runbooks/identity-access-rollout
 ## What it does not cover
 
 - Requests with a proof only their handler can check (screen pairing, contract-only
-  meeting and phone tag routes) count as `unchecked`.
+  meeting and phone tag routes) count as `unchecked`, and the report names each route.
+- A check a handler makes for itself is not run. The judge reports such a request as
+  allowed; see [What warnings cannot tell you](#what-warnings-cannot-tell-you).
 - Scheduled jobs, command-line tools and MQTT inputs are not judged.
 - Roles that limit photos and films are not applied, so hidden items are not listed.
 - A play from a paired screen is checked for its area, not for
   what is being played. [Playback rules](content-limits.md#playback-rules) are not applied. This matters only
   for a person or screen that has rules.
-- A request already refused today is not logged. A device that is refused now, such as a
-  phone with no key, never appears here. Try one real action on each device as well.
+- A request a route already refused today is counted (`alreadyRefused`) and not judged or
+  listed. One stopped before any route is not seen at all. A device that is refused now,
+  such as a phone with no key, never appears as a kind. Try one real action on each device
+  as well.
 - Enforcement also asks for a secure connection, a recent sign-in for some changes
   and the right address. Warning mode does not report those.
 - A connection that stays open, such as an event stream, is judged when it closes.

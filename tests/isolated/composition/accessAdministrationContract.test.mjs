@@ -95,8 +95,8 @@ it('keeps household policy and installation credentials behind their separate ad
   const manifests = loadContractManifests(['__capabilities/iam', '__backend']).map(manifest => ({ version: manifest.version, owner: manifest.owner,
     permissions: manifest.permissions.filter(row => actions.includes(row.id)),
     operations: manifest.operations.filter(row => actions.includes(row.action)) }));
-  // Fifteen policy, mode and credential operations, and the model's seven routes with their HEAD forms.
-  expect(manifests.flatMap(row => row.operations)).toHaveLength(29);
+  // Fifteen policy, mode and credential operations, and the model's eight routes with their HEAD forms.
+  expect(manifests.flatMap(row => row.operations)).toHaveLength(31);
   const compiled = compileContracts({ catalog: runtime.catalog, manifests, rows: observed.rows });
   expect(compiled.issues).toEqual([]);
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
@@ -123,7 +123,7 @@ it('keeps household policy and installation credentials behind their separate ad
   // The read-only model sits behind the same saved grant, and each answer fits its declaration.
   const model = { '/model': '/model', '/operations': '/operations?query=thing', '/operations/{id}': '/operations/thing.list',
     '/permissions/{id}': '/permissions/thing.read', '/roles/{id}': '/roles/admin', '/principals/{kind}/{id}': '/principals/person/ada',
-    '/search': '/search?query=thing' };
+    '/search': '/search?query=thing', '/refusals': '/refusals?since=1d' };
   for (const [declared, route] of Object.entries(model)) {
     await as(null, 'get', path + route).expect(401);
     await as('pat', 'get', path + route).expect(403);

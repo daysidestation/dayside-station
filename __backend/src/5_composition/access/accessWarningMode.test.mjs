@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { expect, it, vi } from 'vitest';
+import { AccessWarnings } from '#apps/auth/AccessWarnings.mjs';
 import { appOf, createJudge, createWarningMode, routesWithoutContract, watchRoutes } from './accessWarningMode.mjs';
+import { routeOperationIds } from './warningOperations.mjs';
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const row = { operation: 'GET /api/v1/things', surfaceId: 'http.things' };
@@ -27,6 +29,13 @@ it('runs the route first, unchanged, and judges it once the answer is out', asyn
   // Refused today already, so there is nothing to warn about.
   await request(layer, 403);
   expect(judge).toHaveBeenCalledTimes(1);
+  // It is counted as not judged, so a quiet log is not read as nothing to fix.
+  const counted = { record: vi.fn(), skipped: vi.fn() };
+  const other = { handle: () => {} };
+  watchRoutes({ routes: new Map([[other, [row]]]), judge, warnings: counted });
+  await request(other, 404);
+  expect(counted.skipped).toHaveBeenCalledTimes(1);
+  expect(counted.record).not.toHaveBeenCalled();
   stop();
   expect(layer.handle).toBe(original);
 });
@@ -125,4 +134,68 @@ it('lets a phone into its inbox with the key it was enrolled with, and not with 
   expect((await poll('dlsc1~home~sample-phone~1~secret')).effect).toBe('allow');
   expect(await poll('an-older-token')).toMatchObject({ effect: 'refuse', reason: 'needs_enrolled_device_or_service', device: 'fleet:sample-phone' });
   expect(await poll(null)).toMatchObject({ effect: 'refuse', reason: 'needs_enrolled_device_or_service' });
+});
+
+// A signed-in member the rules refuse, asked for with everything a request can carry that a log must not.
+const memberRule = { action: 'things.read', policy: { callerKinds: ['account'] } };
+const refusing = (_rule, _req, res) => res.sendStatus(403);
+function memberJudge(personId) {
+  const membership = { personId, displayName: 'Canary Display Name', name: 'Canary Display Name', roles: ['member'] };
+  const identity = { householdId: 'home', actor: { kind: 'account', id: 'account-canary-1' }, membership, session: { id: 'session-canary' } };
+  const runtime = { primary: 'home', identityFor: () => identity, withoutContract: () => false, accessService: {}, memberIdOf: () => personId };
+  return createJudge({ runtime, rules: { ruleFor: () => memberRule, authorize: refusing }, appRoutes: {} });
+}
+const carrying = { Cookie: 'dayside_session=canary-cookie', Authorization: 'Bearer canary-token', Referer: 'https://station.test/things/list?canary-referer=1' };
+function recorder(options) {
+  const logger = { warn: vi.fn(), info: vi.fn() };
+  return { logger, warnings: new AccessWarnings({ logger, clock: () => 1, ...options }) };
+}
+
+it('a warning says which member, by id, and carries nothing else of the person or the request', async () => {
+  const { logger, warnings } = recorder({ operationIdOf: () => 'things.read.one', policyRevision: () => 3 });
+  for (const personId of ['member-a', 'member-a', 'member-b']) {
+    const call = asked('GET /api/v1/things/:id', carrying);
+    call.req.originalUrl = '/api/v1/things/7?secret=canary-query';
+    call.req.user = { sub: personId, name: 'Canary Display Name' };
+    warnings.record({ ...await memberJudge(personId)(call), app: appOf(call.req) });
+  }
+  warnings.summarize();
+  const events = logger.warn.mock.calls.filter(([event]) => event === 'iam.warning.would_refuse').map(([, value]) => value);
+  expect(events).toEqual([
+    expect.objectContaining({ callerKind: 'person', callerId: 'member-a', operationId: 'things.read.one', permission: 'things.read',
+      reason: 'not_permitted', roles: 'member', policyRevision: 3, route: 'GET /api/v1/things/:id', app: 'things' }),
+    expect.objectContaining({ callerKind: 'person', callerId: 'member-b' }),
+  ]);
+  expect(JSON.stringify([logger.warn.mock.calls, logger.info.mock.calls, warnings.list()])).not.toMatch(/canary/i);
+});
+
+it('a caller with no id is still judged, and is one kind however often it asks', async () => {
+  const { logger, warnings } = recorder({});
+  const runtime = { primary: 'home', identityFor: () => null, withoutContract: () => false, accessService: {} };
+  const judge = createJudge({ runtime, rules: { ruleFor: () => memberRule, authorize: refusing }, appRoutes: {} });
+  // Nobody signed in, then an unpaired device that only claims a name.
+  for (const headers of [{}, {}, { 'X-Dayside-Device': 'fleet:unpaired' }, { 'X-Dayside-Device': 'fleet:unpaired' }]) {
+    const call = asked('GET /api/v1/things/:id', headers);
+    warnings.record({ ...await judge(call), app: appOf(call.req) });
+  }
+  expect(warnings.list()).toEqual([
+    expect.objectContaining({ callerKind: 'anonymous', callerId: null, caller: 'nobody signed in', reason: 'sign_in_required', count: 2 }),
+    expect.objectContaining({ callerKind: 'anonymous', callerId: null, caller: 'device', device: 'fleet:unpaired', count: 2 }),
+  ]);
+  expect(logger.warn).toHaveBeenCalledTimes(2);
+});
+
+it('finds a route\'s operation id in the contracts, and skips an owner whose contract cannot be read', () => {
+  const manifests = { good: { operations: [
+    { operation: 'GET /api/v1/things', operationId: 'things.list', variant: '' },
+    { operation: 'GET /api/v1/things/:id', operationId: 'things.one', variant: 'mobile' },
+    { operation: 'GET /api/v1/things/:id', operationId: 'things.one', variant: 'later' }, { operation: 'GET /api/v1/unnamed' }] } };
+  const load = vi.fn(([owner]) => { if (owner === 'broken') throw new Error('unreadable'); return [manifests[owner]]; });
+  const idOf = routeOperationIds({ owners: () => ['broken', 'good'], load, expand: manifest => ({ declaration: manifest }) });
+  expect(idOf('GET /api/v1/things')).toBe('things.list');
+  expect(idOf('GET /api/v1/things/:id')).toBe('things.one~mobile');
+  expect(idOf('GET /api/v1/unnamed')).toBeNull();
+  expect(idOf('WS connect')).toBeNull();
+  expect(idOf(null)).toBeNull();
+  expect(load).toHaveBeenCalledTimes(2);
 });

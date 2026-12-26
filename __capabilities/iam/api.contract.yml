@@ -465,6 +465,49 @@ operations:
         '503': {description: The access model could not be read}
   - surfaceId: http.access
     channel: http
+    operation: GET /api/v1/admin/access/refusals
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.refusals
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read what enforcement would refuse
+      description: "What full enforcement would refuse, from the warning events in the log store: each kind of request with its count, caller, operation, permission and reason, the same grouped by caller and by route, and what was not judged. `since` is a period such as 90m, 24h or 3d, at most 7d. `callerKind` with `callerId`, `operation` and `permission` keep one person, screen, service, operation or permission. When the log store is not set up or cannot be reached the answer is still 200, with `available: false` and the reason. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: since, in: query, required: false, schema: {type: string}}, {name: callerKind, in: query, required: false, schema: {type: string, enum: [person, screen, service, program, anonymous]}}, {name: callerId, in: query, required: false, schema: {type: string}}, {name: operation, in: query, required: false, schema: {type: string}}, {name: permission, in: query, required: false, schema: {type: string}}, {name: limit, in: query, required: false, schema: {type: integer}}]
+      responses:
+        '200':
+          description: The would-be refusals, or why they cannot be read
+          content:
+            application/json:
+              schema: {type: object, required: [available, since, total, refusals, kinds, callers, routes, notJudged], properties: {available: {type: boolean}, reason: {type: string, enum: [log_store_not_configured, log_store_unreachable, report_failed]}, since: {type: string}, from: {type: string}, until: {type: string}, total: {type: integer}, refusals: {type: integer}, kinds: {type: array, items: {type: object, required: [count, callerKind, callerId, route, operationId, permission, reason, firstSeen, lastSeen], properties: {count: {type: integer}, callerKind: {type: string, enum: [person, screen, service, program, anonymous]}, callerId: {type: [string, 'null']}, roles: {type: [string, 'null']}, route: {type: [string, 'null']}, operationId: {type: [string, 'null']}, permission: {type: [string, 'null']}, reason: {type: [string, 'null']}, screenArea: {type: [string, 'null']}, needs: {type: [string, 'null']}, apps: {type: array, items: {type: string}}, claimedDevices: {type: array, items: {type: string}}, policyRevision: {type: [integer, 'null']}, firstSeen: {type: string}, lastSeen: {type: string}}}}, callers: {type: array, items: {type: object}}, routes: {type: array, items: {type: object}}, notJudged: {type: [object, 'null']}}}
+        '400': {description: Not a period or a kind of caller}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The administrator check could not be made}
+  - surfaceId: http.access
+    channel: http
+    operation: HEAD /api/v1/admin/access/refusals
+    variant: ''
+    action: access.policy.read
+    operationId: iam.model.refusals.head
+    access: protected
+    registeredDispatch: {"owner": "access", "kind": "data", "projectionId": "access.policy.read.response"}
+    http:
+      summary: Read what enforcement would refuse
+      description: "What full enforcement would refuse, from the warning events in the log store: each kind of request with its count, caller, operation, permission and reason, the same grouped by caller and by route, and what was not judged. `since` is a period such as 90m, 24h or 3d, at most 7d. `callerKind` with `callerId`, `operation` and `permission` keep one person, screen, service, operation or permission. When the log store is not set up or cannot be reached the answer is still 200, with `available: false` and the reason. Read-only, and answered in every mode."
+      security: [{session: []}, {sessionCookie: []}]
+      parameters: [{name: since, in: query, required: false, schema: {type: string}}, {name: callerKind, in: query, required: false, schema: {type: string, enum: [person, screen, service, program, anonymous]}}, {name: callerId, in: query, required: false, schema: {type: string}}, {name: operation, in: query, required: false, schema: {type: string}}, {name: permission, in: query, required: false, schema: {type: string}}, {name: limit, in: query, required: false, schema: {type: integer}}]
+      responses:
+        '200':
+          description: The would-be refusals, or why they cannot be read
+        '400': {description: Not a period or a kind of caller}
+        '401': {description: Current session required}
+        '403': {description: Administrator access refused}
+        '503': {description: The administrator check could not be made}
+  - surfaceId: http.access
+    channel: http
     operation: GET /api/v1/admin/access/operations
     variant: ''
     action: access.policy.read

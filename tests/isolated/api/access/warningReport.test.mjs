@@ -1,0 +1,157 @@
+import { describe, expect, it, vi } from 'vitest';
+import { LogStoreAccessWarningSource } from '#adapters/auth/LogStoreAccessWarningSource.mjs';
+import { NOT_COVERED, buildReport, periodMs, reportLines } from '#apps/auth/warningReport.mjs';
+import { createRefusalsReader, logStoreBase } from '#composition/access/accessWarningReport.mjs';
+
+const at = time => Date.parse('2030-01-01T' + time + 'Z');
+const screen = { route: 'GET /api/v1/things', permission: 'things.read', reason: 'not_open_to_this_screen', callerKind: 'screen', callerId: 'screen-a',
+  caller: 'screen', device: 'screen-a', operationId: 'things.list', app: 'tv', screenArea: 'things' };
+const nobody = { route: 'GET /api/v1/things', permission: 'things.read', reason: 'sign_in_required', callerKind: 'anonymous', caller: 'device',
+  device: 'fleet:unpaired', operationId: 'things.list' };
+const summary = (time, values) => ({ at: at(time), checked: '10', wouldRefuse: '1', unchecked: '0', failed: '0', kinds: '2', listIsFull: 'false', ...values });
+
+describe('the report of what enforcement would refuse', () => {
+  it('sums the first of a kind and its repeats, and says for whom and where', () => {
+    const report = buildReport({ rows: [
+      { at: at('10:00:00'), ...screen, count: '1', policyRevision: '1' },
+      { at: at('10:10:00'), ...screen, count: '4', total: '5', policyRevision: '2', app: 'menu' },
+      // After a restart the kind is logged as new again.
+      { at: at('12:00:00'), ...screen, count: '1', policyRevision: '2' },
+      { at: at('09:00:00'), ...nobody, count: '1' },
+      { at: at('09:10:00'), ...nobody, count: '2', total: '3', device: 'fleet:other' },
+    ], summaries: [] });
+    expect(report).toMatchObject({ total: 2, refusals: 9 });
+    expect(report.kinds).toEqual([
+      { count: 6, callerKind: 'screen', callerId: 'screen-a', roles: null, route: 'GET /api/v1/things', operationId: 'things.list', permission: 'things.read',
+        reason: 'not_open_to_this_screen', screenArea: 'things', needs: null, apps: ['tv', 'menu'], claimedDevices: [], policyRevision: 2,
+        firstSeen: '2030-01-01T10:00:00.000Z', lastSeen: '2030-01-01T12:00:00.000Z' },
+      expect.objectContaining({ count: 3, callerKind: 'anonymous', callerId: null, claimedDevices: ['fleet:unpaired', 'fleet:other'], policyRevision: null }),
+    ]);
+    expect(report.callers).toEqual([{ callerKind: 'screen', callerId: 'screen-a', count: 6, kinds: 1 }, { callerKind: 'anonymous', callerId: null, count: 3, kinds: 1 }]);
+    expect(report.routes).toEqual([{ route: 'GET /api/v1/things', operationId: 'things.list', permission: 'things.read', count: 9, kinds: 2 }]);
+  });
+
+  it('reads events from before warnings said for whom, and finds their operation by its route', () => {
+    const older = [
+      { at: at('10:00:00'), route: 'GET /api/v1/things', reason: 'not_permitted', caller: 'member', roles: 'member', count: '1' },
+      { at: at('10:00:00'), route: 'GET /api/v1/things', reason: 'not_on_the_service_list', caller: 'service', device: 'sample-worker', count: '1' },
+      { at: at('10:00:00'), route: 'WS connect', reason: 'sign_in_or_enrolled_device_required', caller: 'nobody signed in', app: 'program:script', count: '1' },
+    ];
+    const report = buildReport({ rows: older, operationIdOf: route => (route === 'GET /api/v1/things' ? 'things.list' : null) });
+    expect(report.kinds.map(row => [row.callerKind, row.callerId, row.operationId]).sort()).toEqual(
+      [['person', null, 'things.list'], ['program', null, null], ['service', 'sample-worker', 'things.list']]);
+    expect(buildReport({ rows: older, operationIdOf: () => 'things.list', filter: { callerKind: 'service', callerId: 'sample-worker' } }).total).toBe(1);
+    expect(buildReport({ rows: older, filter: { operationId: 'things.list' } }).total).toBe(0);
+  });
+
+  it('says what was not judged, so a quiet log is not read as nothing to fix', () => {
+    const { notJudged } = buildReport({ rows: [], truncated: true,
+      summaries: [
+        summary('10:20:00', { unchecked: '3', alreadyRefused: '5', live: 'off', policyRevision: '2', failed: '1' }),
+        summary('10:00:00', { unchecked: '2' }),
+        summary('10:10:00', { unchecked: '1', alreadyRefused: '4', live: 'on', policyRevision: '1', listIsFull: 'true' }),
+        summary('11:30:00', {}),
+      ],
+      unchecked: [{ at: at('10:10:00'), route: 'POST /api/v1/things/pair', operationId: 'things.pair', count: '2' },
+        { at: at('10:20:00'), route: 'POST /api/v1/things/pair', operationId: 'things.pair', count: '3' }, { at: at('10:20:00'), count: '1' }] });
+    expect(notJudged).toEqual({
+      checked: 40, unchecked: 6, failed: 1, alreadyRefused: 9, live: null, policyRevision: null, listWasFull: true,
+      uncheckedRoutes: [{ route: 'POST /api/v1/things/pair', operationId: 'things.pair', count: 5 }, { route: null, operationId: null, count: 1 }],
+      summaries: 4, firstSummary: '2030-01-01T10:00:00.000Z', lastSummary: '2030-01-01T11:30:00.000Z',
+      gaps: [{ from: '2030-01-01T10:20:00.000Z', to: '2030-01-01T11:30:00.000Z' }], notCovered: [...NOT_COVERED], complete: false,
+    });
+    // The live switch and the revision are the latest summary's.
+    expect(buildReport({ summaries: [summary('10:10:00', { live: 'on', policyRevision: '1' }), summary('10:20:00', { live: 'off', policyRevision: '2' })] }).notJudged)
+      .toMatchObject({ live: 'off', policyRevision: 2, gaps: [], complete: true });
+    // Summaries from before requests already refused were counted cannot say how many there were.
+    expect(buildReport({ summaries: [summary('10:00:00', {})] }).notJudged.alreadyRefused).toBeNull();
+    expect(buildReport({}).notJudged).toMatchObject({ summaries: 0, checked: 0, firstSummary: null, lastSummary: null });
+  });
+
+  it('prints every kind under its caller, then the routes, then what was not judged', () => {
+    const report = buildReport({ rows: [{ at: at('10:00:00'), ...screen, count: '2' }, { at: at('09:00:00'), ...nobody, count: '1' }],
+      summaries: [summary('10:10:00', { unchecked: '4', alreadyRefused: '7', live: 'off' })],
+      unchecked: [{ at: at('10:10:00'), route: 'POST /api/v1/things/pair', count: '4' }] });
+    const printed = reportLines(report, { since: '3d' }).join('\n');
+    expect(printed).toContain('over 3d: 3 requests of 2 kinds');
+    expect(printed).toMatch(/screen screen-a: 2 requests, 1 kind\n\s+2 {2}GET \/api\/v1\/things\n\s+not_open_to_this_screen · things\.read · things\.list · area things/);
+    expect(printed).toMatch(/anonymous: 1 request,[\s\S]*claims fleet:unpaired/);
+    expect(printed).toMatch(/By route\n\s+3 {2}GET \/api\/v1\/things {2}\(2 kinds\)/);
+    expect(printed).toMatch(/Not judged[\s\S]*unchecked \(the handler checks a proof of its own\): 4[\s\S]*already refused today \(a route answered 400 or above\): 7/);
+    expect(printed).toMatch(/live switch: off \(live connections are open and outside the rules\)/);
+    expect(printed).toMatch(/Unchecked routes\n\s+4 {2}POST \/api\/v1\/things\/pair/);
+    expect(printed).toMatch(/Never looked at\n\s+Scheduled jobs/);
+    expect(reportLines(buildReport({}), { since: '1d' }).join('\n')).toMatch(/none[\s\S]*logged no summary in this period[\s\S]*not counted in this period/);
+  });
+
+  it('takes a period in minutes, hours or days, up to the week the log is kept', () => {
+    expect([periodMs('90m'), periodMs('24h'), periodMs('3d'), periodMs('7d')]).toEqual([5_400_000, 86_400_000, 259_200_000, 604_800_000]);
+    for (const text of ['8d', '0h', '3', 'd', '3 d', '-1d', '1w', '', null, undefined, '3d; rm']) expect([text, periodMs(text)]).toEqual([text, null]);
+  });
+});
+
+describe('the warning events in the log store', () => {
+  const lines = rows => ({ ok: true, text: async () => rows.map(row => JSON.stringify(row)).join('\n') });
+
+  it('asks a day at a time for the four events and keeps their data', async () => {
+    const fetchImpl = vi.fn(async (_url, { body }) => (body.get('query').includes('[2030-01-01T00:00:00.000Z') ? lines([
+      { _msg: 'iam.warning.would_refuse', _time: '2030-01-01T10:00:00Z', 'data.route': 'GET /api/v1/things', 'data.count': '1', 'context.host': 'elsewhere', level: 'warn' },
+      { _msg: 'iam.warning.summary', _time: '2030-01-01T10:10:00Z', 'data.checked': '10' },
+      { _msg: 'iam.warning.unchecked', _time: '2030-01-01T10:10:00Z', 'data.route': 'POST /api/v1/things/pair', 'data.count': '2' },
+      { _msg: 'something.else', _time: '2030-01-01T10:10:00Z', 'data.note': 'quotes iam.warning.summary' },
+    ]) : lines([{ _msg: 'iam.warning.repeated', _time: '2030-01-02T10:00:00Z', 'data.route': 'GET /api/v1/things', 'data.count': '3' }])));
+    const source = new LogStoreAccessWarningSource({ baseUrl: 'http://log-store.test:9428', fetchImpl });
+    const found = await source.read({ since: Date.parse('2030-01-01T00:00:00Z'), until: Date.parse('2030-01-02T12:00:00Z') });
+    expect(found).toEqual({ truncated: false,
+      rows: [{ at: at('10:00:00'), route: 'GET /api/v1/things', count: '1' }, { at: Date.parse('2030-01-02T10:00:00Z'), route: 'GET /api/v1/things', count: '3' }],
+      summaries: [{ at: at('10:10:00'), checked: '10' }], unchecked: [{ at: at('10:10:00'), route: 'POST /api/v1/things/pair', count: '2' }] });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const [url, { method, body }] = fetchImpl.mock.calls[1];
+    expect([String(url), method]).toEqual(['http://log-store.test:9428/select/logsql/query', 'POST']);
+    expect(body.get('query')).toBe('_time:[2030-01-02T00:00:00.000Z,2030-01-02T12:00:00.000Z) AND '
+      + '("iam.warning.would_refuse" OR "iam.warning.repeated" OR "iam.warning.summary" OR "iam.warning.unchecked")');
+  });
+
+  it('a store that refuses, is away or answers nonsense is one typed error', async () => {
+    const period = { since: 0, until: 1000 };
+    for (const fetchImpl of [async () => ({ ok: false, status: 502 }), async () => { throw new Error('ECONNREFUSED'); }, async () => ({ ok: true, text: async () => 'not json' })]) {
+      await expect(new LogStoreAccessWarningSource({ baseUrl: 'http://log-store.test', fetchImpl }).read(period))
+        .rejects.toMatchObject({ code: 'access_warning_log_unavailable' });
+    }
+  });
+});
+
+describe('the refusals reader', () => {
+  it('asks the store once for the views one page needs, and again when the answer is old', async () => {
+    let now = Date.parse('2030-01-02T00:00:00Z');
+    const source = { read: vi.fn(async () => ({ rows: [{ at: at('10:00:00'), ...screen, count: '1' }], summaries: [], unchecked: [], truncated: false })) };
+    const read = createRefusalsReader({ source, clock: () => now, keepMs: 30_000 });
+    expect(await read({ since: '24h' })).toMatchObject({ available: true, since: '24h', total: 1, from: '2030-01-01T00:00:00.000Z' });
+    expect(await read({ since: '24h', callerKind: 'person', callerId: 'member-a' })).toMatchObject({ available: true, total: 0 });
+    expect(source.read).toHaveBeenCalledTimes(1);
+    expect(source.read).toHaveBeenCalledWith({ since: now - 86_400_000, until: now });
+    await read({ since: '3d' });
+    now += 31_000;
+    await read({ since: '24h' });
+    expect(source.read).toHaveBeenCalledTimes(3);
+  });
+
+  it('never throws: an unreachable store, no store and a bad question each have an answer', async () => {
+    const logger = { warn: vi.fn() };
+    const down = createRefusalsReader({ source: { read: async () => { throw Object.assign(new Error('unavailable'), { cause: new Error('ECONNREFUSED') }); } }, logger });
+    expect(await down({ since: '1d' })).toEqual({ available: false, reason: 'log_store_unreachable', since: '1d', total: 0, refusals: 0, kinds: [], callers: [], routes: [], notJudged: null });
+    expect(logger.warn).toHaveBeenCalledWith('access.refusals.unavailable', { error: 'ECONNREFUSED' });
+    expect(await createRefusalsReader({})()).toMatchObject({ available: false, reason: 'log_store_not_configured', since: '24h' });
+    expect(await down({ since: 'always' })).toEqual({ invalid: 'invalid_period' });
+    expect(await down({ callerKind: 'role' })).toEqual({ invalid: 'invalid_caller_kind' });
+  });
+
+  it('finds the log store named outright, or the one the server ships its log to', () => {
+    const configService = { get: name => (name === 'logging.remoteSink' ? { enabled: true, url: 'http://log-store.test:9428/insert/jsonline?_stream_fields=level' } : null) };
+    expect(logStoreBase({ env: { DAYSIDE_LOGSTORE: 'http://named.test:9428' }, configService })).toBe('http://named.test:9428');
+    expect(logStoreBase({ env: {}, configService })).toBe('http://log-store.test:9428');
+    expect(logStoreBase({ env: {}, configService: { get: () => ({ enabled: false, url: 'http://log-store.test:9428' }) } })).toBeNull();
+    expect(logStoreBase({ env: {}, configService: { get() { throw new Error('unreadable'); } } })).toBeNull();
+    expect(logStoreBase({ env: {} })).toBeNull();
+  });
+});

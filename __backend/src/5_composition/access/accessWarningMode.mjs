@@ -17,10 +17,12 @@ import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
 import { liveSend, liveSendRefusal, liveTopicRefusal } from '#apps/auth/liveTopics.mjs';
 import { sharedScreenArea, sharedScreenAreas } from '#apps/auth/sharedScreen.mjs';
 import { starterPolicy } from '#apps/auth/starterPolicy.mjs';
+import { liveSetting } from '#apps/auth/accessMode.mjs';
 import { createAccessFoundation, installedContracts } from './foundation.mjs';
 import { nfcContracts } from './deviceDispatch.mjs';
 import { matchingAction } from './contractCatalog.mjs';
 import { expandContractManifest } from './contractManifest.mjs';
+import { routeOperationIds } from './warningOperations.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 import * as backgroundServicePolicy from '#apps/auth/backgroundService.mjs';
 
@@ -134,6 +136,10 @@ export function createJudgeRuntime({ configService, dataService, clock }) {
     sessionStore: { resolve: () => session },
     resolveScope: input => resolveScope(input, personId => directory.member(input.origin, personId)?.householdId),
     routes: { enabledFor: () => true, boundFor: () => true, isCurrent: () => true, now: clock },
+    /** The member id behind a signed-in name, for a warning to say for whom. Never a display name. */
+    memberIdOf(name) {
+      try { return (directory.member(primary, name) ?? directory.storageOwner(primary, name))?.personId ?? null; } catch { return null; }
+    },
     /** The same person, as the new sign-in would present them. */
     identityFor(req) {
       if (req.authIdentity) return req.authIdentity;
@@ -226,6 +232,7 @@ export function createJudge({ runtime, rules, appRoutes, serviceFor = async () =
       route: row.mountedOperation ?? row.operation, permission: rule?.action ?? null, needs: rule?.policy.callerKinds ?? null,
       caller: copy.authIdentity ? 'member' : req.user?.sub ? 'member without an account' : req.get('X-Dayside-Device') ? 'device' : 'nobody signed in',
       roles: copy.authIdentity?.membership.roles ?? null, device: req.get('X-Dayside-Device'),
+      memberId: copy.authIdentity?.membership.personId ?? (req.user?.sub ? runtime.memberIdOf?.(req.user.sub) ?? null : null),
     };
     if (row.unavailable) return null;
     // No contract will cover this route, so enforcement refuses it whoever asks.
@@ -310,7 +317,7 @@ export function watchRoutes({ routes, judge, warnings, logger }) {
   // After the answer has gone out, so judging can neither delay nor change it.
   async function judged(req, res) {
     // Already refused today: enforcement changes nothing for this caller.
-    if (res.statusCode >= 400) return;
+    if (res.statusCode >= 400) return void warnings.skipped?.();
     const { layer, row, params } = latest.get(req);
     try {
       const outcome = await runWithRequestContext({}, () => judge({ layer, row, req, params }));
@@ -355,14 +362,14 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null, serv
   async function callerOf(headers) {
     const user = signedIn(headers);
     const identity = user && runtime.identityFor({ user });
-    if (identity) return { kind: 'member', member: { roles: identity.membership.roles } };
+    if (identity) return { kind: 'member', member: { roles: identity.membership.roles }, memberId: identity.membership.personId };
     const cookie = /(?:^|;)\s*__Host-dayside_station=([^;\s]+)/.exec(headers.cookie ?? '')?.[1];
     const station = cookie && stations?.registry ? await stations.registry.verifyStation(cookie, runtime.primary) : null;
     if (station?.kind === 'device') return { kind: 'screen', device: station.id,
       screen: screenOf(station) };
     const program = headers.authorization && serviceFor ? await serviceFor({ headers, path: '' }) : null;
     if (program) return { kind: 'service', device: program.id, service: BACKGROUND_SERVICES[program.id].live };
-    return { kind: user ? 'member without an account' : 'nobody signed in' };
+    return { kind: user ? 'member without an account' : 'nobody signed in', ...(user?.sub && { memberId: runtime.memberIdOf?.(user.sub) ?? null }) };
   }
   const nobody = Object.freeze({ kind: 'nobody signed in' });
   const note = (reason, row) => warnings.record(reason === null ? { effect: 'allow' } : reason === 'unchecked' ? { effect: 'unchecked' }
@@ -377,25 +384,26 @@ export function socketJudge({ runtime, warnings, signedIn, stations = null, serv
         return nobody;
       });
       callers.set(id, caller);
-      const { kind, device = null, member, screen, service } = await caller;
+      const { kind, device = null, member, memberId = null, screen, service } = await caller;
       warnings.record(member || screen || service ? { effect: 'allow' } : { ...about, effect: 'refuse', route: 'WS connect',
-        reason: 'sign_in_or_enrolled_device_required', caller: kind, device });
+        reason: 'sign_in_or_enrolled_device_required', caller: kind, device, memberId });
     },
     async subscribed(id, names) {
       // Opened before warning mode started, so nobody looked at who it was.
       if (!callers.has(id)) return names.forEach(() => warnings.record({ effect: 'unchecked' }));
-      const { kind, device = null, member, screen, service } = await callers.get(id);
+      const { kind, device = null, member, memberId = null, screen, service } = await callers.get(id);
       for (const name of names) {
         const reason = liveTopicRefusal(name, { member, screen, service });
         // Some topics carry an id after the colon. The family is enough to act on.
-        note(reason, { caller: kind, device, route: 'WS subscribe ' + safeName(String(name).split(':')[0]) });
+        note(reason, { caller: kind, device, memberId, roles: member?.roles ?? null, route: 'WS subscribe ' + safeName(String(name).split(':')[0]) });
       }
     },
     /** What a client sends. Only its name is kept, never what it says. */
     async sent(id, message) {
       if (!callers.has(id)) return warnings.record({ effect: 'unchecked' });
-      const { kind, device = null, member, screen, service } = await callers.get(id);
-      note(liveSendRefusal(message, { member, screen, service }), { caller: kind, device, route: 'WS send ' + safeName(liveSend(message).name) });
+      const { kind, device = null, member, memberId = null, screen, service } = await callers.get(id);
+      note(liveSendRefusal(message, { member, screen, service }), { caller: kind, device, memberId, roles: member?.roles ?? null,
+        route: 'WS send ' + safeName(liveSend(message).name) });
     },
     closed: id => callers.delete(id),
   };
@@ -418,11 +426,16 @@ export function createWarningMode({ configService, dataService, clock, logger, a
     if (releasePinned && value.enabled === true) return liveEnforced() ? null : 'live';
     return 'all';
   };
+  const operationIdOf = routeOperationIds();
+  // What each warning says beside the request: its operation, the policy it was judged by and the live switch.
+  const warningsFor = runtime => new AccessWarnings({ logger, clock, operationIdOf,
+    policyRevision: () => runtime.policies.read(runtime.primary)?.revision ?? null,
+    live: () => liveSetting(dataService.system.readStrictEntry('auth/iam-rollout').value) });
   function start(scope) {
     const runtime = createJudgeRuntime({ configService, dataService, clock });
     const serviceFor = serviceReader({ configService, dataService, clock, householdId: runtime.primary });
     if (scope === 'live') {
-      const warnings = new AccessWarnings({ logger, clock });
+      const warnings = warningsFor(runtime);
       const timer = setTimer(() => warnings.summarize(), summaryEveryMs);
       timer?.unref?.();
       active = { scope, warnings, sockets: socketJudge({ runtime, warnings, signedIn, stations, serviceFor, logger }), stop() { clearTimer(timer); warnings.summarize(); } };
@@ -435,7 +448,7 @@ export function createWarningMode({ configService, dataService, clock, logger, a
     let seedDue = seed !== null;
     const trySeed = () => { try { if (seedDue && seed(runtime) === true) seedDue = false; } catch { /* Still due. The judge starts without it. */ } };
     trySeed();
-    const warnings = new AccessWarnings({ logger, clock });
+    const warnings = warningsFor(runtime);
     const stop = watchRoutes({ routes, warnings, logger, judge: createJudge({ runtime, rules, appRoutes, stations, serviceFor }) });
     const timer = setTimer(() => warnings.summarize(), summaryEveryMs);
     timer?.unref?.();

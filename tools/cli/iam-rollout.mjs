@@ -8,6 +8,8 @@ import { installedBuild } from '#adapters/auth/InstalledBuild.mjs';
 import { releaseSnapshot } from '#apps/auth/AccessCutover.mjs';
 import { releaseRevision } from '#adapters/auth/YamlAccessCutoverStore.mjs';
 import { ACTIVATION_PROCEDURE, enforceReadiness, liveSetting, readMode, releasePinned, setMode } from '#apps/auth/accessMode.mjs';
+import { reportLines } from '#apps/auth/warningReport.mjs';
+import { createRefusalsReader, logStoreBase } from '#composition/access/accessWarningReport.mjs';
 
 // publish <file> expects the captureRelease report and two reviewed action lists.
 // Pin the returned digest in auth.iam.release_revision on scoped installations.
@@ -147,6 +149,35 @@ export function setBrowserPolicy(command, dataDir) {
   }
 }
 
+/**
+ * `report [--since 3d] [--json] [--log-store URL]`: every kind of request that
+ * enforcement would refuse, by caller and by route, and what nobody judged, from
+ * the warning events in the log store. Exit 2 when the store cannot be asked: a
+ * report that could not look must not read as nothing to fix.
+ */
+export async function reportCommand(args = [], { baseUrl = null, fetchImpl, clock = Date.now, operationIdOf, source } = {}) {
+  const option = name => (args.includes(name) ? args[args.indexOf(name) + 1] ?? '' : null);
+  const since = option('--since') ?? '3d';
+  const read = createRefusalsReader({ baseUrl: option('--log-store') ?? baseUrl, fetchImpl, clock, operationIdOf, ...(source && { source }) });
+  const report = await read({ since, limit: 500 });
+  if (report.invalid) return { exitCode: 1, lines: ['Expected report [--since 90m | 24h | 3d, at most 7d] [--json] [--log-store URL]'] };
+  if (!report.available) {
+    return { exitCode: 2, lines: [report.reason === 'log_store_not_configured'
+      ? 'No report: no log store is set up. Name it with --log-store URL or DAYSIDE_LOGSTORE.'
+      : 'No report: the log store could not be reached. Nothing was looked at.'] };
+  }
+  return { exitCode: 0, lines: args.includes('--json') ? [JSON.stringify(report, null, 2)] : reportLines(report, { since }) };
+}
+
+/** What the command needs of the installation: where its log store is, and each route's operation id. */
+async function reportSettings({ storeNamed }) {
+  let baseUrl = logStoreBase();
+  let operationIdOf;
+  if (!storeNamed) try { baseUrl ??= logStoreBase({ configService: await (await import('./_bootstrap.mjs')).getConfigService() }); } catch { /* Named on the command line, or not at all. */ }
+  try { operationIdOf = (await import('#composition/access/warningOperations.mjs')).routeOperationIds(); } catch { /* Older events then show their route only. */ }
+  return { baseUrl, operationIdOf };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = process.env.DAYSIDE_DATA_PATH || '/usr/src/app/data';
   if (process.argv[2] === 'build') console.log(installedBuild());
@@ -154,6 +185,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   else if (process.argv[2] === 'mode') {
     const { lines, exitCode } = modeCommand(process.argv[3], root);
     console.log(lines.join('\n'));
+    process.exitCode = exitCode;
+  }
+  else if (process.argv[2] === 'report') {
+    const args = process.argv.slice(3);
+    const { lines, exitCode } = await reportCommand(args, await reportSettings({ storeNamed: args.includes('--log-store') }));
+    (exitCode ? console.error : console.log)(lines.join('\n'));
     process.exitCode = exitCode;
   }
   else if (process.argv[2] === 'warn') console.log(warnCommand(process.argv[3], root));

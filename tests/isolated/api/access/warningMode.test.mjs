@@ -116,11 +116,20 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     expect(added).toEqual(Array(4).fill(expect.stringContaining('/auth/audit/')));
     for (const path of added) expect(readFileSync(path, 'utf8')).toContain('action: admin.enter');
     // The access model describes the same rules the judge uses, to the owner and nobody else.
-    for (const path of ['/model', '/operations', '/search?query=den', '/principals/screen/den']) {
+    for (const path of ['/model', '/operations', '/search?query=den', '/principals/screen/den', '/refusals']) {
       expect((await call('/admin/access' + path)).status, path).toBe(401);
       expect((await call('/admin/access' + path, screen)).status, path).toBe(401);
     }
     const read = async path => JSON.parse((await call('/admin/access' + path, { cookie })).raw);
+    // Nothing listens where this house's log store is named, and the page that asks is told so.
+    expect(await read('/refusals?since=3d')).toMatchObject({ available: false, reason: 'log_store_unreachable', since: '3d', kinds: [] });
+    // Each warning names its caller and its operation by the ids the model's own pages answer to.
+    const named = log().filter(entry => entry.event === 'iam.warning.would_refuse' && entry.callerId);
+    expect(named.map(entry => entry.callerKind).sort()).toEqual(expect.arrayContaining(['person', 'screen', 'service']));
+    for (const entry of named) {
+      expect((await call(`/admin/access/principals/${entry.callerKind}/${entry.callerId}`, { cookie })).status, entry.callerId).toBe(200);
+      expect((await call('/admin/access/operations/' + encodeURIComponent(entry.operationId), { cookie })).status, entry.operationId).toBe(200);
+    }
     const model = await read('/model');
     expect(model).toMatchObject({
       mode: 'warn', live: 'on', liveState: 'judged', policyRevision: 1, policySaved: true, rosterSaved: false, invalid: 0, invalidContracts: [], reasons: {},
@@ -184,5 +193,9 @@ it('a house without IAM keeps working in warning mode and logs what enforcement 
     expect.objectContaining({ route: 'WS subscribe device-state', reason: 'sign_in_or_enrolled_device_required' }),
     expect.objectContaining({ route: 'WS subscribe media', reason: 'sign_in_or_enrolled_device_required' })]);
   expect(rows.filter(entry => ['iam.warning.judge_failed', 'iam.warning.unavailable'].includes(entry.event))).toEqual([]);
-  expect(JSON.stringify(rows)).not.toContain('admin"');
+  // A person is named by member id, as the caller's id and nowhere else.
+  expect(refused.filter(entry => entry.callerKind === 'person').map(entry => entry.callerId)).toEqual(expect.arrayContaining(['admin']));
+  expect(JSON.stringify(rows.map(({ callerId: _callerId, ...rest }) => rest))).not.toContain('admin"');
+  expect(refused.filter(entry => entry.callerKind === 'anonymous' || entry.callerKind === 'program').map(entry => entry.callerId ?? null)
+    .filter(id => id !== null)).toEqual([]);
 }, 180_000);

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { AccessWarnings } from './AccessWarnings.mjs';
+import { AccessWarnings, callerOf } from './AccessWarnings.mjs';
 
 const refusal = { effect: 'refuse', route: 'GET /api/v1/things/:id', permission: 'things.read', reason: 'sign_in_required',
   needs: ['device', 'account'], caller: 'nobody signed in', roles: null, device: 'fleet:den', app: 'tv' };
@@ -31,15 +31,120 @@ it('reports that it looked even when nothing would be refused', () => {
   warnings.summarize();
   expect(logger.warn).not.toHaveBeenCalled();
   expect(logger.info).toHaveBeenCalledWith('iam.warning.summary',
-    { checked: 3, wouldRefuse: 0, unchecked: 1, failed: 1, kinds: 0, listIsFull: false });
+    { checked: 3, wouldRefuse: 0, unchecked: 1, failed: 1, alreadyRefused: 0, kinds: 0, listIsFull: false, live: null, policyRevision: null });
 });
 
 it('drops labels that could carry anything else, and says when its list is full', () => {
   const { logger, warnings } = setup({ limit: 1 });
   warnings.record({ ...refusal, device: 'Bearer abc.def', app: 'x'.repeat(200), roles: ['owner', 'a b'] });
   warnings.record({ ...refusal, permission: 'other.read' });
-  expect(logger.warn).toHaveBeenCalledTimes(1);
+  expect(logger.warn.mock.calls.filter(([event]) => event === 'iam.warning.would_refuse')).toHaveLength(1);
   expect(logger.warn.mock.calls[0][1]).toMatchObject({ device: null, app: null, roles: 'owner' });
   warnings.summarize();
   expect(logger.info.mock.calls[0][1]).toMatchObject({ wouldRefuse: 2, kinds: 1, listIsFull: true });
+});
+
+const fromScreen = id => ({ ...refusal, caller: 'screen', device: id, reason: 'not_open_to_this_screen' });
+const fromMember = (memberId, roles = ['member']) => ({ ...refusal, caller: 'member', device: null, memberId, roles, reason: 'not_permitted' });
+const logged = logger => logger.warn.mock.calls.filter(([event]) => event === 'iam.warning.would_refuse').map(([, row]) => row);
+
+it('says for whom: the same screen twice is one kind, two screens are two', () => {
+  const { logger, warnings } = setup();
+  warnings.record(fromScreen('screen-a'));
+  warnings.record(fromScreen('screen-a'));
+  warnings.record(fromScreen('screen-b'));
+  expect(logged(logger).map(row => [row.callerKind, row.callerId])).toEqual([['screen', 'screen-a'], ['screen', 'screen-b']]);
+  expect(warnings.list().map(row => row.count).sort()).toEqual([1, 2]);
+});
+
+it('names a member by id, and a service by its id', () => {
+  const { logger, warnings } = setup();
+  warnings.record(fromMember('member-a'));
+  warnings.record(fromMember('member-b'));
+  warnings.record(fromMember('member-a'));
+  warnings.record({ ...refusal, caller: 'service', device: 'sample-worker', reason: 'not_on_the_service_list' });
+  expect(logged(logger).map(row => [row.callerKind, row.callerId])).toEqual(
+    [['person', 'member-a'], ['person', 'member-b'], ['service', 'sample-worker']]);
+});
+
+it('records a caller with no id as a kind of its own, once however often it asks', () => {
+  const { logger, warnings } = setup();
+  // Nobody signed in, an unpaired device that only claims a name, and a program with no page.
+  for (let i = 0; i < 3; i += 1) warnings.record({ ...refusal, device: null, app: 'tv' });
+  for (let i = 0; i < 3; i += 1) warnings.record({ ...refusal, caller: 'device', device: 'fleet:unpaired', app: 'tv' });
+  for (let i = 0; i < 3; i += 1) warnings.record({ ...refusal, device: null, app: 'program:script' });
+  const rows = logged(logger);
+  expect(rows.map(row => row.callerKind)).toEqual(['anonymous', 'anonymous', 'program']);
+  for (const row of rows) expect(row.callerId).toBeNull();
+  expect(warnings.list().map(row => row.count)).toEqual([3, 3, 3]);
+  warnings.summarize();
+  expect(logger.info).toHaveBeenLastCalledWith('iam.warning.summary', expect.objectContaining({ wouldRefuse: 9, kinds: 3 }));
+});
+
+it('without member ids, people are reported by their roles and still counted together', () => {
+  const { logger, warnings } = setup({ withMemberId: false });
+  warnings.record(fromMember('member-a'));
+  warnings.record(fromMember('member-b'));
+  warnings.record(fromMember('member-c', ['guest']));
+  expect(logged(logger).map(row => [row.callerKind, row.callerId, row.roles])).toEqual([['person', null, 'member'], ['person', null, 'guest']]);
+  expect(warnings.list().map(row => row.count)).toEqual([2, 1]);
+});
+
+it('takes a member id only: a display name, or anything else on the outcome, never reaches an event', () => {
+  const { logger, warnings } = setup();
+  warnings.record({ ...fromMember('Canary Display Name'), displayName: 'Canary Display Name', name: 'Canary Display Name',
+    membership: { displayName: 'Canary Display Name' }, token: 'canary-token', url: '/api/v1/things/7?secret=canary-query' });
+  warnings.record({ ...fromScreen('Canary Display Name') });
+  warnings.summarize();
+  const all = JSON.stringify([logger.warn.mock.calls, logger.info.mock.calls, warnings.list()]);
+  expect(all).not.toMatch(/canary/i);
+  expect(logged(logger).map(row => [row.callerKind, row.callerId])).toEqual([['person', null], ['screen', null]]);
+  expect(callerOf({ caller: 'member', memberId: 'member-a', device: 'fleet:unpaired' })).toEqual({ callerKind: 'person', callerId: 'member-a' });
+});
+
+it('carries the operation id and the policy revision, and the revision follows the policy', () => {
+  let revision = 4;
+  const { logger, warnings } = setup({ policyRevision: () => revision, live: () => 'on',
+    operationIdOf: route => (route === refusal.route ? 'things.read.one~mobile' : 'no such id!') });
+  warnings.record(refusal);
+  expect(logged(logger)[0]).toMatchObject({ operationId: 'things.read.one~mobile', policyRevision: 4, permission: 'things.read', reason: 'sign_in_required' });
+  revision = 5;
+  warnings.record(refusal);
+  warnings.record({ ...refusal, route: 'GET /api/v1/other' });
+  warnings.summarize();
+  expect(logger.warn).toHaveBeenCalledWith('iam.warning.repeated', expect.objectContaining({ operationId: 'things.read.one~mobile', policyRevision: 5, count: 1, total: 2 }));
+  // An id that is not shaped like one is dropped, and so is a source that throws.
+  expect(logged(logger)[1].operationId).toBeNull();
+  expect(logger.info).toHaveBeenLastCalledWith('iam.warning.summary', expect.objectContaining({ live: 'on', policyRevision: 5 }));
+  const broken = setup({ policyRevision: () => { throw new Error('unreadable'); }, operationIdOf: () => { throw new Error('unreadable'); } });
+  broken.warnings.record(refusal);
+  expect(logged(broken.logger)[0]).toMatchObject({ operationId: null, policyRevision: null });
+});
+
+it('keeps at most its limit of kinds, says so once, and goes on counting', () => {
+  const { logger, warnings } = setup({ limit: 2 });
+  for (const id of ['screen-a', 'screen-b', 'screen-c', 'screen-d', 'screen-a']) warnings.record(fromScreen(id));
+  expect(logged(logger)).toHaveLength(2);
+  expect(logger.warn.mock.calls.filter(([event]) => event === 'iam.warning.kinds_capped')).toEqual([['iam.warning.kinds_capped', { limit: 2 }]]);
+  warnings.summarize();
+  expect(logger.info).toHaveBeenLastCalledWith('iam.warning.summary', expect.objectContaining({ wouldRefuse: 5, kinds: 2, listIsFull: true }));
+});
+
+it('says what was not judged: requests already refused, and each unchecked route by name', () => {
+  const { logger, warnings } = setup({ operationIdOf: () => 'sample.pair', uncheckedLimit: 2 });
+  warnings.skipped();
+  warnings.skipped();
+  warnings.record({ effect: 'unchecked', route: 'POST /api/v1/sample/pair' });
+  warnings.record({ effect: 'unchecked', route: 'POST /api/v1/sample/pair' });
+  warnings.record({ effect: 'unchecked' });
+  warnings.record({ effect: 'unchecked', route: 'POST /api/v1/sample/more' });
+  warnings.summarize();
+  const unchecked = logger.info.mock.calls.filter(([event]) => event === 'iam.warning.unchecked').map(([, row]) => row);
+  expect(unchecked).toEqual([{ route: 'POST /api/v1/sample/pair', operationId: 'sample.pair', count: 2, total: 2 },
+    { route: null, operationId: 'sample.pair', count: 1, total: 1 }]);
+  expect(logger.info).toHaveBeenLastCalledWith('iam.warning.summary', expect.objectContaining({ checked: 4, unchecked: 4, alreadyRefused: 2 }));
+  logger.info.mockClear();
+  warnings.summarize();
+  expect(logger.info.mock.calls.map(([event]) => event)).toEqual(['iam.warning.summary']);
+  expect(logger.info).toHaveBeenLastCalledWith('iam.warning.summary', expect.objectContaining({ alreadyRefused: 0, unchecked: 0 }));
 });

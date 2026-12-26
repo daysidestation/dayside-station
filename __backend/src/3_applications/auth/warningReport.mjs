@@ -1,0 +1,173 @@
+import { callerOf } from './AccessWarnings.mjs';
+
+/**
+ * What enforcement would refuse, and what nobody judged, from the warning
+ * events of a period. Pure: the events are handed in, as the log store keeps
+ * them. The command line and Admin read the same report.
+ * __docs/reference/iam/warning-mode.md
+ */
+const minute = 60_000;
+const units = { m: minute, h: 60 * minute, d: 24 * 60 * minute };
+export const LONGEST_PERIOD_MS = 7 * units.d;
+
+/** What warning mode never looks at, however long it runs. */
+export const NOT_COVERED = Object.freeze([
+  'scheduled_jobs', 'command_line_tools', 'mqtt_inputs', 'checks_inside_handlers', 'content_limits', 'playback_rules',
+  'secure_connection_and_recent_sign_in',
+]);
+
+/** `90m`, `24h`, `3d`: a period in milliseconds, or null when it is not one or is longer than the log is kept. */
+export function periodMs(text) {
+  const found = /^([1-9]\d{0,3})([mhd])$/.exec(typeof text === 'string' ? text.trim() : '');
+  if (!found) return null;
+  const length = Number(found[1]) * units[found[2]];
+  return length <= LONGEST_PERIOD_MS ? length : null;
+}
+
+const text = value => (typeof value === 'string' && value !== '' ? value : null);
+const number = value => (Number.isFinite(Number(value)) && value !== null && value !== '' ? Number(value) : 0);
+const iso = at => (Number.isFinite(at) ? new Date(at).toISOString() : null);
+const byCount = (a, b) => b.count - a.count || String(a.route ?? a.callerId ?? '').localeCompare(String(b.route ?? b.callerId ?? ''));
+const KEPT = 10;
+const keep = (list, value) => { if (value !== null && !list.includes(value) && list.length < KEPT) list.push(value); };
+
+/** Summaries arrive every ten minutes. A longer silence means nobody was looking. */
+const GAP_MS = 25 * minute;
+
+function kindOf(row, operationIdOf) {
+  const route = text(row.route);
+  // Events from before warnings said for whom carry the older caller label only.
+  const who = text(row.callerKind) ? { callerKind: row.callerKind, callerId: text(row.callerId) } : callerOf({ caller: row.caller, device: row.device, app: row.app });
+  return {
+    ...who, roles: text(row.roles), route, operationId: text(row.operationId) ?? operationIdOf(route) ?? null,
+    permission: text(row.permission), reason: text(row.reason),
+  };
+}
+
+/**
+ * `rows` are `would_refuse` and `repeated` events, `summaries` the `summary`
+ * events, `unchecked` the `unchecked` events; each with `at` in milliseconds.
+ * `filter` keeps one caller, operation or permission.
+ */
+export function buildReport({ rows = [], summaries = [], unchecked = [], truncated = false, operationIdOf = () => null, filter = {}, limit = null }) {
+  const kinds = new Map();
+  for (const row of rows) {
+    const kind = kindOf(row, operationIdOf);
+    if (filter.callerKind && kind.callerKind !== filter.callerKind) continue;
+    if (filter.callerId && kind.callerId !== filter.callerId) continue;
+    if (filter.operationId && kind.operationId !== filter.operationId) continue;
+    if (filter.permission && kind.permission !== filter.permission) continue;
+    const key = JSON.stringify([kind.callerKind, kind.callerId, kind.roles, kind.route, kind.permission, kind.reason]);
+    let entry = kinds.get(key);
+    if (!entry) {
+      entry = { count: 0, ...kind, screenArea: null, needs: null, apps: [], claimedDevices: [], policyRevision: null, first: row.at, last: row.at };
+      kinds.set(key, entry);
+    }
+    // The first of a kind counts one, and each `repeated` row counts what came since the last.
+    entry.count += Math.max(1, number(row.count));
+    entry.first = Math.min(entry.first, row.at);
+    if (row.at >= entry.last) {
+      entry.last = row.at;
+      entry.screenArea = text(row.screenArea) ?? entry.screenArea;
+      entry.needs = text(row.needs) ?? entry.needs;
+      if (row.policyRevision !== undefined && row.policyRevision !== null && row.policyRevision !== '') entry.policyRevision = number(row.policyRevision);
+    }
+    keep(entry.apps, text(row.app));
+    // A name the request only claimed. It says which device to enroll and is no id.
+    if (entry.callerId === null) keep(entry.claimedDevices, text(row.device));
+  }
+  const listed = [...kinds.values()].map(({ first, last, ...kind }) => ({ ...kind, firstSeen: iso(first), lastSeen: iso(last) })).sort(byCount);
+
+  const group = (key, start) => {
+    const groups = new Map();
+    for (const kind of listed) {
+      const id = JSON.stringify(key(kind));
+      const entry = groups.get(id) ?? groups.set(id, { ...start(kind), count: 0, kinds: 0 }).get(id);
+      entry.count += kind.count;
+      entry.kinds += 1;
+    }
+    return [...groups.values()].sort(byCount);
+  };
+  const callers = group(kind => [kind.callerKind, kind.callerId], ({ callerKind, callerId }) => ({ callerKind, callerId }));
+  const routes = group(kind => [kind.route], ({ route, operationId, permission }) => ({ route, operationId, permission }));
+
+  const ordered = [...summaries].sort((a, b) => a.at - b.at);
+  const latest = ordered.at(-1) ?? null;
+  const sum = field => ordered.reduce((total, row) => total + number(row[field]), 0);
+  // Counted only since warnings began to count it. Before that, nobody knows.
+  const counted = field => (ordered.some(row => row[field] !== undefined && row[field] !== null && row[field] !== '') ? sum(field) : null);
+  const gaps = [];
+  for (let i = 1; i < ordered.length; i += 1) {
+    if (ordered[i].at - ordered[i - 1].at > GAP_MS) gaps.push({ from: iso(ordered[i - 1].at), to: iso(ordered[i].at) });
+  }
+  const uncheckedRoutes = new Map();
+  for (const row of unchecked) {
+    const route = text(row.route);
+    const entry = uncheckedRoutes.get(route) ?? uncheckedRoutes.set(route, { route, operationId: text(row.operationId) ?? operationIdOf(route) ?? null, count: 0 }).get(route);
+    entry.count += Math.max(1, number(row.count));
+  }
+  return {
+    total: listed.length,
+    refusals: listed.reduce((total, kind) => total + kind.count, 0),
+    kinds: Number.isSafeInteger(limit) && limit >= 0 ? listed.slice(0, limit) : listed,
+    callers, routes,
+    notJudged: {
+      checked: sum('checked'), unchecked: sum('unchecked'), failed: sum('failed'), alreadyRefused: counted('alreadyRefused'),
+      // The live switch as the latest summary read it; `off` leaves live connections outside the rules.
+      live: text(latest?.live), policyRevision: latest && latest.policyRevision !== undefined && latest.policyRevision !== null && latest.policyRevision !== ''
+        ? number(latest.policyRevision) : null,
+      listWasFull: ordered.some(row => row.listIsFull === true || row.listIsFull === 'true'),
+      uncheckedRoutes: [...uncheckedRoutes.values()].sort(byCount),
+      summaries: ordered.length, firstSummary: iso(ordered[0]?.at), lastSummary: iso(latest?.at), gaps,
+      notCovered: [...NOT_COVERED],
+      // The log store gave fewer rows than it holds, so the counts are low.
+      complete: truncated !== true,
+    },
+  };
+}
+
+const NOT_COVERED_WORDS = {
+  scheduled_jobs: 'Scheduled jobs', command_line_tools: 'Command-line tools', mqtt_inputs: 'MQTT inputs',
+  checks_inside_handlers: 'Checks a handler makes for itself (the judge reports these as allowed)',
+  content_limits: 'Roles that limit photos and films', playback_rules: 'Playback rules for what is played',
+  secure_connection_and_recent_sign_in: 'A secure connection, a recent sign-in and the right address',
+};
+
+const who = ({ callerKind, callerId }) => callerKind + (callerId ? ' ' + callerId : '');
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** The report as the command prints it. */
+export function reportLines(report, { since }) {
+  const lines = [`What enforcement would refuse, over ${since}: ${plural(report.refusals, 'request')} of ${plural(report.total, 'kind')}`];
+  if (!report.total) lines.push('  none');
+  for (const caller of report.callers) {
+    lines.push('', `${who(caller)}: ${plural(caller.count, 'request')}, ${plural(caller.kinds, 'kind')}`);
+    for (const kind of report.kinds.filter(row => row.callerKind === caller.callerKind && row.callerId === caller.callerId)) {
+      lines.push(`  ${String(kind.count).padStart(6)}  ${kind.route}`,
+        `          ${kind.reason}${kind.permission ? ' · ' + kind.permission : ''}${kind.operationId ? ' · ' + kind.operationId : ''}`
+          + `${kind.roles ? ' · roles ' + kind.roles : ''}${kind.screenArea ? ' · area ' + kind.screenArea : ''}`
+          + `${kind.claimedDevices.length ? ' · claims ' + kind.claimedDevices.join(', ') : ''}${kind.apps.length ? ' · from ' + kind.apps.join(', ') : ''}`,
+        `          first ${kind.firstSeen} · last ${kind.lastSeen}${kind.policyRevision === null ? '' : ' · policy revision ' + kind.policyRevision}`);
+    }
+  }
+  lines.push('', 'By route');
+  for (const route of report.routes) lines.push(`  ${String(route.count).padStart(6)}  ${route.route}  (${plural(route.kinds, 'kind')})`);
+  const { notJudged } = report;
+  lines.push('', 'Not judged',
+    `  ${plural(notJudged.checked, 'request')} judged in ${plural(notJudged.summaries, 'summary').replace('summarys', 'summaries')}` + (notJudged.summaries
+      ? `, ${notJudged.firstSummary} to ${notJudged.lastSummary}` : ': warning mode logged no summary in this period, so nothing was looked at'),
+    `  unchecked (the handler checks a proof of its own): ${notJudged.unchecked}`,
+    `  already refused today (a route answered 400 or above): ${notJudged.alreadyRefused ?? 'not counted in this period'}`,
+    `  could not be judged (judge failed): ${notJudged.failed}`,
+    `  live switch: ${notJudged.live ?? 'not reported in this period'}` + (notJudged.live === 'off' ? ' (live connections are open and outside the rules)' : ''));
+  if (notJudged.listWasFull) lines.push('  the list of kinds was full: some kinds were counted and not listed');
+  if (!notJudged.complete) lines.push('  the log store returned fewer rows than it holds: these counts are low');
+  for (const gap of notJudged.gaps) lines.push(`  no summary between ${gap.from} and ${gap.to}`);
+  lines.push('', '  Unchecked routes' + (notJudged.uncheckedRoutes.length ? '' : ': none named in this period'));
+  for (const row of notJudged.uncheckedRoutes) {
+    lines.push(`  ${String(row.count).padStart(6)}  ${row.route ?? 'live connection opened before judging began'}${row.operationId ? '  ' + row.operationId : ''}`);
+  }
+  lines.push('', '  Never looked at');
+  for (const id of notJudged.notCovered) lines.push('    ' + (NOT_COVERED_WORDS[id] ?? id));
+  return lines;
+}

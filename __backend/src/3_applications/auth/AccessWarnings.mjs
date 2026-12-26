@@ -3,45 +3,105 @@
  * would have refused. The first of each kind is logged at once. Repeats are
  * counted, because a kiosk asks for the same thing every few seconds.
  *
- * Only route patterns, permission names and bounded caller labels are kept.
- * Never an address with its values, a body, a credential or a person's name.
+ * Only route patterns, operation ids, permission names and bounded caller labels
+ * are kept. A caller is named by its id in the access model: a member id, a
+ * paired screen or a background service. Never a display name, an address with
+ * its values, a body or a credential.
  */
 const label = value => typeof value === 'string' && /^[A-Za-z0-9][\w.:-]{0,63}$/.test(value) ? value : null;
-const fields = ['route', 'permission', 'reason', 'needs', 'caller', 'roles', 'device', 'app', 'screenArea'];
+// An operation id may carry its variant after a tilde.
+const operationLabel = value => typeof value === 'string' && /^[A-Za-z0-9][\w.:~-]{0,159}$/.test(value) ? value : null;
+const fields = ['route', 'operationId', 'permission', 'reason', 'needs', 'caller', 'callerKind', 'callerId', 'roles', 'device', 'app', 'screenArea'];
+
+/** Whether a person's warning names the member. Off, people are reported by their roles only. */
+export const WARN_WITH_MEMBER_ID = true;
+
+/**
+ * Who asked, in the words the access model uses for its pages: a `person`, a
+ * paired `screen` or a `service`, each with its id there. Nobody signed in is
+ * `anonymous`, or a `program` when no page asked, and has no id: a device name a
+ * request merely claims is not one.
+ */
+export function callerOf({ caller, device = null, memberId = null, app = null }, withMemberId = WARN_WITH_MEMBER_ID) {
+  if (caller === 'screen' || caller === 'service') return { callerKind: caller, callerId: label(device) };
+  if (caller === 'member' || caller === 'member without an account') return { callerKind: 'person', callerId: withMemberId ? label(memberId) : null };
+  return { callerKind: typeof app === 'string' && app.startsWith('program:') ? 'program' : 'anonymous', callerId: null };
+}
+
+const quietly = read => { try { return read(); } catch { return null; } };
 
 export class AccessWarnings {
   #rows = new Map();
-  #totals = { checked: 0, wouldRefuse: 0, unchecked: 0, failed: 0 };
+  #unchecked = new Map();
+  #totals = { checked: 0, wouldRefuse: 0, unchecked: 0, failed: 0, alreadyRefused: 0 };
   #reported = { ...this.#totals };
+  #capped = false;
 
-  constructor({ logger, clock, limit = 2000 }) {
-    Object.assign(this, { logger, clock, limit });
+  /**
+   * `operationIdOf(route)` gives the route's operation id in the contracts,
+   * `policyRevision()` the revision judged by and `live()` the live switch.
+   */
+  constructor({ logger, clock, limit = 2000, uncheckedLimit = 500, withMemberId = WARN_WITH_MEMBER_ID,
+    operationIdOf = () => null, policyRevision = () => null, live = () => null }) {
+    Object.assign(this, { logger, clock, limit, uncheckedLimit, withMemberId, operationIdOf, policyRevision, live });
+  }
+
+  #operationId(route) {
+    return operationLabel(quietly(() => this.operationIdOf(route)));
+  }
+
+  #revision() {
+    const revision = quietly(() => this.policyRevision());
+    return Number.isSafeInteger(revision) ? revision : null;
+  }
+
+  /** A request today's checks had already answered 400 or above. It is counted and not judged. */
+  skipped() {
+    this.#totals.alreadyRefused += 1;
+  }
+
+  #uncheckedRoute(route) {
+    const key = typeof route === 'string' ? route : null;
+    const known = this.#unchecked.get(key);
+    if (known) known.count += 1;
+    else if (this.#unchecked.size < this.uncheckedLimit) this.#unchecked.set(key, { count: 1, reported: 0 });
   }
 
   record(outcome) {
     this.#totals.checked += 1;
-    if (outcome.effect === 'unchecked') this.#totals.unchecked += 1;
+    if (outcome.effect === 'unchecked') {
+      this.#totals.unchecked += 1;
+      this.#uncheckedRoute(outcome.route);
+    }
     if (outcome.effect === 'failed') this.#totals.failed += 1;
     if (outcome.effect !== 'refuse') return;
     this.#totals.wouldRefuse += 1;
     const row = {
-      route: outcome.route, permission: outcome.permission ?? null, reason: outcome.reason,
+      route: outcome.route, operationId: this.#operationId(outcome.route), permission: outcome.permission ?? null, reason: outcome.reason,
       needs: [...(outcome.needs ?? [])].sort().join(' or ') || null,
-      caller: outcome.caller, roles: [...(outcome.roles ?? [])].map(label).filter(Boolean).sort().join(',') || null,
+      caller: outcome.caller, ...callerOf(outcome, this.withMemberId),
+      roles: [...(outcome.roles ?? [])].map(label).filter(Boolean).sort().join(',') || null,
       device: label(outcome.device), app: label(outcome.app), screenArea: label(outcome.screenArea),
     };
+    // A fixed list of fields, so nothing of the request itself can make a new kind.
     const key = JSON.stringify(fields.map(field => row[field]));
     const known = this.#rows.get(key);
     if (known) {
       known.count += 1;
       known.lastAt = this.clock();
+      known.policyRevision = this.#revision();
       return;
     }
     // Past the limit the totals still count, and the summary says some are not listed.
-    if (this.#rows.size >= this.limit) return;
+    if (this.#rows.size >= this.limit) {
+      if (!this.#capped) this.logger?.warn?.('iam.warning.kinds_capped', { limit: this.limit });
+      this.#capped = true;
+      return;
+    }
     const now = this.clock();
-    this.#rows.set(key, { ...row, count: 1, reported: 1, firstAt: now, lastAt: now });
-    this.logger?.warn?.('iam.warning.would_refuse', { ...row, count: 1 });
+    const policyRevision = this.#revision();
+    this.#rows.set(key, { ...row, policyRevision, count: 1, reported: 1, firstAt: now, lastAt: now });
+    this.logger?.warn?.('iam.warning.would_refuse', { ...row, policyRevision, count: 1 });
   }
 
   /** Logged on a timer even when nothing is wrong, so no warnings never means not looking. */
@@ -49,12 +109,20 @@ export class AccessWarnings {
     for (const row of this.#rows.values()) {
       if (row.count === row.reported) continue;
       this.logger?.warn?.('iam.warning.repeated', {
-        ...Object.fromEntries(fields.map(field => [field, row[field]])), count: row.count - row.reported, total: row.count });
+        ...Object.fromEntries(fields.map(field => [field, row[field]])), policyRevision: row.policyRevision,
+        count: row.count - row.reported, total: row.count });
+      row.reported = row.count;
+    }
+    // The routes the judge could not speak for, by name: a count alone says nothing to try.
+    for (const [route, row] of this.#unchecked) {
+      if (row.count === row.reported) continue;
+      this.logger?.info?.('iam.warning.unchecked', { route, operationId: this.#operationId(route), count: row.count - row.reported, total: row.count });
       row.reported = row.count;
     }
     const since = Object.fromEntries(Object.entries(this.#totals).map(([name, total]) => [name, total - this.#reported[name]]));
     this.#reported = { ...this.#totals };
-    this.logger?.info?.('iam.warning.summary', { ...since, kinds: this.#rows.size, listIsFull: this.#rows.size >= this.limit });
+    this.logger?.info?.('iam.warning.summary', { ...since, kinds: this.#rows.size, listIsFull: this.#rows.size >= this.limit,
+      live: label(quietly(() => this.live())), policyRevision: this.#revision() });
   }
 
   list() {

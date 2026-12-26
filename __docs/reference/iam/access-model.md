@@ -1,9 +1,10 @@
 # The access model, read-only
 
-Seven routes under `/api/v1/admin/access/` describe who can use what: every API
+Eight routes under `/api/v1/admin/access/` describe who can use what: every API
 operation and UI view, the permission it needs, the roles that grant the
-permission, and the people, shared screens and background services that can
-call it. They change nothing. Admin's Access view reads them.
+permission, the people, shared screens and background services that can
+call it, and what full enforcement would refuse of what they ask for today.
+They change nothing. Admin's Access view reads them.
 
 They answer in every mode (`off`, `warn`, `enforce`), with or without scoped
 sign-in, and whether or not the API contracts are installed.
@@ -91,6 +92,7 @@ permission `access.policy.read`.
 | `roles/:id` | `{ id, name, builtIn, parents, direct, inherited: [{ id, from }], selected, denied, holders: [{ kind: 'person', id, through }] }` |
 | `principals/:kind/:id` | One person, screen or service, below. `kind` is `person`, `screen` or `service` |
 | `search?query=&kind=` | `{ results: [{ kind, id, label }] }`, at most fifty |
+| `refusals?since=&callerKind=&callerId=&operation=&permission=&limit=` | [What enforcement would refuse](#what-enforcement-would-refuse), below |
 
 An id nobody has answers 404 `{ code: 'not_found' }`. A model that cannot be
 built answers 503 `{ code: 'access_model_unavailable' }`.
@@ -161,6 +163,60 @@ A person's `operations` is the number of operations they can call in that
 service. A screen's `undeclared` lists what its areas open that no contract
 declares. A service call's `operation` is the declared operation's id, or null.
 
+### What enforcement would refuse
+
+`refusals` reads the [warning events](warning-mode.md#for-whom) back from the log store.
+It is the report the `iam-rollout.mjs report` command prints.
+
+| Query | Keeps |
+|---|---|
+| `since` | The period: `90m`, `24h`, `3d`; at most `7d`, and `24h` when absent |
+| `callerKind` and `callerId` | One caller. `callerKind` is `person`, `screen`, `service`, `program` or `anonymous`; the last two have no id. The ids are the ones `principals/:kind/:id` answers to. |
+| `operation` | One operation, by the id `operations/:id` answers to |
+| `permission` | One permission, by the id `permissions/:id` answers to |
+| `limit` | How many kinds to list: 100 when absent, at most 500 |
+
+```
+{ available: true, since, from, until,
+  total, refusals,
+  kinds:   [{ count, callerKind, callerId, roles, route, operationId, permission, reason,
+              screenArea, needs, apps: [..], claimedDevices: [..], policyRevision,
+              firstSeen, lastSeen }],
+  callers: [{ callerKind, callerId, count, kinds }],
+  routes:  [{ route, operationId, permission, count, kinds }],
+  notJudged: { checked, unchecked, failed, alreadyRefused, live, policyRevision, listWasFull,
+               uncheckedRoutes: [{ route, operationId, count }],
+               summaries, firstSummary, lastSummary, gaps: [{ from, to }],
+               notCovered: [..], complete } }
+```
+
+`total` is the number of kinds that match and `refusals` the requests in them; `kinds`
+holds the most frequent, up to `limit`. `callers` and `routes` count every matching kind.
+Each list is sorted by count. `callerId`, `operationId`, `permission` and `roles` are null
+where there is none: a caller that is not signed in or paired, a route no contract names.
+`claimedDevices` are names such a caller only claimed, and `apps` the pages that asked.
+Times are ISO 8601.
+
+`notJudged` always covers the whole house for the period, whatever is kept. Its counts are
+summed over the period's summaries; `live` and `policyRevision` are the latest summary's.
+`alreadyRefused`, `live` and `policyRevision` are null when no summary in the period
+carried them. `gaps` are stretches of more than 25 minutes with no summary. `notCovered`
+names what warning mode never looks at. `complete` is false when the log store returned
+fewer rows than it holds, so the counts are low.
+
+When the log store cannot be read the answer is still 200, so the page can say so and show
+everything else:
+
+```
+{ available: false, reason, since, total: 0, refusals: 0, kinds: [], callers: [], routes: [], notJudged: null }
+```
+
+`reason` is `log_store_not_configured` (no `DAYSIDE_LOGSTORE` and no `logging.remoteSink`),
+`log_store_unreachable`, or `report_failed`. A period that is not one answers 400
+`{ code: 'invalid_period' }`, a `callerKind` that is not one 400 `{ code:
+'invalid_caller_kind' }`. The log store is asked once for a period and the answer kept for
+thirty seconds, so the views of one page share it.
+
 ### Search
 
 Words must all appear in the id, the label, or (for an operation) its
@@ -176,10 +232,13 @@ first fifty of that kind.
 | `__capabilities/iam/server/application/AccessModel.mjs` | The model. Pure: everything it reads is handed in. |
 | `__capabilities/iam/server/api/accessModel.mjs` | The router. |
 | `__backend/src/5_composition/access/accessModelSources.mjs` | Reads the contracts, policy, member list, pairings, service lists and switches, and holds the administrator check. |
+| `__backend/src/3_applications/auth/warningReport.mjs` | The report of would-be refusals. Pure: the events are handed in. |
+| `__backend/src/1_adapters/auth/LogStoreAccessWarningSource.mjs` | Reads the warning events from the log store. |
+| `__backend/src/5_composition/access/accessWarningReport.mjs` | Finds the log store and answers `refusals` without ever throwing. |
 
 `app.mjs` mounts the router on the Admin parent at `/access`, in front of the
 policy routes described in [administration](administration.md). It answers its
-own seven paths and passes every other request on to them.
+own eight paths and passes every other request on to them.
 
 ## The Access view in Admin
 
