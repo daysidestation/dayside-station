@@ -133,7 +133,7 @@ export default function PersonAccess({ data, model, editing = null, membership =
   return <Section title={HEADING.arrives} id={PART.getsAccess}>
     {editing && <EditingLock editing={editing} />}
     {/* What is in force is on each row. What Edit changes, against what answers today, is said once, here. */}
-    {edit && <p className="access__edit-note" role="note">{PERSON.editNote(data.decidedBy, model?.mode)}</p>}
+    {edit && <p className="access__edit-note">{PERSON.editNote(data.decidedBy, model?.mode)}</p>}
     <ul className={`access-through${edit ? ' access-through--edit' : ''}`}>
       <PlaceRow data={data} editing={membership} edit={edit} />
       {data.decidedBy !== 'policy' && data.profileRoles !== undefined && <li className="access-through__row">

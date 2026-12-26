@@ -122,7 +122,8 @@ function ChangeDetail({ row, editing }) {
 export function HistoryTimeline({ editing }) {
   const { policy } = editing;
   const [params, setParams] = useSearchParams();
-  const kind = params.get('kind');
+  // A kind the history cannot be kept to is no filter at all.
+  const kind = [...FILTERED, 'permission'].includes(params.get('kind')) ? params.get('kind') : null;
   const id = params.get('id');
   const all = useMemo(() => [...(policy.history ?? [])].sort((a, b) => b.at - a.at || (numberOf(b) ?? 0) - (numberOf(a) ?? 0)), [policy.history]);
   // A server from before the history named what changed has nothing to filter by.

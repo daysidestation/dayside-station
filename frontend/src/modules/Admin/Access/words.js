@@ -192,6 +192,7 @@ export const TREE = {
     view: 'A view is one page of an app. Opening it needs one permission. They are filed by app, then by service.',
   },
   choose: 'Choose a row in the tree to see what it contains and which roles give it.',
+  chooseApi: 'Choose a row in the tree to see what it contains and the permissions it needs.',
   groups: 'Groups', perGroup: { permission: 'Permissions', operation: 'APIs', view: 'Views' },
 };
 
@@ -200,9 +201,11 @@ export const SYSTEM = {
   title: 'System and test',
   lede: 'What runs without a person. None of it is given by a role, and none of it is changed here: it is set in code.',
   services: 'Services', servicesJob: 'Each service can use the calls on its list and nothing else.',
-  jobs: 'Scheduled jobs', jobsJob: 'Each job runs as its service and needs one permission.',
+  jobs: 'Scheduled jobs', jobsJob: 'Run by the station on a timetable, with nobody asking.',
   roles: 'Test roles', rolesJob: 'For automated checks. They exist in test installations only and cannot be given in a household.',
   column: { service: 'Service', calls: 'Call list', job: 'Job', runsAs: 'Runs as', needs: 'Needs', role: 'Role', stands: 'Stands for', use: 'What it is for' },
+  showJobs: count => `Show the ${count.toLocaleString()} jobs by name`,
+  allRunAs: 'They all run as', and: 'and', allNeed: 'They all need', allNeedAfter: 'need',
   conditional: 'when its condition holds', noCalls: 'no calls', none: 'none',
   testOnly: 'test installations only',
   what: 'What runs without a person',
@@ -268,9 +271,14 @@ export const OVERVIEW = {
 
 /** The Warnings page's "Not covered" part. */
 export const WARN = {
+  // Why a request would be refused, for the reasons added after the list in Refusals.jsx was written.
+  reasons: {
+    assignment_role_unavailable: 'the role asked for cannot be given here, or is missing',
+    meeting_device_grant_required: 'allowed, but not yet given for that screen',
+  },
   selfChecked: 'APIs that check for themselves', summariesRead: 'Summaries read',
   someNotCovered: 'Some more reached APIs that are not covered, so a quiet list does not vouch for them.', contractErrors: 'Contract errors',
-  listUnread: 'The list of APIs could not be read just now.', loading: 'the APIs', none: 'None',
+  listUnread: 'The list of APIs could not be read just now.', listNone: 'The server did not say which they are.', loading: 'the APIs', none: 'None',
   groupUnread: group => `The APIs of ${group} could not be read just now.`,
   groupCut: count => `Only the first ${count.toLocaleString()} APIs of this group were looked through.`,
 };

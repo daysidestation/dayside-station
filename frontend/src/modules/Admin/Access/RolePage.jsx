@@ -175,6 +175,8 @@ export default function RolePage() {
     shownId.current = id;
     if (!same || !(state.draft && state.count > 0)) setEdit(false);
   }, [id, editing.policy?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A draft dropped because the role was saved elsewhere ends the edit: the page shows the role as it now is.
+  useEffect(() => { if (state.dropped > 0) setEdit(false); }, [state.dropped]);
   // Sent here from a branch of the permissions (`?give=<path>`): Edit opens with that pattern ticked, for review like any other change.
   const [params, setParams] = useSearchParams();
   const give = params.get('give');
