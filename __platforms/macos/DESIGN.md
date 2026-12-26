@@ -2,7 +2,7 @@
 
 ## macOS foundations
 
-Use AppKit for the status item and anchored popover. Use SwiftUI controls, system type and SF Symbols inside the popover. The system appearance supplies the material, accent, text and focus colors. Keep red and yellow for statuses that need attention and pair every status color with accessible text. The status icon is a template symbol so it remains legible on light and dark menu bars.
+Use AppKit for the status item and anchored popover. Use SwiftUI controls, system type and SF Symbols inside the popover. The system appearance supplies the material, accent, text and focus colors. Keep red and yellow for statuses that need attention and pair every status color with accessible text. The status icon is a template symbol so it remains legible on light and dark menu bars. It is always the sun: an outline, filled in when something needs attention. Never use an exclamation mark, in the menu bar or in the app; the words say what is wrong.
 
 [Apple menu bar guidance](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar) · [Apple popover guidance](https://developer.apple.com/design/human-interface-guidelines/popovers)
 

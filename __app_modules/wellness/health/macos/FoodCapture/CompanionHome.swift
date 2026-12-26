@@ -41,7 +41,8 @@ struct CompanionHome: View {
                 Label {
                     SectionTitle("Needs Attention")
                 } icon: {
-                    Image(systemName: "exclamationmark.circle.fill")
+                    Image(systemName: "circle.fill")
+                        .font(.system(size: 8))
                         .foregroundStyle(.red)
                         .accessibilityHidden(true)
                 }
@@ -190,7 +191,7 @@ struct CompanionHome: View {
                     FoodBudgetView(food: food)
                 } else {
                     Label(model.refreshingToday ? "Checking food log…" : "Food log unavailable",
-                          systemImage: model.refreshingToday ? "clock" : "wifi.exclamationmark")
+                          systemImage: model.refreshingToday ? "clock" : "wifi.slash")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 HStack {
