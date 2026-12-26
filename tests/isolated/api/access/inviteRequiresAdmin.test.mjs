@@ -13,7 +13,7 @@ import { NodeAuthenticationPrimitives } from '#adapters/auth/NodeAuthenticationP
 import { signToken } from '#system/auth/jwt.mjs';
 
 const jwtSecret = 'fixture-secret';
-const jwtConfig = { issuer: 'fixture', algorithm: 'HS256' };
+const jwtConfig = { issuer: 'fixture', algorithm: 'HS256', expiry: '1h' };
 const roles = { sysadmin: { apps: ['*'] }, admin: { apps: ['admin'] }, member: { apps: ['fitness'] } };
 const quiet = { info() {}, warn() {}, error() {}, debug() {} };
 
@@ -47,7 +47,7 @@ function fixture() {
     const call = request(app).post('/api/v1/auth/invite').send({ username: target });
     return username ? call.set('Authorization', `Bearer ${tokenFor(username)}`) : call;
   };
-  return { invite, writes, login: username => records.get(`account/login:${username}`), authService };
+  return { app, invite, writes, login: username => records.get(`account/login:${username}`), authService };
 }
 
 describe('POST /api/v1/auth/invite', () => {
@@ -80,5 +80,17 @@ describe('POST /api/v1/auth/invite', () => {
     expect(res.status).toBe(200);
     expect(res.body.inviteUrl).toMatch(/^\/invite\/[0-9a-f]{64}$/);
     expect(login('member-1')).toMatchObject({ password_hash: null, invited_by: 'administrator-1', invite_token: res.body.inviteUrl.slice('/invite/'.length) });
+  });
+
+  it('lets the invited person accept and sign in with the new password', async () => {
+    const { app, invite, login } = fixture();
+    const { body } = await invite('administrator-1', 'member-1');
+    const link = `/api/v1/auth${body.inviteUrl}`;
+    expect((await request(app).get(link)).body).toMatchObject({ username: 'member-1' });
+    const accepted = await request(app).post(`${link}/accept`).send({ password: 'a new fixture password' });
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.token).toEqual(expect.any(String));
+    expect(login('member-1')).toMatchObject({ invite_token: null, password_hash: expect.any(String) });
+    expect((await request(app).get(link)).status).toBe(404);
   });
 });
