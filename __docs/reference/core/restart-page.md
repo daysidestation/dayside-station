@@ -1,0 +1,54 @@
+# The restart page
+
+When a page cannot be opened because the station is restarting or out of reach,
+the browser shows Dayside's own page instead of the proxy's error. It checks
+until the station answers and then opens the page that was asked for, at the same
+address, including the query and the part after `#`.
+
+| Part | Where |
+| --- | --- |
+| Page: markup, styles, faces, lockup and script in one file | `frontend/public/restarting.html` |
+| When it is shown | the navigation handler in `frontend/public/sw.js` |
+| Tests | `tests/unit/frontend/serviceWorkerRestartPage.test.mjs`, `tests/isolated/e2e/browser-platform/restart-page.runtime.test.mjs` |
+
+## When it is shown
+
+| The browser gets | The person sees |
+| --- | --- |
+| 502, 503 or 504 from the proxy | "The station is restarting" |
+| 502, 503 or 504 from the station itself | What the station sent. First-time setup answers `/` with 503 on purpose |
+| No answer at all | "The station can't be reached", except Feed, which opens from the device when its app is stored |
+| Anything else | What the station sent |
+
+The station's own answers carry `Cross-Origin-Embedder-Policy` or
+`Document-Policy` (`platformHttp.mjs`). A proxy's error page has neither. That is
+how the worker tells them apart, so keep one of them on every page response.
+
+The page itself is sent with status 503. It asks `/build.txt` every 4 to 6
+seconds, and every 10 to 15 after three minutes, when it also says that this is
+taking longer than usual and offers **Try again**. Only a plain-text 200 counts
+as the station. If the station answers that but not the page, each new attempt
+waits longer, up to a minute.
+
+The sun is drawn only while the station restarts: it comes up over the horizon as
+the station does. When the station can't be reached there is no sun, because
+nothing is known to be on its way. It stands still for a person who asks for less
+motion.
+
+## Limits
+
+- A browser that has never opened the station has no service worker and still sees
+  the proxy's page.
+- A page that is already open is not touched. Its live connection reconnects by
+  itself.
+- The page must not link any font, image or icon. The proxy can store a failure
+  under such an address: [the reverse proxy caches 502s](../../runbooks/infra/npm-caches-502s.md).
+
+## Kiosks
+
+- **Android:** if the WebView reports the 503, the kiosk app shows its own error
+  page and retries as it does for any failed load. If it does not, the restart
+  page is on the screen and recovers by itself.
+- **Linux terminal:** a `KIOSK_READY` selector does not match the restart page, so
+  the window is made again every `KIOSK_TIMEOUT`. The time the outage began is
+  kept across those windows.
