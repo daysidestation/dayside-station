@@ -2,11 +2,42 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { ChordNamePanel } from './ChordNamePanel.jsx';
 
+const sampled = vi.hoisted(() => vi.fn());
+vi.mock('../../../../../frontend/src/lib/logging/Logger.js', () => ({
+  default: () => ({ child: () => ({ sampled }) }),
+}));
+
 const C = 60, E = 64, G = 67, Bb = 70;
 
 describe('ChordNamePanel — sticky decay', () => {
-  beforeEach(() => vi.useFakeTimers());
+  beforeEach(() => {
+    sampled.mockClear();
+    vi.useFakeTimers();
+  });
   afterEach(() => vi.useRealTimers());
+
+  it('keeps idle renders, the held label and its expiry out of piano activity', () => {
+    const { rerender } = render(<ChordNamePanel />);
+    rerender(<ChordNamePanel midiNotes={[]} />);
+    expect(sampled).not.toHaveBeenCalled();
+
+    rerender(<ChordNamePanel midiNotes={[C, E, G]} holdMs={500} settleMs={0} />);
+    act(() => vi.advanceTimersByTime(1));
+    expect(sampled).toHaveBeenCalledWith('chord.identify', expect.objectContaining({ name: 'C major' }),
+      { maxPerMinute: 10, aggregate: true });
+    sampled.mockClear();
+    rerender(<ChordNamePanel midiNotes={[]} holdMs={500} />);
+    expect(screen.getByText('C major')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(501));
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(sampled).not.toHaveBeenCalled();
+  });
+
+  it('reports real playing even when the notes have no chord name', () => {
+    render(<ChordNamePanel midiNotes={[C, C + 5, C + 6]} />);
+    expect(sampled).toHaveBeenCalledWith('chord.identify', { quality: null, name: '' },
+      { maxPerMinute: 10, aggregate: true });
+  });
 
   it('shows a live chord immediately', () => {
     render(<ChordNamePanel midiNotes={[C, E, G]} />);

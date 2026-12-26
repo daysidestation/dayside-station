@@ -106,6 +106,8 @@ jobs:
         env:
           API_CONTRACT_BASELINE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: npm run api:contracts:ci -- --inventory /tmp/api-inventory.json
+      - name: Verify fleet command authorization in Warn mode
+        run: npm run test:file -- --project=installed-access tests/isolated/api/access/warningMode.test.mjs
       - name: Measure the warning judge against the enforcing stack
         if: always()
         run: npm run access:differential

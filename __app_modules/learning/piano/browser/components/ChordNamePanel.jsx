@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { identifyChord } from '../theory/chordNaming.js';
 import { useStableChord } from './useStableChord.js';
@@ -39,8 +39,13 @@ export function ChordNamePanel({
   const chord = useMemo(() => identifyChord(midiNotes, keySignature), [midiNotes, keySignature]);
   const shown = useStableChord(chord, { settleMs, holdMs });
 
-  logger.sampled('chord.identify', { quality: chord.quality, name: chord.displayName },
-    { maxPerMinute: 10, aggregate: true });
+  useEffect(() => {
+    // The kiosk counts these samples as playing. A cluster can be unnamed
+    // and the plaque can linger after release, so check the sounding notes.
+    if (!chord.notePitchClasses.length) return;
+    logger.sampled('chord.identify', { quality: chord.quality, name: chord.displayName },
+      { maxPerMinute: 10, aggregate: true });
+  }, [chord, logger]);
 
   const hasName = !!shown.displayName;
   const held = hasName && !chord.displayName; // showing a lingering (released) chord
