@@ -1022,13 +1022,18 @@ server's order within a day), and each row says when: the time alone under
 Today and Yesterday ("5:31 PM"), else the day or date with it; a next episode
 says when the one before ended. The lead keeps the whole line ("Last one Today
 5:00 PM"). Opened picks are as wide as one column and as tall as their own
-shape, and on a wide screen each says its kind in a small line over its name
-("Film", "TV Show", "Album"; the words search rows use); the lead's cover or
+shape, and each says its kind in a small line over its name ("Film", "TV
+Show", "Album"; the words search rows use), at every width; the lead's cover or
 poster is as large as the window's height allows with its button still in
 sight (a cover up to 540px wide), and the rows beside it are a size up. On a
 phone the lead's ⋯ sits at the end of its title line, in the column the rows'
-⋯ share, so the filled button stands alone; opened picks leave the kind out
-there. Something for now keeps Surprise me. A section with nothing in it says
+⋯ share, so the filled button stands alone. On a phone every opened pick, the
+lead included, has its picture in one box (56 by 80px, the cover or poster
+fitted whole on the neutral ground), so the pictures share a column, the
+words one edge and the rows one height; the lead is told by its larger name
+and the filled button, and a long name has three lines before it is cut. The
+empty Favourites page's picks use the same box and the same kind line.
+Something for now keeps Surprise me. A section with nothing in it says
 so: Carry on and Something for now with one line and **Browse the library**;
 **Favourites** with a note on how a favourite is made (⋯, Add to favourites)
 whose **Browse the library** is the page's filled button, and under it two

@@ -180,7 +180,6 @@
   .home-empty-offer .home-tile { --home-art-h: 44px; }
   // When it was last on is left to Carry on: the name keeps the room.
   .home-empty-offer .home-tile-when { display: none; }
-  .home-empty-offer--picks .home-grid-rows > .home-tile--as-row { --home-art-col: 56px; }
 }
 
 // A group's name over its rows (a day in Carry on, where an offer came from).
@@ -739,10 +738,24 @@
     .home-tile-more { position: absolute; top: -10px; right: 0; margin: 0 -8px 0 0; }
     .home-tile-head:has(.home-tile-context) .home-tile-more { top: 10px; }
   }
-  // The opened picks leave their kind out here: a cover, a name and a reason
-  // fill a phone's row.
-  .home-row--picks .home-tile-context { display: none; }
-  .home-row--picks .home-grid-lead .home-tile--as-lead .home-tile-head .home-tile-more { top: -10px; }
+}
+
+// Phone, the picks (their own page, lead included, and the empty Favourites
+// page's offers): covers are square and posters tall, so every picture stands
+// in ONE box, fitted whole on the neutral ground. The pictures share a column,
+// the kinds, titles and reasons one edge, and the rows one height; a long
+// title has three lines before it is cut.
+@media (max-width: 599px) {
+  .home-row--picks.home-row--grid .home-tile,
+  .home-empty-offer--picks .home-grid-rows > .home-tile--as-row {
+    --home-art-col: 56px;
+    .home-tile-art { width: 56px; height: 80px; aspect-ratio: auto; }
+    .home-tile-picture img { object-fit: contain; }
+    .home-tile-title { -webkit-line-clamp: 3; line-clamp: 3; }
+  }
+  .home-row--picks .home-grid-lead .home-tile--as-lead {
+    &, &.home-tile--square, &.home-tile--poster { grid-template-columns: 56px minmax(0, 1fr); align-items: start; }
+  }
 }
 
 // Occasions (job 3): a list, one line each, no boxes. The action is words at
