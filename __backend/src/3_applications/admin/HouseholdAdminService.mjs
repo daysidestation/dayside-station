@@ -253,6 +253,14 @@ export class HouseholdAdminService {
       updatedProfile[key] = value;
     }
 
+    // A role is a plain word. Anything else (a list inside the list) reads as nothing here and as a role to a check that looks it up.
+    if (updatedProfile.roles !== undefined && !(Array.isArray(updatedProfile.roles) && updatedProfile.roles.every(role => typeof role === 'string'))) {
+      throw new ValidationError('Field "roles" must be a list of role names', { field: 'roles' });
+    }
+    // The owner is the owner as an adult of this household: neither is edited away from under them.
+    if (household.head === username && (updatedProfile.birthyear !== profile.birthyear || updatedProfile.household_id !== profile.household_id)) {
+      throw new ConflictError('The owner\'s birth year and household are not changed here.', { code: 'membership_protected' });
+    }
     // Owner and administrator are not profile edits: any administrator could otherwise make one, themself included.
     if (membershipKey(updatedProfile) !== membershipKey(profile)) {
       throw new ConflictError(MEMBERSHIP_ELSEWHERE, { code: 'membership_protected' });

@@ -7,7 +7,7 @@ import { ACCESS_HOME } from './accessLinks.js';
 const PLACES = [['member', 'Member'], ['admin', 'Administrator'], ['owner', 'Owner']];
 const NAME = { member: 'a member', admin: 'an administrator', owner: 'the owner' };
 const MEANS = {
-  member: 'A member uses the house’s apps and does not open Admin.',
+  member: 'A member uses the house’s apps. Admin is for administrators.',
   admin: 'An administrator opens Admin and changes how the house is set up. An administrator cannot make or unmake another administrator.',
   owner: 'The owner is an administrator who also decides who the other administrators are. A household has exactly one.',
 };
@@ -23,6 +23,7 @@ export function membershipLines(summary) {
   if (summary.kind === 'handover') return [
     `${summary.personId} becomes the owner, and decides from then on who the administrators are.`,
     `${summary.outgoing} stops being the owner and stays an administrator.`,
+    `${summary.personId} also becomes the head of the household: whatever the house does for its head by default (the health, fitness and feed pages, the assistants) is then done for ${summary.personId}. Some of it follows only when the server next restarts.`,
     `Both are signed out everywhere. ${summary.outgoing} signs in again as an administrator, ${summary.personId} as the owner.`,
   ];
   return [
@@ -63,7 +64,7 @@ function Review({ editing }) {
   return <section ref={panel} className="access__review" aria-label="Review the change">
     <h3>{handover ? `Hand over ownership to ${summary.personId}` : summary.to === 'admin' ? `Make ${summary.personId} an administrator` : `Make ${summary.personId} a member`}</h3>
     <ul className="access__review-lines">{lines.map(line => <li key={line}><span>{line}</span></li>)}</ul>
-    <p className="access__review-after">{handover ? 'Nothing is changed until you confirm on the next step.' : 'Publishing changes the member’s profile and records it in the History.'} Nobody else’s access changes.</p>
+    <p className="access__review-after">{handover ? 'Nothing is changed until you confirm on the next step.' : 'Publishing changes the member’s profile and records it in the History.'} Nobody else’s place changes.</p>
     <div className="access__actions">
       {handover ? <Button size="sm" disabled={busy} onClick={editing.proceed}>Continue</Button>
         : <Button size="sm" loading={busy} onClick={editing.publish}>Publish</Button>}

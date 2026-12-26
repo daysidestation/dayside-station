@@ -85,6 +85,19 @@ describe('household', () => {
     expect(readYaml('users/learner-b/profile.yml')).toMatchObject({ roles: ['admin', 'parent'], display_name: 'B', type: 'family_member' });
   });
 
+  it('takes roles only as a list of plain names, and leaves the owner an adult of this household', () => {
+    writeYaml('users/learner-b/profile.yml', { username: 'learner-b', roles: ['member'] });
+    for (const roles of [['parent', ['sysadmin']], 'sysadmin', [{ toString: 'admin' }], [null]]) {
+      expect(() => service.updateMember('learner-b', { roles })).toThrow(ValidationError);
+    }
+    expect(readYaml('users/learner-b/profile.yml')).toEqual({ username: 'learner-b', roles: ['member'] });
+    const owner = fs.readFileSync(file('users/learner-a/profile.yml'), 'utf8');
+    for (const body of [{ birthyear: 2020 }, { household_id: 'elsewhere' }]) expect(() => service.updateMember('learner-a', body)).toThrow(ConflictError);
+    expect(fs.readFileSync(file('users/learner-a/profile.yml'), 'utf8')).toBe(owner);
+    service.updateMember('learner-b', { birthyear: 2015 });
+    expect(readYaml('users/learner-b/profile.yml').birthyear).toBe(2015);
+  });
+
   it('updates only name and apps (and an unchanged head), and keeps every other household field', () => {
     service.updateHousehold({ name: 'Renamed', head: 'learner-a', apps: { fitness: true }, users: [], household_id: 'hijack' });
     const saved = readYaml('household/household.yml');

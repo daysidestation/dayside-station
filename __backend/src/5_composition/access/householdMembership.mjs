@@ -30,12 +30,13 @@ export function createHouseholdMembershipRoutes({ configStore, configService, da
       readHousehold: () => configStore.readHousehold(),
       writeHousehold(household) {
         configStore.writeHousehold(household);
-        configService.noteHeadOfHousehold?.(householdId, household.head);
+        // The file is written: the handover has happened. A reader that still holds the old head catches up at restart.
+        try { configService.noteHeadOfHousehold?.(householdId, household.head); } catch (error) { logger?.error?.('access.membership.head_not_refreshed', { error: error.message }); }
       },
       readProfile: id => configStore.readMemberProfile(id),
       writeProfile(id, profile) {
         configStore.writeMemberProfile(id, profile);
-        configService.reloadUserProfile?.(id);
+        try { configService.reloadUserProfile?.(id); } catch (error) { logger?.error?.('access.membership.profile_not_refreshed', { error: error.message }); }
       },
       hasPassword: id => Boolean(configStore.readMemberLogin(id)?.password_hash),
     },

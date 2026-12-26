@@ -237,7 +237,13 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
       return res.status(400).json({ error: 'Missing required field: username' });
     }
 
-    const { token } = await authService.generateInvite(username, req.user.sub);
+    let token;
+    try {
+      ({ token } = await authService.generateInvite(username, req.user.sub));
+    } catch (error) {
+      if (error.code !== 'owner_only') throw error;
+      return res.status(403).json({ code: 'owner_only', error: 'Only the owner can invite an administrator or the owner' });
+    }
     logger.info('auth.invite.created', { username, invitedBy: req.user.sub });
     res.json({ inviteUrl: `/invite/${token}` });
   }));

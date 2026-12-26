@@ -34,6 +34,8 @@ export class DataServiceAuthAccountRepository extends IAuthAccountRepository {
       username: profile.username || username,
       householdId: profile.household_id || this.#configService.getDefaultHouseholdId(),
       roles: profile.roles || [],
+      // The household's owner. Read with the roles: both say whose account this is.
+      isOwner: profile.type === 'owner' && this.#configService.getHeadOfHousehold?.(profile.household_id || this.#configService.getDefaultHouseholdId()) === (profile.username || username),
       displayName: profile.display_name || '',
       passwordDigest: login?.password_hash || null,
       inviteToken: login?.invite_token || null,

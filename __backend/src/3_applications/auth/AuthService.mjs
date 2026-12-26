@@ -1,5 +1,6 @@
 // __backend/src/3_applications/auth/AuthService.mjs
 import { isAuthAccountRepository } from './ports/IAuthAccountRepository.mjs';
+import { PROTECTED_ROLES } from '#domains/access/services/ProfileMembership.mjs';
 import { isAuthenticationPrimitives } from './ports/IAuthenticationPrimitives.mjs';
 import { createDefaultAuthenticationConfiguration } from './defaultAuthenticationConfiguration.mjs';
 import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
@@ -117,7 +118,16 @@ export class AuthService {
   }
 
   async generateInvite(username, invitedBy) {
-    if (!this.#accounts.getAccount(username)) throw new Error(`User not found: ${username}`);
+    const account = this.#accounts.getAccount(username);
+    if (!account) throw new Error(`User not found: ${username}`);
+    // An invite sets the account's password. For the owner's or an administrator's account that
+    // is the account itself, so only the owner may issue one: an administrator could otherwise
+    // take the owner's sign-in and hand the ownership to themself.
+    const roles = Array.isArray(account.roles) ? account.roles : [];
+    if ((account.isOwner || roles.some(role => PROTECTED_ROLES.includes(role))) && this.#accounts.getAccount(invitedBy)?.isOwner !== true) {
+      this.#logger.warn?.('auth.invite.owner_only', { username, invitedBy });
+      throw new ApplicationError('Only the owner can invite an administrator or the owner', { code: 'owner_only' });
+    }
     const token = this.#authentication.createInviteToken();
     this.#accounts.createInvite(username, { token, invitedBy, invitedAt: new Date().toISOString() });
 

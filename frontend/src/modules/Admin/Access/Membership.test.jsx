@@ -32,7 +32,7 @@ const current = () => place().getByRole('list', { name: 'Place in the household'
 it('shows the person’s place and lets the owner make a member an administrator through a review, then publish', async () => {
   person('adult-three');
   expect(current()).toBe('Member');
-  expect(place().getByText(/A member uses the house’s apps and does not open Admin/)).toBeTruthy();
+  expect(place().getByText(/A member uses the house’s apps\. Admin is for administrators/)).toBeTruthy();
   await click(place().getByRole('button', { name: 'Make an administrator' }));
   expect(sent('preview')).toEqual([{ change: { kind: 'role', personId: 'adult-three', role: 'admin' } }]);
   const review = within(place().getByRole('region', { name: 'Review the change' }));
@@ -56,6 +56,7 @@ it('hands the ownership over only after a second confirmation that names the suc
   const review = within(place().getByRole('region', { name: 'Review the change' }));
   expect(review.getByRole('heading', { name: 'Hand over ownership to adult-two' })).toBeTruthy();
   expect(review.getByText('adult-one stops being the owner and stays an administrator.')).toBeTruthy();
+  expect(review.getByText(/adult-two also becomes the head of the household/)).toBeTruthy();
   expect(review.queryByRole('button', { name: 'Publish' })).toBeNull();
   await click(review.getByRole('button', { name: 'Continue' }));
   expect(sent('activate')).toEqual([]);

@@ -76,7 +76,8 @@ export function createHouseholdMembership({ store, record, endSessions = () => {
       if (unfit(target)) return refuse(409, unfit(target));
       const signedOut = [actorId, target.id];
       return { current, target, signedOut, summary: { kind, personId: target.id, from: target.membership, to: 'owner', outgoing: actorId, outgoingTo: 'admin', signedOut,
-        text: `${target.id} becomes the owner. ${actorId} stops being the owner and stays an administrator.` } };
+        movesHead: true,
+        text: `${target.id} becomes the owner and the head of the household. ${actorId} stops being the owner and stays an administrator.` } };
     }
     return refuse(400, 'invalid_change');
   }
@@ -140,7 +141,9 @@ export function createHouseholdMembership({ store, record, endSessions = () => {
         store.writeHousehold(steps.household);
       } catch (error) {
         // Not handed over. Put back what was written, as far as it can be.
-        try { store.writeProfile(target.id, target.profile); store.writeProfile(actorId, current.owner.profile); } catch { /* the owner is unchanged either way */ }
+        for (const [id, profile] of [[target.id, target.profile], [actorId, current.owner.profile]]) {
+          try { store.writeProfile(id, profile); } catch { logger?.error?.('access.membership.not_put_back', { change: 'handover' }); }
+        }
         throw error;
       }
       // Handed over from here on. The successor signs in again as the owner; the outgoing owner as an administrator.

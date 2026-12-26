@@ -20,14 +20,15 @@ beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'member-access-'));
   const authentication = new NodeAuthenticationPrimitives();
   write('household/household.yml', { household_id: 'default', head: 'owner', users: ['owner', 'leaving', 'invited'] });
-  for (const username of ['owner', 'leaving', 'invited']) write(`users/${username}/profile.yml`, { username, roles: ['sysadmin'] });
+  for (const username of ['owner', 'leaving', 'invited']) write(`users/${username}/profile.yml`, { username, roles: ['sysadmin'], ...(username === 'owner' ? { type: 'owner' } : {}) });
+  write('users/plain/profile.yml', { username: 'plain', roles: ['member'] });
   write('users/owner/account/login.yml', { password_hash: await authentication.hashSecret('owner password') });
   // An older station keeps this file in the previous place.
   write('users/leaving/auth/login.yml', { password_hash: await authentication.hashSecret('leaving password') });
   write('users/invited/account/login.yml', { invite_token: 'unused-invite', invited_by: 'owner' });
 
   const configService = {
-    getDataDir: () => root, getUserDir: name => join(root, 'users', name), getDefaultHouseholdId: () => 'default',
+    getDataDir: () => root, getUserDir: name => join(root, 'users', name), getDefaultHouseholdId: () => 'default', getHeadOfHousehold: () => 'owner',
     getAllUserProfiles: () => new Map(['owner', 'leaving', 'invited'].map(username => [username, { username, roles: ['sysadmin'] }])),
   };
   const dataService = new DataService({ configService });
@@ -68,4 +69,15 @@ it('retires an invitation the removed person never used', () => {
   expect(accounts.findInvite('unused-invite')).toBeTruthy();
   household.deleteMember('invited');
   expect(accounts.findInvite('unused-invite')).toBeFalsy();
+});
+
+it('lets only the owner invite the owner or an administrator, since an invite sets that account’s password', async () => {
+  for (const [target, by] of [['owner', 'leaving'], ['leaving', 'leaving'], ['leaving', 'invited'], ['owner', 'plain'], ['owner', 'nobody']]) {
+    await expect(auth.generateInvite(target, by)).rejects.toMatchObject({ code: 'owner_only' });
+  }
+  // Refused before anything was written: both still sign in with their own passwords.
+  expect(await auth.login('owner', 'owner password')).toBeTruthy();
+  expect(await auth.login('leaving', 'leaving password')).toBeTruthy();
+  expect((await auth.generateInvite('plain', 'leaving')).token).toBeTruthy();
+  expect((await auth.generateInvite('leaving', 'owner')).token).toBeTruthy();
 });
